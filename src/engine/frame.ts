@@ -1,0 +1,125 @@
+// Puts a frame together: the shapes of a page, and between them those of the rows that can be seen.
+import type { Part } from "#engine/given";
+import { type Cell, isBlock } from "#engine/page";
+import type { Drawn } from "#engine/part";
+import { type Clip, Places, TIE } from "#engine/places";
+import { Shapes } from "#engine/shape";
+import type { Color } from "#skin/skin";
+
+/** One frame for the painter. On iOS, another painter gets the very same numbers. */
+export interface Frame {
+  readonly shapes: Shapes;
+  readonly places: Places;
+  /** The size of the picture, in pixels of the screen. */
+  readonly wide: number;
+  readonly high: number;
+  /** What lies behind everything. */
+  readonly ground: Color;
+}
+export interface Painter {
+  /** Whether it can draw right now, without waiting for anything. */
+  readonly isReady: () => boolean;
+  readonly paint: (frame: Frame) => void;
+}
+
+/** Whoever has the page says what is in it right now. */
+export interface Scene {
+  /** What a part looks like. It's only asked about parts that can be seen. */
+  readonly drawnOf: (part: Part) => Drawn;
+  readonly rowsOf: (part: Part, at: number) => readonly Part[];
+  /** How far a box is scrolled, in pixels of the page. */
+  readonly scrolledTo: (part: Part, at: number) => number;
+}
+/** Where a page lies on the screen, in pixels of the screen, and how big one of its own pixels is there. */
+export interface View {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+  readonly clip: Clip;
+  /** Somebody moves it right now. Then its edges may stand between two pixels. */
+  readonly isMoving?: boolean;
+}
+
+export class Composer {
+  readonly shapes = new Shapes(256);
+  readonly places = new Places();
+  private readonly scene: Scene;
+  constructor(scene: Scene) {
+    this.scene = scene;
+  }
+  clear(): void {
+    this.shapes.clear();
+    this.places.clear();
+  }
+
+  /** Puts a page, or a row, on top of what is there already. */
+  add(part: Part, view: View): void {
+    const { scene, shapes, places } = this;
+    const { list, x, y } = part;
+    const drawn = scene.drawnOf(part);
+    // The part itself has a place, and so has everything inside of a box that scrolls.
+    const first = places.count;
+    const views = [view];
+    this.keep(view);
+    for (const at of list.scrollers) {
+      const { place } = list.cells[at] as Cell;
+      const inner = this.scrolled(part, at, views[place] ?? view);
+      views.push(inner);
+      this.keep(inner);
+    }
+    let from = 0;
+    for (const { before, at } of drawn.cuts) {
+      shapes.copy(drawn.shapes, from, before, first);
+      from = before;
+      const cell = list.cells[at] as Cell;
+      const around = views[cell.place] ?? view;
+      const { scale } = view;
+      const starts = isBlock(cell) ? whole : asItIs;
+      for (const row of scene.rowsOf(part, at)) {
+        const left = starts(around.x + ((x[at] ?? 0) + row.left) * scale, view);
+        const top = starts(around.y + ((y[at] ?? 0) + row.top) * scale, view);
+        if (canBeSeen(row, left, top, around)) {
+          this.add(row, { ...around, x: left, y: top });
+        }
+      }
+    }
+    shapes.copy(drawn.shapes, from, drawn.shapes.count, first);
+  }
+  private keep({ x, y, scale, clip, isMoving }: View): void {
+    this.places.add(x, y, scale, clip, isMoving);
+  }
+  /** What is inside of a box that scrolls: where it lies now, and what can be seen of it. */
+  private scrolled(part: Part, at: number, around: View): View {
+    const { look, along } = part.list.cells[at] as Cell;
+    const { scale, clip } = around;
+    const [left, top] = [
+      around.x + (part.x[at] ?? 0) * scale,
+      around.y + (part.y[at] ?? 0) * scale,
+    ];
+    const by = part.isThere[at] ? whole(this.scene.scrolledTo(part, at) * scale, around) : 0;
+    return {
+      ...around,
+      x: around.x - (along === 0 ? by : 0),
+      y: around.y - (along === 1 ? by : 0),
+      clip: {
+        left: Math.max(clip.left, left),
+        top: Math.max(clip.top, top),
+        right: Math.min(clip.right, left + (part.w[at] ?? 0) * scale),
+        bottom: Math.min(clip.bottom, top + (part.h[at] ?? 0) * scale),
+        round: look.round * scale,
+      },
+    };
+  }
+}
+const asItIs = (size: number): number => size;
+/**
+ * Rows below each other, and all that is in a box that scrolls, begin on a whole pixel. So they move as
+ * a whole, and no two rows round differently. Browsers do the same.
+ */
+const whole = (size: number, { isMoving }: View): number =>
+  isMoving ? size : Math.floor(size + 0.5 + TIE);
+/** Rows far away from what can be seen aren't even drawn. */
+function canBeSeen({ w, h }: Part, left: number, top: number, { scale, clip }: View): boolean {
+  const [right, bottom] = [left + (w[0] ?? 0) * scale, top + (h[0] ?? 0) * scale];
+  return left < clip.right && right >= clip.left && top < clip.bottom && bottom >= clip.top;
+}

@@ -1,0 +1,67 @@
+import { expect, it } from "vitest";
+import { BOX, CROSSED, PICTURE, SHAPE, Shapes } from "#engine/shape";
+
+const rect = { x: 1.5, y: 2, wide: 3, high: 4 };
+/** The numbers of a shape, as the painter reads them. */
+function read({ floats, words }: Shapes, shape: number): object {
+  const at = shape * SHAPE;
+  const halves = (k: number): number[] => {
+    const word = words[at + k] ?? 0;
+    return [word & 0xffff, word >>> 16];
+  };
+  return {
+    rect: [...floats.subarray(at, at + 4)],
+    ...{ from: halves(4), kind: halves(5), more: halves(6) },
+    colors: [words[at + 7], words[at + 8]],
+  };
+}
+
+it("keeps every color, also the ones that a float would change", () => {
+  const shapes = new Shapes();
+  shapes.box(rect, { place: 2, fill: 0x7f8080ff, edge: 0xffffffff, line: 1.5, round: 7 });
+  expect(read(shapes, 0)).toEqual({
+    rect: [1.5, 2, 3, 4],
+    ...{ from: [0, 0], kind: [2, BOX], more: [7 * 16, 24] },
+    colors: [0x7f8080ff, 0xffffffff],
+  });
+});
+
+it("knows where a picture is in the store, and how big it is there", () => {
+  const shapes = new Shapes();
+  shapes.picture(rect, { u: 4000, v: 900, wide: 90, high: 22 }, 1);
+  expect(read(shapes, 0)).toMatchObject({
+    from: [4000, 900],
+    kind: [1, PICTURE],
+    more: [90, 22],
+    colors: [0, 0],
+  });
+  shapes.picture(rect, { u: 12, v: 34, wide: 56, high: 18 }, 2, {
+    ink: 0x1b2440ff,
+    isOnWhite: true,
+  });
+  shapes.picture(rect, { u: 12, v: 34, wide: 56, high: 18 }, 3, { ink: 0xe3def4ff });
+  expect(read(shapes, 1)).toMatchObject({ kind: [2, PICTURE], colors: [0x1b2440ff, 255] });
+  expect(read(shapes, 2)).toMatchObject({ kind: [3, PICTURE], colors: [0xe3def4ff, 128] });
+});
+
+it("grows, copies, and gives the copies places of their own", () => {
+  const row = new Shapes(1);
+  row.box(rect, { place: 0, fill: 1 });
+  row.box({ ...rect, x: 9 }, { place: 1, fill: 2, isCrossed: true });
+  const all = new Shapes(1);
+  all.box(rect, { place: 0, fill: 3 });
+  all.copy(row, 0, 2, 5);
+  all.copy(row, 1, 2, 7);
+  expect(all.count).toBe(4);
+  expect([0, 1, 2, 3].map((shape) => read(all, shape))).toMatchObject([
+    { kind: [0, BOX], colors: [3, 0] },
+    { kind: [5, BOX], colors: [1, 0] },
+    { rect: [9, 2, 3, 4], kind: [6, CROSSED], colors: [2, 0] },
+    { kind: [8, CROSSED] },
+  ]);
+  // What it was copied from is still the same.
+  expect(read(row, 1)).toMatchObject({ kind: [1, CROSSED] });
+  all.clear();
+  all.box(rect, { place: 0, fill: 4 });
+  expect(read(all, 0)).toMatchObject({ from: [0, 0], more: [0, 0], colors: [4, 0] });
+});

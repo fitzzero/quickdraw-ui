@@ -1,0 +1,322 @@
+// How big every box is, and where it sits. One rule: across, a box fills the box around it. Along,
+// it's as big as what is inside of it. A size, `rest` or a place says otherwise. The twin's CSS
+// says the same, and a test holds the two together. This file knows no browser. How big words are,
+// it asks.
+import type { Sits, Way } from "#bones/place";
+import type { Part } from "#engine/given";
+import { type Cell, type Cells, isBlock, isLifted, isScroller, leastOf } from "#engine/page";
+import type { Rect } from "#engine/shape";
+
+/** What layout can't know by itself. On the web the twin answers, on iOS CoreText. */
+export interface Ruler {
+  /** How wide the words of a box are in one piece. */
+  readonly wide: (part: Part, at: number) => number;
+  /** How many lines they take in this width. */
+  readonly lines: (part: Part, at: number, wide: number) => number;
+  /** The rows of a list. */
+  readonly rows: (part: Part, at: number) => readonly Part[];
+  /** How wide a scroll bar is. It takes no room on phones and Macs, and some on Windows and Linux. */
+  readonly bar: () => number;
+}
+/** The room for a page. */
+export interface Room {
+  readonly wide: number;
+  readonly high: number;
+  /** The page grows when there is more in it, as on a board: nobody can draw below a fold. */
+  readonly isLeast?: boolean;
+}
+
+/** Puts the size and the place of every box into the part, and into the parts of its rows. */
+export function layOut(part: Part, ruler: Ruler, { wide, high, isLeast = false }: Room): void {
+  const layout = new Layout(ruler);
+  const page = layout.read(part, cellAt(part.list, 0));
+  layout.widen(page, wide);
+  const needed = layout.need(page);
+  const isGrown = isLeast && needed > high;
+  layout.place(page, 0, 0, isGrown ? needed : high, !isGrown);
+}
+
+/** A box that is there right now, with those in it. Rows are boxes like any other. */
+interface Node {
+  readonly part: Part;
+  readonly cell: Cell;
+  /** The one it stands in, which for a row is its list. */
+  readonly around: Cell | undefined;
+  readonly kids: readonly Node[];
+  /**
+   * Where it goes along the way of the one around it. A box in the middle or at the end takes
+   * everything behind it along, also while it isn't there. So nothing jumps when it comes.
+   */
+  readonly side: Sits;
+  wide: number;
+  high: number;
+}
+
+const cellAt = ({ cells }: Cells, at: number): Cell => cells[at] as Cell;
+const sum = (list: readonly number[]): number => list.reduce((all, one) => all + one, 0);
+const most = (list: readonly number[]): number => list.reduce((all, one) => Math.max(all, one), 0);
+/** Browsers count in 64ths of a pixel, and so does this. Then sums are the same to the last digit. */
+const fine = (size: number): number => Math.floor(size * 64 + 0.001) / 64;
+const half = (size: number): number => Math.trunc(size * 32) / 64;
+
+const padsOf = ({ look }: Cell, way: Way): number =>
+  way === 0 ? look.padX * 2 + look.lead : look.padY * 2;
+/** No box gets smaller than its padding, unless that stands one step further in. */
+const slimmest = (cell: Cell, way: Way): number =>
+  cell.isShared || isScroller(cell) ? 0 : padsOf(cell, way);
+/** The size that the drawing gives it, but no less than its padding. */
+const givenSize = (cell: Cell, way: Way): number => Math.max(cell.size[way], slimmest(cell, way));
+const gapsOf = ({ cell, kids }: Node): number => cell.look.gap * Math.max(0, kids.length - 1);
+const isRest = ({ cell: { box } }: Node): boolean => box.rest === true;
+const takesRest = ({ cell, around }: Node, way: Way): boolean =>
+  cell.box.rest === true && !isLifted(cell) && around?.along === way;
+/** Whether it shows words of its own. A field is always one line high, whatever it says. */
+const says = ({ part, cell }: Node): boolean =>
+  !cell.rows && !cell.holds && cell.box.kind !== "field" && part.words[cell.at] !== "";
+
+/** Whether its height comes from outside, whatever is inside of it. A list never has one of its own. */
+const isHeld = ({ cell }: Node): boolean => (cell.isShared && !cell.rows) || cell.size[1] >= 0;
+
+const shift = (sits: Sits, spare: number): number =>
+  sits === "middle" ? half(spare) : sits === "end" ? spare : 0;
+export const further = (one: Sits, other: Sits): Sits =>
+  [one, other].includes("end") ? "end" : [one, other].includes("middle") ? "middle" : "start";
+
+class Layout {
+  private readonly ruler: Ruler;
+  private readonly bar: number;
+  constructor(ruler: Ruler) {
+    this.ruler = ruler;
+    this.bar = ruler.bar();
+  }
+
+  /** What is there right now. */
+  read(part: Part, cell: Cell, around?: Cell, side: Sits = "start"): Node {
+    const kids = cell.rows ? this.rowsOf(part, cell) : this.kidsOf(part, cell);
+    return { part, cell, around, kids, side, wide: 0, high: 0 };
+  }
+  private rowsOf(part: Part, cell: Cell): readonly Node[] {
+    return this.ruler.rows(part, cell.at).map((row) => this.read(row, cellAt(row.list, 0), cell));
+  }
+  private kidsOf(part: Part, cell: Cell): readonly Node[] {
+    const kids: Node[] = [];
+    let side: Sits = "start";
+    for (let at = cell.at + 1; at < cell.end; at = cellAt(part.list, at).end) {
+      const kid = cellAt(part.list, at);
+      if (isLifted(kid)) {
+        continue;
+      }
+      side = further(side, kid.sits[cell.along]);
+      if (part.isThere[at]) {
+        kids.push(this.read(part, kid, cell, side));
+      }
+    }
+    return kids;
+  }
+
+  // --- first all widths, from the outside in
+
+  /** Its padding across, and the scroll bar, which takes room there too. */
+  private sidesOf(cell: Cell): number {
+    return padsOf(cell, 0) + (isScroller(cell) && cell.along === 1 ? this.bar : 0);
+  }
+  /** How wide a box is by itself. */
+  private natural(node: Node): number {
+    const { part, cell, kids } = node;
+    const isOpen = takesRest(node, 0);
+    if (!isOpen && cell.size[0] >= 0) {
+      return givenSize(cell, 0);
+    }
+    const least = isOpen || cell.rows ? 0 : cell.look.wide;
+    if (!cell.holds && !cell.rows) {
+      const words = says(node) ? this.ruler.wide(part, cell.at) : 0;
+      return Math.max(least, words + padsOf(cell, 0));
+    }
+    const sizes = kids.map((kid) => this.natural(kid));
+    return this.sidesOf(cell) + (cell.along === 0 ? sum(sizes) + gapsOf(node) : most(sizes));
+  }
+  private widthAcross(node: Node, room: number): number {
+    const { cell } = node;
+    const isOwn = cell.size[0] >= 0 || cell.sits[0] !== "fill";
+    return across(cell, 0, room, isOwn ? this.natural(node) : 0);
+  }
+  widen(node: Node, wide: number): void {
+    node.wide = wide;
+    const { cell, kids } = node;
+    const room = Math.max(0, wide - this.sidesOf(cell));
+    if (cell.along === 1) {
+      for (const kid of kids) {
+        this.widen(kid, this.widthAcross(kid, room));
+      }
+      return;
+    }
+    let left = room - gapsOf(node);
+    for (const kid of kids.filter((one) => !isRest(one))) {
+      this.widen(kid, this.natural(kid));
+      left -= kid.wide;
+    }
+    const rests = kids.filter(isRest);
+    const share = fine(Math.max(0, left) / Math.max(1, rests.length));
+    for (const kid of rests) {
+      this.widen(kid, Math.max(share, slimmest(kid.cell, 0)));
+    }
+  }
+
+  // --- then how high each box is by itself, from the inside out
+
+  need(node: Node): number {
+    const { cell, kids } = node;
+    const sizes = kids.map((kid) => this.need(kid));
+    const inside = cell.along === 1 ? sum(sizes) + gapsOf(node) : most(sizes);
+    const needed = cell.look.padY * 2 + this.wordsHigh(node) + inside;
+    const isOpen = cell.rows !== undefined || takesRest(node, 1);
+    node.high = isOpen
+      ? needed
+      : cell.size[1] >= 0
+        ? givenSize(cell, 1)
+        : Math.max(leastOf(cell, 1), needed);
+    return node.high;
+  }
+  private wordsHigh(node: Node): number {
+    const { part, cell, wide } = node;
+    const { line } = cell.look.words;
+    if (!cell.holds && cell.box.kind === "field") {
+      return line;
+    }
+    return says(node) ? this.ruler.lines(part, cell.at, wide - padsOf(cell, 0)) * line : 0;
+  }
+
+  // --- last where each of them stands
+
+  /** `isSet` says that the height comes from outside, and doesn't follow from what is inside. */
+  place(node: Node, left: number, top: number, high: number, isSet: boolean): void {
+    const { part, cell, wide } = node;
+    node.high = high;
+    stand(part, cell.at, { x: left, y: top, wide, high });
+    if (cell.along === 0) {
+      this.placeAcross(node, isSet);
+    } else {
+      this.placeDown(node, isSet);
+    }
+    if (cell.holds) {
+      this.placeOver(node);
+    }
+  }
+  /** The boxes of a row. */
+  private placeAcross(node: Node, isSet: boolean): void {
+    const { cell, kids, wide, high } = node;
+    const { padX, padY, gap } = cell.look;
+    const room = Math.max(0, high - padY * 2);
+    const rest = wide - this.sidesOf(cell) - sum(kids.map((kid) => kid.wide)) - gapsOf(node);
+    const spare = kids.some(isRest) ? 0 : Math.max(0, rest);
+    let left = padX;
+    for (const kid of kids) {
+      const { sits } = kid.cell;
+      // What scrolls sideways is as high as its room, and so it holds back what is in it.
+      const own = across(kid.cell, 1, room, kid.high, isSet || isScroller(cell));
+      const top = padY + shift(sits[1], room - own);
+      this.put(
+        node,
+        kid,
+        left + shift(kid.side, spare),
+        top,
+        own,
+        isHeld(kid) || sits[1] === "fill",
+      );
+      left += kid.wide + gap;
+    }
+  }
+  /** The boxes of a column. */
+  private placeDown(node: Node, isSet: boolean): void {
+    const { cell, kids, wide, high } = node;
+    const { padX, padY, gap } = cell.look;
+    const room = Math.max(0, wide - this.sidesOf(cell));
+    const sizes = heightsOf(node, isSet && !isScroller(cell));
+    const spare = kids.some(isRest) ? 0 : Math.max(0, high - padY * 2 - sum(sizes) - gapsOf(node));
+    const isSetInside = isSet && !isScroller(cell) && !isBlock(cell);
+    let top = padY;
+    for (const [k, kid] of kids.entries()) {
+      const size = sizes[k] ?? 0;
+      const left = padX + shift(kid.cell.sits[0], room - kid.wide);
+      this.put(node, kid, left, top + shift(kid.side, spare), size, isHeld(kid) || isSetInside);
+      top += size + gap;
+    }
+  }
+  /** `left` and `top` count from the box around it. A row counts its own boxes from itself, so it can move as a whole. */
+  private put(
+    { part, cell }: Node,
+    kid: Node,
+    left: number,
+    top: number,
+    high: number,
+    isSet: boolean,
+  ): void {
+    if (cell.rows) {
+      [kid.part.left, kid.part.top] = [left, top];
+      this.place(kid, 0, 0, high, isSet);
+    } else {
+      this.place(kid, (part.x[cell.at] ?? 0) + left, (part.y[cell.at] ?? 0) + top, high, isSet);
+    }
+  }
+  /** What lies over a box has all of it to fill. */
+  private placeOver({ part, cell, wide, high }: Node): void {
+    for (let at = cell.at + 1; at < cell.end; at = cellAt(part.list, at).end) {
+      const over = cellAt(part.list, at);
+      if (!isLifted(over) || !part.isThere[at]) {
+        continue;
+      }
+      const node = this.read(part, over);
+      this.widen(node, this.widthAcross(node, wide));
+      const own = this.need(node);
+      const isFull = over.size[1] < 0 && over.sits[1] === "fill";
+      const least = Math.max(leastOf(over, 1), slimmest(over, 1));
+      const size = Math.max(least, isFull ? high : Math.min(high, own));
+      const left = (part.x[cell.at] ?? 0) + shift(over.sits[0], wide - node.wide);
+      const top = (part.y[cell.at] ?? 0) + shift(over.sits[1], Math.max(0, high - size));
+      this.place(node, left, top, size, true);
+    }
+  }
+}
+
+/** Writes down where a box stands. Whoever drew the part has to know whether anything in it moved. */
+function stand(part: Part, at: number, rect: Rect): void {
+  const { x, y, w, h } = part;
+  if (x[at] !== rect.x || y[at] !== rect.y || w[at] !== rect.wide || h[at] !== rect.high) {
+    [x[at], y[at], w[at], h[at]] = [rect.x, rect.y, rect.wide, rect.high];
+    part.moves++;
+  }
+}
+
+/** How much of the room across it a box takes. Nothing is held back where that room follows from what is inside. */
+function across(cell: Cell, way: Way, room: number, own: number, isSet = true): number {
+  const limit = isSet ? room : own;
+  if (cell.size[way] >= 0) {
+    return Math.max(slimmest(cell, way), Math.min(limit, own));
+  }
+  const least = Math.max(cell.rows ? 0 : leastOf(cell, way), slimmest(cell, way));
+  return Math.max(least, cell.sits[way] === "fill" ? room : Math.min(limit, own));
+}
+/**
+ * How high the boxes of a column get. Those that take the rest get equal shares where the height
+ * comes from outside. Elsewhere each keeps what it needs, and gets a share on top.
+ */
+function heightsOf(node: Node, isEqual: boolean): readonly number[] {
+  const { cell, kids, high } = node;
+  const rests = kids.filter(isRest);
+  if (rests.length === 0) {
+    return kids.map((kid) => kid.high);
+  }
+  const taken = sum(kids.map((kid) => (isEqual && isRest(kid) ? 0 : kid.high)));
+  const left = high - cell.look.padY * 2 - gapsOf(node) - taken;
+  const share = fine(Math.max(0, left) / rests.length);
+  // Too little room, and no height from outside: all of them give up the same part of what they hold.
+  const held = sum(rests.map((kid) => Math.max(0, kid.high - slimmest(kid.cell, 1))));
+  const keeps = left < 0 && held > 0 ? Math.max(0, 1 + left / held) : 1;
+  return kids.map((kid) => {
+    if (!isRest(kid)) {
+      return kid.high;
+    }
+    const least = slimmest(kid.cell, 1);
+    return Math.max(least, share + (isEqual ? 0 : least + (kid.high - least) * keeps));
+  });
+}

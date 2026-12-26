@@ -1,0 +1,518 @@
+{
+  "03-one-chat": {
+    "questions": [
+      {
+        "text": "Which boxes directly inside List can be seen in the case called \"loading\" and in no other case? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which boxes directly inside Details can be seen in the case called \"admin\" and in no other case? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which words does the screen show on Invite?",
+        "not": ["today"]
+      },
+      {
+        "text": "Which of the boxes directly inside Details can hold more than fits into them, so that their content moves? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which of the boxes directly inside List stand for any number of their kind? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which boxes directly inside Details can be seen in the case called \"moderator\" and in no other case? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box comes directly after Head in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "The Composer of Chat page gets one more link. On which screens will it show? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "The drawing names the box that Drawer covers. Which one is it?",
+        "not": ["today"]
+      },
+      {
+        "text": "Chat phone gets 100 taller. Which one of the boxes directly inside it gets taller with it?"
+      },
+      {
+        "text": "Which box comes directly after Your chats in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "Chat page gets 100 wider. Which one of the boxes directly inside it gets wider with it?",
+        "not": ["today"]
+      },
+      {
+        "text": "The screen Chat page gets 100 taller. Which one of the boxes directly inside Details gets taller with it?"
+      },
+      {
+        "text": "The Messages of Chat page gets one more link. On which screens will it show? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box comes directly after Home in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "The Sidebar of Chats page gets one more link. On which screens will it show? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "The drawing names the box that Side covers. Which one is it?",
+        "not": ["today"]
+      },
+      {
+        "text": "The drawing names the box that Note covers. Which one is it?",
+        "not": ["today"]
+      },
+      {
+        "text": "Which words does the screen show on Draft?",
+        "not": ["today"]
+      },
+      {
+        "text": "Which words does the screen show on Note?",
+        "not": ["today"]
+      }
+    ],
+    "changes": [
+      {
+        "text": "Add a button called Print inside Not sent, right after Retry. The screen shows \"Print\" on it.",
+        "not": ["today"]
+      },
+      {
+        "text": "Remove Role."
+      },
+      {
+        "text": "Question should be seen in the case called \"late\" and in no other.",
+        "not": ["today"]
+      }
+    ]
+  },
+  "04-game-page": {
+    "questions": [
+      {
+        "text": "The Sidebar of Game gets one more link. On which screens will it show? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which boxes directly inside Runner can be seen in the case called \"party\"? Name all, also those that can always be seen.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which boxes directly inside Runner can be seen in the case called \"party\" and in no other case? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Two boxes are called Sidebar. Which boxes are they directly inside of? Name both."
+      },
+      {
+        "text": "Which boxes directly inside Table can be seen in the case called \"filled\" and in no other case? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which boxes have an arrow that ends at Chat panel? Name all."
+      },
+      {
+        "text": "Which of the boxes directly inside Table stand for any number of their kind? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which of the boxes directly inside Start stand for any number of their kind? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box comes directly after Progress in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "The drawing names the box that Start covers. Which one is it?",
+        "not": ["today"]
+      },
+      {
+        "text": "Which words does the screen show on Name?",
+        "not": ["today"]
+      },
+      {
+        "text": "Which words does the screen show on Nobody?",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box comes directly after Path in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "The drawing names the box that Chat panel covers. Which one is it?",
+        "not": ["today"]
+      },
+      {
+        "text": "Which of the boxes directly inside Chat panel can hold more than fits into them, so that their content moves? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "The drawing names the box that Leaderboard covers. Which one is it?",
+        "not": ["today"]
+      },
+      {
+        "text": "Which of the boxes directly inside Scores page can hold more than fits into them, so that their content moves? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box comes directly after Home in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "Which words does the screen show on Draft?",
+        "not": ["today"]
+      },
+      {
+        "text": "Scores page gets 100 wider. Which one of the boxes directly inside it gets wider with it?",
+        "not": ["today"]
+      }
+    ],
+    "changes": [
+      {
+        "text": "Rename Draft to Sable. Whatever points to it still has to."
+      },
+      {
+        "text": "Put Score and All high scores beside one another, from left to right, in a new box called Pair, where Score stands now."
+      },
+      {
+        "text": "Swap Bar and World."
+      }
+    ]
+  },
+  "05-admin-service": {
+    "questions": [
+      {
+        "text": "Which of the boxes directly inside Entries stand for any number of their kind? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which boxes directly inside Entries can be seen in the case called \"loading\" and in no other case? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box comes directly after Top in the layout, and does it stand to the right of it or below it? Answer like: Name, right",
+        "not": ["today"]
+      },
+      {
+        "text": "Which boxes directly inside Entries can be seen in the case called \"filled\"? Name all, also those that can always be seen.",
+        "not": ["today"]
+      },
+      {
+        "text": "Admin page gets 100 wider. Which one of the boxes directly inside it gets wider with it?",
+        "not": ["today"]
+      },
+      {
+        "text": "Which of the boxes directly inside Access stand for any number of their kind? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box comes directly after Created At in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "The Main of Admin page gets one more link. On which screens will it show? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "The Sidebar of Admin page gets one more link. On which screens will it show? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Count the boxes directly inside Chats admin. What is the number?",
+        "not": ["today"]
+      },
+      {
+        "text": "One measure is given for Really. Is it the horizontal or the vertical one, and how much? Answer like: horizontal, 50",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box comes directly after ID in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "The screen Admin page gets 100 wider. Which one of the boxes directly inside Head gets wider with it?",
+        "not": ["today"]
+      },
+      {
+        "text": "Chats admin gets 100 wider. Which one of the boxes directly inside it gets wider with it?",
+        "not": ["today"]
+      },
+      {
+        "text": "Two boxes are called Details. Which boxes are they directly inside of? Name both.",
+        "not": ["today"]
+      },
+      {
+        "text": "The drawing names the box that Really covers. Which one is it?",
+        "not": ["today"]
+      },
+      {
+        "text": "An arrow starts at Entry. At which box does it end?"
+      },
+      {
+        "text": "What is Hint? a) a heading, b) other words to read, c) an image, d) something to press, e) a way to another place, f) something to type into, g) something to turn on and off. Answer with the letter.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which boxes directly inside Entries can be seen in the case called \"loading\"? Name all, also those that can always be seen.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which words does the screen show on Hint?",
+        "not": ["today"]
+      }
+    ],
+    "changes": [
+      {
+        "text": "Move Created At into Links, as the last box there."
+      },
+      {
+        "text": "The arrow from Rows per page to Sizes should end at Links instead."
+      },
+      {
+        "text": "Change the words on Hint to \"Write here\".",
+        "not": ["today"]
+      }
+    ]
+  },
+  "08-night-post": {
+    "questions": [
+      {
+        "text": "Which boxes have an arrow that ends at Skein? Name all."
+      },
+      {
+        "text": "Following the arrows, one gets from Gate to Dray through exactly one other box. Through which one?"
+      },
+      {
+        "text": "Count the boxes directly inside Vault. What is the number?"
+      },
+      {
+        "text": "Which box comes directly after Ombra in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "An arrow starts at Dray. At which box does it end?"
+      },
+      {
+        "text": "Which box is Vint directly inside of?"
+      },
+      {
+        "text": "Which box comes directly after Parrow in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "What is Fennick? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box comes directly after Dray in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "What is Gate? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["today"]
+      },
+      {
+        "text": "Following the arrows, one gets from Ombra to Vint through exactly one other box. Through which one?"
+      },
+      {
+        "text": "Following the arrows, one gets from Dray to Fennick through exactly one other box. Through which one?"
+      },
+      {
+        "text": "Which box is Skein directly inside of?"
+      },
+      {
+        "text": "Which box is Loom directly inside of?"
+      },
+      {
+        "text": "Which box is Dray directly inside of?"
+      },
+      {
+        "text": "Which of the boxes directly inside Mill stand for any number of their kind? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "What is Reader app? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which boxes have an arrow that ends at Parrow? Name all."
+      },
+      {
+        "text": "Arrows start at Tessel. At which boxes do they end? Name all."
+      },
+      {
+        "text": "An arrow starts at Quern. At which box does it end?"
+      }
+    ],
+    "changes": [
+      {
+        "text": "Rename Mill to Sable. Whatever points to it still has to."
+      },
+      {
+        "text": "The arrow from Gate to Tessel should end at Vint instead."
+      },
+      {
+        "text": "Add a service called Sorrel, right after Fennick."
+      }
+    ]
+  },
+  "09-starter-back-end": {
+    "questions": [
+      {
+        "text": "Following the arrows, one gets from Rate limits to Session table through exactly one other box. Through which one?"
+      },
+      {
+        "text": "What is World loop? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box is Subscriptions directly inside of?"
+      },
+      {
+        "text": "Count the boxes directly inside Services. What is the number?"
+      },
+      {
+        "text": "Following the arrows, one gets from Definitions to Score table through exactly one other box. Through which one?"
+      },
+      {
+        "text": "Count the boxes directly inside Who may do what. What is the number?"
+      },
+      {
+        "text": "Following the arrows, one gets from Socket to Session table through exactly one other box. Through which one?"
+      },
+      {
+        "text": "Which box comes directly after Sessions in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "An arrow starts at Services. At which box does it end?"
+      },
+      {
+        "text": "Which boxes have an arrow that ends at User table? Name all."
+      },
+      {
+        "text": "Which boxes have an arrow that ends at World loop? Name all."
+      },
+      {
+        "text": "Which box comes directly after Messages in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "Which boxes have an arrow that ends at Services? Name all."
+      },
+      {
+        "text": "An arrow starts at Subscriptions. At which box does it end?"
+      },
+      {
+        "text": "Which box comes directly after Chats in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "What is Sign-in providers? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["today"]
+      },
+      {
+        "text": "Count the boxes directly inside Postgres. What is the number?"
+      },
+      {
+        "text": "An arrow starts at Row rules. At which box does it end?"
+      },
+      {
+        "text": "Which box is Sign-in routes directly inside of?"
+      },
+      {
+        "text": "Which box is Device table directly inside of?"
+      }
+    ],
+    "changes": [
+      {
+        "text": "Move Row rules into Front door, as the last box there."
+      },
+      {
+        "text": "Swap Document table and Device table."
+      },
+      {
+        "text": "Rename Web app to Sable. Whatever points to it still has to."
+      }
+    ]
+  },
+  "11-machine-hall": {
+    "questions": [
+      {
+        "text": "Which of the boxes directly inside Teal stand for any number of their kind? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which boxes directly inside Indigo can be seen in the case called \"storm\" and in no other case? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box comes directly after Ochre in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "Which boxes have an arrow that ends at Thorn? Name all."
+      },
+      {
+        "text": "Which boxes directly inside Sienna can be seen in the case called \"harvest\"? Name all, also those that can always be seen.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box is Bramble directly inside of?"
+      },
+      {
+        "text": "Which of the boxes directly inside Umber stand for any number of their kind? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which boxes directly inside Sienna can be seen in the case called \"harvest\" and in no other case? Name all.",
+        "not": ["today"]
+      },
+      {
+        "text": "Count the boxes directly inside South row. What is the number?",
+        "not": ["today"]
+      },
+      {
+        "text": "Following the arrows, one gets from Moss to Eddy through exactly one other box. Through which one?"
+      },
+      {
+        "text": "Count the boxes directly inside Cobalt. What is the number?"
+      },
+      {
+        "text": "Which boxes have an arrow that ends at Dell? Name all."
+      },
+      {
+        "text": "Arrows start at Sedge. At which boxes do they end? Name all."
+      },
+      {
+        "text": "How much does Sienna measure from its front to its back? Answer with the number.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which box comes directly after Umber in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "Following the arrows, one gets from Harbor desk to Fen through exactly one other box. Through which one?"
+      },
+      {
+        "text": "Which box comes directly after Tove in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "What is Tarn? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["today"]
+      },
+      {
+        "text": "How much does Umber measure from its front to its back? Answer with the number.",
+        "not": ["today"]
+      },
+      {
+        "text": "Which of the boxes directly inside Sienna stand for any number of their kind? Name all.",
+        "not": ["today"]
+      }
+    ],
+    "changes": [
+      {
+        "text": "Put Moss and Dell beside one another, from left to right, in a new box called Pair, where Moss stands now."
+      },
+      {
+        "text": "Move Eddy into Cobalt, as the last box there."
+      },
+      {
+        "text": "Swap Harbor desk and North row."
+      }
+    ]
+  }
+}

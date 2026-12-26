@@ -1,0 +1,60 @@
+// A whole page as text: its first picture, for whoever sends it to a browser. That's a build today,
+// and a server later. There's no script in it, and it needs none to look right.
+import type { Filled } from "#draw/fill";
+import { newPart, type Part, rowsOf, take } from "#engine/given";
+import type { Tree } from "#bones/tree";
+import { type Cell, type Page, prepare } from "#engine/page";
+import { inDark, type Skin } from "#skin/skin";
+import { colors, hands, sizes } from "#twin/css";
+import { pageHtml, rowHtml } from "#twin/html";
+
+export interface Written {
+  /** Its style sheets. A page shows nothing before it has them, so they come first. */
+  readonly head: string;
+  /** Its HTML. It goes into an element with the class `qd`, which has the size of the page. */
+  readonly body: string;
+}
+/** More rows than any screen shows at once. The player adds the others. */
+const MOST_ROWS = 24;
+
+export function write({ drawing, screen, values }: Filled, skin: Skin): Written {
+  const page = prepare(drawing, screen, skin);
+  const part = newPart(page);
+  take(part, values);
+  return { head: sheetsOf(page, drawing), body: pageHtml(page, part, rowsHtml) };
+}
+/** The style sheets of a page: for the light, and for the dark when its skin knows about that. */
+export function sheetsOf(page: Page, drawing: Tree): string {
+  const { screen, skin } = page;
+  if (!skin.dark) {
+    return sheet(sizes(page)) + sheet(hands(page)) + sheet(colors(page), COLORS);
+  }
+  const dark = prepare(drawing, screen, inDark(skin));
+  return [
+    sheet(sizes(page)),
+    sheet(hands(page), BY_DAY) + sheet(hands(dark), BY_NIGHT),
+    sheet(colors(page), COLORS + BY_DAY) + sheet(colors(dark), COLORS + BY_NIGHT),
+  ].join("");
+}
+function rowsHtml(list: Cell, part: Part): string {
+  const given = rowsOf(part, list);
+  if (!given?.items || !list.rows) {
+    return "";
+  }
+  const { items, row, shared } = given;
+  const one = newPart(list.rows);
+  return items
+    .slice(0, MOST_ROWS)
+    .map((item) => {
+      take(one, row(item as never, shared as never));
+      return rowHtml(one, rowsHtml);
+    })
+    .join("");
+}
+
+/** The player finds the sheets by their mark. Those for color are off while the engine draws. */
+const COLORS = " data-colors";
+const BY_DAY = ' media="not all and (prefers-color-scheme:dark)"';
+const BY_NIGHT = ' media="(prefers-color-scheme:dark)"';
+const sheet = (rules: string, about = ""): string =>
+  `<style data-qd${about}>\n${rules}\n</style>\n`;

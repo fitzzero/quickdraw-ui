@@ -1,5 +1,13 @@
 {
-  "engine": 5,
-  "web": 5,
+  "draw": 4.7,
+  "bones": 14.1,
+  "code": 9.5,
+  "board": 43.5,
+  "skin": 1.5,
+  "engine": 9.6,
+  "checks": 1.5,
+  "twin": 10,
+  "web": 26,
+  "web/board": 71.5,
   "all": 45
 }

@@ -1,0 +1,51 @@
+{
+  "title": "Lair",
+  "boxes": [
+    {
+      "name": "Lair",
+      "kind": "screen",
+      "w": 390,
+      "h": 844,
+      "kids": [
+        {
+          "name": "Bar",
+          "row": true,
+          "h": 64,
+          "kids": [
+            { "name": "Menu", "kind": "button", "words": "Menu" },
+            { "name": "My hoard", "kind": "title", "words": "My hoard", "rest": true }
+          ]
+        },
+        {
+          "name": "Hoard",
+          "rest": true,
+          "scrolls": true,
+          "kids": [
+            { "name": "Gold", "h": 120, "thick": 12 },
+            { "name": "Ruby", "h": 120, "thick": 12 }
+          ]
+        },
+        {
+          "name": "Dragon",
+          "kind": "3D model",
+          "w": 200,
+          "h": 160,
+          "over": "Lair.Bar.Menu",
+          "near": [
+            { "side": "in front of", "to": "Lair.Hoard.Gold" },
+            { "side": "behind", "to": "Lair.Hoard.Ruby" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Map",
+      "kind": "screen",
+      "w": 390,
+      "h": 844,
+      "near": [{ "side": "behind", "to": "Lair", "by": 400 }],
+      "turned": 30
+    }
+  ],
+  "arrows": [{ "from": "Lair.Bar.Menu", "to": "Lair.Dragon", "does": "opens" }]
+}

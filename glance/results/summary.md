@@ -1,0 +1,3 @@
+1. **Hand an agent the drawing as it is.** Nobody has to explain the form. At first sight 99.6% of all answers were right with the short text, and 99.8% with typed code.
+2. **Take small changes from an agent, never a whole text.** Three of the four models can do both. But Claude's small one once gave back only the part it had changed, and most of that drawing was gone for good. With small changes it lost 2 of 141 things in forty steps, and the others none.
+3. **A picture can't stand in for the text.** Claude's models got 90% from pictures, and all ten of their misses are about arrows. The program that asks Gemini takes no pictures.

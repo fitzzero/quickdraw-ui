@@ -1,0 +1,98 @@
+import { expect, it } from "vitest";
+import {
+  box,
+  button,
+  column,
+  drawing,
+  field,
+  picture,
+  row,
+  screen,
+  text,
+  toggle,
+} from "#draw/index";
+import { type Page, prepare } from "#engine/page";
+import { bones } from "#skin/bones";
+import { colors, hands, sizes } from "#twin/css";
+
+const all = drawing({
+  Home: screen({
+    Head: row({ Name: text("Home").rest, Find: field("Find").rest, Dark: toggle("Dark") }),
+    List: column.rest.scrolls({ Line: row.many({ Photo: picture, Go: button("Go") }) }),
+    Strip: row.scrolls({ Card: column.many.wide(200)({ Space: box }) }),
+    Note: column.over("Home").at("bottom")({ Ok: button("Ok") }),
+  }),
+});
+const page: Page = prepare(all, "Home", bones);
+
+/** Every declaration of a style sheet by its property. */
+const properties = (sheet: string): readonly string[] =>
+  [...sheet.matchAll(/[{;]([a-z-]+):/g)].map(([, name = ""]) => name);
+/** What the first rule for a box says. */
+function ruleFor(one: Page, name: string): string {
+  const { id } = one.cells.find(({ box: { name: own } }) => own === name) ?? {};
+  return sizes(one).match(new RegExp(`^\\.b${id}\\{(.*?)\\}`, "m"))?.[1] ?? "";
+}
+const COLORS = /^(color|background|box-shadow|text-shadow|outline-color|scrollbar-color|opacity)$/;
+
+it("keeps sizes and colors apart, so nothing moves when the colors go", () => {
+  const others = properties(hands(page) + colors(page)).filter((name) => !COLORS.test(name));
+  expect(others).toEqual([]);
+  // Without the colors, nothing can be seen.
+  const named = [...sizes(page).matchAll(/[{;](?:color|background):([^;}]+)/g)];
+  expect(new Set(named.map(([, color]) => color))).toEqual(
+    new Set(["transparent", "inherit", "none"]),
+  );
+});
+
+it("leaves to the browser what only a browser can draw, also without the colors", () => {
+  const always = hands(page);
+  expect(always).toMatch(/:focus-visible\{outline-color:/);
+  expect(always).toMatch(/::selection\{background:/);
+  expect(always).toMatch(/>\.v\{scrollbar-color:/);
+  const { id } = page.cells.find(({ box: { name } }) => name === "Find") ?? {};
+  expect(always).toContain(`.b${id}:focus-within{color:`);
+  // A field that nobody types in is drawn by the engine.
+  expect(always).not.toContain(`.b${id}{`);
+});
+
+it("has no rule that makes a browser look at the whole page for each new row", () => {
+  // `a ~ b` and `a + b` do that when both sides can be any element.
+  expect(`${sizes(page)}${hands(page)}${colors(page)}`).not.toMatch(/[~+][^{}]*\{/);
+});
+
+it("lets the browser follow the rule for sizes of a drawing", () => {
+  const rule = (name: string): string => ruleFor(page, name);
+  expect(rule("Home")).toMatch(/^position:absolute;inset:0;display:flex;flex-direction:column/);
+  // Across, a box fills. Along, it's as big as its content.
+  expect(rule("Head")).toContain("align-self:stretch;flex:none");
+  expect(rule("List")).toContain("flex:1000000 1 0%;min-height:0");
+  // What lies on top sits at its side, and is never higher than what it lies over.
+  expect(rule("Note")).toContain("max-height:100%;flex:none;margin-top:auto");
+});
+
+it("scrolls the way the boxes follow each other", () => {
+  const rules = sizes(page);
+  expect(rules.match(/overflow:hidden auto/g)).toHaveLength(1);
+  expect(rules.match(/overflow:auto hidden/g)).toHaveLength(1);
+});
+
+it("lets a whole page scroll", () => {
+  const long = prepare(drawing({ Long: screen.scrolls({ Note: box }) }), "Long", bones);
+  // The last one counts. With `relative`, the page would be as high as everything in it.
+  const places = [...ruleFor(long, "Long").matchAll(/position:(\w+)/g)].map(([, place]) => place);
+  expect(places.at(-1)).toBe("absolute");
+});
+
+it("shows that somebody holds down a row, but not while they press a button in it", () => {
+  const tree = drawing({
+    Home: screen({
+      Row: row.many({ Name: text }),
+      Card: row.many({ Go: button("Go") }),
+      Head: row({ Name: text }),
+    }),
+  });
+  const rules = colors(prepare(tree, "Home", bones));
+  expect(rules.match(/\[data-press\]:active\{background:/g)).toHaveLength(1);
+  expect(rules.match(/\[data-press\]:active:not\(:has\(:active\)\)\{background:/g)).toHaveLength(1);
+});

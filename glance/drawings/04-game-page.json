@@ -1,0 +1,166 @@
+{
+  "title": "The game page",
+  "boxes": [
+    {
+      "name": "Game",
+      "kind": "screen",
+      "row": true,
+      "w": 1280,
+      "h": 800,
+      "kids": [
+        {
+          "name": "Sidebar",
+          "w": 280,
+          "kids": [
+            { "name": "Home", "kind": "link", "words": "Home" },
+            { "name": "Chats", "kind": "link", "words": "Chats" },
+            { "name": "Game", "kind": "link", "words": "Game" },
+            { "name": "Scores", "kind": "link", "words": "Scores" },
+            { "name": "User", "kind": "button" }
+          ]
+        },
+        {
+          "name": "Main",
+          "rest": true,
+          "kids": [
+            {
+              "name": "Bar",
+              "row": true,
+              "h": 64,
+              "kids": [
+                { "name": "Path", "kind": "link", "rest": true },
+                { "name": "GitHub", "kind": "link", "words": "GitHub" }
+              ]
+            },
+            { "name": "World", "rest": true }
+          ]
+        },
+        {
+          "name": "Start",
+          "w": 380,
+          "over": "Game.Main.World",
+          "at": "middle",
+          "kids": [
+            { "name": "Title", "kind": "title" },
+            { "name": "Best run", "kind": "text", "state": "player" },
+            { "name": "Name", "kind": "field", "words": "Pick a snake name...", "state": "guest" },
+            { "name": "Go", "kind": "button" },
+            {
+              "name": "Party",
+              "state": "player",
+              "kids": [
+                { "name": "Play with friends", "kind": "title", "words": "Play with friends" },
+                { "name": "Host a party", "kind": "button", "words": "Host a party" },
+                {
+                  "name": "Enter",
+                  "row": true,
+                  "kids": [
+                    { "name": "Code", "kind": "field", "rest": true },
+                    { "name": "Join", "kind": "button", "words": "Join" }
+                  ]
+                }
+              ]
+            },
+            { "name": "All-time best", "kind": "title", "words": "All-time best" },
+            {
+              "name": "Score",
+              "row": true,
+              "h": 28,
+              "many": true,
+              "kids": [
+                { "name": "Rank", "kind": "text" },
+                { "name": "Player", "kind": "text", "rest": true },
+                { "name": "Length", "kind": "text" }
+              ]
+            },
+            { "name": "All high scores", "kind": "link", "words": "All high scores" }
+          ]
+        },
+        {
+          "name": "Leaderboard",
+          "w": 220,
+          "over": "Game.Main.World",
+          "at": "top right",
+          "kids": [
+            {
+              "name": "Runner",
+              "row": true,
+              "many": true,
+              "kids": [
+                { "name": "Player", "kind": "text", "rest": true },
+                { "name": "Length", "kind": "text" },
+                { "name": "Delay", "kind": "text", "state": "party" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Talk",
+          "kind": "button",
+          "over": "Game.Main.World",
+          "at": "bottom right",
+          "state": "player"
+        },
+        {
+          "name": "Chat panel",
+          "w": 360,
+          "h": 480,
+          "over": "Game.Main.World",
+          "at": "bottom right",
+          "kids": [
+            {
+              "name": "Head",
+              "row": true,
+              "h": 36,
+              "kids": [
+                { "name": "Room", "kind": "title", "rest": true },
+                { "name": "Minimize", "kind": "button" }
+              ]
+            },
+            { "name": "Messages", "rest": true, "scrolls": true },
+            { "name": "Draft", "kind": "field", "words": "Type a message..." }
+          ]
+        },
+        {
+          "name": "Cover",
+          "over": "Game.Main.World",
+          "state": "loading",
+          "kids": [
+            { "name": "Progress", "kind": "picture" },
+            { "name": "What it does", "kind": "text" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Scores page",
+      "kind": "screen",
+      "row": true,
+      "w": 1280,
+      "h": 800,
+      "kids": [
+        { "name": "Sidebar", "same": "Game.Sidebar" },
+        {
+          "name": "Table",
+          "rest": true,
+          "scrolls": true,
+          "kids": [
+            { "name": "Best", "row": true, "h": 48, "many": true, "state": "filled" },
+            {
+              "name": "Nobody",
+              "kind": "text",
+              "words": "No scores yet, go play!",
+              "state": "empty"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "arrows": [
+    { "from": "Game.Start.Go", "to": "Game.Start", "does": "closes" },
+    { "from": "Game.Talk", "to": "Game.Chat panel", "does": "opens" },
+    { "from": "Game.Chat panel.Head.Minimize", "to": "Game.Chat panel", "does": "closes" },
+    { "from": "Game.Start.All high scores", "to": "Scores page", "does": "goes there" }
+  ]
+}

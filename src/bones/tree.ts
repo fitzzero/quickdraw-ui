@@ -1,0 +1,165 @@
+// The tree: one drawing as plain data. Layout, painter, board and running code read nothing
+// else. Every notation is written from it and read back into it.
+
+/** What a box can be: a screen, something on a screen, or a part of a back end. */
+export const KINDS = [
+  "screen",
+  "title",
+  "text",
+  "picture",
+  "button",
+  "link",
+  "field",
+  "toggle",
+  "model",
+  "service",
+  "database",
+  "files",
+  "queue",
+  "job",
+  "external",
+] as const;
+export type Kind = (typeof KINDS)[number];
+/** What somebody can use. */
+export const isUsed = (kind: Kind | undefined): boolean =>
+  kind === "button" || kind === "link" || kind === "field" || kind === "toggle";
+
+/** `middle` alone names both directions. Every other place says one or both by name. */
+export const PLACES = [
+  "middle",
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "top left",
+  "top middle",
+  "top right",
+  "left middle",
+  "right middle",
+  "bottom left",
+  "bottom middle",
+  "bottom right",
+] as const;
+export type Place = (typeof PLACES)[number];
+
+export const SIDES = ["behind", "in front of", "right of", "left of", "above", "below"] as const;
+export type Side = (typeof SIDES)[number];
+
+/** A place that another box gives, in depth too. */
+export interface Near {
+  readonly side: Side;
+  readonly to: string;
+  /** How far away. Without it, right beside the other one. */
+  readonly by?: number;
+}
+
+/** What is known about a box. A fact that isn't known is no field at all. */
+export interface Facts {
+  /** Without one it's a plain box. */
+  readonly kind?: Kind;
+  /** What the screen says. Without them, code gives the words. */
+  readonly words?: string;
+  /** What is inside goes from left to right. Without it, from top to bottom. */
+  readonly row?: true;
+  readonly wide?: number;
+  readonly high?: number;
+  /** A solid slab. */
+  readonly thick?: number;
+  /** It takes all the room the others leave. */
+  readonly rest?: true;
+  /** One is drawn, any number can be there. */
+  readonly many?: true;
+  /** It can hold more than fits. */
+  readonly scrolls?: true;
+  /** The address of the box it lies on. It takes no room there. */
+  readonly over?: string;
+  readonly at?: Place;
+  readonly near?: readonly Near[];
+  /** In degrees. Above zero its front looks to your left. */
+  readonly turned?: number;
+  /** The address of the part it repeats. */
+  readonly same?: string;
+  /** It's there only in this state of the box around it. A name, never a condition. */
+  readonly onlyIn?: string;
+}
+
+export interface Box extends Facts {
+  readonly name: string;
+  readonly inside?: readonly Box[];
+}
+
+export interface Arrow {
+  readonly from: string;
+  readonly to: string;
+  /** Free words in one line. */
+  readonly does: string;
+}
+
+/**
+ * A whole drawing. Its addresses are always whole, and it never changes: a change makes a new
+ * tree, in which every box that stayed the same is the same object.
+ */
+export interface Tree {
+  readonly boxes: readonly Box[];
+  readonly arrows: readonly Arrow[];
+}
+
+/** A box and where it is. */
+export interface Entry {
+  readonly box: Box;
+  /** Its whole address: the names from the outside in, with dots between them. */
+  readonly path: string;
+  /** The box it's inside of. A box at the top has none. */
+  readonly parent?: Entry;
+}
+
+const known = new WeakMap<Box, readonly Entry[]>();
+
+/**
+ * A box at the top and everything in it, each box before what is inside it. Worked out once,
+ * so after a change only the page it was made on costs anything again.
+ */
+export function entriesOf(top: Box): readonly Entry[] {
+  const before = known.get(top);
+  if (before) {
+    return before;
+  }
+  const found: Entry[] = [];
+  const walk = (box: Box, parent?: Entry): void => {
+    const path = parent ? `${parent.path}.${box.name}` : box.name;
+    const entry: Entry = { box, path, ...(parent && { parent }) };
+    found.push(entry);
+    for (const kid of box.inside ?? []) {
+      walk(kid, entry);
+    }
+  };
+  walk(top);
+  known.set(top, found);
+  return found;
+}
+
+/** Every box in the order it's written. So its number is its place in this list. */
+export const entries = (tree: Tree): readonly Entry[] =>
+  tree.boxes.flatMap((top) => entriesOf(top));
+
+/** Whether two drawings say the same. The order of the arrows says nothing. */
+export function equal(a: Tree, b: Tree): boolean {
+  const sorted = ({ arrows }: Tree): readonly string[] =>
+    arrows.map(({ from, to, does }) => JSON.stringify([from, to, does])).sort();
+  return isSame(a.boxes, b.boxes) && isSame(sorted(a), sorted(b));
+}
+/** Compares plain data. Two trees share whatever no change has touched, so this is quick. */
+export function isSame(a: unknown, b: unknown): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+    return false;
+  }
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) {
+    return false;
+  }
+  const [one, two] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  return keys.every((key) => Object.hasOwn(two, key) && isSame(one[key], two[key]));
+}

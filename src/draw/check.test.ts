@@ -1,0 +1,574 @@
+// What TypeScript 5.9 says about a drawing. A good message breaks without anybody noticing, so
+// each one stands here with its line and its beginning.
+import { resolve } from "node:path";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { expect, it } from "vitest";
+import { seek } from "#bones/address";
+import { type Needed, needs, type Own } from "#bones/needs";
+import { type Box, entries, type Tree } from "#bones/tree";
+import * as words from "#draw/index";
+
+const IMPORT = `import { ${Object.keys(words).join(", ")}, type Fill } from "@fitzzero/quickdraw-ui/draw";\n`;
+
+/** A file that is only here. The compiler sees it beside the real drawings. */
+const FILE = resolve("drawings/only-in-this-test.ts");
+let [code, version] = ["", 0];
+const read = (file: string): string | undefined => (file === FILE ? code : ts.sys.readFile(file));
+const { config } = ts.readConfigFile("tsconfig.shared.json", (file) => ts.sys.readFile(file)) as {
+  config: unknown;
+};
+const { options } = ts.parseJsonConfigFileContent(config, ts.sys, resolve("."));
+/** TypeScript as an editor runs it. */
+const editor = ts.createLanguageService({
+  getCompilationSettings: () => ({
+    ...options,
+    noUnusedLocals: false,
+    noUnusedParameters: false,
+  }),
+  getScriptFileNames: () => [FILE],
+  getScriptVersion: (file) => (file === FILE ? String(version) : "0"),
+  getScriptSnapshot: (file) => ts.ScriptSnapshot.fromString(read(file) ?? ""),
+  getCurrentDirectory: () => resolve("."),
+  getDefaultLibFileName: ts.getDefaultLibFilePath,
+  fileExists: (file) => file === FILE || ts.sys.fileExists(file),
+  readFile: read,
+});
+function open(text: string): void {
+  code = IMPORT + text;
+  version += 1;
+}
+
+interface Said {
+  readonly line: number;
+  readonly says: string;
+}
+/** What the compiler says, each time with its line in the text. */
+function check(text: string): readonly Said[] {
+  open(text);
+  return editor.getSemanticDiagnostics(FILE).map(({ start = 0, messageText }) => ({
+    line: code.slice(0, start).split("\n").length - 1,
+    says: ts.flattenDiagnosticMessageText(messageText, "\n"),
+  }));
+}
+/** What it says about the boxes of a drawing, with the first box in line 1. */
+const compile = (boxes: string): readonly Said[] =>
+  check(`export default drawing({\n${boxes}\n});\n`).map(({ line, says }) => ({
+    line: line - 1,
+    says,
+  }));
+
+const NO_BOX = "there is no such box";
+const WORDS_FIRST = "words come once, right after the kind: button(words).wide(120)";
+const SAYS_NOTHING = "a plain box says nothing, so give it a kind: text(words)";
+type Mistake = [mistake: string, boxes: string, line: number, says: string];
+const mistakes: readonly Mistake[] = [
+  [
+    "a plain box that holds others",
+    "Main: box.rest({ Hint: text }),",
+    1,
+    `Argument of type '{ Hint: Says<"text">; }' is not assignable to parameter of type '"a box that holds others is a row({ ... }) or a column({ ... })"'.`,
+  ],
+  [
+    "a button that holds others",
+    "Save: button({ Icon: picture }),",
+    1,
+    `Argument of type '{ Icon: Says<"picture">; }' is not assignable to parameter of type '"a box that holds others says .row or .column before its boxes"'.`,
+  ],
+  [
+    "a part used again that holds something",
+    `Bar: row,\nSide: same("Bar")({ Save: button }),`,
+    2,
+    `Argument of type '{ Save: Says<"button">; }' is not assignable to parameter of type '"a part used again can't hold anything of its own"'.`,
+  ],
+  [
+    "words after another fact",
+    `Bar: row,\nSave: button.wide(120)("Save").to("Bar", "opens"),`,
+    2,
+    `Argument of type '"Save"' is not assignable to parameter of type '"${WORDS_FIRST}"'.`,
+  ],
+  [
+    "a title after another fact",
+    `Home: screen.wide(390)("My home")({ Hint: text }),`,
+    1,
+    `Argument of type '"My home"' is not assignable to parameter of type '"${WORDS_FIRST}"'.`,
+  ],
+  [
+    "a plain box that says something",
+    `Main: box("Hello"),`,
+    1,
+    `Argument of type '"Hello"' is not assignable to parameter of type '"${SAYS_NOTHING}"'.`,
+  ],
+  [
+    "a word that doesn't exist",
+    "List: column.rest.scrols({ Hint: text }),",
+    1,
+    `Property 'scrols' does not exist on type 'Holder<"column", never>'. Did you mean 'scrolls'?`,
+  ],
+  [
+    "a kind that doesn't exist",
+    `Save: buton("Save"),`,
+    1,
+    "Cannot find name 'buton'. Did you mean 'button'?",
+  ],
+  [
+    "a place that doesn't exist",
+    `Ask: box.at("midle"),`,
+    1,
+    `Argument of type '"midle"' is not assignable to parameter of type '"middle" | "left" | "right" | "top"`,
+  ],
+  [
+    "a size in quotes",
+    `Bar: row,\nHead: row.high("56"),`,
+    2,
+    "Argument of type 'string' is not assignable to parameter of type 'number'.",
+  ],
+  [
+    "a number for the words",
+    "Save: button(5),",
+    1,
+    "Argument of type 'number' is not assignable to parameter of type 'string'.",
+  ],
+  [
+    "a word without its brackets",
+    "Main: column.wide.rest,",
+    1,
+    `Property 'rest' does not exist on type '(size: number) => Holder<"column", never>'.`,
+  ],
+  [
+    "brackets behind a word that has none",
+    "Main: column.rest(),",
+    1,
+    "Expected 1 arguments, but got 0.",
+  ],
+  [
+    "a fact after the boxes",
+    "Main: column({ Hint: text }).rest,",
+    1,
+    `Property 'rest' does not exist on type 'Drawn<"column", never, { Hint: Says<"text">; }>'.`,
+  ],
+  [
+    "a row that is a column too",
+    "Bar: row.column({ Save: button }),",
+    1,
+    "Property 'column' does not exist on type 'Holder<\"row\", never>'.",
+  ],
+  [
+    "a screen in a screen",
+    "Home: screen({\n  Map: screen,\n}),",
+    2,
+    "Type 'Screen' is not assignable to type 'AnyBox'.",
+  ],
+  [
+    "something that is no box",
+    "Home: screen({\n  Save: 5,\n}),",
+    2,
+    "Type 'number' is not assignable to type 'AnyBox'.",
+  ],
+  [
+    "a state with a box instead of boxes",
+    "List: column.states({ empty: text }),",
+    1,
+    `Type 'Says<"text">' is not assignable to type '{ readonly [x: string]: AnyBox; }'.`,
+  ],
+  [
+    "one name twice",
+    "Save: button,\nSave: button,",
+    2,
+    "An object literal cannot have multiple properties with the same name.",
+  ],
+  [
+    "one name in two states",
+    "List: column.states({\n  empty: { Hint: text },\n  failed: { Hint: text },\n}),",
+    2,
+    `Property '"Hint is in another state too, give one of them another name"' is missing in type 'Says<"text">'`,
+  ],
+  [
+    "a dot in a name",
+    `Home: screen({ "Next.js": text }),`,
+    1,
+    `Property '"Home.Next.js: a name can't hold . : , / quotes or ->"' is missing in type`,
+  ],
+  [
+    "a name that fill needs",
+    `Home: screen({ Row: row({ label: text("Plan"), value: text }) }),`,
+    1,
+    `Property '"Home.Row.value: this name is a word of fill, so start it with a capital letter"' is missing in type`,
+  ],
+  [
+    "a number as a name",
+    `Keys: screen({\n  1: button("1"),\n}),`,
+    1,
+    `Property '"Keys.1: a number alone can't be a name, so put a word before it"' is missing in type`,
+  ],
+  [
+    "a box in front of the one it's inside of",
+    `Settings: screen({ Ask: column.inFrontOf("Settings") }),`,
+    1,
+    `Property '"Settings.Ask -> Settings: a box can't stand beside, behind or in front of the one it's inside of. To cover it, say over"' is missing in type`,
+  ],
+  [
+    "an arrow into nowhere",
+    `Ask: column,\nHome: screen({\n  Save: button.to("Aks", "opens"),\n}),`,
+    2,
+    `Property '"Home.Save -> Aks: ${NO_BOX}"' is missing in type`,
+  ],
+  [
+    "a box over nothing",
+    `Home: screen({ Ask: column.over("Hmoe") }),`,
+    1,
+    `Property '"Home.Ask -> Hmoe: ${NO_BOX}"' is missing in type`,
+  ],
+  [
+    "a box behind nothing",
+    `Map: screen.behind("Hmoe", 400),`,
+    1,
+    `Property '"Map -> Hmoe: ${NO_BOX}"' is missing in type`,
+  ],
+  [
+    "a part that isn't there",
+    `Home: screen({ Side: same("Home.Sidebar") }),`,
+    1,
+    `Property '"Home.Side -> Home.Sidebar: ${NO_BOX}"' is missing in type`,
+  ],
+  [
+    "an address that fits two boxes",
+    `Home: screen({\n  Top: row({ Save: button }),\n  End: row({ Save: button }),\n  Hint: text.to("Save"),\n}),`,
+    1,
+    `Property '"Home.Hint -> Save: two boxes are called that"' is missing in type`,
+  ],
+  // It starts with one of them. Fixing that one brings up the other.
+  [
+    "two arrows into nowhere",
+    `Home: screen({\n  Save: button.to("Aks"),\n  Hint: text.to("Kas"),\n}),`,
+    1,
+    `Property '"Home.Hint -> Kas: ${NO_BOX}"' is missing in type`,
+  ],
+];
+it.each(mistakes)("refuses %s", (_, boxes, line, says) => {
+  const [first] = compile(boxes);
+  expect(first?.says.slice(0, says.length)).toBe(says);
+  expect(first?.line).toBe(line);
+});
+
+it.each([
+  // Whatever is refused still counts, so an arrow to what is in it isn't wrong too.
+  `Main: box({ Save: button }),`,
+  `Main: button({ Save: button }),`,
+  `Main: row("Hello")({ Save: button }),`,
+  // A name that nobody knows is `any`, and that fits everything.
+  `Save: buton("Save"),`,
+])("says one thing about one mistake: %s", (boxes) => {
+  expect(compile(`Home: screen({ ${boxes} Hint: text.to("Save") }),`)).toHaveLength(1);
+});
+
+it("takes an address exactly when the tree finds it", () => {
+  const box = (name: string, ...inside: readonly Box[]): Box => ({ name, inside });
+  const row = box("Row", box("Save"), box("Name", box("Bold")));
+  const tree: Tree = {
+    boxes: [
+      box("Home", box("Menu", box("Menu"), box("Save")), box("List", row)),
+      box("Shop", box("List", box("Price")), box("Bold")),
+    ],
+    arrows: [],
+  };
+  // Every address with whatever can be left out of it, and some in the wrong order.
+  const parts = (names: readonly string[]): readonly string[][] =>
+    names.length === 0
+      ? [[]]
+      : parts(names.slice(1)).flatMap((rest) => [rest, [names[0] ?? "", ...rest]]);
+  const whole = entries(tree).map(({ path }) => path.split("."));
+  const all = whole.flatMap((names) => [...parts(names), [...names].reverse()]);
+  const addresses = [...new Set(all.map((names) => names.join(".")))].filter(Boolean);
+
+  const write = ({ name, inside = [] }: Box): string =>
+    `${name}: ${inside.length === 0 ? "text" : `column({ ${inside.map(write).join(", ")} })`}`;
+  const arrows = addresses.map((address, at) => `"to ${at}": text.to("${address}")`);
+  const refused = compile([...tree.boxes.map(write), ...arrows].join(",\n")).map(({ line }) =>
+    addresses.at(line - 1 - tree.boxes.length),
+  );
+  const lost = addresses.filter((address) => typeof seek(tree, address) === "string");
+  expect(refused).toEqual(lost);
+  expect([addresses.length, lost.length]).toEqual([63, 15]);
+});
+
+const FACTS =
+  "above at behind below high inFrontOf leftOf many onlyIn over rest rightOf scrolls thick to turned wide";
+it.each([
+  ["box.", `${FACTS} row column`],
+  ['button("Save").', `${FACTS} row column`],
+  ["service.row.", `${FACTS} states`],
+  ["column.", `${FACTS} states`],
+  ["screen.", `${FACTS} states row`],
+  ['same("Menu").', FACTS],
+  // After its boxes there is nothing more to say.
+  ["column({}).", ""],
+  ["words.", Object.keys(words).join(" ")],
+])("lists behind %s only what fits, with a line that explains it", (start, expected) => {
+  open(`import * as words from "@fitzzero/quickdraw-ui/draw";\nexport const one = ${start};\n`);
+  const at = code.lastIndexOf(";");
+  const names =
+    editor.getCompletionsAtPosition(FILE, at, {})?.entries.map(({ name }) => name) ?? [];
+  expect([...names].sort()).toEqual(expected.split(" ").filter(Boolean).sort());
+  const silent = names.filter((name) => {
+    const about = editor.getCompletionEntryDetails(FILE, at, name, {}, undefined, {}, undefined);
+    return ts.displayPartsToString(about?.documentation) === "";
+  });
+  expect(silent).toEqual([]);
+});
+
+const CHATS = `const Chats = drawing({
+  Chats: screen({
+    New: button("New").to("Ask", "opens"),
+    List: column({
+      Chat: row.many({ Name: text, Online: picture.onlyIn("online") }),
+      Hint: text("No chats yet.").onlyIn("empty"),
+    }),
+    Ask: column.over("Chats")({ Topic: field }),
+  }),
+});
+const go = (): void => undefined;
+interface Chat { readonly id: string; readonly name: string }
+declare const chats: readonly Chat[];
+const ChatRow = (chat: Chat): Fill<typeof Chats, "Chat"> => ({ Name: chat.name, is: null });
+fill(Chats, "Chats", {
+`;
+/** One line for each value, in this order. */
+const VALUES = {
+  New: "go",
+  List: 'chats.length === 0 ? "empty" : null',
+  Chat: "each(chats, ChatRow)",
+  Ask: '{ Topic: { value: "", onType: go, says: "Chat title" } }',
+};
+/** What the compiler says when code gives something else. The first value is in line 1. */
+function fillChats(values: Readonly<Record<string, string | undefined>>): readonly Said[] {
+  const lines = Object.entries({ ...VALUES, ...values }).map(([name, value]) =>
+    value === undefined ? "" : `  ${name}: ${value},`,
+  );
+  const above = CHATS.split("\n").length - 1;
+  return check(`${CHATS}${lines.join("\n")}\n});\n`).map(({ line, says }) => ({
+    line: line - above,
+    says,
+  }));
+}
+it("takes what the drawing asks for, short or as an object", () => {
+  expect(fillChats({})).toEqual([]);
+  // Escape, or a press beside it.
+  const closing = VALUES.Ask.replace(/ }$/, ", onClose: go }");
+  expect(fillChats({ Ask: closing })).toEqual([]);
+  const others = {
+    New: '{ onPress: null, says: "New chat" }',
+    List: '["empty"]',
+    Chat: "each(undefined, ChatRow)",
+    Ask: "null",
+  };
+  expect(fillChats(others)).toEqual([]);
+});
+
+const TYPE = `'{ New: Button; List: "empty" | readonly "empty"[] | null; Chat: Rows<{ Name: string; is: "online"`;
+type WrongValue = [
+  mistake: string,
+  values: Record<string, string | undefined>,
+  line: number,
+  says: string,
+];
+const wrongValues: readonly WrongValue[] = [
+  [
+    "a name that no box has",
+    { New: undefined, Nwe: "go" },
+    5,
+    `Object literal may only specify known properties, and 'Nwe' does not exist in type ${TYPE}`,
+  ],
+  [
+    "words that the drawing has already",
+    { Hint: '"Nothing"' },
+    5,
+    `Object literal may only specify known properties, and 'Hint' does not exist in type ${TYPE}`,
+  ],
+  [
+    "words where a press goes",
+    { New: '"New"' },
+    1,
+    "Type 'string' is not assignable to type 'Button'.",
+  ],
+  [
+    "a state that nobody drew",
+    { List: '"emty"' },
+    2,
+    `Type '"emty"' is not assignable to type '"empty" | readonly "empty"[] | null'. Did you mean '"empty"'?`,
+  ],
+  [
+    "the items without `each`",
+    { Chat: "chats" },
+    3,
+    `Type 'readonly Chat[]' is missing the following properties from type 'Rows<{ Name: string; is: "online"`,
+  ],
+  [
+    "items without an id",
+    { Chat: 'each([{ name: "Ada" }], () => ({ Name: "Ada", is: null }))' },
+    3,
+    "Object literal may only specify known properties, and 'name' does not exist in type '{ readonly id: string | number; }'.",
+  ],
+  [
+    "a dialog without its values",
+    { Ask: "{}" },
+    4,
+    "Property 'Topic' is missing in type '{}' but required in type '{ Topic: ",
+  ],
+  [
+    "a field without words",
+    { Ask: '{ Topic: { value: "", onType: go } }' },
+    4,
+    "Property 'says' is missing in type '{ value: string; onType: () => void; }' but required in type",
+  ],
+];
+it.each(wrongValues)("refuses %s", (_, values, line, says) => {
+  const [first] = fillChats(values);
+  expect(first?.says.slice(0, says.length)).toBe(says);
+  expect(first?.line).toBe(line);
+});
+it("says which row, part or screen doesn't exist", () => {
+  const row = (address: string): string =>
+    `${CHATS}});\nexport const one = (): Fill<typeof Chats, "${address}"> => ({ Name: "Ada", is: null });`;
+  const last = (address: string): string | undefined => check(row(address)).at(-1)?.says;
+  expect(last("Chta")).toMatch(/is not assignable to type '"no box is called Chta"'\.$/);
+});
+
+/** Every way in which a box can need something from code. */
+const EVERYTHING = `
+  Kinds: screen({
+    Title: title, Hint: text, Fixed: text("Hi"), Photo: picture, Plain: box,
+    Save: button("Save"), Icon: button, Home: link("Home"), Back: link,
+    Search: field("Search"), Name: field, Dark: toggle("Dark"), Loud: toggle,
+  }),
+  Splash: screen.to("Kinds", "after a moment"), Login: screen.over("Kinds")({ Name: field }),
+  Arrows: screen({
+    Terms: text("Terms").to("Kinds"), Path: title.to("Kinds"), Logo: picture.to("Kinds"),
+    Card: row.to("Kinds")({ Price: text, Icon: picture }), Save: button("Save").to("Kinds"),
+  }),
+  States: screen({
+    Busy: button("Go").row({ Dot: picture.onlyIn("busy"), Count: text }),
+    Sign: button.column({ Dot: picture.onlyIn("busy") }),
+    List: column({
+      Row: text.many.onlyIn("filled"), Hint: text.onlyIn("empty"), Icon: picture.onlyIn("empty"),
+      Failed: column.onlyIn("failed")({ Why: text, Retry: button("Retry") }),
+    }),
+    Offline: text("Offline").onlyIn("offline"),
+  }),
+  Rows: screen({
+    Row: row.many({ Name: text, Star: picture.onlyIn("liked"), Drop: button("Drop") }),
+    Tab: button.many, Word: text.many, Gray: box.many, Go: box.many.to("Kinds"),
+    Table: row.many({ Cell: text.many }),
+  }),
+  Parts: screen({
+    Again: same("States.List"), Once: same("Kinds.Save"), Twice: same("Once"), Open: same("Fixed").to("Kinds"),
+    Quiet: same("Fixed"), Small: same("Splash"), Late: same("States.List").onlyIn("late"), Many: same("Card").many,
+  }),
+  Twins: screen({
+    Save: button("Save"), One: row({ Save: button("Save"), Icon: link }),
+    Two: row({ Save: button("Save"), Name: text }),
+  }),
+  Top: screen({
+    Ask: column.over("Top")({ Topic: field, List: column({ Hint: text.onlyIn("empty") }) }),
+    Note: text("Saved").over("Top"), Offline: text("Offline").over("Top").onlyIn("offline"),
+    Why: text.over("Top").onlyIn("offline"), Toast: text.many.over("Top"),
+    Menu: same("Kinds").over("Top"),
+  }),
+`;
+const OWN: Readonly<Record<Own, string>> = {
+  ...{ says: '"words"', onPress: "go", to: '"/there"', value: '"words"' },
+  ...{ onType: "go", on: "true", onToggle: "go" },
+};
+/** Hears of every place in a page, and can write something else there. Nothing leaves it out. */
+type Change = (place: string, value: string, needed: Needed) => string;
+
+/** Writes what code gives to a box, from what running code says that it needs. */
+function writeValue(needed: Needed, place: string, change: Change): string {
+  const { own, states, inside, group } = needed;
+  const all = [
+    ...own.map((name) => [name, OWN[name]] as const),
+    ...states.slice(0, 1).map((state) => ["is", JSON.stringify(state)] as const),
+  ];
+  const isClosing = change(`${place} / onClose`, "", needed) !== "";
+  if (all.length + inside.length === 0 && group === "on top" && !isClosing) {
+    return "true";
+  }
+  // What stands alone needs no object: a single value, or the state of a box among others.
+  const [single] = all.length + inside.length === 1 && (own.length > 0 || !group) ? all : [];
+  return single && !isClosing ? single[1] : writeObject(needed, all, place, change);
+}
+function writeObject(
+  needed: Needed,
+  own: readonly (readonly [name: string, value: string])[],
+  place: string,
+  change: Change,
+): string {
+  const parts = [
+    ...own.map(([name, value]) => [name, change(`${place} / ${name}`, value, needed)] as const),
+    ...needed.inside.map((one) => {
+      const at = `${place} / ${one.key}`;
+      const value = writeValue(one, at, change);
+      const row = `each([1], (): Fill<typeof Drawing, ${JSON.stringify(one.entry.path)}> => (${value}))`;
+      const right = one.group === "rows" ? row : value;
+      return [one.key, change(at, one.isOptional && value === "true" ? "" : right, one)] as const;
+    }),
+    ["onClose", change(`${place} / onClose`, "", needed)] as const,
+    ["Nobody", change(`${place} / Nobody`, "", needed)] as const,
+  ];
+  const given = parts.filter(([, value]) => value !== "");
+  return `{ ${given.map(([name, value]) => `${JSON.stringify(name)}: ${value}`).join(", ")} }`;
+}
+/** A whole page is always an object. */
+function writePage(needed: Needed, change: Change): string {
+  const is = needed.states.slice(0, 1).map((state) => ["is", JSON.stringify(state)] as const);
+  return `fill(Drawing, ${JSON.stringify(needed.key)}, ${writeObject(needed, is, needed.key, change)});`;
+}
+/** Every other thing that can stand at a place, and whether it's right there. */
+function elseAt(
+  place: string,
+  needed: Needed,
+): readonly (readonly [value: string, isRight: boolean])[] {
+  const name = place.split(" / ").at(-1);
+  if (name === "Nobody") {
+    return [["go", false]];
+  }
+  if (name === "onClose") {
+    return [["go", needed.entry.box.over !== undefined]];
+  }
+  return name === needed.key
+    ? [
+        ["", needed.isOptional],
+        ["undefined", needed.isMaybe],
+      ]
+    : [["", false]];
+}
+
+it("asks for the same as running code, no more and no less", { timeout: 30_000 }, () => {
+  const tree = runInNewContext(`drawing({${EVERYTHING}})`, { ...words }) as Tree;
+  const right: string[] = [];
+  const wrong: string[] = [];
+  for (const { name } of tree.boxes) {
+    const page = (change: Change): string => writePage(needs(tree, name), change);
+    const places = new Map<string, Needed>();
+    right.push(
+      page((place, value, needed) => {
+        places.set(place, needed);
+        return value;
+      }),
+    );
+    for (const [at, needed] of places) {
+      for (const [other, isRight] of elseAt(at, needed)) {
+        const text = page((place, value) => (place === at ? other : value));
+        (isRight ? right : wrong).push(text);
+      }
+    }
+  }
+  const lines = [`const Drawing = drawing({${EVERYTHING}});`, "const go = (): void => undefined;"];
+  const above = lines.join("\n").split("\n").length;
+  const said = new Set(
+    check([...lines, ...right, ...wrong].join("\n")).map(({ line }) => line - above),
+  );
+  expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
+  expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
+  expect([right.length, wrong.length]).toEqual([33, 295]);
+});

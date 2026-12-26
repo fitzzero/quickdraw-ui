@@ -46,7 +46,7 @@ In the order of the yearly State of CSS, HTML, JS and React surveys. No survey a
 | Centering, sizing, positioning               | Three size words: a number, the rest, as big as the content. A box that doesn't fit is an error you see. |
 | Theming and contrast                         | One typed theme, contrast checked by lint                                                                |
 | Animating size and layout                    | Places are numbers the engine owns, so everything can glide                                              |
-| Effects, memo and dependency lists           | A screen is built once, and a value changes only what shows it                                           |
+| Effects, memo and dependency lists           | A screen is rebuilt from its state, and the engine itself copies what stayed the same                    |
 | Styles changed from a distance, z-index wars | No global styles. Depth says what a box lies over.                                                       |
 | Styles as strings                            | Typed names only, with one marked way out that lint counts                                               |
 | Long lists                                   | Only what is visible gets drawn                                                                          |
@@ -66,6 +66,9 @@ In the order of the yearly State of CSS, HTML, JS and React surveys. No survey a
 - **Its own package and version line,** apart from quickdraw-core, because it changes much faster.
 - **Engine first, look later.**
 - **Full 3D is possible, and most apps won't need it.** Most apps are layers placed in space. But a box can become a solid, lit slab, and a model can climb out of a menu.
+- **Solid boxes and models are bodies of our own, with depth.** They stand in the same scene as everything else, and need no library.
+- **A drawing is typed code, and a function gives it its data.** No TSX.
+- **A screen is rebuilt from its state for each frame in which something changed.** What stayed the same is copied.
 - **[quickdraw-starter](https://github.com/fitzzero/quickdraw-chat) is the first app that uses it.**
 - **npm comes last.** Until then an app pins a commit of this repository.
 
@@ -84,9 +87,6 @@ Stops 1 to 3 are worth having even if no app ever leaves the DOM. At stop 4 the 
 
 ## Still open
 
-- What do solid, lit boxes and models cost on a phone, and do we draw them ourselves or with a library?
-- Rebuild the tree for every frame, or keep it and change parts?
-- Are screens written as function calls, or as TSX without React?
 - How much state handling belongs in here, and how much in the app?
 - A bundled font or the system's own on iPhone?
 - Android and WebGPU: the door stays open, and nothing is planned.

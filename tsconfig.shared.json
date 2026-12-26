@@ -1,6 +1,16 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "lib": ["ES2022"], "types": [] },
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": [],
+    // Apps compile these files with their own settings, so ours are stricter than most.
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true
+  },
   "include": ["src"],
   "exclude": ["src/web", "**/*.test.ts"]
 }

@@ -1,0 +1,123 @@
+// Lays a page out twice, once by the browser and once by our own layout, and compares every box. It also
+// asks a board where the lines of all words end, because a board has no HTML that it could ask.
+import { type BoardRuler, type Line, newRuler as newBoardRuler } from "#board/letters";
+import type { Tree } from "#bones/tree";
+import type { Part } from "#engine/given";
+import { layOut } from "#engine/layout";
+import { type Cell, prepare } from "#engine/page";
+import type { Skin } from "#skin/skin";
+import { sizes } from "#twin/css";
+import { newRuler, type WebRuler } from "#web/ruler";
+import { Twin } from "#web/twin";
+import { newWidths } from "#web/widths";
+
+type Place = readonly [left: number, top: number, wide: number, high: number];
+export interface Difference {
+  readonly box: string;
+  /** How far apart the two are, in pixels. */
+  readonly by: number;
+  readonly browser: Place;
+  readonly ours: Place;
+}
+/** Words in a box, as the page has them and as a board has them. */
+export interface Text {
+  readonly words: string;
+  /** Whether every line ends at the same letter. */
+  readonly isSame: boolean;
+  /** How far apart the two are about how wide the words are in one piece. */
+  readonly by: number;
+}
+export interface Compared {
+  readonly boxes: number;
+  /** The box that is the furthest off. */
+  readonly worst: Difference | undefined;
+  readonly differences: readonly Difference[];
+  readonly texts: readonly Text[];
+}
+/**
+ * Both count in 64ths of a pixel, so they agree to the hundredth. But on a screen with 2.6 pixels for
+ * each of the page, a browser rounds every line of a text, and that adds up in a long one.
+ */
+const CLOSE = 0.5;
+/** In less room than this, hardly a word fits, and every browser does something else then. */
+const LEAST = 60;
+
+export class Comparison {
+  private readonly root = document.createElement("div");
+  private readonly sheet = document.createElement("style");
+  private readonly board = newBoardRuler(newWidths());
+  private readonly skin: Skin;
+  /** It needs a place on a page, or the browser wouldn't lay anything out. */
+  constructor(place: HTMLElement, skin: Skin) {
+    this.skin = skin;
+    this.root.className = "qd";
+    place.append(this.sheet, this.root);
+  }
+  of(tree: Tree, screen: string, values: unknown, wide: number, high: number): Compared {
+    const { root, sheet, skin } = this;
+    const page = prepare(tree, screen, skin);
+    sheet.textContent = sizes(page);
+    root.style.cssText = `width:${wide}px;height:${high}px`;
+    root.replaceChildren();
+    const twin = new Twin(root, page, values);
+    const ruler = newRuler(twin);
+    layOut(twin.part, ruler, { wide, high });
+    const all = [...boxesOf(twin, twin.part, 0, 0)];
+    const worst = all.reduce<Difference | undefined>(
+      (sofar, one) => (sofar && sofar.by >= one.by ? sofar : one),
+      undefined,
+    );
+    const differences = all.filter(({ by }) => by > CLOSE);
+    const texts = [...textsOf(twin, [ruler, this.board], twin.part)];
+    return { boxes: all.length, worst, differences, texts };
+  }
+}
+
+/** Every box that's there, with both of its places. */
+function* boxesOf(twin: Twin, part: Part, left: number, top: number): Generator<Difference> {
+  const from = twin.root.getBoundingClientRect();
+  for (const cell of part.list.cells) {
+    if (!part.isThere[cell.at]) {
+      continue;
+    }
+    const [x, y, wide, high] = placeOf(part, cell);
+    if (cell.rows) {
+      for (const row of twin.rowsAt(part, cell.at)) {
+        yield* boxesOf(twin, row, left + x + row.left, top + y + row.top);
+      }
+      continue;
+    }
+    const rect = twin.elementAt(part, cell.at).getBoundingClientRect();
+    const ours: Place = [left + x, top + y, wide, high];
+    const browser: Place = [rect.left - from.left, rect.top - from.top, rect.width, rect.height];
+    const by = Math.max(...browser.map((size, k) => Math.abs(size - (ours[k] ?? 0))));
+    yield { box: cell.box.name, by, browser, ours };
+  }
+}
+const placeOf = ({ x, y, w, h }: Part, { at }: Cell): Place => [
+  x[at] ?? 0,
+  y[at] ?? 0,
+  w[at] ?? 0,
+  h[at] ?? 0,
+];
+
+/** All words that are there, but for those in a field. It has one line, whatever it says. */
+function* textsOf(
+  twin: Twin,
+  [page, board]: readonly [WebRuler, BoardRuler],
+  part: Part,
+): Generator<Text> {
+  for (const { at, box, holds, look } of part.list.cells) {
+    const words = part.words[at] ?? "";
+    const room = (part.w[at] ?? 0) - look.padX * 2 - look.lead;
+    for (const row of part.isThere[at] ? twin.rowsAt(part, at) : []) {
+      yield* textsOf(twin, [page, board], row);
+    }
+    if (part.isThere[at] && words !== "" && !holds && box.kind !== "field" && room >= LEAST) {
+      const isSame = endsOf(page.linesOf(part, at).lines) === endsOf(board.linesOf(part, at));
+      yield { words, isSame, by: Math.abs(page.wide(part, at) - board.wide(part, at)) };
+    }
+  }
+}
+const endsOf = (lines: readonly Pick<Line, "from" | "to">[]): string =>
+  lines.map(({ from, to }) => `${from}-${to}`).join();

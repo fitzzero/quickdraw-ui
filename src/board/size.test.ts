@@ -1,0 +1,68 @@
+import { expect, it } from "vitest";
+import { sitsAt } from "#bones/place";
+import { type Facts, PLACES } from "#bones/tree";
+import { factsFor, placeFor, type Slot } from "#board/size";
+
+it("finds the word for every place", () => {
+  for (const place of PLACES) {
+    expect(placeFor(sitsAt(place, 0), sitsAt(place, 1))).toBe(place);
+  }
+  expect(placeFor("fill", "fill")).toBeUndefined();
+  // "middle" alone means both, so the other direction says something as well.
+  expect(placeFor("middle", "fill")).toBe("top middle");
+  expect(placeFor("fill", "middle")).toBe("left middle");
+});
+
+/** A column, 400 wide and 800 high, with nothing in it. */
+const EMPTY: Slot = {
+  inner: { x: 0, y: 0, wide: 400, high: 800 },
+  ...{ along: 1, gap: 10, isTaken: false },
+};
+const facts = (x: number, y: number, wide: number, high: number, slot = EMPTY): Facts =>
+  factsFor({ x, y, wide, high }, slot, 10);
+
+it("says nothing about a box that fills the room, and rounds the size of any other one", () => {
+  expect(facts(4, 2, 391, 61)).toEqual({ high: 60 });
+  expect(facts(4, 2, 201, 61)).toEqual({ wide: 200, high: 60 });
+  expect(facts(4, 2, 3, 2)).toEqual({ wide: 8, high: 8 });
+});
+
+it("still fills the room when some is missing on both sides, but not with a whole bar on one", () => {
+  const wide = { ...EMPTY, inner: { x: 0, y: 0, wide: 1000, high: 800 } };
+  expect(facts(38, 0, 924, 60, wide)).toEqual({ high: 60 });
+  expect(facts(76, 0, 924, 60, wide)).toEqual({ wide: 924, high: 60, at: "right" });
+  expect(facts(0, 0, 924, 60, wide)).toEqual({ wide: 924, high: 60 });
+});
+
+it("takes the rest between two neighbors, but nothing that is gone already", () => {
+  expect(facts(2, 6, 390, 790)).toEqual({ rest: true });
+  expect(facts(2, 6, 390, 790, { ...EMPTY, isTaken: true })).toEqual({ high: 792 });
+  expect(facts(2, 6, 390, 790, { ...EMPTY, isEndless: true })).toEqual({ high: 792 });
+  // Together with others, somebody leaves room that nobody has taken yet.
+  expect(facts(2, 6, 390, 790, { ...EMPTY, isFull: false })).toEqual({ high: 792 });
+});
+
+it("sits where it was drawn", () => {
+  expect(facts(150, 370, 100, 60)).toEqual({ wide: 100, high: 60, at: "middle" });
+  expect(facts(290, 730, 100, 60)).toEqual({ wide: 100, high: 60, at: "bottom right" });
+  expect(facts(290, 20, 100, 60)).toEqual({ wide: 100, high: 60, at: "right" });
+  expect(facts(2, 730, 390, 60)).toEqual({ high: 60, at: "bottom" });
+  // "middle" means both directions, so here the box needs a width.
+  expect(facts(2, 370, 390, 60)).toEqual({ wide: 400, high: 60, at: "middle" });
+});
+
+it("goes along with a neighbor in the middle, or with the one at the end", () => {
+  const middle = { rect: { x: 150, y: 370, wide: 100, high: 60 }, side: "middle" } as const;
+  // Between the top and the one in the middle.
+  expect(facts(150, 300, 100, 60, { ...EMPTY, after: middle }).at).toBe("middle");
+  expect(facts(150, 20, 100, 60, { ...EMPTY, after: middle }).at).toBe("top middle");
+  // Between that one and the bottom. Behind it, no word is needed.
+  expect(facts(150, 440, 100, 60, { ...EMPTY, before: middle }).at).toBe("top middle");
+  expect(facts(150, 720, 100, 60, { ...EMPTY, before: middle }).at).toBe("bottom middle");
+});
+
+it("needs its own size in a row that is lower than it is", () => {
+  const row: Slot = { ...EMPTY, inner: { x: 0, y: 0, wide: 400, high: 26 }, along: 0 };
+  expect(facts(0, 0, 100, 44, row)).toEqual({ wide: 100 });
+  expect(facts(0, 0, 100, 44, { ...row, canGrow: true })).toEqual({ wide: 100, high: 44 });
+});

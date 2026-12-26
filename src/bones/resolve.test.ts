@@ -1,0 +1,342 @@
+import { expect, it } from "vitest";
+import { find } from "#bones/address";
+import { resolve } from "#bones/resolve";
+import { type Box, entries, type Tree } from "#bones/tree";
+
+/** Two screens. The boxes stand in the first one. */
+const home = (...inside: readonly Box[]): Tree => ({
+  boxes: [
+    { name: "Home", kind: "screen", inside },
+    { name: "Shop", kind: "screen" },
+  ],
+  arrows: [],
+});
+const save: Box = { name: "Save", kind: "button" };
+
+it("makes every address whole, and what it doesn't touch stays the same object", () => {
+  const list: Box = { name: "List", inside: [{ name: "Row", many: true }] };
+  const raw: Tree = {
+    ...home(
+      { name: "Head", inside: [save] },
+      list,
+      { name: "Ask", over: "Home", near: [{ side: "below", to: "Save", by: 8 }] },
+      { name: "Again", same: "Head" },
+    ),
+    arrows: [
+      { from: "Save", to: "Ask", does: "opens" },
+      { from: "Home.List.Row", to: "Shop", does: "" },
+    ],
+  };
+  const { tree, wrong } = resolve(raw);
+  expect(wrong).toEqual([]);
+  expect(find(tree, "Ask").box).toEqual({
+    name: "Ask",
+    over: "Home",
+    near: [{ side: "below", to: "Home.Head.Save", by: 8 }],
+  });
+  expect(find(tree, "Again").box).toEqual({ name: "Again", same: "Home.Head" });
+  expect(tree.arrows[0]).toEqual({ from: "Home.Head.Save", to: "Home.Ask", does: "opens" });
+  expect(tree.arrows[1]).toBe(raw.arrows[1]);
+  expect(find(tree, "List").box).toBe(list);
+  expect(resolve(tree).tree).toBe(tree);
+});
+
+const PART = "is a part used again, so it can't hold anything of its own";
+/** `left` is what stays of the box. Without it, the whole box is gone. */
+type Mistake = [mistake: string, boxes: readonly Box[], at: string, what: string, left?: Box];
+const mistakes: readonly Mistake[] = [
+  ["a box without a name", [{ name: "" }], "Home.", "a name can't be empty"],
+  [
+    "a dot in a name",
+    [{ name: "Next.js" }],
+    "Home.Next.js",
+    "a name can't hold . : , / quotes or ->: Next.js",
+  ],
+  [
+    "a space at the end of a name",
+    [{ name: "Save " }],
+    "Home.Save ",
+    `a name can't start or end with a space, or go on in a new line: "Save "`,
+  ],
+  [
+    "a name that is a number",
+    [{ name: "12" }],
+    "Home.12",
+    "a number alone can't be a name, so put a word before it",
+  ],
+  [
+    "a name that fill needs",
+    [{ name: "value" }],
+    "Home.value",
+    "this name is a word of fill, so start it with a capital letter",
+  ],
+  [
+    "a name that every object has",
+    [{ name: "toString" }],
+    "Home.toString",
+    `"toString" is a word of JavaScript, so give the box another name`,
+  ],
+  [
+    "a name that is there already",
+    [save, { name: "save" }],
+    "Home.save",
+    `"Save" is already there, give one of them another name`,
+  ],
+  [
+    "a comma in a state",
+    [{ name: "Hint", rest: true, onlyIn: "a, b" }],
+    "Home.Hint",
+    "a name can't hold . : , / quotes or ->: a, b",
+    { name: "Hint", rest: true },
+  ],
+  [
+    "half a pixel",
+    [{ name: "Head", high: 56.5 }],
+    "Home.Head",
+    "high wants a whole number above 0, not 56.5",
+    { name: "Head" },
+  ],
+  [
+    "an angle of zero",
+    [{ name: "Head", turned: 0 }],
+    "Home.Head",
+    "turned wants a whole number above 0, not 0",
+    { name: "Head" },
+  ],
+  [
+    "a distance below zero",
+    [save, { name: "Hint", near: [{ side: "behind", to: "Save", by: -4 }] }],
+    "Home.Hint",
+    "behind wants a whole number above 0, not -4",
+    { name: "Hint" },
+  ],
+  [
+    "one side twice",
+    [
+      save,
+      {
+        name: "Hint",
+        near: [
+          { side: "right of", to: "Save" },
+          { side: "right of", to: "Save", by: 8 },
+        ],
+      },
+    ],
+    "Home.Hint",
+    '"right of" is said twice',
+    { name: "Hint", near: [{ side: "right of", to: "Home.Save" }] },
+  ],
+  [
+    "the rest, and a size in the same direction",
+    [{ name: "List", rest: true, high: 300, wide: 200 }],
+    "Home.List",
+    `"List" can't take the rest and be 300 high`,
+    { name: "List", high: 300, wide: 200 },
+  ],
+  [
+    "the rest, and a place in the same direction",
+    [{ name: "List", rest: true, at: "left middle" }],
+    "Home.List",
+    `"List" can't take the rest and sit at the left middle: it's as high as all the room there is`,
+    { name: "List", at: "left middle" },
+  ],
+  [
+    "a screen in a screen",
+    [{ name: "Map", kind: "screen", words: "The map", wide: 390 }],
+    "Home.Map",
+    `"Map" is a screen, so it can't stand inside another box`,
+    { name: "Map", wide: 390 },
+  ],
+  [
+    "words without a kind",
+    [{ name: "Hint", words: "No chats yet." }],
+    "Home.Hint",
+    `"Hint" says something, so it needs a kind, such as text or button`,
+    { name: "Hint" },
+  ],
+  [
+    "empty words where somebody has to hear what a thing is",
+    [{ name: "Save", kind: "button", words: "" }],
+    "Home.Save",
+    "a button needs words, because not everybody can see it",
+    save,
+  ],
+  [
+    "a part used again that says something",
+    [save, { name: "Side", same: "Save", words: "Hi" }],
+    "Home.Side",
+    `"Side" ${PART}`,
+    { name: "Side" },
+  ],
+  [
+    "a part used again that holds something",
+    [save, { name: "Side", same: "Save", inside: [{ name: "Hint" }] }],
+    "Home.Side",
+    `"Side" ${PART}`,
+    { name: "Side", inside: [{ name: "Hint" }] },
+  ],
+  [
+    "a box over nothing",
+    [{ name: "Ask", over: "Hmoe" }],
+    "Home.Ask",
+    `no box is called "Hmoe"`,
+    { name: "Ask" },
+  ],
+  [
+    "a box over itself",
+    [{ name: "Ask", over: "Ask" }],
+    "Home.Ask",
+    `no other box is called "Ask"`,
+    { name: "Ask" },
+  ],
+  [
+    "a box over something inside it",
+    [{ name: "Ask", over: "Save", inside: [save] }],
+    "Home.Ask",
+    `"Ask" can't lie over itself`,
+    { name: "Ask", inside: [save] },
+  ],
+  [
+    "a box over another screen",
+    [{ name: "Ask", over: "Shop" }],
+    "Home.Ask",
+    `"Ask" can't lie over a box of another screen`,
+    { name: "Ask" },
+  ],
+  [
+    "a box beside another screen",
+    [{ name: "Ask", near: [{ side: "right of", to: "Shop", by: 8 }] }],
+    "Home.Ask",
+    `"Ask" can't stand beside a box of another screen`,
+    { name: "Ask" },
+  ],
+  [
+    "a box in front of the one it's inside of",
+    [{ name: "Ask", near: [{ side: "in front of", to: "Home" }] }],
+    "Home.Ask",
+    "a box can't stand beside, behind or in front of the one it's inside of. To cover it, say over",
+    { name: "Ask" },
+  ],
+  [
+    "a part inside itself",
+    [{ name: "List", inside: [{ name: "Row", same: "List" }] }],
+    "Home.List.Row",
+    `"Row" can't be a part of itself`,
+    { name: "Row" },
+  ],
+];
+it.each(mistakes)("leaves out %s", (_, boxes, at, what, left) => {
+  const { tree, wrong } = resolve(home(...boxes));
+  expect(wrong).toEqual([{ box: at, what }]);
+  expect(entries(tree).find(({ path }) => path === at)?.box).toEqual(left);
+  // What is left is in order.
+  expect(resolve(tree)).toEqual({ tree, wrong: [] });
+});
+
+it("finds boxes that lie over, stand beside or repeat each other", () => {
+  const over = resolve(
+    home(
+      { name: "Ada", over: "Ben" },
+      { name: "Ben", over: "Cleo" },
+      { name: "Cleo", over: "Ada" },
+      // Not in the circle itself, so nothing is wrong with it.
+      { name: "Dan", over: "Ada" },
+    ),
+  );
+  expect(over.wrong).toEqual(
+    ["Ada", "Ben", "Cleo"].map((name) => ({
+      box: `Home.${name}`,
+      what: `"${name}" can't lie over itself`,
+    })),
+  );
+  const near = resolve(
+    home(
+      { name: "Ada", near: [{ side: "above", to: "Top" }] },
+      { name: "Ben", inside: [{ name: "Top" }], near: [{ side: "right of", to: "Ada" }] },
+    ),
+  );
+  expect(near.wrong).toEqual(
+    ["Ada", "Ben"].map((name) => ({
+      box: `Home.${name}`,
+      what: `"${name}" can't get its place from itself`,
+    })),
+  );
+  const same = resolve(
+    home(
+      { name: "Ada", inside: [{ name: "Top", same: "Ben" }] },
+      { name: "Ben", inside: [{ name: "End", same: "Ada" }] },
+      { name: "Cleo", same: "Ada" },
+    ),
+  );
+  expect(same.wrong).toEqual([
+    { box: "Home.Ada.Top", what: `"Top" can't be a part of itself` },
+    { box: "Home.Ben.End", what: `"End" can't be a part of itself` },
+  ]);
+});
+
+it("leaves out arrows that can't be, and lists every mistake at once", () => {
+  const { tree, wrong } = resolve({
+    ...home(save, { name: "Hint", wide: -1, over: "Hmoe" }),
+    arrows: [
+      { from: "Sve", to: "Hint", does: "opens" },
+      { from: "Save", to: "Hnit", does: "opens" },
+      { from: "Save", to: "Hint", does: "opens\nand closes" },
+      { from: "Save", to: "Hint", does: "opens" },
+    ],
+  });
+  expect(wrong.map(({ box, what }) => `${box}: ${what}`)).toEqual([
+    "Home.Hint: wide wants a whole number above 0, not -1",
+    `Home.Hint: no box is called "Hmoe"`,
+    `Sve: no box is called "Sve"`,
+    `Home.Save: no box is called "Hnit"`,
+    `Home.Save: what an arrow does is one line, without a space around it: "opens\nand closes"`,
+  ]);
+  expect(tree.arrows).toEqual([{ from: "Home.Save", to: "Home.Hint", does: "opens" }]);
+});
+
+it("keeps one arrow from one box to another, because two couldn't be told apart", () => {
+  const back = { from: "Hint", to: "Save", does: "closes" };
+  const { tree, wrong } = resolve({
+    ...home(save, { name: "Hint" }),
+    arrows: [
+      { from: "Save", to: "Hint", does: "opens" },
+      { from: "Home.Save", to: "Hint", does: "closes" },
+      back,
+    ],
+  });
+  expect(wrong).toEqual([
+    {
+      box: "Home.Save",
+      what: "Home.Save -> Home.Hint is there already",
+    },
+  ]);
+  expect(tree.arrows.map(({ does }) => does)).toEqual(["opens", "closes"]);
+});
+
+it("goes along a chain as long as a text", () => {
+  const boxes = Array.from({ length: 20_000 }, (_, k): Box => {
+    const [before, name] = [`B${k - 1}`, `B${k}`];
+    return k === 0 ? { name } : { name, near: [{ side: "right of", to: before }] };
+  });
+  expect(resolve(home(...boxes)).wrong).toEqual([]);
+  // The first one stands beside the last one, so all of them are in one circle.
+  const [first, ...others] = boxes;
+  const closed = { ...(first as Box), near: [{ side: "below", to: "B19999" } as const] };
+  expect(resolve(home(closed, ...others)).wrong).toHaveLength(20_000);
+});
+
+it("knows when a box can take the rest", () => {
+  const wrongIn = (around: Partial<Box>, box: Partial<Box>): readonly string[] => {
+    const inside = [{ name: "Main", rest: true as const, ...box }];
+    return resolve(home({ name: "Row", ...around, inside })).wrong.map(({ what }) => what);
+  };
+  const inRow = { row: true } as const;
+  // The other direction is free.
+  expect(wrongIn(inRow, { high: 40, at: "top" })).toEqual([]);
+  expect(wrongIn({}, { wide: 40, at: "right" })).toEqual([]);
+  expect(wrongIn(inRow, { wide: 40 })).toEqual([`"Main" can't take the rest and be 40 wide`]);
+  expect(wrongIn(inRow, { at: "top middle" })).toHaveLength(1);
+  expect(wrongIn({ scrolls: true }, {})).toEqual([
+    `"Main" can't take the rest: in a box that scrolls, there is no end to the room`,
+  ]);
+});

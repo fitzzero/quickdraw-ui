@@ -14,17 +14,27 @@
     "#*": "./src/*.ts"
   },
   "exports": {
+    "./draw": "./src/draw/index.ts",
+    "./bones": "./src/bones/index.ts",
+    "./code": "./src/code/index.ts",
+    "./board": "./src/board/index.ts",
+    "./skin": "./src/skin/index.ts",
     "./engine": "./src/engine/index.ts",
+    "./checks": "./src/engine/checks.ts",
+    "./twin": "./src/twin/index.ts",
     "./web": "./src/web/index.ts",
+    "./web/board": "./src/web/board/index.ts",
     "./package.json": "./package.json"
   },
   "scripts": {
-    "dev": "esbuild demo/main.ts --bundle --outdir=demo --servedir=demo --serve=0.0.0.0:3061 --watch=forever",
+    "dev": "esbuild \"demo/**/main.ts\" --bundle --outbase=demo --outdir=demo --servedir=demo --serve=0.0.0.0:3061 --watch=forever",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint .",
     "typecheck": "tsgo --noEmit && tsgo --noEmit -p tsconfig.shared.json",
-    "test": "vitest run",
+    "test": "vitest run --exclude \"browser/**\"",
+    "test:browser": "playwright test --config browser/playwright.config.ts",
+    "browsers": "playwright install chromium firefox webkit",
     "size": "node scripts/size.ts",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run size",
     "prepare": "husky && conveyor-skills link"
@@ -38,6 +48,8 @@
     "husky": "^9.1.7",
     "oxfmt": "0.37.0",
     "oxlint": "1.52.0",
+    "playwright": "1.66.1",
+    "typescript": "~5.9.3",
     "vitest": "^4.0.17"
   },
   "engines": {

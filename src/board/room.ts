@@ -1,0 +1,423 @@
+// The server's side of one board: puts strokes in order, carries on seamlessly from `Start`
+// after a restart, remembers the last 400 moves and recent ids, and guards held boxes.
+export {
+  type ActiveNote,
+  applyBeside,
+  type HistoryEntry,
+  moveBesideState,
+  normalizeNote,
+  planUndo,
+  snapshotBeside,
+  undoBeside,
+  type UndoPlan,
+} from "#board/beside";
+import {
+  type ActiveNote,
+  applyBeside,
+  type HistoryEntry,
+  moveBesideState,
+  planUndo,
+  snapshotBeside,
+  type UndoPlan,
+} from "#board/beside";
+import { wrongHand, wrongSent } from "#board/check";
+import { wrongTreeSize } from "#board/limits";
+import { doneOf, type Moved, now } from "#board/stroke";
+import { takeRoomChanges } from "#board/transport";
+import type { Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
+import { isIn, nameIn } from "#bones/address";
+import { readText, writeText } from "#bones/text";
+import type { Tree } from "#bones/tree";
+
+export interface Kept {
+  readonly stroke: Stroke;
+  readonly did: HistoryEntry["did"];
+  readonly moved: Moved;
+  /** The drawing before this stroke. */
+  readonly before: Tree;
+  readonly besideBack?: Beside;
+}
+
+interface PriorMoved {
+  readonly n: number;
+  readonly page: string;
+  readonly moved: Moved;
+}
+
+interface Held {
+  readonly by: Who;
+  readonly page: string;
+  box: string;
+  readonly does: "types" | "carries";
+  readonly until?: number;
+}
+
+export const KEEP = 400;
+export const KEEP_DONE = 48;
+const MAX_RUNS = 16;
+const HOLD_MS = 4000;
+const TAKEN = /is already there/;
+
+export function doneIdAt(start: Start, k: number): string | undefined {
+  const list = start.done;
+  if (!list || k <= 0 || k > start.n) {
+    return undefined;
+  }
+  const index = list.length - (start.n - k) - 1;
+  return index >= 0 ? list[index] : undefined;
+}
+
+export function runOf(runs: Start["runs"], k: number): string | undefined {
+  if (!runs || runs.length === 0) {
+    return undefined;
+  }
+  if (k === 0) {
+    return runs[0]?.[0] === 0 ? runs[0][1] : undefined;
+  }
+  let found: string | undefined;
+  for (const [at, id] of runs) {
+    if (at < k) {
+      found = id;
+    }
+  }
+  return found;
+}
+
+export function coveredSinceOf(start: Start): number {
+  if (start.since !== undefined) {
+    return start.since;
+  }
+  if (start.moved !== undefined && start.moved.length > 0) {
+    return (start.moved[0]?.n ?? start.n) - 1;
+  }
+  return start.n;
+}
+
+function nextRuns(
+  prior: Start["runs"],
+  at: number,
+  runId: string,
+): readonly (readonly [number, string])[] {
+  const kept = (prior ?? []).filter(([n]) => n <= at);
+  if (kept.length === 0) {
+    return [[at, runId]];
+  }
+  if (kept.length >= 2 && kept.at(-1)?.[0] === at) {
+    return [...kept.slice(0, -1), [at, runId]];
+  }
+  const appended = [...kept, [at, runId] as const];
+  if (appended.length <= MAX_RUNS) {
+    return appended;
+  }
+  const first = appended[0] as readonly [number, string];
+  return [first, ...appended.slice(-(MAX_RUNS - 1))];
+}
+
+function loadPriorMoved(start: Start, sinceN: number): PriorMoved[] {
+  const out: PriorMoved[] = [];
+  for (const one of start.moved ?? []) {
+    const entries = Object.entries(one.moved);
+    if (one.n > sinceN && one.n <= start.n && entries.length > 0) {
+      out.push({ n: one.n, page: one.page, moved: new Map(entries) });
+    }
+  }
+  return out;
+}
+
+function loadPriorDone(start: Start, sinceN: number): Map<string, number> {
+  const byId = new Map<string, number>();
+  const raw = start.done ?? [];
+  const base = start.n - raw.length + 1;
+  for (const [index, id] of raw.entries()) {
+    const n = base + index;
+    if (n > sinceN) {
+      byId.set(id, n);
+    }
+  }
+  return byId;
+}
+
+/** The server's side of one board: the drawing, the order, who has what in hand. */
+export class Room {
+  tree: Tree;
+  n: number;
+  readonly places = new Map<string, readonly [number, number]>();
+  readonly notes = new Map<string, ActiveNote>();
+  private sinceN: number;
+  private readonly priorMoved: PriorMoved[];
+  private readonly priorDone: Map<string, number>;
+  private readonly runs: readonly (readonly [number, string])[];
+  private readonly kept: Kept[] = [];
+  private readonly busy = new Map<string, Held>();
+  private readonly passed = new Set<string>();
+
+  constructor(start: Start = { n: 0, text: "", beside: {} }) {
+    this.tree = readText(start.text).tree;
+    this.n = start.n;
+    const minSince = Math.max(0, start.n - KEEP);
+    this.sinceN =
+      start.since === undefined ? start.n : Math.min(start.n, Math.max(minSince, start.since));
+    this.priorMoved = loadPriorMoved(start, this.sinceN);
+    this.priorDone = loadPriorDone(start, this.sinceN);
+    this.runs = nextRuns(start.runs, start.n, Math.random().toString(36).slice(2, 8));
+    applyBeside(start.beside, this.places, this.notes);
+  }
+
+  take(
+    sent: Sent,
+    by: Who,
+    time?: number,
+  ): { stroke?: Stroke; isTaken?: true; wrong: readonly string[] } {
+    const bad = wrongSent(sent);
+    if (bad !== undefined) {
+      return { wrong: [bad] };
+    }
+    const already = this.findAlready(sent, by);
+    if (already) {
+      return { stroke: already, wrong: [] };
+    }
+    if (sent.at < this.sinceN || sent.at > this.n) {
+      const why =
+        sent.at > this.n
+          ? `The board went back to stroke ${this.n}; read the board again first.`
+          : `Too much has changed since stroke ${sent.at}; read the board again first.`;
+      return { wrong: [why] };
+    }
+    const before = this.tree;
+    const missed = this.missedMoves(sent.at, sent.page);
+    const { answer, wrong, beside } = takeRoomChanges(
+      before,
+      sent.changes,
+      sent.beside,
+      missed,
+      (box) => this.heldWhy(box, sent.page, time),
+    );
+    if (answer.wrong.some(({ what }) => TAKEN.test(what))) {
+      return { isTaken: true, wrong };
+    }
+    const tooBig = wrongTreeSize(before, answer.tree, answer.moved);
+    if (tooBig !== undefined) {
+      return { wrong: [...wrong, tooBig] };
+    }
+    const besideBack = snapshotBeside(beside, this.places, this.notes);
+    if (answer.tree === before && !this.hasBesideChange(beside, by) && sent.undoes === undefined) {
+      return { wrong };
+    }
+    return { stroke: this.commit(sent, by, before, answer, beside, besideBack), wrong };
+  }
+
+  hold(hand: Hand, by: Who, page = by.id, time?: number): void {
+    if (wrongHand(hand) !== undefined) {
+      return;
+    }
+    if (hand.box === undefined || (hand.does !== "types" && hand.does !== "carries")) {
+      this.busy.delete(page);
+      return;
+    }
+    this.busy.set(page, {
+      by,
+      page,
+      box: hand.box,
+      does: hand.does,
+      ...(time !== undefined && { until: time + HOLD_MS }),
+    });
+  }
+
+  /** Releases anything this page held when it leaves the board. */
+  leave(page: string): void {
+    this.busy.delete(page);
+  }
+
+  /** The strokes kept in this run after `n`, each with its sentences. */
+  since(n: number, page?: string): readonly Kept[] {
+    return this.kept.filter(
+      ({ stroke }) => stroke.n > n && (page === undefined || stroke.page !== page),
+    );
+  }
+
+  /** The drawing at stroke `n`, or `undefined` when before this run or older than 400 strokes. */
+  treeAt(n: number): Tree | undefined {
+    return n === this.n ? this.tree : this.kept.find(({ stroke }) => stroke.n === n + 1)?.before;
+  }
+
+  beside(): Beside {
+    return {
+      places: Object.fromEntries([...this.places].map(([path, [x, y]]) => [path, [x, y] as const])),
+      notes: [...this.notes.values()].map((note) => ({
+        ...note,
+        ...(note.at && { at: [note.at[0], note.at[1]] as const }),
+      })),
+    };
+  }
+
+  start(): Start {
+    const moved: MovedStroke[] = [
+      ...this.priorMoved.map((one) => ({
+        n: one.n,
+        page: one.page,
+        moved: Object.fromEntries(one.moved),
+      })),
+      ...this.kept.flatMap(({ stroke, moved: map }) =>
+        map.size === 0 ? [] : [{ n: stroke.n, page: stroke.page, moved: Object.fromEntries(map) }],
+      ),
+    ];
+    const done = [...this.priorDone.keys(), ...this.kept.map(({ stroke }) => stroke.id)].slice(
+      -KEEP_DONE,
+    );
+    return {
+      n: this.n,
+      text: writeText(this.tree),
+      beside: this.beside(),
+      since: this.sinceN,
+      moved,
+      done,
+      runs: this.runs,
+    };
+  }
+
+  /** What takes back this page's last stroke from this run that still stands, passing over no-ops. */
+  undo(page: string): UndoPlan | undefined {
+    const timeline: HistoryEntry[] = this.kept.map((one) => ({
+      id: one.stroke.id,
+      page: one.stroke.page,
+      did: one.did,
+      moved: one.moved,
+      ...(one.stroke.beside && { beside: one.stroke.beside }),
+      ...(one.besideBack && { besideBack: one.besideBack }),
+      ...(one.stroke.undoes !== undefined && { undoes: one.stroke.undoes }),
+    }));
+    const depth = new Map<string, number>();
+    const gone = new Set<string>(this.passed);
+    for (const one of timeline) {
+      if (one.undoes !== undefined) {
+        gone.add(one.undoes);
+      }
+      const prev = one.undoes === undefined ? -1 : (depth.get(one.undoes) ?? 0);
+      depth.set(one.id, prev + 1);
+    }
+    for (let at = timeline.length - 1; at >= 0; at--) {
+      const entry = timeline[at];
+      if (
+        !entry ||
+        entry.page !== page ||
+        gone.has(entry.id) ||
+        (depth.get(entry.id) ?? 0) % 2 !== 0
+      ) {
+        continue;
+      }
+      const plan = planUndo(this.tree, this.places, this.notes, timeline, at);
+      if (plan.changes.length === 0 && !plan.beside) {
+        this.passed.add(entry.id);
+        if (plan.stays.length === 0) {
+          continue;
+        }
+      }
+      return plan;
+    }
+    return undefined;
+  }
+
+  private findAlready(sent: Sent, by: Who): Stroke | undefined {
+    const kept = this.kept.find(({ stroke }) => stroke.id === sent.id);
+    if (kept) {
+      return kept.stroke;
+    }
+    const priorN = this.priorDone.get(sent.id);
+    if (priorN === undefined) {
+      return undefined;
+    }
+    return {
+      n: priorN,
+      id: sent.id,
+      page: sent.page,
+      by,
+      changes: [],
+      ...(sent.beside && { beside: sent.beside }),
+      ...(sent.undoes !== undefined && { undoes: sent.undoes }),
+    };
+  }
+
+  private missedMoves(at: number, page: string): readonly Moved[] {
+    const fromPrior = this.priorMoved
+      .filter((one) => one.n > at && one.page !== page)
+      .map((one) => one.moved);
+    const fromKept = this.since(at, page).map(({ moved }) => moved);
+    return [...fromPrior, ...fromKept];
+  }
+
+  private commit(
+    sent: Sent,
+    by: Who,
+    before: Tree,
+    answer: ReturnType<typeof takeRoomChanges>["answer"],
+    beside: Beside | undefined,
+    besideBack: Beside | undefined,
+  ): Stroke {
+    this.tree = answer.tree;
+    moveBesideState(answer.moved, this.places, this.notes);
+    for (const one of this.busy.values()) {
+      one.box = now(one.box, answer.moved);
+    }
+    applyBeside(beside, this.places, this.notes, by);
+    const stroke: Stroke = {
+      n: ++this.n,
+      id: sent.id,
+      page: sent.page,
+      by,
+      changes: doneOf(answer),
+      ...(beside && { beside }),
+      ...(sent.undoes !== undefined && { undoes: sent.undoes }),
+    };
+    this.kept.push({
+      stroke,
+      did: answer.did,
+      moved: answer.moved,
+      before,
+      ...(besideBack && { besideBack }),
+    });
+    this.trimWindow();
+    return stroke;
+  }
+
+  private trimWindow(): void {
+    if (this.kept.length > KEEP) {
+      this.kept.splice(0, this.kept.length - KEEP);
+    }
+    if (this.n - this.sinceN > KEEP) {
+      this.sinceN = this.n - KEEP;
+    }
+    while (this.priorMoved[0] !== undefined && this.priorMoved[0].n <= this.sinceN) {
+      this.priorMoved.shift();
+    }
+    for (const [id, n] of this.priorDone) {
+      if (n <= this.sinceN) {
+        this.priorDone.delete(id);
+      } else {
+        break;
+      }
+    }
+  }
+
+  private heldWhy(path: string, senderPage: string, time?: number): string | undefined {
+    for (const [heldPage, one] of this.busy) {
+      if (one.until !== undefined && time !== undefined && one.until <= time) {
+        this.busy.delete(heldPage);
+        continue;
+      }
+      if (heldPage !== senderPage && (isIn(one.box, path) || isIn(path, one.box))) {
+        const action = one.does === "types" ? "is typing in" : "is carrying";
+        return `${one.by.name} ${action} ${nameIn(one.box)} right now`;
+      }
+    }
+    return undefined;
+  }
+
+  private hasBesideChange(beside: Beside | undefined, by: Who): boolean {
+    if (!beside) {
+      return false;
+    }
+    const places = new Map(this.places);
+    const notes = new Map(this.notes);
+    return applyBeside(beside, places, notes, by);
+  }
+}

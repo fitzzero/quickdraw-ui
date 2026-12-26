@@ -1,45 +1,99 @@
-// One rounded box per instance. The math stays plain, because the same lines have
-// to work in Metal.
+// How a shape becomes pixels. One program draws all of them: boxes, pictures, and boxes with a cross.
+// The math stays plain, because the same lines have to work in Metal.
+//
+// A box comes in pixels of the page. Its row in the table says where that is on the screen, and how
+// big. At rest, all edges stand on whole pixels, as in a browser.
 
-/** Places the four corners of a box, one pixel further out: the soft edge needs room. */
+import { TIE } from "#engine/places";
+
+/** Places the four corners of a shape. While it moves, its soft edge needs one pixel more. */
 export const VERTEX = `#version 300 es
-layout(location = 0) in vec4 rect;
-layout(location = 1) in float radius;
-layout(location = 2) in vec4 color;
-uniform vec2 view;
+precision highp float;
+layout(location = 0) in vec4 shape;
+layout(location = 1) in uvec2 from;
+layout(location = 2) in uvec2 kind;
+layout(location = 3) in uvec2 more;
+layout(location = 4) in vec4 fill;
+layout(location = 5) in vec4 edge;
+uniform highp sampler2D places;
+uniform vec2 screen;
+const float HALF = ${0.5 + TIE};
 out vec2 point;
 flat out vec4 box;
-flat out float corner;
-flat out vec4 paint;
+flat out vec4 seen;
+flat out vec4 piece;
+flat out vec4 inside;
+flat out vec4 rim;
+flat out vec4 sizes;
 void main() {
-  vec2 side = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  point = rect.xy + side * rect.zw + side * 2.0 - 1.0;
-  box = rect;
-  corner = radius;
-  paint = color;
-  gl_Position = vec4(point.x / view.x * 2.0 - 1.0, 1.0 - point.y / view.y * 2.0, 0.0, 1.0);
+  vec4 place = texelFetch(places, ivec2(0, kind.x), 0);
+  seen = texelFetch(places, ivec2(1, kind.x), 0);
+  float scale = abs(place.w);
+  float still = step(0.0, place.w);
+  box = place.xyxy + vec4(shape.xy, shape.xy + shape.zw) * scale;
+  piece = vec4(from, more);
+  if (still == 1.0) {
+    seen = floor(seen + HALF);
+    box = floor(box + HALF);
+    if (kind.y == 1u) {
+      box.zw = box.xy + floor(shape.zw * scale + 0.5);
+    }
+  }
+  vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vec2 corner = mix(box.xy, box.zw, side) + (side * 2.0 - 1.0) * (1.0 - still);
+  point = clamp(corner, seen.xy, max(seen.xy, seen.zw));
+  sizes = vec4(vec2(more) / 16.0 * scale, place.z, float(kind.y));
+  inside = vec4(fill.abg * fill.r, fill.r);
+  rim = vec4(edge.abg * edge.r, edge.r);
+  gl_Position = vec4(point / screen * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }`;
 
 /**
- * Colors a pixel by how much of it the box covers. `outside` is the distance to the
- * box's edge, below zero inside. `pixel` is the width of one pixel in the box's units.
+ * Colors a pixel by how much of it the shape covers. `away` is the distance to the edge of a box
+ * with round corners, below zero inside of it.
  */
 export const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 point;
 flat in vec4 box;
-flat in float corner;
-flat in vec4 paint;
-out vec4 result;
-float roundBox(vec2 p, vec2 reach, float r) {
-  vec2 q = abs(p) - reach + r;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+flat in vec4 seen;
+flat in vec4 piece;
+flat in vec4 inside;
+flat in vec4 rim;
+flat in vec4 sizes;
+uniform highp sampler2D store;
+out vec4 color;
+float away(vec4 area, float round) {
+  vec2 reach = (area.zw - area.xy) * 0.5;
+  float corner = min(round, min(reach.x, reach.y));
+  vec2 d = abs(point - (area.xy + area.zw) * 0.5) - reach + corner;
+  return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - corner;
 }
 void main() {
-  vec2 reach = box.zw * 0.5;
-  float r = min(corner, min(reach.x, reach.y));
-  float outside = roundBox(point - box.xy - reach, reach, r);
-  float pixel = fwidth(point.x);
-  float alpha = paint.a * clamp(0.5 - outside / pixel, 0.0, 1.0);
-  result = vec4(paint.rgb * alpha, alpha);
+  vec2 size = box.zw - box.xy;
+  vec2 here = point - box.xy;
+  if (sizes.w == 1.0) {
+    if (size == piece.zw) {
+      color = texelFetch(store, ivec2(piece.xy + here), 0);
+    } else {
+      vec2 at = clamp(piece.xy + here / size * piece.zw, piece.xy + 0.5, piece.xy + piece.zw - 0.5);
+      color = textureLod(store, at / vec2(textureSize(store, 0)), 0.0);
+    }
+    if (rim.a > 0.0) {
+      color = inside * (rim.a > 0.75 ? 1.0 - color.r : color.r);
+    }
+  } else {
+    float outside = away(box, sizes.x);
+    float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
+    if (sizes.w == 2.0) {
+      vec2 slope = vec2(size.y, size.x) / length(size);
+      float down = abs(dot(here, vec2(slope.x, -slope.y)));
+      float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y)));
+      covered = max(covered, clamp(sizes.y * 0.5 + 0.5 - min(down, up), 0.0, 1.0));
+    }
+    color = mix(inside, rim, covered) * clamp(0.5 - outside, 0.0, 1.0);
+  }
+  if (sizes.z > 0.0) {
+    color *= clamp(0.5 - away(seen, sizes.z), 0.0, 1.0);
+  }
 }`;

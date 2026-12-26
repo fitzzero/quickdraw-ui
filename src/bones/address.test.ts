@@ -1,0 +1,90 @@
+import { expect, it } from "vitest";
+import { entryAt, find, insideOf, partOf, short } from "#bones/address";
+import { type Box, entries, type Tree } from "#bones/tree";
+
+const box = (name: string, ...inside: readonly Box[]): Box => ({ name, inside });
+const tree: Tree = {
+  boxes: [
+    box(
+      "Home",
+      box("Menu", box("Menu"), box("Save")),
+      box("List", box("Row", box("Save"), box("Name"))),
+    ),
+    box("Shop", box("Price")),
+    box("Phone", { name: "Side", same: "Home.List" }, { name: "Drawer", same: "Phone.Side" }),
+  ],
+  arrows: [],
+};
+
+it("lists the boxes in the order they're written, each before what is inside it", () => {
+  expect(entries(tree).map(({ path }) => path)).toEqual([
+    "Home",
+    "Home.Menu",
+    "Home.Menu.Menu",
+    "Home.Menu.Save",
+    "Home.List",
+    "Home.List.Row",
+    "Home.List.Row.Save",
+    "Home.List.Row.Name",
+    "Shop",
+    "Shop.Price",
+    "Phone",
+    "Phone.Side",
+    "Phone.Drawer",
+  ]);
+  expect(find(tree, "Name").parent?.parent?.path).toBe("Home.List");
+});
+
+it.each([
+  ["Price", "Shop.Price"],
+  ["Row.Save", "Home.List.Row.Save"],
+  // Names in between are left out.
+  ["List.Save", "Home.List.Row.Save"],
+  ["Home.Row.Name", "Home.List.Row.Name"],
+  // One of the two holds the other, so it's meant.
+  ["Menu", "Home.Menu"],
+  ["Menu.Menu", "Home.Menu.Menu"],
+])("knows that %s is %s", (address, path) => {
+  expect(find(tree, address).path).toBe(path);
+});
+
+it("says when an address fits no box, or two", () => {
+  expect(() => find(tree, "Sve")).toThrow('no box is called "Sve"');
+  expect(() => find(tree, "Shop.Save")).toThrow('no box is called "Shop.Save"');
+  expect(() => find(tree, "Home.Save")).toThrow(
+    '"Home.Save" fits 2 boxes: Home.Menu.Save, Home.List.Row.Save',
+  );
+});
+
+it("makes an address as short as it can be", () => {
+  const shortest = entries(tree).map(({ path }) => short(tree, path));
+  expect(shortest).toEqual([
+    ...["Home", "Menu", "Menu.Menu", "Menu.Save", "List", "Row", "Row.Save", "Name"],
+    ...["Shop", "Price", "Phone", "Side", "Drawer"],
+  ]);
+  expect(shortest.map((address) => find(tree, address).path)).toEqual(
+    entries(tree).map(({ path }) => path),
+  );
+  // Whoever reads "same as Home.List" sees at once which page to look at.
+  expect(short(tree, "Home.List", true)).toBe("Home.List");
+  expect(short(tree, "Home.List.Row.Save", true)).toBe("Row.Save");
+});
+
+it("only finds a box at exactly this address when somebody asks for that", () => {
+  expect(entryAt(tree, "Home.Menu.Save")?.box.name).toBe("Save");
+  // "Price" is short for Shop.Price, and "Home.Save" fits two.
+  expect(["Price", "Home.Save", "Home.Menu.Sve", ""].map((path) => entryAt(tree, path))).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
+it("follows a part that repeats another part", () => {
+  const { box: list } = find(tree, "List");
+  const { box: drawer } = find(tree, "Drawer");
+  expect(partOf(tree, drawer)).toBe(list);
+  expect(insideOf(tree, drawer)).toBe(list.inside);
+  expect(partOf(tree, list)).toBe(list);
+});

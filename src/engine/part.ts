@@ -1,0 +1,177 @@
+// A page or a row becomes shapes. That happens again only when something in it changed. Otherwise the
+// next frame copies them.
+import { canPress, type Part } from "#engine/given";
+import { type Cell, isLifted, isRaised, isScroller } from "#engine/page";
+import { type Paint, type Rect, Shapes } from "#engine/shape";
+import { type Color, type Paper, SWITCH } from "#skin/skin";
+
+/**
+ * The one place that knows how letters become shapes. Today that's a picture of each line. Another
+ * way needs another pen, and nothing else.
+ */
+export interface Pen {
+  /** Puts the words of a box on the list. */
+  readonly write: (part: Part, cell: Cell, ink: Color, shapes: Shapes) => void;
+  /** Puts the name of a box where it belongs. */
+  readonly name: (part: Part, cell: Cell, shapes: Shapes) => void;
+  /** From here on, `oldest` watches which pictures of letters are used. */
+  readonly begin: () => void;
+  readonly oldest: () => number;
+  /** All pictures before this number are gone. Whoever used one of them has to be drawn again. */
+  readonly gone: () => number;
+}
+
+/** What a part looks like, until something in it changes. */
+export interface Drawn {
+  readonly shapes: Shapes;
+  /** Where the rows of a list go: before which shape, and in which box. */
+  readonly cuts: { readonly before: number; readonly at: number }[];
+  /** The number of its oldest picture of letters. */
+  since: number;
+  /** How often its boxes had moved by then. It's -1 when it has to be drawn anyway. */
+  moves: number;
+}
+export const newDrawn = (): Drawn => ({ shapes: new Shapes(), cuts: [], since: 0, moves: -1 });
+
+/** `pressed` is the number of the box that somebody holds down, or -1. */
+export function drawPart(part: Part, paper: Paper, pen: Pen, drawn: Drawn, pressed: number): void {
+  drawn.shapes.clear();
+  drawn.cuts.length = 0;
+  pen.begin();
+  const drawing = new Drawing(part, paper, pen, drawn, pressed);
+  drawing.draw(0, part.list.cells.length);
+  drawn.since = pen.oldest();
+  drawn.moves = part.moves;
+}
+
+/** What is drawn after all other boxes. */
+interface Later {
+  readonly edges: Cell[];
+  readonly names: Cell[];
+  readonly lifted: Cell[];
+}
+class Drawing {
+  private readonly part: Part;
+  private readonly paper: Paper;
+  private readonly pen: Pen;
+  private readonly drawn: Drawn;
+  private readonly pressed: number;
+  constructor(part: Part, paper: Paper, pen: Pen, drawn: Drawn, pressed: number) {
+    this.part = part;
+    this.paper = paper;
+    this.pen = pen;
+    this.drawn = drawn;
+    this.pressed = pressed;
+  }
+
+  /**
+   * Draws these boxes in the order of a browser. The edges of what scrolls lie over everything that
+   * passes below them, names lie over that, and what is lifted lies over all of it.
+   */
+  draw(from: number, to: number): void {
+    const later: Later = { edges: [], names: [], lifted: [] };
+    this.walk(from, to, later);
+    this.finish(later);
+  }
+  private walk(from: number, to: number, later: Later): void {
+    const { list, isThere } = this.part;
+    const raised: Cell[] = [];
+    for (let at = from; at < to; ) {
+      const cell = list.cells[at] as Cell;
+      const isApart = at > from && (isLifted(cell) || isRaised(cell));
+      at = isApart || !isThere[at] ? cell.end : at + 1;
+      if (!isThere[cell.at]) {
+        continue;
+      }
+      if (isApart) {
+        (isLifted(cell) ? later.lifted : raised).push(cell);
+      } else {
+        this.now(cell, later);
+      }
+    }
+    for (const cell of raised) {
+      this.walk(cell.at, cell.end, later);
+    }
+  }
+  private now(cell: Cell, { edges, names }: Later): void {
+    const { shapes, cuts } = this.drawn;
+    if (cell.rows) {
+      cuts.push({ before: shapes.count, at: cell.at });
+      return;
+    }
+    this.box(cell);
+    if (isScroller(cell)) {
+      edges.push(cell);
+    }
+    if (cell.named) {
+      names.push(cell);
+    }
+  }
+  private finish({ edges, names, lifted }: Later): void {
+    const { shapes } = this.drawn;
+    for (const list of [edges, names, lifted]) {
+      list.sort((one, other) => one.at - other.at);
+    }
+    for (const { at, place, look } of edges) {
+      const { line, round, edge } = look;
+      shapes.box(this.rectOf(at), { place, fill: 0, edge, line, round });
+    }
+    for (const cell of names) {
+      this.pen.name(this.part, cell, shapes);
+    }
+    for (const cell of lifted) {
+      this.draw(cell.at, cell.end);
+    }
+  }
+  private rectOf(at: number): Rect {
+    const { x, y, w, h } = this.part;
+    return { x: x[at] ?? 0, y: y[at] ?? 0, wide: w[at] ?? 0, high: h[at] ?? 0 };
+  }
+
+  private box(cell: Cell): void {
+    const { part, pen, paper } = this;
+    const { shapes } = this.drawn;
+    const { at, look, box, holds, place } = cell;
+    if (cell.isDialog) {
+      shapes.box(this.rectOf(cell.up), { place, fill: paper.shade });
+    }
+    const isOff = box.kind === "button" && !canPress(part.given[at]);
+    const { edge, ink } = isOff ? look.off : look;
+    if (box.kind === "toggle" && !holds) {
+      this.toggle(cell);
+    } else {
+      const fill = isOff ? look.off.fill : at === this.pressed ? look.pressed : look.fill;
+      // The edge of what scrolls comes later, over its rows.
+      const line = isScroller(cell) ? 0 : look.line;
+      const paint = { place, fill, edge, line, round: look.round, isCrossed: look.crossed };
+      if (canSee(paint)) {
+        shapes.box(this.rectOf(at), paint);
+      }
+    }
+    if (!holds) {
+      pen.write(part, cell, ink, shapes);
+    }
+  }
+  /** Its switch. The words beside it are written like all others. */
+  private toggle({ at, look, place }: Cell): void {
+    const { x, y, high } = this.rectOf(at);
+    const { shapes } = this.drawn;
+    const isOn = isSwitchedOn(this.part.given[at]);
+    const top = y + (high - SWITCH.high) / 2;
+    const { line, edge } = look;
+    const fill = isOn ? look.pressed : look.fill;
+    const whole = { x, y: top, wide: SWITCH.wide, high: SWITCH.high };
+    shapes.box(whole, { place, fill, edge, line, round: SWITCH.high / 2 });
+    const size = SWITCH.high - KNOB * 2;
+    const left = isOn ? SWITCH.wide - size - KNOB : KNOB;
+    const knob = { x: x + left, y: top + KNOB, wide: size, high: size };
+    shapes.box(knob, { place, fill: edge, round: size / 2 });
+  }
+}
+/** The room around the knob of a switch. */
+const KNOB = 3;
+const isSwitchedOn = (given: unknown): boolean =>
+  typeof given === "object" && given !== null && "on" in given && given.on === true;
+/** The last byte of a color says how much of it one sees. */
+const canSee = ({ fill, edge = 0, line = 0 }: Paint): boolean =>
+  fill % 256 > 0 || (line > 0 && edge % 256 > 0);

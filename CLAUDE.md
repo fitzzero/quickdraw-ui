@@ -6,13 +6,16 @@ One language for drawing an interface, and one engine that runs the drawing on t
 
 ```bash
 bun install
-bun run dev            # the demo page on http://localhost:3061
+bun run dev            # the lab on http://localhost:3061: every drawing as a page
 bun run check          # the five below, as CI runs them
 bun run format:check   # `bun run format` puts it right
 bun run lint
 bun run typecheck      # once for everything, once for the shared files without a browser
 bun run test
 bun run size           # what an app downloads for each part, against size-limits.json
+
+bun run browsers       # once: Chrome, Firefox and Safari's engine for the next one
+bun run test:browser   # the demo pages in all three. For less: -- --project "firefox*" -g "nothing moves"
 ```
 
 Always `bun run <script>`. A bare `bun test` starts bun's own test runner instead of ours.
@@ -24,5 +27,17 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **Never add `dom` to `tsconfig.shared.json`.** TypeScript suggests it when a shared file uses `document` or `window`. The file is wrong then, not the config.
 - **No dependencies at run time.** Tools go into `devDependencies`.
 - **The package is its source.** Nothing gets built, and apps compile these files themselves. So use nothing newer than TypeScript 5.9.
-- **Import `#engine/box`,** never `../engine/box` and never with an ending such as `.ts` or `.js`. Every other form breaks in some app's tools.
-- **A new part** is a folder in `src`, a line under `exports` in `package.json`, and a limit in `size-limits.json`.
+- **Import `#engine/shape`,** never `../engine/shape` and never with an ending such as `.ts` or `.js`. Every other form breaks in some app's tools.
+- **A drawing file** holds its imports and `export default drawing({ ... })`, nothing else. No remarks either: the next tool that writes the file would drop them.
+- **A skin's dark side holds colors only,** and the twin keeps sizes and colors in style sheets of their own. So nothing moves when the light changes, or when the engine takes over.
+- **Two lay out a page, by one rule:** the browser with `src/twin/css.ts`, and the engine with `src/engine/layout.ts`. Whoever changes one changes the other, and `bun run test:browser` says whether they still agree.
+- **A board has no HTML that it could ask how big words are.** Its ruler (`src/board/letters.ts`) asks a canvas and has its own rules for where a line ends. `browser/ruler.spec.ts` says whether a browser still ends it there.
+- **A browser draws a box with `position` after its neighbors.** So the twin only has that where the engine does the same (`isRaised` in `src/engine/page.ts`), and boxes that lie over each other look alike.
+- **Shapes count in pixels of the page.** They know neither how many pixels the screen has nor how far somebody zoomed in. Only the table of places does, and only the painter rounds.
+- **After a press, the HTML is right before the event is over.** An iPhone opens its keyboard only then. So nothing between a press and the HTML waits for a frame or a promise. The picture may come with the next frame.
+- **Whatever a hand does on the board is an `Act`** (`src/web/board/act.ts`): it moves once for each picture, shows what would happen, and only its end changes the drawing. So Escape and a second finger leave nothing behind.
+- **A hand never waits for the board.** What takes longer than a few milliseconds on a full page goes on in the next picture, as `Search` does in `src/board/land.ts`.
+- **Nothing runs while nothing changes,** and one change is one picture. `browser/counts.spec.ts` counts.
+- **What an element says about its box stands in `saidOf`** (`src/twin/html.ts`), once for both: the page as text, and the page that runs.
+- **No CSS rule such as `* ~ *`.** With one, a browser looks at the whole page again for every new row.
+- **A new part** is a line under `exports` in `package.json`, and a limit in `size-limits.json`. Most have a folder of their own in `src`.

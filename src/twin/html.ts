@@ -1,0 +1,231 @@
+// A page as HTML, laid out by the browser: the twin. Every box of the drawing has its element,
+// always. One that isn't there right now is hidden. This file only writes text and knows no
+// browser, so a build or a server can use it too.
+import type { Sits } from "#bones/place";
+import { handsOf, type Part } from "#engine/given";
+import { type Cell, type Cells, isLifted, isScroller, nameOf, type Page } from "#engine/page";
+
+/** Writes the rows of a list. */
+export type RowsOf = (list: Cell, part: Part) => string;
+interface Writing {
+  readonly part: Part;
+  readonly rowsOf: RowsOf;
+  /** The number of the page's title. All others come after it. */
+  readonly title: number;
+  readonly isRow: boolean;
+}
+
+/** What goes into the element that holds the page. */
+export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf): string {
+  const isTitle = (cell: Cell): boolean => cell.box.kind === "title" && !isInLifted(cells, cell);
+  const title = cells.find(isTitle)?.id ?? -1;
+  return boxHtml({ part, rowsOf, title, isRow: false }, first(part.list));
+}
+/** One row of a list. */
+export function rowHtml(part: Part, rowsOf: RowsOf): string {
+  const inside = boxHtml({ part, rowsOf, title: -1, isRow: true }, first(part.list));
+  return `<div class="r" role="listitem">${inside}</div>`;
+}
+
+const cellAt = ({ cells }: Cells, at: number): Cell => cells[at] as Cell;
+const first = (list: Cells): Cell => cellAt(list, 0);
+const isInLifted = (cells: readonly Cell[], cell: Cell): boolean => {
+  const around = cells[cell.up];
+  return isLifted(cell) || (around !== undefined && isInLifted(cells, around));
+};
+
+const MARKS: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+};
+const clean = (text: string): string => text.replace(/[&<>"]/g, (mark) => MARKS[mark] ?? mark);
+/** An address that a link can lead to. One such as `javascript:` would run whatever stands in it. */
+const isSafe = (to: string): boolean => {
+  const scheme = /^\s*([^/?#]*?):/.exec(to)?.[1];
+  return scheme === undefined || /^(https?|mailto|tel)$/i.test(scheme);
+};
+
+function boxHtml(writing: Writing, cell: Cell): string {
+  const { part } = writing;
+  const tag = tagOf(cell, writing);
+  const start = `<${tag}${written(attributesOf(tag, part, cell))}>`;
+  if (tag === "input") {
+    return start;
+  }
+  if (cell.rows) {
+    return `${start}${part.isThere[cell.at] ? writing.rowsOf(cell, part) : ""}</${tag}>`;
+  }
+  const inside = cell.holds ? insideOf(writing, cell) : wrap(cell, wordsIn(writing, cell));
+  return `${start}${inside}</${tag}>`;
+}
+function tagOf({ id, up, box, holds, isShared }: Cell, { title, isRow }: Writing): string {
+  switch (box.kind) {
+    case "screen":
+      return up < 0 ? "main" : "section";
+    case "title":
+      return holds ? "div" : id === title ? "h1" : "h2";
+    case "text":
+      // Whoever copies two rows gets two lines. Between two paragraphs, there would be an empty one.
+      return holds ? "div" : isRow ? "span" : "p";
+    case "button":
+    case "toggle":
+      return "button";
+    case "link":
+      return "a";
+    case "field":
+      // Where it shares the rest, its room stands one step further in, as for every other box.
+      return isShared || holds ? "div" : "input";
+    default:
+      return "div";
+  }
+}
+/** What stands in a box that holds no others. */
+function wordsIn({ part }: Writing, cell: Cell): string {
+  const { kind } = cell.box;
+  if (kind === "field") {
+    return `<input class="in"${written({ ...FIELD, ...saidOf(part, cell), ...valueOf(part, cell) })}>`;
+  }
+  return kind === "picture" || kind === "model" ? "" : clean(part.words[cell.at] ?? "");
+}
+/** Where boxes share the rest or scroll, what is inside of them stands a step further in. */
+function wrap(cell: Cell, inside: string): string {
+  if (isScroller(cell)) {
+    // Unless something in it does, it takes the focus, or a keyboard could never move it.
+    const tabindex = /<(button|a|input) | data-press/.test(inside) ? "-1" : "0";
+    const about = written({ tabindex, role: "group", "aria-label": cell.box.name });
+    return `<div class="v"${about}><div class="in">${inside}</div></div>`;
+  }
+  if (!cell.isShared || (!cell.holds && cell.box.kind === "field")) {
+    return inside;
+  }
+  const tag = cell.holds ? "div" : "span";
+  return `<${tag} class="in">${inside}</${tag}>`;
+}
+
+/** The boxes in a box, then those that lie over it. */
+function insideOf(writing: Writing, cell: Cell): string {
+  const { list, isThere } = writing.part;
+  const spacers = spacersOf(list, cell);
+  let flow = "";
+  let over = "";
+  for (let at = cell.at + 1; at < cell.end; at = cellAt(list, at).end) {
+    const kid = cellAt(list, at);
+    if (!isLifted(kid)) {
+      flow += `${spacers.has(at) ? SPACER : ""}${boxHtml(writing, kid)}`;
+    } else if (kid.isDialog) {
+      const label = { "aria-label": labelOf(writing.part, kid), open: mark(isThere[at] === true) };
+      over += `<dialog class="o" tabindex="-1" aria-modal="true"${written(label)}>${boxHtml(writing, kid)}</dialog>`;
+    } else {
+      over += `<div class="o"${isThere[at] ? "" : " hidden"}>${boxHtml(writing, kid)}</div>`;
+    }
+  }
+  return wrap(cell, flow + (spacers.has(cell.end) ? SPACER : "")) + over;
+}
+const SPACER = '<i class="s"></i>';
+/**
+ * Before which boxes a spacer stands, and whether one stands at the end: that's the number behind
+ * the last box. A box in the middle or at the end takes everything behind it along, and it does so
+ * even while it isn't there. Nothing jumps when it comes or goes.
+ */
+function spacersOf(list: Cells, cell: Cell): ReadonlySet<number> {
+  const found = new Set<number>();
+  let side: Sits = "start";
+  for (let at = cell.at + 1; at < cell.end; at = cellAt(list, at).end) {
+    const kid = cellAt(list, at);
+    const sits = isLifted(kid) ? "start" : kid.sits[cell.along];
+    if ((sits === "middle" && side === "start") || (sits === "end" && side !== "end")) {
+      found.add(at);
+      side = sits;
+    }
+  }
+  return side === "middle" ? found.add(cell.end) : found;
+}
+
+/** What a dialog is called: by the first title in it, or else by its name in the drawing. */
+export function labelOf({ list, words }: Part, dialog: Cell): string {
+  const inside = list.cells.slice(dialog.at, dialog.end);
+  const title = inside.find(({ at, box }) => box.kind === "title" && words[at] !== "");
+  return (title && words[title.at]) ?? dialog.box.name;
+}
+
+/** By their names. `undefined` means that an element doesn't have this one. */
+export type Attributes = Readonly<Record<string, string | undefined>>;
+const written = (attributes: Attributes): string =>
+  Object.entries(attributes)
+    .map(([name, value]) =>
+      value === undefined ? "" : value === "" ? ` ${name}` : ` ${name}="${clean(value)}"`,
+    )
+    .join("");
+/** One that is there or isn't, and says nothing else. */
+const mark = (is: boolean): string | undefined => (is ? "" : undefined);
+
+function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
+  const { id, at, box, named, rows } = cell;
+  // Where a field shares the rest, the input in it says all of that.
+  const isAround = box.kind === "field" && tag !== "input";
+  return {
+    class: `b${id}`,
+    ...(named && { [`data-${named}`]: nameOf(box) }),
+    hidden: mark(part.isThere[at] !== true && !isLifted(cell)),
+    ...(tag === "button" && { type: "button" }),
+    ...(tag === "input" && { ...FIELD, ...valueOf(part, cell) }),
+    ...(rows ? { role: "list", "aria-label": box.name } : isAround ? {} : saidOf(part, cell)),
+  };
+}
+const FIELD: Attributes = { size: "1", autocomplete: "off" };
+/** Only for the beginning. From then on a browser takes what stands in a field from somewhere else. */
+const valueOf = ({ given }: Part, { at }: Cell): Attributes => ({
+  value: handsOf(given[at]).value || undefined,
+});
+
+/**
+ * What an element says about its box beside the words, as far as code can change it. For a field
+ * that's the input, wherever it stands.
+ */
+export function saidOf({ given, words }: Part, cell: Cell): Attributes {
+  const { at, box, holds } = cell;
+  const { onPress, onEnter, to = "", on } = handsOf(given[at]);
+  const says = words[at] ?? "";
+  // Without words, the name of the box is better than nothing for whoever can't see it.
+  const name = says.trim() === "" ? box.name : says;
+  switch (box.kind) {
+    case "field":
+      // On a phone, some keyboards would only go on to the next field.
+      return { placeholder: name, "aria-label": name, enterkeyhint: onEnter && "go" };
+    case "button":
+      return { ...labelIf(holds || name !== says, name), disabled: mark(onPress === null) };
+    case "toggle":
+      return {
+        ...labelIf(holds || name !== says, name),
+        role: "switch",
+        "aria-checked": String(on === true),
+      };
+    case "link":
+      return {
+        ...labelIf(holds || name !== says, name),
+        href: isSafe(to) && to !== "" ? to : undefined,
+      };
+    default:
+      return pressOf(cell, typeof onPress === "function", says === "" ? undefined : says);
+  }
+}
+/** What stands in an element is its name already. */
+const labelIf = (is: boolean, name: string): Attributes => ({
+  "aria-label": is ? name : undefined,
+});
+/** Whether a box can be pressed that is no button. */
+function pressOf(cell: Cell, canPress: boolean, says: string | undefined): Attributes {
+  const { box, holds, holdsUsed, up } = cell;
+  const isPicture = !holds && (box.kind === "picture" || box.kind === "model");
+  const isNameless = !holds && says === undefined;
+  return {
+    ...labelIf(isPicture || (canPress && isNameless), says ?? box.name),
+    // Nobody would find a button inside of a button.
+    role: canPress && !holdsUsed ? "button" : isPicture ? "img" : undefined,
+    // Of all rows, Tab goes to one, and the player says which.
+    tabindex: canPress ? (up < 0 ? "-1" : "0") : undefined,
+    "data-press": mark(canPress),
+  };
+}
