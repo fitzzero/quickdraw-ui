@@ -37,8 +37,6 @@ interface Held {
   /** The element around a row. */
   outside?: HTMLElement | undefined;
 }
-/** The boxes of a list by the class of their elements. */
-const byClass = new WeakMap<Cells, ReadonlyMap<string, Cell>>();
 
 export class Twin {
   readonly root: HTMLElement;
@@ -241,9 +239,8 @@ export class Twin {
 
   /** Finds the element of each box. Says whether there is one for each. */
   private join(part: Part, start: Element | null | undefined): boolean {
-    const { list } = part;
-    const boxes = byClass.get(list) ?? new Map(list.cells.map((cell) => [`b${cell.id}`, cell]));
-    byClass.set(list, boxes);
+    const { cells } = part.list;
+    const boxes = new Map(cells.map((cell) => [`b${cell.id}`, cell]));
     const held = this.held.get(part) as Held;
     held.outside = start?.parentElement ?? undefined;
     let isWhole = true;
@@ -265,7 +262,7 @@ export class Twin {
     if (start) {
       walk(start);
     }
-    return isWhole && list.cells.every(({ at }) => held.elements[at]);
+    return isWhole && cells.every(({ at }) => held.elements[at]);
   }
   /**
    * A page that was written before has only as many rows as a screen can show. And one that gets other
