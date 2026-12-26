@@ -21,6 +21,7 @@ export default defineConfig({
   testDir: ".",
   outputDir: "../test-results",
   fullyParallel: true,
+  ...(isCi && { workers: "100%" }),
   forbidOnly: isCi,
   timeout: 60_000,
   reporter: isCi ? [["list"], ["github"]] : [["list"]],
