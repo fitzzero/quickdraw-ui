@@ -91,6 +91,22 @@ test("a field shows what the state says, and the cursor stays where it was", asy
   expect(cursor).toBe(3);
 });
 
+test("a word that is put together stays, although the field takes nothing of it", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chrome lets a test do that");
+  await code(page).click();
+  const keys = await context.newCDPSession(page);
+  await keys.send("Input.imeSetComposition", { text: "いち", selectionStart: 2, selectionEnd: 2 });
+  await page.waitForTimeout(100);
+  await expect(code(page)).toHaveValue("いち");
+  // Now somebody picks what was meant.
+  await keys.send("Input.insertText", { text: "1" });
+  await expect(code(page)).toHaveValue("1");
+});
+
 test("a menu closes by Escape, by its button, and by a press beside it", async ({ page }) => {
   const menu = button(page, "Rename");
   const open = async (): Promise<void> => {

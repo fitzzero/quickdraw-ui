@@ -38,64 +38,81 @@ test.beforeEach(async ({ page }) => {
     });
   });
 });
-/** Counts while something happens, and a bit longer. */
-async function count(page: Page, what: () => Promise<unknown>, wait = 200): Promise<Counts> {
-  const now = (): Promise<Counts> =>
-    page.evaluate(() => ({ ...(window as unknown as Counted).counts }));
-  const before = await now();
-  await what();
-  await page.waitForTimeout(wait);
-  const after = await now();
-  const change = (name: keyof Counts): number => after[name] - before[name];
-  return {
-    pictures: change("pictures"),
-    frames: change("frames"),
-    writes: change("writes"),
+const now = (page: Page): Promise<Counts> =>
+  page.evaluate(() => ({ ...(window as unknown as Counted).counts }));
+/** Does something, and finds out that it costs so much, and nothing more a bit later. */
+async function costs(
+  page: Page,
+  what: () => Promise<unknown>,
+  wanted: Partial<Counts>,
+): Promise<void> {
+  // Whatever came before has been drawn by then.
+  await page.evaluate(
+    () =>
+      new Promise((then) => {
+        requestAnimationFrame(() => setTimeout(then));
+      }),
+  );
+  const before = await now(page);
+  const since = async (): Promise<Counts> => {
+    const { pictures, frames, writes } = await now(page);
+    return {
+      pictures: pictures - before.pictures,
+      frames: frames - before.frames,
+      writes: writes - before.writes,
+    };
   };
+  await what();
+  await expect.poll(since).toMatchObject(wanted);
+  await page.waitForTimeout(200);
+  expect(await since()).toMatchObject(wanted);
 }
 const openChats = async (page: Page, every = 0): Promise<void> => {
   await page.goto(`/chats/index.html?shipped&every=${every}`);
   await expect(page.locator("canvas")).toBeVisible();
-  await page.waitForTimeout(200);
 };
+const NOTHING = { pictures: 0, frames: 0, writes: 0 };
+const PICTURE = { pictures: 1, frames: 1 };
 
 test("nothing runs while nothing changes", async ({ page }) => {
   await openChats(page);
-  const none = { pictures: 0, frames: 0, writes: 0 };
-  expect(await count(page, () => page.waitForTimeout(1000))).toEqual(none);
+  await costs(page, () => page.waitForTimeout(1000), NOTHING);
   // Nor while somebody only looks for something with the mouse.
-  const move = (): Promise<void> => page.mouse.move(200, 600, { steps: 10 });
-  expect(await count(page, move)).toEqual(none);
+  await costs(page, () => page.mouse.move(200, 600, { steps: 10 }), NOTHING);
 });
 
 test("one change is one picture", async ({ page }) => {
   await openChats(page);
   await page.mouse.move(337, 40);
-  const down = await count(page, () => page.mouse.down());
-  expect(down).toMatchObject({ pictures: 1, frames: 1, writes: 0 });
+  await costs(page, () => page.mouse.down(), { ...PICTURE, writes: 0 });
   // The button comes up again, and the dialog opens. One picture shows both.
-  expect(await count(page, () => page.mouse.up())).toMatchObject({ pictures: 1, frames: 1 });
+  await costs(page, () => page.mouse.up(), PICTURE);
   // The first letter wakes the button below. The field shows the others by itself.
-  const type = (): Promise<void> => page.keyboard.press("a");
-  expect(await count(page, type)).toMatchObject({ pictures: 1, frames: 1, writes: 1 });
-  expect(await count(page, type)).toMatchObject({ pictures: 0, frames: 0, writes: 0 });
-  const escape = (): Promise<void> => page.keyboard.press("Escape");
-  expect(await count(page, escape)).toMatchObject({ pictures: 1, frames: 1 });
+  await costs(page, () => page.keyboard.press("a"), { ...PICTURE, writes: 1 });
+  await costs(page, () => page.keyboard.press("a"), NOTHING);
+  await costs(page, () => page.keyboard.press("Escape"), PICTURE);
   await page.getByRole("textbox", { name: "Write a message" }).click();
-  await type();
+  await page.keyboard.press("a");
   // Nothing on the page is different but a chat that has come.
-  const enter = (): Promise<void> => page.keyboard.press("Enter");
-  expect(await count(page, enter)).toMatchObject({ pictures: 1, frames: 1 });
+  await costs(page, () => page.keyboard.press("Enter"), PICTURE);
+});
+
+test("a new size of the window is one picture as well", async ({ page }) => {
+  await openChats(page);
+  const narrower = (): Promise<void> => page.setViewportSize({ width: 360, height: 700 });
+  await costs(page, narrower, { pictures: 1 });
 });
 
 test("a chat that changes writes only its own row", async ({ page }) => {
-  await openChats(page, 400);
-  const { pictures, frames, writes } = await count(page, () => page.waitForTimeout(1900), 0);
-  expect(pictures).toBeGreaterThanOrEqual(4);
-  expect(frames).toBe(pictures);
+  await openChats(page, 300);
+  const before = await now(page);
+  await expect.poll(async () => (await now(page)).pictures - before.pictures).toBeGreaterThan(3);
+  const { pictures, frames, writes } = await now(page);
+  expect(frames - before.frames).toBe(pictures - before.pictures);
   // The dot comes or goes, and nothing else is touched. A browser tells about that a bit later, so at
   // the edges one may be counted without the other.
-  expect(Math.abs(writes - pictures)).toBeLessThanOrEqual(1);
+  const more = writes - before.writes - (pictures - before.pictures);
+  expect(Math.abs(more)).toBeLessThanOrEqual(1);
 });
 
 test.describe("on a phone", () => {
@@ -116,20 +133,17 @@ test.describe("on a phone", () => {
         type: `touch${type}` as "touchStart",
         touchPoints: y === undefined ? [] : [{ x: 150, y }],
       });
-    const swipe = async (): Promise<void> => {
-      await touch("Start", 500);
-      await page.waitForTimeout(30);
-    };
-    expect(await count(page, swipe, 0)).toMatchObject({ pictures: 0 });
+    await costs(page, () => touch("Start", 500), NOTHING);
     for (let y = 490; y > 400; y -= 10) {
       await touch("Move", y);
     }
     await touch("End");
-    await page.waitForTimeout(300);
-    expect(await page.locator(".v").evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(30);
+    const top = (): Promise<number> => page.locator(".v").evaluate(({ scrollTop }) => scrollTop);
+    await expect.poll(top).toBeGreaterThan(30);
+    await page.waitForTimeout(500);
     // A finger that stays shows what it holds. When it lets go, the chat goes to the top, and then it
     // looks like all others again.
-    expect(await count(page, () => touch("Start", 300), 1000)).toMatchObject({ pictures: 1 });
-    expect(await count(page, () => touch("End"), 1000)).toMatchObject({ pictures: 2 });
+    await costs(page, () => touch("Start", 300), { pictures: 1 });
+    await costs(page, () => touch("End"), { pictures: 2 });
   });
 });

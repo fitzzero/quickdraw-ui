@@ -235,6 +235,18 @@ test("a dialog stays in its place when the window changes while it's open", asyn
   }
 });
 
+test("the bar of a list doesn't shine through a dialog", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "Safari's engine on Linux has no colors for that");
+  await openChats(page);
+  const color = (): Promise<string> =>
+    page.locator(".v").evaluate((list) => getComputedStyle(list).scrollbarColor);
+  const before = await color();
+  await button(page, "New").click();
+  expect(await color()).toBe("rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)");
+  await page.keyboard.press("Escape");
+  expect(await color()).toBe(before);
+});
+
 test("a screen reader finds everything by its name", async ({ page }) => {
   await openChats(page);
   await expect(page.locator("#app")).toMatchAriaSnapshot(`
