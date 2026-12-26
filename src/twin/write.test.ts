@@ -116,20 +116,75 @@ it("uses the elements that a browser and a screen reader know", () => {
   );
   expect(tagOf(body, 'role="list"')).toContain('aria-label="Chat"');
   expect(tagOf(body, 'class="r"')).toContain('role="listitem"');
-  // What scrolls can take the focus, or a keyboard could never move it.
+  // What scrolls can take the focus, or a keyboard could never move it. With a button in it, that one does.
   expect(tagOf(body, 'class="v"')).toContain('tabindex="0" role="group" aria-label="List"');
-  expect(tagOf(body, "Online")).toMatch(/hidden role="img"/);
+  const Chat = each([1], () => ({ is: null, Name: "Ada", onPress: nothing }));
+  expect(tagOf(bodyOf(said({ Chat })), 'class="v"')).toContain('tabindex="-1" role="group"');
+  expect(tagOf(body, "Online")).toMatch(/hidden .*role="img"/);
 });
 
 it("hides what isn't there, and opens a dialog only when it is", () => {
   expect(tagOf(bodyOf(said()), "No chats yet.")).toContain(" hidden");
   expect(tagOf(bodyOf(said({ List: "empty" })), "No chats yet.")).not.toContain(" hidden");
-  expect(tagOf(bodyOf(said()), 'class="o"')).toBe('dialog class="o" aria-label="Ask">');
+  const dialog = 'dialog class="o" tabindex="-1" aria-modal="true"';
+  expect(tagOf(bodyOf(said()), 'class="o"')).toBe(`${dialog} aria-label="Ask">`);
   const asked = bodyOf(said({ Ask: { Question: "Sure?", Yes: null } }));
   // Its first title is its name. The page's own title stays the only one of its rank.
-  expect(tagOf(asked, 'class="o"')).toBe('dialog class="o" aria-label="Sure?" open>');
+  expect(tagOf(asked, 'class="o"')).toBe(`${dialog} aria-label="Sure?" open>`);
   expect(tagOf(asked, ">Sure?")).toMatch(/^h2 /);
   expect(tagOf(asked, ">Yes")).toContain(" disabled");
+});
+
+it("makes a button of whatever can be pressed, for whoever can't see it", () => {
+  const Press = drawing({
+    Home: screen({
+      Row: row.many({ Name: text }),
+      Card: row.many({ Title: text, Drop: button("Drop") }),
+      Logo: picture.to("Menu", "opens"),
+      Menu: text("Menu"),
+    }),
+  });
+  const page = (onPress: (() => void) | null): string =>
+    bodyOf(
+      fill(Press, "Home", {
+        Row: each(["Ada"], (Name) => ({ Name, onPress })),
+        Card: each([1], () => ({ Title: "One", Drop: nothing, onPress })),
+        Logo: onPress,
+      }),
+    );
+  const body = page(nothing);
+  const tagOfBox = (name: string): string => {
+    const { cells } = prepare(Press, "Home", bones);
+    const cell = cells.find((one) => one.box.name === name);
+    return tagOf(body, `"b${cell?.rows?.cells[0]?.id ?? cell?.id}"`);
+  };
+  // Tab goes to one row of a list, and the player says which.
+  expect(tagOfBox("Row")).toMatch(/ role="button" tabindex="-1" data-press>$/);
+  // Nobody would find the button in it if the card were one, too.
+  expect(tagOfBox("Card")).toMatch(/ tabindex="-1" data-press>$/);
+  expect(tagOfBox("Card")).not.toContain("role=");
+  expect(tagOfBox("Logo")).toMatch(/ aria-label="Logo" role="button" tabindex="0" data-press>$/);
+  // When nothing can be pressed right now, there is nothing to find.
+  expect(page(null)).not.toMatch(/data-press|role="button"|tabindex="-?\d" data/);
+});
+
+it("gives a name to whatever has no words, because not everybody can see it", () => {
+  const body = bodyOf(said({ Path: { to: "/", says: "" }, Dark: { on: true, onToggle: nothing } }));
+  expect(tagOf(body, 'href="/"')).toContain('aria-label="Path"');
+  expect(tagOf(body, 'role="switch"')).not.toContain("aria-label");
+});
+
+it("tells the keyboard of a phone when Enter does something", () => {
+  const Draft = { value: "", onType: nothing };
+  expect(tagOf(bodyOf(said({ Draft })), "Write")).not.toContain("enterkeyhint");
+  const body = bodyOf(said({ Draft: { ...Draft, onEnter: nothing } }));
+  expect(tagOf(body, "Write")).toContain('enterkeyhint="go"');
+});
+
+it("writes a text in a row so that two copied rows are two lines", () => {
+  // Between two paragraphs, a browser leaves an empty line.
+  expect(tagOf(bodyOf(said()), ">Ada")).toMatch(/^span /);
+  expect(tagOf(bodyOf(said({ List: "empty" })), "No chats yet.")).toMatch(/^p /);
 });
 
 it("lets nobody write HTML through words", () => {

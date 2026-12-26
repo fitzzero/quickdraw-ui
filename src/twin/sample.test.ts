@@ -82,3 +82,14 @@ it("has three rows in a list, each in another state, and none where it's empty",
   expect(items.map((item) => rowOf(item).is)).toEqual(["in stock", null, "in stock"]);
   expect(values("Shop", { "Side/is": ["empty"] })["Rows"]).toMatchObject({ items: [] });
 });
+
+it("lets somebody type into a field, although no code is behind it", () => {
+  interface Field {
+    readonly value: string;
+    readonly onType: (text: string) => void;
+  }
+  const Rename = values("Shop", { "Side/is": ["owner"] })["Rename"] as Field;
+  expect(Rename.value).toBe("");
+  Rename.onType("Bakery");
+  expect(Rename.value).toBe("Bakery");
+});

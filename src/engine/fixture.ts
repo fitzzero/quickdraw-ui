@@ -16,6 +16,7 @@ export interface Fixture {
   readonly find: (name: string, part?: Part) => Cell;
   /** Left, top, width and height of a box, by its name. */
   readonly place: (name: string, part?: Part) => readonly number[];
+  readonly ruler: Ruler;
 }
 /** A skin without room or edges, so that a test can count in its head. */
 export const BARE: Skin = {
@@ -62,7 +63,7 @@ export function layPage(
   const find = (name: string, one = part): Cell =>
     one.list.cells.find(({ box }) => box.name === name) as Cell;
   return {
-    ...{ part, rowsAt, find },
+    ...{ part, rowsAt, find, ruler },
     place: (name, one = part) => {
       const { at } = find(name, one);
       return [one.x, one.y, one.w, one.h].map((list) => list[at] ?? Number.NaN);

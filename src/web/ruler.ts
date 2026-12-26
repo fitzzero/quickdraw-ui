@@ -25,40 +25,50 @@ export interface Lines {
 }
 const NONE: Lines = { words: "", lines: [], isBroken: false, isRtl: false };
 
-export interface WebRuler extends Ruler {
-  readonly linesOf: (part: Part, at: number) => Lines;
-  /** Words may take other room now: the page has another size, or a font has arrived. */
-  readonly forget: () => void;
+/** What is known about the words of a box. */
+interface Known {
+  readonly words: string;
+  /** How wide they are in one piece. */
+  wide?: number;
+  lines?: Lines;
+  /** The room that they had when the browser broke them into these lines. */
+  room?: number;
 }
+export interface WebRuler extends Ruler {
+  /** The lines that `layOut` has asked about. */
+  readonly linesOf: (part: Part, at: number) => Lines;
+}
+/** It asks once and keeps the answer, until a box says something else or gets another width. */
 export function newRuler(twin: Twin): WebRuler {
-  let known = new WeakMap<Part, (Lines | undefined)[]>();
+  const all = new WeakMap<Part, Known[]>();
   let bar: number | undefined;
   let isRoundedUp: boolean | undefined;
-  const linesOf = (part: Part, at: number): Lines => {
-    const list = known.get(part) ?? [];
-    known.set(part, list);
-    const before = list[at];
-    if (before && before.words === part.words[at]) {
-      return before;
-    }
-    const now = readLines(twin.elementAt(part, at), twin.zoom);
-    list[at] = now;
-    return now;
+  const knownOf = (part: Part, at: number): Known => {
+    const list = all.get(part) ?? [];
+    all.set(part, list);
+    const [before, words = ""] = [list[at], part.words[at]];
+    return before?.words === words ? before : (list[at] = { words });
+  };
+  const read = (part: Part, at: number): Lines => readLines(twin.elementAt(part, at), twin.zoom);
+  const linesOf = (part: Part, at: number): Lines => (knownOf(part, at).lines ??= read(part, at));
+  const wideOf = (part: Part, at: number): number => {
+    const { lines, isBroken } = linesOf(part, at);
+    // They are in several lines right now, because there isn't enough room.
+    const wide = widest(isBroken ? inOnePiece(twin.elementAt(part, at), twin.zoom) : lines);
+    isRoundedUp ??= roundsUp(twin.root);
+    return isRoundedUp ? Math.ceil(wide * 64 - 0.01) / 64 : wide;
   };
   return {
     linesOf,
-    forget: () => {
-      known = new WeakMap();
-      bar = undefined;
+    wide: (part, at) => (knownOf(part, at).wide ??= wideOf(part, at)),
+    lines: (part, at, room) => {
+      const known = knownOf(part, at);
+      if (known.room !== undefined && known.room !== room) {
+        known.lines = undefined;
+      }
+      known.room = room;
+      return Math.max(1, linesOf(part, at).lines.length);
     },
-    wide: (part, at) => {
-      const { lines, isBroken } = linesOf(part, at);
-      // They are in several lines right now, because there isn't enough room.
-      const wide = widest(isBroken ? inOnePiece(twin.elementAt(part, at), twin.zoom) : lines);
-      isRoundedUp ??= roundsUp(twin.root);
-      return isRoundedUp ? Math.ceil(wide * 64 - 0.01) / 64 : wide;
-    },
-    lines: (part, at) => Math.max(1, linesOf(part, at).lines.length),
     rows: (part, at) => twin.rowsAt(part, at),
     bar: () => (bar ??= barOf(twin)),
   };

@@ -1,5 +1,5 @@
 // What the engine draws of a page. It lays the page out by itself, makes shapes of it, and puts those that
-// can be seen into a frame.
+// can be seen into a frame. What stayed the same is copied.
 import type { Skin } from "#skin/skin";
 import { Composer, type Scene } from "#engine/frame";
 import type { Part } from "#engine/given";
@@ -12,8 +12,6 @@ import { newRuler, type WebRuler } from "#web/ruler";
 import type { Spot, Twin } from "#web/twin";
 
 export class Picture implements Scene {
-  /** The box that somebody holds down. */
-  held: Spot | undefined;
   private readonly twin: Twin;
   private readonly skin: Skin;
   private readonly scale: number;
@@ -21,9 +19,8 @@ export class Picture implements Scene {
   private readonly pictures: Pictures;
   private readonly pen: Pen;
   private readonly composer = new Composer(this);
-  private readonly drawn = new Map<Part, Drawn>();
-  /** The parts that look as they did when they were drawn. */
-  private readonly same = new Set<Part>();
+  private readonly drawn = new WeakMap<Part, Drawn>();
+  private held: Spot | undefined;
   private isLaidOut = false;
   /** The number of the oldest picture of letters in this frame. */
   private oldest = 0;
@@ -36,15 +33,30 @@ export class Picture implements Scene {
     this.pictures = new Pictures(twin.root, density, twin.zoom);
     this.pen = newPen(twin, this.ruler, this.pictures, skin);
   }
-  /** Something looks different now, but everything is where it was. */
-  change(): void {
-    this.same.clear();
+  /** Something in this part looks different now. */
+  change(part: Part): void {
+    const drawn = this.drawn.get(part);
+    if (drawn) {
+      drawn.moves = -1;
+    }
   }
-  /** The page has another size. */
-  resize(): void {
-    this.ruler.forget();
+  /** Boxes may have another size now, or stand elsewhere. */
+  move(): void {
     this.isLaidOut = false;
-    this.change();
+  }
+  /** Somebody holds down this box, or none. Says whether that's another one than before. */
+  hold(spot: Spot | undefined): boolean {
+    const { held } = this;
+    if (held?.part === spot?.part && held?.at === spot?.at) {
+      return false;
+    }
+    this.held = spot;
+    for (const one of [held, spot]) {
+      if (one) {
+        this.change(one.part);
+      }
+    }
+    return true;
   }
 
   draw(painter: WebPainter, wide: number, high: number): void {
@@ -72,12 +84,11 @@ export class Picture implements Scene {
   // --- what the composer asks
 
   drawnOf(part: Part): Drawn {
-    const { drawn, same, pen, held, skin } = this;
+    const { drawn, pen, held, skin } = this;
     const now = drawn.get(part) ?? newDrawn();
     drawn.set(part, now);
-    if (!same.has(part) || now.since < pen.gone()) {
+    if (now.moves !== part.moves || now.since < pen.gone()) {
       drawPart(part, skin.paper, pen, now, held?.part === part ? held.at : -1);
-      same.add(part);
     }
     this.oldest = Math.min(this.oldest, now.since);
     return now;

@@ -83,3 +83,16 @@ it("lets a whole page scroll", () => {
   const places = [...ruleFor(long, "Long").matchAll(/position:(\w+)/g)].map(([, place]) => place);
   expect(places.at(-1)).toBe("absolute");
 });
+
+it("shows that somebody holds down a row, but not while they press a button in it", () => {
+  const tree = drawing({
+    Home: screen({
+      Row: row.many({ Name: text }),
+      Card: row.many({ Go: button("Go") }),
+      Head: row({ Name: text }),
+    }),
+  });
+  const rules = colors(prepare(tree, "Home", bones));
+  expect(rules.match(/\[data-press\]:active\{background:/g)).toHaveLength(1);
+  expect(rules.match(/\[data-press\]:active:not\(:has\(:active\)\)\{background:/g)).toHaveLength(1);
+});

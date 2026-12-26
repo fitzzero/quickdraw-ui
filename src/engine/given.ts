@@ -1,14 +1,14 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
-import type { Rows } from "#draw/needs";
-import { type Cell, type Cells, wordsOf } from "#engine/page";
+import type { Press, Rows } from "#draw/needs";
+import { type Cell, type Cells, type Scope, wordsOf } from "#engine/page";
 
 /** A list of boxes with its values. Every array has a place for each box, by its number. */
 export interface Part {
   readonly list: Cells;
-  /** The objects of `fill`, by the number of their scope. */
-  readonly objects: unknown[];
-  /** What code gave to a box itself. */
+  /** What `fill` got, or what the function of a row gave. */
+  values: unknown;
+  /** What code gave to each box. */
   readonly given: unknown[];
   readonly isThere: boolean[];
   /** What a box says: what the drawing says, or what code gave. */
@@ -18,32 +18,42 @@ export interface Part {
   readonly y: number[];
   readonly w: number[];
   readonly h: number[];
+  /** How often `layOut` found another place or size for a box. Whoever drew it before that does it again. */
+  moves: number;
   /** Where a row stands in the box of all rows. */
   left: number;
   top: number;
 }
 export const newPart = (list: Cells): Part => ({
   list,
-  ...{ objects: [], given: [], isThere: [], words: [] },
+  values: undefined,
+  ...{ given: [], isThere: [], words: [] },
   ...{ x: [], y: [], w: [], h: [] },
-  ...{ left: 0, top: 0 },
+  ...{ moves: 0, left: 0, top: 0 },
 });
 
-/** Takes what `fill` or a row's function gave. The arrays stay the same, so that this leaves nothing behind. */
-export function take(part: Part, values: unknown): void {
-  const { list, objects, given, isThere, words } = part;
-  const { cells, scopes } = list;
-  for (const [scope, { up, key }] of scopes.entries()) {
-    objects[scope] = up < 0 ? values : valueAt(objects[up], key);
+/**
+ * Takes what `fill` or a row's function gave. Says which boxes came, went, or say something else now.
+ */
+export function take(part: Part, values: unknown): readonly number[] {
+  const { list, given, isThere, words } = part;
+  const { cells } = list;
+  part.values = values;
+  for (const { at } of cells) {
+    given[at] = givenTo(list, values, at);
   }
-  for (const { at, scope, needed } of cells) {
-    const isWhole = scopes[scope]?.cell === at;
-    given[at] = isWhole ? objects[scope] : needed && valueAt(objects[scope], needed.key);
-  }
+  const changed: number[] = [];
   for (const cell of cells) {
-    isThere[cell.at] = isShown(cells, given, cell);
-    words[cell.at] = saysOf(cell, given[cell.at]);
+    const { at } = cell;
+    const isNow = isShown(cells, given, cell);
+    const says = saysOf(cell, given[at]);
+    if (isThere[at] !== isNow || words[at] !== says) {
+      changed.push(at);
+      isThere[at] = isNow;
+      words[at] = says;
+    }
   }
+  return changed;
 }
 
 type Values = Readonly<Record<string, unknown>>;
@@ -51,6 +61,18 @@ const isObject = (value: unknown): value is Values =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const valueAt = (object: unknown, key: string): unknown =>
   isObject(object) ? object[key] : undefined;
+
+/** What code gives to one box, out of the values for its whole page or row. */
+export function givenTo({ cells, scopes }: Cells, values: unknown, at: number): unknown {
+  const { scope = 0, needed } = cells[at] ?? {};
+  const object = objectOf(scopes, values, scope);
+  return scopes[scope]?.cell === at ? object : needed && valueAt(object, needed.key);
+}
+/** An object of `fill`, by the number of its scope. */
+function objectOf(scopes: readonly Scope[], values: unknown, scope: number): unknown {
+  const { up = -1, key = "" } = scopes[scope] ?? {};
+  return up < 0 ? values : valueAt(objectOf(scopes, values, up), key);
+}
 
 /** Whether a box is there: it itself, the one it's in or lies over, and the one it's written in. */
 function isShown(cells: readonly Cell[], given: readonly unknown[], cell: Cell): boolean {
@@ -91,6 +113,27 @@ function saysOf({ box, needed }: Cell, given: unknown): string {
 /** What `each` gave to a list. */
 export const rowsOf = ({ given }: Part, { at, rows }: Cell): Rows<unknown> | undefined =>
   rows && isObject(given[at]) ? (given[at] as unknown as Rows<unknown>) : undefined;
+
+/** What somebody can do with a box, and what it shows about that. `fill` asked for the right ones. */
+export interface Hands {
+  readonly onPress?: Press;
+  readonly to?: string;
+  readonly value?: string;
+  readonly onType?: (text: string) => void;
+  readonly onEnter?: () => void;
+  readonly on?: boolean;
+  readonly onToggle?: (on: boolean) => void;
+  readonly onClose?: Press;
+}
+/** What code gave to a box, always as an object. Alone, a function is a press, and a text where a link leads. */
+export function handsOf(given: unknown): Hands {
+  if (isObject(given)) {
+    return given as Hands;
+  }
+  if (typeof given === "function" || given === null) {
+    return { onPress: given as Press };
+  }
+  return typeof given === "string" ? { to: given } : {};
+}
 /** Whether a box can be pressed right now. `null` says that it can't. */
-export const canPress = (given: unknown): boolean =>
-  given !== null && !(isObject(given) && given["onPress"] === null);
+export const canPress = (given: unknown): boolean => handsOf(given).onPress !== null;

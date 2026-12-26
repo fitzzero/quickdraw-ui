@@ -75,7 +75,7 @@ function valueOf(sampling: Sampling, one: Needed, key: string): unknown {
     return null;
   }
   const is = stateNow(sampling, one, key);
-  return { ...ownOf(one), ...valuesIn(sampling, one.inside, `${key}/`), ...is };
+  return Object.assign(ownOf(one), valuesIn(sampling, one.inside, `${key}/`), is);
 }
 const ROWS = [0, 1, 2] as const;
 /** Each row is in the next one of its states, and one of them is in none. */
@@ -83,7 +83,7 @@ function rowOf(sampling: Sampling, one: Needed, key: string, row: number): Value
   const { states } = one;
   const all = isAlwaysInOne(one) ? states : [...states, null];
   const is = states.length > 0 && { is: all[row % all.length] };
-  return { ...ownOf(one), ...valuesIn(sampling, one.inside, `${key}/`), ...is };
+  return Object.assign(ownOf(one), valuesIn(sampling, one.inside, `${key}/`), is);
 }
 function stateNow({ picked, states }: Sampling, one: Needed, key: string): Values {
   const [first] = one.states;
@@ -105,5 +105,15 @@ const PLAIN = {
   on: true,
   onToggle: nothing,
 };
-const ownOf = ({ own, entry }: Needed): Values =>
-  Object.fromEntries(own.map((name) => [name, name === "says" ? entry.box.name : PLAIN[name]]));
+function ownOf({ own, entry }: Needed): Record<string, unknown> {
+  const values: Record<string, unknown> = Object.fromEntries(
+    own.map((name) => [name, name === "says" ? entry.box.name : PLAIN[name]]),
+  );
+  if ("onType" in values) {
+    // A field shows what code says. So it has to remember, or nobody could type into it.
+    values["onType"] = (text: string) => {
+      values["value"] = text;
+    };
+  }
+  return values;
+}
