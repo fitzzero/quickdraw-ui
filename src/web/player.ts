@@ -1,12 +1,12 @@
-import { type Box, STRIDE, packBoxes } from "#engine/box";
 import { FRAGMENT, VERTEX } from "#engine/shader";
+import { type Shape, STRIDE, packShapes } from "#engine/shape";
 
 export interface Player {
   /**
-   * Draws these boxes once, in CSS pixels from the canvas's top left. Nothing runs
+   * Draws these shapes once, in CSS pixels from the canvas's top left. Nothing runs
    * between two calls.
    */
-  readonly draw: (boxes: readonly Box[]) => void;
+  readonly draw: (shapes: readonly Shape[]) => void;
 }
 
 /** Draws on this canvas with WebGL2, and throws when the browser has none. */
@@ -23,8 +23,8 @@ export function createPlayer(canvas: HTMLCanvasElement): Player {
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   return {
-    draw(boxes) {
-      const list = packBoxes(boxes);
+    draw(shapes) {
+      const list = packShapes(shapes);
       fitToScreen(canvas);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(view, canvas.clientWidth, canvas.clientHeight);
@@ -45,7 +45,7 @@ function fitToScreen(canvas: HTMLCanvasElement): void {
   }
 }
 
-/** Tells the shader where each box's numbers are in the list that packBoxes makes. */
+/** Tells the shader where each shape's numbers are in the list that packShapes makes. */
 function bindList(gl: WebGL2RenderingContext): void {
   gl.bindVertexArray(gl.createVertexArray());
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());

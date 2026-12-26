@@ -14,6 +14,8 @@
     "#*": "./src/*.ts"
   },
   "exports": {
+    "./draw": "./src/draw/index.ts",
+    "./bones": "./src/bones/index.ts",
     "./engine": "./src/engine/index.ts",
     "./web": "./src/web/index.ts",
     "./package.json": "./package.json"

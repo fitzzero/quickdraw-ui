@@ -19,6 +19,9 @@ Open http://localhost:3061. One violet box sits in the middle of the page, drawn
 
 | Folder       | What is in it                                                                        |
 | ------------ | ------------------------------------------------------------------------------------ |
+| `drawings`   | Three drawings: a chat with its pages, a back end, and one with solid things.        |
+| `src/draw`   | The words of a drawing as typed code. The compiler refuses a drawing that can't be.  |
+| `src/bones`  | A drawing as plain data: one tree, which layout, painter, board and app all read.    |
 | `src/engine` | The engine. An iOS player will use it too, so it knows no browser, network or clock. |
 | `src/web`    | The web player. It draws what the engine hands it, with WebGL2.                      |
 | `demo`       | The demo page.                                                                       |
@@ -33,7 +36,7 @@ The package is its own source: TypeScript files, without a build and without npm
 "@fitzzero/quickdraw-ui": "github:fitzzero/quickdraw-ui#<full commit>"
 ```
 
-It imports one part at a time, `@fitzzero/quickdraw-ui/engine` or `@fitzzero/quickdraw-ui/web`.
+It imports one part at a time, such as `@fitzzero/quickdraw-ui/draw` or `@fitzzero/quickdraw-ui/web`.
 
 ## Contributing
 

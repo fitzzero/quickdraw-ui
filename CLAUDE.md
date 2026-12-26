@@ -24,5 +24,6 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **Never add `dom` to `tsconfig.shared.json`.** TypeScript suggests it when a shared file uses `document` or `window`. The file is wrong then, not the config.
 - **No dependencies at run time.** Tools go into `devDependencies`.
 - **The package is its source.** Nothing gets built, and apps compile these files themselves. So use nothing newer than TypeScript 5.9.
-- **Import `#engine/box`,** never `../engine/box` and never with an ending such as `.ts` or `.js`. Every other form breaks in some app's tools.
+- **Import `#engine/shape`,** never `../engine/shape` and never with an ending such as `.ts` or `.js`. Every other form breaks in some app's tools.
+- **A drawing file** holds its imports and `export default drawing({ ... })`, nothing else. No remarks either: the next tool that writes the file would drop them.
 - **A new part** is a folder in `src`, a line under `exports` in `package.json`, and a limit in `size-limits.json`.

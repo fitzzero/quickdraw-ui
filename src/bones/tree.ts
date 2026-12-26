@@ -1,0 +1,130 @@
+// The tree: one drawing as plain data. Layout, painter, board and running code read nothing
+// else. Every notation is written from it and read back into it.
+
+/** What a box can be: a screen, something on a screen, or a part of a back end. */
+export const KINDS = [
+  "screen",
+  "title",
+  "text",
+  "picture",
+  "button",
+  "link",
+  "field",
+  "switch",
+  "3D model",
+  "service",
+  "database",
+  "files",
+  "queue",
+  "job",
+  "external",
+] as const;
+export type Kind = (typeof KINDS)[number];
+
+export const PLACES = [
+  "middle",
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "top left",
+  "top right",
+  "bottom left",
+  "bottom right",
+] as const;
+export type Place = (typeof PLACES)[number];
+
+export const SIDES = ["behind", "in front of", "right of", "left of", "above", "below"] as const;
+export type Side = (typeof SIDES)[number];
+
+/** A place that another box gives, in depth too. */
+export interface Near {
+  readonly side: Side;
+  readonly to: string;
+  /** How far away. Without it, right beside the other one. */
+  readonly by?: number;
+}
+
+/** What is known about a box. A fact that isn't known is no field at all. */
+export interface Facts {
+  /** Without one it's a plain box. */
+  readonly kind?: Kind;
+  /** What the screen says. Without them, code gives the words. */
+  readonly words?: string;
+  /** What is inside goes from left to right. Without it, from top to bottom. */
+  readonly row?: true;
+  readonly wide?: number;
+  readonly high?: number;
+  /** A solid slab. */
+  readonly thick?: number;
+  /** It takes all the room the others leave. */
+  readonly rest?: true;
+  /** One is drawn, any number can be there. */
+  readonly many?: true;
+  /** It can hold more than fits. */
+  readonly scrolls?: true;
+  /** The address of the box it lies on. It takes no room there. */
+  readonly over?: string;
+  readonly at?: Place;
+  readonly near?: readonly Near[];
+  /** In degrees. Above zero its front looks to your left. */
+  readonly turned?: number;
+  /** The address of the part it repeats. */
+  readonly same?: string;
+  /** It's there only in this state of the box around it. A name, never a condition. */
+  readonly onlyIn?: string;
+}
+
+export interface Box extends Facts {
+  readonly name: string;
+  readonly inside?: readonly Box[];
+}
+
+export interface Arrow {
+  readonly from: string;
+  readonly to: string;
+  /** Free words in one line. */
+  readonly does: string;
+}
+
+/**
+ * A whole drawing. Its addresses are always whole, and it never changes: a change makes a new
+ * tree, in which every box that stayed the same is the same object.
+ */
+export interface Tree {
+  readonly boxes: readonly Box[];
+  readonly arrows: readonly Arrow[];
+}
+
+/** A box and where it is. */
+export interface Spot {
+  readonly box: Box;
+  /** Its whole address: the names from the outside in, with dots between them. */
+  readonly path: string;
+  /** Its number: how many boxes stand before it. */
+  readonly index: number;
+  /** The box it's inside of. A box at the top has none. */
+  readonly parent?: Spot;
+}
+
+const known = new WeakMap<Tree, readonly Spot[]>();
+
+/** Every box in the order it's written, each before what is inside it. Worked out once a tree. */
+export function spots(tree: Tree): readonly Spot[] {
+  const before = known.get(tree);
+  if (before) {
+    return before;
+  }
+  const found: Spot[] = [];
+  const walk = (boxes: readonly Box[], parent?: Spot): void => {
+    for (const box of boxes) {
+      const path = parent ? `${parent.path}.${box.name}` : box.name;
+      const spot: Spot = { box, path, index: found.length, ...(parent && { parent }) };
+      found.push(spot);
+      walk(box.inside ?? [], spot);
+    }
+  };
+  walk(tree.boxes);
+  known.set(tree, found);
+  return found;
+}

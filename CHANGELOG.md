@@ -4,4 +4,6 @@ What changes for an app that uses this package, the newest first.
 
 ## [Unreleased]
 
-- The first two parts. `@fitzzero/quickdraw-ui/web` draws boxes with round corners on a canvas, with WebGL2: `createPlayer(canvas).draw(boxes)`. `@fitzzero/quickdraw-ui/engine` holds what the web shares with iOS.
+- **A drawing is code that the compiler checks.** `@fitzzero/quickdraw-ui/draw` has the words for it: `export default drawing({ Home: screen({ Save: button("Save").to("Ask", "opens") }) })`. An arrow into nowhere doesn't compile. `@fitzzero/quickdraw-ui/bones` has what comes out: a tree of plain data, with every box and its address.
+- **The painter's boxes are shapes now,** because a box is a part of a drawing. In `@fitzzero/quickdraw-ui/engine`, `Box` is `Shape`, `BoxList` is `ShapeList` and `packBoxes` is `packShapes`.
+- The first two parts. `@fitzzero/quickdraw-ui/web` draws rectangles with round corners on a canvas, with WebGL2: `createPlayer(canvas).draw(shapes)`. `@fitzzero/quickdraw-ui/engine` holds what the web shares with iOS.

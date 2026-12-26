@@ -1,2 +1,2 @@
-export { type Box, type BoxList, STRIDE, packBoxes } from "#engine/box";
+export { type Shape, type ShapeList, STRIDE, packShapes } from "#engine/shape";
 export { FRAGMENT, VERTEX } from "#engine/shader";
