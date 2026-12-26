@@ -1,8 +1,9 @@
 // What the bar shows: what is selected, and what one can do with it. And the two things that are about the
 // whole board.
 import { type Rect, spanOf } from "#board/rect";
-import { lookAt, pageFrom } from "#board/view";
+import { lookAt, onPane, pageFrom } from "#board/view";
 import { entryAt } from "#bones/address";
+import { seenRect } from "#web/board/aim";
 import type { Item } from "#web/board/bar";
 import { elsewhere, onTop, othersOf, remove } from "#web/board/changes";
 import { addPage } from "#web/board/draw-page";
@@ -46,6 +47,12 @@ export function look(surface: Surface, at: string, isAtOnce = false): void {
   }
 }
 
+export function where(surface: Surface, at: string): Rect | undefined {
+  const rect = seenRect(surface, at);
+  const { view, pane } = surface;
+  const [x, y] = rect ? onPane(view, pane, [rect.x, rect.y]) : [0, 0];
+  return rect && { x, y, wide: rect.wide * view.zoom, high: rect.high * view.zoom };
+}
 /**
  * Brings into sight what is on the board at first. That can come a bit later than the board itself. Says
  * whether it has come.

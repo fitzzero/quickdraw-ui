@@ -1,8 +1,18 @@
 // The board as this window has it: what is drawn, what is selected, and what one sees of it. Whatever hands,
 // keys and the bar do goes through here.
+import { arrange } from "#board/arrange";
 import type { Last } from "#board/land";
 import type { Point, Rect } from "#board/rect";
-import { firstView, freePlace, onBoard, PAGE_GAP, type Pane, reveal, type View } from "#board/view";
+import {
+  firstView,
+  freePlace,
+  onBoard,
+  PAGE_GAP,
+  type Pane,
+  reveal,
+  type View,
+  WORDS_GAP,
+} from "#board/view";
 import { around, entryAt } from "#bones/address";
 import type { Act } from "#web/board/act";
 import type { Choice } from "#web/board/choice";
@@ -10,12 +20,9 @@ import { type Looks, Sentences } from "#web/board/sentences";
 import { rectOn, type Sheet, Sheets } from "#web/board/sheets";
 import { type Ears, type Moved, Strokes } from "#web/board/strokes";
 
-/** A sentence often stands right above a page. There is still room for the page's name. */
-const WORDS_GAP: Point = [24, 40];
-
 export class Surface {
   readonly strokes: Strokes;
-  readonly sheets: Sheets;
+  readonly sheets = new Sheets();
   readonly sentences: Sentences;
   readonly ears: Ears;
   view: View = { x: 0, y: 0, zoom: 1 };
@@ -37,7 +44,6 @@ export class Surface {
   constructor(wire: ConstructorParameters<typeof Strokes>[0], looks: Looks, ears: Ears) {
     this.looks = looks;
     this.ears = ears;
-    this.sheets = new Sheets(looks);
     this.sentences = new Sentences(looks);
     this.strokes = new Strokes(wire, ears, (moved) => this.settle(moved));
   }
@@ -47,7 +53,6 @@ export class Surface {
   /** The light, the screen or a font is another one now. */
   renew(looks: Looks): void {
     this.looks = { ...looks, over: this.looks.over };
-    this.sentences.renew(this.looks);
     this.show();
   }
 
@@ -65,17 +70,17 @@ export class Surface {
   /** Brings what one sees in line with the drawing. */
   private settle(moved: Moved = new Map()): void {
     const { shown, notes } = this.copy;
-    const { picked, choice } = this;
+    const { picked, choice, noted } = this;
     const now = picked && (moved.get(picked) ?? picked);
     this.picked = now && entryAt(shown, now) ? now : undefined;
-    this.noted = this.noted && notes.has(this.noted) ? this.noted : undefined;
+    this.noted = noted && notes.has(noted) ? noted : undefined;
     this.choice = choice && { ...choice, box: moved.get(choice.box) ?? choice.box };
-    this.sentences.follow(notes.values());
     this.show(moved);
   }
   /** What lies on top of a page shows only while it, or something in it, is selected. */
   private show(moved?: Moved): void {
-    const { shown, places } = this.copy;
+    const { shown, places, notes } = this.copy;
+    const { sheets, sentences } = this;
     let over = this.picked;
     while (over && entryAt(shown, over)?.box.over === undefined) {
       over = around(over);
@@ -83,7 +88,14 @@ export class Surface {
     if ((over || undefined) !== this.looks.over) {
       this.looks = { ...this.looks, over: over || undefined };
     }
-    this.sheets.follow(shown, places, this.looks, moved);
+    sheets.follow(shown, this.looks, moved);
+    sentences.follow(notes.values(), this.looks);
+    const found = arrange(
+      [...sheets.sizes, ...sentences.sizes],
+      new Map([...places, ...sentences.places]),
+    );
+    sheets.put(found);
+    sentences.put(found);
     this.ears.refresh();
     this.ears.wake();
   }

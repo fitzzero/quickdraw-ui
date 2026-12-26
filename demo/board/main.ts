@@ -27,7 +27,9 @@ function keep(): void {
 }
 const root = document.getElementById("board");
 if (root) {
-  openBoard(root, { wire, me: { id: "me", name: "Me" }, skin: bones });
+  const board = openBoard(root, { wire, me: { id: "me", name: "Me" }, skin: bones });
+  // For the tests, and for whoever wants to try it in the console: `board.look("all")`.
+  Object.assign(window, { board });
   if (!isNew) {
     wire.follow(() => queueMicrotask(keep));
   }

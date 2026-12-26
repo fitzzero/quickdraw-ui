@@ -1,25 +1,60 @@
-// Where each page lies on a board. Whoever drew one has put it somewhere. All others, such as those of an
-// agent or of a text, find a place by themselves.
+// Where everything lies on a board. Whoever drew a page has put it somewhere. All others, such as those of an
+// agent or of a text, find a place by themselves. And nothing lies on anything else: a page that has grown
+// pushes down what is below it, for as long as it's that long.
 import { end, type Point, type Rect } from "#board/rect";
+import { PAGE_GAP, WORDS_GAP } from "#board/view";
 
 export interface Sized {
   readonly name: string;
   readonly wide: number;
   readonly high: number;
+  /** It's a sentence, and no page. */
+  readonly isWords?: boolean;
 }
+interface Placed extends Sized, Rect {}
 /** The room beside a page, and the one below it, where the name of the next one stands. */
 const [BESIDE, BELOW] = [90, 130];
 
-/** The places of all pages, by their names. */
+/** The places of all pages, and of what else has a place, by their names. */
 export function arrange(
-  pages: readonly Sized[],
+  all: readonly Sized[],
   places: ReadonlyMap<string, Point>,
 ): ReadonlyMap<string, Point> {
-  const own = pages.flatMap(({ name, ...size }) => {
+  const own = all.flatMap(({ name, ...size }) => {
     const at = places.get(name);
     return at ? [{ x: at[0], y: at[1], ...size }] : [];
   });
-  return own.length === 0 ? inRows(pages) : besideOthers(pages, places, own);
+  return apart(all, own.length === 0 ? inRows(all) : besideOthers(all, places, own));
+}
+/** Goes from above to below, and moves down whatever would lie on something that has its place already. */
+function apart(
+  all: readonly Sized[],
+  places: ReadonlyMap<string, Point>,
+): ReadonlyMap<string, Point> {
+  const wanted = all.map((one): Placed => {
+    const [x, y] = places.get(one.name) ?? [0, 0];
+    return { ...one, x, y };
+  });
+  const byHeight = (one: Rect, two: Rect): number => one.y - two.y || one.x - two.x;
+  const there: Placed[] = [];
+  for (const one of wanted.sort(byHeight)) {
+    // Those above come first. So whatever pushes it further down leaves it free of the ones before.
+    const y = there.reduce((now, other) => below({ ...one, y: now }, other), one.y);
+    there.push({ ...one, y });
+    there.sort(byHeight);
+  }
+  return new Map(there.map(({ name, x, y }) => [name, [x, y] as const]));
+}
+/** How far down something has to be so that it doesn't lie on this other one. Mostly it doesn't. */
+function below(one: Placed, other: Placed): number {
+  // Two sentences may be as near to each other as somebody likes.
+  if (one.isWords && other.isWords) {
+    return one.y;
+  }
+  const [, gap] = one.isWords || other.isWords ? WORDS_GAP : PAGE_GAP;
+  const isBeside = one.x >= end(other, 0) || end(one, 0) <= other.x;
+  const isApart = one.y >= end(other, 1) + gap - 0.01 || end(one, 1) + gap <= other.y + 0.01;
+  return isBeside || isApart ? one.y : end(other, 1) + gap;
 }
 /** Nobody has put any of them anywhere: rows, in the order of the drawing, about as wide as a window. */
 function inRows(pages: readonly Sized[]): ReadonlyMap<string, Point> {

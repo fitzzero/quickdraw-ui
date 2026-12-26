@@ -60,7 +60,9 @@ export function onTop(surface: Surface): void {
 export function remove(surface: Surface): void {
   const { picked, noted } = surface;
   if (picked !== undefined) {
-    surface.make([{ do: "remove", box: picked }]);
+    // A page takes its place along. So both come back together, whatever has got that name meanwhile.
+    const beside = picked.includes(".") ? undefined : { places: { [picked]: null } };
+    surface.make([{ do: "remove", box: picked }], beside);
   } else if (noted !== undefined) {
     surface.make([], { notes: [{ id: noted, says: null }] });
   }

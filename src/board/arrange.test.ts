@@ -34,3 +34,20 @@ it("leaves a page where somebody has put it, and puts the next one beside it", (
     C: [500, 40],
   });
 });
+
+it("lets a page that has grown push down what is below it, and nothing else", () => {
+  const places = { A: [0, 0], B: [430, 0], C: [0, 908], D: [430, 908], E: [0, 1816] } as const;
+  const pages = ["A", "B", "C", "D", "E"].map(phone);
+  // As long as none of them has grown, each lies where somebody has put it.
+  expect(placed(pages, places)).toEqual(places);
+  const [first, ...others] = pages;
+  const grown = [{ ...(first as Sized), high: 1200 }, ...others];
+  expect(placed(grown, places)).toEqual({ ...places, C: [0, 1264], E: [0, 2172] });
+});
+
+it("keeps sentences and pages apart, but not two sentences", () => {
+  const words = (name: string): Sized => ({ name, wide: 600, high: 30, isWords: true });
+  const all = [phone("A"), words('"head'), words('"more'), words('"foot')];
+  const places = { A: [0, 70], '"head': [0, 0], '"more': [10, 20], '"foot': [0, 960] } as const;
+  expect(placed(all, places)).toEqual({ ...places, A: [0, 90], '"foot': [0, 974] });
+});

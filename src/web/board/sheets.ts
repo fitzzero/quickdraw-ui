@@ -1,6 +1,6 @@
 // The pages that lie on the board: how each of them is laid out, where it lies, and what one sees of it
 // while something in it is on its way.
-import { arrange } from "#board/arrange";
+import type { Sized } from "#board/arrange";
 import { type Laid, layPage, type Means, rectOf } from "#board/lay";
 import type { Point, Rect } from "#board/rect";
 import { around, entryAt } from "#bones/address";
@@ -33,30 +33,29 @@ export const rectOn = ({ laid, place: [x, y] }: Pick<Sheet, "laid" | "place">): 
 export class Sheets {
   all: readonly Sheet[] = [];
   private tree: Tree | undefined;
-  private means: Means;
-  constructor(means: Means) {
-    this.means = means;
-  }
+  private means: Means | undefined;
+
   /**
    * Brings the pages in line with the drawing. Only those that changed are laid out again. With other means,
    * all of them are: another skin, a font that has arrived, or something else on top.
    */
-  follow(
-    tree: Tree,
-    places: ReadonlyMap<string, Point>,
-    means: Means,
-    moved: ReadonlyMap<string, string> = new Map(),
-  ): void {
+  follow(tree: Tree, means: Means, moved: ReadonlyMap<string, string> = new Map()): void {
     const isNew = means !== this.means;
     if (tree !== this.tree || isNew) {
-      this.means = means;
       // A page that got another name is still the same one.
       const before = new Map(this.all.map((sheet) => [moved.get(sheet.name) ?? sheet.name, sheet]));
-      this.all = tree.boxes.map((box) => this.sheetOf(tree, box, before.get(box.name), isNew));
-      this.tree = tree;
+      this.all = tree.boxes.map((box) => sheetOf(tree, box, means, isNew, before.get(box.name)));
+      [this.tree, this.means] = [tree, means];
     }
-    const sizes = this.all.map(({ name, laid }) => ({ ...rectOf(laid.part, 0), name }));
-    const found = arrange(sizes, places);
+  }
+  get sizes(): readonly Sized[] {
+    return this.all.map(({ name, laid }) => {
+      const { wide, high } = rectOf(laid.part, 0);
+      return { name, wide, high };
+    });
+  }
+  /** Each of them goes to its place. A new one is simply there. */
+  put(found: ReadonlyMap<string, Point>): void {
     for (const sheet of this.all) {
       const place = found.get(sheet.name) ?? NOWHERE;
       if (Number.isNaN(sheet.at[0])) {
@@ -65,20 +64,20 @@ export class Sheets {
       sheet.place = place;
     }
   }
-  private sheetOf(tree: Tree, box: Box, was: Sheet | undefined, isNew: boolean): Sheet {
-    if (was && was.box === box && !isNew && !repeats(box)) {
-      // The rest of the drawing can be another one all the same.
-      return { ...was, laid: { ...was.laid, tree } };
-    }
-    const laid = layPage(tree, box.name, this.means);
-    const own = { name: box.name, box, laid, tops: topsOf(box) };
-    if (was) {
-      was.glide.follow(laid);
-      return { ...was, ...own };
-    }
-    const unknown: Point = [Number.NaN, Number.NaN];
-    return { ...own, glide: new Glide(laid), drawn: newDrawn(), place: unknown, at: unknown };
+}
+function sheetOf(tree: Tree, box: Box, means: Means, isNew: boolean, was?: Sheet): Sheet {
+  if (was && was.box === box && !isNew && !repeats(box)) {
+    // The rest of the drawing can be another one all the same.
+    return { ...was, laid: { ...was.laid, tree } };
   }
+  const laid = layPage(tree, box.name, means);
+  const own = { name: box.name, box, laid, tops: topsOf(box) };
+  if (was) {
+    was.glide.follow(laid);
+    return { ...was, ...own };
+  }
+  const unknown: Point = [Number.NaN, Number.NaN];
+  return { ...own, glide: new Glide(laid), drawn: newDrawn(), place: unknown, at: unknown };
 }
 const topsOf = (page: Box): readonly string[] =>
   entriesOf(page).flatMap(({ box, path }) =>

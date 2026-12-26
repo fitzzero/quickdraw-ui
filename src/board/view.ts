@@ -91,6 +91,8 @@ export interface Taken extends Rect {
 }
 /** Beside another page. Above it, there is its name. */
 export const PAGE_GAP: Point = [40, 64];
+/** A sentence often stands right above a page. There is still room for the page's name. */
+export const WORDS_GAP: Point = [24, 40];
 /**
  * No page lies on another one, or on a sentence. So this is the nearest free place to where somebody
  * drew it. How far the view would have to move for it counts as well, so mostly it doesn't.
