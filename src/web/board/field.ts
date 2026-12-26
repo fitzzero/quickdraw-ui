@@ -5,6 +5,7 @@ import type { Point, Rect } from "#board/rect";
 import { onPane } from "#board/view";
 import { entryAt } from "#bones/address";
 import { speaks } from "#bones/tree";
+import type { Follow, Tells } from "#web/board/act";
 import { seenRect } from "#web/board/aim";
 import { say, writeIn } from "#web/board/changes";
 import { WIDEST } from "#web/board/sentences";
@@ -48,6 +49,11 @@ export class Field {
   isAt(note: string): boolean {
     return this.typed !== undefined && "note" in this.typed && this.typed.note === note;
   }
+  /** What others see of it. Nobody can take a box away while somebody types in it. */
+  get tells(): Tells | undefined {
+    const { typed } = this;
+    return typed && { does: "types", ...("path" in typed && { box: typed.path }) };
+  }
   /**
    * What a box says, or its name, if that's all it has. `first` is the letter that somebody has typed already.
    * With `isName`, it's the name in any case.
@@ -73,9 +79,16 @@ export class Field {
       this.open({ note, at: [x, y] }, one.says + more, "Write");
     }
   }
-  /** A new sentence, on a line that somebody has drawn. */
+  /** A new sentence, on a line that somebody has drawn. No other page gives it the same number. */
   writeOn(at: Point): void {
-    this.open({ note: `n${Date.now().toString(36)}`, at }, "", "Write");
+    const { page } = this.surface.copy;
+    this.open({ note: `${page}:${Date.now().toString(36)}`, at }, "", "Write");
+  }
+  /** Somebody has given a box around this one another name, or moved it. */
+  follow(to: Follow): void {
+    if (this.typed && "path" in this.typed) {
+      this.typed = { ...this.typed, path: to(this.typed.path) };
+    }
   }
   private open(typed: Typed, says: string, hint: string): void {
     const { element, surface } = this;
@@ -93,11 +106,17 @@ export class Field {
     surface.ears.refresh();
     surface.ears.wake();
   }
-  /** Somebody has gone somewhere else with the focus. While that is another window, the field just waits. */
+  /**
+   * Somebody has gone somewhere else with the focus. While that is another window, the field just waits. The
+   * browser only knows a moment later which one it is.
+   */
   private leave(): void {
-    if (document.hasFocus()) {
-      this.finish(true, true);
-    }
+    setTimeout(() => {
+      const { activeElement } = this.element.getRootNode() as ShadowRoot;
+      if (document.hasFocus() && activeElement !== this.element) {
+        this.finish(true, true);
+      }
+    });
   }
   /** Takes the words over, or leaves everything as it was. */
   finish(isKept = true, isLeft = false): void {

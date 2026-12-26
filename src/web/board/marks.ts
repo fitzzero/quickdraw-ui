@@ -15,8 +15,8 @@ export function mark(over: Over, surface: Surface, field: Field, words: Letters)
   markSentences(over, surface, field);
   const { hand } = over.tint;
   for (const { box, page } of act?.ghosts ?? []) {
-    const rect = box === undefined ? undefined : seenRect(surface, box);
-    if (rect && box !== page) {
+    const rect = box?.includes(".") ? seenRect(surface, box, page) : undefined;
+    if (rect) {
       over.box(rect, { edge: hand, fill: faded(hand, 0.14), line: 2, round: 7 * over.view.zoom });
     }
   }

@@ -20,12 +20,12 @@ export class Choose {
   show(says: string, buttons: readonly HTMLElement[], above: HTMLElement | undefined): void {
     const { element } = this;
     const bar = element.parentElement;
+    put(element, buttons);
     element.hidden = buttons.length === 0;
     if (element.hidden || !above || !bar) {
       return;
     }
     element.setAttribute("aria-label", says);
-    put(element, buttons);
     // Right above its button, but never out of the window.
     const room = bar.parentElement?.clientWidth ?? 0;
     const wide = Math.min(Math.min(ACROSS, buttons.length) * WIDE + PAD * 2, room - EDGE * 2);

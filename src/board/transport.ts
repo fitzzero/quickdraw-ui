@@ -300,7 +300,7 @@ export function takeRoomChanges(
 }
 
 /** Final server addresses (in current `sure`) of `add` steps from a newly confirmed own stroke. */
-export function serverAddedPathsOf(did: readonly Did[]): readonly string[] {
+export function serverAddedPathsOf(did: readonly Pick<Did, "done">[]): readonly string[] {
   const paths: string[] = [];
   for (const [index, item] of did.entries()) {
     if (item.done.do !== "add") {

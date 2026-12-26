@@ -4,7 +4,7 @@ import { cut } from "#board/cut";
 import type { Reading } from "#board/reading";
 import { between, type Point, type Rect } from "#board/rect";
 import { pageFrom } from "#board/view";
-import type { Act, Ghost } from "#web/board/act";
+import { type Act, draftOf, type Ghost, type Tells } from "#web/board/act";
 import { isLine } from "#web/board/draw-box";
 import type { Over } from "#web/board/over";
 import type { Sheet } from "#web/board/sheets";
@@ -61,6 +61,9 @@ export class DrawPage implements Act {
     } else if (page) {
       addPage(surface, page);
     }
+  }
+  get tells(): Tells {
+    return { does: "draws", draft: draftOf(between(this.from, this.to)) };
   }
   show(over: Over): void {
     const { from, to, page } = this;

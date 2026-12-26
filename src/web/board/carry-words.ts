@@ -1,6 +1,6 @@
 // A hand carries a sentence to another place on the board. No sentence ends up below a page.
 import type { Point } from "#board/rect";
-import type { Act } from "#web/board/act";
+import { type Act, draftOf, type Tells } from "#web/board/act";
 import type { Over } from "#web/board/over";
 import type { Sentence } from "#web/board/sentences";
 import type { Surface } from "#web/board/surface";
@@ -32,6 +32,9 @@ export class CarryWords implements Act {
     if (note) {
       surface.make([], { notes: [{ ...note, at: spot }] });
     }
+  }
+  get tells(): Tells {
+    return { does: "carries", draft: draftOf(this.words.rect) };
   }
   show(over: Over): void {
     const { rect } = this.words;

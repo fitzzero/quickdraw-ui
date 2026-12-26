@@ -13,13 +13,24 @@ import {
   type View,
   WORDS_GAP,
 } from "#board/view";
-import { around, entryAt } from "#bones/address";
+import { type Follow, Strokes } from "#board/strokes";
+import { around, entryAt, nameIn } from "#bones/address";
 import type { Act } from "#web/board/act";
 import type { Choice } from "#web/board/choice";
 import { type Looks, Sentences } from "#web/board/sentences";
-import { rectOn, type Sheet, Sheets } from "#web/board/sheets";
-import { type Ears, type Moved, Strokes } from "#web/board/strokes";
+import { rectOn, saysSame, type Sheet, Sheets } from "#web/board/sheets";
 
+/** Whoever shows the board. */
+export interface Ears {
+  /** Something looks different now. */
+  readonly wake: () => void;
+  /** Something else is selected, or the drawing is another one. */
+  readonly refresh: () => void;
+  /** Boxes can have other addresses now. */
+  readonly follow: (to: Follow) => void;
+  /** Somebody has to read this. */
+  readonly say: (what: string) => void;
+}
 export class Surface {
   readonly strokes: Strokes;
   readonly sheets = new Sheets();
@@ -39,13 +50,15 @@ export class Surface {
   last: (Last & { readonly page: string; readonly when: number }) | undefined;
   /** The other places for a box that somebody has just drawn. */
   choice: Choice | undefined;
+  /** Whether one may draw here, or only look. */
+  canDraw = true;
   private looks: Looks;
 
   constructor(wire: ConstructorParameters<typeof Strokes>[0], looks: Looks, ears: Ears) {
     this.looks = looks;
     this.ears = ears;
     this.sentences = new Sentences(looks);
-    this.strokes = new Strokes(wire, ears, (moved) => this.settle(moved));
+    this.strokes = new Strokes(wire, { say: ears.say, settle: (to) => this.settle(to) });
   }
   get copy(): Strokes["copy"] {
     return this.strokes.copy;
@@ -61,24 +74,40 @@ export class Surface {
   /** Does something that can be taken back. Says whether all of it could be done. */
   make(...stroke: Parameters<Strokes["make"]>): boolean {
     [this.last, this.choice] = [undefined, undefined];
-    return this.strokes.make(...stroke);
+    return this.canDraw && this.strokes.make(...stroke);
   }
   undo(isRedo = false): void {
     [this.last, this.choice] = [undefined, undefined];
-    this.strokes.undo(isRedo);
+    if (this.canDraw) {
+      this.strokes.undo(isRedo);
+    }
   }
-  /** Brings what one sees in line with the drawing. */
-  private settle(moved: Moved = new Map()): void {
+  /** Brings what one sees in line with the drawing. What a hand has to do with can have another address now. */
+  private settle(to: Follow): void {
     const { shown, notes } = this.copy;
-    const { picked, choice, noted } = this;
-    const now = picked && (moved.get(picked) ?? picked);
+    const { picked, hovered, noted, act, ears } = this;
+    const now = picked && to(picked);
     this.picked = now && entryAt(shown, now) ? now : undefined;
+    this.hovered = hovered && to(hovered);
     this.noted = noted && notes.has(noted) ? noted : undefined;
-    this.choice = choice && { ...choice, box: moved.get(choice.box) ?? choice.box };
-    this.show(moved);
+    this.choice = this.choiceNow(to);
+    act?.follow?.(to);
+    ears.follow(to);
+    this.show(to);
+  }
+  /** The other places are only right for the page that somebody has looked for them on. */
+  private choiceNow(to: Follow): Choice | undefined {
+    const { choice, copy } = this;
+    const page = choice?.box.split(".")[0] ?? "";
+    const isStill = saysSame(this.sheetNamed(page)?.box, entryAt(copy.shown, to(page))?.box);
+    return choice && isStill ? { ...choice, box: to(choice.box) } : undefined;
+  }
+  /** Somebody else has taken away what a hand was about to change. */
+  lose(path: string): void {
+    this.ears.say(`"${nameIn(path)}" was deleted by someone else.`);
   }
   /** What lies on top of a page shows only while it, or something in it, is selected. */
-  private show(moved?: Moved): void {
+  private show(to?: Follow): void {
     const { shown, places, notes } = this.copy;
     const { sheets, sentences } = this;
     let over = this.picked;
@@ -88,7 +117,7 @@ export class Surface {
     if ((over || undefined) !== this.looks.over) {
       this.looks = { ...this.looks, over: over || undefined };
     }
-    sheets.follow(shown, this.looks, moved);
+    sheets.follow(shown, this.looks, to);
     sentences.follow(notes.values(), this.looks);
     const found = arrange(
       [...sheets.sizes, ...sentences.sizes],
@@ -115,6 +144,9 @@ export class Surface {
 
   // --- finding things
 
+  has(path: string): boolean {
+    return entryAt(this.copy.shown, path) !== undefined;
+  }
   sheetNamed(name: string | undefined): Sheet | undefined {
     return this.sheets.all.find((sheet) => sheet.name === name);
   }

@@ -7,7 +7,7 @@ import { type Tint, writeTint } from "#web/board/tint";
 
 /** So long one can read what the board says. */
 const LONG = 3200;
-/** So far from the upper end that stands, as the style says, on a screen without anything in the way. */
+/** So far from the upper end that stands, as the style says, where nothing is in the way. */
 const SAYING = 12;
 
 export class Panel {
@@ -19,6 +19,9 @@ export class Panel {
   private readonly host = document.createElement("div");
   private readonly hint = document.createElement("div");
   private readonly saying = document.createElement("div");
+  /** What stands there for as long as it's true, once the rest has been read. */
+  private lasting = "";
+  private isSaying = false;
   /** It closes around a finger that waits. */
   private readonly ring = document.createElement("div");
   private timer = 0;
@@ -27,6 +30,7 @@ export class Panel {
     root: HTMLElement,
     field: HTMLElement,
     gauge: HTMLElement,
+    cover: number,
     onPress: ConstructorParameters<typeof Bar>[0],
   ) {
     [this.gauge, this.bar] = [gauge, new Bar(onPress)];
@@ -39,6 +43,7 @@ export class Panel {
     board.className = "board";
     // A key goes to whatever has the focus, so the board has to be able to have it.
     board.tabIndex = -1;
+    board.style.setProperty("--cover", `${cover}px`);
     canvas.setAttribute("aria-hidden", "true");
     hint.className = "hint";
     ring.className = "ring";
@@ -54,14 +59,18 @@ export class Panel {
     return this.host.shadowRoot?.activeElement ?? null;
   }
   /**
-   * How much of the board the bar covers, and how much a phone does at its upper end. Both stand clear of
-   * whatever a phone shows at its own edges.
+   * How much of the board the bar covers, and how much the app does at the upper end, or the phone. All that
+   * stands there keeps clear of both.
    */
   get covered(): { readonly top: number; readonly bottom: number } {
     const { board, bar, saying } = this;
     const { offsetHeight, offsetTop } = bar.element;
     const bottom = offsetHeight === 0 ? 0 : board.clientHeight - offsetTop;
     return { top: Math.max(0, saying.offsetTop - SAYING), bottom };
+  }
+  /** This lies over the board, but below everything that somebody can press. */
+  addBelow(element: HTMLElement): void {
+    this.board.insertBefore(element, this.ring);
   }
   paint(tint: Tint): void {
     writeTint(this.board, tint);
@@ -89,12 +98,28 @@ export class Panel {
       ring.style.translate = `${at[0]}px ${at[1]}px`;
     }
   }
+  /** Says something for a moment. */
   say(what: string): void {
-    const { saying } = this;
-    saying.textContent = what;
-    saying.classList.add("on");
+    this.isSaying = true;
+    this.show(what);
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => saying.classList.remove("on"), LONG);
+    this.timer = window.setTimeout(() => {
+      this.isSaying = false;
+      this.show(this.lasting);
+    }, LONG);
+  }
+  /** Says something until it isn't true any more. Then nothing comes with it. */
+  keep(what = ""): void {
+    this.lasting = what;
+    if (!this.isSaying) {
+      this.show(what);
+    }
+  }
+  private show(what: string): void {
+    const { saying } = this;
+    // It fades with its words.
+    saying.textContent = what || saying.textContent;
+    saying.classList.toggle("on", what !== "");
   }
   close(): void {
     clearTimeout(this.timer);

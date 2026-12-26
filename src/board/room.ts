@@ -52,6 +52,13 @@ interface Held {
   readonly until?: number;
 }
 
+/** What came of a stroke. Without a `stroke`, nothing of it was done. */
+interface Answered {
+  readonly stroke?: Stroke;
+  readonly isTaken?: true;
+  readonly wrong: readonly string[];
+}
+
 export const KEEP = 400;
 export const KEEP_DONE = 48;
 const MAX_RUNS = 16;
@@ -150,6 +157,8 @@ export class Room {
   private readonly kept: Kept[] = [];
   private readonly busy = new Map<string, Held>();
   private readonly passed = new Set<string>();
+  /** What this run has refused, by the number of the stroke. */
+  private readonly refusals = new Map<string, Answered>();
 
   constructor(start: Start = { n: 0, text: "", beside: {} }) {
     this.tree = readText(start.text).tree;
@@ -163,11 +172,7 @@ export class Room {
     applyBeside(start.beside, this.places, this.notes);
   }
 
-  take(
-    sent: Sent,
-    by: Who,
-    time?: number,
-  ): { stroke?: Stroke; isTaken?: true; wrong: readonly string[] } {
+  take(sent: Sent, by: Who, time?: number): Answered {
     const bad = wrongSent(sent);
     if (bad !== undefined) {
       return { wrong: [bad] };
@@ -175,6 +180,11 @@ export class Room {
     const already = this.findAlready(sent, by);
     if (already) {
       return { stroke: already, wrong: [] };
+    }
+    // The same stroke can arrive twice. Whoever was told no has perhaps drawn it anew by now.
+    const refused = this.refusals.get(sent.id);
+    if (refused) {
+      return refused;
     }
     if (sent.at < this.sinceN || sent.at > this.n) {
       const why =
@@ -193,17 +203,26 @@ export class Room {
       (box) => this.heldWhy(box, sent.page, time),
     );
     if (answer.wrong.some(({ what }) => TAKEN.test(what))) {
-      return { isTaken: true, wrong };
+      return this.refuse(sent, { isTaken: true, wrong });
     }
     const tooBig = wrongTreeSize(before, answer.tree, answer.moved);
     if (tooBig !== undefined) {
-      return { wrong: [...wrong, tooBig] };
+      return this.refuse(sent, { wrong: [...wrong, tooBig] });
     }
     const besideBack = snapshotBeside(beside, this.places, this.notes);
     if (answer.tree === before && !this.hasBesideChange(beside, by) && sent.undoes === undefined) {
-      return { wrong };
+      return this.refuse(sent, { wrong });
     }
     return { stroke: this.commit(sent, by, before, answer, beside, besideBack), wrong };
+  }
+
+  private refuse({ id }: Sent, why: Answered): Answered {
+    this.refusals.set(id, why);
+    const [oldest] = this.refusals.keys();
+    if (this.refusals.size > KEEP && oldest !== undefined) {
+      this.refusals.delete(oldest);
+    }
+    return why;
   }
 
   hold(hand: Hand, by: Who, page = by.id, time?: number): void {
@@ -233,6 +252,14 @@ export class Room {
     return this.kept.filter(
       ({ stroke }) => stroke.n > n && (page === undefined || stroke.page !== page),
     );
+  }
+
+  /**
+   * From which run of the server stroke `n` is, or `undefined` when nobody knows any more. After a crash, the
+   * same number can stand for another stroke, and then its run is another one.
+   */
+  runAt(n: number): string | undefined {
+    return n > this.n ? undefined : runOf(this.runs, n);
   }
 
   /** The drawing at stroke `n`, or `undefined` when before this run or older than 400 strokes. */

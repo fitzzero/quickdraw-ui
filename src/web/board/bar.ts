@@ -33,6 +33,11 @@ export type Groups = readonly [
   about: readonly [Item, ...Item[]],
   comes: readonly Item[],
 ];
+/** How wide a button is by itself, and how narrow it can get. Only a name can get narrower. */
+interface Size {
+  readonly wide: number;
+  readonly least: number;
+}
 /** What there is no room for is in its panel. */
 const MORE: Item = { icon: "more", says: "More" };
 
@@ -44,9 +49,7 @@ export class Bar {
   private readonly buttons = new Map<string, HTMLButtonElement>();
   /** What each of them is for right now. */
   private readonly items = new Map<HTMLElement, Item>();
-  /** How wide each of them is by itself, and how narrow a name can get. */
-  private readonly widths = new Map<HTMLElement, number>();
-  private least = 0;
+  private readonly sizes = new Map<HTMLElement, Size>();
   /** How wide the bar may get. */
   private room = Number.POSITIVE_INFINITY;
   private groups: Groups | undefined;
@@ -60,8 +63,6 @@ export class Bar {
   constructor(onPress: (press: () => void, isByHand: boolean) => void) {
     const { element } = this;
     element.className = "bar";
-    // On a board that one can only look at, there is none.
-    element.hidden = true;
     element.setAttribute("role", "toolbar");
     element.setAttribute("aria-label", "Board");
     element.append(...this.parts, this.choose.element);
@@ -78,7 +79,6 @@ export class Bar {
   // --- what is in it
 
   show(groups: Groups): void {
-    this.element.hidden = false;
     this.groups = groups;
     this.items.clear();
     const [always, about, comes] = groups;
@@ -124,34 +124,36 @@ export class Bar {
     const room = (element.parentElement?.clientWidth ?? 0) - element.offsetLeft - EDGE;
     if (room !== this.room && groups) {
       this.room = room;
-      this.widths.clear();
-      this.least = Number.parseFloat(getComputedStyle(this.buttonFor(groups[1][0])).minWidth);
+      this.sizes.clear();
       this.show(groups);
     }
   }
   private share([always, [name, ...others], comes]: Groups): Shared {
+    const widthOf = (item: Item): number => this.sizeOf(item).wide;
     const sum = (items: readonly Item[]): number =>
-      items.reduce((all, item) => all + this.widthOf(item), 0);
+      items.reduce((all, item) => all + widthOf(item), 0);
     const beside = sum(always) + APART + (comes.length > 0 ? sum(comes) + APART : 0);
+    const { wide, least } = this.sizeOf(name);
     return share(this.room - PAD * 2 - beside, {
-      ...{ name: this.widthOf(name), least: this.least },
-      others: others.map((item) => this.widthOf(item)),
-      more: this.widthOf(MORE),
+      ...{ name: wide, least },
+      ...{ others: others.map(widthOf), more: widthOf(MORE) },
     });
   }
-  private widthOf(item: Item): number {
+  private sizeOf(item: Item): Size {
     const button = this.buttonFor(item);
-    let wide = this.widths.get(button);
-    if (wide === undefined) {
-      button.style.width = "";
-      if (!button.closest(".part")) {
-        // Before it stands in the bar, it has no size.
-        this.parts[1].append(button);
-      }
-      ({ width: wide } = button.getBoundingClientRect());
-      this.widths.set(button, wide);
+    const known = this.sizes.get(button);
+    if (known) {
+      return known;
     }
-    return wide;
+    button.style.width = "";
+    if (!button.closest(".part")) {
+      // Before it stands in the bar, it has no size.
+      this.parts[1].append(button);
+    }
+    const { width: wide } = button.getBoundingClientRect();
+    const size = { wide, least: Number.parseFloat(getComputedStyle(button).minWidth) || wide };
+    this.sizes.set(button, size);
+    return size;
   }
   private buttonFor(item: Item): HTMLButtonElement {
     const { icon, id = icon, says, isOn, isName = false, isOff = false } = item;
@@ -167,7 +169,7 @@ export class Bar {
       words.textContent = says;
       button.title = says;
       if (!isName) {
-        this.widths.delete(button);
+        this.sizes.delete(button);
       }
     }
     button.setAttribute("aria-label", icon === "name" ? `Name: ${says}` : says);
