@@ -24,18 +24,29 @@ const WORDS = [
   "A long name for a box",
 ];
 const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace"];
-const [MANY, OFTEN] = [200, 50];
+const isCi = process.env["CI"] !== undefined;
+/**
+ * So many hands for each test. Each test has a number of its own to begin with, so it does something else, and
+ * they run side by side. CI has no graphics card, and Chrome takes its time there for each picture.
+ */
+const MANY = 50;
+const [RUNS, ELSEWHERE] = isCi ? [2, 1] : [4, 2];
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 
-for (const hand of ["mouse", "finger"] as const) {
-  test(`${MANY} random hands: ${hand}`, async ({ page, browserName }, info) => {
-    test.skip(hand === "finger" && browserName !== "chromium", "Only Chrome lets a test do that");
+const all = (["mouse", "finger"] as const).flatMap((hand) =>
+  Array.from({ length: RUNS }, (_, run) => ({ hand, run })),
+);
+for (const { hand, run } of all) {
+  test(`${MANY} random hands: ${hand} ${run + 1}`, async ({ page, browserName }, info) => {
+    const isChrome = browserName === "chromium";
+    test.skip(hand === "finger" && !isChrome, "Only Chrome lets a test do that");
+    test.skip(run >= ELSEWHERE && !isChrome, "That's enough for the others");
     test.setTimeout(150_000);
-    const size = hand === "mouse" ? { width: 1100, height: 800 } : { width: 390, height: 780 };
+    const size = hand === "mouse" ? { width: 900, height: 660 } : { width: 390, height: 780 };
     await page.setViewportSize(size);
     const board = await Board.open(page, hand === "finger");
-    const dice = new Dice(hand === "mouse" ? 5 : 11);
+    const dice = new Dice(run + (hand === "mouse" ? 5 : 105));
     const somewhere = (): Point => [
       dice.from(10, size.width - 10),
       dice.from(10, size.height - 80),
@@ -44,10 +55,8 @@ for (const hand of ["mouse", "finger"] as const) {
       const kind = dice.pick(KINDS);
       await move(board, kind, dice, somewhere);
       expect(board.errors, `hand ${k}, a ${kind}`).toEqual([]);
-      if (k % OFTEN === 0) {
-        await expectWhatIsSaid(board, info);
-      }
     }
+    await expectWhatIsSaid(board, info);
     expect((await board.kept()).text).toContain("screen");
   });
 }

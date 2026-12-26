@@ -31,10 +31,10 @@ export class Board {
     page.on("pageerror", (error) => this.errors.push(String(error.stack ?? error)));
   }
   /** Opens an empty board, for a mouse or for a finger. Only Chrome lets a test move a finger. */
-  static async open(page: Page, isFinger = false, query = ""): Promise<Board> {
+  static async open(page: Page, isFinger = false): Promise<Board> {
     const touch = isFinger ? await page.context().newCDPSession(page) : undefined;
     const board = new Board(page, touch);
-    await page.goto(`/board/index.html${query}`);
+    await page.goto("/board/index.html");
     await expect(page.getByText("Draw. A line, to write on.")).toBeVisible();
     return board;
   }
@@ -90,15 +90,15 @@ export class Board {
     expect(rect, `where ${at} is`).toBeDefined();
     return rect as Rect;
   }
-  /** The address of a box on the first page: in it, or in a row or a column that nobody drew. */
-  async find(name: string): Promise<string> {
+  /** Where a box of the first page is: in the page, or in a row or a column that nobody drew. */
+  async find(name: string): Promise<Rect> {
     const rows = ["", "Row.", "Column.", "Row.Column.", "Column.Row."];
-    for (const path of rows.map((row) => `Page.${row}${name}`)) {
-      if (await this.isShown(path)) {
-        return path;
-      }
-    }
-    throw new Error(`nothing is called ${name}`);
+    const rect = await this.page.evaluate(
+      (paths) => paths.flatMap((path) => (window as unknown as Lab).board.where(path) ?? [])[0],
+      rows.map((row) => `Page.${row}${name}`),
+    );
+    expect(rect, `where ${name} is`).toBeDefined();
+    return rect as Rect;
   }
   /** A point in a box: 0 is its left or upper edge, and 1 the other one. */
   async spot(at: string, across = 0.5, down = 0.5): Promise<Point> {
@@ -125,7 +125,7 @@ export class Board {
       await this.page.mouse.down();
     }
   }
-  async move([fromX, fromY]: Point, [x, y]: Point, steps = 6): Promise<void> {
+  async move([fromX, fromY]: Point, [x, y]: Point, steps = 5): Promise<void> {
     for (let k = 1; k <= steps; k++) {
       const at: Point = [fromX + ((x - fromX) * k) / steps, fromY + ((y - fromY) * k) / steps];
       await (this.touch ? this.fingers([at], "touchMove") : this.page.mouse.move(...at));

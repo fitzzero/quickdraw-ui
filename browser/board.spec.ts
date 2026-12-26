@@ -3,7 +3,7 @@
 import { expect, type Page, test } from "playwright/test";
 import { Board } from "./board";
 
-const DESK = { width: 1440, height: 900 };
+const DESK = { width: 1240, height: 800 };
 const PHONE = { width: 390, height: 780 };
 // Every step at once, so that nothing is still on its way.
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: DESK });
@@ -14,7 +14,7 @@ async function twoPages(page: Page): Promise<Board> {
   await board.pull([300, 100], [500, 640]);
   await board.pull(await board.spot("Page", 0.1, 0.1), await board.spot("Page", 0.9, 0.3));
   await board.type("Photo");
-  await board.pull([820, 100], [1020, 640]);
+  await board.pull([720, 100], [920, 640]);
   return board;
 }
 
@@ -52,41 +52,66 @@ for (const hand of ["mouse", "finger"] as const) {
   });
 }
 
-test("a sidebar, a head and the rest stay where they were drawn, in any order", async ({
-  page,
-}) => {
-  const parts = {
-    Side: [0.01, 0.02, 0.2, 0.97],
-    Head: [0.22, 0.02, 0.985, 0.12],
-    Main: [0.22, 0.15, 0.985, 0.97],
-  } as const;
-  const names = ["Side", "Head", "Main"] as const;
-  const orders = names.flatMap((one) =>
-    names.flatMap((two) =>
-      names.flatMap((three) => (new Set([one, two, three]).size === 3 ? [[one, two, three]] : [])),
-    ),
-  );
-  expect(orders).toHaveLength(6);
-  for (const order of orders) {
-    const board = await Board.open(page, false, "?new");
-    await board.pull([200, 100], [900, 520]);
-    for (const name of order as readonly (keyof typeof parts)[]) {
-      const [left, top, right, bottom] = parts[name];
-      await board.pull(
-        await board.spot("Page", left, top),
-        await board.spot("Page", right, bottom),
-      );
+/** The frame of an app: each part by its left, upper, right and lower edge, as a part of the page. */
+const FRAME = {
+  Side: [0.01, 0.02, 0.2, 0.97],
+  Head: [0.22, 0.02, 0.985, 0.12],
+  Main: [0.22, 0.15, 0.985, 0.97],
+} as const;
+for (const order of [
+  ["Side", "Head", "Main"],
+  ["Side", "Main", "Head"],
+  ["Head", "Side", "Main"],
+  ["Head", "Main", "Side"],
+  ["Main", "Side", "Head"],
+  ["Main", "Head", "Side"],
+] as const) {
+  test(`a frame stays where it was drawn, in any order: ${order.join(", ")}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 660 });
+    const board = await Board.open(page);
+    await board.pull([200, 80], [800, 460]);
+    const { x, y, wide, high } = await board.where("Page");
+    const on = (name: keyof typeof FRAME): readonly number[] =>
+      FRAME[name].map((part, k) => (k % 2 === 0 ? x + part * wide : y + part * high));
+    for (const name of order) {
+      const [left = 0, top = 0, right = 0, bottom = 0] = on(name);
+      await board.pull([left, top], [right, bottom], 4);
       await board.type(name);
     }
-    for (const name of names) {
-      const [left, top, right, bottom] = parts[name];
-      const drawn = [await board.spot("Page", left, top), await board.spot("Page", right, bottom)];
-      const path = await board.find(name);
-      const landed = [await board.spot(path, 0, 0), await board.spot(path, 1, 1)].flat();
-      const off = drawn.flat().map((at, k) => Math.abs(at - (landed[k] ?? 0)));
-      expect(Math.max(...off), `${name}, drawn as ${order.join(", ")}`).toBeLessThan(24);
+    for (const name of order) {
+      const landed = await board.find(name);
+      const edges = [landed.x, landed.y, landed.x + landed.wide, landed.y + landed.high];
+      const off = on(name).map((at, k) => Math.abs(at - (edges[k] ?? 0)));
+      expect(Math.max(...off), `where ${name} is`).toBeLessThan(20);
     }
-  }
+  });
+}
+
+test("the next box begins right beside the last one, and a small one can be taken anywhere", async ({
+  page,
+}) => {
+  const board = await Board.open(page);
+  await board.pull([300, 100], [500, 640]);
+  await board.pull(await board.spot("Page", 0.04, 0.04), await board.spot("Page", 0.96, 0.2));
+  await board.type("Card");
+  const card = await board.where("Page.Card");
+  await board.pull([card.x + 10, card.y + 12], [card.x + 72, card.y + 84]);
+  await board.type("Photo");
+  const photo = await board.where("Page.Card.Photo");
+  // The photo is still selected, and this one begins 4 pixels beside its edge.
+  const left = photo.x + photo.wide + 4;
+  await board.pull([left, photo.y + 3], [left + 140, photo.y + 34]);
+  await board.type("Name");
+  expect(await board.shape()).toMatch(/Card: .*row\n {4}Photo: .*\n {4}Name: /);
+  const after = await board.where("Page.Card.Photo");
+  expect(after.wide).toBeCloseTo(photo.wide, 1);
+  // Taken near its corner, it goes to the other side of the name.
+  const name = await board.where("Page.Card.Name");
+  const by = name.x + name.wide - after.x;
+  await board.press(await board.spot("Page", 0.5, 0.95));
+  await board.pull([after.x + 7, after.y + 7], [after.x + 7 + by, after.y + 9]);
+  expect(await board.shape()).toMatch(/Card: .*row\n {4}Name: .*\n {4}Photo: /);
+  expect(board.errors).toEqual([]);
 });
 
 test("a box goes to another page, one sees where before, and one undo puts it back", async ({
@@ -232,11 +257,29 @@ test("a finger sees that it can draw after a moment, and hears once how to push 
   const board = await Board.open(page, true);
   const [ring, said] = [page.locator(".ring"), page.getByRole("status")];
   await board.pull([20, 45], [370, 640]);
-  await board.pull(await board.spot("Page", 0.2, 0.2), await board.spot("Page", 0.8, 0.4));
+  // Beside this page there is room for a thumb. Closer, there is none any more.
+  await board.fingers(
+    [
+      [150, 300],
+      [230, 300],
+    ],
+    "touchStart",
+  );
+  await board.fingers(
+    [
+      [100, 300],
+      [280, 300],
+    ],
+    "touchMove",
+  );
+  await board.up();
+  await expect(said).toHaveText("");
+  await board.pull([100, 200], [300, 340]);
   await expect(said).toHaveText("Two fingers push the board.");
   await expect(said).not.toHaveClass(/on/);
-  await board.pull(await board.spot("Page", 0.2, 0.6), await board.spot("Page", 0.8, 0.8));
+  await board.pull([100, 420], [300, 560]);
   await expect(said).not.toHaveClass(/on/);
+  await page.keyboard.press("Home");
   // Beside the page. A swipe only pushes the board, and nobody sees a ring any more.
   await board.down([6, 400]);
   await expect(ring).toBeVisible();
@@ -277,11 +320,13 @@ test("the view stays where the hand left it, and a new page comes into sight", a
   const board = await Board.open(page);
   await board.pull([300, 100], [500, 640]);
   const first = await board.where("Page");
-  expect(first.wide).toBeGreaterThanOrEqual(299);
+  // It begins where the hand did, and only goes up as far as it has to.
+  expect(first.x).toBeCloseTo(300, 0);
+  expect(first.y + first.high).toBeLessThan(DESK.height - 40);
   await board.pull([820, 100], [1020, 640]);
   expect(await board.where("Page")).toEqual(first);
   // This one doesn't fit there. No page lies on another one, and all of it can be seen.
-  await board.pull([1330, 300], [1430, 600]);
+  await board.pull([DESK.width - 110, 300], [DESK.width - 10, 600]);
   const last = await board.where("Page 3");
   expect(last.x).toBeGreaterThanOrEqual(20);
   expect(last.x + last.wide).toBeLessThanOrEqual(DESK.width - 20);
