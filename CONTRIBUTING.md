@@ -1,7 +1,7 @@
 # Contributing
 
 1. Make a branch from `dev`, one for each change.
-2. Run `bun run check` before you push. It runs the same checks as CI, and a git hook runs it on every push.
+2. Run `bun run check` before you push. A git hook runs it on every push, too. For a change to how a page looks, run `bun run test:browser` as well. CI runs both.
 3. Open a pull request into `dev`.
 
 `main` gets everything at once, when a release brings `dev` over. Never open a pull request into it for a change of your own.

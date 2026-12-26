@@ -49,6 +49,40 @@ jobs:
 
       - run: bun run size
 
+  # The demo pages in Chrome, Firefox and Safari's engine: is a page the same page, whether the
+  # browser lays it out and draws it, or our engine?
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - run: bun install --frozen-lockfile --ignore-scripts
+
+      # Through the package's own script, or it would be the browsers of another Playwright.
+      - run: bun run browsers --with-deps
+
+      # Firefox only draws in a window where there's no graphics card, and xvfb is a screen for that.
+      - run: xvfb-run --auto-servernum bun run test:browser
+
+      # For each failed test both pictures, and a trace to step through.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browsers
+          path: test-results
+          retention-days: 7
+
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10

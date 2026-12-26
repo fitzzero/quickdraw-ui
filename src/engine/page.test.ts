@@ -155,3 +155,33 @@ it("finds the screen by any address that fits, and says when there is none", () 
   expect(() => pageOf(chats, "Chat")).not.toThrow();
   expect(() => pageOf(chats, "Chots")).toThrow(`no box is called "Chots"`);
 });
+
+it("knows in which box that scrolls each box stands", () => {
+  const home = drawing({
+    Home: screen.scrolls({
+      Strip: row.scrolls({ Tag: text("Tag") }),
+      List: column.scrolls({ Chat: row.many.scrolls({ Name: text }) }),
+      Ask: column.over("Home")({ Go: button("Go") }),
+    }),
+  });
+  const page = pageOf(home, "Home");
+  const places = (list: Cells): Record<string, number> =>
+    Object.fromEntries(list.cells.map((one) => [one.box.name, one.place]));
+  expect(page.scrollers.map((at) => page.cells[at]?.box.name)).toEqual(["Home", "Strip", "List"]);
+  // What lies on top of a page doesn't scroll with it.
+  expect(places(page)).toEqual({ Home: 0, Strip: 1, Tag: 2, List: 1, Chat: 3, Ask: 0, Go: 0 });
+  // A row counts for itself.
+  expect(places(cell(page, "Chat").rows as Cells)).toEqual({ Chat: 0, Name: 1 });
+});
+
+it("makes a page of a drawing that no code gives anything", () => {
+  const page = prepare(chats, "Chats", bones, null);
+  expect(page.cells.some(({ needed, rows }) => needed ?? rows)).toBe(false);
+  expect(page.scopes).toEqual([{ up: -1, key: "", cell: 0 }]);
+  // One of many is a box like any other there, with everything in it.
+  expect(cell(page, "Chat").holds).toBe(true);
+  expect(names(page)).toEqual(expect.arrayContaining(["Chat", "Name", "Online"]));
+  // It looks as it does in the app.
+  const inApp = cell(pageOf(chats, "Chats"), "Chat").rows?.cells[0];
+  expect(cell(page, "Chat").look).toEqual(inApp?.look);
+});

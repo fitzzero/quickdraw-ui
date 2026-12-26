@@ -13,13 +13,20 @@ export interface Part {
   readonly isThere: boolean[];
   /** What a box says: what the drawing says, or what code gave. */
   readonly words: string[];
+  /** Where each box is and how big, as `layOut` found out. All of it counts from the list's corner. */
+  readonly x: number[];
+  readonly y: number[];
+  readonly w: number[];
+  readonly h: number[];
+  /** Where a row stands in the box of all rows. */
+  left: number;
+  top: number;
 }
 export const newPart = (list: Cells): Part => ({
   list,
-  objects: [],
-  given: [],
-  isThere: [],
-  words: [],
+  ...{ objects: [], given: [], isThere: [], words: [] },
+  ...{ x: [], y: [], w: [], h: [] },
+  ...{ left: 0, top: 0 },
 });
 
 /** Takes what `fill` or a row's function gave. The arrays stay the same, so that this leaves nothing behind. */

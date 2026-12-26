@@ -1,0 +1,219 @@
+// How big words are, asked from the twin. The browser has laid them out already, so measuring them
+// again would only be a second opinion.
+import type { Part } from "#engine/given";
+import type { Ruler } from "#engine/layout";
+import type { Twin } from "#web/twin";
+
+/** A piece of a line that is drawn on its own: from which letter to which, and where it begins. */
+export type Cut = readonly [from: number, to: number, x: number];
+/** One line, as letters of the words. Its place counts from the left of the room that they have. */
+export interface Line {
+  readonly from: number;
+  readonly to: number;
+  readonly x: number;
+  readonly wide: number;
+  /** Only where a canvas would put the letters somewhere else than the page does. */
+  readonly cuts?: readonly Cut[] | undefined;
+}
+/** How the browser broke the words of a box. */
+export interface Lines {
+  readonly words: string;
+  readonly lines: readonly Line[];
+  /** A line ended because there was no more room, and not because the words say so. */
+  readonly isBroken: boolean;
+  readonly isRtl: boolean;
+}
+const NONE: Lines = { words: "", lines: [], isBroken: false, isRtl: false };
+
+export interface WebRuler extends Ruler {
+  readonly linesOf: (part: Part, at: number) => Lines;
+  /** Words may take other room now: the page has another size, or a font has arrived. */
+  readonly forget: () => void;
+}
+export function newRuler(twin: Twin): WebRuler {
+  let known = new WeakMap<Part, (Lines | undefined)[]>();
+  let bar: number | undefined;
+  let isRoundedUp: boolean | undefined;
+  const linesOf = (part: Part, at: number): Lines => {
+    const list = known.get(part) ?? [];
+    known.set(part, list);
+    const before = list[at];
+    if (before && before.words === part.words[at]) {
+      return before;
+    }
+    const now = readLines(twin.elementAt(part, at), twin.zoom);
+    list[at] = now;
+    return now;
+  };
+  return {
+    linesOf,
+    forget: () => {
+      known = new WeakMap();
+      bar = undefined;
+    },
+    wide: (part, at) => {
+      const { lines, isBroken } = linesOf(part, at);
+      // They are in several lines right now, because there isn't enough room.
+      const wide = widest(isBroken ? inOnePiece(twin.elementAt(part, at), twin.zoom) : lines);
+      isRoundedUp ??= roundsUp(twin.root);
+      return isRoundedUp ? Math.ceil(wide * 64 - 0.01) / 64 : wide;
+    },
+    lines: (part, at) => Math.max(1, linesOf(part, at).lines.length),
+    rows: (part, at) => twin.rowsAt(part, at),
+    bar: () => (bar ??= barOf(twin)),
+  };
+}
+const widest = (lines: readonly Line[]): number =>
+  lines.reduce((most, { wide }) => Math.max(most, wide), 0);
+
+/**
+ * Safari makes a box a bit wider than the words in it: up to the next 64th of a pixel. In a long row,
+ * that adds up. The others measure words in such steps already.
+ */
+function roundsUp(root: HTMLElement): boolean {
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font:15px sans-serif";
+  root.append(probe);
+  const isWider = ["i", "Wi", "a chat", "5:30"].some((words) => {
+    probe.textContent = words;
+    const node = probe.firstChild as Text;
+    const [text] = rectsOf(node, 0, words.length);
+    return probe.getBoundingClientRect().width - (text?.width ?? 0) > 0.0005;
+  });
+  probe.remove();
+  return isWider;
+}
+/** Lets go of the twin's width for a moment, so that only the words themselves say where lines end. */
+function inOnePiece(element: HTMLElement, zoom: number): readonly Line[] {
+  const { style } = element;
+  const before = style.whiteSpace;
+  style.whiteSpace = "pre";
+  const { lines } = readLines(element, zoom);
+  style.whiteSpace = before;
+  return lines;
+}
+/** Not always a whole number, and `clientWidth` would round it. */
+function barOf(twin: Twin): number {
+  const [probe, inside] = [document.createElement("div"), document.createElement("div")];
+  probe.style.cssText =
+    "position:absolute;visibility:hidden;width:100px;height:9px;overflow:hidden auto;scrollbar-width:thin;scrollbar-gutter:stable";
+  inside.style.height = "1px";
+  probe.append(inside);
+  twin.root.append(probe);
+  const { width } = inside.getBoundingClientRect();
+  probe.remove();
+  return 100 - width / twin.zoom;
+}
+
+const range = document.createRange();
+function rectsOf(node: Text, from: number, to: number): DOMRectList {
+  range.setStart(node, from);
+  range.setEnd(node, to);
+  return range.getClientRects();
+}
+/** Words stand in their box, or one step further in where it shares the rest. */
+const wordsIn = (element: HTMLElement): HTMLElement =>
+  (element.firstElementChild ?? element) as HTMLElement;
+
+interface Row {
+  readonly top: number;
+  left: number;
+  right: number;
+}
+export function readLines(outside: HTMLElement, zoom: number): Lines {
+  const element = wordsIn(outside);
+  const node = element.firstChild;
+  if (!(node instanceof Text)) {
+    return NONE;
+  }
+  const words = node.data;
+  const { direction, paddingLeft } = getComputedStyle(element);
+  const left = element.getBoundingClientRect().left / zoom + Number.parseFloat(paddingLeft);
+  const rows = rowsIn(rectsOf(node, 0, words.length), zoom);
+  const starts = startsOf(node, rows, zoom);
+  const lines = rows.map((row, k): Line => {
+    const from = starts[k] ?? 0;
+    const to = endOf(words, from, starts[k + 1] ?? words.length);
+    const cuts = EAST.test(words) ? cutsOf(node, from, to, row.left, zoom) : undefined;
+    return { from, to, x: row.left - left, wide: row.right - row.left, cuts };
+  });
+  const isBroken = starts.some((from, k) => k > 0 && words[from - 1] !== "\n");
+  return { words, lines, isBroken, isRtl: direction === "rtl" };
+}
+/** A browser gives a line in several pieces where the direction changes in it. */
+function rowsIn(rects: DOMRectList, zoom: number): readonly Row[] {
+  const rows: Row[] = [];
+  for (const rect of rects) {
+    const [top, left, right] = [rect.top / zoom, rect.left / zoom, rect.right / zoom];
+    const last = rows.at(-1);
+    if (!last || Math.abs(last.top - top) >= 3) {
+      rows.push({ top, left, right });
+    } else if (rect.width > 0) {
+      last.left = Math.min(last.left, left);
+      last.right = Math.max(last.right, right);
+    }
+  }
+  return rows;
+}
+/** With which letter each line begins. */
+function startsOf(node: Text, rows: readonly Row[], zoom: number): readonly number[] {
+  const starts = [0];
+  for (const { top } of rows.slice(1)) {
+    let low = (starts.at(-1) ?? 0) + 1;
+    let high = node.length - 1;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (topAt(node, middle) / zoom > top - 2) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+    starts.push(low);
+  }
+  return starts;
+}
+/** A letter can have an empty place on the line before as well, and none at all where a line ends. */
+function topAt(node: Text, at: number): number {
+  for (let k = at; k >= 0; k--) {
+    const rects = [...rectsOf(node, k, k + 1)];
+    const place = rects.find(({ width }) => width > 0) ?? rects[0];
+    if (place) {
+      return place.top;
+    }
+  }
+  return Number.NEGATIVE_INFINITY;
+}
+/** Without the room at its end, which no browser draws. */
+function endOf(words: string, from: number, next: number): number {
+  let end = next;
+  while (end > from && (words[end - 1] === " " || words[end - 1] === "\n")) {
+    end--;
+  }
+  return end;
+}
+
+/** A canvas doesn't move two kana closer together, and a page does. So there we ask for each letter. */
+const EAST = /[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]/;
+function cutsOf(node: Text, from: number, to: number, left: number, zoom: number): readonly Cut[] {
+  const cuts: Cut[] = [];
+  const cut = (start: number, end: number): void => {
+    const x = (rectsOf(node, start, end)[0]?.left ?? left * zoom) / zoom - left;
+    cuts.push([start - from, end - from, x]);
+  };
+  let open = from;
+  for (let at = from; at < to; at++) {
+    if (!EAST.test(node.data[at] ?? "")) {
+      continue;
+    }
+    if (open < at) {
+      cut(open, at);
+    }
+    cut(at, at + 1);
+    open = at + 1;
+  }
+  if (open < to) {
+    cut(open, to);
+  }
+  return cuts;
+}

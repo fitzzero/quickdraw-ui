@@ -178,10 +178,16 @@ it("writes no more rows than a screen can show", () => {
 it("follows the device when the skin knows the dark", () => {
   const both = write(said(), bones).head;
   expect(both.match(/<style[^>]*>/g)).toEqual([
-    "<style>",
-    '<style data-colors media="not all and (prefers-color-scheme:dark)">',
-    '<style data-colors media="(prefers-color-scheme:dark)">',
+    "<style data-qd>",
+    '<style data-qd media="not all and (prefers-color-scheme:dark)">',
+    '<style data-qd media="(prefers-color-scheme:dark)">',
+    '<style data-qd data-colors media="not all and (prefers-color-scheme:dark)">',
+    '<style data-qd data-colors media="(prefers-color-scheme:dark)">',
   ]);
   const light = write(said(), inLight(bones)).head;
-  expect(light.match(/<style[^>]*>/g)).toEqual(["<style>", "<style data-colors>"]);
+  expect(light.match(/<style[^>]*>/g)).toEqual([
+    "<style data-qd>",
+    "<style data-qd>",
+    "<style data-qd data-colors>",
+  ]);
 });

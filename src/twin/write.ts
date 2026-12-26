@@ -2,9 +2,10 @@
 // and a server later. There's no script in it, and it needs none to look right.
 import type { Filled } from "#draw/fill";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
-import { type Cell, prepare } from "#engine/page";
+import type { Tree } from "#bones/tree";
+import { type Cell, type Page, prepare } from "#engine/page";
 import { inDark, type Skin } from "#skin/skin";
-import { colors, sizes } from "#twin/css";
+import { colors, hands, sizes } from "#twin/css";
 import { pageHtml, rowHtml } from "#twin/html";
 
 export interface Written {
@@ -20,13 +21,20 @@ export function write({ drawing, screen, values }: Filled, skin: Skin): Written 
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
-  const body = pageHtml(page, part, rowsHtml);
-  const light = colors(page);
+  return { head: sheetsOf(page, drawing), body: pageHtml(page, part, rowsHtml) };
+}
+/** The style sheets of a page: for the light, and for the dark when its skin knows about that. */
+export function sheetsOf(page: Page, drawing: Tree): string {
+  const { screen, skin } = page;
   if (!skin.dark) {
-    return { head: sheet(sizes(page)) + sheet(light, ALWAYS), body };
+    return sheet(sizes(page)) + sheet(hands(page)) + sheet(colors(page), COLORS);
   }
-  const dark = colors(prepare(drawing, screen, inDark(skin)));
-  return { head: sheet(sizes(page)) + sheet(light, BY_DAY) + sheet(dark, BY_NIGHT), body };
+  const dark = prepare(drawing, screen, inDark(skin));
+  return [
+    sheet(sizes(page)),
+    sheet(hands(page), BY_DAY) + sheet(hands(dark), BY_NIGHT),
+    sheet(colors(page), COLORS + BY_DAY) + sheet(colors(dark), COLORS + BY_NIGHT),
+  ].join("");
 }
 function rowsHtml(list: Cell, part: Part): string {
   const given = rowsOf(part, list);
@@ -44,8 +52,9 @@ function rowsHtml(list: Cell, part: Part): string {
     .join("");
 }
 
-/** The sheets for color have a mark, so that the player finds them and switches them off. */
-const ALWAYS = " data-colors";
-const BY_DAY = `${ALWAYS} media="not all and (prefers-color-scheme:dark)"`;
-const BY_NIGHT = `${ALWAYS} media="(prefers-color-scheme:dark)"`;
-const sheet = (rules: string, about = ""): string => `<style${about}>\n${rules}\n</style>\n`;
+/** The player finds the sheets by their mark. Those for color are off while the engine draws. */
+const COLORS = " data-colors";
+const BY_DAY = ' media="not all and (prefers-color-scheme:dark)"';
+const BY_NIGHT = ' media="(prefers-color-scheme:dark)"';
+const sheet = (rules: string, about = ""): string =>
+  `<style data-qd${about}>\n${rules}\n</style>\n`;

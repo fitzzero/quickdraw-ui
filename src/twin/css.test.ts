@@ -13,7 +13,7 @@ import {
 } from "#draw/index";
 import { type Page, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
-import { colors, sizes } from "#twin/css";
+import { colors, hands, sizes } from "#twin/css";
 
 const all = drawing({
   Home: screen({
@@ -33,20 +33,32 @@ function ruleFor(one: Page, name: string): string {
   const { id } = one.cells.find(({ box: { name: own } }) => own === name) ?? {};
   return sizes(one).match(new RegExp(`^\\.b${id}\\{(.*?)\\}`, "m"))?.[1] ?? "";
 }
-const COLORS = /^(color|background|box-shadow|outline-color|scrollbar-color|opacity)$/;
+const COLORS = /^(color|background|box-shadow|text-shadow|outline-color|scrollbar-color|opacity)$/;
 
 it("keeps sizes and colors apart, so nothing moves when the colors go", () => {
-  expect(properties(colors(page)).filter((name) => !COLORS.test(name))).toEqual([]);
-  // The reset is the only one here that may name a color.
-  const own = sizes(page)
-    .replaceAll(/^:where.*$/gm, "")
-    .replaceAll(/^.*::backdrop.*$/gm, "");
-  expect(properties(own).filter((name) => COLORS.test(name))).toEqual([]);
+  const others = properties(hands(page) + colors(page)).filter((name) => !COLORS.test(name));
+  expect(others).toEqual([]);
+  // Without the colors, nothing can be seen.
+  const named = [...sizes(page).matchAll(/[{;](?:color|background):([^;}]+)/g)];
+  expect(new Set(named.map(([, color]) => color))).toEqual(
+    new Set(["transparent", "inherit", "none"]),
+  );
+});
+
+it("leaves to the browser what only a browser can draw, also without the colors", () => {
+  const always = hands(page);
+  expect(always).toMatch(/:focus-visible\{outline-color:/);
+  expect(always).toMatch(/::selection\{background:/);
+  expect(always).toMatch(/>\.v\{scrollbar-color:/);
+  const { id } = page.cells.find(({ box: { name } }) => name === "Find") ?? {};
+  expect(always).toContain(`.b${id}:focus-within{color:`);
+  // A field that nobody types in is drawn by the engine.
+  expect(always).not.toContain(`.b${id}{`);
 });
 
 it("has no rule that makes a browser look at the whole page for each new row", () => {
   // `a ~ b` and `a + b` do that when both sides can be any element.
-  expect(`${sizes(page)}${colors(page)}`).not.toMatch(/[~+][^{}]*\{/);
+  expect(`${sizes(page)}${hands(page)}${colors(page)}`).not.toMatch(/[~+][^{}]*\{/);
 });
 
 it("lets the browser follow the rule for sizes of a drawing", () => {
