@@ -1,5 +1,5 @@
 // Hands on the board of the lab, as people move them: a mouse, or fingers.
-import { type CDPSession, expect, type Locator, type Page } from "playwright/test";
+import { type CDPSession, expect, type Frame, type Locator, type Page } from "playwright/test";
 
 type Point = readonly [x: number, y: number];
 interface Rect {
@@ -20,14 +20,22 @@ export interface Kept {
   readonly spots: readonly Point[];
 }
 
+/** A board that isn't the whole page, and where it begins. */
+interface Part {
+  readonly frame: Frame;
+  readonly corner: Point;
+}
 export class Board {
   readonly page: Page;
   /** Whatever went wrong on the page. */
   readonly errors: string[] = [];
   private readonly touch: CDPSession | undefined;
+  private readonly frame: Page | Frame;
+  private readonly corner: Point;
 
-  private constructor(page: Page, touch?: CDPSession) {
+  private constructor(page: Page, touch?: CDPSession, part?: Part) {
     [this.page, this.touch] = [page, touch];
+    [this.frame, this.corner] = [part?.frame ?? page, part?.corner ?? [0, 0]];
     page.on("pageerror", (error) => this.errors.push(String(error.stack ?? error)));
   }
   /** Opens an empty board, for a mouse or for a finger. Only Chrome lets a test move a finger. */
@@ -42,6 +50,18 @@ export class Board {
   /** The same board, but from now on with a finger. */
   static async join(page: Page): Promise<Board> {
     return new Board(page, await page.context().newCDPSession(page));
+  }
+  /** Two people at one board, each of them in a window of their own. */
+  static async together(page: Page, text = ""): Promise<readonly [ada: Board, ben: Board]> {
+    await page.goto(`/together/index.html?in=${encodeURIComponent(text)}`);
+    const boards = ["Ada", "Ben"].map(async (name) => {
+      const window = page.locator(`iframe[title=${name}]`);
+      const { x = 0, y = 0 } = (await window.boundingBox()) ?? {};
+      await window.contentFrame().getByRole("toolbar").waitFor();
+      const frame = page.frames().find((one) => one.url().endsWith(name.toLowerCase())) as Frame;
+      return new Board(page, undefined, { frame, corner: [x, y] });
+    });
+    return (await Promise.all(boards)) as [Board, Board];
   }
   get isFinger(): boolean {
     return this.touch !== undefined;
@@ -76,8 +96,13 @@ export class Board {
       .replaceAll(/^( .*?)\d+ x \d+/gm, "$1N x N")
       .trim();
   }
-  private see(at: string): Promise<Rect | undefined> {
-    return this.page.evaluate((path) => (window as unknown as Lab).board.where(path), at);
+  private async see(at: string): Promise<Rect | undefined> {
+    const rect = await this.frame.evaluate(
+      (path) => (window as unknown as Lab).board.where(path),
+      at,
+    );
+    const [x, y] = this.corner;
+    return rect && { ...rect, x: rect.x + x, y: rect.y + y };
   }
   async isShown(at: string): Promise<boolean> {
     await this.rest();
@@ -93,7 +118,7 @@ export class Board {
   /** Where a box of the first page is: in the page, or in a row or a column that nobody drew. */
   async find(name: string): Promise<Rect> {
     const rows = ["", "Row.", "Column.", "Row.Column.", "Column.Row."];
-    const rect = await this.page.evaluate(
+    const rect = await this.frame.evaluate(
       (paths) => paths.flatMap((path) => (window as unknown as Lab).board.where(path) ?? [])[0],
       rows.map((row) => `Page.${row}${name}`),
     );
@@ -107,7 +132,7 @@ export class Board {
   }
   /** Two pictures later, everything has arrived. */
   async rest(): Promise<void> {
-    await this.page.evaluate(
+    await this.frame.evaluate(
       () =>
         new Promise<void>((then) => {
           requestAnimationFrame(() => requestAnimationFrame(() => then()));
@@ -161,6 +186,10 @@ export class Board {
     await this.touch?.send("Input.dispatchTouchEvent", { type, touchPoints });
   }
   button(name: string): Locator {
-    return this.page.getByRole("button", { name, exact: true });
+    return this.frame.getByRole("button", { name, exact: true });
+  }
+  /** Something that one sees over the board. */
+  part(name: string): Locator {
+    return this.frame.locator(`.${name}`);
   }
 }

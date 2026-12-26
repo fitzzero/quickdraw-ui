@@ -1,0 +1,180 @@
+// Two people at one board, each in a window of their own. The line of each of them can break at any time.
+import { expect, type Page, test } from "playwright/test";
+import { Board } from "./board";
+
+test.use({
+  ...{ contextOptions: { reducedMotion: "reduce" }, viewport: { width: 1600, height: 760 } },
+});
+
+/** What the page gives to the console: Ada's line, and Ben's. */
+interface Seats {
+  readonly seats: readonly {
+    readonly turn: (isUp: boolean) => void;
+    readonly let: (canDraw: boolean) => void;
+    send: (sent: unknown) => Promise<unknown>;
+  }[];
+}
+type Whose = 0 | 1;
+const [ADA, BEN]: readonly [Whose, Whose] = [0, 1];
+const turn = (page: Page, whose: Whose, isUp: boolean): Promise<void> =>
+  page.evaluate(([k, up]) => (window as unknown as Seats).seats[k]?.turn(up), [
+    whose,
+    isUp,
+  ] as const);
+const letDraw = (page: Page, whose: Whose, canDraw: boolean): Promise<void> =>
+  page.evaluate(([k, can]) => (window as unknown as Seats).seats[k]?.let(can), [
+    whose,
+    canDraw,
+  ] as const);
+/** The line breaks so many milliseconds after the next stroke has gone. */
+const cutSoon = (page: Page, whose: Whose, after: number): Promise<void> =>
+  page.evaluate(
+    ([k, wait]) => {
+      const seat = (window as unknown as Seats).seats[k];
+      if (seat) {
+        const { send } = Object.getPrototypeOf(seat) as typeof seat;
+        seat.send = (sent) => {
+          seat.send = send;
+          setTimeout(() => seat.turn(false), wait);
+          return send.call(seat, sent);
+        };
+      }
+    },
+    [whose, after] as const,
+  );
+const PAGE = `Page: screen, 390 x 844
+  Card: 200 high
+`;
+const NO_LINE = "No connection. What you draw is kept here.";
+
+test("two windows see each other's hand, and the box grow that the other one pulls", async ({
+  page,
+}) => {
+  const [ada, ben] = await Board.together(page, PAGE);
+  const pointer = ben.part("pointer");
+  const [from, to] = [await ada.spot("Page", 0.1, 0.35), await ada.spot("Page", 0.8, 0.7)];
+  // Only the left half of where the box is going to be, so the pointer isn't in the picture.
+  const [left, top] = await ben.spot("Page", 0.05, 0.3);
+  const [right, bottom] = await ben.spot("Page", 0.3, 0.8);
+  const clip = { x: left, y: top, width: right - left, height: bottom - top };
+  const pictures = [await page.screenshot({ clip })];
+  await ada.down(from);
+  const steps = [0.5, 1].map(
+    (part) => [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part] as const,
+  );
+  for (const at of steps) {
+    await ada.move(from, at);
+    await page.waitForTimeout(250);
+    pictures.push(await page.screenshot({ clip }));
+  }
+  const [none, half, whole] = pictures;
+  expect(half?.equals(none as Buffer)).toBe(false);
+  expect(whole?.equals(half as Buffer)).toBe(false);
+  expect(await ben.isShown("Page.Box")).toBe(false);
+  await expect(pointer).toHaveText("Ada");
+  // It points at the same spot of the page.
+  const { x = 0, y = 0 } = (await pointer.boundingBox()) ?? {};
+  const [hisX, hisY] = await ben.spot("Page", 0.8, 0.7);
+  expect(Math.hypot(x - hisX, y - hisY)).toBeLessThan(4);
+  await ada.up();
+  await expect.poll(() => ben.isShown("Page.Box")).toBe(true);
+  // When her mouse goes to the other window, her name stands at what she has selected.
+  await page.mouse.move(1200, 700);
+  await expect(pointer).toBeHidden();
+  await expect(ben.part("tag")).toHaveText("Ada");
+  await expect(ada.part("pointer")).toHaveText("Ben");
+});
+
+test("nobody can delete the box in which somebody types, and the board says who", async ({
+  page,
+}) => {
+  const [ada, ben] = await Board.together(page, PAGE);
+  await ada.press(await ada.spot("Page.Card"));
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Plant");
+  await expect(ben.part("tag")).toHaveText("Ada is typing");
+  await ben.press(await ben.spot("Page.Card"));
+  await page.keyboard.press("Delete");
+  await expect(ben.part("say")).toHaveText("Ada is typing in Card right now");
+  expect(await ben.isShown("Page.Card")).toBe(true);
+  // The page around it can't go either. But it can get another name, and her words still find their box.
+  await ben.press(await ben.spot("Page", 0.5, 0.9));
+  await page.keyboard.press("Enter");
+  await ben.type("Home");
+  await expect.poll(() => ada.isShown("Home.Card")).toBe(true);
+  await ada.press(await ada.spot("Home", 0.5, 0.9));
+  await expect.poll(() => ben.isShown("Home.Plant")).toBe(true);
+  await expect(ben.part("tag")).toHaveText("Ada");
+});
+
+// On its way there, and on the way back of the answer.
+for (const after of [5, 45]) {
+  test(`the line breaks in the middle of a stroke, and it's there once: after ${after} ms`, async ({
+    page,
+  }) => {
+    const [ada, ben] = await Board.together(page, PAGE);
+    const drawInto = async (from: number, to: number, name: string): Promise<void> => {
+      await ada.pull(await ada.spot("Page", 0.1, from), await ada.spot("Page", 0.9, to));
+      await ada.type(name);
+    };
+    await cutSoon(page, ADA, after);
+    await drawInto(0.35, 0.5, "First");
+    // It isn't there for others, but nobody has to wait for that.
+    await drawInto(0.6, 0.75, "Second");
+    await expect(ada.part("say")).toHaveText(NO_LINE);
+    await expect(ada.part("say")).toHaveClass(/on/);
+    await ben.pull(await ben.spot("Page", 0.1, 0.85), await ben.spot("Page", 0.9, 0.95));
+    await ben.type("His");
+    expect(await ada.isShown("Page.His")).toBe(false);
+    await turn(page, ADA, true);
+    await expect(ada.part("say")).not.toHaveClass(/on/);
+    const names = ["Page.First", "Page.Second", "Page.His"];
+    for (const board of [ada, ben]) {
+      for (const name of names) {
+        await expect.poll(() => board.isShown(name), { message: name }).toBe(true);
+      }
+      for (const name of ["Page.Box", "Page.First 2", "Page.Second 2"]) {
+        expect(await board.isShown(name), name).toBe(false);
+      }
+      expect(board.errors).toEqual([]);
+    }
+  });
+}
+
+test("whoever may only look stops in the middle of a stroke, and can draw again later", async ({
+  page,
+}) => {
+  const [ada, ben] = await Board.together(page, PAGE);
+  const [from, to] = [await ada.spot("Page", 0.1, 0.4), await ada.spot("Page", 0.9, 0.7)];
+  await ada.down(from);
+  await ada.move(from, to);
+  await letDraw(page, ADA, false);
+  await expect(ada.part("say")).toHaveText("You can only look at this board now.");
+  await ada.up();
+  await expect(ada.part("bar")).toHaveText("Whole board");
+  const before = await ada.where("Page");
+  // The same pull pushes the board now.
+  await ada.pull(from, to);
+  const after = await ada.where("Page");
+  expect(Math.round(after.x - before.x)).toBe(Math.round(to[0] - from[0]));
+  expect(await ada.isShown("Page.Box")).toBe(false);
+  await letDraw(page, ADA, true);
+  await expect(ada.button("New page")).toBeVisible();
+  await ada.pull(await ada.spot("Page", 0.1, 0.4), await ada.spot("Page", 0.9, 0.7));
+  await expect.poll(() => ben.isShown("Page.Box")).toBe(true);
+});
+
+test("an empty board only tells those to draw who may, and nothing hides behind the app", async ({
+  page,
+}) => {
+  const [ada, ben] = await Board.together(page);
+  await letDraw(page, BEN, false);
+  await expect(ada.part("hint")).toContainText("Draw. A line, to write on.");
+  await expect(ben.part("hint")).toHaveText("Nothing here yet.");
+  await ada.pull([200, 200], [400, 700]);
+  await page.keyboard.press("Home");
+  // The app's own head is 44 pixels high, and the name of a page stands above it.
+  expect((await ada.where("Page")).y).toBeGreaterThan(44 + 24);
+  const said = await ben.part("say").boundingBox();
+  expect(said?.y).toBeGreaterThan(44);
+});

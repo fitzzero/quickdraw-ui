@@ -21,26 +21,28 @@ The engine draws the page in the middle, with WebGL2. "Drawn by" gives it to the
 
 http://localhost:3061/board/ is a board to draw on, with a mouse or with fingers. Pull a rectangle to begin a page, then one for each box in it, and a line across a box to cut it in two. The browser keeps what you draw, and http://localhost:3061/board/?new begins with an empty board.
 
+http://localhost:3061/together/ has two people at one board, each in a window of their own. There you can cut a line, go on drawing, and put it back.
+
 http://localhost:3061/same/ shows how well the two agree on whatever device opens it: first in numbers, with 2,000 random screens, then as pages that blink between both.
 
 ## The folders
 
-| Folder          | What is in it                                                                              |
-| --------------- | ------------------------------------------------------------------------------------------ |
-| `drawings`      | Three drawings: a chat with its pages, a back end, and one with solid things.              |
-| `src/draw`      | The words of a drawing as typed code, and `fill`, with which code gives it its data.       |
-| `src/bones`     | A drawing as plain data: one tree, its short text, and changes that can be taken back.     |
-| `src/code`      | Reads a drawing file and writes one, without running it, for the board and other tools.    |
-| `src/board`     | One board, many hands: where a box lands, whose stroke comes first, and undoing my own.    |
-| `src/skin`      | How things look: one typed object, in the light and in the dark. The first is `bones`.     |
-| `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.        |
-| `src/twin`      | A page as HTML and CSS: there first, and later see-through on top. It only writes text.    |
-| `src/web`       | The web player. It runs a page: the HTML, what a person does with it, and the picture.     |
-| `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn. |
-| `demo`          | The lab, a board, the working chat page, browser and engine compared, and test pages.      |
-| `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                     |
-| `scripts`       | What an app downloads, against `size-limits.json`, and how fast a board finds a place.     |
-| `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                   |
+| Folder          | What is in it                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------- |
+| `drawings`      | Three drawings: a chat with its pages, a back end, and one with solid things.               |
+| `src/draw`      | The words of a drawing as typed code, and `fill`, with which code gives it its data.        |
+| `src/bones`     | A drawing as plain data: one tree, its short text, and changes that can be taken back.      |
+| `src/code`      | Reads a drawing file and writes one, without running it, for the board and other tools.     |
+| `src/board`     | One board, many hands: where a box lands, whose stroke comes first, and a line that breaks. |
+| `src/skin`      | How things look: one typed object, in the light and in the dark. The first is `bones`.      |
+| `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.         |
+| `src/twin`      | A page as HTML and CSS: there first, and later see-through on top. It only writes text.     |
+| `src/web`       | The web player. It runs a page: the HTML, what a person does with it, and the picture.      |
+| `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.  |
+| `demo`          | The lab, a board, two at one board, the working chat page, and test pages.                  |
+| `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                      |
+| `scripts`       | What an app downloads, against `size-limits.json`, and how fast a board finds a place.      |
+| `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                    |
 
 ## How an app gets it
 
@@ -85,11 +87,15 @@ import { alone } from "@fitzzero/quickdraw-ui/board";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { openBoard } from "@fitzzero/quickdraw-ui/web/board";
 
-const me = { id: "ada", name: "Ada" };
-const board = openBoard(element, { wire: alone(), me, skin: bones });
+const board = openBoard(element, { wire: alone(), skin: bones });
 ```
 
-`alone()` is a board without a server, for one person. With a server, the app writes a `Wire` once: it sends strokes, and it hears them from everybody.
+`alone()` is a board without a server, for one person. With a server, the app writes a `Wire` once. `demo/together/seat.ts` is one, for a server in the same window.
+
+- **Coming back is the app's part, and sending again is the board's.** When a line breaks, `send` rejects. Once it's back, `follow` tells the whole board again, and the board sends the same stroke once more. The server's `Room` knows it by its `id`, so nothing is there twice.
+- **`line` says whether the line is up, and whether one may draw.** Without a line, one goes on drawing, and a sign says that it's kept. Whoever may only look has no tools, from that moment on.
+- **`hand` and `hands` carry what somebody does right now:** where they point, what they have selected, and what they pull. A `Room` that hears it with `hold` lets nobody take away the box in which somebody types.
+- **`cover: { top: 60 }`** says how much of the upper edge the app itself lies over. Nothing of the board hides behind that.
 
 An app with style sheets of its own puts the element into a shadow root. Otherwise a rule such as `button { padding: 8px }` moves things on the page, and the engine doesn't know about it.
 

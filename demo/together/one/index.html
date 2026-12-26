@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>One of two at a board</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: light-dark(#e3e7f1, #0c0b11);
+      }
+      #board {
+        position: fixed;
+        inset: 0;
+      }
+      header {
+        position: fixed;
+        inset: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        height: 44px;
+        padding: 0 14px;
+        font:
+          14px/20px system-ui,
+          sans-serif;
+        color: light-dark(#1b2440, #e3def4);
+        background: light-dark(#f7f8fce0, #1b1926e0);
+      }
+      h1 {
+        flex: 1;
+        margin: 0;
+        font-size: 15px;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="board"></div>
+    <header>
+      <h1></h1>
+      <label><input type="checkbox" checked />Line</label>
+      <label><input type="checkbox" checked />May draw</label>
+    </header>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
