@@ -22,17 +22,16 @@ import {
 } from "#board/beside";
 import { wrongHand, wrongSent } from "#board/check";
 import { wrongTreeSize } from "#board/limits";
-import { doneOf, follow, followBeside, type Moved, now } from "#board/stroke";
+import { doneOf, type Moved, now } from "#board/stroke";
+import { takeRoomChanges } from "#board/transport";
 import type { Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
-import type { Did } from "#bones/act";
 import { isIn, nameIn } from "#bones/address";
-import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
 import type { Tree } from "#bones/tree";
 
 export interface Kept {
   readonly stroke: Stroke;
-  readonly did: readonly Did[];
+  readonly did: HistoryEntry["did"];
   readonly moved: Moved;
   /** The drawing before this stroke. */
   readonly before: Tree;
@@ -184,23 +183,15 @@ export class Room {
           : `Too much has changed since stroke ${sent.at}; read the board again first.`;
       return { wrong: [why] };
     }
-    const missed = this.missedMoves(sent.at, sent.page);
-    const held: string[] = [];
-    const wanted = sent.changes
-      .map((one) => missed.reduce(follow, one))
-      .filter((one) => {
-        const why =
-          one.do === "remove" || one.do === "move"
-            ? this.heldWhy(one.box, sent.page, time)
-            : undefined;
-        if (why !== undefined) {
-          held.push(why);
-        }
-        return why === undefined;
-      });
     const before = this.tree;
-    const answer = change(before, wanted);
-    const wrong = [...held, ...answer.wrong.map(({ what }) => what)];
+    const missed = this.missedMoves(sent.at, sent.page);
+    const { answer, wrong, beside } = takeRoomChanges(
+      before,
+      sent.changes,
+      sent.beside,
+      missed,
+      (box) => this.heldWhy(box, sent.page, time),
+    );
     if (answer.wrong.some(({ what }) => TAKEN.test(what))) {
       return { isTaken: true, wrong };
     }
@@ -208,7 +199,6 @@ export class Room {
     if (tooBig !== undefined) {
       return { wrong: [...wrong, tooBig] };
     }
-    const beside = sent.beside && missed.reduce(followBeside, sent.beside);
     const besideBack = snapshotBeside(beside, this.places, this.notes);
     if (answer.tree === before && !this.hasBesideChange(beside, by) && sent.undoes === undefined) {
       return { wrong };
@@ -359,7 +349,7 @@ export class Room {
     sent: Sent,
     by: Who,
     before: Tree,
-    answer: ReturnType<typeof change>,
+    answer: ReturnType<typeof takeRoomChanges>["answer"],
     beside: Beside | undefined,
     besideBack: Beside | undefined,
   ): Stroke {

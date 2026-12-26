@@ -14,9 +14,10 @@ function indexOf(top: Box): Index {
   if (before) {
     return before;
   }
-  const all = entriesOf(top);
+  const byPath = new Map<string, Entry>();
   const byName = new Map<string, Entry[]>();
-  for (const entry of all) {
+  for (const entry of entriesOf(top)) {
+    byPath.set(entry.path, entry);
     const others = byName.get(entry.box.name);
     if (others) {
       others.push(entry);
@@ -24,7 +25,7 @@ function indexOf(top: Box): Index {
       byName.set(entry.box.name, [entry]);
     }
   }
-  const index = { byPath: new Map(all.map((entry) => [entry.path, entry])), byName };
+  const index = { byPath, byName };
   known.set(top, index);
   return index;
 }

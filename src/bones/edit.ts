@@ -54,10 +54,16 @@ function pointingOn(top: Box): ReadonlyMap<Entry, readonly string[]> {
   if (before) {
     return before;
   }
-  const all = entriesOf(top).map(
-    (entry) => [entry, pointsOf(entry.box).map(({ to }) => to)] as const,
-  );
-  const pointing = new Map(all.filter(([, to]) => to.length > 0));
+  const pointing = new Map<Entry, readonly string[]>();
+  for (const entry of entriesOf(top)) {
+    const { over, same, near } = entry.box;
+    if (over !== undefined || same !== undefined || near !== undefined) {
+      const to = pointsOf(entry.box).map((one) => one.to);
+      if (to.length > 0) {
+        pointing.set(entry, to);
+      }
+    }
+  }
   known.set(top, pointing);
   return pointing;
 }
