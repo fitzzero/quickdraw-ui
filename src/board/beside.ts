@@ -1,0 +1,261 @@
+// Places, remarks, and shared undo planning over one ordered stroke timeline (`Room` and `Copy`
+// both use it).
+import { type Moved, now, type StepSince, takeBack } from "#board/stroke";
+import type { Beside, Note, Who } from "#board/wire";
+import type { Change, Did } from "#bones/act";
+import { entryAt } from "#bones/address";
+import { change } from "#bones/change";
+import { isSame, type Tree } from "#bones/tree";
+
+export interface HistoryEntry extends StepSince {
+  readonly id: string;
+  readonly page: string;
+  readonly did: readonly Did[];
+  readonly moved: Moved;
+  readonly beside?: Beside;
+  readonly besideBack?: Beside;
+  readonly undoes?: string;
+  readonly kind?: "undo" | "redo";
+}
+
+export type ActiveNote = Note & { readonly says: string };
+
+/** Snapshot of the places and remarks a `Beside` is about to touch, so undo can restore them. */
+export function snapshotBeside(
+  beside: Beside | undefined,
+  places: ReadonlyMap<string, readonly [number, number]>,
+  notes: ReadonlyMap<string, ActiveNote>,
+): Beside | undefined {
+  if (!beside) {
+    return undefined;
+  }
+  const oldPlaces =
+    beside.places &&
+    Object.fromEntries(Object.keys(beside.places).map((path) => [path, places.get(path) ?? null]));
+  const oldNotes = beside.notes?.map(({ id }): Note => {
+    const prev = notes.get(id);
+    return prev ? { ...prev } : { id, says: null };
+  });
+  return { ...(oldPlaces && { places: oldPlaces }), ...(oldNotes && { notes: oldNotes }) };
+}
+
+/** Normalizes a note as it lives on the board, attributing it to `by` when no author is named. */
+export function normalizeNote(note: Note, by?: Who): ActiveNote | undefined {
+  if (note.says === null) {
+    return undefined;
+  }
+  const author = note.by ?? by?.name;
+  const asks = note.asks ?? (note.by === undefined ? by?.isAgent : undefined);
+  return {
+    id: note.id,
+    says: note.says,
+    ...(note.on !== undefined && { on: note.on }),
+    ...(note.at !== undefined && { at: note.at }),
+    ...(author !== undefined && { by: author }),
+    ...(asks && { asks: true }),
+  };
+}
+
+/** Applies `beside` to `places` and `notes`, and reports whether anything actually changed. */
+export function applyBeside(
+  beside: Beside | undefined,
+  places: Map<string, readonly [number, number]>,
+  notes: Map<string, ActiveNote>,
+  by?: Who,
+): boolean {
+  if (!beside) {
+    return false;
+  }
+  let changed = false;
+  for (const [path, place] of Object.entries(beside.places ?? {})) {
+    const prev = places.get(path) ?? null;
+    if (!isSame(prev, place)) {
+      changed = true;
+    }
+    if (place === null) {
+      places.delete(path);
+    } else {
+      places.set(path, place);
+    }
+  }
+  for (const raw of beside.notes ?? []) {
+    const prev = notes.get(raw.id);
+    const next = normalizeNote(raw, by);
+    if (!isSame(prev, next)) {
+      changed = true;
+    }
+    if (next) {
+      notes.set(raw.id, next);
+    } else {
+      notes.delete(raw.id);
+    }
+  }
+  return changed;
+}
+
+/** Moves `places` and `notes` along `moved` without colliding when two pages swap names. */
+export function moveBesideState(
+  moved: Moved,
+  places: Map<string, readonly [number, number]>,
+  notes: Map<string, ActiveNote>,
+): void {
+  if (moved.size === 0) {
+    return;
+  }
+  const nextPlaces = new Map<string, readonly [number, number]>();
+  for (const [path, place] of places) {
+    nextPlaces.set(now(path, moved), place);
+  }
+  places.clear();
+  for (const [path, place] of nextPlaces) {
+    places.set(path, place);
+  }
+  for (const [id, note] of notes) {
+    if (note.on !== undefined) {
+      const to = now(note.on, moved);
+      if (to !== note.on) {
+        notes.set(id, { ...note, on: to });
+      }
+    }
+  }
+}
+
+function undoPlaces(
+  afterTree: Tree,
+  addedPages: ReadonlySet<string>,
+  minePlaces: Beside["places"],
+  backPlaces: Beside["places"],
+  here: (path: string) => string,
+  places: ReadonlyMap<string, readonly [number, number]>,
+  stays: string[],
+): Record<string, readonly [number, number] | null> | undefined {
+  const next: Record<string, readonly [number, number] | null> = {};
+  let has = false;
+  for (const [oldPath, prev] of Object.entries(backPlaces ?? {})) {
+    const path = here(oldPath);
+    const current = places.get(path) ?? null;
+    const pageThere = afterTree.boxes.some((top) => top.name === path);
+    if (!isSame(current, minePlaces?.[oldPath] ?? null)) {
+      if (current !== null && pageThere) {
+        stays.push(`where ${path} lies`);
+      }
+    } else if (
+      !isSame(current, prev) &&
+      (prev === null ? !addedPages.has(path) || !pageThere : pageThere)
+    ) {
+      next[path] = prev;
+      has = true;
+    }
+  }
+  return has ? next : undefined;
+}
+
+function restoredNote(
+  afterTree: Tree,
+  prev: Note,
+  here: (path: string) => string,
+  current: ActiveNote | undefined,
+): Note | undefined {
+  const restored: Note = prev.on === undefined ? prev : { ...prev, on: here(prev.on) };
+  const canStand =
+    restored.says === null || restored.on === undefined || Boolean(entryAt(afterTree, restored.on));
+  return canStand && !isSame(current, normalizeNote(restored)) ? restored : undefined;
+}
+
+function undoNotes(
+  afterTree: Tree,
+  mineNotes: Beside["notes"],
+  backNotes: Beside["notes"],
+  here: (path: string) => string,
+  notes: ReadonlyMap<string, ActiveNote>,
+): readonly Note[] | undefined {
+  const next: Note[] = [];
+  for (const prev of backNotes ?? []) {
+    const mineSays = mineNotes?.find((one) => one.id === prev.id)?.says ?? null;
+    const current = notes.get(prev.id);
+    if ((current?.says ?? null) === mineSays) {
+      const restored = restoredNote(afterTree, prev, here, current);
+      if (restored) {
+        next.push(restored);
+      }
+    }
+  }
+  return next.length > 0 ? next : undefined;
+}
+
+/** Works out which parts of `besideBack` still belong to `mine` and still change the board. */
+export function undoBeside(
+  afterTree: Tree,
+  did: readonly Did[],
+  mineBeside: Beside | undefined,
+  besideBack: Beside | undefined,
+  later: readonly Moved[],
+  places: ReadonlyMap<string, readonly [number, number]>,
+  notes: ReadonlyMap<string, ActiveNote>,
+  stays: string[],
+): Beside | undefined {
+  if (!besideBack) {
+    return undefined;
+  }
+  const here = (path: string): string => later.reduce((at, moved) => now(at, moved), path);
+  const addedPages = new Set(
+    did.flatMap(({ done }) =>
+      done.do === "add" && (done.into === undefined || done.into === "")
+        ? [here(done.box.name)]
+        : [],
+    ),
+  );
+  const nextPlaces = undoPlaces(
+    afterTree,
+    addedPages,
+    mineBeside?.places,
+    besideBack.places,
+    here,
+    places,
+    stays,
+  );
+  const nextNotes = undoNotes(afterTree, mineBeside?.notes, besideBack.notes, here, notes);
+  if (!nextPlaces && !nextNotes) {
+    return undefined;
+  }
+  return { ...(nextPlaces && { places: nextPlaces }), ...(nextNotes && { notes: nextNotes }) };
+}
+
+export interface UndoPlan {
+  readonly changes: readonly Change[];
+  readonly stays: readonly string[];
+  readonly undoes: string;
+  readonly beside?: Beside;
+}
+
+/** Shared undo calculation over one ordered stroke timeline (`Room` and `Copy` both use it). */
+export function planUndo(
+  tree: Tree,
+  places: ReadonlyMap<string, readonly [number, number]>,
+  notes: ReadonlyMap<string, ActiveNote>,
+  timeline: readonly HistoryEntry[],
+  at: number,
+): UndoPlan {
+  const target = timeline[at] as HistoryEntry;
+  const later = timeline.slice(at + 1);
+  const taken = takeBack(tree, target, later);
+  const stays = [...taken.stays];
+  const afterTree = change(tree, taken.changes).tree;
+  const effectiveChanges = afterTree === tree ? [] : taken.changes;
+  const beside = undoBeside(
+    afterTree,
+    target.did,
+    target.beside,
+    target.besideBack,
+    later.map(({ moved }) => moved),
+    places,
+    notes,
+    stays,
+  );
+  return {
+    changes: effectiveChanges,
+    stays,
+    undoes: target.id,
+    ...(beside && { beside }),
+  };
+}

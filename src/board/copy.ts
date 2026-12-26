@@ -1,14 +1,17 @@
 // A page's side of one board: shows its own strokes at once on top of what the server has
-// confirmed, sends one stroke at a time without merging hand movements, and records confirmed
-// history from what the server actually executed so undo never touches somebody else's work.
+// confirmed, sends one stroke at a time without merging hand movements, notices a board that went
+// back after a crash, and records confirmed history from what the server actually executed.
 import { fit } from "#board/fit";
 import {
   type ActiveNote,
   applyBeside,
+  coveredSinceOf,
+  doneIdAt,
   type HistoryEntry,
   KEEP,
   moveBesideState,
   planUndo,
+  runOf,
   snapshotBeside,
 } from "#board/room";
 import { doneOf, follow, followBeside, type Moved, now } from "#board/stroke";
@@ -25,7 +28,7 @@ interface Pending {
   readonly undoes?: string;
   readonly kind?: "undo" | "redo";
   confirmedN?: number;
-  live?: HistoryEntry;
+  live?: HistoryEntry | undefined;
 }
 
 interface MakeOptions {
@@ -37,6 +40,8 @@ interface MakeOptions {
 const EMPTY: Tree = { boxes: [], arrows: [] };
 const AWAY_TOO_LONG =
   "This page was away for more than 400 strokes, so its waiting changes were left out.";
+const WENT_BACK =
+  "The board went back to an earlier state, so this page's waiting changes were left out.";
 
 /** A page's local view of a shared board. */
 export class Copy {
@@ -53,12 +58,16 @@ export class Copy {
 
   private readonly surePlaces = new Map<string, readonly [number, number]>();
   private readonly sureNotes = new Map<string, ActiveNote>();
+  private readonly alreadyInSure = new Set<string>();
   private readonly confirmed: HistoryEntry[] = [];
   private readonly ownKinds = new Map<string, "undo" | "redo">();
   private readonly passed = new Set<string>();
   private readonly retired = new Set<string>();
   private readonly session = Math.random().toString(36).slice(2, 8);
   private opened = false;
+  private lastId: string | undefined;
+  private runAtN: string | undefined;
+  private liveRun: string | undefined;
   private inFlight: Sent | undefined;
   private acknowledged = false;
   private waitAfterTaken: number | undefined;
@@ -78,31 +87,32 @@ export class Copy {
   }
 
   /**
-   * Loads or reloads the board from a `Start` snapshot. When reconnecting within the kept window,
-   * waiting strokes follow what happened meanwhile; beyond it, waiting strokes are left out.
+   * Loads or reloads the board from a `Start` snapshot. Follows missed moves within the kept
+   * window, and leaves waiting strokes out with a warning if away > 400 strokes or rolled back.
    */
   open(start: Start): string | undefined {
     const wasOpened = this.opened;
     const oldN = this.n;
     this.opened = true;
-    this.mine = this.mine.filter((one) => one.confirmedN === undefined || one.confirmedN > start.n);
-    if (this.inFlight && !this.mine.some((one) => one.id === this.inFlight?.id)) {
-      this.inFlight = undefined;
-      this.acknowledged = false;
-    }
     let warning: string | undefined;
-    if (wasOpened && start.n < oldN) {
-      this.confirmed.length = 0;
-      this.passed.clear();
-      this.retired.clear();
-      this.mine = [];
-      this.inFlight = undefined;
-      this.acknowledged = false;
-    } else if (wasOpened && start.n > oldN) {
-      warning = this.reconcileMissed(start, oldN);
+    if (wasOpened && this.didGoBack(start, oldN)) {
+      this.resetAll();
+      warning = WENT_BACK;
+    } else {
+      this.pruneConfirmedBefore(start.n);
+      if (wasOpened && start.n > oldN) {
+        warning = this.reconcileMissed(start, oldN);
+      }
     }
     this.sure = readText(start.text).tree;
     this.n = start.n;
+    this.lastId = doneIdAt(start, start.n);
+    this.runAtN = runOf(start.runs, start.n);
+    this.liveRun = start.runs?.at(-1)?.[1];
+    this.alreadyInSure.clear();
+    for (const id of start.done ?? []) {
+      this.alreadyInSure.add(id);
+    }
     this.surePlaces.clear();
     this.sureNotes.clear();
     applyBeside(start.beside, this.surePlaces, this.sureNotes);
@@ -180,6 +190,11 @@ export class Copy {
     const besideBack = snapshotBeside(stroke.beside, this.surePlaces, this.sureNotes);
     this.sure = answer.tree;
     this.n = stroke.n;
+    this.lastId = stroke.id;
+    if (this.liveRun !== undefined) {
+      this.runAtN = this.liveRun;
+    }
+    this.alreadyInSure.add(stroke.id);
     moveBesideState(answer.moved, this.surePlaces, this.sureNotes);
     applyBeside(stroke.beside, this.surePlaces, this.sureNotes, stroke.by);
     const kind = this.ownKinds.get(stroke.id);
@@ -283,6 +298,58 @@ export class Copy {
     }
   }
 
+  private didGoBack(start: Start, oldN: number): boolean {
+    if (start.n < oldN || this.hasRolledBackAck(start)) {
+      return true;
+    }
+    if (oldN === 0) {
+      return (
+        this.runAtN !== undefined &&
+        start.runs !== undefined &&
+        runOf(start.runs, 0) !== this.runAtN
+      );
+    }
+    const idAtOld = doneIdAt(start, oldN);
+    if (idAtOld !== undefined && this.lastId !== undefined) {
+      return idAtOld !== this.lastId;
+    }
+    return this.runAtN !== undefined && runOf(start.runs, oldN) !== this.runAtN;
+  }
+
+  private hasRolledBackAck(start: Start): boolean {
+    for (const one of this.mine) {
+      if (one.confirmedN === undefined) {
+        continue;
+      }
+      if (start.n < one.confirmedN) {
+        return true;
+      }
+      const atConfirmed = doneIdAt(start, one.confirmedN);
+      if (atConfirmed !== undefined && atConfirmed !== one.id) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private resetAll(): void {
+    this.confirmed.length = 0;
+    this.passed.clear();
+    this.retired.clear();
+    this.ownKinds.clear();
+    this.mine = [];
+    this.inFlight = undefined;
+    this.acknowledged = false;
+  }
+
+  private pruneConfirmedBefore(n: number): void {
+    this.mine = this.mine.filter((one) => one.confirmedN === undefined || one.confirmedN > n);
+    if (this.inFlight && !this.mine.some((one) => one.id === this.inFlight?.id)) {
+      this.inFlight = undefined;
+      this.acknowledged = false;
+    }
+  }
+
   private enqueueOwn(
     answer: Answer,
     beside: Beside | undefined,
@@ -312,13 +379,12 @@ export class Copy {
   }
 
   private reconcileMissed(start: Start, oldN: number): string | undefined {
-    const firstKept = start.moved?.[0]?.n;
-    const isCovered = firstKept !== undefined && firstKept <= oldN + 1;
-    if (!isCovered) {
+    if (oldN < coveredSinceOf(start)) {
       this.confirmed.length = 0;
       this.passed.clear();
       this.retired.clear();
       if (this.mine.length > 0) {
+        this.ownKinds.clear();
         this.mine = [];
         this.inFlight = undefined;
         this.acknowledged = false;
@@ -421,6 +487,10 @@ export class Copy {
       this.notes.set(id, note);
     }
     for (const one of this.mine) {
+      if (this.alreadyInSure.has(one.id)) {
+        one.live = undefined;
+        continue;
+      }
       const fitted = fit(tree, one.changes, gave);
       const step = change(tree, fitted.changes);
       const fittedBeside = one.beside && followBeside(one.beside, gave);
