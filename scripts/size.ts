@@ -30,7 +30,7 @@ const lines = entries.map(([name, file]) => ({
   code: `export * from "${file}";`,
 }));
 // Optional tools that an app which only shows pages never loads.
-const TOOLS = new Set(["./code", "./board"]);
+const TOOLS = new Set(["./code", "./board", "./web/board"]);
 const core = entries.filter(([name]) => !TOOLS.has(name));
 lines.push({
   name: "all",

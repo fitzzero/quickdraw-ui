@@ -239,7 +239,25 @@ it("takes the rest from a box where it can't have it, and gives it back", () => 
   expect(equal(takeBack(answer), tree)).toBe(true);
 });
 
+it("lets a box go that was only there in a state, and gives that back, too", () => {
+  const tree = read("Page\n  List\n    Hint: rest, only in empty\n");
+  const answer = change(tree, [{ do: "move", box: "Page.List.Hint", into: "" }]);
+  expect(answer.tree.boxes[1]).toEqual({ name: "Hint", rest: true });
+  expect(answer.did[0]?.back[1]).toEqual({
+    ...{ do: "set", box: "Page.List.Hint", facts: { onlyIn: "empty" } },
+  });
+  expect(equal(takeBack(answer), tree)).toBe(true);
+});
+
 it.each<[change: Change, what: string]>([
+  [
+    { do: "add", box: { name: "Tab", onlyIn: "empty" } },
+    `"Tab" isn't in any box, so it can't be there only sometimes`,
+  ],
+  [
+    { do: "set", box: "Chats", facts: { onlyIn: "empty" } },
+    `"Chats" isn't in any box, so it can't be there only sometimes`,
+  ],
   [
     { do: "add", into: "Chats", box: { name: "head" } },
     '"Head" is already there, give one of them another name',

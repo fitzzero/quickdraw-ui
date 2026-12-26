@@ -14,8 +14,10 @@ import {
   rectOf,
   stateOf,
 } from "#board/lay";
+import type { Carry } from "#board/reading";
 import {
   area,
+  center,
   end,
   holds,
   isDeepIn,
@@ -204,10 +206,11 @@ function isMeant(
     holds(rect, from, slack) &&
     start(drawn, 0) > start(rect, 0) - slack &&
     end(drawn, 0) < end(rect, 0) + slack * 2;
-  // Something as big as an empty box doesn't go into it.
-  const isSmaller = cellAt(page, at).holds || area(drawn) < area(rect) * 0.92;
-  return isSmaller && (isBegun || share(drawn, rect) >= 0.72);
+  return isSmaller(drawn, cellAt(page, at), rect) && (isBegun || share(drawn, rect) >= 0.72);
 }
+/** Something as big as an empty box doesn't go into it. */
+const isSmaller = (one: Rect, { holds: isFull }: Cell, rect: Rect): boolean =>
+  isFull || area(one) < area(rect) * 0.92;
 
 // --- under what a hand carries
 
@@ -217,18 +220,17 @@ export interface Edge {
   readonly isAfter: boolean;
 }
 /** The box under a hand. The carried one, and all that is in it, don't count. */
-export function homeUnder(
-  laid: Laid,
-  hand: Point,
-  slack: number,
-  carried: string,
-): { readonly home: Home; readonly edge?: Edge } {
-  const { page } = laid;
-  const isUnder = (at: number): boolean =>
-    isOpen(laid, at) && !isIn(pathOf(page, at), carried) && holds(reachOf(laid, at), hand);
-  let at = page.cells.filter((cell) => isUnder(cell.at)).at(-1)?.at ?? 0;
-  let edge: Edge | undefined;
-  for (let next = edgeUnder(laid, at, hand, slack); next; next = edgeUnder(laid, at, hand, slack)) {
+export function homeUnder(laid: Laid, carry: Carry): { readonly home: Home; readonly edge?: Edge } {
+  const { page, part } = laid;
+  const { box: carried, at: hand, rect } = carry;
+  const under = page.cells.filter(
+    ({ at }) =>
+      isOpen(laid, at) && !isIn(pathOf(page, at), carried) && holds(reachOf(laid, at), hand),
+  );
+  const inmost = under.filter((cell) => isSmaller(rect, cell, rectOf(part, cell.at))).at(-1);
+  let edge = besideAlike(laid, under.at(-1)?.at ?? 0, carry);
+  let at = edge ? cellAt(page, edge.at).up : (inmost?.at ?? 0);
+  for (let next = edgeUnder(laid, at, carry); next; next = edgeUnder(laid, at, carry)) {
     edge = next;
     at = cellAt(page, at).up;
   }
@@ -248,8 +250,10 @@ function reachOf({ page, part }: Laid, at: number): Rect {
     ? { x, wide, y: y - look.padY, high: high + look.padY * 2 }
     : { y, high, x: x - look.padX, wide: wide + look.padX * 2 };
 }
-function edgeUnder({ page, part }: Laid, at: number, hand: Point, slack: number): Edge | undefined {
-  const { up, holds: isFull, look } = cellAt(page, at);
+function edgeUnder(laid: Laid, at: number, carry: Carry): Edge | undefined {
+  const { page, part } = laid;
+  const { at: hand, slack } = carry;
+  const { up, holds: isFull, look, isBare } = cellAt(page, at);
   if (up < 0) {
     return undefined;
   }
@@ -257,9 +261,95 @@ function edgeUnder({ page, part }: Laid, at: number, hand: Point, slack: number)
   const rect = rectOf(part, at);
   const [first, last] = [start(rect, along), end(rect, along)];
   const [before, after] = [hand[along] - first, last - hand[along]];
+  const isAfter = after < before;
+  if (isBare && isAtEnd(laid, rect, along, isAfter, carry)) {
+    return { at, isAfter };
+  }
   // With something in the box, the first gap in there begins soon behind its edge.
   const thick = isFull
     ? (along === 0 ? look.padX : look.padY) / 3
     : Math.min(slack * 1.6, (last - first) / 4);
-  return Math.min(before, after) < thick ? { at, isAfter: after < before } : undefined;
+  return Math.min(before, after) < thick ? { at, isAfter } : undefined;
 }
+/**
+ * Over a box that is about as large as the carried one, its outer quarters count as beside it. That's how the
+ * cards of a list get another order, whatever is in them. The hand comes first. Whoever holds a card somewhere
+ * in its middle goes by the picture of the card. So that counts, too, for the box that it covers most.
+ */
+function besideAlike(laid: Laid, inmost: number, carry: Carry): Edge | undefined {
+  const { page, part } = laid;
+  const { at: hand, rect } = carry;
+  for (let at = inmost; at > 0; at = cellAt(page, at).up) {
+    const edge = isAlike(laid, at, rect) && quarterOf(laid, at, hand);
+    if (edge) {
+      return edge;
+    }
+  }
+  const from = pathOf(page, inmost);
+  const covered = page.cells
+    .filter(({ at, up }) => {
+      // Not in another part of the page than the hand.
+      const isHere = isIn(pathOf(page, at), from) || (up >= 0 && isIn(from, pathOf(page, up)));
+      return (
+        isOpen(laid, at) && isAlike(laid, at, rect) && isHere && !isIn(pathOf(page, at), carry.box)
+      );
+    })
+    .map(({ at }) => ({ at, much: share(rect, rectOf(part, at)) }))
+    .sort((one, two) => two.much - one.much);
+  const [most] = covered;
+  return most && most.much > 0.25
+    ? quarterOf(laid, most.at, [center(rect, 0), center(rect, 1)])
+    : undefined;
+}
+/** Somebody drew it, and no side of one is more than twice as long as that of the other. */
+function isAlike({ page, part }: Laid, at: number, rect: Rect): boolean {
+  const { up, isBare } = cellAt(page, at);
+  const own = rectOf(part, at);
+  return (
+    up >= 0 &&
+    !isBare &&
+    ([0, 1] as const).every((way) => {
+      const times = size(rect, way) / size(own, way);
+      return times > 0.5 && times < 2;
+    })
+  );
+}
+/** Whether a point is in one of the outer quarters of a box, or beyond it, in the way in which it follows others. */
+function quarterOf({ page, part }: Laid, at: number, point: Point): Edge | undefined {
+  const { along } = cellAt(page, cellAt(page, at).up);
+  const own = rectOf(part, at);
+  const [before, after] = [point[along] - start(own, along), end(own, along) - point[along]];
+  return Math.min(before, after) < size(own, along) / 4
+    ? { at, isAfter: after < before }
+    : undefined;
+}
+/**
+ * A row or a column that nobody drew has no edge that one could see. So what is about as high as such a
+ * column goes beside it once it reaches one of its ends. Anything else does so only at the far end, because
+ * lines begin at the other one. And whatever somebody pulls straight down in a column stays in there.
+ */
+function isAtEnd(laid: Laid, own: Rect, way: Way, isAfter: boolean, carry: Carry): boolean {
+  const { at: hand, rect, slack } = carry;
+  const [first, last] = [start(rect, way) - start(own, way), end(own, way) - end(rect, way)];
+  const isAsHigh = size(rect, other(way)) > size(own, other(way)) * ALIKE;
+  const isShorter = size(rect, way) < size(own, way) * ALIKE;
+  const isFar = isAfter && way === 0 && end(own, way) - hand[way] < size(own, way) / 5;
+  return (
+    goesTo(laid, carry, way, isAfter) &&
+    (isFar || (isAsHigh && isShorter && (isAfter ? last : first) < slack * 3))
+  );
+}
+/** Whether a box has moved toward this end. Whoever pulls one straight down past others doesn't mean their ends. */
+export function goesTo(
+  { page, part }: Laid,
+  { box, rect, slack }: Carry,
+  way: Way,
+  isAfter: boolean,
+): boolean {
+  // From another page, it can have come from anywhere.
+  const from = page.cells.find(({ at }) => pathOf(page, at) === box);
+  const moved = from ? start(rect, way) - start(rectOf(part, from.at), way) : Infinity;
+  return !from || (isAfter ? moved : -moved) > slack;
+}
+/** From so much of a size on, two boxes are about as large. */
+const ALIKE = 0.75;

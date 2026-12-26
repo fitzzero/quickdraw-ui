@@ -1,0 +1,131 @@
+// Everything taken back and done again, step by step. The board always has to say what it said there before.
+import { expect, it, vi } from "vitest";
+import type { Change } from "#bones/act";
+import { writeText } from "#bones/text";
+import { entries } from "#bones/tree";
+import { Copy } from "#board/copy";
+import { Dice } from "#board/robot";
+import { Room } from "#board/room";
+import type { Beside } from "#board/wire";
+
+type Stroke = readonly [changes: readonly Change[], beside?: Beside];
+const ME = { id: "me", name: "Me" };
+
+/** The drawing, where its pages lie, and the sentences. */
+const says = ({ shown, places, notes }: Copy): string =>
+  JSON.stringify([
+    writeText(shown),
+    shown.boxes.map(({ name }) => places.get(name)),
+    [...notes.values()].map(({ id, says: words, at }) => [id, words, at]).sort(),
+  ]);
+/** Whatever waits goes to the room and comes back. */
+function send(copy: Copy, room: Room): void {
+  for (let sent = copy.next(); sent; sent = copy.next()) {
+    const { stroke, wrong } = room.take(sent, ME);
+    if (stroke) {
+      copy.hear(stroke);
+    }
+    copy.ack(sent.id, { ...(stroke && { n: stroke.n }), wrong });
+  }
+}
+/** Does all of it, takes it back and does it again. What comes back is the first step that was wrong. */
+function thereAndBack(strokes: Iterable<Stroke>, copy: Copy, rest: () => void): string | undefined {
+  const seen = [says(copy)];
+  for (const stroke of strokes) {
+    copy.make(...stroke);
+    rest();
+    if (says(copy) !== seen.at(-1)) {
+      seen.push(says(copy));
+    }
+  }
+  for (let k = seen.length - 2; k >= 0; k--) {
+    copy.undo();
+    rest();
+    if (says(copy) !== seen[k]) {
+      return `undo ${k + 1}: ${says(copy)}, and not ${seen[k]}`;
+    }
+  }
+  for (let k = 1; k < seen.length; k++) {
+    copy.undo(true);
+    rest();
+    if (says(copy) !== seen[k]) {
+      return `redo ${k}: ${says(copy)}, and not ${seen[k]}`;
+    }
+  }
+  return undefined;
+}
+const nothing = (): void => {};
+const page = (at: number): Stroke => [
+  [{ do: "add", box: { name: "Page", kind: "screen" } }],
+  { places: { Page: [at, 0] } },
+];
+const add = (into: string): Stroke => [[{ do: "add", into, box: { name: "Box" } }]];
+const rename = (box: string, name: string): Stroke => [[{ do: "rename", box, name }]];
+
+it("knows two boxes apart that had the same name, one after the other", () => {
+  const top: Stroke = [[{ do: "set", box: "Page.Box", facts: { over: "Page", wide: 200 } }]];
+  const gone: Stroke = [[{ do: "remove", box: "Page.Box" }]];
+  const drawn = [page(0), add("Page"), rename("Page.Box", "Photo"), add("Page"), top, gone];
+  expect(thereAndBack(drawn, new Copy("a"), nothing)).toBeUndefined();
+  // And two pages: each goes back to where it was.
+  const pages = [page(10), rename("Page", "Home"), page(500), rename("Page", "Shop")];
+  expect(thereAndBack(pages, new Copy("a"), nothing)).toBeUndefined();
+});
+
+function* randomStrokes(copy: Copy, dice: Dice): Generator<Stroke> {
+  for (let k = 1; k <= 14; k++) {
+    yield randomStroke(copy, dice, k);
+  }
+}
+const NAMES = ["Box", "Photo", "Head", "Page", "Card"];
+function randomStroke({ shown }: Copy, dice: Dice, k: number): Stroke {
+  const all = entries(shown);
+  const inside = all.filter(({ path }) => path.includes("."));
+  const what = dice.next();
+  if (all.length === 0 || what < 0.12) {
+    return page(k * 10);
+  }
+  const any = dice.pick(all).path;
+  if (inside.length === 0 || what < 0.45) {
+    return [[{ do: "add", into: any, box: { name: "Box", high: 40 + k } }]];
+  }
+  const box = dice.pick(inside).path;
+  if (what < 0.62) {
+    return rename(any, dice.pick(NAMES));
+  }
+  if (what < 0.72) {
+    return [[{ do: "set", box, facts: { wide: 100 + k } }]];
+  }
+  if (what < 0.84) {
+    const others = all.filter(({ path }) => path !== box && !path.startsWith(`${box}.`));
+    return [[{ do: "move", box, into: dice.pick(others).path }]];
+  }
+  if (what < 0.94) {
+    const gone = dice.next() < 0.2 ? any : box;
+    // A page takes its place along.
+    return gone.includes(".")
+      ? [[{ do: "remove", box: gone }]]
+      : [[{ do: "remove", box: gone }], { places: { [gone]: null } }];
+  }
+  const words = dice.next() < 0.3 ? null : `Words ${k}`;
+  return [[], { notes: [{ id: dice.pick(["a", "b"]), says: words, at: [k, 0] }] }];
+}
+
+// It takes a second for each, and a good deal longer where a machine is slow or busy.
+vi.setConfig({ testTimeout: 60_000 });
+const MANY = 100;
+const all = ["alone", "with a room"].flatMap((where) =>
+  [1, 101, 201, 301, 401].map((first) => [where, first] as const),
+);
+
+it.each(all)("takes anything back, and does it again: %s, %i", (where, first) => {
+  for (let seed = first; seed < first + MANY; seed++) {
+    const dice = new Dice(seed);
+    const room = new Room({ n: 0, text: "", beside: {} });
+    const copy = new Copy("a", room.start());
+    // Mostly the answer is there before the next stroke, and sometimes it isn't.
+    const rest =
+      where === "alone" ? nothing : () => (dice.next() < 0.7 ? send(copy, room) : nothing());
+    expect(thereAndBack(randomStrokes(copy, dice), copy, rest), `seed ${seed}`).toBeUndefined();
+  }
+});

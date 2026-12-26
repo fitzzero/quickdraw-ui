@@ -6,7 +6,7 @@ import { type Home, homeAt, isOpen, slotIn, stateIn } from "#board/home";
 import { cellAt, insideOf, type Kid, type Laid, pathOf, rectOf } from "#board/lay";
 import { Names } from "#board/names";
 import type { Run } from "#board/pair";
-import { type Pull, type Reading, readingOf } from "#board/reading";
+import { plainly, type Pull, type Reading } from "#board/reading";
 import { center, end, holds, other, type Point, size, start, stretch, type Way } from "#board/rect";
 import { emptyRow, goTheWay, handedOver, moveInto } from "#board/row";
 import { factsFor, inSteps, sizeIn } from "#board/size";
@@ -43,7 +43,7 @@ export function cut(laid: Laid, { from, to, slack }: Pull): Reading | undefined 
       const line = { laid, home: homeAt(laid, at, way), way, at: middle[way], slack, names };
       const parts = partsOf(line);
       if (parts) {
-        return readingOf(laid, "cut", parts.draft.changes, parts.part);
+        return plainly(laid, "cut", parts.draft.changes, parts.part);
       }
     }
   }

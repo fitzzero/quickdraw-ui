@@ -20,15 +20,16 @@ export function betweenTwo(drawn: Drawn, home: Home): readonly Try[] {
     .map(([before, after, k]) => {
       const draft = new Draft();
       // First the others say what is true with the new one among them.
-      const { taker, isFull } = shareOf(room, [...kids.slice(0, k), rect, ...kids.slice(k)], slack);
-      if (taker) {
+      const line = [...kids.slice(0, k), rect, ...kids.slice(k)];
+      const { takers, isFull } = shareOf(room, line, slack);
+      for (const taker of takers) {
         giveRest(draft, drawn, home, taker);
       }
       fitIn(draft, drawn, home);
       const [first, last] = [before, after].map((kid) =>
-        kid === taker ? kid : askAgain(draft, drawn, home, kid),
+        kid && takers.includes(kid) ? kid : askAgain(draft, drawn, home, kid),
       );
-      const slot = { ...slotIn(home, first, last), isFull, ...(taker && { isTaken: true }) };
+      const slot = { ...slotIn(home, first, last), isFull, ...(takers.length === 1 && TAKEN) };
       const facts = factsFor(rect, slot, slack);
       const place = before ? { after: before.path } : after ? { before: after.path } : "last";
       const to = draft.add(path, { ...box, ...facts }, place);
@@ -36,6 +37,7 @@ export function betweenTwo(drawn: Drawn, home: Home): readonly Try[] {
       return { how: "inside", changes: draft.changes, box: to, along, extra, isLoose };
     });
 }
+const TAKEN = { isTaken: true } as const;
 /** Whether it begins, ends or has its middle between the middles of these two. Other gaps are too far away. */
 const isBetween = ({ rect, slack }: Drawn, along: Way, before?: Kid, after?: Kid): boolean =>
   [start, center, end].some((edge) => {

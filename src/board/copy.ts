@@ -11,6 +11,7 @@ import {
   pickUndoIndex,
   planUndo,
   snapshotBeside,
+  type Undone,
 } from "#board/beside";
 import { wrongMake } from "#board/check";
 import { fit } from "#board/fit";
@@ -295,8 +296,13 @@ export class Copy {
     return this.reconcile([], priors, applied);
   }
 
+  /** Whether there is something that this page could take back, or do again. */
+  canUndo(isRedo = false): boolean {
+    return pickUndoIndex(this.timeline(), this.page, this.passed, this.retired, isRedo) >= 0;
+  }
+
   /** Takes back this page's last stroke (or redoes the last undo), passing over no-ops. */
-  undo(isRedo = false): { readonly did: boolean; readonly stays: readonly string[] } {
+  undo(isRedo = false): Undone {
     for (;;) {
       const timeline = this.timeline();
       const at = pickUndoIndex(timeline, this.page, this.passed, this.retired, isRedo);
@@ -313,8 +319,9 @@ export class Copy {
         return { did: false, stays: plan.stays };
       }
       const kind: "undo" | "redo" = isRedo ? "redo" : "undo";
-      this.make(plan.changes, plan.beside, { undoes: plan.undoes, isExact: true, kind });
-      return { did: true, stays: plan.stays };
+      const { undoes, stays } = plan;
+      const { moved } = this.make(plan.changes, plan.beside, { undoes, isExact: true, kind });
+      return { did: true, stays, ...(moved.size > 0 && { moved }) };
     }
   }
 

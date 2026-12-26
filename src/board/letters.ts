@@ -52,6 +52,12 @@ export function newRuler(widths: Widths): BoardRuler {
     bar: () => 0,
   };
 }
+/** The lines of a few words that stand in no box. */
+export const linesOf = (
+  says: string,
+  wideOf: (text: string) => number,
+  room: number,
+): readonly Line[] => new Words(says, wideOf).linesIn(room);
 /** Whoever types makes a new text with every letter. */
 const MOST = 5000;
 

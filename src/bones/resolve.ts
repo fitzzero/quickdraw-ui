@@ -138,13 +138,10 @@ const exactly: Look = (tree, address) => entryAt(tree, address) ?? `no box is ca
 
 /** A box at the top has none around it. */
 function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
-  const { name, kind, words, row, inside = [], same, onlyIn } = box;
+  const { name, kind, words, row, inside = [], same } = box;
   yield* wrongSizes(box);
   yield* wrongRest(box, around);
-  const state = onlyIn === undefined ? undefined : wrongState(onlyIn);
-  if (state !== undefined) {
-    yield [state, { onlyIn }];
-  }
+  yield* wrongOnlyIn(box, around);
   if (kind === "screen" && around) {
     yield [`"${name}" is a screen, so it can't stand inside another box`, { kind, words }];
   }
@@ -160,6 +157,14 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   const empty = wrongWords(box, words);
   if (empty !== undefined) {
     yield [empty, { words }];
+  }
+}
+/** A state is one of the box around it. A box at the top has none around it, so it's always there. */
+function* wrongOnlyIn({ name, onlyIn }: Box, around: Box | undefined): Generator<Mistake> {
+  const always = `"${name}" isn't in any box, so it can't be there only sometimes`;
+  const why = onlyIn === undefined ? undefined : around ? wrongState(onlyIn) : always;
+  if (why !== undefined) {
+    yield [why, { onlyIn }];
   }
 }
 /** Why these can't be the words of a box, if they can't. They stand in the drawing, or come from code. */
