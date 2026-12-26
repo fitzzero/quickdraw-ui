@@ -23,8 +23,9 @@ export class Draft {
     this.changes.push({ do: "rename", box, name });
     return join(around(box), name);
   }
-  remove(box: string): void {
-    this.changes.push({ do: "remove", box });
+  /** Whatever somebody else puts into the box meanwhile, the box stays with it. */
+  removeEmpty(box: string): void {
+    this.changes.push({ do: "remove", box, ifEmpty: true });
   }
   /** Writes nothing down when there is nothing to say. */
   set(box: string, facts: Facts, not: readonly (keyof Facts)[] = []): void {

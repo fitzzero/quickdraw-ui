@@ -3,6 +3,7 @@
 import type { Change } from "#bones/act";
 import { around, entryAt, join } from "#bones/address";
 import { change } from "#bones/change";
+import { placeOf, type Where } from "#bones/edit";
 import { type Sits, sitsAt, type Way } from "#bones/place";
 import type { Box, Facts, Tree } from "#bones/tree";
 import { Draft } from "#board/draft";
@@ -38,9 +39,9 @@ export function clear(tree: Tree, path: string): readonly Change[] {
   }
   const draft = new Draft();
   if (kid) {
-    putBack(draft, { path, row, home, kid });
+    putBack(draft, { path, row, home, kid, place: placeOf(tree, path) });
   }
-  draft.remove(path);
+  draft.removeEmpty(path);
   return draft.changes;
 }
 interface Left {
@@ -49,18 +50,24 @@ interface Left {
   readonly home: Box;
   /** The only one that is left in the row. */
   readonly kid: Box;
+  /**
+   * Where the row is. It isn't said by the name of the row: when somebody else does the same, that one is
+   * gone by then.
+   */
+  readonly place: Where;
 }
-function putBack(draft: Draft, { path, row, home, kid }: Left): void {
-  const [own, into, place] = [join(path, kid.name), around(path), { after: path }];
+function putBack(draft: Draft, { path, row, home, kid, place }: Left): void {
+  const [own, into] = [join(path, kid.name), around(path)];
   const state = row.onlyIn === undefined ? {} : { onlyIn: row.onlyIn };
   if (isUndrawn(kid) && kid.row === home.row) {
     // A column that nobody drew, in another column: it was only there to stand in that row.
     for (const { name } of [...(kid.inside ?? [])].reverse()) {
       draft.set(draft.move(join(own, name), into, place), state);
     }
+    draft.removeEmpty(own);
     return;
   }
-  const at = placeOf(row, kid, home.row ? 0 : 1);
+  const at = sitsLike(row, kid, home.row ? 0 : 1);
   draft.settle(draft.move(own, into, place), kid, {
     ...(row.rest && { rest: true }),
     ...(at && { at }),
@@ -68,7 +75,7 @@ function putBack(draft: Draft, { path, row, home, kid }: Left): void {
   });
 }
 /** The place of the row, and across the one of the box, where the row says nothing about that. */
-function placeOf(row: Box, kid: Box, along: Way): Facts["at"] {
+function sitsLike(row: Box, kid: Box, along: Way): Facts["at"] {
   const sitsIn = (way: Way): Sits => {
     const own = sitsAt(row.at, way);
     return own === "fill" && way !== along ? sitsAt(kid.at, way) : own;

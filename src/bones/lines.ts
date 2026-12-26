@@ -287,7 +287,7 @@ function eachThatCan(
   return last;
 }
 
-function move(line: Line): Step {
+function move(line: Line): Step | undefined {
   const { tree, address, fail } = line;
   const { path } = look(tree, address);
   const { others, spot } = readSpot(line, { home: around(path) });
@@ -300,13 +300,13 @@ function move(line: Line): Step {
   return act(tree, { do: "move", box: path, ...spot });
 }
 
-function rename({ tree, address, parts: [name = "", ...more], fail }: Line): Step {
+function rename({ tree, address, parts: [name = "", ...more], fail }: Line): Step | undefined {
   const { path } = look(tree, address);
   more.forEach((part) => fail(unknown(part)));
   return act(tree, { do: "rename", box: path, name: bare(name) });
 }
 
-function remove({ tree, address, parts, fail }: Line): Step {
+function remove({ tree, address, parts, fail }: Line): Step | undefined {
   const { path } = look(tree, address);
   parts.forEach((part) => fail(leftOut(part, "one line removes one box")));
   return act(tree, { do: "remove", box: path });
