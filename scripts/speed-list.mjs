@@ -60,12 +60,12 @@ const SCENES = {
       await pull(hand, 420, 14);
     }
   },
+  // Each of them runs on for a while. Together, they go past all rows that there were at the beginning.
   "hard flicks": async (hand) => {
-    for (let time = 0; time < 5; time++) {
+    for (let time = 0; time < 7; time++) {
       await pull(hand, 560, 5);
-      await sleep(260);
+      await sleep(550);
     }
-    await sleep(700);
   },
   "a wheel": async (hand) => {
     const how = { x: 195, y: 500, yDistance: -20_000, speed: 12_000, gestureSourceType: "mouse" };
@@ -115,10 +115,19 @@ async function measure(count) {
       const heap = performance.memory.usedJSHeapSize;
       return { pictures, quiet, presses, heap, rows: document.querySelectorAll(".r").length };
     });
+  /** Rows may still come, a few at a time. The page is at rest when no frame runs anymore. */
+  const rest = async () => {
+    let before = -1;
+    for (let frames = 0; frames !== before; ) {
+      await sleep(150);
+      const { pictures, quiet } = await now();
+      [before, frames] = [frames, pictures.length + quiet.length];
+    }
+  };
   for (const [name, scene] of Object.entries(SCENES)) {
-    await page.locator(".v").evaluate((view) => view.scrollTo(0, 0));
-    // Rows may still come, a few at a time.
-    await sleep(700);
+    // Not at the very top, where a long list has rows on one side only.
+    await page.locator(".v").evaluate((view) => view.scrollTo(0, view.scrollHeight / 4));
+    await rest();
     await hand.send("HeapProfiler.collectGarbage");
     const before = await now();
     await scene(hand, page);

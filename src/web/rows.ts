@@ -1,6 +1,7 @@
 // Rows that can be pressed. A whole list is one stop for the Tab key, and from there the arrows go on. Or
 // a keyboard would have to walk through every row to get past them. A long list doesn't have all of its
 // rows, so here a row is found by its number.
+import { MOST } from "#engine/list";
 import type { Twin } from "#web/twin";
 
 /** The list that a row stands in, if it's a row. */
@@ -56,15 +57,19 @@ export function goFrom(twin: Twin, row: HTMLElement, key: string): boolean {
     return false;
   }
   const [first, by] = way;
-  for (let at = first; at >= 0 && at < list.count; at += by) {
+  // Some rows can't be pressed. Those that aren't there have to be made to find that out, so it ends somewhere.
+  let left = MOST;
+  for (let at = first; left > 0 && at >= 0 && at < list.count; at += by) {
+    left -= Number(!list.there.has(at));
     const next = twin.rowTo(home, at);
-    // Some rows can't be pressed.
     if (next?.matches("[data-press]")) {
       next.focus({ preventScroll: true });
       next.scrollIntoView({ block: "nearest", inline: "nearest" });
       break;
     }
   }
+  // Now somebody sees others, and those from the way there can go.
+  twin.reach();
   return true;
 }
 

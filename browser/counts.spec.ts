@@ -211,6 +211,20 @@ test.describe("with 1,000 chats", () => {
   });
 });
 
+test("the readout says what a picture costs, and costs none itself", async ({ page }) => {
+  await page.goto("/chats/index.html?shipped&every=0&costs");
+  await expect(page.locator("canvas")).toBeVisible();
+  const says = page.locator("#costs");
+  await page.locator(".v").evaluate((view) => {
+    view.scrollTop = 100;
+  });
+  await expect(says).toHaveText(
+    /^middle \d+\.\d ms, worst \d+\.\d ms\n20 rows, [1-9]\d* pictures? in the last second$/,
+  );
+  await expect(says).toContainText("20 rows, 0 pictures in the last second");
+  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+});
+
 test.describe("on a phone", () => {
   test.use({ hasTouch: true });
 

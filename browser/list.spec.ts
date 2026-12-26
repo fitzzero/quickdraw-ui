@@ -1,7 +1,7 @@
 // Lists that somebody has scrolled, long ones above all. Nobody loses their place in one, and every row can
 // be reached, although only some of them exist.
 import { expect, type Locator, type Page, test } from "playwright/test";
-import { column, drawing, screen, text } from "#draw/index";
+import { column, drawing, row as line, screen, text } from "#draw/index";
 import { write } from "#twin/write";
 import type { Playing } from "#web/play";
 import { look } from "../demo/chats/look";
@@ -239,6 +239,38 @@ always("the arrows, Home and End reach every row", async (page, isPlain) => {
   }
   await expect(chat(page, 60)).toBeFocused();
   await expect(chat(page, 60)).toBeInViewport({ ratio: 1 });
+});
+
+test("an arrow passes rows that can't be pressed, and leaves no more than 200", async ({
+  page,
+}) => {
+  await page.goto("/team/index.html");
+  const { boxes, arrows } = drawing({
+    Notes: screen({ All: column.rest.scrolls({ Note: line.many.high(40)({ Says: text }) }) }),
+  });
+  await page.evaluate(
+    (notes) => {
+      const items = Array.from({ length: 5000 }, (_, id) => id);
+      const onPress = (): void => undefined;
+      // Of the first 500, every 150th can be pressed. Of all others, none can.
+      const isUsed = (id: number): boolean => id < 500 && id % 150 === 0;
+      const show = (id: number): object => ({
+        Says: `Note ${id}`,
+        onPress: isUsed(id) ? onPress : null,
+      });
+      const values = { Note: { items, row: show, shared: undefined } };
+      const { playing } = window as unknown as Hatch;
+      playing.show({ drawing: notes as never, screen: "Notes", values });
+    },
+    { boxes, arrows },
+  );
+  await rows(page).first().locator("[data-press]").focus();
+  for (const says of ["Note 150", "Note 300", "Note 450", "Note 450"]) {
+    await page.keyboard.press("ArrowDown");
+    await expect(focused(page)).toHaveText(says);
+    expect(await rows(page).count()).toBeLessThanOrEqual(200);
+    await expect(focused(page)).toBeInViewport({ ratio: 1 });
+  }
 });
 
 always("the row with the focus stays, and so does one with marked words", async (page, isPlain) => {
