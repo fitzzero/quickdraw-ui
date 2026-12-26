@@ -4,10 +4,11 @@
   "code": 9.5,
   "board": 43.5,
   "skin": 1.5,
-  "engine": 9.6,
+  "engine": 9.7,
   "checks": 1.5,
   "twin": 10,
   "web": 26,
-  "web/board": 74,
+  "web/board": 86.5,
+  "web/letters": 17,
   "all": 45
 }

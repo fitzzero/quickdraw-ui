@@ -48,6 +48,30 @@ void main() {
   gl_Position = vec4(point / screen * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }`;
 
+/** Distance to the edge of a box with round corners, below zero inside of it. */
+export const AWAY = `float away(vec4 area, float round) {
+  vec2 reach = (area.zw - area.xy) * 0.5;
+  float corner = min(round, min(reach.x, reach.y));
+  vec2 d = abs(point - (area.xy + area.zw) * 0.5) - reach + corner;
+  return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - corner;
+}`;
+
+/** Colors a filled box, its inside edge, and an optional cross from corner to corner. */
+export const BOX = `    float outside = away(box, sizes.x);
+    float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
+    if (sizes.w == 2.0) {
+      vec2 slope = vec2(size.y, size.x) / length(size);
+      float down = abs(dot(here, vec2(slope.x, -slope.y)));
+      float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y)));
+      covered = max(covered, clamp(sizes.y * 0.5 + 0.5 - min(down, up), 0.0, 1.0));
+    }
+    color = mix(inside, rim, covered) * clamp(0.5 - outside, 0.0, 1.0);`;
+
+/** Clips a pixel to the round corners of `seen`. */
+export const CLIP = `  if (sizes.z > 0.0) {
+    color *= clamp(0.5 - away(seen, sizes.z), 0.0, 1.0);
+  }`;
+
 /**
  * Colors a pixel by how much of it the shape covers. `away` is the distance to the edge of a box
  * with round corners, below zero inside of it.
@@ -63,12 +87,7 @@ flat in vec4 rim;
 flat in vec4 sizes;
 uniform highp sampler2D store;
 out vec4 color;
-float away(vec4 area, float round) {
-  vec2 reach = (area.zw - area.xy) * 0.5;
-  float corner = min(round, min(reach.x, reach.y));
-  vec2 d = abs(point - (area.xy + area.zw) * 0.5) - reach + corner;
-  return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - corner;
-}
+${AWAY}
 void main() {
   vec2 size = box.zw - box.xy;
   vec2 here = point - box.xy;
@@ -83,17 +102,7 @@ void main() {
       color = inside * (rim.a > 0.75 ? 1.0 - color.r : color.r);
     }
   } else {
-    float outside = away(box, sizes.x);
-    float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
-    if (sizes.w == 2.0) {
-      vec2 slope = vec2(size.y, size.x) / length(size);
-      float down = abs(dot(here, vec2(slope.x, -slope.y)));
-      float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y)));
-      covered = max(covered, clamp(sizes.y * 0.5 + 0.5 - min(down, up), 0.0, 1.0));
-    }
-    color = mix(inside, rim, covered) * clamp(0.5 - outside, 0.0, 1.0);
+${BOX}
   }
-  if (sizes.z > 0.0) {
-    color *= clamp(0.5 - away(seen, sizes.z), 0.0, 1.0);
-  }
+${CLIP}
 }`;

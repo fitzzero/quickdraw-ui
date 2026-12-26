@@ -5,6 +5,7 @@ import { expect, type JSHandle, type Page, type TestInfo } from "playwright/test
 interface Moved {
   /** Pixels that have nothing like them in the other picture, one pixel around the same place. */
   readonly pixels: number;
+  readonly total: number;
   /** Where the first ones are. */
   readonly first: readonly string[];
 }
@@ -23,16 +24,17 @@ export async function expectSame(
   page: Page,
   info: TestInfo,
   pictures: { readonly html: Buffer; readonly engine: Buffer },
-  { reach = 1, close = CLOSE } = {},
+  { reach = 1, close = CLOSE, allow = 0 } = {},
 ): Promise<void> {
   const html = await read(page, pictures.html);
   const engine = await read(page, pictures.engine);
-  const { pixels, first } = await page.evaluate(findMoved, { html, engine, reach, close });
-  if (pixels > 0) {
+  const { pixels, total, first } = await page.evaluate(findMoved, { html, engine, reach, close });
+  const limit = Math.floor(total * allow);
+  if (pixels > limit) {
     await writeFile(info.outputPath("html.png"), pictures.html);
     await writeFile(info.outputPath("engine.png"), pictures.engine);
   }
-  expect(pixels, `moved at ${first.join(" ")}`).toBe(0);
+  expect(pixels, `moved at ${first.join(" ")}`).toBeLessThanOrEqual(limit);
 }
 
 /** The colors in some places of a picture, such as "#ffffff". */
@@ -116,7 +118,7 @@ function findMoved({
       look(x, y);
     }
   }
-  return { pixels: found.length, first: found.slice(0, 8) };
+  return { pixels: found.length, total: width * height, first: found.slice(0, 8) };
 }
 
 /** Share of inked text pixels off by more than a tenth (26 of 255), and how many keep an emoji's own color. */
