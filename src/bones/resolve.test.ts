@@ -174,6 +174,13 @@ const mistakes: readonly Mistake[] = [
     { name: "Ask" },
   ],
   [
+    "a box beside another screen",
+    [{ name: "Ask", near: [{ side: "right of", to: "Shop", by: 8 }] }],
+    "Home.Ask",
+    `"Ask" can't stand beside a box of another screen`,
+    { name: "Ask" },
+  ],
+  [
     "a box in front of the one it's inside of",
     [{ name: "Ask", near: [{ side: "in front of", to: "Home" }] }],
     "Home.Ask",

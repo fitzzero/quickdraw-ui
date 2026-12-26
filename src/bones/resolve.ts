@@ -161,12 +161,16 @@ function wholeBox(tree: Tree, entry: Entry, fail: Fail): Box {
   });
 }
 
-const screenOf = ({ path }: Entry): string => path.split(".", 1)[0] ?? path;
+/** Whether both are never on one page. A box at the top stands on a page of its own, or on the board. */
+function isElsewhere({ path, parent }: Entry, other: Entry): boolean {
+  const [screen = path] = path.split(".", 1);
+  return parent !== undefined && !isIn(other.path, screen);
+}
 
 /** Why a box can't lie over this other one, if it can't. */
 function wrongOver(tree: Tree, entry: Entry, over: Entry): string | undefined {
   const { name } = entry.box;
-  if (entry.parent && screenOf(entry) !== screenOf(over)) {
+  if (isElsewhere(entry, over)) {
     return `"${name}" can't lie over a box of another screen`;
   }
   return restsOn(tree, over, entry) ? `"${name}" can't lie over itself` : undefined;
@@ -176,12 +180,14 @@ export const IS_INSIDE =
   "a box can't stand beside, behind or in front of the one it's inside of. To cover it, say over";
 /** Why a box can't get its place from this other one, if it can't. */
 function wrongNear(tree: Tree, entry: Entry, other: Entry): string | undefined {
+  const { name } = entry.box;
   if (isIn(entry.path, other.path)) {
     return IS_INSIDE;
   }
-  return restsOn(tree, other, entry)
-    ? `"${entry.box.name}" can't get its place from itself`
-    : undefined;
+  if (isElsewhere(entry, other)) {
+    return `"${name}" can't stand beside a box of another screen`;
+  }
+  return restsOn(tree, other, entry) ? `"${name}" can't get its place from itself` : undefined;
 }
 
 /** Whether a box gets its place from this other one: it stands in it, lies over it or stands beside it. */
