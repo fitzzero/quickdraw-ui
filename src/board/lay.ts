@@ -9,7 +9,7 @@ import type { Rect } from "#board/rect";
 import { newPart, type Part } from "#engine/given";
 import { further, layOut } from "#engine/layout";
 import { type Cell, isLifted, type Page, prepare, wordsOf } from "#engine/page";
-import type { Full, Skin } from "#skin/skin";
+import type { Skin } from "#skin/skin";
 
 /** What it takes to show a page: how boxes look, and how big words are. */
 export interface Means {
@@ -35,7 +35,7 @@ export function layPage(tree: Tree, screen: string, means: Means): Laid {
   if (!top) {
     throw new Error(`no page is called "${screen}"`);
   }
-  const page = withoutThose(prepare(tree, screen, means.skin, nothingFor(top)));
+  const page = prepare(tree, screen, means.skin, nothingFor(top));
   const part = newPart(page);
   show(page, part, means.over);
   const { kind, wide = PHONE.wide, high = kind === "screen" ? PHONE.high : 0 } = top;
@@ -47,32 +47,6 @@ const nothingFor = (box: Box): Needed => ({
   ...{ key: box.name, box, entry: { box, path: box.name } },
   ...{ own: [], states: [], isMaybe: false, isOptional: false, inside: [] },
 });
-
-// --- rows that nobody drew
-
-export const ROW = "Row";
-export const COLUMN = "Column";
-const UNDRAWN = new RegExp(`^(?:${ROW}|${COLUMN})(?: \\d+)?$`);
-/**
- * When somebody draws beside something, the two get a row. Nobody drew that row, so it has no edge and
- * no name, and takes no room. That ends when somebody gives it a name, a kind or a size.
- */
-export const isUndrawn = ({ name, kind, wide, high, same }: Box): boolean =>
-  (kind ?? wide ?? high ?? same) === undefined && UNDRAWN.test(name);
-const withoutThose = (page: Page): Page => ({
-  ...page,
-  cells: page.cells.map((cell) =>
-    cell.holds && cell.up >= 0 && isUndrawn(cell.box)
-      ? { ...cell, look: bare(cell.look), named: undefined }
-      : cell,
-  ),
-});
-const bareLooks = new WeakMap<Full, Full>();
-function bare(look: Full): Full {
-  const known = bareLooks.get(look) ?? { ...look, padX: 0, padY: 0, line: 0, fill: 0, edge: 0 };
-  bareLooks.set(look, known);
-  return known;
-}
 
 // --- what is there, and what it says
 

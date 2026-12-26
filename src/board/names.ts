@@ -2,10 +2,11 @@
 // taken, the next number does.
 import { around, join, nameIn } from "#bones/address";
 import { listIn } from "#bones/edit";
+import { COLUMN, ROW } from "#bones/names";
 import type { Way } from "#bones/place";
 import type { Box } from "#bones/tree";
 import type { Draft } from "#board/draft";
-import { COLUMN, type Kid, type Laid, ROW } from "#board/lay";
+import type { Kid, Laid } from "#board/lay";
 import type { Page } from "#engine/page";
 
 export class Names {

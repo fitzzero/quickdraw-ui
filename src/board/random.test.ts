@@ -2,6 +2,7 @@
 import { expect, it, vi } from "vitest";
 import { around, entryAt } from "#bones/address";
 import { change } from "#bones/change";
+import { isUndrawn } from "#bones/names";
 import { entries, equal, type Tree } from "#bones/tree";
 import { clear } from "#board/clear";
 import { cut } from "#board/cut";
@@ -16,7 +17,8 @@ import { randomTree } from "../../demo/same/random";
 
 vi.setConfig({ testTimeout: 60_000 });
 
-const count = (tree: Tree): number => entries(tree).length;
+/** How many boxes somebody has drawn. */
+const count = (tree: Tree): number => entries(tree).filter(({ box }) => !isUndrawn(box)).length;
 /** A random page, and a point somewhere on it. */
 function start(seed: number): { laid: Laid; dice: Dice; point: () => Point } {
   const [laid, dice] = [layFirst(randomTree(seed)), new Dice(seed)];
@@ -48,7 +50,7 @@ it("draws anywhere", () => {
       const to: Point = [from[0] + dice.from(-90, 210), from[1] + dice.from(-90, 210)];
       for (const one of land(laid, { from, to, slack: 10 })) {
         check(laid, one);
-        expect(count(one.after.tree)).toBeGreaterThan(count(laid.tree));
+        expect(count(one.after.tree)).toBe(count(laid.tree) + 1);
       }
     }
   }
@@ -68,8 +70,12 @@ it("gives everything back when the new box goes again, and with it a row that no
       const without = change(after.tree, [{ do: "remove", box }]).tree;
       const { tree, wrong } = change(without, clear(without, around(box)));
       expect(wrong).toEqual([]);
-      expect(picture(layFirst(tree))).toEqual(picture(laid));
-      rows += 1;
+      expect(count(tree)).toBe(count(laid.tree));
+      // Another row that nobody drew can go along with it. Then others have the same places.
+      if (entries(laid.tree).every(({ path }) => entryAt(tree, path))) {
+        expect(picture(layFirst(tree))).toEqual(picture(laid));
+        rows += 1;
+      }
     }
   }
   expect(rows).toBeGreaterThan(100);
@@ -87,7 +93,7 @@ it("carries anything anywhere", () => {
     if (got) {
       carried += 1;
       check(laid, got);
-      expect(count(got.after.tree)).toBeGreaterThanOrEqual(count(laid.tree));
+      expect(count(got.after.tree)).toBe(count(laid.tree));
     }
   }
   expect(carried).toBeGreaterThan(200);

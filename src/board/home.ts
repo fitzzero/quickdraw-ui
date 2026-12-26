@@ -1,5 +1,6 @@
 // Which boxes something can go into: those around what a hand draws, and the one under what it carries.
 import { entryAt, isIn } from "#bones/address";
+import { isUndrawn } from "#bones/names";
 import type { Way } from "#bones/place";
 import type { Facts, Kind } from "#bones/tree";
 import { cellAt, type Kid, kidsOf, type Laid, pathOf, rectOf, stateOf } from "#board/lay";
@@ -62,7 +63,7 @@ function lookFor(
   const { row: _row, ...others } = box;
   const next = way === 0 ? { ...others, row: true as const } : others;
   const around = { addresses: [], depth: 1, isInLow: false, isInOver: false };
-  return lookOf(skin, { box: next, holds: true, ...around });
+  return lookOf(skin, { box: next, holds: true, isBare: isUndrawn(box), ...around });
 }
 /** The room between two boxes in there. `but` are those that are about to leave. */
 export function slotIn(

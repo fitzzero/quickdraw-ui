@@ -1,7 +1,10 @@
 // What a hand does on a page, and what it means by that: some changes, and the page as it would be after
 // them. Whoever draws sees that page before letting go.
 import type { Change } from "#bones/act";
+import { around } from "#bones/address";
 import { change } from "#bones/change";
+import { clear } from "#board/clear";
+import type { Draft } from "#board/draft";
 import { type Laid, layPage, numberOf, rectOf } from "#board/lay";
 import type { Point, Rect } from "#board/rect";
 
@@ -48,4 +51,23 @@ export function readingOf(
   const rect = rectOf(after.part, numberOf(after.page, box));
   // Where nothing is different, there is nothing to do.
   return { how, changes: tree === laid.tree ? [] : changes, box, rect, after };
+}
+
+/** What a hand means when it takes a box from here to there, after these changes. */
+export function leaving(
+  laid: Laid,
+  how: How,
+  { changes }: Draft,
+  from: string,
+  to: string,
+): Reading | undefined {
+  const { tree, wrong } = change(laid.tree, changes);
+  const more = wrong.length === 0 ? clear(tree, around(from)) : [];
+  // The new place can be in there as well, so it may have another address then.
+  const { moved } = change(tree, more);
+  return (
+    readingOf(laid, how, [...changes, ...more], moved.get(to) ?? to) ??
+    // Something else needs that row, so it stays.
+    readingOf(laid, how, changes, to)
+  );
 }

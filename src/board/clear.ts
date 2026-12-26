@@ -2,39 +2,18 @@
 // of the row again, and the row goes.
 import type { Change } from "#bones/act";
 import { around, entryAt, join } from "#bones/address";
-import { change } from "#bones/change";
 import { placeOf, type Where } from "#bones/edit";
+import { isUndrawn } from "#bones/names";
 import { type Sits, sitsAt, type Way } from "#bones/place";
 import type { Box, Facts, Tree } from "#bones/tree";
 import { Draft } from "#board/draft";
-import { isUndrawn, type Laid } from "#board/lay";
-import { type How, type Reading, readingOf } from "#board/reading";
 import { placeFor } from "#board/size";
-
-/** What a hand means when it takes a box from here to there, after these changes. */
-export function leaving(
-  laid: Laid,
-  how: How,
-  { changes }: Draft,
-  from: string,
-  to: string,
-): Reading | undefined {
-  const { tree, wrong } = change(laid.tree, changes);
-  const more = wrong.length === 0 ? clear(tree, around(from)) : [];
-  // The new place can be in there as well, so it may have another address then.
-  const { moved } = change(tree, more);
-  return (
-    readingOf(laid, how, [...changes, ...more], moved.get(to) ?? to) ??
-    // Something else needs that row, so it stays.
-    readingOf(laid, how, changes, to)
-  );
-}
 
 /** What it takes to clear a row away, or nothing as long as somebody needs it. */
 export function clear(tree: Tree, path: string): readonly Change[] {
   const [row, home] = [path, around(path)].map((one) => entryAt(tree, one)?.box);
   const [kid, ...more] = row?.inside ?? [];
-  if (!row || !home || !isUndrawn(row) || more.length > 0) {
+  if (!row || !home || !isUndrawn(row) || more.length > 0 || (kid && hasSize(row))) {
     return [];
   }
   const draft = new Draft();
@@ -44,6 +23,8 @@ export function clear(tree: Tree, path: string): readonly Change[] {
   draft.removeEmpty(path);
   return draft.changes;
 }
+/** With a size of its own, a row is more than the order of what is in it. */
+const hasSize = ({ wide, high }: Box): boolean => (wide ?? high) !== undefined;
 interface Left {
   readonly path: string;
   readonly row: Box;
@@ -59,9 +40,9 @@ interface Left {
 function putBack(draft: Draft, { path, row, home, kid, place }: Left): void {
   const [own, into] = [join(path, kid.name), around(path)];
   const state = row.onlyIn === undefined ? {} : { onlyIn: row.onlyIn };
-  if (isUndrawn(kid) && kid.row === home.row) {
+  if (kid.inside && isUndrawn(kid) && !hasSize(kid) && kid.row === home.row) {
     // A column that nobody drew, in another column: it was only there to stand in that row.
-    for (const { name } of [...(kid.inside ?? [])].reverse()) {
+    for (const { name } of [...kid.inside].reverse()) {
       draft.set(draft.move(join(own, name), into, place), state);
     }
     draft.removeEmpty(own);

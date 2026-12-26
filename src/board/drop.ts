@@ -1,12 +1,11 @@
 // Where a carried box lands: in the box under the hand, at the nearest gap. On the edge of a box it
 // lands beside that box. Beside a word, where the room looks free, the two of them get a row.
 import { around, entryAt } from "#bones/address";
-import { leaving } from "#board/clear";
 import { Draft } from "#board/draft";
 import { type Edge, type Home, homeUnder, isOpen, slotIn, stateIn } from "#board/home";
 import { type Kid, type Laid, pictureOf } from "#board/lay";
 import { Names, withFreeName } from "#board/names";
-import type { Reading } from "#board/reading";
+import { leaving, type Reading } from "#board/reading";
 import { center, end, holds, other, type Point, type Rect, size, start } from "#board/rect";
 import { makeRow, pairOf, type Spot } from "#board/row";
 import { placedFor } from "#board/size";

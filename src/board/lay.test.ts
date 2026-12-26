@@ -71,20 +71,6 @@ it("shows what lies on top only when somebody has to do with it", () => {
   expect(insideOf(laid.page, 0)).toEqual([]);
 });
 
-it("gives a row that nobody drew no edge, no name and no room", () => {
-  const row = (name: string): Laid =>
-    pageOf(`Page: screen\n  ${name}: row\n    One: 40 x 40\n    Two: 40 x 40`);
-  const looks = (name: string): readonly unknown[] => {
-    const { page, part } = row(name);
-    const { look, named } = page.cells[1] ?? {};
-    return [part.h[1], look?.line, named];
-  };
-  expect(looks("Row")).toEqual([40, 0, undefined]);
-  expect(looks("Row 12")).toEqual([40, 0, undefined]);
-  // Somebody has given this one a name, so it was meant.
-  expect(looks("Rows")).toEqual([52, 1, "edge"]);
-});
-
 it("says on which side of the free room each box stands", () => {
   const laid = pageOf(`Page: screen
   Head: title
