@@ -13,6 +13,7 @@ import * as picture from "./picture";
 import { markOf, promptOf } from "./prompts";
 import { Failed, type Reader, type Reply } from "./readers";
 import { type Line, Store, type Tries } from "./store";
+import { clean } from "./traces";
 import type { Drawing } from "./tree";
 
 export interface Options {
@@ -240,7 +241,7 @@ export class Runner {
     const line: Line = {
       ...call,
       prompt,
-      answer,
+      answer: clean(answer),
       model,
       in: input,
       out: output,

@@ -2,20 +2,31 @@
 import { everyChange, together } from "./checks/changes";
 import { compiled, typedMistakes } from "./checks/compiler";
 import { sizes, thereAndBack } from "./checks/drawings";
-import { examples, forgotten, messy, spoiled } from "./checks/examples";
+import { examples, forgotten, messy, savedPapers, spoiled } from "./checks/examples";
 import { madeUp } from "./checks/marking";
 import { mistakes, pages } from "./checks/pages";
 import { privateNames, prompts } from "./checks/private";
 import { enough, keys, nothingOnTop, ownWords, solved } from "./checks/questions";
 import { averaged, rules } from "./checks/rules";
-import { onlySome, staysOpen, stopAndGo, thrownAway } from "./checks/runner";
+import { nothingPrivate, onlySome, staysOpen, stopAndGo, thrownAway } from "./checks/runner";
 
 const CHECKS = [
   ...[sizes, thereAndBack, everyChange, together],
   ...[pages, mistakes, compiled, typedMistakes],
-  ...[keys, solved, enough, nothingOnTop, ownWords, examples, messy, spoiled, forgotten],
+  ...[
+    keys,
+    solved,
+    enough,
+    nothingOnTop,
+    ownWords,
+    examples,
+    messy,
+    spoiled,
+    forgotten,
+    savedPapers,
+  ],
   ...[privateNames, prompts],
-  ...[madeUp, averaged, rules, stopAndGo, onlySome, thrownAway, staysOpen],
+  ...[madeUp, averaged, rules, stopAndGo, onlySome, thrownAway, nothingPrivate, staysOpen],
 ];
 
 type Found = Awaited<ReturnType<(typeof CHECKS)[number]>>;

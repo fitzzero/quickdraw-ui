@@ -17,7 +17,7 @@ import { bare, checkName, head, onLine, split, take, unknown } from "./words";
 /** How to write them, for somebody who sees them for the first time. */
 export const PAGE = `add Toolbar.Print: button "Print", after Save     or: first, last, before Save. Without it: last
 set Toolbar.Save: 120 wide, not many              changes only what it names. "not" takes a fact away
-move Stats: into Header, first
+move Stats: into Header, first                    or: after Save. Two neighbors swap places that way
 rename Explorer: Files                            everything that points to it follows
 remove Stats                                      with everything inside
 add Save -> Confirm: opens
