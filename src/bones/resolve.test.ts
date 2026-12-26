@@ -62,19 +62,19 @@ const mistakes: readonly Mistake[] = [
     "a name that is a number",
     [{ name: "12" }],
     "Home.12",
-    `"12" alone can't be a name, put a word before it`,
+    "a number alone can't be a name, so put a word before it",
   ],
   [
     "a name that fill needs",
-    [{ name: "press" }],
-    "Home.press",
-    `"press" is a word of fill, so start the name with a capital letter`,
+    [{ name: "value" }],
+    "Home.value",
+    "this name is a word of fill, so start it with a capital letter",
   ],
   [
     "a name that every object has",
     [{ name: "toString" }],
     "Home.toString",
-    `"toString" is a word of JavaScript, give the box another name`,
+    `"toString" is a word of JavaScript, so give the box another name`,
   ],
   [
     "a name that is there already",
@@ -167,6 +167,13 @@ const mistakes: readonly Mistake[] = [
     { name: "Ask" },
   ],
   [
+    "a box in front of the one it's inside of",
+    [{ name: "Ask", near: [{ side: "in front of", to: "Home" }] }],
+    "Home.Ask",
+    "a box can't stand beside, behind or in front of the one it's inside of. To cover it, say over",
+    { name: "Ask" },
+  ],
+  [
     "a part inside itself",
     [{ name: "List", inside: [{ name: "Row", same: "List" }] }],
     "Home.List.Row",
@@ -182,7 +189,7 @@ it.each(mistakes)("leaves out %s", (_, boxes, at, what, left) => {
   expect(resolve(tree)).toEqual({ tree, wrong: [] });
 });
 
-it("finds boxes that lie over each other or repeat each other", () => {
+it("finds boxes that lie over, stand beside or repeat each other", () => {
   const over = resolve(
     home(
       { name: "Ada", over: "Ben" },
@@ -196,6 +203,18 @@ it("finds boxes that lie over each other or repeat each other", () => {
     ["Ada", "Ben", "Cleo"].map((name) => ({
       box: `Home.${name}`,
       what: `"${name}" can't lie over itself`,
+    })),
+  );
+  const near = resolve(
+    home(
+      { name: "Ada", near: [{ side: "above", to: "Top" }] },
+      { name: "Ben", inside: [{ name: "Top" }], near: [{ side: "right of", to: "Ada" }] },
+    ),
+  );
+  expect(near.wrong).toEqual(
+    ["Ada", "Ben"].map((name) => ({
+      box: `Home.${name}`,
+      what: `"${name}" can't get its place from itself`,
     })),
   );
   const same = resolve(

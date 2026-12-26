@@ -105,6 +105,7 @@ it("never changes a chain that it has handed out", () => {
 // The compiler refuses nearly all of these. But a dev server strips the types without checking them.
 it("says at once when words don't go together", () => {
   expect(() => column.wide(300).wide(40)).toThrow('"wide" is said twice');
+  expect(() => box.turned(-30, "left")).toThrow("turned wants a whole number above 0, not -30");
   expect(() => column.states({ filled: { Hint: text.onlyIn("empty") } })).toThrow(
     '"onlyIn" is said twice',
   );
@@ -140,7 +141,7 @@ it("lists everything that only shows when the file loads", () => {
       Home: screen({
         Save: button,
         save: button,
-        Ask: column.over("Ask")({ press: text }),
+        Ask: column.over("Ask")({ "Hint ": text }),
         Head: row.high(0),
       }),
     });
@@ -148,7 +149,7 @@ it("lists everything that only shows when the file loads", () => {
     [
       "Mistakes in this drawing:",
       `  Home.save: "Save" is already there, give one of them another name`,
-      `  Home.Ask.press: "press" is a word of fill, so start the name with a capital letter`,
+      `  Home.Ask.Hint : a name can't start or end with a space, or go on in a new line: "Hint "`,
       `  Home.Head: high wants a whole number above 0, not 0`,
       `  Home.Ask: no other box is called "Ask"`,
     ].join("\n"),

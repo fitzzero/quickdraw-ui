@@ -1,6 +1,6 @@
 # The language of a drawing
 
-One drawing, two notations. **Typed code** is what a repository keeps, because the compiler refuses a wrong word. Its words live in `src/draw`, and `drawings/one-chat.ts` is, but for the import, letter for letter what the models read. **The short text** is for the board and for talking. Both say the same fifteen things and nothing else: no conditions, no loops, no expressions.
+One drawing, two notations. **Typed code** is what a repository keeps, because the compiler refuses a wrong word. Its words live in `src/draw`, and `drawings/one-chat.ts` is what the models read, but for the import and one box: "My message" shows its text now. **The short text** is for the board and for talking. Both say the same fifteen things and nothing else: no conditions, no loops, no expressions.
 
 The drawing says what is there. Code decides which state shows, how many of a list there are, and what an arrow really does.
 

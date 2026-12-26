@@ -51,7 +51,9 @@ export default drawing({
           Name: text,
           Body: text,
         }),
-        "My message": box.many.wide(480).at("right"),
+        "My message": column.many.wide(480).at("right")({
+          Body: text,
+        }),
         "Not sent": column.wide(480).at("right").onlyIn("refused")({
           Reason: text,
           Retry: button("Retry"),

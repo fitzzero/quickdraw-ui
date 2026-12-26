@@ -58,7 +58,10 @@ interface Words<K extends Start, F extends string, H extends boolean>
   thick(size: number): Next<K, F, H>;
   /** It lies on another box, takes no room and covers it. A size or `at` makes it smaller. */
   over<const A extends string>(box: A): Next<K, F | `over ${A}`, H>;
-  /** It sits at this side, only as big as its content. */
+  /**
+   * It sits at this side. In each direction that it names it's only as big as its content:
+   * `right` names one, `top left` and `middle` both.
+   */
   at(place: Place): Next<K, F, H>;
   /** It stands behind another box, this far away. */
   behind<const A extends string>(box: A, distance?: number): Next<K, F | `near ${A}`, H>;
@@ -76,7 +79,7 @@ interface Words<K extends Start, F extends string, H extends boolean>
   turned(degrees: number, side: "left" | "right"): Next<K, F, H>;
   /** It's there only in this state of the box around it. */
   onlyIn<const S extends string>(state: S): Next<K, F | `only in ${S}`, H>;
-  /** An arrow to another box, and what happens then: `.to("Ask", "opens")`. */
+  /** An arrow to a box of this drawing: `.to("Ask", "opens")`. Where a link leads, code says. */
   to<const A extends string>(box: A, does?: string): Next<K, F | `to ${A}`, H>;
 }
 /** The chain after one more word. */

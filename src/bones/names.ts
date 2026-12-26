@@ -1,0 +1,49 @@
+// What a box can be called: every notation has to be able to write it, and code to use it.
+
+/** What `fill` calls a box's own values. They stand beside the names of the boxes inside it. */
+export const TAKEN = [
+  "is",
+  "says",
+  "to",
+  "value",
+  "on",
+  "onPress",
+  "onType",
+  "onEnter",
+  "onToggle",
+] as const;
+export const IS_TAKEN = "this name is a word of fill, so start it with a capital letter";
+export const IS_A_NUMBER = "a number alone can't be a name, so put a word before it";
+export const HAS_A_MARK = "a name can't hold . : , / quotes or ->";
+
+/** Why a box can't have this name, if it can't. */
+export function wrongName(name: string): string | undefined {
+  // Code keeps the boxes in an object, and an object puts whole numbers first.
+  if (/^-?\d+$/.test(name)) {
+    return IS_A_NUMBER;
+  }
+  if (TAKEN.some((word) => word === name)) {
+    return IS_TAKEN;
+  }
+  // An object has some names already, such as toString. TypeScript 5.9 crashes on them.
+  if (name in {}) {
+    return `"${name}" is a word of JavaScript, so give the box another name`;
+  }
+  return wrongState(name);
+}
+
+/** Why a state can't be called this, if it can't. */
+export function wrongState(name: string): string | undefined {
+  if (name === "") {
+    return "a name can't be empty";
+  }
+  if (/[.:,/"]|->/.test(name)) {
+    return `${HAS_A_MARK}: ${name}`;
+  }
+  return isOneLine(name)
+    ? undefined
+    : `a name can't start or end with a space, or go on in a new line: "${name}"`;
+}
+
+/** Whether a text fits into the short text without quotes. */
+export const isOneLine = (text: string): boolean => text === text.trim() && !/[\n\r\t]/.test(text);

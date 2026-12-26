@@ -174,6 +174,24 @@ const mistakes: readonly Mistake[] = [
     `Property '"Home.Next.js: a name can't hold . : , / quotes or ->"' is missing in type`,
   ],
   [
+    "a name that fill needs",
+    `Home: screen({ Row: row({ label: text("Plan"), value: text }) }),`,
+    1,
+    `Property '"Home.Row.value: this name is a word of fill, so start it with a capital letter"' is missing in type`,
+  ],
+  [
+    "a number as a name",
+    `Keys: screen({\n  1: button("1"),\n}),`,
+    1,
+    `Property '"Keys.1: a number alone can't be a name, so put a word before it"' is missing in type`,
+  ],
+  [
+    "a box in front of the one it's inside of",
+    `Settings: screen({ Ask: column.inFrontOf("Settings") }),`,
+    1,
+    `Property '"Settings.Ask -> Settings: a box can't stand beside, behind or in front of the one it's inside of. To cover it, say over"' is missing in type`,
+  ],
+  [
     "an arrow into nowhere",
     `Ask: column,\nHome: screen({\n  Save: button.to("Aks", "opens"),\n}),`,
     2,
