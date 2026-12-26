@@ -1,5 +1,5 @@
 // What the chat page does. Its state is plain data, and `show` says what the boxes of the drawing hold
-// for it. There's no browser in here, so the same file will run on iOS.
+// for it. There's no page and no element in here, so the same file can run on iOS.
 import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
 import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
 import Drawing from "./drawing";
@@ -53,11 +53,24 @@ const ChatRow = (chat: Chat, set: Setter<State>): Fill<typeof Drawing, "Chat"> =
   onPress: () => set(({ chats }) => ({ chats: toTop(chats, chat.id) })),
 });
 
-/** `follow` is where live data comes in, and it says how to stop that. */
-export const chatsWith = (
-  count: number,
-  follow?: (set: Setter<State>) => () => void,
-): Screen<State> => ({
+type Follow = NonNullable<Screen<State>["follow"]>;
+/**
+ * Every so many milliseconds, somebody comes online or goes. In an app, this comes from a server.
+ */
+export const comeAndGo =
+  (every: number): Follow =>
+  (set) => {
+    const timer = setInterval(() => {
+      const who = Math.floor(Math.random() * 8);
+      set(({ chats }) => ({
+        chats: chats.map((chat, at) => (at === who ? { ...chat, isOnline: !chat.isOnline } : chat)),
+      }));
+    }, every);
+    return () => clearInterval(timer);
+  };
+
+/** The page with so many chats. `follow` is where live data comes in, and it says how to stop that. */
+export const chatsWith = (count: number, follow?: Follow): Screen<State> => ({
   start: () => ({ chats: people(count), draft: "", topic: null }),
   ...(follow && { follow }),
   show: ({ chats, draft, topic }, set) => {

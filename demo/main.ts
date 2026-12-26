@@ -1,9 +1,11 @@
 // The lab: every drawing of this repository as a page, in the look of the bones. The one in the middle
-// is drawn by the engine or by the browser, as somebody likes, and all others by the browser. A
-// press follows the arrow of the drawing.
-import { bones, inDark, inLight, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+// is drawn by the engine or by the browser, as somebody likes, and all others by the browser. Where
+// there is code, the page works. Everywhere else, a press follows the arrow of the drawing.
+import { inDark, inLight, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
 import { type Choice, choices, type Picked, sample } from "@fitzzero/quickdraw-ui/twin";
+import { look } from "./chats/look";
 import { type Step, stepsOf } from "./lab/arrows";
+import { CODE, type Code } from "./lab/code";
 import { DRAWINGS } from "./lab/drawings";
 import { later } from "./lab/later";
 import { type LabPage, pagesOf } from "./lab/pages";
@@ -17,6 +19,9 @@ interface Shown {
   readonly small: View;
   readonly slide: HTMLElement;
   readonly item: HTMLElement;
+  /** Without it, or while somebody would rather see an example, the page only shows what could be there. */
+  readonly code: Code | undefined;
+  isExample: boolean;
   picked: Picked;
 }
 
@@ -41,17 +46,25 @@ let hasNames = true;
 let isEngine = true;
 
 const isDarkNow = (): boolean => isDark ?? night.matches;
-const plain = withoutNames(bones);
 /** All the ways in which the bones can look. The first one follows the device. */
-const skins = [bones, plain].map((skin) => [skin, inLight(skin), inDark(skin)] as const);
+const skins = [look, withoutNames(look)].map(
+  (skin) => [skin, inLight(skin), inDark(skin)] as const,
+);
 const skinNow = (): Skin =>
-  skins[hasNames ? 0 : 1]?.[isDark === undefined ? 0 : isDark ? 2 : 1] ?? bones;
+  skins[hasNames ? 0 : 1]?.[isDark === undefined ? 0 : isDark ? 2 : 1] ?? look;
 
-function draw({ page, picked, steps, large, small }: Shown): void {
+/** The code of a page, if that's what it shows right now. */
+const codeOf = ({ code, isExample }: Shown): Code | undefined => (isExample ? undefined : code);
+function draw(one: Shown): void {
+  const { page, picked, steps, large, small } = one;
   const { drawing, screen } = page;
-  const filled = { drawing, screen, values: sample(drawing, screen, picked) };
-  large.show(filled, skinNow(), steps.keys());
+  const code = codeOf(one);
+  const filled = code?.page() ?? { drawing, screen, values: sample(drawing, screen, picked) };
+  large.show(code ?? filled, skinNow());
   small.show(filled, skinNow());
+  if (!code) {
+    large.mark(steps.keys());
+  }
 }
 /** Does something that changes what one sees, and lets the browser blend the two pictures. */
 function change(then: () => void): void {
@@ -82,7 +95,8 @@ function makePage(page: LabPage): Shown {
   item.setAttribute("aria-label", [name.textContent, about.textContent].filter(Boolean).join(", "));
   item.append(small.frame, name, about);
   const steps = stepsOf(page.drawing, page.screen);
-  const one: Shown = { page, steps, large, small, slide, item, picked: {} };
+  const code = CODE[page.key];
+  const one: Shown = { page, steps, large, small, slide, item, code, isExample: !code, picked: {} };
   large.onPress((through, event) => press(one, through, event));
   item.addEventListener("click", () => goTo(shown.indexOf(one)));
   return one;
@@ -160,8 +174,8 @@ function goTo(to: number, behavior?: ScrollBehavior): void {
 /** The pages stand still. Only now the engine takes over, so a flip never waits for it. */
 function rest(): void {
   for (const [k, { large }] of shown.entries()) {
-    if (k === at && isEngine) {
-      large.start();
+    if (k === at) {
+      large.start(isEngine);
     } else {
       large.stop();
     }
@@ -209,8 +223,9 @@ function arrive(): void {
 // --- what there is to pick
 
 function showChoices(one: Shown): void {
-  const { page } = one;
-  const every = choices(page.drawing, page.screen);
+  const { page, code, isExample } = one;
+  // Code decides by itself what is there.
+  const every = isExample ? choices(page.drawing, page.screen) : [];
   const onTop = every.filter(({ states }) => !states);
   // What isn't on top right now has no state either.
   const hidden = onTop.filter(({ key }) => !(key in one.picked)).map(({ key }) => `${key}/`);
@@ -220,6 +235,14 @@ function showChoices(one: Shown): void {
       pickButton("engine", isEngine, () => drawnBy(true)),
       pickButton("browser", !isEngine, () => drawnBy(false)),
     ]),
+    ...(code
+      ? [
+          group("Filled by", [
+            pickButton("code", !isExample, () => fillBy(one, false)),
+            pickButton("example", isExample, () => fillBy(one, true)),
+          ]),
+        ]
+      : []),
     ...all.filter(({ states }) => states).map((choice) => stateGroup(one, choice)),
     ...(onTop.length > 0
       ? [
@@ -243,6 +266,13 @@ function drawnBy(engine: boolean): void {
   if (one) {
     showChoices(one);
   }
+}
+function fillBy(one: Shown, isExample: boolean): void {
+  one.isExample = isExample;
+  change(() => {
+    draw(one);
+    showChoices(one);
+  });
 }
 function group(name: string, buttons: readonly HTMLElement[]): HTMLElement {
   const [all, label] = [document.createElement("div"), document.createElement("b")];
@@ -294,7 +324,7 @@ function press(one: Shown, through: readonly Element[], event: MouseEvent): void
   const steps = through.flatMap(({ classList }) =>
     [...classList].map((name) => one.steps.get(name)),
   );
-  const step = steps.find((found) => found !== undefined);
+  const step = codeOf(one) ? undefined : steps.find((found) => found !== undefined);
   if (step?.does === "go") {
     goTo(
       shown.findIndex(

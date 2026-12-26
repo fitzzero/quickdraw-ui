@@ -22,7 +22,7 @@ const says = async (page: Page, name: string): Promise<void> => {
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize(DESK);
-  await page.goto("/");
+  await page.goto("/?still");
   await says(page, "Chats");
 });
 
@@ -39,8 +39,35 @@ test("arrow keys flip through the pages, and quick presses add up", async ({ pag
   await says(page, "Chat page");
 });
 
-test("a press follows the arrow of the drawing", async ({ page }) => {
+test("where there is code, the page works, whoever draws it", async ({ page }) => {
   const dialog = middle(page).getByRole("dialog", { name: "Ask" });
+  const first = middle(page).getByRole("listitem").first();
+  await press(middle(page), "New");
+  await page.keyboard.type("Team lunch");
+  await press(middle(page), "Create");
+  await expect(first).toHaveText("Team lunch");
+  // Its state goes on with another look, with the browser as its painter, and after a look at another page.
+  await press(page, "Names");
+  await press(page, "browser");
+  await press(middle(page), "New");
+  await page.keyboard.type("Bakery");
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveText("Bakery");
+  await press(page, "engine");
+  await page.keyboard.press("ArrowRight");
+  await says(page, "Chats page");
+  await page.keyboard.press("ArrowLeft");
+  await says(page, "Chats");
+  await expect(first).toHaveText("Bakery");
+  await press(middle(page), "New");
+  // The first Escape is for the dialog. It has the focus, and the lab leaves it alone.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
+test("everywhere else, a press follows the arrow of the drawing", async ({ page }) => {
+  const dialog = middle(page).getByRole("dialog", { name: "Ask" });
+  await press(page, "example");
   await press(middle(page), "New");
   await expect(dialog).toBeVisible();
   await press(middle(page), "Create");
@@ -67,7 +94,7 @@ test("the engine draws the page in the middle, and a switch gives it to the brow
     await press(page, "engine");
     const engine = await picture();
     await press(page, "browser");
-    await expect(canvas).toHaveCount(0);
+    await expect(canvas).toBeHidden();
     await expectSame(page, info, { html: await picture(), engine });
     await press(page, "engine");
     await expect(canvas).toBeVisible();
@@ -115,7 +142,7 @@ test("light, dark, and with names or without, whoever draws", async ({ page }, i
     await expect(canvas).toBeVisible();
     const engine = await picture();
     await press(page, "browser");
-    await expect(canvas).toHaveCount(0);
+    await expect(canvas).toBeHidden();
     const html = await picture();
     await expectSame(page, info, { html, engine });
     expect(seen.some((before) => before.equals(html))).toBe(false);
@@ -132,7 +159,7 @@ test("a page that is shown smaller than it is stays the same, too", async ({ pag
     await expect(canvas).toBeVisible();
     const engine = await middle(page).locator(".frame").screenshot();
     await press(page, "browser");
-    await expect(canvas).toHaveCount(0);
+    await expect(canvas).toBeHidden();
     const html = await middle(page).locator(".frame").screenshot();
     // The browser lets lines and letters stand between two pixels then, so they are paler.
     await expectSame(page, info, { html, engine }, { reach: 2, close: 140 });
