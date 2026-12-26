@@ -1,5 +1,5 @@
 // Everything taken back and done again, step by step. The board always has to say what it said there before.
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { Change } from "#bones/act";
 import { writeText } from "#bones/text";
 import { entries } from "#bones/tree";
@@ -111,8 +111,15 @@ function randomStroke({ shown }: Copy, dice: Dice, k: number): Stroke {
   return [[], { notes: [{ id: dice.pick(["a", "b"]), says: words, at: [k, 0] }] }];
 }
 
-it.each(["alone", "with a room"])("takes anything back, and does it again: %s", (where) => {
-  for (let seed = 1; seed <= 500; seed++) {
+// It takes a second for each, and a good deal longer where a machine is slow or busy.
+vi.setConfig({ testTimeout: 60_000 });
+const MANY = 100;
+const all = ["alone", "with a room"].flatMap((where) =>
+  [1, 101, 201, 301, 401].map((first) => [where, first] as const),
+);
+
+it.each(all)("takes anything back, and does it again: %s, %i", (where, first) => {
+  for (let seed = first; seed < first + MANY; seed++) {
     const dice = new Dice(seed);
     const room = new Room({ n: 0, text: "", beside: {} });
     const copy = new Copy("a", room.start());

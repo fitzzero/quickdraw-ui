@@ -1,6 +1,6 @@
 // Whatever is on a shared board comes from somebody else: from another version, from an agent, from an old
 // drawing. So a page of it can look odd, but nobody's board may fail because of that.
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { resolve } from "#bones/resolve";
 import { type Box, entries, type Facts, KINDS, PLACES, SIDES, type Tree } from "#bones/tree";
 import { cut } from "#board/cut";
@@ -55,23 +55,30 @@ function useIt(laid: Laid, tree: Tree, dice: Dice): void {
   }
 }
 
-it("lays out whatever is in a tree, and lets a hand work on it", () => {
-  let pages = 0;
-  for (let seed = 1; seed <= 400; seed++) {
-    const dice = new Dice(seed);
-    const raw = { boxes: TOPS.map((name) => oddBox(dice, name, 3)), arrows: [] };
-    const { tree } = resolve(raw);
-    // An older board can still have a page that is there only sometimes, and a part that says so.
-    const older = { ...tree, boxes: tree.boxes.map((box) => ({ ...box, onlyIn: "empty" })) };
-    for (const { name } of tree.boxes) {
-      const over = entries(tree).find(({ box }) => box.over !== undefined)?.path;
-      const means = { ...MEANS, over: dice.next() < 0.5 ? over : undefined };
-      const [laid, same] = [layPage(tree, name, means), layPage(older, name, means)];
-      expect([laid.part.isThere[0], same.part.isThere[0]]).toEqual([true, true]);
-      useIt(laid, tree, dice);
-      useIt(same, older, dice);
-      pages += 1;
+// It takes a second for each, and a good deal longer where a machine is slow or busy.
+vi.setConfig({ testTimeout: 60_000 });
+const MANY = 100;
+
+it.each([1, 101, 201, 301])(
+  "lays out whatever is in a tree, and lets a hand work on it: %i",
+  (first) => {
+    let pages = 0;
+    for (let seed = first; seed < first + MANY; seed++) {
+      const dice = new Dice(seed);
+      const raw = { boxes: TOPS.map((name) => oddBox(dice, name, 3)), arrows: [] };
+      const { tree } = resolve(raw);
+      // An older board can still have a page that is there only sometimes, and a part that says so.
+      const older = { ...tree, boxes: tree.boxes.map((box) => ({ ...box, onlyIn: "empty" })) };
+      for (const { name } of tree.boxes) {
+        const over = entries(tree).find(({ box }) => box.over !== undefined)?.path;
+        const means = { ...MEANS, over: dice.next() < 0.5 ? over : undefined };
+        const [laid, same] = [layPage(tree, name, means), layPage(older, name, means)];
+        expect([laid.part.isThere[0], same.part.isThere[0]]).toEqual([true, true]);
+        useIt(laid, tree, dice);
+        useIt(same, older, dice);
+        pages += 1;
+      }
     }
-  }
-  expect(pages).toBe(1200);
-});
+    expect(pages).toBe(MANY * TOPS.length);
+  },
+);
