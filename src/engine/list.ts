@@ -34,7 +34,7 @@ export class List {
   there = new Map<number, Part>();
   /** How many rows there would be with all that don't exist. */
   count = 0;
-  /** Rows that went elsewhere when `rows` changed last. All others still follow each other as before. */
+  /** Rows that went elsewhere with the last items. All others still follow each other as before. */
   went: ReadonlySet<Part> = new Set();
   /** Some are still missing around what one sees. They come a few at a time, while nothing else happens. */
   isWaiting = false;
@@ -111,12 +111,12 @@ export class List {
   /** Makes sure that the rows with these numbers exist. Gives back the new ones, which have to run. */
   come(...numbers: readonly number[]): readonly Part[] {
     const { there, given } = this;
+    const { items = [] } = given;
     const fresh: Part[] = [];
     for (const number of numbers) {
-      const item = given.items?.[number];
-      if (item !== undefined && !there.has(number)) {
+      if (number in items && !there.has(number)) {
         const row = newPart(this.cells);
-        this.put(row, number, item);
+        this.put(row, number, items[number] as Item);
         fresh.push(row);
       }
     }

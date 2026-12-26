@@ -37,8 +37,8 @@ interface Held {
   /** The element around a row. */
   outside?: HTMLElement | undefined;
 }
-/** How much room there is above a row, or below the last one, for those that aren't there. */
-const rooms = new WeakMap<Element, number>();
+/** The boxes of a list by the class of their elements. */
+const byClass = new WeakMap<Cells, ReadonlyMap<string, Cell>>();
 
 export class Twin {
   readonly root: HTMLElement;
@@ -61,6 +61,8 @@ export class Twin {
   private readonly longs = new Map<List, Spot>();
   /** Rows that somebody put elsewhere with the last change. */
   private readonly went = new Set<Element>();
+  /** How much room there is above a row, for others that aren't there. */
+  private readonly rooms = new WeakMap<Part, number>();
   private letGo: ReturnType<typeof holdStill> | undefined;
   /** How far each box was scrolled when somebody looked last. */
   private readonly scrolled = new WeakMap<Element, number>();
@@ -239,18 +241,17 @@ export class Twin {
 
   /** Finds the element of each box. Says whether there is one for each. */
   private join(part: Part, start: Element | null | undefined): boolean {
-    const { cells } = part.list;
-    const boxes = new Map(cells.map((cell) => [`b${cell.id}`, cell]));
+    const { list } = part;
+    const boxes = byClass.get(list) ?? new Map(list.cells.map((cell) => [`b${cell.id}`, cell]));
+    byClass.set(list, boxes);
     const held = this.held.get(part) as Held;
-    const found = held.elements;
     held.outside = start?.parentElement ?? undefined;
     let isWhole = true;
     const walk = (element: Element): void => {
       const cell = boxes.get(element.className);
       if (cell && element instanceof HTMLElement) {
-        found[cell.at] = element;
+        held.elements[cell.at] = element;
         this.boxes.set(element, { part, at: cell.at });
-        boxes.delete(element.className);
       }
       if (cell?.rows) {
         // The rows of a list are parts of their own.
@@ -264,7 +265,7 @@ export class Twin {
     if (start) {
       walk(start);
     }
-    return isWhole && boxes.size === 0;
+    return isWhole && list.cells.every(({ at }) => held.elements[at]);
   }
   /**
    * A page that was written before has only as many rows as a screen can show. And one that gets other
@@ -291,8 +292,7 @@ export class Twin {
         outside.remove();
       }
     }
-    rooms.set(box, -1);
-    this.arrange(home, list, [], list.rows);
+    this.arrange(home, list, [], this.make(cell, list.rows, list.count));
     return isWhole;
   }
 
@@ -442,7 +442,7 @@ export class Twin {
       for (const row of list.went) {
         this.went.add(this.outsideOf(row) as Element);
       }
-      this.arrange({ part, at }, list, rows, old);
+      this.arrange({ part, at }, list, rows, [...this.make(cell, old, list.count), ...list.went]);
       for (const row of list.rows) {
         this.setAll(this.outsideOf(row) as Element, placeOf(row, cell, list.count));
       }
@@ -454,6 +454,7 @@ export class Twin {
     const fresh = come();
     if (list.rows !== rows) {
       this.run(home, list, fresh, NOTHING);
+      this.make(home.part.list.cells[home.at] as Cell, fresh, list.count);
       this.arrange(home, list, rows, fresh);
     }
   }
@@ -466,61 +467,69 @@ export class Twin {
     return this.held.get(row)?.outside;
   }
 
-  /** Makes elements for those of these rows that have none yet. */
-  private make(cell: Cell, rows: readonly Part[], count: number): void {
+  /** Makes elements for those of these rows that have none yet, and gives back which ones those are. */
+  private make(cell: Cell, rows: readonly Part[], count: number): readonly Part[] {
     const bare = rows.filter((row) => !this.outsideOf(row));
-    if (bare.length > 0) {
-      const made = document.createElement("template");
-      made.innerHTML = bare.map((row) => rowHtml(row, this.rowsHtml, cell, count)).join("");
-      for (const [k, outside] of [...made.content.children].entries()) {
-        this.join(bare[k] as Part, outside.firstElementChild);
-      }
+    const made = document.createElement("div");
+    made.innerHTML = bare.map((row) => rowHtml(row, this.rowsHtml, cell, count)).join("");
+    for (const [k, outside] of [...made.children].entries()) {
+      this.join(bare[k] as Part, outside.firstElementChild);
     }
+    return bare;
   }
   /**
-   * Brings the elements of a list in line with its rows. Some of those from `before` may be gone, others may
-   * stand elsewhere, and some of `now` are new.
+   * Brings the elements of a list in line with its rows. Some of those from `before` may be gone. `others` are
+   * new, or have to go elsewhere. All rows but those follow each other already.
    */
   private arrange(
     { part, at }: Spot,
     list: List,
     before: readonly Part[],
-    now: readonly Part[],
+    others: readonly Part[],
   ): void {
+    const { rows, seen } = list;
     const box = this.elementAt(part, at);
     const focused = focusedIn(this.root);
-    this.make(part.list.cells[at] as Cell, now, list.count);
     for (const row of before) {
       if (row.number < 0) {
         this.outsideOf(row)?.remove();
       }
     }
-    let next = box.firstElementChild;
-    let number = 0;
-    for (const row of list.rows) {
-      const outside = this.outsideOf(row) as HTMLElement;
-      // Whoever went elsewhere holds up none of those that stayed.
-      while (next && this.went.has(next)) {
-        next = next.nextElementSibling;
+    const moves = new Set(others);
+    // From the last one up. So the one behind it always stands there already.
+    for (let k = rows.length - 1; k >= 0 && moves.size > 0; k--) {
+      const [row, next] = [rows[k] as Part, rows[k + 1]];
+      if (moves.delete(row)) {
+        moveBefore(box, this.outsideOf(row) as Element, (next && this.outsideOf(next)) ?? null);
       }
-      if (outside === next) {
-        next = next.nextElementSibling;
-      } else {
-        moveBefore(box, outside, next);
-      }
-      makeRoom(outside, "marginTop", (row.number - number) * list.pitch);
-      number = row.number + 1;
     }
-    makeRoom(box, "paddingBottom", (list.count - number) * list.pitch);
     if (focused && focusedIn(this.root) !== focused && box.contains(focused)) {
       focusFirst([focused]);
     }
+    this.makeRoom(box, list);
     setStop(
       box,
-      list.seen.map((row) => this.elementAt(row, 0)),
+      seen.map((row) => this.elementAt(row, 0)),
     );
   }
+  /** What isn't there is room. A screen reader has nothing to skip then, and a scroll bar is right. */
+  private makeRoom(box: HTMLElement, { rows, count, pitch }: List): void {
+    let number = 0;
+    for (const row of rows) {
+      const room = (row.number - number) * pitch;
+      if ((this.rooms.get(row) ?? 0) !== room) {
+        this.rooms.set(row, room);
+        (this.outsideOf(row) as HTMLElement).style.marginTop = pixels(room);
+      }
+      number = row.number + 1;
+    }
+    const below = pixels((count - number) * pitch);
+    if (box.style.paddingBottom !== below) {
+      box.style.paddingBottom = below;
+    }
+  }
 }
+const pixels = (room: number): string => (room > 0 ? `${room}px` : "");
 /** What a field should show. It's one line, and a browser leaves out everything that ends one. */
 const valueOf = ({ given }: Part, at: number): string =>
   (handsOf(given[at]).value ?? "").replaceAll(/[\r\n]/g, "");
@@ -528,15 +537,8 @@ const valueOf = ({ given }: Part, at: number): string =>
 const canLift = ({ cells }: Cells): boolean =>
   cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));
 const NOTHING: Change = { parts: new Set(), isMoved: false };
-/** What isn't there is room. A screen reader has nothing to skip then, and a scroll bar is right. */
-function makeRoom(element: HTMLElement, side: "marginTop" | "paddingBottom", room: number): void {
-  if ((rooms.get(element) ?? 0) !== room) {
-    rooms.set(element, room);
-    element.style[side] = room > 0 ? `${room}px` : "";
-  }
-}
 /** Newer browsers can do that without taking the focus away. */
-function moveBefore(box: HTMLElement, element: HTMLElement, next: Element | null): void {
+function moveBefore(box: HTMLElement, element: Element, next: Element | null): void {
   if ("moveBefore" in box && element.parentElement === box) {
     (box.moveBefore as (element: Element, next: Element | null) => void)(element, next);
   } else {

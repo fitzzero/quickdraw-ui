@@ -369,6 +369,18 @@ function numbersFrom(seed: number): () => number {
   };
 }
 
+it("has a row for an item that nobody expected, and none where there is no item", () => {
+  const list = new List(long.rows as Cells, long.pitch);
+  const chats = people(1000).map((chat, at) => (at === 3 ? undefined : chat));
+  list.give(each(chats as readonly Chat[], ChatRow));
+  // The player tells about it, and all others are there.
+  expect(list.see(0, HIGH, 0, () => false).length).toBe(9);
+  expect(list.seen.map(({ number }) => number)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  expect(() => list.seen.map((one) => list.valuesOf(one))).toThrow(TypeError);
+  // A page from elsewhere may say anything about which rows it has.
+  expect(list.come(-1, 1000, Number.NaN, 5, 0.5).length).toBe(0);
+});
+
 it("shows two items with the same id in a long list, too, and never throws", () => {
   const reader = new Reader(1000);
   reader.rest();

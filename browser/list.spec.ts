@@ -61,6 +61,24 @@ const seenIn = (page: Page): Promise<readonly Seen[]> =>
       return isWhole ? [{ says: row.innerText, clip: { x, y, width, height } }] : [];
     });
   });
+/** Which row it says it is, and of how many, and how far from the top of its list it stands. */
+interface Place {
+  readonly number: number;
+  readonly of: string | null;
+  readonly top: number;
+}
+/** All rows at the same moment. While they come and go, a locator would find some that are gone already. */
+const placesIn = (page: Page): Promise<readonly Place[]> =>
+  list(page).evaluate((view) =>
+    [...view.querySelectorAll(".r")].map((row) => {
+      const top = row.parentElement?.getBoundingClientRect().top ?? 0;
+      return {
+        number: Number(row.getAttribute("aria-posinset")) - 1,
+        of: row.getAttribute("aria-setsize"),
+        top: row.getBoundingClientRect().top - top,
+      };
+    }),
+  );
 /** Does something. After it, a row that one sees has to stand at the same pixel, and look the same. */
 async function keeps(page: Page, says: string, change: () => Promise<unknown>): Promise<void> {
   const find = async (): Promise<Seen> => {
@@ -290,18 +308,10 @@ always("the row with the focus stays, and so does one with marked words", async 
   await expect(chat(page, 25)).toBeFocused();
   expect(await marked()).toBe(before);
   // Both stand where they would stand among all others. Soon, nothing else is left up there.
-  const places = (): Promise<readonly (readonly number[])[]> =>
-    rows(page).evaluateAll((all) =>
-      all.slice(0, 3).map((row) => {
-        const top = row.parentElement?.getBoundingClientRect().top ?? 0;
-        const number = Number(row.getAttribute("aria-posinset")) - 1;
-        return [number, row.getBoundingClientRect().top - top];
-      }),
-    );
-  await expect.poll(async () => (await places())[2]?.[0]).toBeGreaterThan(600);
-  expect((await places()).slice(0, 2)).toEqual([
-    [25, 25 * 82],
-    [31, 31 * 82],
+  await expect.poll(async () => (await placesIn(page))[2]?.number).toBeGreaterThan(600);
+  expect((await placesIn(page)).slice(0, 2)).toMatchObject([
+    { number: 25, top: 25 * 82 },
+    { number: 31, top: 31 * 82 },
   ]);
   await expect(rows(page)).toHaveCount(200);
   // The next arrow goes on from there.
@@ -341,13 +351,9 @@ test("a screen reader hears which of all chats it is", async ({ page }) => {
   await expect(rows(page).nth(4)).toHaveAttribute("aria-setsize", "1000");
   await draft(page).fill("One more");
   await page.keyboard.press("Enter");
-  const places = await rows(page).evaluateAll((all) =>
-    all.map((row, at) => [
-      Number(row.getAttribute("aria-posinset")) - 1 === at,
-      row.getAttribute("aria-setsize") === "1001",
-    ]),
-  );
-  expect(places.flat()).not.toContain(false);
+  const places = await placesIn(page);
+  expect(places.map(({ number }) => number)).toEqual(places.map((_, at) => at));
+  expect(new Set(places.map((place) => place.of))).toEqual(new Set(["1001"]));
   // A list that is there as a whole needs none of that. A browser counts by itself.
   await openChats(page, false, 20);
   expect(await page.locator("[aria-posinset],[aria-setsize]").count()).toBe(0);
@@ -389,12 +395,8 @@ test("a list keeps its rows and the focus when night falls", async ({ page }) =>
   expect(await rows(page).first().innerText()).toMatch(/ 504$/);
 });
 
-test("the page takes over a list that a build has written", async ({ page }) => {
-  const chats = chatsWith(1000);
-  const { head, body } = write(
-    chats.show(chats.start(), () => undefined),
-    look,
-  );
+/** Serves the chat page with something in it already: its style sheets, and the HTML. */
+async function serve(page: Page, head: string, body: string): Promise<void> {
   await page.route("**/chats/index.html*", async (route) => {
     const response = await route.fetch();
     const html = (await response.text())
@@ -402,6 +404,15 @@ test("the page takes over a list that a build has written", async ({ page }) => 
       .replace('<div id="app"></div>', `<div id="app" class="qd">${body}</div>`);
     await route.fulfill({ response, body: html });
   });
+}
+
+test("the page takes over a list that a build has written", async ({ page }) => {
+  const chats = chatsWith(1000);
+  const { head, body } = write(
+    chats.show(chats.start(), () => undefined),
+    look,
+  );
+  await serve(page, head, body);
   // First without any script: some rows, and a scroll bar for all of them.
   await page.route("**/main.js", (route) => route.abort());
   await page.goto("/chats/index.html?every=0&count=1000");
@@ -415,6 +426,25 @@ test("the page takes over a list that a build has written", async ({ page }) => 
   expect(await high()).toBe(before);
   await scrollTo(page, 41_037);
   expect((await seenIn(page)).length).toBeGreaterThan(6);
+});
+
+test("the page takes over rows from the middle of a list, and puts them where they belong", async ({
+  page,
+}) => {
+  await openChats(page);
+  await scrollTo(page, 41_037);
+  await expect(rows(page).first()).toHaveAttribute("aria-posinset", /^4\d\d$/);
+  const [head, body] = await page.evaluate(() => [
+    [...document.querySelectorAll("style[data-qd]")].map((sheet) => sheet.outerHTML).join(""),
+    document.querySelector("#app > main")?.outerHTML ?? "",
+  ]);
+  await serve(page, head ?? "", body ?? "");
+  await openChats(page);
+  await expect(rows(page).first()).toHaveAttribute("aria-posinset", "1");
+  await expect(rows(page)).toHaveCount(200);
+  const places = await placesIn(page);
+  expect(places.filter(({ number, top }) => top !== number * 82)).toEqual([]);
+  expect(await list(page).evaluate(({ scrollHeight }) => scrollHeight)).toBeGreaterThan(82_000);
 });
 
 always(
