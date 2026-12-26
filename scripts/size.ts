@@ -30,7 +30,7 @@ const lines = entries.map(([name, file]) => ({
   code: `export * from "${file}";`,
 }));
 // Optional tools that an app which only shows pages never loads.
-const TOOLS = new Set(["./code", "./board", "./web/board"]);
+const TOOLS = new Set(["./code", "./board", "./web/board", "./web/letters"]);
 const core = entries.filter(([name]) => !TOOLS.has(name));
 lines.push({
   name: "all",
@@ -46,7 +46,7 @@ function verdict(compressed: number, limit: number | undefined): string {
 }
 
 const row = (...cells: readonly string[]): string =>
-  cells.map((cell, at) => (at === 0 ? cell.padEnd(8) : cell.padStart(12))).join("");
+  cells.map((cell, at) => (at === 0 ? cell.padEnd(12) : cell.padStart(12))).join("");
 
 console.log(row("entry", "minified", "compressed", "limit"));
 for (const { name, code } of lines) {

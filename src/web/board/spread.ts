@@ -6,10 +6,10 @@ import { Composer, type Scene } from "#engine/frame";
 import type { Part } from "#engine/given";
 import { type Drawn, drawPart } from "#engine/part";
 import type { Clip } from "#engine/places";
+import type { Ink } from "#web/board/ink";
+import type { Paint } from "#web/board/paint";
 import { shade } from "#web/board/shadow";
 import type { Sheet } from "#web/board/sheets";
-import type { Paint } from "#web/board/paint";
-import type { Writing } from "#web/board/writing";
 
 export interface Seen {
   readonly view: View;
@@ -17,21 +17,19 @@ export interface Seen {
   readonly sheets: readonly Sheet[];
   /** Somebody zooms right now. Then nothing stands on whole pixels, or it would tremble. */
   readonly isZooming: boolean;
-  /** Letters keep the pictures that they have, although those are for another zoom. */
-  readonly keepsLetters: boolean;
 }
 export class Spread implements Scene {
   readonly composer = new Composer(this);
   /** The number of the oldest picture of letters in it. */
   oldest = 0;
-  private writing: Writing | undefined;
+  private ink: Ink | undefined;
   private paint: Paint | undefined;
   private readonly sheetOf = new Map<Part, Sheet>();
 
-  add(seen: Seen, paint: Paint, writing: Writing): void {
+  add(seen: Seen, paint: Paint, ink: Ink): void {
     const { view, pane, sheets, isZooming } = seen;
     const { composer, sheetOf } = this;
-    [this.paint, this.writing] = [paint, writing];
+    [this.paint, this.ink] = [paint, ink];
     this.oldest = Number.POSITIVE_INFINITY;
     sheetOf.clear();
     const { density } = paint;
@@ -56,10 +54,9 @@ export class Spread implements Scene {
   // --- what the composer asks
 
   drawnOf(part: Part): Drawn {
-    const { sheetOf, paint, writing } = this;
+    const { sheetOf, paint, ink } = this;
     const { drawn, glide, isHeld = false } = sheetOf.get(part) as Sheet;
-    if (paint && writing && (drawn.moves !== part.moves || drawn.since < writing.ink.gone())) {
-      const { ink } = writing;
+    if (paint && ink && (drawn.moves !== part.moves || drawn.since < ink.gone())) {
       [ink.goal, ink.isHeld] = [glide.goal.part, isHeld];
       drawPart(part, paint.skin.paper, ink, drawn, -1);
     }

@@ -1,20 +1,19 @@
 // Draws the board, one picture for each frame in which something has changed. In between it does nothing.
 import type { View } from "#board/view";
-import { mark } from "#web/board/marks";
 import type { Field } from "#web/board/field";
+import { mark } from "#web/board/marks";
+import type { Paint } from "#web/board/paint";
 import { Painting } from "#web/board/painting";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import type { Paint } from "#web/board/paint";
-import type { Writing } from "#web/board/writing";
-import { newPainter, type WebPainter } from "#web/painter";
+import { type BoardPainter, newBoardPainter } from "#web/letters/painter";
 
 /** In so many milliseconds, the view or a page does two thirds of its way. */
 const PACE = 70;
 /** So long after the last step somebody still zooms. */
 const REST = 140;
-/** So much larger or smaller may letters be than their pictures, while somebody zooms. */
-const BLURRED = 1.7;
+/** Smaller than this on the screen, lines of words become gray bars. */
+const READABLE = 5;
 
 export class Stage {
   private readonly canvas: HTMLCanvasElement;
@@ -23,14 +22,15 @@ export class Stage {
   /** Called before each picture. */
   private readonly before: () => void;
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
-  private painter: WebPainter | undefined;
+  private painter: BoardPainter | undefined;
   private paint: Paint;
   private painting: Painting;
-  private writing: Writing | undefined;
   private asked = 0;
+  private idle = 0;
   private time = 0;
   private zoom = 0;
   private restsAt = 0;
+  private hasDrawn = false;
   private isClosed = false;
 
   constructor(
@@ -43,13 +43,12 @@ export class Stage {
     [this.canvas, this.surface, this.field] = [canvas, surface, field];
     [this.paint, this.before] = [paint, before];
     this.painting = new Painting(paint);
-    this.painter = newPainter(canvas);
+    this.painter = this.newPainter();
     canvas.addEventListener("webglcontextlost", (event) => {
       event.preventDefault();
       this.painter = undefined;
     });
     canvas.addEventListener("webglcontextrestored", () => {
-      this.painter = newPainter(canvas);
       this.renew(this.paint);
     });
   }
@@ -62,18 +61,47 @@ export class Stage {
     this.painting.close();
     this.paint = paint;
     this.painting = new Painting(paint);
+    if (this.painter) {
+      this.painter.reset(this.painting.letters, READABLE * paint.density);
+    } else {
+      this.painter = this.newPainter();
+    }
     this.wake();
   }
   wake(): void {
+    this.stopWarm();
     if (this.asked === 0 && !this.isClosed) {
       this.asked = requestAnimationFrame((time) => this.frame(time));
     }
   }
   close(): void {
     this.isClosed = true;
+    this.stopWarm();
     cancelAnimationFrame(this.asked);
     this.painting.close();
     this.painter?.close();
+  }
+
+  private newPainter(): BoardPainter | undefined {
+    return newBoardPainter(this.canvas, this.painting.letters, {
+      barsBelowPx: READABLE * this.paint.density,
+    });
+  }
+  private stopWarm(): void {
+    if (this.idle !== 0) {
+      cancelLater(this.idle);
+      this.idle = 0;
+    }
+  }
+  private warm(painter: BoardPainter): void {
+    if (this.idle === 0 && !this.isClosed) {
+      this.idle = later(() => {
+        this.idle = 0;
+        if (!this.isClosed && this.asked === 0 && !painter.spare(4)) {
+          this.warm(painter);
+        }
+      });
+    }
   }
 
   private frame(time: number): void {
@@ -94,27 +122,31 @@ export class Stage {
     if (wide && high && (canvas.width !== wide || canvas.height !== high)) {
       [canvas.width, canvas.height] = [wide, high];
     }
-    const isZooming = time < this.restsAt && this.writing !== undefined;
+    const isZooming = time < this.restsAt && this.hasDrawn;
     if (painter?.isReady()) {
-      this.writing = this.painting.draw(painter, this.seen(isZooming), (over) =>
+      this.painting.draw(painter, this.seen(isZooming), (over) =>
         mark(over, surface, this.field, paint.skin.words),
       );
+      this.hasDrawn = true;
     }
     if (moves.includes(true) || isZooming || this.isWaiting) {
       this.wake();
+    } else if (painter) {
+      this.warm(painter);
     }
   }
-  /** What a hand does isn't worked out yet, or the painter still makes its program. */
+  /** What a hand does isn't worked out yet, or the painter still makes its program or sharp letters. */
   private get isWaiting(): boolean {
     const { surface, painter } = this;
-    return surface.act?.isBusy === true || (painter !== undefined && !painter.isReady());
+    return (
+      surface.act?.isBusy === true ||
+      (painter !== undefined && (!painter.isReady() || !painter.isSharp()))
+    );
   }
   private seen(isZooming: boolean): Parameters<Painting["draw"]>[1] {
     const { view, pane, sheets, act } = this.surface;
-    const made = this.writing?.zoom ?? view.zoom;
-    const isClear = Math.max(view.zoom / made, made / view.zoom) < BLURRED;
     const all = act?.held ? [...sheets.all, act.held] : sheets.all;
-    return { view, pane, sheets: all, isZooming, keepsLetters: isZooming && isClear };
+    return { view, pane, sheets: all, isZooming };
   }
 
   /** The view goes to where it should be. Says whether it's still on its way. */
@@ -150,6 +182,17 @@ export class Stage {
   }
 }
 const shareOf = (passed: number): number => 1 - Math.exp(-passed / PACE);
+const later = (then: () => void): number =>
+  typeof requestIdleCallback === "function"
+    ? requestIdleCallback(then)
+    : window.setTimeout(then, 60);
+const cancelLater = (id: number): void => {
+  if (typeof cancelIdleCallback === "function") {
+    cancelIdleCallback(id);
+  } else {
+    clearTimeout(id);
+  }
+};
 /** A page goes to its place. Says whether it had to move. */
 function goTo(sheet: Sheet, passed: number): boolean {
   const [dx, dy] = [sheet.place[0] - sheet.at[0], sheet.place[1] - sheet.at[1]];
