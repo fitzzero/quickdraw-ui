@@ -1,4 +1,6 @@
 // The pages that explain the wordings, and what the readers say to a mistake.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import * as blocks from "../blocks";
 import * as marks from "../marks";
 import { apply, PAGE as SMALL } from "../ops";
@@ -29,7 +31,16 @@ export function pages(): Found {
       ...[...new Set(missing)].map((word) => `${name} knows "${word}", and its page doesn't`),
     ];
   });
-  return { said: "3 pages with at most 14 lines, and no word that isn't on them", wrong };
+  // Whoever only reads LANGUAGE.md has to find there what the code does.
+  const shown = readFileSync(join(import.meta.dirname, "../LANGUAGE.md"), "utf8");
+  const old = [ours.PAGE, SMALL].filter((page) => !shown.includes(page));
+  return {
+    said: "3 pages with at most 14 lines, and no word that isn't on them",
+    wrong: [
+      ...wrong,
+      ...old.map((page) => `LANGUAGE.md lacks "${page.split("\n")[0]}" as it is now`),
+    ],
+  };
 }
 
 const MARKS: readonly (readonly [text: string, line: number])[] = [

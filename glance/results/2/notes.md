@@ -1,0 +1,4 @@
+- **Agents should send small changes.** Asked for the whole text twenty times in a row, Claude's small model once gave back only the part it had changed. The rest was gone from then on: 9 of 75 boxes and arrows were left. With small changes it was 74.
+- **Three change sentences were replaced after the first calls,** because they misled the small model in every form. "Swap" exchanged the names, a case that no box had was looked for in vain, and "a new box" became a word of the drawing. Six items of the saved paper were changed by hand, and only those drawings were asked again.
+- **HTML has no word for what a box covers.** "None", says its small reader, and that counts as wrong.
+- **A picture loses its arrows.** Their lines run across other boxes, and small names get misread, such as Tassel for Tessel.

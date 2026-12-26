@@ -2,6 +2,8 @@
 
 **Does an agent understand a drawing from its text alone, at first sight?** This test asks models, and their answers settle the words of the language. It needs no engine, and an app can't import it.
 
+**So far they do.** [RESULTS.md](RESULTS.md) has the numbers and [LANGUAGE.md](LANGUAGE.md) the words that came out of it.
+
 ## How it works
 
 - **Twelve drawings** lie in `drawings/`, each as a neutral tree: pages of an app, back ends, and solid boxes in space.
@@ -125,4 +127,5 @@ bun glance/score.ts --wrong 20                     # also prints 20 answers that
 | `rescue.ts`, `mend.ts`                                                          | what can still be read of an answer with a slip in it: a forgotten bracket or tag costs one line, not everything behind it |
 | `judge.ts`, `compare.ts`, `answers.ts`, `collect.ts`, `verdict.ts`, `report.ts` | the marking, the rules and the tables                                                                                      |
 | `run.ts`, `score.ts`, `check.ts`, `checks/`                                     | the three programs, and what the check looks at                                                                            |
-| `results/<round>/`, `RESULTS.md`                                                | the questions and the answers of a round, and the tables, once somebody has asked                                          |
+| `LANGUAGE.md`                                                                   | the fifteen things that a drawing can say, in both notations, and why these words                                          |
+| `results/<round>/`, `RESULTS.md`                                                | the questions and the answers of a round, notes, and the page that `score.ts` writes from them                             |

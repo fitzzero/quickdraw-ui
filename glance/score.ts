@@ -10,13 +10,16 @@ import { collect, type Collected } from "./collect";
 import { inWords } from "./judge";
 import { random, shuffle } from "./pick";
 import { report } from "./report";
-import { format } from "./store";
+import { format, Store } from "./store";
 
 /** Marks everything and writes the page. */
 export function writeResults(home: string): Map<Round, Collected> {
   const rounds = new Map(ROUNDS.map((round) => [round, collect(home, round)]));
   const path = join(home, "RESULTS.md");
-  writeFileSync(path, report(rounds));
+  writeFileSync(
+    path,
+    report(rounds, (round) => new Store(home, round).notes()),
+  );
   format(path);
   return rounds;
 }

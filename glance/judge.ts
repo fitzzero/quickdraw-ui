@@ -47,7 +47,7 @@ function isList(answer: string, key: readonly string[], names: readonly string[]
   const cut = (at: RegExp): string[] => {
     const pieces = answer.split(at).filter((piece) => plain(piece) !== "");
     // "Nobody; none can always be seen" names one box, and then says that there are no others.
-    const said = pieces.filter((piece) => !/^(?:none|no others?)\b/.test(plain(piece)));
+    const said = pieces.filter((piece) => !/^(?:none|no (?:others?|box))\b/.test(plain(piece)));
     return said.length > 0 ? said : pieces;
   };
   // "and" may also be a part of a name, so commas come first.
