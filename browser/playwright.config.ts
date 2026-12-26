@@ -24,7 +24,7 @@ export default defineConfig({
   forbidOnly: isCi,
   timeout: 60_000,
   reporter: isCi ? [["list"], ["github"]] : [["list"]],
-  use: { baseURL: server, locale: "en-US", trace: "retain-on-failure" },
+  use: { baseURL: server, locale: "en-US", trace: "retain-on-failure", actionTimeout: 10_000 },
   webServer: { command: "bun run dev", url: server, reuseExistingServer: true },
   projects: BROWSERS.flatMap((browserName) =>
     DENSITIES.map((density) => ({

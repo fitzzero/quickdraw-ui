@@ -22,9 +22,10 @@ export async function expectSame(
   page: Page,
   info: TestInfo,
   pictures: { readonly html: Buffer; readonly engine: Buffer },
+  close = CLOSE,
 ): Promise<void> {
   const both = [pictures.html, pictures.engine].map((picture) => picture.toString("base64"));
-  const { pixels, first } = await page.evaluate(findMoved, { pictures: both, close: CLOSE });
+  const { pixels, first } = await page.evaluate(findMoved, { pictures: both, close });
   if (pixels > 0) {
     await writeFile(info.outputPath("html.png"), pictures.html);
     await writeFile(info.outputPath("engine.png"), pictures.engine);

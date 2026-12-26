@@ -42,8 +42,9 @@ export const sizes = (page: Page): string =>
     .join("\n");
 
 const BASE = [
-  // Its own layers: nothing on the page around it can come between them.
-  ".qd{position:relative;isolation:isolate;overflow:hidden;-webkit-text-size-adjust:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}",
+  // Its own layers: nothing on the page around it can come between them. And without `will-change`,
+  // Chrome gives letters colored edges on some screens, which the engine doesn't.
+  ".qd{position:relative;isolation:isolate;will-change:transform;overflow:hidden;-webkit-text-size-adjust:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}",
   // Words can't be seen until the sheet with the colors says so. Without the shadow, Safari would
   // leave color emoji behind.
   ".qd{color:transparent;text-shadow:0 0 0 transparent}",
