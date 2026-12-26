@@ -1,4 +1,7 @@
 - **Agents should send small changes.** Asked for the whole text twenty times in a row, Claude's small model once gave back only the part it had changed. The rest was gone from then on: 9 of 75 boxes and arrows were left. With small changes it was 74.
 - **Three change sentences were replaced after the first calls,** because they misled the small model in every form. "Swap" exchanged the names, a case that no box had was looked for in vain, and "a new box" became a word of the drawing. Six items of the saved paper were changed by hand, and only those drawings were asked again.
-- **HTML has no word for what a box covers.** "None", says its small reader, and that counts as wrong.
+- **HTML has no word for what a box covers.** "None", say the small readers of both families, and that counts as wrong. For Gemini these are the only two misses in the whole round.
 - **A picture loses its arrows.** Their lines run across other boxes, and small names get misread, such as Tassel for Tessel.
+- **Hardly anything can be guessed.** Without a drawing, Claude's small model said that it can't know. The large one got 7 of 130 right, from everyday names such as Stock and Stock table, and called them guesses. Gemini's models reached for a tool to go and look, in 23 of 24 calls, and an answer like that doesn't count. So these calls stay open.
+- **Two calls about typed code stay open as well,** for the same reason: Gemini's large model and the largest back end. In its first run it had all twelve answers about that drawing right.
+- **Gemini's tokens** hold about 15,000 a call of its program's own text. What came from a cache isn't counted.

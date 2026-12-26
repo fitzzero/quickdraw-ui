@@ -1,6 +1,6 @@
 // The rules for the winner and the four limits, with tallies right at their edges.
 import { type Ask, type Question, questions } from "../ask";
-import { type Family, itemsFor, load, makePapers, type Task } from "../calls";
+import { type Call, type Family, itemsFor, load, makePapers, type Task } from "../calls";
 import type { Collected, Read, Rewritten } from "../collect";
 import type { FormName } from "../forms";
 import { Runner } from "../runner";
@@ -61,7 +61,10 @@ const changed = (
     ...{ done: { same: done, of: 20 }, kept: { same: kept, of: 1000 } },
   }));
 
-const COUNTS = NAMES.map((reader) => ({ reader, answered: 1, total: 1, input: 0, output: 0 }));
+const COUNTS = NAMES.map((reader) => ({
+  ...{ reader, answered: 1, total: 1, input: 0, output: 0 },
+  open: [],
+}));
 const collected = (all: Partial<Collected>): Collected => ({
   ...{ reads: [], changes: [], rows: [], counts: COUNTS },
   ...all,
@@ -100,6 +103,16 @@ function full(right: Right, small: readonly [done: number, kept: number] = [20, 
   const rows = changed("ten-small", "ours", small);
   return limitsOf(collected({ reads: reads(["ours", "html"], right), rows }))
     .filter(({ passed }) => !passed)
+    .map(({ name }) => name)
+    .join("");
+}
+
+/** The limits that can't be decided while one reader hasn't answered a call. */
+function waiting(task: Task, form: FormName): string {
+  const call: Call = { task, form, drawing: "03-one-chat", run: 1, step: 1 };
+  const counts = COUNTS.map((one, at) => (at === 0 ? { ...one, answered: 0, open: [call] } : one));
+  return limitsOf(collected({ reads: reads(["ours", "html"], () => 1), counts }))
+    .filter(({ passed }) => passed === undefined)
     .map(({ name }) => name)
     .join("");
 }
@@ -160,6 +173,11 @@ const winners = (): readonly Case[] => [
 ];
 
 const limits = (): readonly Case[] => [
+  ["a guess is open", waiting("guess", "ours"), ""],
+  ["a call about typed code is open", waiting("read", "typed"), ""],
+  ["a call about the winner is open", waiting("read", "ours"), "ABD"],
+  ["a call about HTML is open", waiting("read", "html"), "B"],
+  ["a call in a row of small changes is open", waiting("ten-small", "ours"), "C"],
   ["everything is right", full(() => 1), ""],
   [
     "one reader has only 79% right",

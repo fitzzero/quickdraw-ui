@@ -1,6 +1,6 @@
 # The language of a drawing
 
-One drawing, two notations. **Typed code** is what a repository keeps, because the compiler refuses a wrong word. **The short text** is for the board and for talking. Both say the same fifteen things and nothing else: no conditions, no loops, no expressions.
+One drawing, two notations. **Typed code** is what a repository keeps, because the compiler refuses a wrong word. Its words live in `src/draw`, and `drawings/one-chat.ts` is, but for the import, letter for letter what the models read. **The short text** is for the board and for talking. Both say the same fifteen things and nothing else: no conditions, no loops, no expressions.
 
 The drawing says what is there. Code decides which state shows, how many of a list there are, and what an arrow really does.
 
@@ -69,14 +69,14 @@ remove Save -> Confirm
 
 ## Why these words
 
-- **Marks won against Blocks,** the other wording, with all of its words. Only one choice was clear: states. In Blocks they have a line of their own, `state empty`, and small models took it for a box. In every other choice the two were at most 1.3 of 24 to 124 answers apart, so those words would do as well.
-- **`row` and `column` in typed code** came out of the first round. Nothing said that a plain box stacks its insides, and readers of back ends guessed wrong nine times out of ten. The short text shows it by its lines, and needs no word.
+- **Marks won against Blocks,** the other wording, with all of its words. Only one choice was clear: states. In Blocks they have a line of their own, `state empty`, and Claude's small model took it for a box. The other three models read both wordings equally well. So apart from states, the words of Blocks would do as well.
+- **`row` and `column` in typed code** came out of the first round. Nothing said that a plain box stacks its insides, and in back ends Claude's models mostly put them side by side. Gemini's never needed the word. Now nobody has to guess. The short text shows it by its lines.
 - **Both read equally well.** The short text is the shortest, and typed code takes a quarter more tokens. HTML takes twice as many, and JSON four times.
 
 ## What a reader needs to be told
 
-Nothing, so far: no kind of question needs the page. It helps a little, and an agent that writes should get it with its first drawing.
+Nothing. No kind of question needs the page: with it 99.8% of the answers are right, and without it 99.6%. But an agent that writes should get it with its first drawing.
 
-**Where small models still slip:** when they add a box in the short text, they sometimes forget to say `row`. When two boxes have the same name, they name the screen instead of the box around. And a whole text that they give back can lose everything they didn't change. That's what the small changes are for.
+**Where a small model still slips:** Claude's did now and then, and Gemini's never. When it added a box in the short text, it sometimes forgot to say `row`. When two boxes had the same name, it named the screen instead of the box around. And a whole text that it gave back once lost everything it hadn't changed. That's what the small changes are for.
 
 [RESULTS.md](RESULTS.md) has the numbers.

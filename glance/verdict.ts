@@ -1,6 +1,6 @@
 // Which words win, and what passes. Every reader counts the same, however often it reads.
 import type { Ask, Question } from "./ask";
-import type { Family } from "./calls";
+import type { Call, Family, Task } from "./calls";
 import type { Collected, Read, Rewritten } from "./collect";
 import type { Share } from "./compare";
 import type { FormName } from "./forms";
@@ -197,10 +197,19 @@ export function weakKinds(reads: readonly Read[]): string[] {
   });
 }
 
+/**
+ * Whether a limit has all the calls that it's made of. A guess without a drawing, for example,
+ * belongs to none, so it may stay open.
+ */
+function isComplete(counts: Collected["counts"], needs: readonly (readonly [Task, FormName])[]) {
+  const isNeeded = (call: Call): boolean =>
+    needs.some(([task, form]) => call.task === task && call.form === form);
+  return counts.length > 0 && !counts.some(({ open }) => open.some(isNeeded));
+}
+
 /** Holds the winner to the four limits. Nothing is waived: what needs help hasn't passed. */
 export function limitsOf({ reads, rows, counts }: Collected): Limit[] {
   const alone = reads.filter(({ task, form }) => task === "read" && form === "ours");
-  const complete = counts.length > 0 && counts.every(({ answered, total }) => answered === total);
   const [ours, html] = both(reads, "ours", "html");
   const own = (list: readonly Read[]): Read[] => list.filter(({ question }) => isOwn(question));
   const pairs = [
@@ -211,30 +220,37 @@ export function limitsOf({ reads, rows, counts }: Collected): Limit[] {
   const [left, done] = [shareOf(small, "kept") ?? 0, shareOf(small, "done") ?? 0];
   const least = Math.min(...readersOf(alone).values(), 100);
   const weak = weakKinds(alone);
-  const passed = (is: boolean): boolean | undefined => (complete ? is : undefined);
+  const passed = (
+    is: boolean,
+    ...needs: readonly (readonly [Task, FormName])[]
+  ): boolean | undefined => (isComplete(counts, needs) ? is : undefined);
   return [
     {
       name: "A",
       asks: "90% right with the winner alone, and no reader under 80%",
-      passed: passed((share(alone) ?? 0) >= 90 && least >= 80),
+      passed: passed((share(alone) ?? 0) >= 90 && least >= 80, ["read", "ours"]),
       found: `${show(share(alone))}, the weakest reader ${show(least)}`,
     },
     {
       name: "B",
       asks: "never behind HTML by more than 1 point, also only where HTML has words of its own",
-      passed: passed(pairs.every(([a, b]) => a >= b - 1)),
+      passed: passed(
+        pairs.every(([a, b]) => a >= b - 1),
+        ["read", "ours"],
+        ["read", "html"],
+      ),
       found: pairs.map(([a, b]) => `${show(a)} against ${show(b)}`).join(", and "),
     },
     {
       name: "C",
       asks: "95% of a drawing left after ten changes and back, and 18 of the 20 done as asked",
-      passed: passed(small.length > 0 && left >= 95 && done >= 90),
+      passed: passed(small.length > 0 && left >= 95 && done >= 90, ["ten-small", "ours"]),
       found: `${show(left)} left, ${((done / 100) * 20).toFixed(1)} of 20 done`,
     },
     {
       name: "D",
       asks: "no kind of question under 80%, over all readers and in each family",
-      passed: passed(weak.length === 0),
+      passed: passed(weak.length === 0, ["read", "ours"]),
       found:
         weak.length === 0
           ? "none under 80%"
