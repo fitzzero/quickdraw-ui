@@ -1,9 +1,10 @@
 // Places, remarks, and shared undo planning over one ordered stroke timeline (`Room` and `Copy`
 // both use it).
-import { type Moved, now, type StepSince, takeBack } from "#board/stroke";
+import { nowSince, type StepSince } from "#board/since";
+import { type Moved, now, takeBack } from "#board/stroke";
 import type { Beside, Note, Who } from "#board/wire";
 import type { Change, Did } from "#bones/act";
-import { entryAt } from "#bones/address";
+import { entryAt, isIn } from "#bones/address";
 import { change } from "#bones/change";
 import { isSame, type Tree } from "#bones/tree";
 
@@ -180,7 +181,8 @@ function undoPlaces(
       }
     } else if (
       !isSame(current, prev) &&
-      (prev === null ? !addedPages.has(path) || !pageThere : pageThere)
+      // A page that isn't there now can still come back, and then it lies where it did before.
+      (prev !== null || !addedPages.has(path) || !pageThere)
     ) {
       next[path] = prev;
       has = true;
@@ -228,7 +230,7 @@ export function undoBeside(
   did: readonly Did[],
   mineBeside: Beside | undefined,
   besideBack: Beside | undefined,
-  later: readonly Moved[],
+  later: readonly StepSince[],
   places: ReadonlyMap<string, readonly [number, number]>,
   notes: ReadonlyMap<string, ActiveNote>,
   stays: string[],
@@ -236,7 +238,10 @@ export function undoBeside(
   if (!besideBack) {
     return undefined;
   }
-  const here = (path: string): string => later.reduce((at, moved) => now(at, moved), path);
+  // What this stroke itself has removed comes back right now, under the name that it had.
+  const isGone = (path: string): boolean =>
+    did.some(({ done }) => done.do === "remove" && isIn(path, done.box));
+  const here = (path: string): string => (isGone(path) ? path : nowSince(path, later));
   const addedPages = new Set(
     did.flatMap(({ done }) =>
       done.do === "add" && (done.into === undefined || done.into === "")
@@ -295,7 +300,7 @@ export function planUndo(
     target.did,
     target.beside,
     target.besideBack,
-    later.map(({ moved }) => moved),
+    later,
     places,
     notes,
     stays,
