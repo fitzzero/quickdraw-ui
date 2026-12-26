@@ -1,6 +1,6 @@
 # The language of a drawing
 
-One drawing, two notations. **Typed code** is what a repository keeps, because the compiler refuses a wrong word. Its words live in `src/draw`, and `drawings/one-chat.ts` is, but for the import, letter for letter what the models read. **The short text** is for the board and for talking. Both say the same fifteen things and nothing else: no conditions, no loops, no expressions.
+One drawing, two notations. **Typed code** is what a repository keeps, because the compiler refuses a wrong word. Its words live in `src/draw`, and `drawings/one-chat.ts` is what the models read, but for the import and one box: "My message" shows its text now. **The short text** is for the board and for talking. Both say the same fifteen things and nothing else: no conditions, no loops, no expressions.
 
 The drawing says what is there. Code decides which state shows, how many of a list there are, and what an arrow really does.
 
@@ -19,12 +19,14 @@ The drawing says what is there. Code decides which state shows, how many of a li
 | 9 state                | `only in empty`                                                | `.onlyIn("empty")`, or `.states({ empty: { … } })` when all inside have one                   |
 | 10 scrolls             | `scrolls`                                                      | `.scrolls`                                                                                    |
 | 11 over                | `over Home`                                                    | `.over("Home")`                                                                               |
-| 12 place               | `middle`, `400 behind Home`, `turned 30 left`                  | `.at("middle")`, `.behind("Home", 400)`, `.turned(30, "left")`                                |
+| 12 place               | `top middle`, `400 behind Home`, `turned 30 left`              | `.at("top middle")`, `.behind("Home", 400)`, `.turned(30, "left")`                            |
 | 13 the same part again | `same as Home.Sidebar`                                         | `same("Home.Sidebar")`                                                                        |
 | 14 arrow               | at the end: `Save -> Confirm: opens`                           | at the box it starts from: `.to("Confirm", "opens")`                                          |
 | 15 step                | `step "The phone first": show Phone, look at Phone`            | It belongs to presentations, and this test hasn't asked about it                              |
 
 A kind is one of title, text, picture, button, link, field, switch and 3D model on a screen, and one of service, database, files, queue, job and external in a back end. In typed code a switch is a `toggle` and a 3D model a `model`, because `switch` is taken and a name can't start with a number.
+
+A place is `middle`, one of the sides `left`, `right`, `top` and `bottom`, one of the four corners such as `top left`, or the middle of a side: `top middle`, `bottom middle`, `left middle` and `right middle`. `middle` alone means both directions.
 
 ## The short text on one page
 

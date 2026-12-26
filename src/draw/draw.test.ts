@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { spots, type Tree } from "#bones/tree";
+import { entries, type Place, PLACES, type Tree } from "#bones/tree";
 import {
   box,
   button,
@@ -61,12 +61,12 @@ it("turns every word into its fact", () => {
           ...{ name: "Ask", over: "Home", at: "top left" },
           inside: [
             { name: "Name", kind: "field" },
-            { name: "Dark", kind: "switch" },
+            { name: "Dark", kind: "toggle" },
           ],
         },
         { name: "Again", same: "Home.Menu", rest: true },
         {
-          ...{ name: "Dragon", kind: "3D model", over: "Home.Menu.Save" },
+          ...{ name: "Dragon", kind: "model", over: "Home.Menu.Save" },
           near: [
             { side: "in front of", to: "Home.List.Row" },
             { side: "right of", to: "Home.List.Hint", by: 8 },
@@ -92,6 +92,16 @@ it("turns every word into its fact", () => {
   ]);
 });
 
+it("knows every place, also the middle of a side", () => {
+  const at = (place: Place): Place | undefined =>
+    drawing({ Home: screen({ Save: button("Save").at(place) }) }).boxes[0]?.inside?.[0]?.at;
+  expect(PLACES.map(at)).toEqual([
+    ...["middle", "left", "right", "top", "bottom"],
+    ...["top left", "top middle", "top right", "left middle", "right middle"],
+    ...["bottom left", "bottom middle", "bottom right"],
+  ]);
+});
+
 it("never changes a chain that it has handed out", () => {
   const list = column.rest;
   const tree: Tree = drawing({
@@ -105,6 +115,7 @@ it("never changes a chain that it has handed out", () => {
 // The compiler refuses nearly all of these. But a dev server strips the types without checking them.
 it("says at once when words don't go together", () => {
   expect(() => column.wide(300).wide(40)).toThrow('"wide" is said twice');
+  expect(() => box.turned(-30, "left")).toThrow("turned wants a whole number above 0, not -30");
   expect(() => column.states({ filled: { Hint: text.onlyIn("empty") } })).toThrow(
     '"onlyIn" is said twice',
   );
@@ -140,7 +151,7 @@ it("lists everything that only shows when the file loads", () => {
       Home: screen({
         Save: button,
         save: button,
-        Ask: column.over("Ask")({ press: text }),
+        Ask: column.over("Ask")({ "Hint ": text }),
         Head: row.high(0),
       }),
     });
@@ -148,7 +159,7 @@ it("lists everything that only shows when the file loads", () => {
     [
       "Mistakes in this drawing:",
       `  Home.save: "Save" is already there, give one of them another name`,
-      `  Home.Ask.press: "press" is a word of fill, so start the name with a capital letter`,
+      `  Home.Ask.Hint : a name can't start or end with a space, or go on in a new line: "Hint "`,
       `  Home.Head: high wants a whole number above 0, not 0`,
       `  Home.Ask: no other box is called "Ask"`,
     ].join("\n"),
@@ -157,5 +168,5 @@ it("lists everything that only shows when the file loads", () => {
 
 it.each(readdirSync("drawings"))("loads drawings/%s", async (file) => {
   const { default: tree } = (await import(resolve("drawings", file))) as { default: Tree };
-  expect(spots(tree).length).toBeGreaterThan(5);
+  expect(entries(tree).length).toBeGreaterThan(5);
 });

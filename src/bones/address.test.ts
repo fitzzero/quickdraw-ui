@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { find, insideOf, partOf, short } from "#bones/address";
-import { type Box, spots, type Tree } from "#bones/tree";
+import { type Box, entries, type Tree } from "#bones/tree";
 
 const box = (name: string, ...inside: readonly Box[]): Box => ({ name, inside });
 const tree: Tree = {
@@ -17,7 +17,7 @@ const tree: Tree = {
 };
 
 it("numbers the boxes in the order they're written", () => {
-  expect(spots(tree).map(({ index, path }) => `${index} ${path}`)).toEqual([
+  expect(entries(tree).map(({ index, path }) => `${index} ${path}`)).toEqual([
     "0 Home",
     "1 Home.Menu",
     "2 Home.Menu.Menu",
@@ -57,13 +57,13 @@ it("says when an address fits no box, or two", () => {
 });
 
 it("makes an address as short as it can be", () => {
-  const shortest = spots(tree).map(({ path }) => short(tree, path));
+  const shortest = entries(tree).map(({ path }) => short(tree, path));
   expect(shortest).toEqual([
     ...["Home", "Menu", "Menu.Menu", "Menu.Save", "List", "Row", "Row.Save", "Name"],
     ...["Shop", "Price", "Phone", "Side", "Drawer"],
   ]);
   expect(shortest.map((address) => find(tree, address).path)).toEqual(
-    spots(tree).map(({ path }) => path),
+    entries(tree).map(({ path }) => path),
   );
 });
 

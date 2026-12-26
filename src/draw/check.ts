@@ -1,9 +1,12 @@
 // What the compiler refuses in a whole drawing: an address that fits no box, or two, and a name
 // that can't be one. The sentence becomes a missing property, so the message starts with it.
+import type { HAS_A_MARK, IS_A_NUMBER, IS_TAKEN, TAKEN } from "#bones/names";
+import type { IS_INSIDE } from "#bones/resolve";
 import type { Tree } from "#bones/tree";
 import type { Drawn } from "#draw/words";
 
-type Text<T> = T extends string ? T : never;
+/** A name as text. The key `1` of an object is a number. */
+type Text<T> = T extends string | number ? `${T}` : never;
 /** A box with a mistake is `any`. The compiler has spoken about it, so nothing more is said. */
 type Broken<B> = [0] extends [B & 1] ? true : false;
 
@@ -22,18 +25,24 @@ type Points<B> =
     ? {
         [N in keyof In]: Broken<In[N]> extends true
           ? never
-          : Own<Text<N>, In[N]> | `${Text<N>}.${Points<In[N]>}`;
+          : Wrong<Text<N>> | Own<Text<N>, In[N]> | `${Text<N>}.${Points<In[N]>}`;
       }[keyof In]
     : never;
-type Own<N extends string, B> =
+type Wrong<N extends string> =
+  | (N extends (typeof TAKEN)[number] ? `${N}: ${typeof IS_TAKEN}` : never)
+  | (N extends `${bigint}` ? `${N}: ${typeof IS_A_NUMBER}` : never)
   | (N extends `${string}${"." | ":" | "," | "/" | "->" | '"'}${string}`
-      ? `${N}: a name can't hold . : , / quotes or ->`
-      : never)
-  | (B extends Drawn<unknown, infer F, unknown>
-      ? F extends `${"over" | "near" | "to" | "same as"} ${infer A}`
+      ? `${N}: ${typeof HAS_A_MARK}`
+      : never);
+/** A slash before the address says that the box stands beside the other one. */
+type Own<N extends string, B> =
+  B extends Drawn<unknown, infer F, unknown>
+    ? F extends `near ${infer A}`
+      ? `${N} -> /${A}`
+      : F extends `${"over" | "to" | "same as"} ${infer A}`
         ? `${N} -> ${A}`
         : never
-      : never);
+    : never;
 
 /** An address with whatever it leaves out between its names. */
 type Loose<A extends string> = A extends `${infer Q}.${infer R}`
@@ -48,12 +57,18 @@ type Outer<M, All = M> = M extends string
     : never
   : never;
 type Lost<P, Q> = Q extends `${infer From} -> ${infer A}`
-  ? [Fits<P, A>] extends [never]
-    ? `${From} -> ${A}: there is no such box`
-    : [Outer<Fits<P, A>>] extends [never]
-      ? `${From} -> ${A}: two boxes are called that`
-      : never
+  ? A extends `/${infer B}`
+    ? Missed<P, From, B> | Beside<Outer<Fits<P, B>>, From, B>
+    : Missed<P, From, A>
   : Q;
+type Missed<P, From extends string, A extends string> = [Fits<P, A>] extends [never]
+  ? `${From} -> ${A}: there is no such box`
+  : [Outer<Fits<P, A>>] extends [never]
+    ? `${From} -> ${A}: two boxes are called that`
+    : never;
+type Beside<Other, From extends string, A extends string> = From extends `${Text<Other>}.${string}`
+  ? `${From} -> ${A}: ${typeof IS_INSIDE}`
+  : never;
 
 /** One of many, because a message starts with the sentence only when there is one. */
 type One<U> = (U extends unknown ? (x: () => U) => void : never) extends (x: infer I) => void

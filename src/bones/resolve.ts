@@ -1,7 +1,8 @@
 // Puts a drawing in order that somebody has just written: every address becomes whole. What
 // can't be is left out and listed, all of it at once. No box moves.
 import { isIn, seek } from "#bones/address";
-import { type Arrow, type Box, type Spot, spots, type Tree } from "#bones/tree";
+import { isOneLine, wrongName, wrongState } from "#bones/names";
+import { type Arrow, type Box, type Entry, entries, isUsed, type Tree } from "#bones/tree";
 
 export interface Wrong {
   /** The address of the box with the mistake. */
@@ -16,7 +17,7 @@ export interface Read {
 type Fail = (box: string, what: string) => undefined;
 
 /** A tree in order comes back as the same object. */
-export function settle(raw: Tree): Read {
+export function resolve(raw: Tree): Read {
   const wrong: Wrong[] = [];
   const fail: Fail = (box, what) => {
     wrong.push({ box, what });
@@ -24,7 +25,7 @@ export function settle(raw: Tree): Read {
   const boxes = sound(raw.boxes, "", fail);
   // From here on no two boxes have the same address, so they can be looked up.
   const tree = boxes === raw.boxes ? raw : { ...raw, boxes };
-  const whole = new Map(spots(tree).map((spot) => [spot.path, wholeBox(tree, spot, fail)]));
+  const whole = new Map(entries(tree).map((entry) => [entry.path, wholeBox(tree, entry, fail)]));
   const next = {
     boxes: swap(boxes, "", whole),
     arrows: keep(
@@ -77,44 +78,12 @@ function sound(boxes: readonly Box[], before: string, fail: Fail): readonly Box[
   return keep(next, boxes);
 }
 
-/** What `fill` calls a box's own values. They stand beside the names of the boxes inside it. */
-const TAKEN = new Set("is press to says value onType onEnter on onTurn".split(" "));
-
-/** Why a box can't have this name, if it can't. */
-function wrongName(name: string): string | undefined {
-  // Code keeps the boxes in an object, and an object puts whole numbers first.
-  if (/^\d+$/.test(name)) {
-    return `"${name}" alone can't be a name, put a word before it`;
-  }
-  if (TAKEN.has(name)) {
-    return `"${name}" is a word of fill, so start the name with a capital letter`;
-  }
-  // An object has some names already, such as toString. TypeScript 5.9 crashes on them.
-  if (name in {}) {
-    return `"${name}" is a word of JavaScript, give the box another name`;
-  }
-  return wrongWord(name);
-}
-/** Why neither a box nor a state can be called this: no notation could write it. */
-function wrongWord(name: string): string | undefined {
-  if (name === "") {
-    return "a name can't be empty";
-  }
-  if (/[.:,/"]|->/.test(name)) {
-    return `a name can't hold . : , / quotes or ->: ${name}`;
-  }
-  return isOneLine(name)
-    ? undefined
-    : `a name can't start or end with a space, or go on in a new line: "${name}"`;
-}
-const isOneLine = (text: string): boolean => text === text.trim() && !/[\n\r\t]/.test(text);
-
 type Mistake = readonly [why: string, without: Changed];
 /** What can't be, whatever stands around the box, and the facts that have to go. */
 function* wrongFacts(box: Box, isTop: boolean): Generator<Mistake> {
   const { name, kind, words, row, inside = [], same, onlyIn } = box;
   yield* wrongSizes(box);
-  const state = onlyIn === undefined ? undefined : wrongWord(onlyIn);
+  const state = onlyIn === undefined ? undefined : wrongState(onlyIn);
   if (state !== undefined) {
     yield [state, { onlyIn: undefined }];
   }
@@ -133,7 +102,16 @@ function* wrongFacts(box: Box, isTop: boolean): Generator<Mistake> {
   } else if (kind === undefined && words !== undefined) {
     yield [`"${name}" says something, so it needs a kind, such as text or button`, without];
   }
+  const empty = wrongWords(box, words);
+  if (empty !== undefined) {
+    yield [empty, { words: undefined }];
+  }
 }
+/** Why these can't be the words of a box, if they can't. They stand in the drawing, or come from code. */
+export const wrongWords = ({ kind }: Box, words: unknown): string | undefined =>
+  isUsed(kind) && typeof words === "string" && words.trim() === ""
+    ? `a ${kind} needs words, because not everybody can see it`
+    : undefined;
 /** Every number is a whole one above 0. Which way it goes, a word says. */
 function* wrongSizes({ wide, high, thick, turned, near = [] }: Box): Generator<Mistake> {
   const sizes: readonly (readonly [word: string, without: Changed, size: number | undefined])[] = [
@@ -144,18 +122,23 @@ function* wrongSizes({ wide, high, thick, turned, near = [] }: Box): Generator<M
     ...near.map(({ side, by }) => [side, { near: undefined }, by] as const),
   ];
   for (const [word, without, size] of sizes) {
-    if (size !== undefined && !(Number.isInteger(size) && size > 0)) {
-      yield [`${word} wants a whole number above 0, not ${size}`, without];
+    const why = size === undefined ? undefined : wrongSize(word, size);
+    if (why !== undefined) {
+      yield [why, without];
     }
   }
 }
+export const wrongSize = (word: string, size: number): string | undefined =>
+  Number.isInteger(size) && size > 0
+    ? undefined
+    : `${word} wants a whole number above 0, not ${size}`;
 
 /** The box with whole addresses, without those that can't be. */
-function wholeBox(tree: Tree, spot: Spot, fail: Fail): Box {
-  const { box, path } = spot;
+function wholeBox(tree: Tree, entry: Entry, fail: Fail): Box {
+  const { box, path } = entry;
   const whole = (
     address: string | undefined,
-    wrong: (tree: Tree, spot: Spot, other: Spot) => string | undefined = () => undefined,
+    wrong: (tree: Tree, entry: Entry, other: Entry) => string | undefined = () => undefined,
   ): string | undefined => {
     if (address === undefined) {
       return undefined;
@@ -164,11 +147,11 @@ function wholeBox(tree: Tree, spot: Spot, fail: Fail): Box {
     if (typeof other === "string") {
       return fail(path, other);
     }
-    const why = other === spot ? `no other box is called "${address}"` : wrong(tree, spot, other);
+    const why = other === entry ? `no other box is called "${address}"` : wrong(tree, entry, other);
     return why === undefined ? other.path : fail(path, why);
   };
   const near = box.near?.flatMap((one) => {
-    const to = whole(one.to);
+    const to = whole(one.to, wrongNear);
     return to === undefined ? [] : [to === one.to ? one : { ...one, to }];
   });
   return withFacts(box, {
@@ -178,39 +161,57 @@ function wholeBox(tree: Tree, spot: Spot, fail: Fail): Box {
   });
 }
 
-const screenOf = ({ path }: Spot): string => path.split(".", 1)[0] ?? path;
-
-/** Why a box can't lie over this other one, if it can't. */
-function wrongOver(tree: Tree, spot: Spot, over: Spot): string | undefined {
-  const { name } = spot.box;
-  if (spot.parent && screenOf(spot) !== screenOf(over)) {
-    return `"${name}" can't lie over a box of another screen`;
-  }
-  return restsOn(tree, over, spot) ? `"${name}" can't lie over itself` : undefined;
+/** Whether both are never on one page. A box at the top stands on a page of its own, or on the board. */
+function isElsewhere({ path, parent }: Entry, other: Entry): boolean {
+  const [screen = path] = path.split(".", 1);
+  return parent !== undefined && !isIn(other.path, screen);
 }
 
-/** Whether the other one is below this box. Below it is what it stands in and what it lies over. */
-function restsOn(tree: Tree, spot: Spot, other: Spot, seen = new Set<Spot>()): boolean {
-  if (spot === other) {
+/** Why a box can't lie over this other one, if it can't. */
+function wrongOver(tree: Tree, entry: Entry, over: Entry): string | undefined {
+  const { name } = entry.box;
+  if (isElsewhere(entry, over)) {
+    return `"${name}" can't lie over a box of another screen`;
+  }
+  return restsOn(tree, over, entry) ? `"${name}" can't lie over itself` : undefined;
+}
+
+export const IS_INSIDE =
+  "a box can't stand beside, behind or in front of the one it's inside of. To cover it, say over";
+/** Why a box can't get its place from this other one, if it can't. */
+function wrongNear(tree: Tree, entry: Entry, other: Entry): string | undefined {
+  const { name } = entry.box;
+  if (isIn(entry.path, other.path)) {
+    return IS_INSIDE;
+  }
+  if (isElsewhere(entry, other)) {
+    return `"${name}" can't stand beside a box of another screen`;
+  }
+  return restsOn(tree, other, entry) ? `"${name}" can't get its place from itself` : undefined;
+}
+
+/** Whether a box gets its place from this other one: it stands in it, lies over it or stands beside it. */
+function restsOn(tree: Tree, entry: Entry, other: Entry, seen = new Set<Entry>()): boolean {
+  if (entry === other) {
     return true;
   }
-  if (seen.has(spot)) {
+  if (seen.has(entry)) {
     return false;
   }
-  seen.add(spot);
-  const { box, parent } = spot;
-  const over = box.over === undefined ? undefined : seek(tree, box.over);
-  return [parent, over].some(
+  seen.add(entry);
+  const { box, parent } = entry;
+  const others = [box.over ?? [], (box.near ?? []).map(({ to }) => to)].flat();
+  return [parent, ...others.map((address) => seek(tree, address))].some(
     (next) => typeof next === "object" && restsOn(tree, next, other, seen),
   );
 }
 
 /** Why a box can't repeat this part, if it can't. */
-const wrongSame = (tree: Tree, { box, path }: Spot, part: Spot): string | undefined =>
+const wrongSame = (tree: Tree, { box, path }: Entry, part: Entry): string | undefined =>
   holds(tree, part, path) ? `"${box.name}" can't be a part of itself` : undefined;
 
 /** Whether a part holds the box at this path, when everything it repeats is drawn out. */
-function holds(tree: Tree, part: Spot, path: string, seen = new Set<Spot>()): boolean {
+function holds(tree: Tree, part: Entry, path: string, seen = new Set<Entry>()): boolean {
   if (isIn(path, part.path)) {
     return true;
   }

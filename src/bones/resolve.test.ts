@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { find } from "#bones/address";
-import { settle } from "#bones/settle";
-import { type Box, spots, type Tree } from "#bones/tree";
+import { resolve } from "#bones/resolve";
+import { type Box, entries, type Tree } from "#bones/tree";
 
 /** Two screens. The boxes stand in the first one. */
 const home = (...inside: readonly Box[]): Tree => ({
@@ -27,7 +27,7 @@ it("makes every address whole, and what it doesn't touch stays the same object",
       { from: "Home.List.Row", to: "Shop", does: "" },
     ],
   };
-  const { tree, wrong } = settle(raw);
+  const { tree, wrong } = resolve(raw);
   expect(wrong).toEqual([]);
   expect(find(tree, "Ask").box).toEqual({
     name: "Ask",
@@ -38,7 +38,7 @@ it("makes every address whole, and what it doesn't touch stays the same object",
   expect(tree.arrows[0]).toEqual({ from: "Home.Head.Save", to: "Home.Ask", does: "opens" });
   expect(tree.arrows[1]).toBe(raw.arrows[1]);
   expect(find(tree, "List").box).toBe(list);
-  expect(settle(tree).tree).toBe(tree);
+  expect(resolve(tree).tree).toBe(tree);
 });
 
 const PART = "is a part used again, so it can't hold anything of its own";
@@ -62,19 +62,19 @@ const mistakes: readonly Mistake[] = [
     "a name that is a number",
     [{ name: "12" }],
     "Home.12",
-    `"12" alone can't be a name, put a word before it`,
+    "a number alone can't be a name, so put a word before it",
   ],
   [
     "a name that fill needs",
-    [{ name: "press" }],
-    "Home.press",
-    `"press" is a word of fill, so start the name with a capital letter`,
+    [{ name: "value" }],
+    "Home.value",
+    "this name is a word of fill, so start it with a capital letter",
   ],
   [
     "a name that every object has",
     [{ name: "toString" }],
     "Home.toString",
-    `"toString" is a word of JavaScript, give the box another name`,
+    `"toString" is a word of JavaScript, so give the box another name`,
   ],
   [
     "a name that is there already",
@@ -125,6 +125,13 @@ const mistakes: readonly Mistake[] = [
     { name: "Hint" },
   ],
   [
+    "empty words where somebody has to hear what a thing is",
+    [{ name: "Save", kind: "button", words: "" }],
+    "Home.Save",
+    "a button needs words, because not everybody can see it",
+    save,
+  ],
+  [
     "a part used again that says something",
     [save, { name: "Side", same: "Save", words: "Hi" }],
     "Home.Side",
@@ -167,6 +174,20 @@ const mistakes: readonly Mistake[] = [
     { name: "Ask" },
   ],
   [
+    "a box beside another screen",
+    [{ name: "Ask", near: [{ side: "right of", to: "Shop", by: 8 }] }],
+    "Home.Ask",
+    `"Ask" can't stand beside a box of another screen`,
+    { name: "Ask" },
+  ],
+  [
+    "a box in front of the one it's inside of",
+    [{ name: "Ask", near: [{ side: "in front of", to: "Home" }] }],
+    "Home.Ask",
+    "a box can't stand beside, behind or in front of the one it's inside of. To cover it, say over",
+    { name: "Ask" },
+  ],
+  [
     "a part inside itself",
     [{ name: "List", inside: [{ name: "Row", same: "List" }] }],
     "Home.List.Row",
@@ -175,15 +196,15 @@ const mistakes: readonly Mistake[] = [
   ],
 ];
 it.each(mistakes)("leaves out %s", (_, boxes, at, what, left) => {
-  const { tree, wrong } = settle(home(...boxes));
+  const { tree, wrong } = resolve(home(...boxes));
   expect(wrong).toEqual([{ box: at, what }]);
-  expect(spots(tree).find(({ path }) => path === at)?.box).toEqual(left);
+  expect(entries(tree).find(({ path }) => path === at)?.box).toEqual(left);
   // What is left is in order.
-  expect(settle(tree)).toEqual({ tree, wrong: [] });
+  expect(resolve(tree)).toEqual({ tree, wrong: [] });
 });
 
-it("finds boxes that lie over each other or repeat each other", () => {
-  const over = settle(
+it("finds boxes that lie over, stand beside or repeat each other", () => {
+  const over = resolve(
     home(
       { name: "Ada", over: "Ben" },
       { name: "Ben", over: "Cleo" },
@@ -198,7 +219,19 @@ it("finds boxes that lie over each other or repeat each other", () => {
       what: `"${name}" can't lie over itself`,
     })),
   );
-  const same = settle(
+  const near = resolve(
+    home(
+      { name: "Ada", near: [{ side: "above", to: "Top" }] },
+      { name: "Ben", inside: [{ name: "Top" }], near: [{ side: "right of", to: "Ada" }] },
+    ),
+  );
+  expect(near.wrong).toEqual(
+    ["Ada", "Ben"].map((name) => ({
+      box: `Home.${name}`,
+      what: `"${name}" can't get its place from itself`,
+    })),
+  );
+  const same = resolve(
     home(
       { name: "Ada", inside: [{ name: "Top", same: "Ben" }] },
       { name: "Ben", inside: [{ name: "End", same: "Ada" }] },
@@ -212,7 +245,7 @@ it("finds boxes that lie over each other or repeat each other", () => {
 });
 
 it("leaves out arrows that can't be, and lists every mistake at once", () => {
-  const { tree, wrong } = settle({
+  const { tree, wrong } = resolve({
     ...home(save, { name: "Hint", wide: -1, over: "Hmoe" }),
     arrows: [
       { from: "Sve", to: "Hint", does: "opens" },

@@ -21,5 +21,7 @@ export {
   title,
   toggle,
 } from "#draw/draw";
+export { each, fill, type Filled } from "#draw/fill";
+export type { Button, Field, Fill, Item, Link, Press, Rows, Toggle } from "#draw/needs";
 // Nobody writes these. But an app that makes .d.ts files has to be able to name them.
 export type { Drawn, Holder, Page, Part, Plain, Says, Screen } from "#draw/words";

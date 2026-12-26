@@ -1,6 +1,6 @@
 // The words of a drawing as running code. Each one adds a fact and hands on a new chain.
 // words.ts has their types, and check.ts what the compiler refuses in a whole drawing.
-import { settle } from "#bones/settle";
+import { resolve, wrongSize } from "#bones/resolve";
 import type { Arrow, Box, Facts, Kind, Place, Side, Tree } from "#bones/tree";
 import type { Drawing, Right, Tops } from "#draw/check";
 import {
@@ -68,9 +68,14 @@ const WORDS = Object.create(null, {
   leftOf: near("left of"),
   above: near("above"),
   below: near("below"),
-  turned: given((from, degrees: number, side: "left" | "right") =>
-    add(from, { turned: side === "left" ? degrees : -degrees }),
-  ),
+  turned: given((from, degrees: number, side: "left" | "right") => {
+    // A minus would turn it to the other side, and nobody would notice.
+    const why = wrongSize("turned", degrees);
+    if (why !== undefined) {
+      throw new Error(why);
+    }
+    return add(from, { turned: side === "left" ? degrees : -degrees });
+  }),
   onlyIn: given((from, onlyIn: string) => add(from, { onlyIn })),
   to: given((from, to: string, does?: string) => {
     const said = from[SAID];
@@ -159,14 +164,14 @@ export const text = kind("text");
 export const picture = kind("picture");
 /** Something to press: `button("Save")`. */
 export const button = kind("button");
-/** It leads to another page: `link("Home")`. */
+/** It leads to another page: `link("Home")`. Code says where, such as "/home". */
 export const link = kind("link");
 /** Something to type into. Its words stand there while it's empty. */
 export const field = kind("field");
 /** A switch, to turn something on and off. */
-export const toggle = kind("switch");
+export const toggle = kind("toggle");
 /** A 3D model. */
-export const model = kind("3D model");
+export const model = kind("model");
 
 /** A part of the back end that answers others. */
 export const service = kind("service");
@@ -187,7 +192,7 @@ export const same = <const A extends string>(part: A): Part<`same as ${A}`> =>
 
 /** A whole drawing, as the only thing in its file: `export default drawing({ ... })`. */
 export function drawing<const D extends Tops>(boxes: Right<D>): Drawing<D> {
-  const { tree, wrong } = settle(treeOf(boxes as unknown as Inside));
+  const { tree, wrong } = resolve(treeOf(boxes as unknown as Inside));
   if (wrong.length > 0) {
     // The compiler can't see these. So here they are, all of them at once.
     const list = wrong.map((one) => `  ${one.box}: ${one.what}`);
