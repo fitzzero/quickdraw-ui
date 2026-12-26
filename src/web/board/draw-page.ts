@@ -1,0 +1,87 @@
+// A hand pulls on the empty board. A rectangle becomes a page: that of a phone when it's tall, and that of a
+// desk when it's wide. A line that goes across a page cuts it, wherever it begins.
+import { cut } from "#board/cut";
+import type { Reading } from "#board/reading";
+import { between, type Point, type Rect } from "#board/rect";
+import { pageFrom } from "#board/view";
+import type { Act, Ghost } from "#web/board/act";
+import { isLine } from "#web/board/draw-box";
+import type { Over } from "#web/board/over";
+import type { Sheet } from "#web/board/sheets";
+import type { Surface } from "#web/board/surface";
+
+/** Nobody means a page who pulls less than this, in pixels of the window. */
+const LEAST = 24;
+
+export class DrawPage implements Act {
+  readonly cursor = "crosshair";
+  ghosts: readonly Ghost[] = [];
+  private readonly surface: Surface;
+  private readonly from: Point;
+  private readonly slack: number;
+  /** What to do with a line that cuts nothing. */
+  private readonly onLine: (line: Rect) => void;
+  private to: Point;
+  private page: Rect | undefined;
+  private reading: Reading | undefined;
+
+  constructor(surface: Surface, from: Point, slack: number, onLine: (line: Rect) => void) {
+    [this.surface, this.from, this.to, this.onLine] = [surface, from, from, onLine];
+    this.slack = slack / surface.view.zoom;
+  }
+  private get isLine(): boolean {
+    return isLine(between(this.from, this.to), this.slack, this.surface.view.zoom);
+  }
+  move(at: Point): void {
+    const { surface, from } = this;
+    this.to = at;
+    const { wide, high } = between(from, at);
+    const isBig = Math.min(wide, high) * surface.view.zoom > LEAST;
+    this.page = isBig && !this.isLine ? surface.freePlace(pageFrom(from, at)) : undefined;
+    const crossed = this.isLine
+      ? surface.sheetAt([(from[0] + at[0]) / 2, (from[1] + at[1]) / 2])
+      : undefined;
+    this.reading = crossed && this.cut(crossed);
+    const { reading } = this;
+    this.ghosts =
+      reading && crossed ? [{ page: crossed.name, laid: reading.after, box: reading.box }] : [];
+  }
+  private cut({ laid, at }: Sheet): Reading | undefined {
+    const on = ([x, y]: Point): Point => [x - at[0], y - at[1]];
+    return cut(laid, { from: on(this.from), to: on(this.to), slack: this.slack });
+  }
+  end(): void {
+    const { surface, page, reading, from, to } = this;
+    if (reading) {
+      if (surface.make(reading.changes)) {
+        surface.pick(surface.copy.whereIs(reading.box));
+      }
+    } else if (this.isLine) {
+      this.onLine(between(from, to));
+    } else if (page) {
+      addPage(surface, page);
+    }
+  }
+  show(over: Over): void {
+    const { from, to, page } = this;
+    const { hand } = over.tint;
+    const drawn = between(from, to);
+    if (this.isLine) {
+      over.line(drawn, hand);
+      return;
+    }
+    if (page) {
+      over.box(page, { edge: hand, fill: (hand & 0xffffff00) | 0x14, round: 8 * over.view.zoom });
+    }
+    over.box(drawn, { edge: over.tint.soft, line: 1, round: 4 });
+  }
+}
+/** Puts a page there, selects it, and brings it into sight. */
+export function addPage(surface: Surface, rect: Rect): void {
+  const { x, y, wide, high } = rect;
+  const box = { name: "Page", kind: "screen", wide, high } as const;
+  if (surface.make([{ do: "add", box }], { places: { Page: [x, y] } })) {
+    surface.pick(surface.copy.whereIs("Page"));
+    surface.reveal(rect);
+  }
+}

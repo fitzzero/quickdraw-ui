@@ -8,5 +8,6 @@
   "checks": 1.5,
   "twin": 10,
   "web": 26,
+  "web/board": 66,
   "all": 45
 }
