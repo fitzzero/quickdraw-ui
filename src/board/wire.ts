@@ -65,7 +65,7 @@ export interface Start {
   readonly runs?: readonly (readonly [at: number, id: string])[];
 }
 
-/** What a hand is doing right now. Nobody keeps it. */
+/** What a hand is doing right now. Nobody keeps it. A hand with nothing in it (`{}`) means that this page has gone. */
 export interface Hand {
   readonly at?: readonly [x: number, y: number];
   readonly box?: string;
@@ -80,6 +80,7 @@ export interface Wire {
   send(sent: Sent): Promise<{ n?: number; isTaken?: true; wrong: readonly string[] }>;
   /** At most 20 a second. */
   hand(hand: Hand): void;
+  /** Hears other hands, and `{ by, page }` with nothing else in it when a page has gone. */
   hands(heard: (hand: Hand & { by: Who; page: string }) => void): () => void;
 }
 

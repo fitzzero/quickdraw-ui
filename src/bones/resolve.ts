@@ -202,9 +202,12 @@ function* wrongSizes({ wide, high, thick, turned }: Box): Generator<Mistake> {
     }
   }
 }
+export const MAX_SIZE = 1_000_000;
 export const wrongSize = (word: string, size: number): string | undefined =>
   Number.isInteger(size) && size > 0
-    ? undefined
+    ? size <= MAX_SIZE
+      ? undefined
+      : `${word} is at most ${MAX_SIZE}, not ${size}`
     : `${word} wants a whole number above 0, not ${size}`;
 
 /** The boxes that point to others, with whole addresses and without those that can't be. */

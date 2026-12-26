@@ -50,7 +50,7 @@ export function normalizeNote(note: Note, by?: Who): ActiveNote | undefined {
     id: note.id,
     says: note.says,
     ...(note.on !== undefined && { on: note.on }),
-    ...(note.at !== undefined && { at: note.at }),
+    ...(note.at !== undefined && { at: [note.at[0] || 0, note.at[1] || 0] as const }),
     ...(author !== undefined && { by: author }),
     ...(asks && { asks: true }),
   };
@@ -69,13 +69,14 @@ export function applyBeside(
   let changed = false;
   for (const [path, place] of Object.entries(beside.places ?? {})) {
     const prev = places.get(path) ?? null;
-    if (!isSame(prev, place)) {
+    const clean = place === null ? null : ([place[0] || 0, place[1] || 0] as const);
+    if (!isSame(prev, clean)) {
       changed = true;
     }
-    if (place === null) {
+    if (clean === null) {
       places.delete(path);
     } else {
-      places.set(path, place);
+      places.set(path, clean);
     }
   }
   for (const raw of beside.notes ?? []) {

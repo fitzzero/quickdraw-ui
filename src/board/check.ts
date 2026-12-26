@@ -1,0 +1,504 @@
+// Checks every stroke and hand that comes in from outside before a room touches it. Knows every
+// kind, place, side and fact from `#bones`, refuses unknown fields, caps sizes, and never throws.
+import type { Beside, Hand, Note, Sent } from "#board/wire";
+import type { Change } from "#bones/act";
+import { wrongLevel } from "#bones/address";
+import { isOneLine, wrongName, wrongState } from "#bones/names";
+import { wrongDoes, wrongSize } from "#bones/resolve";
+import { type Arrow, type Facts, KINDS, type Near, PLACES, SIDES } from "#bones/tree";
+
+export const MAX_CHANGES = 500;
+export const MAX_BOXES = 2_000;
+export const MAX_PLACES = 500;
+export const MAX_NOTES = 200;
+export const MAX_NAME = 120;
+export const MAX_DOES = 240;
+export const MAX_WORDS = 10_000;
+export const MAX_COORD = 1_000_000;
+const MAX_NOT = 20;
+
+type Dict = Record<string, unknown>;
+type Keys<T> = Readonly<Record<keyof Required<T>, true>>;
+
+const SENT_KEYS: Keys<Sent> = {
+  id: true,
+  page: true,
+  at: true,
+  changes: true,
+  beside: true,
+  undoes: true,
+};
+const BESIDE_KEYS: Keys<Beside> = { places: true, notes: true };
+const NOTE_KEYS: Keys<Note> = { id: true, says: true, on: true, at: true, by: true, asks: true };
+const NEAR_KEYS: Keys<Near> = { side: true, to: true, by: true };
+const ARROW_KEYS: Keys<Arrow> = { from: true, to: true, does: true };
+const HAND_DOES: Readonly<Record<NonNullable<Hand["does"]>, true>> = {
+  draws: true,
+  carries: true,
+  types: true,
+  looks: true,
+  thinks: true,
+  waits: true,
+};
+
+function isPlainObject(value: unknown): value is Dict {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return (
+    (proto === Object.prototype || proto === null) &&
+    Object.getOwnPropertySymbols(value).length === 0
+  );
+}
+
+function isPlainArray(value: unknown): value is readonly unknown[] {
+  return (
+    Array.isArray(value) &&
+    Object.getPrototypeOf(value) === Array.prototype &&
+    Object.keys(value).length === value.length &&
+    Object.getOwnPropertySymbols(value).length === 0
+  );
+}
+
+function checkList(
+  value: unknown,
+  max: number,
+  label: string,
+  each: (item: unknown) => string | undefined,
+): string | undefined {
+  if (!isPlainArray(value) || value.length > max) {
+    return label;
+  }
+  for (const item of value) {
+    const why = each(item);
+    if (why !== undefined) {
+      return why;
+    }
+  }
+  return undefined;
+}
+
+function optField(
+  obj: Dict,
+  key: string,
+  check: (value: unknown) => string | undefined,
+): string | undefined {
+  return Object.hasOwn(obj, key) ? check(obj[key]) : undefined;
+}
+
+function unknownKey(
+  obj: Dict,
+  allowed: Readonly<Record<string, true>>,
+  where: string,
+): string | undefined {
+  for (const key of Object.keys(obj)) {
+    if (!Object.hasOwn(allowed, key)) {
+      return `${where}: unknown field "${key}"`;
+    }
+  }
+  return undefined;
+}
+
+const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const hasBadChars = (text: string): boolean => text.includes("\0") || LONE.test(text);
+
+function checkId(label: string, value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_NAME) {
+    return `${label} must be a text of 1 to ${MAX_NAME} letters`;
+  }
+  return isOneLine(value) && !hasBadChars(value) ? undefined : `${label} must be one clean line`;
+}
+
+function checkFreeText(label: string, value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > MAX_WORDS) {
+    return `${label} must be a text of at most ${MAX_WORDS} letters`;
+  }
+  return hasBadChars(value) ? `${label} can't hold a null byte or a broken letter` : undefined;
+}
+
+function checkBoxName(label: string, value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > MAX_NAME || hasBadChars(value)) {
+    return `${label} must be a name of at most ${MAX_NAME} letters`;
+  }
+  const why = wrongName(value);
+  return why === undefined ? undefined : `${label}: ${why}`;
+}
+
+function checkAddress(label: string, value: unknown, allowEmpty = false): string | undefined {
+  if (typeof value !== "string") {
+    return `${label} must be an address`;
+  }
+  if (value === "") {
+    return allowEmpty ? undefined : `${label} can't be empty`;
+  }
+  const parts = value.split(".");
+  if (parts.length > (allowEmpty ? 99 : 100)) {
+    return `${label}: a drawing is at most 100 levels deep`;
+  }
+  for (const part of parts) {
+    const why = checkBoxName(label, part);
+    if (why !== undefined) {
+      return why;
+    }
+  }
+  return undefined;
+}
+
+const checkCoord = (label: string, v: unknown): string | undefined =>
+  typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= MAX_COORD
+    ? undefined
+    : `${label} must be a finite number within ${MAX_COORD}`;
+
+const checkPoint = (label: string, v: unknown): string | undefined =>
+  !isPlainArray(v) || v.length !== 2
+    ? `${label} must be [x, y]`
+    : (checkCoord(`${label}[0]`, v[0]) ?? checkCoord(`${label}[1]`, v[1]));
+
+function checkDraft(value: unknown): string | undefined {
+  if (!isPlainArray(value) || value.length !== 4) {
+    return "draft must be [x, y, wide, high]";
+  }
+  for (let i = 0; i < 4; i++) {
+    const bad = checkCoord(`draft[${i}]`, value[i]);
+    if (bad !== undefined) {
+      return bad;
+    }
+  }
+  return (value[2] as number) >= 0 && (value[3] as number) >= 0
+    ? undefined
+    : "draft size can't be below 0";
+}
+
+const checkTrue = (label: string, v: unknown): string | undefined =>
+  v === true ? undefined : `${label} can only be true`;
+
+const checkPositiveSize = (word: string, v: unknown): string | undefined =>
+  typeof v === "number" ? wrongSize(word, v) : `${word} must be a number`;
+
+const checkTurned = (v: unknown): string | undefined =>
+  typeof v !== "number" || !Number.isInteger(v) || v === 0
+    ? `turned wants a whole number other than 0, not ${String(v)}`
+    : wrongSize("turned", Math.abs(v));
+
+function checkNearItem(value: unknown, seen: Set<string>): string | undefined {
+  if (!isPlainObject(value)) {
+    return "near item must be an object";
+  }
+  const extra = unknownKey(value, NEAR_KEYS, "near");
+  if (extra !== undefined) {
+    return extra;
+  }
+  const side = value["side"];
+  if (typeof side !== "string" || !(SIDES as readonly string[]).includes(side)) {
+    return `unknown side "${String(side)}"`;
+  }
+  if (seen.has(side)) {
+    return `"${side}" is said twice`;
+  }
+  seen.add(side);
+  return (
+    checkAddress(`near.${side}`, value["to"]) ??
+    optField(value, "by", (v) => checkPositiveSize(side, v))
+  );
+}
+
+function checkNearList(value: unknown): string | undefined {
+  const seen = new Set<string>();
+  return checkList(
+    value,
+    SIDES.length,
+    `near must be a list of at most ${SIDES.length} sides`,
+    (item) => checkNearItem(item, seen),
+  );
+}
+
+const FACT_CHECKS: {
+  readonly [K in keyof Required<Facts>]: (value: unknown) => string | undefined;
+} = {
+  kind: (v) =>
+    typeof v === "string" && (KINDS as readonly string[]).includes(v)
+      ? undefined
+      : `unknown kind "${String(v)}"`,
+  words: (v) => checkFreeText("words", v),
+  row: (v) => checkTrue("row", v),
+  wide: (v) => checkPositiveSize("wide", v),
+  high: (v) => checkPositiveSize("high", v),
+  thick: (v) => checkPositiveSize("thick", v),
+  rest: (v) => checkTrue("rest", v),
+  many: (v) => checkTrue("many", v),
+  scrolls: (v) => checkTrue("scrolls", v),
+  over: (v) => checkAddress("over", v),
+  at: (v) =>
+    typeof v === "string" && (PLACES as readonly string[]).includes(v)
+      ? undefined
+      : `unknown place "${String(v)}"`,
+  near: checkNearList,
+  turned: checkTurned,
+  same: (v) => checkAddress("same", v),
+  onlyIn: (v) =>
+    typeof v === "string" && v.length <= MAX_NAME && !hasBadChars(v)
+      ? wrongState(v)
+      : `onlyIn must be a state name of at most ${MAX_NAME} letters`,
+};
+
+function checkFactsObject(obj: Dict, skipBoxKeys = false): string | undefined {
+  for (const key of Object.keys(obj)) {
+    if (skipBoxKeys && (key === "name" || key === "inside")) {
+      continue;
+    }
+    if (!Object.hasOwn(FACT_CHECKS, key)) {
+      return `unknown fact "${key}"`;
+    }
+    const why = FACT_CHECKS[key as keyof Facts](obj[key]);
+    if (why !== undefined) {
+      return why;
+    }
+  }
+  return undefined;
+}
+
+function checkBox(value: unknown, level: number, budget: { boxes: number }): string | undefined {
+  const tooDeep = wrongLevel(level);
+  if (tooDeep !== undefined) {
+    return tooDeep;
+  }
+  if (!isPlainObject(value)) {
+    return "box must be an object";
+  }
+  budget.boxes += 1;
+  if (budget.boxes > MAX_BOXES) {
+    return `a stroke can add at most ${MAX_BOXES} boxes`;
+  }
+  return (
+    checkBoxName("box.name", value["name"]) ??
+    checkFactsObject(value, true) ??
+    optField(value, "inside", (inside) =>
+      checkList(inside, MAX_BOXES, "inside must be a list of boxes", (kid) =>
+        checkBox(kid, level + 1, budget),
+      ),
+    )
+  );
+}
+
+function checkWhere(value: unknown): string | undefined {
+  if (value === "first" || value === "last") {
+    return undefined;
+  }
+  if (!isPlainObject(value)) {
+    return 'place must be "first", "last", { after } or { before }';
+  }
+  const keys = Object.keys(value);
+  const [only] = keys;
+  return keys.length === 1 && (only === "after" || only === "before")
+    ? checkAddress(`place.${only}`, value[only])
+    : 'place must have only "after" or "before"';
+}
+
+function checkArrow(value: unknown): string | undefined {
+  if (!isPlainObject(value)) {
+    return "arrow must be an object";
+  }
+  const head =
+    unknownKey(value, ARROW_KEYS, "arrow") ??
+    checkAddress("arrow.from", value["from"]) ??
+    checkAddress("arrow.to", value["to"]);
+  if (head !== undefined) {
+    return head;
+  }
+  const does = value["does"];
+  return typeof does === "string" && does.length <= MAX_DOES && !hasBadChars(does)
+    ? wrongDoes(does)
+    : `arrow.does must be a text of at most ${MAX_DOES} letters`;
+}
+
+const ADD_KEYS = { do: true, into: true, box: true, place: true } as const;
+const SET_KEYS = { do: true, box: true, facts: true, not: true } as const;
+const MOVE_KEYS = { do: true, box: true, into: true, place: true } as const;
+const RENAME_KEYS = { do: true, box: true, name: true } as const;
+const REMOVE_KEYS = { do: true, box: true } as const;
+const ARROW_CHANGE_KEYS = { do: true, arrow: true } as const;
+
+const checkNotList = (value: unknown): string | undefined =>
+  checkList(value, MAX_NOT, `not must be a list of at most ${MAX_NOT} fact names`, (item) =>
+    typeof item === "string" && Object.hasOwn(FACT_CHECKS, item)
+      ? undefined
+      : `unknown fact "${String(item)}" in not`,
+  );
+
+const CHANGE_CHECKS: Readonly<
+  Record<Change["do"], (obj: Dict, budget: { boxes: number }) => string | undefined>
+> = {
+  add(obj, budget) {
+    const head =
+      unknownKey(obj, ADD_KEYS, "add") ??
+      optField(obj, "into", (v) => checkAddress("into", v, true)) ??
+      optField(obj, "place", checkWhere);
+    if (head !== undefined) {
+      return head;
+    }
+    const into = typeof obj["into"] === "string" ? obj["into"] : "";
+    return checkBox(obj["box"], into === "" ? 0 : into.split(".").length, budget);
+  },
+  set(obj) {
+    const head = unknownKey(obj, SET_KEYS, "set") ?? checkAddress("box", obj["box"]);
+    if (head !== undefined) {
+      return head;
+    }
+    const facts = obj["facts"];
+    if (!isPlainObject(facts)) {
+      return "facts must be an object";
+    }
+    return checkFactsObject(facts) ?? optField(obj, "not", checkNotList);
+  },
+  move: (obj) =>
+    unknownKey(obj, MOVE_KEYS, "move") ??
+    checkAddress("box", obj["box"]) ??
+    optField(obj, "into", (v) => checkAddress("into", v, true)) ??
+    optField(obj, "place", checkWhere),
+  rename: (obj) =>
+    unknownKey(obj, RENAME_KEYS, "rename") ??
+    checkAddress("box", obj["box"]) ??
+    checkBoxName("name", obj["name"]),
+  remove: (obj) => unknownKey(obj, REMOVE_KEYS, "remove") ?? checkAddress("box", obj["box"]),
+  connect: (obj) => unknownKey(obj, ARROW_CHANGE_KEYS, "connect") ?? checkArrow(obj["arrow"]),
+  disconnect: (obj) => unknownKey(obj, ARROW_CHANGE_KEYS, "disconnect") ?? checkArrow(obj["arrow"]),
+};
+
+function checkChange(value: unknown, budget: { boxes: number }): string | undefined {
+  if (!isPlainObject(value)) {
+    return "change must be an object";
+  }
+  const verb = value["do"];
+  return typeof verb === "string" && Object.hasOwn(CHANGE_CHECKS, verb)
+    ? CHANGE_CHECKS[verb as Change["do"]](value, budget)
+    : `unknown change "${String(verb)}"`;
+}
+
+function checkNote(value: unknown): string | undefined {
+  if (!isPlainObject(value)) {
+    return "note must be an object";
+  }
+  return (
+    unknownKey(value, NOTE_KEYS, "note") ??
+    checkId("note.id", value["id"]) ??
+    (value["says"] === null ? undefined : checkFreeText("note.says", value["says"])) ??
+    optField(value, "on", (v) => checkAddress("note.on", v)) ??
+    optField(value, "at", (v) => checkPoint("note.at", v)) ??
+    optField(value, "by", (v) => checkId("note.by", v)) ??
+    optField(value, "asks", (v) => checkTrue("note.asks", v))
+  );
+}
+
+function checkPlaces(value: unknown): string | undefined {
+  if (!isPlainObject(value)) {
+    return "beside.places must be an object";
+  }
+  const keys = Object.keys(value);
+  if (keys.length > MAX_PLACES) {
+    return `beside.places can hold at most ${MAX_PLACES} entries`;
+  }
+  for (const key of keys) {
+    const spot = value[key];
+    const why =
+      checkAddress("beside.places", key) ??
+      (spot === null ? undefined : checkPoint(`beside.places.${key}`, spot));
+    if (why !== undefined) {
+      return why;
+    }
+  }
+  return undefined;
+}
+
+function checkBeside(value: unknown): string | undefined {
+  if (!isPlainObject(value)) {
+    return "beside must be an object";
+  }
+  return (
+    unknownKey(value, BESIDE_KEYS, "beside") ??
+    optField(value, "places", checkPlaces) ??
+    optField(value, "notes", (notes) =>
+      checkList(
+        notes,
+        MAX_NOTES,
+        `beside.notes must be a list of at most ${MAX_NOTES} remarks`,
+        checkNote,
+      ),
+    )
+  );
+}
+
+function checkSentInner(value: unknown): string | undefined {
+  if (!isPlainObject(value)) {
+    return "stroke must be an object";
+  }
+  const head =
+    unknownKey(value, SENT_KEYS, "stroke") ??
+    checkId("id", value["id"]) ??
+    checkId("page", value["page"]);
+  if (head !== undefined) {
+    return head;
+  }
+  const at = value["at"];
+  if (typeof at !== "number" || !Number.isSafeInteger(at) || at < 0) {
+    return "at must be a whole number from 0 on";
+  }
+  const budget = { boxes: 0 };
+  return (
+    checkList(
+      value["changes"],
+      MAX_CHANGES,
+      `changes must be a list of at most ${MAX_CHANGES} changes`,
+      (item) => checkChange(item, budget),
+    ) ??
+    optField(value, "beside", checkBeside) ??
+    optField(value, "undoes", (v) => checkId("undoes", v))
+  );
+}
+
+const HAND_CHECKS: {
+  readonly [K in keyof Required<Hand>]: (value: unknown) => string | undefined;
+} = {
+  at: (v) => checkPoint("hand.at", v),
+  box: (v) => checkAddress("hand.box", v),
+  does: (v) =>
+    typeof v === "string" && Object.hasOwn(HAND_DOES, v)
+      ? undefined
+      : `unknown hand action "${String(v)}"`,
+  draft: checkDraft,
+  words: (v) => checkFreeText("hand.words", v),
+};
+
+function checkHandInner(value: unknown): string | undefined {
+  if (!isPlainObject(value)) {
+    return "hand must be an object";
+  }
+  for (const key of Object.keys(value)) {
+    if (!Object.hasOwn(HAND_CHECKS, key)) {
+      return `hand: unknown field "${key}"`;
+    }
+    const why = HAND_CHECKS[key as keyof Hand](value[key]);
+    if (why !== undefined) {
+      return why;
+    }
+  }
+  return undefined;
+}
+
+/** Says what is wrong with an incoming stroke, or nothing. Never throws. */
+export function wrongSent(value: unknown): string | undefined {
+  try {
+    return checkSentInner(value);
+  } catch {
+    return "stroke could not be read";
+  }
+}
+
+/** Says what is wrong with an incoming hand, or nothing. `{}` means the page has gone. Never throws. */
+export function wrongHand(value: unknown): string | undefined {
+  try {
+    return checkHandInner(value);
+  } catch {
+    return "hand could not be read";
+  }
+}

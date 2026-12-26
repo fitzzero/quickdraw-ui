@@ -20,6 +20,7 @@ import {
   snapshotBeside,
   type UndoPlan,
 } from "#board/beside";
+import { wrongHand, wrongSent } from "#board/check";
 import { doneOf, follow, followBeside, type Moved, now } from "#board/stroke";
 import type { Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
 import type { Did } from "#bones/act";
@@ -167,6 +168,10 @@ export class Room {
     by: Who,
     time?: number,
   ): { stroke?: Stroke; isTaken?: true; wrong: readonly string[] } {
+    const bad = wrongSent(sent);
+    if (bad !== undefined) {
+      return { wrong: [bad] };
+    }
     const already = this.findAlready(sent, by);
     if (already) {
       return { stroke: already, wrong: [] };
@@ -207,6 +212,9 @@ export class Room {
   }
 
   hold(hand: Hand, by: Who, page = by.id, time?: number): void {
+    if (wrongHand(hand) !== undefined) {
+      return;
+    }
     if (hand.box === undefined || (hand.does !== "types" && hand.does !== "carries")) {
       this.busy.delete(page);
       return;

@@ -1,3 +1,4 @@
+export { wrongHand, wrongSent } from "#board/check";
 export { Copy } from "#board/copy";
 export { fit, freeName } from "#board/fit";
 export { type ActiveNote, type HistoryEntry, type Kept, Room, type UndoPlan } from "#board/room";
