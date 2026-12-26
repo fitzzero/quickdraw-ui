@@ -129,9 +129,13 @@ export function isFull({ view, pane }: Surface, sheet: Sheet): boolean {
   return beside < STRIP && above < STRIP + pane.bottom;
 }
 
-/** Where a box is on the board as one sees it right now. */
-export function seenRect(surface: Surface, path: string): Rect | undefined {
-  const sheet = surface.sheetNamed(path.split(".")[0]);
+/** Where a box is on the board as one sees it right now. `page` is the name of its page. */
+export function seenRect(
+  surface: Surface,
+  path: string,
+  page = path.split(".")[0],
+): Rect | undefined {
+  const sheet = surface.sheetNamed(page);
   const at = sheet ? numberOf(sheet.glide.goal.page, path) : -1;
   if (!sheet || !sheet.glide.part.isThere[at]) {
     return undefined;

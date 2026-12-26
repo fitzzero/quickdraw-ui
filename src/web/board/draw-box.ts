@@ -5,10 +5,10 @@ import { type Landing, Search } from "#board/land";
 import type { Laid } from "#board/lay";
 import { type Pull, type Reading, steady } from "#board/reading";
 import { between, type Point, type Rect } from "#board/rect";
-import type { Act, Ghost } from "#web/board/act";
+import type { Act, Follow, Ghost } from "#web/board/act";
 import { choiceOf } from "#web/board/choice";
 import type { Over } from "#web/board/over";
-import type { Sheet } from "#web/board/sheets";
+import { saysSame, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
 /** Whoever draws the next box within so many milliseconds hasn't seen where the last one went. */
@@ -28,9 +28,10 @@ export class DrawBox implements Act {
   readonly cursor = "crosshair";
   ghosts: readonly Ghost[] = [];
   private readonly surface: Surface;
-  private readonly page: string;
+  private page: string;
   /** The page as it was when the hand went down. Otherwise boxes that make room would change the answer. */
-  private readonly laid: Laid;
+  private laid: Laid;
+  private readonly box: Sheet["box"];
   private readonly corner: Point;
   private readonly from: Point;
   /** How far off this hand may be, in pixels of the page. */
@@ -43,8 +44,9 @@ export class DrawBox implements Act {
   private landings: readonly Landing[] = [];
   private reading: Reading | undefined;
 
-  constructor(surface: Surface, { name, laid, at }: Sheet, from: Point, slack: number) {
-    [this.surface, this.page, this.laid, this.corner] = [surface, name, laid, at];
+  constructor(surface: Surface, { name, box, laid, at }: Sheet, from: Point, slack: number) {
+    [this.surface, this.page, this.box] = [surface, name, box];
+    [this.laid, this.corner] = [laid, at];
     this.slack = slack / surface.view.zoom;
     this.from = [from[0] - at[0], from[1] - at[1]];
     this.to = this.from;
@@ -68,20 +70,22 @@ export class DrawBox implements Act {
     return this.isBox && this.searched !== this.to;
   }
   move([x, y]: Point): void {
-    const { corner, slack, laid, surface } = this;
+    const { corner, slack } = this;
     const to = steady(this.to, [x - corner[0], y - corner[1]], slack);
     if (to[0] !== this.to[0] || to[1] !== this.to[1]) {
       this.to = to;
     }
-    if (this.isBox) {
-      if (this.isBusy || this.search) {
-        this.look(performance.now() + LONG);
-      }
-      return;
+    if (!this.isBox) {
+      this.cut();
+    } else if (this.isBusy || this.search) {
+      this.look(performance.now() + LONG);
     }
-    const isCut = isLine(this.drawn, slack, surface.view.zoom);
+  }
+  private cut(): void {
+    const { laid, pull, drawn, slack, surface } = this;
+    const isCut = isLine(drawn, slack, surface.view.zoom);
     [this.search, this.searched] = [undefined, undefined];
-    this.found(isCut ? cut(laid, this.pull) : undefined, []);
+    this.found(isCut ? cut(laid, pull) : undefined, []);
   }
   /** Looks for a place until then. When it isn't done, the next picture goes on for the same pull. */
   private look(until: number): void {
@@ -101,12 +105,37 @@ export class DrawBox implements Act {
     [this.reading, this.landings] = [reading, landings];
     this.ghosts = reading ? [{ page, laid: reading.after, box: reading.box }] : [];
   }
-  end(): void {
-    // Where the hand let go counts, and not where it was a moment before.
+  follow(to: Follow): void {
+    this.page = to(this.page);
+  }
+  /** Where the hand let go counts, and not where it was a moment before. */
+  private finish(): void {
     while (this.isBusy || this.search) {
       this.look(Number.POSITIVE_INFINITY);
     }
-    const { surface, reading, landings, page, drawn } = this;
+  }
+  /**
+   * Somebody else has drawn on this page since the hand went down. So the same pull looks for its place once
+   * more, on the page as it is now. Says whether the page is still there.
+   */
+  private lookAgain(): boolean {
+    const sheet = this.surface.sheetNamed(this.page);
+    if (sheet && !saysSame(sheet.box, this.box)) {
+      [this.laid, this.search, this.searched] = [sheet.laid, undefined, undefined];
+      if (!this.isBox) {
+        this.cut();
+      }
+    }
+    return sheet !== undefined;
+  }
+  end(): void {
+    const { surface } = this;
+    if (!this.lookAgain()) {
+      surface.lose(this.page);
+      return;
+    }
+    this.finish();
+    const { reading, landings, page, drawn } = this;
     if (!reading || reading.changes.length === 0 || !surface.make(reading.changes)) {
       return;
     }
