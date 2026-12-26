@@ -25,7 +25,7 @@ export function steady(last: Point, hand: Point, slack: number): Point {
   return [last[0] + (hand[0] - last[0]) * part, last[1] + (hand[1] - last[1]) * part];
 }
 
-export type How = "inside" | "beside" | "around" | "on top" | "cut";
+export type How = "inside" | "beside" | "around" | "on top" | "cut" | "size";
 export interface Reading {
   readonly how: How;
   /** For `change`, or for whoever keeps the drawing. */
