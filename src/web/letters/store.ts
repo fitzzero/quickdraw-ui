@@ -300,19 +300,24 @@ export class GlyphStore {
     }
     context.fillStyle = mode === 2 ? "#000" : "#fff";
     let rendering: RenderingMode | "" = "";
-    let activeStyle: FontStyle | undefined;
+    let activeFont = "";
+    let activeLang = "";
     for (const { want, x, y, slot } of jobs) {
       const targetRendering: RenderingMode = want.rung >= 0 ? "geometricPrecision" : "auto";
       if (targetRendering !== rendering) {
         setTextRendering(context, targetRendering);
         rendering = targetRendering;
       }
-      if (activeStyle !== want.glyph.style) {
-        setContextFont(context, want.glyph.style.cssFont, want.glyph.style.lang);
-        activeStyle = want.glyph.style;
+      const { style } = want.glyph;
+      const directPx = want.rung < 0 && style.scalesWithSize && Math.round(slot.px) === slot.px;
+      const targetFont = directPx ? `${style.weight} ${slot.px}px ${style.font}` : style.cssFont;
+      if (activeFont !== targetFont || activeLang !== style.lang) {
+        setContextFont(context, targetFont, style.lang);
+        activeFont = targetFont;
+        activeLang = style.lang;
       }
       context.direction = want.glyph.isRtl ? "rtl" : "ltr";
-      const scale = slot.px / want.glyph.style.size;
+      const scale = directPx ? 1 : slot.px / style.size;
       context.setTransform(scale, 0, 0, scale, x - slot.ox + want.phase / 4, y - slot.oy);
       context.fillText(want.glyph.text, 0, 0);
     }

@@ -1,7 +1,10 @@
 // How a line of words splits into the smallest pieces that can be drawn alone without changing how
 // they look, and where each piece stands at its CSS font size.
 import type { Color, Letters as FontLetters } from "#skin/skin";
+import { isRtlText, RTL, visualOrder } from "#web/letters/bidi";
 import type { Cut } from "#web/ruler";
+
+export { isRtlText };
 
 export const fontOf = ({ font, size, weight }: FontLetters): string =>
   `${weight} ${size}px ${font}`;
@@ -29,9 +32,13 @@ interface FontJoin {
 
 export interface FontStyle {
   readonly id: number;
+  readonly font: string;
   readonly cssFont: string;
+  readonly measureCssFont: string;
+  readonly textDivisor: number;
   readonly emojiCssFont: string;
   readonly emojiDivisor: number;
+  readonly scalesWithSize: boolean;
   readonly familyKey: string;
   readonly weight: number;
   readonly size: number;
@@ -63,35 +70,15 @@ const TOKEN_JOIN_F = new RegExp(
 const TOKEN_PLAIN_F = new RegExp(`(${EMOJI})|(${JOIN_WORD})|(\\s+)|\\P{M}\\p{M}*`, "gu");
 const HAS_EMOJI = new RegExp(EMOJI, "u");
 
-const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 const KANA = /[\u3040-\u30ff]/;
 const SIMPLE_LATIN = /^[\x20-\u024f]*$/;
 const WIDE_CJK = /^[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}]$/u;
 const ALONE_CJK = /^[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\u3000-\u303f\uff00-\uffef]/u;
-const DIGIT = /^\d$/;
-const LETTER = /^\p{L}/u;
 const INNER_SIGN = /[^\p{L}\p{M}\p{N}]/u;
 const STRIP_SIGNS = /[\s,.;!?…]+/g;
 const TAIL_SIGNS = /[,.;!?…]+$/;
-const NUM_JOIN = /^[.,:/]$/;
-const MIRROR: Readonly<Record<string, string>> = {
-  "(": ")",
-  ")": "(",
-  "[": "]",
-  "]": "[",
-  "«": "»",
-  "»": "«",
-};
 
 const fix = (value: number): number => Math.round(value * 65_536) / 65_536;
-
-export function isRtlText(text: string): boolean {
-  const at = text.search(RTL);
-  if (at < 0) {
-    return false;
-  }
-  return text.search(/\p{L}/u) === at || !/[A-Za-z]/.test(text.slice(0, at));
-}
 
 export function inferLang(text: string, fallback: string): string {
   if (fallback !== "") {
@@ -105,29 +92,32 @@ export function setContextFont(
   cssFont: string,
   lang: string,
 ): void {
-  context.font = cssFont;
   const withLang = context as CanvasRenderingContext2D & { lang?: string };
   if ("lang" in withLang && withLang.lang !== lang) {
     withLang.lang = lang;
   }
+  if (context.canvas && context.canvas.lang !== lang) {
+    context.canvas.lang = lang;
+  }
+  context.font = cssFont;
 }
 
-export type EmojiProbe = (cssFont: string) => number | undefined;
+export type DomWidthProbe = (cssFont: string, lang: string, text: string) => number | undefined;
 
 export class Measurer {
   private readonly styles = new Map<string, FontStyle>();
   private readonly joins = new Map<string, FontJoin>();
   private readonly context: CanvasRenderingContext2D;
   private readonly density: number;
-  private readonly emojiProbe: EmojiProbe | undefined;
+  private readonly domProbe: DomWidthProbe | undefined;
   private activeCss = "";
   private activeLang = "";
   private nextId = 0;
 
-  constructor(context: CanvasRenderingContext2D, density = 1, emojiProbe?: EmojiProbe) {
+  constructor(context: CanvasRenderingContext2D, density = 1, domProbe?: DomWidthProbe) {
     this.context = context;
     this.density = density;
-    this.emojiProbe = emojiProbe;
+    this.domProbe = domProbe;
   }
 
   reset(): void {
@@ -150,16 +140,21 @@ export class Measurer {
       join = this.probeFont(letters, lang);
       this.joins.set(familyKey, join);
     }
-    const useScaledEmoji = this.usesScaledEmoji(letters, cssFont, lang);
+    const scaledFont =
+      this.density > 1 ? fontOf({ ...letters, size: letters.size * this.density }) : cssFont;
+    const useScaledText = this.usesScaledText(cssFont, scaledFont, lang);
+    const useScaledEmoji = useScaledText || this.usesScaledEmoji(cssFont, scaledFont, lang);
+    const textDivisor = useScaledText ? this.density : 1;
     const emojiDivisor = useScaledEmoji ? this.density : 1;
-    const emojiCssFont = useScaledEmoji
-      ? fontOf({ ...letters, size: letters.size * this.density })
-      : cssFont;
     const created: FontStyle = {
       id: this.nextId++,
+      font: letters.font,
       cssFont,
-      emojiCssFont,
+      measureCssFont: useScaledText ? scaledFont : cssFont,
+      textDivisor,
+      emojiCssFont: useScaledEmoji ? scaledFont : cssFont,
       emojiDivisor,
+      scalesWithSize: useScaledText,
       familyKey,
       weight: letters.weight,
       size: letters.size,
@@ -174,7 +169,7 @@ export class Measurer {
   }
 
   lineWidthOf(style: FontStyle, text: string, isRtl: boolean): number {
-    if (style.emojiDivisor === 1 || !HAS_EMOJI.test(text)) {
+    if (style.emojiDivisor === style.textDivisor || !HAS_EMOJI.test(text)) {
       return this.widthOf(style, text);
     }
     const units = this.placeUnits(text, style, isRtl);
@@ -190,13 +185,13 @@ export class Measurer {
     if (cached !== undefined) {
       return cached;
     }
-    const measured = this.rawWidth(style.cssFont, style.lang, text);
+    const measured = this.rawWidth(style.measureCssFont, style.lang, text) / style.textDivisor;
     style.widths.set(text, measured);
     return measured;
   }
 
   unitWidth(style: FontStyle, unit: PlacedUnit): number {
-    if (unit.kind !== 2 || style.emojiDivisor === 1) {
+    if (unit.kind !== 2 || style.emojiDivisor === style.textDivisor) {
       return this.widthOf(style, unit.text);
     }
     const cached = style.emojiWidths.get(unit.text);
@@ -218,9 +213,8 @@ export class Measurer {
     if (cached !== undefined) {
       return cached;
     }
-    const advance = fix(
-      this.rawWidth(style.cssFont, style.lang, left + right) - this.widthOf(style, right),
-    );
+    const joint = this.rawWidth(style.measureCssFont, style.lang, left + right) / style.textDivisor;
+    const advance = fix(joint - this.widthOf(style, right));
     byRight.set(right, advance);
     return advance;
   }
@@ -304,16 +298,29 @@ export class Measurer {
     return this.context.measureText(text).width;
   }
 
-  private usesScaledEmoji(letters: FontLetters, cssFont: string, lang: string): boolean {
-    if (this.density <= 1 || !this.emojiProbe) {
+  private usesScaledText(cssFont: string, scaledFont: string, lang: string): boolean {
+    if (this.density <= 1 || !this.domProbe) {
       return false;
     }
-    const domWide = this.emojiProbe(cssFont);
+    const sample = probeSampleFor(lang);
+    const domWide = this.domProbe(cssFont, lang, sample);
+    if (domWide === undefined || domWide <= 0) {
+      return false;
+    }
+    const cssWide = this.rawWidth(cssFont, lang, sample);
+    const scaledWide = this.rawWidth(scaledFont, lang, sample) / this.density;
+    return Math.abs(scaledWide - domWide) <= Math.abs(cssWide - domWide) + 0.05;
+  }
+
+  private usesScaledEmoji(cssFont: string, scaledFont: string, lang: string): boolean {
+    if (this.density <= 1 || !this.domProbe) {
+      return false;
+    }
+    const domWide = this.domProbe(cssFont, lang, "\u{1f34e}");
     if (domWide === undefined || domWide <= 0) {
       return false;
     }
     const cssWide = this.rawWidth(cssFont, lang, "\u{1f34e}");
-    const scaledFont = fontOf({ ...letters, size: letters.size * this.density });
     const scaledWide = this.rawWidth(scaledFont, lang, "\u{1f34e}") / this.density;
     return Math.abs(scaledWide - domWide) + 0.1 < Math.abs(cssWide - domWide);
   }
@@ -327,6 +334,23 @@ export class Measurer {
       joinsSigns: differsByPieces(this.context, probeCss, lang, ["11:45", "=>", "e-mail", "A-Z"]),
     };
   }
+}
+
+function probeSampleFor(lang: string): string {
+  const base = "Hamburgefonstiv 0123 ";
+  if (lang.startsWith("ja")) {
+    return `${base}\u96e8\u304c\u3084\u3093\u3060\u3089\u5c4b\u6839\u306e\u4e0a`;
+  }
+  if (lang.startsWith("hi")) {
+    return `${base}\u092a\u0941\u0938\u094d\u0924\u0915\u093e\u0932\u092f \u0915\u0940 \u0918\u0921\u093c\u0940`;
+  }
+  if (lang.startsWith("zh")) {
+    return `${base}\u660e\u5929\u65e9\u4e0a\u516b\u70b9`;
+  }
+  if (lang.startsWith("ar")) {
+    return `${base}\u0633\u0627\u0639\u0629 \u0627\u0644\u0645\u0643\u062a\u0628\u0629`;
+  }
+  return base;
 }
 
 function isSeparatePair(isEasy: boolean, current: PlacedUnit, next: PlacedUnit): boolean {
@@ -435,105 +459,4 @@ function keepInnerSigns(units: readonly PlacedUnit[]): PlacedUnit[] {
     at = end;
   }
   return out;
-}
-
-/** Screen order for lines with right-to-left words, numbers, and mirrored brackets. */
-function visualOrder(units: readonly PlacedUnit[], isRtl: boolean): PlacedUnit[] {
-  const types = units.map(bidiTypeOf);
-  promoteNumberSeparators(units, types);
-  const levels = initialBidiLevels(types, isRtl);
-  resolveWeakLevels(types, levels, isRtl);
-  const copied = units.map((unit, at) => {
-    const mirrored = ((levels[at] ?? 0) & 1) === 1 ? MIRROR[unit.text] : undefined;
-    return mirrored ? { ...unit, text: mirrored } : unit;
-  });
-  const order = copied.map((_, at) => at);
-  for (let level = 2; level > 0; level--) {
-    reverseRunsAtLevel(order, levels, level);
-  }
-  return order.map((at) => copied[at] as PlacedUnit);
-}
-
-function bidiTypeOf(unit: PlacedUnit): "R" | "N" | "L" | "S" {
-  if (RTL.test(unit.text) && unit.kind === 1) {
-    return "R";
-  }
-  if (DIGIT.test(unit.text)) {
-    return "N";
-  }
-  return LETTER.test(unit.text) ? "L" : "S";
-}
-
-function promoteNumberSeparators(units: readonly PlacedUnit[], types: string[]): void {
-  for (let at = 1; at < units.length - 1; at++) {
-    if (
-      types[at] === "S" &&
-      types[at - 1] === "N" &&
-      types[at + 1] === "N" &&
-      NUM_JOIN.test(units[at]?.text ?? "")
-    ) {
-      types[at] = "N";
-    }
-  }
-}
-
-function initialBidiLevels(types: readonly string[], isRtl: boolean): number[] {
-  const levels = Array.from<number>({ length: types.length }).fill(-1);
-  let strong = isRtl ? "R" : "L";
-  const lLevel = isRtl ? 2 : 0;
-  for (let at = 0; at < types.length; at++) {
-    const kind = types[at];
-    if (kind === "R" || kind === "L") {
-      strong = kind;
-    }
-    if (kind === "L") {
-      levels[at] = lLevel;
-    } else if (kind === "R") {
-      levels[at] = 1;
-    } else if (kind === "N") {
-      levels[at] = strong === "R" || isRtl ? 2 : 0;
-    }
-  }
-  return levels;
-}
-
-function resolveWeakLevels(types: readonly string[], levels: number[], isRtl: boolean): void {
-  const count = types.length;
-  const base = isRtl ? 1 : 0;
-  const edge = isRtl ? "R" : "L";
-  for (let at = 0; at < count; at++) {
-    if ((levels[at] ?? 0) >= 0) {
-      continue;
-    }
-    let end = at;
-    while (end < count && (levels[end] ?? 0) < 0) {
-      end++;
-    }
-    const before = at > 0 ? sideLetter(types[at - 1]) : edge;
-    const after = end < count ? sideLetter(types[end]) : edge;
-    const resolved = before === after ? levelForSide(before, isRtl) : base;
-    levels.fill(resolved, at, end);
-    at = end - 1;
-  }
-}
-
-const sideLetter = (kind: string | undefined): "L" | "R" => (kind === "L" ? "L" : "R");
-const levelForSide = (side: "L" | "R", isRtl: boolean): number =>
-  side === "R" ? 1 : isRtl ? 2 : 0;
-
-function reverseRunsAtLevel(order: number[], levels: readonly number[], level: number): void {
-  for (let at = 0; at < order.length; at++) {
-    if ((levels[order[at] ?? 0] ?? 0) < level) {
-      continue;
-    }
-    let end = at;
-    while (end < order.length && (levels[order[end] ?? 0] ?? 0) >= level) {
-      end++;
-    }
-    const reversed = order.slice(at, end).reverse();
-    for (let offset = 0; offset < reversed.length; offset++) {
-      order[at + offset] = reversed[offset] as number;
-    }
-    at = end;
-  }
 }

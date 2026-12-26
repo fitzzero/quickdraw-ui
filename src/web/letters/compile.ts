@@ -145,7 +145,7 @@ class TableBuilder {
       if (words[at + 8] === LETTERS_TAG) {
         const run = this.letters.runs[words[at + 4] ?? 0];
         if (run && run.units.length > 0) {
-          this.addRun(run, place, (words[at + 7] ?? run.ink) >>> 0);
+          this.addRunShape(run, floats, words, at, place);
         }
       } else if (kind !== PICTURE) {
         this.addBox(floats, words, at, place, kind);
@@ -209,41 +209,62 @@ class TableBuilder {
     return id;
   }
 
-  private addRun(run: LineRun, place: number, ink: Color): void {
+  private addRunShape(
+    run: LineRun,
+    floats: Float32Array,
+    words: Uint32Array,
+    at: number,
+    place: number,
+  ): void {
+    const x = floats[at] ?? 0;
+    const top = floats[at + 1] ?? 0;
+    const shownWide = floats[at + 2] ?? run.wide;
+    const high = floats[at + 3] ?? run.size;
+    const hasRoom = ((words[at + 6] ?? 0) & 1) !== 0;
+    const ink = (words[at + 7] ?? 0) >>> 0;
     this.ensureChunk(place, run.units.length);
-    const roomRight = run.room === undefined ? 1e9 : run.x + run.room;
-    const barMid = run.top + run.high * 0.5 - run.baseline;
+    const baseline = top + run.baseOffset;
+    const roomRight = hasRoom ? x + shownWide : 1e9;
+    const barMid = high * 0.5 - run.baseOffset;
     const stId = this.styleOf(ink, run.size, roomRight, barMid) << 20;
     const lineStart = this.instAt;
-    const barUnits = 1 + Math.min(16_382, Math.round((run.wide / Math.max(1, run.size)) * 16));
+    const barUnits = 1 + Math.min(16_382, Math.round((shownWide / Math.max(1, run.size)) * 16));
+    let emitted = 0;
 
-    for (const [uIdx, unit] of run.units.entries()) {
+    for (const unit of run.units) {
+      if (hasRoom && unit.dx >= shownWide) {
+        continue;
+      }
       const dst = this.instAt * 4;
-      this.instances.f32[dst] = unit.x;
-      this.instances.f32[dst + 1] = run.baseline;
+      this.instances.f32[dst] = x + unit.dx;
+      this.instances.f32[dst + 1] = baseline;
       this.instances.u32[dst + 2] = (unit.glyph.id | stId) >>> 0;
-      const barBits = uIdx === 0 ? barUnits << 16 : 0;
+      const barBits = emitted === 0 ? barUnits << 16 : 0;
       this.instances.u32[dst + 3] = (place | barBits) >>> 0;
       this.instAt++;
       this.letterCount++;
+      emitted++;
       this.chunkGlyphs.add(unit.glyph.id);
       this.everyGlyph.add(unit.glyph.id);
     }
+    if (emitted === 0) {
+      return;
+    }
     this.expandBounds(
-      run.x - run.size,
-      run.top - run.size * 0.5,
-      run.x + run.wide + run.size,
-      run.top + run.high + run.size * 0.5,
+      x - run.size,
+      top - run.size * 0.5,
+      x + shownWide + run.size,
+      top + high + run.size * 0.5,
     );
     this.chunkLines.push({
       id: this.lineId++,
       start: lineStart,
-      count: run.units.length,
+      count: emitted,
       place,
-      x: run.x,
-      y: run.top,
-      wide: run.wide,
-      high: run.high,
+      x,
+      y: top,
+      wide: shownWide,
+      high,
       size: run.size,
     });
   }

@@ -26,18 +26,13 @@ export interface BoardWords extends Words {
 
 export interface RunGlyph {
   readonly glyph: Glyph;
-  readonly x: number;
+  readonly dx: number;
 }
 
 export interface LineRun {
-  readonly x: number;
-  readonly baseline: number;
-  readonly top: number;
+  readonly baseOffset: number;
   readonly wide: number;
-  readonly high: number;
   readonly size: number;
-  readonly ink: Color;
-  readonly room: number | undefined;
   readonly units: readonly RunGlyph[];
 }
 
@@ -75,6 +70,7 @@ export class Letters implements LetterWriter {
   private readonly root: HTMLElement;
   private readonly measurer: Measurer;
   private readonly byStyle = new Map<FontStyle, Map<string, Glyph>>();
+  private readonly runIds = new Map<string, number>();
   private readonly bases = new Map<string, number>();
   private isMounted = false;
   private rootLang = "";
@@ -90,7 +86,9 @@ export class Letters implements LetterWriter {
     this.context = this.canvas.getContext("2d", {
       willReadFrequently: true,
     }) as CanvasRenderingContext2D;
-    this.measurer = new Measurer(this.context, density, (cssFont) => this.measureDomEmoji(cssFont));
+    this.measurer = new Measurer(this.context, density, (cssFont, lang, text) =>
+      this.measureDomWidth(cssFont, lang, text),
+    );
   }
 
   get next(): number {
@@ -107,6 +105,7 @@ export class Letters implements LetterWriter {
 
   resetFonts(): void {
     this.measurer.reset();
+    this.runIds.clear();
     this.bases.clear();
   }
 
@@ -130,14 +129,43 @@ export class Letters implements LetterWriter {
     const style = this.measurer.styleOf(line.letters, lang);
     const isRtl = line.isRtl ?? isRtlText(line.words);
     const isOnWhite = isDarkInk(line.ink);
-    const placed = this.measurer.placeUnits(line.words, style, isRtl, line.cuts);
+    const runId = this.resolveRun(line, style, lang, isRtl, isOnWhite);
+    if (runId < 0) {
+      return;
+    }
+    const run = this.runs[runId] as LineRun;
+    if (room !== undefined && !hasUnitBefore(run.units, room)) {
+      return;
+    }
+    const wide = room === undefined ? run.wide : Math.min(run.wide, room);
+    this.oldest = Math.min(this.oldest, this.next);
+    const rect = { x, y, wide: Math.max(1, wide), high: line.letters.line };
+    const hasRoom = room === undefined ? 0 : 1;
+    shapes.picture(rect, { u: runId & 0xffff, v: runId >>> 16, wide: hasRoom, high: 0 }, place, {
+      ink: line.ink,
+      isOnWhite,
+    });
+    shapes.words[(shapes.count - 1) * 9 + 8] = LETTERS_TAG;
+  }
 
+  private resolveRun(
+    line: BoardWords,
+    style: FontStyle,
+    lang: string,
+    isRtl: boolean,
+    isOnWhite: boolean,
+  ): number {
+    const cutsKey =
+      line.cuts && line.cuts.length > 0 ? `|${line.cuts.map((c) => c.join(",")).join(";")}` : "";
+    const key = `${style.id}|${line.letters.line}|${isOnWhite ? 1 : 0}|${isRtl ? 1 : 0}|${line.words}${cutsKey}`;
+    const cached = this.runIds.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const placed = this.measurer.placeUnits(line.words, style, isRtl, line.cuts);
     const units: RunGlyph[] = [];
     let rightEdge = 0;
     for (const unit of placed) {
-      if (room !== undefined && unit.x >= room) {
-        continue;
-      }
       if (unit.kind !== 3) {
         const glyph = this.glyphOf(
           style,
@@ -146,34 +174,23 @@ export class Letters implements LetterWriter {
           isOnWhite,
           isRtl && unit.kind === 1,
         );
-        units.push({ glyph, x: x + unit.x });
+        units.push({ glyph, dx: unit.x });
       }
       rightEdge = Math.max(rightEdge, unit.x + this.measurer.unitWidth(style, unit));
     }
     if (units.length === 0) {
-      return;
+      this.runIds.set(key, -1);
+      return -1;
     }
-    const wide = room === undefined ? rightEdge : Math.min(rightEdge, room);
-    const baseline = y + this.baseOf(line.letters);
     const runId = this.runs.length;
     this.runs.push({
-      x,
-      baseline,
-      top: y,
-      wide,
-      high: line.letters.line,
+      baseOffset: this.baseOf(line.letters, lang, line.words),
+      wide: rightEdge,
       size: line.letters.size,
-      ink: line.ink,
-      room,
       units,
     });
-    this.oldest = Math.min(this.oldest, this.next);
-    const rect = { x, y, wide: Math.max(1, wide), high: line.letters.line };
-    shapes.picture(rect, { u: runId & 0xffff, v: runId >>> 16, wide: 0, high: 0 }, place, {
-      ink: line.ink,
-      isOnWhite,
-    });
-    shapes.words[(shapes.count - 1) * 9 + 8] = LETTERS_TAG;
+    this.runIds.set(key, runId);
+    return runId;
   }
 
   private glyphOf(
@@ -224,18 +241,26 @@ export class Letters implements LetterWriter {
     (root.ownerDocument.head ?? root).append(host);
   }
 
-  private baseOf(letters: FontLetters): number {
-    const key = `${fontOf(letters)}/${letters.line}/${this.density}`;
+  private baseOf(letters: FontLetters, lang: string, words: string): number {
+    const [bucket, sample] = scriptSampleOf(words);
+    const key = `${fontOf(letters)}/${letters.line}/${this.density}/${lang}/${bucket}`;
     const cached = this.bases.get(key);
     if (cached !== undefined) {
       return cached;
     }
     const probe = document.createElement("div");
+    if (lang !== "") {
+      probe.lang = lang;
+    }
     const { size, weight, line, font } = letters;
-    probe.style.cssText = `position:absolute;visibility:hidden;top:0;left:0;font:${weight} ${size}px/${line}px ${font}`;
+    probe.style.cssText = `position:absolute;visibility:hidden;top:0;left:0;white-space:pre;font:${weight} ${size}px/${line}px ${font}`;
     const mark = document.createElement("i");
     mark.style.display = "inline-block";
-    probe.append(mark);
+    if (sample === "") {
+      probe.append(mark);
+    } else {
+      probe.append(sample, mark);
+    }
     this.root.append(probe);
     const below = mark.getBoundingClientRect().bottom - probe.getBoundingClientRect().top;
     probe.remove();
@@ -244,15 +269,52 @@ export class Letters implements LetterWriter {
     return snapped;
   }
 
-  private measureDomEmoji(cssFont: string): number {
+  private measureDomWidth(cssFont: string, lang: string, text: string): number {
     const probe = document.createElement("span");
+    if (lang !== "") {
+      probe.lang = lang;
+    }
     probe.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${cssFont}`;
-    probe.textContent = "\u{1f34e}";
+    probe.textContent = text;
     this.root.append(probe);
     const wide = probe.getBoundingClientRect().width;
     probe.remove();
     return wide;
   }
+}
+
+const ASCII_LATIN = /^[\x20-\u024f]*$/;
+const INDIC = /[\u0900-\u0d7f]/;
+const RTL_SCRIPT = /[\u0590-\u08ff\ufb1d-\ufefc]/;
+const KANA_SCRIPT = /[\u3040-\u30ff]/;
+const HAN_SCRIPT = /[\u3400-\u9fff]/;
+
+function scriptSampleOf(words: string): readonly [bucket: string, sample: string] {
+  if (ASCII_LATIN.test(words)) {
+    return ["lat", ""];
+  }
+  if (INDIC.test(words)) {
+    return ["ind", "\u092a\u0941\u0915\u0940"];
+  }
+  if (RTL_SCRIPT.test(words)) {
+    return ["rtl", "\u0633\u064a"];
+  }
+  if (KANA_SCRIPT.test(words)) {
+    return ["ja", "\u96e8\u304c"];
+  }
+  if (HAN_SCRIPT.test(words)) {
+    return ["han", "\u660e\u5929"];
+  }
+  return ["sym", ""];
+}
+
+function hasUnitBefore(units: readonly RunGlyph[], room: number): boolean {
+  for (const unit of units) {
+    if (unit.dx < room) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** A `Pen` for boards and views without an HTML twin. Accepts `BoardRuler` directly. */

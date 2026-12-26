@@ -52,11 +52,13 @@ test("a board page drawn without HTML warms in idle time, zooms sharply, and dra
 
   const initial = await page.evaluate(() => {
     const h = window.__letters as Harness;
-    for (let step = 0; step < 30 && !(h.painter?.spare(20) ?? true); step++) {
-      // Finish idle warming and up-front layer reservation.
+    let warmed = false;
+    for (let step = 0; step < 200 && !warmed; step++) {
+      warmed = h.painter?.spare(40) ?? true;
     }
-    return { sharp: h.painter?.isSharp() ?? false, stats: h.stats() };
+    return { warmed, sharp: h.painter?.isSharp() ?? false, stats: h.stats() };
   });
+  expect(initial.warmed).toBe(true);
   expect(initial.sharp).toBe(true);
   expect(initial.stats?.boxes ?? 0).toBeGreaterThan(0);
   expect(initial.stats?.letters ?? 0).toBeGreaterThan(50);
@@ -72,12 +74,15 @@ test("a board page drawn without HTML warms in idle time, zooms sharply, and dra
       h.setZoom(z);
       await new Promise(requestAnimationFrame);
     }
-    for (let frame = 0; frame < 10 && !p.isSharp(); frame++) {
+    for (let frame = 0; frame < 40 && !p.isSharp(); frame++) {
       await new Promise(requestAnimationFrame);
     }
     h.setBars(8);
     h.setZoom(0.15);
     await new Promise(requestAnimationFrame);
+    for (let frame = 0; frame < 20 && !p.isSharp(); frame++) {
+      await new Promise(requestAnimationFrame);
+    }
     const after = h.stats();
     return {
       sharp: p.isSharp(),

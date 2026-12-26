@@ -134,6 +134,54 @@ describe("units and font probes", () => {
     const nonSpace = arabic.filter((u) => u.kind !== 3).map((u) => u.text);
     expect(nonSpace).toEqual(["\u200f(تقريبًا).\u200f", "(", "7", ")", "\u200fساعة\u200f"]);
   });
+
+  it("uses device-scaled FreeType metrics when the DOM probe matches size * density, and CSS metrics for optical fonts", () => {
+    const makeHintedCtx = (optical: boolean): CanvasRenderingContext2D => {
+      const base = stubContext({ joinsF: false, joinsSigns: false });
+      let currentPx = 14;
+      Object.defineProperty(base, "font", {
+        get: () => `${currentPx}px sans-serif`,
+        set: (value: string) => {
+          const m = /(\d+(?:\.\d+)?)px/.exec(value);
+          currentPx = m ? Number(m[1]) : 14;
+        },
+      });
+      base.measureText = (text: string) => {
+        const len = [...text].length;
+        // Optical font widens by +10% at 2x size; hinted FreeType rounds 1.025*px per glyph.
+        const perChar = optical
+          ? currentPx * (currentPx > 20 ? 1.1 : 1)
+          : Math.round(currentPx * 1.025);
+        const width = len * perChar;
+        return {
+          width,
+          actualBoundingBoxLeft: 0,
+          actualBoundingBoxRight: width,
+          actualBoundingBoxAscent: currentPx * 0.8,
+          actualBoundingBoxDescent: currentPx * 0.2,
+        } as TextMetrics;
+      };
+      return base;
+    };
+
+    const freetype = new Measurer(makeHintedCtx(false), 2, (_css, _lang, sample) => {
+      // HTML on 2x FreeType hints at 28px and divides by 2 (round(28 * 1.025) / 2 = 14.5).
+      return ([...sample].length * Math.round(28 * 1.025)) / 2;
+    });
+    const jaStyle = freetype.styleOf(FONT, "ja");
+    expect(jaStyle.scalesWithSize).toBe(true);
+    expect(jaStyle.textDivisor).toBe(2);
+    expect(freetype.widthOf(jaStyle, "が")).toBe(14.5);
+
+    const optical = new Measurer(makeHintedCtx(true), 2, (_css, _lang, sample) => {
+      // HTML on 2x optical font keeps CSS 14px tracking (14.0 per char).
+      return [...sample].length * 14;
+    });
+    const enStyle = optical.styleOf(FONT, "en");
+    expect(enStyle.scalesWithSize).toBe(false);
+    expect(enStyle.textDivisor).toBe(1);
+    expect(optical.widthOf(enStyle, "A")).toBe(14);
+  });
 });
 
 describe("newBoardPen with BoardRuler", () => {

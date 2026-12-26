@@ -88,7 +88,7 @@ export class GlyphPlanner {
     }
     if (visibleChunks.length <= 12) {
       for (const chunk of visibleChunks) {
-        this.queueChunkMoving(chunk, places.data, wide, high, motion);
+        this.queueChunkMoving(chunk, places.data, wide, high, motion, barThreshold);
       }
       return;
     }
@@ -97,12 +97,12 @@ export class GlyphPlanner {
       allGlyphs.length > 0 &&
       motion.primaryScale > 0
     ) {
-      this.queueSteps(allGlyphs, motion.primaryScale, motion);
+      this.queueSteps(allGlyphs, motion.primaryScale, motion, barThreshold);
       return;
     }
     for (const chunk of visibleChunks) {
       const scale = Math.abs(places.data[chunk.place * PLACE + 3] ?? 1);
-      this.queueSteps(chunk.glyphs, scale, motion);
+      this.queueSteps(chunk.glyphs, scale, motion, barThreshold);
     }
   }
 
@@ -164,6 +164,7 @@ export class GlyphPlanner {
     wide: number,
     high: number,
     motion: MotionPlan,
+    barThreshold: number,
   ): void {
     const base = chunk.place * PLACE;
     const scale = Math.abs(data[base + 3] ?? 1);
@@ -172,7 +173,7 @@ export class GlyphPlanner {
     const clipRight = Math.min(wide, data[base + 6] ?? wide);
     for (const line of chunk.lines) {
       if (motion.isTilted || isLineVisible(line, data, base, wide, high)) {
-        this.queueMovingLine(line, panX, scale, clipLeft, clipRight, motion);
+        this.queueMovingLine(line, panX, scale, clipLeft, clipRight, motion, barThreshold);
       }
     }
   }
@@ -181,6 +182,7 @@ export class GlyphPlanner {
     set: Uint32Array,
     scale: number,
     { lo, hi, dir, finer }: Pick<MotionPlan, "lo" | "hi" | "dir" | "finer">,
+    barThreshold = 0,
   ): void {
     const frameId = this.store.atlas.frame;
     const factor = 2 ** finer;
@@ -192,6 +194,9 @@ export class GlyphPlanner {
       this.glyphStamp[id] = frameId;
       const glyph = this.letters.glyphs[id] as Glyph;
       const wantPx = glyph.style.size * scale;
+      if (barThreshold > 0 && wantPx < barThreshold) {
+        continue;
+      }
       const r0 = rungOf(wantPx * lo * factor);
       const r1 = rungOf(wantPx * hi * factor);
       this.ensureRungRange(glyph, r0, r1, wantPx, frameId);
@@ -252,9 +257,13 @@ export class GlyphPlanner {
     viewLeft: number,
     viewRight: number,
     motion: Pick<MotionPlan, "isTilted" | "lo" | "hi" | "dir" | "finer">,
+    barThreshold = 0,
   ): void {
-    const { f32, u32 } = this.instances;
     const margin = line.size * scale;
+    if (barThreshold > 0 && margin < barThreshold) {
+      return;
+    }
+    const { f32, u32 } = this.instances;
     const end = line.start + line.count;
     for (let at = line.start; at < end; at++) {
       const x = panX + (f32[at * 4] ?? 0) * scale;
@@ -262,7 +271,7 @@ export class GlyphPlanner {
         continue;
       }
       this.singleGlyph[0] = (u32[at * 4 + 2] ?? 0) & 0xfffff;
-      this.queueSteps(this.singleGlyph, scale, motion);
+      this.queueSteps(this.singleGlyph, scale, motion, barThreshold);
     }
   }
 
@@ -275,7 +284,10 @@ export class GlyphPlanner {
     barThreshold: number,
   ): void {
     const wantPx = line.size * scale;
-    if (wantPx < TINY_PX || (barThreshold > 0 && wantPx < barThreshold)) {
+    if (barThreshold > 0 && wantPx < barThreshold) {
+      return;
+    }
+    if (wantPx < TINY_PX) {
       this.queueMovingLine(line, panX, scale, viewLeft, viewRight, {
         isTilted: false,
         lo: 1,
