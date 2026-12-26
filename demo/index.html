@@ -344,6 +344,10 @@
       ::view-transition-group(*) {
         animation-duration: 0.18s;
       }
+      /* One picture still fades into the next, but a press already counts. */
+      ::view-transition {
+        pointer-events: none;
+      }
       @media (prefers-reduced-motion: reduce) {
         ::view-transition-group(*),
         ::view-transition-old(*),

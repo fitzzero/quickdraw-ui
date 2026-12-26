@@ -1,0 +1,130 @@
+import { expect, it } from "vitest";
+import { column, drawing, row, screen, text } from "#draw/index";
+import { BARE, type Fixture, layPage } from "#engine/fixture";
+import { Composer, type Scene, type View } from "#engine/frame";
+import type { Part } from "#engine/given";
+import { drawPart, newDrawn, type Pen } from "#engine/part";
+import { PLACE } from "#engine/places";
+import { SHAPE } from "#engine/shape";
+import type { Skin } from "#skin/skin";
+
+const pen: Pen = {
+  write: () => undefined,
+  name: () => undefined,
+  begin: () => undefined,
+  oldest: () => 0,
+  gone: () => 0,
+};
+const SKIN: Skin = { ...BARE, kinds: { column: { round: 7 } } };
+/** Ten rows of 50 in a box of 100, with a sideways strip in each. */
+const tree = drawing({
+  Home: screen({
+    List: column.high(100).scrolls({ Chat: row.many.high(50).scrolls({ Name: text.wide(900) }) }),
+  }),
+});
+const values = { Chat: { items: Array.from({ length: 10 }, (_, id) => id), row: () => "Name" } };
+const page = (): Fixture => layPage(tree, "Home", { wide: 300, high: 200 }, { skin: SKIN, values });
+
+/** Which rows were drawn, and what went into the frame. */
+function compose(
+  { part, rowsAt }: Fixture,
+  scrolledTo: Scene["scrolledTo"],
+  views: readonly View[],
+): { composer: Composer; drawn: readonly Part[] } {
+  const drawn: Part[] = [];
+  const composer = new Composer({
+    rowsOf: rowsAt,
+    scrolledTo,
+    drawnOf: (one) => {
+      const now = newDrawn();
+      drawPart(one, SKIN.paper, pen, now, -1);
+      drawn.push(one);
+      return now;
+    },
+  });
+  for (const view of views) {
+    composer.add(part, view);
+  }
+  return { composer, drawn };
+}
+const view = (scale: number, more: Partial<View> = {}): View => ({
+  ...{ x: 0, y: 0, scale },
+  clip: { left: 0, top: 0, right: 300 * scale, bottom: 200 * scale, round: 0 },
+  ...more,
+});
+/** The rows of the table of places. */
+const tableOf = ({ places }: Composer): readonly (readonly number[])[] =>
+  Array.from({ length: places.count }, (_, k) => [
+    ...places.data.subarray(k * PLACE, (k + 1) * PLACE),
+  ]);
+
+it("gives what scrolls a place of its own, and draws only rows that can be seen", () => {
+  const home = page();
+  const { composer, drawn } = compose(home, () => 0, [view(2)]);
+  expect(drawn).toHaveLength(3);
+  expect(tableOf(composer)).toEqual([
+    // x, y, how round, scale | what can be seen of it
+    [0, 0, 0, 2, 0, 0, 600, 400],
+    // The list, and what is in it. Its corners are round, so they cut off its rows.
+    [0, 0, 14, 2, 0, 0, 600, 200],
+    // Each row, and its strip.
+    ...[0, 100].flatMap((top) => [
+      [0, top, 14, 2, 0, 0, 600, 200],
+      [0, top, 0, 2, 0, top, 580, top + 100],
+    ]),
+  ]);
+  // The page, the list, and two shapes for each row. The last one is the list's edge.
+  const places = Array.from(
+    { length: composer.shapes.count },
+    (_, shape) => (composer.shapes.words[shape * SHAPE + 5] ?? 0) & 0xffff,
+  );
+  expect(Math.max(...places)).toBeLessThan(composer.places.count);
+});
+
+it("moves everything that scrolls by whole pixels of the screen", () => {
+  const home = page();
+  const by = (part: Part): number => (part === home.part ? 60.3 : 10.4);
+  const { composer, drawn } = compose(home, by, [view(2)]);
+  // The first row is gone, and a third one has come.
+  const rows = home.rowsAt(home.part, home.find("Chat").at);
+  expect(drawn.slice(1).map((one) => rows.indexOf(one))).toEqual([1, 2, 3]);
+  const places = tableOf(composer);
+  expect(places[1]?.slice(0, 2)).toEqual([0, -121]);
+  expect(places.slice(2).map(([x, y]) => [x, y])).toEqual([
+    ...[
+      [0, -21],
+      [-21, -21],
+    ],
+    ...[
+      [0, 79],
+      [-21, 79],
+    ],
+    ...[
+      [0, 179],
+      [-21, 179],
+    ],
+  ]);
+});
+
+it("doesn't round while somebody moves the page", () => {
+  const { composer } = compose(page(), () => 0, [view(1.5, { x: 0.25, y: 10.1, isMoving: true })]);
+  const places = tableOf(composer);
+  // Below zero, the scale says that edges may stand between two pixels.
+  expect(places.map(([, , , scale]) => scale)).toEqual(places.map(() => -1.5));
+  expect(places[2]?.[0]).toBe(0.25);
+  expect(places[2]?.[1]).toBeCloseTo(10.1, 5);
+});
+
+it("puts several pages into one frame, each at its place and in its size", () => {
+  const clip = { left: 0, top: 0, right: 1000, bottom: 1000, round: 0 };
+  const views = [view(1, { clip }), view(0.5, { x: 400, clip })];
+  const { composer } = compose(page(), () => 0, views);
+  const places = tableOf(composer);
+  const half = places.length / 2;
+  expect(places[0]?.slice(0, 4)).toEqual([0, 0, 0, 1]);
+  expect(places[half]?.slice(0, 4)).toEqual([400, 0, 0, 0.5]);
+  // The shapes are the same both times. Only the place that they point to is another one.
+  const { floats, count } = composer.shapes;
+  const first = floats.subarray(0, 4);
+  expect(floats.subarray((count / 2) * SHAPE, (count / 2) * SHAPE + 4)).toEqual(first);
+});

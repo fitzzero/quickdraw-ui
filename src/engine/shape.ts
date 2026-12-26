@@ -1,5 +1,19 @@
-/** Numbers one shape takes in the list: x, y, width, height, radius, color. */
-export const STRIDE = 6;
+// What the painter gets: flat shapes from back to front, and a table of places. No shape knows where
+// it ends up. It points to a row of the table, so scrolling and zooming change one row there, and
+// everything that stayed the same is copied as it is.
+//
+// Shapes count in pixels of the page. The table says how big those are on the screen, and only the
+// painter rounds.
+import type { Color } from "#skin/skin";
+
+/** Numbers for each shape: x, y, wide, high | u, v | place, kind | round, line | fill | edge */
+export const SHAPE = 9;
+export const BOX = 0;
+export const PICTURE = 1;
+/** A box with a cross from corner to corner. */
+export const CROSSED = 2;
+/** Corners and edges are kept in sixteenths of a pixel. */
+const PARTS = 16;
 
 /** A rectangle with round corners. Sizes are CSS pixels on the web and points on iOS. */
 export interface Shape {
@@ -9,41 +23,102 @@ export interface Shape {
   readonly height: number;
   readonly radius: number;
   /** 0xRRGGBBAA */
-  readonly color: number;
+  readonly color: Color;
 }
 
-/** Shapes as the graphics card reads them. Both views look at the same memory. */
-export interface ShapeList {
-  readonly floats: Float32Array;
-  readonly ints: Uint32Array;
-  readonly count: number;
+/** Where something is, in pixels of the page. */
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly wide: number;
+  readonly high: number;
+}
+export interface Paint {
+  /** Its row in the table of places. */
+  readonly place: number;
+  readonly fill: Color;
+  readonly edge?: Color;
+  /** How thick the edge is. It's inside of the shape. */
+  readonly line?: number;
+  readonly round?: number;
+  readonly isCrossed?: boolean;
+}
+/** A piece of the painter's store of pictures, such as a line of words. It counts in the store's own pixels. */
+export interface Piece {
+  readonly u: number;
+  readonly v: number;
+  readonly wide: number;
+  readonly high: number;
 }
 
-/**
- * Writes the shapes into one block of memory. A color goes in as a whole number:
- * written as a float, some grays come out as another color.
- */
-export function packShapes(shapes: readonly Shape[]): ShapeList {
-  const floats = new Float32Array(shapes.length * STRIDE);
-  const ints = new Uint32Array(floats.buffer);
-  let at = 0;
-  for (const shape of shapes) {
-    floats[at] = shape.x;
-    floats[at + 1] = shape.y;
-    floats[at + 2] = shape.width;
-    floats[at + 3] = shape.height;
-    floats[at + 4] = shape.radius;
-    ints[at + 5] = redFirst(shape.color);
-    at += STRIDE;
+/** A list of shapes that grows. Both views look at the same memory. */
+export class Shapes {
+  floats: Float32Array;
+  words: Uint32Array;
+  count = 0;
+  constructor(room = 16) {
+    const memory = new ArrayBuffer(room * SHAPE * 4);
+    this.floats = new Float32Array(memory);
+    this.words = new Uint32Array(memory);
   }
-  return { floats, ints, count: shapes.length };
+  clear(): void {
+    this.count = 0;
+  }
+  box({ x, y, wide, high }: Rect, paint: Paint): void {
+    const { place, fill, edge = 0, line = 0, round = 0, isCrossed = false } = paint;
+    const at = this.next(x, y, wide, high, place, isCrossed ? CROSSED : BOX);
+    this.words[at + 6] = pair(Math.round(round * PARTS), Math.round(line * PARTS));
+    this.words[at + 7] = fill;
+    this.words[at + 8] = edge;
+  }
+  picture({ x, y, wide, high }: Rect, { u, v, ...size }: Piece, place: number): void {
+    const at = this.next(x, y, wide, high, place, PICTURE);
+    this.words[at + 4] = pair(u, v);
+    this.words[at + 6] = pair(size.wide, size.high);
+  }
+  /** Copies shapes that didn't change. Their places are counted from `place` on. */
+  copy(from: Shapes, start: number, end: number, place: number): void {
+    this.grow(end - start);
+    const { words } = this;
+    let to = this.count * SHAPE;
+    words.set(from.words.subarray(start * SHAPE, end * SHAPE), to);
+    for (let shape = start; shape < end; shape++) {
+      words[to + 5] = (words[to + 5] ?? 0) + place;
+      to += SHAPE;
+    }
+    this.count += end - start;
+  }
+  private next(
+    x: number,
+    y: number,
+    wide: number,
+    high: number,
+    place: number,
+    kind: number,
+  ): number {
+    this.grow(1);
+    const at = this.count * SHAPE;
+    this.count++;
+    const { floats, words } = this;
+    floats[at] = x;
+    floats[at + 1] = y;
+    floats[at + 2] = wide;
+    floats[at + 3] = high;
+    words.fill(0, at + 4, at + SHAPE);
+    words[at + 5] = pair(place, kind);
+    return at;
+  }
+  private grow(more: number): void {
+    const wanted = (this.count + more) * SHAPE;
+    if (wanted <= this.words.length) {
+      return;
+    }
+    const before = this.words;
+    const memory = new ArrayBuffer(Math.max(wanted, before.length * 2) * 4);
+    this.floats = new Float32Array(memory);
+    this.words = new Uint32Array(memory);
+    this.words.set(before);
+  }
 }
-
-/** From 0xRRGGBBAA to the order the graphics card reads: red in the lowest byte. */
-function redFirst(color: number): number {
-  const red = color >>> 24;
-  const green = (color >>> 16) & 0xff;
-  const blue = (color >>> 8) & 0xff;
-  const alpha = color & 0xff;
-  return ((alpha << 24) | (blue << 16) | (green << 8) | red) >>> 0;
-}
+/** Two whole numbers below 65,536 in one. */
+const pair = (low: number, high: number): number => ((low & 0xffff) | (high << 16)) >>> 0;

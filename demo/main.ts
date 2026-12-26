@@ -1,7 +1,8 @@
-// The lab: every drawing of this repository as a page, in the look of the bones. All of it is plain
-// HTML that the browser lays out. A press follows the arrow of the drawing.
+// The lab: every drawing of this repository as a page, in the look of the bones. The one in the middle
+// is drawn by the engine or by the browser, as somebody likes, and all others by the browser. A
+// press follows the arrow of the drawing.
 import { bones, inDark, inLight, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
-import { type Choice, choices, type Picked, sample, write } from "@fitzzero/quickdraw-ui/twin";
+import { type Choice, choices, type Picked, sample } from "@fitzzero/quickdraw-ui/twin";
 import { type Step, stepsOf } from "./lab/arrows";
 import { DRAWINGS } from "./lab/drawings";
 import { later } from "./lab/later";
@@ -36,18 +37,21 @@ let at = 0;
 /** Undefined means: as the device says. */
 let isDark: boolean | undefined;
 let hasNames = true;
+/** Whether the engine draws the page in the middle. */
+let isEngine = true;
 
 const isDarkNow = (): boolean => isDark ?? night.matches;
-function skinNow(): Skin {
-  const skin = hasNames ? bones : withoutNames(bones);
-  return isDark === undefined ? skin : isDark ? inDark(skin) : inLight(skin);
-}
+const plain = withoutNames(bones);
+/** All the ways in which the bones can look. The first one follows the device. */
+const skins = [bones, plain].map((skin) => [skin, inLight(skin), inDark(skin)] as const);
+const skinNow = (): Skin =>
+  skins[hasNames ? 0 : 1]?.[isDark === undefined ? 0 : isDark ? 2 : 1] ?? bones;
 
 function draw({ page, picked, steps, large, small }: Shown): void {
   const { drawing, screen } = page;
-  const written = write({ drawing, screen, values: sample(drawing, screen, picked) }, skinNow());
-  large.show(written, steps.keys());
-  small.show(written);
+  const filled = { drawing, screen, values: sample(drawing, screen, picked) };
+  large.show(filled, skinNow(), steps.keys());
+  small.show(filled, skinNow());
 }
 /** Does something that changes what one sees, and lets the browser blend the two pictures. */
 function change(then: () => void): void {
@@ -91,7 +95,7 @@ function start(): void {
   );
   shown = pages.map(makePage);
   stage.replaceChildren(...shown.map(({ slide }) => slide));
-  strip.replaceChildren(...shown.map(({ item }) => item), linkToBox());
+  strip.replaceChildren(...shown.map(({ item }) => item), linkToSame());
   showLook();
   fit();
   at = Math.max(
@@ -100,11 +104,12 @@ function start(): void {
   );
   goTo(at, "instant");
   arrive();
+  rest();
 }
-function linkToBox(): HTMLElement {
+function linkToSame(): HTMLElement {
   const link = document.createElement("a");
-  link.href = "box/index.html";
-  link.textContent = "What the engine draws so far";
+  link.href = "same/index.html";
+  link.textContent = "Browser and engine, compared";
   return link;
 }
 
@@ -152,7 +157,20 @@ function goTo(to: number, behavior?: ScrollBehavior): void {
     block: "nearest",
   });
 }
+/** The pages stand still. Only now the engine takes over, so a flip never waits for it. */
+function rest(): void {
+  for (const [k, { large }] of shown.entries()) {
+    if (k === at && isEngine) {
+      large.start();
+    } else {
+      large.stop();
+    }
+  }
+}
+let resting = 0;
 stage.addEventListener("scroll", () => {
+  clearTimeout(resting);
+  resting = window.setTimeout(rest, 120);
   const now = Math.round(place());
   if (heading !== undefined && restsAt(heading)) {
     heading = undefined;
@@ -198,6 +216,10 @@ function showChoices(one: Shown): void {
   const hidden = onTop.filter(({ key }) => !(key in one.picked)).map(({ key }) => `${key}/`);
   const all = every.filter(({ key }) => !hidden.some((before) => key.startsWith(before)));
   const groups = [
+    group("Drawn by", [
+      pickButton("engine", isEngine, () => drawnBy(true)),
+      pickButton("browser", !isEngine, () => drawnBy(false)),
+    ]),
     ...all.filter(({ states }) => states).map((choice) => stateGroup(one, choice)),
     ...(onTop.length > 0
       ? [
@@ -212,6 +234,15 @@ function showChoices(one: Shown): void {
   const arrows = page.arrows > 0 ? [`${page.arrows} arrows between the parts`] : [];
   const missing = [...later(page.drawing, page.screen), ...arrows];
   find("later").textContent = missing.length > 0 ? `Not shown yet. ${missing.join(". ")}.` : "";
+}
+/** Flips between the two. Nothing on the page moves then. */
+function drawnBy(engine: boolean): void {
+  isEngine = engine;
+  rest();
+  const one = shown[at];
+  if (one) {
+    showChoices(one);
+  }
 }
 function group(name: string, buttons: readonly HTMLElement[]): HTMLElement {
   const [all, label] = [document.createElement("div"), document.createElement("b")];

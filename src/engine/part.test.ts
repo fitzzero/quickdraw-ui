@@ -1,0 +1,165 @@
+import { expect, it } from "vitest";
+import {
+  button,
+  column,
+  drawing,
+  field,
+  picture,
+  row,
+  screen,
+  text,
+  title,
+  toggle,
+} from "#draw/index";
+import { BARE, layPage } from "#engine/fixture";
+import type { Part } from "#engine/given";
+import { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";
+import { CROSSED, SHAPE } from "#engine/shape";
+import type { Skin } from "#skin/skin";
+
+const PHONE = { wide: 400, high: 800 };
+/** One color for each kind of box. The last byte makes it something that one sees. */
+const color = (number: number): number => number * 256 + 255;
+const FILL = { screen: 1, row: 2, column: 3, button: 4, pressed: 5, off: 6, toggle: 7, shade: 8 };
+const EDGE = color(20);
+const SKIN: Skin = {
+  ...BARE,
+  names: {},
+  paper: { ...BARE.paper, shade: color(FILL.shade) },
+  kinds: {
+    screen: { fill: color(FILL.screen) },
+    row: { fill: color(FILL.row) },
+    column: { fill: color(FILL.column), edge: EDGE, line: 1, round: 7 },
+    button: {
+      ...{ fill: color(FILL.button), pressed: color(FILL.pressed) },
+      off: { fill: color(FILL.off), edge: 0, ink: 0 },
+    },
+    toggle: { fill: color(FILL.toggle), pressed: color(FILL.pressed), edge: EDGE, line: 1 },
+    text: { fill: 0 },
+    title: { fill: 0 },
+    field: { fill: 0 },
+    picture: { fill: 0, edge: EDGE, line: 2, crossed: true },
+  },
+};
+
+/** Writes a shape for the words of a box, and one for its name, so that a test sees when it's asked. */
+const pen: Pen = {
+  write: (part, cell, _ink, shapes) => {
+    if (part.words[cell.at] !== "") {
+      shapes.box({ x: 0, y: 0, wide: 1, high: 1 }, { place: cell.place, fill: WORDS });
+    }
+  },
+  name: (_part, cell, shapes) =>
+    shapes.box({ x: 0, y: 0, wide: 1, high: 1 }, { place: cell.place, fill: NAME }),
+  begin: () => undefined,
+  oldest: () => 0,
+  gone: () => 0,
+};
+const [WORDS, NAME] = [color(30), color(31)];
+
+function draw(part: Part, pressed = -1): Drawn {
+  const drawn = newDrawn();
+  drawPart(part, SKIN.paper, pen, drawn, pressed);
+  return drawn;
+}
+/** What each shape is, by its colors. An edge counts when it's thicker than nothing. */
+function said({ shapes: { words, count } }: Drawn): readonly string[] {
+  const names = new Map<number, string>(
+    Object.entries(FILL).map(([name, number]) => [color(number), name]),
+  );
+  names.set(WORDS, "words").set(NAME, "name").set(EDGE, "edge");
+  return Array.from({ length: count }, (_, shape) => {
+    const [more = 0, fill = 0, edge = 0] = words.subarray(shape * SHAPE + 6, shape * SHAPE + 9);
+    return [fill, more >>> 16 > 0 ? edge : 0].flatMap((one) => names.get(one) ?? []).join(" ");
+  });
+}
+
+const home = drawing({
+  Home: screen({
+    Head: row({ Title: title("Home"), New: button("New") }),
+    List: column.rest.scrolls({ Chat: row.many.high(40)({ Name: text }) }),
+    Foot: text("Foot"),
+    Ask: column.over("Home").at("middle")({ Topic: field("Topic"), Create: button("Create") }),
+  }),
+});
+const ask = { Topic: {}, Create: () => undefined };
+const chat = { items: [1, 2], row: () => "Somebody" };
+
+it("draws from back to front, in the order of a browser", () => {
+  const { part } = layPage(home, "Home", PHONE, {
+    skin: SKIN,
+    values: { New: () => undefined, Chat: chat, Ask: ask },
+  });
+  const drawn = draw(part);
+  expect(said(drawn)).toEqual([
+    // The page, and what stands in it. What scrolls comes last.
+    ...["screen", "row", "words", "button", "words", "words", "column"],
+    // Its edge, over all of its rows. Then the names.
+    ...["edge", "name", "name"],
+    // The dialog lies over all of that, with its own name on top.
+    ...["shade", "column edge", "words", "button", "words", "name"],
+  ]);
+  // The rows go between the fill of the list and its edge.
+  expect(drawn.cuts).toEqual([{ before: 7, at: part.list.cells.find(({ rows }) => rows)?.at }]);
+});
+
+it("leaves out what isn't there, with everything in it", () => {
+  const { part } = layPage(home, "Home", PHONE, {
+    skin: SKIN,
+    values: { New: () => undefined, Chat: { ...chat, items: [] }, Ask: null },
+  });
+  const drawn = draw(part);
+  expect(said(drawn)).not.toContain("shade");
+  expect(said(drawn).filter((one) => one === "button")).toHaveLength(1);
+  expect(drawn.cuts).toEqual([]);
+});
+
+it("shows how a button and a switch stand", () => {
+  const tree = drawing({
+    Home: screen({ Go: button("Go"), Dark: toggle("Dark"), Photo: picture.wide(40).high(40) }),
+  });
+  const values = (canGo: boolean, on: boolean): unknown => ({
+    Go: canGo ? () => undefined : null,
+    Dark: { on, onToggle: () => undefined },
+  });
+  const page = (canGo: boolean, on: boolean): Part =>
+    layPage(tree, "Home", PHONE, { skin: SKIN, values: values(canGo, on) }).part;
+  const [on, off] = [draw(page(true, true)), draw(page(false, false))];
+  // The photo, then the switch with its knob and its words, and last the photo's name.
+  const rest = ["edge", "words", "name"];
+  expect(said(on)).toEqual(["screen", "button", "words", "edge", "pressed edge", ...rest]);
+  expect(said(off)).toEqual(["screen", "off", "words", "edge", "toggle edge", ...rest]);
+  // The knob goes from one side to the other.
+  const knob = ({ shapes }: Drawn): number => shapes.floats[5 * SHAPE] ?? 0;
+  expect([knob(off), knob(on)]).toEqual([3, 19]);
+  expect((on.shapes.words[3 * SHAPE + 5] ?? 0) >>> 16).toBe(CROSSED);
+  // Number 1 is the button, and somebody holds it down.
+  expect(said(draw(page(true, true), 1))[1]).toBe("pressed");
+});
+
+it("draws boxes that lie over each other in the order of a browser", () => {
+  const tree = drawing({
+    Home: screen({
+      // Much higher than its room, so everything in it lies over what comes below.
+      Low: column.high(10)({
+        Plain: button("Plain"),
+        Dark: toggle("Dark"),
+        Under: column({ Go: text("Go"), Hint: column.over("Home.Low.Under")({ A: button("A") }) }),
+      }),
+      Next: button("Next"),
+    }),
+  });
+  const { part } = layPage(tree, "Home", PHONE, {
+    skin: { ...SKIN, kinds: { ...SKIN.kinds, column: { fill: color(FILL.column) } } },
+    values: {
+      ...{ Plain: ask.Create, Next: ask.Create, Hint: { A: ask.Create } },
+      Dark: { on: false, onToggle: ask.Create },
+    },
+  });
+  expect(said(draw(part))).toEqual([
+    ...["screen", "column", "button", "words", "button", "words"],
+    // A switch, and a box that something can lie over, come after their neighbors.
+    ...["toggle edge", "edge", "words", "column", "words"],
+    ...["name", "name", "column", "button", "words", "name"],
+  ]);
+});

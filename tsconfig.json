@@ -17,5 +17,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["src", "demo", "drawings", "scripts", "glance"]
+  "include": ["src", "demo", "drawings", "scripts", "glance", "browser"]
 }

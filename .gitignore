@@ -12,6 +12,9 @@ glance/.local/
 .envrc
 .env*
 
+# What a browser test saw when it failed
+test-results/
+
 *.log
 .DS_Store
 

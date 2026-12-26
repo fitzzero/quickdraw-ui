@@ -24,6 +24,8 @@ export interface Cell {
   /** The way in which the boxes inside of it follow each other. */
   readonly along: Way;
   readonly holds: boolean;
+  /** Something can lie over it. */
+  readonly carries: boolean;
   /** Another box beside it takes the rest as well, so they share. */
   readonly isShared: boolean;
   /** It lies over the whole screen, and somebody can use what is in it. */
@@ -36,6 +38,8 @@ export interface Cell {
   /** The size that the drawing gives it, or -1. */
   readonly size: readonly [wide: number, high: number];
   readonly sits: readonly [across: Sits, down: Sits];
+  /** In which box that scrolls it stands: 0 in none, else its number in `scrollers` and one more. */
+  readonly place: number;
   /** What code gives to it, and in which object of `fill` that stands. */
   readonly needed?: Needed | undefined;
   readonly scope: number;
@@ -52,6 +56,8 @@ export interface Scope {
 export interface Cells {
   readonly cells: readonly Cell[];
   readonly scopes: readonly Scope[];
+  /** The boxes that scroll, by their number. */
+  readonly scrollers: readonly number[];
 }
 export interface Page extends Cells {
   /** The address of the screen. */
@@ -59,19 +65,26 @@ export interface Page extends Cells {
   readonly skin: Skin;
 }
 
-/** The list for a screen of a drawing. */
-export function prepare(tree: Tree, screen: string, skin: Skin): Page {
-  const first = needs(tree, screen);
+/**
+ * The list for a screen of a drawing. `code` is what code gives to it. `null` means that there is
+ * none, as on a board that somebody draws on: nothing is asked for then, and one of many is a box
+ * like any other.
+ */
+export function prepare(
+  tree: Tree,
+  screen: string,
+  skin: Skin,
+  code: Needed | null = needs(tree, screen),
+): Page {
+  const { box, path } = code?.entry ?? find(tree, screen);
   let count = 0;
-  const book = {
-    tree,
-    skin,
-    paths: new Map(entries(tree).map(({ box, path }) => [box, path])),
-    next: () => count++,
-  };
-  const around = { depth: 0, isInOver: false, isInLow: false, isShared: false };
-  return { screen: first.entry.path, skin, ...listOf(book, first, around) };
+  const book = { tree, skin, paths: pathsOf(tree, skin), next: () => count++ };
+  const around = { depth: 0, place: 0, isInOver: false, isInLow: false, isShared: false };
+  return { screen: path, skin, ...listOf(book, box, code ?? undefined, around) };
 }
+/** Only a skin that names single boxes has to know where they are. */
+const pathsOf = (tree: Tree, { boxes }: Skin): ReadonlyMap<Box, string> =>
+  new Map(boxes ? entries(tree).map(({ box, path }) => [box, path]) : []);
 /** What stays the same for the whole page. */
 interface Book {
   readonly tree: Tree;
@@ -96,24 +109,25 @@ interface Node {
 /** What a box gets from those around it. */
 interface Around {
   readonly depth: number;
+  readonly place: number;
   readonly isInOver: boolean;
   readonly isInLow: boolean;
   readonly isShared: boolean;
 }
 
 /** The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. */
-function listOf(book: Book, first: Needed, around: Around): Cells {
-  const { nodes, objects } = read(book.tree, first);
+function listOf(book: Book, first: Box, code: Needed | undefined, around: Around): Cells {
+  const { nodes, objects } = read(book.tree, first, code);
   const [root] = nodes;
-  const under = new Map(nodes.map((node) => [node.box, node]));
   for (const node of nodes) {
     if (node.box.over !== undefined && node !== root) {
-      const carrier = under.get(find(book.tree, node.box.over).box);
+      const { box } = find(book.tree, node.box.over);
+      const carrier = nodes.find((one) => one.box === box);
       (carrier && canCarry(carrier.box) ? carrier : root).over.push(node);
     }
   }
   const cells: Draft[] = [];
-  lineUp(book, cells, root, around);
+  lineUp(book, cells, root, { ...around, place: 0 });
   for (const { at, within } of nodes) {
     const cell = cells[at];
     if (cell) {
@@ -121,7 +135,7 @@ function listOf(book: Book, first: Needed, around: Around): Cells {
     }
   }
   const scopes = objects.map(({ up, key, node }) => ({ up, key, cell: node.at }));
-  return { cells, scopes };
+  return { cells, scopes, scrollers: cells.filter(isScroller).map(({ at }) => at) };
 }
 type Draft = { -readonly [K in keyof Cell]: Cell[K] };
 
@@ -134,8 +148,8 @@ interface Read {
   readonly objects: readonly { readonly up: number; readonly key: string; readonly node: Node }[];
 }
 /** The boxes in the order in which they're written, and which of them have an object of their own. */
-function read(tree: Tree, first: Needed): Read {
-  const root: Node = { ...fresh(first.entry.box), needed: first, scope: 0 };
+function read(tree: Tree, first: Box, code: Needed | undefined): Read {
+  const root: Node = { ...fresh(first), needed: code, scope: 0 };
   const nodes: [Node, ...Node[]] = [root];
   const objects = [{ up: -1, key: "", node: root }];
   const walk = (node: Node, known: readonly Needed[]): void => {
@@ -151,14 +165,16 @@ function read(tree: Tree, first: Needed): Read {
       if (box.over === undefined) {
         node.inside.push(kid);
       }
-      if (!box.many) {
+      if (!isList(kid)) {
         walk(kid, isOwn ? needed.inside : known);
       }
     }
   };
-  walk(root, first.inside);
+  walk(root, code?.inside ?? []);
   return { nodes, objects };
 }
+/** Whether code gives it rows. */
+const isList = ({ needed }: Node): boolean => needed?.group === "rows";
 const fresh = (box: Box): Pick<Node, "box" | "inside" | "over" | "at"> => ({
   box,
   inside: [],
@@ -170,8 +186,8 @@ const fresh = (box: Box): Pick<Node, "box" | "inside" | "over" | "at"> => ({
 function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?: Cell): void {
   const cell = cellOf(book, node, cells.length, around, parent);
   node.at = cell.at;
-  if (node.box.many && node.needed && parent) {
-    const rows = listOf(book, node.needed, { ...around, isShared: false });
+  if (parent && isList(node)) {
+    const rows = listOf(book, node.box, node.needed, { ...around, isShared: false });
     cells.push(wholeList(cell, rows, parent));
     return;
   }
@@ -179,6 +195,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   const rests = node.inside.filter(({ box }) => box.rest).length;
   const inner = {
     depth: around.depth + 1,
+    place: isScroller(cell) ? cells.filter(isScroller).length : around.place,
     isInOver: around.isInOver || node.box.over !== undefined,
     isInLow: (around.isInLow || isLow(cell)) && !cell.box.scrolls,
     isShared: false,
@@ -187,7 +204,8 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
     lineUp(book, cells, kid, { ...inner, isShared: rests > 1 && kid.box.rest === true }, cell);
   }
   for (const kid of node.over) {
-    lineUp(book, cells, kid, { ...inner, isInLow: false }, cell);
+    // What lies over a box that scrolls stays where it is.
+    lineUp(book, cells, kid, { ...inner, place: around.place, isInLow: false }, cell);
   }
   cell.end = cells.length;
 }
@@ -214,11 +232,13 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     look: lookOf(skin, { box, holds, addresses, ...around }),
     along: box.row ? 0 : 1,
     holds,
+    carries: node.over.length > 0,
     isShared: around.isShared,
     isDialog: box.over !== undefined && parent?.box.kind === "screen" && canBeUsed(tree, part),
     named: skin.names && !(isPage && holds) ? namedAt(box, holds, around) : undefined,
     size: isPage ? NO_SIZE : sizeOf(box),
     sits: [sitsAt(place, 0), sitsAt(place, 1)],
+    place: around.place,
     needed: node.needed,
     scope: node.scope,
   };
@@ -240,7 +260,7 @@ function wholeList(cell: Cell, rows: Cells, { along, look }: Cell): Draft {
     },
     look: { ...cell.look, ...NOTHING, gap: look.gap },
     along,
-    holds: false,
+    ...{ holds: false, carries: false },
     named: undefined,
     size: NO_SIZE,
     // Along the way the list has the place that its rows want. Across, each of them sits by itself.
@@ -257,6 +277,17 @@ const NOTHING = {
 export const isScroller = ({ box, holds }: Cell): boolean => box.scrolls === true && holds;
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
+/** Rows below each other, each as high as it wants. */
+export const isBlock = ({ rows, along, box }: Cell): boolean =>
+  rows !== undefined && along === 1 && box.rest !== true;
+/**
+ * Whether a browser draws it after the other boxes. One only sees that where there's too little room,
+ * and boxes come to lie over each other.
+ */
+export const isRaised = (cell: Cell): boolean => {
+  const isSwitch = cell.box.kind === "toggle" && !cell.holds;
+  return cell.carries || cell.rows !== undefined || isScroller(cell) || isSwitch;
+};
 /** The least a box gets in one direction, when the drawing gives it no size there. */
 export const leastOf = ({ size, holds, look }: Cell, way: Way): number =>
   size[way] >= 0 || holds ? 0 : way === 0 ? look.wide : look.high;

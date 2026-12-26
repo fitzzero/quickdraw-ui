@@ -1,0 +1,150 @@
+// Random screens, each from a number: rows, columns, every kind of box, sizes, `rest`, places,
+// states, lists, what scrolls, and what lies on top. They follow the rules of a drawing, so
+// anybody could draw them, even if nobody would.
+import { type Needed, needs } from "#bones/needs";
+import { resolve } from "#bones/resolve";
+import { type Box, type Facts, type Kind, type Place, PLACES, type Tree } from "#bones/tree";
+
+/** The same numbers for the same seed, on every machine. */
+function numbers(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+const SAYS = [
+  "Go",
+  "Your chats",
+  "Write a message",
+  "Somebody left a perfectly fine umbrella in the reading room again.",
+  "Low tide is at 13:20, so the little ones can look for crabs right after lunch. Somebody should go with them and count: six children out, six back.",
+  "https://harbour-picnic.example/plans/2027/spring?draft=2&view=map",
+  "雨がやんだら、屋根の上の「猫」が戻る。",
+  "صباح الخير، سأحضر القهوة",
+  "Two\nlines",
+  "a",
+] as const;
+/** The more often a kind is in here, the more often it comes. */
+const KINDS: readonly (Kind | undefined)[] = [
+  ...(["title", "text", "text", "text", "button", "button"] as const),
+  ...(["link", "field", "toggle", "picture", "service", undefined] as const),
+];
+const SPEAKS = new Set<Kind | undefined>(["title", "text", "button", "link", "field", "toggle"]);
+/** How deep boxes stand in each other. */
+const DEEPEST = 4;
+
+class Dice {
+  private readonly next: () => number;
+  private readonly hasLists: boolean;
+  private count = 0;
+  constructor(seed: number, hasLists: boolean) {
+    this.next = numbers(seed);
+    this.hasLists = hasLists;
+  }
+  is(chance: number): boolean {
+    return this.next() < chance;
+  }
+  upTo(most: number): number {
+    return Math.floor(this.next() * most);
+  }
+  one<T>(list: readonly T[]): T {
+    return list[this.upTo(list.length)] as T;
+  }
+  list<T>(least: number, more: number, make: () => T): readonly T[] {
+    return Array.from({ length: least + this.upTo(more) }, make);
+  }
+
+  /** What every box can have, whatever stands around it. */
+  private facts(): Facts {
+    return {
+      ...(this.is(0.22) && { at: this.one(PLACES) }),
+      ...(this.is(0.2) && { rest: true as const }),
+      ...(this.is(0.16) && { onlyIn: this.one(["one", "two"]) }),
+    };
+  }
+  private size(least: Size, more: Size): { wide?: number; high?: number } {
+    return {
+      ...(this.is(0.2) && { wide: least[0] + this.upTo(more[0]) }),
+      ...(this.is(0.2) && { high: least[1] + this.upTo(more[1]) }),
+    };
+  }
+  box(depth: number): Box {
+    const about = { name: `B${this.count++}`, ...this.facts() };
+    if (depth < DEEPEST && this.is(0.5)) {
+      const row = this.is(0.45) && { row: true as const };
+      const scrolls = this.is(0.12) && { scrolls: true as const };
+      const whole = { ...about, ...row, ...scrolls, ...this.size([60, 40], [300, 200]) };
+      return { ...whole, inside: this.list(1, 4, () => this.boxIn(whole, depth + 1)) };
+    }
+    const kind = this.one(KINDS);
+    const isSaying = SPEAKS.has(kind) && (this.is(0.7) || kind === "field");
+    const words = isSaying && { words: this.one(SAYS) };
+    return { ...about, ...(kind && { kind }), ...words, ...this.size([30, 20], [260, 90]) };
+  }
+  /** Without what would contradict the box around it. */
+  boxIn(around: Box, depth: number): Box {
+    const { rest, ...others } = this.box(depth);
+    const many = this.hasLists && depth < DEEPEST && this.is(0.14) && { many: true as const };
+    const canRest = !around.scrolls && (others.kind !== "field" || around.row);
+    if (!rest || !canRest) {
+      return { ...others, ...many };
+    }
+    const { at, wide, high, ...plain } = others;
+    const across = around.row ? ["top", "bottom"] : ["left", "right"];
+    const side = at?.split(" ").find((word) => across.includes(word)) as Place | undefined;
+    const size = around.row ? high !== undefined && { high } : wide !== undefined && { wide };
+    return { ...plain, rest, ...(side && { at: side }), ...size, ...many };
+  }
+}
+type Size = readonly [wide: number, high: number];
+
+export function randomTree(seed: number, hasLists = false): Tree {
+  const dice = new Dice(seed, hasLists);
+  const page = {
+    ...({ name: "Page", kind: "screen" } as const),
+    ...(dice.is(0.35) && { row: true as const }),
+    ...(dice.is(0.12) && { scrolls: true as const }),
+  };
+  const flow = dice.list(1, 5, () => dice.boxIn(page, 1));
+  const under = flow.filter(({ kind, many, onlyIn }) => !kind && !many && !onlyIn);
+  const names = ["Page", ...under.map(({ name }) => `Page.${name}`)];
+  const over = dice.list(0, 3, () => {
+    const { onlyIn: _onlyIn, rest: _rest, ...box } = dice.box(2);
+    return { ...box, over: dice.one(names) };
+  });
+  const { tree, wrong } = resolve({ boxes: [{ ...page, inside: [...flow, ...over] }], arrows: [] });
+  if (wrong.length > 0) {
+    throw new Error(`Seed ${seed} isn't a drawing: ${wrong.join(" ")}`);
+  }
+  return tree;
+}
+
+const nothing = (): void => undefined;
+/** Values for a screen, as code would give them. */
+export function randomValues(tree: Tree, screen: string, seed: number): unknown {
+  const next = numbers(seed);
+  const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
+  const ownOf = (name: string): unknown => {
+    if (name === "says") {
+      return one(SAYS);
+    }
+    return { to: "/there", value: "", on: true }[name] ?? nothing;
+  };
+  const all = ({ own, states, inside }: Needed): object => ({
+    ...Object.fromEntries(own.map((name) => [name, ownOf(name)])),
+    ...Object.fromEntries(inside.map((kid) => [kid.key, valueOf(kid)])),
+    ...(states.length > 0 && { is: next() < 0.2 ? null : one(states) }),
+  });
+  const valueOf = (needed: Needed): unknown => {
+    if (needed.group !== "rows") {
+      return all(needed);
+    }
+    const items = Array.from({ length: Math.floor(next() * 5) }, (_, id) => id);
+    return { items, shared: undefined, row: () => all(needed) };
+  };
+  return all(needs(tree, screen));
+}
