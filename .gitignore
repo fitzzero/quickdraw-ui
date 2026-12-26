@@ -1,0 +1,15 @@
+node_modules/
+
+# esbuild makes it from demo/main.ts
+demo/main.js
+
+# This machine's settings and secrets
+.envrc
+.env*
+
+*.log
+.DS_Store
+
+# Claude Code's local files
+.claude/settings.local.json
+.claude/worktrees/
