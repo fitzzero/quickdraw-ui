@@ -23,7 +23,7 @@ All of it is plain HTML that the browser lays out. What the engine draws by itse
 | ------------ | -------------------------------------------------------------------------------------- |
 | `drawings`   | Three drawings: a chat with its pages, a back end, and one with solid things.          |
 | `src/draw`   | The words of a drawing as typed code, and `fill`, with which code gives it its data.   |
-| `src/bones`  | A drawing as plain data: one tree, which layout, painter, board and app all read.      |
+| `src/bones`  | A drawing as plain data: one tree, its short text, and changes that can be taken back. |
 | `src/skin`   | How things look: one typed object, in the light and in the dark. The first is `bones`. |
 | `src/engine` | The engine. An iOS player will use it too, so it knows no browser, network or clock.   |
 | `src/twin`   | A page as HTML and CSS, before the engine draws it. It only writes text.               |

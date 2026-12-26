@@ -26,6 +26,8 @@ The drawing says what is there. Code decides which state shows, how many of a li
 
 A kind is one of title, text, picture, button, link, field, switch and 3D model on a screen, and one of service, database, files, queue, job and external in a back end. In typed code a switch is a `toggle` and a 3D model a `model`, because `switch` is taken and a name can't start with a number.
 
+From one box to another there is one arrow, because two couldn't be told apart.
+
 A place is `middle`, one of the sides `left`, `right`, `top` and `bottom`, one of the four corners such as `top left`, or the middle of a side: `top middle`, `bottom middle`, `left middle` and `right middle`. `middle` alone means both directions.
 
 ## The short text on one page
@@ -67,7 +69,14 @@ rename Explorer: Files                            everything that points to it f
 remove Stats                                      with everything inside
 add Save -> Confirm: opens
 remove Save -> Confirm
+add Print: button, after Question                 a neighbor says where, so it needs no address
+move Confirm: to the top level                    out of the box it's in
+add Save -> Confirm: closes                       if it's there already, it says this now
 ```
+
+**They're read kindly.** `box` for a plain box, a comma in place of the first colon, quotes around a name and a list with numbers all do no harm. What nobody understands is left out, and the answer names it: ``line 3: I don't know `red`, so it's left out``. An address that fits no box, or two, is never guessed.
+
+**`change` in `src/bones` does them,** and says for each one what it did and what takes it back. A board sends the same changes as data.
 
 ## Why these words
 

@@ -4,6 +4,10 @@ What changes for an app that uses this package, the newest first.
 
 ## [Unreleased]
 
+- **A drawing has a short text, for boards and for agents.** `writeText(tree)` writes one line a box, and `readText(text)` reads it back without losing anything. It never throws: every mistake has its line, and everything else is still read. Both are in `@fitzzero/quickdraw-ui/bones`, together with `PAGE`, which explains the text to an agent on one page, and `equal`, which compares two drawings.
+- **Small changes that can be taken back.** `change(tree, changes)` takes them as lines, such as `add Print: button, after Question`, or as data. For each one the answer has a sentence about what it did, the change as it was done, and what takes it back. A change costs its own page, however big the drawing is, and every box that it doesn't touch stays the same object.
+- **From one box to another there is one arrow.** A second one is a mistake in a drawing now, because nobody could tell the two apart.
+- `entries(tree)` lists the boxes in order, so a box's number is its place in the list. `Entry` has no `index` of its own any more.
 - **Every drawing is a page.** `@fitzzero/quickdraw-ui/twin` writes a screen as HTML and CSS: `write(fill(Chats, "Chats", { ... }), bones)`. It needs no browser, so a build or a server can use it, and there is no script in what it writes. `sample` gives a drawing something to show before any code fills it.
 - **How things look is a skin.** `@fitzzero/quickdraw-ui/skin` has the type for it, and `bones`, the first one. A skin can have a dark side, which holds colors only, and a page follows the device. `withoutNames(bones)` leaves out the names of the boxes.
 - **A drawing that contradicts itself doesn't load.** A box that takes the `rest` can't also have a size or a place in that direction, and nothing takes the rest of a box that scrolls.

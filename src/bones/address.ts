@@ -1,33 +1,58 @@
 // Addresses: how a name finds its box, and how short an address can be.
-import { type Box, type Entry, entries, type Tree } from "#bones/tree";
+import { type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
 
-const known = new WeakMap<Tree, ReadonlyMap<string, readonly Entry[]>>();
-
-/** The boxes with this name. */
-function called(tree: Tree, name: string): readonly Entry[] {
-  let names = known.get(tree);
-  if (!names) {
-    names = byName(entries(tree));
-    known.set(tree, names);
-  }
-  return names.get(name) ?? [];
+/** Where to look things up in a box at the top and everything in it. */
+interface Index {
+  readonly byPath: ReadonlyMap<string, Entry>;
+  readonly byName: ReadonlyMap<string, readonly Entry[]>;
 }
-function byName(list: readonly Entry[]): ReadonlyMap<string, readonly Entry[]> {
-  const names = new Map<string, Entry[]>();
-  for (const entry of list) {
-    const others = names.get(entry.box.name);
+const known = new WeakMap<Box, Index>();
+
+/** Worked out once for each box at the top. So a change costs its own page, and never the board. */
+function indexOf(top: Box): Index {
+  const before = known.get(top);
+  if (before) {
+    return before;
+  }
+  const all = entriesOf(top);
+  const byName = new Map<string, Entry[]>();
+  for (const entry of all) {
+    const others = byName.get(entry.box.name);
     if (others) {
       others.push(entry);
     } else {
-      names.set(entry.box.name, [entry]);
+      byName.set(entry.box.name, [entry]);
     }
   }
-  return names;
+  const index = { byPath: new Map(all.map((entry) => [entry.path, entry])), byName };
+  known.set(top, index);
+  return index;
 }
 
 /** Whether the box at this path is that other one, or inside it. */
 export const isIn = (path: string, outer: string): boolean =>
   path === outer || path.startsWith(`${outer}.`);
+/** The address of a box, from the one it's in and its name. "" is the top level. */
+export const join = (into: string, name: string): string =>
+  into === "" ? name : `${into}.${name}`;
+/** The last name of an address, which is the name of its box. */
+export const nameIn = (address: string): string => address.slice(address.lastIndexOf(".") + 1);
+/** The address of the box around this one. "" is the top level. */
+export const around = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf(".")));
+
+/** The box at exactly this address. A short one finds nothing here, so it can't find another box. */
+export function entryAt(tree: Tree, path: string): Entry | undefined {
+  const [first] = path.split(".", 1);
+  const top = tree.boxes.find(({ name }) => name === first);
+  return top && indexOf(top).byPath.get(path);
+}
+
+/** The box at this address and everything in it, in order. */
+export function entriesIn(tree: Tree, path: string): readonly Entry[] {
+  const [first] = path.split(".", 1);
+  const top = tree.boxes.find(({ name }) => name === first);
+  return top ? entriesOf(top).filter((entry) => isIn(entry.path, path)) : [];
+}
 
 /** Whether an address can mean the box at this path. It may leave out names in between. */
 function means(path: string, address: string): boolean {
@@ -42,16 +67,27 @@ function means(path: string, address: string): boolean {
   return next === want.length;
 }
 
-/** The boxes an address fits. When one of them holds all the others, only that one is meant. */
-function fitting(tree: Tree, address: string): readonly Entry[] {
-  const same = called(tree, address.slice(address.lastIndexOf(".") + 1));
-  const exact = same.find(({ path }) => path === address);
+/** The boxes an address fits, one after another, so that nobody has to look at more than needed. */
+function* fits(tree: Tree, address: string): Generator<Entry> {
+  const [first = ""] = address.split(".", 1);
+  for (const top of tree.boxes) {
+    const { byName } = indexOf(top);
+    for (const entry of byName.has(first) ? (byName.get(nameIn(address)) ?? []) : []) {
+      if (means(entry.path, address)) {
+        yield entry;
+      }
+    }
+  }
+}
+/** The boxes that an address could mean. When one of them holds all the others, it's only that one. */
+export function fitting(tree: Tree, address: string): readonly Entry[] {
+  const exact = entryAt(tree, address);
   if (exact) {
     return [exact];
   }
-  const fits = same.filter(({ path }) => means(path, address));
-  const outer = fits.find(({ path }) => fits.every((other) => isIn(other.path, path)));
-  return outer ? [outer] : fits;
+  const all = [...fits(tree, address)];
+  const outer = all.find(({ path }) => all.every((other) => isIn(other.path, path)));
+  return outer ? [outer] : all;
 }
 
 /** The one box an address means, or a sentence that says why there is none. */
@@ -76,16 +112,22 @@ export function find(tree: Tree, address: string): Entry {
   return found;
 }
 
-/** The shortest address that still means the box at this path. */
-export function short(tree: Tree, path: string): string {
+/** The shortest address that still means the box at this path. A part used again also names its screen. */
+export function short(tree: Tree, path: string, withScreen = false): string {
   const names = path.split(".");
   const last = names.pop() ?? path;
-  const tries = [last, ...names.reverse().map((name) => `${name}.${last}`)];
-  const fits = tries.find((address) => {
-    const [first, ...more] = fitting(tree, address);
-    return first?.path === path && more.length === 0;
-  });
-  return fits ?? path;
+  const longer = names.map((name) => `${name}.${last}`);
+  const tries = [...(withScreen ? longer.slice(0, 1) : []), last, ...longer.reverse()];
+  return tries.find((address) => isFor(tree, address, path)) ?? path;
+}
+/** Whether an address that fits this box means no other one. */
+function isFor(tree: Tree, address: string, path: string): boolean {
+  for (const other of fits(tree, address)) {
+    if (!isIn(other.path, path)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** The part that a box repeats, or the box itself when it repeats none. */

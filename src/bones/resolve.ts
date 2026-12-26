@@ -1,6 +1,6 @@
 // Puts a drawing in order that somebody has just written: every address becomes whole. What
 // can't be is left out and listed, all of it at once. No box moves.
-import { isIn, seek } from "#bones/address";
+import { entryAt, isIn, join, seek } from "#bones/address";
 import { isOneLine, wrongName, wrongState } from "#bones/names";
 import { sitsAt } from "#bones/place";
 import { type Arrow, type Box, type Entry, entries, isUsed, type Tree } from "#bones/tree";
@@ -15,72 +15,116 @@ export interface Read {
   readonly tree: Tree;
   readonly wrong: readonly Wrong[];
 }
-type Fail = (box: string, what: string) => undefined;
 
 /** A tree in order comes back as the same object. */
 export function resolve(raw: Tree): Read {
   const wrong: Wrong[] = [];
-  const fail: Fail = (box, what) => {
+  const tree = inOrder(raw, ({ box, what }) => {
     wrong.push({ box, what });
-  };
-  const boxes = sound(raw.boxes, "", fail);
+  });
+  return { tree, wrong };
+}
+
+/** Something that is left out of a drawing. */
+export interface Lost extends Wrong {
+  /** The box or the arrow, as it was written. */
+  readonly of: Box | Arrow;
+  /** The whole box goes, with everything in it. */
+  readonly isGone?: true;
+}
+type Fail = (lost: Lost) => void;
+
+/** The same for somebody who has to know where each mistake was written, such as in which line. */
+export function inOrder(raw: Tree, fail: Fail): Tree {
+  const written = new Map<string, Box>();
+  const boxes = sound(raw.boxes, "", { fail, written });
   // From here on no two boxes have the same address, so they can be looked up.
   const tree = boxes === raw.boxes ? raw : { ...raw, boxes };
-  const whole = new Map(entries(tree).map((entry) => [entry.path, wholeBox(tree, entry, fail)]));
-  const next = {
-    boxes: swap(boxes, "", whole),
-    arrows: keep(
-      raw.arrows.flatMap((arrow) => wholeArrow(tree, arrow, fail) ?? []),
-      raw.arrows,
-    ),
-  };
-  const isSame = next.boxes === raw.boxes && next.arrows === raw.arrows;
-  return { tree: isSame ? raw : next, wrong };
+  const whole = new Map(
+    entries(tree).map((entry) => {
+      const of = written.get(entry.path) ?? entry.box;
+      return [entry.path, wholeBox(tree, entry, (what) => fail({ box: entry.path, what, of }))];
+    }),
+  );
+  const next = { boxes: swap(boxes, "", whole), arrows: wholeArrows(tree, raw.arrows, fail) };
+  const isTheSame = next.boxes === raw.boxes && next.arrows === raw.arrows;
+  return isTheSame ? raw : next;
 }
 
 /** The old list when the new one holds the same things, so whoever compares sees no change. */
-const keep = <T>(next: readonly T[], old: readonly T[]): readonly T[] =>
-  next.length === old.length && next.every((one, at) => one === old[at]) ? old : next;
+export const keep = <T>(next: readonly T[], old: readonly T[]): readonly T[] =>
+  next.length === old.length && next.every((one, k) => one === old[k]) ? old : next;
 
-type Changed = { readonly [F in keyof Box]?: Box[F] | undefined };
-/** The box with other facts, or the same object when none changes. `undefined` takes one away. */
-function withFacts(box: Box, facts: Changed): Box {
-  if (Object.entries(facts).every(([fact, value]) => box[fact as keyof Box] === value)) {
+/** Facts to change. `undefined` takes one away. */
+export type Changed = { readonly [F in keyof Box]?: Box[F] | undefined };
+/** The box with other facts, or the same object when none changes. */
+export function withFacts(box: Box, facts: Changed): Box {
+  const names = Object.keys(facts) as (keyof Box)[];
+  if (names.every((name) => box[name] === facts[name])) {
     return box;
   }
-  const next = Object.entries({ ...box, ...facts }).filter(([, value]) => value !== undefined);
-  return Object.fromEntries(next) as unknown as Box;
+  const next: { -readonly [F in keyof Box]?: Box[F] | undefined } = { ...box, ...facts };
+  for (const name of names) {
+    if (next[name] === undefined) {
+      delete next[name];
+    }
+  }
+  return next as Box;
 }
+/** The box with other boxes in it. */
+export const withInside = (box: Box, inside: readonly Box[]): Box =>
+  withFacts(box, { inside: inside.length === 0 ? undefined : inside });
 
 /** The boxes that can stand, each without the facts that can't be. */
-function sound(boxes: readonly Box[], before: string, fail: Fail, around?: Box): readonly Box[] {
+function sound(
+  boxes: readonly Box[],
+  into: string,
+  notes: { readonly fail: Fail; readonly written: Map<string, Box> },
+  around?: Box,
+): readonly Box[] {
   const names = new Map<string, string>();
   const next = boxes.flatMap((box) => {
-    const path = before + box.name;
-    // Names that differ only in capitals would get mixed up.
+    const path = join(into, box.name);
     const twin = names.get(box.name.toLowerCase());
-    const what =
-      twin === undefined
-        ? wrongName(box.name)
-        : `"${twin}" is already there, give one of them another name`;
+    const what = twin === undefined ? wrongName(box.name, box.words) : isThere(twin);
     if (what !== undefined) {
-      fail(path, what);
+      notes.fail({ box: path, what, of: box, isGone: true });
       return [];
     }
     names.set(box.name.toLowerCase(), box.name);
+    notes.written.set(path, box);
     let own = box;
     for (const [why, without] of wrongFacts(box, around)) {
-      fail(path, why);
+      notes.fail({ box: path, what: why, of: box });
       own = withFacts(own, without);
     }
-    const inside = sound(box.inside ?? [], `${path}.`, fail, box);
-    return [withFacts(own, { inside: inside.length === 0 ? undefined : inside })];
+    return [withInside(own, sound(box.inside ?? [], path, notes, box))];
   });
   return keep(next, boxes);
 }
+const isThere = (twin: string): string =>
+  `"${twin}" is already there, give one of them another name`;
+/** Why a box can't get this name beside these others, if it can't. */
+export function wrongBeside(
+  others: readonly Box[],
+  name: string,
+  words?: string,
+): string | undefined {
+  // Names that differ only in capitals would get mixed up.
+  const twin = others.find((one) => one.name.toLowerCase() === name.toLowerCase());
+  return twin ? isThere(twin.name) : wrongName(name, words);
+}
 
+/** What can't be, and the facts that have to go for that. */
 type Mistake = readonly [why: string, without: Changed];
-/** What can't be, and the facts that have to go. A box at the top has none around it. */
+/** Everything that is wrong with one box of a tree whose addresses are whole already. */
+export function* wrongIn(tree: Tree, entry: Entry): Generator<Mistake> {
+  yield* wrongFacts(entry.box, entry.parent?.box);
+  yield* wrongAddresses(tree, entry, exactly);
+}
+const exactly: Look = (tree, address) => entryAt(tree, address) ?? `no box is called "${address}"`;
+
+/** A box at the top has none around it. */
 function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   const { name, kind, words, row, inside = [], same, onlyIn } = box;
   yield* wrongSizes(box);
@@ -121,7 +165,8 @@ function* wrongRest(box: Box, around: Box | undefined): Generator<Mistake> {
     yield [`"${box.name}" can't take the rest${why}`, { rest: undefined }];
   }
 }
-function whyNoRest({ wide, high, at }: Box, { row, scrolls }: Box): string | undefined {
+/** Why a box can't take the rest in the one around it, if it can't. */
+export function whyNoRest({ wide, high, at }: Box, { row, scrolls }: Box): string | undefined {
   if (scrolls) {
     return ": in a box that scrolls, there is no end to the room";
   }
@@ -154,31 +199,62 @@ export const wrongSize = (word: string, size: number): string | undefined =>
     ? undefined
     : `${word} wants a whole number above 0, not ${size}`;
 
-/** The box with whole addresses, without those that can't be. */
-function wholeBox(tree: Tree, entry: Entry, fail: Fail): Box {
-  const { box, path } = entry;
-  const whole = (
-    address: string | undefined,
-    wrong: (tree: Tree, entry: Entry, other: Entry) => string | undefined = () => undefined,
+/** Looks up an address: the box it means, or a sentence that says why there is none. */
+type Look = (tree: Tree, address: string) => Entry | string;
+/** What can't be about the boxes that this one lies over, stands beside or repeats. */
+function* wrongAddresses(tree: Tree, entry: Entry, look: Look): Generator<Mistake> {
+  const { over, near = [], same } = entry.box;
+  const whyNot = (
+    address: string,
+    wrong: (tree: Tree, entry: Entry, other: Entry) => string | undefined,
   ): string | undefined => {
-    if (address === undefined) {
-      return undefined;
-    }
-    const other = seek(tree, address);
+    const other = look(tree, address);
     if (typeof other === "string") {
-      return fail(path, other);
+      return other;
     }
-    const why = other === entry ? `no other box is called "${address}"` : wrong(tree, entry, other);
-    return why === undefined ? other.path : fail(path, why);
+    return other === entry ? `no other box is called "${address}"` : wrong(tree, entry, other);
   };
-  const near = box.near?.flatMap((one) => {
-    const to = whole(one.to, wrongNear);
-    return to === undefined ? [] : [to === one.to ? one : { ...one, to }];
+  const noOver = over === undefined ? undefined : whyNot(over, wrongOver);
+  if (noOver !== undefined) {
+    yield [noOver, { over: undefined }];
+  }
+  let left = near;
+  for (const one of near) {
+    const why = whyNot(one.to, wrongNear);
+    if (why !== undefined) {
+      left = left.filter((other) => other !== one);
+      yield [why, { near: left.length === 0 ? undefined : left }];
+    }
+  }
+  const noSame = same === undefined ? undefined : whyNot(same, wrongSame);
+  if (noSame !== undefined) {
+    yield [noSame, { same: undefined }];
+  }
+}
+
+/** The box with whole addresses, without those that can't be. */
+function wholeBox(tree: Tree, entry: Entry, fail: (what: string) => void): Box {
+  let { box } = entry;
+  for (const [why, without] of wrongAddresses(tree, entry, seek)) {
+    fail(why);
+    box = withFacts(box, without);
+  }
+  return withAddresses(box, (address) => {
+    const other = seek(tree, address);
+    return typeof other === "string" ? address : other.path;
+  });
+}
+/** The box with every address it has written anew, or the same object when none changes. */
+export function withAddresses(box: Box, anew: (address: string) => string): Box {
+  const { over, near = [], same } = box;
+  const next = near.map((one) => {
+    const to = anew(one.to);
+    return to === one.to ? one : { ...one, to };
   });
   return withFacts(box, {
-    over: whole(box.over, wrongOver),
-    near: near?.length ? keep(near, box.near ?? []) : undefined,
-    same: whole(box.same, wrongSame),
+    over: over === undefined ? undefined : anew(over),
+    near: next.length === 0 ? undefined : keep(next, near),
+    same: same === undefined ? undefined : anew(same),
   });
 }
 
@@ -247,30 +323,42 @@ function holds(tree: Tree, part: Entry, path: string, seen = new Set<Entry>()): 
   return repeats(part.box);
 }
 
-/** The arrow with whole addresses, or nothing when it can't be. */
-function wholeArrow(tree: Tree, arrow: Arrow, fail: Fail): Arrow | undefined {
-  const [from, to] = [seek(tree, arrow.from), seek(tree, arrow.to)];
-  if (typeof from === "string") {
-    return fail(arrow.from, from);
-  }
-  if (typeof to === "string") {
-    return fail(from.path, to);
-  }
-  if (!isOneLine(arrow.does)) {
-    return fail(
-      from.path,
-      `what an arrow does is one line, without a space around it: "${arrow.does}"`,
-    );
-  }
-  const isWhole = from.path === arrow.from && to.path === arrow.to;
-  return isWhole ? arrow : { ...arrow, from: from.path, to: to.path };
+/** The arrows with whole addresses, without those that can't be. */
+function wholeArrows(tree: Tree, arrows: readonly Arrow[], fail: Fail): readonly Arrow[] {
+  const known = new Set<string>();
+  const next = arrows.flatMap((arrow) => {
+    const [from, to] = [seek(tree, arrow.from), seek(tree, arrow.to)];
+    const box = typeof from === "string" ? arrow.from : from.path;
+    const lose = (what: string): readonly Arrow[] => {
+      fail({ box, what, of: arrow });
+      return [];
+    };
+    if (typeof from === "string") {
+      return lose(from);
+    }
+    if (typeof to === "string") {
+      return lose(to);
+    }
+    if (!isOneLine(arrow.does)) {
+      return lose(`what an arrow does is one line, without a space around it: "${arrow.does}"`);
+    }
+    // Two of them couldn't be told apart, so nobody could change one.
+    const ends = `${from.path} -> ${to.path}`;
+    if (known.has(ends)) {
+      return lose(`there is an arrow ${ends} already, and one is enough`);
+    }
+    known.add(ends);
+    const isWhole = from.path === arrow.from && to.path === arrow.to;
+    return [isWhole ? arrow : { ...arrow, from: from.path, to: to.path }];
+  });
+  return keep(next, arrows);
 }
 
 /** The list with other boxes at some addresses. What holds none of them stays the same object. */
-function swap(boxes: readonly Box[], before: string, by: ReadonlyMap<string, Box>): readonly Box[] {
+function swap(boxes: readonly Box[], into: string, by: ReadonlyMap<string, Box>): readonly Box[] {
   const next = boxes.map((box) => {
-    const path = before + box.name;
-    const inside = box.inside && swap(box.inside, `${path}.`, by);
+    const path = join(into, box.name);
+    const inside = box.inside && swap(box.inside, path, by);
     return withFacts(by.get(path) ?? box, { inside });
   });
   return keep(next, boxes);

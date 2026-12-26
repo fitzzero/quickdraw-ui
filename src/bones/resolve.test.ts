@@ -53,6 +53,12 @@ const mistakes: readonly Mistake[] = [
     "a name can't hold . : , / quotes or ->: Next.js",
   ],
   [
+    "a sentence that was taken for the name",
+    [{ name: "Nothing here.", kind: "text", words: "Nothing here." }],
+    "Home.Nothing here.",
+    "a name can't hold . : , / quotes or ->, so give these words a name of their own: Nothing here.",
+  ],
+  [
     "a space at the end of a name",
     [{ name: "Save " }],
     "Home.Save ",
@@ -276,6 +282,25 @@ it("leaves out arrows that can't be, and lists every mistake at once", () => {
     `Home.Save: what an arrow does is one line, without a space around it: "opens\nand closes"`,
   ]);
   expect(tree.arrows).toEqual([{ from: "Home.Save", to: "Home.Hint", does: "opens" }]);
+});
+
+it("keeps one arrow from one box to another, because two couldn't be told apart", () => {
+  const back = { from: "Hint", to: "Save", does: "closes" };
+  const { tree, wrong } = resolve({
+    ...home(save, { name: "Hint" }),
+    arrows: [
+      { from: "Save", to: "Hint", does: "opens" },
+      { from: "Home.Save", to: "Hint", does: "closes" },
+      back,
+    ],
+  });
+  expect(wrong).toEqual([
+    {
+      box: "Home.Save",
+      what: "there is an arrow Home.Save -> Home.Hint already, and one is enough",
+    },
+  ]);
+  expect(tree.arrows.map(({ does }) => does)).toEqual(["opens", "closes"]);
 });
 
 it("knows when a box can take the rest", () => {
