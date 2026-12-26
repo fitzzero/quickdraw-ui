@@ -37,7 +37,15 @@ export type Change =
       readonly place?: Where;
     }
   | { readonly do: "rename"; readonly box: string; readonly name: string }
-  | { readonly do: "remove"; readonly box: string }
+  | {
+      readonly do: "remove";
+      readonly box: string;
+      /**
+       * It only goes when nothing is in it. When somebody else has just put something in there, or has
+       * taken it away already, there is nothing to do, and that's no mistake.
+       */
+      readonly ifEmpty?: true;
+    }
   // From one box to another there is one arrow. Connecting them again changes what it does.
   | { readonly do: "connect" | "disconnect"; readonly arrow: Arrow };
 type Of<Verb extends Change["do"]> = Extract<Change, { readonly do: Verb }>;
@@ -73,8 +81,9 @@ export function attempt<T>(doIt: () => T): T | Refused {
   }
 }
 
-/** Does one change, or throws a `Refused`. */
-export const act = (tree: Tree, change: Change): Step => DOES[change.do](tree, change as never);
+/** Does one change, or throws a `Refused`. Nothing comes back when `ifEmpty` leaves nothing to do. */
+export const act = (tree: Tree, change: Change): Step | undefined =>
+  DOES[change.do](tree, change as never);
 
 function add(tree: Tree, { into = "", box: given, place }: Of<"add">): Step {
   checkLevels(given, levelIn(into));
@@ -89,7 +98,8 @@ function add(tree: Tree, { into = "", box: given, place }: Of<"add">): Step {
     tree: next,
     says: `new ${sayBox(box, shortIn(next))}${inside}${isPage ? "" : `, ${where}`}`,
     done: { do: "add", into, box, place: placeOf(next, to) },
-    back: [{ do: "remove", box: to }],
+    // Whoever takes an empty box back doesn't take what others have put into it meanwhile.
+    back: [{ do: "remove", box: to, ...(box.inside ? {} : ({ ifEmpty: true } as const)) }],
     to,
   };
 }
@@ -168,7 +178,11 @@ function rename(tree: Tree, { box: path, name }: Of<"rename">): Step {
   };
 }
 
-function remove(tree: Tree, { box: path }: Of<"remove">): Step {
+function remove(tree: Tree, { box: path, ifEmpty }: Of<"remove">): Step | undefined {
+  const there = entryAt(tree, path)?.box;
+  if (ifEmpty && (!there || there.inside)) {
+    return undefined;
+  }
   const { box } = must(tree, path);
   const others = pointingInto(tree, path).filter((other) => !isIn(other.path, path));
   if (others.length > 0) {
@@ -181,7 +195,7 @@ function remove(tree: Tree, { box: path }: Of<"remove">): Step {
   return {
     tree: { ...without(tree, path), arrows: keep(tree.arrows.filter(stays), tree.arrows) },
     says: `${short(tree, path)} is gone${along(inside, count(arrows.length, "arrow", "arrows"))}`,
-    done: { do: "remove", box: path },
+    done: { do: "remove", box: path, ...(ifEmpty && { ifEmpty }) },
     back: [
       { do: "add", into: around(path), box, place: placeOf(tree, path) },
       ...arrows.map((arrow) => ({ do: "connect", arrow }) as const),
@@ -303,7 +317,7 @@ function disconnect(tree: Tree, { arrow }: { readonly arrow: Arrow }): Step {
   };
 }
 /** What does each change. Which one gets which data is more than a type can say here. */
-type Doing = Readonly<Record<Change["do"], (tree: Tree, change: never) => Step>>;
+type Doing = Readonly<Record<Change["do"], (tree: Tree, change: never) => Step | undefined>>;
 const DOES: Doing = { add, set, move, rename, remove, connect, disconnect };
 
 /** The arrow that is there already between these two boxes, in this direction. */

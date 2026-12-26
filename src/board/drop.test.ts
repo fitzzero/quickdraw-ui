@@ -1,0 +1,219 @@
+import { expect, it } from "vitest";
+import { writeText } from "#bones/text";
+import { drop } from "#board/drop";
+import { layFirst, pageOf } from "#board/fixture";
+import { type Laid, numberOf, pathOf, rectOf } from "#board/lay";
+import type { Point, Rect } from "#board/rect";
+import type { Reading } from "#board/reading";
+
+const page = (text: string): Laid => pageOf(`Page: screen, 390 x 844\n${text}`);
+const rectAt = (laid: Laid, name: string): Rect =>
+  rectOf(
+    laid.part,
+    laid.page.cells.findIndex(({ box }) => box.name === name),
+  );
+/** Carries a box with the hand in its middle, and lets go of it here. */
+function carry(laid: Laid, name: string, [x, y]: Point): Reading | undefined {
+  const at = laid.page.cells.findIndex(({ box }) => box.name === name);
+  const { wide, high } = rectOf(laid.part, at);
+  const rect = { x: x - wide / 2, y: y - high / 2, wide, high };
+  return drop(laid, { box: pathOf(laid.page, at), at: [x, y], rect, slack: 10 });
+}
+/** The page after that, without its first line. */
+const carried = (laid: Laid, name: string, to: Point): string =>
+  writeText(carry(laid, name, to)?.after.tree ?? { boxes: [], arrows: [] })
+    .split("\n")
+    .slice(1)
+    .join("\n");
+
+const CARD = page(`  Head: title "Settings"
+  Who: text "Ada"
+  What: text "Likes to swim"
+  Box: 100 high
+    Note: text "By the lake"
+  "Go": button, 100 wide
+`);
+
+it("goes into the nearest gap of the box under the hand", () => {
+  // Between the head and the first line.
+  expect(carried(CARD, "Go", [62, 43])).toBe(`  Head: title "Settings"
+  "Go": button, 100 wide
+  Who: text "Ada"
+  What: text "Likes to swim"
+  Box: 100 high
+    Note: text "By the lake"
+`);
+  const { y } = rectAt(CARD, "Note");
+  expect(carried(CARD, "Who", [200, y + 30])).toBe(`  Head: title "Settings"
+  What: text "Likes to swim"
+  Box: 100 high
+    Note: text "By the lake"
+    Who: text "Ada"
+  "Go": button, 100 wide
+`);
+});
+
+it("goes beside a box when the hand is on its edge", () => {
+  const { y } = rectAt(CARD, "Box");
+  expect(carry(CARD, "Go", [200, y + 2])?.box).toBe("Page.Go");
+  expect(carry(CARD, "Go", [200, y + 8])?.box).toBe("Page.Box.Go");
+  // At the left there is no gap, up to the edge of the page. So that belongs to the box.
+  expect(carry(CARD, "Go", [2, y + 50])?.box).toBe("Page.Box.Go");
+});
+
+it("goes beside a word, where the room looks free", () => {
+  expect(carried(CARD, "Go", [170, 25])).toContain(`  Row: row
+    Head: title "Settings"
+    "Go": button, 100 wide
+`);
+  // At the far end, the word takes what is left.
+  expect(carried(CARD, "Go", [330, 25])).toContain(`  Row: row
+    Head: title "Settings", rest
+    "Go": button, 100 wide
+`);
+  expect(carried(CARD, "Go", [20, 25])).toContain(`  Row: row
+    "Go": button, 100 wide
+    Head: title "Settings", rest
+`);
+});
+
+const FREE = page(`  Head: title "Settings"
+  "Go": button, 100 wide
+  Bar: 56 high, bottom
+`);
+
+it("stays where the hand lets go, at one of the ends or in the middle", () => {
+  const goes = (to: Point): string | undefined =>
+    /"Go": .*/.exec(carry(FREE, "Go", to)?.after.tree ? carried(FREE, "Go", to) : "")?.[0];
+  expect(goes([62, 740])).toBe('"Go": button, 100 wide, bottom');
+  expect(goes([195, 410])).toBe('"Go": button, 100 wide, middle');
+  expect(goes([330, 80])).toBe('"Go": button, 100 wide, right');
+  expect(goes([330, 740])).toBe('"Go": button, 100 wide, bottom right');
+});
+
+it("gets a width for the middle, because no word says that for one direction alone", () => {
+  const laid = page(`  Head: title "Settings"\n  Note: 60 high`);
+  expect(carried(laid, "Note", [195, 440])).toContain("  Note: 366 x 60, middle\n");
+  expect(carried(laid, "Note", [195, 780])).toContain("  Note: 60 high, bottom\n");
+});
+
+it("goes beside the only other box on a page, and gives the two of them a row", () => {
+  const two = page(`  Head: title "Settings"\n  "Go": button, 100 wide`);
+  expect(carried(two, "Go", [330, 25])).toBe(`  Row: row
+    Head: title "Settings", rest
+    "Go": button, 100 wide
+`);
+});
+
+it("loses a place that it has no more", () => {
+  const low = page(`  Head: title "Settings"\n  "Go": button, bottom\n  Bar: 56 high, bottom`);
+  expect(carried(low, "Go", [195, 70])).toBe(`  Head: title "Settings"
+  "Go": button
+  Bar: 56 high, bottom
+`);
+});
+
+it("takes the rest only among others that go the same way", () => {
+  const list = page(`  Head: title "Settings"
+  List: rest
+  Side: 300 high
+    Row: row, 80 high
+      Mark: 40 wide
+`);
+  const { x, y } = rectAt(list, "Mark");
+  expect(carried(list, "List", [x + 80, y + 20])).toContain(`    Row: 80 high, row
+      Mark: 40 wide
+      List
+`);
+  expect(carried(list, "List", [200, y + 180])).toContain(`      Mark: 40 wide
+    List: rest
+`);
+});
+
+it("comes from another page, and its arrows come along", () => {
+  const { tree } = pageOf(`Page: screen
+  Head: title "Settings"
+Other: screen
+  "Go": button, only in full
+Go -> Page: goes there`);
+  const laid = layFirst(tree);
+  const got = drop(laid, {
+    ...{ box: "Other.Go", at: [195, 60], slack: 10 },
+    rect: { x: 145, y: 38, wide: 100, high: 44 },
+  });
+  expect(writeText(got?.after.tree ?? tree)).toBe(`Page: screen
+  Head: title "Settings"
+  "Go": button
+
+Other: screen
+
+Go -> Page: goes there
+`);
+});
+
+it("clears away a row that nobody drew, once only one is left in it", () => {
+  const low = page(`  Head: title "Settings"
+  Row: row, bottom
+    Bar: 200 x 56
+    "Go": button, 100 wide
+`);
+  expect(carried(low, "Go", [62, 70])).toBe(`  Head: title "Settings"
+  "Go": button, 100 wide
+  Bar: 200 x 56, bottom
+`);
+  // Somebody has given this one a name, so it stays.
+  const named = pageOf(writeText(low.tree).replace("Row: row", "Foot: row"));
+  expect(carried(named, "Go", [62, 70])).toContain("  Foot: row, bottom\n    Bar: 200 x 56\n");
+  // And this one is needed by what lies over it.
+  const { tree } = pageOf(`${writeText(low.tree)}  Hint: 40 high, over Row`);
+  expect(carried(layFirst(tree), "Go", [62, 70])).toContain(
+    "  Row: row, bottom\n    Bar: 200 x 56\n",
+  );
+});
+
+it("puts one of two in a row below the other one, and then there is no row any more", () => {
+  const two = page(`  Head: title "Settings"
+  Row: row
+    One: picture, 160 x 120
+    "Go": button, 100 wide
+  Bar: 56 high, bottom
+`);
+  const { x, y } = rectAt(two, "One");
+  const got = carry(two, "Go", [x + 50, y + 112]);
+  expect(got?.box).toBe("Page.Go");
+  expect(writeText(got?.after.tree ?? two.tree)).toBe(`Page: screen, 390 x 844
+  Head: title "Settings"
+  One: picture, 160 x 120
+  "Go": button, 100 wide
+  Bar: 56 high, bottom
+`);
+});
+
+it("gives a box the next number where its name is taken", () => {
+  const twins = page(`  One
+    "Save": button
+  Two: 200 high
+    "Save": button
+    Save 2: 40 high
+`);
+  const { y } = rectAt(twins, "Save 2");
+  const at = numberOf(twins.page, "Page.One.Save");
+  const { wide, high } = rectOf(twins.part, at);
+  const got = drop(twins, {
+    ...{ box: "Page.One.Save", at: [195, y + 60], slack: 10 },
+    rect: { x: 195 - wide / 2, y: y + 60 - high / 2, wide, high },
+  });
+  expect(got?.box).toBe("Page.Two.Save 3");
+});
+
+it("has nothing to do for a box that is let go where it was", () => {
+  const { x, y, wide, high } = rectAt(CARD, "What");
+  expect(carry(CARD, "What", [x + wide / 2, y + high / 2])?.changes).toEqual([]);
+});
+
+it("leaves alone what lies on top, and pages", () => {
+  const laid = page(`  Head: title "Settings"\n  Ask: 200 high, over Page`);
+  expect(carry(laid, "Ask", [195, 60])).toBeUndefined();
+  expect(carry(laid, "Page", [195, 60])).toBeUndefined();
+  expect(numberOf(laid.page, "Page.Ask")).toBe(2);
+});

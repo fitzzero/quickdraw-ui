@@ -122,7 +122,9 @@ export interface Seen {
   readonly addresses: readonly string[];
   /** Whether other boxes are inside of it. */
   readonly holds: boolean;
-  /** How many boxes lie around it. */
+  /** It only puts those in order, and shows nothing itself. */
+  readonly isBare: boolean;
+  /** How many boxes lie around it, without those that show nothing. */
   readonly depth: number;
   readonly isInLow: boolean;
   readonly isInOver: boolean;
@@ -146,13 +148,14 @@ const colorsOf = (look: Look): Look =>
 
 /** What fits a box, the strongest last. */
 function looksOf(skin: Skin, seen: Seen): readonly Look[] {
-  const { box, addresses, holds, isInLow, isInOver } = seen;
+  const { box, addresses, holds, isBare, isInLow, isInOver } = seen;
   // Whatever can be pressed keeps its own colors, wherever it is.
   const isPressed = box.kind === "button" || box.kind === "link";
   return [
     ...looksOfKind(skin, seen),
     box.many && skin.many,
     isInLow && holds && skin.low,
+    isBare && { pad: 0, line: 0, fill: 0 },
     isInOver && !isPressed && skin.inOver,
     box.over !== undefined && !isPressed && skin.over,
     ...addresses.map((address) => skin.boxes?.[address]),
@@ -180,15 +183,16 @@ export function lookOf(skin: Skin, seen: Seen): Full {
   return (looks[sortOf(skin, seen)] ??= newLook(skin, seen));
 }
 /** Everything that a look depends on beside the kind, as one number. */
-function sortOf({ paper }: Skin, { box, holds, depth, isInLow, isInOver }: Seen): number {
+function sortOf({ paper }: Skin, { box, holds, isBare, depth, isInLow, isInOver }: Seen): number {
   const marks =
     bit(holds, 1) +
     bit(box.row, 2) +
     bit(box.many, 4) +
     bit(box.over !== undefined, 8) +
     bit(isInLow, 16) +
-    bit(isInOver, 32);
-  return marks + 64 * Math.min(depth, paper.depths.length);
+    bit(isInOver, 32) +
+    bit(isBare, 64);
+  return marks + 128 * Math.min(depth, paper.depths.length);
 }
 const bit = (is: boolean | undefined, value: number): number => (is ? value : 0);
 function newLook(skin: Skin, seen: Seen): Full {

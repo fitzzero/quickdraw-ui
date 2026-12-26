@@ -2,6 +2,7 @@
 // moved meanwhile.
 import type { Beside } from "#board/wire";
 import type { Change, Did } from "#bones/act";
+import { around, join, nameIn } from "#bones/address";
 import type { Where } from "#bones/edit";
 import type { Box } from "#bones/tree";
 
@@ -22,7 +23,13 @@ export function now(address: string, moved: Moved): string {
   while (path !== "") {
     const to = moved.get(path);
     if (to !== undefined) {
-      return to + address.slice(path.length);
+      const rest = address.slice(path.length);
+      if (nameIn(to) !== "") {
+        return to + rest;
+      }
+      // An empty box that is gone keeps its address, because it may come back. Only what was to go into
+      // it goes somewhere else.
+      return rest === "" ? address : to + rest.slice(1);
     }
     const dot = path.lastIndexOf(".");
     path = dot === -1 ? "" : path.slice(0, dot);
@@ -37,6 +44,18 @@ const mapBox = (box: Box, map: MapAddress): Box => ({
   ...(box.near && { near: box.near.map((near) => ({ ...near, to: map(near.to) })) }),
   ...(box.inside && { inside: box.inside.map((one) => mapBox(one, map)) }),
 });
+
+/**
+ * The box that something goes into now. This asks where a box without a name would be in there, because
+ * one with a name may have gone somewhere else.
+ */
+function mapInto(into: string | undefined, map: MapAddress): { readonly into?: string } {
+  if (into === undefined) {
+    return {};
+  }
+  const to = map(join(into, ""));
+  return { into: to.endsWith(".") ? around(to) : to };
+}
 
 function mapWhere(place: Where | undefined, map: MapAddress): { readonly place?: Where } {
   if (place === undefined || typeof place === "string") {
@@ -59,7 +78,7 @@ export function mapChange(one: Change, map: MapAddress): Change {
       return {
         ...one,
         box: mapBox(one.box, map),
-        ...(one.into !== undefined && { into: one.into === "" ? "" : map(one.into) }),
+        ...mapInto(one.into, map),
         ...mapWhere(one.place, map),
       };
     case "set": {
@@ -70,7 +89,7 @@ export function mapChange(one: Change, map: MapAddress): Change {
       return {
         ...one,
         box: map(one.box),
-        ...(one.into !== undefined && { into: one.into === "" ? "" : map(one.into) }),
+        ...mapInto(one.into, map),
         ...mapWhere(one.place, map),
       };
     default:

@@ -185,6 +185,7 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
       baseSent([{ do: "remove", box: ".Home" }]),
       baseSent([{ do: "remove", box: "Home.123" }]),
       baseSent([{ do: "remove", box: "Home.toString" }]),
+      baseSent([{ do: "remove", box: "Home", ifEmpty: false as unknown as true }]),
       // Four short-text round-trip holes
       baseSent([{ do: "add", box: { name: "```" } }]),
       baseSent([{ do: "add", box: { name: "```js" } }]),
@@ -353,6 +354,7 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
     }
 
     // Empty Hand `{}` means the page has gone, and releases any hold on Room.
+    expect(wrongSent(baseSent([{ do: "remove", box: "Home", ifEmpty: true }]))).toBeUndefined();
     expect(wrongHand({})).toBeUndefined();
     expect(
       wrongHand({

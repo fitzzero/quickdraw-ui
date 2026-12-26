@@ -73,11 +73,14 @@ class Dice {
     };
   }
   box(depth: number): Box {
-    const about = { name: `B${this.count++}`, ...this.facts() };
+    const number = this.count++;
+    const about = { name: `B${number}`, ...this.facts() };
     if (depth < DEEPEST && this.is(0.5)) {
       const row = this.is(0.45) && { row: true as const };
       const scrolls = this.is(0.12) && { scrolls: true as const };
-      const whole = { ...about, ...row, ...scrolls, ...this.size([60, 40], [300, 200]) };
+      // Some only put others in order, and show nothing themselves.
+      const name = number % 3 === 0 && { name: `${row ? "Row" : "Column"} ${number}` };
+      const whole = { ...about, ...name, ...row, ...scrolls, ...this.size([60, 40], [300, 200]) };
       return { ...whole, inside: this.list(1, 4, () => this.boxIn(whole, depth + 1)) };
     }
     const kind = this.one(KINDS);

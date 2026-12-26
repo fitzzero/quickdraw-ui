@@ -2,10 +2,11 @@
 // that never changes. It's worked out once. The twin, the layout and the painter walk this list
 // and read nothing else.
 import { find, insideOf, partOf } from "#bones/address";
+import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
 import { type Sits, sitsAt, type Way } from "#bones/place";
 import { type Box, entries, isUsed, type Kind, type Tree } from "#bones/tree";
-import { type Full, lookOf, type Skin } from "#skin/skin";
+import { type Full, lookOf, type Seen, type Skin } from "#skin/skin";
 
 /** One box in the list. */
 export interface Cell {
@@ -24,6 +25,8 @@ export interface Cell {
   /** The way in which the boxes inside of it follow each other. */
   readonly along: Way;
   readonly holds: boolean;
+  /** It only puts those in order, and shows nothing itself. */
+  readonly isBare: boolean;
   /** Something in it can be used, such as a button. Only known where code gives something to the box. */
   readonly holdsUsed: boolean;
   /** Something can lie over it. */
@@ -196,7 +199,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   cells.push(cell);
   const rests = node.inside.filter(({ box }) => box.rest).length;
   const inner = {
-    depth: around.depth + 1,
+    depth: around.depth + (cell.isBare ? 0 : 1),
     place: isScroller(cell) ? cells.filter(isScroller).length : around.place,
     isInOver: around.isInOver || node.box.over !== undefined,
     isInLow: (around.isInLow || isLow(cell)) && !cell.box.scrolls,
@@ -222,6 +225,9 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
   const holds = node.inside.length + node.over.length > 0;
   const addresses = [part, node.box].map((one) => paths.get(one) ?? one.name);
   const isPage = !parent && box.kind === "screen";
+  // The first box of a page is always to be seen.
+  const isBare = holds && parent !== undefined && isUndrawn(box);
+  const seen = { box, holds, isBare, addresses, ...around };
   // Where many things lie on top, the whole list has the place, and each of them fills it.
   const place = !parent && box.over !== undefined ? undefined : box.at;
   return {
@@ -231,14 +237,15 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     up: parent?.at ?? -1,
     within: -1,
     box,
-    look: lookOf(skin, { box, holds, addresses, ...around }),
+    look: lookOf(skin, seen),
     along: box.row ? 0 : 1,
     holds,
+    isBare,
     holdsUsed: holdsUsed(tree, node),
     carries: node.over.length > 0,
     isShared: around.isShared,
     isDialog: box.over !== undefined && parent?.box.kind === "screen" && canBeUsed(tree, part),
-    named: skin.names && !(isPage && holds) ? namedAt(box, holds, around) : undefined,
+    named: skin.names && namedAt(seen, isPage),
     size: isPage ? NO_SIZE : sizeOf(box),
     sits: [sitsAt(place, 0), sitsAt(place, 1)],
     place: around.place,
@@ -319,14 +326,11 @@ const SPEAKS = new Set<Kind | undefined>([
 ]);
 /** A box narrower than this has no room for its name. Without a size, a picture is as small as an icon. */
 const TINY = 40;
-function namedAt(
-  { kind, words, many, over, at, wide }: Box,
-  holds: boolean,
-  { isInLow }: Around,
-): Cell["named"] {
+function namedAt({ box, holds, isBare, isInLow }: Seen, isPage: boolean): Cell["named"] {
+  const { kind, words, many, over, at, wide } = box;
   if (holds) {
     const isAtTop = over !== undefined && ["fill", "start"].includes(sitsAt(at, 1));
-    return many || isInLow ? undefined : isAtTop ? "top" : "edge";
+    return many || isInLow || isBare || isPage ? undefined : isAtTop ? "top" : "edge";
   }
   if (words !== undefined || SPEAKS.has(kind)) {
     return undefined;

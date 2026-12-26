@@ -16,6 +16,7 @@ const seen = (box: Omit<Box, "name">, more: Partial<Seen> = {}): Seen => ({
   box: { name: "Box", ...box },
   addresses: ["Home.Box"],
   holds: false,
+  isBare: false,
   depth: 1,
   isInLow: false,
   isInOver: false,

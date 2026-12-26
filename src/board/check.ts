@@ -318,7 +318,7 @@ const ADD_KEYS: Keys<ChangeOf<"add">> = { do: true, into: true, box: true, place
 const SET_KEYS: Keys<ChangeOf<"set">> = { do: true, box: true, facts: true, not: true };
 const MOVE_KEYS: Keys<ChangeOf<"move">> = { do: true, box: true, into: true, place: true };
 const RENAME_KEYS: Keys<ChangeOf<"rename">> = { do: true, box: true, name: true };
-const REMOVE_KEYS: Keys<ChangeOf<"remove">> = { do: true, box: true };
+const REMOVE_KEYS: Keys<ChangeOf<"remove">> = { do: true, box: true, ifEmpty: true };
 const CONNECT_KEYS: Keys<ChangeOf<"connect">> = { do: true, arrow: true };
 const DISCONNECT_KEYS: Keys<ChangeOf<"disconnect">> = { do: true, arrow: true };
 
@@ -363,7 +363,10 @@ const CHANGE_CHECKS: Readonly<
     unknownKey(obj, RENAME_KEYS, "rename") ??
     checkAddress("box", obj["box"]) ??
     checkBoxName("name", obj["name"]),
-  remove: (obj) => unknownKey(obj, REMOVE_KEYS, "remove") ?? checkAddress("box", obj["box"]),
+  remove: (obj) =>
+    unknownKey(obj, REMOVE_KEYS, "remove") ??
+    checkAddress("box", obj["box"]) ??
+    optField(obj, "ifEmpty", (v) => checkTrue("ifEmpty", v)),
   connect: (obj) => unknownKey(obj, CONNECT_KEYS, "connect") ?? checkArrow(obj["arrow"]),
   disconnect: (obj) => unknownKey(obj, DISCONNECT_KEYS, "disconnect") ?? checkArrow(obj["arrow"]),
 };

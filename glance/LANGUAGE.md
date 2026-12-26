@@ -30,6 +30,8 @@ From one box to another there is one arrow, because two couldn't be told apart. 
 
 A place is `middle`, one of the sides `left`, `right`, `top` and `bottom`, one of the four corners such as `top left`, or the middle of a side: `top middle`, `bottom middle`, `left middle` and `right middle`. `middle` alone means both directions.
 
+A box called `Row` or `Column`, also with a number behind it, only puts others in order and shows nothing itself. A board makes one when somebody draws beside a box. With any other name or with a kind it's a box like all others, and so is one of many.
+
 ## The short text on one page
 
 ```
@@ -37,7 +39,8 @@ One line is one box.
  1 box       Name: fact, fact. The name comes first, then the facts in any order
  2 inside    lines indented below a box are inside it. In an address a dot says so: Home.Sidebar
  3 screen    Home: screen, 1280 x 800
- 4 row       what is inside goes from left to right. Without it, from top to bottom
+ 4 row       what is inside goes from left to right. Without it, from top to bottom.
+             A box called Row or Column only puts others in order and shows nothing itself
  5 kind      title, text, picture, button, link, field, switch, 3D model,
              service, database, files, queue, job, external
  6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too.

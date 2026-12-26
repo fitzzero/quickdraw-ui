@@ -1,4 +1,5 @@
 // What a box can be called: every notation has to be able to write it, and code to use it.
+import type { Box } from "#bones/tree";
 
 /** What `fill` calls a box's own values. They stand beside the names of the boxes inside it. */
 export const TAKEN = [
@@ -49,3 +50,14 @@ export function wrongState(name: string): string | undefined {
 /** Whether a text fits into the short text without quotes. */
 export const isOneLine = (text: string): boolean =>
   text === text.trim() && !/[\p{Cc}\u2028\u2029]/u.test(text);
+
+/** What a board calls the box that it puts around two others, so that they stand side by side. */
+export const ROW = "Row";
+/** And so that they stand below each other. */
+export const COLUMN = "Column";
+/**
+ * Whether a box only puts others in order. Nobody drew it, so it shows nothing itself. That ends when it
+ * gets a name of its own or a kind. And one of many is meant to be seen, as is what lies on top.
+ */
+export const isUndrawn = ({ name, kind, many, over, same }: Box): boolean =>
+  !(kind ?? many ?? over ?? same) && /^(Row|Column)( \d+)?$/.test(name);

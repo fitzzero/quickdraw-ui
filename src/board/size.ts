@@ -1,0 +1,162 @@
+// How big a box is and where it sits, in the words of the language: a number, the rest, or nothing at
+// all where it fills its room anyway. There is no number for a place. So a box sits at one of the
+// sides, in the middle, or behind the one before it.
+import { type Sits, sitsAt, type Way } from "#bones/place";
+import { type Box, type Facts, type Place, PLACES } from "#bones/tree";
+import type { Kid } from "#board/lay";
+import { end, other, type Rect, size, start } from "#board/rect";
+
+/** The room for one more box: between two others, or behind the last one. */
+export interface Slot {
+  /** The room of the box around them all. */
+  readonly inner: Rect;
+  /** How they follow each other, and how far they stand apart. */
+  readonly along: Way;
+  readonly gap: number;
+  readonly before?: Neighbor | undefined;
+  readonly after?: Neighbor | undefined;
+  /** One of the others takes the rest, so no room is free. */
+  readonly isTaken: boolean;
+  /** The box around them scrolls. Its room has no end, so nothing can take the rest of it. */
+  readonly isEndless?: boolean;
+  /** Across, the box around them is only as big as what is in it. So it grows with a bigger one. */
+  readonly canGrow?: boolean;
+}
+type Neighbor = Pick<Kid, "rect" | "side">;
+
+/** The word for this place, or nothing where a box fills both directions. */
+export function placeFor(x: Sits, y: Sits): Place | undefined {
+  // "middle" alone means both, so beside it the other direction has to say something as well.
+  const isHalf = x === "middle" || y === "middle";
+  const [left, top] = [x, y].map((sits) => (isHalf && sits === "fill" ? "start" : sits));
+  return PLACES.find((place) => sitsAt(place, 0) === left && sitsAt(place, 1) === top);
+}
+/** The same, by the way in which the others follow each other. */
+const placeIn = (way: Way, along: Sits, across: Sits): Place | undefined =>
+  way === 0 ? placeFor(along, across) : placeFor(across, along);
+
+const LEAST = 8;
+/** Nobody draws to the pixel. */
+export const inSteps = (pixels: number): number => Math.max(LEAST, Math.round(pixels / 4) * 4);
+/** A size in this direction. */
+export const sizeIn = (way: Way, pixels: number): Facts =>
+  way === 0 ? { wide: pixels } : { high: pixels };
+
+/** Everything about a box that somebody has drawn there. */
+export function factsFor(drawn: Rect, slot: Slot, slack: number): Facts {
+  const { inner, along } = slot;
+  const way = other(along);
+  const isFull = fillsAcross(drawn, slot, slack);
+  const beside = isFull ? "fill" : sideAcross(drawn, slot, slack);
+  const wide = isFull ? {} : sizeIn(way, inSteps(size(drawn, way)));
+  // No word means the middle of one direction and all of the other one.
+  if (beside !== "middle" && takesRest(drawn, slot, slack)) {
+    const at = placeIn(along, "fill", beside);
+    return { ...wide, rest: true, ...(at && { at }) };
+  }
+  const long = sizeIn(along, inSteps(size(drawn, along)));
+  const next = sideAlong(drawn, slot, slack);
+  if (next === "middle" && isFull) {
+    return { ...wholeAcross(inner, way), ...long, at: "middle" };
+  }
+  const at = placeIn(along, next, beside);
+  return { ...wide, ...long, ...(at && { at }) };
+}
+function fillsAcross(drawn: Rect, { inner, along, canGrow }: Slot, slack: number): boolean {
+  const [room, own] = [size(inner, other(along)), size(drawn, other(along))];
+  const less = Math.min(Math.max(slack * 2.2, room * 0.12), room / 3);
+  return own >= room - less && !(canGrow && own > room + slack);
+}
+/** Whether it takes all the room between its neighbors. */
+function takesRest(drawn: Rect, slot: Slot, slack: number): boolean {
+  const { along, before, after, isTaken, isEndless } = slot;
+  const [first, last] = freeAround(drawn, slot);
+  const near = nearIn(slot, slack);
+  const isWhole = Math.abs(first) < near && Math.abs(last) < near;
+  // What stands in the middle would have to go to one end.
+  const isMoving = before?.side === "middle" || after?.side === "middle";
+  const room = first + size(drawn, along) + last;
+  return isWhole && room > 48 && !isTaken && !isEndless && !isMoving;
+}
+
+/**
+ * What a box says about its place when somebody carries it there. It keeps its size, or it still fills the
+ * room. `from` is how the boxes follow each other where it was.
+ */
+export function placedFor(rect: Rect, slot: Slot, slack: number, box: Box, from: Way): Facts {
+  const { inner, along, before, after } = slot;
+  // Among others that go the other way, it can't take the rest all at once.
+  const isRest = box.rest === true && (from === along || !(before ?? after));
+  const way = other(along);
+  const isSized = (way === 0 ? box.wide : box.high) !== undefined;
+  const isFull = !isSized && sitsAt(box.at, way) === "fill";
+  const beside = isFull ? "fill" : sideAcross(rect, slot, slack);
+  const next = isRest ? "fill" : sideAlong(rect, slot, slack);
+  if (next === "middle" && isFull) {
+    return { ...wholeAcross(inner, way), at: "middle" };
+  }
+  const at = placeIn(along, next, beside);
+  return { ...(isRest && { rest: true }), ...(at && { at }) };
+}
+/** "middle" means both directions. So what fills one of them needs its size there. */
+const wholeAcross = (inner: Rect, way: Way): Facts =>
+  sizeIn(way, Math.max(LEAST, Math.floor(size(inner, way))));
+
+// --- the sides
+
+/** Across the way of the others, it's the side that is nearest. */
+function sideAcross(rect: Rect, { inner, along }: Slot, slack: number): Sits {
+  const way = other(along);
+  const [before, after] = [start(rect, way) - start(inner, way), end(inner, way) - end(rect, way)];
+  const middle = Math.abs(before - after) / 2;
+  // At the start, no word is needed. So a hand may be off by a bit more there. And what is bigger than
+  // the room has no side at all.
+  if (before + after <= 0 || before - slack / 2 <= Math.min(middle, after)) {
+    return "fill";
+  }
+  return middle <= after ? "middle" : "end";
+}
+
+/** Before this part of the free room a box goes up to the others, and behind that one it sits at the end. */
+const [MIDDLE, END] = [1 / 3, 3 / 4];
+/**
+ * Along that way, a box stays about where it is: at the end of the free room, in its middle, or behind
+ * the one before it, which needs no word.
+ */
+function sideAlong(rect: Rect, slot: Slot, slack: number): Sits {
+  const [first, last] = freeAround(rect, slot);
+  const { before = { side: "start" }, after = { side: "end" }, isTaken } = slot;
+  if (isTaken || before.side === after.side || first + last < slack * 2) {
+    return "fill";
+  }
+  const part = first / (first + last);
+  if (part < 0.7 && first < nearIn(slot, slack) * 1.6) {
+    return "fill";
+  }
+  if (before.side === "start" && after.side === "end") {
+    return part < MIDDLE ? "fill" : part < END ? "middle" : "end";
+  }
+  // One of the two stands in the middle already. It goes along with that one, or to the other one.
+  return part < 0.5 ? "fill" : after.side;
+}
+/** Whether it sits at the end of the free room there. */
+export const isAtEnd = (rect: Rect, slot: Slot, slack: number): boolean =>
+  sideAlong(rect, slot, slack) === "end";
+/** Whether there is enough free room for it. */
+export function fitsIn(rect: Rect, slot: Slot): boolean {
+  const [first, last] = freeAround(rect, slot);
+  return !slot.isTaken && first + last >= 0;
+}
+
+/** How much room is free before it and behind it. Below zero it lies over a neighbor. */
+function freeAround(
+  rect: Rect,
+  { inner, along, gap, before, after }: Slot,
+): readonly [first: number, last: number] {
+  const from = before ? end(before.rect, along) + gap : start(inner, along);
+  const to = after ? start(after.rect, along) - gap : end(inner, along);
+  return [start(rect, along) - from, to - end(rect, along)];
+}
+/** How far beside a line still means that line. */
+const nearIn = ({ inner, along }: Slot, slack: number): number =>
+  Math.max(slack * 1.8, size(inner, along) * 0.05);

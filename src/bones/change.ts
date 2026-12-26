@@ -1,7 +1,7 @@
 // Small changes to a drawing: data from a board, or lines from somebody who writes. The answer
 // says what each one did, and has what takes it back.
 import { act, attempt, type Change, type Did, Refused, type Step } from "#bones/act";
-import { entriesIn } from "#bones/address";
+import { around, entriesIn, isIn, join } from "#bones/address";
 import { answerTo, asksIn } from "#bones/lines";
 import type { Fail, WrongLine } from "#bones/text";
 import { entriesOf, type Tree } from "#bones/tree";
@@ -12,7 +12,11 @@ export interface Answer {
   readonly did: readonly Did[];
   /** How many boxes no change has touched. */
   readonly same: number;
-  /** Every address that a rename or a move has changed: from the old one to the new one. */
+  /**
+   * Every address that a rename or a move has changed: from the old one to the new one. A box that went
+   * because it was empty has "Home." for a new one, the box around it and a dot: whatever somebody else
+   * wants to put into it goes there. What was in it and is gone as well keeps its old address.
+   */
   readonly moved: ReadonlyMap<string, string>;
   /** What couldn't be done, or was left out of a line. */
   readonly wrong: readonly WrongLine[];
@@ -53,8 +57,11 @@ class Trail {
   readonly touched = new Set<string>();
   /** Where a box was, by where it is now. A new one was nowhere. */
   private readonly before = new Map<string, string | undefined>();
+  /** Where the boxes were that are gone, and among them those that went because they were empty. */
+  private readonly gone = new Set<string>();
+  private readonly empty = new Set<string>();
 
-  follow(tree: Tree, { from, to, tree: next }: Step): void {
+  follow(tree: Tree, { from, to, tree: next, done }: Step): void {
     if (next === tree) {
       return;
     }
@@ -72,12 +79,28 @@ class Trail {
         this.touched.add(path);
       }
     }
+    const [was] = were;
+    if (done.do === "remove" && was !== undefined) {
+      (done.ifEmpty ? this.empty : this.gone).add(was);
+    }
   }
   moved(): ReadonlyMap<string, string> {
-    return new Map(
+    const moved = new Map(
       [...this.before].flatMap(([now, was]) =>
         was === undefined || was === now ? [] : [[was, now] as const],
       ),
     );
+    for (const was of this.empty) {
+      let home = around(was);
+      while (this.empty.has(home)) {
+        home = around(home);
+      }
+      // Around a page, there is no box.
+      if (home !== "") {
+        moved.set(was, join(moved.get(home) ?? home, ""));
+        [...this.gone].filter((one) => isIn(one, was)).forEach((one) => moved.set(one, one));
+      }
+    }
+    return moved;
   }
 }

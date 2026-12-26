@@ -177,7 +177,7 @@ function randomChange(d: Dice, current: Tree, fewNames: boolean): Change {
     return randomRename(d, spot().path, fewNames);
   }
   if (roll < 0.92) {
-    return { do: "remove", box: spot().path };
+    return { do: "remove", box: spot().path, ...(d.chance(0.5) && { ifEmpty: true as const }) };
   }
   const arrow =
     d.chance(0.5) && current.arrows.length > 0
@@ -462,7 +462,7 @@ function randomMarkedChange(d: Dice, page: Copy, nextMark: () => number): Change
   if (roll < 0.9) {
     return { do: "move", box: spot.path, into: d.pick(all).path };
   }
-  return { do: "remove", box: spot.path };
+  return { do: "remove", box: spot.path, ...(d.chance(0.5) && { ifEmpty: true as const }) };
 }
 
 function runOwnerRounds(
