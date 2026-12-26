@@ -1,5 +1,6 @@
 export { wrongHand, wrongSent } from "#board/check";
 export { Copy } from "#board/copy";
+export { MAX_BOARD_LETTERS, MAX_PAGE_BOXES, wrongTreeSize } from "#board/limits";
 export { fit, freeName } from "#board/fit";
 export { type ActiveNote, type HistoryEntry, type Kept, Room, type UndoPlan } from "#board/room";
 export {

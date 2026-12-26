@@ -21,6 +21,7 @@ import {
   type UndoPlan,
 } from "#board/beside";
 import { wrongHand, wrongSent } from "#board/check";
+import { wrongTreeSize } from "#board/limits";
 import { doneOf, follow, followBeside, type Moved, now } from "#board/stroke";
 import type { Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
 import type { Did } from "#bones/act";
@@ -202,6 +203,10 @@ export class Room {
     const wrong = [...held, ...answer.wrong.map(({ what }) => what)];
     if (answer.wrong.some(({ what }) => TAKEN.test(what))) {
       return { isTaken: true, wrong };
+    }
+    const tooBig = wrongTreeSize(before, answer.tree, answer.moved);
+    if (tooBig !== undefined) {
+      return { wrong: [...wrong, tooBig] };
     }
     const beside = sent.beside && missed.reduce(followBeside, sent.beside);
     const besideBack = snapshotBeside(beside, this.places, this.notes);

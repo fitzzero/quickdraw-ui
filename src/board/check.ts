@@ -8,7 +8,7 @@ import { wrongDoes, wrongSize } from "#bones/resolve";
 import { type Arrow, type Facts, KINDS, type Near, PLACES, SIDES } from "#bones/tree";
 
 export const MAX_CHANGES = 500;
-export const MAX_BOXES = 2_000;
+export const MAX_STROKE_BOXES = 10_000;
 export const MAX_PLACES = 500;
 export const MAX_NOTES = 200;
 export const MAX_NAME = 120;
@@ -267,14 +267,14 @@ function checkBox(value: unknown, level: number, budget: { boxes: number }): str
     return "box must be an object";
   }
   budget.boxes += 1;
-  if (budget.boxes > MAX_BOXES) {
-    return `a stroke can add at most ${MAX_BOXES} boxes`;
+  if (budget.boxes > MAX_STROKE_BOXES) {
+    return `a stroke can add at most ${MAX_STROKE_BOXES} boxes`;
   }
   return (
     checkBoxName("box.name", value["name"]) ??
     checkFactsObject(value, true) ??
     optField(value, "inside", (inside) =>
-      checkList(inside, MAX_BOXES, "inside must be a list of boxes", (kid) =>
+      checkList(inside, MAX_STROKE_BOXES, "inside must be a list of boxes", (kid) =>
         checkBox(kid, level + 1, budget),
       ),
     )
@@ -312,12 +312,15 @@ function checkArrow(value: unknown): string | undefined {
     : `arrow.does must be a text of at most ${MAX_DOES} letters`;
 }
 
-const ADD_KEYS = { do: true, into: true, box: true, place: true } as const;
-const SET_KEYS = { do: true, box: true, facts: true, not: true } as const;
-const MOVE_KEYS = { do: true, box: true, into: true, place: true } as const;
-const RENAME_KEYS = { do: true, box: true, name: true } as const;
-const REMOVE_KEYS = { do: true, box: true } as const;
-const ARROW_CHANGE_KEYS = { do: true, arrow: true } as const;
+type ChangeOf<V extends Change["do"]> = Extract<Change, { readonly do: V }>;
+
+const ADD_KEYS: Keys<ChangeOf<"add">> = { do: true, into: true, box: true, place: true };
+const SET_KEYS: Keys<ChangeOf<"set">> = { do: true, box: true, facts: true, not: true };
+const MOVE_KEYS: Keys<ChangeOf<"move">> = { do: true, box: true, into: true, place: true };
+const RENAME_KEYS: Keys<ChangeOf<"rename">> = { do: true, box: true, name: true };
+const REMOVE_KEYS: Keys<ChangeOf<"remove">> = { do: true, box: true };
+const CONNECT_KEYS: Keys<ChangeOf<"connect">> = { do: true, arrow: true };
+const DISCONNECT_KEYS: Keys<ChangeOf<"disconnect">> = { do: true, arrow: true };
 
 const checkNotList = (value: unknown): string | undefined =>
   checkList(value, MAX_NOT, `not must be a list of at most ${MAX_NOT} fact names`, (item) =>
@@ -361,8 +364,8 @@ const CHANGE_CHECKS: Readonly<
     checkAddress("box", obj["box"]) ??
     checkBoxName("name", obj["name"]),
   remove: (obj) => unknownKey(obj, REMOVE_KEYS, "remove") ?? checkAddress("box", obj["box"]),
-  connect: (obj) => unknownKey(obj, ARROW_CHANGE_KEYS, "connect") ?? checkArrow(obj["arrow"]),
-  disconnect: (obj) => unknownKey(obj, ARROW_CHANGE_KEYS, "disconnect") ?? checkArrow(obj["arrow"]),
+  connect: (obj) => unknownKey(obj, CONNECT_KEYS, "connect") ?? checkArrow(obj["arrow"]),
+  disconnect: (obj) => unknownKey(obj, DISCONNECT_KEYS, "disconnect") ?? checkArrow(obj["arrow"]),
 };
 
 function checkChange(value: unknown, budget: { boxes: number }): string | undefined {
@@ -428,6 +431,26 @@ function checkBeside(value: unknown): string | undefined {
   );
 }
 
+function checkChangesPayload(
+  changes: unknown,
+  beside: unknown,
+  hasBeside: boolean,
+  undoes: unknown,
+  hasUndoes: boolean,
+): string | undefined {
+  const budget = { boxes: 0 };
+  return (
+    checkList(
+      changes,
+      MAX_CHANGES,
+      `changes must be a list of at most ${MAX_CHANGES} changes`,
+      (item) => checkChange(item, budget),
+    ) ??
+    (hasBeside ? checkBeside(beside) : undefined) ??
+    (hasUndoes ? checkId("undoes", undoes) : undefined)
+  );
+}
+
 function checkSentInner(value: unknown): string | undefined {
   if (!isPlainObject(value)) {
     return "stroke must be an object";
@@ -443,16 +466,12 @@ function checkSentInner(value: unknown): string | undefined {
   if (typeof at !== "number" || !Number.isSafeInteger(at) || at < 0) {
     return "at must be a whole number from 0 on";
   }
-  const budget = { boxes: 0 };
-  return (
-    checkList(
-      value["changes"],
-      MAX_CHANGES,
-      `changes must be a list of at most ${MAX_CHANGES} changes`,
-      (item) => checkChange(item, budget),
-    ) ??
-    optField(value, "beside", checkBeside) ??
-    optField(value, "undoes", (v) => checkId("undoes", v))
+  return checkChangesPayload(
+    value["changes"],
+    value["beside"],
+    Object.hasOwn(value, "beside"),
+    value["undoes"],
+    Object.hasOwn(value, "undoes"),
   );
 }
 
@@ -489,6 +508,20 @@ function checkHandInner(value: unknown): string | undefined {
 export function wrongSent(value: unknown): string | undefined {
   try {
     return checkSentInner(value);
+  } catch {
+    return "stroke could not be read";
+  }
+}
+
+/** Checks local `Copy.make` inputs with the same rules as `wrongSent`. Never throws. */
+export function wrongMake(
+  changes: unknown,
+  beside?: unknown,
+  undoes?: unknown,
+  hasBeside = beside !== undefined,
+): string | undefined {
+  try {
+    return checkChangesPayload(changes, beside, hasBeside, undoes, undoes !== undefined);
   } catch {
     return "stroke could not be read";
   }

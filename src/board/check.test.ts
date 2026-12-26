@@ -1,17 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_BOXES,
   MAX_CHANGES,
   MAX_COORD,
   MAX_DOES,
   MAX_NAME,
   MAX_NOTES,
   MAX_PLACES,
+  MAX_STROKE_BOXES,
   MAX_WORDS,
   wrongHand,
   wrongSent,
 } from "#board/check";
-import { Room, type Sent, type Who } from "#board/index";
+import {
+  Copy,
+  MAX_BOARD_LETTERS,
+  MAX_PAGE_BOXES,
+  Room,
+  type Sent,
+  type Stroke,
+  type Who,
+} from "#board/index";
 import type { Change } from "#bones/act";
 import type { Where } from "#bones/edit";
 import { MAX_SIZE } from "#bones/resolve";
@@ -282,18 +290,18 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
       ),
     ).toMatch(/100 levels deep/);
 
-    // Total added boxes > MAX_BOXES across changes
+    // Total added boxes > MAX_STROKE_BOXES across changes
     const batchBox: Box = {
       name: "Group",
-      inside: Array.from({ length: 25 }, (_, i) => ({ name: `Item${i}` })),
+      inside: Array.from({ length: 49 }, (_, i) => ({ name: `Item${i}` })),
     };
     const boxBomb = baseSent(
-      Array.from({ length: Math.ceil((MAX_BOXES + 1) / 26) }, () => ({
+      Array.from({ length: Math.ceil((MAX_STROKE_BOXES + 1) / 50) }, () => ({
         do: "add" as const,
         box: batchBox,
       })),
     );
-    expect(wrongSent(boxBomb)).toMatch(/at most 2000 boxes/);
+    expect(wrongSent(boxBomb)).toMatch(/at most 10000 boxes/);
 
     // String length caps
     expect(
@@ -379,6 +387,133 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
         1400,
       ).stroke?.n,
     ).toBe(1);
+  });
+
+  it("caps each page at 2,000 boxes and the board at 500,000 letters across strokes, while always allowing removals", () => {
+    const room = new Room({ n: 0, text: "Home: screen\nShop: screen\n", beside: {} });
+    const copy = new Copy("p-ada", room.start());
+
+    // Fill Home to exactly 2,000 boxes (Home + 4 groups * (1 + 498) + 3 = 2,000) across 4 strokes.
+    for (let batch = 0; batch < 4; batch++) {
+      const startAt = batch * 500;
+      const kidCount = batch < 3 ? 499 : 498;
+      const inside: Box[] = Array.from({ length: kidCount }, (_, i) => ({
+        name: `B${startAt + i + 1}`,
+      }));
+      const changes: Change[] = [
+        { do: "add", into: "Home", box: { name: `G${batch + 1}`, inside } },
+      ];
+      expect(copy.make(changes).wrong).toEqual([]);
+      const sent = copy.next() as Sent;
+      const res = room.take(sent, ADA);
+      expect(res.wrong).toEqual([]);
+      const stroke = res.stroke as Stroke;
+      copy.hear(stroke);
+      copy.ack(sent.id, { n: stroke.n, wrong: [] });
+    }
+    expect(entries(room.tree).filter((e) => e.path.startsWith("Home")).length).toBe(MAX_PAGE_BOXES);
+
+    // A 2,001st box on Home is refused locally by Copy.make (no ghost box queued) and by Room.take.
+    const overCopy = copy.make([{ do: "add", into: "Home", box: { name: "TooMany" } }]);
+    expect(overCopy.wrong).toEqual([
+      { line: 1, what: "Home has 2,000 boxes, and that's as many as a page can hold" },
+    ]);
+    expect(copy.next()).toBeUndefined();
+    expect(entries(copy.shown).some((e) => e.box.name === "TooMany")).toBe(false);
+
+    const overRoom = room.take(
+      {
+        id: "over-1",
+        page: "p-ben",
+        at: room.n,
+        changes: [{ do: "add", into: "Home", box: { name: "TooMany" } }],
+      },
+      ADA,
+    );
+    expect(overRoom.stroke).toBeUndefined();
+    expect(overRoom.wrong).toEqual(["Home has 2,000 boxes, and that's as many as a page can hold"]);
+
+    // Another page on the same board can still grow, and renaming on a 2,000-box page stays allowed.
+    expect(copy.make([{ do: "add", into: "Shop", box: { name: "Cart" } }]).wrong).toEqual([]);
+    const shopSent = copy.next() as Sent;
+    const shopStroke = room.take(shopSent, ADA).stroke as Stroke;
+    copy.hear(shopStroke);
+    copy.ack(shopSent.id, { n: shopStroke.n, wrong: [] });
+
+    const renames: Change[] = Array.from({ length: 60 }, (_, i) => ({
+      do: "rename",
+      box: `Home.G1.B${i + 1}`,
+      name: `R${i + 1}`,
+    }));
+    expect(
+      room.take({ id: "ren-60", page: "p-ben", at: room.n, changes: renames }, ADA).wrong,
+    ).toEqual([]);
+
+    // An already-over-limit page or board can always take something away, never add more.
+    const overText = [
+      "Over: screen",
+      ...Array.from({ length: 2_005 }, (_, i) => `  K${i + 1}`),
+    ].join("\n");
+    const fullRoom = new Room({ n: 0, text: `${overText}\n`, beside: {} });
+    expect(
+      fullRoom.take(
+        {
+          id: "grow",
+          page: "p1",
+          at: 0,
+          changes: [{ do: "add", into: "Over", box: { name: "More" } }],
+        },
+        ADA,
+      ).wrong,
+    ).toEqual(["Over has 2,000 boxes, and that's as many as a page can hold"]);
+    expect(
+      fullRoom.take(
+        { id: "shrink", page: "p1", at: 0, changes: [{ do: "remove", box: "Over.K1" }] },
+        ADA,
+      ).stroke?.n,
+    ).toBe(1);
+
+    // Whole-board 500,000-letter cap (names, words, and arrows) in both Copy.make and Room.take.
+    expect(MAX_BOARD_LETTERS).toBe(500_000);
+    const wordRoom = new Room({ n: 0, text: "Docs: screen\n", beside: {} });
+    const wordCopy = new Copy("p-ada", wordRoom.start());
+    const chunk = "w".repeat(MAX_WORDS);
+    const fiftyBoxes: Change[] = Array.from({ length: 49 }, (_, i) => ({
+      do: "add",
+      into: "Docs",
+      box: { name: `P${i + 1}`, kind: "text", words: chunk },
+    }));
+    expect(wordCopy.make(fiftyBoxes).wrong).toEqual([]);
+    const fillSent = wordCopy.next() as Sent;
+    const fillStroke = wordRoom.take(fillSent, ADA).stroke as Stroke;
+    wordCopy.hear(fillStroke);
+    wordCopy.ack(fillSent.id, { n: fillStroke.n, wrong: [] });
+
+    const spill = wordCopy.make([
+      { do: "add", into: "Docs", box: { name: "Spill", kind: "text", words: chunk } },
+    ]);
+    expect(spill.wrong).toEqual([
+      { line: 1, what: "This board has 500,000 letters, and that's as many as a board can hold" },
+    ]);
+    expect(wordCopy.next()).toBeUndefined();
+    expect(
+      wordRoom.take(
+        {
+          id: "spill-room",
+          page: "p-ben",
+          at: wordRoom.n,
+          changes: [
+            { do: "add", into: "Docs", box: { name: "Spill", kind: "text", words: chunk } },
+          ],
+        },
+        ADA,
+      ).wrong,
+    ).toEqual([` This board has 500,000 letters, and that's as many as a board can hold`.trim()]);
+
+    // Copy.make also checks shape and never queues crooked changes.
+    const badMake = wordCopy.make([{ do: "set", box: "Docs", facts: { wide: 1e21 } }]);
+    expect(badMake.wrong).toHaveLength(1);
+    expect(wordCopy.next()).toBeUndefined();
   });
 });
 
