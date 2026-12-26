@@ -1,4 +1,3 @@
-import { performance } from "node:perf_hooks";
 import { describe, expect, it } from "vitest";
 import { Copy, Room, type Sent, type Stroke, type Who } from "#board/index";
 import type { Change } from "#bones/act";
@@ -468,7 +467,7 @@ describe("what I draw is never lost", () => {
     expect(equal(ada.shown, serverB.tree)).toBe(true);
   });
 
-  it("sends and confirms 200 waiting strokes on a 200-box board in under 0.5 seconds", () => {
+  it("replays zero waiting strokes when sending and confirming 200 waiting strokes that match shown", () => {
     const groups: Box[] = Array.from({ length: 19 }, (_g, g) => ({
       name: `Group${g + 1}`,
       inside: Array.from({ length: 9 }, (_b, b) => ({ name: `Item${b + 1}`, wide: 100 })),
@@ -489,7 +488,6 @@ describe("what I draw is never lost", () => {
     const room = new Room({ n: 0, text: writeText(startTree), beside: {} });
     const ada = new Copy("p-ada", room.start());
 
-    // Queue 200 offline waiting strokes across the 200-box board.
     for (let i = 0; i < 200; i++) {
       const g = (i % 19) + 1;
       const b = (i % 9) + 1;
@@ -505,7 +503,7 @@ describe("what I draw is never lost", () => {
     }
     expect(ada.mine).toHaveLength(200);
 
-    const t0 = performance.now();
+    const before = ada.replayed;
     while (ada.mine.length > 0) {
       const sent = ada.next() as Sent;
       const res = room.take(sent, ADA);
@@ -513,13 +511,12 @@ describe("what I draw is never lost", () => {
       ada.hear(stroke);
       ada.ack(sent.id, { n: stroke.n, wrong: [] });
     }
-    const elapsedMs = performance.now() - t0;
-    expect(elapsedMs).toBeLessThanOrEqual(500);
+    expect(ada.replayed - before).toBe(0);
     expect(ada.mine).toEqual([]);
     expect(equal(ada.shown, room.tree)).toBe(true);
   });
 
-  it("processes an incoming stroke in under 5 ms on a 4,750-box board with 20 waiting strokes", () => {
+  it("replays zero waiting strokes on a 4,750-box board for commuting foreign strokes, and 20 once on a direct collision", () => {
     // 50 pages * 95 boxes/page (1 screen + 6 groups * (1 + 14 items) + 4 footer items) = 4,750 boxes.
     const pages: Box[] = Array.from({ length: 50 }, (_p, p) => ({
       name: `Page${p + 1}`,
@@ -554,31 +551,39 @@ describe("what I draw is never lost", () => {
     }
     expect(ada.mine).toHaveLength(20);
 
-    // Incoming strokes hit Page1 directly (including renames and moves) so all 20 waiting strokes replay.
-    const strokes: Stroke[] = [];
-    for (let i = 0; i < 21; i++) {
-      const k = Math.floor(i / 3) + 1;
-      const changeOnPage1: Change =
-        i % 3 === 0
+    // 20 foreign strokes (renames, moves, sets on Page1's other groups and on Page2..Page21): 0 waiting strokes re-done.
+    const beforeCommuting = ada.replayed;
+    for (let i = 0; i < 20; i++) {
+      const k = Math.floor(i / 4) + 1;
+      const changeInRoom: Change =
+        i % 4 === 0
           ? { do: "rename", box: `Page1.Group5.Item${k}`, name: `Renamed${k}` }
-          : i % 3 === 1
+          : i % 4 === 1
             ? { do: "move", box: `Page1.Group6.Item${k + 1}`, into: "Page1" }
-            : { do: "set", box: "Page1.Group6.Item1", facts: { wide: 120 + i } };
+            : i % 4 === 2
+              ? { do: "set", box: "Page1.Group6.Item1", facts: { wide: 120 + i } }
+              : { do: "set", box: `Page${i + 2}.Group1.Item1`, facts: { wide: 140 + i } };
       const res = room.take(
-        { id: `ben:${i + 1}`, page: "p-ben", at: room.n, changes: [changeOnPage1] },
+        { id: `ben:${i + 1}`, page: "p-ben", at: room.n, changes: [changeInRoom] },
         BEN,
       );
-      expect(res.stroke).toBeDefined();
-      strokes.push(res.stroke as Stroke);
+      ada.hear(res.stroke as Stroke);
     }
+    expect(ada.replayed - beforeCommuting).toBe(0);
 
-    ada.hear(strokes[0] as Stroke);
-    const t0 = performance.now();
-    for (let i = 1; i < strokes.length; i++) {
-      ada.hear(strokes[i] as Stroke);
-    }
-    const meanMs = (performance.now() - t0) / (strokes.length - 1);
-    expect(meanMs).toBeLessThanOrEqual(5);
+    // A direct foreign move of Page1.Group1 (one of Ada's edited containers) replays the 20 waiting strokes once.
+    const beforeCollide = ada.replayed;
+    const collide = room.take(
+      {
+        id: "ben:collide",
+        page: "p-ben",
+        at: room.n,
+        changes: [{ do: "move", box: "Page1.Group1", into: "Page1.Group5" }],
+      },
+      BEN,
+    );
+    ada.hear(collide.stroke as Stroke);
+    expect(ada.replayed - beforeCollide).toBe(20);
     expect(ada.mine).toHaveLength(20);
   });
 

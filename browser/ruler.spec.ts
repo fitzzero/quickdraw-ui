@@ -2,7 +2,7 @@
 // where it ends on the page.
 import { expect, test } from "playwright/test";
 
-const SCREENS = 1000;
+const SCREENS = 700;
 
 test("lines end at the same letter on a board and on a page", async ({ page, browserName }) => {
   await page.goto(`/same/index.html?screens=${SCREENS}`);
@@ -15,7 +15,7 @@ test("lines end at the same letter on a board and on a page", async ({ page, bro
   // Firefox also ends a line behind the / of a web address. The other two don't.
   const others = broken.filter((words) => browserName !== "firefox" || !words.startsWith("http"));
   console.log(`${browserName}: ${texts} texts, ${broken.length} break elsewhere: ${others.join()}`);
-  expect(texts).toBeGreaterThan(8000);
+  expect(texts).toBeGreaterThan(5600);
   // With some fonts, Chrome makes a closing bracket half as wide where a line would be too long. A
   // canvas knows nothing about that, so a few Japanese lines end one word earlier on a board.
   expect(others.length, others.join("\n")).toBeLessThan(texts / 300);

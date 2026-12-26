@@ -72,6 +72,8 @@ export class Copy {
   n = 0;
   /** Waiting strokes of this page. Only the first one may be on its way. */
   mine: Pending[] = [];
+  /** How many waiting strokes have had to be done again on top of a new board state. */
+  replayed = 0;
   readonly places = new Map<string, readonly [number, number]>();
   readonly notes = new Map<string, ActiveNote>();
 
@@ -482,6 +484,7 @@ export class Copy {
         one.live = undefined;
         continue;
       }
+      this.replayed += 1;
       const { tree: nextTree, unit } = replayPendingUnit(
         tree,
         one.tracked,
