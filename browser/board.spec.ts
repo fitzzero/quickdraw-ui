@@ -211,7 +211,8 @@ test("deleting one of two that stand beside each other leaves nothing behind", a
   await board.type("Head");
   await board.pull(await board.spot("Page", 0.05, 0.3), await board.spot("Page", 0.45, 0.45));
   await board.type("Card");
-  await board.pull(await board.spot("Page", 0.55, 0.3), await board.spot("Page", 0.95, 0.45));
+  const { x, y, wide, high } = await board.where("Page.Card");
+  await board.pull([x + wide + 20, y + 2], [x + wide * 2 + 16, y + high]);
   // Nobody has to hear that there is one already. The second one gets a number.
   await board.type("Card");
   const before = await board.kept();
