@@ -79,6 +79,29 @@ it("moves the view only as far as it has to", () => {
   expect(reveal({ ...view, zoom: 1.4 }, DESK, near)).toEqual(lookAt(DESK, near));
 });
 
+it.each([
+  [1920, 1080],
+  [1280, 640],
+  [820, 1100],
+  [390, 664],
+])("stays where it is after the first page, in a window of %i x %i", (wide, high) => {
+  const pane: Pane = { wide, high, top: 46, bottom: 78, side: 12 };
+  const view = firstView(pane);
+  // Drawn anywhere, also over the lower edge.
+  for (const [x, y] of [
+    [0.1, 0.1],
+    [0.4, 0.5],
+    [0.8, 0.9],
+  ] as const) {
+    const [left, top] = onBoard(view, pane, [wide * x, high * y]);
+    const drawn = freePlace(page(left, top), [], view, pane);
+    expect(isInSight(view, pane, drawn)).toBe(true);
+    const after = reveal(view, pane, drawn);
+    expect(after.zoom).toBe(view.zoom);
+    expect(Math.hypot(after.x - view.x, after.y - view.y)).toBeLessThan(0.001);
+  }
+});
+
 it("makes a real screen of what somebody draws", () => {
   expect(pageFrom([300, 500], [200, 240])).toEqual(page(200, 240));
   expect(pageFrom([0, 0], [400, 260])).toEqual(page(0, 0, 1280, 800));

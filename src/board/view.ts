@@ -54,8 +54,8 @@ export const firstView = (pane: Pane): View => {
   const { zoom } = lookAt(pane, { x: 0, y: 0, wide: 1, high: PHONE[1] + 60 });
   return { x: 0, y: 0, zoom };
 };
-/** Less than that, and nobody can draw in a page. */
-const LEAST = 300;
+/** Less than that, and nobody can draw in a page. But it has to get noticeably larger, or nothing moves. */
+const [LEAST, NOTICED] = [300, 1.25];
 /**
  * The view that is nearest to this one and shows all of a page, large enough to draw in it. Mostly it's
  * the same one.
@@ -64,8 +64,10 @@ export function reveal(view: View, pane: Pane, page: Rect): View {
   const clear = clearIn(pane);
   const { zoom } = view;
   const [wide, high] = [page.wide * zoom, page.high * zoom];
-  if (Math.min(wide, page.wide) < LEAST - 1 || wide > clear.wide + 1 || high > clear.high + 1) {
-    return lookAt(pane, page);
+  const best = lookAt(pane, page);
+  const isSmall = wide < LEAST && best.zoom > zoom * NOTICED;
+  if (isSmall || wide > clear.wide + 1 || high > clear.high + 1) {
+    return best;
   }
   const [x, y] = onPane(view, pane, [page.x, page.y]);
   const by = [
