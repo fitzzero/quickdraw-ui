@@ -1,0 +1,211 @@
+// How things look. A skin is plain data, one typed object for a whole app. It never says what is
+// there, so a page in another skin is the same page. The twin's CSS and the engine's own layout
+// both read it, so no distance is written down twice.
+import type { Box, Kind } from "#bones/tree";
+
+/** 0xRRGGBBAA */
+export type Color = number;
+
+/** Type without its color. All sizes in a skin are pixels. */
+export interface Letters {
+  readonly font: string;
+  readonly size: number;
+  readonly weight: number;
+  /** How high a line is. */
+  readonly line: number;
+}
+
+/** The colors of a button that can't be pressed now. */
+export interface Off {
+  readonly fill: Color;
+  readonly edge: Color;
+  readonly ink: Color;
+}
+/** The colors of one kind of box. */
+export interface Colors {
+  readonly fill?: Color;
+  readonly edge?: Color;
+  /** Its words. */
+  readonly ink?: Color;
+  /** Its fill while somebody holds it down. For a toggle, the fill of its switch while it's on. */
+  readonly pressed?: Color;
+  readonly off?: Off;
+}
+/** How one kind of box looks. */
+export interface Look extends Colors {
+  /** Room inside: the same on all sides, or one number for above and below and one for the sides. */
+  readonly pad?: number | readonly [updown: number, sides: number];
+  /** Room between the boxes in it. */
+  readonly gap?: number;
+  /** How thick its edge is. It's drawn inside of the box and takes no room. */
+  readonly line?: number;
+  /** How round its corners are. */
+  readonly round?: number;
+  /** The least it gets when the drawing gives it no size. */
+  readonly wide?: number;
+  readonly high?: number;
+  readonly words?: Partial<Letters>;
+  /** Its words stand in the middle and not at the left. */
+  readonly middle?: boolean;
+  /** A cross from corner to corner: a picture goes here. */
+  readonly crossed?: boolean;
+}
+
+/** What a box is for a skin. A kind that isn't in there looks like a plain box, or like what it holds. */
+type Sort = Kind | "box" | "row" | "column";
+/** What a skin says about boxes. Where two of these fit a box, the one further down counts. */
+export interface Looks<L> {
+  readonly kinds: Partial<Readonly<Record<Sort, L>>>;
+  /** One of many. */
+  readonly many?: L;
+  /** What holds others inside of a low row, such as one that is 72 high. There's little room. */
+  readonly low?: L;
+  /** What is inside of something that lies over something else. */
+  readonly inOver?: L;
+  /** What lies over something. */
+  readonly over?: L;
+  /** A single box, by its whole address. */
+  readonly boxes?: Readonly<Record<string, L>>;
+}
+/** The colors of a page that belong to no box. */
+export interface Paper {
+  /** What lies behind the page. */
+  readonly ground: Color;
+  /** What lies between a dialog and the page below it. */
+  readonly shade: Color;
+  readonly ink: Color;
+  /** What a field says while it's empty. */
+  readonly hint: Color;
+  /** The ring around whatever has the focus. */
+  readonly ring: Color;
+  /** What lies over marked words, so it has to be see-through. */
+  readonly mark: Color;
+  /** The names of boxes. */
+  readonly names: Color;
+  /** The fill of a box that has none of its own: how many boxes lie around it says which. */
+  readonly depths: readonly Color[];
+}
+export interface Skin extends Looks<Look> {
+  readonly name: string;
+  readonly paper: Paper;
+  readonly words: Letters;
+  /** Every box shows its name, in these letters. Without them, none does. */
+  readonly names?: Partial<Letters>;
+  /** The same skin in the dark. It holds only colors, so nothing moves when the light changes. */
+  readonly dark?: Looks<Colors> & { readonly paper: Paper };
+}
+
+/** Everything a skin says about one box, with nothing left open. */
+export interface Full {
+  readonly padY: number;
+  readonly padX: number;
+  /** Room before its words: a toggle draws its switch there. */
+  readonly lead: number;
+  readonly gap: number;
+  readonly line: number;
+  readonly round: number;
+  readonly wide: number;
+  readonly high: number;
+  readonly words: Letters;
+  readonly middle: boolean;
+  readonly crossed: boolean;
+  readonly fill: Color;
+  readonly edge: Color;
+  readonly ink: Color;
+  readonly pressed: Color;
+  readonly off: Off;
+}
+/** What a skin has to know about a box. */
+export interface Seen {
+  readonly box: Box;
+  /** Its whole address, and before it that of the part it repeats. */
+  readonly addresses: readonly string[];
+  /** Whether other boxes are inside of it. */
+  readonly holds: boolean;
+  /** How many boxes lie around it. */
+  readonly depth: number;
+  readonly isInLow: boolean;
+  readonly isInOver: boolean;
+}
+
+/** The switch of a toggle, and the room between it and the words. */
+export const SWITCH = { wide: 36, high: 20, gap: 8 } as const;
+
+/** What a kind says. A button that holds others has the room of a row or a column, and its own colors. */
+function looksOfKind({ kinds }: Skin, { box, holds }: Seen): readonly (Look | undefined)[] {
+  const own = box.kind && kinds[box.kind];
+  if (own && (!holds || box.kind === "screen")) {
+    return [own];
+  }
+  const plain = kinds[holds ? (box.row ? "row" : "column") : "box"];
+  return [plain, own && colorsOf(own)];
+}
+const COLORS = ["fill", "edge", "ink", "pressed", "off"] as const satisfies (keyof Colors)[];
+const colorsOf = (look: Look): Look =>
+  Object.fromEntries(COLORS.flatMap((color) => (color in look ? [[color, look[color]]] : [])));
+
+/** What fits a box, the strongest last. */
+function looksOf(skin: Skin, seen: Seen): readonly Look[] {
+  const { box, addresses, holds, isInLow, isInOver } = seen;
+  // Whatever can be pressed keeps its own colors, wherever it is.
+  const isPressed = box.kind === "button" || box.kind === "link";
+  return [
+    ...looksOfKind(skin, seen),
+    box.many && skin.many,
+    isInLow && holds && skin.low,
+    isInOver && !isPressed && skin.inOver,
+    box.over !== undefined && !isPressed && skin.over,
+    ...addresses.map((address) => skin.boxes?.[address]),
+  ].filter((look): look is Look => typeof look === "object");
+}
+
+/** Only these two can stay open. They follow from the others. */
+type Settled = Required<Omit<Look, "pressed" | "off">> & Pick<Look, "pressed" | "off">;
+const PLAIN = {
+  ...{ pad: 0, gap: 0, line: 0, round: 0, wide: 0, high: 0 },
+  ...{ middle: false, crossed: false, edge: 0 },
+};
+
+export function lookOf(skin: Skin, seen: Seen): Full {
+  const { box, holds, depth } = seen;
+  const { ink, depths } = skin.paper;
+  const looks = looksOf(skin, seen);
+  const start = { ...PLAIN, ink, fill: depths[Math.min(depth, depths.length - 1)] ?? 0 };
+  const { pad, ...look } = Object.assign(start, ...looks) as Settled;
+  const [padY, padX] = typeof pad === "number" ? [pad, pad] : pad;
+  return {
+    ...look,
+    padY,
+    padX,
+    lead: box.kind === "toggle" && !holds ? SWITCH.wide + SWITCH.gap : 0,
+    words: Object.assign({}, skin.words, ...looks.map(({ words }) => words)) as Letters,
+    pressed: look.pressed ?? look.fill,
+    off: look.off ?? look,
+  };
+}
+
+type Named<T> = Readonly<Record<string, T | undefined>>;
+/** Each look with its colors for the dark in place of those for the light. */
+function dye(looks: Named<Look> = {}, colors: Named<Colors> = {}): Readonly<Record<string, Look>> {
+  const names = new Set([...Object.keys(looks), ...Object.keys(colors)]);
+  return Object.fromEntries([...names].map((name) => [name, { ...looks[name], ...colors[name] }]));
+}
+/** The skin as it is in the dark, whatever the device says. */
+export function inDark(skin: Skin): Skin {
+  const { dark, kinds, boxes, many = {}, low = {}, inOver = {}, over = {}, ...others } = skin;
+  if (!dark) {
+    return skin;
+  }
+  const { paper, kinds: darkKinds, boxes: darkBoxes, ...layers } = dark;
+  return {
+    ...others,
+    paper,
+    ...dye({ many, low, inOver, over }, { ...layers }),
+    kinds: dye(kinds, darkKinds),
+    boxes: dye(boxes, darkBoxes),
+  };
+}
+/** The skin as it is in the light, whatever the device says. */
+export const inLight = ({ dark: _dark, ...light }: Skin): Skin => light;
+/** The skin without the names of boxes. */
+export const withoutNames = ({ names: _names, ...skin }: Skin): Skin => skin;

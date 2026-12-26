@@ -70,7 +70,7 @@ export default drawing({
       Rename: button.onlyIn("moderator").to("Title", "turns it into a field"),
       Invite: field("Enter username").onlyIn("moderator"),
       Members: column.rest.scrolls({
-        Member: row.many.high(40)({
+        Member: row.many.high(56)({
           Name: text.rest,
           Role: text,
           Remove: button.onlyIn("moderator").to("Confirm", "opens"),

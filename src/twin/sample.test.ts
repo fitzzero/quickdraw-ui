@@ -1,0 +1,84 @@
+import { expect, it } from "vitest";
+import { needs } from "#bones/needs";
+import {
+  button,
+  column,
+  drawing,
+  field,
+  row,
+  same,
+  screen,
+  text,
+  title,
+  toggle,
+} from "#draw/index";
+import { type Choice, choices, type Picked, sample } from "#twin/sample";
+
+const shop = drawing({
+  Shop: screen({
+    Title: title,
+    List: column.states({
+      filled: { Row: row.many({ Name: text, Buy: button.onlyIn("in stock") }) },
+      loading: { Wait: text("One moment") },
+    }),
+    Side: column({
+      Rename: field("Name").onlyIn("owner"),
+      Hidden: toggle("Hidden"),
+      Rows: column.many({ Line: text }),
+    }),
+    Offline: text("Offline").over("Shop").onlyIn("offline"),
+    Ask: column.over("Shop")({ Question: title, Why: text("Late").onlyIn("late") }),
+  }),
+  Phone: screen({ Goods: same("Shop.List") }),
+});
+type Values = Readonly<Record<string, unknown>>;
+const values = (screenName: string, picked?: Picked): Values =>
+  sample(shop, screenName, picked) as Values;
+
+it("knows what there is to pick on a page", () => {
+  const say = ({ key, name, path, states, isAlwaysInOne }: Choice): string =>
+    `${key} (${name}, ${path}): ${states?.join(", ") ?? "on top"}${isAlwaysInOne ? ", always" : ""}`;
+  expect(choices(shop, "Shop").map(say)).toEqual([
+    "/is (Shop, Shop): offline",
+    // Everything in the list belongs to a state, so it's always in one of them.
+    "List/is (List, Shop.List): filled, loading, always",
+    "Side/is (Side, Shop.Side): owner",
+    "Ask (Ask, Shop.Ask): on top",
+    "Ask/is (Ask, Shop.Ask): late",
+  ]);
+  expect(choices(shop, "Phone").map(say)).toEqual([
+    "Goods/is (Goods, Phone.Goods): filled, loading, always",
+  ]);
+});
+
+it("gives a page something for each thing that it needs", () => {
+  for (const name of ["Shop", "Phone"]) {
+    expect(Object.keys(values(name)).filter((key) => key !== "is")).toEqual(
+      needs(shop, name).inside.map(({ key }) => key),
+    );
+  }
+  const first = values("Shop");
+  expect(first).toMatchObject({ Title: { says: "Title" }, List: { is: ["filled"] }, Ask: null });
+  expect(first).toMatchObject({ is: [], Side: { is: [] }, Hidden: { on: true } });
+});
+
+it("shows what somebody picked", () => {
+  const picked = values("Shop", {
+    "List/is": ["loading"],
+    Ask: true,
+    "Ask/is": ["late"],
+    "/is": ["offline"],
+  });
+  expect(picked).toMatchObject({ is: ["offline"], List: { is: ["loading"] } });
+  expect(picked["Ask"]).toMatchObject({ Question: { says: "Question" }, is: ["late"] });
+});
+
+it("has three rows in a list, each in another state, and none where it's empty", () => {
+  interface Rows {
+    readonly items: readonly number[];
+    readonly row: (item: number) => { readonly is: string | null };
+  }
+  const { items, row: rowOf } = values("Shop")["Row"] as Rows;
+  expect(items.map((item) => rowOf(item).is)).toEqual(["in stock", null, "in stock"]);
+  expect(values("Shop", { "Side/is": ["empty"] })["Rows"]).toMatchObject({ items: [] });
+});
