@@ -20,6 +20,13 @@ test("letters stay right when there are more of them than fit into the store", a
 }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openPage(page, "chats/300 chats");
+  await page.evaluate(() => {
+    let headWrites = 0;
+    new MutationObserver((records) => {
+      headWrites += records.length;
+    }).observe(document.head, { childList: true, attributes: true, subtree: true });
+    Object.assign(window, { getHeadWrites: () => headWrites });
+  });
   // Down in steps and up again, so that every row comes into view.
   for (let step = 1; step <= 60; step++) {
     await page.evaluate(
@@ -30,6 +37,13 @@ test("letters stay right when there are more of them than fit into the store", a
       Math.min(step, 60 - step + 8) / 60,
     );
   }
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { getHeadWrites: () => number }).getHeadWrites(),
+    ),
+  ).toBe(0);
+  expect(await page.evaluate(() => document.head.querySelectorAll("div[hidden]").length)).toBe(1);
+  expect(await page.evaluate(() => document.head.querySelectorAll("canvas").length)).toBe(0);
   const engine = await page.screenshot();
   await flip(page);
   await drawnBy(page, "HTML");

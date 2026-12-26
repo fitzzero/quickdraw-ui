@@ -80,6 +80,9 @@ export class Picture implements Scene {
     painter.take(pictures.store, pictures.fresh);
     painter.paint({ shapes, places, ...size, ground: skin.paper.ground });
   }
+  close(): void {
+    this.pictures.close();
+  }
 
   // --- what the composer asks
 

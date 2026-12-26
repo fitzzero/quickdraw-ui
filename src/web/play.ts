@@ -267,6 +267,7 @@ class Player implements Stage {
     const density = devicePixelRatio;
     const made = `${density} ${zoom}`;
     if (!this.picture || this.made !== made) {
+      this.picture?.close();
       twin.zoom = zoom;
       this.picture = new Picture(twin, twin.page.skin, density);
       this.made = made;
@@ -298,6 +299,7 @@ class Player implements Stage {
 
   /** Everything that the picture knows is out of date. The new one is there before anybody sees the page. */
   private renew(): void {
+    this.picture?.close();
     this.picture = undefined;
     this.isDue = true;
     this.frame();
@@ -347,6 +349,7 @@ class Player implements Stage {
     // Without this, it wouldn't come back.
     event.preventDefault();
     this.painter = undefined;
+    this.picture?.close();
     this.picture = undefined;
     this.turn(false);
   }
@@ -367,6 +370,8 @@ class Player implements Stage {
     this.hands.tops.end();
     this.watcher.disconnect();
     cancelAnimationFrame(this.asked);
+    this.picture?.close();
+    this.picture = undefined;
     this.painter?.close();
     // It may not have been ready yet, and nobody waits for it now.
     this.painter = undefined;

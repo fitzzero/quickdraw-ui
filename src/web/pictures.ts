@@ -50,6 +50,7 @@ export class Pictures {
   /** The number of the oldest picture that was used since somebody set this. */
   oldest = 1;
   readonly store = document.createElement("canvas");
+  private readonly host = document.createElement("div");
   private readonly root: HTMLElement;
   private readonly density: number;
   /** How many pixels of the screen one of the page has. */
@@ -58,6 +59,7 @@ export class Pictures {
   private readonly context: CanvasRenderingContext2D;
   private readonly known = new Map<string, Picture>();
   private readonly bases = new Map<string, number>();
+  private isMounted = false;
 
   /** `zoom` is how much a page around this one makes it bigger or smaller. */
   constructor(root: HTMLElement, density: number, zoom: number) {
@@ -66,7 +68,8 @@ export class Pictures {
     this.scale = density * zoom;
     this.shelves = new Shelves(WIDE, storeHigh(root, this.scale));
     [this.store.width, this.store.height] = [this.shelves.wide, this.shelves.high];
-    this.store.hidden = true;
+    this.host.hidden = true;
+    this.host.attachShadow({ mode: "closed" }).append(this.store);
     // Where a browser draws letters on a graphics card, reading them back is slow.
     const options = { willReadFrequently: true };
     this.context = this.store.getContext("2d", options) as CanvasRenderingContext2D;
@@ -76,6 +79,10 @@ export class Pictures {
   }
   get gone(): number {
     return this.shelves.gone;
+  }
+  close(): void {
+    this.host.remove();
+    this.isMounted = false;
   }
 
   wideOf(words: string, letters: Letters): number {
@@ -132,7 +139,7 @@ export class Pictures {
     isColor: boolean,
     isOnWhite: boolean,
   ): Picture {
-    const { context, scale, store, root } = this;
+    const { context, scale } = this;
     this.mount();
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.font = fontOf(letters);
@@ -168,20 +175,21 @@ export class Pictures {
       context.fillText(words.slice(from, to), x, 0);
     }
     context.restore();
-    if (root.ownerDocument.head) {
-      store.remove();
-    }
     this.hand(piece);
     return { piece, left, up, number, isColor, isOnWhite };
   }
   /** A canvas outside the page smooths letters more boldly on a Mac than `.qd` itself does. */
   private mount(): void {
-    const { root, store } = this;
+    if (this.isMounted) {
+      return;
+    }
+    this.isMounted = true;
+    const { root, store, host } = this;
     const smooth = getComputedStyle(root).getPropertyValue("-webkit-font-smoothing");
     const value = smooth === "" ? "antialiased" : smooth;
     store.style.cssText = `-webkit-font-smoothing:${value};-moz-osx-font-smoothing:grayscale`;
     store.lang = root.closest("[lang]")?.getAttribute("lang") ?? "";
-    root.ownerDocument.head?.append(store);
+    root.ownerDocument.head?.append(host);
   }
   /** Neighbors go to the painter together. */
   private hand(piece: Piece): void {
