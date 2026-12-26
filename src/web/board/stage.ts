@@ -22,6 +22,7 @@ export class Stage {
   private readonly field: Field;
   /** Called before each picture. */
   private readonly before: () => void;
+  private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
   private painter: WebPainter | undefined;
   private paint: Paint;
   private painting: Painting;
@@ -80,7 +81,8 @@ export class Stage {
 
   private frame(time: number): void {
     this.asked = 0;
-    const passed = Math.min(50, time - this.time);
+    // Whoever wants no motion gets every step at once.
+    const passed = this.still.matches ? Number.POSITIVE_INFINITY : Math.min(50, time - this.time);
     this.time = time;
     this.before();
     const { surface, painter, canvas, paint } = this;
@@ -101,9 +103,14 @@ export class Stage {
         mark(over, surface, this.field, paint.skin.words),
       );
     }
-    if (moves.includes(true) || isZooming || (painter && !painter.isReady())) {
+    if (moves.includes(true) || isZooming || this.isWaiting) {
       this.wake();
     }
+  }
+  /** What a hand does isn't worked out yet, or the painter still makes its program. */
+  private get isWaiting(): boolean {
+    const { surface, painter } = this;
+    return surface.act?.isBusy === true || (painter !== undefined && !painter.isReady());
   }
   private seen(isZooming: boolean): Parameters<Painting["draw"]>[1] {
     const { view, pane, sheets, act } = this.surface;
@@ -139,14 +146,13 @@ export class Stage {
     for (const sheet of sheets.all) {
       const ghost = act?.ghosts.find(({ page }) => page === sheet.name);
       sheet.glide.follow(ghost?.laid ?? sheet.laid);
-      isMoving = sheet.glide.step(isStill() ? Number.POSITIVE_INFINITY : passed) || isMoving;
+      isMoving = sheet.glide.step(passed) || isMoving;
       isMoving = (!act && goTo(sheet, passed)) || isMoving;
     }
     return isMoving;
   }
 }
-const isStill = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const shareOf = (passed: number): number => (isStill() ? 1 : 1 - Math.exp(-passed / PACE));
+const shareOf = (passed: number): number => 1 - Math.exp(-passed / PACE);
 /** A page goes to its place. Says whether it had to move. */
 function goTo(sheet: Sheet, passed: number): boolean {
   const [dx, dy] = [sheet.place[0] - sheet.at[0], sheet.place[1] - sheet.at[1]];

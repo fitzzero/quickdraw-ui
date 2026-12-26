@@ -6,6 +6,7 @@ import { Composer, type Scene } from "#engine/frame";
 import type { Part } from "#engine/given";
 import { type Drawn, drawPart } from "#engine/part";
 import type { Clip } from "#engine/places";
+import { shade } from "#web/board/shadow";
 import type { Sheet } from "#web/board/sheets";
 import type { Paint } from "#web/board/paint";
 import type { Writing } from "#web/board/writing";
@@ -35,26 +36,20 @@ export class Spread implements Scene {
     sheetOf.clear();
     const { density } = paint;
     const clip = clipOf(pane, density);
-    const [shadows, scale] = [composer.places.add(0, 0, density, clip, true), view.zoom * density];
+    const scale = view.zoom * density;
     for (const sheet of sheets) {
       const { part } = sheet.glide;
       const rect = inPane(sheet, view, pane);
       if (isIn(rect, pane)) {
         sheetOf.set(part, sheet);
-        this.shade(rect, shadows, paint);
+        // A page lies on the board, so it has a shadow.
+        shade(composer, rect, paint);
         // At rest, a page begins on a whole pixel, and so do all lines and letters in it.
         const [x, y] = [rect.x, rect.y].map((size) =>
           isZooming ? size * density : Math.round(size * density),
         ) as [number, number];
         composer.add(part, { x, y, scale, clip, isMoving: isZooming });
       }
-    }
-  }
-  /** A page lies on the board, so it has a shadow. */
-  private shade({ x, y, wide, high }: Rect, place: number, { tint }: Paint): void {
-    for (const by of [2, 5, 9]) {
-      const rect = { x: x - by, y: y - by + 4, wide: wide + by * 2, high: high + by * 2 };
-      this.composer.shapes.box(rect, { place, fill: tint.shadow, round: 8 + by });
     }
   }
 

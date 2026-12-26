@@ -15,6 +15,8 @@ export class Glide {
   /** The same boxes, but where they are right now. */
   part: Part;
   private keys: readonly string[];
+  /** All of them have arrived. */
+  private isThere = true;
   constructor(laid: Laid) {
     this.goal = laid;
     this.keys = keysOf(laid.page);
@@ -48,10 +50,13 @@ export class Glide {
     }
     // The same boxes in the same places can still say something else now.
     part.moves = before.moves + 1;
-    [this.goal, this.keys, this.part] = [laid, keys, part];
+    [this.goal, this.keys, this.part, this.isThere] = [laid, keys, part, false];
   }
   /** One moment later. Says whether anything has moved. */
   step(milliseconds: number): boolean {
+    if (this.isThere) {
+      return false;
+    }
     const share = 1 - Math.exp(-milliseconds / PACE);
     const { part, goal } = this;
     let isMoving = false;
@@ -66,11 +71,8 @@ export class Glide {
       }
     }
     part.moves += isMoving ? 1 : 0;
+    this.isThere = !isMoving;
     return isMoving;
-  }
-  /** Everything is there at once. */
-  jump(): void {
-    this.step(Number.POSITIVE_INFINITY);
   }
 }
 function partOf({ page, part }: Laid): Part {

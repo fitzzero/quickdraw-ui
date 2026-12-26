@@ -19,7 +19,7 @@ export class DrawPage implements Act {
   private readonly surface: Surface;
   private readonly from: Point;
   private readonly slack: number;
-  /** What to do with a line that cuts nothing. */
+  /** What to do with a line that cuts nothing: somebody wants to write on it. */
   private readonly onLine: (line: Rect) => void;
   private to: Point;
   private page: Rect | undefined;

@@ -8,6 +8,7 @@ export interface Tint {
   readonly dots: Color;
   /** A page has an edge of its own, or nobody would see where it ends. */
   readonly edge: Color;
+  /** One ring of a page's shadow. There are many of them. */
   readonly shadow: Color;
   /** What isn't said by a page: names, hints and the bar. */
   readonly raised: Color;
@@ -15,16 +16,21 @@ export interface Tint {
   readonly soft: Color;
   /** Whatever belongs to the hand: what it draws, and what it has selected. */
   readonly hand: Color;
+  /** What lies on top of a page, and its edge. */
+  readonly top: Color;
+  readonly rim: Color;
 }
-export const tintOf = ({ paper, kinds }: Skin, isDark: boolean): Tint => ({
+export const tintOf = ({ paper, kinds, over }: Skin, isDark: boolean): Tint => ({
   ...(isDark
-    ? { ground: 0x0c0b11ff, dots: 0x3a3357ff, shadow: 0x00000059 }
-    : { ground: 0xe3e7f1ff, dots: 0xb4bdd3ff, shadow: 0x1b244014 }),
+    ? { ground: 0x0c0b11ff, dots: 0x3a3357ff, shadow: 0x0000001c }
+    : { ground: 0xe3e7f1ff, dots: 0xb4bdd3ff, shadow: 0x1b244003 }),
   edge: kinds.box?.edge ?? paper.names,
   raised: paper.depths[isDark ? 1 : 0] ?? paper.ground,
   ink: paper.ink,
   soft: paper.names,
   hand: isDark ? 0x9b87e6ff : paper.ring,
+  top: over?.fill ?? paper.ground,
+  rim: over?.edge ?? paper.ring,
 });
 /** The same for the parts of a board that are HTML. */
 export const writeTint = (element: HTMLElement, tint: Tint): void => {

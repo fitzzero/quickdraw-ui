@@ -40,6 +40,19 @@ export class Zoom {
   end(): void {
     this.pinch = undefined;
   }
+  /** On a Mac, Safari says itself how far two fingers on a trackpad are apart. */
+  gesture(scale: number, at: Point, isFirst: boolean): void {
+    const { surface } = this;
+    if (isFirst) {
+      surface.goal = undefined;
+      this.pinch = { far: 1, zoom: surface.view.zoom, point: surface.pointAt(at) };
+    }
+    const { pinch } = this;
+    if (pinch) {
+      surface.view = pinned(surface.pane, pinch.zoom * scale, pinch.point, at);
+      surface.ears.wake();
+    }
+  }
   wheel({ deltaX, deltaY, deltaMode, ctrlKey, metaKey }: WheelEvent, at: Point): void {
     const { surface } = this;
     const { view, pane } = surface;

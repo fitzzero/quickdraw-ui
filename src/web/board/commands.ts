@@ -1,10 +1,12 @@
-// What the bar and the keys do. All of it is about what is selected.
+// What the bar shows: what is selected, and what one can do with it. And the two things that are about the
+// whole board.
 import { type Rect, spanOf } from "#board/rect";
 import { lookAt, pageFrom } from "#board/view";
 import { entryAt } from "#bones/address";
 import type { Item } from "#web/board/bar";
+import { elsewhere, onTop, othersOf, remove } from "#web/board/changes";
 import { addPage } from "#web/board/draw-page";
-import { type Field, SENTENCE } from "#web/board/field";
+import type { Field } from "#web/board/field";
 import { rectOn } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
@@ -20,17 +22,13 @@ function newPage(surface: Surface): void {
 const sizeOf = ({ wide = 390, high = 844 }: { wide?: number; high?: number }) => ({ wide, high });
 
 /** All that lies on the board. */
-function wholeOf({ sheets, copy }: Surface): Rect | undefined {
+function wholeOf({ sheets, sentences }: Surface): Rect | undefined {
   const pages = sheets.all.map((sheet) => {
     const { x, y, wide, high } = rectOn(sheet);
     return { x, y: y - 30, wide, high: high + 30 };
   });
-  const said = [...copy.notes.values()].flatMap(({ at, says }) =>
-    at
-      ? [{ x: at[0], y: at[1], wide: says.length * SENTENCE.size * 0.55, high: SENTENCE.line }]
-      : [],
-  );
-  return pages.length + said.length > 0 ? spanOf([...pages, ...said]) : undefined;
+  const all = [...pages, ...sentences.all.map(({ rect }) => rect)];
+  return all.length > 0 ? spanOf(all) : undefined;
 }
 /** Everything in sight, or one page or box of it. */
 export function look(surface: Surface, at: string, isAtOnce = false): void {
@@ -47,50 +45,67 @@ export function look(surface: Surface, at: string, isAtOnce = false): void {
     surface.goTo(view);
   }
 }
-export function remove(surface: Surface): void {
-  const { picked } = surface;
-  if (picked !== undefined) {
-    surface.make([{ do: "remove", box: picked }]);
+
+/**
+ * Brings into sight what is on the board at first. That can come a bit later than the board itself. Says
+ * whether it has come.
+ */
+export function lookFirst(surface: Surface): boolean {
+  if (surface.pane.wide < 2 || !wholeOf(surface)) {
+    return false;
   }
+  // Not when somebody has just drawn it. They see it already.
+  if (!surface.copy.canUndo()) {
+    look(surface, "all", true);
+  }
+  return true;
 }
 
+/** What is always there, then what is about the selection, and at the end what comes and goes. */
 export function itemsOf(surface: Surface, field: Field): readonly (readonly Item[])[] {
-  const { picked, choice, copy, sheets } = surface;
-  const box = picked === undefined ? undefined : entryAt(copy.shown, picked)?.box;
-  const last: readonly Item[] = [
-    { icon: "undo", says: "Undo", onPress: () => surface.undo() },
-    { icon: "redo", says: "Redo", onPress: () => surface.undo(true) },
+  const { copy } = surface;
+  const back: readonly Item[] = [
+    { icon: "undo", says: "Undo", isOff: !copy.canUndo(), onPress: () => surface.undo() },
+    { icon: "redo", says: "Redo", isOff: !copy.canUndo(true), onPress: () => surface.undo(true) },
   ];
-  const isEmpty = sheets.all.length === 0;
-  const all: Item = {
-    icon: "all",
-    says: "Whole board",
-    onPress: () => look(surface, "all"),
-    isOff: isEmpty,
+  const others: Item = {
+    icon: "next",
+    says: "Somewhere else",
+    onPress: () => elsewhere(surface),
   };
-  if (!box || picked === undefined) {
-    const page: Item = { icon: "page", says: "New page", onPress: () => newPage(surface) };
-    return [[page], last, [all]];
-  }
-  const isInPage = picked.includes(".");
   return [
-    [{ icon: "name", says: box.name, isName: true, onPress: () => field.write(picked) }],
-    [
-      ...(choice && choice.landings.length > 1
-        ? [{ icon: "next", says: "Somewhere else", onPress: () => surface.elsewhere() } as const]
-        : []),
-      ...(isInPage
-        ? [
-            {
-              icon: "top",
-              says: "On top",
-              isOn: box.over !== undefined,
-              onPress: () => surface.onTop(),
-            } as const,
-          ]
-        : []),
-      { icon: "gone", says: "Delete", onPress: () => remove(surface) },
-    ],
-    last,
+    back,
+    aboutPicked(surface, field) ?? aboutAll(surface),
+    othersOf(surface) ? [others] : [],
+  ];
+}
+function aboutAll(surface: Surface): readonly Item[] {
+  const isEmpty = wholeOf(surface) === undefined;
+  const all = (): void => look(surface, "all");
+  return [
+    { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
+    { icon: "all", says: "Whole board", isOff: isEmpty, onPress: all },
+  ];
+}
+/** Nothing comes back when nothing is selected. */
+function aboutPicked(surface: Surface, field: Field): readonly Item[] | undefined {
+  const { picked, noted, copy, sentences } = surface;
+  const box = picked === undefined ? undefined : entryAt(copy.shown, picked)?.box;
+  const words = sentences.named(noted);
+  if (!box && !words) {
+    return undefined;
+  }
+  const change = (): void =>
+    picked === undefined ? field.change(noted ?? "") : field.write(picked);
+  const top: Item = {
+    ...{ icon: "top", says: "On top", isOn: box?.over !== undefined },
+    // Only a box can lie on top of its page.
+    isOff: !picked?.includes("."),
+    onPress: () => onTop(surface),
+  };
+  return [
+    { icon: "name", says: box?.name ?? words?.says ?? "", isName: true, onPress: change },
+    top,
+    { icon: "gone", says: "Delete", onPress: () => remove(surface) },
   ];
 }

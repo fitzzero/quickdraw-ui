@@ -7,7 +7,7 @@ import { DrawBox } from "#web/board/draw-box";
 import { DrawPage } from "#web/board/draw-page";
 import { Pan } from "#web/board/pan";
 import { PlacePage } from "#web/board/place";
-import { type Edge, Stretching } from "#web/board/stretch";
+import { Stretching } from "#web/board/stretch";
 import type { Surface } from "#web/board/surface";
 
 /** What a hand asks for that isn't drawing. */
@@ -17,17 +17,27 @@ export interface Desk {
   readonly canDraw: boolean;
   /** Somebody wants to type the name of this box, or its words. */
   readonly write: (path: string) => void;
+  /** Somebody wants to change what this sentence says. */
+  readonly change: (note: string) => void;
   /** Somebody has drawn a line on the empty board, to write on. */
   readonly writeOn: (line: Rect) => void;
   /** Whoever typed is done. */
   readonly finish: () => void;
+  /**
+   * A finger waits here, in the window, and something will come of that. Once it `isDone`, that has come.
+   * Without a point, nobody waits any more.
+   */
+  readonly wait: (at?: Point, isDone?: boolean) => void;
+  readonly say: (what: string) => void;
 }
 /** A press that hasn't become anything yet. */
 export interface Press {
   readonly at: Point;
   readonly reach: typeof MOUSE;
   readonly target: Target | undefined;
-  readonly edges: readonly Edge[];
+  /** The number of the sentence there. */
+  readonly noted: string | undefined;
+  readonly edges: ConstructorParameters<typeof Stretching>[2];
   readonly timer: number;
   /** The hand has waited, so now a finger draws on the board and doesn't push it. */
   isHeld: boolean;
@@ -56,11 +66,11 @@ export function actFor(press: Press, to: Point, surface: Surface, desk: Desk): A
   if (!target) {
     return new DrawPage(surface, from, reach.slack, desk.writeOn);
   }
-  const { sheet, path, isThing } = target;
+  const { sheet, path, isThing, isName } = target;
   if (!isThing) {
     return new DrawBox(surface, sheet, from, reach.slack);
   }
-  if (path === sheet.name) {
+  if (isName || path === sheet.name) {
     surface.pick(path);
     return new PlacePage(surface, sheet, from);
   }

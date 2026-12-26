@@ -3,9 +3,12 @@
 import type { Point, Rect } from "#board/rect";
 import { onPane, type Pane, type View } from "#board/view";
 import type { Composer } from "#engine/frame";
+import type { Cell } from "#engine/page";
 import type { Color, Letters } from "#skin/skin";
-import type { Tint } from "#web/board/tint";
+import { faded } from "#web/board/ink";
 import type { Paint } from "#web/board/paint";
+import type { Sheet } from "#web/board/sheets";
+import { clipOf } from "#web/board/spread";
 import type { Writing } from "#web/board/writing";
 
 export interface Look {
@@ -17,12 +20,14 @@ export interface Look {
   readonly out?: number;
 }
 export class Over {
-  readonly tint: Tint;
+  readonly tint: Paint["tint"];
   readonly view: View;
   readonly pane: Pane;
   private readonly composer: Composer;
   private readonly writing: Writing;
   private readonly places: readonly [boxes: number, letters: number];
+  private readonly density: number;
+  private readonly clip: ReturnType<typeof clipOf>;
 
   constructor(
     composer: Composer,
@@ -31,9 +36,9 @@ export class Over {
     { view, pane }: { readonly view: View; readonly pane: Pane },
   ) {
     [this.view, this.pane, this.tint] = [view, pane, tint];
-    [this.composer, this.writing] = [composer, writing];
-    const [right, bottom] = [pane.wide * density, pane.high * density];
-    const clip = { left: 0, top: 0, right, bottom, round: 0 };
+    [this.composer, this.writing, this.density] = [composer, writing, density];
+    const clip = clipOf(pane, density);
+    this.clip = clip;
     this.places = [
       composer.places.add(0, 0, density, clip),
       composer.places.add(0, 0, density * writing.zoom, clip),
@@ -42,14 +47,20 @@ export class Over {
   /** A box around something on the board. */
   box({ x, y, wide, high }: Rect, look: Look): void {
     const { zoom } = this.view;
-    const { out = 0, edge = 0, fill = 0, line = 1.5, round = 8 } = look;
     const [left, top] = onPane(this.view, this.pane, [x, y]);
-    const rect = {
-      ...{ x: left - out, y: top - out },
-      ...{ wide: wide * zoom + out * 2, high: high * zoom + out * 2 },
-    };
+    this.patch({ x: left, y: top, wide: wide * zoom, high: high * zoom }, look);
+  }
+  /** The same around something in the window. */
+  patch({ x, y, wide, high }: Rect, look: Look): void {
+    const { out = 0, edge = 0, fill = 0, line = 1.5, round = 8 } = look;
+    const rect = { x: x - out, y: y - out, wide: wide + out * 2, high: high + out * 2 };
     const [place] = this.places;
     this.composer.shapes.box(rect, { place, fill, edge, line: edge ? line : 0, round });
+  }
+  /** Around what is below the mouse. */
+  ring(rect: Rect, out: number): void {
+    const { tint, view } = this;
+    this.box(rect, { edge: faded(tint.ink, 0.35), line: 1, out, round: 8 * view.zoom + out });
   }
   /** A line across, or one down: a hand never draws it quite straight, but that's what it means. */
   line({ x, y, wide, high }: Rect, color: Color): void {
@@ -84,6 +95,16 @@ export class Over {
     const own = { ...letters, size: letters.size / zoom, line: letters.line / zoom };
     const spot = { x: Math.round(at[0]) / zoom, y: Math.round(at[1]) / zoom, place: places[1] };
     pictures.put({ words, letters: own, ink }, spot, composer.shapes);
+  }
+  /** The name of a box once more, where a ring lies over it. */
+  name({ glide, at }: Sheet, cell: Cell): void {
+    const { composer, writing, clip, density, view, pane } = this;
+    const [x, y] = onPane(view, pane, at).map((size) => Math.round(size * density)) as [
+      number,
+      number,
+    ];
+    const place = composer.places.add(x, y, view.zoom * density, clip);
+    writing.ink.name(glide.part, { ...cell, place }, composer.shapes);
   }
   wideOf(words: string, letters: Letters): number {
     return this.writing.pictures.wideOf(words, letters);

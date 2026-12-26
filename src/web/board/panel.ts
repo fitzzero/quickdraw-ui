@@ -1,5 +1,6 @@
 // The parts of a board that are HTML: the canvas, the bar, a hint, and a line for what somebody has to read.
 // They stand in a shadow root of their own.
+import type { Point } from "#board/rect";
 import { Bar } from "#web/board/bar";
 import { STYLE } from "#web/board/style";
 import { type Tint, writeTint } from "#web/board/tint";
@@ -12,15 +13,22 @@ export class Panel {
   readonly canvas = document.createElement("canvas");
   /** Pictures of letters measure themselves in here. */
   readonly gauge: HTMLElement;
-  readonly bar = new Bar();
+  readonly bar: Bar;
   private readonly host = document.createElement("div");
   private readonly hint = document.createElement("div");
   private readonly saying = document.createElement("div");
+  /** It closes around a finger that waits. */
+  private readonly ring = document.createElement("div");
   private timer = 0;
 
-  constructor(root: HTMLElement, field: HTMLElement, gauge: HTMLElement) {
-    this.gauge = gauge;
-    const { host, board, canvas, bar, hint, saying } = this;
+  constructor(
+    root: HTMLElement,
+    field: HTMLElement,
+    gauge: HTMLElement,
+    onPress: ConstructorParameters<typeof Bar>[0],
+  ) {
+    [this.gauge, this.bar] = [gauge, new Bar(onPress)];
+    const { host, board, canvas, bar, hint, saying, ring } = this;
     host.style.cssText = "display:block;width:100%;height:100%";
     const [style, room] = [document.createElement("style"), document.createElement("div")];
     style.textContent = STYLE;
@@ -31,11 +39,17 @@ export class Panel {
     board.tabIndex = -1;
     canvas.setAttribute("aria-hidden", "true");
     hint.className = "hint";
+    ring.className = "ring";
+    ring.hidden = true;
     saying.className = "say";
     saying.setAttribute("role", "status");
-    board.append(canvas, room, hint, field, bar.element, saying);
+    board.append(canvas, room, hint, ring, field, bar.element, saying);
     host.attachShadow({ mode: "open" }).append(style, board);
     root.append(host);
+  }
+  /** What has the focus in here, if anything has. */
+  get focused(): Element | null {
+    return this.host.shadowRoot?.activeElement ?? null;
   }
   paint(tint: Tint): void {
     writeTint(this.board, tint);
@@ -52,6 +66,15 @@ export class Panel {
           return element;
         }),
       );
+    }
+  }
+  /** A finger waits here, and `isDone` says that it has waited long enough. */
+  wait(at?: Point, isDone = false): void {
+    const { ring } = this;
+    ring.hidden = at === undefined;
+    ring.classList.toggle("done", isDone);
+    if (at) {
+      ring.style.translate = `${at[0]}px ${at[1]}px`;
     }
   }
   say(what: string): void {

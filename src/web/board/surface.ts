@@ -1,47 +1,54 @@
 // The board as this window has it: what is drawn, what is selected, and what one sees of it. Whatever hands,
 // keys and the bar do goes through here.
 import type { Last } from "#board/land";
-import type { Means } from "#board/lay";
 import type { Point, Rect } from "#board/rect";
 import { firstView, freePlace, onBoard, PAGE_GAP, type Pane, reveal, type View } from "#board/view";
-import { write } from "#board/write";
 import { around, entryAt } from "#bones/address";
 import type { Act } from "#web/board/act";
-import { type Choice, nextOf } from "#web/board/choice";
+import type { Choice } from "#web/board/choice";
+import { type Looks, Sentences } from "#web/board/sentences";
 import { rectOn, type Sheet, Sheets } from "#web/board/sheets";
 import { type Ears, type Moved, Strokes } from "#web/board/strokes";
+
+/** A sentence often stands right above a page. There is still room for the page's name. */
+const WORDS_GAP: Point = [24, 40];
 
 export class Surface {
   readonly strokes: Strokes;
   readonly sheets: Sheets;
+  readonly sentences: Sentences;
   readonly ears: Ears;
   view: View = { x: 0, y: 0, zoom: 1 };
   /** Where the view is on its way to. */
   goal: View | undefined;
   pane: Pane = { wide: 1, high: 1, top: 0, bottom: 0, side: 0 };
-  /** The address of what is selected, and of what is below the mouse. */
+  /** What is selected: the address of a box, or the number of a sentence. It's never both. */
   picked: string | undefined;
+  noted: string | undefined;
+  /** What is below the mouse: the address of a box, or the number of a sentence. */
   hovered: string | undefined;
   act: Act | undefined;
-  /** Where a box was drawn right before, and where it landed. */
-  last: (Last & { readonly page: string }) | undefined;
+  /** Where a box was drawn right before, where it landed, and when that was. */
+  last: (Last & { readonly page: string; readonly when: number }) | undefined;
+  /** The other places for a box that somebody has just drawn. */
   choice: Choice | undefined;
-  private means: Means;
+  private looks: Looks;
 
-  constructor(wire: ConstructorParameters<typeof Strokes>[0], means: Means, ears: Ears) {
-    this.means = means;
+  constructor(wire: ConstructorParameters<typeof Strokes>[0], looks: Looks, ears: Ears) {
+    this.looks = looks;
     this.ears = ears;
-    this.sheets = new Sheets(means);
+    this.sheets = new Sheets(looks);
+    this.sentences = new Sentences(looks);
     this.strokes = new Strokes(wire, ears, (moved) => this.settle(moved));
   }
   get copy(): Strokes["copy"] {
     return this.strokes.copy;
   }
   /** The light, the screen or a font is another one now. */
-  renew(means: Means): void {
-    this.means = { ...means, over: this.means.over };
-    this.sheets.renew(this.means);
-    this.ears.wake();
+  renew(looks: Looks): void {
+    this.looks = { ...looks, over: this.looks.over };
+    this.sentences.renew(this.looks);
+    this.show();
   }
 
   // --- strokes
@@ -55,77 +62,43 @@ export class Surface {
     [this.last, this.choice] = [undefined, undefined];
     this.strokes.undo(isRedo);
   }
-  /** Types into a box: its name, or its words. */
-  write(path: string, words: string): void {
-    const { choice } = this;
-    const changes = write(this.copy.shown, path, words);
-    const [first] = changes;
-    if (first && this.make(changes) && choice && first.do === "rename" && !choice.name) {
-      // Whoever names a box right away can still want it somewhere else.
-      this.choice = { ...choice, name: first.name };
-      this.ears.refresh();
-    }
-  }
-  /** Takes the next best place for the box that somebody has just drawn. */
-  elsewhere(): void {
-    const { choice, copy } = this;
-    const next = choice && nextOf(choice);
-    if (!next) {
-      return;
-    }
-    copy.undo();
-    if (choice.name !== undefined) {
-      copy.undo();
-    }
-    this.make(next.changes);
-    this.pick(copy.whereIs(next.box));
-    this.choice = next.choice;
-    this.ears.refresh();
-  }
   /** Brings what one sees in line with the drawing. */
   private settle(moved: Moved = new Map()): void {
-    const { shown, places } = this.copy;
-    if (this.picked !== undefined) {
-      const now = moved.get(this.picked) ?? this.picked;
-      this.picked = entryAt(shown, now) && now;
-    }
-    this.sheets.follow(shown, places, moved);
-    this.ears.refresh();
-    this.ears.wake();
+    const { shown, notes } = this.copy;
+    const { picked, choice } = this;
+    const now = picked && (moved.get(picked) ?? picked);
+    this.picked = now && entryAt(shown, now) ? now : undefined;
+    this.noted = this.noted && notes.has(this.noted) ? this.noted : undefined;
+    this.choice = choice && { ...choice, box: moved.get(choice.box) ?? choice.box };
+    this.sentences.follow(notes.values());
+    this.show(moved);
   }
-
-  // --- what is selected, and what lies on top
-
-  /** Selects a box. What lies on top of a page shows only while it, or something in it, is selected. */
-  pick(path: string | undefined): void {
-    this.picked = path;
-    let over = path;
-    while (over && entryAt(this.copy.shown, over)?.box.over === undefined) {
+  /** What lies on top of a page shows only while it, or something in it, is selected. */
+  private show(moved?: Moved): void {
+    const { shown, places } = this.copy;
+    let over = this.picked;
+    while (over && entryAt(shown, over)?.box.over === undefined) {
       over = around(over);
     }
-    if ((over || undefined) !== this.means.over) {
-      this.means = { ...this.means, over: over || undefined };
-      this.sheets.renew(this.means);
+    if ((over || undefined) !== this.looks.over) {
+      this.looks = { ...this.looks, over: over || undefined };
     }
+    this.sheets.follow(shown, places, this.looks, moved);
     this.ears.refresh();
     this.ears.wake();
   }
-  /** Lays what is selected on top of its page, as a dialog lies there, or puts it back where it's written. */
-  onTop(): void {
-    const { picked, copy } = this;
-    const box = picked === undefined ? undefined : entryAt(copy.shown, picked)?.box;
-    if (!picked || !box || !picked.includes(".")) {
-      return;
-    }
-    const page = picked.split(".")[0] ?? "";
-    const wide = Math.round(Math.min(480, (entryAt(copy.shown, page)?.box.wide ?? 390) * 0.84));
-    const facts = { over: page, at: "middle", wide: box.wide ?? wide } as const;
-    this.make([
-      box.over === undefined
-        ? { do: "set", box: picked, facts, ...(box.rest && { not: ["rest"] }) }
-        : { do: "set", box: picked, facts: {}, not: ["over", "at"] },
-    ]);
-    this.pick(picked);
+
+  // --- what is selected
+
+  /** Selects a box, or nothing. */
+  pick(path: string | undefined): void {
+    [this.picked, this.noted] = [path, undefined];
+    this.show();
+  }
+  /** Selects a sentence. */
+  note(id: string): void {
+    [this.picked, this.noted] = [undefined, id];
+    this.show();
   }
 
   // --- finding things
@@ -161,10 +134,22 @@ export class Surface {
   begin(): void {
     this.view = firstView(this.pane);
   }
-  /** The nearest place for a page where it lies on nothing else. `but` is that page itself. */
+  /**
+   * The nearest place for a page where it lies on nothing else: on no other page, and on no sentence. `but` is
+   * that page itself.
+   */
   freePlace(rect: Rect, but?: string): Rect {
-    const others = this.sheets.all.filter(({ name }) => name !== but);
-    const taken = others.map((sheet) => ({ ...rectOn(sheet), gap: PAGE_GAP }));
+    const pages = this.sheets.all.filter(({ name }) => name !== but);
+    const taken = [
+      ...pages.map((sheet) => ({ ...rectOn(sheet), gap: PAGE_GAP })),
+      ...this.sentences.all.map((one) => ({ ...one.rect, gap: WORDS_GAP })),
+    ];
     return freePlace(rect, taken, this.view, this.pane);
+  }
+  /** The same for a sentence. Another one may be as near as somebody likes. */
+  freeSpot(rect: Rect): Point {
+    const taken = this.sheets.all.map((sheet) => ({ ...rectOn(sheet), gap: WORDS_GAP }));
+    const { x, y } = freePlace(rect, taken, this.view, this.pane);
+    return [Math.round(x), Math.round(y)];
   }
 }

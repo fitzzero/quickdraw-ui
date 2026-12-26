@@ -22,6 +22,7 @@ export class Writing {
   }
   /** A phone has little memory for canvases, and doesn't take it back soon by itself. */
   close(): void {
+    this.pictures.close();
     this.pictures.store.width = 0;
   }
 }

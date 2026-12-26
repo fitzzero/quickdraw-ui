@@ -1,20 +1,15 @@
 // A hand pulls an edge of what is selected. The page already shows how big that gets, and what the drawing
 // would say about it.
-import type { Way } from "#bones/place";
 import { type Laid, numberOf, rectOf } from "#board/lay";
 import type { Reading } from "#board/reading";
 import { end, type Point, type Rect, start, stretch } from "#board/rect";
 import { resize } from "#board/resize";
 import type { Act, Ghost } from "#web/board/act";
+import type { Grip } from "#web/board/grips";
 import type { Over } from "#web/board/over";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
-/** An edge of a box: in which direction it lies, and whether it's the one at the end. */
-export interface Edge {
-  readonly way: Way;
-  readonly isEnd: boolean;
-}
 export class Stretching implements Act {
   readonly cursor: string;
   ghosts: readonly Ghost[] = [];
@@ -23,13 +18,13 @@ export class Stretching implements Act {
   private readonly path: string;
   private readonly laid: Laid;
   private readonly corner: Point;
-  private readonly edges: readonly Edge[];
+  private readonly edges: readonly Grip[];
   private readonly slack: number;
   private readonly size: Rect;
   private readonly from: Point;
   private reading: Reading | undefined;
 
-  constructor(surface: Surface, sheet: Sheet, edges: readonly Edge[], from: Point) {
+  constructor(surface: Surface, sheet: Sheet, edges: readonly Grip[], from: Point) {
     const path = surface.picked ?? sheet.name;
     [this.surface, this.page, this.path] = [surface, sheet.name, path];
     [this.laid, this.corner, this.edges, this.from] = [sheet.laid, sheet.at, edges, from];
@@ -39,8 +34,9 @@ export class Stretching implements Act {
   }
   move(at: Point): void {
     const { laid, path, edges, slack, page, from, size } = this;
-    const rect = edges.reduce((now, { way, isEnd }) => {
-      const by = at[way] - from[way];
+    const rect = edges.reduce((now, { way, isEnd, share }) => {
+      // The edge stays below the hand, also where a box grows to both sides.
+      const by = (at[way] - from[way]) / share;
       const [first, last] = [start(now, way), end(now, way)];
       return isEnd ? stretch(now, way, first, last + by) : stretch(now, way, first + by, last);
     }, size);
@@ -62,9 +58,10 @@ export class Stretching implements Act {
     }
   }
 }
-export const cursorOf = (edges: readonly Edge[]): string => {
+export const cursorOf = (edges: readonly Grip[]): string => {
   const [one, two] = edges;
-  return two ? "nwse-resize" : one?.way === 0 ? "ew-resize" : "ns-resize";
+  const corner = one?.isEnd === two?.isEnd ? "nwse-resize" : "nesw-resize";
+  return two ? corner : one?.way === 0 ? "ew-resize" : "ns-resize";
 };
 /** What the drawing would say: a number, or that it takes the rest. */
 function sizeOf({ changes, rect }: Reading): string {

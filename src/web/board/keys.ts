@@ -1,6 +1,7 @@
 // The keys of a board. All of them are about what is selected, except for the ones that take back.
 import { around } from "#bones/address";
-import { look, remove } from "#web/board/commands";
+import { remove } from "#web/board/changes";
+import { look } from "#web/board/commands";
 import type { Field } from "#web/board/field";
 import type { Surface } from "#web/board/surface";
 
@@ -18,27 +19,35 @@ export function takeKey(event: KeyboardEvent, surface: Surface, field: Field): b
     look(surface, "all");
     return true;
   }
-  const { picked } = surface;
-  return picked !== undefined && !event.altKey && takeFor(picked, event.key, surface, field);
+  return !event.altKey && takeForPicked(event.key, surface, field);
 }
-function takeFor(picked: string, key: string, surface: Surface, field: Field): boolean {
+function takeForPicked(key: string, surface: Surface, field: Field): boolean {
+  const { picked, noted } = surface;
+  if (picked === undefined && noted === undefined) {
+    return false;
+  }
   switch (key) {
     case "Delete":
     case "Backspace":
       remove(surface);
       return true;
     case "Escape":
-      surface.pick(around(picked) || undefined);
+      surface.pick((picked && around(picked)) || undefined);
       return true;
-    case "Enter":
-      field.write(picked);
-      return true;
-    default:
-      if (key.length !== 1 || key === " ") {
-        return false;
+    default: {
+      const isLetter = key.length === 1 && key !== " ";
+      if (isLetter || key === "Enter") {
+        // Whoever types means what is selected.
+        write(surface, field, isLetter ? key : "");
       }
-      // Whoever types means what is selected.
-      field.write(picked, key);
-      return true;
+      return isLetter || key === "Enter";
+    }
+  }
+}
+function write({ picked, noted }: Surface, field: Field, first: string): void {
+  if (picked !== undefined) {
+    field.write(picked, first);
+  } else if (noted !== undefined) {
+    field.change(noted, first);
   }
 }
