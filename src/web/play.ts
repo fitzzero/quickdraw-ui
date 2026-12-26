@@ -2,8 +2,11 @@
 // the same page below, and the HTML stays on top of it, see-through. Without a graphics card, or when
 // it goes away, the HTML is the page.
 import type { Filled } from "#draw/fill";
+import type { Checks } from "#engine/checks";
 import { prepare } from "#engine/page";
+import { open, type Opened, type Screen } from "#engine/screen";
 import { inDark, inLight, type Skin } from "#skin/skin";
+import { Hands, type Stage } from "#web/hands";
 import { newPainter, type WebPainter } from "#web/painter";
 import { Picture } from "#web/picture";
 import { Sheets } from "#web/sheets";
@@ -15,38 +18,57 @@ export interface Options {
   readonly isPlain?: boolean;
   /** Called when the engine takes over, and when it lets go. */
   readonly onDrawn?: (isDrawn: boolean) => void;
+  /** Says what is wrong while somebody develops: `watch(console.warn)`. Leave it out of what you ship. */
+  readonly checks?: Checks | undefined;
 }
 export interface Playing {
-  /** Shows a page with other values, or another one. So far that writes all of it anew. */
-  readonly show: (page: Filled) => void;
+  /**
+   * Shows the page with other values, or another page. When this comes back, the HTML is right: call it
+   * inside of a press, and the keyboard of an iPhone opens for a field that comes with it.
+   */
+  readonly show: <S extends object>(page: Filled | Screen<S>) => void;
   /** Lets the browser draw it, or the engine again. Nothing moves then. */
   readonly setPlain: (isPlain: boolean) => void;
   /** For whoever makes the page bigger or smaller from outside. A browser tells nobody about that. */
   readonly measure: () => void;
-  /** Ends it. The page stays in its element, as HTML that nobody looks after. */
+  /** Ends it, and the state of its screen. The page stays in its element, as HTML that nobody looks after. */
   readonly close: () => void;
 }
 
 /**
- * Shows a page in this element, which has to have a size. If the page is in there already, because a
- * build wrote it, it stays, so it has to say the same. There can be one page in each document or
- * shadow root. In an app with style sheets of its own, a shadow root also keeps those out.
+ * Shows a page in this element, which has to have a size. A `Screen` has a state of its own, and the
+ * page follows it. If the page is in the element already, because a build wrote it, it stays, so it
+ * has to say the same. There can be one page in each document or shadow root. In an app with style
+ * sheets of its own, a shadow root also keeps those out.
  */
-export function play(root: HTMLElement, page: Filled, options: Options): Playing {
-  const player = new Player(root, page, options);
+export function play<S extends object>(
+  root: HTMLElement,
+  page: Filled | Screen<S>,
+  options: Options,
+): Playing {
+  const player = new Player(root, begin(page), options);
   return {
-    show: (next) => player.show(next),
+    show: (next) => player.show(begin(next)),
     setPlain: (isPlain) => player.setPlain(isPlain),
     measure: () => player.measure(),
     close: () => player.close(),
   };
 }
+/** Opens a screen. What it gets is called whenever the state has changed. */
+type Begin = (onChange: () => void) => Opened;
+/** A page without a state of its own is a screen that always shows the same. */
+const begin =
+  <S extends object>(page: Filled | Screen<S>): Begin =>
+  (onChange) =>
+    "start" in page ? open(page, onChange) : { show: () => page, close: () => undefined };
 
-class Player {
+class Player implements Stage {
+  twin: Twin;
   private readonly root: HTMLElement;
   private readonly options: Options;
   private readonly canvas = document.createElement("canvas");
   private readonly sheets: Sheets;
+  private readonly hands: Hands;
   private readonly over = new AbortController();
   private readonly night = matchMedia("(prefers-color-scheme: dark)");
   /** Somebody gives everything colors of their own, so that they can read it. */
@@ -55,34 +77,46 @@ class Player {
   private readonly watcher = new ResizeObserver(([entry]) => {
     const { width = 0, height = 0 } = entry?.contentRect ?? {};
     [this.wide, this.high] = [width, height];
+    this.size = this.sizeNow();
     // Right now and not with the next frame, so the picture never has another size than the page.
     this.measure();
   });
+  private opened: Opened;
   private page: Filled;
-  private twin: Twin;
+  /** The state has changed, and the page doesn't show that yet. */
+  private isOld = false;
+  /** A field that shows what somebody typed. By the next frame, it's what the state says. */
+  private typed: Spot | undefined;
   private painter: WebPainter | undefined;
   private picture: Picture | undefined;
+  /** The page looks different than in the last picture. */
+  private isDue = true;
   private isPlain: boolean;
   private isDrawn = false;
   private wide = 0;
   private high = 0;
+  /** The size that the page had in the last frame. */
+  private size = "";
   /** For which density, and for which zoom, the picture is made. */
   private made = "";
   /** For which size of the screen the canvas is made. */
   private fitted = "";
   private asked = 0;
 
-  constructor(root: HTMLElement, page: Filled, options: Options) {
+  constructor(root: HTMLElement, start: Begin, options: Options) {
     this.root = root;
-    this.page = page;
     this.options = options;
     this.isPlain = options.isPlain ?? false;
     this.sheets = new Sheets(root);
     root.classList.add("qd");
-    this.twin = this.open(page);
+    this.opened = start(this.outdate);
+    this.page = this.opened.show();
+    this.twin = this.open(this.page);
     this.canvas.setAttribute("aria-hidden", "true");
     this.canvas.hidden = true;
     root.prepend(this.canvas);
+    this.hands = new Hands(root, this, this.over.signal);
+    this.hands.tops.settle(true);
     this.listen();
     this.watcher.observe(root);
     // The browser shows the HTML first, so nobody waits for the engine to see words.
@@ -92,27 +126,66 @@ class Player {
   // --- the page
 
   private open(page: Filled): Twin {
-    const { drawing, screen, values } = page;
-    const { skin } = this.options;
+    const { skin, checks } = this.options;
     this.sheets.open(page, skin);
-    const now = this.night.matches ? inDark(skin) : inLight(skin);
-    return new Twin(this.root, prepare(drawing, screen, now), values);
+    // Whatever somebody typed there, it isn't this page.
+    this.typed = undefined;
+    const now = prepare(
+      page.drawing,
+      page.screen,
+      this.night.matches ? inDark(skin) : inLight(skin),
+    );
+    return new Twin(this.root, now, page.values, checks);
   }
-  show(page: Filled): void {
-    const isOther = page.drawing !== this.page.drawing || page.screen !== this.page.screen;
-    if (isOther) {
-      this.sheets.close();
+  show(start: Begin): void {
+    this.opened.close();
+    this.opened = start(this.outdate);
+    this.isOld = false;
+    this.follow(this.opened.show());
+  }
+  /** Something came in. With the next frame, the page shows it, whatever else comes until then. */
+  private readonly outdate = (): void => {
+    this.isOld = true;
+    this.ask();
+  };
+  update(): void {
+    if (this.isOld) {
+      this.isOld = false;
+      this.follow(this.opened.show());
+      if (!this.typed && !(this.isDue && this.isDrawn)) {
+        // Nothing is left to do for the next frame.
+        cancelAnimationFrame(this.asked);
+        this.asked = 0;
+      }
     }
-    const before = isOther ? [] : scrollsOf(this.root);
-    this.root.replaceChildren(this.canvas);
+  }
+  private follow(page: Filled): void {
+    const { drawing, screen } = this.page;
     this.page = page;
+    if (page.drawing === drawing && page.screen === screen) {
+      const { parts, isMoved } = this.twin.follow(page.values);
+      for (const part of parts) {
+        this.change({ part });
+      }
+      if (isMoved) {
+        this.picture?.move();
+        this.draw();
+      }
+    } else {
+      this.write(page);
+    }
+    this.hands.tops.settle();
+  }
+  /** Another page in the place of this one. */
+  private write(page: Filled): void {
+    this.sheets.close();
+    this.root.replaceChildren(this.canvas);
     this.twin = this.open(page);
     this.sheets.color(!this.isDrawn);
-    restore(this.root, before);
     this.renew();
   }
 
-  // --- the engine
+  // --- the picture
 
   private start(): void {
     if (this.over.signal.aborted || this.painter) {
@@ -128,22 +201,62 @@ class Player {
     }
     this.frame();
   }
-  /** Draws with the next frame of the screen. */
+  change({ part }: Pick<Spot, "part">): void {
+    this.picture?.change(part);
+    this.draw();
+  }
+  hold(spot: Spot | undefined): void {
+    if (this.picture?.hold(spot)) {
+      this.draw();
+    }
+  }
+  check(spot: Spot): void {
+    if (this.twin.isTyped(spot)) {
+      this.typed = spot;
+      this.ask();
+    }
+  }
+  /** Draws with the next frame of the screen, unless the browser does that anyway. */
+  private draw(): void {
+    this.isDue = true;
+    if (this.isDrawn) {
+      this.ask();
+    }
+  }
   private ask(): void {
     if (this.asked === 0) {
       this.asked = requestAnimationFrame(() => this.frame());
     }
   }
   private frame(): void {
+    this.update();
+    if (this.typed && this.twin.write(this.typed)) {
+      this.change(this.typed);
+    }
+    this.typed = undefined;
+    // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
-    const { painter, wide, high } = this;
+    const { painter, wide, high, size } = this;
+    this.size = this.sizeNow();
+    if (this.isDrawn && this.size !== size) {
+      // The watcher comes right after this, in the same frame, and knows it exactly.
+      this.ask();
+      return;
+    }
     const isAsked = !this.isPlain && !this.isPrinting && !this.forced.matches;
     const canDraw = isAsked && wide > 0 && high > 0 && painter?.isReady() === true;
-    if (canDraw) {
+    if (canDraw && (this.isDue || !this.isDrawn)) {
+      const { twin, options } = this;
+      this.isDue = false;
       this.pictureNow().draw(painter, wide, high);
+      options.checks?.picture(twin.part, (at) => twin.placeAt(twin.part, at));
     }
     this.turn(canDraw);
+  }
+  private sizeNow(): string {
+    const { clientWidth, clientHeight } = this.root;
+    return `${clientWidth} ${clientHeight}`;
   }
   /** The picture for what the screen is like right now. */
   private pictureNow(): Picture {
@@ -186,6 +299,7 @@ class Player {
   /** Everything that the picture knows is out of date. The new one is there before anybody sees the page. */
   private renew(): void {
     this.picture = undefined;
+    this.isDue = true;
     this.frame();
   }
   setPlain(isPlain: boolean): void {
@@ -193,29 +307,23 @@ class Player {
     this.frame();
   }
   measure(): void {
-    this.picture?.resize();
+    this.picture?.move();
+    this.isDue = true;
     this.frame();
   }
 
-  // --- what happens to a page
+  // --- what happens around a page
 
   private listen(): void {
     const { root, canvas, night, forced } = this;
     const { signal } = this.over;
-    const change = (): void => {
-      this.picture?.change();
-      this.ask();
+    const scrolled = ({ target }: Event): void => {
+      // A long text in a field scrolls as well, and the field shows that by itself.
+      if (!(target instanceof HTMLInputElement)) {
+        this.draw();
+      }
     };
-    root.addEventListener("scroll", () => this.ask(), { signal, capture: true, passive: true });
-    // The field with the focus shows its words by itself.
-    for (const name of ["focusin", "focusout", "input"]) {
-      root.addEventListener(name, change, { signal });
-    }
-    root.addEventListener("pointerdown", ({ target }) => this.hold(target), { signal });
-    for (const name of ["pointerup", "pointercancel"]) {
-      window.addEventListener(name, () => this.hold(null), { signal });
-    }
-    window.addEventListener("resize", () => this.ask(), { signal });
+    root.addEventListener("scroll", scrolled, { signal, capture: true, passive: true });
     this.followDensity();
     night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
@@ -229,6 +337,7 @@ class Player {
   private followDensity(): void {
     const now = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
     const change = (): void => {
+      this.isDue = true;
       this.frame();
       this.followDensity();
     };
@@ -251,18 +360,11 @@ class Player {
     this.isPrinting = isPrinting;
     this.frame();
   }
-  private hold(target: EventTarget | null): void {
-    const { picture } = this;
-    const held = target instanceof Element ? this.twin.boxAt(target.closest("button")) : undefined;
-    if (picture && !isSame(picture.held, held)) {
-      picture.held = held;
-      picture.change();
-      this.ask();
-    }
-  }
 
   close(): void {
+    this.opened.close();
     this.over.abort();
+    this.hands.tops.end();
     this.watcher.disconnect();
     cancelAnimationFrame(this.asked);
     this.painter?.close();
@@ -270,20 +372,5 @@ class Player {
     this.painter = undefined;
     this.canvas.remove();
     this.sheets.color(true);
-  }
-}
-const isSame = (one: Spot | undefined, other: Spot | undefined): boolean =>
-  one?.part === other?.part && one?.at === other?.at;
-
-const scrollersIn = (root: HTMLElement): readonly Element[] => [...root.querySelectorAll(".v")];
-const scrollsOf = (root: HTMLElement): readonly Scroll[] =>
-  scrollersIn(root).map(({ scrollLeft, scrollTop }) => ({ left: scrollLeft, top: scrollTop }));
-interface Scroll {
-  readonly left: number;
-  readonly top: number;
-}
-function restore(root: HTMLElement, scrolls: readonly Scroll[]): void {
-  for (const [k, scroller] of scrollersIn(root).entries()) {
-    scroller.scrollTo(scrolls[k]);
   }
 }

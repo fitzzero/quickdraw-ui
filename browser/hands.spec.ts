@@ -62,8 +62,11 @@ test("shows another page in the same place", async ({ page }, info) => {
     location.hash = encodeURIComponent("one-chat/Chat phone|Drawer");
   });
   await expect(page.locator("#page").getByRole("dialog", { name: "Drawer" })).toBeVisible();
+  // It has taken the focus. A page that begins with it doesn't do that.
+  await page.locator(":focus").blur();
   const other = await both(page);
   await expectSame(page, info, other);
+  await page.goto("about:blank");
   await openPage(page, "one-chat/Chat phone|Drawer");
   expect((await both(page)).engine.equals(other.engine)).toBe(true);
 });

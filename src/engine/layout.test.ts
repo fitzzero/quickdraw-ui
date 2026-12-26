@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { box, button, column, drawing, field, picture, row, screen, text } from "#draw/index";
 import { BARE, type Fixture, layPage } from "#engine/fixture";
+import { type Part, take } from "#engine/given";
+import { layOut } from "#engine/layout";
 import type { Skin } from "#skin/skin";
 
 const PHONE = { wide: 400, high: 800 };
@@ -162,4 +164,26 @@ it("lets a page grow where nobody can draw below a fold", () => {
   expect(small.place("List")).toEqual([0, 300, 400, 100]);
   // Without that, the page keeps its size, and there is less for the list.
   expect(layPage(home, "Home", { wide: 400, high: 350 }).place("List")).toEqual([0, 300, 400, 50]);
+});
+
+it("counts how often something moved, so that whoever drew it knows", () => {
+  const tree = drawing({
+    Home: screen({ Line: row.many.high(40)({ Name: text.rest, On: box.wide(10).onlyIn("on") }) }),
+  });
+  const items = [1, 2, 3];
+  const state = { on: 0 };
+  const values = {
+    Line: { items, row: (id: number) => ({ Name: "a", is: id === state.on && "on" }) },
+  };
+  const { part, rowsAt, find, ruler } = layPage(tree, "Home", PHONE, { values });
+  const rows = rowsAt(part, find("Line").at);
+  const moves = (): readonly number[] => [part, ...rows].map((one) => one.moves);
+  const before = moves();
+  layOut(part, ruler, PHONE);
+  expect(moves()).toEqual(before);
+  // Somebody comes online, so there's less room for the name in that row.
+  state.on = 2;
+  take(rows[1] as Part, values.Line.row(2));
+  layOut(part, ruler, PHONE);
+  expect(moves().map((now, at) => now > (before[at] ?? 0))).toEqual([false, false, true, false]);
 });

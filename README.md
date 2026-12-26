@@ -2,7 +2,7 @@
 
 One language for drawing an interface, and one engine that runs the drawing on the web and on iOS. People and agents draw an app together, as boxes first. The same drawing then becomes the app.
 
-This has just started: the engine draws a page now, but the page stands still. [VISION.md](VISION.md) says where it goes.
+This has just started, and the first page works: a list of chats that our engine draws from a drawing. [VISION.md](VISION.md) says where it goes.
 
 ## Open the lab
 
@@ -13,7 +13,9 @@ bun install
 bun run dev
 ```
 
-Open http://localhost:3061. It shows every drawing of this repository as a page: swipe through them, or use the arrow keys. A press follows the arrow of the drawing, so "New" opens its dialog. Below the page you pick its states, and above it light or dark, with the names of the boxes or without.
+Open http://localhost:3061. It shows every drawing of this repository as a page: swipe through them, or use the arrow keys. Above the page you pick light or dark, with the names of the boxes or without.
+
+The first page, "Chats", has code behind it and works: make a chat, send a message, watch who comes online. All others show an example. There, a press follows the arrow of the drawing, and below the page you pick its states. http://localhost:3061/chats/ is the chat page alone, which is best on a phone.
 
 The engine draws the page in the middle, with WebGL2. "Drawn by" gives it to the browser, which lays out the same page as plain HTML, and nothing moves.
 
@@ -29,10 +31,10 @@ http://localhost:3061/same/ shows how well the two agree on whatever device open
 | `src/code`   | Reads a drawing file and writes one, without running it, for the board and other tools. |
 | `src/board`  | One board, many hands: puts strokes in order, keeps pages in step, and undoes my own.   |
 | `src/skin`   | How things look: one typed object, in the light and in the dark. The first is `bones`.  |
-| `src/engine` | The engine: where everything stands, and which shapes that makes. iOS will use it too.  |
+| `src/engine` | The engine: a screen's state, where everything stands, and which shapes that makes.     |
 | `src/twin`   | A page as HTML and CSS: there first, and later see-through on top. It only writes text. |
-| `src/web`    | The web player. It runs a page: the HTML, and below it the engine's picture, in WebGL2. |
-| `demo`       | The lab, the chat page that it opens with, and the comparison of browser and engine.    |
+| `src/web`    | The web player. It runs a page: the HTML, what a person does with it, and the picture.  |
+| `demo`       | The lab, the working chat page, browser and engine compared, and pages for tests.       |
 | `browser`    | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                  |
 | `scripts`    | The size check: what an app downloads for each part, against `size-limits.json`.        |
 | `glance`     | A test, run by hand: do agents understand a drawing from its text alone?                |
@@ -45,15 +47,33 @@ The package is its own source: TypeScript files, without a build and without npm
 "@fitzzero/quickdraw-ui": "github:fitzzero/quickdraw-ui#<full commit>"
 ```
 
-It imports one part at a time. This is a whole page:
+It imports one part at a time. This is a whole page, with its state:
 
 ```ts
-import { fill } from "@fitzzero/quickdraw-ui/draw";
+import { each, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen } from "@fitzzero/quickdraw-ui/engine";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
 
-play(element, fill(Chats, "Chats", { ... }), { skin: bones });
+const chats: Screen<State> = {
+  // What is true when it opens.
+  start: () => ({ chats: [], draft: "" }),
+  // Live data. What it gives back runs when the page closes.
+  follow: (set) => server.onChats((chats) => set(() => ({ chats }))),
+  // What the boxes of the drawing hold for a state.
+  show: ({ chats, draft }, set) =>
+    fill(Chats, "Chats", {
+      Chat: each(chats, ChatRow, set),
+      Draft: { value: draft, onType: (text) => set(() => ({ draft: text })) },
+    }),
+};
+play(element, chats, { skin: bones });
 ```
+
+- **`show` is called again whenever the state has changed.** The page then changes where something is different, and nowhere else.
+- **A row runs again only when its item is another one,** or the third value of `each`, which all rows share. So an item gets replaced, never changed.
+- **While you develop, let the page say what is wrong with it:** `play(element, chats, { skin: bones, checks: watch(console.warn) })`, with `watch` from `/checks`. It names rows that run for nothing, a button without words, and a style sheet that reaches in. Leave it out of what you ship.
+- **An app that keeps its state somewhere else** hands over a page instead of a screen: `const page = play(element, fill(...), { skin: bones })`, and then `page.show(fill(...))` for every change.
 
 An app with style sheets of its own puts the element into a shadow root. Otherwise a rule such as `button { padding: 8px }` moves things on the page, and the engine doesn't know about it.
 

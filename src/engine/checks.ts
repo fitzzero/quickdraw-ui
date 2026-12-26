@@ -1,0 +1,143 @@
+// What watches a page while somebody develops it. An app hands it to the player, and leaves it out of what
+// it ships. It says what is wrong, where, and what to do instead: each thing once. It never throws,
+// because a fault in the data may cost a word, but never the page.
+import { wrongWords } from "#bones/resolve";
+import { handsOf, type Part } from "#engine/given";
+import type { List } from "#engine/list";
+import type { Cell, Cells } from "#engine/page";
+
+export interface Checks {
+  /** The page or a row has taken its values. */
+  readonly part: (part: Part) => void;
+  /** A list has taken its items. */
+  readonly list: (list: List) => void;
+  /** The page was drawn. `placeOf` says where the browser has a box: left, top, width and height. */
+  readonly picture: (page: Part, placeOf: (at: number) => readonly number[]) => void;
+}
+/** What a list showed the last time. */
+interface Seen {
+  readonly values: ReadonlyMap<Part, unknown>;
+  /** How many times one after the other all of its rows ran for nothing. */
+  readonly wasted: number;
+}
+
+/** `say` gets one sentence at a time, such as `console.warn`. */
+export function watch(say: (what: string) => void): Checks {
+  const said = new Set<string>();
+  const once = (list: Cells, cell: Cell, what: string): void => {
+    const all = `${pathOf(list, cell)}: ${what}`;
+    if (!said.has(all)) {
+      said.add(all);
+      say(all);
+    }
+  };
+  const lists = new WeakMap<List, Seen>();
+  let turn = 0;
+  return {
+    part: ({ list, given, isThere, words }) => {
+      for (const cell of list.cells) {
+        const { at, box, isDialog, rows } = cell;
+        const why = isThere[at] ? wrongWords(box, words[at]) : undefined;
+        if (why !== undefined) {
+          once(list, cell, why);
+        }
+        if (isThere[at] && isDialog && !rows && handsOf(given[at]).onClose === undefined) {
+          once(list, cell, NO_CLOSE);
+        }
+      }
+    },
+    list: (list) => {
+      const { rows, cells } = list;
+      const [first] = cells.cells;
+      if (!first) {
+        return;
+      }
+      const { values, wasted } = lists.get(list) ?? { values: new Map(), wasted: 0 };
+      const isWaste = rows.length > FEW && rows.every((row) => ranForNothing(row, values));
+      const now = isWaste ? wasted + 1 : 0;
+      lists.set(list, { values: new Map(rows.map((row) => [row, row.values])), wasted: now });
+      // Once can be right, for instance when a server sent everything again.
+      if (now === 2) {
+        once(
+          cells,
+          first,
+          `all ${rows.length} rows ran again, and none of them changed. ${AS_IT_IS}`,
+        );
+      }
+      const at = turn++ % Math.max(1, rows.length);
+      const row = rows[at];
+      if (row && !isSame(freshOf(list, row), row.values)) {
+        once(
+          cells,
+          first,
+          `row ${at + 1} would look different by now, but its item is the same. ${ONLY}`,
+        );
+      }
+    },
+    picture: ({ list, isThere, x, y, w, h }, placeOf) => {
+      const cell = list.cells[turn++ % list.cells.length];
+      if (!cell || cell.rows || !isThere[cell.at]) {
+        return;
+      }
+      const { at } = cell;
+      const ours = [x[at], y[at], w[at], h[at]];
+      const off = Math.max(...placeOf(at).map((size, k) => Math.abs(size - (ours[k] ?? 0))));
+      if (off > 1) {
+        once(
+          list,
+          cell,
+          `the browser and our layout are ${off.toFixed(1)} pixels apart. ${SHEETS}`,
+        );
+      }
+    },
+  };
+}
+const NO_CLOSE = "without `onClose`, neither Escape nor a press beside it closes this dialog";
+const AS_IT_IS =
+  "Hand each() the items as they are. What the rows share with the page is its third value.";
+const ONLY =
+  "A row may only show its item and the third value of each(). And an item gets replaced, never changed.";
+const SHEETS =
+  "Does a style sheet of the app reach into the page? In a shadow root, the page is safe from that.";
+/** Of so few rows, all may well change at once. */
+const FEW = 3;
+
+/** The address of a box in its drawing. */
+function pathOf(list: Cells, { within, box, needed }: Cell): string {
+  const around = list.cells[within];
+  return needed?.entry.path ?? (around ? `${pathOf(list, around)}.${box.name}` : box.name);
+}
+function ranForNothing(row: Part, before: ReadonlyMap<Part, unknown>): boolean {
+  const values = before.get(row);
+  return before.has(row) && values !== row.values && isSame(values, row.values);
+}
+function freshOf(list: List, row: Part): unknown {
+  try {
+    return list.valuesOf(row);
+  } catch {
+    // The player has told about that already.
+    return row.values;
+  }
+}
+/**
+ * Whether two values of `fill` show the same. Functions aren't compared: a new one is fine, because a
+ * press always takes the newest.
+ */
+export function isSame(one: unknown, other: unknown): boolean {
+  if (Object.is(one, other) || (typeof one === "function" && typeof other === "function")) {
+    return true;
+  }
+  if (typeof one !== "object" || typeof other !== "object" || one === null || other === null) {
+    return false;
+  }
+  const [a, b] = [Object.entries(one), new Map(Object.entries(other))];
+  const isIn = "items" in one && "row" in one ? isSameList : isSame;
+  return a.length === b.size && a.every(([key, value]) => isIn(value, b.get(key)));
+}
+/** What `each` gave. An item can be anything, so nobody looks into it. */
+function isSameList(one: unknown, other: unknown): boolean {
+  if (!Array.isArray(one) || !Array.isArray(other)) {
+    return Object.is(one, other) || typeof one === "function";
+  }
+  return one.length === other.length && one.every((item, at) => Object.is(item, other[at]));
+}

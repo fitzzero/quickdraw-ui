@@ -4,8 +4,9 @@
   "code": 9.5,
   "board": 18.5,
   "skin": 1.5,
-  "engine": 9,
+  "engine": 9.5,
+  "checks": 1.5,
   "twin": 10,
-  "web": 21,
+  "web": 26,
   "all": 45
 }

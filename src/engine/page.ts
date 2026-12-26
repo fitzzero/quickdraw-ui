@@ -24,6 +24,8 @@ export interface Cell {
   /** The way in which the boxes inside of it follow each other. */
   readonly along: Way;
   readonly holds: boolean;
+  /** Something in it can be used, such as a button. Only known where code gives something to the box. */
+  readonly holdsUsed: boolean;
   /** Something can lie over it. */
   readonly carries: boolean;
   /** Another box beside it takes the rest as well, so they share. */
@@ -232,6 +234,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     look: lookOf(skin, { box, holds, addresses, ...around }),
     along: box.row ? 0 : 1,
     holds,
+    holdsUsed: holdsUsed(tree, node),
     carries: node.over.length > 0,
     isShared: around.isShared,
     isDialog: box.over !== undefined && parent?.box.kind === "screen" && canBeUsed(tree, part),
@@ -294,6 +297,8 @@ export const leastOf = ({ size, holds, look }: Cell, way: Way): number =>
 
 const canBeUsed = (tree: Tree, box: Box): boolean =>
   isUsed(box.kind) || insideOf(tree, box).some((kid) => canBeUsed(tree, kid));
+const holdsUsed = (tree: Tree, { needed, inside }: Node): boolean =>
+  needed !== undefined && inside.some(({ box }) => canBeUsed(tree, box));
 
 const BACK_END: readonly Kind[] = ["service", "database", "files", "queue", "job", "external"];
 const isPart = (kind: Kind | undefined): boolean => BACK_END.some((one) => one === kind);
