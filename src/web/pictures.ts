@@ -154,12 +154,20 @@ export class Pictures {
     }
   }
 
-  /** How far below the top of its line a font stands. Every browser rounds this its own way, so we ask. */
+  /**
+   * How far below the top of its line a font stands. Every browser rounds this its own way, so we ask.
+   * Only on a page that is shown smaller than it is, none of them rounds.
+   */
   private baseOf(letters: Letters): number {
+    const { density, scale, bases } = this;
     const key = `${fontOf(letters)}/${letters.line}`;
-    const base = this.bases.get(key) ?? Math.round(measureBase(this.root, letters) * this.density);
-    this.bases.set(key, base);
-    return base;
+    const known = bases.get(key);
+    if (known !== undefined) {
+      return known;
+    }
+    const base = measureBase(this.root, letters) * density;
+    bases.set(key, scale === density ? Math.round(base) : base);
+    return this.baseOf(letters);
   }
 }
 

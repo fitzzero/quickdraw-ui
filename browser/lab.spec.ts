@@ -103,7 +103,7 @@ test("a page that is shown smaller than it is stays the same, too", async ({ pag
     await expect(canvas).toHaveCount(0);
     const html = await middle(page).locator(".frame").screenshot();
     // The browser lets lines and letters stand between two pixels then, so they are paler.
-    await expectSame(page, info, { html, engine }, 140);
+    await expectSame(page, info, { html, engine }, { reach: 2, close: 140 });
     await press(page, "engine");
     await page.keyboard.press("ArrowRight");
   }
