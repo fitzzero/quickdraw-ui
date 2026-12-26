@@ -31,8 +31,6 @@ interface Picture {
   readonly up: number;
   readonly number: number;
 }
-/** Some browsers make letters a pixel bigger than they say, so that their lines stand on whole ones. */
-const EDGE = 2;
 export const fontOf = ({ font, size, weight }: Letters): string => `${weight} ${size}px ${font}`;
 
 export class Pictures {
@@ -40,6 +38,7 @@ export class Pictures {
   readonly fresh: Piece[] = [];
   /** The number of the oldest picture that was used since somebody set this. */
   oldest = 1;
+  readonly store = document.createElement("canvas");
   private readonly root: HTMLElement;
   private readonly density: number;
   /** How many pixels of the screen one of the page has. */
@@ -54,13 +53,11 @@ export class Pictures {
     this.root = root;
     this.density = density;
     this.scale = density * zoom;
-    this.shelves = new Shelves(storeHigh(root, this.scale));
+    this.shelves = new Shelves(WIDE, storeHigh(root, this.scale));
+    [this.store.width, this.store.height] = [this.shelves.wide, this.shelves.high];
     // Where a browser draws letters on a graphics card, reading them back is slow.
     const options = { willReadFrequently: true };
     this.context = this.store.getContext("2d", options) as CanvasRenderingContext2D;
-  }
-  get store(): HTMLCanvasElement {
-    return this.shelves.store;
   }
   get next(): number {
     return this.shelves.next;
@@ -121,12 +118,14 @@ export class Pictures {
     context.direction = isRtl ? "rtl" : "ltr";
     context.fillStyle = css(ink);
     const size = context.measureText(words);
-    const left = Math.ceil(Math.max(0, size.actualBoundingBoxLeft) * scale) + EDGE;
-    const up = Math.ceil(size.actualBoundingBoxAscent * scale) + EDGE;
+    // Letters can be a pixel bigger than a browser says, and nothing of the next picture may shine in.
+    const edge = Math.ceil(scale) + 1;
+    const left = Math.ceil(Math.max(0, size.actualBoundingBoxLeft) * scale) + edge;
+    const up = Math.ceil(size.actualBoundingBoxAscent * scale) + edge;
     const right = Math.max(size.actualBoundingBoxRight, size.width);
     const { piece, number } = this.shelves.add(
-      left + Math.ceil(right * scale) + EDGE + 1,
-      up + Math.ceil(size.actualBoundingBoxDescent * scale) + EDGE,
+      left + Math.ceil(right * scale) + edge + 1,
+      up + Math.ceil(size.actualBoundingBoxDescent * scale) + edge,
     );
     const { u, v, wide, high } = piece;
     context.clearRect(u, v, wide, high);
@@ -164,10 +163,11 @@ export class Pictures {
   }
 }
 
+const WIDE = 4096;
 /** Enough for every line of a screen full of words, and some more. */
 function storeHigh({ clientWidth, clientHeight }: HTMLElement, scale: number): number {
   const pixels = clientWidth * clientHeight * scale * scale;
-  return Math.min(4096, Math.max(1024, Math.ceil((pixels * 1.25) / Shelves.WIDE)));
+  return Math.min(4096, Math.max(1024, Math.ceil((pixels * 1.25) / WIDE)));
 }
 function measureBase(root: HTMLElement, letters: Letters): number {
   const probe = document.createElement("div");

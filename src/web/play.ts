@@ -49,9 +49,13 @@ class Player {
   private readonly sheets: Sheets;
   private readonly over = new AbortController();
   private readonly night = matchMedia("(prefers-color-scheme: dark)");
+  /** Somebody gives everything colors of their own, so that they can read it. */
+  private readonly forced = matchMedia("(forced-colors: active)");
+  private isPrinting = false;
   private readonly watcher = new ResizeObserver(([entry]) => {
     const { width = 0, height = 0 } = entry?.contentRect ?? {};
     [this.wide, this.high] = [width, height];
+    // Right now and not with the next frame, so the picture never has another size than the page.
     this.measure();
   });
   private page: Filled;
@@ -75,6 +79,7 @@ class Player {
     root.classList.add("qd");
     this.twin = this.open(page);
     this.canvas.setAttribute("aria-hidden", "true");
+    this.canvas.hidden = true;
     root.prepend(this.canvas);
     this.listen();
     this.watcher.observe(root);
@@ -108,12 +113,10 @@ class Player {
       restore(this.root, before);
     }
   }
-  /** Everything that the picture knew is out of date. The next frame is drawn before anybody sees the page. */
   private reopen(): void {
     this.twin = this.open(this.page);
     this.sheets.color(!this.isDrawn);
-    this.picture = undefined;
-    this.frame();
+    this.renew();
   }
 
   // --- the engine
@@ -141,9 +144,10 @@ class Player {
   private frame(): void {
     cancelAnimationFrame(this.asked);
     this.asked = 0;
-    const { painter, isPlain, wide, high } = this;
-    const canDraw = !isPlain && wide > 0 && high > 0 && painter?.isReady() === true;
-    if (canDraw && !this.over.signal.aborted) {
+    const { painter, wide, high } = this;
+    const isAsked = !this.isPlain && !this.isPrinting && !this.forced.matches;
+    const canDraw = isAsked && wide > 0 && high > 0 && painter?.isReady() === true;
+    if (canDraw) {
       this.pictureNow().draw(painter, wide, high);
     }
     this.turn(canDraw);
@@ -180,19 +184,24 @@ class Player {
     this.options.onDrawn?.(isDrawn);
   }
 
+  /** Everything that the picture knows is out of date. The new one is there before anybody sees the page. */
+  private renew(): void {
+    this.picture = undefined;
+    this.frame();
+  }
   setPlain(isPlain: boolean): void {
     this.isPlain = isPlain;
     this.frame();
   }
   measure(): void {
     this.picture?.resize();
-    this.ask();
+    this.frame();
   }
 
   // --- what happens to a page
 
   private listen(): void {
-    const { root, canvas, night } = this;
+    const { root, canvas, night, forced } = this;
     const { signal } = this.over;
     const change = (): void => {
       this.picture?.change();
@@ -209,6 +218,10 @@ class Player {
     }
     window.addEventListener("resize", () => this.ask(), { signal });
     night.addEventListener("change", () => this.reopen(), { signal });
+    forced.addEventListener("change", () => this.frame(), { signal });
+    document.fonts.addEventListener("loadingdone", () => this.renew(), { signal });
+    window.addEventListener("beforeprint", () => this.print(true), { signal });
+    window.addEventListener("afterprint", () => this.print(false), { signal });
     canvas.addEventListener("webglcontextlost", (event) => this.lose(event), { signal });
     canvas.addEventListener("webglcontextrestored", () => this.start(), { signal });
   }
@@ -218,6 +231,11 @@ class Player {
     this.painter = undefined;
     this.picture = undefined;
     this.turn(false);
+  }
+  /** On paper, words are better than a picture of them. */
+  private print(isPrinting: boolean): void {
+    this.isPrinting = isPrinting;
+    this.frame();
   }
   private hold(target: EventTarget | null): void {
     const { picture } = this;

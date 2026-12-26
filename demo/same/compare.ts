@@ -18,8 +18,8 @@ export interface Difference {
 }
 export interface Compared {
   readonly boxes: number;
-  /** The most by which any box is off. */
-  readonly most: number;
+  /** The box that is the furthest off. */
+  readonly worst: Difference | undefined;
   readonly differences: readonly Difference[];
 }
 /**
@@ -47,8 +47,11 @@ export class Comparison {
     const twin = new Twin(root, page, values);
     layOut(twin.part, newRuler(twin), { wide, high });
     const all = [...boxesOf(twin, twin.part, 0, 0)];
-    const most = all.reduce((sofar, { by }) => Math.max(sofar, by), 0);
-    return { boxes: all.length, most, differences: all.filter(({ by }) => by > CLOSE) };
+    const worst = all.reduce<Difference | undefined>(
+      (sofar, one) => (sofar && sofar.by >= one.by ? sofar : one),
+      undefined,
+    );
+    return { boxes: all.length, worst, differences: all.filter(({ by }) => by > CLOSE) };
   }
 }
 

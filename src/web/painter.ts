@@ -128,19 +128,15 @@ function bindShapes(gl: WebGL2RenderingContext): void {
   }
 }
 
-const textures = new WeakMap<WebGL2RenderingContext, (WebGLTexture | undefined)[]>();
 /** A new texture in the place of the one before. */
 function newTexture(
   gl: WebGL2RenderingContext,
   unit: number,
   { format, wide, high }: { format: number; wide: number; high: number },
 ): void {
-  const all = textures.get(gl) ?? [];
-  textures.set(gl, all);
-  gl.deleteTexture(all[unit] ?? null);
-  const texture = gl.createTexture();
-  all[unit] = texture;
   gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.deleteTexture(gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null);
+  const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texStorage2D(gl.TEXTURE_2D, 1, format, wide, high);
   // Only pictures are ever drawn at another size than their own.

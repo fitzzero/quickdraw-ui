@@ -1,5 +1,5 @@
-// The store for pictures of letters: one canvas with shelves in it. When it's full, the oldest shelf
-// goes, and the next pictures get its room.
+// Finds room for pictures in a store of a fixed size, on shelves. When it's full, the oldest shelf goes,
+// and the next pictures get its room.
 import type { Piece } from "#engine/shape";
 
 interface Shelf {
@@ -9,26 +9,23 @@ interface Shelf {
   last: number;
 }
 export class Shelves {
-  static readonly WIDE = 4096;
-  readonly store = document.createElement("canvas");
   /** The number that the next picture gets. */
   next = 1;
   /** All pictures before this number had to go. */
   gone = 0;
+  readonly wide: number;
+  readonly high: number;
   private readonly shelves: Shelf[] = [];
   /** Where the next picture goes on the last shelf. */
   private left = 0;
-  constructor(high: number) {
-    this.store.width = Shelves.WIDE;
-    this.store.height = high;
+  constructor(wide: number, high: number) {
+    this.wide = wide;
+    this.high = high;
   }
 
-  /** Room for one picture. One that is wider or higher than the store gets cut off. */
+  /** Room for one picture. One that is wider or higher than the whole store gets cut off. */
   add(wide: number, high: number): { readonly piece: Piece; readonly number: number } {
-    const size = {
-      wide: Math.min(wide, this.store.width),
-      high: Math.min(high, this.store.height),
-    };
+    const size = { wide: Math.min(wide, this.wide), high: Math.min(high, this.high) };
     const shelf = this.shelfFor(size.wide, size.high);
     const piece = { u: this.left, v: shelf.top, ...size };
     this.left += size.wide;
@@ -38,18 +35,18 @@ export class Shelves {
   }
   private shelfFor(wide: number, high: number): Shelf {
     const last = this.shelves.at(-1);
-    if (last && this.left + wide <= this.store.width && high <= last.high) {
+    if (last && this.left + wide <= this.wide && high <= last.high) {
       return last;
     }
     const below = last ? last.top + last.high : 0;
-    const top = below + high > this.store.height ? 0 : below;
+    const top = below + high > this.high ? 0 : below;
     this.empty(top, top + high);
     const shelf = { top, high, last: this.next - 1 };
     this.shelves.push(shelf);
     this.left = 0;
     return shelf;
   }
-  /** The oldest ones always stand below the last one, so they are the first in the way. */
+  /** The oldest ones always stand right below the newest, so they're the first in the way. */
   private empty(top: number, bottom: number): void {
     for (let [first] = this.shelves; first; [first] = this.shelves) {
       if (first.top >= bottom || first.top + first.high <= top) {

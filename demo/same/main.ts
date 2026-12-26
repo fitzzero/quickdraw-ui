@@ -1,8 +1,10 @@
 // Do the browser and our engine make the same page of a drawing, on this device? First with numbers: both
 // lay out random screens. Then for the eye: every drawing as a page that blinks between the two.
+import { each, fill, type Fill, type Filled } from "@fitzzero/quickdraw-ui/draw";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { type Picked, sample } from "@fitzzero/quickdraw-ui/twin";
 import { play } from "@fitzzero/quickdraw-ui/web";
+import Chats from "../chats/drawing";
 import { DRAWINGS } from "../lab/drawings";
 import { type LabPage, pagesOf } from "../lab/pages";
 import { type Compared, Comparison } from "./compare";
@@ -16,6 +18,9 @@ function find(id: string): HTMLElement {
   return element;
 }
 const pages = Object.entries(DRAWINGS).flatMap(([file, drawing]) => pagesOf(file, drawing, true));
+/** The chats once more, and so many that nobody sees all of them at once. */
+const MANY = "chats/300 chats";
+const ROWS = 300;
 
 // --- numbers
 
@@ -29,21 +34,28 @@ const TURN = 40;
 interface Sum {
   screens: number;
   boxes: number;
+  /** The furthest that any box is off, and which one that is. */
   most: number;
+  worst: string;
   readonly different: string[];
 }
-const sum: Sum = { screens: 0, boxes: 0, most: 0, different: [] };
-function add(name: string, { boxes, most, differences }: Compared): void {
+const sum: Sum = { screens: 0, boxes: 0, most: 0, worst: "", different: [] };
+function add(name: string, { boxes, worst, differences }: Compared): void {
   sum.screens++;
   sum.boxes += boxes;
-  const [first] = differences;
-  if (first) {
-    const places = [first.browser, first.ours].map((place) =>
-      place.map((size) => size.toFixed(1)).join(" "),
-    );
-    sum.different.push(`${name}: ${first.box} is at ${places[0]}, and for us at ${places[1]}`);
+  if (!worst) {
+    return;
   }
-  sum.most = Math.max(sum.most, most);
+  const [there, here] = [worst.browser, worst.ours].map((place) =>
+    place.map((size) => size.toFixed(2)).join(" "),
+  );
+  const says = `${name}: ${worst.box} is at ${there}, and for us at ${here}`;
+  if (worst.by > sum.most) {
+    [sum.most, sum.worst] = [worst.by, says];
+  }
+  if (differences.length > 0) {
+    sum.different.push(says);
+  }
 }
 /** One screen after the other: every drawing we have, then random ones. */
 function* work(comparison: Comparison): Generator<void> {
@@ -82,7 +94,7 @@ function count(): void {
   go();
 }
 function say(isDone: boolean): void {
-  const { screens, boxes, most, different } = sum;
+  const { screens, boxes, most, worst, different } = sum;
   const result = find("result");
   const many = (number: number): string => number.toLocaleString("en");
   const verdict =
@@ -93,29 +105,47 @@ function say(isDone: boolean): void {
   if (isDone) {
     result.dataset["different"] = String(different.length);
     result.dataset["most"] = String(most);
+    result.dataset["worst"] = worst;
   }
 }
 
 // --- one page, for the eye
 
+/** Every row says something else, so each needs letters of its own. */
+function manyChats(): Filled {
+  const chats = Array.from({ length: ROWS }, (_, id) => id);
+  const row = (id: number): Fill<typeof Chats, "Chat"> => ({
+    is: id % 3 === 0 ? "online" : null,
+    Name: `Chat ${id}, ${"about something else ".repeat(id % 3)}`,
+  });
+  const ask = (): void => undefined;
+  const draft = { value: "", onType: ask };
+  return fill(Chats, "Chats", {
+    New: ask,
+    List: null,
+    Chat: each(chats, row),
+    Draft: draft,
+    Ask: null,
+  });
+}
 /** `#one-chat/Chat page|Confirm` is that page with the dialog Confirm on top. */
-function open(page: LabPage, onTop: readonly string[]): void {
-  const { drawing, screen } = page;
-  const picked: Picked = Object.fromEntries(onTop.map((key) => [key, true as const]));
-  const values = sample(drawing, screen, picked);
+function pageFor({ key, drawing, screen }: LabPage, onTop: readonly string[]): Filled {
+  if (key === MANY) {
+    return manyChats();
+  }
+  const picked: Picked = Object.fromEntries(onTop.map((one) => [one, true as const]));
+  return { drawing, screen, values: sample(drawing, screen, picked) };
+}
+function open(filled: Filled): void {
   const [flip, blink] = [find("flip"), find("blink")];
   let isPlain = false;
-  const playing = play(
-    find("page"),
-    { drawing, screen, values },
-    {
-      skin: bones,
-      onDrawn: (isDrawn) => {
-        flip.textContent = isDrawn ? "Engine" : "HTML";
-        flip.setAttribute("aria-pressed", String(isDrawn));
-      },
+  const playing = play(find("page"), filled, {
+    skin: bones,
+    onDrawn: (isDrawn) => {
+      flip.textContent = isDrawn ? "Engine" : "HTML";
+      flip.setAttribute("aria-pressed", String(isDrawn));
     },
-  );
+  });
   const turn = (): void => {
     isPlain = !isPlain;
     playing.setPlain(isPlain);
@@ -143,17 +173,19 @@ function open(page: LabPage, onTop: readonly string[]): void {
   });
 }
 
+const [first] = pages;
+const all = first ? [...pages, { ...first, key: MANY, name: "300 chats" }] : pages;
 const [key, ...onTop] = decodeURIComponent(location.hash.slice(1)).split("|");
-const page = pages.find((one) => one.key === key);
+const page = all.find((one) => one.key === key);
 addEventListener("hashchange", () => location.reload());
 if (page) {
   find("page").hidden = false;
   find("hands").hidden = false;
-  open(page, onTop);
+  open(pageFor(page, onTop));
 } else {
   find("numbers").hidden = false;
   find("pages").replaceChildren(
-    ...pages.map(({ key: to, name, from }) => {
+    ...all.map(({ key: to, name, from }) => {
       const [item, link] = [document.createElement("li"), document.createElement("a")];
       link.href = `#${encodeURIComponent(to)}`;
       link.textContent = name === from ? name : `${from}: ${name}`;
