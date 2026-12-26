@@ -1,0 +1,27 @@
+export { Copy } from "#board/copy";
+export { fit, freeName } from "#board/fit";
+export { type ActiveNote, type HistoryEntry, type Kept, Room, type UndoPlan } from "#board/room";
+export {
+  backOf,
+  doneOf,
+  follow,
+  followBeside,
+  type Moved,
+  now,
+  type Since,
+  type StepSince,
+  takeBack,
+  type TakenBack,
+} from "#board/stroke";
+export {
+  alone,
+  type Beside,
+  type Hand,
+  type MovedStroke,
+  type Note,
+  type Sent,
+  type Start,
+  type Stroke,
+  type Who,
+  type Wire,
+} from "#board/wire";

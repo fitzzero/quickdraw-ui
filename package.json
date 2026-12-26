@@ -17,6 +17,7 @@
     "./draw": "./src/draw/index.ts",
     "./bones": "./src/bones/index.ts",
     "./code": "./src/code/index.ts",
+    "./board": "./src/board/index.ts",
     "./skin": "./src/skin/index.ts",
     "./engine": "./src/engine/index.ts",
     "./checks": "./src/engine/checks.ts",
