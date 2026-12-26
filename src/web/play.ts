@@ -92,13 +92,9 @@ class Player {
   private open(page: Filled): Twin {
     const { drawing, screen, values } = page;
     const { skin } = this.options;
-    const ready = prepare(
-      drawing,
-      screen,
-      skin.dark && this.night.matches ? inDark(skin) : inLight(skin),
-    );
-    this.sheets.open(ready, drawing);
-    return new Twin(this.root, ready, values);
+    this.sheets.open(page, skin);
+    const now = this.night.matches ? inDark(skin) : inLight(skin);
+    return new Twin(this.root, prepare(drawing, screen, now), values);
   }
   show(page: Filled): void {
     const isOther = page.drawing !== this.page.drawing || page.screen !== this.page.screen;
