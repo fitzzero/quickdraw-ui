@@ -2,6 +2,8 @@
 
 **Does an agent understand a drawing from its text alone, at first sight?** This test asks models, and their answers settle the words of the language. It needs no engine, and an app can't import it.
 
+**So far they do.** [RESULTS.md](RESULTS.md) has the numbers and [LANGUAGE.md](LANGUAGE.md) the words that came out of it.
+
 ## How it works
 
 - **Twelve drawings** lie in `drawings/`, each as a neutral tree: pages of an app, back ends, and solid boxes in space.
@@ -101,6 +103,7 @@ bun glance/score.ts --wrong 20                     # also prints 20 answers that
 - **CI** checks the types and the lint of this folder, and never asks a model. It doesn't have that list, so `check.ts` runs by hand.
 - **Two machines** can ask one family each, because every reader has a file of its own. `results/<round>/asked.json` has the questions, the same for both.
 - **When a prompt changes,** its saved answers don't count any more, and the runner asks again by itself. Nobody has to delete a line.
+- **Try a new sentence on the small models first,** a handful of calls with `--only`, and read what comes back. One with two readings costs a whole round.
 - **Before you believe a table,** read 20 answers that were marked wrong. If more than two look right to you, the question or the marking is at fault. Put it right and run `score.ts` again. The answers stay.
 
 ## A later change to the language takes this test too
@@ -120,8 +123,9 @@ bun glance/score.ts --wrong 20                     # also prints 20 answers that
 | `draw.d.ts`, `typed.ts`, `parse.ts`                                             | typed code: its words, how it's written, and how it's read. TypeScript's own parser takes it apart, and it never runs      |
 | `today.ts`, `html.ts`, `json.ts`, `picture.ts`, `measure.ts`                    | the forms they are held against                                                                                            |
 | `ask.ts`, `change.ts`, `ops.ts`, `pick.ts`                                      | questions, changes, small changes, and which ones a round asks                                                             |
-| `calls.ts`, `prompts.ts`, `readers.ts`, `runner.ts`, `store.ts`                 | the calls of a round, what they say, who gets them, and what is kept                                                       |
+| `calls.ts`, `prompts.ts`, `readers.ts`, `runner.ts`, `store.ts`, `traces.ts`    | the calls of a round, what they say, who gets them, what is kept, and what never is: an address, a path, an id             |
 | `rescue.ts`, `mend.ts`                                                          | what can still be read of an answer with a slip in it: a forgotten bracket or tag costs one line, not everything behind it |
 | `judge.ts`, `compare.ts`, `answers.ts`, `collect.ts`, `verdict.ts`, `report.ts` | the marking, the rules and the tables                                                                                      |
 | `run.ts`, `score.ts`, `check.ts`, `checks/`                                     | the three programs, and what the check looks at                                                                            |
-| `results/<round>/`, `RESULTS.md`                                                | the questions and the answers of a round, and the tables, once somebody has asked                                          |
+| `LANGUAGE.md`                                                                   | the fifteen things that a drawing can say, in both notations, and why these words                                          |
+| `results/<round>/`, `RESULTS.md`                                                | the questions and the answers of a round, notes, and the page that `score.ts` writes from them                             |

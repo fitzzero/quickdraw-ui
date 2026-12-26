@@ -39,14 +39,15 @@ export const PAGE = `One line is one box.
  5 kind      title, text, picture, button, link, field, switch, 3D model,
              service, database, files, queue, job, external
  6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too
- 7 size      280 wide, 64 high, 12 thick (a solid slab). rest: all the room the others leave.
-             With less room a box shrinks. Without a size it is as big as what is inside
+ 7 size      280 wide, 64 high, 12 thick (a solid slab). Without a size a box is as big as what is inside,
+             and across it fills the box around it. rest: all the room the others leave
  8 many      one is drawn, any number can be there
  9 state     only in empty: there only in the state "empty" of the box around it
 10 scrolls   it can hold more than fits
-11 over      over Home: lies on Home and takes no room
-12 place     middle, left, right, top, bottom, top left. turned 30 left. 400 behind Home,
-             in front of Home, right of Home, left of Home, above Home, below Home
+11 over      over Home: lies on Home and takes no room. It covers all of it, unless it has a size or a place
+12 place     middle, left, right, top, bottom, top left: it sits there, only as big as what is inside.
+             turned 30 left. 400 behind Home, in front of Home, right of Home, left of Home, above Home,
+             below Home
 13 same as   same as Home.Sidebar: the same part once more
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.

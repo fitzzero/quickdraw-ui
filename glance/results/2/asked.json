@@ -1,0 +1,809 @@
+{
+  "01-lair": {
+    "questions": [
+      {
+        "text": "How much does Gold measure from its front to its back? Answer with the number.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which of the boxes directly inside Lair can hold more than fits into them, so that their content moves? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which box or screen is farther away than Lair?",
+        "not": ["picture"]
+      },
+      {
+        "text": "How much does Ruby measure from its front to its back? Answer with the number.",
+        "not": ["picture"]
+      },
+      {
+        "text": "One box or screen doesn't face straight ahead. Which one, and to which side does it face? Answer like: Name, right",
+        "not": ["picture"]
+      }
+    ],
+    "changes": [
+      {
+        "text": "Add a button called Print inside Hoard, right after Ruby. The screen shows \"Print\" on it.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Make Gold taller: 160 in place of 120.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Rename Bar to Sable. Whatever points to it still has to.",
+        "not": ["json", "picture"]
+      }
+    ]
+  },
+  "02-landing": {
+    "questions": [
+      {
+        "text": "One measure is given for Story dialog. Is it the horizontal or the vertical one, and how much? Answer like: horizontal, 50",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Landing gets 100 taller. Which one of the boxes directly inside it gets taller with it?",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Which words does the screen show on Promise?"
+      },
+      {
+        "text": "One measure is given for Tagline. Is it the horizontal or the vertical one, and how much? Answer like: horizontal, 50",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "One measure is given for Bar. Is it the horizontal or the vertical one, and how much? Answer like: horizontal, 50",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Which of the boxes directly inside Story dialog can hold more than fits into them, so that their content moves? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Two boxes are called Page. Which boxes are they directly inside of? Name both."
+      },
+      {
+        "text": "The Page of Landing gets one more link. On which screens will it show? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "The screen Landing gets 100 wider. Which one of the boxes directly inside Bar gets wider with it?",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "The drawing names the box that Story dialog covers. Which one is it?",
+        "not": ["picture"]
+      },
+      {
+        "text": "Count the boxes directly inside Feature. What is the number?"
+      },
+      {
+        "text": "One measure is given for Hero. Is it the horizontal or the vertical one, and how much? Answer like: horizontal, 50",
+        "not": ["json", "picture"]
+      }
+    ],
+    "changes": [
+      {
+        "text": "Add Pair where Text stands now, and move Text and Code into it, so that they stand beside one another from left to right.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Remove Story.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "The arrow from Close to Story dialog should end at Bar instead.",
+        "not": ["json", "picture"]
+      }
+    ]
+  },
+  "03-one-chat": {
+    "questions": [
+      {
+        "text": "The drawing names the box that Confirm covers. Which one is it?",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which of the boxes directly inside Details can hold more than fits into them, so that their content moves? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "The Sidebar of Chats page gets one more link. On which screens will it show? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Chat page gets 100 wider. Which one of the boxes directly inside it gets wider with it?",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "The Composer of Chat page gets one more link. On which screens will it show? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which words does the screen show on Note?"
+      },
+      {
+        "text": "The screen Chat page gets 100 taller. Which one of the boxes directly inside Details gets taller with it?",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Two boxes are called Hint. Which boxes are they directly inside of? Name both.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Two boxes are called Sidebar. Which boxes are they directly inside of? Name both."
+      },
+      {
+        "text": "The drawing names the box that Drawer covers. Which one is it?",
+        "not": ["picture"]
+      },
+      {
+        "text": "Two boxes are called Messages. Which boxes are they directly inside of? Name both."
+      },
+      {
+        "text": "Which words does the screen show on Invite?",
+        "not": ["picture"]
+      }
+    ],
+    "changes": [
+      {
+        "text": "Change the words on Invite to \"Write here\".",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Role should be seen in the case called \"moderator\" and in no other.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Move Title into Message, as the last box there.",
+        "not": ["json", "picture"]
+      }
+    ],
+    "tens": [
+      {
+        "text": "Add a button called Print inside Message, right after Body. The screen shows \"Print\" on it."
+      },
+      {
+        "text": "Remove Print."
+      },
+      {
+        "text": "Remove Role."
+      },
+      {
+        "text": "Add a text called Role inside Member, right after Name."
+      },
+      {
+        "text": "Move Title into Message, as the last box there."
+      },
+      {
+        "text": "Move Title into Details, as the first box there."
+      },
+      {
+        "text": "Swap the places of Cancel and Delete in the layout."
+      },
+      {
+        "text": "Swap the places of Cancel and Delete in the layout."
+      },
+      {
+        "text": "Rename Gray row to Sable. Whatever points to it still has to."
+      },
+      {
+        "text": "Rename Sable to Gray row. Whatever points to it still has to."
+      },
+      {
+        "text": "Make Member taller: 80 in place of 40."
+      },
+      {
+        "text": "Make Member lower: 40 in place of 80."
+      },
+      {
+        "text": "Change the words on Invite to \"Write here\"."
+      },
+      {
+        "text": "Change the words on Invite to \"Enter username\"."
+      },
+      {
+        "text": "Role should be seen in the case called \"moderator\" and in no other."
+      },
+      {
+        "text": "Role should be seen in every case again."
+      },
+      {
+        "text": "The arrow from Menu to Drawer should end at Head instead."
+      },
+      {
+        "text": "The arrow from Menu to Head should end at Drawer instead."
+      },
+      {
+        "text": "Add a button called Print inside Confirm, right after Question. The screen shows \"Print\" on it."
+      },
+      {
+        "text": "Remove Print."
+      }
+    ]
+  },
+  "04-game-page": {
+    "questions": [
+      {
+        "text": "Scores page gets 100 wider. Which one of the boxes directly inside it gets wider with it?",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Which boxes directly inside Table can be seen in the case called \"empty\"? Name all, also those that can always be seen.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which words does the screen show on Nobody?",
+        "not": ["picture"]
+      },
+      {
+        "text": "One measure is given for Head. Is it the horizontal or the vertical one, and how much? Answer like: horizontal, 50",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Two boxes are called Length. Which boxes are they directly inside of? Name both."
+      },
+      {
+        "text": "Which words does the screen show on Name?",
+        "not": ["picture"]
+      },
+      {
+        "text": "The drawing names the box that Cover covers. Which one is it?",
+        "not": ["picture"]
+      },
+      {
+        "text": "The drawing names the box that Chat panel covers. Which one is it?",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which of the boxes directly inside Chat panel can hold more than fits into them, so that their content moves? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which of the boxes directly inside Start stand for any number of their kind? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which of the boxes directly inside Scores page can hold more than fits into them, so that their content moves? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "The Sidebar of Game gets one more link. On which screens will it show? Name all.",
+        "not": ["picture"]
+      }
+    ],
+    "changes": [
+      {
+        "text": "Swap the places of Head and Messages in the layout.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Rename Nobody to Sable. Whatever points to it still has to.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Move Title into Main, as the last box there.",
+        "not": ["json", "picture"]
+      }
+    ]
+  },
+  "05-admin-service": {
+    "questions": [
+      {
+        "text": "Which boxes directly inside Entries can be seen in the case called \"loading\" and in no other case? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "One measure is given for Columns. Is it the horizontal or the vertical one, and how much? Answer like: horizontal, 50",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Count the boxes directly inside Columns. What is the number?"
+      },
+      {
+        "text": "Which boxes directly inside Entries can be seen in the case called \"empty\" and in no other case? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "The Main of Admin page gets one more link. On which screens will it show? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Admin page gets 100 wider. Which one of the boxes directly inside it gets wider with it?",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Which of the boxes directly inside Access stand for any number of their kind? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "The drawing names the box that Really covers. Which one is it?",
+        "not": ["picture"]
+      },
+      {
+        "text": "The Sidebar of Admin page gets one more link. On which screens will it show? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Two boxes are called Sidebar. Which boxes are they directly inside of? Name both."
+      },
+      {
+        "text": "Which of the boxes directly inside Entries stand for any number of their kind? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which words does the screen show on Hint?",
+        "not": ["picture"]
+      }
+    ],
+    "changes": [
+      {
+        "text": "Remove Which rows.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Change the words on Hint to \"Write here\".",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Add Pair where Service Access stands now, and move Service Access and Service into it, so that they stand beside one another from left to right.",
+        "not": ["json", "picture"]
+      }
+    ]
+  },
+  "06-brask-yard": {
+    "questions": [
+      {
+        "text": "Which of the boxes directly inside Planking can hold more than fits into them, so that their content moves? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which box comes directly after Cut in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "Which boxes have an arrow that ends at Shifts? Name all."
+      },
+      {
+        "text": "Which words does the screen show on Calm?",
+        "not": ["picture"]
+      },
+      {
+        "text": "The drawing names the box that Cast dialog covers. Which one is it?",
+        "not": ["picture"]
+      },
+      {
+        "text": "One measure is given for Mate. Is it the horizontal or the vertical one, and how much? Answer like: horizontal, 50",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Which boxes directly inside Shifts can be seen in the case called \"loading\"? Name all, also those that can always be seen.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which box is Seal it directly inside of?"
+      },
+      {
+        "text": "Which of the boxes directly inside Hands stand for any number of their kind? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "The screen Tollhouse gets 100 wider. Which one of the boxes directly inside Coin row gets wider with it?",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Which of the boxes directly inside Week can hold more than fits into them, so that their content moves? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "The Manifest of Quay gets one more link. On which screens will it show? Name all.",
+        "not": ["picture"]
+      }
+    ],
+    "changes": [
+      {
+        "text": "Make Week bar taller: 88 in place of 48.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Swap the places of Hours and Trade in the layout.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Add a button called Print inside Counter, right after Ledger. The screen shows \"Print\" on it.",
+        "not": ["json", "picture"]
+      }
+    ]
+  },
+  "07-doorbell": {
+    "questions": [
+      {
+        "text": "Following the arrows, one gets from Klink to Wax through exactly one other box. Through which one?"
+      },
+      {
+        "text": "An arrow starts at Hum. At which box does it end?"
+      },
+      {
+        "text": "An arrow starts at Pip. At which box does it end?"
+      },
+      {
+        "text": "What is Pip? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Following the arrows, one gets from Pip to Dorrit through exactly one other box. Through which one?"
+      }
+    ],
+    "changes": [
+      {
+        "text": "Swap the places of Dorrit and Hum in the layout.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Add a service called Sorrel, right after Wax.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Rename Klink to Sable. Whatever points to it still has to.",
+        "not": ["json", "picture"]
+      }
+    ]
+  },
+  "08-night-post": {
+    "questions": [
+      {
+        "text": "Which box is Ombra directly inside of?"
+      },
+      {
+        "text": "Following the arrows, one gets from Quern to Skein through exactly one other box. Through which one?"
+      },
+      {
+        "text": "Which boxes have an arrow that ends at Parrow? Name all."
+      },
+      {
+        "text": "Count the boxes directly inside Vault. What is the number?"
+      },
+      {
+        "text": "Which boxes have an arrow that ends at Skein? Name all."
+      },
+      {
+        "text": "Which of the boxes directly inside Mill stand for any number of their kind? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which box is Parrow directly inside of?"
+      },
+      {
+        "text": "What is Dray? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which box comes directly after Skein in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "What is Tessel? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which box comes directly after Parrow in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "An arrow starts at Dray. At which box does it end?"
+      }
+    ],
+    "changes": [
+      {
+        "text": "The arrow from Gate to Harrow should end at Vint instead.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Rename Mill to Sable. Whatever points to it still has to.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Swap the places of Parrow and Skein in the layout.",
+        "not": ["json", "picture"]
+      }
+    ]
+  },
+  "09-starter-back-end": {
+    "questions": [
+      {
+        "text": "Which box comes directly after Sessions in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "Which box is Device table directly inside of?"
+      },
+      {
+        "text": "An arrow starts at Tracked writes. At which box does it end?"
+      },
+      {
+        "text": "Following the arrows, one gets from Subscriptions to Services through exactly one other box. Through which one?"
+      },
+      {
+        "text": "What is Push services? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which boxes have an arrow that ends at User table? Name all."
+      },
+      {
+        "text": "Count the boxes directly inside Front door. What is the number?"
+      },
+      {
+        "text": "Which box comes directly after World loop in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "Arrows start at Sign-in routes. At which boxes do they end? Name all."
+      },
+      {
+        "text": "Count the boxes directly inside Live. What is the number?"
+      },
+      {
+        "text": "Which boxes have an arrow that ends at Socket? Name all."
+      },
+      {
+        "text": "Which box is Chats directly inside of?"
+      }
+    ],
+    "changes": [
+      {
+        "text": "The arrow from World loop to Score table should end at Postgres instead.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Move Sessions into Front door, as the last box there.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Add a service called Sorrel inside API, right after Cleanup.",
+        "not": ["json", "picture"]
+      }
+    ],
+    "tens": [
+      {
+        "text": "Add a service called Sorrel inside Services, right after Documents."
+      },
+      {
+        "text": "Remove Sorrel."
+      },
+      {
+        "text": "Move Messages into Front door, as the last box there."
+      },
+      {
+        "text": "Move Messages into Services, right after Chats."
+      },
+      {
+        "text": "Swap the places of User table and Session table in the layout."
+      },
+      {
+        "text": "Swap the places of User table and Session table in the layout."
+      },
+      {
+        "text": "Rename Sign-in routes to Sable. Whatever points to it still has to."
+      },
+      {
+        "text": "Rename Sable to Sign-in routes. Whatever points to it still has to."
+      },
+      {
+        "text": "The arrow from Sessions to Session table should end at Postgres instead."
+      },
+      {
+        "text": "The arrow from Sessions to Postgres should end at Session table instead."
+      },
+      {
+        "text": "Add a service called Sorrel, right after Push services."
+      },
+      {
+        "text": "Remove Sorrel."
+      },
+      {
+        "text": "Move Presence into Front door, as the last box there."
+      },
+      {
+        "text": "Move Presence into Live, right after Subscriptions."
+      },
+      {
+        "text": "Swap the places of Chats and Messages in the layout."
+      },
+      {
+        "text": "Swap the places of Chats and Messages in the layout."
+      },
+      {
+        "text": "Rename Users to Sable. Whatever points to it still has to."
+      },
+      {
+        "text": "Rename Sable to Users. Whatever points to it still has to."
+      },
+      {
+        "text": "The arrow from Socket to Sessions should end at Web app instead."
+      },
+      {
+        "text": "The arrow from Socket to Web app should end at Sessions instead."
+      }
+    ]
+  },
+  "10-shop-orders": {
+    "questions": [
+      {
+        "text": "What is Customer? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which boxes have an arrow that ends at Bank? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "What is Second payment service? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["picture"]
+      },
+      {
+        "text": "An arrow starts at Stock. At which box does it end?"
+      },
+      {
+        "text": "Which boxes directly inside Payment can be seen in the case called \"outage\"? Name all, also those that can always be seen.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which box is New orders directly inside of?"
+      },
+      {
+        "text": "Which box is Stock directly inside of?"
+      },
+      {
+        "text": "Which boxes directly inside Payment can be seen in the case called \"outage\" and in no other case? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Count the boxes directly inside Orders. What is the number?"
+      },
+      {
+        "text": "Following the arrows, one gets from Mail to Shop through exactly one other box. Through which one?"
+      },
+      {
+        "text": "Following the arrows, one gets from New orders to Stock table through exactly one other box. Through which one?"
+      },
+      {
+        "text": "Which box comes directly after Stock in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      }
+    ],
+    "changes": [
+      {
+        "text": "The arrow from Shop to Order table should end at Payment table instead.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Add a service called Sorrel inside Payment, right after Payment table.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Rename Stock table to Sable. Whatever points to it still has to.",
+        "not": ["json", "picture"]
+      }
+    ]
+  },
+  "11-machine-hall": {
+    "questions": [
+      {
+        "text": "Which of the boxes directly inside Sienna stand for any number of their kind? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which of the boxes directly inside Umber stand for any number of their kind? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which box comes directly after Ochre in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "What is Fen? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["picture"]
+      },
+      {
+        "text": "How much does Ochre measure from its front to its back? Answer with the number.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Following the arrows, one gets from Moss to Vale through exactly one other box. Through which one?"
+      },
+      {
+        "text": "How much does Umber measure from its front to its back? Answer with the number.",
+        "not": ["picture"]
+      },
+      {
+        "text": "An arrow starts at Weather feed. At which box does it end?"
+      },
+      {
+        "text": "Which boxes directly inside Indigo can be seen in the case called \"storm\"? Name all, also those that can always be seen.",
+        "not": ["picture"]
+      },
+      {
+        "text": "How much does Sienna measure from its front to its back? Answer with the number.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which boxes have an arrow that ends at Dell? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Count the boxes directly inside Cobalt. What is the number?"
+      }
+    ],
+    "changes": [
+      {
+        "text": "Add Pair where Thorn stands now, and move Thorn and Eddy into it, so that they stand beside one another from left to right.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Move Vale into Cobalt, as the last box there.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Swap the places of Moss and Dell in the layout.",
+        "not": ["json", "picture"]
+      }
+    ]
+  },
+  "12-grevin-works": {
+    "questions": [
+      {
+        "text": "Following the arrows, one gets from Bung to Plunger through exactly one other box. Through which one?",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which boxes directly inside Cooperage can be seen in the case called \"harvest\"? Name all, also those that can always be seen.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which boxes have an arrow that ends at Sluice? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which of the boxes directly inside Cooperage stand for any number of their kind? Name all.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Which box is Ember directly inside of?",
+        "not": ["picture"]
+      },
+      {
+        "text": "What is Grommet? a) a program that answers requests, b) a place that keeps data, c) a place that keeps documents and pictures, d) a line where things wait their turn, e) work that runs in the background, f) something that belongs to somebody else. Answer with the letter.",
+        "not": ["picture"]
+      },
+      {
+        "text": "Two boxes are called Tappet. Which boxes are they directly inside of? Name both."
+      },
+      {
+        "text": "Two boxes are called Burr. Which boxes are they directly inside of? Name both."
+      },
+      {
+        "text": "Which box is Marlin directly inside of?"
+      },
+      {
+        "text": "Which box comes directly after Halter in the layout, and does it stand to the right of it or below it? Answer like: Name, right"
+      },
+      {
+        "text": "Two boxes are called Cullet. Which boxes are they directly inside of? Name both."
+      },
+      {
+        "text": "An arrow starts at Currycomb. At which box does it end?"
+      }
+    ],
+    "changes": [
+      {
+        "text": "The arrow from Riddle to Soot should end at Dross instead.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Swap the places of Fid and Hawser in the layout.",
+        "not": ["json", "picture"]
+      },
+      {
+        "text": "Rename Sump to Sable. Whatever points to it still has to.",
+        "not": ["json", "picture"]
+      }
+    ]
+  }
+}

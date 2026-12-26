@@ -42,7 +42,15 @@ export interface Change {
   readonly renamed?: readonly [now: string, before: string];
   /** The box that it puts around others. */
   readonly around?: string;
+  /** Whether only round 1 asked for it like this. Its answers still have to be marked. */
+  readonly isOld?: true;
 }
+
+/** A change, and how round 1 asked for it in words that had two readings. */
+const both = (change: Change, old: string): Change[] => [
+  change,
+  { ...change, there: { ...change.there, say: old }, isOld: true },
+];
 
 /** The drawing after a step. */
 export function after(drawing: Drawing, ...steps: readonly Step[]): Drawing {
@@ -233,8 +241,9 @@ const order: Maker = ({ sheet, name, parent, next, plain }) => {
     const { list, index } = at(drawing, first);
     list.splice(index, 2, ...list.slice(index, index + 2).reverse());
   };
-  const say = `Swap ${name} and ${next.name}.`;
-  return [
+  // Without the places, some swap the names or the arrows.
+  const say = `Swap the places of ${name} and ${next.name} in the layout.`;
+  return both(
     {
       kind: "order",
       touched: [name, next.name],
@@ -254,7 +263,8 @@ const order: Maker = ({ sheet, name, parent, next, plain }) => {
         lines: () => [`move ${next.name}: after ${name}`],
       },
     },
-  ];
+    `Swap ${name} and ${next.name}.`,
+  );
 };
 
 const rename: Maker = ({ sheet, spot, name, parent }) => {
@@ -332,32 +342,39 @@ const words: Maker = ({ spot, name, parent }) => {
   ];
 };
 
+/** Whether a box is there only in some state, by its own or by one of the boxes around it. */
+const isRare = (spot: Spot | undefined): boolean =>
+  spot !== undefined && (spot.box.state !== undefined || isRare(spot.parent));
+
 const state: Maker = ({ sheet, spot, name, parent, plain, leaf, free }) => {
-  const now = "late";
-  const copied = shows(sheet, (box) => box.state !== undefined);
-  if (!plain || !leaf || !free || spot.box.rest || !copied || parent === undefined) {
+  if (!plain || !leaf || !free || spot.box.rest || parent === undefined) {
     return [];
   }
-  return [
-    {
-      kind: "state",
-      touched: [name],
-      names: [name, parent],
-      there: {
-        say: `${name} should be seen in the case called "${now}" and in no other.`,
-        make: (drawing) => {
-          at(drawing, name).box.state = now;
-        },
-        lines: (tell) => [`set ${name}: ${tell({ state: now })}`],
+  const show = (now: string): Change => ({
+    kind: "state",
+    touched: [name],
+    names: [name, parent],
+    there: {
+      say: `${name} should be seen in the case called "${now}" and in no other.`,
+      make: (drawing) => {
+        at(drawing, name).box.state = now;
       },
-      back: {
-        say: `${name} should be seen in every case again.`,
-        make: (drawing) => {
-          delete at(drawing, name).box.state;
-        },
-        lines: (tell) => [`set ${name}: not ${tell({ state: now })}`],
-      },
+      lines: (tell) => [`set ${name}: ${tell({ state: now })}`],
     },
+    back: {
+      say: `${name} should be seen in every case again.`,
+      make: (drawing) => {
+        delete at(drawing, name).box.state;
+      },
+      lines: (tell) => [`set ${name}: not ${tell({ state: now })}`],
+    },
+  });
+  // A case that a neighbor has. When nobody has it, readers look for it elsewhere.
+  const now = spot.list.find((one) => one.state !== undefined)?.state;
+  const isShown = shows(sheet, (box) => box.state !== undefined);
+  return [
+    ...(now === undefined || isRare(spot.parent) ? [] : [show(now)]),
+    ...(isShown ? [{ ...show("late"), isOld: true as const }] : []),
   ];
 };
 
@@ -372,7 +389,8 @@ const wrap: Maker = ({ sheet, spot, name, parent, before, next, plain }) => {
     return [];
   }
   const other = next.name;
-  return [
+  // No noun for the new box: whatever it's called gets taken for a word of the form.
+  return both(
     {
       kind: "wrap",
       touched: [name, other, pair],
@@ -380,8 +398,8 @@ const wrap: Maker = ({ sheet, spot, name, parent, before, next, plain }) => {
       around: pair,
       there: {
         say:
-          `Put ${name} and ${other} beside one another, from left to right, in a new box called ` +
-          `${pair}, where ${name} stands now.`,
+          `Add ${pair} where ${name} stands now, and move ${name} and ${other} into it, so that they ` +
+          "stand beside one another from left to right.",
         make: (drawing) => {
           keeping(drawing, () => {
             const { list, index } = at(drawing, name);
@@ -412,7 +430,9 @@ const wrap: Maker = ({ sheet, spot, name, parent, before, next, plain }) => {
         ],
       },
     },
-  ];
+    `Put ${name} and ${other} beside one another, from left to right, in a new box called ${pair}, ` +
+      `where ${name} stands now.`,
+  );
 };
 
 /** Changes where an arrow ends. */
@@ -466,7 +486,7 @@ const VERBS = ["Add", "Remove", "Move", "Swap", "Rename", "Make", "Change", "Put
 const isClear = ({ names }: Change): boolean => !names.some((name) => VERBS.includes(name));
 
 /** Every change that can be asked for in a drawing. */
-export function changes(drawing: Drawing): Change[] {
+function makeAll(drawing: Drawing): Change[] {
   const sheet = new Sheet(drawing);
   const pointedAt = new Set([
     ...drawing.arrows.flatMap(({ from, to }) => [from, to]),
@@ -499,3 +519,11 @@ export function changes(drawing: Drawing): Change[] {
   });
   return [...made.filter(isClear), ...arrows(sheet)];
 }
+
+/** Every change that a drawing allows. */
+export const changes = (drawing: Drawing): Change[] =>
+  makeAll(drawing).filter(({ isOld }) => !isOld);
+
+/** What round 1 asked for in other words. */
+export const retired = (drawing: Drawing): Change[] =>
+  makeAll(drawing).filter(({ isOld }) => isOld === true);

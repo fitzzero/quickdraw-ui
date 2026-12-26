@@ -44,7 +44,12 @@ function isList(answer: string, key: readonly string[], names: readonly string[]
   const matches = (pieces: readonly string[]): boolean =>
     pieces.every((piece) => key.some((path) => isBox(piece, path, names))) &&
     key.every((path) => pieces.some((piece) => isBox(piece, path, names)));
-  const cut = (at: RegExp): string[] => answer.split(at).filter((piece) => plain(piece) !== "");
+  const cut = (at: RegExp): string[] => {
+    const pieces = answer.split(at).filter((piece) => plain(piece) !== "");
+    // "Nobody; none can always be seen" names one box, and then says that there are no others.
+    const said = pieces.filter((piece) => !/^(?:none|no (?:others?|box))\b/.test(plain(piece)));
+    return said.length > 0 ? said : pieces;
+  };
   // "and" may also be a part of a name, so commas come first.
   return matches(cut(/[,;]/)) || matches(cut(/[,;&]| and /i));
 }

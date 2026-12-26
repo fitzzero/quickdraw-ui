@@ -68,6 +68,12 @@ export class Store {
     return new Map(Object.entries(JSON.parse(readFileSync(path, "utf8")) as Record<string, Paper>));
   }
 
+  /** What somebody wrote down about the round by hand. It goes on the page with the tables. */
+  notes(): string | undefined {
+    const path = join(this.saved, "notes.md");
+    return existsSync(path) ? readFileSync(path, "utf8").trim() : undefined;
+  }
+
   savePapers(papers: ReadonlyMap<string, Paper>): void {
     const path = join(this.saved, "asked.json");
     write(path, `${JSON.stringify(Object.fromEntries(papers), undefined, 2)}\n`);

@@ -39,7 +39,8 @@ function changePrompt(task: Task, text: string, items: readonly Item[]): string 
       : ["Make these changes", "the changes don't mention"];
   const small = task === "change-small" || task === "ten-small";
   const how = small
-    ? `${these}. Give back only the changes, one a line, in this form:\n\n${ops.PAGE}`
+    ? `${these}. Give back only the changes, one a line. There are only five verbs, and these ` +
+      `lines are examples of them:\n\n${ops.PAGE}`
     : `${these} and give back the whole drawing in the same form, and nothing else. ` +
       `Everything ${dont} stays exactly as it is.\n`;
   return `Here is a drawing as text.\n\n<drawing>\n${text}</drawing>\n\n${how}\n${list(items)}\n`;

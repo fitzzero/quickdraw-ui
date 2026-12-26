@@ -4,17 +4,11 @@ import { join, relative } from "node:path";
 import { rightAnswer, textFor } from "../answers";
 import { callsOf, drawingsOf, makePapers } from "../calls";
 import { promptOf } from "../prompts";
+import { TRACES } from "../traces";
 import type { Found } from "./shared";
 
 const HOME = join(import.meta.dirname, "..");
 const LIST = join(HOME, "private-names.txt");
-
-/** What a program may have left in a saved answer: a path, an id, an e-mail address. */
-const TRACES: readonly (readonly [what: string, pattern: RegExp])[] = [
-  ["a path of somebody's machine", /\/(?:home|Users|tmp|var|private)\/[\w-]/],
-  ["an id", /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/i],
-  ["an e-mail address", /[\w.+-]+@[\w-]+\.[a-z]{2,}/i],
-];
 
 /** The names for no file at all, and those that only drawings and prompts can't have. */
 function names(): { everywhere: string[]; asked: string[] } {
@@ -65,10 +59,11 @@ export function privateNames(): Found {
     const text = readFileSync(path, "utf8");
     const name = relative(HOME, path);
     const list = name.startsWith("drawings") ? [...everywhere, ...asked] : everywhere;
-    const own = name === "checks/private.ts" ? [] : TRACES;
     return [
       ...namesIn(`${name}\n${text}`, list).map((one) => `${name} holds "${one}"`),
-      ...own.filter(([, pattern]) => pattern.test(text)).map(([what]) => `${name} holds ${what}`),
+      ...TRACES.filter(([, find]) => text.search(find) >= 0).map(
+        ([what]) => `${name} holds ${what}`,
+      ),
     ];
   });
   return {

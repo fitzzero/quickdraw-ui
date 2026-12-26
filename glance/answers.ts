@@ -2,22 +2,25 @@
 // what a reader would say who gets everything right.
 import { type Question, questions } from "./ask";
 import { type Call, isRow, type Item, itemsFor, type Paper } from "./calls";
-import { after, type Change, changes, type Step } from "./change";
+import { after, type Change, changes, retired, type Step } from "./change";
 import { dissolve, isDone, kept, renameBack, type Said, type Share } from "./compare";
 import { formOf, type FormName } from "./forms";
 import { inWords, isRight, numbered } from "./judge";
 import { apply } from "./ops";
 import * as ours from "./ours";
+import { withoutContext } from "./traces";
 import type { Drawing, Facts } from "./tree";
 
 /** The answers of a row by their step. */
 export type Row = (step: number) => string | undefined;
 
 /** The drawing out of an answer, without the fence or the tags that somebody put around it. */
-export function unwrap(answer: string): string {
+export function unwrap(whole: string): string {
+  const answer = withoutContext(whole);
   const fence = /^[ \t]*```[^\n]*\n([\s\S]*?)^[ \t]*```/m.exec(answer)?.[1];
-  const tags = /<drawing>[ \t]*\n?([\s\S]*?)<\/drawing>/.exec(answer)?.[1];
-  return `${(fence ?? tags ?? answer).replace(/^\s*\n/, "").trimEnd()}\n`;
+  const inside = fence ?? /<drawing>[ \t]*\n?([\s\S]*?)<\/drawing>/.exec(answer)?.[1];
+  // Some put a fence around the tags, or tags around the fence.
+  return inside === undefined ? `${answer.replace(/^\s*\n/, "").trimEnd()}\n` : unwrap(inside);
 }
 
 /** A question about a drawing by its text, or nothing when it isn't asked any more. */
@@ -25,10 +28,23 @@ const cache = new WeakMap<Drawing, { asked: Map<string, Question>; made: Map<str
 function known(drawing: Drawing): { asked: Map<string, Question>; made: Map<string, Change> } {
   const found = cache.get(drawing) ?? {
     asked: new Map(questions(drawing).map((one) => [one.text, one])),
-    made: new Map(changes(drawing).map((one) => [one.there.say, one])),
+    made: new Map([...retired(drawing), ...changes(drawing)].map((one) => [one.there.say, one])),
   };
   cache.set(drawing, found);
   return found;
+}
+
+/** Whether the code can still mark everything that a paper asks about a drawing. */
+export function knowsAll(paper: Paper, drawing: Drawing): boolean {
+  const { asked, made } = known(drawing);
+  const { questions: list, changes: three, tens = [] } = paper;
+  // Every second one is the opposite of the one before.
+  const rows = tens.every(({ text }, at) =>
+    at % 2 === 0 ? made.has(text) : made.get(tens[at - 1]?.text ?? "")?.back.say === text,
+  );
+  return (
+    rows && list.every(({ text }) => asked.has(text)) && three.every(({ text }) => made.has(text))
+  );
 }
 
 const changesFor = (items: readonly Item[], drawing: Drawing): Change[] =>

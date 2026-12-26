@@ -1,11 +1,13 @@
 // Answers that a person would call right or wrong, and whether the marking agrees.
-import { markChange, rightAnswer } from "../answers";
+import { join } from "node:path";
+import { knowsAll, markChange, rightAnswer } from "../answers";
 import { questions } from "../ask";
 import { callsOf, drawingsOf, load, makePapers } from "../calls";
 import { kept as compare } from "../compare";
 import { formOf, type FormName } from "../forms";
 import { isRight, numbered } from "../judge";
 import { random } from "../pick";
+import { Store } from "../store";
 import type { Found } from "./shared";
 
 interface Example {
@@ -126,6 +128,15 @@ const EXAMPLES: readonly Example[] = [
     wrong: ["None", "Service Access", "Access", "each switch", "switch", "All"],
   },
   {
+    drawing: "04-game-page",
+    asks: 'Which boxes directly inside Table can be seen in the case called "empty"? Name all, also',
+    right: [
+      ...["Nobody", "Nobody; none can always be seen", "Nobody, no others"],
+      "Nobody; no box is always visible",
+    ],
+    wrong: ["None", "none can always be seen", "Best", "Nobody, Best", "empty"],
+  },
+  {
     drawing: "05-admin-service",
     asks: "Which box is Service directly inside of?",
     right: ["Access", "the Access box", "Details.Access", "box Access"],
@@ -243,6 +254,16 @@ const CASES: readonly Case[] = [
     less: 0,
   },
   { what: "in tags", make: (text) => `<drawing>\n${text}</drawing>`, less: 0 },
+  {
+    what: "in the tags of its program",
+    make: (text) => `<system-reminder>\n${text}</system-reminder>\n`,
+    less: 0,
+  },
+  {
+    what: "in a fence with tags",
+    make: (text) => `\`\`\`html\n<drawing>\n${text}</drawing>\n\`\`\``,
+    less: 0,
+  },
   { what: "without empty lines", make: (text) => text.replace(/\n\n/g, "\n"), less: 0 },
   { what: "with more empty lines", make: (text) => text.replace(/\n/g, "\n\n"), less: 0 },
   { what: "with spaces at the end", make: (text) => text.replace(/\n/g, "  \n"), less: 0 },
@@ -374,7 +395,9 @@ export function spoiled(): Found {
 
 /** Every right answer of the first round's changing calls, handed over in all these ways. */
 export function messy(): Found {
-  const [papers, drawings] = [makePapers("1"), drawingsOf("1")];
+  // The paper that was really asked. So this also shows that its answers can still be marked.
+  const asked = new Store(join(import.meta.dirname, ".."), "1").papers();
+  const [papers, drawings] = [asked ?? makePapers("1"), drawingsOf("1")];
   let count = 0;
   const wrong = callsOf("1", papers, { size: "large", sees: true })
     .filter(({ task }) => task === "change")
@@ -438,5 +461,24 @@ export function forgotten(): Found {
     wrong: prices
       .filter(([, cost]) => Math.abs(cost - (marks ?? 0)) > 0.5)
       .map(([form, cost]) => `${cost.toFixed(1)} boxes and arrows are gone in ${form}`),
+  };
+}
+
+/** The questions of a round are saved. Whoever changes one in the code has to save new ones. */
+export function savedPapers(): Found {
+  const home = join(import.meta.dirname, "..");
+  const saved = (["1", "2"] as const).flatMap((round) => {
+    const papers = new Store(home, round).papers();
+    return [...(papers ?? [])].map(([name, paper]) => ({ round, name, paper }));
+  });
+  const drawings = load();
+  return {
+    said: `${saved.length} saved papers whose answers can still be marked`,
+    wrong: saved
+      .filter(({ name, paper }) => {
+        const drawing = drawings.get(name);
+        return !drawing || !knowsAll(paper, drawing);
+      })
+      .map(({ round, name }) => `results/${round}/asked.json asks something else about ${name}`),
   };
 }
