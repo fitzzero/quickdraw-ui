@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
 import { seek } from "#bones/address";
-import { type Box, spots, type Tree } from "#bones/tree";
+import { type Box, entries, type Tree } from "#bones/tree";
 import * as words from "#draw/index";
 
 const IMPORT = `import { ${Object.keys(words).join(", ")} } from "@fitzzero/quickdraw-ui/draw";\n`;
@@ -243,7 +243,7 @@ it("takes an address exactly when the tree finds it", () => {
     names.length === 0
       ? [[]]
       : parts(names.slice(1)).flatMap((rest) => [rest, [names[0] ?? "", ...rest]]);
-  const whole = spots(tree).map(({ path }) => path.split("."));
+  const whole = entries(tree).map(({ path }) => path.split("."));
   const all = whole.flatMap((names) => [...parts(names), [...names].reverse()]);
   const addresses = [...new Set(all.map((names) => names.join(".")))].filter(Boolean);
 

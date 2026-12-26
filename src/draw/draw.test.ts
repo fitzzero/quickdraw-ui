@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { spots, type Tree } from "#bones/tree";
+import { entries, type Tree } from "#bones/tree";
 import {
   box,
   button,
@@ -61,12 +61,12 @@ it("turns every word into its fact", () => {
           ...{ name: "Ask", over: "Home", at: "top left" },
           inside: [
             { name: "Name", kind: "field" },
-            { name: "Dark", kind: "switch" },
+            { name: "Dark", kind: "toggle" },
           ],
         },
         { name: "Again", same: "Home.Menu", rest: true },
         {
-          ...{ name: "Dragon", kind: "3D model", over: "Home.Menu.Save" },
+          ...{ name: "Dragon", kind: "model", over: "Home.Menu.Save" },
           near: [
             { side: "in front of", to: "Home.List.Row" },
             { side: "right of", to: "Home.List.Hint", by: 8 },
@@ -157,5 +157,5 @@ it("lists everything that only shows when the file loads", () => {
 
 it.each(readdirSync("drawings"))("loads drawings/%s", async (file) => {
   const { default: tree } = (await import(resolve("drawings", file))) as { default: Tree };
-  expect(spots(tree).length).toBeGreaterThan(5);
+  expect(entries(tree).length).toBeGreaterThan(5);
 });

@@ -1,25 +1,25 @@
 // Addresses: how a name finds its box, and how short an address can be.
-import { type Box, type Spot, spots, type Tree } from "#bones/tree";
+import { type Box, type Entry, entries, type Tree } from "#bones/tree";
 
-const known = new WeakMap<Tree, ReadonlyMap<string, readonly Spot[]>>();
+const known = new WeakMap<Tree, ReadonlyMap<string, readonly Entry[]>>();
 
 /** The boxes with this name. */
-function called(tree: Tree, name: string): readonly Spot[] {
+function called(tree: Tree, name: string): readonly Entry[] {
   let names = known.get(tree);
   if (!names) {
-    names = byName(spots(tree));
+    names = byName(entries(tree));
     known.set(tree, names);
   }
   return names.get(name) ?? [];
 }
-function byName(list: readonly Spot[]): ReadonlyMap<string, readonly Spot[]> {
-  const names = new Map<string, Spot[]>();
-  for (const spot of list) {
-    const others = names.get(spot.box.name);
+function byName(list: readonly Entry[]): ReadonlyMap<string, readonly Entry[]> {
+  const names = new Map<string, Entry[]>();
+  for (const entry of list) {
+    const others = names.get(entry.box.name);
     if (others) {
-      others.push(spot);
+      others.push(entry);
     } else {
-      names.set(spot.box.name, [spot]);
+      names.set(entry.box.name, [entry]);
     }
   }
   return names;
@@ -43,7 +43,7 @@ function means(path: string, address: string): boolean {
 }
 
 /** The boxes an address fits. When one of them holds all the others, only that one is meant. */
-function fitting(tree: Tree, address: string): readonly Spot[] {
+function fitting(tree: Tree, address: string): readonly Entry[] {
   const same = called(tree, address.slice(address.lastIndexOf(".") + 1));
   const exact = same.find(({ path }) => path === address);
   if (exact) {
@@ -55,7 +55,7 @@ function fitting(tree: Tree, address: string): readonly Spot[] {
 }
 
 /** The one box an address means, or a sentence that says why there is none. */
-export function seek(tree: Tree, address: string): Spot | string {
+export function seek(tree: Tree, address: string): Entry | string {
   const [first, ...more] = fitting(tree, address);
   if (!first) {
     return `no box is called "${address}"`;
@@ -68,7 +68,7 @@ export function seek(tree: Tree, address: string): Spot | string {
 }
 
 /** The one box an address means. Throws when it fits none, or more than one. */
-export function find(tree: Tree, address: string): Spot {
+export function find(tree: Tree, address: string): Entry {
   const found = seek(tree, address);
   if (typeof found === "string") {
     throw new Error(found);

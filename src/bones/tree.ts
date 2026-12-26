@@ -10,8 +10,8 @@ export const KINDS = [
   "button",
   "link",
   "field",
-  "switch",
-  "3D model",
+  "toggle",
+  "model",
   "service",
   "database",
   "files",
@@ -97,31 +97,31 @@ export interface Tree {
 }
 
 /** A box and where it is. */
-export interface Spot {
+export interface Entry {
   readonly box: Box;
   /** Its whole address: the names from the outside in, with dots between them. */
   readonly path: string;
   /** Its number: how many boxes stand before it. */
   readonly index: number;
   /** The box it's inside of. A box at the top has none. */
-  readonly parent?: Spot;
+  readonly parent?: Entry;
 }
 
-const known = new WeakMap<Tree, readonly Spot[]>();
+const known = new WeakMap<Tree, readonly Entry[]>();
 
 /** Every box in the order it's written, each before what is inside it. Worked out once a tree. */
-export function spots(tree: Tree): readonly Spot[] {
+export function entries(tree: Tree): readonly Entry[] {
   const before = known.get(tree);
   if (before) {
     return before;
   }
-  const found: Spot[] = [];
-  const walk = (boxes: readonly Box[], parent?: Spot): void => {
+  const found: Entry[] = [];
+  const walk = (boxes: readonly Box[], parent?: Entry): void => {
     for (const box of boxes) {
       const path = parent ? `${parent.path}.${box.name}` : box.name;
-      const spot: Spot = { box, path, index: found.length, ...(parent && { parent }) };
-      found.push(spot);
-      walk(box.inside ?? [], spot);
+      const entry: Entry = { box, path, index: found.length, ...(parent && { parent }) };
+      found.push(entry);
+      walk(box.inside ?? [], entry);
     }
   };
   walk(tree.boxes);

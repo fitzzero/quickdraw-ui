@@ -1,7 +1,7 @@
 // Puts a drawing in order that somebody has just written: every address becomes whole. What
 // can't be is left out and listed, all of it at once. No box moves.
 import { isIn, seek } from "#bones/address";
-import { type Arrow, type Box, type Spot, spots, type Tree } from "#bones/tree";
+import { type Arrow, type Box, type Entry, entries, type Tree } from "#bones/tree";
 
 export interface Wrong {
   /** The address of the box with the mistake. */
@@ -16,7 +16,7 @@ export interface Read {
 type Fail = (box: string, what: string) => undefined;
 
 /** A tree in order comes back as the same object. */
-export function settle(raw: Tree): Read {
+export function resolve(raw: Tree): Read {
   const wrong: Wrong[] = [];
   const fail: Fail = (box, what) => {
     wrong.push({ box, what });
@@ -24,7 +24,7 @@ export function settle(raw: Tree): Read {
   const boxes = sound(raw.boxes, "", fail);
   // From here on no two boxes have the same address, so they can be looked up.
   const tree = boxes === raw.boxes ? raw : { ...raw, boxes };
-  const whole = new Map(spots(tree).map((spot) => [spot.path, wholeBox(tree, spot, fail)]));
+  const whole = new Map(entries(tree).map((entry) => [entry.path, wholeBox(tree, entry, fail)]));
   const next = {
     boxes: swap(boxes, "", whole),
     arrows: keep(
@@ -151,11 +151,11 @@ function* wrongSizes({ wide, high, thick, turned, near = [] }: Box): Generator<M
 }
 
 /** The box with whole addresses, without those that can't be. */
-function wholeBox(tree: Tree, spot: Spot, fail: Fail): Box {
-  const { box, path } = spot;
+function wholeBox(tree: Tree, entry: Entry, fail: Fail): Box {
+  const { box, path } = entry;
   const whole = (
     address: string | undefined,
-    wrong: (tree: Tree, spot: Spot, other: Spot) => string | undefined = () => undefined,
+    wrong: (tree: Tree, entry: Entry, other: Entry) => string | undefined = () => undefined,
   ): string | undefined => {
     if (address === undefined) {
       return undefined;
@@ -164,7 +164,7 @@ function wholeBox(tree: Tree, spot: Spot, fail: Fail): Box {
     if (typeof other === "string") {
       return fail(path, other);
     }
-    const why = other === spot ? `no other box is called "${address}"` : wrong(tree, spot, other);
+    const why = other === entry ? `no other box is called "${address}"` : wrong(tree, entry, other);
     return why === undefined ? other.path : fail(path, why);
   };
   const near = box.near?.flatMap((one) => {
@@ -178,27 +178,27 @@ function wholeBox(tree: Tree, spot: Spot, fail: Fail): Box {
   });
 }
 
-const screenOf = ({ path }: Spot): string => path.split(".", 1)[0] ?? path;
+const screenOf = ({ path }: Entry): string => path.split(".", 1)[0] ?? path;
 
 /** Why a box can't lie over this other one, if it can't. */
-function wrongOver(tree: Tree, spot: Spot, over: Spot): string | undefined {
-  const { name } = spot.box;
-  if (spot.parent && screenOf(spot) !== screenOf(over)) {
+function wrongOver(tree: Tree, entry: Entry, over: Entry): string | undefined {
+  const { name } = entry.box;
+  if (entry.parent && screenOf(entry) !== screenOf(over)) {
     return `"${name}" can't lie over a box of another screen`;
   }
-  return restsOn(tree, over, spot) ? `"${name}" can't lie over itself` : undefined;
+  return restsOn(tree, over, entry) ? `"${name}" can't lie over itself` : undefined;
 }
 
 /** Whether the other one is below this box. Below it is what it stands in and what it lies over. */
-function restsOn(tree: Tree, spot: Spot, other: Spot, seen = new Set<Spot>()): boolean {
-  if (spot === other) {
+function restsOn(tree: Tree, entry: Entry, other: Entry, seen = new Set<Entry>()): boolean {
+  if (entry === other) {
     return true;
   }
-  if (seen.has(spot)) {
+  if (seen.has(entry)) {
     return false;
   }
-  seen.add(spot);
-  const { box, parent } = spot;
+  seen.add(entry);
+  const { box, parent } = entry;
   const over = box.over === undefined ? undefined : seek(tree, box.over);
   return [parent, over].some(
     (next) => typeof next === "object" && restsOn(tree, next, other, seen),
@@ -206,11 +206,11 @@ function restsOn(tree: Tree, spot: Spot, other: Spot, seen = new Set<Spot>()): b
 }
 
 /** Why a box can't repeat this part, if it can't. */
-const wrongSame = (tree: Tree, { box, path }: Spot, part: Spot): string | undefined =>
+const wrongSame = (tree: Tree, { box, path }: Entry, part: Entry): string | undefined =>
   holds(tree, part, path) ? `"${box.name}" can't be a part of itself` : undefined;
 
 /** Whether a part holds the box at this path, when everything it repeats is drawn out. */
-function holds(tree: Tree, part: Spot, path: string, seen = new Set<Spot>()): boolean {
+function holds(tree: Tree, part: Entry, path: string, seen = new Set<Entry>()): boolean {
   if (isIn(path, part.path)) {
     return true;
   }

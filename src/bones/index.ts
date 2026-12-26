@@ -1,5 +1,5 @@
 export { find, insideOf, partOf, short } from "#bones/address";
-export { type Read, settle, type Wrong } from "#bones/settle";
+export { type Read, resolve, type Wrong } from "#bones/resolve";
 export {
   type Arrow,
   type Box,
@@ -11,7 +11,7 @@ export {
   PLACES,
   type Side,
   SIDES,
-  type Spot,
-  spots,
+  type Entry,
+  entries,
   type Tree,
 } from "#bones/tree";
