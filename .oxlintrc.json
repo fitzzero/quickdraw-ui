@@ -19,6 +19,10 @@
             "message": "This file also runs on iOS, where there is no document. The player passes in what it needs."
           },
           {
+            "name": "globalThis",
+            "message": "It's a way around the rules for this file. The player passes in what it needs."
+          },
+          {
             "name": "fetch",
             "message": "This file loads nothing. The app loads the data, the engine draws it."
           },
