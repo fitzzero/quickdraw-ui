@@ -125,7 +125,7 @@ it("gives a part used again its own facts on top of the part's", () => {
 it("shows a name where it helps", () => {
   const home = drawing({
     Home: screen({
-      Row: row.high(72)({ Inside: column({ Line: text("Hi") }), Space: box, Icon: picture }),
+      Bar: row.high(72)({ Inside: column({ Line: text("Hi") }), Space: box, Icon: picture }),
       Photo: picture.wide(200),
       Dot: box.wide(12),
       Drawer: column.over("Home").at("left")({ Go: link("Go") }),
@@ -138,7 +138,7 @@ it("shows a name where it helps", () => {
     Object.fromEntries(list.cells.map((one) => [one.box.name, one.named]));
   expect(named(pageOf(home, "Home"))).toEqual({
     // A whole page has its name in the lab, and a low row no room for more of them.
-    ...{ Home: undefined, Row: "edge", Inside: undefined, Line: undefined },
+    ...{ Home: undefined, Bar: "edge", Inside: undefined, Line: undefined },
     ...{ Space: "middle", Icon: undefined, Photo: "middle", Dot: undefined, Card: undefined },
     // Its edge lies at the edge of the page, so the name would be cut off there.
     ...{ Drawer: "top", Go: undefined },
@@ -148,6 +148,29 @@ it("shows a name where it helps", () => {
   expect(named(pageOf(home, "Gate"))).toEqual({ Gate: undefined });
   const silent = prepare(home, "Home", withoutNames(bones));
   expect(silent.cells.some((one) => one.named)).toBe(false);
+});
+
+it("shows nothing of a box that only puts others in order", () => {
+  const home = drawing({
+    Home: screen({
+      Row: row({ Card: column({ Line: text("Hi") }), "Column 2": column({ Photo: picture }) }),
+      Rows: row({ Dot: box }),
+      "Row 2": row.many({ Name: text }),
+    }),
+  });
+  const page = pageOf(home, "Home");
+  const seen = (name: string): readonly unknown[] => {
+    const { look, named } = cell(page, name);
+    return [look.padY, look.padX, look.line, look.fill, named];
+  };
+  const nothing = [0, 0, 0, 0, undefined];
+  expect([seen("Row"), seen("Column 2")]).toEqual([nothing, nothing]);
+  expect(cell(page, "Row").look.gap).toBe(bones.kinds.row?.gap);
+  // Nobody sees that there is one more box around it. So it isn't darker than what stands beside.
+  expect(cell(page, "Card").look.fill).toBe(cell(page, "Rows").look.fill);
+  // This name is somebody's own, and one of many is always meant.
+  const [entry] = cell(page, "Row 2").rows?.cells ?? [];
+  expect([cell(page, "Rows"), entry].map((one) => one?.look.line)).toEqual([1, 1]);
 });
 
 it("finds the screen by any address that fits, and says when there is none", () => {

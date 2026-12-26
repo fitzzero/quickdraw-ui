@@ -50,7 +50,7 @@ it.each<[change: Change, says: string, done: Change, back: readonly Change[]]>([
     { do: "add", into: "Chats.List", box: FAILED },
     'new Failed: text "Oh", in List',
     { do: "add", into: "Chats.List", box: FAILED, place: { after: "Chats.List.Hint" } },
-    [{ do: "remove", box: "Chats.List.Failed" }],
+    [{ do: "remove", box: "Chats.List.Failed", ifEmpty: true }],
   ],
   [
     { do: "set", box: "Chats.Head", facts: { high: 64, wide: 300 }, not: ["row"] },
@@ -135,6 +135,23 @@ it("never takes another box for one that's gone", () => {
     'no box is called "Home.Save"',
     'no box is called "Home.Save"',
   ]);
+});
+
+it("takes a box away only if it's empty, when that is asked for", () => {
+  const ifEmpty = true;
+  const full = change(chats, [
+    { do: "remove", box: "Chats.Head", ifEmpty },
+    // Somebody else was faster.
+    { do: "remove", box: "Chats.Gone", ifEmpty },
+  ]);
+  expect(full.tree).toBe(chats);
+  expect([...full.did, ...full.wrong]).toEqual([]);
+  const hint: Change = { do: "remove", box: "Chats.List.Hint", ifEmpty };
+  const empty = change(chats, [hint]);
+  expect(saysOf(empty)).toEqual(["Hint is gone"]);
+  // It still says so for a tree on which something is in there by then.
+  expect(empty.did[0]?.done).toEqual(hint);
+  expect(equal(takeBack(empty), chats)).toBe(true);
 });
 
 it("puts a box last when its neighbor is gone, but before what lies on top", () => {
@@ -334,6 +351,27 @@ rename Shop.Save: Go`,
     ["Home.Head.Save", "Home.Bar.Save"],
     ["Home.List", "Home.Bar.List"],
     ["Home.List.Row", "Home.Bar.List.Row"],
+  ]);
+});
+
+it("tells where the empty ones were that have gone", () => {
+  const tree = read("Home\n  Card\n    Row\n      Column\n      Save\n  Bar\n    Save\nShop\n");
+  const { moved } = change(tree, [
+    { do: "remove", box: "Home.Card.Row.Save" },
+    { do: "remove", box: "Home.Card.Row.Column", ifEmpty: true },
+    { do: "remove", box: "Home.Card.Row", ifEmpty: true },
+    { do: "rename", box: "Home.Card", name: "Board" },
+    // Whoever takes this one away means it, and everything in it.
+    { do: "remove", box: "Home.Bar" },
+    // Around this one, there is no box.
+    { do: "remove", box: "Shop", ifEmpty: true },
+  ]);
+  expect([...moved]).toEqual([
+    ["Home.Card", "Home.Board"],
+    ["Home.Card.Row.Column", "Home.Board."],
+    ["Home.Card.Row", "Home.Board."],
+    // Whoever means this one finds nothing, and no other "Save".
+    ["Home.Card.Row.Save", "Home.Card.Row.Save"],
   ]);
 });
 
