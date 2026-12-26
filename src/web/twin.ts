@@ -312,7 +312,7 @@ export class Twin {
   /** Whether a field shows something else than what code gives, because somebody has just typed it. */
   isTyped({ part, at }: Spot): boolean {
     const field = this.fieldAt(part, at);
-    return field !== this.composing && field.value !== (handsOf(part.given[at]).value ?? "");
+    return field !== this.composing && field.value !== valueOf(part, at);
   }
   /** Brings what stands in a field in line with what code gives. Says whether the picture shows that. */
   write({ part, at }: Spot): boolean {
@@ -320,7 +320,7 @@ export class Twin {
       return false;
     }
     const field = this.fieldAt(part, at);
-    const { value = "" } = handsOf(part.given[at]);
+    const value = valueOf(part, at);
     const isTyping = field.matches(":focus");
     // The cursor stays where it is, counted from the end: what somebody typed stands before it.
     const behind = field.value.length - (field.selectionEnd ?? 0);
@@ -381,6 +381,9 @@ export class Twin {
     }
   }
 }
+/** What a field should show. It's one line, and a browser leaves out everything that ends one. */
+const valueOf = ({ given }: Part, at: number): string =>
+  (handsOf(given[at]).value ?? "").replaceAll(/[\r\n]/g, "");
 /** Whether something in a list of boxes can lie on top of something. In most rows, nothing does. */
 const canLift = ({ cells }: Cells): boolean =>
   cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));

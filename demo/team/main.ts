@@ -19,6 +19,8 @@ interface State {
   readonly code: string;
   readonly isQuiet: boolean;
   readonly isMenu: boolean;
+  /** How many dialogs are open. The second one comes from a button in the first. */
+  readonly dialogs: number;
   /** What happened last. */
   readonly said: string;
 }
@@ -34,14 +36,14 @@ const without = (groups: readonly Group[], { id, group }: Person): readonly Grou
 const team: Screen<State> = {
   start: () => ({
     groups: [groupOf("Kitchen", "Ada Ben Cleo"), groupOf("Garden", "Dan Ella")],
-    ...{ code: "", isQuiet: false, isMenu: false, said: "Nothing yet" },
+    ...{ code: "", isQuiet: false, isMenu: false, dialogs: 0, said: "Nothing yet" },
   }),
   // The tests change the state by hand.
   follow: (set) => {
     Object.assign(window, { set });
     return () => undefined;
   },
-  show: ({ groups, code, isQuiet, isMenu, said }, set) => {
+  show: ({ groups, code, isQuiet, isMenu, dialogs, said }, set) => {
     // Both of these know the code as it is right now. The rows don't run again when it changes.
     const MemberRow = (person: Person): Fill<typeof Drawing, "Member"> => {
       if (person.id === "Nobody") {
@@ -62,6 +64,7 @@ const team: Screen<State> = {
       Member: each(people, MemberRow),
     });
     const close = (): void => set(() => ({ isMenu: false }));
+    const show = (count: number) => (): void => set(() => ({ dialogs: count }));
     return fill(Drawing, "Team", {
       Menu: () => set((now) => ({ isMenu: !now.isMenu })),
       Code: { value: code, onType: (text) => set(() => ({ code: text.replaceAll(/\D/g, "") })) },
@@ -70,6 +73,9 @@ const team: Screen<State> = {
       Said: said,
       Help: "#help",
       Actions: isMenu ? { Rename: close, Leave: () => undefined, onClose: close } : null,
+      Rules: show(1),
+      Paper: dialogs > 0 ? { More: show(2), onClose: show(0) } : null,
+      "Fine print": dialogs > 1 ? { Agree: show(0), onClose: show(1) } : null,
     });
   },
 };

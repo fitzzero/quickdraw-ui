@@ -27,11 +27,21 @@ export default drawing({
         }),
       }),
     }),
-    Said: text,
-    Help: link("Help"),
+    Foot: row({
+      Said: text.rest,
+      Help: link("Help"),
+      Rules: button("Rules").to("Paper", "opens"),
+    }),
     Actions: column.over("Groups").at("top left")({
       Rename: button("Rename"),
       Leave: button("Leave"),
+    }),
+    Paper: column.over("Team").at("middle")({
+      Head: title("The rules"),
+      More: button("More").to("Fine print", "opens"),
+    }),
+    "Fine print": column.over("Team").at("bottom")({
+      Agree: button("Agree"),
     }),
   }),
 });

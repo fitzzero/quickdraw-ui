@@ -116,6 +116,31 @@ test("a menu closes by Escape, by its button, and by a press beside it", async (
   await says(page, "Hello Ella ");
 });
 
+test("a dialog on top of another one gives the focus back to that", async ({ page }) => {
+  const [rules, print] = [
+    page.getByRole("dialog", { name: "The rules" }),
+    page.getByRole("dialog", { name: "Fine print" }),
+  ];
+  const open = async (): Promise<void> => {
+    await button(page, "Rules").press("Enter");
+    await expect(button(page, "More")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(button(page, "Agree")).toBeFocused();
+  };
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(print).toBeHidden();
+  await expect(button(page, "More")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(rules).toBeHidden();
+  await expect(button(page, "Rules")).toBeFocused();
+  // Both go at once. What opened the second one is gone as well, so it's what opened the first.
+  await open();
+  await page.keyboard.press("Enter");
+  await expect(rules).toBeHidden();
+  await expect(button(page, "Rules")).toBeFocused();
+});
+
 test("an item that nobody expected costs its own row, and not the page", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", ({ message }) => errors.push(message));
