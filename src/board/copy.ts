@@ -36,7 +36,7 @@ import {
   seedFromConfirmed,
   type TrackedChange,
   trackedOfDid,
-  tryPatchUntouchedPages,
+  tryFastForeignHear,
   WENT_BACK,
 } from "#board/sync";
 import type { Beside, Sent, Start, Stroke } from "#board/wire";
@@ -220,11 +220,11 @@ export class Copy {
     if (stroke.page === this.page) {
       return this.hearOwnConfirmed(stroke, answer);
     }
-    const patched = tryPatchUntouchedPages(
+    const patched = tryFastForeignHear(
       oldSure,
       this.sure,
       answer.moved,
-      stroke.beside,
+      stroke,
       this.mine,
       this.alreadyInSure,
       this.shown,

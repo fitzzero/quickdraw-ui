@@ -1,4 +1,5 @@
-// Reconnection, two-server stroke-id handoff, and confirmed-head / untouched-page fast paths.
+// Reconnection, two-server stroke-id handoff, and confirmed-head / foreign-stroke fast paths.
+export { sameAsShownHead, tryFastForeignHear } from "#board/fast";
 export { coveredSinceOf, doneIdAt, KEEP, runOf } from "#board/room";
 export {
   type AppliedStep,
@@ -16,11 +17,11 @@ import {
   type TrackedChange,
   transportAt,
 } from "#board/transport";
-import type { Beside, Start, Stroke } from "#board/wire";
-import type { Change, Did } from "#bones/act";
+import type { Start } from "#board/wire";
+import type { Did } from "#bones/act";
 import { nameIn } from "#bones/address";
 import { readText } from "#bones/text";
-import { type Box, type Facts, isSame, type Tree } from "#bones/tree";
+import type { Tree } from "#bones/tree";
 
 export const EMPTY_TREE: Tree = { boxes: [], arrows: [] };
 export const AWAY_TOO_LONG =
@@ -59,139 +60,6 @@ export function missingAddNotice(
     return undefined;
   }
   return lostBoxSentence([nameIn(missing.change.into ?? "") || "box"]);
-}
-
-/** True when the server executed the exact changes and places that `mine[0]` already showed. */
-export function sameAsShownHead(
-  head:
-    | {
-        readonly id: string;
-        readonly live?: { readonly did: readonly Did[]; readonly beside?: Beside } | undefined;
-      }
-    | undefined,
-  stroke: Stroke,
-): boolean {
-  if (head?.id !== stroke.id || !head.live) {
-    return false;
-  }
-  const shownChanges = head.live.did.map(({ done }) => done);
-  const shownBeside = head.live.beside;
-  if ((stroke.beside?.notes?.length ?? 0) > 0 || (shownBeside?.notes?.length ?? 0) > 0) {
-    return false;
-  }
-  return isSame(stroke.changes, shownChanges) && isSame(stroke.beside?.places, shownBeside?.places);
-}
-
-const topPageOf = (address: string): string => address.split(".", 1)[0] ?? "";
-
-function factsTouchPages(facts: Facts, pages: ReadonlySet<string>): boolean {
-  if (facts.over !== undefined && pages.has(topPageOf(facts.over))) {
-    return true;
-  }
-  if (facts.same !== undefined && pages.has(topPageOf(facts.same))) {
-    return true;
-  }
-  return facts.near?.some((n) => pages.has(topPageOf(n.to))) === true;
-}
-
-function boxTouchesPages(box: Box, pages: ReadonlySet<string>): boolean {
-  if (factsTouchPages(box, pages)) {
-    return true;
-  }
-  return box.inside?.some((child) => boxTouchesPages(child, pages)) === true;
-}
-
-function changeTouchesPages(one: Change, pages: ReadonlySet<string>): boolean {
-  switch (one.do) {
-    case "add":
-      return !one.into || pages.has(topPageOf(one.into)) || boxTouchesPages(one.box, pages);
-    case "set":
-      return pages.has(topPageOf(one.box)) || factsTouchPages(one.facts, pages);
-    case "rename":
-    case "remove":
-      return !one.box.includes(".") || pages.has(topPageOf(one.box));
-    case "move":
-      return (
-        !one.box.includes(".") ||
-        !one.into ||
-        pages.has(topPageOf(one.box)) ||
-        pages.has(topPageOf(one.into))
-      );
-    case "connect":
-    case "disconnect":
-      return true;
-  }
-}
-
-function collectChangedPages(oldSure: Tree, newSure: Tree): Map<string, Box> | undefined {
-  if (oldSure.arrows !== newSure.arrows || oldSure.boxes.length !== newSure.boxes.length) {
-    return undefined;
-  }
-  const changed = new Map<string, Box>();
-  for (const [index, oldBox] of oldSure.boxes.entries()) {
-    const newBox = newSure.boxes[index];
-    if (!newBox || oldBox.name !== newBox.name) {
-      return undefined;
-    }
-    if (oldBox !== newBox) {
-      changed.set(newBox.name, newBox);
-    }
-  }
-  return changed;
-}
-
-/**
- * When a foreign stroke only changed pages that no waiting stroke touches (with no moves, arrows,
- * or beside state), swaps the updated pages straight into `shown` in O(#pages).
- */
-export function tryPatchUntouchedPages(
-  oldSure: Tree,
-  newSure: Tree,
-  moved: Moved,
-  strokeBeside: Beside | undefined,
-  mine: readonly {
-    readonly id: string;
-    readonly tracked: readonly TrackedChange[];
-    readonly beside?: Beside;
-    readonly undoes?: string;
-  }[],
-  alreadyInSure: ReadonlySet<string>,
-  currentShown: Tree,
-): Tree | undefined {
-  if (moved.size > 0 || strokeBeside !== undefined || mine.length === 0) {
-    return undefined;
-  }
-  const changed = collectChangedPages(oldSure, newSure);
-  if (!changed) {
-    return undefined;
-  }
-  if (changed.size === 0) {
-    return currentShown;
-  }
-  const changedNames = new Set(changed.keys());
-  for (const item of mine) {
-    if (
-      item.beside !== undefined ||
-      item.undoes !== undefined ||
-      alreadyInSure.has(item.id) ||
-      item.tracked.some((t) => changeTouchesPages(t.change, changedNames))
-    ) {
-      return undefined;
-    }
-  }
-  const oldByName = new Map(oldSure.boxes.map((b) => [b.name, b]));
-  const nextBoxes: Box[] = [];
-  for (const top of currentShown.boxes) {
-    const replacement = changed.get(top.name);
-    if (!replacement) {
-      nextBoxes.push(top);
-    } else if (top === oldByName.get(top.name)) {
-      nextBoxes.push(replacement);
-    } else {
-      return undefined;
-    }
-  }
-  return { ...currentShown, boxes: nextBoxes };
 }
 
 function allKnownByIds(

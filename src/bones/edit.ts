@@ -68,12 +68,21 @@ function pointingOn(top: Box): ReadonlyMap<Entry, readonly string[]> {
   return pointing;
 }
 /** The boxes that lie over, stand beside or repeat the one at this address, or one inside it. */
-export const pointingInto = (tree: Tree, path: string): readonly Entry[] =>
-  tree.boxes.flatMap((top) =>
-    [...pointingOn(top)].flatMap(([entry, to]) =>
-      to.some((address) => isIn(address, path)) ? [entry] : [],
-    ),
-  );
+export function pointingInto(tree: Tree, path: string): readonly Entry[] {
+  const found: Entry[] = [];
+  for (const top of tree.boxes) {
+    const pointing = pointingOn(top);
+    if (pointing.size === 0) {
+      continue;
+    }
+    for (const [entry, to] of pointing) {
+      if (to.some((address) => isIn(address, path))) {
+        found.push(entry);
+      }
+    }
+  }
+  return found;
+}
 
 /** Once a box is somewhere else, everything that pointed to it or into it points there. */
 export function follow(before: Tree, after: Tree, from: string, to: string): Tree {
