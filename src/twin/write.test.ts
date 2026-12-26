@@ -228,6 +228,17 @@ it("writes no more rows than a screen can show", () => {
     said({ Chat: each(items, (id: number) => ({ is: null, Name: `No. ${id}` })) }),
   );
   expect(body.match(/role="listitem"/g)).toHaveLength(24);
+  // The others are room, 72 high and with a gap of 10 before each. So a scroll bar is right at once.
+  expect(tagOf(body, 'role="list"')).toContain(`style="padding-bottom:${476 * 82}px"`);
+  expect(tagOf(body, 'aria-posinset="24"')).toContain(
+    'role="listitem" aria-posinset="24" aria-setsize="500"',
+  );
+  // A list of 200 has all of its rows as soon as the page runs. Then a browser counts them by itself.
+  const short = bodyOf(
+    said({ Chat: each(items.slice(300), (id: number) => ({ is: null, Name: `No. ${id}` })) }),
+  );
+  expect(short.match(/role="listitem"/g)).toHaveLength(24);
+  expect(short).not.toMatch(/aria-(posinset|setsize)|style=/);
 });
 
 it("follows the device when the skin knows the dark", () => {

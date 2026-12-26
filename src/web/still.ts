@@ -3,8 +3,10 @@
 // do. So the style sheets switch it off, and this is the one rule for all.
 import { outwards } from "#web/focus";
 
-/** Rows, and the boxes that stand among them in what scrolls. */
-const THINGS = ":scope>.in>*,.r>*";
+/** Rows, and the boxes that stand among them in what scrolls. One that isn't there has no place. */
+const THINGS = ":scope>.in>:not([hidden]),.r>:not([hidden])";
+/** More than any screen shows. When one of them goes, the next one counts. */
+const MANY = 30;
 /** Closer than this, two places are the same. */
 const SAME = 0.01;
 
@@ -37,16 +39,14 @@ export function holdStill(root: HTMLElement): (went: ReadonlySet<Element>, zoom:
  */
 function seenIn(view: HTMLElement): readonly (readonly [Element, number])[] {
   const things = [...view.querySelectorAll(THINGS)].filter((one) => one.closest(".v") === view);
-  const { top, height } = view.getBoundingClientRect();
-  const placeOf = (at: number): number => topOf(things[at] as Element) - top;
+  const top = topOf(view);
   let [low, high] = [0, things.length];
   while (low < high) {
     const middle = (low + high) >> 1;
-    [low, high] = placeOf(middle) < 0 ? [middle + 1, high] : [low, middle];
+    [low, high] = topOf(things[middle] as Element) < top ? [middle + 1, high] : [low, middle];
   }
-  const seen: (readonly [Element, number])[] = [];
-  for (let at = low; at < things.length && placeOf(at) < height; at++) {
-    seen.push([things[at] as Element, placeOf(at)]);
-  }
-  return low > 0 ? [...seen, [things[low - 1] as Element, placeOf(low - 1)]] : seen;
+  return [...things.slice(low, low + MANY), ...things.slice(0, low).slice(-1)].map((thing) => [
+    thing,
+    topOf(thing) - top,
+  ]);
 }

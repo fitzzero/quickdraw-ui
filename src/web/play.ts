@@ -158,12 +158,12 @@ class Player implements Stage {
   update(): void {
     if (this.isOld) {
       this.isOld = false;
-      this.follow(this.opened.show());
-      if (!this.typed && !(this.isDue && this.isDrawn) && !this.twin.isWaiting) {
-        // Nothing is left to do for the next frame.
+      if (!this.typed && !(this.isDue && this.isDrawn)) {
+        // Nothing is left to do for the next frame, unless there is after this.
         cancelAnimationFrame(this.asked);
         this.asked = 0;
       }
+      this.follow(this.opened.show());
     }
   }
   private follow(page: Filled): void {
@@ -181,10 +181,10 @@ class Player implements Stage {
     } else {
       this.write(page);
     }
-    if (this.twin.isWaiting) {
+    this.hands.tops.settle();
+    if (this.twin.settle()) {
       this.ask();
     }
-    this.hands.tops.settle();
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
@@ -259,13 +259,13 @@ class Player implements Stage {
     this.isDue = false;
     twin.zoom = this.zoomNow();
     // The rows that a picture needs are there before it's drawn. All others come when there is none.
-    twin.reach(isQuiet ? MORE : 0);
+    const isWaiting = twin.reach(isQuiet ? MORE : 0);
     if (painter && isDrawing) {
       this.pictureNow().draw(painter, this.wide, this.high);
       options.checks?.picture(twin.part, (at) => twin.placeAt(twin.part, at));
     }
     this.turn(canDraw);
-    if (twin.isWaiting) {
+    if (isWaiting) {
       this.ask();
     }
   }

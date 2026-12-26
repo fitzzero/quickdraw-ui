@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
 import { column, drawing, each, row, screen, text } from "#draw/index";
-import { FIRST, MOST } from "#engine/around";
 import { type Part, take } from "#engine/given";
-import { List } from "#engine/list";
+import { List, MOST } from "#engine/list";
 import { type Cell, type Cells, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 
@@ -190,9 +189,9 @@ it("has only the rows near the ones that one sees", () => {
   const reader = new Reader(1000);
   const { list } = reader;
   expect([list.pitch, list.isLong, list.count]).toEqual([PITCH, true, 1000]);
-  // As many as a page begins with, before anybody has looked at it. The others follow, a few at a time.
-  expect(reader.numbers.length).toBe(FIRST);
-  expect(reader.rest()).toBe(Math.ceil((MOST - FIRST) / MORE));
+  // First those that one sees, also when that's only a bit of them. The others follow, a few at a time.
+  expect(reader.numbers).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  expect(reader.rest()).toBe(Math.ceil((MOST - 9) / MORE));
   reader.check();
   expect(reader.numbers).toEqual(people(MOST).map(({ id }) => id));
   expect(reader.ran).toBe(MOST);
@@ -288,9 +287,10 @@ it("has all of its rows until there are more than 200, and again once there are 
   reader.check();
   reader.show([]);
   expect(reader.list.rows).toEqual([]);
-  // Whoever comes with many at once begins with the first ones again.
+  // Many come at once. Nobody has any row before somebody says what one sees.
+  reader.list.give(each(people(5000, 7000), ChatRow));
+  expect([reader.list.count, reader.numbers]).toEqual([5000, []]);
   reader.show(people(5000, 7000));
-  expect(reader.numbers.length).toBe(FIRST);
   reader.check();
 });
 

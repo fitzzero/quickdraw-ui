@@ -5,14 +5,23 @@
 // A long list has only the rows around those that one sees. There, all are equally high. So a row stands
 // at its number times that, and nobody needs the others for it.
 import type { Item, Rows } from "#draw/needs";
-import { Around, FIRST, isLong } from "#engine/around";
 import { newPart, type Part } from "#engine/given";
-import type { Cells } from "#engine/page";
+import type { Cell, Cells } from "#engine/page";
+
+/**
+ * So many rows a long list has at a time. A list with no more than that has all of them, and a browser
+ * finds every word in it.
+ */
+export const MOST = 200;
+/** Whether a list has only some of its rows. For that, it has to know where each would stand. */
+export const isLong = ({ pitch = 0 }: Pick<Cell, "pitch">, count: number): boolean =>
+  pitch > 0 && count > MOST;
+/** A row goes for a nearer one only when it's so much farther away. Or two of them would take turns. */
+const SLACK = 16;
 
 type Id = string | number;
 const idOf = (item: Item): Id => (typeof item === "object" ? item.id : item);
 const NOTHING: Rows<unknown> = { items: undefined, row: () => undefined, shared: undefined };
-const NOBODY: ReadonlySet<Part> = new Set();
 
 export class List {
   /** The boxes of one row. */
@@ -21,16 +30,17 @@ export class List {
   readonly pitch: number;
   /** The rows that exist, in their order. It stays the same array for as long as nothing in that changes. */
   rows: readonly Part[] = [];
+  /** The same rows by their numbers. */
+  there = new Map<number, Part>();
   /** How many rows there would be with all that don't exist. */
   count = 0;
-  /** Rows that went elsewhere in the list with the last items. All others still follow each other as before. */
-  went = NOBODY;
+  /** Rows that went elsewhere when `rows` changed last. All others still follow each other as before. */
+  went: ReadonlySet<Part> = new Set();
   /** Some are still missing around what one sees. They come a few at a time, while nothing else happens. */
   isWaiting = false;
   /** The rows that one sees, as `see` was told. */
   seen: readonly Part[] = [];
   private given = NOTHING;
-  private there = new Map<number, Part>();
   private readonly items = new WeakMap<Part, Item>();
   constructor(cells: Cells, pitch = 0) {
     this.cells = cells;
@@ -53,28 +63,29 @@ export class List {
     const old = this.match(items, isShared);
     const { there } = this;
     for (const row of rows) {
-      row.number = there.get(row.number) === row ? row.number : -1;
+      if (there.get(row.number) !== row) {
+        row.number = -1;
+      }
     }
-    this.went = elsewhere(rows.filter(({ number }) => number >= 0));
-    const isSame = count === items.length && there.size === rows.length;
-    if (!isSame || rows.some(({ number }, at) => number !== numbers[at])) {
+    const isMoved = ({ number }: Part, at: number): boolean => number !== numbers[at];
+    if (count !== items.length || there.size !== rows.length || rows.some(isMoved)) {
       this.rows = [...there.values()];
+      this.went = elsewhere(rows.filter(({ number }) => number >= 0));
     }
     return old;
   }
-  /** Gives each item its row from before, or a new one where one has to be. Says which have to run. */
+  /** Gives each item its row from before, or a new one. Says which have to run. */
   private match(items: readonly Item[], isShared: boolean): readonly Part[] {
     const known = new Map<Id, Part>();
     for (const row of this.rows) {
       known.set(idOf(this.items.get(row) as Item), row);
     }
     [this.count, this.there] = [items.length, new Map()];
-    // A long list begins with its first rows. The others come once somebody knows what one sees.
-    const least = this.isLong ? FIRST * Number(known.size === 0) : items.length;
     const old: Part[] = [];
     for (const [number, item] of items.entries()) {
       const id = idOf(item);
-      const row = known.get(id) ?? (number < least ? newPart(this.cells) : undefined);
+      // In a long list, others come once somebody knows what one sees.
+      const row = known.get(id) ?? (this.isLong ? undefined : newPart(this.cells));
       // Of two items with the same id, only one can have the row from before.
       known.delete(id);
       if (row && (this.put(row, number, item) || !isShared)) {
@@ -82,45 +93,6 @@ export class List {
       }
     }
     return old;
-  }
-  /**
-   * In a long list: makes sure that all rows between two heights exist, and up to `more` others near them.
-   * Those that are the farthest away go, unless `isHeld` says that somebody holds on to them. Gives back
-   * the new ones, which have to run.
-   */
-  see(
-    from: number,
-    to: number,
-    more = 0,
-    isHeld = (_row: Part): boolean => false,
-  ): readonly Part[] {
-    const { count, pitch, there, rows, given } = this;
-    const first = Math.min(count, Math.max(0, Math.floor(from / pitch)));
-    const last = Math.min(count, Math.max(first, Math.ceil(to / pitch)));
-    const around = new Around({ first, last, count }, there, rows, isHeld);
-    const fresh: Part[] = [];
-    const come = (number: number): Part => {
-      const row = newPart(this.cells);
-      this.put(row, number, given.items?.[number] as Item);
-      fresh.push(row);
-      return row;
-    };
-    const seen: Part[] = [];
-    for (let number = first; number < last; number++) {
-      seen.push(there.get(number) ?? come(number));
-    }
-    around.trim();
-    let next = around.nearest();
-    for (let left = more; left > 0 && next !== undefined; left--) {
-      come(next);
-      around.trim();
-      next = around.nearest();
-    }
-    [this.seen, this.went, this.isWaiting] = [seen, NOBODY, next !== undefined];
-    if (fresh.length > 0 || there.size !== rows.length) {
-      this.rows = [...there.values()].sort((one, other) => one.number - other.number);
-    }
-    return fresh;
   }
   /** Says whether the row had another item before. */
   private put(row: Part, number: number, item: Item): boolean {
@@ -133,6 +105,73 @@ export class List {
     this.items.set(row, item);
     return isOther;
   }
+
+  // --- a long list
+
+  /** Makes sure that the rows with these numbers exist. Gives back the new ones, which have to run. */
+  come(...numbers: readonly number[]): readonly Part[] {
+    const { there, given } = this;
+    const fresh: Part[] = [];
+    for (const number of numbers) {
+      const item = given.items?.[number];
+      if (item !== undefined && !there.has(number)) {
+        const row = newPart(this.cells);
+        this.put(row, number, item);
+        fresh.push(row);
+      }
+    }
+    if (fresh.length > 0 || there.size !== this.rows.length) {
+      this.rows = [...there.values()].sort((one, other) => one.number - other.number);
+    }
+    return fresh;
+  }
+  /**
+   * The same for all rows between two heights, and for up to `more` others around them, the nearest first. For
+   * that, those go that are the farthest away, unless `isHeld` says that somebody holds on to them.
+   */
+  see(from: number, to: number, more: number, isHeld: (row: Part) => boolean): readonly Part[] {
+    const { count, pitch, there } = this;
+    const first = Math.min(count, Math.max(0, Math.floor(from / pitch)));
+    const last = Math.min(count, Math.max(first, Math.ceil(to / pitch)));
+    const farOf = ({ number }: Part): number => Math.max(first - number, number - last + 1);
+    const spare = farthest(this.rows, farOf, isHeld);
+    /** The one that goes next. */
+    let goes: Part | undefined;
+    const sight = Array.from({ length: last - first }, (_, at) => first + at);
+    const news = sight.filter((number) => !there.has(number));
+    /** Whether there aren't too many, and wouldn't be with so many others. */
+    const hasRoom = (others = 0): boolean => there.size + news.length + others <= MOST;
+    const trim = (): void => {
+      while (!hasRoom() && (goes ??= spare.next().value)) {
+        there.delete(goes.number);
+        [goes.number, goes] = [-1, undefined];
+      }
+    };
+    trim();
+    let left = more;
+    this.isWaiting = false;
+    // Outwards from there, once below and once above.
+    for (let step = 2; step < MOST * 2; step++) {
+      const by = step >> 1;
+      const number = step % 2 === 0 ? last - 1 + by : first - by;
+      if (number < 0 || number >= count || there.has(number)) {
+        continue;
+      }
+      if (!hasRoom(1) && !((goes ??= spare.next().value) && farOf(goes) > by + SLACK)) {
+        break;
+      }
+      if (left-- <= 0) {
+        this.isWaiting = true;
+        break;
+      }
+      news.push(number);
+      trim();
+    }
+    const fresh = this.come(...news);
+    this.seen = sight.map((number) => there.get(number) as Part);
+    return fresh;
+  }
+
   /**
    * What a row shows right now. A press takes its function from here, so it never gets an old one: the
    * row itself may have run long ago. `given` is what `each` would give by now.
@@ -142,29 +181,47 @@ export class List {
   }
 }
 
+/** The rows outside of what one sees, the farthest first. Those that somebody holds on to aren't among them. */
+function* farthest(
+  rows: readonly Part[],
+  farOf: (row: Part) => number,
+  isHeld: (row: Part) => boolean,
+): Generator<Part, undefined> {
+  let [low, high] = [0, rows.length - 1];
+  while (low <= high) {
+    const [above, below] = [rows[low] as Part, rows[high] as Part];
+    const isAbove = farOf(above) > farOf(below);
+    const row = isAbove ? above : below;
+    [low, high] = isAbove ? [low + 1, high] : [low, high - 1];
+    if (farOf(row) > 0 && !isHeld(row)) {
+      yield row;
+    }
+  }
+  return undefined;
+}
+
+/** Rows that follow each other, by the last of them. */
+interface Run {
+  readonly row: Part;
+  readonly before: Run | undefined;
+}
 /**
  * Which of these rows went elsewhere. They stand here in their order from before, with their new numbers.
  * As many as possible stayed: those that still follow each other.
  */
 function elsewhere(rows: readonly Part[]): ReadonlySet<Part> {
-  const numberAt = (at = -1): number => rows[at]?.number ?? -1;
-  if (rows.every(({ number }, at) => number > numberAt(at - 1))) {
-    return NOBODY;
-  }
-  // For each length the best run so far, by where it ends. And for each row the one before it in its run.
-  const ends: number[] = [];
-  const links: (number | undefined)[] = [];
-  for (const [at, { number }] of rows.entries()) {
-    let length = ends.length;
-    while (length > 0 && numberAt(ends[length - 1]) > number) {
+  // For each length the best run so far: the one that ends with the lowest number.
+  const runs: Run[] = [];
+  for (const row of rows) {
+    let length = runs.length;
+    while (length > 0 && (runs[length - 1] as Run).row.number > row.number) {
       length--;
     }
-    links.push(ends[length - 1]);
-    ends[length] = at;
+    runs[length] = { row, before: runs[length - 1] };
   }
   const went = new Set(rows);
-  for (let at = ends.at(-1); at !== undefined; at = links[at]) {
-    went.delete(rows[at] as Part);
+  for (let run = runs.at(-1); run; run = run.before) {
+    went.delete(run.row);
   }
   return went;
 }

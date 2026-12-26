@@ -1,14 +1,16 @@
 // Lists that somebody has scrolled, long ones above all. Nobody loses their place in one, and every row can
 // be reached, although only some of them exist.
 import { expect, type Locator, type Page, test } from "playwright/test";
+import { column, drawing, screen, text } from "#draw/index";
 import { write } from "#twin/write";
+import type { Playing } from "#web/play";
 import { look } from "../demo/chats/look";
 import { chatsWith } from "../demo/chats/screen";
 import type { Setter, State } from "../demo/team/main";
 import { drawnBy, flip, openPage } from "./pages";
 import { expectSame } from "./pictures";
 
-type Hatch = Window & { set: Setter<State> };
+type Hatch = Window & { set: Setter<State>; playing: Playing };
 type Person = State["groups"][number]["people"][number];
 
 const list = (page: Page): Locator => page.locator(".v");
@@ -44,7 +46,7 @@ async function scrollTo(page: Page, to: number): Promise<void> {
 const scrolledTo = (page: Page): Promise<number> =>
   list(page).evaluate(({ scrollTop }) => scrollTop);
 
-/** A row that one sees as a whole: its words, and at which pixels it stands. */
+/** A row or a box that one sees as a whole: its words, and at which pixels it stands. */
 interface Seen {
   readonly says: string;
   readonly clip: { x: number; y: number; width: number; height: number };
@@ -52,7 +54,8 @@ interface Seen {
 const seenIn = (page: Page): Promise<readonly Seen[]> =>
   list(page).evaluate((view) => {
     const { top, bottom } = view.getBoundingClientRect();
-    return [...view.querySelectorAll<HTMLElement>(".r>*")].flatMap((row) => {
+    const things = view.querySelectorAll<HTMLElement>(".r>*,.in>:not([hidden],:has(.r))");
+    return [...things].flatMap((row) => {
       const { x, y, width, height } = row.getBoundingClientRect();
       const isWhole = y >= top && y + height <= bottom && row.querySelector(".r") === null;
       return isWhole ? [{ says: row.innerText, clip: { x, y, width, height } }] : [];
@@ -178,6 +181,37 @@ always("nobody gets pushed in a short list, whatever its rows are like", async (
   await drawn(page);
   expect((await seenIn(page))[0]?.says).toMatch(/^Zoe/);
   expect(await scrolledTo(page)).toBe(0);
+});
+
+always("nobody gets pushed among boxes that are no rows", async (page, isPlain) => {
+  await page.goto(`/team/index.html${isPlain ? "?plain" : ""}`);
+  // Every second one isn't there. It has no place that could say whether somebody sees it.
+  const names = Array.from({ length: 120 }, (_, at) => `Line ${at}`);
+  const lines = names.map((name, at) => [name, at % 2 === 0 ? text : text.onlyIn("late")]);
+  const { boxes, arrows } = drawing({
+    Notes: screen({ All: column.rest.scrolls(Object.fromEntries(lines)) }),
+  });
+  await page.evaluate((notes) => Object.assign(window, { notes }), { boxes, arrows });
+  const show = (long: readonly string[]): Promise<void> => {
+    const about = " has so much to say that it takes a second line now, or a third";
+    const says = names.map((name) => [name, long.includes(name) ? name + about : name]);
+    return page.evaluate(
+      (values) => {
+        const { playing, notes } = window as unknown as Hatch & { notes: never };
+        playing.show({ drawing: notes, screen: "Notes", values });
+      },
+      { All: null, ...Object.fromEntries(says) },
+    );
+  };
+  await show([]);
+  if (!isPlain) {
+    await expect(page.locator("canvas")).toBeVisible();
+  }
+  await scrollTo(page, 301);
+  // Something above grows, and then something in the middle of what one sees.
+  await keeps(page, "Line 20", () => show(["Line 0", "Line 2"]));
+  await keeps(page, "Line 20", () => show(["Line 0", "Line 2", "Line 24"]));
+  await keeps(page, "Line 20", () => show(["Line 24"]));
 });
 
 always("the arrows, Home and End reach every row", async (page, isPlain) => {
@@ -324,11 +358,11 @@ test("a list keeps its rows and the focus when night falls", async ({ page }) =>
 });
 
 test("the page takes over a list that a build has written", async ({ page }) => {
-  const { drawing, screen, values } = chatsWith(1000).show(
-    chatsWith(1000).start(),
-    () => undefined,
+  const chats = chatsWith(1000);
+  const { head, body } = write(
+    chats.show(chats.start(), () => undefined),
+    look,
   );
-  const { head, body } = write({ drawing, screen, values }, look);
   await page.route("**/chats/index.html*", async (route) => {
     const response = await route.fetch();
     const html = (await response.text())

@@ -48,7 +48,9 @@ it("keeps sizes and colors apart, so nothing moves when the colors go", () => {
 it("leaves to the browser what only a browser can draw, also without the colors", () => {
   const always = hands(page);
   expect(always).toMatch(/:focus-visible\{outline-color:/);
-  expect(always).toMatch(/::selection\{background:/);
+  // Marked words get their color from the page. Older browsers need a rule for each element.
+  expect(always).toMatch(/^\.qd::selection\{background:/m);
+  expect(always).toMatch(/^@supports not [^{]+\{\.qd ::selection\{background:/m);
   expect(always).toMatch(/>\.v\{scrollbar-color:/);
   const { id } = page.cells.find(({ box: { name } }) => name === "Find") ?? {};
   expect(always).toContain(`.b${id}:focus-within{color:`);

@@ -22,9 +22,8 @@ export class Picture implements Scene {
   private readonly drawn = new WeakMap<Part, Drawn>();
   private held: Spot | undefined;
   private isLaidOut = false;
-  /** How often the page was laid out. And for the rows of long lists, when each of them was. */
-  private turn = 0;
-  private readonly turns = new WeakMap<Part, number>();
+  /** The rows of long lists that were laid out since then. */
+  private done = new WeakSet<Part>();
   /** The number of the oldest picture of letters in this frame. */
   private oldest = 0;
 
@@ -67,7 +66,7 @@ export class Picture implements Scene {
     if (!this.isLaidOut) {
       layOut(twin.part, this.ruler, { wide, high });
       this.isLaidOut = true;
-      this.turn++;
+      this.done = new WeakSet();
     }
     const size = { wide: Math.round(wide * scale), high: Math.round(high * scale) };
     const clip = { left: 0, top: 0, right: size.wide, bottom: size.high, round: 0 };
@@ -106,8 +105,8 @@ export class Picture implements Scene {
       return list?.rows ?? [];
     }
     for (const row of list.seen) {
-      if (this.turns.get(row) !== this.turn) {
-        this.turns.set(row, this.turn);
+      if (!this.done.has(row)) {
+        this.done.add(row);
         layOutRow(row, this.ruler, part, at);
       }
     }

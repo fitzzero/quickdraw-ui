@@ -2,10 +2,12 @@
 // always. One that isn't there right now is hidden. This file only writes text and knows no
 // browser, so a build or a server can use it too.
 import type { Sits } from "#bones/place";
-import { FIRST, isLong } from "#engine/around";
+import { isLong } from "#engine/list";
 import { handsOf, type Part, rowsOf as itemsOf } from "#engine/given";
 import { type Cell, type Cells, isLifted, isScroller, nameOf, type Page } from "#engine/page";
 
+/** So many rows of a long list are in a page as text: more than most screens show at once. */
+export const FIRST = 24;
 /** Writes the rows of a list. */
 export type RowsOf = (list: Cell, part: Part) => string;
 interface Writing {
@@ -161,12 +163,16 @@ export function labelOf({ list, words }: Part, dialog: Cell): string {
 
 /** By their names. `undefined` means that an element doesn't have this one. */
 export type Attributes = Readonly<Record<string, string | undefined>>;
-const written = (attributes: Attributes): string =>
-  Object.entries(attributes)
-    .map(([name, value]) =>
-      value === undefined ? "" : value === "" ? ` ${name}` : ` ${name}="${clean(value)}"`,
-    )
-    .join("");
+function written(attributes: Attributes): string {
+  let text = "";
+  for (const name of Object.keys(attributes)) {
+    const value = attributes[name];
+    if (value !== undefined) {
+      text += value === "" ? ` ${name}` : ` ${name}="${clean(value)}"`;
+    }
+  }
+  return text;
+}
 /** One that is there or isn't, and says nothing else. */
 const mark = (is: boolean): string | undefined => (is ? "" : undefined);
 
@@ -183,7 +189,7 @@ function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
     ...(rows ? listOf(part, cell) : isAround ? {} : saidOf(part, cell)),
   };
 }
-/** A long list begins with its first rows, and with room for all others. So a scroll bar is right at once. */
+/** A long list begins with its first rows, and with room for all others. So its scroll bar is right at once. */
 function listOf(part: Part, cell: Cell): Attributes {
   const count = itemsOf(part, cell)?.items?.length ?? 0;
   const room = isLong(cell, count) ? (count - FIRST) * (cell.pitch ?? 0) : 0;

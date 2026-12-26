@@ -3,23 +3,23 @@
 // rows, so here a row is found by its number.
 import type { Twin } from "#web/twin";
 
-const rowsIn = (list: Element): readonly HTMLElement[] => [
-  ...list.querySelectorAll<HTMLElement>(":scope>.r>[data-press]"),
-];
 /** The list that a row stands in, if it's a row. */
 const listOf = (row: Element): Element | null =>
   row.parentElement?.className === "r" ? row.parentElement.parentElement : null;
+
+/** The row that Tab goes to. */
+const stopIn = (list: Element): HTMLElement | null =>
+  list.querySelector(':scope>.r>[data-press][tabindex="0"]');
 
 /**
  * Makes sure that Tab goes to one of the rows: to the one from before, or else to the first that one sees.
  * What scrolls needs a stop of its own only when nothing in it has one, or a keyboard could never move it.
  */
-export function setStop(list: Element, seen: readonly Element[] = []): void {
-  const rows = rowsIn(list);
-  const isStop = ({ tabIndex }: HTMLElement): boolean => tabIndex === 0;
-  const stop = rows.find(isStop) ?? rows.find((row) => seen.includes(row)) ?? rows[0];
-  if (stop) {
-    stop.tabIndex = 0;
+export function setStop(list: Element, seen: readonly Element[]): void {
+  if (!stopIn(list)) {
+    const rows = [...list.querySelectorAll(":scope>.r>[data-press]")];
+    const stop = rows.find((row) => seen.includes(row)) ?? rows[0];
+    stop?.setAttribute("tabindex", "0");
   }
   const view = list.closest<HTMLElement>(".v");
   const wanted = view?.querySelector("button,a,input,[data-press]") ? -1 : 0;
@@ -31,8 +31,7 @@ export function setStop(list: Element, seen: readonly Element[] = []): void {
 export function stopAt(row: HTMLElement): void {
   const list = listOf(row);
   if (list && row.tabIndex !== 0) {
-    const before = rowsIn(list).find(({ tabIndex }) => tabIndex === 0);
-    before?.setAttribute("tabindex", "-1");
+    stopIn(list)?.setAttribute("tabindex", "-1");
     row.tabIndex = 0;
   }
 }
