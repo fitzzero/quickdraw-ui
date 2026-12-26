@@ -44,7 +44,7 @@ export interface Stroke extends Omit<Sent, "at"> {
   readonly by: Who;
 }
 
-/** One kept stroke's renames and moves, so a reconnecting page can follow what it missed. */
+/** One kept stroke that renamed or moved a box, so a page coming back can follow what it missed. */
 export interface MovedStroke {
   readonly n: number;
   readonly page: string;
@@ -56,7 +56,13 @@ export interface Start {
   readonly n: number;
   readonly text: string;
   readonly beside: Beside;
+  /** The stroke from which every rename and move is still in `moved`. */
+  readonly since?: number;
   readonly moved?: readonly MovedStroke[];
+  /** Ids of the last few dozen strokes, ending at `n`. */
+  readonly done?: readonly string[];
+  /** Each run of the room, `[n, id]`, so a board that went back after a crash is noticed. */
+  readonly runs?: readonly (readonly [at: number, id: string])[];
 }
 
 /** What a hand is doing right now. Nobody keeps it. */

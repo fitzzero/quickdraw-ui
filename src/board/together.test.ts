@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Copy } from "#board/copy";
 import { Room } from "#board/room";
-import type { Sent, Stroke, Who } from "#board/wire";
+import type { Sent, Start, Stroke, Who } from "#board/wire";
 import type { Change } from "#bones/act";
 import { join } from "#bones/address";
 import type { Where } from "#bones/edit";
@@ -11,6 +11,7 @@ import { type Box, entries, type Entry, equal, type Facts, PLACES, type Tree } f
 
 const LONG = process.env["BOARD_LONG"] === "1";
 const CONVERGE_ROUNDS = LONG ? 400 : 25;
+const RESTART_ROUNDS = LONG ? 200 : 20;
 const OWNER_ROUNDS = LONG ? 400 : 80;
 
 function dice(seed: number) {
@@ -195,17 +196,21 @@ interface Stats {
   sentAll: number;
   late: number;
   again: number;
+  restarts: number;
+  deduped: number;
 }
 
-function runOneRound(d: Dice, fewNames: boolean, stats: Stats): void {
+type DownMessage =
+  | { readonly stroke: Stroke }
+  | { readonly ack: string; readonly n: number }
+  | { readonly refused: string; readonly isTaken: boolean };
+
+function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: Stats): void {
   const startTree = randomTree(d, 4);
-  const room = new Room({ n: 0, text: writeText(startTree), beside: {} });
-  const pages = PEOPLE.map((who) => new Copy(who.id, room.tree, 0));
+  let room = new Room({ n: 0, text: writeText(startTree), beside: {} });
+  const pages = PEOPLE.map((who) => new Copy(who.id, room.start()));
   const up: { readonly who: Who; readonly sent: Sent }[][] = pages.map(() => []);
-  const down: (
-    | { readonly stroke: Stroke }
-    | { readonly refused: string; readonly isTaken: boolean }
-  )[][] = pages.map(() => []);
+  const down: DownMessage[][] = pages.map(() => []);
 
   const draw = (): void => {
     const k = Math.floor(d.next() * pages.length);
@@ -236,13 +241,19 @@ function runOneRound(d: Dice, fewNames: boolean, stats: Stats): void {
     if (room.n > item.sent.at) {
       stats.late++;
     }
+    const beforeN = room.n;
     const { stroke, isTaken = false } = room.take(item.sent, item.who);
     if (isTaken) {
       stats.again++;
     }
     if (stroke) {
-      for (const line of down) {
-        line.push({ stroke });
+      if (stroke.n > beforeN) {
+        for (const line of down) {
+          line.push({ stroke });
+        }
+      } else {
+        stats.deduped++;
+        down[k]?.push({ ack: item.sent.id, n: stroke.n });
       }
     } else {
       down[k]?.push({ refused: item.sent.id, isTaken });
@@ -256,15 +267,40 @@ function runOneRound(d: Dice, fewNames: boolean, stats: Stats): void {
     }
     if ("stroke" in item) {
       pages[k]?.hear(item.stroke);
+    } else if ("ack" in item) {
+      pages[k]?.ack(item.ack, { n: item.n, wrong: [] });
     } else {
       pages[k]?.refused(item.refused, item.isTaken);
+    }
+  };
+  const restartServer = (): void => {
+    const saved = JSON.parse(JSON.stringify(room.start())) as Start;
+    room = new Room(saved);
+    stats.restarts++;
+    if (d.chance(0.25)) {
+      return;
+    }
+    for (const [k, page] of pages.entries()) {
+      down[k] = [];
+      if (d.chance(0.5)) {
+        up[k] = [];
+      }
+      expect(page.open(JSON.parse(JSON.stringify(room.start())) as Start)).toBeUndefined();
+      const retry = page.retry();
+      if (retry) {
+        up[k]?.push({ who: PEOPLE[k] as Who, sent: retry });
+      }
     }
   };
 
   const active = [draw, sendUp, serverTake, pageHear];
   const settle = [sendUp, serverTake, pageHear];
   for (let k = 0; k < 160; k++) {
-    d.pick(active)();
+    if (withRestarts && (k === 50 || k === 110 || d.chance(0.02))) {
+      restartServer();
+    } else {
+      d.pick(active)();
+    }
   }
   for (
     let k = 0;
@@ -285,11 +321,16 @@ function runOneRound(d: Dice, fewNames: boolean, stats: Stats): void {
   }
 }
 
-function runDelayedRounds(seed: number, rounds: number, fewNames: boolean): Stats {
+function runDelayedRounds(
+  seed: number,
+  rounds: number,
+  fewNames: boolean,
+  withRestarts = false,
+): Stats {
   const d = dice(seed);
-  const stats: Stats = { sentAll: 0, late: 0, again: 0 };
+  const stats: Stats = { sentAll: 0, late: 0, again: 0, restarts: 0, deduped: 0 };
   for (let round = 0; round < rounds; round++) {
-    runOneRound(d, fewNames, stats);
+    runOneRound(d, fewNames, withRestarts, stats);
   }
   return stats;
 }
@@ -306,6 +347,17 @@ describe("three pages with random delays", () => {
     expect(stats.sentAll).toBeGreaterThan(LONG ? 5000 : 250);
     expect(stats.late).toBeGreaterThan(LONG ? 2500 : 120);
     expect(stats.again).toBeGreaterThan(LONG ? 100 : 4);
+  }, 60_000);
+
+  it("converges when the room stops at random moments and a new Room carries on from JSON Start", () => {
+    for (const [seed, fewNames] of [
+      [3, false],
+      [4, true],
+    ] as const) {
+      const stats = runDelayedRounds(seed, RESTART_ROUNDS, fewNames, true);
+      expect(stats.restarts).toBeGreaterThan(RESTART_ROUNDS * 2);
+      expect(stats.deduped).toBeGreaterThan(0);
+    }
   }, 60_000);
 });
 
