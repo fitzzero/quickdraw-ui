@@ -79,7 +79,7 @@ const isHeld = ({ cell }: Node): boolean => (cell.isShared && !cell.rows) || cel
 
 const shift = (sits: Sits, spare: number): number =>
   sits === "middle" ? half(spare) : sits === "end" ? spare : 0;
-const further = (one: Sits, other: Sits): Sits =>
+export const further = (one: Sits, other: Sits): Sits =>
   [one, other].includes("end") ? "end" : [one, other].includes("middle") ? "middle" : "start";
 
 class Layout {

@@ -1,0 +1,51 @@
+// What a hand does on a page, and what it means by that: some changes, and the page as it would be after
+// them. Whoever draws sees that page before letting go.
+import type { Change } from "#bones/act";
+import { change } from "#bones/change";
+import { type Laid, layPage, numberOf, rectOf } from "#board/lay";
+import type { Point, Rect } from "#board/rect";
+
+/** A hand that pulls, from where it went down to where it is now. */
+export interface Pull {
+  readonly from: Point;
+  readonly to: Point;
+  /** How far off a hand may be, in pixels of the page. A finger needs more than a mouse. */
+  readonly slack: number;
+}
+/**
+ * Where a hand is, for everything that asks about it. `last` is what this said before. It follows the
+ * hand on a short rope, so nothing trembles when the hand shakes a little.
+ */
+export function steady(last: Point, hand: Point, slack: number): Point {
+  const far = Math.hypot(hand[0] - last[0], hand[1] - last[1]);
+  const part = far <= slack / 2 ? 0 : 1 - slack / 4 / far;
+  return [last[0] + (hand[0] - last[0]) * part, last[1] + (hand[1] - last[1]) * part];
+}
+
+export type How = "inside" | "beside" | "around" | "on top" | "cut";
+export interface Reading {
+  readonly how: How;
+  /** For `change`, or for whoever keeps the drawing. */
+  readonly changes: readonly Change[];
+  /** The address that the box has after them, and where it lies then. */
+  readonly box: string;
+  readonly rect: Rect;
+  readonly after: Laid;
+}
+
+/** Does the changes and lays the page out. Nothing comes back when one of them can't be done. */
+export function readingOf(
+  laid: Laid,
+  how: How,
+  changes: readonly Change[],
+  box: string,
+): Reading | undefined {
+  const { tree, wrong } = change(laid.tree, changes);
+  if (wrong.length > 0) {
+    return undefined;
+  }
+  const after = layPage(tree, laid.page.screen, laid.means);
+  const rect = rectOf(after.part, numberOf(after.page, box));
+  // Where nothing is different, there is nothing to do.
+  return { how, changes: tree === laid.tree ? [] : changes, box, rect, after };
+}
