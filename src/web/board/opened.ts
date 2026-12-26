@@ -38,9 +38,9 @@ export class Opened {
     });
     const { surface } = this;
     this.field = new Field(surface, signal, (isLeft) => this.afterTyping(isLeft));
-    this.panel = new Panel(root, this.field.element, gauge, (find, isByHand) => {
+    this.panel = new Panel(root, this.field.element, gauge, (press, isByHand) => {
       this.field.finish();
-      find()?.onPress();
+      press();
       if (isByHand || !this.panel.focused) {
         this.takeFocus();
       }
@@ -75,7 +75,10 @@ export class Opened {
       change: (note) => field.change(note),
       // Words stand on a line, and not below it.
       writeOn: ({ x, y }) => field.writeOn([x, y - surface.sentences.letters.line]),
-      finish: () => field.finish(),
+      finish: () => {
+        field.finish();
+        panel.bar.close();
+      },
       wait: (at, isDone) => panel.wait(at, isDone),
       say: (what) => panel.say(what),
     };
@@ -99,8 +102,10 @@ export class Opened {
   }
   private key(event: KeyboardEvent): void {
     const { surface, field, options, hand, panel } = this;
-    if (event.key === "Escape" && surface.act) {
+    if (event.key === "Escape" && (surface.act || panel.bar.isOpen)) {
+      // One press ends one thing. What is selected stays that.
       hand.cancel();
+      panel.bar.close();
       event.preventDefault();
     } else if (panel.focused === panel.board || event.ctrlKey || event.metaKey) {
       // With a button of the bar in the focus, Enter presses that one.
@@ -129,6 +134,7 @@ export class Opened {
   }
   private resize(): void {
     const { surface, panel } = this;
+    panel.bar.fit();
     const { clientWidth: wide, clientHeight: high } = panel.board;
     const { top, bottom } = panel.covered;
     const isNarrow = wide < 640;
@@ -150,6 +156,10 @@ export class Opened {
     }
     if (options.canDraw !== false) {
       panel.bar.show(itemsOf(surface, field));
+    }
+    if (field.isOpen || surface.act) {
+      // Whoever does something else doesn't need the panel any more.
+      panel.bar.close();
     }
     const { sheets, sentences } = surface;
     const isBusy = field.isOpen || surface.act !== undefined || options.canDraw === false;

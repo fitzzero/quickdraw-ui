@@ -1,6 +1,6 @@
 // The keys of a board. All of them are about what is selected, except for the ones that take back.
 import { around } from "#bones/address";
-import { remove } from "#web/board/changes";
+import { duplicate, remove } from "#web/board/changes";
 import { look } from "#web/board/commands";
 import type { Field } from "#web/board/field";
 import type { Surface } from "#web/board/surface";
@@ -9,11 +9,15 @@ import type { Surface } from "#web/board/surface";
 export function takeKey(event: KeyboardEvent, surface: Surface, field: Field): boolean {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (event.ctrlKey || event.metaKey) {
-    const isTaken = key === "z" || key === "y";
-    if (isTaken) {
+    const isBack = key === "z" || key === "y";
+    // With nothing selected, this key belongs to the browser.
+    const isCopy = key === "d" && !event.shiftKey && surface.picked !== undefined;
+    if (isBack) {
       surface.undo(event.shiftKey || key === "y");
+    } else if (isCopy) {
+      duplicate(surface);
     }
-    return isTaken;
+    return isBack || isCopy;
   }
   if (key === "Home") {
     look(surface, "all");

@@ -2,7 +2,7 @@
 // keys and the bar do goes through here.
 import { arrange } from "#board/arrange";
 import type { Last } from "#board/land";
-import type { Point, Rect } from "#board/rect";
+import { end, type Point, type Rect } from "#board/rect";
 import {
   firstView,
   freePlace,
@@ -157,6 +157,12 @@ export class Surface {
       ...this.sentences.all.map((one) => ({ ...one.rect, gap: WORDS_GAP })),
     ];
     return freePlace(rect, taken, this.view, this.pane);
+  }
+  /** The nearest one beside a page, for another page that is as large. Beside a box, there is none. */
+  placeBeside(page: string): Rect | undefined {
+    const sheet = this.sheetNamed(page);
+    const rect = sheet && rectOn(sheet);
+    return rect && this.freePlace({ ...rect, x: end(rect, 0) });
   }
   /** The same for a sentence. Another one may be as near as somebody likes. */
   freeSpot(rect: Rect): Point {

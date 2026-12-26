@@ -1,5 +1,11 @@
 // How the parts of a board look that are HTML: the bar, the field and a few words. They stand in a shadow root,
 // so no style sheet of an app gets in, and none of these gets out.
+
+/** So far the bar stays away from the edges of the window, and its buttons from its own. */
+export const EDGE = 8;
+export const PAD = 4;
+/** And so far each part of it from the next one. */
+export const APART = 11;
 export const STYLE = `
 :host { display: block; }
 .board {
@@ -12,21 +18,21 @@ export const STYLE = `
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .gauge { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
 .gauge div { position: relative; }
-.bar {
-  --left: max(8px, 50% - 250px);
-  position: absolute; left: var(--left); bottom: calc(12px + env(safe-area-inset-bottom));
-  display: flex; max-width: calc(100% - var(--left) - 8px); padding: 4px; border-radius: 14px;
-  background: var(--raised); box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
+.bar, .choose {
+  position: absolute; padding: ${PAD}px; border-radius: 14px; background: var(--raised);
+  box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
 }
-.bar div { display: flex; min-width: 0; }
-.bar div + div { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--edge); }
+.bar { display: flex; left: max(${EDGE}px, 50% - 380px); bottom: calc(12px + env(safe-area-inset-bottom)); }
+.part { display: flex; }
+.part + .part { margin-left: ${(APART - 1) / 2}px; padding-left: ${(APART - 1) / 2}px; border-left: 1px solid var(--edge); }
+.part:empty { display: none; }
 button {
-  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; height: 36px;
-  padding: 0 10px; border-radius: 10px; cursor: pointer; white-space: nowrap; min-width: 0;
+  all: unset; box-sizing: border-box; display: flex; flex: none; align-items: center; gap: 7px; height: 36px;
+  padding: 0 10px; border-radius: 10px; cursor: pointer; white-space: nowrap;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 button span { overflow: hidden; text-overflow: ellipsis; }
-button.name { width: 164px; }
+button.name { width: 164px; min-width: 92px; }
 button.name span { font-weight: 600; }
 button[aria-disabled="true"] { color: color-mix(in srgb, var(--ink) 35%, transparent); cursor: default; }
 button[aria-pressed="true"] { background: color-mix(in srgb, var(--hand) 22%, transparent); color: var(--hand); }
@@ -35,6 +41,15 @@ svg {
   flex: none; width: 20px; height: 20px; fill: none; stroke: currentcolor; stroke-width: 1.7;
   stroke-linecap: round; stroke-linejoin: round;
 }
+.choose {
+  box-sizing: border-box; bottom: calc(100% + ${EDGE}px); overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+}
+.choose button {
+  flex-direction: column; justify-content: center; gap: 4px; width: auto; height: 56px; padding: 0 2px;
+  font-size: 12px; line-height: 16px;
+}
+.choose button span { display: block; max-width: 100%; }
 @media (hover: hover) {
   button:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--hand) 14%, transparent); }
 }
@@ -63,11 +78,14 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   background: var(--ink); color: var(--raised); pointer-events: none; opacity: 0; transition: opacity 0.18s;
 }
 .say.on { opacity: 1; }
+@media (pointer: coarse) {
+  button { height: 46px; }
+}
 @media (max-width: 760px) {
-  .bar { --left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); }
-  button { flex: none; height: 46px; width: 44px; padding: 0; justify-content: center; }
+  .bar { left: ${EDGE}px; bottom: calc(8px + env(safe-area-inset-bottom)); }
+  button { height: 46px; width: 44px; padding: 0; justify-content: center; }
   button span { display: none; }
-  button.name { flex: 0 1 92px; width: 92px; padding: 0 6px; }
+  button.name { width: 92px; min-width: 44px; padding: 0 6px; }
   button.name span { display: block; }
   button.name svg { display: none; }
 }

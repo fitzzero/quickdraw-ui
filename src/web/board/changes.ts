@@ -1,7 +1,9 @@
 // What one can do with what is selected. Keys and the bar do the same things.
+import { become, type Could, couldBe } from "#board/become";
 import { clear } from "#board/clear";
+import { copyOf } from "#board/copy-of";
 import type { Point } from "#board/rect";
-import { write } from "#board/write";
+import { call, write } from "#board/write";
 import type { Change } from "#bones/act";
 import { around, entryAt } from "#bones/address";
 import { change } from "#bones/change";
@@ -29,10 +31,10 @@ export function elsewhere(surface: Surface): void {
   surface.choice = { ...next.choice, box };
   surface.pick(box);
 }
-/** Types into a box: its name, or its words. */
-export function writeIn(surface: Surface, path: string, words: string): void {
+/** Types into a box: what it says, or only its name. */
+export function writeIn(surface: Surface, path: string, words: string, isName = false): void {
   const { choice, copy } = surface;
-  const changes = write(copy.shown, path, words);
+  const changes = (isName ? call : write)(copy.shown, path, words);
   const [first] = changes;
   if (!first || !surface.make(changes)) {
     return;
@@ -41,6 +43,35 @@ export function writeIn(surface: Surface, path: string, words: string): void {
     // Whoever names a box right away can still want it somewhere else.
     surface.choice = { ...choice, name: first.name, box: surface.picked };
     surface.ears.refresh();
+  }
+}
+/** What the selected box could be, and what makes it that. */
+export function whatItCouldBe(surface: Surface): readonly (Could & { readonly be: () => void })[] {
+  const { picked = "", copy } = surface;
+  return couldBe(copy.shown, picked).map((one) => ({
+    ...one,
+    be: () => {
+      const changes = become(copy.shown, picked, one.kind);
+      if (changes.length > 0) {
+        surface.make(changes);
+      }
+    },
+  }));
+}
+/** The same box once more, right behind this one. A page's copy lies beside its page. */
+export function duplicate(surface: Surface): void {
+  const { picked, copy } = surface;
+  const made = picked === undefined ? undefined : copyOf(copy.shown, picked);
+  if (picked === undefined || !made) {
+    return;
+  }
+  const place = surface.placeBeside(picked);
+  const beside = place && { places: { [made.box]: [place.x, place.y] as const } };
+  if (surface.make(made.changes, beside)) {
+    surface.pick(copy.whereIs(made.box));
+    if (place) {
+      surface.reveal(place);
+    }
   }
 }
 /** Lays what is selected on top of its page, as a dialog lies there, or puts it back where it's written. */

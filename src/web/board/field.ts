@@ -10,8 +10,10 @@ import { say, writeIn } from "#web/board/changes";
 import { WIDEST } from "#web/board/sentences";
 import type { Surface } from "#web/board/surface";
 
-/** What somebody is typing: the name of a box, or a sentence on the board. */
-type Typed = { readonly path: string } | { readonly note: string; readonly at: Point };
+/** What somebody is typing: what a box says, or only its name, or a sentence on the board. */
+type Typed =
+  | { readonly path: string; readonly isName: boolean }
+  | { readonly note: string; readonly at: Point };
 
 /** With smaller letters, an iPhone comes closer by itself. */
 const LEAST = 16;
@@ -46,16 +48,19 @@ export class Field {
   isAt(note: string): boolean {
     return this.typed !== undefined && "note" in this.typed && this.typed.note === note;
   }
-  /** `first` is the letter that somebody has typed already. */
-  write(path: string, first = ""): void {
+  /**
+   * What a box says, or its name, if that's all it has. `first` is the letter that somebody has typed already.
+   * With `isName`, it's the name in any case.
+   */
+  write(path: string, first = "", isName = false): void {
     const box = entryAt(this.surface.copy.shown, path)?.box;
     if (!box) {
       return;
     }
-    const isSpoken = speaks(box.kind);
+    const isSpoken = speaks(box.kind) && !isName;
     // Whoever names something for the first time begins with an empty field.
-    const says = isSpoken ? (box.words ?? "") : isGiven(box.name) ? "" : box.name;
-    this.open({ path }, first || says, isSpoken ? "What it says" : box.name);
+    const says = isSpoken ? (box.words ?? "") : isGiven(box) ? "" : box.name;
+    this.open({ path, isName }, first || says, isSpoken ? "What it says" : box.name);
     if (first === "") {
       this.element.select();
     }
@@ -104,7 +109,7 @@ export class Field {
     element.hidden = true;
     element.blur();
     if (isKept && "path" in typed) {
-      writeIn(surface, typed.path, element.value.trim());
+      writeIn(surface, typed.path, element.value.trim(), typed.isName);
     } else if (isKept && "note" in typed) {
       say(surface, typed.note, element.value, typed.at);
     }
