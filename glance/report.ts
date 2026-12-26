@@ -125,7 +125,7 @@ function firstRound(first: Collected): string[] {
       better === "" ? "Today's form wins no kind." : `Today's form wins ${better}.`
     } ${mixed ? "The winner takes words from both, so it has to read these drawings once more." : "The winner is unmixed."}`,
     changeTable("Three changes in one call", first.changes),
-    ...typedCode(first, base, false),
+    ...typedCode(first, base),
     kindTable(first.reads),
   ];
 }
@@ -160,36 +160,25 @@ function fullRound(full: Collected, limits: readonly Limit[]): string[] {
     kindTable(full.reads),
     changeTable("Three changes in one call", full.changes),
     ...(full.rows.length > 0 ? [changeTable("Ten changes and back, one a call", full.rows)] : []),
-    ...typedCode(full, "ours", true),
+    ...typedCode(full, "ours"),
   ];
 }
 
-/** Whether the file in a repository can be typed code. */
-function typedCode(collected: Collected, text: FormName, isLast: boolean): string[] {
-  const all = typedOf(collected, text);
-  if (all.length === 0) {
+/** Whether something speaks against typed code as what a drawing is kept as. */
+function typedCode(collected: Collected, text: FormName): string[] {
+  const found = typedOf(collected, text);
+  if (!found) {
     return [];
   }
-  const fits = all.every((one) => one.fits);
-  const kinds = behind(collected, text);
-  const name = FORM_NAMES[text];
+  const { right, kept, tooFar } = found;
+  const kinds = tooFar ? behind(collected, text) : [];
+  const name = text === "ours" ? "the winner" : FORM_NAMES[text];
   return [
-    `**Can the drawing be typed code? ${fits ? "Yes" : "No"}${isLast ? "" : ", so far"}.** It may be ` +
-      "at most 2 points behind the short text over all readers and 4 in either family, in reading " +
-      `and in what is left after a change.${
-        fits || kinds.length === 0 ? "" : ` In reading it's behind in ${kinds.join(", ")}.`
-      }`,
-    table(
-      ["", `Right: ${name}`, "Right: typed code", `Left: ${name}`, "Left: typed code", "Fits"],
-      all.map(({ who, right, kept, fits: is }) => [
-        who,
-        percent(right.text),
-        percent(right.code),
-        percent(kept.text),
-        percent(kept.code),
-        is ? "yes" : "**no**",
-      ]),
-    ),
+    `**${tooFar ? "Something" : "Nothing"} speaks against typed code as the file of a drawing.** ` +
+      `It has ${percent(right.code)} right answers, and ${name} ${percent(right.text)}. After ` +
+      `three changes ${percent(kept.code)} of the rest is the same, and in ${name} ` +
+      `${percent(kept.text)}. More than 5 points behind in one of the two would be a reason to ` +
+      `think again.${kinds.length === 0 ? "" : ` In reading it's behind in ${kinds.join(", ")}.`}`,
   ];
 }
 

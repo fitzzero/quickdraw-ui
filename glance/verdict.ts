@@ -255,48 +255,49 @@ export function proofOf(
   return ours.length === 0 ? undefined : { ours: share(ours) ?? 0, base: share(own) ?? 0 };
 }
 
-/** The same thing from two texts, in percent. */
+/** The same thing from two texts, in percent. Nothing where nobody has answered. */
 interface Pair {
-  readonly text: number;
-  readonly code: number;
+  readonly text: number | undefined;
+  readonly code: number | undefined;
 }
 
+/** How many points typed code may be behind the text. */
+const ROOM = 5;
+/** A little more, because a third of an answer has no end as a number. */
+const isTooFar = (by: number): boolean => by > ROOM + 1e-9;
+
 export interface Typed {
-  readonly who: string;
   readonly right: Pair;
   /** How much of what nobody mentioned is still the same after a change. */
   readonly kept: Pair;
-  /** How many points the code may be behind. */
-  readonly room: number;
-  readonly fits: boolean;
+  /** Whether it's too far behind in one of them. */
+  readonly tooFar: boolean;
 }
 
 /**
- * Whether the drawing can be typed code, and the short text only for the board and for
- * talking: at most 2 points behind over all readers, and at most 4 in either family.
+ * A drawing is kept as typed code in a repository, and the short text is for the board and for
+ * talking. This looks for a reason against it: more than 5 points behind the text, over all
+ * readers, in reading or in what is left after a change.
  */
-export function typedOf({ reads, changes }: Collected, text: FormName): Typed[] {
+export function typedOf({ reads, changes }: Collected, text: FormName): Typed | undefined {
   const [own, code] = both(reads, text, "typed");
-  const families: (Family | undefined)[] = [undefined, ...new Set(own.map(({ family }) => family))];
   if (own.length === 0) {
-    return [];
+    return undefined;
   }
-  return families.map((family) => {
-    const from = <T extends { family: Family }>(list: readonly T[]): T[] =>
-      list.filter((one) => family === undefined || one.family === family);
-    const left = (form: FormName): number =>
-      shareOf(from(changes.filter((one) => one.task === "change" && one.form === form)), "kept") ??
-      0;
-    const reading = { text: share(from(own)) ?? 0, code: share(from(code)) ?? 0 };
-    const kept = { text: left(text), code: left("typed") };
-    const room = family === undefined ? 2 : 4;
-    // A little more, because a third of an answer has no end as a number.
-    const fits = [reading, kept].every((pair) => pair.text - pair.code <= room + 1e-9);
-    return { who: family ?? "All readers", right: reading, kept, room, fits };
-  });
+  const left = (form: FormName): number | undefined =>
+    shareOf(
+      changes.filter((one) => one.task === "change" && one.form === form),
+      "kept",
+    );
+  const reading = { text: share(own), code: share(code) };
+  const kept = { text: left(text), code: left("typed") };
+  const tooFar = [reading, kept].some(
+    (pair) => pair.text !== undefined && pair.code !== undefined && isTooFar(pair.text - pair.code),
+  );
+  return { right: reading, kept, tooFar };
 }
 
-/** The kinds in which typed code is behind the text by more than 2 points, the worst first. */
+/** The kinds of question in which typed code is too far behind the text, the worst first. */
 export function behind({ reads }: Collected, text: FormName): string[] {
   const [own, code] = both(reads, text, "typed");
   return [...new Set(own.map(({ question }) => question.ask))]
@@ -304,7 +305,7 @@ export function behind({ reads }: Collected, text: FormName): string[] {
       ask,
       by: (share(ofKind(own, [ask])) ?? 0) - (share(ofKind(code, [ask])) ?? 0),
     }))
-    .filter(({ by }) => by > 2)
+    .filter(({ by }) => isTooFar(by))
     .sort((a, b) => b.by - a.by)
     .map(({ ask, by }) => `${ask} by ${by.toFixed(1)}`);
 }

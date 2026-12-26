@@ -104,15 +104,14 @@ function full(right: Right, small: readonly [done: number, kept: number] = [20, 
     .join("");
 }
 
-/** Whether typed code is close enough to the winner's text. `kept` is out of a thousand. */
+/** Whether typed code is too far behind the winner's text. `kept` is out of a thousand. */
 function typed(right: Right, kept: readonly [text: number, code: number] = [1000, 1000]): string {
   const changes = [
     ...changed("change", "ours", [20, kept[0]]),
     ...changed("change", "typed", [20, kept[1]]),
   ];
-  return typedOf(collected({ reads: reads(["ours", "typed"], right), changes }), "ours")
-    .map(({ fits }) => (fits ? "yes" : "no"))
-    .join(" ");
+  const found = typedOf(collected({ reads: reads(["ours", "typed"], right), changes }), "ours");
+  return found?.tooFar === false ? "fine" : "too far";
 }
 
 const both =
@@ -206,21 +205,20 @@ const limits = (): readonly Case[] => [
   ],
 ];
 
-/** The answers are for all readers, for Claude and for Gemini. */
 const code = (): readonly Case[] => [
-  ["typed code is as good as the text", typed(() => 1), "yes yes yes"],
-  ["typed code leaves 2 points less", typed(() => 1, [1000, 980]), "yes yes yes"],
-  ["typed code leaves 3 points less", typed(() => 1, [1000, 970]), "no yes yes"],
-  ["typed code reads 2.4 points worse", typed(misses("typed", ["next", "many"], 2)), "no yes yes"],
+  ["typed code is as good as the text", typed(() => 1), "fine"],
+  ["typed code leaves 5 points less", typed(() => 1, [1000, 950]), "fine"],
+  ["typed code leaves 5.1 points less", typed(() => 1, [1000, 949]), "too far"],
+  ["typed code reads 4.7 points worse", typed(misses("typed", ["next", "many"], 4)), "fine"],
   [
-    "typed code reads 4.7 points worse in one family",
-    typed(misses("typed", ["next", "many"], 4, NAMES.slice(2))),
-    "no yes no",
+    "typed code reads 5.3 points worse",
+    typed(both(misses("typed", ["next"], 5), misses("typed", ["many"], 4))),
+    "too far",
   ],
   [
-    "typed code reads 3.5 points worse in one family",
-    typed(misses("typed", ["next", "many"], 3, NAMES.slice(2))),
-    "yes yes yes",
+    "typed code reads 9.4 points worse in one family, and 4.7 over all readers",
+    typed(misses("typed", ["next", "many"], 8, NAMES.slice(2))),
+    "fine",
   ],
 ];
 

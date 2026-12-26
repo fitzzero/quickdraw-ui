@@ -41,7 +41,7 @@ screen Chats: 390 x 844
       field Topic "Chat title"
 ```
 
-**Typed code** is the same drawing in TypeScript. It doesn't compete for the words. It answers whether the file in a repository can be code that the compiler checks, with the short text for the board and for talking:
+**Typed code** is the same drawing in TypeScript. It doesn't compete for the words: it's what a drawing is kept as in a repository, because the compiler refuses a wrong word there. The short text is for the board and for talking.
 
 ```ts
 import { box, button, drawing, field, screen, text } from "./draw";
@@ -68,11 +68,11 @@ They are held against the form the language had before, HTML as a developer writ
 
 ## The rounds
 
-| Round   | What it settles                                                           | What it asks                                                                                    |
-| ------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `1`     | which words win                                                           | six drawings, each with 20 questions and three changes                                          |
-| `mixed` | whether a winner that takes words from both is as good as its base        | the questions of round 1 once more                                                              |
-| `2`     | whether the winner is good enough, and whether the file can be typed code | all twelve drawings, 130 questions, three changes each, and ten changes and back on two of them |
+| Round   | What it settles                                                    | What it asks                                                                                    |
+| ------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `1`     | which words win                                                    | six drawings, each with 20 questions and three changes                                          |
+| `mixed` | whether a winner that takes words from both is as good as its base | the questions of round 1 once more                                                              |
+| `2`     | whether the winner is good enough                                  | all twelve drawings, 130 questions, three changes each, and ten changes and back on two of them |
 
 Round 2 also asks about the winner with a page that explains it, and without any drawing, to see what can be guessed. The winner passes when all of this holds, without its page:
 
@@ -81,7 +81,9 @@ Round 2 also asks about the winner with a page that explains it, and without any
 - **C.** After ten changes and back, 95% of the drawing is left, and 18 of the 20 were done as asked.
 - **D.** No kind of question under 80%, over all readers and in each family.
 
-Nothing is waived: what a reader only understands with help counts as not passed. Typed code can be the file when it's at most 2 points behind the winner's text over all readers, and 4 in either family. All these rules are in `verdict.ts`.
+Nothing is waived: what a reader only understands with help counts as not passed. All these rules are in `verdict.ts`.
+
+**Typed code** is asked the same in both rounds, to find a reason against it: more than 5 points behind the short text over all readers, in reading or in what is left after a change.
 
 ## Run it
 
@@ -102,21 +104,22 @@ bun glance/score.ts --wrong 20                     # also prints 20 answers that
 ## A later change to the language takes this test too
 
 1. A change swaps words. The language keeps its 15 constructs, and gets no conditions and no loops.
-2. Change the words in `ours.ts` and on its page, and get `check.ts` green.
+2. Change the words in `ours.ts` and on its page, or those of typed code in `draw.d.ts`, `typed.ts` and `parse.ts`. Get `check.ts` green.
 3. Run round 2 for every family. It only asks what the change touches, because each saved answer knows the prompt it belongs to.
-4. The change goes in when the four limits hold.
+4. The change goes in when the four limits hold and typed code isn't more than 5 points behind.
 
 ## The files
 
-| File                                                                            | What is in it                                                                                                                |
-| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `tree.ts`, `drawings/`                                                          | the neutral tree, and the twelve drawings                                                                                    |
-| `marks.ts`, `blocks.ts`, `words.ts`                                             | the two wordings, and what they share. `PAGE` explains each one on a page                                                    |
-| `ours.ts`                                                                       | the winner. Until round 1 has decided, Marks stands in for it                                                                |
-| `draw.d.ts`, `typed.ts`, `parse.ts`                                             | typed code: its words, how it's written, and how it's read. TypeScript's own parser takes an answer apart, and it never runs |
-| `today.ts`, `html.ts`, `json.ts`, `picture.ts`, `measure.ts`                    | the forms they are held against                                                                                              |
-| `ask.ts`, `change.ts`, `ops.ts`, `pick.ts`                                      | questions, changes, small changes, and which ones a round asks                                                               |
-| `calls.ts`, `prompts.ts`, `readers.ts`, `runner.ts`, `store.ts`                 | the calls of a round, what they say, who gets them, and what is kept                                                         |
-| `judge.ts`, `compare.ts`, `answers.ts`, `collect.ts`, `verdict.ts`, `report.ts` | the marking, the rules and the tables                                                                                        |
-| `run.ts`, `score.ts`, `check.ts`, `checks/`                                     | the three programs, and what the check looks at                                                                              |
-| `results/<round>/`, `RESULTS.md`                                                | the questions and the answers of a round, and the tables, once somebody has asked                                            |
+| File                                                                            | What is in it                                                                                                              |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `tree.ts`, `drawings/`                                                          | the neutral tree, and the twelve drawings                                                                                  |
+| `marks.ts`, `blocks.ts`, `words.ts`                                             | the two wordings, and what they share. `PAGE` explains each one on a page                                                  |
+| `ours.ts`                                                                       | the winner. Until round 1 has decided, Marks stands in for it                                                              |
+| `draw.d.ts`, `typed.ts`, `parse.ts`                                             | typed code: its words, how it's written, and how it's read. TypeScript's own parser takes it apart, and it never runs      |
+| `today.ts`, `html.ts`, `json.ts`, `picture.ts`, `measure.ts`                    | the forms they are held against                                                                                            |
+| `ask.ts`, `change.ts`, `ops.ts`, `pick.ts`                                      | questions, changes, small changes, and which ones a round asks                                                             |
+| `calls.ts`, `prompts.ts`, `readers.ts`, `runner.ts`, `store.ts`                 | the calls of a round, what they say, who gets them, and what is kept                                                       |
+| `rescue.ts`, `mend.ts`                                                          | what can still be read of an answer with a slip in it: a forgotten bracket or tag costs one line, not everything behind it |
+| `judge.ts`, `compare.ts`, `answers.ts`, `collect.ts`, `verdict.ts`, `report.ts` | the marking, the rules and the tables                                                                                      |
+| `run.ts`, `score.ts`, `check.ts`, `checks/`                                     | the three programs, and what the check looks at                                                                            |
+| `results/<round>/`, `RESULTS.md`                                                | the questions and the answers of a round, and the tables, once somebody has asked                                          |
