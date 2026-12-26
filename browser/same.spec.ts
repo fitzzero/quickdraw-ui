@@ -13,10 +13,8 @@ test("both lay out random screens the same way", async ({ page, browserName }) =
   console.log(`${browserName}: ${await result.textContent()}`);
   expect(await result.getAttribute("data-different")).toBe("0");
   // Nobody sees half a pixel. But on a screen with one pixel for each, the two agree to the hundredth.
-  // Safari rounds the width of every word up a bit, and that adds up in a strip of thirty.
-  const most = browserName === "webkit" ? 0.5 : 0.1;
   const worst = await result.getAttribute("data-worst");
-  expect(Number(await result.getAttribute("data-most")), worst ?? "").toBeLessThan(most);
+  expect(Number(await result.getAttribute("data-most")), worst ?? "").toBeLessThan(0.1);
 });
 
 for (let seed = 1; seed <= PICTURES; seed++) {

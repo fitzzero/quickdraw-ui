@@ -77,3 +77,44 @@ test("follows the light, and the size of the window", async ({ page }, info) => 
   await page.setViewportSize({ width: 700, height: 500 });
   await expectSame(page, info, await both(page));
 });
+
+test("follows a page that something around it makes bigger", async ({ page }, info) => {
+  await page.evaluate(() => {
+    document.documentElement.style.zoom = "1.44";
+  });
+  const bigger = await both(page);
+  // A canvas pixel for each of the screen, or the picture would be blurred or cut off.
+  const canvas = page.locator("canvas");
+  expect(await canvas.evaluate(({ width }: HTMLCanvasElement) => width)).toBe(390);
+  expect((await canvas.boundingBox())?.width).toBeCloseTo(390, 0);
+  await expectSame(page, info, bigger, { reach: 2, close: 140 });
+});
+
+test("follows a window that goes to a screen with more pixels", async ({ page }) => {
+  // No browser changes that for a test, so the page only believes it.
+  await page.addInitScript(() => {
+    const ask = window.matchMedia.bind(window);
+    let density = 1;
+    let last: MediaQueryList | undefined;
+    Object.defineProperty(window, "devicePixelRatio", { get: () => density });
+    window.matchMedia = (query) => {
+      const list = ask(query);
+      last = query.includes("resolution") ? list : last;
+      return list;
+    };
+    window.addEventListener("density", (event) => {
+      density = (event as CustomEvent<number>).detail;
+      last?.dispatchEvent(new Event("change"));
+    });
+  });
+  await page.reload();
+  await drawnBy(page, "Engine");
+  const width = (): Promise<number> =>
+    page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.width);
+  for (const density of [2, 3, 1]) {
+    await page.evaluate((now) => {
+      dispatchEvent(new CustomEvent("density", { detail: now }));
+    }, density);
+    expect(await width()).toBe(390 * density);
+  }
+});

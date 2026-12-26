@@ -17,7 +17,7 @@ export interface Options {
   readonly onDrawn?: (isDrawn: boolean) => void;
 }
 export interface Playing {
-  /** Shows a page with other values, or another one. */
+  /** Shows a page with other values, or another one. So far that writes all of it anew. */
   readonly show: (page: Filled) => void;
   /** Lets the browser draw it, or the engine again. Nothing moves then. */
   readonly setPlain: (isPlain: boolean) => void;
@@ -68,6 +68,8 @@ class Player {
   private high = 0;
   /** For which density, and for which zoom, the picture is made. */
   private made = "";
+  /** For which size of the screen the canvas is made. */
+  private fitted = "";
   private asked = 0;
 
   constructor(root: HTMLElement, page: Filled, options: Options) {
@@ -101,17 +103,12 @@ class Player {
     if (isOther) {
       this.sheets.close();
     }
-    const before = scrollsOf(this.root);
+    const before = isOther ? [] : scrollsOf(this.root);
     this.root.replaceChildren(this.canvas);
     this.page = page;
-    this.reopen();
-    if (!isOther) {
-      restore(this.root, before);
-    }
-  }
-  private reopen(): void {
-    this.twin = this.open(this.page);
+    this.twin = this.open(page);
     this.sheets.color(!this.isDrawn);
+    restore(this.root, before);
     this.renew();
   }
 
@@ -150,7 +147,7 @@ class Player {
   }
   /** The picture for what the screen is like right now. */
   private pictureNow(): Picture {
-    const { twin, canvas, wide, high } = this;
+    const { twin, wide } = this;
     const { width } = this.root.getBoundingClientRect();
     // Only a page around this one can make it bigger or smaller. Everything closer is how browsers round.
     const zoom = Math.abs(width / wide - 1) < 0.001 ? 1 : width / wide;
@@ -161,13 +158,19 @@ class Player {
       this.picture = new Picture(twin, twin.page.skin, density);
       this.made = made;
     }
-    const scale = density * zoom;
+    this.fit(density * zoom);
+    return this.picture;
+  }
+  /** One pixel of the canvas for each of the screen, whatever the page is zoomed to. */
+  private fit(scale: number): void {
+    const { canvas, wide, high } = this;
     const [across, down] = [Math.round(wide * scale), Math.round(high * scale)];
-    if (canvas.width !== across || canvas.height !== down) {
+    const fitted = `${across} ${down} ${scale}`;
+    if (this.fitted !== fitted) {
+      this.fitted = fitted;
       [canvas.width, canvas.height] = [across, down];
       [canvas.style.width, canvas.style.height] = [`${across / scale}px`, `${down / scale}px`];
     }
-    return this.picture;
   }
   /** Passes the page to the engine, or back to the browser. */
   private turn(isDrawn: boolean): void {
@@ -213,7 +216,8 @@ class Player {
       window.addEventListener(name, () => this.hold(null), { signal });
     }
     window.addEventListener("resize", () => this.ask(), { signal });
-    night.addEventListener("change", () => this.reopen(), { signal });
+    this.followDensity();
+    night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
     document.fonts.addEventListener("loadingdone", () => this.renew(), { signal });
     window.addEventListener("beforeprint", () => this.print(true), { signal });
@@ -221,12 +225,26 @@ class Player {
     canvas.addEventListener("webglcontextlost", (event) => this.lose(event), { signal });
     canvas.addEventListener("webglcontextrestored", () => this.start(), { signal });
   }
+  /** When a window goes to another screen, nothing says so but this. It has to be asked anew each time. */
+  private followDensity(): void {
+    const now = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+    const change = (): void => {
+      this.frame();
+      this.followDensity();
+    };
+    now.addEventListener("change", change, { once: true, signal: this.over.signal });
+  }
   private lose(event: Event): void {
     // Without this, it wouldn't come back.
     event.preventDefault();
     this.painter = undefined;
     this.picture = undefined;
     this.turn(false);
+  }
+  /** The HTML stays, and its style sheets know both sides already. */
+  private changeSkin(): void {
+    this.twin = this.open(this.page);
+    this.renew();
   }
   /** On paper, words are better than a picture of them. */
   private print(isPrinting: boolean): void {

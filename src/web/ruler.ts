@@ -33,6 +33,7 @@ export interface WebRuler extends Ruler {
 export function newRuler(twin: Twin): WebRuler {
   let known = new WeakMap<Part, (Lines | undefined)[]>();
   let bar: number | undefined;
+  let isRoundedUp: boolean | undefined;
   const linesOf = (part: Part, at: number): Lines => {
     const list = known.get(part) ?? [];
     known.set(part, list);
@@ -53,7 +54,9 @@ export function newRuler(twin: Twin): WebRuler {
     wide: (part, at) => {
       const { lines, isBroken } = linesOf(part, at);
       // They are in several lines right now, because there isn't enough room.
-      return widest(isBroken ? inOnePiece(twin.elementAt(part, at), twin.zoom) : lines);
+      const wide = widest(isBroken ? inOnePiece(twin.elementAt(part, at), twin.zoom) : lines);
+      isRoundedUp ??= roundsUp(twin.root);
+      return isRoundedUp ? Math.ceil(wide * 64 - 0.01) / 64 : wide;
     },
     lines: (part, at) => Math.max(1, linesOf(part, at).lines.length),
     rows: (part, at) => twin.rowsAt(part, at),
@@ -63,6 +66,23 @@ export function newRuler(twin: Twin): WebRuler {
 const widest = (lines: readonly Line[]): number =>
   lines.reduce((most, { wide }) => Math.max(most, wide), 0);
 
+/**
+ * Safari makes a box a bit wider than the words in it: up to the next 64th of a pixel. In a long row,
+ * that adds up. The others measure words in such steps already.
+ */
+function roundsUp(root: HTMLElement): boolean {
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font:15px sans-serif";
+  root.append(probe);
+  const isWider = ["i", "Wi", "a chat", "5:30"].some((words) => {
+    probe.textContent = words;
+    const node = probe.firstChild as Text;
+    const [text] = rectsOf(node, 0, words.length);
+    return probe.getBoundingClientRect().width - (text?.width ?? 0) > 0.0005;
+  });
+  probe.remove();
+  return isWider;
+}
 /** Lets go of the twin's width for a moment, so that only the words themselves say where lines end. */
 function inOnePiece(element: HTMLElement, zoom: number): readonly Line[] {
   const { style } = element;
