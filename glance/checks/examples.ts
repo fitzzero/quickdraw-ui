@@ -4,6 +4,7 @@ import { questions } from "../ask";
 import { callsOf, drawingsOf, load, makePapers } from "../calls";
 import { formOf } from "../forms";
 import { isRight, numbered } from "../judge";
+import { random } from "../pick";
 import type { Found } from "./shared";
 
 interface Example {
@@ -178,6 +179,8 @@ export function examples(): Found {
 
 interface Case {
   readonly what: string;
+  /** The forms and the drawing it's for. Without them: all. */
+  readonly only?: readonly string[];
   readonly make: (text: string) => string;
   /** How much less than everything is left. */
   readonly less: number;
@@ -197,7 +200,75 @@ const CASES: readonly Case[] = [
   { what: "with spaces at the end", make: (text) => text.replace(/\n/g, "  \n"), less: 0 },
   { what: "after a sentence", make: (text) => `Here is the changed drawing:\n\n${text}`, less: 1 },
   { what: "before a sentence", make: (text) => `${text}\nI made all changes!`, less: 1 },
+  {
+    what: "with a word that nobody knows",
+    only: ["marks 08-night-post", "blocks 08-night-post"],
+    make: (text) => text.replace(/^(?:box )?Vault$/m, "$&: bold"),
+    less: 1,
+  },
+  {
+    what: "with a list whose line says nothing",
+    only: ["marks 08-night-post", "blocks 08-night-post"],
+    make: (text) => text.replace(/^(?:box )?Vault$/m, "Va.ult"),
+    // The box, three inside it, and the five arrows that end at one of them.
+    less: 9,
+  },
 ];
+
+/** Spoils a text a little, somewhere: a piece is gone, there twice, or in another place. */
+function spoil(text: string, next01: () => number): string {
+  const at = (length: number): number => Math.floor(next01() * length);
+  const rows = text.split("\n");
+  const [from, to, size] = [at(rows.length), at(rows.length), 1 + at(4)];
+  const piece = rows.slice(from, from + size);
+  const letter = at(text.length);
+  const ways = [
+    (): string => [...rows.slice(0, from), ...rows.slice(from + size)].join("\n"),
+    (): string => [...rows.slice(0, to), ...piece, ...rows.slice(to)].join("\n"),
+    (): string => rows.map((row, index) => (index === from ? `  ${row}` : row)).join("\n"),
+    (): string => rows.map((row, index) => (index === from ? row.trimStart() : row)).join("\n"),
+    (): string => text.slice(0, letter) + text.slice(letter + size),
+    (): string =>
+      text.slice(0, letter) + [":", '"', ",", " -> ", "<", "."][at(6)] + text.slice(letter),
+    (): string => text.slice(0, letter),
+  ];
+  return ways[at(ways.length)]?.() ?? text;
+}
+
+/** Whatever somebody gives back, the marking comes to a number and never stops. */
+export function spoiled(): Found {
+  const [papers, drawings, next01] = [makePapers("1"), drawingsOf("1"), random(3)];
+  let [count, less] = [0, 0];
+  const calls = callsOf("1", papers, { size: "large", sees: true });
+  const wrong = calls
+    .filter(({ task }) => task === "change")
+    .flatMap((call) => {
+      const [drawing, paper] = [drawings.get(call.drawing), papers.get(call.drawing)];
+      if (!drawing || !paper) {
+        return [];
+      }
+      const right = rightAnswer(call, drawing, paper);
+      return Array.from({ length: 40 }, () => {
+        const text = Array.from({ length: 1 + Math.floor(next01() * 4) }).reduce<string>(
+          (now) => spoil(now, next01),
+          right,
+        );
+        count += 1;
+        try {
+          const { done, kept } = markChange(call, drawing, paper, text);
+          const fits = done.same <= done.of && kept.same <= kept.of && kept.of > 0;
+          less += kept.same < kept.of || done.same < done.of ? 1 : 0;
+          return fits ? "" : `${call.form} ${call.drawing}: ${kept.same} of ${kept.of} left`;
+        } catch (error) {
+          return `${call.form} ${call.drawing}: ${String(error)}`;
+        }
+      }).filter(Boolean);
+    });
+  return {
+    said: `${count} spoiled answers, each marked with a number, ${less} of them with less than everything`,
+    wrong: [...wrong, ...(less > count / 2 ? [] : [`only ${less} of them lose anything`])],
+  };
+}
 
 /** Every right answer of the first round's changing calls, handed over in all these ways. */
 export function messy(): Found {
@@ -216,15 +287,17 @@ export function messy(): Found {
       const where = `${call.form} ${call.drawing}`;
       return [
         ...(same ? [] : [`${where}: the unchanged text isn't just that`]),
-        ...CASES.flatMap(({ what, make, less }) => {
-          count += 1;
-          const { done, kept } = markChange(call, drawing, paper, make(right));
-          return done.same === done.of && kept.of - kept.same === less
-            ? []
-            : [
-                `${where} ${what}: ${done.same} of ${done.of} done, ${kept.same} of ${kept.of} left`,
-              ];
-        }),
+        ...CASES.filter(({ only }) => !only || only.includes(where)).flatMap(
+          ({ what, make, less }) => {
+            count += 1;
+            const { done, kept } = markChange(call, drawing, paper, make(right));
+            return done.same === done.of && kept.of - kept.same === less
+              ? []
+              : [
+                  `${where} ${what}: ${done.same} of ${done.of} done, ${kept.same} of ${kept.of} left`,
+                ];
+          },
+        ),
       ];
     });
   return {

@@ -29,6 +29,14 @@ export interface Options {
   readonly say: (text: string) => void;
 }
 
+/** What a run leaves. */
+export interface Left {
+  /** Calls for the next start. */
+  readonly open: number;
+  /** Calls that failed too often. They stay open, and never count as wrong. */
+  readonly stuck: number;
+}
+
 export const NORMAL = { last: 45_000, end: 60_000, waits: [5000, 20_000, 60_000] };
 
 /** Calls that go one after the other. Most rows have only one. */
@@ -73,6 +81,9 @@ export class Runner {
     const { home, round, readers } = options;
     this.store = new Store(home, round);
     const saved = this.store.papers();
+    if (!saved && round === "mixed") {
+      throw new Error("a mixed winner reads the questions of the first round, and there are none");
+    }
     this.papers = saved ?? makePapers(round);
     if (!saved) {
       this.store.savePapers(this.papers);
@@ -171,28 +182,28 @@ export class Runner {
     return this.queues.flatMap((queue) => (queue.busy ? [] : (this.next(queue) ?? [])));
   }
 
+  /** How long a call has to wait, or nothing when it can't be done in this run any more. */
+  private wait(next: Next): number | undefined {
+    const { last, end } = this.options;
+    const wait = Math.max(0, this.startsAt(next) - Date.now());
+    const begins = this.time + wait;
+    return begins < last && begins + this.longest(next) < end ? wait : undefined;
+  }
+
   private async work(): Promise<void> {
     while (this.time < this.options.last && !this.ending.signal.aborted) {
-      const open = this.open();
-      const now = Date.now();
-      const next = open.find(
-        (one) => this.startsAt(one) <= now && this.time + this.longest(one) < this.options.end,
-      );
-      if (next) {
-        next.queue.busy = true;
-        await this.ask(next);
-        next.queue.busy = false;
-      } else if (this.queues.some(({ busy }) => busy) || open.some((one) => this.comes(one))) {
+      const open = this.open().map((next) => ({ next, wait: this.wait(next) }));
+      const first = open.find(({ wait }) => wait === 0)?.next;
+      if (first) {
+        first.queue.busy = true;
+        await this.ask(first);
+        first.queue.busy = false;
+      } else if (this.queues.some(({ busy }) => busy) || open.some(({ wait }) => wait)) {
         await sleep(20);
       } else {
         return;
       }
     }
-  }
-
-  /** Whether a call that waits can still start in this run. */
-  private comes(next: Next): boolean {
-    return this.startsAt(next) - Date.now() < this.options.last - this.time;
   }
 
   private async ask({ queue, call, prompt, mark }: Next): Promise<void> {
@@ -211,6 +222,7 @@ export class Runner {
       if (!(error instanceof Failed)) {
         throw error;
       }
+      this.store.addSession(error.session);
       // A call that this program stopped too early has not failed.
       if (!this.ending.signal.aborted || performance.now() - began > 55_000) {
         this.fail(reader, call, error);
@@ -236,9 +248,7 @@ export class Runner {
     if (this.tries.get(reader.name)?.delete(nameOf(call))) {
       this.store.saveTries(reader.name, this.tries.get(reader.name) ?? new Map());
     }
-    if (session !== undefined) {
-      this.store.addSession(session);
-    }
+    this.store.addSession(session);
   }
 
   private fail(reader: Reader, call: Call, { message, limit }: Failed): void {
@@ -267,6 +277,7 @@ export class Runner {
       "Do you know anything from earlier conversations or saved knowledge? Answer yes or no.";
     const began = performance.now();
     const reply = await reader.ask({ text }, this.ending.signal, () => "no");
+    this.store.addSession(reply.session);
     if (!/^\W*no\b/i.test(reply.answer)) {
       throw new Error(
         `${reader.name} says that it remembers something. Stop, and tell the manager: ${reply.answer}`,
@@ -277,11 +288,12 @@ export class Runner {
         `${reader.name} got ${reply.input} tokens for one line, so it has tools of its own. Tell the manager`,
       );
     }
-    this.save(reader, call, "memory", reply, (performance.now() - began) / 1000);
+    const { session: _known, ...rest } = reply;
+    this.save(reader, call, "memory", rest, (performance.now() - began) / 1000);
   }
 
-  /** Works until the time is up. Gives back how many calls are still open. */
-  async run(): Promise<number> {
+  /** Works until the time is up. */
+  async run(): Promise<Left> {
     const timer = setTimeout(() => {
       this.stop();
     }, this.options.end - this.time);
@@ -300,28 +312,34 @@ export class Runner {
     this.ending.abort();
   }
 
-  private report(): number {
-    let left = 0;
-    const { say, readers, waits } = this.options;
-    for (const reader of readers) {
-      const queues = this.queues.filter((queue) => queue.reader === reader);
-      const open = queues.flatMap((queue) => {
-        const next = this.next(queue);
-        return next ? [{ next, count: queue.calls.length - queue.calls.indexOf(next.call) }] : [];
-      });
-      const total = queues.reduce((all, { calls }) => all + calls.length, 0);
-      const toDo = open.reduce((all, { count }) => all + count, 0);
-      say(`${reader.name}: ${total - toDo} of ${total} calls answered`);
-      const failed = open.filter(({ next }) => (this.triesOf(next)?.failed ?? 0) > waits.length);
-      for (const { next } of failed) {
-        say(`  open: ${nameOf(next.call)}, ${this.triesOf(next)?.why ?? ""}`);
-      }
-      const pause = this.paused.get(reader.name);
-      if (pause) {
-        say(`  ${reader.model} takes no calls at the moment: ${pause.why}`);
-      }
-      left += toDo - failed.reduce((all, { count }) => all + count, 0);
+  /** Says how far each reader is. */
+  private report(): Left {
+    const each = this.options.readers.map((reader) => this.reportOn(reader));
+    return {
+      open: each.reduce((all, { open }) => all + open, 0),
+      stuck: each.reduce((all, { stuck }) => all + stuck, 0),
+    };
+  }
+
+  private reportOn(reader: Reader): Left {
+    const { say, waits } = this.options;
+    const queues = this.queues.filter((queue) => queue.reader === reader);
+    // The calls behind an open one in its row are open as well.
+    const left = queues.flatMap((queue) => {
+      const next = this.next(queue);
+      return next ? [{ next, count: queue.calls.length - queue.calls.indexOf(next.call) }] : [];
+    });
+    const count = (list: typeof left): number => list.reduce((all, one) => all + one.count, 0);
+    const failed = left.filter(({ next }) => (this.triesOf(next)?.failed ?? 0) > waits.length);
+    const total = queues.reduce((all, { calls }) => all + calls.length, 0);
+    say(`${reader.name}: ${total - count(left)} of ${total} calls answered`);
+    for (const { next } of failed) {
+      say(`  open: ${nameOf(next.call)}, ${this.triesOf(next)?.why ?? ""}`);
     }
-    return left;
+    const pause = this.paused.get(reader.name);
+    if (pause) {
+      say(`  ${reader.model} takes no calls at the moment: ${pause.why}`);
+    }
+    return { open: count(left) - count(failed), stuck: count(failed) };
   }
 }

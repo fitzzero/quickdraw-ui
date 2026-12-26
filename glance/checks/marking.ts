@@ -56,8 +56,8 @@ export function madeUp(): Promise<Found> {
   return inFolder(async (home) => {
     const wrong: string[] = [];
     for (const round of ["1", "mixed", "2"] as const) {
-      const left = await new Runner(options(home, round, [knows, silent])).run();
-      wrong.push(...(left === 0 ? [] : [`round ${round} leaves ${left} calls open`]));
+      const { open } = await new Runner(options(home, round, [knows, silent])).run();
+      wrong.push(...(open === 0 ? [] : [`round ${round} leaves ${open} calls open`]));
     }
     const rounds = writeResults(home);
     let calls = 0;

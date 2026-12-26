@@ -120,10 +120,12 @@ export class Store {
     write(join(this.local, `${reader}.json`), JSON.stringify(Object.fromEntries(tries)));
   }
 
-  /** Remembers a session that a program keeps. */
-  addSession(id: string): void {
-    mkdirSync(this.local, { recursive: true });
-    appendFileSync(join(this.local, "sessions.txt"), `${id}\n`);
+  /** Remembers a session that a program keeps, if it keeps any. */
+  addSession(id: string | undefined): void {
+    if (id !== undefined) {
+      mkdirSync(this.local, { recursive: true });
+      appendFileSync(join(this.local, "sessions.txt"), `${id}\n`);
+    }
   }
 
   /** The sessions of this round that nobody has deleted yet. */

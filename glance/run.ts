@@ -94,8 +94,14 @@ async function ask(
         runner.stop();
       });
     }
-    const left = await runner.run();
-    console.log(left === 0 ? "Nothing is open." : `${left} calls are open. Start it again.`);
+    const { open, stuck } = await runner.run();
+    if (open > 0) {
+      console.log(`${open} calls are open. Start it again.`);
+    } else if (stuck > 0) {
+      console.log(`Done, but ${stuck} calls stay open: they failed four times. --again asks them.`);
+    } else {
+      console.log("Nothing is open.");
+    }
   } finally {
     unlock();
   }
@@ -127,6 +133,9 @@ async function main(): Promise<void> {
   } else {
     if (round !== "1" && !DECIDED && family !== "made-up") {
       throw new Error("the first round hasn't decided yet what stands in ours.ts");
+    }
+    if (family === "made-up" && home === import.meta.dirname) {
+      throw new Error("the made-up readers need a folder of their own, with --home");
     }
     if (values.again) {
       for (const { name } of readers) {

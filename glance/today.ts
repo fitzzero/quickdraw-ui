@@ -91,7 +91,9 @@ function readLine(text: string): { name: string; facts: string } {
   }
   const name = quoted ?? words.join(" ");
   const group = quoted === undefined && isGroup(name);
-  return { name: group ? `(${name})` : name, facts: marks.sort().join(" ") };
+  // A group without a size takes the rest anyway.
+  const facts = marks.filter((mark) => !group || mark !== "fill").sort();
+  return { name: group ? `(${name})` : name, facts: facts.join(" ") };
 }
 
 /** What a text says. Every line says something here, so none is ever lost. */

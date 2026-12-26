@@ -118,7 +118,7 @@ function firstRound(first: Collected): string[] {
   ];
 }
 
-function limitLines(limits: readonly Limit[]): string {
+function limitLines(limits: readonly Limit[], readers: readonly string[]): string {
   const names = (passed: boolean | undefined): string =>
     limits
       .filter((limit) => limit.passed === passed)
@@ -129,7 +129,10 @@ function limitLines(limits: readonly Limit[]): string {
     ...(names(false) === "" ? [] : [`Not passed: ${names(false)}.`]),
     ...(names(undefined) === "" ? [] : [`Not decided yet: ${names(undefined)}.`]),
   ];
-  return `**${parts.join(" ")}** Nothing is waived: what a reader only understands with help counts as not passed.`;
+  return (
+    `**${parts.join(" ")}** Nothing is waived: what a reader only understands with help counts ` +
+    `as not passed. Read by ${readers.join(", ")}.`
+  );
 }
 
 function fullRound(full: Collected, limits: readonly Limit[]): string[] {
@@ -180,7 +183,7 @@ export function report(rounds: ReadonlyMap<Round, Collected>): string {
   const parts = [
     "# What came out",
     hasFull
-      ? limitLines(limits)
+      ? limitLines(limits, readersIn(full.reads))
       : "**The full round hasn't been asked yet, so no limit is decided.**",
     "`bun glance/score.ts` writes this page from the saved answers.",
     ...(first.reads.length > 0 ? firstRound(first) : []),

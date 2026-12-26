@@ -211,7 +211,7 @@ function hold(drawing: Drawing, guard: Guard): { over: Map<Box, Box>; write: () 
       box,
       over: look(box.over, box),
       same: look(box.same, box),
-      near: (box.near ?? []).map((near) => ({ ...near, box: find(all, near.to).box })),
+      near: (box.near ?? []).map((near) => ({ ...near, box: look(near.to, box) ?? box })),
     })),
   );
   const arrows = drawing.arrows.map((arrow) =>

@@ -1,6 +1,6 @@
 // What a text says, in one shape for every form, and how much of it is still the same after
 // somebody changed it.
-import { type Drawing, tidy } from "./tree";
+import { type Box, type Drawing, short, spots, tidy } from "./tree";
 
 /** A box as a text shows it. `facts` is everything its line says about it. */
 export interface Part {
@@ -12,7 +12,7 @@ export interface Part {
 
 export interface Said {
   readonly parts: readonly Part[];
-  /** `from -> to: does` */
+  /** `from -> to: does`, with addresses as short as the text has them. */
   readonly arrows: readonly string[];
   /** How many lines couldn't be read. */
   readonly lost: number;
@@ -23,15 +23,27 @@ export interface Share {
   readonly of: number;
 }
 
-/** What a drawing says. */
+/**
+ * What a drawing says. Its addresses are as short as in a text: a whole one would change with
+ * every box around it, and a line that nobody touched would look like another one.
+ */
 export function said(drawing: Drawing, lost = 0): Said {
-  const part = (box: Drawing["boxes"][number]): Part => {
-    const { name, kids = [], ...facts } = tidy(box);
-    return { name, facts: JSON.stringify(facts), kids: kids.map(part) };
+  const all = spots(drawing);
+  const shorten = (path: string): string => short(all, path);
+  const part = (box: Box): Part => {
+    const { name, kids = [], over, same, near, ...facts } = tidy(box);
+    const pointing = {
+      over: over && shorten(over),
+      same: same && short(all, same, true),
+      near: near?.map(({ side, to, by }) => ({ side, to: shorten(to), by })),
+    };
+    return { name, facts: JSON.stringify({ ...facts, ...pointing }), kids: kids.map(part) };
   };
   return {
     parts: drawing.boxes.map(part),
-    arrows: drawing.arrows.map(({ from, to, does }) => `${from} -> ${to}: ${does}`),
+    arrows: drawing.arrows.map(
+      ({ from, to, does }) => `${shorten(from)} -> ${shorten(to)}: ${does}`,
+    ),
     lost,
   };
 }

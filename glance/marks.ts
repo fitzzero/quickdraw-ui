@@ -133,6 +133,9 @@ export function readFact(text: string): Facts {
   if (key === undefined || name === undefined) {
     throw unknown(text, KNOWN);
   }
+  if (key === "state") {
+    checkName(bare(name));
+  }
   return { [key]: bare(name) };
 }
 

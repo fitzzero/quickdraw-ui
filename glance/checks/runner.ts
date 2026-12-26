@@ -27,7 +27,7 @@ export function stopAndGo(): Promise<Found> {
     const store = new Store(home, "1");
     const file = join(home, "results", "1", `${slow.name}.jsonl`);
     const count = (): number => store.lines(slow.name).length;
-    const left = await new Runner({ ...options(home, "1", [slow]), last }).run();
+    const { open: left } = await new Runner({ ...options(home, "1", [slow]), last }).run();
     slowed = false;
     const first = count();
     // Somebody pulled the plug while a line was written.
@@ -101,7 +101,7 @@ export function thrownAway(): Promise<Found> {
   return inFolder(async (home) => {
     const reader = withProgram(program(home, FAULTS));
     const quick = { ...options(home, "1", [reader]), atOnce: 1, waits: [1, 1, 1, 1, 1, 1, 1] };
-    const left = await new Runner(quick).run();
+    const { open: left } = await new Runner(quick).run();
     const saved = new Store(home, "1").lines(reader.name);
     const calls = readFileSync(join(home, "calls"), "utf8").split("\n").filter(Boolean).length;
     const strange = saved.filter(({ model, answer }) => model !== reader.model || answer === "");
@@ -115,7 +115,10 @@ export function thrownAway(): Promise<Found> {
         const { answer, session, input } = readAgy(change(events).join("\n"), model);
         return `${answer} ${session} ${input}`;
       } catch (error) {
-        return error instanceof Failed ? `failed${error.limit ? " at a limit" : ""}` : "crashed";
+        // Its session has to be deleted all the same.
+        return error instanceof Failed
+          ? `failed${error.limit ? " at a limit" : ""} ${error.session}`
+          : "crashed";
       }
     };
     const tool = `{"event":"step_update","step_update":{"step_type":"tool","tool_name":"read_file"}}`;
@@ -133,7 +136,8 @@ export function thrownAway(): Promise<Found> {
         ...(left === 0 && saved.length === 72 ? [] : [`${saved.length} of 72 calls answered`]),
         ...(calls === 72 + FAULTS.length ? [] : [`${calls} calls for 72 answers`]),
         ...(strange.length === 0 ? [] : [`${strange.length} answers were saved that don't count`]),
-        ...(told === "1: x c 5 | failed | failed | failed at a limit | failed"
+        ...(told ===
+        "1: x c 5 | failed c | failed c | failed at a limit undefined | failed undefined"
           ? []
           : [`agy's events are read as ${told}`]),
       ],
@@ -152,7 +156,8 @@ export function staysOpen(): Promise<Found> {
           ? Promise.reject(new Failed("it never works"))
           : knows.ask(prompt, stop, right),
     };
-    const left = await new Runner({ ...options(home, "1", [fussy]), waits: [1, 1, 1] }).run();
+    const quick = { ...options(home, "1", [fussy]), waits: [1, 1, 1] };
+    const { open: left, stuck } = await new Runner(quick).run();
     const open = printed.filter(
       (line) => line.includes("open: ") && line.includes("it never works"),
     );
@@ -164,7 +169,7 @@ export function staysOpen(): Promise<Found> {
     chmodSync(path, 0o755);
     const began = performance.now();
     const other = join(home, "other");
-    const hangs = { ...options(other, "1", [withProgram(path)]), last: 300, end: 600 };
+    const hangs = { ...options(other, "1", [withProgram(path)]), last: 2500, end: 3000 };
     await new Runner(hangs).run();
     const took = performance.now() - began;
     await sleep(100);
@@ -182,10 +187,12 @@ export function staysOpen(): Promise<Found> {
     return {
       said: `${open.length} calls that always fail stay open and are listed, and one that hangs is stopped`,
       wrong: [
-        ...(left === 0 && open.length === 4 ? [] : [`${open.length} calls are listed as open`]),
+        ...(left === 0 && stuck === 4 && open.length === 4
+          ? []
+          : [`${open.length} calls are listed as open, ${stuck} are`]),
         ...(tries.every(({ failed }) => failed === 4) ? [] : ["a call wasn't tried four times"]),
         ...(first?.reads.every(({ right }) => right === 1) ? [] : ["an open call counts as wrong"]),
-        ...(took < 3000 ? [] : [`it took ${Math.round(took)} ms to stop`]),
+        ...(took < 6000 ? [] : [`it took ${Math.round(took)} ms to stop`]),
         ...(alive.length === 0 ? [] : [`${alive.length} programs still run`]),
         ...(blamed === 0 ? [] : ["a call that was stopped too early counts as failed"]),
       ],

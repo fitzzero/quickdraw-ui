@@ -25,6 +25,8 @@ export interface Reply {
 export class Failed extends Error {
   /** Whether the model takes no calls at the moment. Then the others would fail as well. */
   readonly limit: boolean;
+  /** The session that the program keeps all the same. */
+  session: string | undefined;
 
   constructor(why: string, limit = false) {
     super(why);
@@ -161,6 +163,20 @@ export function readAgy(output: string, model: string): Reply {
   const all = events(output);
   const of = (name: string): Json[] =>
     all.filter(({ event }) => event === name).map((one) => json(one[name] ?? one));
+  const session = [...all, ...["init", "step_update", "result"].flatMap(of)]
+    .map((one) => text(one.conversation_id))
+    .find(Boolean);
+  try {
+    return { ...answerOf(of, output, model), ...(session === undefined ? {} : { session }) };
+  } catch (error) {
+    if (error instanceof Failed) {
+      error.session = session;
+    }
+    throw error;
+  }
+}
+
+function answerOf(of: (name: string) => Json[], output: string, model: string): Reply {
   const [result] = of("result");
   if (!result) {
     throw new Failed(`agy ended without a result. ${output.slice(0, 200)}`);
@@ -177,13 +193,11 @@ export function readAgy(output: string, model: string): Reply {
     model,
   );
   const usage = json(result.usage);
-  const session = [...all, ...of("step_update"), result].map((one) => text(one.conversation_id));
   return {
     answer: text(result.response),
     model,
     input: sum(usage, ["input_tokens"]),
     output: sum(usage, ["output_tokens"]),
-    ...(session.some(Boolean) ? { session: session.find(Boolean) ?? "" } : {}),
   };
 }
 

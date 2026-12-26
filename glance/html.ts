@@ -257,26 +257,41 @@ function arrowsOf(attributes: readonly Attribute[]): { ends: string[]; rest: Att
   return { ends: [...list, ...link], rest: attributes.filter(([name]) => !names.includes(name)) };
 }
 
-/** What an HTML text says. The order of attributes and of styles says nothing. */
+/** Two ways to say what a flex box does without being told. */
+const USUAL = ["flex-wrap:wrap", "flex-direction:row"];
+
+/** A style without what says nothing: the order of its rules, spaces, and the usual. */
+const plain = (rules: string): string =>
+  rules
+    .split(";")
+    .map((rule) => rule.trim().replace(/\s*:\s*/, ":"))
+    .filter((rule) => rule !== "" && !USUAL.includes(rule))
+    .sort()
+    .join(";");
+
+/** What an HTML text says. The order of attributes says nothing. */
 export function read(text: string): Said {
   const { list, lost } = parse(text);
-  const arrows: string[] = [];
+  const arrows: { name: string; path: string; end: string }[] = [];
+  const names = new Map<string, number>();
   const part = ({ tag, attributes, text: words, kids }: Element, around: string): Part => {
     const { ends, rest } = arrowsOf(attributes);
     const name = rest.find(([one]) => one === "data-name")?.[1] ?? tag;
     const path = around === "" ? name : `${around}.${name}`;
-    arrows.push(...ends.map((end) => `${path} -> ${end}`));
+    names.set(name, (names.get(name) ?? 0) + 1);
+    arrows.push(...ends.map((end) => ({ name, path, end })));
     const facts = rest
       .filter(([one]) => one !== "data-name")
-      .map(([one, value = ""]) => {
-        const looks = value.split(";").map((rule) => rule.trim().replace(/\s*:\s*/, ":"));
-        return `${one}=${one === "style" ? looks.filter(Boolean).sort().join(";") : value}`;
-      });
+      .map(([one, value = ""]) => `${one}=${one === "style" ? plain(value) : value}`);
     return {
       name,
       facts: [tag, ...facts.sort(), words].join(" "),
       kids: kids.map((kid) => part(kid, path)),
     };
   };
-  return { parts: list.map((one) => part(one, "")), arrows, lost };
+  const parts = list.map((one) => part(one, ""));
+  // An arrow stands in its box. The name is enough where no other box has it.
+  const from = ({ name, path }: { name: string; path: string }): string =>
+    names.get(name) === 1 ? name : path;
+  return { parts, arrows: arrows.map((arrow) => `${from(arrow)} -> ${arrow.end}`), lost };
 }
