@@ -51,15 +51,21 @@ export class Board {
   static async join(page: Page): Promise<Board> {
     return new Board(page, await page.context().newCDPSession(page));
   }
-  /** Two people at one board, each of them in a window of their own. */
-  static async together(page: Page, text = ""): Promise<readonly [ada: Board, ben: Board]> {
+  /** Two people at one board, each of them in a window of their own. Ada can have a finger there. */
+  static async together(
+    page: Page,
+    text = "",
+    isFinger = false,
+  ): Promise<readonly [ada: Board, ben: Board]> {
     await page.goto(`/together/index.html?in=${encodeURIComponent(text)}`);
     const boards = ["Ada", "Ben"].map(async (name) => {
       const window = page.locator(`iframe[title=${name}]`);
       const { x = 0, y = 0 } = (await window.boundingBox()) ?? {};
       await window.contentFrame().getByRole("toolbar").waitFor();
       const frame = page.frames().find((one) => one.url().endsWith(name.toLowerCase())) as Frame;
-      return new Board(page, undefined, { frame, corner: [x, y] });
+      const isTouch = isFinger && name === "Ada";
+      const touch = isTouch ? await page.context().newCDPSession(page) : undefined;
+      return new Board(page, touch, { frame, corner: [x, y] });
     });
     return (await Promise.all(boards)) as [Board, Board];
   }

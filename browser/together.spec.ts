@@ -88,6 +88,19 @@ test("two windows see each other's hand, and the box grow that the other one pul
   await expect(ada.part("pointer")).toHaveText("Ben");
 });
 
+test("a finger only points somewhere while it's down", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Only Chrome lets a test move a finger");
+  const [ada, ben] = await Board.together(page, PAGE, true);
+  const [pointer, tag] = [ben.part("pointer"), ben.part("tag")];
+  await ada.down(await ada.spot("Page.Card"));
+  await expect(pointer).toBeVisible();
+  await ada.up();
+  // Her finger has selected the card, and that stays.
+  await expect(pointer).toBeHidden();
+  await expect(tag).toHaveText("Ada");
+  await expect(tag).toBeVisible();
+});
+
 test("nobody can delete the box in which somebody types, and the board says who", async ({
   page,
 }) => {
