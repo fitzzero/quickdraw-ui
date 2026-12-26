@@ -65,12 +65,20 @@ it.each<[line: string, facts: Facts]>([
     },
   ],
   ["Hint: turned 30 left", { turned: 30 }],
-  ["Hint: turned 45 right, only in empty", { turned: -45, onlyIn: "empty" }],
+  ["Hint: turned 45 right", { turned: -45 }],
 ])("knows what %s means", (line, facts) => {
   const { tree, wrong } = readText(`Save\n${line}\n`);
   expect(wrong).toEqual([]);
   expect(tree.boxes[1]).toEqual({ name: "Hint", ...facts });
   expect(writeText(tree)).toBe(`Save\n${line}\n`);
+});
+
+it("knows in which state of the box around it a box is there", () => {
+  const text = "List\n  Hint: 40 high, only in empty\n";
+  const { tree, wrong } = readText(text);
+  expect(wrong).toEqual([]);
+  expect(tree.boxes[0]?.inside).toEqual([{ name: "Hint", high: 40, onlyIn: "empty" }]);
+  expect(writeText(tree)).toBe(text);
 });
 
 it.each(readdirSync("drawings"))("loses nothing of drawings/%s", async (file) => {
@@ -101,6 +109,12 @@ const mistakes: readonly (readonly [text: string, left: string, ...wrong: readon
     "Hint: only when empty",
     "Hint",
     `line 1: I don't know \`only when empty\`, ${UNKNOWN}. Did you mean \`only in empty\`?`,
+  ],
+  // Nothing is around a box at the top. So nothing could have that state.
+  [
+    "Hint: only in empty, 40 high",
+    "Hint: 40 high",
+    "line 1: `only in empty` is left out: \"Hint\" isn't in any box, so it can't be there only sometimes",
   ],
   [
     "Hint: turned left",
