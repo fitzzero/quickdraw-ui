@@ -1,0 +1,68 @@
+name: CI
+
+# GitHub's own machines only. This repository is public, and a pull request brings
+# its own copy of this file: a stranger could ask for any runner that is registered
+# here, and nothing in this file could stop it. So we never register one.
+#
+# `pull_request` has no `branches` filter: one into a feature branch needs CI too.
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The same as `bun run check`, with a step for each part.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      # Without scripts: CI needs neither the git hook nor the agent skills.
+      - run: bun install --frozen-lockfile --ignore-scripts
+
+      - run: bun run format:check
+
+      - run: bun run lint
+
+      - run: bun run typecheck
+
+      - run: bun run test
+
+      - run: bun run size
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The scan reads every commit of the pull request, so it needs the history.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The action by commit and its scanner by version, because the action alone
+      # takes the scanner's newest one. Move them together.
+      - name: Scan for secrets
+        uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
+        with:
+          version: 3.100.1
+          extra_args: --results=verified
