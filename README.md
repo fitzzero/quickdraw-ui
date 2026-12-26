@@ -23,20 +23,20 @@ http://localhost:3061/same/ shows how well the two agree on whatever device open
 
 ## The folders
 
-| Folder       | What is in it                                                                            |
-| ------------ | ---------------------------------------------------------------------------------------- |
-| `drawings`   | Three drawings: a chat with its pages, a back end, and one with solid things.            |
-| `src/draw`   | The words of a drawing as typed code, and `fill`, with which code gives it its data.     |
-| `src/bones`  | A drawing as plain data: one tree, its short text, and changes that can be taken back.   |
-| `src/code`   | Reads a drawing file and writes one, without running it, for the board and other tools.  |
-| `src/skin`   | How things look: one typed object, in the light and in the dark. The first is `bones`.   |
-| `src/engine` | The engine: the state of a screen, where everything stands, and which shapes that makes. |
-| `src/twin`   | A page as HTML and CSS: there first, and later see-through on top. It only writes text.  |
-| `src/web`    | The web player. It runs a page: the HTML, what a person does with it, and the picture.   |
-| `demo`       | The lab, the chat page that it opens with, and the comparison of browser and engine.     |
-| `browser`    | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                   |
-| `scripts`    | The size check: what an app downloads for each part, against `size-limits.json`.         |
-| `glance`     | A test, run by hand: do agents understand a drawing from its text alone?                 |
+| Folder       | What is in it                                                                           |
+| ------------ | --------------------------------------------------------------------------------------- |
+| `drawings`   | Three drawings: a chat with its pages, a back end, and one with solid things.           |
+| `src/draw`   | The words of a drawing as typed code, and `fill`, with which code gives it its data.    |
+| `src/bones`  | A drawing as plain data: one tree, its short text, and changes that can be taken back.  |
+| `src/code`   | Reads a drawing file and writes one, without running it, for the board and other tools. |
+| `src/skin`   | How things look: one typed object, in the light and in the dark. The first is `bones`.  |
+| `src/engine` | The engine: a screen's state, where everything stands, and which shapes that makes.     |
+| `src/twin`   | A page as HTML and CSS: there first, and later see-through on top. It only writes text. |
+| `src/web`    | The web player. It runs a page: the HTML, what a person does with it, and the picture.  |
+| `demo`       | The lab, the working chat page, browser and engine compared, and pages for tests.       |
+| `browser`    | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                  |
+| `scripts`    | The size check: what an app downloads for each part, against `size-limits.json`.        |
+| `glance`     | A test, run by hand: do agents understand a drawing from its text alone?                |
 
 ## How an app gets it
 
