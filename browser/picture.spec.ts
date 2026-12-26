@@ -86,6 +86,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     );
     expect(head?.share).toBeLessThanOrEqual(0.015);
     expect(rows?.share).toBeLessThanOrEqual(0.015);
-    expect(rows?.colorful).toBeGreaterThan(20);
+    expect(rows?.browserColorful).toBeGreaterThan(0);
+    expect(rows?.colorful).toBeGreaterThanOrEqual((rows?.browserColorful ?? 0) * 0.8);
   });
 }

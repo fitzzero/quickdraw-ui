@@ -123,36 +123,45 @@ function findMoved({
 export async function offInked(
   page: Page,
   pictures: { readonly html: Buffer; readonly bare: Buffer; readonly engine: Buffer },
-): Promise<{ readonly share: number; readonly colorful: number }> {
+): Promise<{
+  readonly share: number;
+  readonly colorful: number;
+  readonly browserColorful: number;
+}> {
   const [html, bare, engine] = await Promise.all([
     read(page, pictures.html),
     read(page, pictures.bare),
     read(page, pictures.engine),
   ]);
-  return page.evaluate(
-    ({ one, empty, other }) => {
-      let inked = 0;
-      let off = 0;
-      let colorful = 0;
-      for (let at = 0; at < one.data.length; at += 4) {
-        const [hr = 0, hg = 0, hb = 0] = [one.data[at], one.data[at + 1], one.data[at + 2]];
-        const [br = 0, bg = 0, bb = 0] = [empty.data[at], empty.data[at + 1], empty.data[at + 2]];
-        const [er = 0, eg = 0, eb = 0] = [other.data[at], other.data[at + 1], other.data[at + 2]];
-        const htmlInk = Math.max(Math.abs(hr - br), Math.abs(hg - bg), Math.abs(hb - bb));
-        const engineInk = Math.max(Math.abs(er - br), Math.abs(eg - bg), Math.abs(eb - bb));
-        if (htmlInk > 6) {
-          inked++;
-          if (Math.max(Math.abs(hr - er), Math.abs(hg - eg), Math.abs(hb - eb)) > 26) {
-            off++;
-          }
-          // `🧦` is orange-red, while the skin's inks are blue-violet or slate.
-          if (engineInk > 30 && er - eb > 40) {
-            colorful++;
-          }
-        }
-      }
-      return { share: off / Math.max(1, inked), colorful };
-    },
-    { one: html, empty: bare, other: engine },
-  );
+  return page.evaluate(countOffInked, { one: html, empty: bare, other: engine });
+}
+function countOffInked({
+  one,
+  empty,
+  other,
+}: {
+  one: ImageData;
+  empty: ImageData;
+  other: ImageData;
+}): { share: number; colorful: number; browserColorful: number } {
+  const gap = (a: Uint8ClampedArray, b: Uint8ClampedArray, at: number): number =>
+    Math.max(
+      Math.abs((a[at] ?? 0) - (b[at] ?? 0)),
+      Math.abs((a[at + 1] ?? 0) - (b[at + 1] ?? 0)),
+      Math.abs((a[at + 2] ?? 0) - (b[at + 2] ?? 0)),
+    );
+  // `🧦` is orange-red, while the skin's inks are blue-violet or slate.
+  const isWarm = (data: Uint8ClampedArray, at: number, ink: number): boolean =>
+    ink > 30 && (data[at] ?? 0) - (data[at + 2] ?? 0) > 40;
+  let [inked, off, colorful, browserColorful] = [0, 0, 0, 0];
+  for (let at = 0; at < one.data.length; at += 4) {
+    const htmlInk = gap(one.data, empty.data, at);
+    if (htmlInk > 6) {
+      inked++;
+      off += gap(one.data, other.data, at) > 26 ? 1 : 0;
+      browserColorful += isWarm(one.data, at, htmlInk) ? 1 : 0;
+      colorful += isWarm(other.data, at, gap(other.data, empty.data, at)) ? 1 : 0;
+    }
+  }
+  return { share: off / Math.max(1, inked), colorful, browserColorful };
 }
