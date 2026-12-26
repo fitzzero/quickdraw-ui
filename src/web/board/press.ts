@@ -47,16 +47,18 @@ export function lift(surface: Surface, { sheet, path }: Target, from: Point, sla
   surface.pick(path);
   return new Carry(surface, sheet, path, from, slack);
 }
+/** Beside the pages a finger pushes the board, as everywhere else on a phone. From afar it does so on them, too. */
+const isPushing = ({ reach, target, isHeld }: Press, { sheets }: Surface): boolean =>
+  reach === FINGER && (!target || target.isFar === true) && !isHeld && sheets.all.length > 0;
 /** `to` is where the hand has gone since then. */
 export function actFor(press: Press, to: Point, surface: Surface, desk: Desk): Act {
-  const { at, reach, target, edges, isHeld } = press;
+  const { at, reach, target, edges } = press;
   const from = surface.pointAt(at);
   if (!desk.canDraw) {
     return new Pan(surface, from);
   }
-  if (reach === FINGER && !target && !isHeld && surface.sheets.all.length > 0) {
-    // Beside the pages a finger pushes the board, as everywhere else on a phone.
-    const page = pageAhead(surface, from, surface.pointAt(to));
+  if (isPushing(press, surface)) {
+    const page = target ? undefined : pageAhead(surface, from, surface.pointAt(to));
     return page ? new DrawBox(surface, page, from, reach.slack) : new Pan(surface, from);
   }
   const picked = surface.sheetNamed(surface.picked?.split(".")[0]);

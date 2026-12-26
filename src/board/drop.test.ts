@@ -164,6 +164,19 @@ it("goes beside a card that is as large, also when something is in that one", ()
   expect(got?.changes[0]).toMatchObject({ into: "Page", place: { after: "Page.Two" } });
 });
 
+it("stays among the others when it's pulled straight past them, wherever the hand holds it", () => {
+  const laid = page("  One: 72 high\n  Two: 72 high\n  Three: 72 high\n");
+  const [one, two] = [rectAt(laid, "One"), rectAt(laid, "Two")];
+  // Near its right end, over the middle of the second one.
+  const down = { ...one, y: two.y - 6 };
+  const at: Point = [one.x + one.wide - 20, two.y + 30];
+  expect(drop(laid, { box: "Page.One", at, rect: down, slack: 10 })?.box).toBe("Page.One");
+  // Whoever goes to the right with it wants the two beside each other.
+  const aside = { ...down, x: one.x + 60 };
+  const got = drop(laid, { box: "Page.One", at: [at[0], at[1] + 6], rect: aside, slack: 10 });
+  expect(got?.box).toBe("Page.Row.One");
+});
+
 it("loses a place that it has no more", () => {
   const low = page(`  Head: title "Settings"\n  "Go": button, bottom\n  Bar: 56 high, bottom`);
   expect(carried(low, "Go", [195, 70])).toBe(`  Head: title "Settings"

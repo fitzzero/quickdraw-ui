@@ -100,3 +100,21 @@ it("finds the nearest free place for a page, and one in sight if there is any", 
     expect(isBeside || free.y >= y + high + 64 || free.y + free.high <= y - 64).toBe(true);
   }
 });
+
+it("finds a free place among many pages, however far away that is", () => {
+  const view = { x: 0, y: 0, zoom: 0.2 };
+  const all = Array.from({ length: 48 }, (_, k) => ({
+    ...page((k % 8) * 430, Math.floor(k / 8) * 908),
+    gap: PAGE_GAP,
+  }));
+  // In the middle of all of them, the nearest one is beside them or below.
+  const free = freePlace(page(1500, 2300), all, view, DESK);
+  for (const one of all) {
+    const isBeside = free.x >= one.x + 430 || free.x + 430 <= one.x;
+    expect(isBeside || free.y >= one.y + 908 || free.y + 908 <= one.y).toBe(true);
+  }
+  expect(Math.hypot(free.x - 1500, free.y - 2300)).toBeLessThan(2400);
+  // With a hole among them, it goes there.
+  const hole = all.filter((_, k) => k !== 19);
+  expect(freePlace(page(1500, 2300), hole, view, DESK)).toEqual(page(1290, 1816));
+});

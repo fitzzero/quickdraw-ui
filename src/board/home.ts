@@ -328,23 +328,28 @@ function quarterOf({ page, part }: Laid, at: number, point: Point): Edge | undef
  * column goes beside it once it reaches one of its ends. Anything else does so only at the far end, because
  * lines begin at the other one. And whatever somebody pulls straight down in a column stays in there.
  */
-function isAtEnd(
-  { page, part }: Laid,
-  own: Rect,
-  way: Way,
-  isAfter: boolean,
-  { box, at: hand, rect, slack }: Carry,
-): boolean {
-  const from = page.cells.find(({ at }) => pathOf(page, at) === box);
-  const moved = from ? start(rect, way) - start(rectOf(part, from.at), way) : 0;
+function isAtEnd(laid: Laid, own: Rect, way: Way, isAfter: boolean, carry: Carry): boolean {
+  const { at: hand, rect, slack } = carry;
   const [first, last] = [start(rect, way) - start(own, way), end(own, way) - end(rect, way)];
   const isAsHigh = size(rect, other(way)) > size(own, other(way)) * ALIKE;
   const isShorter = size(rect, way) < size(own, way) * ALIKE;
   const isFar = isAfter && way === 0 && end(own, way) - hand[way] < size(own, way) / 5;
   return (
-    (!from || (isAfter ? moved : -moved) > slack) &&
+    goesTo(laid, carry, way, isAfter) &&
     (isFar || (isAsHigh && isShorter && (isAfter ? last : first) < slack * 3))
   );
+}
+/** Whether a box has moved toward this end. Whoever pulls one straight down past others doesn't mean their ends. */
+export function goesTo(
+  { page, part }: Laid,
+  { box, rect, slack }: Carry,
+  way: Way,
+  isAfter: boolean,
+): boolean {
+  // From another page, it can have come from anywhere.
+  const from = page.cells.find(({ at }) => pathOf(page, at) === box);
+  const moved = from ? start(rect, way) - start(rectOf(part, from.at), way) : Infinity;
+  return !from || (isAfter ? moved : -moved) > slack;
 }
 /** From so much of a size on, two boxes are about as large. */
 const ALIKE = 0.75;

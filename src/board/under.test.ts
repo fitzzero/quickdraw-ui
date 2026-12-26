@@ -20,8 +20,10 @@ const PAGE = `Page: screen, 390 x 844
     Photo: picture, 80 x 60
   List: rest
 `;
+/** Whether a hand would take something at this point, or draw in there. Its reach is the same on the screen. */
 const what = (laid: Laid, x: number, y: number, zoom = 1): string => {
-  const found = under(laid, [x, y] as Point, lettering(zoom), AIM);
+  const least = { wide: AIM.least.wide / zoom, high: AIM.least.high / zoom };
+  const found = under(laid, [x, y] as Point, lettering(zoom), { reach: AIM.reach / zoom, least });
   return found ? `${found.isThing ? "take" : "draw in"} ${found.path}` : "nothing";
 };
 
@@ -53,6 +55,20 @@ it("takes words only where their letters are, and buttons and pictures everywher
   expect(what(alone, 200, 25)).toBe("draw in Page");
 });
 
+it("takes a small box wherever the hand is on it, because nobody could draw in there", () => {
+  const page = pageOf(`Page: screen, 390 x 844
+  Card: row, 200 high
+    Photo: 40 x 40
+    Side: 120 wide
+`);
+  // Its name doesn't even fit in there.
+  expect(what(page, 30, 40)).toBe("take Page.Card.Photo");
+  expect(what(page, 90, 60)).toBe("draw in Page.Card.Side");
+  expect(what(page, 300, 60)).toBe("draw in Page.Card");
+  // Whoever comes closer can draw in it.
+  expect(what(page, 30, 40, 2)).toBe("draw in Page.Card.Photo");
+});
+
 it("shows from afar only names that somebody has chosen, and takes nothing by the others", () => {
   const page = pageOf(`Page: screen, 390 x 844\n  Box 2: 200 high\n  Photo: 200 high\n`);
   for (const [name, y] of [
@@ -77,6 +93,6 @@ Part: 200 high
 it("finds the name of a small box from afar, as long as one can read it", () => {
   const page = pageOf(PAGE);
   expect(what(page, 195, 112, 0.3)).toBe("take Page.Head");
-  // There it's gone, so all of the box is free room.
-  expect(what(page, 195, 112, 0.04)).toBe("draw in Page.Head");
+  // There it's gone, but nobody could draw in there anyway.
+  expect(what(page, 195, 112, 0.04)).toBe("take Page.Head");
 });

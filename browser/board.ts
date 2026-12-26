@@ -39,6 +39,10 @@ export class Board {
     return board;
   }
 
+  /** The same board, but from now on with a finger. */
+  static async join(page: Page): Promise<Board> {
+    return new Board(page, await page.context().newCDPSession(page));
+  }
   get isFinger(): boolean {
     return this.touch !== undefined;
   }

@@ -98,7 +98,6 @@ export const WORDS_GAP: Point = [24, 40];
  * drew it. How far the view would have to move for it counts as well, so mostly it doesn't.
  */
 export function freePlace(page: Rect, all: readonly Taken[], view: View, pane: Pane): Rect {
-  const isFree = ([x, y]: Point): boolean => all.every((one) => isApart({ ...page, x, y }, one));
   const clear = clearIn(pane);
   const [first, last] = [
     onBoard(view, pane, [clear.x, clear.y]),
@@ -132,22 +131,21 @@ export function freePlace(page: Rect, all: readonly Taken[], view: View, pane: P
   const [across, down] = [spots(0), spots(1)];
   // Somebody pulls meanwhile, and there can be many pages. So it stops where nothing better can come.
   for (const x of across) {
+    // Whatever is beside this place can't be in the way, however far up or down it goes.
+    const others = all.filter((one) => !isApart({ ...page, x }, one, 0));
     for (const y of down) {
       if (Math.max(Math.abs(x - page.x), Math.abs(y - page.y)) >= least) {
         break;
       }
       const cost = costOf([x, y]);
-      if (cost < least && isFree([x, y])) {
+      if (cost < least && others.every((one) => isApart({ ...page, y }, one, 1))) {
         [best, least] = [[x, y], cost];
       }
     }
   }
   return { ...page, x: best[0], y: best[1] };
 }
-/** Whether they are far enough from each other. A place right at the gap is one. */
-const isApart = (page: Rect, one: Taken): boolean =>
-  ([0, 1] as const).some(
-    (way) =>
-      start(page, way) >= end(one, way) + one.gap[way] - 0.01 ||
-      end(page, way) <= start(one, way) - one.gap[way] + 0.01,
-  );
+/** Whether they are far enough from each other in this direction. A place right at the gap is one. */
+const isApart = (page: Rect, one: Taken, way: 0 | 1): boolean =>
+  start(page, way) >= end(one, way) + one.gap[way] - 0.01 ||
+  end(page, way) <= start(one, way) - one.gap[way] + 0.01;

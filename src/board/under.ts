@@ -33,14 +33,17 @@ export function under(laid: Laid, hand: Point, lettering: Lettering, aim: Aim): 
     if (label && holds(handleOf(label, rectOf(part, at), aim), hand)) {
       return { path: takenAs(laid, cell), isThing: true };
     }
-    const isRoom = canHold(cell);
-    const seen = isRoom || cell.look.fill % 256 > 0 ? rectOf(part, at) : pictureOf(laid, at);
+    const isRoom = canHold(cell) && (cell.holds || cell.up < 0 || isLarge(rectOf(part, at), aim));
+    const seen = canHold(cell) || cell.look.fill % 256 > 0 ? rectOf(part, at) : pictureOf(laid, at);
     if (holds(seen, hand, isRoom ? 0 : aim.reach)) {
       return { path: takenAs(laid, cell), isThing: !isRoom || isRepeated(laid, cell) };
     }
   }
   return undefined;
 }
+/** Whether a hand could draw in an empty box. In a smaller one, it takes the box, wherever it is on that. */
+const isLarge = ({ wide, high }: Rect, { least }: Aim): boolean =>
+  wide > least.wide * 1.1 && high > least.high * 1.1;
 /** Around the name of a box, but never so large that nobody could draw in the box any more. */
 function handleOf({ rect }: Label, box: Rect, { reach, least }: Aim): Rect {
   const wide = Math.min(Math.max(rect.wide + reach * 2, least.wide), box.wide * 0.6);

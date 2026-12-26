@@ -51,6 +51,8 @@ export interface Target {
   readonly isThing: boolean;
   /** One of the names above the page. A hand takes the whole page by those. */
   readonly isName?: boolean;
+  /** The page is so far away that a hand can only mean all of it. */
+  readonly isFar?: boolean;
 }
 /** How large words are, for whatever a hand could take by them. */
 export interface Measure {
@@ -58,6 +60,8 @@ export interface Measure {
   readonly titles: Letters;
 }
 
+/** From so far away that a page is only this many names wide, nobody draws in it. */
+const FAR = 2;
 export function targetAt(
   surface: Surface,
   at: Point,
@@ -70,6 +74,10 @@ export function targetAt(
   for (const sheet of [...sheets.all].reverse()) {
     const { zoom } = view;
     const [x, y] = [point[0] - sheet.at[0], point[1] - sheet.at[1]];
+    const { wide, high } = rectOn(sheet);
+    if (wide * zoom < least.wide * FAR && holds({ x: 0, y: 0, wide, high }, [x, y])) {
+      return { sheet, path: sheet.name, isThing: true, isFar: true };
+    }
     const reach = {
       ...{ reach: near / zoom, least: { wide: least.wide / zoom, high: least.high / zoom } },
     };

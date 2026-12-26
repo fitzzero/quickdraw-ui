@@ -126,11 +126,12 @@ export class Hand {
       desk.wait(at);
     }
   }
-  /** Whether something comes of it when a hand waits here: it draws, or it lifts a box. */
+  /** Whether something comes of it when a hand waits here: it draws, or it lifts a box or a page. */
   private canWait({ target, noted, edges }: Press): boolean {
     const isFree = target === undefined && this.surface.sheets.all.length > 0;
     const isIn = target?.isName !== true && target?.path.includes(".") === true;
-    return this.desk.canDraw && noted === undefined && edges.length === 0 && (isFree || isIn);
+    const isAny = isFree || isIn || target?.isFar === true;
+    return this.desk.canDraw && noted === undefined && edges.length === 0 && isAny;
   }
   /** The hand has waited without moving. That lifts a box with others in it, wherever it is on it. */
   private hold(): void {
@@ -140,7 +141,7 @@ export class Hand {
     }
     const { target, reach, at } = press;
     navigator.vibrate?.(8);
-    if (target) {
+    if (target && !target.isFar) {
       desk.wait();
       this.begin(lift(surface, target, surface.pointAt(at), reach.slack));
       this.next = at;

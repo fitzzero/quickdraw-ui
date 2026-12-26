@@ -2,7 +2,7 @@
 // lands beside that box. Beside a word, where the room looks free, the two of them get a row.
 import { around, entryAt } from "#bones/address";
 import { Draft } from "#board/draft";
-import { type Edge, type Home, homeUnder, isOpen, slotIn, stateIn } from "#board/home";
+import { type Edge, goesTo, type Home, homeUnder, isOpen, slotIn, stateIn } from "#board/home";
 import { type Kid, type Laid, pictureOf } from "#board/lay";
 import { Names, withFreeName } from "#board/names";
 import { pairOf } from "#board/pair";
@@ -34,7 +34,8 @@ export function drop(laid: Laid, carry: Carry): Reading | undefined {
 }
 
 /** The box that the hand is beside, although it's still over it: near one of its ends, or behind its letters. */
-function wordUnder(laid: Laid, { kids, along }: Home, { at: hand, slack }: Carry): Kid | undefined {
+function wordUnder(laid: Laid, { kids, along }: Home, carry: Carry): Kid | undefined {
+  const { at: hand, slack } = carry;
   const kid = kids.find(({ rect }) => holds(rect, hand));
   const way = other(along);
   if (!kid || size(kid.rect, way) <= slack * 9) {
@@ -42,7 +43,8 @@ function wordUnder(laid: Laid, { kids, along }: Home, { at: hand, slack }: Carry
   }
   const { rect, cell } = kid;
   const [before, after] = [hand[way] - start(rect, way), end(rect, way) - hand[way]];
-  const isNearEnd = Math.min(before, after) < size(rect, way) / 5;
+  const isNearEnd =
+    Math.min(before, after) < size(rect, way) / 5 && goesTo(laid, carry, way, after < before);
   const isInLine = Math.abs(hand[along] - center(rect, along)) < size(rect, along) / 4;
   const isBehind = hand[way] > end(pictureOf(laid, cell.at), way) + slack;
   return isNearEnd || (isInLine && isBehind) ? kid : undefined;

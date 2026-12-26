@@ -163,6 +163,47 @@ test("two fingers push the board and zoom, and never draw", async ({ page, brows
   expect(board.errors).toEqual([]);
 });
 
+test("from afar a hand takes a whole page, and one finger pushes the board", async ({
+  page,
+  browserName,
+}) => {
+  const board = await twoPages(page);
+  const { text } = await board.kept();
+  const far = async (): Promise<void> => {
+    await page.mouse.move(700, 400);
+    await page.keyboard.down("Control");
+    for (let k = 0; k < 7; k++) {
+      await page.mouse.wheel(0, 60);
+    }
+    await page.keyboard.up("Control");
+    await board.rest();
+  };
+  await far();
+  const [photo, second] = [await board.spot("Page.Photo"), await board.where("Page 2")];
+  expect(second.wide).toBeLessThan(80);
+  // Its box is there, but nobody could mean that.
+  await board.pull(photo, [photo[0] - 200, photo[1] + 60]);
+  const [x] = await board.spot("Page.Photo");
+  expect(Math.round(x - photo[0])).toBe(-200);
+  expect((await board.kept()).text).toBe(text);
+  test.skip(browserName !== "chromium", "Only Chrome lets a test move a finger");
+  await page.setViewportSize(PHONE);
+  const phone = await Board.join(page);
+  const [from, before] = [await phone.spot("Page 2"), await phone.kept()];
+  await phone.pull(from, [from[0] - 60, from[1] + 80]);
+  const [toX, toY] = await phone.spot("Page 2");
+  expect([toX - from[0], toY - from[1]].map(Math.round)).toEqual([-60, 80]);
+  expect(await phone.kept()).toEqual(before);
+  // One that waits on a page takes it along.
+  await phone.down([toX, toY]);
+  await page.waitForTimeout(500);
+  await phone.move([toX, toY], [toX + 20, toY + 150]);
+  await phone.up();
+  const after = await phone.kept();
+  expect(after.text).toBe(text);
+  expect(after.places).not.toEqual(before.places);
+});
+
 test("a finger sees that it can draw after a moment, and hears once how to push a full page", async ({
   page,
   browserName,
