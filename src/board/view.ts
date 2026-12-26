@@ -103,7 +103,10 @@ export function freePlace(page: Rect, all: readonly Taken[], view: View, pane: P
     onBoard(view, pane, [end(clear, 0), end(clear, 1)]),
   ];
   const size = [page.wide, page.high] as const;
-  /** Along one direction: where it was drawn, where it's in sight, and right beside everything else. */
+  /**
+   * Along one direction: where it was drawn, where it's in sight, and right beside everything else. The nearest
+   * ones first.
+   */
   const spots = (way: 0 | 1): readonly number[] => {
     const at = start(page, way);
     const seen = Math.max(first[way], Math.min(at, last[way] - size[way]));
@@ -111,7 +114,7 @@ export function freePlace(page: Rect, all: readonly Taken[], view: View, pane: P
       end(one, way) + one.gap[way],
       start(one, way) - one.gap[way] - size[way],
     ]);
-    return [at, seen, ...beside];
+    return [at, seen, ...beside].sort((one, two) => Math.abs(one - at) - Math.abs(two - at));
   };
   const hidden = (at: Point): number =>
     ([0, 1] as const).reduce<number>(
@@ -122,12 +125,22 @@ export function freePlace(page: Rect, all: readonly Taken[], view: View, pane: P
     const out = hidden(at);
     return Math.hypot(at[0] - page.x, at[1] - page.y) + out + (out > 1 ? 40 / view.zoom : 0);
   };
-  const [best] = spots(0)
-    .flatMap((x) => spots(1).map((y): Point => [x, y]))
-    .filter(isFree)
-    .map((at) => [costOf(at), at] as const)
-    .sort(([one], [two]) => one - two);
-  return best ? { ...page, x: best[1][0], y: best[1][1] } : page;
+  let best: Point = [page.x, page.y];
+  let least = Number.POSITIVE_INFINITY;
+  const [across, down] = [spots(0), spots(1)];
+  // Somebody pulls meanwhile, and there can be many pages. So it stops where nothing better can come.
+  for (const x of across) {
+    for (const y of down) {
+      if (Math.max(Math.abs(x - page.x), Math.abs(y - page.y)) >= least) {
+        break;
+      }
+      const cost = costOf([x, y]);
+      if (cost < least && isFree([x, y])) {
+        [best, least] = [[x, y], cost];
+      }
+    }
+  }
+  return { ...page, x: best[0], y: best[1] };
 }
 /** Whether they are far enough from each other. A place right at the gap is one. */
 const isApart = (page: Rect, one: Taken): boolean =>

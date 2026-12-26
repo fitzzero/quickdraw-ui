@@ -4,7 +4,7 @@ import { writeText } from "#bones/text";
 import { equal } from "#bones/tree";
 import { clear } from "#board/clear";
 import { layFirst, pageOf } from "#board/fixture";
-import { land, type Landing } from "#board/land";
+import { land, type Landing, Search } from "#board/land";
 import { kidsOf, type Laid, numberOf, rectOf } from "#board/lay";
 import { type Pull, steady } from "#board/reading";
 import type { Point, Rect } from "#board/rect";
@@ -568,6 +568,26 @@ it("knows other places, for whoever meant one of those", () => {
   const all = land(phone(CARD), { from: [6, 46], to: [380, 100], slack: 10 });
   expect(all.length).toBeGreaterThan(3);
   expect(all.map(({ cost }) => cost)).toEqual(all.map(({ cost }) => cost).sort((a, b) => a - b));
+});
+
+it("finds the same places when it looks for them a bit at a time", () => {
+  const laid = phone("  Head: 60 high\n  Photo: picture, 120 x 80\n  Text: 24 high\n");
+  const pull: Pull = { from: [150, 90], to: [360, 150], slack: 10 };
+  const drawnBefore = { x: 150, y: 90, wide: 200, high: 60 };
+  const last = { drawn: drawnBefore, rect: { ...drawnBefore, y: 160 } };
+  for (const before of [undefined, last]) {
+    const search = new Search(laid, pull, { name: "Box" }, before);
+    let pauses = 0;
+    let found = search.go(() => true);
+    while (!found) {
+      pauses += 1;
+      found = search.go(() => true);
+    }
+    expect(pauses).toBeGreaterThan(3);
+    const places = (all: readonly Landing[]): readonly unknown[] =>
+      all.map(({ box, how, rect, cost }) => ({ box, how, rect, cost }));
+    expect(places(found)).toEqual(places(land(laid, pull, { name: "Box" }, before)));
+  }
 });
 
 it("doesn't tremble when the hand does", () => {

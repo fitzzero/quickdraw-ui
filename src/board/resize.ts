@@ -4,9 +4,9 @@ import type { Way } from "#bones/place";
 import { again, standsStill } from "#board/again";
 import { Draft } from "#board/draft";
 import { type Home, homeAt, slotIn } from "#board/home";
-import { cellAt, type Kid, type Laid, numberOf } from "#board/lay";
+import { cellAt, type Kid, type Laid, numberOf, rectOf } from "#board/lay";
 import { type Reading, readingOf } from "#board/reading";
-import { type Rect, size } from "#board/rect";
+import { end, type Rect, size, start, stretch } from "#board/rect";
 import { inSteps } from "#board/size";
 
 /** Where the edges of a box are while a hand pulls one or two of them. */
@@ -21,8 +21,8 @@ const SIZES = ["wide", "high"] as const;
 /** No page is smaller than this, and each has a round size. */
 const [PAGE, STEP] = [200, 10];
 
-export function resize(laid: Laid, box: string, stretch: Stretch): Reading | undefined {
-  const { rect, ways, slack } = stretch;
+export function resize(laid: Laid, box: string, pulled: Stretch): Reading | undefined {
+  const { rect, ways, slack } = pulled;
   const at = numberOf(laid.page, box);
   const { up, box: facts } = cellAt(laid.page, at);
   const draft = new Draft();
@@ -36,7 +36,7 @@ export function resize(laid: Laid, box: string, stretch: Stretch): Reading | und
   const kid = home.kids.find(({ cell }) => cell.at === at);
   for (const way of ways) {
     const isAlong = way === home.along;
-    if (kid && isWhole(home, kid, way, stretch)) {
+    if (kid && isWhole(home, kid, way, pulled)) {
       const still = standsStill(kid, slotIn(home), slack);
       const stand = isAlong ? still : ({ ...still, across: "fill", isFull: true } as const);
       draft.settle(box, kid.box, again(kid, home.along, stand, isAlong || kid.box.rest === true));
@@ -47,6 +47,34 @@ export function resize(laid: Laid, box: string, stretch: Stretch): Reading | und
   }
   return readingOf(laid, "size", draft.changes, box);
 }
+/** The edge that a hand can pull in one direction. */
+export interface Grip {
+  readonly way: Way;
+  /** It's the right or the lower one. At the far end of its room, a box grows to the other side. */
+  readonly isEnd: boolean;
+  /** So far it goes for each pixel that the box gets larger. In the middle, a box grows to both sides. */
+  readonly share: number;
+}
+/** Which edges of a box move when it gets another size. */
+export function gripsOf(laid: Laid, box: string): readonly Grip[] {
+  const rect = rectOf(laid.part, numberOf(laid.page, box));
+  return ([0, 1] as const).map((way) => {
+    // Smaller, because one that takes the rest can't get any larger.
+    const by = size(rect, way) > TRIED * 3 ? -TRIED : TRIED;
+    const [first, last] = [start(rect, way), end(rect, way)];
+    const drawn = stretch(rect, way, first, last + by);
+    const after = resize(laid, box, { rect: drawn, ways: [way], slack: 0 })?.rect ?? drawn;
+    const [before, behind] = [start(after, way) - first, end(after, way) - last].map(Math.abs) as [
+      number,
+      number,
+    ];
+    const isEnd = behind > before - 1;
+    const share = (isEnd ? behind : before) / Math.max(1, before + behind);
+    return { way, isEnd, share: share || 1 };
+  });
+}
+/** So many pixels show which way a box goes. */
+const TRIED = 24;
 /** Whether it gets as big as its room: across, all of it, and along, what the others leave. */
 function isWhole(home: Home, kid: Kid, way: Way, { rect, slack }: Stretch): boolean {
   const room = size(home.inner, way);

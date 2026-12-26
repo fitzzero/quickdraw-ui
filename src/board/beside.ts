@@ -267,6 +267,15 @@ export interface UndoPlan {
   readonly beside?: Beside;
 }
 
+/** What came of taking something back. */
+export interface Undone {
+  readonly did: boolean;
+  /** What somebody else has worked on since then. */
+  readonly stays: readonly string[];
+  /** Boxes that have other addresses after it. */
+  readonly moved?: Moved;
+}
+
 /** Shared undo calculation over one ordered stroke timeline (`Room` and `Copy` both use it). */
 export function planUndo(
   tree: Tree,

@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { writeText } from "#bones/text";
 import { pageOf } from "#board/fixture";
 import { type Laid, numberOf, rectOf } from "#board/lay";
-import { resize } from "#board/resize";
+import { gripsOf, resize } from "#board/resize";
 
 const PAGE = `Page: screen, 390 x 844
   Head: 60 high
@@ -45,4 +45,24 @@ it("gives a page a round size, and never one that nobody can draw in", () => {
   const page = pageOf(PAGE);
   expect(pulled(page, "Page", { wide: 1022 })).toBe("Page: screen, 1020 x 844");
   expect(pulled(page, "Page", { wide: 20, high: 612 })).toBe("Page: screen, 200 x 610");
+});
+
+it("says which edge moves when a box gets another size", () => {
+  const page = pageOf(`${PAGE}  Ask: 200 x 80, middle
+  Bar: 56 high, bottom
+`);
+  const sides = (box: string): string =>
+    gripsOf(page, box)
+      .map(
+        ({ way, isEnd, share }) =>
+          `${["left right", "top bottom"][way]?.split(" ")[isEnd ? 1 : 0]} ${share}`,
+      )
+      .join(", ");
+  expect(sides("Page.Head")).toBe("right 1, bottom 1");
+  // At the far end of its room, a box grows to the other side.
+  expect(sides("Page.Foot")).toBe("left 1, bottom 1");
+  expect(sides("Page.Bar")).toBe("right 1, top 1");
+  // In the middle, it grows to both.
+  expect(sides("Page.Ask")).toBe("right 0.5, bottom 0.5");
+  expect(sides("Page")).toBe("right 1, bottom 1");
 });

@@ -53,6 +53,17 @@ it("takes words only where their letters are, and buttons and pictures everywher
   expect(what(alone, 200, 25)).toBe("draw in Page");
 });
 
+it("shows from afar only names that somebody has chosen, and takes nothing by the others", () => {
+  const page = pageOf(`Page: screen, 390 x 844\n  Box 2: 200 high\n  Photo: 200 high\n`);
+  for (const [name, y] of [
+    ["Box 2", 112],
+    ["Photo", 322],
+  ] as const) {
+    expect(what(page, 195, y)).toBe(`take Page.${name}`);
+    expect(what(page, 195, y, 0.3)).toBe(`${name === "Photo" ? "take" : "draw in"} Page.${name}`);
+  }
+});
+
 it("takes a part that is used again as a whole", () => {
   const page = pageOf(`Page: screen, 390 x 844
   Again: same as Part

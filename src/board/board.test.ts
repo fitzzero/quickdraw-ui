@@ -502,7 +502,7 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
       deliver(room, ada, ADA, [ada, ben]);
       deliver(room, ben, BEN, [ada, ben], benFirst);
       deliver(room, ben, BEN, [ada, ben]);
-      expect(ben.undo()).toEqual({ did: true, stays: [] });
+      expect(ben.undo()).toMatchObject({ did: true, stays: [] });
       deliver(room, ben, BEN, [ada, ben]);
       expect(writeText(room.tree).trim()).toBe("Home: screen, 390 x 844\n  Box");
       expect(equal(ada.shown, room.tree)).toBe(true);
@@ -517,7 +517,7 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
     benW.make([{ do: "add", into: "Home", box: { name: "Box" } }]);
     deliver(waitingRoom, adaW, ADA, [adaW, benW]);
     expect(writeText(benW.shown).trim()).toBe("Home: screen, 390 x 844\n  Box\n  Box 2");
-    expect(benW.undo()).toEqual({ did: true, stays: [] });
+    expect(benW.undo()).toMatchObject({ did: true, stays: [] });
     expect(writeText(benW.shown).trim()).toBe("Home: screen, 390 x 844\n  Box");
     deliver(waitingRoom, benW, BEN, [adaW, benW]);
     deliver(waitingRoom, benW, BEN, [adaW, benW]);
@@ -538,9 +538,27 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
     deliver(renameRoom, benR, BEN, [adaR, benR], benRenameFirst);
     deliver(renameRoom, benR, BEN, [adaR, benR]);
     expect(writeText(benR.shown).trim()).toBe("Home: screen, 390 x 844\n  Save\n  Save 2");
-    expect(benR.undo()).toEqual({ did: true, stays: [] });
+    // The box has its old name again, and whoever has selected it wants to know.
+    const moved = new Map([["Home.Save 2", "Home.Two"]]);
+    expect(benR.undo()).toEqual({ did: true, stays: [], moved });
     deliver(renameRoom, benR, BEN, [adaR, benR]);
     expect(writeText(renameRoom.tree).trim()).toBe("Home: screen, 390 x 844\n  Save\n  Two");
+  });
+
+  it("knows whether there is something to take back, and to do again", () => {
+    const copy = new Copy("a");
+    const can = (): readonly boolean[] => [copy.canUndo(), copy.canUndo(true)];
+    expect(can()).toEqual([false, false]);
+    copy.make([{ do: "add", box: { name: "Home", kind: "screen" } }]);
+    expect(can()).toEqual([true, false]);
+    copy.undo();
+    expect(can()).toEqual([false, true]);
+    copy.undo(true);
+    expect(can()).toEqual([true, false]);
+    // Whoever does something else can't do the old thing again.
+    copy.undo();
+    copy.make([{ do: "add", box: { name: "Shop", kind: "screen" } }]);
+    expect(can()).toEqual([true, false]);
   });
 
   it("keeps each hand movement as its own stroke while one is on its way, and keeps a renamed box another hand filled", () => {
@@ -555,7 +573,7 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
     deliver(room, ben, BEN, [ada, ben], first);
     deliver(room, ben, BEN, [ada, ben]);
     expect(writeText(ben.shown).trim()).toBe("Home: screen, 390 x 844\n  One\n  Two\n  Three");
-    expect(ben.undo()).toEqual({ did: true, stays: [] });
+    expect(ben.undo()).toMatchObject({ did: true, stays: [] });
     expect(writeText(ben.shown).trim()).toBe("Home: screen, 390 x 844\n  One\n  Two");
 
     // Scene 6: Ben adds Box and renames it to Shop, Ada draws Cart inside Shop, Ben undoes twice.
@@ -569,7 +587,7 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
     adaS.make([{ do: "add", into: "Home.Shop", box: { name: "Cart" } }]);
     deliver(shared, adaS, ADA, [adaS, benS]);
 
-    expect(benS.undo()).toEqual({ did: true, stays: [] });
+    expect(benS.undo()).toMatchObject({ did: true, stays: [] });
     deliver(shared, benS, BEN, [adaS, benS]);
     expect(benS.undo()).toEqual({ did: false, stays: ["Home.Box"] });
     expect(writeText(shared.tree).trim()).toBe("Home: screen, 390 x 844\n  Box\n    Cart");
@@ -610,7 +628,7 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
 
     // Undoing all three of my strokes (including high: 60 from before the disconnect) targets Home.Shop, never Ben's Home.One.
     for (let k = 0; k < 3; k++) {
-      expect(me.undo()).toEqual({ did: true, stays: [] });
+      expect(me.undo()).toMatchObject({ did: true, stays: [] });
       deliver(room, me, ADA, [me]);
     }
     expect(writeText(room.tree).trim()).toBe("Home: screen, 390 x 844\n  Shop\n  One");

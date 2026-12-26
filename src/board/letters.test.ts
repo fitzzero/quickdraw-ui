@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { MEANS, pageOf } from "#board/fixture";
 import { layPage, type Means, numberOf } from "#board/lay";
-import { newRuler, type Widths } from "#board/letters";
+import { linesOf, newRuler, type Widths } from "#board/letters";
 
 /** Every letter is 10 pixels wide, so that a test can count in its head. */
 const TENS: Means = { ...MEANS, ruler: newRuler((text) => [...text].length * 10) };
@@ -26,6 +26,15 @@ it("breaks a line where there is no more room, and the space there takes none", 
   expect(lines("one two three", 70)).toEqual(["one two", "three"]);
   expect(lines("one two three", 60)).toEqual(["one", "two", "three"]);
   expect(lines("one two three", 130)).toEqual(["one two three"]);
+});
+
+it("breaks words that stand in no box", () => {
+  const says = "A sentence on the board";
+  const found = linesOf(says, (text) => text.length * 10, 120);
+  expect(found.map(({ from, to, wide }) => [says.slice(from, to), wide])).toEqual([
+    ["A sentence", 100],
+    ["on the board", 120],
+  ]);
 });
 
 it("breaks a line where the words say so, and leaves an empty one", () => {

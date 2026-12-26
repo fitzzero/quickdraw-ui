@@ -25,12 +25,18 @@ const LEAST = 7;
 const GOOD = 10.5;
 /** The room around it. */
 export const ROOM = 4;
+/** Names that nobody has chosen. */
+const GIVEN = /^(Box|Page|Top|Bottom|Left|Right)( \d+)?$/;
+export const isGiven = (name: string): boolean => GIVEN.test(name);
+/** From further away than this, one only sees names that somebody has chosen. */
+const FAR = 0.45;
 
 /** Nothing comes back for a box that shows no name right now. That of a page stands above it. */
 export function labelOf(part: Part, cell: Cell, lettering: Lettering): Label | undefined {
   const { named, at, up, box } = cell;
   const { letters, zoom, isHeld } = lettering;
-  if (!named || (up < 0 && !isHeld) || !part.isThere[at]) {
+  const isShown = named && part.isThere[at] && (up >= 0 || isHeld);
+  if (!isShown || (zoom < FAR && isGiven(box.name))) {
     return undefined;
   }
   const seen = rectAt(part, at);

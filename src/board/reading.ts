@@ -7,6 +7,7 @@ import { clear } from "#board/clear";
 import type { Draft } from "#board/draft";
 import { type Laid, layPage, numberOf, rectOf } from "#board/lay";
 import type { Point, Rect } from "#board/rect";
+import { redraw } from "#board/redraw";
 
 /** A hand that pulls, from where it went down to where it is now. */
 export interface Pull {
@@ -46,6 +47,11 @@ export interface Reading {
   readonly after: Laid;
 }
 
+/** The same for changes that can always be done. Nothing checks them, so a hand needn't wait for that. */
+export function plainly(laid: Laid, how: How, changes: readonly Change[], box: string): Reading {
+  const after = layPage(redraw(laid.tree, changes), laid.page.screen, laid.means);
+  return { how, changes, box, rect: rectOf(after.part, numberOf(after.page, box)), after };
+}
 /** Does the changes and lays the page out. Nothing comes back when one of them can't be done. */
 export function readingOf(
   laid: Laid,
