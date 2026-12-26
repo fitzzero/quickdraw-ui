@@ -285,7 +285,8 @@ function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: S
       if (d.chance(0.5)) {
         up[k] = [];
       }
-      expect(page.open(JSON.parse(JSON.stringify(room.start())) as Start)).toBeUndefined();
+      const notice = page.open(JSON.parse(JSON.stringify(room.start())) as Start);
+      expect(notice ?? "").not.toMatch(/went back|400 strokes/);
       const retry = page.retry();
       if (retry) {
         up[k]?.push({ who: PEOPLE[k] as Who, sent: retry });

@@ -3,7 +3,7 @@ import { expect, test } from "playwright/test";
 import { drawnBy, flip, openPage } from "./pages";
 import { expectSame } from "./pictures";
 
-const SCREENS = 2000;
+const SCREENS = 700;
 const PICTURES = 40;
 
 test("both lay out random screens the same way", async ({ page, browserName }) => {

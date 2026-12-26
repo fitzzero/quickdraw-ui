@@ -20,6 +20,44 @@ export interface HistoryEntry extends StepSince {
 
 export type ActiveNote = Note & { readonly says: string };
 
+export function makeHistoryEntry(
+  id: string,
+  page: string,
+  did: readonly Did[],
+  moved: Moved,
+  beside?: Beside,
+  besideBack?: Beside,
+  undoes?: string,
+  kind?: "undo" | "redo",
+): HistoryEntry {
+  return {
+    id,
+    page,
+    did,
+    moved,
+    ...(beside && { beside }),
+    ...(besideBack && { besideBack }),
+    ...(undoes !== undefined && { undoes }),
+    ...(kind && { kind }),
+  };
+}
+
+export function copyBesideMaps(
+  fromPlaces: ReadonlyMap<string, readonly [number, number]>,
+  fromNotes: ReadonlyMap<string, ActiveNote>,
+  toPlaces: Map<string, readonly [number, number]>,
+  toNotes: Map<string, ActiveNote>,
+): void {
+  toPlaces.clear();
+  for (const [path, place] of fromPlaces) {
+    toPlaces.set(path, place);
+  }
+  toNotes.clear();
+  for (const [id, note] of fromNotes) {
+    toNotes.set(id, note);
+  }
+}
+
 /** Snapshot of the places and remarks a `Beside` is about to touch, so undo can restore them. */
 export function snapshotBeside(
   beside: Beside | undefined,
@@ -259,4 +297,57 @@ export function planUndo(
     undoes: target.id,
     ...(beside && { beside }),
   };
+}
+
+function ownActiveIndices(
+  timeline: readonly HistoryEntry[],
+  page: string,
+  passed: ReadonlySet<string>,
+): readonly number[] {
+  const gone = new Set<string>(passed);
+  for (const one of timeline) {
+    if (one.undoes !== undefined) {
+      gone.add(one.undoes);
+    }
+  }
+  const ownIndices: number[] = [];
+  for (const [index, one] of timeline.entries()) {
+    if (one.page === page && !gone.has(one.id)) {
+      ownIndices.push(index);
+    }
+  }
+  return ownIndices;
+}
+
+/** Finds the timeline index of `page`'s next undo or redo stroke, or `-1` when none applies. */
+export function pickUndoIndex(
+  timeline: readonly HistoryEntry[],
+  page: string,
+  passed: ReadonlySet<string>,
+  retired: ReadonlySet<string>,
+  isRedo: boolean,
+): number {
+  const ownIndices = ownActiveIndices(timeline, page, passed);
+  if (!isRedo) {
+    for (let k = ownIndices.length - 1; k >= 0; k--) {
+      const at = ownIndices[k] as number;
+      if (timeline[at]?.kind !== "undo") {
+        return at;
+      }
+    }
+    return -1;
+  }
+  const lastAt = ownIndices.at(-1);
+  const lastKind = lastAt === undefined ? undefined : timeline[lastAt]?.kind;
+  if (lastKind !== "undo" && lastKind !== "redo") {
+    return -1;
+  }
+  for (let k = ownIndices.length - 1; k >= 0; k--) {
+    const at = ownIndices[k] as number;
+    const entry = timeline[at];
+    if (entry?.kind === "undo" && !retired.has(entry.id)) {
+      return at;
+    }
+  }
+  return -1;
 }

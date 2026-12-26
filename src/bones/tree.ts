@@ -156,9 +156,10 @@ export function isSame(a: unknown, b: unknown): boolean {
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
     return false;
   }
-  const [one, two] = [Object.entries(a), new Map(Object.entries(b))];
-  return (
-    one.length === two.size &&
-    one.every(([key, value]) => two.has(key) && isSame(value, two.get(key)))
-  );
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) {
+    return false;
+  }
+  const [one, two] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  return keys.every((key) => Object.hasOwn(two, key) && isSame(one[key], two[key]));
 }

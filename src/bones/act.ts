@@ -221,7 +221,7 @@ function insert(tree: Tree, { from, into, box, place }: Goes): Tree {
   const to = join(into, box.name);
   const there = within(left, into, (list) => put(list, into, box, place));
   const next = from === undefined ? there : follow(tree, there, from, to);
-  if (isSame(next, tree)) {
+  if (from !== undefined && isSame(next, tree)) {
     return tree;
   }
   // Only the box, what is in it, what is around it and what points to it can be wrong now.

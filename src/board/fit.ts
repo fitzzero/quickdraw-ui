@@ -1,7 +1,7 @@
 // How a hand's box gets the next free name when somebody else has taken it meanwhile, and how
 // later changes in the same stroke follow that numbered name.
-import { follow } from "#board/follow";
-import type { Change } from "#bones/act";
+import { follow, type Moved, now } from "#board/follow";
+import type { Change, Did } from "#bones/act";
 import { around, entryAt, join, nameIn } from "#bones/address";
 import { change } from "#bones/change";
 import { listIn } from "#bones/edit";
@@ -23,6 +23,8 @@ export function freeName(name: string, ...lists: readonly (readonly Box[])[]): s
 interface FitState {
   here: Tree;
   readonly changes: Change[];
+  readonly did: Did[];
+  readonly moved: Map<string, string>;
   readonly gave: Map<string, string>;
 }
 
@@ -33,6 +35,18 @@ function runFit(state: FitState, candidate: Change): boolean {
   }
   state.here = answer.tree;
   state.changes.push(candidate);
+  state.did.push(...answer.did);
+  for (const [was, to] of state.moved) {
+    const further = now(to, answer.moved);
+    if (further !== to) {
+      state.moved.set(was, further);
+    }
+  }
+  for (const [was, to] of answer.moved) {
+    if (!state.moved.has(was)) {
+      state.moved.set(was, to);
+    }
+  }
   return true;
 }
 
@@ -44,12 +58,17 @@ export function fit(
   tree: Tree,
   list: readonly Change[],
   gave: Map<string, string> = new Map(),
-): { readonly tree: Tree; readonly changes: Change[] } {
-  const state: FitState = { here: tree, changes: [], gave };
+): {
+  readonly tree: Tree;
+  readonly changes: Change[];
+  readonly did: readonly Did[];
+  readonly moved: Moved;
+} {
+  const state: FitState = { here: tree, changes: [], did: [], moved: new Map(), gave };
   for (const raw of list) {
     fitOne(state, raw);
   }
-  return { tree: state.here, changes: state.changes };
+  return { tree: state.here, changes: state.changes, did: state.did, moved: state.moved };
 }
 
 function fitAdd(state: FitState, one: Extract<Change, { readonly do: "add" }>): void {

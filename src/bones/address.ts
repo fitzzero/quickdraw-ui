@@ -14,9 +14,10 @@ function indexOf(top: Box): Index {
   if (before) {
     return before;
   }
-  const all = entriesOf(top);
+  const byPath = new Map<string, Entry>();
   const byName = new Map<string, Entry[]>();
-  for (const entry of all) {
+  for (const entry of entriesOf(top)) {
+    byPath.set(entry.path, entry);
     const others = byName.get(entry.box.name);
     if (others) {
       others.push(entry);
@@ -24,7 +25,7 @@ function indexOf(top: Box): Index {
       byName.set(entry.box.name, [entry]);
     }
   }
-  const index = { byPath: new Map(all.map((entry) => [entry.path, entry])), byName };
+  const index = { byPath, byName };
   known.set(top, index);
   return index;
 }
@@ -55,6 +56,10 @@ export function entryAt(tree: Tree, path: string): Entry | undefined {
 
 /** The box at this address and everything in it, in order. */
 export function entriesIn(tree: Tree, path: string): readonly Entry[] {
+  const exact = entryAt(tree, path);
+  if (!exact?.box.inside) {
+    return exact ? [exact] : [];
+  }
   const [first] = path.split(".", 1);
   const top = tree.boxes.find(({ name }) => name === first);
   return top ? entriesOf(top).filter((entry) => isIn(entry.path, path)) : [];
@@ -62,6 +67,9 @@ export function entriesIn(tree: Tree, path: string): readonly Entry[] {
 
 /** Whether these names stand in a path, one after another. It may have others in between. */
 function hasAll(path: string, names: readonly string[]): boolean {
+  if (names.length === 0) {
+    return true;
+  }
   let next = 0;
   for (const name of path.split(".")) {
     next += name === names[next] ? 1 : 0;
