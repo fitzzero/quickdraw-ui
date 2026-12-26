@@ -154,8 +154,8 @@ export function isFull({ view, pane }: Surface, sheet: Sheet): boolean {
 /** So far outside of what is selected the dot stands that an arrow comes out of. */
 const OUT = 18;
 /**
- * Where that dot is in the window: in the middle of the right side. For a finger it's at the corner, because a
- * finger takes the edges in their middle. At the edge of the window it stays in sight.
+ * Where that dot is in the window: in the middle of the right side. For a finger it's at the lower corner, because
+ * a finger takes the edges in their middle, and begins the next box beside the upper one. It stays in sight.
  */
 export function dotAt(surface: Surface): Point | undefined {
   const { picked, view, pane, dot, act } = surface;
@@ -163,10 +163,14 @@ export function dotAt(surface: Surface): Point | undefined {
   if (!rect) {
     return undefined;
   }
-  const [left, top] = onPane(view, pane, [rect.x, rect.y]);
-  const right = left + rect.wide * view.zoom + OUT;
-  const down = dot === FINGER.dot ? -OUT / 2 : (rect.high * view.zoom) / 2;
-  return [Math.min(right, Math.max(left, pane.wide - dot / 2)), top + down];
+  const [x, y] = onPane(view, pane, [rect.x, rect.y]);
+  const [wide, high] = [rect.wide * view.zoom, rect.high * view.zoom];
+  const inside = (from: number, by: number, room: number): number =>
+    Math.min(from + by, Math.max(from, room - dot / 2));
+  return [
+    inside(x, wide + OUT, pane.wide),
+    inside(y, dot === FINGER.dot ? high + OUT / 2 : high / 2, pane.high - pane.bottom),
+  ];
 }
 /** The edges of what is selected at this point of the window. At a corner, those are two. */
 export function edgesAt(

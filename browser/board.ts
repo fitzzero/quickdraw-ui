@@ -38,6 +38,15 @@ export class Board {
     await expect(page.getByText("Draw. A line, to write on.")).toBeVisible();
     return board;
   }
+  /** The same for one that has something on it already. */
+  static async openWith(page: Page, text: string, isFinger = false): Promise<Board> {
+    const board = await Board.open(page, isFinger);
+    const start = JSON.stringify({ n: 0, text, beside: {} });
+    await page.evaluate((kept) => localStorage.setItem("quickdraw-board", kept), start);
+    await page.reload();
+    await board.rest();
+    return board;
+  }
 
   /** The same board, but from now on with a finger. */
   static async join(page: Page): Promise<Board> {
@@ -76,6 +85,11 @@ export class Board {
       .replaceAll(/^( .*?)\d+ x \d+/gm, "$1N x N")
       .trim();
   }
+  /** Only the lines of the text that are arrows. */
+  async arrows(): Promise<readonly string[]> {
+    const { text } = await this.kept();
+    return text.split("\n").filter((line) => line.includes(" -> "));
+  }
   private see(at: string): Promise<Rect | undefined> {
     return this.page.evaluate((path) => (window as unknown as Lab).board.where(path), at);
   }
@@ -104,6 +118,11 @@ export class Board {
   async spot(at: string, across = 0.5, down = 0.5): Promise<Point> {
     const { x, y, wide, high } = await this.where(at);
     return [x + wide * across, y + high * down];
+  }
+  /** The dot beside a selected box, that an arrow comes out of. For a finger it's at the lower corner. */
+  async dot(at: string): Promise<Point> {
+    const { x, y, wide, high } = await this.where(at);
+    return [x + wide + 18, this.isFinger ? y + high + 9 : y + high / 2];
   }
   /** Two pictures later, everything has arrived. */
   async rest(): Promise<void> {

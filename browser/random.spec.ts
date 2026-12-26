@@ -2,16 +2,18 @@
 // has to be what the text says.
 import { expect, type TestInfo, test } from "playwright/test";
 import { Dice } from "#board/robot";
+import { readText } from "#bones/text";
+import { entries } from "#bones/tree";
 import { Board } from "./board";
 import { expectSame } from "./pictures";
 
 type Point = readonly [x: number, y: number];
-type Kind = "pull" | "line" | "press" | "type" | "key" | "back" | "bar" | "wait" | "zoom";
 /** Some of them come more often, as with people. */
-const KINDS: readonly Kind[] = [
+const KINDS = [
   ...(["pull", "pull", "pull", "pull", "pull", "line", "line", "press", "press"] as const),
-  ...(["type", "key", "back", "bar", "bar", "wait", "zoom"] as const),
+  ...(["type", "key", "back", "bar", "bar", "wait", "zoom", "dot", "dot", "arrow"] as const),
 ];
+type Kind = (typeof KINDS)[number];
 const WORDS = [
   "Save",
   "Due today",
@@ -24,6 +26,7 @@ const WORDS = [
   "A long name for a box",
 ];
 const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace"];
+const WAYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 const isCi = process.env["CI"] !== undefined;
 /**
  * So many hands for each test. Each test has a number of its own to begin with, so it does something else, and
@@ -88,8 +91,29 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
       await page.waitForTimeout(500);
       await board.move(from, to, 3);
       return board.up();
+    case "dot":
+      return pullOut(board, dice, to);
+    case "arrow":
+      for (const key of [">", dice.pick(WAYS), dice.pick(WAYS), "Enter"]) {
+        await page.keyboard.press(key);
+      }
+      return page.keyboard.press(dice.pick(["x", "Enter", "Escape"]));
     default:
       return zoom(board, dice, from);
+  }
+}
+/** An arrow out of any box, if that one and its dot are in the window. */
+async function pullOut(board: Board, dice: Dice, to: Point): Promise<void> {
+  const { tree } = readText((await board.kept()).text);
+  const path = dice.pick(entries(tree))?.path ?? "";
+  const { width, height } = board.page.viewportSize() ?? { width: 0, height: 0 };
+  const isIn = ([x, y]: Point): boolean => x > 10 && x < width - 10 && y > 10 && y < height - 80;
+  if (await board.isShown(path)) {
+    const [box, dot] = [await board.spot(path), await board.dot(path)];
+    if (isIn(box) && isIn(dot)) {
+      await board.press(box);
+      await board.pull(dot, to, 3);
+    }
   }
 }
 async function zoom(board: Board, dice: Dice, [x, y]: Point): Promise<void> {
@@ -133,11 +157,18 @@ async function expectWhatIsSaid(board: Board, info: TestInfo): Promise<void> {
     await board.rest();
   }
   await expectSame(page, info, { html: await picture(), engine: drawn });
-  await page.keyboard.press("Home");
-  const engine = await picture();
   const { text } = await board.kept();
+  /** With many pages, one only sees the arrows of the one that the mouse was on last. */
+  const look = async (): Promise<Buffer> => {
+    const [first] = readText(text).tree.boxes;
+    await page.mouse.move(...(await board.spot(first?.name ?? "")));
+    await page.mouse.move(1, 1);
+    return picture();
+  };
+  await page.keyboard.press("Home");
+  const engine = await look();
   await page.reload();
   await board.rest();
-  await expectSame(page, info, { html: await picture(), engine });
+  await expectSame(page, info, { html: await look(), engine });
   expect((await board.kept()).text).toBe(text);
 }

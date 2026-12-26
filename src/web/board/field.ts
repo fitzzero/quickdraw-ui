@@ -176,12 +176,13 @@ export class Field {
   }
   /**
    * The name of a page stands above it, that of an empty box in its middle, and any other one at its edge. What an
-   * arrow does has no path, and stands in the middle of its longest piece.
+   * arrow does has no path. It stands in the middle of the longest piece, and one still sees both ends of that.
    */
   private placeOver(path: string | undefined, { x, y, wide, high }: Rect): void {
     const box = entryAt(this.surface.copy.shown, path ?? "")?.box;
     const line = LEAST * 1.75;
-    const own = Math.max(path ? 120 : 150, Math.min(260, wide - 12));
+    const [least, beside] = path ? [120, 12] : [150, 70];
+    const own = Math.max(least, Math.min(260, wide - beside));
     const letters = { size: LEAST, line, align: "left" } as const;
     if (path?.includes(".") === false) {
       const rect = { x: x - PAD, y: y - line - 4, wide: Math.max(160, own), high: line };
