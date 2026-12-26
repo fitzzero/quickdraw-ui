@@ -1,5 +1,6 @@
-// The look of a page as CSS, in two style sheets: one for sizes and places, one for colors. While
-// the engine draws a page, the second one is off, and the twin lies on top of the picture unseen.
+// The look of a page as CSS, in three style sheets: sizes and places, what a browser always draws by
+// itself, and all other colors. While the engine draws a page, the last one is off, and the twin
+// lies on top of the picture unseen.
 //
 // The first one is the rule for sizes of a drawing: across, a box fills the box around it. Along,
 // it's as big as what is inside. A size, `rest` or a place says otherwise. The browser follows it
@@ -43,8 +44,14 @@ export const sizes = (page: Page): string =>
 const BASE = [
   // Its own layers: nothing on the page around it can come between them.
   ".qd{position:relative;isolation:isolate;overflow:hidden;-webkit-text-size-adjust:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}",
+  // Words can't be seen until the sheet with the colors says so. Without the shadow, Safari would
+  // leave color emoji behind.
+  ".qd{color:transparent;text-shadow:0 0 0 transparent}",
   ":where(.qd,.qd *){box-sizing:border-box;margin:0}",
-  ":where(.qd button,.qd input,.qd dialog){appearance:none;border:0;padding:0;background:none;color:inherit;font:inherit;border-radius:0;text-align:start}",
+  ":where(.qd button,.qd input,.qd dialog){appearance:none;border:0;padding:0;background:none;color:inherit;font:inherit;border-radius:0;text-align:start;text-shadow:inherit}",
+  ":where(.qd input)::placeholder{color:inherit;opacity:1}",
+  // What the engine draws.
+  ".qd>canvas{position:absolute;left:0;top:0;pointer-events:none}",
   ":where(.qd h1,.qd h2,.qd p,.qd button,.qd a){white-space:pre-wrap;overflow-wrap:anywhere;text-decoration:none;color:inherit}",
   ".qd [hidden]{display:none!important}",
   ".qd button,.qd a{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}",
@@ -81,7 +88,8 @@ function namesOf({ words, names }: Skin): readonly string[] {
     `${all}{box-sizing:border-box;position:absolute;z-index:2;left:8px;padding:0 3px;border-radius:3px;${fontOf(letters)};white-space:nowrap;pointer-events:none}`,
     `${edge}::before{${say("edge")};top:${px(-letters.line / 2)}}`,
     `${top}::before{${say("top")};top:2px}`,
-    `${middle}::before{${say("middle")};left:50%;top:50%;translate:-50% -50%;max-width:100%;overflow:hidden}`,
+    // Not with `translate`, which would put it between two pixels.
+    `${middle}::before{${say("middle")};inset:0;margin:auto;width:fit-content;max-width:100%;height:${px(letters.line)};overflow:clip visible}`,
   ];
 }
 
@@ -254,16 +262,39 @@ const downRules = (sits: Sits): string[] => [
   ...(sits === "middle" ? ["margin-block:auto"] : sits === "end" ? ["margin-top:auto"] : []),
 ];
 
+// --- what a browser always draws by itself
+
+/** The ring around the focus, marked words, scroll bars, and the field that somebody types in. */
+export function hands(page: Page): string {
+  const { paper } = page.skin;
+  return [
+    rule(".qd :focus-visible", [`outline-color:${css(paper.ring)}`]),
+    rule(".qd ::selection", [`background:${css(paper.mark)}`]),
+    rule(".qd input:focus::placeholder", [`color:${css(paper.hint)}`]),
+    ...[...cellsOf(page)].map(([cell]) => handsOf(cell)),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+function handsOf(cell: Cell): string {
+  const { id, look, box, holds } = cell;
+  if (isScroller(cell)) {
+    return rule(`.b${id}>.v`, [`scrollbar-color:${css(look.edge)} transparent`]);
+  }
+  // The field itself has the focus, or it stands one step further in.
+  return box.kind === "field" && !holds
+    ? rule(`.b${id}:focus-within`, [`color:${css(look.ink)}`, "text-shadow:none"])
+    : "";
+}
+
 // --- colors
 
-/** The rules for color. They're off while the engine draws. */
+/** All other colors. They're off while the engine draws. */
 export function colors(page: Page): string {
   const { paper } = page.skin;
   return [
-    rule(".qd", [`background:${css(paper.ground)}`, `color:${css(paper.ink)}`]),
-    rule(".qd :focus-visible", [`outline-color:${css(paper.ring)}`]),
-    rule(".qd ::selection", [`background:${css(paper.mark)}`]),
-    rule(".qd input::placeholder", [`color:${css(paper.hint)}`, "opacity:1"]),
+    rule(".qd", [`background:${css(paper.ground)}`, `color:${css(paper.ink)}`, "text-shadow:none"]),
+    rule(".qd input::placeholder", [`color:${css(paper.hint)}`]),
     rule(".qd dialog.o", [`background:${css(paper.shade)}`]),
     ...[...cellsOf(page)].map(([cell]) => (cell.rows ? "" : colorsOf(cell, paper.names))),
   ]
@@ -285,7 +316,7 @@ function colorsOf(cell: Cell, names: Color): string {
       ...(isScroller(cell) ? [] : edge),
       ...(holds ? [] : [`color:${css(look.ink)}`]),
     ]),
-    isScroller(cell) ? rule(`${me}::after`, edge) + barRule(me, cell) : "",
+    isScroller(cell) ? rule(`${me}::after`, edge) : "",
     // A name has the color of its own box behind it, so it reads as a part of it.
     named ? rule(`${me}::before`, [`color:${css(names)}`, `background:${css(look.fill)}`]) : "",
     box.kind === "button" ? buttonRules(me, cell) : "",
@@ -302,11 +333,10 @@ function fillOf({ look: { fill, edge, line, crossed } }: Cell): string[] {
 /** A line from one corner to the other. */
 function crossOf(side: string, line: number, color: string): string {
   const at = (by: number): string => `calc(50% ${by < 0 ? "-" : "+"} ${px(Math.abs(by))})`;
-  const half = line / 2;
-  return `linear-gradient(to top ${side},transparent ${at(-half - 0.5)},${color} ${at(-half)},${color} ${at(half)},transparent ${at(half + 0.5)})`;
+  // Half of its color is where the line ends, as everywhere else.
+  const [soft, full] = [line / 2 + 0.25, line / 2 - 0.25];
+  return `linear-gradient(to top ${side},transparent ${at(-soft)},${color} ${at(-full)},${color} ${at(full)},transparent ${at(soft)})`;
 }
-const barRule = (me: string, { look }: Cell): string =>
-  rule(`${me}>.v`, [`scrollbar-color:${css(look.edge)} transparent`]);
 const buttonRules = (me: string, { look: { line, pressed, off } }: Cell): string =>
   rule(`${me}:active`, [`background:${css(pressed)}`]) +
   rule(`${me}:disabled`, [

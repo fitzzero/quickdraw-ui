@@ -15,7 +15,7 @@ import {
   title,
 } from "#draw/index";
 import { canPress, newPart, type Part, rowsOf, take } from "#engine/given";
-import { prepare } from "#engine/page";
+import { type Cells, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 
 function partOf({ drawing: tree, screen: address, values }: Filled): Part {
@@ -116,7 +116,7 @@ it("hands on the rows of a list, and leaves out a list without any", () => {
   const rows = list && rowsOf(part, list);
   expect(rows?.items).toBe(people);
   const said = people.map((chat) => {
-    const one = newPart(list?.rows ?? { cells: [], scopes: [] });
+    const one = newPart(list?.rows as Cells);
     take(one, rows?.row(chat as never, undefined as never));
     return seen(one);
   });

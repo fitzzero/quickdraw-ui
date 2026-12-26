@@ -23,7 +23,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "dev": "esbuild demo/main.ts demo/box/main.ts --bundle --outbase=demo --outdir=demo --servedir=demo --serve=0.0.0.0:3061 --watch=forever",
+    "dev": "esbuild \"demo/**/main.ts\" --bundle --outbase=demo --outdir=demo --servedir=demo --serve=0.0.0.0:3061 --watch=forever",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint .",

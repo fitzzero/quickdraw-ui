@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>The browser and the engine: the same page?</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ground: light-dark(#e3e7f1, #0c0b11);
+        --raised: light-dark(#f7f8fc, #1b1926);
+        --ink: light-dark(#1b2440, #e3def4);
+        --soft: light-dark(#525e80, #a89fc6);
+        --line: light-dark(#c3cbdf, #3a3357);
+        --violet: light-dark(#3d33b8, #c5b6ff);
+        --tint: light-dark(#dedbfa, #3a3357);
+        font:
+          16px/24px system-ui,
+          sans-serif;
+        color: var(--ink);
+        background: var(--ground);
+      }
+      body,
+      #numbers * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      /* Only for this page's own things. A rule for every button would reach into the drawings too. */
+      #numbers {
+        display: grid;
+        gap: 20px;
+        max-width: 640px;
+        margin: auto;
+        padding: calc(24px + env(safe-area-inset-top)) 20px 40px;
+      }
+      #numbers h1 {
+        font-size: 22px;
+        line-height: 30px;
+      }
+      #numbers h2 {
+        font-size: 16px;
+      }
+      #numbers p {
+        color: var(--soft);
+      }
+      #numbers #result {
+        padding: 16px 18px;
+        border-radius: 14px;
+        background: var(--raised);
+        box-shadow: inset 0 0 0 1px var(--line);
+        color: var(--ink);
+        white-space: pre-line;
+      }
+      #pages {
+        display: grid;
+        gap: 6px;
+        padding: 0;
+        list-style: none;
+      }
+      #pages a,
+      #hands button {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--raised);
+        box-shadow: inset 0 0 0 1px var(--line);
+        color: var(--violet);
+        font: inherit;
+        text-decoration: none;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #hands [aria-pressed="true"] {
+        background: var(--tint);
+        box-shadow: inset 0 0 0 1px var(--violet);
+        font-weight: 600;
+      }
+      #page {
+        position: fixed;
+        inset: 0;
+      }
+      #hands {
+        position: fixed;
+        z-index: 1;
+        right: calc(10px + env(safe-area-inset-right));
+        bottom: calc(10px + env(safe-area-inset-bottom));
+        display: flex;
+        gap: 8px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="numbers" hidden>
+      <h1>The browser and the engine: the same page?</h1>
+      <p>
+        Both lay a page out by themselves, from the same drawing. Here they do it with random
+        screens, and every box has to be in the same place twice.
+      </p>
+      <p id="result" role="status">One moment.</p>
+      <h2>Now with your own eyes</h2>
+      <p>Each page fills this screen. Let it blink: whatever isn't the same will move.</p>
+      <ul id="pages"></ul>
+    </main>
+    <div id="page" hidden></div>
+    <div id="hands" hidden>
+      <button id="back">Back</button>
+      <button id="blink" aria-pressed="false">Blink</button>
+      <button id="flip" aria-pressed="false">HTML</button>
+    </div>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

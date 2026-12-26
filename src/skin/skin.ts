@@ -166,7 +166,25 @@ const PLAIN = {
   ...{ middle: false, crossed: false, edge: 0 },
 };
 
+const known = new WeakMap<Skin, Map<string, Full>>();
+/** Everything the skin says about a box. Boxes of the same sort share one answer. */
 export function lookOf(skin: Skin, seen: Seen): Full {
+  const before = known.get(skin) ?? new Map<string, Full>();
+  known.set(skin, before);
+  const sort = sortOf(skin, seen);
+  const found = before.get(sort) ?? newLook(skin, seen);
+  before.set(sort, found);
+  return found;
+}
+/** Everything that a look depends on, as one word. */
+function sortOf({ paper, boxes }: Skin, seen: Seen): string {
+  const { box, addresses, holds, depth, isInLow, isInOver } = seen;
+  const { kind, row, many, over } = box;
+  const own = boxes ? addresses.filter((address) => boxes[address]).join(" ") : "";
+  const deep = Math.min(depth, paper.depths.length);
+  return `${kind} ${deep} ${holds} ${row} ${many} ${over !== undefined} ${isInLow} ${isInOver} ${own}`;
+}
+function newLook(skin: Skin, seen: Seen): Full {
   const { box, holds, depth } = seen;
   const { ink, depths } = skin.paper;
   const looks = looksOf(skin, seen);
