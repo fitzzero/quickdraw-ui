@@ -187,6 +187,11 @@ test("both draw the same after the same presses", async ({ page, context }, info
   await use((one) => one.keyboard.type("Bakery, open on Sunday"));
   await use((one) => button(one, "Create").click());
   await use((one) => chat(one, "Cleo").click());
+  await use(async (one) => {
+    await chat(one, "Bakery").hover();
+    await one.mouse.down();
+  });
+  await use((one) => one.mouse.up());
   await use((one) => one.keyboard.press("End"));
   await use(async (one) => {
     await draft(one).fill("Hello");

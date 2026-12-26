@@ -308,8 +308,9 @@ export function hands(page: Page): string {
     rule(".qd :focus-visible", [`outline-color:${css(paper.ring)}`]),
     rule(".qd ::selection", [`background:${css(paper.mark)}`]),
     rule(".qd input:focus::placeholder", [`color:${css(paper.hint)}`]),
-    // Below a dialog, nobody can scroll. And the bar would shine through it, because it lies on the picture.
-    rule(".qd [inert] .v,.qd .v[inert]", ["scrollbar-color:transparent transparent"]),
+    // Below a dialog nobody can scroll, and the bar would shine through it, because it lies on the picture.
+    // Phones hide it by themselves. There, this rule would only cost time.
+    `@media(hover:hover){${rule(".qd [inert] .v,.qd .v[inert]", ["scrollbar-color:transparent transparent"])}}`,
     ...[...cellsOf(page)].map(([cell]) => handsOf(cell)),
   ]
     .filter(Boolean)
