@@ -107,7 +107,7 @@ function* wrongFacts(box: Box, isTop: boolean): Generator<Mistake> {
     yield [empty, { words: undefined }];
   }
 }
-/** Why these can't be the words of a box, if they can't. Code can give them too. */
+/** Why these can't be the words of a box, if they can't. They stand in the drawing, or come from code. */
 export const wrongWords = ({ kind }: Box, words: unknown): string | undefined =>
   isUsed(kind) && typeof words === "string" && words.trim() === ""
     ? `a ${kind} needs words, because not everybody can see it`
