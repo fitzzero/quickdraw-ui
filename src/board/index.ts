@@ -1,7 +1,9 @@
+export { wrongHand, wrongSent } from "#board/check";
 export { clear } from "#board/clear";
 export { Copy } from "#board/copy";
 export { cut } from "#board/cut";
 export { type Carry, drop } from "#board/drop";
+export { MAX_BOARD_LETTERS, MAX_PAGE_BOXES, wrongTreeSize } from "#board/limits";
 export { fit, freeName } from "#board/fit";
 export { canHold } from "#board/home";
 export { land, type Landing, type Last } from "#board/land";

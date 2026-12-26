@@ -39,7 +39,7 @@ export function wrongState(name: string): string | undefined {
   if (name === "") {
     return "a name can't be empty";
   }
-  if (/[.:,/"]|->/.test(name)) {
+  if (/[.:,/"]|->|^```|\\$/.test(name)) {
     return `${HAS_A_MARK}: ${name}`;
   }
   return isOneLine(name)
@@ -48,7 +48,8 @@ export function wrongState(name: string): string | undefined {
 }
 
 /** Whether a text fits into the short text without quotes. */
-export const isOneLine = (text: string): boolean => text === text.trim() && !/[\n\r\t]/.test(text);
+export const isOneLine = (text: string): boolean =>
+  text === text.trim() && !/[\p{Cc}\u2028\u2029]/u.test(text);
 
 /** What a board calls the box that it puts around two others, so that they stand side by side. */
 export const ROW = "Row";

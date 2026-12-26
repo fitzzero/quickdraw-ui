@@ -1,7 +1,9 @@
 // A page's side of one board: shows its own strokes at once on top of what the server has
 // confirmed, sends one stroke at a time without merging hand movements, notices a board that went
 // back after a crash, and records confirmed history from what the server actually executed.
+import { wrongMake } from "#board/check";
 import { fit } from "#board/fit";
+import { refusedAnswer, wrongTreeSize } from "#board/limits";
 import {
   type ActiveNote,
   applyBeside,
@@ -128,11 +130,21 @@ export class Copy {
 
   /** Performs one local stroke at once and queues it as its own unit for the server. */
   make(changes: readonly Change[], beside?: Beside, options?: MakeOptions): Answer {
-    const gave = new Map<string, string>();
-    const own = options?.isExact ? changes : fit(this.shown, changes, gave).changes;
-    this.lastGave = gave;
     const before = this.shown;
+    const bad = wrongMake(changes, beside, options?.undoes);
+    if (bad !== undefined) {
+      this.lastGave = new Map();
+      return refusedAnswer(before, [{ line: 1, what: bad }]);
+    }
+    const gave = new Map<string, string>();
+    const own = options?.isExact ? changes : fit(before, changes, gave).changes;
     const answer = change(before, own);
+    const tooBig = wrongTreeSize(before, answer.tree, answer.moved);
+    if (tooBig !== undefined) {
+      this.lastGave = new Map();
+      return refusedAnswer(before, [...answer.wrong, { line: 1, what: tooBig }]);
+    }
+    this.lastGave = gave;
     const nextBeside = beside && followBeside(beside, gave);
     this.shown = answer.tree;
     moveBesideState(answer.moved, this.places, this.notes);

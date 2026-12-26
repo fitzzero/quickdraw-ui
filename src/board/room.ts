@@ -20,6 +20,8 @@ import {
   snapshotBeside,
   type UndoPlan,
 } from "#board/beside";
+import { wrongHand, wrongSent } from "#board/check";
+import { wrongTreeSize } from "#board/limits";
 import { doneOf, follow, followBeside, type Moved, now } from "#board/stroke";
 import type { Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
 import type { Did } from "#bones/act";
@@ -167,6 +169,10 @@ export class Room {
     by: Who,
     time?: number,
   ): { stroke?: Stroke; isTaken?: true; wrong: readonly string[] } {
+    const bad = wrongSent(sent);
+    if (bad !== undefined) {
+      return { wrong: [bad] };
+    }
     const already = this.findAlready(sent, by);
     if (already) {
       return { stroke: already, wrong: [] };
@@ -198,6 +204,10 @@ export class Room {
     if (answer.wrong.some(({ what }) => TAKEN.test(what))) {
       return { isTaken: true, wrong };
     }
+    const tooBig = wrongTreeSize(before, answer.tree, answer.moved);
+    if (tooBig !== undefined) {
+      return { wrong: [...wrong, tooBig] };
+    }
     const beside = sent.beside && missed.reduce(followBeside, sent.beside);
     const besideBack = snapshotBeside(beside, this.places, this.notes);
     if (answer.tree === before && !this.hasBesideChange(beside, by) && sent.undoes === undefined) {
@@ -207,6 +217,9 @@ export class Room {
   }
 
   hold(hand: Hand, by: Who, page = by.id, time?: number): void {
+    if (wrongHand(hand) !== undefined) {
+      return;
+    }
     if (hand.box === undefined || (hand.does !== "types" && hand.does !== "carries")) {
       this.busy.delete(page);
       return;

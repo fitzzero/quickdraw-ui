@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
+import { resolve as checkTree } from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
 import { type Box, entries, equal, type Facts, type Tree } from "#bones/tree";
 
@@ -255,4 +256,28 @@ it("says whether two drawings are the same, whatever the order of their arrows",
   // Neighbors have an order.
   expect(equal(readText("Save\nHome").tree, readText("Home\nSave").tree)).toBe(false);
   expect(entries(readText("").tree)).toEqual([]);
+});
+
+it("refuses the four names and sizes that short text could not bring back", () => {
+  for (const badName of ["```", "```js", "a\u2028b", "a\u2029b", "x\\"]) {
+    const { tree, wrong } = checkTree({
+      boxes: [{ name: badName, kind: "button", words: badName }],
+      arrows: [],
+    });
+    expect(tree.boxes).toEqual([]);
+    expect(wrong.length).toBeGreaterThan(0);
+  }
+  const badState = checkTree({
+    boxes: [{ name: "Home", inside: [{ name: "Hint", onlyIn: "empty\u2028now" }] }],
+    arrows: [],
+  });
+  expect(badState.tree.boxes[0]?.inside?.[0]?.onlyIn).toBeUndefined();
+  expect(badState.wrong).toHaveLength(1);
+
+  const huge = checkTree({
+    boxes: [{ name: "Home", wide: 1e21, high: 1_000_001, turned: 1e21 }],
+    arrows: [],
+  });
+  expect(huge.tree.boxes[0]).toEqual({ name: "Home" });
+  expect(huge.wrong).toHaveLength(3);
 });
