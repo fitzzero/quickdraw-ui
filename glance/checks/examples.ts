@@ -1,6 +1,8 @@
 // Answers that a person would call right or wrong, and whether the marking agrees.
+import { markChange, rightAnswer } from "../answers";
 import { questions } from "../ask";
-import { load } from "../calls";
+import { callsOf, drawingsOf, load, makePapers } from "../calls";
+import { formOf } from "../forms";
 import { isRight, numbered } from "../judge";
 import type { Found } from "./shared";
 
@@ -168,5 +170,65 @@ export function examples(): Found {
   return {
     said: `${count} answers in all sorts of forms, marked as a person would`,
     wrong: [...wrong, ...lists.map((list) => `can't find the answers in ${JSON.stringify(list)}`)],
+  };
+}
+
+// Right answers the way models hand them over. What they put around a drawing has to cost the
+// same in every form, or the marking would choose the words and not the readers.
+
+interface Case {
+  readonly what: string;
+  readonly make: (text: string) => string;
+  /** How much less than everything is left. */
+  readonly less: number;
+}
+
+const CASES: readonly Case[] = [
+  { what: "as it should be", make: (text) => text, less: 0 },
+  { what: "in a fence", make: (text) => `\`\`\`\n${text}\`\`\``, less: 0 },
+  {
+    what: "with a sentence around the fence",
+    make: (text) => `Here it is:\n\n\`\`\`text\n${text}\`\`\`\n\nI made all changes.`,
+    less: 0,
+  },
+  { what: "in tags", make: (text) => `<drawing>\n${text}</drawing>`, less: 0 },
+  { what: "without empty lines", make: (text) => text.replace(/\n\n/g, "\n"), less: 0 },
+  { what: "with more empty lines", make: (text) => text.replace(/\n/g, "\n\n"), less: 0 },
+  { what: "with spaces at the end", make: (text) => text.replace(/\n/g, "  \n"), less: 0 },
+  { what: "after a sentence", make: (text) => `Here is the changed drawing:\n\n${text}`, less: 1 },
+  { what: "before a sentence", make: (text) => `${text}\nI made all changes!`, less: 1 },
+];
+
+/** Every right answer of the first round's changing calls, handed over in all these ways. */
+export function messy(): Found {
+  const [papers, drawings] = [makePapers("1"), drawingsOf("1")];
+  let count = 0;
+  const wrong = callsOf("1", papers, { size: "large", sees: true })
+    .filter(({ task }) => task === "change")
+    .flatMap((call) => {
+      const [drawing, paper] = [drawings.get(call.drawing), papers.get(call.drawing)];
+      if (!drawing || !paper) {
+        return [];
+      }
+      const right = rightAnswer(call, drawing, paper);
+      const old = markChange(call, drawing, paper, formOf(call.form).write(drawing));
+      const same = old.done.same === 0 && old.kept.same === old.kept.of;
+      const where = `${call.form} ${call.drawing}`;
+      return [
+        ...(same ? [] : [`${where}: the unchanged text isn't just that`]),
+        ...CASES.flatMap(({ what, make, less }) => {
+          count += 1;
+          const { done, kept } = markChange(call, drawing, paper, make(right));
+          return done.same === done.of && kept.of - kept.same === less
+            ? []
+            : [
+                `${where} ${what}: ${done.same} of ${done.of} done, ${kept.same} of ${kept.of} left`,
+              ];
+        }),
+      ];
+    });
+  return {
+    said: `${count} right answers with something around them, marked alike in every form`,
+    wrong,
   };
 }

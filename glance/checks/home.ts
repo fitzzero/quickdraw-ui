@@ -24,8 +24,11 @@ export async function inFolder<T>(act: (folder: string) => Promise<T>): Promise<
 /** What the runner would print. */
 export const printed: string[] = [];
 
+/** Nobody has to be asked, so a run that takes longer than this never ends. */
+const TIME = { last: 15_000, end: 20_000 };
+
 export const options = (home: string, round: Round, readers: readonly Reader[]): Options => ({
-  ...{ home, round, readers, atOnce: 4, ...NORMAL },
+  ...{ home, round, readers, atOnce: 4, ...NORMAL, ...TIME },
   say: (text) => {
     printed.push(text);
   },

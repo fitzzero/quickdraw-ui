@@ -206,34 +206,39 @@ export function closeTo(open: { depth: number }[], depth: number): void {
   }
 }
 
-/** Empties a row and everything inside it, and says which rows that were. */
-function drop(rows: string[], at: number): number[] {
+/** Empties a row and everything inside it, and says how many rows that were. */
+function drop(rows: string[], at: number): number {
   const own = indent(rows[at] ?? "");
   const after = rows.findIndex(
     (row, index) => index > at && row.trim() !== "" && indent(row) <= own,
   );
-  const gone = [...rows.keys()].slice(at, after === -1 ? undefined : after);
-  const said = gone.filter((index) => rows[index]?.trim() !== "");
-  for (const index of said) {
+  const gone = [...rows.keys()]
+    .slice(at, after === -1 ? undefined : after)
+    .filter((index) => rows[index]?.trim() !== "");
+  for (const index of gone) {
     rows[index] = "";
   }
-  return said;
+  return gone.length;
 }
 
+/** A fact that no drawing has. A box that gets it is never the same as another one. */
+const SPOILED = "turned 9999 left";
+
 /**
- * Reads as much of a text as can be read. A line with a fact that can't be read keeps only
- * its name, so what is inside it keeps its place. A line that can't be read at all is
- * dropped, with everything inside. `lost` counts both.
+ * Reads as much of a text as can be read. A box with a fact that can't be read is there, so
+ * what is inside it keeps its place, but it isn't the box it was. A line that can't be read
+ * at all is dropped, with everything inside. `lost` counts the dropped ones.
  */
 export function readMost(
   read: (text: string) => Drawing,
   text: string,
 ): { drawing: Drawing; lost: number } {
   const rows = text.split("\n");
-  const lost = new Set<number>();
+  const tried = new Map<number, number>();
+  let lost = 0;
   for (;;) {
     try {
-      return { drawing: read(rows.join("\n")), lost: lost.size };
+      return { drawing: read(rows.join("\n")), lost };
     } catch (error) {
       if (!(error instanceof Wrong) || (rows[error.line - 1] ?? "").trim() === "") {
         throw error;
@@ -241,13 +246,17 @@ export function readMost(
       const at = error.line - 1;
       const row = rows[at] ?? "";
       const [name, facts] = head(row.trim());
-      if (facts !== "" && !lost.has(at)) {
-        rows[at] = row.slice(0, indent(row)) + name;
-        lost.add(at);
+      const times = tried.get(at) ?? 0;
+      tried.set(at, times + 1);
+      const space = row.slice(0, indent(row));
+      if (facts !== "" && times === 0) {
+        rows[at] = `${space}${name}: ${SPOILED}`;
+      } else if (facts !== "" && times === 1) {
+        // It may be a line that has no facts, but holds others.
+        rows[at] = space + name;
+        lost += 1;
       } else {
-        for (const index of drop(rows, at)) {
-          lost.add(index);
-        }
+        lost += drop(rows, at) - (times === 2 ? 1 : 0);
       }
     }
   }

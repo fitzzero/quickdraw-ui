@@ -1,21 +1,24 @@
 // Checks the whole test without asking a model: bun glance/check.ts
 import { everyChange, together } from "./checks/changes";
 import { sizes, thereAndBack } from "./checks/drawings";
-import { examples } from "./checks/examples";
+import { examples, messy } from "./checks/examples";
 import { madeUp } from "./checks/marking";
 import { mistakes, pages } from "./checks/pages";
 import { privateNames, prompts } from "./checks/private";
 import { enough, keys, nothingOnTop, ownWords } from "./checks/questions";
+import { averaged, rules } from "./checks/rules";
 import { staysOpen, stopAndGo, thrownAway } from "./checks/runner";
-import type { Found } from "./checks/shared";
+import { solved } from "./checks/solve";
 
-const CHECKS: readonly (() => Found | Promise<Found>)[] = [
+const CHECKS = [
   ...[sizes, thereAndBack, everyChange, together],
   ...[pages, mistakes],
-  ...[keys, enough, nothingOnTop, ownWords, examples],
+  ...[keys, solved, enough, nothingOnTop, ownWords, examples, messy],
   ...[privateNames, prompts],
-  ...[madeUp, stopAndGo, thrownAway, staysOpen],
+  ...[madeUp, averaged, rules, stopAndGo, thrownAway, staysOpen],
 ];
+
+type Found = Awaited<ReturnType<(typeof CHECKS)[number]>>;
 
 /** How many mistakes of one check get printed. */
 const SHOWN = 12;

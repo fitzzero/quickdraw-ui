@@ -160,7 +160,7 @@ export function staysOpen(): Promise<Found> {
     const tries = [...new Store(home, "1").tries(fussy.name).values()];
 
     const path = join(home, "hangs");
-    writeFileSync(path, `#!/bin/sh\necho $$ >> "${home}/ids"\nexec sleep 100\n`);
+    writeFileSync(path, `#!/bin/sh\necho $$ >> "${home}/ids"\nexec sleep 10\n`);
     chmodSync(path, 0o755);
     const began = performance.now();
     const other = join(home, "other");
