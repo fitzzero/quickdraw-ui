@@ -3,8 +3,9 @@
 import type { Sized } from "#board/arrange";
 import { type Laid, layPage, type Means, rectOf } from "#board/lay";
 import type { Point, Rect } from "#board/rect";
+import type { Follow } from "#board/strokes";
 import { around, entryAt } from "#bones/address";
-import { type Box, entriesOf, type Tree } from "#bones/tree";
+import { type Box, entriesOf, isSame, type Tree } from "#bones/tree";
 import { type Drawn, newDrawn } from "#engine/part";
 import { Glide } from "#web/board/glide";
 
@@ -30,6 +31,9 @@ export const rectOn = ({ laid, place: [x, y] }: Pick<Sheet, "laid" | "place">): 
   ...{ x, y },
 });
 
+/** Whether a page still says the same. A stroke makes it another object, also when that changes nothing. */
+export const saysSame = (one: Box | undefined, two: Box | undefined): boolean => isSame(one, two);
+
 export class Sheets {
   all: readonly Sheet[] = [];
   private tree: Tree | undefined;
@@ -39,11 +43,11 @@ export class Sheets {
    * Brings the pages in line with the drawing. Only those that changed are laid out again. With other means,
    * all of them are: another skin, a font that has arrived, or something else on top.
    */
-  follow(tree: Tree, means: Means, moved: ReadonlyMap<string, string> = new Map()): void {
+  follow(tree: Tree, means: Means, to: Follow = (path) => path): void {
     const isNew = means !== this.means;
     if (tree !== this.tree || isNew) {
       // A page that got another name is still the same one.
-      const before = new Map(this.all.map((sheet) => [moved.get(sheet.name) ?? sheet.name, sheet]));
+      const before = new Map(this.all.map((sheet) => [to(sheet.name), sheet]));
       this.all = tree.boxes.map((box) => sheetOf(tree, box, means, isNew, before.get(box.name)));
       [this.tree, this.means] = [tree, means];
     }

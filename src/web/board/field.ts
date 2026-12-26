@@ -3,6 +3,7 @@
 import { isGiven } from "#board/labels";
 import type { Point, Rect } from "#board/rect";
 import { onPane } from "#board/view";
+import type { Follow } from "#board/strokes";
 import { speaks } from "#board/write";
 import { entryAt } from "#bones/address";
 import { seenRect } from "#web/board/aim";
@@ -68,9 +69,16 @@ export class Field {
       this.open({ note, at: [x, y] }, one.says + more, "Write");
     }
   }
-  /** A new sentence, on a line that somebody has drawn. */
+  /** A new sentence, on a line that somebody has drawn. No other page gives it the same number. */
   writeOn(at: Point): void {
-    this.open({ note: `n${Date.now().toString(36)}`, at }, "", "Write");
+    const { page } = this.surface.copy;
+    this.open({ note: `${page}:${Date.now().toString(36)}`, at }, "", "Write");
+  }
+  /** Somebody has given a box around this one another name, or moved it. */
+  follow(to: Follow): void {
+    if (this.typed && "path" in this.typed) {
+      this.typed = { path: to(this.typed.path) };
+    }
   }
   private open(typed: Typed, says: string, hint: string): void {
     const { element, surface } = this;

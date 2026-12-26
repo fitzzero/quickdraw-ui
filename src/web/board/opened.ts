@@ -34,6 +34,7 @@ export class Opened {
     this.surface = new Surface(options.wire, this.paint, {
       wake: () => this.stage?.wake(),
       refresh: () => this.refresh(),
+      follow: (to) => this.field.follow(to),
       say: (what) => this.panel?.say(what),
     });
     const { surface } = this;
@@ -160,7 +161,6 @@ export class Opened {
     this.leave();
     this.over.abort();
     this.watcher.disconnect();
-    this.surface.strokes.close();
     this.stage.close();
     this.panel.close();
   }

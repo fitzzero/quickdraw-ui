@@ -7,18 +7,22 @@ export {
   replayPendingUnit,
   type TrackedChange,
   trackedOfDid,
+  transportAt,
 } from "#board/transport";
 import { doneIdAt, runOf } from "#board/room";
+import { mapChange } from "#board/follow";
 import { type Moved, now } from "#board/stroke";
 import {
   type AppliedStep,
   type PriorStep,
+  priorOfDone,
   serverAddedPathsOf,
   type TrackedChange,
   transportAt,
 } from "#board/transport";
-import type { Start } from "#board/wire";
-import type { Did } from "#bones/act";
+import type { HistoryEntry } from "#board/beside";
+import type { Beside, Sent, Start } from "#board/wire";
+import type { Change, Did } from "#bones/act";
 import { nameIn } from "#bones/address";
 import { readText } from "#bones/text";
 import type { Tree } from "#bones/tree";
@@ -48,11 +52,14 @@ export const lostBoxSentence = (names: readonly string[]): string | undefined =>
     ? undefined
     : `"${names[0]}" was deleted by someone else, so what you drew in it was left out.`;
 
+/** Whether a sentence says that a box isn't there any more. It gives a whole address, so it's for agents. */
+export const isAboutGone = (what: string): boolean => /no box is called/.test(what);
+
 export function missingAddNotice(
   wrong: readonly string[],
   tracked: readonly TrackedChange[] | undefined,
 ): string | undefined {
-  if (!wrong.some((w) => /no box is called/.test(w))) {
+  if (!wrong.some(isAboutGone)) {
     return undefined;
   }
   const missing = tracked?.find((t) => t.change.do === "add" && Boolean(t.change.into));
@@ -130,11 +137,38 @@ export function didBoardGoBack(
   return hasRolledBackMine(start, mine);
 }
 
-export function seedFromConfirmed(
-  tracked: readonly TrackedChange[],
-  did: readonly Did[],
-): { readonly priors: (PriorStep | undefined)[]; readonly applied: AppliedStep[] } {
-  const serverAdds = serverAddedPathsOf(did);
+/** A stroke that this page has done already and the server hasn't confirmed yet. */
+export interface Pending {
+  id: string;
+  changes: readonly Change[];
+  tracked: TrackedChange[];
+  beside?: Beside;
+  readonly undoes?: string;
+  readonly kind?: "undo" | "redo";
+  confirmedN?: number;
+  live?: HistoryEntry | undefined;
+}
+
+/** A waiting stroke as it goes to the server. `at` is the last one that this page knows. */
+export const sentOf = (
+  { id, changes, beside, undoes }: Pending,
+  page: string,
+  at: number,
+): Sent => ({
+  ...{ id, page, at, changes },
+  ...(beside && { beside }),
+  ...(undoes !== undefined && { undoes }),
+});
+
+interface Seed {
+  readonly priors: (PriorStep | undefined)[];
+  readonly applied: AppliedStep[];
+}
+export const seedFromConfirmed = (tracked: readonly TrackedChange[], did: readonly Did[]): Seed =>
+  seedAt(tracked, serverAddedPathsOf(did));
+
+/** `serverAdds` says where the boxes of this stroke are, one after the other. */
+function seedAt(tracked: readonly TrackedChange[], serverAdds: readonly string[]): Seed {
   let addIdx = 0;
   const priors: (PriorStep | undefined)[] = [];
   const applied: AppliedStep[] = [];
@@ -172,6 +206,36 @@ function appendOfflineCommittedSeed(
   }
 }
 
+/** The one stroke that is on its way, and what others have moved since it went. */
+export interface Flying {
+  readonly sent: Sent | undefined;
+  readonly isAnswered: boolean;
+  readonly since: readonly Moved[];
+}
+/**
+ * Where the boxes of that stroke are now that the server has done it. It was done as it was sent, but here they
+ * can have got other names since then, because of what this page has heard from others.
+ */
+function arrivedAt(
+  { sent, since }: Flying,
+  committedAt: number,
+  missed: readonly { readonly n: number; readonly moved: Moved }[],
+): readonly string[] {
+  const changes = sent?.changes ?? [];
+  const priors = changes.map(priorOfDone);
+  const before = [...since, ...missed.filter((one) => one.n < committedAt).map((one) => one.moved)];
+  const applied: AppliedStep[] = [];
+  const did = changes.map((one, k) => {
+    const done = mapChange(one, (address) => transportAt(k, address, priors, before, applied));
+    const { added, inv } = priorOfDone(done) ?? {};
+    const moved = inv && new Map([...inv].map(([to, from]) => [from, to]));
+    applied.push({ ...(added !== undefined && { added }), ...(moved && { moved }) });
+    return { done };
+  });
+  const after = missed.filter((one) => one.n > committedAt).map((one) => one.moved);
+  return serverAddedPathsOf(did).map((path) => after.reduce(now, path));
+}
+
 function committedAtOf(
   head: { readonly id: string; readonly confirmedN?: number },
   startN: number,
@@ -207,7 +271,7 @@ export function planOpenReconcile(
   oldN: number,
   page: string,
   alreadyInSure: ReadonlySet<string>,
-  unackedInFlightId: string | undefined,
+  flying: Flying,
   mine: readonly OpenPendingItem[],
   popById: (id: string) => void,
 ): OpenReconcilePlan {
@@ -242,8 +306,15 @@ export function planOpenReconcile(
       break;
     }
     includeOwnMoves = true;
-    appendOfflineCommittedSeed(head.tracked, committedAt, allMoved, seedPriors, seedApplied);
-    if (unackedInFlightId === head.id) {
+    const isFlying = flying.sent?.id === head.id;
+    if (isFlying) {
+      const seed = seedAt(head.tracked, arrivedAt(flying, committedAt, allMoved));
+      seedPriors.push(...seed.priors);
+      seedApplied.push(...seed.applied);
+    } else {
+      appendOfflineCommittedSeed(head.tracked, committedAt, allMoved, seedPriors, seedApplied);
+    }
+    if (isFlying && !flying.isAnswered) {
       head.tracked = [];
       head.live = undefined;
       cursor += 1;

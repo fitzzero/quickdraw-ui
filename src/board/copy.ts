@@ -27,6 +27,7 @@ import {
   KEEP,
   lostBoxSentence,
   missingAddNotice,
+  type Pending,
   type PriorStep,
   planOpenReconcile,
   readStartTree,
@@ -35,8 +36,9 @@ import {
   runOf,
   sameAsShownHead,
   seedFromConfirmed,
-  type TrackedChange,
+  sentOf,
   trackedOfDid,
+  transportAt,
   tryFastForeignHear,
   WENT_BACK,
 } from "#board/sync";
@@ -46,22 +48,9 @@ import { type Answer, change } from "#bones/change";
 
 type Tree = Answer["tree"];
 
-interface Pending {
-  id: string;
-  changes: readonly Change[];
-  tracked: TrackedChange[];
-  beside?: Beside;
-  readonly undoes?: string;
-  readonly kind?: "undo" | "redo";
-  confirmedN?: number;
-  live?: HistoryEntry | undefined;
-}
+type MakeOptions = Pick<Pending, "undoes" | "kind"> & { readonly isExact?: boolean };
 
-interface MakeOptions {
-  readonly undoes?: string;
-  readonly isExact?: boolean;
-  readonly kind?: "undo" | "redo";
-}
+const isStill = (path: string): string => path;
 
 /** A page's local view of a shared board. */
 export class Copy {
@@ -92,8 +81,11 @@ export class Copy {
   private liveRun: string | undefined;
   private inFlight: Sent | undefined;
   private acknowledged = false;
+  /** What others have moved since the last stroke went. */
+  private readonly movedSince: Moved[] = [];
   private waitAfterTaken: number | undefined;
   private lastGave: Moved = new Map();
+  private came: (path: string) => string = isStill;
   private count = 0;
 
   constructor(page: string, start: Start | Tree = EMPTY_TREE, n = 0) {
@@ -113,6 +105,7 @@ export class Copy {
    * window, and leaves waiting strokes out with a warning if away > 400 strokes or rolled back.
    */
   open(start: Start): string | undefined {
+    this.came = isStill;
     const wasOpened = this.opened;
     const oldN = this.n;
     const rolledBack =
@@ -144,6 +137,14 @@ export class Copy {
   /** Where a box from the last `make` landed when a taken name got the next number. */
   whereIs(path: string): string {
     return now(path, this.lastGave);
+  }
+
+  /**
+   * Where a box is now that stood here in `shown` before the last thing came from the server: a stroke, an
+   * answer or the whole board. For one that is gone, there is nothing at that address any more.
+   */
+  whereNow(path: string): string {
+    return this.came(path);
   }
 
   /** Performs one local stroke at once and queues it as its own unit for the server. */
@@ -184,16 +185,10 @@ export class Copy {
       return undefined;
     }
     this.waitAfterTaken = undefined;
-    const sent: Sent = {
-      id: head.id,
-      page: this.page,
-      at: this.n,
-      changes: head.changes,
-      ...(head.beside && { beside: head.beside }),
-      ...(head.undoes !== undefined && { undoes: head.undoes }),
-    };
+    const sent = sentOf(head, this.page, this.n);
     this.inFlight = sent;
     this.acknowledged = false;
+    this.movedSince.length = 0;
     return sent;
   }
 
@@ -204,6 +199,7 @@ export class Copy {
 
   /** Applies the next stroke in the server's order and records what the server actually did. */
   hear(stroke: Stroke): string | undefined {
+    this.came = isStill;
     if (stroke.n <= this.n) {
       if (stroke.page === this.page) {
         const popped = this.popMineById(stroke.id);
@@ -223,6 +219,9 @@ export class Copy {
     if (stroke.page === this.page) {
       return this.hearOwnConfirmed(stroke, answer);
     }
+    if (answer.moved.size > 0) {
+      this.movedSince.push(answer.moved);
+    }
     const patched = tryFastForeignHear(
       oldSure,
       this.sure,
@@ -234,6 +233,7 @@ export class Copy {
     );
     if (patched) {
       this.shown = patched;
+      this.came = (path) => now(path, answer.moved);
       return undefined;
     }
     return this.reconcile([answer.moved], [], []);
@@ -244,6 +244,7 @@ export class Copy {
     id: string,
     reply: { readonly n?: number; readonly isTaken?: true; readonly wrong: readonly string[] },
   ): string | undefined {
+    this.came = isStill;
     if (reply.isTaken) {
       return this.refused(id, true);
     }
@@ -458,11 +459,12 @@ export class Copy {
       oldN,
       this.page,
       this.alreadyInSure,
-      this.acknowledged ? undefined : this.inFlight?.id,
+      { sent: this.inFlight, isAnswered: this.acknowledged, since: this.movedSince },
       this.mine,
       (id) => this.popMineById(id),
     );
     rememberIds(this.alreadyInSure, start.done);
+    this.movedSince.push(...plan.foreignMoved.map(({ moved }) => moved));
     for (const one of plan.foreignMoved) {
       this.pushConfirmed({ id: `missed:${one.n}`, page: one.page, did: [], moved: one.moved });
     }
@@ -474,13 +476,16 @@ export class Copy {
     seedPriors: readonly (PriorStep | undefined)[],
     seedApplied: readonly AppliedStep[],
   ): string | undefined {
+    const priors: (PriorStep | undefined)[] = [...seedPriors];
+    const applied: AppliedStep[] = [...seedApplied];
+    const sureStepsCount = seedApplied.length;
+    // Back through what waited here, along with what others did, and forward through what still waits.
+    this.came = (path) =>
+      transportAt(priors.length, path, priors, external, applied, sureStepsCount);
     if (this.mine.length === 0) {
       this.syncShownToSure();
       return undefined;
     }
-    const priors: (PriorStep | undefined)[] = [...seedPriors];
-    const applied: AppliedStep[] = [...seedApplied];
-    const sureStepsCount = seedApplied.length;
     const lostContainers: string[] = [];
 
     let tree = this.sure;

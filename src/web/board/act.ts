@@ -2,6 +2,8 @@
 // them show what would happen before they do it.
 import type { Laid } from "#board/lay";
 import type { Point } from "#board/rect";
+import type { Follow } from "#board/strokes";
+export type { Follow };
 import type { Over } from "#web/board/over";
 import type { Sentence } from "#web/board/sentences";
 import type { Sheet } from "#web/board/sheets";
@@ -11,7 +13,7 @@ export interface Ghost {
   /** The name of the page. */
   readonly page: string;
   readonly laid: Laid;
-  /** The box that all of it is about. */
+  /** The box that all of it is about, by its address there. The page itself can have got another name since. */
   readonly box?: string;
 }
 export interface Act {
@@ -21,6 +23,8 @@ export interface Act {
   readonly isBusy?: boolean;
   /** The hand lets go. */
   readonly end: () => void;
+  /** Somebody else has drawn meanwhile. What this is about can have another address now. */
+  readonly follow?: (to: Follow) => void;
   readonly ghosts: readonly Ghost[];
   /** A box that hangs on the hand, as if it were a page. */
   readonly held?: Sheet | undefined;

@@ -467,6 +467,9 @@ describe("per-page undo, beside remarks/places, and alone()", () => {
 
     wire.hand({ box: "Home.Save", does: "types", words: "Send" });
     expect(seenHands).toEqual(["You:types"]);
+    // Each of them has a page of its own, and none says that its line could break.
+    expect(wire.page).not.toBe(alone().page);
+    expect(wire.line).toBeUndefined();
 
     stopFollow();
     stopHands();
@@ -887,6 +890,59 @@ describe("server restarts, rollback detection, and Start size", () => {
     const farNotice = farWitness.open(cloneStart(room2));
     expect(farNotice).toContain("went back");
     expect(farWitness.mine).toEqual([]);
+  });
+
+  it("gives the same answer to a stroke that arrives twice, also when it was refused", () => {
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n  Text\n", beside: {} });
+    const add: Sent = {
+      ...{ id: "ada:1", page: "ada", at: 0 },
+      changes: [{ do: "add", into: "Home", box: { name: "Text" } }],
+    };
+    const first = room.take(add, ADA);
+    expect(first.isTaken).toBe(true);
+    // Whoever hears that gives the box another name. Meanwhile the old one is free again.
+    const again: Sent = {
+      ...add,
+      id: "ada:2",
+      changes: [{ ...add.changes[0], box: { name: "Text 2" } } as Change],
+    };
+    room.take(
+      {
+        id: "ben:1",
+        page: "ben",
+        at: 0,
+        changes: [{ do: "rename", box: "Home.Text", name: "Head" }],
+      },
+      BEN,
+    );
+    expect(room.take(add, ADA)).toEqual(first);
+    room.take(again, ADA);
+    expect(writeText(room.tree)).toBe("Home: screen, 390 x 844\n  Head\n  Text 2\n");
+  });
+
+  it("knows from which run of the server a stroke is, also when its number comes twice", () => {
+    const draw = (room: Room, name: string): void => {
+      const changes = [{ do: "add", into: "Home", box: { name } }] as const;
+      room.take({ id: name, page: "p", at: room.n, changes }, ADA);
+    };
+    const first = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    draw(first, "One");
+    const kept = first.start();
+    draw(first, "Two");
+    draw(first, "Three");
+    const [one, two] = [first.runAt(1), first.runAt(2)];
+    expect(two).toBe(one);
+    expect(one).toMatch(/\w/);
+    // It crashed after the first stroke was kept. The second one is another drawing now, and so is its run.
+    const again = new Room(JSON.parse(JSON.stringify(kept)));
+    expect(again.runAt(2)).toBeUndefined();
+    draw(again, "Other");
+    expect(again.runAt(1)).toBe(one);
+    expect(again.runAt(2)).toMatch(/\w/);
+    expect(again.runAt(2)).not.toBe(two);
+    // After a restart that lost nothing, every stroke is still from the run it was from.
+    const last = new Room(JSON.parse(JSON.stringify(again.start())));
+    expect([last.runAt(1), last.runAt(2)]).toEqual([one, again.runAt(2)]);
   });
 
   it("keeps Start metadata beside text, places, and remarks under 2 KB after 400 ordinary strokes", () => {
