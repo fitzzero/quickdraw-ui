@@ -1,6 +1,7 @@
 // What each small thing costs, in counts, because those are the same on every machine. While nothing
 // changes, nothing of ours runs at all.
 import { expect, type Page, test } from "playwright/test";
+import type { Setter, State } from "../demo/team/main";
 
 interface Counts {
   /** Pictures that were drawn. */
@@ -11,6 +12,7 @@ interface Counts {
   writes: number;
 }
 type Counted = Window & { counts: Counts };
+type Hatch = Window & { set: Setter<State> };
 
 test.use({ viewport: { width: 390, height: 844 } });
 test.beforeEach(async ({ page }) => {
@@ -101,6 +103,15 @@ test("a new size of the window is one picture as well", async ({ page }) => {
   await openChats(page);
   const narrower = (): Promise<void> => page.setViewportSize({ width: 360, height: 700 });
   await costs(page, narrower, { pictures: 1 });
+  // Also when something else changes in the same moment.
+  await page.goto("/team/index.html");
+  await expect(page.locator("canvas")).toBeVisible();
+  const both = (): Promise<void> =>
+    page.evaluate(() => {
+      (window as unknown as Hatch).set(() => ({ said: "Narrower" }));
+      (document.getElementById("app") as HTMLElement).style.width = "300px";
+    });
+  await costs(page, both, { pictures: 1 });
 });
 
 test("a chat that changes writes only its own row", async ({ page }) => {
