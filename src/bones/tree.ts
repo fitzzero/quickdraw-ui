@@ -20,6 +20,9 @@ export const KINDS = [
   "external",
 ] as const;
 export type Kind = (typeof KINDS)[number];
+/** What somebody can use. */
+export const isUsed = (kind: Kind | undefined): boolean =>
+  kind === "button" || kind === "link" || kind === "field" || kind === "toggle";
 
 export const PLACES = [
   "middle",

@@ -2,7 +2,7 @@
 // can't be is left out and listed, all of it at once. No box moves.
 import { isIn, seek } from "#bones/address";
 import { isOneLine, wrongName, wrongState } from "#bones/names";
-import { type Arrow, type Box, type Entry, entries, type Tree } from "#bones/tree";
+import { type Arrow, type Box, type Entry, entries, isUsed, type Tree } from "#bones/tree";
 
 export interface Wrong {
   /** The address of the box with the mistake. */
@@ -102,7 +102,16 @@ function* wrongFacts(box: Box, isTop: boolean): Generator<Mistake> {
   } else if (kind === undefined && words !== undefined) {
     yield [`"${name}" says something, so it needs a kind, such as text or button`, without];
   }
+  const empty = wrongWords(box, words);
+  if (empty !== undefined) {
+    yield [empty, { words: undefined }];
+  }
 }
+/** Why these can't be the words of a box, if they can't. Code can give them too. */
+export const wrongWords = ({ kind }: Box, words: unknown): string | undefined =>
+  isUsed(kind) && typeof words === "string" && words.trim() === ""
+    ? `a ${kind} needs words, because not everybody can see it`
+    : undefined;
 /** Every number is a whole one above 0. Which way it goes, a word says. */
 function* wrongSizes({ wide, high, thick, turned, near = [] }: Box): Generator<Mistake> {
   const sizes: readonly (readonly [word: string, without: Changed, size: number | undefined])[] = [

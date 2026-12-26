@@ -125,6 +125,13 @@ const mistakes: readonly Mistake[] = [
     { name: "Hint" },
   ],
   [
+    "empty words where somebody has to hear what a thing is",
+    [{ name: "Save", kind: "button", words: "" }],
+    "Home.Save",
+    "a button needs words, because not everybody can see it",
+    save,
+  ],
+  [
     "a part used again that says something",
     [save, { name: "Side", same: "Save", words: "Hi" }],
     "Home.Side",

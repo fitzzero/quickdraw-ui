@@ -1,0 +1,203 @@
+// What each box needs from code, as types. bones/needs.ts works out the same for running code,
+// and a test holds the two together.
+import type { Drawing } from "#draw/check";
+import type { Drawn } from "#draw/words";
+
+/** What happens on a press. `null` says that nothing can be pressed now. */
+export type Press = (() => void) | null;
+// `says` are the thing's words, in place of those in the drawing. Whether the screen shows them
+// or an icon is up to the look. Without words in the drawing, code has to give them.
+export type Button = Press | { readonly onPress: Press; readonly says?: string };
+/** Where it goes. */
+export type Link = string | { readonly to: string; readonly says?: string };
+export interface Field {
+  readonly value: string;
+  readonly onType: (text: string) => void;
+  readonly onEnter?: () => void;
+  readonly says?: string;
+}
+export interface Toggle {
+  readonly on: boolean;
+  readonly onToggle: (on: boolean) => void;
+  readonly says?: string;
+}
+/** An item is known by its `id`. A text or a number is its own. */
+export type Item = string | number | { readonly id: string | number };
+/** A row for each item. The engine makes it again when its item or `shared` is another one. */
+export interface Rows<V> {
+  readonly items: readonly Item[] | undefined;
+  readonly row: (item: never, shared: never) => V;
+  readonly shared: unknown;
+}
+
+type Text<T> = T extends string ? T : never;
+type Nothing = Readonly<Record<never, never>>;
+type Has<F, Fact extends string> = [Extract<F, Fact>] extends [never] ? false : true;
+type FactsOf<B> = B extends Drawn<unknown, infer F, unknown> ? F : never;
+type Inside<B> = B extends Drawn<unknown, unknown, infer In> ? In : never;
+/** Several objects as one, so that a message shows what is in it. */
+type Flat<T> = T extends infer U ? { -readonly [N in keyof U]: U[N] } : never;
+
+/** What somebody can use. It always has words, because not everybody can see it. */
+interface Used {
+  button: Button;
+  link: Link;
+  field: Field;
+  toggle: Toggle;
+}
+/** The words, when the drawing leaves them to the code. */
+type Says<F> = Has<F, "says"> extends true ? Nothing : { says: string };
+/** What a box needs itself, as an object: a state or other boxes can stand beside it. */
+type Own<K, F> = K extends keyof Used
+  ? Exclude<Used[K], string | Press> & Says<F>
+  : (Has<F, `to ${string}`> extends true ? { onPress: Press } : Nothing) &
+      (K extends "title" | "text" ? Says<F> : Nothing);
+/** The same when nothing stands beside it. Then a single value needs no object. */
+type Alone<K, F> = K extends keyof Used
+  ? Has<F, "says"> extends true
+    ? Used[K]
+    : Flat<Own<K, F>>
+  : keyof Own<K, F> extends infer N
+    ? [N] extends [never]
+      ? never
+      : [N] extends ["says"]
+        ? string
+        : [N] extends ["onPress"]
+          ? Press
+          : Flat<Own<K, F>>
+    : never;
+
+/** The states that the boxes inside know. It's a property, or a message would show the helper's name. */
+interface States<In> {
+  readonly of: {
+    [N in keyof In]: FactsOf<In[N]> extends infer F
+      ? F extends `only in ${infer S}`
+        ? S
+        : never
+      : never;
+  }[keyof In];
+}
+
+/** The box at exactly this address. */
+type At<In, A> = A extends keyof In
+  ? In[A]
+  : A extends `${infer N}.${infer Rest}`
+    ? N extends keyof In
+      ? At<Inside<In[N]>, Rest>
+      : never
+    : never;
+/** The box a short address means. Where the name fits, nothing inside that box is looked at. */
+type Search<In, A> = {
+  [N in keyof In]: A extends N
+    ? In[N]
+    : A extends `${Text<N>}.${infer Rest}`
+      ? Search<Inside<In[N]>, Rest> extends infer B
+        ? [B] extends [never]
+          ? Search<Inside<In[N]>, A>
+          : B
+        : never
+      : Search<Inside<In[N]>, A>;
+}[keyof In];
+/** The box an address means: the exact one first, as the tree finds it too. */
+type Find<In, A> = At<In, A> extends infer B ? ([B] extends [never] ? Search<In, A> : B) : never;
+
+/** A box as `[kind, facts, inside]`. A part used again is what it repeats. */
+type Seen<D, B> =
+  B extends Drawn<infer K, infer F, infer In>
+    ? Has<F, `same as ${string}`> extends true
+      ? Seen<D, Find<D, Repeated<F>>> extends [infer OfPart, infer FactsOfPart, infer InPart]
+        ? [OfPart, F | Extract<FactsOfPart, "says" | `to ${string}`>, InPart]
+        : never
+      : [K, F, In]
+    : never;
+type Repeated<F> = F extends `same as ${infer A}` ? A : never;
+
+/** `[address, value]` for each box inside. M is `undefined` when only a state shows them. */
+type Needs<D, In, Before extends string, M> = {
+  [N in keyof In]: Seen<D, In[N]> extends [infer K, infer F, infer Boxes]
+    ? Need<D, K, F, Boxes, `${Before}${Text<N>}`, Maybe<F, M>>
+    : never;
+}[keyof In];
+type Maybe<F, M> = Has<F, `only in ${string}`> extends true ? undefined : M;
+/** Rows, what lies on top and a part used again get an object of their own. */
+type Need<D, K, F, In, P extends string, M> =
+  Has<F, "many"> extends true
+    ? [P, Rows<Row<D, K, F, In>> | M]
+    : Has<F, `over ${string}`> extends true
+      ? OnTop<Together<D, K, F, In>, F, P, M>
+      : Has<F, `same as ${string}`> extends true
+        ? Pair<P, Together<D, K, F, In>, M>
+        : Among<K, F, States<In>["of"], P, M> | Needs<D, In, `${P}.`, M>;
+type Pair<P, V, M> = [V] extends [never] ? never : [P, V | M];
+/** A box among others. The unions are written out, so that a message shows them. */
+type Among<K, F, S, P, M> = [S] extends [never]
+  ? Pair<P, Alone<K, F>, M>
+  : [Alone<K, F>] extends [never]
+    ? [P, S | readonly S[] | null | M]
+    : [P, Flat<Own<K, F> & { is: S | readonly S[] | null }> | M];
+/** `null` when it's gone. When it needs nothing: whether it's there, unless a state says so. */
+type OnTop<V, F, P, M> = [V] extends [never]
+  ? Has<F, `only in ${string}`> extends true
+    ? never
+    : [P, boolean | M]
+  : [P, V | null | M];
+/** What a box needs together with everything inside it. */
+type Together<D, K, F, In> =
+  Values<D, In> extends infer V
+    ? keyof V extends never
+      ? Alone<K, F>
+      : Flat<Own<K, F> & V>
+    : never;
+/** What one item needs. A row can always be pressed. */
+type Row<D, K, F, In> = [Alone<K, F>] extends [never]
+  ? Flat<Values<D, In> & { onPress?: Press }>
+  : Together<D, K, F, In>;
+
+type Last<P> = P extends `${string}.${infer R}` ? Last<R> : Text<P>;
+type IsUnion<U, V = U> = U extends unknown ? ([V] extends [U] ? false : true) : never;
+/** Every name with the addresses it stands for. */
+type ByName<E> = {
+  [T in E as T extends [infer P, unknown] ? Last<P> : never]: T extends [infer P, unknown]
+    ? P
+    : never;
+};
+/** The name alone, or the address when two boxes have that name. */
+type Key<P, Names> =
+  Last<P> extends infer N extends keyof Names ? (true extends IsUnion<Names[N]> ? P : N) : never;
+/** What everything inside a box needs, by name. `is` says its state: one, several, or none. */
+type Values<D, In> =
+  Needs<D, In, "", never> extends infer E
+    ? [ByName<E>, States<In>["of"]] extends [infer Names, infer S]
+      ? {
+          [T in E | ([S] extends [never] ? never : ["is", S | readonly S[] | null]) as T extends [
+            infer P,
+            unknown,
+          ]
+            ? P extends "is"
+              ? P
+              : Text<Key<P, Names>>
+            : never]: T extends [unknown, infer V] ? V : never;
+        }
+      : never
+    : never;
+
+type Whole<T> = T extends Drawing<infer D> ? D : never;
+/** What code gives to one box, by its address: `Fill<typeof Chats, "Row">` for a row, a part or a screen. */
+export type Fill<T, A extends string> =
+  Find<Whole<T>, A> extends infer B
+    ? [B] extends [never]
+      ? `no box is called ${A}`
+      : true extends IsUnion<B>
+        ? `two boxes are called ${A}`
+        : B extends Drawn<"screen", unknown, infer In>
+          ? OrEmpty<Values<Whole<T>, In>>
+          : Seen<Whole<T>, B> extends [infer K, infer F, infer In]
+            ? Has<F, "many"> extends true
+              ? Row<Whole<T>, K, F, In>
+              : OrNothing<Together<Whole<T>, K, F, In>>
+            : never
+    : never;
+/** Where nothing is needed, nothing fits. The type `{}` would take any value. */
+type NoValues = Readonly<Record<string, never>>;
+type OrEmpty<V> = keyof V extends never ? NoValues : V;
+type OrNothing<V> = [V] extends [never] ? NoValues : V;
