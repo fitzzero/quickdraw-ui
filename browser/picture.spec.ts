@@ -1,7 +1,7 @@
 // The engine's picture lies exactly on the page that the browser draws.
-import { test } from "playwright/test";
+import { expect, test } from "playwright/test";
 import { drawnBy, flip, openPage, PAGES } from "./pages";
-import { expectSame } from "./pictures";
+import { expectSame, offInked } from "./pictures";
 
 for (const { key, width, height } of PAGES) {
   test(`nothing moves when the engine takes over: ${key}`, async ({ page }, info) => {
@@ -35,3 +35,43 @@ test("letters stay right when there are more of them than fit into the store", a
   await drawnBy(page, "HTML");
   await expectSame(page, info, { html: await page.screenshot(), engine });
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`letters are as dark as the browser's own, and emoji keep their colors: ${colorScheme}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme });
+    // Title, button, plain words, Arabic, and a colored sock, without the `-6px` box-name badges.
+    const bands = [
+      { x: 20, y: 20, width: 350, height: 42 },
+      { x: 28, y: 100, width: 330, height: 220 },
+    ] as const;
+    await page.goto("/chats/index.html?shipped&every=0");
+    await expect(page.locator("canvas")).toBeVisible();
+    const engine = await Promise.all(bands.map((clip) => page.screenshot({ clip })));
+
+    await page.goto("/chats/index.html?shipped&every=0&plain");
+    await expect(page.locator(".qd")).toBeVisible();
+    const html = await Promise.all(bands.map((clip) => page.screenshot({ clip })));
+
+    await page.addStyleTag({
+      content:
+        ".qd,.qd *,.qd [data-edge]::before,.qd [data-top]::before,.qd [data-middle]::before{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:0 0 0 transparent!important}",
+    });
+    const bare = await Promise.all(bands.map((clip) => page.screenshot({ clip })));
+
+    const [head, rows] = await Promise.all(
+      bands.map((_, at) =>
+        offInked(page, {
+          html: html[at] as Buffer,
+          bare: bare[at] as Buffer,
+          engine: engine[at] as Buffer,
+        }),
+      ),
+    );
+    expect(head?.share).toBeLessThanOrEqual(0.015);
+    expect(rows?.share).toBeLessThanOrEqual(0.015);
+    expect(rows?.colorful).toBeGreaterThan(20);
+  });
+}

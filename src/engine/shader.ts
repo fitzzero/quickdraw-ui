@@ -76,8 +76,11 @@ void main() {
     if (size == piece.zw) {
       color = texelFetch(store, ivec2(piece.xy + here), 0);
     } else {
-      vec2 at = piece.xy + clamp(here / size, 0.0, 1.0) * piece.zw;
+      vec2 at = clamp(piece.xy + here / size * piece.zw, piece.xy + 0.5, piece.xy + piece.zw - 0.5);
       color = textureLod(store, at / vec2(textureSize(store, 0)), 0.0);
+    }
+    if (rim.a > 0.0) {
+      color = inside * (rim.a > 0.75 ? 1.0 - color.r : color.r);
     }
   } else {
     float outside = away(box, sizes.x);
