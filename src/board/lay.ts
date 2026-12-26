@@ -3,7 +3,7 @@
 import { entryAt, isIn, join, nameIn } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import type { Sits } from "#bones/place";
-import { type Box, isUsed, type Kind, type Tree } from "#bones/tree";
+import { type Box, speaks, type Tree } from "#bones/tree";
 import type { BoardRuler } from "#board/letters";
 import type { Rect } from "#board/rect";
 import { newPart, type Part } from "#engine/given";
@@ -74,8 +74,6 @@ export function stateOf(page: Page, at: number): string | undefined {
   return inside.every(({ box }) => box.onlyIn !== undefined) ? inside[0]?.box.onlyIn : undefined;
 }
 const saysOf = (box: Box): string => box.words ?? (speaks(box.kind) ? box.name : wordsOf(box));
-const speaks = (kind: Kind | undefined): boolean =>
-  kind === "title" || kind === "text" || isUsed(kind);
 
 // --- the boxes, by their numbers
 

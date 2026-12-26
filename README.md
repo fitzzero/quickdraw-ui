@@ -19,7 +19,7 @@ The first page, "Chats", has code behind it and works: make a chat, send a messa
 
 The engine draws the page in the middle, with WebGL2. "Drawn by" gives it to the browser, which lays out the same page as plain HTML, and nothing moves.
 
-http://localhost:3061/board/ is a board to draw on, with a mouse or with fingers. Pull a rectangle to begin a page, then one for each box in it, and a line across a box to cut it in two. The browser keeps what you draw, and http://localhost:3061/board/?new begins with an empty board.
+http://localhost:3061/board/ is a board to draw on, with a mouse or with fingers. Pull a rectangle to begin a page, then one for each box in it, and a line across a box to cut it in two. Type what a box is called, and "What it is" in the bar makes it a button, a title or a database. The browser keeps what you draw, and http://localhost:3061/board/?new begins with an empty board.
 
 http://localhost:3061/same/ shows how well the two agree on whatever device opens it: first in numbers, with 2,000 random screens, then as pages that blink between both.
 

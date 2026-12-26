@@ -4,12 +4,11 @@ import { type Change, pick } from "#bones/act";
 import { entryAt } from "#bones/address";
 import { type Changed, withFacts } from "#bones/anew";
 import { sitsAt } from "#bones/place";
-import { BACK_END, type Box, isPart, type Kind, type Tree } from "#bones/tree";
+import { BACK_END, type Box, isPart, type Kind, speaks, type Tree } from "#bones/tree";
 import { freeName } from "#board/fit";
 import { isGiven, wordFor } from "#board/labels";
 import { placeFor } from "#board/size";
 import { DESK, PHONE } from "#board/view";
-import { speaks } from "#board/write";
 
 /** Something that a box could be. */
 export interface Could {

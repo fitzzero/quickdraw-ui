@@ -3,13 +3,12 @@ import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
-import { type Box, type Entry, isSame, type Kind, KINDS, type Tree } from "#bones/tree";
+import { type Box, type Entry, isSame, type Kind, KINDS, speaks, type Tree } from "#bones/tree";
 import { become, couldBe } from "#board/become";
 import { Copy } from "#board/copy";
 import { MEANS } from "#board/fixture";
 import { layPage, numberOf, rectOf } from "#board/lay";
 import type { Rect } from "#board/rect";
-import { speaks } from "#board/write";
 
 const EVERY: readonly (Kind | undefined)[] = [undefined, ...KINDS];
 const treeOf = (text: string): Tree => {

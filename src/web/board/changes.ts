@@ -45,13 +45,18 @@ export function writeIn(surface: Surface, path: string, words: string, isName = 
     surface.ears.refresh();
   }
 }
-/** What the selected box could be, and what makes it that. */
-export function whatItCouldBe(surface: Surface): readonly (Could & { readonly be: () => void })[] {
+/** One thing that a box could be, as the bar shows it. */
+interface Shown extends Omit<Could, "kind"> {
+  readonly icon: NonNullable<Could["kind"]> | "box";
+  readonly onPress: () => void;
+}
+/** What the selected box could be. A press on one of them makes it that. */
+export function whatItCouldBe(surface: Surface): readonly Shown[] {
   const { picked = "", copy } = surface;
-  return couldBe(copy.shown, picked).map((one) => ({
-    ...one,
-    be: () => {
-      const changes = become(copy.shown, picked, one.kind);
+  return couldBe(copy.shown, picked).map(({ kind, ...one }) => ({
+    ...{ ...one, icon: kind ?? "box" },
+    onPress: () => {
+      const changes = become(copy.shown, picked, kind);
       if (changes.length > 0) {
         surface.make(changes);
       }

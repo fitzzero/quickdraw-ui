@@ -3,8 +3,8 @@
 import { isGiven } from "#board/labels";
 import type { Point, Rect } from "#board/rect";
 import { onPane } from "#board/view";
-import { speaks } from "#board/write";
 import { entryAt } from "#bones/address";
+import { speaks } from "#bones/tree";
 import { seenRect } from "#web/board/aim";
 import { say, writeIn } from "#web/board/changes";
 import { WIDEST } from "#web/board/sentences";

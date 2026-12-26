@@ -4,12 +4,8 @@
 import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
 import { isUndrawn, wrongName } from "#bones/names";
-import type { Box, Kind, Tree } from "#bones/tree";
+import { type Box, speaks, type Tree } from "#bones/tree";
 import { isGiven, withoutNumber, wordFor } from "#board/labels";
-
-const SPEAKS = new Set<Kind | undefined>(["title", "text", "button", "link", "field", "toggle"]);
-/** Whether a box shows words of its own, and not its name. */
-export const speaks = (kind: Kind | undefined): boolean => SPEAKS.has(kind);
 
 /** Nobody reads a longer one. */
 const MOST = 60;

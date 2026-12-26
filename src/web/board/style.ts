@@ -22,7 +22,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
   position: absolute; padding: ${PAD}px; border-radius: 14px; background: var(--raised);
   box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
 }
-.bar { display: flex; left: max(${EDGE}px, 50% - 380px); bottom: calc(12px + env(safe-area-inset-bottom)); }
+.bar { display: flex; left: max(${EDGE}px, 50% - 400px); bottom: calc(12px + env(safe-area-inset-bottom)); }
 .part { display: flex; }
 .part + .part { margin-left: ${(APART - 1) / 2}px; padding-left: ${(APART - 1) / 2}px; border-left: 1px solid var(--edge); }
 .part:empty { display: none; }
@@ -43,7 +43,7 @@ svg {
 }
 .choose {
   box-sizing: border-box; bottom: calc(100% + ${EDGE}px); overflow-y: auto; overscroll-behavior: contain;
-  display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
 }
 .choose button {
   flex-direction: column; justify-content: center; gap: 4px; width: auto; height: 56px; padding: 0 2px;

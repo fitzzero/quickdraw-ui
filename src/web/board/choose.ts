@@ -16,43 +16,39 @@ export class Choose {
     element.setAttribute("role", "group");
     element.addEventListener("keydown", (event) => this.key(event));
   }
-  /** `above` is the button of the bar that it's about. */
-  show(says: string, buttons: readonly HTMLElement[], above: HTMLElement): void {
-    const { element } = this;
-    element.setAttribute("aria-label", says);
-    put(element, buttons);
-    element.hidden = false;
-    this.place(above, Math.min(ACROSS, buttons.length));
-  }
-  hide(): void {
-    this.element.hidden = true;
-  }
-  /** Right above its button, but never out of the window. */
-  private place({ offsetLeft, offsetWidth }: HTMLElement, across: number): void {
+  /** `above` is the button of the bar that it belongs to. With nothing in it, it isn't there. */
+  show(says: string, buttons: readonly HTMLElement[], above: HTMLElement | undefined): void {
     const { element } = this;
     const bar = element.parentElement;
-    const room = bar?.parentElement?.clientWidth ?? 0;
-    const { offsetLeft: left = 0, offsetTop: top = 0 } = bar ?? {};
-    const wide = Math.min(across * WIDE + PAD * 2, room - EDGE * 2);
-    const middle = left + offsetLeft + offsetWidth / 2;
-    const at = Math.max(EDGE, Math.min(middle - wide / 2, room - EDGE - wide));
-    element.style.setProperty("--across", String(across));
+    element.hidden = buttons.length === 0;
+    if (element.hidden || !above || !bar) {
+      return;
+    }
+    element.setAttribute("aria-label", says);
+    put(element, buttons);
+    // Right above its button, but never out of the window.
+    const room = bar.parentElement?.clientWidth ?? 0;
+    const wide = Math.min(Math.min(ACROSS, buttons.length) * WIDE + PAD * 2, room - EDGE * 2);
+    const middle = bar.offsetLeft + above.offsetLeft + above.offsetWidth / 2;
+    const left = Math.max(EDGE, Math.min(middle - wide / 2, room - EDGE - wide));
     Object.assign(element.style, {
-      ...{ left: `${at - left}px`, width: `${wide}px` },
+      ...{ left: `${left - bar.offsetLeft}px`, width: `${wide}px` },
       // With very many of them, it scrolls.
-      maxHeight: `${Math.max(0, top - EDGE * 2)}px`,
+      maxHeight: `${bar.offsetTop - EDGE * 2}px`,
     });
   }
   /** The arrows go from one to the next, also up and down. */
   private key(event: KeyboardEvent): void {
     const all = [...this.element.children] as HTMLElement[];
     const across = all.filter(({ offsetTop }) => offsetTop === all[0]?.offsetTop).length;
-    const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -across, ArrowDown: across };
-    const step = Object.entries(steps).find(([name]) => name === event.key)?.[1];
+    const steps: Readonly<Record<string, number>> = {
+      ...{ ArrowLeft: -1, ArrowRight: 1 },
+      ...{ ArrowUp: -across, ArrowDown: across },
+    };
+    const step = steps[event.key];
     if (step !== undefined) {
       event.preventDefault();
-      const at = all.findIndex((one) => one === event.target);
-      all[at + step]?.focus();
+      all[all.findIndex((one) => one === event.target) + step]?.focus();
     }
   }
 }

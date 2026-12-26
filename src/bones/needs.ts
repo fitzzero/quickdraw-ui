@@ -1,7 +1,7 @@
 // What code has to give to a drawing, for running code. The types in draw/needs.ts say the same
 // to the compiler, and a test holds the two together.
 import { find } from "#bones/address";
-import { type Box, type Entry, isUsed, type Kind, type Tree } from "#bones/tree";
+import { type Box, type Entry, type Kind, speaks, type Tree } from "#bones/tree";
 
 /** A value that a box needs itself, under the name that `fill` gives it. */
 export type Own = "says" | "onPress" | "to" | "value" | "onType" | "on" | "onToggle";
@@ -111,8 +111,7 @@ const USED: Readonly<Partial<Record<Kind, readonly Own[]>>> = {
 /** Any other box can be pressed when an arrow starts from it. Words that aren't drawn come from code. */
 function ownOf({ kind, words }: Box, isStart: boolean): readonly Own[] {
   const own = (kind && USED[kind]) ?? (isStart ? ["onPress"] : []);
-  const speaks = isUsed(kind) || kind === "title" || kind === "text";
-  return speaks && words === undefined ? [...own, "says"] : own;
+  return speaks(kind) && words === undefined ? [...own, "says"] : own;
 }
 
 const isEmpty = ({ own, states, inside }: Needed): boolean =>

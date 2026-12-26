@@ -33,24 +33,25 @@ export type Groups = readonly [
   about: readonly [Item, ...Item[]],
   comes: readonly Item[],
 ];
-const idOf = ({ id, icon }: Item): string => id ?? icon;
+/** What there is no room for is in its panel. */
+const MORE: Item = { icon: "more", says: "More" };
 
 export class Bar {
   readonly element = document.createElement("div");
   private readonly choose = new Choose();
-  private readonly parts: readonly [HTMLElement, HTMLElement, HTMLElement];
+  private readonly parts = [newPart(), newPart(), newPart()] as const;
   /** Each button stays the same as long as it's there. Otherwise a press would take the focus away with it. */
   private readonly buttons = new Map<string, HTMLButtonElement>();
+  /** What each of them is for right now. */
+  private readonly items = new Map<HTMLElement, Item>();
   /** How wide each of them is by itself, and how narrow a name can get. */
-  private readonly widths = new Map<string, number>();
+  private readonly widths = new Map<HTMLElement, number>();
   private least = 0;
   /** How wide the bar may get. */
   private room = Number.POSITIVE_INFINITY;
   private groups: Groups | undefined;
-  /** All that can be pressed right now, in the bar or in the panel. */
-  private items: readonly Item[] = [];
-  /** What the panel is open for. */
-  private opened: string | undefined;
+  /** The button that the panel is open for. */
+  private opened: HTMLElement | undefined;
 
   /**
    * `onPress` hears about each press, and `press` does what the button says by then. `isByHand` is false for a
@@ -61,15 +62,13 @@ export class Bar {
     element.className = "bar";
     element.setAttribute("role", "toolbar");
     element.setAttribute("aria-label", "Board");
-    this.parts = [newPart(), newPart(), newPart()];
     element.append(...this.parts, this.choose.element);
     // The board keeps the focus while a hand presses here.
     element.addEventListener("mousedown", (event) => event.preventDefault());
     element.addEventListener("click", ({ target, detail }) => {
-      const pressed = target instanceof Element ? target.closest("button") : undefined;
-      const id = [...this.buttons].find(([, button]) => button === pressed)?.[0];
-      if (id !== undefined) {
-        onPress(() => this.press(id, detail > 0), detail > 0);
+      const button = target instanceof Element && target.closest("button");
+      if (button) {
+        onPress(() => this.press(button, detail > 0), detail > 0);
       }
     });
   }
@@ -78,16 +77,16 @@ export class Bar {
 
   show(groups: Groups): void {
     this.groups = groups;
+    this.items.clear();
     const [always, about, comes] = groups;
     const { count, name } = this.share(groups);
-    const hidden = about.slice(count);
-    const more: Item = { icon: "more", says: "More", opens: hidden };
-    const seen = [...about.slice(0, count), ...(hidden.length > 0 ? [more] : [])];
-    const all = [always, seen, comes.filter(({ isAway }) => !isAway)];
-    this.items = [...all.flat(), ...hidden];
-    // It closes when what it was open for is gone.
-    const open = this.items.find((item) => idOf(item) === this.opened && !item.isOff);
-    this.opened = open && idOf(open);
+    const opens = about.slice(count);
+    const more = opens.length > 0 ? [{ ...MORE, opens }] : [];
+    const all = [
+      always,
+      [...about.slice(0, count), ...more],
+      comes.filter(({ isAway }) => !isAway),
+    ];
     for (const [k, part] of this.parts.entries()) {
       put(
         part,
@@ -95,17 +94,26 @@ export class Bar {
       );
     }
     this.buttonFor(about[0]).style.width = `${name}px`;
-    this.fill(open);
+    this.fill();
   }
-  private fill(open: Item | undefined): void {
-    const { above, choose } = this;
-    if (open?.opens && above) {
-      this.items = [...this.items, ...open.opens];
-      const buttons = open.opens.map((item) => this.buttonFor(item));
-      choose.show(open.says, buttons, above);
-    } else {
-      choose.hide();
+  /** The panel closes when what it was open for is gone. */
+  private fill(): void {
+    const { opened, items, choose } = this;
+    const { says = "", opens = [], isOff } = (opened && items.get(opened)) ?? {};
+    const inside = isOff ? [] : opens;
+    if (inside.length === 0) {
+      this.opened = undefined;
     }
+    for (const [button, item] of items) {
+      if (item.opens) {
+        button.setAttribute("aria-expanded", String(button === this.opened));
+      }
+    }
+    choose.show(
+      says,
+      inside.map((item) => this.buttonFor(item)),
+      this.above,
+    );
   }
   /** The window has another size. Only how wide it is counts here. */
   fit(): void {
@@ -125,32 +133,28 @@ export class Bar {
     return share(this.room - PAD * 2 - beside, {
       ...{ name: this.widthOf(name), least: this.least },
       others: others.map((item) => this.widthOf(item)),
-      more: this.widthOf({ icon: "more", says: "More" }),
+      more: this.widthOf(MORE),
     });
   }
   private widthOf(item: Item): number {
-    const known = this.widths.get(idOf(item));
-    if (known !== undefined) {
-      return known;
-    }
     const button = this.buttonFor(item);
-    button.style.width = "";
-    if (!this.isInBar(button)) {
-      // Before it stands in the bar, it has no size.
-      this.parts[1].append(button);
+    let wide = this.widths.get(button);
+    if (wide === undefined) {
+      button.style.width = "";
+      if (!button.closest(".part")) {
+        // Before it stands in the bar, it has no size.
+        this.parts[1].append(button);
+      }
+      ({ width: wide } = button.getBoundingClientRect());
+      this.widths.set(button, wide);
     }
-    const { width } = button.getBoundingClientRect();
-    this.widths.set(idOf(item), width);
-    return width;
-  }
-  private isInBar(button: HTMLElement): boolean {
-    return this.parts.some((part) => part === button.parentElement);
+    return wide;
   }
   private buttonFor(item: Item): HTMLButtonElement {
-    const { icon, says, isOn, isName = false, isOff = false, opens } = item;
-    const id = idOf(item);
+    const { icon, id = icon, says, isOn, isName = false, isOff = false } = item;
     const button = this.buttons.get(id) ?? newButton(isName);
     this.buttons.set(id, button);
+    this.items.set(button, item);
     if (button.dataset["icon"] !== icon) {
       button.dataset["icon"] = icon;
       button.innerHTML = `${iconOf(icon)}<span></span>`;
@@ -159,6 +163,9 @@ export class Bar {
     if (words && words.textContent !== says) {
       words.textContent = says;
       button.title = says;
+      if (!isName) {
+        this.widths.delete(button);
+      }
     }
     button.setAttribute("aria-label", icon === "name" ? `Name: ${says}` : says);
     // One that can't be reached at all would lose the focus the moment there is nothing left to do.
@@ -166,30 +173,26 @@ export class Bar {
     if (isOn !== undefined) {
       button.setAttribute("aria-pressed", String(isOn));
     }
-    if (opens) {
-      button.setAttribute("aria-expanded", String(id === this.opened));
-    }
     return button;
   }
 
   // --- pressing, and the panel
 
-  private press(id: string, isByHand: boolean): void {
-    const item = this.items.find((one) => idOf(one) === id);
-    if (!item || item.isOff) {
+  private press(button: HTMLElement, isByHand: boolean): void {
+    const { opens = [], isOff, onPress } = this.items.get(button) ?? {};
+    if (isOff) {
       return;
     }
-    const { opens = [], onPress } = item;
     // Whoever comes with keys begins where the box is now.
     const first = opens.find(({ isOn }) => isOn) ?? opens[0];
-    if (!first || id === this.opened) {
+    if (first && button !== this.opened) {
+      this.open(button);
+      if (!isByHand) {
+        this.buttonFor(first).focus();
+      }
+    } else {
       this.close();
       onPress?.();
-      return;
-    }
-    this.open(id);
-    if (!isByHand) {
-      this.buttonFor(first).focus();
     }
   }
   get isOpen(): boolean {
@@ -204,23 +207,22 @@ export class Bar {
       this.open(undefined);
     }
   }
-  private open(id: string | undefined): void {
-    this.opened = id;
+  private open(button: HTMLElement | undefined): void {
+    this.opened = button;
     if (this.groups) {
       this.show(this.groups);
     }
   }
-  /** The button that the panel belongs to. What isn't in the bar itself was opened from "More". */
+  /** The button of the bar that the panel belongs to. Everything else was opened from "More". */
   private get above(): HTMLElement | undefined {
-    const own = this.buttons.get(this.opened ?? "");
-    return own && this.isInBar(own) ? own : this.buttons.get("more");
+    return this.opened?.closest(".part") ? this.opened : this.buttons.get("more");
   }
 }
-const newPart = (): HTMLElement => {
+function newPart(): HTMLElement {
   const part = document.createElement("div");
   part.className = "part";
   return part;
-};
+}
 function newButton(isName: boolean): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";

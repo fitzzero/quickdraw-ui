@@ -102,14 +102,11 @@ function aboutPicked(surface: Surface, field: Field): Groups[1] | undefined {
   }
   const change = (): void =>
     picked === undefined ? field.change(noted ?? "") : field.write(picked, "", true);
-  const kinds = whatItCouldBe(surface).map(({ kind, says, isOn, isOff, be }): Item => {
-    return { icon: kind ?? "box", says, isOn, isOff, onPress: be };
-  });
   const what: Item = {
     // Its sign is another one after each press in there, but the button stays.
     ...{ id: "what", icon: box ? (box.kind ?? "box") : "text", says: "What it is" },
     // A sentence is always one.
-    ...{ isOff: !box, opens: kinds },
+    ...{ isOff: !box, opens: whatItCouldBe(surface) },
   };
   const top: Item = {
     ...{ icon: "top", says: "On top", isOn: box?.over !== undefined },
