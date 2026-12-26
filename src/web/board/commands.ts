@@ -71,6 +71,9 @@ export function lookFirst(surface: Surface): boolean {
 /** What is always there, then what is about the selection, and at the end what comes and goes. */
 export function itemsOf(surface: Surface, field: Field): readonly (readonly Item[])[] {
   const { copy } = surface;
+  if (!surface.canDraw) {
+    return [[wholeBoard(surface)]];
+  }
   const back: readonly Item[] = [
     { icon: "undo", says: "Undo", isOff: !copy.canUndo(), onPress: () => surface.undo() },
     { icon: "redo", says: "Redo", isOff: !copy.canUndo(true), onPress: () => surface.undo(true) },
@@ -86,14 +89,14 @@ export function itemsOf(surface: Surface, field: Field): readonly (readonly Item
     othersOf(surface) ? [others] : [],
   ];
 }
-function aboutAll(surface: Surface): readonly Item[] {
-  const isEmpty = wholeOf(surface) === undefined;
-  const all = (): void => look(surface, "all");
-  return [
-    { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
-    { icon: "all", says: "Whole board", isOff: isEmpty, onPress: all },
-  ];
-}
+const aboutAll = (surface: Surface): readonly Item[] => [
+  { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
+  wholeBoard(surface),
+];
+const wholeBoard = (surface: Surface): Item => ({
+  ...{ icon: "all", says: "Whole board", isOff: wholeOf(surface) === undefined },
+  onPress: () => look(surface, "all"),
+});
 /** Nothing comes back when nothing is selected. */
 function aboutPicked(surface: Surface, field: Field): readonly Item[] | undefined {
   const { picked, noted, copy, sentences } = surface;

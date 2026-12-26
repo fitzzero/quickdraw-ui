@@ -7,15 +7,15 @@ export const STYLE = `
   position: relative; width: 100%; height: 100%; overflow: hidden; outline: 0;
   font: 14px/20px system-ui, sans-serif; color: var(--ink); background: var(--ground);
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent; overscroll-behavior: none; container-type: size;
 }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .gauge { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
 .gauge div { position: relative; }
 .bar {
-  --left: max(8px, 50% - 250px);
+  --left: max(8px, min(50% - 250px, 100% - 704px));
   position: absolute; left: var(--left); bottom: calc(12px + env(safe-area-inset-bottom));
-  display: flex; max-width: calc(100% - var(--left) - 8px); padding: 4px; border-radius: 14px;
+  display: flex; box-sizing: border-box; max-width: calc(100% - var(--left) - 8px); padding: 4px; border-radius: 14px;
   background: var(--raised); box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
 }
 .bar div { display: flex; min-width: 0; }
@@ -46,6 +46,18 @@ textarea {
 }
 textarea.sentence { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 textarea::placeholder { color: var(--soft); opacity: 0.8; }
+.others { position: absolute; inset: 0; pointer-events: none; }
+.pointer, .tag { position: absolute; left: 0; top: 0; }
+.pointer, .pill { display: flex; }
+.pointer > svg { width: 16px; height: 18px; fill: var(--own); stroke: var(--raised); stroke-width: 1.4; }
+.pill {
+  align-items: center; gap: 4px; max-width: 160px; box-sizing: border-box; padding: 0 7px; border-radius: 9px;
+  background: var(--own); color: var(--raised); font-size: 12px; font-weight: 600; line-height: 18px;
+}
+.pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill svg { width: 10px; height: 10px; fill: currentcolor; stroke: none; }
+.pointer .pill { margin: 13px 0 0 -4px; }
+.tag { transform: translate(-100%, calc(-100% - 5px)); }
 [hidden] { display: none; }
 .hint {
   position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: max-content;
@@ -58,12 +70,13 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .ring.done { background: color-mix(in srgb, var(--hand) 16%, transparent); animation: none; }
 @keyframes close { from { opacity: 0; scale: 1.7; } to { opacity: 0.75; scale: 1; } }
 .say {
-  position: absolute; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%);
+  position: absolute; left: 50%; top: calc(12px + max(var(--cover), env(safe-area-inset-top)));
+  transform: translateX(-50%);
   width: max-content; max-width: min(520px, 86%); padding: 7px 13px; border-radius: 10px; text-align: center;
   background: var(--ink); color: var(--raised); pointer-events: none; opacity: 0; transition: opacity 0.18s;
 }
 .say.on { opacity: 1; }
-@media (max-width: 760px) {
+@container (max-width: 760px) {
   .bar { --left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); }
   button { flex: none; height: 46px; width: 44px; padding: 0; justify-content: center; }
   button span { display: none; }

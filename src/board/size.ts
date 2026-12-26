@@ -159,11 +159,21 @@ function sideAlong(rect: Rect, slot: Slot, slack: number): Sits {
   if (part < 0.7 && first < nearIn(slot, slack) * 1.6) {
     return "fill";
   }
+  if (isNextLine(rect, slot) && first < LOOSE && last > slack * 0.6) {
+    return "fill";
+  }
   if (before.side === "start" && after.side === "end") {
     return part < MIDDLE ? "fill" : part < END ? "middle" : "end";
   }
   // One of the two stands in the middle already. It goes along with that one, or to the other one.
   return part < 0.5 ? "fill" : after.side;
+}
+/** So much room somebody leaves between two lines of text and still means the next line. */
+const LOOSE = 48;
+/** Whether both are low and long, and one comes below the other. */
+function isNextLine(rect: Rect, { along, before }: Slot): boolean {
+  const isLine = ({ wide, high }: Rect): boolean => high <= 48 && wide > high * 3;
+  return along === 1 && before !== undefined && isLine(before.rect) && isLine(rect);
 }
 /** Whether there is any free room beside it. Without that, its place says nothing. */
 export function hasFree(rect: Rect, slot: Slot, slack: number): boolean {

@@ -1,4 +1,5 @@
-// The keys of a board. All of them are about what is selected, except for the ones that take back.
+// The keys of a board. All of them are about what is selected, except for the ones that take back. Whoever may
+// only look has two of them.
 import { around } from "#bones/address";
 import { remove } from "#web/board/changes";
 import { look } from "#web/board/commands";
@@ -9,7 +10,7 @@ import type { Surface } from "#web/board/surface";
 export function takeKey(event: KeyboardEvent, surface: Surface, field: Field): boolean {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (event.ctrlKey || event.metaKey) {
-    const isTaken = key === "z" || key === "y";
+    const isTaken = surface.canDraw && (key === "z" || key === "y");
     if (isTaken) {
       surface.undo(event.shiftKey || key === "y");
     }
@@ -22,8 +23,8 @@ export function takeKey(event: KeyboardEvent, surface: Surface, field: Field): b
   return !event.altKey && takeForPicked(event.key, surface, field);
 }
 function takeForPicked(key: string, surface: Surface, field: Field): boolean {
-  const { picked, noted } = surface;
-  if (picked === undefined && noted === undefined) {
+  const { picked, noted, canDraw } = surface;
+  if ((picked === undefined && noted === undefined) || (!canDraw && key !== "Escape")) {
     return false;
   }
   switch (key) {

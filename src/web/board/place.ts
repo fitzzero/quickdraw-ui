@@ -1,6 +1,6 @@
 // A hand carries a whole page by its name. That says nothing in the drawing, only where the page lies.
 import type { Point, Rect } from "#board/rect";
-import type { Act } from "#web/board/act";
+import { type Act, draftOf, type Follow, type Tells } from "#web/board/act";
 import type { Over } from "#web/board/over";
 import { rectOn, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
@@ -9,7 +9,7 @@ export class PlacePage implements Act {
   readonly cursor = "grabbing";
   readonly ghosts = [];
   private readonly surface: Surface;
-  private readonly name: string;
+  private name: string;
   private readonly grip: Point;
   /** Where it goes when the hand lets go: to the nearest place where it lies on nothing else. */
   private free: Rect | undefined;
@@ -28,11 +28,22 @@ export class PlacePage implements Act {
       this.free = surface.freePlace(rect, name);
     }
   }
+  follow(to: Follow): void {
+    this.name = to(this.name);
+  }
   end(): void {
     const { free, name, surface } = this;
-    if (free) {
+    if (!surface.has(name)) {
+      surface.lose(name);
+    } else if (free) {
       surface.make([], { places: { [name]: [Math.round(free.x), Math.round(free.y)] } });
     }
+  }
+  get tells(): Tells {
+    const { name, surface, free } = this;
+    const sheet = surface.sheetNamed(name);
+    const [x, y] = sheet?.at ?? [0, 0];
+    return { does: "carries", box: name, ...(free && { draft: draftOf({ ...free, x, y }) }) };
   }
   show(over: Over): void {
     const { free } = this;
