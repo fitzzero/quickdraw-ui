@@ -29,14 +29,14 @@ http://localhost:3061/same/ shows how well the two agree on whatever device open
 | `src/draw`   | The words of a drawing as typed code, and `fill`, with which code gives it its data.    |
 | `src/bones`  | A drawing as plain data: one tree, its short text, and changes that can be taken back.  |
 | `src/code`   | Reads a drawing file and writes one, without running it, for the board and other tools. |
-| `src/board`  | One board, many hands: puts strokes in order, keeps pages in step, and undoes my own.   |
+| `src/board`  | One board, many hands: where a box lands, whose stroke comes first, and undoing my own. |
 | `src/skin`   | How things look: one typed object, in the light and in the dark. The first is `bones`.  |
 | `src/engine` | The engine: a screen's state, where everything stands, and which shapes that makes.     |
 | `src/twin`   | A page as HTML and CSS: there first, and later see-through on top. It only writes text. |
 | `src/web`    | The web player. It runs a page: the HTML, what a person does with it, and the picture.  |
 | `demo`       | The lab, the working chat page, browser and engine compared, and pages for tests.       |
 | `browser`    | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                  |
-| `scripts`    | The size check: what an app downloads for each part, against `size-limits.json`.        |
+| `scripts`    | What an app downloads, against `size-limits.json`, and how fast a board finds a place.  |
 | `glance`     | A test, run by hand: do agents understand a drawing from its text alone?                |
 
 ## How an app gets it
