@@ -6,15 +6,9 @@
 // and has to be put into its place again whenever the page moves or gets another size.
 import { handsOf } from "#engine/given";
 import { focusedIn, focusFirst, outwards } from "#web/focus";
-import type { Spot, Twin } from "#web/twin";
+import type { Stage } from "#web/hands";
+import type { Spot } from "#web/twin";
 
-/** What this file needs of the player. */
-export interface Stage {
-  /** The page as it is now. */
-  readonly twin: Twin;
-  /** Brings the page in line with its state, if that has changed. */
-  readonly update: () => void;
-}
 /** From the CloseWatcher API: some browsers tell a page about the back button. */
 interface Watcher {
   onclose: (() => void) | null;

@@ -10,7 +10,7 @@ import { givenTo, handsOf, newPart, type Part, rowsOf, take } from "#engine/give
 import { List } from "#engine/list";
 import { type Cell, type Cells, isLifted, type Page } from "#engine/page";
 import { labelOf, pageHtml, rowHtml, saidOf } from "#twin/html";
-import { focusedIn, focusFirst, outwards } from "#web/focus";
+import { focusedIn, focusFirst } from "#web/focus";
 import { setStop } from "#web/rows";
 
 /** A box, by the part that it's in and its number there. */
@@ -127,7 +127,8 @@ export class Twin {
     const rect = this.elementAt(part, at).getBoundingClientRect();
     const place = [rect.left - from.left, rect.top - from.top, rect.width, rect.height];
     let [left = 0, top = 0, wide = 0, high = 0] = place.map((size) => size / this.zoom);
-    for (let { place: inside = 0 } = cells[at] ?? {}; inside > 0; ) {
+    let inside = cells[at]?.place ?? 0;
+    while (inside > 0) {
       const scroller = scrollers[inside - 1] ?? 0;
       const { scrollLeft, scrollTop } = this.scrollerAt(part, scroller);
       [left, top] = [left + scrollLeft, top + scrollTop];
@@ -360,12 +361,11 @@ export class Twin {
   /** Brings the elements of the rows into their order, and takes away those of rows that are gone. */
   private order(box: HTMLElement, rows: readonly Part[]): void {
     const focused = focusedIn(this.root);
-    const before = [...box.children];
     const wanted = rows.map((row) => this.elementAt(row, 0).parentElement as HTMLElement);
     const stays = new Set<Element>(wanted);
-    for (const gone of before) {
-      if (!stays.has(gone)) {
-        gone.remove();
+    for (const outside of [...box.children]) {
+      if (!stays.has(outside)) {
+        outside.remove();
       }
     }
     let next = box.firstElementChild;
@@ -376,16 +376,8 @@ export class Twin {
         moveBefore(box, outside, next);
       }
     }
-    const lost = before.findIndex((one) => one.contains(focused));
-    if (lost >= 0 && focusedIn(this.root) !== focused) {
-      // It goes back to a row that has moved. For one that is gone, the next one gets it, at the same box.
-      const other = rows[Math.min(lost, rows.length - 1)];
-      const same = other && this.elementAt(other, this.boxAt(focused)?.at ?? 0);
-      focusFirst(
-        [focused, same, ...outwards(same ?? box, this.root)].filter(
-          (one) => one !== null && one !== undefined,
-        ),
-      );
+    if (focused && focusedIn(this.root) !== focused && box.contains(focused)) {
+      focusFirst([focused]);
     }
   }
 }

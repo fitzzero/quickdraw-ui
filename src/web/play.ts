@@ -125,11 +125,17 @@ class Player implements Stage {
 
   // --- the page
 
-  private open({ drawing, screen, values }: Filled): Twin {
+  private open(page: Filled): Twin {
     const { skin, checks } = this.options;
-    this.sheets.open(this.page, skin);
-    const now = this.night.matches ? inDark(skin) : inLight(skin);
-    return new Twin(this.root, prepare(drawing, screen, now), values, checks);
+    this.sheets.open(page, skin);
+    // Whatever somebody typed there, it isn't this page.
+    this.typed = undefined;
+    const now = prepare(
+      page.drawing,
+      page.screen,
+      this.night.matches ? inDark(skin) : inLight(skin),
+    );
+    return new Twin(this.root, now, page.values, checks);
   }
   show(start: Begin): void {
     this.opened.close();

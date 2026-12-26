@@ -91,3 +91,37 @@ test("a chat that changes writes only its own row", async ({ page }) => {
   // The dot comes or goes. Nothing else is touched.
   expect(writes).toBe(pictures);
 });
+
+test.describe("on a phone", () => {
+  test.use({ hasTouch: true });
+
+  test("a finger that begins to swipe holds down nothing", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "Only Chrome lets a test move a finger");
+    await openChats(page);
+    const hand = await page.context().newCDPSession(page);
+    const touch = (type: string, y?: number): Promise<unknown> =>
+      hand.send("Input.dispatchTouchEvent", {
+        type: `touch${type}` as "touchStart",
+        touchPoints: y === undefined ? [] : [{ x: 150, y }],
+      });
+    const swipe = async (): Promise<void> => {
+      await touch("Start", 500);
+      await page.waitForTimeout(30);
+    };
+    expect(await count(page, swipe, 0)).toMatchObject({ pictures: 0 });
+    for (let y = 490; y > 400; y -= 10) {
+      await touch("Move", y);
+    }
+    await touch("End");
+    await page.waitForTimeout(300);
+    expect(await page.locator(".v").evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(30);
+    // A finger that stays shows what it holds. When it lets go, the chat goes to the top, and then it
+    // looks like all others again.
+    const stay = async (): Promise<void> => {
+      await touch("Start", 300);
+      await page.waitForTimeout(150);
+    };
+    expect(await count(page, stay, 0)).toMatchObject({ pictures: 1 });
+    expect(await count(page, () => touch("End"))).toMatchObject({ pictures: 2 });
+  });
+});

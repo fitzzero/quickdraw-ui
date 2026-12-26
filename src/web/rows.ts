@@ -58,3 +58,17 @@ export function goFrom(row: HTMLElement, key: string): boolean {
   next?.scrollIntoView({ block: "nearest", inline: "nearest" });
   return true;
 }
+
+/**
+ * Who gets the focus when somebody presses this, and its row is gone after that: the same box in the row
+ * that takes its place, or in the last one. Without any other row, it's the list.
+ */
+export function heirOf(element: Element): () => Element | null {
+  const row = element.closest(".r");
+  const list = row?.parentElement ?? null;
+  const at = [...(list?.children ?? [])].findIndex((one) => one === row);
+  return () => {
+    const next = list?.children[Math.min(at, list.childElementCount - 1)];
+    return next?.querySelector(`.${element.className}`) ?? list;
+  };
+}

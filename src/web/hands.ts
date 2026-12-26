@@ -3,12 +3,17 @@
 // code gave for it. Before the event is over, the page is right: an iPhone opens its keyboard only
 // then, and a screen reader says what it finds there.
 import { type Hands as Given, handsOf } from "#engine/given";
-import { goFrom, stopAt } from "#web/rows";
-import { type Stage as TopStage, Tops } from "#web/tops";
-import type { Spot } from "#web/twin";
+import { focusFirst, outwards } from "#web/focus";
+import { goFrom, heirOf, stopAt } from "#web/rows";
+import { Tops } from "#web/tops";
+import type { Spot, Twin } from "#web/twin";
 
-/** What this file needs of the player. */
-export interface Stage extends TopStage {
+/** What the hands need of the player. */
+export interface Stage {
+  /** The page as it is now. */
+  readonly twin: Twin;
+  /** Brings the page in line with its state, if that has changed. */
+  readonly update: () => void;
   /** Something in the part of this box looks different now. */
   readonly change: (spot: Spot) => void;
   /** Somebody holds down this box, or none. */
@@ -24,8 +29,9 @@ export class Hands {
   readonly tops: Tops;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
-  /** Where a finger or the mouse went down. */
+  /** Where a finger or the mouse went down last. */
   private down: Element | null = null;
+  private isDown = false;
   private soon = 0;
 
   constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
@@ -80,28 +86,37 @@ export class Hands {
   // --- pressing
 
   private click({ target, detail }: MouseEvent): void {
-    const { tops } = this;
+    const { tops, down } = this;
+    this.down = null;
     if (!(target instanceof Element)) {
       return;
     }
     const front = tops.front();
     const element = target.closest(PRESSED);
-    // With the mouse, somebody can mark words in a row. That's no press.
     if (element && (detail === 0 || !this.isMarked(element))) {
-      tops.pressed = element;
-      this.use(element, ({ onPress, onToggle, on }) =>
-        onToggle ? onToggle(on !== true) : onPress?.(),
-      );
+      this.press(element);
     }
     // It may be gone by now, for instance when the same button opens and closes it.
-    if (front && tops.isBeside(front, [target, this.down])) {
+    if (front && tops.isBeside(front, [target, down])) {
       tops.close(front);
     }
   }
+  private press(element: Element): void {
+    const heir = element.matches(":focus") ? heirOf(element) : undefined;
+    this.tops.pressed = element;
+    this.use(element, ({ onPress, onToggle, on }) =>
+      onToggle ? onToggle(on !== true) : onPress?.(),
+    );
+    if (heir && !element.isConnected) {
+      focusFirst(outwards(heir(), this.root));
+    }
+  }
+  /** With the mouse, somebody can mark words in a row. That's no press. */
   private isMarked(element: Element): boolean {
     const home = this.root.getRootNode() as Document;
     const marked = "getSelection" in home ? home.getSelection() : document.getSelection();
-    return marked !== null && !marked.isCollapsed && marked.containsNode(element, true);
+    const isRow = element.matches("[data-press]");
+    return isRow && marked?.isCollapsed === false && marked.containsNode(element, true);
   }
 
   /** While a box is held down, it looks like it. */
@@ -111,6 +126,7 @@ export class Hands {
     if (!isPrimary || button !== 0) {
       return;
     }
+    this.isDown = true;
     clearTimeout(this.soon);
     if (pointerType === "touch") {
       this.soon = window.setTimeout(() => stage.hold(this.held()), SOON);
@@ -123,6 +139,10 @@ export class Hands {
   }
   private letGo({ type, pointerType }: PointerEvent): void {
     const { stage } = this;
+    if (!this.isDown) {
+      return;
+    }
+    this.isDown = false;
     clearTimeout(this.soon);
     if (pointerType === "touch" && type === "pointerup") {
       stage.hold(this.held());
