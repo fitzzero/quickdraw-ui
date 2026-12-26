@@ -5,6 +5,10 @@ import type { Drawn } from "#draw/words";
 
 /** What happens on a press. `null` says that nothing can be pressed now. */
 export type Press = (() => void) | null;
+/** Whatever lies over something can be closed: by Escape, by the back button, or by a press beside it. */
+interface Closing {
+  onClose?: Press;
+}
 // `says` are the thing's words, in place of those in the drawing. Whether the screen shows them
 // or an icon is up to the look. Without words in the drawing, code has to give them.
 export type Button = Press | { readonly onPress: Press; readonly says?: string };
@@ -112,7 +116,10 @@ type Seen<D, B> =
     : never;
 type Repeated<F> = F extends `same as ${infer A}` ? A : never;
 
-/** `[address, value]` for each box inside. M is `undefined` when only a state shows them. */
+/**
+ * `[address, value]` for each box inside. A third word says that code can leave it out. M is
+ * `undefined` when only a state shows them.
+ */
 type Needs<D, In, Before extends string, M> = {
   [N in keyof In]: Seen<D, In[N]> extends [infer K, infer F, infer Boxes]
     ? Need<D, K, F, Boxes, `${Before}${Text<N>}`, Maybe<F, M>>
@@ -124,9 +131,9 @@ type Need<D, K, F, In, P extends string, M> =
   Has<F, "many"> extends true
     ? [P, Rows<Row<D, K, F, In>> | M]
     : Has<F, `over ${string}`> extends true
-      ? OnTop<Together<D, K, F, In>, F, P, M>
+      ? OnTop<Together<D, K, F, In, Closing>, F, P, M>
       : Has<F, `same as ${string}`> extends true
-        ? Pair<P, Together<D, K, F, In>, M>
+        ? Pair<P, Together<D, K, F, In, Nothing>, M>
         : Among<K, F, States<In>["of"], P, M> | Needs<D, In, `${P}.`, M>;
 type Pair<P, V, M> = [V] extends [never] ? never : [P, V | M];
 /** A box among others. The unions are written out, so that a message shows them. */
@@ -138,26 +145,41 @@ type Among<K, F, S, P, M> = [S] extends [never]
 /** `null` when it's gone. When it needs nothing: whether it's there, unless a state says so. */
 type OnTop<V, F, P, M> = [V] extends [never]
   ? Has<F, `only in ${string}`> extends true
-    ? never
-    : [P, boolean | M]
+    ? [P, { onClose: Press } | M, "optional"]
+    : [P, boolean | { onClose: Press } | M]
   : [P, V | null | M];
-/** What a box needs together with everything inside it. */
-type Together<D, K, F, In> =
+/** What a box needs together with everything inside it. More is what it can have besides. */
+type Together<D, K, F, In, More> =
   Values<D, In> extends infer V
     ? keyof V extends never
-      ? Alone<K, F>
-      : Flat<Own<K, F> & V>
+      ? AloneOr<Alone<K, F>, Own<K, F>, More>
+      : Flat<Own<K, F> & V & More>
     : never;
+/** A single value can stand alone still, or in an object with more. */
+type AloneOr<V, O, More> = [V] extends [never]
+  ? never
+  : keyof More extends never
+    ? V
+    : [Extract<V, string | Press>] extends [never]
+      ? Flat<O & More>
+      : V | Flat<O & More>;
 /** What one item needs. A row can always be pressed. */
-type Row<D, K, F, In> = [Alone<K, F>] extends [never]
-  ? Flat<Values<D, In> & { onPress?: Press }>
-  : Together<D, K, F, In>;
+type Row<D, K, F, In> = RowOf<
+  D,
+  K,
+  F,
+  In,
+  Has<F, `over ${string}`> extends true ? Closing : Nothing
+>;
+type RowOf<D, K, F, In, More> = [Alone<K, F>] extends [never]
+  ? Flat<Values<D, In> & { onPress?: Press } & More>
+  : Together<D, K, F, In, More>;
 
 type Last<P> = P extends `${string}.${infer R}` ? Last<R> : Text<P>;
 type IsUnion<U, V = U> = U extends unknown ? ([V] extends [U] ? false : true) : never;
 /** Every name with the addresses it stands for. */
 type ByName<E> = {
-  [T in E as T extends [infer P, unknown] ? Last<P> : never]: T extends [infer P, unknown]
+  [T in E as T extends [infer P, ...unknown[]] ? Last<P> : never]: T extends [infer P, ...unknown[]]
     ? P
     : never;
 };
@@ -168,18 +190,26 @@ type Key<P, Names> =
 type Values<D, In> =
   Needs<D, In, "", never> extends infer E
     ? [ByName<E>, States<In>["of"]] extends [infer Names, infer S]
-      ? {
-          [T in E | ([S] extends [never] ? never : ["is", S | readonly S[] | null]) as T extends [
-            infer P,
-            unknown,
-          ]
-            ? P extends "is"
-              ? P
-              : Text<Key<P, Names>>
-            : never]: T extends [unknown, infer V] ? V : never;
-        }
+      ? WithOptional<
+          {
+            [T in E | ([S] extends [never] ? never : ["is", S | readonly S[] | null]) as T extends [
+              infer P,
+              unknown,
+            ]
+              ? P extends "is"
+                ? P
+                : Text<Key<P, Names>>
+              : never]: T extends [unknown, infer V] ? V : never;
+          },
+          {
+            [T in E as T extends [infer P, unknown, "optional"]
+              ? Text<Key<P, Names>>
+              : never]?: T extends [unknown, infer V, "optional"] ? V : never;
+          }
+        >
       : never
     : never;
+type WithOptional<V, O> = keyof O extends never ? V : Flat<V & O>;
 
 type Whole<T> = T extends Drawing<infer D> ? D : never;
 /** What code gives to one box, by its address: `Fill<typeof Chats, "Row">` for a row, a part or a screen. */
@@ -189,15 +219,19 @@ export type Fill<T, A extends string> =
       ? `no box is called ${A}`
       : true extends IsUnion<B>
         ? `two boxes are called ${A}`
-        : B extends Drawn<"screen", unknown, infer In>
-          ? OrEmpty<Values<Whole<T>, In>>
+        : B extends Drawn<"screen", infer F, infer In>
+          ? OrEmpty<
+              Values<Whole<T>, In> & (Has<F, `over ${string}`> extends true ? Closing : Nothing)
+            >
           : Seen<Whole<T>, B> extends [infer K, infer F, infer In]
             ? Has<F, "many"> extends true
               ? Row<Whole<T>, K, F, In>
-              : OrNothing<Together<Whole<T>, K, F, In>>
+              : Has<F, `over ${string}`> extends true
+                ? OrNothing<Together<Whole<T>, K, F, In, Closing>, true | { onClose: Press }>
+                : OrNothing<Together<Whole<T>, K, F, In, Nothing>, NoValues>
             : never
     : never;
 /** Where nothing is needed, nothing fits. The type `{}` would take any value. */
 type NoValues = Readonly<Record<string, never>>;
-type OrEmpty<V> = keyof V extends never ? NoValues : V;
-type OrNothing<V> = [V] extends [never] ? NoValues : V;
+type OrEmpty<V> = keyof V extends never ? NoValues : Flat<V>;
+type OrNothing<V, None> = [V] extends [never] ? None : V;

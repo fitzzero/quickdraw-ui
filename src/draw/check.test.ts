@@ -353,6 +353,9 @@ function fillChats(values: Readonly<Record<string, string | undefined>>): readon
 }
 it("takes what the drawing asks for, short or as an object", () => {
   expect(fillChats({})).toEqual([]);
+  // Escape, or a press beside it.
+  const closing = VALUES.Ask.replace(/ }$/, ", onClose: go }");
+  expect(fillChats({ Ask: closing })).toEqual([]);
   const others = {
     New: '{ onPress: null, says: "New chat" }',
     List: '["empty"]',
@@ -438,7 +441,7 @@ const EVERYTHING = `
     Save: button("Save"), Icon: button, Home: link("Home"), Back: link,
     Search: field("Search"), Name: field, Dark: toggle("Dark"), Loud: toggle,
   }),
-  Splash: screen.to("Kinds", "after a moment"),
+  Splash: screen.to("Kinds", "after a moment"), Login: screen.over("Kinds")({ Name: field }),
   Arrows: screen({
     Terms: text("Terms").to("Kinds"), Path: title.to("Kinds"), Logo: picture.to("Kinds"),
     Card: row.to("Kinds")({ Price: text, Icon: picture }), Save: button("Save").to("Kinds"),
@@ -477,7 +480,7 @@ const OWN: Readonly<Record<Own, string>> = {
   ...{ onType: "go", on: "true", onToggle: "go" },
 };
 /** Hears of every place in a page, and can write something else there. Nothing leaves it out. */
-type Change = (place: string, value: string, needed?: Needed) => string;
+type Change = (place: string, value: string, needed: Needed) => string;
 
 /** Writes what code gives to a box, from what running code says that it needs. */
 function writeValue(needed: Needed, place: string, change: Change): string {
@@ -486,31 +489,31 @@ function writeValue(needed: Needed, place: string, change: Change): string {
     ...own.map((name) => [name, OWN[name]] as const),
     ...states.slice(0, 1).map((state) => ["is", JSON.stringify(state)] as const),
   ];
-  const [first, ...more] = [...all, ...inside];
-  if (first === undefined && group === "on top") {
+  const isClosing = change(`${place} / onClose`, "", needed) !== "";
+  if (all.length + inside.length === 0 && group === "on top" && !isClosing) {
     return "true";
   }
   // What stands alone needs no object: a single value, or the state of a box among others.
-  if (more.length === 0 && all[0] && (own.length > 0 || group === undefined)) {
-    return all[0][1];
-  }
-  return writeObject(needed, all, place, change);
+  const [single] = all.length + inside.length === 1 && (own.length > 0 || !group) ? all : [];
+  return single && !isClosing ? single[1] : writeObject(needed, all, place, change);
 }
 function writeObject(
-  { inside }: Needed,
+  needed: Needed,
   own: readonly (readonly [name: string, value: string])[],
   place: string,
   change: Change,
 ): string {
   const parts = [
-    ...own.map(([name, value]) => [name, change(`${place} / ${name}`, value)] as const),
-    ...inside.map((one) => {
+    ...own.map(([name, value]) => [name, change(`${place} / ${name}`, value, needed)] as const),
+    ...needed.inside.map((one) => {
       const at = `${place} / ${one.key}`;
       const value = writeValue(one, at, change);
       const row = `each([1], (): Fill<typeof Drawing, ${JSON.stringify(one.entry.path)}> => (${value}))`;
-      return [one.key, change(at, one.group === "rows" ? row : value, one)] as const;
+      const right = one.group === "rows" ? row : value;
+      return [one.key, change(at, one.isOptional && value === "true" ? "" : right, one)] as const;
     }),
-    ["Nobody", change(`${place} / Nobody`, "")] as const,
+    ["onClose", change(`${place} / onClose`, "", needed)] as const,
+    ["Nobody", change(`${place} / Nobody`, "", needed)] as const,
   ];
   const given = parts.filter(([, value]) => value !== "");
   return `{ ${given.map(([name, value]) => `${JSON.stringify(name)}: ${value}`).join(", ")} }`;
@@ -520,6 +523,25 @@ function writePage(needed: Needed, change: Change): string {
   const is = needed.states.slice(0, 1).map((state) => ["is", JSON.stringify(state)] as const);
   return `fill(Drawing, ${JSON.stringify(needed.key)}, ${writeObject(needed, is, needed.key, change)});`;
 }
+/** Every other thing that can stand at a place, and whether it's right there. */
+function elseAt(
+  place: string,
+  needed: Needed,
+): readonly (readonly [value: string, isRight: boolean])[] {
+  const name = place.split(" / ").at(-1);
+  if (name === "Nobody") {
+    return [["go", false]];
+  }
+  if (name === "onClose") {
+    return [["go", needed.entry.box.over !== undefined]];
+  }
+  return name === needed.key
+    ? [
+        ["", needed.isOptional],
+        ["undefined", needed.isMaybe],
+      ]
+    : [["", false]];
+}
 
 it("asks for the same as running code, no more and no less", { timeout: 30_000 }, () => {
   const tree = runInNewContext(`drawing({${EVERYTHING}})`, { ...words }) as Tree;
@@ -527,7 +549,7 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   const wrong: string[] = [];
   for (const { name } of tree.boxes) {
     const page = (change: Change): string => writePage(needs(tree, name), change);
-    const places = new Map<string, Needed | undefined>();
+    const places = new Map<string, Needed>();
     right.push(
       page((place, value, needed) => {
         places.set(place, needed);
@@ -535,10 +557,9 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
       }),
     );
     for (const [at, needed] of places) {
-      const put = (other: string): string => page((place, value) => (place === at ? other : value));
-      wrong.push(put(at.endsWith("Nobody") ? "go" : ""));
-      if (needed) {
-        (needed.isMaybe ? right : wrong).push(put("undefined"));
+      for (const [other, isRight] of elseAt(at, needed)) {
+        const text = page((place, value) => (place === at ? other : value));
+        (isRight ? right : wrong).push(text);
       }
     }
   }
@@ -549,5 +570,5 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect([right.length, wrong.length]).toEqual([23, 212]);
+  expect([right.length, wrong.length]).toEqual([33, 295]);
 });

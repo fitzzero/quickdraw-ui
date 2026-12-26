@@ -11,6 +11,7 @@ export const TAKEN = [
   "onType",
   "onEnter",
   "onToggle",
+  "onClose",
 ] as const;
 export const IS_TAKEN = "this name is a word of fill, so start it with a capital letter";
 export const IS_A_NUMBER = "a number alone can't be a name, so put a word before it";

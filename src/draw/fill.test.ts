@@ -45,7 +45,7 @@ const page = (
     List: chats.length === 0 ? "empty" : null,
     Chat: each(chats, ChatRow, dropSays),
     Draft: typing,
-    Ask: { Topic: { ...typing, says: topicSays } },
+    Ask: { Topic: { ...typing, says: topicSays }, onClose: go },
   });
 const ChatRow = ({ id, name }: Chat, says: string): Fill<typeof Chats, "Chat"> => ({
   Name: name,
@@ -63,7 +63,7 @@ it("joins a screen with its values, and a row is made from its item", () => {
     New: { onPress: go, says: "New" },
     List: null,
     Draft: typing,
-    Ask: { Topic: { ...typing, says: "Chat title" } },
+    Ask: { Topic: { ...typing, says: "Chat title" }, onClose: go },
   });
   expect(rows.items).toEqual([ada]);
   expect(rows.row(ada as never, rows.shared as never)).toEqual({

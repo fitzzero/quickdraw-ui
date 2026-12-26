@@ -38,8 +38,9 @@ const chats = drawing({
 });
 
 /** What a box needs, in one line, with what is inside its object. */
-function say({ key, own, states, isMaybe, group, inside }: Needed): string {
-  const about = [group ?? [], own, states.map((state) => `is ${state}`), isMaybe ? "maybe" : []];
+function say({ key, own, states, isMaybe, isOptional, group, inside }: Needed): string {
+  const more = [isMaybe ? "maybe" : [], isOptional ? "optional" : []].flat();
+  const about = [group ?? [], own, states.map((state) => `is ${state}`), more];
   const all = [about.flat().join(" "), ...inside.map(say)].filter(Boolean);
   return `${key}(${all.join(", ")})`;
 }
@@ -53,6 +54,7 @@ it("knows what code has to give to each box of a screen", () => {
     "List.Failed.New(onPress says maybe)",
     "Ask(on top, Topic(value onType))",
     "Saved(on top)",
+    "Offline(on top maybe optional)",
   ]);
   expect(needs(chats, "Phone").inside.map(say)).toEqual([
     "Top(part onPress)",

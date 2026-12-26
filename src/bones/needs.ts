@@ -15,13 +15,16 @@ export interface Needed {
   readonly box: Box;
   /**
    * A single one stands alone. With others, a state or boxes beside it, all stand in an object.
-   * A row can always have an `onPress`, also when it isn't in here.
+   * What isn't in here, because it can always be there: an `onPress` for a row, and an `onClose`
+   * for whatever lies over something.
    */
   readonly own: readonly Own[];
   /** The states that the boxes in it know. Code says as `is` which one it's in. */
   readonly states: readonly string[];
   /** Only a state shows it, so its value may be `undefined`. */
   readonly isMaybe: boolean;
+  /** Code can leave it out: it lies over something, a state shows it, and it needs nothing. */
+  readonly isOptional: boolean;
   /** Why it has an object of its own. The other boxes share the one around them. */
   readonly group?: "rows" | "part" | "on top";
   /** What the boxes in its object need. */
@@ -50,7 +53,9 @@ function inObject(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
       ? one
       : { ...one, key: one.entry.path.slice(part.path.length + 1) },
   );
-  return { ...alone(tree, entry, isMaybe), inside };
+  const needed = { ...alone(tree, entry, isMaybe), inside };
+  const isOptional = entry.box.onlyIn !== undefined && needed.group === "on top" && isEmpty(needed);
+  return { ...needed, isOptional };
 }
 /** What the boxes inside another one put into the object around them, however deep they are. */
 function shared(tree: Tree, { box, path }: Entry, isMaybe: boolean): readonly Needed[] {
@@ -77,6 +82,7 @@ function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
     own: entry.box.kind === "screen" ? [] : ownOf(box, isStart),
     states: [...states],
     isMaybe,
+    isOptional: false,
     ...(group && { group }),
     inside: [],
   };
@@ -109,8 +115,8 @@ function ownOf({ kind, words }: Box, isStart: boolean): readonly Own[] {
   return speaks && words === undefined ? [...own, "says"] : own;
 }
 
-/** Rows are always asked for. And what lies on top says at least whether it's there. */
-const isNeeded = ({ own, states, inside, group, entry }: Needed): boolean =>
-  own.length + states.length + inside.length > 0 ||
-  group === "rows" ||
-  (group === "on top" && entry.box.onlyIn === undefined);
+const isEmpty = ({ own, states, inside }: Needed): boolean =>
+  own.length + states.length + inside.length === 0;
+/** Rows always have something to say, and so has what lies on top: whether it's there, or how it closes. */
+const isNeeded = (needed: Needed): boolean =>
+  !isEmpty(needed) || needed.group === "rows" || needed.group === "on top";
