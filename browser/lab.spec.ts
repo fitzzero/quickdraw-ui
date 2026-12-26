@@ -86,6 +86,7 @@ test("the engine draws the page in the middle, and a switch gives it to the brow
 }, info) => {
   const canvas = middle(page).locator("canvas");
   const picture = (): Promise<Buffer> => middle(page).locator(".frame").screenshot();
+  await press(page, "example");
   for (const name of ["Chats", "Chats page"]) {
     await says(page, name);
     await expect(canvas).toBeVisible();
@@ -137,6 +138,7 @@ test("light, dark, and with names or without, whoever draws", async ({ page }, i
   const canvas = middle(page).locator("canvas");
   const picture = (): Promise<Buffer> => middle(page).locator(".frame").screenshot();
   const seen: Buffer[] = [];
+  await press(page, "example");
   for (const change of ["Names", "Dark", "Names"]) {
     await press(page, change);
     await expect(canvas).toBeVisible();
@@ -153,6 +155,7 @@ test("light, dark, and with names or without, whoever draws", async ({ page }, i
 
 test("a page that is shown smaller than it is stays the same, too", async ({ page }, info) => {
   await page.setViewportSize({ width: 1100, height: 700 });
+  await press(page, "example");
   for (const name of ["Chats", "Chats page"]) {
     await says(page, name);
     const canvas = middle(page).locator("canvas");

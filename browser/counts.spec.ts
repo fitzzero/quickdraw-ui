@@ -81,6 +81,11 @@ test("one change is one picture", async ({ page }) => {
   expect(await count(page, type)).toMatchObject({ pictures: 0, frames: 0, writes: 0 });
   const escape = (): Promise<void> => page.keyboard.press("Escape");
   expect(await count(page, escape)).toMatchObject({ pictures: 1, frames: 1 });
+  await page.getByRole("textbox", { name: "Write a message" }).click();
+  await type();
+  // Nothing on the page is different but a chat that has come.
+  const enter = (): Promise<void> => page.keyboard.press("Enter");
+  expect(await count(page, enter)).toMatchObject({ pictures: 1, frames: 1 });
 });
 
 test("a chat that changes writes only its own row", async ({ page }) => {
