@@ -3,6 +3,11 @@ node_modules/
 # esbuild makes it from demo/main.ts
 demo/main.js
 
+# The glance test: names that must not get into this repository, and what its runner
+# remembers between two starts
+glance/private-names.txt
+glance/.local/
+
 # This machine's settings and secrets
 .envrc
 .env*

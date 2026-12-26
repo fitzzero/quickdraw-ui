@@ -1,0 +1,140 @@
+{
+  "title": "The starter's back end",
+  "boxes": [
+    { "name": "Browser", "kind": "external" },
+    { "name": "Assistant", "kind": "external" },
+    { "name": "Sign-in providers", "kind": "external", "many": true },
+    { "name": "Push services", "kind": "external" },
+    { "name": "Trace viewer", "kind": "external" },
+    { "name": "Web app", "kind": "service" },
+    { "name": "Agent door", "kind": "service" },
+    {
+      "name": "API",
+      "kind": "service",
+      "kids": [
+        {
+          "name": "Front door",
+          "kids": [
+            { "name": "Rate limits", "kind": "service" },
+            { "name": "Sign-in routes", "kind": "service" },
+            { "name": "Socket", "kind": "service" },
+            { "name": "REST", "kind": "service" }
+          ]
+        },
+        {
+          "name": "Who may do what",
+          "kids": [
+            { "name": "Sessions", "kind": "service" },
+            { "name": "Grants", "kind": "service" },
+            { "name": "Row rules", "kind": "service" }
+          ]
+        },
+        {
+          "name": "Services",
+          "kids": [
+            { "name": "Users", "kind": "service" },
+            { "name": "Chats", "kind": "service" },
+            { "name": "Messages", "kind": "service" },
+            { "name": "Documents", "kind": "service" },
+            { "name": "Push", "kind": "service" },
+            { "name": "Definitions", "kind": "service" },
+            { "name": "Game", "kind": "service" }
+          ]
+        },
+        {
+          "name": "Live",
+          "kids": [
+            { "name": "Tracked writes", "kind": "service" },
+            { "name": "Subscriptions", "kind": "service" },
+            { "name": "Presence", "kind": "service" }
+          ]
+        },
+        { "name": "World loop", "kind": "job" },
+        { "name": "Cleanup", "kind": "job" }
+      ]
+    },
+    {
+      "name": "Postgres",
+      "kind": "database",
+      "kids": [
+        { "name": "User table", "kind": "database" },
+        { "name": "Session table", "kind": "database" },
+        { "name": "Chat table", "kind": "database" },
+        { "name": "Member table", "kind": "database" },
+        { "name": "Message table", "kind": "database" },
+        { "name": "Document table", "kind": "database" },
+        { "name": "Device table", "kind": "database" },
+        { "name": "Definition table", "kind": "database" },
+        { "name": "Score table", "kind": "database" }
+      ]
+    }
+  ],
+  "arrows": [
+    { "from": "Browser", "to": "Web app", "does": "asks for pages" },
+    { "from": "Browser", "to": "API.Front door.Rate limits", "does": "calls" },
+    {
+      "from": "API.Front door.Rate limits",
+      "to": "API.Front door.Sign-in routes",
+      "does": "lets through"
+    },
+    { "from": "API.Front door.Rate limits", "to": "API.Front door.Socket", "does": "lets through" },
+    { "from": "API.Front door.Rate limits", "to": "API.Front door.REST", "does": "lets through" },
+    { "from": "Assistant", "to": "Agent door", "does": "calls" },
+    { "from": "Agent door", "to": "API.Services", "does": "calls" },
+    {
+      "from": "API.Front door.Sign-in routes",
+      "to": "Sign-in providers",
+      "does": "asks who it is"
+    },
+    {
+      "from": "API.Front door.Sign-in routes",
+      "to": "Postgres.Session table",
+      "does": "writes a new session"
+    },
+    {
+      "from": "API.Front door.Socket",
+      "to": "API.Who may do what.Sessions",
+      "does": "asks who it is"
+    },
+    { "from": "API.Who may do what.Sessions", "to": "Postgres.Session table", "does": "reads" },
+    { "from": "API.Front door.Socket", "to": "API.Services", "does": "calls" },
+    { "from": "API.Services", "to": "API.Who may do what.Row rules", "does": "asks if they may" },
+    { "from": "API.Who may do what.Row rules", "to": "Postgres.Member table", "does": "reads" },
+    { "from": "API.Who may do what.Grants", "to": "Postgres.User table", "does": "reads" },
+    { "from": "API.Services.Users", "to": "Postgres.User table", "does": "writes" },
+    { "from": "API.Services.Chats", "to": "Postgres.Chat table", "does": "writes" },
+    { "from": "API.Services.Chats", "to": "Postgres.Member table", "does": "writes" },
+    { "from": "API.Services.Messages", "to": "Postgres.Message table", "does": "writes" },
+    {
+      "from": "API.Services.Messages",
+      "to": "Postgres.Chat table",
+      "does": "writes the time of the last message"
+    },
+    {
+      "from": "API.Services.Messages",
+      "to": "API.Services.Push",
+      "does": "tells of a new message"
+    },
+    { "from": "API.Services.Push", "to": "API.Live.Presence", "does": "asks who is online" },
+    { "from": "API.Services.Push", "to": "Postgres.Device table", "does": "reads" },
+    {
+      "from": "API.Services.Push",
+      "to": "Push services",
+      "does": "sends a notice to people who are offline"
+    },
+    { "from": "API.Services.Documents", "to": "Postgres.Document table", "does": "writes" },
+    { "from": "API.Services.Definitions", "to": "Postgres.Definition table", "does": "writes" },
+    { "from": "API.Services.Definitions", "to": "API.World loop", "does": "changes its tuning" },
+    { "from": "API.Services.Game", "to": "API.World loop", "does": "starts" },
+    { "from": "API.World loop", "to": "Postgres.Score table", "does": "writes" },
+    { "from": "API.World loop", "to": "API.Front door.Socket", "does": "sends the world" },
+    {
+      "from": "API.Live.Tracked writes",
+      "to": "API.Live.Subscriptions",
+      "does": "tells what changed"
+    },
+    { "from": "API.Live.Subscriptions", "to": "API.Front door.Socket", "does": "sends new rows" },
+    { "from": "API.Cleanup", "to": "Postgres.Session table", "does": "deletes old ones" },
+    { "from": "API", "to": "Trace viewer", "does": "sends traces" }
+  ]
+}

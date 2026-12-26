@@ -1,0 +1,175 @@
+{
+  "title": "One admin service",
+  "boxes": [
+    {
+      "name": "Admin page",
+      "kind": "screen",
+      "row": true,
+      "w": 1280,
+      "h": 800,
+      "kids": [
+        {
+          "name": "Sidebar",
+          "w": 280,
+          "kids": [
+            { "name": "Admin", "kind": "title", "words": "Admin" },
+            {
+              "name": "Links",
+              "rest": true,
+              "kids": [
+                { "name": "Users", "kind": "link", "words": "Users" },
+                { "name": "Chats", "kind": "link", "words": "Chats" },
+                { "name": "Documents", "kind": "link", "words": "Documents" }
+              ]
+            },
+            { "name": "Back to App", "kind": "link", "words": "Back to App" }
+          ]
+        },
+        {
+          "name": "Main",
+          "rest": true,
+          "kids": [
+            {
+              "name": "Head",
+              "row": true,
+              "h": 56,
+              "kids": [
+                { "name": "Title", "kind": "title" },
+                { "name": "Count", "kind": "text", "rest": true },
+                { "name": "Add New", "kind": "button", "words": "Add New" }
+              ]
+            },
+            {
+              "name": "Columns",
+              "row": true,
+              "h": 36,
+              "kids": [
+                { "name": "ID", "kind": "text", "words": "ID" },
+                { "name": "Created At", "kind": "button", "words": "Created At" },
+                { "name": "Email", "kind": "button", "words": "Email" },
+                { "name": "Name", "kind": "button", "words": "Name" },
+                { "name": "Is Guest", "kind": "text", "words": "Is Guest" }
+              ]
+            },
+            {
+              "name": "Entries",
+              "rest": true,
+              "scrolls": true,
+              "kids": [
+                { "name": "Entry", "row": true, "h": 34, "many": true, "state": "filled" },
+                { "name": "Gray row", "h": 34, "many": true, "state": "loading" },
+                { "name": "Hint", "kind": "text", "words": "No entries found.", "state": "empty" }
+              ]
+            },
+            {
+              "name": "Foot",
+              "row": true,
+              "h": 40,
+              "at": "right",
+              "kids": [
+                { "name": "Rows per page", "kind": "button" },
+                { "name": "Which rows", "kind": "text" },
+                { "name": "Back", "kind": "button" },
+                { "name": "Next", "kind": "button" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Details",
+          "w": 300,
+          "state": "picked",
+          "kids": [
+            {
+              "name": "Top",
+              "row": true,
+              "kids": [
+                { "name": "Details", "kind": "title", "words": "Details", "rest": true },
+                { "name": "Close", "kind": "button" }
+              ]
+            },
+            {
+              "name": "Fields",
+              "rest": true,
+              "scrolls": true,
+              "kids": [
+                {
+                  "name": "Field",
+                  "many": true,
+                  "kids": [
+                    { "name": "Label", "kind": "text" },
+                    { "name": "Value", "kind": "text" }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Access",
+              "state": "person",
+              "kids": [
+                { "name": "Service Access", "kind": "title", "words": "Service Access" },
+                { "name": "Service", "kind": "switch", "many": true },
+                {
+                  "name": "All",
+                  "row": true,
+                  "kids": [
+                    { "name": "Grant All", "kind": "button", "words": "Grant All", "rest": true },
+                    { "name": "Revoke All", "kind": "button", "words": "Revoke All", "rest": true }
+                  ]
+                }
+              ]
+            },
+            { "name": "Edit", "kind": "button", "words": "Edit" },
+            { "name": "Delete", "kind": "button", "words": "Delete" }
+          ]
+        },
+        {
+          "name": "Really",
+          "w": 444,
+          "over": "Admin page",
+          "at": "middle",
+          "kids": [
+            { "name": "Question", "kind": "title" },
+            {
+              "name": "Buttons",
+              "row": true,
+              "at": "right",
+              "kids": [
+                { "name": "Cancel", "kind": "button", "words": "Cancel" },
+                { "name": "Confirm", "kind": "button", "words": "Confirm" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Sizes",
+          "w": 120,
+          "over": "Admin page.Main",
+          "near": [{ "side": "above", "to": "Admin page.Main.Foot.Rows per page" }],
+          "kids": [{ "name": "Size", "kind": "button", "many": true }]
+        }
+      ]
+    },
+    {
+      "name": "Chats admin",
+      "kind": "screen",
+      "row": true,
+      "w": 1280,
+      "h": 800,
+      "kids": [
+        { "name": "Sidebar", "same": "Admin page.Sidebar" },
+        { "name": "Main", "rest": true, "same": "Admin page.Main" }
+      ]
+    }
+  ],
+  "arrows": [
+    {
+      "from": "Admin page.Main.Entries.Entry",
+      "to": "Admin page.Details",
+      "does": "opens, a second click closes it"
+    },
+    { "from": "Admin page.Main.Foot.Rows per page", "to": "Admin page.Sizes", "does": "opens" },
+    { "from": "Admin page.Details.Top.Close", "to": "Admin page.Details", "does": "closes" },
+    { "from": "Admin page.Details.Delete", "to": "Admin page.Really", "does": "opens" }
+  ]
+}

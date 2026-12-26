@@ -1,0 +1,44 @@
+{
+  "title": "Night post",
+  "boxes": [
+    { "name": "Reader app", "kind": "external" },
+    { "name": "Gate", "kind": "service" },
+    {
+      "name": "Mill",
+      "kids": [
+        { "name": "Ombra", "kind": "service" },
+        { "name": "Tessel", "kind": "service" },
+        { "name": "Vint", "kind": "service", "many": true },
+        { "name": "Dray", "kind": "queue" },
+        { "name": "Loom", "kind": "job" }
+      ]
+    },
+    {
+      "name": "Vault",
+      "kids": [
+        { "name": "Parrow", "kind": "database" },
+        { "name": "Skein", "kind": "database" },
+        { "name": "Cask", "kind": "files" }
+      ]
+    },
+    { "name": "Harrow", "kind": "service" },
+    { "name": "Quern", "kind": "queue" },
+    { "name": "Fennick", "kind": "external" }
+  ],
+  "arrows": [
+    { "from": "Reader app", "to": "Gate", "does": "calls" },
+    { "from": "Gate", "to": "Mill.Ombra", "does": "hands over a new letter" },
+    { "from": "Gate", "to": "Mill.Tessel", "does": "asks where a letter is" },
+    { "from": "Gate", "to": "Harrow", "does": "hands over a new letter while Ombra is down" },
+    { "from": "Mill.Ombra", "to": "Vault.Parrow", "does": "writes" },
+    { "from": "Mill.Ombra", "to": "Mill.Dray", "does": "sends the sealed letter" },
+    { "from": "Mill.Dray", "to": "Mill.Vint", "does": "sends" },
+    { "from": "Mill.Vint", "to": "Vault.Cask", "does": "writes the scan" },
+    { "from": "Mill.Vint", "to": "Fennick", "does": "has it printed" },
+    { "from": "Mill.Vint", "to": "Quern", "does": "sends a lost letter" },
+    { "from": "Mill.Tessel", "to": "Vault.Parrow", "does": "reads" },
+    { "from": "Mill.Tessel", "to": "Vault.Skein", "does": "reads" },
+    { "from": "Quern", "to": "Mill.Loom", "does": "starts" },
+    { "from": "Mill.Loom", "to": "Vault.Skein", "does": "writes the count" }
+  ]
+}

@@ -1,0 +1,215 @@
+{
+  "title": "One chat",
+  "boxes": [
+    {
+      "name": "Chats page",
+      "kind": "screen",
+      "row": true,
+      "w": 1280,
+      "h": 800,
+      "kids": [
+        {
+          "name": "Sidebar",
+          "w": 280,
+          "kids": [
+            { "name": "Home", "kind": "link", "words": "Home" },
+            { "name": "Chats", "kind": "link", "words": "Chats" },
+            { "name": "User", "kind": "button" }
+          ]
+        },
+        {
+          "name": "Main",
+          "rest": true,
+          "kids": [
+            {
+              "name": "Head",
+              "row": true,
+              "kids": [
+                { "name": "Your chats", "kind": "title", "words": "Your chats", "rest": true },
+                { "name": "New chat", "kind": "button", "words": "New chat" }
+              ]
+            },
+            {
+              "name": "List",
+              "rest": true,
+              "scrolls": true,
+              "kids": [
+                { "name": "Chat row", "h": 72, "many": true, "state": "filled" },
+                { "name": "Gray row", "h": 72, "many": true, "state": "loading" },
+                {
+                  "name": "Hint",
+                  "kind": "text",
+                  "words": "You don't have any chats yet.",
+                  "state": "empty"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Chat page",
+      "kind": "screen",
+      "row": true,
+      "w": 1280,
+      "h": 800,
+      "kids": [
+        { "name": "Sidebar", "same": "Chats page.Sidebar" },
+        {
+          "name": "Main",
+          "rest": true,
+          "kids": [
+            {
+              "name": "Bar",
+              "row": true,
+              "h": 64,
+              "kids": [
+                { "name": "Path", "kind": "link", "rest": true },
+                { "name": "GitHub", "kind": "link", "words": "GitHub" }
+              ]
+            },
+            {
+              "name": "Messages",
+              "rest": true,
+              "scrolls": true,
+              "kids": [
+                { "name": "Load older", "kind": "button", "words": "Load older" },
+                {
+                  "name": "Message",
+                  "w": 480,
+                  "many": true,
+                  "kids": [
+                    { "name": "Name", "kind": "text" },
+                    { "name": "Body", "kind": "text" }
+                  ]
+                },
+                { "name": "My message", "w": 480, "many": true, "at": "right" },
+                {
+                  "name": "Not sent",
+                  "w": 480,
+                  "at": "right",
+                  "state": "refused",
+                  "kids": [
+                    { "name": "Reason", "kind": "text" },
+                    { "name": "Retry", "kind": "button", "words": "Retry" }
+                  ]
+                },
+                {
+                  "name": "Hint",
+                  "kind": "text",
+                  "words": "No messages yet. Start the conversation!",
+                  "at": "middle",
+                  "state": "empty"
+                }
+              ]
+            },
+            {
+              "name": "Composer",
+              "row": true,
+              "kids": [
+                { "name": "Draft", "kind": "field", "words": "Type a message...", "rest": true },
+                { "name": "Send", "kind": "button", "w": 64 }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Details",
+          "w": 300,
+          "kids": [
+            { "name": "Title", "kind": "title" },
+            { "name": "Rename", "kind": "button", "state": "moderator" },
+            { "name": "Invite", "kind": "field", "words": "Enter username", "state": "moderator" },
+            {
+              "name": "Members",
+              "rest": true,
+              "scrolls": true,
+              "kids": [
+                {
+                  "name": "Member",
+                  "row": true,
+                  "h": 40,
+                  "many": true,
+                  "kids": [
+                    { "name": "Name", "kind": "text", "rest": true },
+                    { "name": "Role", "kind": "text" },
+                    { "name": "Remove", "kind": "button", "state": "moderator" }
+                  ]
+                }
+              ]
+            },
+            { "name": "Delete chat", "kind": "button", "words": "Delete chat", "state": "admin" }
+          ]
+        },
+        {
+          "name": "Confirm",
+          "w": 444,
+          "over": "Chat page",
+          "at": "middle",
+          "kids": [
+            { "name": "Question", "kind": "title" },
+            {
+              "name": "Buttons",
+              "row": true,
+              "at": "right",
+              "kids": [
+                { "name": "Cancel", "kind": "button", "words": "Cancel" },
+                { "name": "Delete", "kind": "button", "words": "Delete" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Note",
+          "kind": "text",
+          "words": "Connection lost",
+          "over": "Chat page",
+          "at": "bottom",
+          "state": "offline"
+        }
+      ]
+    },
+    {
+      "name": "Chat phone",
+      "kind": "screen",
+      "w": 390,
+      "h": 844,
+      "kids": [
+        {
+          "name": "Bar",
+          "row": true,
+          "h": 64,
+          "kids": [
+            { "name": "Menu", "kind": "button" },
+            { "name": "Path", "kind": "link", "rest": true },
+            { "name": "Info", "kind": "button" }
+          ]
+        },
+        { "name": "Messages", "rest": true, "same": "Chat page.Main.Messages" },
+        { "name": "Composer", "same": "Chat page.Main.Composer" },
+        { "name": "Drawer", "over": "Chat phone", "at": "left", "same": "Chats page.Sidebar" },
+        { "name": "Side", "over": "Chat phone", "at": "right", "same": "Chat page.Details" }
+      ]
+    }
+  ],
+  "arrows": [
+    { "from": "Chats page.Main.Head.New chat", "to": "Chat page", "does": "goes there" },
+    { "from": "Chats page.Main.List.Chat row", "to": "Chat page", "does": "goes there" },
+    {
+      "from": "Chat page.Details.Rename",
+      "to": "Chat page.Details.Title",
+      "does": "turns it into a field"
+    },
+    {
+      "from": "Chat page.Details.Members.Member.Remove",
+      "to": "Chat page.Confirm",
+      "does": "opens"
+    },
+    { "from": "Chat page.Details.Delete chat", "to": "Chat page.Confirm", "does": "opens" },
+    { "from": "Chat page.Confirm.Buttons.Cancel", "to": "Chat page.Confirm", "does": "closes" },
+    { "from": "Chat page.Confirm.Buttons.Delete", "to": "Chats page", "does": "goes there" },
+    { "from": "Chat phone.Bar.Menu", "to": "Chat phone.Drawer", "does": "opens" },
+    { "from": "Chat phone.Bar.Info", "to": "Chat phone.Side", "does": "opens" }
+  ]
+}

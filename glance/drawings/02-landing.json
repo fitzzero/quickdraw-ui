@@ -1,0 +1,126 @@
+{
+  "title": "Landing",
+  "boxes": [
+    {
+      "name": "Landing",
+      "kind": "screen",
+      "w": 1280,
+      "h": 800,
+      "kids": [
+        {
+          "name": "Bar",
+          "row": true,
+          "h": 64,
+          "kids": [
+            { "name": "Path", "kind": "link", "rest": true },
+            { "name": "GitHub", "kind": "link", "words": "GitHub" }
+          ]
+        },
+        {
+          "name": "Page",
+          "rest": true,
+          "scrolls": true,
+          "kids": [
+            {
+              "name": "Hero",
+              "h": 608,
+              "kids": [
+                { "name": "Logo", "kind": "picture", "w": 104, "h": 104, "at": "middle" },
+                { "name": "Name", "kind": "title", "at": "middle" },
+                { "name": "Tagline", "kind": "text", "w": 560, "at": "middle" },
+                {
+                  "name": "Buttons",
+                  "row": true,
+                  "at": "middle",
+                  "kids": [
+                    { "name": "Play the demo", "kind": "button", "words": "Play the demo" },
+                    { "name": "View on GitHub", "kind": "link", "words": "View on GitHub" }
+                  ]
+                },
+                {
+                  "name": "Chips",
+                  "row": true,
+                  "at": "middle",
+                  "kids": [{ "name": "Chip", "kind": "text", "many": true }]
+                }
+              ]
+            },
+            { "name": "Promise", "kind": "title", "words": "Everything wired, nothing hidden" },
+            {
+              "name": "Features",
+              "row": true,
+              "kids": [
+                {
+                  "name": "Feature",
+                  "kind": "button",
+                  "w": 300,
+                  "many": true,
+                  "kids": [
+                    { "name": "Icon", "kind": "picture", "w": 28, "h": 28 },
+                    { "name": "Title", "kind": "title" },
+                    { "name": "Story", "kind": "text" },
+                    { "name": "View the code", "kind": "text", "words": "View the code" }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Terminal",
+              "w": 900,
+              "scrolls": true,
+              "at": "middle",
+              "kids": [{ "name": "Command", "kind": "text", "many": true }]
+            },
+            {
+              "name": "Links",
+              "row": true,
+              "at": "middle",
+              "kids": [
+                { "name": "Fork it", "kind": "link", "words": "Fork it" },
+                { "name": "npm", "kind": "link", "words": "npm" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Story dialog",
+          "w": 900,
+          "scrolls": true,
+          "over": "Landing",
+          "at": "middle",
+          "kids": [
+            { "name": "Title", "kind": "title" },
+            { "name": "Text", "kind": "text" },
+            { "name": "Code", "kind": "text", "scrolls": true },
+            {
+              "name": "Buttons",
+              "row": true,
+              "at": "right",
+              "kids": [
+                { "name": "Close", "kind": "button", "words": "Close" },
+                { "name": "View source", "kind": "link", "words": "View source" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Landing phone",
+      "kind": "screen",
+      "w": 390,
+      "h": 844,
+      "kids": [{ "name": "Page", "rest": true, "same": "Landing.Page" }]
+    },
+    { "name": "Game page", "kind": "screen", "w": 1280, "h": 800 }
+  ],
+  "arrows": [
+    { "from": "Landing.Page.Features.Feature", "to": "Landing.Story dialog", "does": "opens" },
+    {
+      "from": "Landing.Story dialog.Buttons.Close",
+      "to": "Landing.Story dialog",
+      "does": "closes"
+    },
+    { "from": "Landing.Page.Hero.Buttons.Play the demo", "to": "Game page", "does": "goes there" }
+  ]
+}
