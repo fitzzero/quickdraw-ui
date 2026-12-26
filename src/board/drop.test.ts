@@ -147,6 +147,23 @@ it("changes places with a box that is as large, and goes into an empty one that 
   expect(carry(laid, "Go", [195, y + 60])?.box).toBe("Page.Two.Go");
 });
 
+it("goes beside a card that is as large, also when something is in that one", () => {
+  const card = (name: string): string =>
+    `  ${name}: 72 high, row\n    Photo ${name}: 40 x 40\n    Words ${name}: 24 high, rest\n`;
+  const laid = page([card("One"), card("Two"), card("Three")].join(""));
+  const { y } = rectAt(laid, "Three");
+  // The upper quarter of the third one, its middle, and its lower quarter.
+  expect(carry(laid, "One", [200, y + 10])?.box).toBe("Page.One");
+  expect(carry(laid, "One", [200, y + 36])?.box).toBe("Page.Three.One");
+  expect(carried(laid, "One", [200, y + 64])).toBe(
+    [card("Two"), card("Three"), card("One")].join(""),
+  );
+  // Whoever holds it low goes by the picture of the card, which lies half on the second one here.
+  const rect = { x: 12, y: y - 41, wide: 366, high: 72 };
+  const got = drop(laid, { box: "Page.One", at: [200, y + 24], rect, slack: 10 });
+  expect(got?.changes[0]).toMatchObject({ into: "Page", place: { after: "Page.Two" } });
+});
+
 it("loses a place that it has no more", () => {
   const low = page(`  Head: title "Settings"\n  "Go": button, bottom\n  Bar: 56 high, bottom`);
   expect(carried(low, "Go", [195, 70])).toBe(`  Head: title "Settings"
@@ -163,7 +180,7 @@ it("takes the rest only among others that go the same way", () => {
       Mark: 40 wide
 `);
   const { x, y } = rectAt(list, "Mark");
-  expect(carried(list, "List", [x + 80, y + 20])).toContain(`    Row: 80 high, row
+  expect(carried(list, "List", [x + 80, y + 66])).toContain(`    Row: 80 high, row
       Mark: 40 wide
       List
 `);
