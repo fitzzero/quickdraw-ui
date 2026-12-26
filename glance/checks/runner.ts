@@ -53,6 +53,29 @@ export function stopAndGo(): Promise<Found> {
   });
 }
 
+/** Some calls first, and the others later: none of them is asked twice. */
+export function onlySome(): Promise<Found> {
+  return inFolder(async (home) => {
+    const store = new Store(home, "1");
+    const names = (): string[] => store.lines(knows.name).map((line) => nameOf(line as Call));
+    await new Runner({ ...options(home, "1", [knows]), only: /^read marks .* 1$/ }).run();
+    const first = names();
+    const { open } = await new Runner(options(home, "1", [knows])).run();
+    const all = names();
+    const strange = first.filter((name) => !/^read marks .* 1$/.test(name));
+    return {
+      said: `${first.length} calls that were asked first, and ${all.length - first.length} others later`,
+      wrong: [
+        ...(first.length === 6 ? [] : [`${first.length} calls fit, and not 6`]),
+        ...strange.map((name) => `${name} was asked as well`),
+        ...(open === 0 && new Set(all).size === all.length
+          ? []
+          : ["one was asked twice, or never"]),
+      ],
+    };
+  });
+}
+
 /** What the made-up program does the first few times, before it answers as it should. */
 const FAULTS: readonly string[] = [
   `say success false 1 '[]' other-model`,

@@ -121,7 +121,7 @@ function firstRound(first: Collected): string[] {
     readTable(first.reads),
     `**The base is ${FORM_NAMES[base]}:** ${why}.`,
     table(["Choice", "Judged by", "Marks", "Blocks", "Wins", "Because"], rows),
-    `Every reader counts the same: when it reads three times, two right answers are two thirds of one. ${
+    `Every reader counts the same: when it reads three times, two right answers are two thirds of one. Words from the other wording only come in with at least 5 more right answers. ${
       better === "" ? "Today's form wins no kind." : `Today's form wins ${better}.`
     } ${mixed ? "The winner takes words from both, so it has to read these drawings once more." : "The winner is unmixed."}`,
     changeTable("Three changes in one call", first.changes),

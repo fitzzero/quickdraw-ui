@@ -261,6 +261,7 @@ const TAGS_IN: Blocks = {
       return end === undefined ? [] : [{ at: index, text }];
     }),
   between: () => "",
+  goesOn: () => false,
 };
 
 /** Reads HTML into elements. Where tags don't match, the indentation says what belongs where. */

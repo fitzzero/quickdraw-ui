@@ -86,9 +86,10 @@ const next: Maker = (spot, sheet) => {
     return [];
   }
   const path = `${parent.path}.${after.name}`;
+  // Without "in the layout" some follow the arrows of a back end.
   const text =
-    `Which box comes directly after ${box.name}, and does it stand to the right of it or ` +
-    "below it? Answer like: Name, right";
+    `Which box comes directly after ${box.name} in the layout, and does it stand to the right ` +
+    "of it or below it? Answer like: Name, right";
   return [made(text, [path, parent.box.row ? "right" : "below"], "place", [spot.path, path])];
 };
 

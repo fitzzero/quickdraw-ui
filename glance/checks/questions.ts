@@ -93,6 +93,11 @@ export function everything(): Drawing {
         kids: [
           { name: "Zlist", same: "Za.Zlist" },
           { name: "Zother", same: "Za.Zlist" },
+          // Only one call, with two values, and then the states: the formatter has a way of its own.
+          {
+            ...{ name: "Zfar", near: [{ side: "behind", to: "Za", by: 3 }] },
+            kids: [{ name: "Zin", state: "Zstate" }],
+          },
         ],
       },
     ],

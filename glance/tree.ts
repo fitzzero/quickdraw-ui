@@ -281,8 +281,11 @@ function checkSame(drawing: Drawing, guard: Guard): void {
       if (around.includes(box)) {
         throw new Error(`"${box.name}" can't be a part of itself`);
       }
-      if (box.same !== undefined && (box.kind ?? box.words ?? box.kids) !== undefined) {
+      if (box.same !== undefined && (box.kind ?? box.words ?? box.row ?? box.kids) !== undefined) {
         throw new Error(`"${box.name}" is a part used again, so it can't hold anything of its own`);
+      }
+      if (box.words !== undefined && box.kind === undefined) {
+        throw new Error(`"${box.name}" says something, so it needs a kind, such as text or button`);
       }
     });
     const inside = box.same === undefined ? (box.kids ?? []) : [find(all, box.same).box];
