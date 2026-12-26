@@ -92,9 +92,7 @@ function start(): void {
   shown = pages.map(makePage);
   stage.replaceChildren(...shown.map(({ slide }) => slide));
   strip.replaceChildren(...shown.map(({ item }) => item), linkToBox());
-  for (const one of shown) {
-    draw(one);
-  }
+  showLook();
   fit();
   at = Math.max(
     0,
@@ -135,23 +133,37 @@ function fit(): void {
 
 // --- from one page to another
 
+/** Where the pages are on their way to, if they are. So two quick presses flip two pages. */
+let heading: number | undefined;
 function goTo(to: number, behavior?: ScrollBehavior): void {
   const slide = shown[to]?.slide;
+  if (!slide) {
+    return;
+  }
+  heading = to === at ? undefined : to;
   // Over many pages at once, scrolling would only be a blur.
-  const usual = Math.abs(to - at) > 1 || matchMedia("(prefers-reduced-motion: reduce)").matches;
-  slide?.scrollIntoView({
-    behavior: behavior ?? (usual ? "instant" : "smooth"),
+  const isAtOnce = Math.abs(to - at) > 2 || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  slide.scrollIntoView({
+    behavior: behavior ?? (isAtOnce ? "instant" : "smooth"),
     inline: "center",
     block: "nearest",
   });
 }
 stage.addEventListener("scroll", () => {
   const now = Math.round(stage.scrollLeft / stage.clientWidth);
+  if (now === heading) {
+    heading = undefined;
+  }
   if (now !== at && shown[now]) {
     at = now;
     arrive();
   }
 });
+const letGo = (): void => {
+  heading = undefined;
+};
+stage.addEventListener("pointerdown", letGo);
+stage.addEventListener("wheel", letGo, { passive: true });
 /** Says everywhere which page this is. */
 function arrive(): void {
   const one = shown[at];
@@ -294,7 +306,10 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
     event.preventDefault();
-    goTo(at + (event.key === "ArrowRight" ? 1 : -1));
+    // Held down, it flips one page after the other.
+    if (!event.repeat || heading === undefined) {
+      goTo((heading ?? at) + (event.key === "ArrowRight" ? 1 : -1));
+    }
   } else if (event.key === "Escape" && !closeTop(one)) {
     showAlone(false);
   }
@@ -340,4 +355,3 @@ new ResizeObserver(() => {
 }).observe(stage);
 narrow.addEventListener("change", start);
 start();
-showLook();
