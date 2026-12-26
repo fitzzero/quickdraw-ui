@@ -124,6 +124,27 @@ it.each([0, 16])("goes to the other end of a card, past a column that nobody dre
   expect(carry(first, "Photo", [x + 110, y + 28])?.box).toBe("Page.Card.Column.Photo");
 });
 
+it("goes into an empty box only where it fits, across it and down", () => {
+  const [photo, lines] = [
+    "    Photo: 60 wide\n",
+    "    Column: rest\n      Name: 24 high\n      Hint: 36 high\n",
+  ];
+  const laid = page(`  Card: 116 high, row\n${photo}${lines}`);
+  const { x, y, wide } = rectAt(laid, "Hint");
+  // Hint is as large as many photos, but much lower than one. So this goes past it, to the end of the card.
+  expect(carried(laid, "Photo", [x + wide - 17, y + 18])).toBe(
+    `  Card: 116 high, row\n${lines}${photo}`,
+  );
+  expect(carry(laid, "Name", [x + 100, y + 18])?.box).toBe("Page.Card.Hint.Name");
+  // What is as wide as its page gets as narrow as the box that it goes into.
+  const desk = pageOf(`Page: screen, 1280 x 800, row
+  Side: 280 wide
+  Main: rest
+    Card: 72 high
+`);
+  expect(carry(desk, "Card", [150, 400])?.box).toBe("Page.Side.Card");
+});
+
 it("keeps a line in its column when somebody pulls it straight down by its first letters", () => {
   const laid = plant(
     PHOTO,
