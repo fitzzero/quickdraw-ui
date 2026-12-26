@@ -1,6 +1,6 @@
 // What each small thing costs, in counts, because those are the same on every machine. While nothing
 // changes, nothing of ours runs at all.
-import { expect, type Page, test } from "playwright/test";
+import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter, State } from "../demo/team/main";
 
 interface Counts {
@@ -69,8 +69,8 @@ async function costs(
   await page.waitForTimeout(200);
   expect(await since()).toMatchObject(wanted);
 }
-const openChats = async (page: Page, every = 0): Promise<void> => {
-  await page.goto(`/chats/index.html?shipped&every=${every}`);
+const openChats = async (page: Page, every = 0, count = 20): Promise<void> => {
+  await page.goto(`/chats/index.html?shipped&every=${every}&count=${count}`);
   await expect(page.locator("canvas")).toBeVisible();
 };
 const NOTHING = { pictures: 0, frames: 0, writes: 0 };
@@ -124,6 +124,91 @@ test("a chat that changes writes only its own row", async ({ page }) => {
   // the edges one may be counted without the other.
   const more = writes - before.writes - (pictures - before.pictures);
   expect(Math.abs(more)).toBeLessThanOrEqual(1);
+});
+
+test.describe("with 1,000 chats", () => {
+  const MOST = 200;
+  const rows = (page: Page): Locator => page.locator(".r");
+  /** Rows come a few at a time, and as many others go. Once all are where they belong, no frame runs. */
+  const settled = async (page: Page): Promise<void> => {
+    await expect(rows(page)).toHaveCount(MOST);
+    let before = -1;
+    const isStill = async (): Promise<boolean> => {
+      const { frames } = await now(page);
+      const isSame = frames === before;
+      before = frames;
+      return isSame;
+    };
+    await expect.poll(isStill, { intervals: [100] }).toBe(true);
+  };
+  const scrollTo = async (page: Page, to: number): Promise<void> => {
+    await page.locator(".v").evaluate((view, top) => {
+      view.scrollTop = top;
+    }, to);
+  };
+
+  test("only 200 rows are there, and nothing runs while nothing changes", async ({ page }) => {
+    await openChats(page, 0, 1000);
+    await settled(page);
+    await costs(page, () => page.waitForTimeout(1000), NOTHING);
+    // Wherever somebody goes, what one sees is there in the same frame, and never are there more.
+    const most = await page.locator(".v").evaluate(async (view) => {
+      let count = 0;
+      const look = (): number => document.querySelectorAll(".r").length;
+      new MutationObserver(() => (count = Math.max(count, look()))).observe(view, {
+        ...{ subtree: true, childList: true },
+      });
+      for (const top of [500, 1200, 41_000, 41_300, 90_000, 60_000, 0]) {
+        view.scrollTop = top;
+        await new Promise((then) => {
+          requestAnimationFrame(() => requestAnimationFrame(then));
+        });
+      }
+      return count;
+    });
+    expect(most).toBeLessThanOrEqual(MOST);
+    await settled(page);
+  });
+
+  test("a chat that changes costs one picture and one write, and nothing far away", async ({
+    page,
+  }) => {
+    // One of the first eight changes ten times a second.
+    await openChats(page, 100, 1000);
+    await expect(rows(page)).toHaveCount(MOST);
+    const since = async (time: number): Promise<Counts> => {
+      const before = await now(page);
+      await page.waitForTimeout(time);
+      const { pictures, frames, writes } = await now(page);
+      return {
+        pictures: pictures - before.pictures,
+        frames: frames - before.frames,
+        writes: writes - before.writes,
+      };
+    };
+    const { pictures, writes } = await since(1000);
+    expect(pictures).toBeGreaterThan(3);
+    expect(Math.abs(writes - pictures)).toBeLessThanOrEqual(1);
+    await scrollTo(page, 41_000);
+    // The rows of the first ones go as others come. From then on there's nothing to write.
+    await expect(page.locator("[aria-posinset='8']")).toHaveCount(0);
+    await expect(rows(page).last()).toHaveAttribute("aria-posinset", /^6\d\d$/);
+    expect(await since(1000)).toMatchObject({ pictures: 0, writes: 0 });
+  });
+
+  test("a chat that comes in above is one picture, also when that moves the list", async ({
+    page,
+  }) => {
+    await openChats(page, 0, 1000);
+    await scrollTo(page, 41_000);
+    await settled(page);
+    await page.getByRole("textbox", { name: "Write a message" }).click();
+    await page.keyboard.type("Hello");
+    const top = (): Promise<number> => page.locator(".v").evaluate(({ scrollTop }) => scrollTop);
+    // The browser tells about our own scrolling with the next frame. Nobody draws for that.
+    await costs(page, () => page.keyboard.press("Enter"), PICTURE);
+    expect(await top()).toBe(41_082);
+  });
 });
 
 test.describe("on a phone", () => {

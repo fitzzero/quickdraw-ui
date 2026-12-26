@@ -1,6 +1,7 @@
 // A whole page as text: its first picture, for whoever sends it to a browser. That's a build today,
 // and a server later. There's no script in it, and it needs none to look right.
 import type { Filled } from "#draw/fill";
+import { FIRST } from "#engine/around";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
 import type { Tree } from "#bones/tree";
 import { type Cell, type Page, prepare } from "#engine/page";
@@ -14,8 +15,6 @@ export interface Written {
   /** Its HTML. It goes into an element with the class `qd`, which has the size of the page. */
   readonly body: string;
 }
-/** More rows than any screen shows at once. The player adds the others. */
-const MOST_ROWS = 24;
 
 export function write({ drawing, screen, values }: Filled, skin: Skin): Written {
   const page = prepare(drawing, screen, skin);
@@ -43,11 +42,13 @@ function rowsHtml(list: Cell, part: Part): string {
   }
   const { items, row, shared } = given;
   const one = newPart(list.rows);
+  // The player adds the others.
   return items
-    .slice(0, MOST_ROWS)
-    .map((item) => {
+    .slice(0, FIRST)
+    .map((item, number) => {
       take(one, row(item as never, shared as never));
-      return rowHtml(one, rowsHtml);
+      one.number = number;
+      return rowHtml(one, rowsHtml, list, items.length);
     })
     .join("");
 }

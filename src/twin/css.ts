@@ -187,6 +187,8 @@ function scrollerRules(
       : [
           "overflow:hidden auto",
           "overscroll-behavior-y:contain",
+          // The player keeps what one sees in its place, and in every browser the same way.
+          "overflow-anchor:none",
           "scrollbar-width:thin",
           "scrollbar-gutter:stable",
         ];
@@ -228,7 +230,7 @@ function listRules(me: string, cell: Cell, outside: readonly string[]): string {
     );
   }
   return (
-    rule(me, [...outside, `margin-bottom:${px(-look.gap)}`, "overflow-anchor:none"]) +
+    rule(me, [...outside, `margin-bottom:${px(-look.gap)}`]) +
     rule(`${me}>.r`, [
       "display:flex",
       "flex-direction:column",
