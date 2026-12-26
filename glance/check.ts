@@ -8,14 +8,14 @@ import { mistakes, pages } from "./checks/pages";
 import { privateNames, prompts } from "./checks/private";
 import { enough, keys, nothingOnTop, ownWords, solved } from "./checks/questions";
 import { averaged, rules } from "./checks/rules";
-import { staysOpen, stopAndGo, thrownAway } from "./checks/runner";
+import { onlySome, staysOpen, stopAndGo, thrownAway } from "./checks/runner";
 
 const CHECKS = [
   ...[sizes, thereAndBack, everyChange, together],
   ...[pages, mistakes, compiled, typedMistakes],
   ...[keys, solved, enough, nothingOnTop, ownWords, examples, messy, spoiled, forgotten],
   ...[privateNames, prompts],
-  ...[madeUp, averaged, rules, stopAndGo, thrownAway, staysOpen],
+  ...[madeUp, averaged, rules, stopAndGo, onlySome, thrownAway, staysOpen],
 ];
 
 type Found = Awaited<ReturnType<(typeof CHECKS)[number]>>;

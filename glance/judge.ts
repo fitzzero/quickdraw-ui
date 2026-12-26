@@ -1,6 +1,6 @@
 // Whether an answer is right. Generous about its form, strict about what it says.
 import type { Question } from "./ask";
-import { means } from "./tree";
+import { KINDS, means } from "./tree";
 
 /**
  * What an answer consists of: names, a name and a side, a direction and a number, a number,
@@ -23,17 +23,27 @@ const noArticle = (text: string): string => text.replace(/^(?:the|an?) /, "");
 const all = (found: readonly string[], key: string | undefined): boolean =>
   found.length > 0 && found.every((one) => one === key);
 
+const WHAT = [...KINDS, "box", "row", "column", "toggle", "model"].map((word) =>
+  word.toLowerCase(),
+);
+/** What a line may say before a name and behind it: "each service Vint", "Main fill". */
+const BEFORE = new RegExp(`^(?:each )?(?:(?:${WHAT.join("|")}) )?`);
+const BEHIND = / (?:box|screen|fill)$/;
+
 /** Whether a piece of an answer means the box at this address. */
-function isBox(piece: string, path: string): boolean {
+function isBox(piece: string, path: string, names: readonly string[]): boolean {
   const said = plain(piece).replace(/\s*[>/]\s*/g, ".");
-  const short = noArticle(said).replace(/^(?:box|screen) | (?:box|screen)$/g, "");
-  return [said, short].some((one) => one !== "" && means(plain(path), one));
+  const short = noArticle(said);
+  // Another box may be called just that: "Service Access" doesn't mean "Access".
+  const isName = names.some((name) => plain(name) === short);
+  const bare = isName ? short : short.replace(BEFORE, "").replace(BEHIND, "");
+  return [said, short, bare].some((one) => one !== "" && means(plain(path), one));
 }
 
-function isList(answer: string, key: readonly string[]): boolean {
+function isList(answer: string, key: readonly string[], names: readonly string[]): boolean {
   const matches = (pieces: readonly string[]): boolean =>
-    pieces.every((piece) => key.some((path) => isBox(piece, path))) &&
-    key.every((path) => pieces.some((piece) => isBox(piece, path)));
+    pieces.every((piece) => key.some((path) => isBox(piece, path, names))) &&
+    key.every((path) => pieces.some((piece) => isBox(piece, path, names)));
   const cut = (at: RegExp): string[] => answer.split(at).filter((piece) => plain(piece) !== "");
   // "and" may also be a part of a name, so commas come first.
   return matches(cut(/[,;]/)) || matches(cut(/[,;&]| and /i));
@@ -80,7 +90,9 @@ function isPlace(
   const boxes = text.match(new RegExp(`(?<![\\w-])${address}`, "g")) ?? [];
   const rest = text.replace(new RegExp(`(?<![\\w-])${address}`, "g"), " ");
   return (
-    boxes.length > 0 && boxes.every((box) => isBox(box, path)) && all(found(rest, SIDES), side)
+    boxes.length > 0 &&
+    boxes.every((box) => isBox(box, path, names)) &&
+    all(found(rest, SIDES), side)
   );
 }
 
@@ -107,7 +119,7 @@ export function isRight({ reply, key, names }: Question, answer: string): boolea
   const [first = "", second] = key;
   switch (reply) {
     case "names":
-      return isList(answer, key);
+      return isList(answer, key, names);
     case "place":
       return isPlace(answer, key, names);
     case "size":

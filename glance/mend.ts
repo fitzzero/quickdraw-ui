@@ -16,6 +16,8 @@ export interface Blocks {
   readonly marksIn: (row: string) => readonly Mark[];
   /** What stands between an end and a line so far from the left. */
   readonly between: (indent: number) => string;
+  /** Whether a line only goes on with the one before it, however far in it stands. */
+  readonly goesOn: (row: string) => boolean;
 }
 
 export interface Mended {
@@ -33,7 +35,7 @@ interface Block {
 const indentOf = (row: string): number => row.length - row.trimStart().length;
 
 /** Ends every block where the indentation says so, and nowhere else. */
-export function mend(text: string, { marksIn, between }: Blocks): Mended {
+export function mend(text: string, { marksIn, between, goesOn }: Blocks): Mended {
   const open: Block[] = [];
   const rows: string[] = [];
   let [lost, line] = [0, 0];
@@ -69,8 +71,7 @@ export function mend(text: string, { marksIn, between }: Blocks): Mended {
   };
 
   for (const row of text.split("\n").filter((one) => one.trim() !== "")) {
-    // A line that starts with a dot goes on with the one before it.
-    line = /^\s*\./.test(row) ? line : indentOf(row);
+    line = goesOn(row) ? line : indentOf(row);
     const marks = marksIn(row);
     const [first] = marks;
     const startsWithEnd =

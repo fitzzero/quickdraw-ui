@@ -19,8 +19,13 @@ export const CHOICES: readonly { letter: string; what: string; asks: readonly As
   { letter: "H", what: "arrows", asks: ["ends", "starts", "between"] },
 ];
 
-/** How many more right answers a choice of words takes, over all readers. */
-const AHEAD = 3;
+/**
+ * How many more right answers it takes, over all readers, before the base's words give way to
+ * others. With less, two equally good wordings would nearly always end up mixed by chance.
+ */
+const AHEAD = 5;
+/** A little less, because a third of an answer has no end as a number. */
+const isAhead = (by: number): boolean => by >= AHEAD - 1e-9;
 
 /** The kinds that HTML has words of its own for, without our data attributes. */
 const OWN: readonly Ask[] = [
@@ -133,9 +138,6 @@ function baseOf({ reads, changes }: Collected): { base: Wording; why: string } {
   return { base: first, why: reason };
 }
 
-/** The right answers of the reader that did worst. */
-const weakest = (reads: readonly Read[]): number => Math.min(...readersOf(reads).values(), 100);
-
 /** Makes the winner of the first round by its rules. */
 export function winnerOf(first: Collected): Winner {
   const { base, why } = baseOf(first);
@@ -143,13 +145,9 @@ export function winnerOf(first: Collected): Winner {
   const decisions = CHOICES.map(({ letter, what, asks }) => {
     const [m, b] = [ofKind(marks, asks), ofKind(blocks, asks)];
     const lead = right(m) - right(b);
-    const least = weakest(m) - weakest(b);
-    const [winner, reason]: [Wording, string] =
-      Math.abs(lead) >= AHEAD
-        ? [lead > 0 ? "marks" : "blocks", `${Math.abs(lead).toFixed(1)} more right answers`]
-        : Math.abs(least) > 0.01
-          ? [least > 0 ? "marks" : "blocks", "its weakest reader did better"]
-          : [base, "equal, so it goes with the base"];
+    const [winner, reason]: [Wording, string] = isAhead(Math.abs(lead))
+      ? [lead > 0 ? "marks" : "blocks", `${Math.abs(lead).toFixed(1)} more right answers`]
+      : [base, "less than 5 answers apart, so the base's words stay"];
     return {
       letter,
       what,
@@ -168,7 +166,7 @@ export function winnerOf(first: Collected): Winner {
     const [old, now] = both(first.reads, "today", won).map((reads) =>
       right(ofKind(reads, [ask])),
     ) as [number, number];
-    return old - now >= AHEAD ? [{ ask, ahead: old - now }] : [];
+    return isAhead(old - now) ? [{ ask, ahead: old - now }] : [];
   });
   const mixed = today.length > 0 || decisions.some(({ winner }) => winner !== base);
   return { base, why, decisions, today, mixed };

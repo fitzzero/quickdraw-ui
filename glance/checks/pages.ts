@@ -55,6 +55,8 @@ const MARKS: readonly (readonly [text: string, line: number])[] = [
   ["A.B: button", 1],
   ["A: only in a.b", 1],
   ["A: right of A", 1],
+  ['B: text\nA: "Hello"', 2],
+  ["B: row\nA: same as B, row", 2],
 ];
 
 const BLOCKS: readonly (readonly [text: string, line: number])[] = [

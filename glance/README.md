@@ -41,24 +41,24 @@ screen Chats: 390 x 844
       field Topic "Chat title"
 ```
 
-**Typed code** is the same drawing in TypeScript. It doesn't compete for the words: it's what a drawing is kept as in a repository, because the compiler refuses a wrong word there. The short text is for the board and for talking.
+**Typed code** is the same drawing in TypeScript. It doesn't compete for the words: it's what a drawing is kept as in a repository, because the compiler refuses a wrong word there. The short text is for the board and for talking. A box that holds others is a `row` or a `column` here, so nobody has to know a default. `box` holds nothing. What the screen says stands in brackets: `button("New chat")`. Without them, code gives the words.
 
 ```ts
-import { box, button, drawing, field, screen, text } from "./draw";
+import { box, button, column, drawing, field, screen, text } from "./draw";
 
 export default drawing({
   Chats: screen.wide(390).high(844)({
-    "New chat": button.says("New chat").to("Ask", "opens"),
-    List: box.rest.scrolls.states({
+    "New chat": button("New chat").to("Ask", "opens"),
+    List: column.rest.scrolls.states({
       filled: {
         "Chat row": box.many.high(72),
       },
       empty: {
-        Hint: text.says("No chats yet."),
+        Hint: text("No chats yet."),
       },
     }),
-    Ask: box.over("Chats").at("middle")({
-      Topic: field.says("Chat title"),
+    Ask: column.over("Chats").at("middle")({
+      Topic: field("Chat title"),
     }),
   }),
 });
@@ -91,6 +91,7 @@ Nothing is waived: what a reader only understands with help counts as not passed
 bun glance/check.ts                                # everything that needs no model, in about a minute
 bun glance/run.ts --round 1 --family claude --dry  # what the round asks, and about how many tokens it takes
 bun glance/run.ts --round 1 --family claude        # asks, for a minute. Start it again until nothing is open
+bun glance/run.ts … --only "^read .* 1$"           # only the calls whose name fits, to read a few answers first
 bun glance/score.ts                                # marks the answers and writes RESULTS.md
 bun glance/score.ts --wrong 20                     # also prints 20 answers that were marked wrong
 ```
@@ -98,14 +99,15 @@ bun glance/score.ts --wrong 20                     # also prints 20 answers that
 - **You need** `rsvg-convert` for the pictures, and the program of the family you ask, signed in: `claude`, or `agy` for Gemini.
 - **`private-names.txt`** has the names that may not get into this public repository. The names are private themselves, so git ignores the file, and without it the check fails. Write one name a line, under `[everywhere]` for the whole folder or under `[asked]` for drawings and prompts only.
 - **CI** checks the types and the lint of this folder, and never asks a model. It doesn't have that list, so `check.ts` runs by hand.
-- **Two machines** can ask one family each, because every reader has a file of its own.
+- **Two machines** can ask one family each, because every reader has a file of its own. `results/<round>/asked.json` has the questions, the same for both.
+- **When a prompt changes,** its saved answers don't count any more, and the runner asks again by itself. Nobody has to delete a line.
 - **Before you believe a table,** read 20 answers that were marked wrong. If more than two look right to you, the question or the marking is at fault. Put it right and run `score.ts` again. The answers stay.
 
 ## A later change to the language takes this test too
 
 1. A change swaps words. The language keeps its 15 constructs, and gets no conditions and no loops.
-2. Change the words in `ours.ts` and on its page, or those of typed code in `draw.d.ts`, `typed.ts` and `parse.ts`. Get `check.ts` green.
-3. Run round 2 for every family. It only asks what the change touches, because each saved answer knows the prompt it belongs to.
+2. For the short text, copy `marks.ts` into `ours.ts`, and change the words there and on its page. Typed code has its words in `draw.d.ts`, `typed.ts` and `parse.ts`. Get `check.ts` green.
+3. Run round 2 for every family. It only asks what the change touches.
 4. The change goes in when the four limits hold and typed code isn't more than 5 points behind.
 
 ## The files
@@ -114,7 +116,7 @@ bun glance/score.ts --wrong 20                     # also prints 20 answers that
 | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `tree.ts`, `drawings/`                                                          | the neutral tree, and the twelve drawings                                                                                  |
 | `marks.ts`, `blocks.ts`, `words.ts`                                             | the two wordings, and what they share. `PAGE` explains each one on a page                                                  |
-| `ours.ts`                                                                       | the winner. Until round 1 has decided, Marks stands in for it                                                              |
+| `ours.ts`                                                                       | the winner of round 1: Marks, with all its words                                                                           |
 | `draw.d.ts`, `typed.ts`, `parse.ts`                                             | typed code: its words, how it's written, and how it's read. TypeScript's own parser takes it apart, and it never runs      |
 | `today.ts`, `html.ts`, `json.ts`, `picture.ts`, `measure.ts`                    | the forms they are held against                                                                                            |
 | `ask.ts`, `change.ts`, `ops.ts`, `pick.ts`                                      | questions, changes, small changes, and which ones a round asks                                                             |

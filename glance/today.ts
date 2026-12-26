@@ -130,9 +130,16 @@ function showsSize({ needs: [path = ""] }: Question, drawing: Drawing): boolean 
   return (parent.box.row ? box.w : box.h) !== undefined;
 }
 
+/** Whether a group without a name holds what is inside. Then only that is directly inside. */
+const isGrouped = ({ needs: [path = ""] }: Question, drawing: Drawing): boolean =>
+  find(spots(drawing), path).box.row === true;
+
 /** Whether this form says enough to answer a question. */
 export function asks(question: Question, drawing: Drawing): boolean {
   if (!KINDS.includes(question.ask)) {
+    return false;
+  }
+  if ((question.ask === "count" || question.ask === "grows") && isGrouped(question, drawing)) {
     return false;
   }
   // The arrows are a list at the end, with those of boxes that aren't drawn.

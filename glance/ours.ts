@@ -1,6 +1,3 @@
-// The winner. The first round hasn't been asked yet, so Marks stands in for it: that way
-// everything that comes after the first round can be checked already.
+// The winner of the first round: Marks, with all its words. To change one, put a copy of that
+// file in here and change the word there and on the page. Then it takes the same test again.
 export { facts, KNOWN, PAGE, read, readFact, write } from "./marks";
-
-/** Whether the first round has decided what stands in this file. */
-export const DECIDED = false;

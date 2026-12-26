@@ -60,6 +60,8 @@ const BRACKETS: Blocks = {
       return [...ENDS.values()].includes(text) ? [{ at: index, text }] : [];
     }),
   between: (indent) => (indent === 0 ? ";" : ","),
+  // A chain over several lines. Only its states have their boxes further in.
+  goesOn: (row) => /^\s*\./.test(row) && !/\.states\(\{\s*$/.test(row),
 };
 
 /** Puts the brackets of a text right: `box{` in place of `box({` first, then the ends. */

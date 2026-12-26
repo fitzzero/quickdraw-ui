@@ -104,6 +104,47 @@ const EXAMPLES: readonly Example[] = [
   },
   {
     drawing: "03-one-chat",
+    asks: 'Which boxes directly inside Details can be seen in the case called "moderator" and in no',
+    right: [
+      "Rename, Invite",
+      "button Rename, field Invite",
+      "the button Rename and the field Invite",
+    ],
+    wrong: [
+      "None",
+      "moderator",
+      "state moderator",
+      "Rename",
+      "button, field",
+      "Rename, Invite, Title",
+    ],
+  },
+  {
+    drawing: "05-admin-service",
+    asks: "Which of the boxes directly inside Access stand for any number of their kind?",
+    right: ["Service", "each switch Service", "switch Service", "each Service", "toggle Service"],
+    wrong: ["None", "Service Access", "Access", "each switch", "switch", "All"],
+  },
+  {
+    drawing: "05-admin-service",
+    asks: "Which box is Service directly inside of?",
+    right: ["Access", "the Access box", "Details.Access", "box Access"],
+    wrong: ["Service Access", "Service", "Details", "All"],
+  },
+  {
+    drawing: "05-admin-service",
+    asks: "Admin page gets 100 wider.",
+    right: ["Main", "Main fill", "the Main box", "Admin page.Main"],
+    wrong: ["row fill", "fill", "Sidebar", "Main, Sidebar", "Sidebar fill"],
+  },
+  {
+    drawing: "05-admin-service",
+    asks: "An arrow starts at Entry.",
+    right: ["Details", "box Details", "Admin page.Details", "the Details box"],
+    wrong: ["Entry", "picked", "title Details in Top", "Delete"],
+  },
+  {
+    drawing: "03-one-chat",
     asks: "Which words does the screen show on Draft?",
     right: [
       "Type a message...",
@@ -216,13 +257,19 @@ const CASES: readonly Case[] = [
   {
     what: "with a word that nobody knows",
     only: ["typed 08-night-post"],
-    make: (text) => text.replace("Vault: box({", "Vault: box.bold({"),
+    make: (text) => text.replace("Vault: column({", "Vault: column.bold({"),
+    less: 1,
+  },
+  {
+    what: "with a box that holds others",
+    only: ["typed 08-night-post"],
+    make: (text) => text.replace("Vault: column({", "Vault: box({"),
     less: 1,
   },
   {
     what: "with a list whose line says nothing",
     only: ["typed 08-night-post"],
-    make: (text) => text.replace("Vault: box({", '"Va.ult": box({'),
+    make: (text) => text.replace("Vault: column({", '"Va.ult": column({'),
     less: 9,
   },
   {
@@ -240,7 +287,7 @@ const CASES: readonly Case[] = [
   {
     what: "with a list that has only one of its brackets",
     only: ["typed 08-night-post"],
-    make: (text) => text.replace("Vault: box({", "Vault: box{"),
+    make: (text) => text.replace("Vault: column({", "Vault: column{"),
     less: 1,
   },
   {
