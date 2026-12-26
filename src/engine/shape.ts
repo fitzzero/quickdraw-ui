@@ -50,6 +50,12 @@ export interface Piece {
   readonly wide: number;
   readonly high: number;
 }
+/** A picture that holds only where ink is, and gets its color from the painter. */
+export interface Mask {
+  readonly ink: Color;
+  /** Drawn black on white, so `1 - red` says how much ink is there. */
+  readonly isOnWhite?: boolean;
+}
 
 /** A list of shapes that grows. Both views look at the same memory. */
 export class Shapes {
@@ -71,10 +77,14 @@ export class Shapes {
     this.words[at + 7] = fill;
     this.words[at + 8] = edge;
   }
-  picture({ x, y, wide, high }: Rect, { u, v, ...size }: Piece, place: number): void {
+  picture({ x, y, wide, high }: Rect, { u, v, ...size }: Piece, place: number, mask?: Mask): void {
     const at = this.next(x, y, wide, high, place, PICTURE);
     this.words[at + 4] = pair(u, v);
     this.words[at + 6] = pair(size.wide, size.high);
+    if (mask) {
+      this.words[at + 7] = mask.ink;
+      this.words[at + 8] = mask.isOnWhite ? 255 : 128;
+    }
   }
   /** Copies shapes that didn't change. Their places are counted from `place` on. */
   copy(from: Shapes, start: number, end: number, place: number): void {

@@ -29,7 +29,19 @@ it("keeps every color, also the ones that a float would change", () => {
 it("knows where a picture is in the store, and how big it is there", () => {
   const shapes = new Shapes();
   shapes.picture(rect, { u: 4000, v: 900, wide: 90, high: 22 }, 1);
-  expect(read(shapes, 0)).toMatchObject({ from: [4000, 900], kind: [1, PICTURE], more: [90, 22] });
+  expect(read(shapes, 0)).toMatchObject({
+    from: [4000, 900],
+    kind: [1, PICTURE],
+    more: [90, 22],
+    colors: [0, 0],
+  });
+  shapes.picture(rect, { u: 12, v: 34, wide: 56, high: 18 }, 2, {
+    ink: 0x1b2440ff,
+    isOnWhite: true,
+  });
+  shapes.picture(rect, { u: 12, v: 34, wide: 56, high: 18 }, 3, { ink: 0xe3def4ff });
+  expect(read(shapes, 1)).toMatchObject({ kind: [2, PICTURE], colors: [0x1b2440ff, 255] });
+  expect(read(shapes, 2)).toMatchObject({ kind: [3, PICTURE], colors: [0xe3def4ff, 128] });
 });
 
 it("grows, copies, and gives the copies places of their own", () => {

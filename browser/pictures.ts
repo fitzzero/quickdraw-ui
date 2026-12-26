@@ -118,3 +118,50 @@ function findMoved({
   }
   return { pixels: found.length, first: found.slice(0, 8) };
 }
+
+/** Share of inked text pixels off by more than a tenth (26 of 255), and how many keep an emoji's own color. */
+export async function offInked(
+  page: Page,
+  pictures: { readonly html: Buffer; readonly bare: Buffer; readonly engine: Buffer },
+): Promise<{
+  readonly share: number;
+  readonly colorful: number;
+  readonly browserColorful: number;
+}> {
+  const [html, bare, engine] = await Promise.all([
+    read(page, pictures.html),
+    read(page, pictures.bare),
+    read(page, pictures.engine),
+  ]);
+  return page.evaluate(countOffInked, { one: html, empty: bare, other: engine });
+}
+function countOffInked({
+  one,
+  empty,
+  other,
+}: {
+  one: ImageData;
+  empty: ImageData;
+  other: ImageData;
+}): { share: number; colorful: number; browserColorful: number } {
+  const gap = (a: Uint8ClampedArray, b: Uint8ClampedArray, at: number): number =>
+    Math.max(
+      Math.abs((a[at] ?? 0) - (b[at] ?? 0)),
+      Math.abs((a[at + 1] ?? 0) - (b[at + 1] ?? 0)),
+      Math.abs((a[at + 2] ?? 0) - (b[at + 2] ?? 0)),
+    );
+  // `🧦` is orange-red, while the skin's inks are blue-violet or slate.
+  const isWarm = (data: Uint8ClampedArray, at: number, ink: number): boolean =>
+    ink > 30 && (data[at] ?? 0) - (data[at + 2] ?? 0) > 40;
+  let [inked, off, colorful, browserColorful] = [0, 0, 0, 0];
+  for (let at = 0; at < one.data.length; at += 4) {
+    const htmlInk = gap(one.data, empty.data, at);
+    if (htmlInk > 6) {
+      inked++;
+      off += gap(one.data, other.data, at) > 26 ? 1 : 0;
+      browserColorful += isWarm(one.data, at, htmlInk) ? 1 : 0;
+      colorful += isWarm(other.data, at, gap(other.data, empty.data, at)) ? 1 : 0;
+    }
+  }
+  return { share: off / Math.max(1, inked), colorful, browserColorful };
+}

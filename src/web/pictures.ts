@@ -30,8 +30,19 @@ interface Picture {
   readonly left: number;
   readonly up: number;
   readonly number: number;
+  readonly isColor: boolean;
+  readonly isOnWhite: boolean;
 }
 export const fontOf = ({ font, size, weight }: Letters): string => `${weight} ${size}px ${font}`;
+/** Signs that bring colors of their own, and can't be drawn as a mask. */
+const COLOR = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3\ufe0f]/u;
+/** Whether an ink is dark enough that a browser thins its letters on light ground. */
+export function isDarkInk(ink: Color): boolean {
+  const red = (ink >>> 24) & 255;
+  const green = (ink >>> 16) & 255;
+  const blue = (ink >>> 8) & 255;
+  return red * 2126 + green * 7152 + blue * 722 < 1_280_000;
+}
 
 export class Pictures {
   /** Which pieces of the store the painter doesn't have yet. */
@@ -39,6 +50,7 @@ export class Pictures {
   /** The number of the oldest picture that was used since somebody set this. */
   oldest = 1;
   readonly store = document.createElement("canvas");
+  private readonly host = document.createElement("div");
   private readonly root: HTMLElement;
   private readonly density: number;
   /** How many pixels of the screen one of the page has. */
@@ -47,6 +59,7 @@ export class Pictures {
   private readonly context: CanvasRenderingContext2D;
   private readonly known = new Map<string, Picture>();
   private readonly bases = new Map<string, number>();
+  private isMounted = false;
 
   /** `zoom` is how much a page around this one makes it bigger or smaller. */
   constructor(root: HTMLElement, density: number, zoom: number) {
@@ -55,6 +68,8 @@ export class Pictures {
     this.scale = density * zoom;
     this.shelves = new Shelves(WIDE, storeHigh(root, this.scale));
     [this.store.width, this.store.height] = [this.shelves.wide, this.shelves.high];
+    this.host.hidden = true;
+    this.host.attachShadow({ mode: "closed" }).append(this.store);
     // Where a browser draws letters on a graphics card, reading them back is slow.
     const options = { willReadFrequently: true };
     this.context = this.store.getContext("2d", options) as CanvasRenderingContext2D;
@@ -65,6 +80,10 @@ export class Pictures {
   get gone(): number {
     return this.shelves.gone;
   }
+  close(): void {
+    this.host.remove();
+    this.isMounted = false;
+  }
 
   wideOf(words: string, letters: Letters): number {
     this.context.setTransform(1, 0, 0, 1, 0, 0);
@@ -72,7 +91,7 @@ export class Pictures {
     return this.context.measureText(words).width;
   }
   put(line: Words, { x, y, place, room }: Spot, shapes: Shapes): void {
-    if (line.words === "") {
+    if (line.words === "" || (line.ink & 255) === 0) {
       return;
     }
     const { scale } = this;
@@ -80,27 +99,31 @@ export class Pictures {
     // be exact. Layout counts in 64ths as well.
     const whole = Math.floor(x * scale + 0.001);
     const picture = this.pictureOf(line, Math.round((x * scale - whole) * 64) / 64);
-    const { piece, left, up } = picture;
+    const { piece, left, up, isColor, isOnWhite } = picture;
     this.oldest = Math.min(this.oldest, picture.number);
-    const most = room === undefined ? piece.wide : left + Math.ceil(room * scale);
-    const wide = Math.min(piece.wide, most);
+    const most = room === undefined ? piece.wide : left + Math.round((x + room) * scale) - whole;
+    const wide = Math.max(0, Math.min(piece.wide, most));
     const rect = {
       x: (whole - left) / scale,
       y: y + (this.baseOf(line.letters) - up) / scale,
       wide: wide / scale,
       high: piece.high / scale,
     };
-    shapes.picture(rect, { ...piece, wide }, place);
+    const mask = isColor ? undefined : { ink: line.ink, isOnWhite };
+    shapes.picture(rect, { ...piece, wide }, place, mask);
   }
 
   private pictureOf(line: Words, part: number): Picture {
     const { words, letters, ink, isRtl = false } = line;
-    const key = `${fontOf(letters)}|${ink}|${part}|${isRtl}|${words}`;
+    const isColor = COLOR.test(words);
+    const isOnWhite = isDarkInk(ink);
+    const kind = isColor ? `c:${ink}` : isOnWhite ? "w" : "b";
+    const key = `${fontOf(letters)}|${kind}|${part}|${isRtl}|${words}`;
     const before = this.known.get(key);
     if (before) {
       return before;
     }
-    const now = this.draw(line, part);
+    const now = this.draw(line, part, isColor, isOnWhite);
     for (const [other, { number }] of this.known) {
       if (number >= this.gone) {
         break;
@@ -110,13 +133,18 @@ export class Pictures {
     this.known.set(key, now);
     return now;
   }
-  private draw({ words, letters, ink, isRtl = false, cuts }: Words, part: number): Picture {
+  private draw(
+    { words, letters, ink, isRtl = false, cuts }: Words,
+    part: number,
+    isColor: boolean,
+    isOnWhite: boolean,
+  ): Picture {
     const { context, scale } = this;
+    this.mount();
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.font = fontOf(letters);
     context.textAlign = "left";
     context.direction = isRtl ? "rtl" : "ltr";
-    context.fillStyle = css(ink);
     const size = context.measureText(words);
     // Letters can be a pixel bigger than a browser says, and nothing of the next picture may shine in.
     const edge = Math.ceil(scale) + 1;
@@ -128,7 +156,14 @@ export class Pictures {
       up + Math.ceil(size.actualBoundingBoxDescent * scale) + edge,
     );
     const { u, v, wide, high } = piece;
-    context.clearRect(u, v, wide, high);
+    if (isColor) {
+      context.clearRect(u, v, wide, high);
+      context.fillStyle = css(ink);
+    } else {
+      context.fillStyle = isOnWhite ? "#fff" : "#000";
+      context.fillRect(u, v, wide, high);
+      context.fillStyle = isOnWhite ? "#000" : "#fff";
+    }
     context.save();
     context.beginPath();
     context.rect(u, v, wide, high);
@@ -141,7 +176,20 @@ export class Pictures {
     }
     context.restore();
     this.hand(piece);
-    return { piece, left, up, number };
+    return { piece, left, up, number, isColor, isOnWhite };
+  }
+  /** A canvas outside the page smooths letters more boldly on a Mac than `.qd` itself does. */
+  private mount(): void {
+    if (this.isMounted) {
+      return;
+    }
+    this.isMounted = true;
+    const { root, store, host } = this;
+    const smooth = getComputedStyle(root).getPropertyValue("-webkit-font-smoothing");
+    const value = smooth === "" ? "antialiased" : smooth;
+    store.style.cssText = `-webkit-font-smoothing:${value};-moz-osx-font-smoothing:grayscale`;
+    store.lang = root.closest("[lang]")?.getAttribute("lang") ?? "";
+    root.ownerDocument.head?.append(host);
   }
   /** Neighbors go to the painter together. */
   private hand(piece: Piece): void {
