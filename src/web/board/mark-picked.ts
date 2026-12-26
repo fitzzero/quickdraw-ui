@@ -18,9 +18,12 @@ export function markPicked(over: Over, surface: Surface): void {
   for (const grip of surface.canDraw ? gripsFor(surface) : []) {
     markGrip(over, rect, grip);
   }
-  // The ring lies over the names on the edges here: its own, and that of the box around it.
-  const sheet = surface.sheetNamed(picked.split(".")[0]);
-  for (const path of [picked, around(picked)]) {
+  nameAgain(over, surface, picked);
+}
+/** A ring lies over the names on the edges there: that of its own box, and that of the one around it. */
+export function nameAgain(over: Over, surface: Surface, box: string): void {
+  const sheet = surface.sheetNamed(box.split(".")[0]);
+  for (const path of [box, around(box)]) {
     const page = sheet?.glide.goal.page;
     const cell = page && path.includes(".") ? cellAt(page, numberOf(page, path)) : undefined;
     if (sheet && cell?.named === "edge") {

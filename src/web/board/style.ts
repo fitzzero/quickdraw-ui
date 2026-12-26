@@ -47,16 +47,16 @@ textarea {
 textarea.sentence { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .others { position: absolute; inset: 0; pointer-events: none; }
-.pointer, .tag { position: absolute; left: 0; top: 0; display: flex; }
-.pointer { color: var(--own); }
-.pointer svg { width: 16px; height: 18px; fill: currentcolor; stroke: var(--raised); stroke-width: 1.4; }
-.pointer span, .tag {
-  max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 7px;
-  border-radius: 9px; background: var(--own); color: var(--raised); font-size: 12px; font-weight: 600; line-height: 18px;
+.pointer, .tag { position: absolute; left: 0; top: 0; }
+.pointer, .pill { display: flex; }
+.pointer > svg { width: 16px; height: 18px; fill: var(--own); stroke: var(--raised); stroke-width: 1.4; }
+.pill {
+  align-items: center; gap: 4px; max-width: 160px; box-sizing: border-box; padding: 0 7px; border-radius: 9px;
+  background: var(--own); color: var(--raised); font-size: 12px; font-weight: 600; line-height: 18px;
 }
-.pointer span { margin: 13px 0 0 -4px; }
-.pointer .star { display: none; }
-.agent .star { display: block; order: 2; width: 12px; height: 12px; margin: 16px 0 0 3px; stroke: none; }
+.pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill svg { width: 10px; height: 10px; fill: currentcolor; stroke: none; }
+.pointer .pill { margin: 13px 0 0 -4px; }
 .tag { transform: translate(-100%, calc(-100% - 5px)); }
 [hidden] { display: none; }
 .hint {
