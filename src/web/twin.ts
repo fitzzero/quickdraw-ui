@@ -47,10 +47,6 @@ export class Twin {
     return this.root.querySelector(`:scope > .b${this.page.cells[0]?.id}`);
   }
 
-  /** The page and every row in it. */
-  get parts(): Iterable<Part> {
-    return this.elements.keys();
-  }
   rowsAt(part: Part, at: number): readonly Part[] {
     return this.lists.get(part)?.get(at) ?? [];
   }

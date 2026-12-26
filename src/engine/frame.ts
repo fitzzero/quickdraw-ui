@@ -75,11 +75,10 @@ export class Composer {
       const around = views[place] ?? view;
       const { scale } = view;
       for (const row of scene.rowsOf(part, at)) {
-        const left = around.x + ((x[at] ?? 0) + row.left) * scale;
-        const top = around.y + ((y[at] ?? 0) + row.top) * scale;
-        const spot = { ...around, x: whole(left, view), y: whole(top, view) };
-        if (canBeSeen(row, spot)) {
-          this.add(row, spot);
+        const left = whole(around.x + ((x[at] ?? 0) + row.left) * scale, view);
+        const top = whole(around.y + ((y[at] ?? 0) + row.top) * scale, view);
+        if (canBeSeen(row, left, top, around)) {
+          this.add(row, { ...around, x: left, y: top });
         }
       }
     }
@@ -118,7 +117,7 @@ export class Composer {
 const whole = (size: number, { isMoving }: View): number =>
   isMoving ? size : Math.floor(size + 0.5 + TIE);
 /** Rows far away from what can be seen aren't even drawn. */
-function canBeSeen({ w, h }: Part, { x, y, scale, clip }: View): boolean {
-  const [right, bottom] = [x + (w[0] ?? 0) * scale, y + (h[0] ?? 0) * scale];
-  return x < clip.right && right > clip.left && y < clip.bottom && bottom > clip.top;
+function canBeSeen({ w, h }: Part, left: number, top: number, { scale, clip }: View): boolean {
+  const [right, bottom] = [left + (w[0] ?? 0) * scale, top + (h[0] ?? 0) * scale];
+  return left < clip.right && right > clip.left && top < clip.bottom && bottom > clip.top;
 }

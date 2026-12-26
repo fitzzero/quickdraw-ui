@@ -1,6 +1,6 @@
 // Compares two pictures of a page: did anything move?
 import { writeFile } from "node:fs/promises";
-import { expect, type Page, type TestInfo } from "playwright/test";
+import { expect, type JSHandle, type Page, type TestInfo } from "playwright/test";
 
 interface Moved {
   /** Pixels that have nothing like them in the other picture, one pixel around the same place. */
@@ -25,8 +25,9 @@ export async function expectSame(
   pictures: { readonly html: Buffer; readonly engine: Buffer },
   { reach = 1, close = CLOSE } = {},
 ): Promise<void> {
-  const both = [pictures.html, pictures.engine].map((picture) => picture.toString("base64"));
-  const { pixels, first } = await page.evaluate(findMoved, { pictures: both, reach, close });
+  const html = await read(page, pictures.html);
+  const engine = await read(page, pictures.engine);
+  const { pixels, first } = await page.evaluate(findMoved, { html, engine, reach, close });
   if (pixels > 0) {
     await writeFile(info.outputPath("html.png"), pictures.html);
     await writeFile(info.outputPath("engine.png"), pictures.engine);
@@ -34,25 +35,47 @@ export async function expectSame(
   expect(pixels, `moved at ${first.join(" ")}`).toBe(0);
 }
 
-/** Runs in the browser, because that can read a picture. */
-async function findMoved({
-  pictures,
+/** The colors in some places of a picture, such as "#ffffff". */
+export async function colorsAt(
+  page: Page,
+  picture: Buffer,
+  places: readonly (readonly [x: number, y: number])[],
+): Promise<readonly string[]> {
+  const image = await read(page, picture);
+  return image.evaluate(
+    ({ data, width }, all) =>
+      all.map(([x, y]) => {
+        const at = (y * width + x) * 4;
+        const parts = [...data.subarray(at, at + 3)];
+        return `#${parts.map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+      }),
+    places,
+  );
+}
+
+/** A browser can read a picture, so nothing else has to. */
+const read = (page: Page, picture: Buffer): Promise<JSHandle<ImageData>> =>
+  page.evaluateHandle(async (letters) => {
+    const bytes = Uint8Array.from(atob(letters), (letter) => letter.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
+    context.drawImage(image, 0, 0);
+    return context.getImageData(0, 0, image.width, image.height);
+  }, picture.toString("base64"));
+
+/** Runs in the browser, where the pictures are. */
+function findMoved({
+  html: one,
+  engine: other,
   reach,
   close,
 }: {
-  pictures: string[];
+  html: ImageData;
+  engine: ImageData;
   reach: number;
   close: number;
-}): Promise<Moved> {
-  const read = async (picture: string): Promise<ImageData> => {
-    const bytes = Uint8Array.from(atob(picture), (letter) => letter.charCodeAt(0));
-    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
-    const canvas = new OffscreenCanvas(image.width, image.height);
-    const context = canvas.getContext("2d");
-    context?.drawImage(image, 0, 0);
-    return context?.getImageData(0, 0, image.width, image.height) as ImageData;
-  };
-  const [one, other] = (await Promise.all(pictures.map(read))) as [ImageData, ImageData];
+}): Moved {
   const { width, height } = one;
   /** The darkest and the lightest of a color around a pixel. */
   const around = ({ data }: ImageData, x: number, y: number, color: number): [number, number] => {
