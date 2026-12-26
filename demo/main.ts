@@ -133,14 +133,17 @@ function fit(): void {
 
 // --- from one page to another
 
-/** Where the pages are on their way to, if they are. So two quick presses flip two pages. */
+/** Where the pages are on their way to, until they rest. So two quick presses flip two pages. */
 let heading: number | undefined;
+/** Where they are right now. 1.5 is halfway between the second page and the third. */
+const place = (): number => stage.scrollLeft / stage.clientWidth;
+const restsAt = (page: number): boolean => Math.abs(place() - page) < 0.01;
 function goTo(to: number, behavior?: ScrollBehavior): void {
   const slide = shown[to]?.slide;
   if (!slide) {
     return;
   }
-  heading = to === at ? undefined : to;
+  heading = restsAt(to) ? undefined : to;
   // Over many pages at once, scrolling would only be a blur.
   const isAtOnce = Math.abs(to - at) > 2 || matchMedia("(prefers-reduced-motion: reduce)").matches;
   slide.scrollIntoView({
@@ -150,8 +153,8 @@ function goTo(to: number, behavior?: ScrollBehavior): void {
   });
 }
 stage.addEventListener("scroll", () => {
-  const now = Math.round(stage.scrollLeft / stage.clientWidth);
-  if (now === heading) {
+  const now = Math.round(place());
+  if (heading !== undefined && restsAt(heading)) {
     heading = undefined;
   }
   if (now !== at && shown[now]) {
@@ -291,11 +294,11 @@ function comeCloser({ page, slide, large }: Shown, { clientX }: MouseEvent): voi
     return;
   }
   const { left, width } = large.frame.getBoundingClientRect();
-  const place = (clientX - left) / width;
+  const across = (clientX - left) / width;
   change(() => {
     const isNear = slide.classList.toggle("near");
     fit();
-    slide.scrollLeft = isNear ? place * large.frame.offsetWidth - slide.clientWidth / 2 : 0;
+    slide.scrollLeft = isNear ? across * large.frame.offsetWidth - slide.clientWidth / 2 : 0;
   });
 }
 document.addEventListener("keydown", (event) => {
@@ -307,8 +310,9 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
     event.preventDefault();
     // Held down, it flips one page after the other.
-    if (!event.repeat || heading === undefined) {
-      goTo((heading ?? at) + (event.key === "ArrowRight" ? 1 : -1));
+    const from = heading ?? at;
+    if (!event.repeat || from === at) {
+      goTo(from + (event.key === "ArrowRight" ? 1 : -1));
     }
   } else if (event.key === "Escape" && !closeTop(one)) {
     showAlone(false);
