@@ -24,6 +24,7 @@
     "./twin": "./src/twin/index.ts",
     "./web": "./src/web/index.ts",
     "./web/board": "./src/web/board/index.ts",
+    "./web/letters": "./src/web/letters/index.ts",
     "./package.json": "./package.json"
   },
   "scripts": {
