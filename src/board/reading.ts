@@ -7,12 +7,23 @@ import { clear } from "#board/clear";
 import type { Draft } from "#board/draft";
 import { type Laid, layPage, numberOf, rectOf } from "#board/lay";
 import type { Point, Rect } from "#board/rect";
+import { redraw } from "#board/redraw";
 
 /** A hand that pulls, from where it went down to where it is now. */
 export interface Pull {
   readonly from: Point;
   readonly to: Point;
   /** How far off a hand may be, in pixels of the page. A finger needs more than a mouse. */
+  readonly slack: number;
+}
+/** A box in a hand, over a page. It can come from another page. */
+export interface Carry {
+  /** The address of the box. */
+  readonly box: string;
+  /** Where the hand is, and where the box is shown meanwhile. */
+  readonly at: Point;
+  readonly rect: Rect;
+  /** How far off a hand may be, in pixels of the page. */
   readonly slack: number;
 }
 /**
@@ -25,7 +36,7 @@ export function steady(last: Point, hand: Point, slack: number): Point {
   return [last[0] + (hand[0] - last[0]) * part, last[1] + (hand[1] - last[1]) * part];
 }
 
-export type How = "inside" | "beside" | "around" | "on top" | "cut";
+export type How = "inside" | "beside" | "around" | "on top" | "cut" | "size";
 export interface Reading {
   readonly how: How;
   /** For `change`, or for whoever keeps the drawing. */
@@ -36,6 +47,11 @@ export interface Reading {
   readonly after: Laid;
 }
 
+/** The same for changes that can always be done. Nothing checks them, so a hand needn't wait for that. */
+export function plainly(laid: Laid, how: How, changes: readonly Change[], box: string): Reading {
+  const after = layPage(redraw(laid.tree, changes), laid.page.screen, laid.means);
+  return { how, changes, box, rect: rectOf(after.part, numberOf(after.page, box)), after };
+}
 /** Does the changes and lays the page out. Nothing comes back when one of them can't be done. */
 export function readingOf(
   laid: Laid,

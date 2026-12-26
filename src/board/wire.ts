@@ -86,9 +86,12 @@ export interface Wire {
 
 const ME: Who = { id: "alone", name: "You" };
 
-/** A board without a server, for the lab and for tests. */
-export function alone(text = ""): Wire {
-  const room = new Room({ n: 0, text, beside: {} });
+/**
+ * A board without a server, for the lab and for tests. It begins with a text, or with what somebody has kept
+ * of another one: whoever follows it hears all of it first.
+ */
+export function alone(start: string | Start = ""): Wire {
+  const room = new Room(typeof start === "string" ? { n: 0, text: start, beside: {} } : start);
   const ears = new Set<(item: Start | Stroke) => void>();
   const handEars = new Set<(hand: Hand & { by: Who; page: string }) => void>();
   return {

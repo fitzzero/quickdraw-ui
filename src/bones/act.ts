@@ -146,7 +146,10 @@ function move(tree: Tree, { box: path, into = around(path), place }: Of<"move">)
   }
   checkLevels(box, levelIn(into));
   const to = join(into, box.name);
-  const after = makeRoom(box, {}, into === "" ? undefined : must(tree, into).box);
+  // At the top it isn't in any box. So there is no state that it could be there for.
+  const after =
+    into === "" ? withFacts(box, { onlyIn: undefined }) : makeRoom(box, {}, must(tree, into).box);
+  const lost = (["rest", "onlyIn"] as const).filter((fact) => box[fact] !== after[fact]);
   const next = insert(tree, { from: path, into, box: after, place });
   const news = after === box ? "" : `, ${sayNews(box, after, shortIn(tree))}`;
   return {
@@ -155,8 +158,8 @@ function move(tree: Tree, { box: path, into = around(path), place }: Of<"move">)
     done: { do: "move", box: path, into, place: placeOf(next, to) },
     back: [
       { do: "move", box: to, into: around(path), place: placeOf(tree, path) },
-      // Where it was before, it can take the rest again.
-      ...(after === box ? [] : [{ do: "set", box: path, facts: { rest: true } } as const]),
+      // Where it was before, it can say again what it had to give up.
+      ...(lost.length === 0 ? [] : [{ do: "set", box: path, ...pick(box, lost) } as const]),
     ],
     from: path,
     to,

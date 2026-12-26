@@ -1,0 +1,104 @@
+// The pages that lie on the board: how each of them is laid out, where it lies, and what one sees of it
+// while something in it is on its way.
+import type { Sized } from "#board/arrange";
+import { type Laid, layPage, type Means, rectOf } from "#board/lay";
+import type { Point, Rect } from "#board/rect";
+import { around, entryAt } from "#bones/address";
+import { type Box, entriesOf, type Tree } from "#bones/tree";
+import { type Drawn, newDrawn } from "#engine/part";
+import { Glide } from "#web/board/glide";
+
+/** One page. */
+export interface Sheet {
+  readonly name: string;
+  readonly box: Box;
+  readonly laid: Laid;
+  readonly glide: Glide;
+  readonly drawn: Drawn;
+  /** The addresses of all that lies on top of it, hidden or not. */
+  readonly tops: readonly string[];
+  /** It's a box in somebody's hand, and no page. */
+  readonly isHeld?: boolean;
+  /** Where it belongs on the board, and where one sees it right now. */
+  place: Point;
+  at: Point;
+}
+export const NOWHERE: Point = [0, 0];
+/** Where a page belongs, with its size. */
+export const rectOn = ({ laid, place: [x, y] }: Pick<Sheet, "laid" | "place">): Rect => ({
+  ...rectOf(laid.part, 0),
+  ...{ x, y },
+});
+
+export class Sheets {
+  all: readonly Sheet[] = [];
+  private tree: Tree | undefined;
+  private means: Means | undefined;
+
+  /**
+   * Brings the pages in line with the drawing. Only those that changed are laid out again. With other means,
+   * all of them are: another skin, a font that has arrived, or something else on top.
+   */
+  follow(tree: Tree, means: Means, moved: ReadonlyMap<string, string> = new Map()): void {
+    const isNew = means !== this.means;
+    if (tree !== this.tree || isNew) {
+      // A page that got another name is still the same one.
+      const before = new Map(this.all.map((sheet) => [moved.get(sheet.name) ?? sheet.name, sheet]));
+      this.all = tree.boxes.map((box) => sheetOf(tree, box, means, isNew, before.get(box.name)));
+      [this.tree, this.means] = [tree, means];
+    }
+  }
+  get sizes(): readonly Sized[] {
+    return this.all.map(({ name, laid }) => {
+      const { wide, high } = rectOf(laid.part, 0);
+      return { name, wide, high };
+    });
+  }
+  /** Each of them goes to its place. A new one is simply there. */
+  put(found: ReadonlyMap<string, Point>): void {
+    for (const sheet of this.all) {
+      const place = found.get(sheet.name) ?? NOWHERE;
+      if (Number.isNaN(sheet.at[0])) {
+        sheet.at = place;
+      }
+      sheet.place = place;
+    }
+  }
+}
+function sheetOf(tree: Tree, box: Box, means: Means, isNew: boolean, was?: Sheet): Sheet {
+  if (was && was.box === box && !isNew && !repeats(box)) {
+    // The rest of the drawing can be another one all the same.
+    return { ...was, laid: { ...was.laid, tree } };
+  }
+  const laid = layPage(tree, box.name, means);
+  const own = { name: box.name, box, laid, tops: topsOf(box) };
+  if (was) {
+    was.glide.follow(laid);
+    return { ...was, ...own };
+  }
+  const unknown: Point = [Number.NaN, Number.NaN];
+  return { ...own, glide: new Glide(laid), drawn: newDrawn(), place: unknown, at: unknown };
+}
+const topsOf = (page: Box): readonly string[] =>
+  entriesOf(page).flatMap(({ box, path }) =>
+    box !== page && box.over !== undefined ? [path] : [],
+  );
+/** A part used again can change without the page that shows it. */
+const repeats = (box: Box): boolean => entriesOf(box).some((entry) => entry.box.same !== undefined);
+/** A box in somebody's hand, as a page of its own. So it looks the same there as it did before. */
+export function inHand(
+  { tree, means }: Laid,
+  path: string,
+  { wide, high }: Rect,
+): Sheet | undefined {
+  const before = entryAt(tree, path)?.box;
+  if (!before || around(path) === "") {
+    return undefined;
+  }
+  const { rest: _rest, at: _at, over: _over, ...own } = before;
+  const box = { ...own, wide: Math.ceil(wide), high: Math.floor(high) };
+  const others = tree.boxes.filter(({ name }) => name !== box.name);
+  const laid = layPage({ boxes: [box, ...others], arrows: [] }, box.name, means);
+  const sheet = { name: box.name, box, laid, tops: [], glide: new Glide(laid), drawn: newDrawn() };
+  return { ...sheet, place: NOWHERE, at: NOWHERE, isHeld: true };
+}

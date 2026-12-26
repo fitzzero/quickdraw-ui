@@ -86,11 +86,11 @@ function putAll(draft: Draft, pair: Pair, names: Names): string {
     canGrow: !isRest || isEndless === true,
   };
   // Where the row is as high as its room, one of them takes the rest of it.
-  const { taker } = canGrow ? {} : shareOf(room, run, aim.slack);
+  const takers = canGrow ? [] : shareOf(room, run, aim.slack).takers;
   for (const kid of run) {
     // Their state has gone to the box around them.
     const { onlyIn: _state, ...was } = kid.box;
-    const isTaker = kid === taker || was.rest === true;
+    const isTaker = takers.includes(kid) || was.rest === true;
     const says = again({ box: was }, along, standsStill(kid, room, aim.slack), isTaker);
     draft.settle(join(own, was.name), was, says);
   }

@@ -36,17 +36,53 @@ export function land(
   what: Box = { name: "Box" },
   last?: Last,
 ): readonly Landing[] {
-  const all = allPlaces(laid, pull, what);
+  return new Search(laid, pull, what, last).go() ?? [];
+}
+/** The same, a bit at a time. On a page with many boxes it takes longer than a hand wants to wait. */
+export class Search {
+  private readonly steps: Generator<undefined, readonly Landing[]>;
+  constructor(...[laid, pull, what = { name: "Box" }, last]: Parameters<typeof land>) {
+    this.steps = placesOf(laid, pull, what, last);
+  }
+  /** Goes on until it has all places, or until `isLate` says that it's enough for now. */
+  go(isLate = (): boolean => false): readonly Landing[] | undefined {
+    for (;;) {
+      const { done, value } = this.steps.next();
+      if (done) {
+        return value;
+      }
+      if (isLate()) {
+        return undefined;
+      }
+    }
+  }
+}
+function* placesOf(
+  laid: Laid,
+  pull: Pull,
+  what: Box,
+  last?: Last,
+): Generator<undefined, readonly Landing[]> {
+  const all = yield* allPlaces(laid, pull, what);
+  if (!last || !hasMoved(last, pull.slack)) {
+    return all;
+  }
   // A quick hand hasn't seen where its last box went. So it goes by where it drew that one.
-  const others = last ? allPlaces(laid, movedLike(pull, last), what) : [];
+  const others = yield* allPlaces(laid, movedLike(pull, last), what);
   const [one, two] = [all[0]?.cost ?? 0, others[0]?.cost ?? Number.POSITIVE_INFINITY];
   return two < one ? others : all;
 }
+const hasMoved = ({ drawn, rect }: Last, slack: number): boolean =>
+  Math.hypot(rect.x - drawn.x, rect.y - drawn.y) > slack / 2;
 function movedLike({ from, to, slack }: Pull, { drawn, rect }: Last): Pull {
   const [x, y] = [rect.x - drawn.x, rect.y - drawn.y];
   return { from: [from[0] + x, from[1] + y], to: [to[0] + x, to[1] + y], slack };
 }
-function allPlaces(laid: Laid, { from, to, slack }: Pull, what: Box): readonly Landing[] {
+function* allPlaces(
+  laid: Laid,
+  { from, to, slack }: Pull,
+  what: Box,
+): Generator<undefined, readonly Landing[]> {
   // Nobody can draw into a page that shows another one once more.
   if (!isOpen(laid, 0)) {
     return [];
@@ -54,9 +90,12 @@ function allPlaces(laid: Laid, { from, to, slack }: Pull, what: Box): readonly L
   const [rect, names] = [between(from, to), new Names(laid.page)];
   const box = { ...what, name: names.free(what.name) };
   const drawn = { laid, rect, what: box, names, slack, isFree: isInFree(laid, rect, slack) };
-  return triesIn(drawn, homesFor(laid, rect, from, slack))
-    .map((one) => landingOf(drawn, one))
-    .sort((one, two) => one.cost - two.cost);
+  const landings: Landing[] = [];
+  for (const one of triesIn(drawn, homesFor(laid, rect, from, slack))) {
+    yield;
+    landings.push(landingOf(drawn, one));
+  }
+  return landings.sort((one, two) => one.cost - two.cost);
 }
 
 /** Whether something was drawn where nothing is to be seen. Then nobody expects the others to move. */

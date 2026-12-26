@@ -109,7 +109,11 @@ function start(): void {
   );
   shown = pages.map(makePage);
   stage.replaceChildren(...shown.map(({ slide }) => slide));
-  strip.replaceChildren(...shown.map(({ item }) => item), linkToSame());
+  strip.replaceChildren(
+    ...shown.map(({ item }) => item),
+    linkTo("board/index.html", "A board to draw on"),
+    linkTo("same/index.html", "Browser and engine, compared"),
+  );
   showLook();
   fit();
   at = Math.max(
@@ -120,10 +124,10 @@ function start(): void {
   arrive();
   rest();
 }
-function linkToSame(): HTMLElement {
+function linkTo(page: string, says: string): HTMLElement {
   const link = document.createElement("a");
-  link.href = "same/index.html";
-  link.textContent = "Browser and engine, compared";
+  link.href = page;
+  link.textContent = says;
   return link;
 }
 

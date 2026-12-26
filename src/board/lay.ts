@@ -56,10 +56,12 @@ const nothingFor = (box: Box): Needed => ({
 function show(page: Page, { isThere, words }: Part, over: string | undefined): void {
   for (const cell of page.cells) {
     const { at, up, box, holds } = cell;
-    const isShown = isLifted(cell)
-      ? over !== undefined && isIn(over, pathOf(page, at))
-      : box.onlyIn === undefined || box.onlyIn === stateOf(page, up);
-    isThere[at] = up < 0 || (isThere[up] === true && isShown);
+    const isShown = (): boolean =>
+      isLifted(cell)
+        ? over !== undefined && isIn(over, pathOf(page, at))
+        : box.onlyIn === undefined || box.onlyIn === stateOf(page, up);
+    // The page itself is always there, whatever it says. It isn't in anything that could have a state.
+    isThere[at] = up < 0 || (isThere[up] === true && isShown());
     words[at] = holds ? "" : saysOf(box);
   }
 }

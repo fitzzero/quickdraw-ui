@@ -1,22 +1,20 @@
 // How only my own changes of a stroke are taken back while leaving what others changed since.
 export { backOf, doneOf, follow, followBeside, type Moved, now } from "#board/follow";
+export type { Since, StepSince } from "#board/since";
 import { type MapAddress, mapChange, type Moved, now } from "#board/follow";
+import {
+  movedOf,
+  nowSince,
+  ownMoveOf,
+  rebornIn,
+  type Since,
+  type StepSince,
+  targetAtStep,
+} from "#board/since";
 import type { Change, Did } from "#bones/act";
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
 import { change } from "#bones/change";
 import { type Box, type Facts, isSame, type Tree } from "#bones/tree";
-
-/** A later stroke after mine, with what it did when known, so ABA cycles never fool undo. */
-export interface StepSince {
-  readonly id?: string;
-  readonly page?: string;
-  readonly undoes?: string;
-  readonly did?: readonly Did[];
-  readonly moved: Moved;
-}
-export type Since = Moved | StepSince;
-
-const movedOf = (one: Since): Moved => ("moved" in one ? one.moved : one);
 
 export interface TakenBack {
   readonly changes: readonly Change[];
@@ -46,30 +44,6 @@ interface UndoState {
 
 const isNoOpDid = ({ done, back }: Did): boolean => back.length === 1 && isSame(back[0], done);
 
-function targetAtStep({ done }: Did): string | undefined {
-  switch (done.do) {
-    case "add":
-      return join(done.into ?? "", done.box.name);
-    case "rename":
-      return join(around(done.box), done.name);
-    case "move":
-      return join(done.into ?? around(done.box), nameIn(done.box));
-    case "set":
-      return done.box;
-    default:
-      return undefined;
-  }
-}
-
-function ownMoveOf(item: Did): Moved {
-  const { done } = item;
-  if (done.do !== "rename" && done.do !== "move") {
-    return new Map();
-  }
-  const to = targetAtStep(item) ?? done.box;
-  return to === done.box ? new Map() : new Map([[done.box, to]]);
-}
-
 function tryChange(state: UndoState, candidate: Change): boolean {
   const answer = change(state.here, [candidate]);
   if (answer.wrong.length > 0) {
@@ -88,7 +62,7 @@ function traceAddress(
   fromStep: number,
   did: readonly Did[],
   ownMoved: readonly Moved[],
-  since: readonly Moved[],
+  since: readonly Since[],
   state: UndoState,
 ): string {
   let current = address;
@@ -107,8 +81,7 @@ function traceAddress(
       current = now(current, moved);
     }
   }
-  const afterSince = since.reduce(now, current);
-  return state.undoMoved.reduce(now, afterSince);
+  return state.undoMoved.reduce(now, nowSince(current, since));
 }
 
 function markOtherBoxTouch(touched: OtherTouched, done: Change, back: readonly Change[]): void {
@@ -166,16 +139,9 @@ interface DeadBox {
   readonly suffix: string;
 }
 
-function reviveDead(dead: DeadBox, later: StepSince): string | undefined {
-  if (dead.strokeId === undefined || later.undoes !== dead.strokeId || !later.did) {
-    return undefined;
-  }
-  for (const { done } of later.did) {
-    if (done.do === "add" && join(done.into ?? "", done.box.name) === dead.box) {
-      return dead.box + dead.suffix;
-    }
-  }
-  return undefined;
+function reviveDead({ box, suffix, strokeId }: DeadBox, later: StepSince): string | undefined {
+  const again = rebornIn(box, strokeId, later);
+  return again && again + suffix;
 }
 
 function stepLaterStroke(
@@ -287,7 +253,6 @@ export function takeBack(
     restored: new Map(),
   };
   const ownMoved = step.did.map(ownMoveOf);
-  const sinceMoved = since.map(movedOf);
   for (let at = step.did.length - 1; at >= 0; at--) {
     const item = step.did[at];
     if (!item || isNoOpDid(item)) {
@@ -303,12 +268,12 @@ export function takeBack(
         otherTouchedOf(item.done.arrow.to, at + 1, step, ownMoved, since, state.restored).gone;
     }
     const mapAfter: MapAddress = (addr) =>
-      traceAddress(addr, at + 1, step.did, ownMoved, sinceMoved, state);
+      traceAddress(addr, at + 1, step.did, ownMoved, since, state);
     const [rawFirst, ...rawMore] = item.back;
     if (rawFirst) {
       const first = mapChange(rawFirst, mapAfter);
       const mapFromHere: MapAddress = (addr) =>
-        traceAddress(addr, at, step.did, ownMoved, sinceMoved, state);
+        traceAddress(addr, at, step.did, ownMoved, since, state);
       undoOne(state, at, mapChange(item.done, mapAfter), first, rawMore, mapFromHere, other);
     }
   }
