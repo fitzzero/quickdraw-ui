@@ -4,6 +4,7 @@ const DRAWN = {
   name: '<path d="M4 17.5h14M6 14l1-3.4L14.6 3a1.4 1.4 0 012 0l.6.6a1.4 1.4 0 010 2L9.6 13.2z"/>',
   next: '<path d="M4 8h10l-3-3M18 14H8l3 3"/>',
   top: '<path d="M3 12l8 4 8-4M3 15.5l8 4 8-4" opacity=".45"/><path d="M11 3l8 4-8 4-8-4z"/>',
+  turn: '<path d="M7 18V8.5a4 4 0 018 0V15M11.5 11.8l3.5 3.5 3.5-3.5"/>',
   gone: '<path d="M4 6.5h14M9 6V4h4v2M6 6.5l.8 11h8.4l.8-11M9.4 10v4.5M12.6 10v4.5"/>',
   undo: '<path d="M8 4L4 8l4 4M4 8h9a5 5 0 010 10h-3"/>',
   redo: '<path d="M14 4l4 4-4 4M18 8H9a5 5 0 000 10h3"/>',

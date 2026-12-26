@@ -4,14 +4,18 @@ import { isGiven } from "#board/labels";
 import type { Point, Rect } from "#board/rect";
 import { onPane } from "#board/view";
 import { speaks } from "#board/write";
-import { entryAt } from "#bones/address";
-import { seenRect } from "#web/board/aim";
-import { say, writeIn } from "#web/board/changes";
+import { arrowAt, entryAt } from "#bones/address";
+import { leadsSeen } from "#web/board/arrows";
+import { say, tell, writeIn } from "#web/board/changes";
 import { WIDEST } from "#web/board/sentences";
+import { seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
-/** What somebody is typing: the name of a box, or a sentence on the board. */
-type Typed = { readonly path: string } | { readonly note: string; readonly at: Point };
+/** What somebody is typing: the name of a box, a sentence on the board, or what an arrow does. */
+type Typed =
+  | { readonly path: string }
+  | { readonly note: string; readonly at: Point }
+  | { readonly led: string; readonly isNew: boolean };
 
 /** With smaller letters, an iPhone comes closer by itself. */
 const LEAST = 16;
@@ -42,9 +46,9 @@ export class Field {
   get isOpen(): boolean {
     return this.typed !== undefined;
   }
-  /** Whether somebody types this sentence right now. Then the field shows it. */
+  /** Whether somebody types this sentence right now, or what this arrow does. Then the field shows it. */
   isAt(note: string): boolean {
-    return this.typed !== undefined && "note" in this.typed && this.typed.note === note;
+    return Object.values(this.typed ?? {}).includes(note);
   }
   /** `first` is the letter that somebody has typed already. */
   write(path: string, first = ""): void {
@@ -60,12 +64,18 @@ export class Field {
       this.element.select();
     }
   }
-  /** A sentence that is there already goes on at its end. */
-  change(note: string, more = ""): void {
-    const one = this.surface.sentences.named(note);
+  /** A sentence that is there already goes on at its end. What an arrow does is short, so that begins anew. */
+  change(note: string, more = "", isNew = false): void {
+    const { sentences, copy } = this.surface;
+    const [one, arrow] = [sentences.named(note), arrowAt(copy.shown, note)];
     if (one) {
       const { x, y } = one.rect;
       this.open({ note, at: [x, y] }, one.says + more, "Write");
+    } else if (arrow) {
+      this.open({ led: note, isNew }, more || arrow.does, "What does it do?");
+      if (more === "") {
+        this.element.select();
+      }
     }
   }
   /** A new sentence, on a line that somebody has drawn. */
@@ -107,6 +117,8 @@ export class Field {
       writeIn(surface, typed.path, element.value.trim());
     } else if (isKept && "note" in typed) {
       say(surface, typed.note, element.value, typed.at);
+    } else if (isKept && "led" in typed) {
+      tell(surface, typed.led, element.value, typed.isNew);
     }
     this.onEnd(isLeft);
     surface.ears.refresh();
@@ -137,11 +149,14 @@ export class Field {
       return;
     }
     const { view, pane } = surface;
-    const rect = seenRect(surface, typed.path);
+    const rect =
+      "led" in typed
+        ? leadsSeen(surface).find(({ name }) => name === typed.led)?.piece
+        : seenRect(surface, typed.path);
     if (rect) {
       const [x, y] = onPane(view, pane, [rect.x, rect.y]);
       const seen = { x, y, wide: rect.wide * view.zoom, high: rect.high * view.zoom };
-      this.placeOver(typed.path, seen);
+      this.placeOver("led" in typed ? undefined : typed.path, seen);
     }
   }
   /** A sentence stands in the field as it's going to stand on the board, with as many lines. */
@@ -159,13 +174,16 @@ export class Field {
       { size: size * zoom, line: line * zoom, align: "left" },
     );
   }
-  /** The name of a page stands above it, that of an empty box in its middle, and any other one at its edge. */
-  private placeOver(path: string, { x, y, wide, high }: Rect): void {
-    const box = entryAt(this.surface.copy.shown, path)?.box;
+  /**
+   * The name of a page stands above it, that of an empty box in its middle, and any other one at its edge. What an
+   * arrow does has no path, and stands in the middle of its longest piece.
+   */
+  private placeOver(path: string | undefined, { x, y, wide, high }: Rect): void {
+    const box = entryAt(this.surface.copy.shown, path ?? "")?.box;
     const line = LEAST * 1.75;
-    const own = Math.max(120, Math.min(260, wide - 12));
+    const own = Math.max(path ? 120 : 150, Math.min(260, wide - 12));
     const letters = { size: LEAST, line, align: "left" } as const;
-    if (!path.includes(".")) {
+    if (path?.includes(".") === false) {
       const rect = { x: x - PAD, y: y - line - 4, wide: Math.max(160, own), high: line };
       this.style(rect, letters);
     } else if (box?.inside) {

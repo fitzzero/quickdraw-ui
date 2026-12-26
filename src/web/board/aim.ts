@@ -1,16 +1,17 @@
 // What a hand would take or do at a point of the window. A finger needs more room around everything than a
 // mouse.
 import type { Lettering } from "#board/labels";
-import { numberOf, rectOf } from "#board/lay";
 import { center, end, holds, other, type Point, type Rect, size, start } from "#board/rect";
 import { under } from "#board/under";
 import { onPane } from "#board/view";
 import type { Letters } from "#skin/skin";
+import { leadsSeen, wordsOf } from "#web/board/arrows";
 import { type Grip, gripsFor, hasGrip } from "#web/board/grips";
-import { rectOn, type Sheet } from "#web/board/sheets";
+import { rectOn, seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { titleAt, titlesOf } from "#web/board/titles";
 
+export { seenRect };
 /** Everything here in pixels of the window. */
 interface Reach {
   /** How far off this hand may be when it draws. */
@@ -31,16 +32,18 @@ interface Reach {
   readonly still: number;
   /** After so many milliseconds without moving, it lifts a box. */
   readonly patience: number;
+  /** How large the dot is for it that an arrow comes out of. */
+  readonly dot: number;
 }
 type Size = Pick<Rect, "wide" | "high">;
 export const MOUSE: Reach = {
   ...{ slack: 9, near: 3, least: { wide: 44, high: 24 }, room: { wide: 90, high: 36 } },
-  ...{ into: 4, grip: [7, 12], rim: 2, still: 4, patience: 450 },
+  ...{ into: 4, grip: [7, 12], rim: 2, still: 4, patience: 450, dot: 20 },
 };
 /** A finger takes an edge only by its grip. */
 export const FINGER: Reach = {
   ...{ slack: 15, near: 10, least: { wide: 64, high: 44 }, room: { wide: 80, high: 48 } },
-  ...{ into: 10, grip: [22, 24], rim: Number.NEGATIVE_INFINITY, still: 8, patience: 380 },
+  ...{ into: 10, grip: [22, 24], rim: Number.NEGATIVE_INFINITY, still: 8, patience: 380, dot: 44 },
 };
 export interface Target {
   readonly sheet: Sheet;
@@ -101,8 +104,27 @@ export function noteAt(surface: Surface, at: Point, { near, least }: Reach): str
   // What was written last lies on top.
   return found.at(-1)?.id;
 }
-/** So near beside a page, a finger that pulls into it draws there: a thumb doesn't hit an edge. */
-const BESIDE = 28;
+/**
+ * So near beside a page, a finger that pulls into it draws there: a thumb doesn't hit an edge. A line that begins
+ * or ends so near belongs to the page, too.
+ */
+export const BESIDE = 28;
+/** The name of the arrow at this point of the window: by its words, or by its line where nothing else can be taken. */
+export function leadAt(
+  surface: Surface,
+  at: Point,
+  { near }: Reach,
+  { lettering, titles }: Measure,
+  target: Target | undefined,
+): string | undefined {
+  const [point, by] = [surface.pointAt(at), (near + 2) / surface.view.zoom];
+  const found = leadsSeen(surface).filter((lead) => {
+    const words = wordsOf(surface, lead, (text) => lettering.wideOf(text, titles));
+    const isOn = !target?.isThing && lead.pieces.some((piece) => holds(piece, point, by));
+    return isOn || (words && holds(words, at, 2));
+  });
+  return found.at(-1)?.name;
+}
 /** The page that a finger is about to pull into, from right beside it. */
 export function pageAhead(surface: Surface, [x, y]: Point, [toX, toY]: Point): Sheet | undefined {
   const near = BESIDE / surface.view.zoom;
@@ -124,15 +146,22 @@ export function isFull({ view, pane }: Surface, sheet: Sheet): boolean {
   return beside < STRIP && above < STRIP + pane.bottom;
 }
 
-/** Where a box is on the board as one sees it right now. */
-export function seenRect(surface: Surface, path: string): Rect | undefined {
-  const sheet = surface.sheetNamed(path.split(".")[0]);
-  const at = sheet ? numberOf(sheet.glide.goal.page, path) : -1;
-  if (!sheet || !sheet.glide.part.isThere[at]) {
+/** So far outside of what is selected the dot stands that an arrow comes out of. */
+const OUT = 18;
+/**
+ * Where that dot is in the window: in the middle of the right side. For a finger it's at the corner, because a
+ * finger takes the edges in their middle. At the edge of the window it stays in sight.
+ */
+export function dotAt(surface: Surface): Point | undefined {
+  const { picked, view, pane, dot, act } = surface;
+  const rect = dot > 0 && !act && picked !== undefined ? seenRect(surface, picked) : undefined;
+  if (!rect) {
     return undefined;
   }
-  const rect = rectOf(sheet.glide.part, at);
-  return { ...rect, x: rect.x + sheet.at[0], y: rect.y + sheet.at[1] };
+  const [left, top] = onPane(view, pane, [rect.x, rect.y]);
+  const right = left + rect.wide * view.zoom + OUT;
+  const down = dot === FINGER.dot ? -OUT / 2 : (rect.high * view.zoom) / 2;
+  return [Math.min(right, Math.max(left, pane.wide - dot / 2)), top + down];
 }
 /** The edges of what is selected at this point of the window. At a corner, those are two. */
 export function edgesAt(

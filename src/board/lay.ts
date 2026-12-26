@@ -8,7 +8,7 @@ import type { BoardRuler } from "#board/letters";
 import type { Rect } from "#board/rect";
 import { newPart, type Part } from "#engine/given";
 import { further, layOut } from "#engine/layout";
-import { type Cell, isLifted, type Page, prepare, wordsOf } from "#engine/page";
+import { type Cell, isLifted, type Page, prepareFor, wordsOf } from "#engine/page";
 import type { Skin } from "#skin/skin";
 
 /** What it takes to show a page: how boxes look, and how big words are. */
@@ -39,7 +39,7 @@ export function layPage(tree: Tree, screen: string, means: Means): Laid {
   if (!top) {
     throw new Error(`no page is called "${screen}"`);
   }
-  const page = prepare(tree, screen, means.skin, nothingFor(top));
+  const page = prepareFor(tree, screen, means.skin, nothingFor(top));
   const part = newPart(page);
   show(page, part, means.over);
   layOut(part, means.ruler, { ...leastOf(top), isLeast: true });

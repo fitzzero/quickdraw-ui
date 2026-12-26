@@ -1,10 +1,11 @@
 // The pages that lie on the board: how each of them is laid out, where it lies, and what one sees of it
 // while something in it is on its way.
 import type { Sized } from "#board/arrange";
-import { type Laid, layPage, type Means, rectOf } from "#board/lay";
+import { type Laid, layPage, type Means, numberOf, rectOf } from "#board/lay";
 import type { Point, Rect } from "#board/rect";
 import { around, entryAt } from "#bones/address";
 import { type Box, entriesOf, type Tree } from "#bones/tree";
+import type { Cell } from "#engine/page";
 import { type Drawn, newDrawn } from "#engine/part";
 import { Glide } from "#web/board/glide";
 
@@ -29,6 +30,28 @@ export const rectOn = ({ laid, place: [x, y] }: Pick<Sheet, "laid" | "place">): 
   ...rectOf(laid.part, 0),
   ...{ x, y },
 });
+
+/** All that one sees on a page, where it is on the board right now. The page itself comes first. */
+export const seenOn = ({
+  glide: { goal, part },
+  at: [x, y],
+}: Sheet): readonly { readonly cell: Cell; readonly rect: Rect }[] =>
+  goal.page.cells
+    .filter(({ at, isBare }) => part.isThere[at] && !isBare)
+    .map((cell) => {
+      const rect = rectOf(part, cell.at);
+      return { cell, rect: { ...rect, x: rect.x + x, y: rect.y + y } };
+    });
+/** The same for one box. */
+export function seenRect({ sheets }: { readonly sheets: Sheets }, path: string): Rect | undefined {
+  const sheet = sheets.all.find(({ name }) => name === path.split(".")[0]);
+  const at = sheet ? numberOf(sheet.glide.goal.page, path) : -1;
+  if (!sheet?.glide.part.isThere[at]) {
+    return undefined;
+  }
+  const rect = rectOf(sheet.glide.part, at);
+  return { ...rect, x: rect.x + sheet.at[0], y: rect.y + sheet.at[1] };
+}
 
 export class Sheets {
   all: readonly Sheet[] = [];

@@ -1,8 +1,9 @@
 // Everything that one sees over the pages, and what a hand is about to do.
 import type { Letters } from "#skin/skin";
-import { seenRect } from "#web/board/aim";
+import { dotAt, seenRect } from "#web/board/aim";
 import type { Field } from "#web/board/field";
 import { faded } from "#web/board/ink";
+import { markArrows } from "#web/board/mark-arrows";
 import { markPages } from "#web/board/mark-pages";
 import { markPicked } from "#web/board/mark-picked";
 import { markSentences } from "#web/board/mark-sentences";
@@ -13,6 +14,7 @@ export function mark(over: Over, surface: Surface, field: Field, words: Letters)
   const { act, hovered, picked } = surface;
   markPages(over, surface, words);
   markSentences(over, surface, field);
+  markArrows(over, surface, field, words);
   const { hand } = over.tint;
   for (const { box, page } of act?.ghosts ?? []) {
     const rect = box === undefined ? undefined : seenRect(surface, box);
@@ -25,5 +27,11 @@ export function mark(over: Over, surface: Surface, field: Field, words: Letters)
     over.ring(under, 2);
   }
   markPicked(over, surface);
+  const dot = dotAt(surface);
+  if (dot) {
+    const size = surface.dot / 2;
+    const rect = { x: dot[0] - size / 2, y: dot[1] - size / 2, wide: size, high: size };
+    over.patch(rect, { fill: hand, round: size });
+  }
   act?.show(over);
 }

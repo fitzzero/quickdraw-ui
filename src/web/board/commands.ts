@@ -2,10 +2,10 @@
 // whole board.
 import { type Rect, spanOf } from "#board/rect";
 import { lookAt, onPane, pageFrom } from "#board/view";
-import { entryAt } from "#bones/address";
+import { arrowAt, entryAt } from "#bones/address";
 import { seenRect } from "#web/board/aim";
 import type { Item } from "#web/board/bar";
-import { elsewhere, onTop, othersOf, remove } from "#web/board/changes";
+import { elsewhere, onTop, othersOf, remove, turnAround } from "#web/board/changes";
 import { addPage } from "#web/board/draw-page";
 import type { Field } from "#web/board/field";
 import { rectOn } from "#web/board/sheets";
@@ -96,23 +96,26 @@ function aboutAll(surface: Surface): readonly Item[] {
 }
 /** Nothing comes back when nothing is selected. */
 function aboutPicked(surface: Surface, field: Field): readonly Item[] | undefined {
-  const { picked, noted, copy, sentences } = surface;
+  const { picked, noted, led, copy, sentences } = surface;
   const box = picked === undefined ? undefined : entryAt(copy.shown, picked)?.box;
   const words = sentences.named(noted);
-  if (!box && !words) {
+  const arrow = arrowAt(copy.shown, led);
+  if (!box && !words && !arrow) {
     return undefined;
   }
   const change = (): void =>
-    picked === undefined ? field.change(noted ?? "") : field.write(picked);
+    picked === undefined ? field.change(noted ?? led ?? "") : field.write(picked);
+  const turn: Item = { icon: "turn", says: "Turn around", onPress: () => turnAround(surface) };
   const top: Item = {
     ...{ icon: "top", says: "On top", isOn: box?.over !== undefined },
     // Only a box can lie on top of its page.
     isOff: !picked?.includes("."),
     onPress: () => onTop(surface),
   };
+  const says = box?.name ?? words?.says ?? (arrow?.does || "What does it do?");
   return [
-    { icon: "name", says: box?.name ?? words?.says ?? "", isName: true, onPress: change },
-    top,
+    { icon: "name", says, isName: true, onPress: change },
+    arrow ? turn : top,
     { icon: "gone", says: "Delete", onPress: () => remove(surface) },
   ];
 }

@@ -72,7 +72,7 @@ export class Opened {
       measure: () => measureOf(this.paint, surface.view.zoom),
       canDraw: this.options.canDraw !== false,
       write: (path) => field.write(path),
-      change: (note) => field.change(note),
+      change: (note, isNew) => field.change(note, "", isNew),
       // Words stand on a line, and not below it.
       writeOn: ({ x, y }) => field.writeOn([x, y - surface.sentences.letters.line]),
       finish: () => field.finish(),

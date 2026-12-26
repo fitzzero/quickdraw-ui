@@ -3,7 +3,7 @@ import { clear } from "#board/clear";
 import type { Point } from "#board/rect";
 import { write } from "#board/write";
 import type { Change } from "#bones/act";
-import { around, entryAt } from "#bones/address";
+import { around, arrowAt, arrowName, entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { type Choice, nextOf } from "#web/board/choice";
 import type { Surface } from "#web/board/surface";
@@ -60,8 +60,35 @@ export function onTop(surface: Surface): void {
   ]);
   surface.pick(picked);
 }
+/** Lets an arrow do something else. A new one and its words are one step for whoever takes that back. */
+export function tell(surface: Surface, name: string, words: string, isNew: boolean): void {
+  const { copy } = surface;
+  const [arrow, does] = [arrowAt(copy.shown, name), words.replaceAll(/\s+/g, " ").trim()];
+  if (arrow && does !== arrow.does) {
+    if (isNew) {
+      copy.undo();
+    }
+    surface.make([{ do: "connect", arrow: { ...arrow, does } }]);
+    surface.note(name);
+  }
+}
+/** Lets the selected arrow go the other way. One that goes there already comes back in its place. */
+export function turnAround(surface: Surface): void {
+  const { led, copy } = surface;
+  const arrow = arrowAt(copy.shown, led);
+  if (arrow) {
+    const back = { ...arrow, from: arrow.to, to: arrow.from };
+    const old = arrowAt(copy.shown, arrowName(back));
+    surface.make([
+      old ? { do: "connect", arrow: { ...arrow, does: old.does } } : { do: "disconnect", arrow },
+      { do: "connect", arrow: back },
+    ]);
+    surface.note(arrowName(back));
+  }
+}
 export function remove(surface: Surface): void {
-  const { picked, noted, copy } = surface;
+  const { picked, noted, led, copy } = surface;
+  const arrow = arrowAt(copy.shown, led);
   if (picked !== undefined) {
     // A page takes its place along. So both come back together, whatever has got that name meanwhile.
     const beside = picked.includes(".") ? undefined : { places: { [picked]: null } };
@@ -71,6 +98,8 @@ export function remove(surface: Surface): void {
     surface.make([...gone, ...left], beside);
   } else if (noted !== undefined) {
     surface.make([], { notes: [{ id: noted, says: null }] });
+  } else if (arrow) {
+    surface.make([{ do: "disconnect", arrow }]);
   }
 }
 /** Writes a sentence on the board, or lets it say or stand something else. Without words, it goes away. */

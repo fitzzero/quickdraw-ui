@@ -26,6 +26,8 @@ export interface Act {
   readonly held?: Sheet | undefined;
   /** A sentence that hangs on the hand, and not where it stands on the board. */
   readonly words?: Sentence;
+  /** Somebody does it with the keyboard. Says whether that was a key for it. */
+  readonly key?: (key: string) => boolean;
   /** Shows what the hand itself does, over all pages. */
   readonly show: (over: Over) => void;
   /** What the mouse looks like meanwhile. */

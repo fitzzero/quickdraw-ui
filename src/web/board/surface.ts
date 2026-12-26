@@ -13,7 +13,7 @@ import {
   type View,
   WORDS_GAP,
 } from "#board/view";
-import { around, entryAt } from "#bones/address";
+import { around, arrowAt, arrowName, entryAt } from "#bones/address";
 import type { Act } from "#web/board/act";
 import type { Choice } from "#web/board/choice";
 import { type Looks, Sentences } from "#web/board/sentences";
@@ -29,11 +29,16 @@ export class Surface {
   /** Where the view is on its way to. */
   goal: View | undefined;
   pane: Pane = { wide: 1, high: 1, top: 0, bottom: 0, side: 0 };
-  /** What is selected: the address of a box, or the number of a sentence. It's never both. */
+  /** What is selected: the address of a box, the number of a sentence, or the name of an arrow. Never two of them. */
   picked: string | undefined;
   noted: string | undefined;
-  /** What is below the mouse: the address of a box, or the number of a sentence. */
+  led: string | undefined;
+  /** What is below the mouse, by the same names. */
   hovered: string | undefined;
+  /** The page below the mouse, or the last one that was. */
+  below: string | undefined;
+  /** How large the dot has to be that an arrow comes out of, for the hand that was here last. */
+  dot = 0;
   act: Act | undefined;
   /** Where a box was drawn right before, where it landed, and when that was. */
   last: (Last & { readonly page: string; readonly when: number }) | undefined;
@@ -70,10 +75,13 @@ export class Surface {
   /** Brings what one sees in line with the drawing. */
   private settle(moved: Moved = new Map()): void {
     const { shown, notes } = this.copy;
-    const { picked, choice, noted } = this;
+    const { picked, choice, noted, led } = this;
     const now = picked && (moved.get(picked) ?? picked);
     this.picked = now && entryAt(shown, now) ? now : undefined;
     this.noted = noted && notes.has(noted) ? noted : undefined;
+    const [from = "", to = ""] = led?.split(" -> ").map((path) => moved.get(path) ?? path) ?? [];
+    const name = arrowName({ from, to });
+    this.led = arrowAt(shown, name) && name;
     this.choice = choice && { ...choice, box: moved.get(choice.box) ?? choice.box };
     this.show(moved);
   }
@@ -104,13 +112,23 @@ export class Surface {
 
   /** Selects a box, or nothing. */
   pick(path: string | undefined): void {
-    [this.picked, this.noted] = [path, undefined];
+    [this.picked, this.noted, this.led] = [path, undefined, undefined];
     this.show();
   }
-  /** Selects a sentence. */
+  /** Selects a sentence, or an arrow by its name. */
   note(id: string): void {
-    [this.picked, this.noted] = [undefined, id];
+    const isLed = arrowAt(this.copy.shown, id) !== undefined;
+    [this.picked, this.noted, this.led] = isLed
+      ? [undefined, undefined, id]
+      : [undefined, id, undefined];
     this.show();
+  }
+  /** What the mouse is over now, and the page there. */
+  hover(hovered: string | undefined, below = this.below): void {
+    if (hovered !== this.hovered || below !== this.below) {
+      [this.hovered, this.below] = [hovered, below];
+      this.ears.wake();
+    }
   }
 
   // --- finding things
