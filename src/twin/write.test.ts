@@ -1,0 +1,187 @@
+import { readdirSync } from "node:fs";
+import { expect, it } from "vitest";
+import type { Tree } from "#bones/tree";
+import {
+  button,
+  column,
+  type Drawing,
+  drawing,
+  each,
+  field,
+  fill,
+  type Filled,
+  link,
+  picture,
+  row,
+  screen,
+  text,
+  title,
+  toggle,
+} from "#draw/index";
+import { type Cells, prepare } from "#engine/page";
+import { bones } from "#skin/bones";
+import { inLight } from "#skin/skin";
+import { choices, type Picked, sample } from "#twin/sample";
+import { write } from "#twin/write";
+
+const bodyOf = (filled: Filled): string => write(filled, bones).body;
+/** What one box became: its element, up to the end of its first tag. */
+const tagOf = (body: string, says: string): string =>
+  body.split("<").find((tag) => tag.includes(says)) ?? "";
+
+const files = await Promise.all(
+  readdirSync("drawings").map(async (file) => {
+    const { default: found } = (await import(`../../drawings/${file.replace(".ts", "")}.ts`)) as {
+      default: Drawing;
+    };
+    return [file, found] as const;
+  }),
+);
+/** Every screen of the drawings: at first sight, and with all that can be on it. */
+const pages = files.flatMap(([file, found]) =>
+  found.boxes
+    .filter(({ kind }) => kind === "screen")
+    .flatMap(({ name }) => {
+      const all = choices(found, name);
+      const picked: Picked = Object.fromEntries(
+        all.map(({ key, states }) => [key, states ?? true]),
+      );
+      return [
+        [`${file}, ${name}`, found, name, {}],
+        [`${file}, ${name} with everything`, found, name, picked],
+      ] as const;
+    }),
+);
+const countOf = ({ cells }: Cells): number =>
+  cells.reduce((count, { rows }) => count + 1 + (rows ? countOf(rows) : 0), 0);
+
+it.each(pages)("writes a sound page without any script: %s", (_, found, name, picked) => {
+  const { head, body } = write(
+    { drawing: found, screen: name, values: sample(found, name, picked) },
+    bones,
+  );
+  expect(`${head}${body}`).not.toMatch(/<script|\son\w+=|javascript:/i);
+  // Every element that opens also closes, in the right order.
+  const open: string[] = [];
+  for (const [, slash, tag = ""] of body.matchAll(/<(\/?)([a-z][a-z0-9]*)/g)) {
+    if (slash) {
+      expect(open.pop()).toBe(tag);
+    } else if (tag !== "input") {
+      open.push(tag);
+    }
+  }
+  expect(open).toEqual([]);
+  // Every box has its element. With everything on the page, that's true for the rows as well.
+  const classes = new Set([...body.matchAll(/class="(b\d+)"/g)].map(([, one]) => one));
+  const page = prepare(found as Tree, name, bones);
+  expect(classes.size).toBeGreaterThanOrEqual(page.cells.length);
+  expect(classes.size).toBeLessThanOrEqual(countOf(page));
+});
+
+const chats = drawing({
+  Chats: screen({
+    Title: title("Your chats"),
+    Path: link,
+    List: column.rest.scrolls({
+      Chat: row.many.high(72)({ Name: text.rest, Online: picture.onlyIn("online") }),
+      Hint: text("No chats yet.").at("middle").onlyIn("empty"),
+    }),
+    Draft: field("Write a message"),
+    Dark: toggle("Dark"),
+    Ask: column.over("Chats").at("middle")({
+      Question: title,
+      Yes: button("Yes"),
+    }),
+  }),
+});
+const nothing = (): void => undefined;
+const said = (more: object = {}): Filled =>
+  fill(chats, "Chats", {
+    Path: { to: "/chats", says: "Chats" },
+    List: null,
+    Chat: each([1], () => ({ is: null, Name: "Ada" })),
+    Draft: { value: "", onType: nothing },
+    Dark: { on: true, onToggle: nothing },
+    Ask: null,
+    ...more,
+  });
+
+it("uses the elements that a browser and a screen reader know", () => {
+  const body = bodyOf(said());
+  expect(tagOf(body, "Your chats")).toMatch(/^h1 /);
+  expect(tagOf(body, "/chats")).toMatch(/^a .*href="\/chats"/);
+  expect(tagOf(body, "Dark")).toMatch(/^button .*role="switch" aria-checked="true"/);
+  expect(tagOf(body, "Write a message")).toMatch(
+    /^input .*placeholder="Write a message" aria-label="Write a message"/,
+  );
+  expect(tagOf(body, 'role="list"')).toContain('aria-label="Chat"');
+  expect(tagOf(body, 'class="r"')).toContain('role="listitem"');
+  // What scrolls can take the focus, or a keyboard could never move it.
+  expect(tagOf(body, 'class="v"')).toContain('tabindex="0" role="group" aria-label="List"');
+  expect(tagOf(body, "Online")).toMatch(/hidden role="img"/);
+});
+
+it("hides what isn't there, and opens a dialog only when it is", () => {
+  expect(tagOf(bodyOf(said()), "No chats yet.")).toContain(" hidden");
+  expect(tagOf(bodyOf(said({ List: "empty" })), "No chats yet.")).not.toContain(" hidden");
+  expect(tagOf(bodyOf(said()), 'class="o"')).toBe('dialog class="o" aria-label="Ask">');
+  const asked = bodyOf(said({ Ask: { Question: "Sure?", Yes: null } }));
+  // Its first title is its name. The page's own title stays the only one of its rank.
+  expect(tagOf(asked, 'class="o"')).toBe('dialog class="o" aria-label="Sure?" open>');
+  expect(tagOf(asked, ">Sure?")).toMatch(/^h2 /);
+  expect(tagOf(asked, ">Yes")).toContain(" disabled");
+});
+
+it("lets nobody write HTML through words", () => {
+  const evil = `"><img src=x onerror=alert(1)>`;
+  const body = bodyOf(
+    said({
+      Chat: each([1], () => ({ is: null, Name: evil })),
+      Draft: { value: evil, onType: nothing, says: evil },
+    }),
+  );
+  expect(body).not.toContain("<img");
+  expect(body).toContain("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;");
+});
+
+it.each([
+  ["/chats", true],
+  ["https://example.com/a?b=1&c=2", true],
+  ["mailto:ada@example.com", true],
+  ["#top", true],
+  ["/a:b", true],
+  ["javascript:alert(1)", false],
+  [" JavaScript:alert(1)", false],
+  ["java\nscript:alert(1)", false],
+  ["data:text/html,<b>", false],
+])("knows where a link may lead: %s", (to, isFine) => {
+  expect(tagOf(bodyOf(said({ Path: { to, says: "Go" } })), ">Go").includes("href=")).toBe(isFine);
+});
+
+it("keeps what sits in the middle in its place, also while it isn't there", () => {
+  const spacer = '<i class="s"></i>';
+  for (const List of [null, "empty"]) {
+    const hint = bodyOf(said({ List })).split(spacer);
+    expect(hint).toHaveLength(3);
+    expect(hint[1]).toContain("No chats yet.");
+  }
+});
+
+it("writes no more rows than a screen can show", () => {
+  const items = Array.from({ length: 500 }, (_, id) => id);
+  const body = bodyOf(
+    said({ Chat: each(items, (id: number) => ({ is: null, Name: `No. ${id}` })) }),
+  );
+  expect(body.match(/role="listitem"/g)).toHaveLength(24);
+});
+
+it("follows the device when the skin knows the dark", () => {
+  const both = write(said(), bones).head;
+  expect(both.match(/<style[^>]*>/g)).toEqual([
+    "<style>",
+    '<style data-colors media="not all and (prefers-color-scheme:dark)">',
+    '<style data-colors media="(prefers-color-scheme:dark)">',
+  ]);
+  const light = write(said(), inLight(bones)).head;
+  expect(light.match(/<style[^>]*>/g)).toEqual(["<style>", "<style data-colors>"]);
+});

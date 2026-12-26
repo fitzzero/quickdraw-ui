@@ -1,0 +1,168 @@
+import { expect, it } from "vitest";
+import {
+  button,
+  column,
+  drawing,
+  each,
+  fill,
+  type Filled,
+  link,
+  row,
+  same,
+  screen,
+  service,
+  text,
+  title,
+} from "#draw/index";
+import { canPress, newPart, type Part, rowsOf, take } from "#engine/given";
+import { prepare } from "#engine/page";
+import { bones } from "#skin/bones";
+
+function partOf({ drawing: tree, screen: address, values }: Filled): Part {
+  const part = newPart(prepare(tree, address, bones));
+  take(part, values);
+  return part;
+}
+/** What is there, with its words. */
+const seen = ({ list, isThere, words }: Part): readonly string[] =>
+  list.cells
+    .filter(({ at }) => isThere[at])
+    .map(({ at, box: { name } }) => (words[at] ? `${name}: ${words[at]}` : name));
+
+const chats = drawing({
+  Chats: screen({
+    Title: title,
+    Home: link("Home"),
+    New: button("New").to("Ask", "opens"),
+    List: column.scrolls.states({
+      filled: { Chat: row.many({ Name: text, Online: text("On").onlyIn("online") }) },
+      empty: { Hint: text("No chats yet.") },
+    }),
+    Offline: text("Offline").over("Chats").onlyIn("offline"),
+    Ask: column.over("Chats")({ Question: title, Yes: button }),
+    Saved: text("Saved").over("Chats"),
+  }),
+  Phone: screen({ Rows: same("Chats.List") }),
+});
+interface Chat {
+  readonly id: number;
+  readonly name: string;
+}
+const people: readonly Chat[] = [
+  { id: 1, name: "Ada" },
+  { id: 2, name: "Ben" },
+];
+const ChatRow = ({ id, name }: Chat): { Name: string; is: "online" | null } => ({
+  Name: name,
+  is: id === 1 ? "online" : null,
+});
+const nothing = (): void => undefined;
+const values = {
+  is: null,
+  Title: "Your chats",
+  Home: "/",
+  New: nothing,
+  List: "filled",
+  Chat: each(people, ChatRow),
+  Ask: null,
+  Saved: false,
+} as const;
+
+it("knows what each box says, and which ones are there", () => {
+  const part = partOf(fill(chats, "Chats", values));
+  expect(seen(part)).toEqual([
+    "Chats",
+    "Title: Your chats",
+    "Home: Home",
+    "New: New",
+    "List",
+    "Chat",
+  ]);
+  const other = fill(chats, "Chats", {
+    ...values,
+    is: ["offline"],
+    Home: { to: "/", says: "Start" },
+    New: { onPress: null, says: "Not now" },
+    List: "empty",
+    Ask: { Question: "Sure?", Yes: { onPress: nothing, says: "Yes" } },
+    Saved: true,
+  });
+  expect(seen(partOf(other))).toEqual([
+    "Chats",
+    "Title: Your chats",
+    "Home: Start",
+    "New: Not now",
+    "List",
+    "Hint: No chats yet.",
+    "Offline: Offline",
+    "Ask",
+    "Question: Sure?",
+    "Yes: Yes",
+    "Saved: Saved",
+  ]);
+});
+
+it("takes new values into the same arrays", () => {
+  const part = partOf(fill(chats, "Chats", values));
+  const { words } = part;
+  take(part, { ...values, Title: "Later" });
+  expect(part.words).toBe(words);
+  expect(words[1]).toBe("Later");
+});
+
+it("hands on the rows of a list, and leaves out a list without any", () => {
+  const part = partOf(fill(chats, "Chats", values));
+  const list = part.list.cells.find(({ rows }) => rows);
+  const rows = list && rowsOf(part, list);
+  expect(rows?.items).toBe(people);
+  const said = people.map((chat) => {
+    const one = newPart(list?.rows ?? { cells: [], scopes: [] });
+    take(one, rows?.row(chat as never, undefined as never));
+    return seen(one);
+  });
+  expect(said).toEqual([
+    ["Chat", "Name: Ada", "Online: On"],
+    ["Chat", "Name: Ben"],
+  ]);
+  const nobody = fill(chats, "Chats", { ...values, Chat: each([], ChatRow) });
+  expect(seen(partOf(nobody))).not.toContain("Chat");
+  const waiting = fill(chats, "Chats", { ...values, Chat: each(undefined, ChatRow) });
+  expect(seen(partOf(waiting))).not.toContain("Chat");
+});
+
+it("finds the values of a part used again in its own object", () => {
+  const Rows = { is: "empty", Chat: each(people, ChatRow) } as const;
+  expect(seen(partOf(fill(chats, "Phone", { Rows })))).toEqual([
+    "Phone",
+    "Rows",
+    "Hint: No chats yet.",
+  ]);
+});
+
+it("asks the box that something is written in, not only the one it lies over", () => {
+  const map = drawing({
+    Home: screen({
+      World: column({ Sea: text("Sea") }),
+      Side: column.onlyIn("open")({ Pin: text("Here").over("World").onlyIn("new") }),
+    }),
+  });
+  const isPinned = (is: "open" | null, Side: "new" | null): boolean =>
+    seen(partOf(fill(map, "Home", { is, Side }))).includes("Pin: Here");
+  expect([isPinned("open", "new"), isPinned("open", null), isPinned(null, "new")]).toEqual([
+    true,
+    false,
+    false,
+  ]);
+});
+
+it("lets a part of a back end say its name", () => {
+  const back = drawing({ Mill: column({ Gate: service, Load: service("Load balancer") }) });
+  const part = newPart(prepare(back, "Mill", bones));
+  take(part, {});
+  expect(seen(part)).toEqual(["Mill", "Gate: Gate · service", "Load: Load balancer"]);
+});
+
+it("knows whether something can be pressed", () => {
+  const some = [nothing, { onPress: nothing }, null, { onPress: null }, undefined];
+  expect(some.map(canPress)).toEqual([true, true, false, false, true]);
+});

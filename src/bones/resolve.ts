@@ -2,6 +2,7 @@
 // can't be is left out and listed, all of it at once. No box moves.
 import { isIn, seek } from "#bones/address";
 import { isOneLine, wrongName, wrongState } from "#bones/names";
+import { sitsAt } from "#bones/place";
 import { type Arrow, type Box, type Entry, entries, isUsed, type Tree } from "#bones/tree";
 
 export interface Wrong {
@@ -52,7 +53,7 @@ function withFacts(box: Box, facts: Changed): Box {
 }
 
 /** The boxes that can stand, each without the facts that can't be. */
-function sound(boxes: readonly Box[], before: string, fail: Fail): readonly Box[] {
+function sound(boxes: readonly Box[], before: string, fail: Fail, around?: Box): readonly Box[] {
   const names = new Map<string, string>();
   const next = boxes.flatMap((box) => {
     const path = before + box.name;
@@ -68,26 +69,27 @@ function sound(boxes: readonly Box[], before: string, fail: Fail): readonly Box[
     }
     names.set(box.name.toLowerCase(), box.name);
     let own = box;
-    for (const [why, without] of wrongFacts(box, before === "")) {
+    for (const [why, without] of wrongFacts(box, around)) {
       fail(path, why);
       own = withFacts(own, without);
     }
-    const inside = sound(box.inside ?? [], `${path}.`, fail);
+    const inside = sound(box.inside ?? [], `${path}.`, fail, box);
     return [withFacts(own, { inside: inside.length === 0 ? undefined : inside })];
   });
   return keep(next, boxes);
 }
 
 type Mistake = readonly [why: string, without: Changed];
-/** What can't be, whatever stands around the box, and the facts that have to go. */
-function* wrongFacts(box: Box, isTop: boolean): Generator<Mistake> {
+/** What can't be, and the facts that have to go. A box at the top has none around it. */
+function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   const { name, kind, words, row, inside = [], same, onlyIn } = box;
   yield* wrongSizes(box);
+  yield* wrongRest(box, around);
   const state = onlyIn === undefined ? undefined : wrongState(onlyIn);
   if (state !== undefined) {
     yield [state, { onlyIn: undefined }];
   }
-  if (kind === "screen" && !isTop) {
+  if (kind === "screen" && around) {
     yield [
       `"${name}" is a screen, so it can't stand inside another box`,
       { kind: undefined, words: undefined },
@@ -112,6 +114,25 @@ export const wrongWords = ({ kind }: Box, words: unknown): string | undefined =>
   isUsed(kind) && typeof words === "string" && words.trim() === ""
     ? `a ${kind} needs words, because not everybody can see it`
     : undefined;
+/** `rest` already says how big a box is in one direction. So nothing else can say it there. */
+function* wrongRest(box: Box, around: Box | undefined): Generator<Mistake> {
+  const why = box.rest && around ? whyNoRest(box, around) : undefined;
+  if (why !== undefined) {
+    yield [`"${box.name}" can't take the rest${why}`, { rest: undefined }];
+  }
+}
+function whyNoRest({ wide, high, at }: Box, { row, scrolls }: Box): string | undefined {
+  if (scrolls) {
+    return ": in a box that scrolls, there is no end to the room";
+  }
+  const [way, size, word] = row ? ([0, wide, "wide"] as const) : ([1, high, "high"] as const);
+  if (size !== undefined) {
+    return ` and be ${size} ${word}`;
+  }
+  return sitsAt(at, way) === "fill"
+    ? undefined
+    : ` and sit at the ${at}: it's as ${word} as all the room there is`;
+}
 /** Every number is a whole one above 0. Which way it goes, a word says. */
 function* wrongSizes({ wide, high, thick, turned, near = [] }: Box): Generator<Mistake> {
   const sizes: readonly (readonly [word: string, without: Changed, size: number | undefined])[] = [

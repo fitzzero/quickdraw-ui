@@ -1,0 +1,157 @@
+import { expect, it } from "vitest";
+import { find } from "#bones/address";
+import type { Tree } from "#bones/tree";
+import {
+  box,
+  button,
+  column,
+  drawing,
+  field,
+  link,
+  model,
+  picture,
+  row,
+  same,
+  screen,
+  service,
+  text,
+  title,
+} from "#draw/index";
+import { type Cell, type Cells, isLifted, isScroller, type Page, prepare } from "#engine/page";
+import { bones } from "#skin/bones";
+import { withoutNames } from "#skin/skin";
+
+const pageOf = (tree: Tree, address: string): Page => prepare(tree, address, bones);
+const names = ({ cells }: Cells): readonly string[] => cells.map(({ box: { name } }) => name);
+function cell(list: Cells, name: string): Cell {
+  const found = list.cells.find((one) => one.box.name === name);
+  if (!found) {
+    throw new Error(`no cell is called ${name}`);
+  }
+  return found;
+}
+
+const chats = drawing({
+  Chats: screen.wide(390).high(844)({
+    Head: row.high(56)({ Title: title("Your chats").rest, New: button("New") }),
+    List: column.rest.scrolls({
+      Chat: row.many.high(72)({ Name: text.rest, Online: picture.onlyIn("online") }),
+      Hint: text("No chats yet.").at("top middle").onlyIn("empty"),
+    }),
+    Ask: column.wide(300).over("Chats").at("middle")({ Topic: field("Chat title") }),
+    Saved: text("Saved").over("Chats").at("bottom"),
+  }),
+});
+
+it("puts every box into one list, each followed by what is inside of it", () => {
+  const page = pageOf(chats, "Chats");
+  const wanted = "Chats Head Title New List Chat Hint Ask Topic Saved".split(" ");
+  expect(names(page)).toEqual(wanted);
+  const around = page.cells.map(({ up }) => page.cells[up]?.box.name);
+  expect(around.join(" ")).toBe(" Chats Head Head Chats List List Chats Ask Chats");
+  expect(page.cells.map(({ at }) => at)).toEqual(wanted.map((_, at) => at));
+  expect([cell(page, "Head").end, cell(page, "List").end, cell(page, "Chats").end]).toEqual([
+    4, 7, 10,
+  ]);
+});
+
+it("keeps the boxes of a row in a list of their own", () => {
+  const page = pageOf(chats, "Chats");
+  const { rows, size, along, look } = cell(page, "Chat");
+  // The list has no size and no look. That's what each of its rows has.
+  expect([size, along, look.line, look.padX]).toEqual([[-1, -1], 1, 0, 0]);
+  expect(rows && names(rows)).toEqual(["Chat", "Name", "Online"]);
+  expect(rows?.cells[0]).toMatchObject({ up: -1, size: [-1, 72], along: 0 });
+  const ids = [...page.cells, ...(rows?.cells ?? [])].map(({ id }) => id);
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
+it("knows where a box sits, how it runs, and what it can do", () => {
+  const page = pageOf(chats, "Chats");
+  expect(cell(page, "Hint").sits).toEqual(["middle", "start"]);
+  expect(cell(page, "Head")).toMatchObject({ along: 0, size: [-1, 56], sits: ["fill", "fill"] });
+  // The size of a screen is what its drawing assumes. The window has the last word.
+  expect(cell(page, "Chats").size).toEqual([-1, -1]);
+  expect(page.cells.filter(isScroller).map(({ box: { name } }) => name)).toEqual(["List"]);
+  // Somebody can type into Ask. Saved only says something.
+  expect([cell(page, "Ask").isDialog, cell(page, "Saved").isDialog]).toEqual([true, false]);
+});
+
+const shop = drawing({
+  Shop: screen({
+    Menu: column.over("World").at("top right")({ Buy: button("Buy") }),
+    Main: row({
+      World: box.rest,
+      Side: column.rest({ Go: button("Go") }),
+    }),
+    Dragon: model.over("Go"),
+    Toast: text.many.over("Shop").at("bottom right"),
+  }),
+  Phone: screen({ Again: same("Shop.Main").rest }),
+});
+
+it("puts what lies over a box behind it, wherever it's written", () => {
+  const page = pageOf(shop, "Shop");
+  expect(names(page)).toEqual("Shop Main World Menu Buy Side Go Dragon Toast".split(" "));
+  const menu = cell(page, "Menu");
+  expect(menu.up).toBe(cell(page, "World").at);
+  expect(menu.within).toBe(0);
+  // A button has no place for something on top. The screen carries it until menus come.
+  expect(cell(page, "Dragon").up).toBe(0);
+  // Where many lie on top, the list has the place, and each of them only its look.
+  const toast = cell(page, "Toast");
+  expect([toast.sits, isLifted(toast)]).toEqual([["end", "end"], true]);
+  const [first] = toast.rows?.cells ?? [];
+  expect(first && [first.sits, isLifted(first), first.look.fill]).toEqual([
+    ["fill", "fill"],
+    false,
+    bones.over?.fill,
+  ]);
+});
+
+it("says who shares the rest", () => {
+  const page = pageOf(shop, "Shop");
+  expect([cell(page, "World").isShared, cell(page, "Side").isShared]).toEqual([true, true]);
+  expect(cell(pageOf(shop, "Phone"), "Again").isShared).toBe(false);
+});
+
+it("gives a part used again its own facts on top of the part's", () => {
+  const page = pageOf(shop, "Phone");
+  expect(names(page)).toEqual("Phone Again World Side Go".split(" "));
+  expect(cell(page, "Again")).toMatchObject({ along: 0, box: { rest: true, row: true } });
+  expect(cell(page, "World").needed).toBeUndefined();
+});
+
+it("shows a name where it helps", () => {
+  const home = drawing({
+    Home: screen({
+      Row: row.high(72)({ Inside: column({ Line: text("Hi") }), Space: box, Icon: picture }),
+      Photo: picture.wide(200),
+      Dot: box.wide(12),
+      Drawer: column.over("Home").at("left")({ Go: link("Go") }),
+      Card: column.many({ Line: text }),
+    }),
+    Empty: screen,
+    Gate: service,
+  });
+  const named = (list: Cells): Record<string, unknown> =>
+    Object.fromEntries(list.cells.map((one) => [one.box.name, one.named]));
+  expect(named(pageOf(home, "Home"))).toEqual({
+    // A whole page has its name in the lab, and a low row no room for more of them.
+    ...{ Home: undefined, Row: "edge", Inside: undefined, Line: undefined },
+    ...{ Space: "middle", Icon: undefined, Photo: "middle", Dot: undefined, Card: undefined },
+    // Its edge lies at the edge of the page, so the name would be cut off there.
+    ...{ Drawer: "top", Go: undefined },
+  });
+  expect(named(pageOf(home, "Empty"))).toEqual({ Empty: "middle" });
+  // For a part of a back end, its name is what it says.
+  expect(named(pageOf(home, "Gate"))).toEqual({ Gate: undefined });
+  const silent = prepare(home, "Home", withoutNames(bones));
+  expect(silent.cells.some((one) => one.named)).toBe(false);
+});
+
+it("finds the screen by any address that fits, and says when there is none", () => {
+  expect(pageOf(chats, "Chats").screen).toBe(find(chats, "Chats").path);
+  expect(() => pageOf(chats, "Chat")).not.toThrow();
+  expect(() => pageOf(chats, "Chots")).toThrow(`no box is called "Chots"`);
+});

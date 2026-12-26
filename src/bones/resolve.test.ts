@@ -111,6 +111,20 @@ const mistakes: readonly Mistake[] = [
     { name: "Hint" },
   ],
   [
+    "the rest, and a size in the same direction",
+    [{ name: "List", rest: true, high: 300, wide: 200 }],
+    "Home.List",
+    `"List" can't take the rest and be 300 high`,
+    { name: "List", high: 300, wide: 200 },
+  ],
+  [
+    "the rest, and a place in the same direction",
+    [{ name: "List", rest: true, at: "left middle" }],
+    "Home.List",
+    `"List" can't take the rest and sit at the left middle: it's as high as all the room there is`,
+    { name: "List", at: "left middle" },
+  ],
+  [
     "a screen in a screen",
     [{ name: "Map", kind: "screen", words: "The map", wide: 390 }],
     "Home.Map",
@@ -262,4 +276,20 @@ it("leaves out arrows that can't be, and lists every mistake at once", () => {
     `Home.Save: what an arrow does is one line, without a space around it: "opens\nand closes"`,
   ]);
   expect(tree.arrows).toEqual([{ from: "Home.Save", to: "Home.Hint", does: "opens" }]);
+});
+
+it("knows when a box can take the rest", () => {
+  const wrongIn = (around: Partial<Box>, box: Partial<Box>): readonly string[] => {
+    const inside = [{ name: "Main", rest: true as const, ...box }];
+    return resolve(home({ name: "Row", ...around, inside })).wrong.map(({ what }) => what);
+  };
+  const inRow = { row: true } as const;
+  // The other direction is free.
+  expect(wrongIn(inRow, { high: 40, at: "top" })).toEqual([]);
+  expect(wrongIn({}, { wide: 40, at: "right" })).toEqual([]);
+  expect(wrongIn(inRow, { wide: 40 })).toEqual([`"Main" can't take the rest and be 40 wide`]);
+  expect(wrongIn(inRow, { at: "top middle" })).toHaveLength(1);
+  expect(wrongIn({ scrolls: true }, {})).toEqual([
+    `"Main" can't take the rest: in a box that scrolls, there is no end to the room`,
+  ]);
 });

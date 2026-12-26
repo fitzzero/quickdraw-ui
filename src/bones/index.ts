@@ -1,5 +1,6 @@
 export { find, insideOf, partOf, short } from "#bones/address";
 export { type Needed, needs, type Own } from "#bones/needs";
+export { type Sits, sitsAt, type Way } from "#bones/place";
 export { type Read, resolve, type Wrong } from "#bones/resolve";
 export {
   type Arrow,
