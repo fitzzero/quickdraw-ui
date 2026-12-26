@@ -112,6 +112,12 @@ it("says at once when words don't go together", () => {
   expect(() => box({ Hint: text })).toThrow(
     "a box that holds others is a row({ ... }) or a column({ ... })",
   );
+  // @ts-expect-error: and says nothing
+  expect(() => box("Hello")).toThrow("a plain box says nothing, so give it a kind: text(words)");
+  // @ts-expect-error: words stand right after the kind
+  expect(() => button.wide(120)("Save")).toThrow(
+    "words come once, right after the kind: button(words).wide(120)",
+  );
   // @ts-expect-error: a button doesn't say which way its boxes go
   expect(() => button({ Icon: picture })).toThrow(
     "a box that holds others says .row or .column before its boxes",

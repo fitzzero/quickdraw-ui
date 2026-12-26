@@ -1,6 +1,14 @@
 // The words of a drawing as types. Each one hands on a chain that knows a bit more. So the
 // compiler knows every box, and an editor lists only the words that fit.
 import type { Kind, Place } from "#bones/tree";
+import type {
+  HOLDS_NOTHING,
+  NOTHING_OWN,
+  SAY_WHICH,
+  SAYS_NOTHING,
+  TWIN,
+  WORDS_FIRST,
+} from "#draw/sentences";
 
 /** What a box starts with. A "part" repeats another box. */
 type Start = Kind | "box" | "row" | "column" | "part";
@@ -82,7 +90,9 @@ type Next<K extends Start, F extends string, H extends boolean> = K extends "scr
 
 interface Holds<K extends Start, F extends string> {
   /** What is inside, in its order. */
-  <const In extends Boxes>(inside: In): Drawn<K, F, In>;
+  <const V extends string | Boxes>(
+    inside: V extends string ? Instead<V, NoWords<K>> : V,
+  ): V extends string ? Next<K, F, true> : Drawn<K, F, V>;
   /** What is inside in each of its states: `.states({ empty: { ... }, filled: { ... } })`. */
   states<const S extends States>(states: NoTwins<S>): Drawn<K, F, InStates<S>>;
 }
@@ -96,35 +106,49 @@ interface Turns<K extends Start, F extends string> {
   /** It holds boxes, from top to bottom. */
   readonly column: Holder<K, F>;
 }
-// Sentences as types: the compiler shows them when something else stands in the brackets.
-type HoldsNothing = "a box that holds others is a row({ ... }) or a column({ ... })";
-type SayWhich = "a box that holds others says .row or .column before its boxes";
-type NothingOwn = "a part used again can't hold anything of its own";
+/**
+ * A sentence in the place of what stands in the brackets. V is in it, because the compiler learns
+ * what V is only where it stands. And whatever is refused hands on what it would have made: so
+ * nothing more is said about the rest of the chain.
+ */
+type Instead<V, Sentence> = V extends Sentence ? V : Sentence;
+type NoWords<K> = K extends "box" | "row" | "column" ? typeof SAYS_NOTHING : typeof WORDS_FIRST;
+type NoBoxes<K> = K extends "box" ? typeof HOLDS_NOTHING : typeof SAY_WHICH;
 
 /** A box that holds nothing. */
 export interface Plain<K extends Start, F extends string = never>
   extends Words<K, F, false>, Turns<K, F> {
-  (boxes: K extends "box" ? HoldsNothing : SayWhich): never;
+  <const V extends string | Boxes>(
+    nothing: V extends string ? Instead<V, NoWords<K>> : Instead<V, NoBoxes<K>>,
+  ): V extends string ? Plain<K, F> : Drawn<K, F, V>;
 }
 /** A kind, which can show words. */
 export interface Says<K extends Start> extends Words<K, never, false>, Turns<K, never> {
   /** What the screen says. Without words here, code gives them. */
-  <const V extends string | Boxes>(words: V extends string ? V : SayWhich): Plain<K, "says">;
+  <const V extends string | Boxes>(
+    words: V extends string ? V : Instead<V, NoBoxes<K>>,
+  ): V extends string ? Plain<K, "says"> : Drawn<K, never, V>;
 }
 /** A part used again. */
 export interface Part<F extends string> extends Words<"part", F, false> {
-  (boxes: NothingOwn): never;
+  (nothing: typeof NOTHING_OWN): Part<F>;
 }
-/** A screen. What is inside goes from top to bottom, unless it says `row`. */
-export interface Page<F extends string = never> extends Words<"screen", F, true> {
+/** A screen that has said something. What is inside goes from top to bottom, unless it says `row`. */
+export interface Page<F extends string = never>
+  extends Words<"screen", F, true>, Holds<"screen", F> {
+  /** What is inside goes from left to right. */
+  readonly row: Page<F>;
+}
+/** A screen. */
+export interface Screen extends Words<"screen", never, true> {
   /** What is inside, or the title of the page. */
   <const V extends string | Boxes>(
     insideOrTitle: V,
-  ): V extends string ? Page<F | "says"> : Drawn<"screen", F, V>;
+  ): V extends string ? Page<"says"> : Drawn<"screen", never, V>;
   /** What is inside in each of its states: `.states({ empty: { ... }, filled: { ... } })`. */
-  states<const S extends States>(states: NoTwins<S>): Drawn<"screen", F, InStates<S>>;
+  states<const S extends States>(states: NoTwins<S>): Drawn<"screen", never, InStates<S>>;
   /** What is inside goes from left to right. */
-  readonly row: Page<F>;
+  readonly row: Page;
 }
 
 /** Two boxes in one box need two names, also when they are never there at the same time. */
@@ -137,9 +161,7 @@ type NoTwins<S> = {
 type Others<S, T extends keyof S> = {
   [Q in keyof S]: Q extends T ? never : keyof S[Q];
 }[keyof S];
-type Twin<N extends string> = {
-  readonly [M in `${N} is in another state too: give one of them another name`]: true;
-};
+type Twin<N extends string> = { readonly [M in `${N} ${typeof TWIN}`]: true };
 /** What is inside, whatever state it belongs to. */
 type InStates<S> = {
   readonly [N in { [T in keyof S]: keyof S[T] }[keyof S]]: {

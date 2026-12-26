@@ -3,7 +3,15 @@
 import { settle } from "#bones/settle";
 import type { Arrow, Box, Facts, Kind, Place, Side, Tree } from "#bones/tree";
 import type { Drawing, Right, Tops } from "#draw/check";
-import type { Holder, Page, Part, Plain, Says } from "#draw/words";
+import {
+  HOLDS_NOTHING,
+  NOTHING_OWN,
+  SAY_WHICH,
+  SAYS_NOTHING,
+  TWIN,
+  WORDS_FIRST,
+} from "#draw/sentences";
+import type { Holder, Part, Plain, Says, Screen } from "#draw/words";
 
 /** What a chain has said so far. */
 interface Said {
@@ -97,29 +105,32 @@ function together(states: Readonly<Record<string, Inside>>): Inside {
   const twin = names.find((name, at) => names.indexOf(name) !== at);
   if (twin !== undefined) {
     // An object would keep only the last one, and nobody would notice.
-    throw new Error(`"${twin}" is in another state too, give one of them another name`);
+    throw new Error(`"${twin}" ${TWIN}`);
   }
   return Object.fromEntries(boxes);
 }
-function checkHolds({ holds, facts }: Said): void {
+/** Why these words or boxes can't stand in the brackets, if they can't. */
+function refuse(
+  { facts, holds }: Said,
+  what: string | Inside,
+  isStart: boolean,
+): string | undefined {
   if (facts.same !== undefined) {
-    throw new Error("a part used again can't hold anything of its own");
+    return NOTHING_OWN;
   }
-  if (!holds) {
-    throw new Error(
-      facts.kind === undefined
-        ? "a box that holds others is a row({ ... }) or a column({ ... })"
-        : "a box that holds others says .row or .column before its boxes",
-    );
+  const isPlain = facts.kind === undefined;
+  if (typeof what !== "string") {
+    return holds ? undefined : isPlain ? HOLDS_NOTHING : SAY_WHICH;
   }
+  return isPlain ? SAYS_NOTHING : isStart ? undefined : WORDS_FIRST;
 }
-function chain(said: Said): Chain {
+function chain(said: Said, isStart = false): Chain {
   const next = (what: string | Inside): Chain => {
-    if (typeof what === "string") {
-      return add(self, { words: what });
+    const why = refuse(said, what, isStart);
+    if (why !== undefined) {
+      throw new Error(why);
     }
-    checkHolds(said);
-    return chain({ ...said, inside: what });
+    return typeof what === "string" ? add(self, { words: what }) : chain({ ...said, inside: what });
   };
   const self = Object.assign(next, { [SAID]: said });
   Object.setPrototypeOf(self, WORDS);
@@ -128,7 +139,7 @@ function chain(said: Said): Chain {
 
 /** The types know more than a running chain does. This is the one place where the two meet. */
 const start = <T>(facts: Facts, holds = false): T =>
-  chain({ facts, to: [], inside: {}, holds }) as T;
+  chain({ facts, to: [], inside: {}, holds }, true) as T;
 const kind = <const K extends Kind>(one: K): Says<K> => start({ kind: one });
 
 /** A plain box that holds nothing. */
@@ -138,7 +149,7 @@ export const row: Holder<"row"> = start({ row: true }, true);
 /** A box that holds others, from top to bottom. */
 export const column: Holder<"column"> = start({}, true);
 /** A page. What is inside goes from top to bottom, unless it says `row`. */
-export const screen: Page = start({ kind: "screen" }, true);
+export const screen: Screen = start({ kind: "screen" }, true);
 
 /** A heading: `title("Your chats")`. Without words, code gives them. */
 export const title = kind("title");

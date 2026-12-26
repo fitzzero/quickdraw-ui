@@ -22,4 +22,4 @@ export {
   toggle,
 } from "#draw/draw";
 // Nobody writes these. But an app that makes .d.ts files has to be able to name them.
-export type { Drawn, Holder, Page, Part, Plain, Says } from "#draw/words";
+export type { Drawn, Holder, Page, Part, Plain, Says, Screen } from "#draw/words";

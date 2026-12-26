@@ -43,6 +43,8 @@ function compile(boxes: string): readonly { readonly line: number; readonly says
 }
 
 const NO_BOX = "there is no such box";
+const WORDS_FIRST = "words come once, right after the kind: button(words).wide(120)";
+const SAYS_NOTHING = "a plain box says nothing, so give it a kind: text(words)";
 type Mistake = [mistake: string, boxes: string, line: number, says: string];
 const mistakes: readonly Mistake[] = [
   [
@@ -62,6 +64,24 @@ const mistakes: readonly Mistake[] = [
     `Bar: row,\nSide: same("Bar")({ Save: button }),`,
     2,
     `Argument of type '{ Save: Says<"button">; }' is not assignable to parameter of type '"a part used again can't hold anything of its own"'.`,
+  ],
+  [
+    "words after another fact",
+    `Bar: row,\nSave: button.wide(120)("Save").to("Bar", "opens"),`,
+    2,
+    `Argument of type '"Save"' is not assignable to parameter of type '"${WORDS_FIRST}"'.`,
+  ],
+  [
+    "a title after another fact",
+    `Home: screen.wide(390)("My home")({ Hint: text }),`,
+    1,
+    `Argument of type '"My home"' is not assignable to parameter of type '"${WORDS_FIRST}"'.`,
+  ],
+  [
+    "a plain box that says something",
+    `Main: box("Hello"),`,
+    1,
+    `Argument of type '"Hello"' is not assignable to parameter of type '"${SAYS_NOTHING}"'.`,
   ],
   [
     "a word that doesn't exist",
@@ -109,7 +129,7 @@ const mistakes: readonly Mistake[] = [
     "a fact after the boxes",
     "Main: column({ Hint: text }).rest,",
     1,
-    "Property 'rest' does not exist on type 'Drawn<\"column\", never, { readonly Hint: Says<\"text\">; }>'.",
+    `Property 'rest' does not exist on type 'Drawn<"column", never, { Hint: Says<"text">; }>'.`,
   ],
   [
     "a row that is a column too",
@@ -121,7 +141,7 @@ const mistakes: readonly Mistake[] = [
     "a screen in a screen",
     "Home: screen({\n  Map: screen,\n}),",
     2,
-    "Type 'Page<never>' is not assignable to type 'AnyBox'.",
+    "Type 'Screen' is not assignable to type 'AnyBox'.",
   ],
   [
     "something that is no box",
@@ -145,7 +165,7 @@ const mistakes: readonly Mistake[] = [
     "one name in two states",
     "List: column.states({\n  empty: { Hint: text },\n  failed: { Hint: text },\n}),",
     2,
-    `Property '"Hint is in another state too: give one of them another name"' is missing in type 'Says<"text">'`,
+    `Property '"Hint is in another state too, give one of them another name"' is missing in type 'Says<"text">'`,
   ],
   [
     "a dot in a name",
@@ -198,11 +218,14 @@ it.each(mistakes)("refuses %s", (_, boxes, line, says) => {
 });
 
 it.each([
-  "Home: screen({ Main: box({ Save: button }) }),",
+  // Whatever is refused still counts, so an arrow to what is in it isn't wrong too.
+  `Main: box({ Save: button }),`,
+  `Main: button({ Save: button }),`,
+  `Main: row("Hello")({ Save: button }),`,
   // A name that nobody knows is `any`, and that fits everything.
-  "Home: screen({ Main: colum({ Save: button }), Hint: text }),",
+  `Save: buton("Save"),`,
 ])("says one thing about one mistake: %s", (boxes) => {
-  expect(compile(boxes)).toHaveLength(1);
+  expect(compile(`Home: screen({ ${boxes} Hint: text.to("Save") }),`)).toHaveLength(1);
 });
 
 it("takes an address exactly when the tree finds it", () => {
