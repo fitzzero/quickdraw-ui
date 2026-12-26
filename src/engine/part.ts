@@ -28,8 +28,10 @@ export interface Drawn {
   readonly cuts: { readonly before: number; readonly at: number }[];
   /** The number of its oldest picture of letters. */
   since: number;
+  /** How often its boxes had moved by then. It's -1 when it has to be drawn anyway. */
+  moves: number;
 }
-export const newDrawn = (): Drawn => ({ shapes: new Shapes(), cuts: [], since: 0 });
+export const newDrawn = (): Drawn => ({ shapes: new Shapes(), cuts: [], since: 0, moves: -1 });
 
 /** `pressed` is the number of the box that somebody holds down, or -1. */
 export function drawPart(part: Part, paper: Paper, pen: Pen, drawn: Drawn, pressed: number): void {
@@ -39,6 +41,7 @@ export function drawPart(part: Part, paper: Paper, pen: Pen, drawn: Drawn, press
   const drawing = new Drawing(part, paper, pen, drawn, pressed);
   drawing.draw(0, part.list.cells.length);
   drawn.since = pen.oldest();
+  drawn.moves = part.moves;
 }
 
 /** What is drawn after all other boxes. */

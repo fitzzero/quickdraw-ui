@@ -1,0 +1,161 @@
+import { expect, it } from "vitest";
+import {
+  button,
+  column,
+  drawing,
+  each,
+  field,
+  fill,
+  type Filled,
+  link,
+  row,
+  screen,
+  text,
+  toggle,
+} from "#draw/index";
+import { watch } from "#engine/checks";
+import { newPart, rowsOf, take } from "#engine/given";
+import { List } from "#engine/list";
+import { prepare } from "#engine/page";
+import { bones } from "#skin/bones";
+
+const Chats = drawing({
+  Chats: screen({
+    Head: row({ User: button, Home: link, Find: field, Dark: toggle }),
+    List: column.scrolls({ Chat: row.many({ Name: text }) }),
+    Ask: column.over("Chats")({ Yes: button("Yes") }),
+  }),
+});
+interface Chat {
+  readonly id: number;
+  readonly name: string;
+}
+const CHATS: readonly Chat[] = "Ada Ben Cleo Dan Ella".split(" ").map((name, id) => ({ id, name }));
+const ChatRow = ({ name }: Chat, mark = ""): { Name: string } => ({ Name: name + mark });
+const nothing = (): void => undefined;
+const page = (more: object = {}): Filled =>
+  fill(Chats, "Chats", {
+    User: { onPress: nothing, says: "Ada" },
+    Home: { to: "/", says: "Home" },
+    Find: { value: "", onType: nothing, says: "Find" },
+    Dark: { on: true, onToggle: nothing, says: "Dark" },
+    Chat: each(CHATS, ChatRow),
+    Ask: null,
+    ...more,
+  });
+
+/** Shows one page after the other as a player does, and gives back what was said about that. */
+function watched(...pages: readonly (Filled | (() => Filled))[]): readonly string[] {
+  const said: string[] = [];
+  const checks = watch((what) => said.push(what));
+  const whole = newPart(prepare(Chats, "Chats", bones));
+  const cell = whole.list.cells.find(({ rows }) => rows);
+  const list = cell?.rows && new List(cell.rows);
+  for (const one of pages) {
+    const { values } = typeof one === "function" ? one() : one;
+    take(whole, values);
+    checks.part(whole);
+    for (const old of (cell && list?.give(rowsOf(whole, cell))) ?? []) {
+      take(old, list?.valuesOf(old));
+      checks.part(old);
+    }
+    if (list) {
+      checks.list(list);
+    }
+  }
+  return said;
+}
+
+it("says nothing about a page that's right", () => {
+  const more = [...CHATS, { id: 9, name: "Zoe" }];
+  const Ask = { Yes: nothing, onClose: nothing };
+  expect(watched(page(), page({ Ask }), page({ Chat: each(more, ChatRow) }), page())).toEqual([]);
+});
+
+it("names a list whose items are made anew each time", () => {
+  const copied = (): Filled =>
+    page({
+      Chat: each(
+        CHATS.map((chat) => ({ ...chat })),
+        ChatRow,
+      ),
+    });
+  // A server may send everything again. That happens now and then, and isn't a mistake.
+  const again = copied();
+  expect(watched(page(), again, again, copied())).toEqual([]);
+  const said = watched(copied(), copied(), copied(), copied());
+  expect(said).toHaveLength(1);
+  expect(said[0]).toMatch(
+    /^Chats\.List\.Chat: all 5 rows ran again, and none of them changed\. Hand/,
+  );
+  // The same when what they share is made anew.
+  const shared = (): Filled => page({ Chat: each(CHATS, (chat) => ChatRow(chat), {}) });
+  expect(watched(shared(), shared(), shared())).toHaveLength(1);
+  // Here, every row has something else to say each time.
+  const marked = (mark: string): Filled => page({ Chat: each(CHATS, ChatRow, mark) });
+  expect(watched(marked("a"), marked("b"), marked("c"))).toEqual([]);
+});
+
+it("names a row that shows something else than its item", () => {
+  const withMark = (mark: string): Filled =>
+    page({ Chat: each(CHATS, (chat) => ChatRow(chat, mark)) });
+  const said = watched(withMark("!"), withMark("?"));
+  expect(said).toEqual([
+    expect.stringMatching(/^Chats\.List\.Chat: row \d would look different by now, but its item/),
+  ]);
+  // An item that changes in its place is another reason for the same.
+  const ella = { id: 4, name: "Ella" };
+  const only = page({ Chat: each([ella], ChatRow) });
+  const later = (): Filled => {
+    ella.name = "Ella, away";
+    return only;
+  };
+  expect(watched(only, later)).toHaveLength(1);
+});
+
+it("names whatever can be used and has no words", () => {
+  const said = watched(
+    page({
+      User: { onPress: nothing, says: "" },
+      Home: { to: "/", says: "  " },
+      Find: { value: "", onType: nothing, says: "" },
+      Dark: { on: true, onToggle: nothing, says: "" },
+    }),
+    // It's said once, and not with every picture.
+    page({ User: { onPress: nothing, says: "" } }),
+  );
+  expect(said).toEqual([
+    "Chats.Head.User: a button needs words, because not everybody can see it",
+    "Chats.Head.Home: a link needs words, because not everybody can see it",
+    "Chats.Head.Find: a field needs words, because not everybody can see it",
+    "Chats.Head.Dark: a toggle needs words, because not everybody can see it",
+  ]);
+});
+
+it("names a dialog that nobody can close", () => {
+  expect(watched(page({ Ask: { Yes: nothing } }))).toEqual([
+    expect.stringMatching(/^Chats\.Ask: without `onClose`, neither Escape nor/),
+  ]);
+  // Here, code says that it can't be closed right now.
+  expect(watched(page({ Ask: { Yes: nothing, onClose: null } }))).toEqual([]);
+});
+
+it("names a box that the browser puts somewhere else", () => {
+  const said: string[] = [];
+  const checks = watch((what) => said.push(what));
+  const part = newPart(prepare(Chats, "Chats", bones));
+  take(part, page().values);
+  const { cells } = part.list;
+  for (const { at } of cells) {
+    [part.x[at], part.y[at], part.w[at], part.h[at]] = [at, 0, 100, 40];
+  }
+  const user = cells.find(({ box: { name } }) => name === "User")?.at;
+  for (const _ of cells) {
+    checks.picture(part, (at) => [at, 0, at === user ? 116 : 100, 40.5]);
+  }
+  expect(said).toEqual([
+    expect.stringMatching(
+      /^Chats\.Head\.User: the browser and our layout are 16\.0 pixels apart\./,
+    ),
+  ]);
+});

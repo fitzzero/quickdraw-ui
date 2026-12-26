@@ -62,8 +62,9 @@ test("the engine draws the page in the middle, and a switch gives it to the brow
   for (const name of ["Chats", "Chats page"]) {
     await says(page, name);
     await expect(canvas).toBeVisible();
-    // With something on top, as it is after a press.
+    // With something on top, as it is after a press. It has the focus then, and gives it to the lab.
     await press(middle(page), name === "Chats" ? "New" : "User");
+    await press(page, "engine");
     const engine = await picture();
     await press(page, "browser");
     await expect(canvas).toHaveCount(0);

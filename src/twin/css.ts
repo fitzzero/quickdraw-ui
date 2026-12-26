@@ -63,22 +63,22 @@ const BASE = [
   ":where(.qd input)::placeholder{color:inherit;opacity:1}",
   // What the engine draws.
   ".qd>canvas{position:absolute;left:0;top:0;pointer-events:none}",
-  ":where(.qd h1,.qd h2,.qd p,.qd button,.qd a){white-space:pre-wrap;overflow-wrap:anywhere;text-decoration:none;color:inherit}",
+  ":where(.qd h1,.qd h2,.qd p,.qd span:not(.in),.qd button,.qd a){white-space:pre-wrap;overflow-wrap:anywhere;text-decoration:none;color:inherit}",
   ".qd [hidden]{display:none!important}",
-  ".qd button,.qd a{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}",
+  ".qd button,.qd a,.qd [data-press]{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}",
   ".qd button:disabled{cursor:default}",
   // A spacer. It gets nothing while a box beside it takes the rest.
   ".qd .s{flex:1 1 0%}",
   // Inside of what scrolls, a ring would be cut off at the sides.
   ".qd :focus-visible{outline:2px solid;outline-offset:2px}",
   ".qd .v :focus-visible,.qd .v:focus-visible{outline-offset:-2px}",
+  // It only gets the focus when nothing in it can.
+  ".qd dialog.o:focus-visible{outline:none}",
   // What lies on top has all of the box below it, and is only where it sits.
   ".qd .o{position:absolute;z-index:3;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:visible;display:flex;flex-direction:column;pointer-events:none}",
   ".qd .o>*{pointer-events:auto}",
   ".qd dialog.o{pointer-events:auto}",
   ".qd dialog.o:not([open]){display:none}",
-  ".qd dialog.o:modal{position:fixed}",
-  ".qd dialog.o::backdrop{background:none}",
   ".qd [role=switch]{position:relative}",
   `.qd [role=switch]::before{content:"";position:absolute;left:0;top:calc(50% - ${px(SWITCH.high / 2)});width:${px(SWITCH.wide)};height:${px(SWITCH.high)};border-radius:${px(SWITCH.high / 2)}}`,
   `.qd [role=switch]::after{content:"";position:absolute;left:3px;top:calc(50% - ${px(SWITCH.high / 2 - 3)});width:${px(SWITCH.high - 6)};height:${px(SWITCH.high - 6)};border-radius:${px(SWITCH.high / 2)}}`,
@@ -207,7 +207,9 @@ function scrollerRules(
     // The names in it are placed, and only a placed box cuts those off.
     rule(`${me}>.v`, [
       ...["position:relative", "flex:1 1 0%", "min-width:0"],
-      ...[`border-radius:${px(look.round)}`, ...view],
+      // Whatever a browser brings into view gets as much room around it as everything else.
+      ...[`border-radius:${px(look.round)}`, `scroll-padding:${px(look.padY)} ${px(look.padX)}`],
+      ...view,
     ]),
     rule(`${me}>.v>.in`, [...whole, ...inside]),
   ].join("");
@@ -354,7 +356,7 @@ function colorsOf(cell: Cell, names: Color): string {
     isScroller(cell) ? rule(`${me}::after`, edge) : "",
     // A name has the color of its own box behind it, so it reads as a part of it.
     named ? rule(`${me}::before`, [`color:${css(names)}`, `background:${css(look.fill)}`]) : "",
-    box.kind === "button" ? buttonRules(me, cell) : "",
+    box.kind === "button" ? buttonRules(me, cell) : pressRule(me, cell),
   ].join("");
 }
 function fillOf({ look: { fill, edge, line, crossed } }: Cell): string[] {
@@ -379,6 +381,13 @@ const buttonRules = (me: string, { look: { line, pressed, off } }: Cell): string
     `color:${css(off.ink)}`,
     `box-shadow:${edgeOf(line, off.edge)}`,
   ]);
+/** Another box that somebody can press. While they press something in it, only that one looks like it. */
+const pressRule = (me: string, { needed, holdsUsed, look: { fill, pressed } }: Cell): string =>
+  needed && pressed !== fill
+    ? rule(`${me}[data-press]:active${holdsUsed ? ":not(:has(:active))" : ""}`, [
+        `background:${css(pressed)}`,
+      ])
+    : "";
 /** A toggle has no box around it, only its switch and its words. */
 const toggleRules = (me: string, { look: { line, fill, edge, ink, pressed } }: Cell): string =>
   rule(me, [`color:${css(ink)}`]) +

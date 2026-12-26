@@ -335,10 +335,11 @@ function comeCloser({ page, slide, large }: Shown, { clientX }: MouseEvent): voi
 document.addEventListener("keydown", (event) => {
   const [target] = event.composedPath();
   const one = shown[at];
-  if (target instanceof HTMLInputElement || !one) {
+  const isArrow = event.key === "ArrowRight" || event.key === "ArrowLeft";
+  if (!one || event.defaultPrevented) {
     return;
   }
-  if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+  if (isArrow && !(target instanceof HTMLInputElement)) {
     event.preventDefault();
     // Held down, it flips one page after the other.
     const from = heading ?? at;

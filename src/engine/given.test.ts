@@ -14,7 +14,7 @@ import {
   text,
   title,
 } from "#draw/index";
-import { canPress, newPart, type Part, rowsOf, take } from "#engine/given";
+import { canPress, givenTo, handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
 import { type Cells, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 
@@ -102,12 +102,31 @@ it("knows what each box says, and which ones are there", () => {
   ]);
 });
 
-it("takes new values into the same arrays", () => {
+it("takes new values into the same arrays, and says which boxes that changes", () => {
   const part = partOf(fill(chats, "Chats", values));
   const { words } = part;
-  take(part, { ...values, Title: "Later" });
+  const namesOf = (changed: readonly number[]): readonly (string | undefined)[] =>
+    changed.map((at) => part.list.cells[at]?.box.name);
+  expect(take(part, values)).toEqual([]);
+  expect(namesOf(take(part, { ...values, Title: "Later" }))).toEqual(["Title"]);
   expect(part.words).toBe(words);
   expect(words[1]).toBe("Later");
+  // A dialog comes with everything that is in it.
+  const Ask = { Question: "Sure?", Yes: { onPress: nothing, says: "Yes" } };
+  const asked = take(part, { ...values, Title: "Later", Ask });
+  expect(namesOf(asked)).toEqual(["Ask", "Question", "Yes"]);
+});
+
+it("finds what code gives to a single box", () => {
+  const { list } = partOf(fill(chats, "Chats", values));
+  const Yes = { onPress: nothing, says: "Yes" };
+  const all = { ...values, Ask: { Question: "Sure?", Yes } };
+  const given = (name: string): unknown =>
+    givenTo(list, all, list.cells.find(({ box }) => box.name === name)?.at ?? -1);
+  expect(given("New")).toBe(nothing);
+  expect(given("Ask")).toBe(all.Ask);
+  expect(given("Yes")).toBe(Yes);
+  expect(given("Offline")).toBeUndefined();
 });
 
 it("hands on the rows of a list, and leaves out a list without any", () => {
@@ -160,6 +179,15 @@ it("lets a part of a back end say its name", () => {
   const part = newPart(prepare(back, "Mill", bones));
   take(part, {});
   expect(seen(part)).toEqual(["Mill", "Gate: Gate · service", "Load: Load balancer"]);
+});
+
+it("reads a single value as what it means for a box that can be used", () => {
+  expect(handsOf(nothing)).toEqual({ onPress: nothing });
+  expect(handsOf(null)).toEqual({ onPress: null });
+  expect(handsOf("/home")).toEqual({ to: "/home" });
+  const field = { value: "Hi", onType: nothing };
+  expect(handsOf(field)).toBe(field);
+  expect(handsOf(undefined)).toEqual({});
 });
 
 it("knows whether something can be pressed", () => {

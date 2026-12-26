@@ -5,6 +5,7 @@
 import type { Sits, Way } from "#bones/place";
 import type { Part } from "#engine/given";
 import { type Cell, type Cells, isBlock, isLifted, isScroller, leastOf } from "#engine/page";
+import type { Rect } from "#engine/shape";
 
 /** What layout can't know by itself. On the web the twin answers, on iOS CoreText. */
 export interface Ruler {
@@ -190,9 +191,8 @@ class Layout {
   /** `isSet` says that the height comes from outside, and doesn't follow from what is inside. */
   place(node: Node, left: number, top: number, high: number, isSet: boolean): void {
     const { part, cell, wide } = node;
-    const { at } = cell;
-    [part.x[at], part.y[at], part.w[at], part.h[at]] = [left, top, wide, high];
     node.high = high;
+    stand(part, cell.at, { x: left, y: top, wide, high });
     if (cell.along === 0) {
       this.placeAcross(node, isSet);
     } else {
@@ -275,6 +275,15 @@ class Layout {
       const top = (part.y[cell.at] ?? 0) + shift(over.sits[1], Math.max(0, high - size));
       this.place(node, left, top, size, true);
     }
+  }
+}
+
+/** Writes down where a box stands. Whoever drew the part has to know whether anything in it moved. */
+function stand(part: Part, at: number, rect: Rect): void {
+  const { x, y, w, h } = part;
+  if (x[at] !== rect.x || y[at] !== rect.y || w[at] !== rect.wide || h[at] !== rect.high) {
+    [x[at], y[at], w[at], h[at]] = [rect.x, rect.y, rect.wide, rect.high];
+    part.moves++;
   }
 }
 

@@ -19,6 +19,7 @@
     "./code": "./src/code/index.ts",
     "./skin": "./src/skin/index.ts",
     "./engine": "./src/engine/index.ts",
+    "./checks": "./src/engine/checks.ts",
     "./twin": "./src/twin/index.ts",
     "./web": "./src/web/index.ts",
     "./package.json": "./package.json"

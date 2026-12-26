@@ -3,8 +3,9 @@
   "bones": 13.5,
   "code": 9.5,
   "skin": 1.5,
-  "engine": 9,
+  "engine": 9.5,
+  "checks": 1.5,
   "twin": 10,
-  "web": 21,
+  "web": 25,
   "all": 45
 }
