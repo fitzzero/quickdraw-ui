@@ -32,6 +32,8 @@ export const leastOf = ({
   wide = 390,
   high = kind === "screen" ? 844 : 0,
 }: Box): Pick<Rect, "wide" | "high"> => ({ wide, high });
+/** Whether a page is only as high as what is in it. So it grows with every box, and there is no free room in it. */
+export const isShort = (box: Box): boolean => leastOf(box).high === 0;
 
 /** Lays out one page. It's at least as big as its screen, and grows with what is in it. */
 export function layPage(tree: Tree, screen: string, means: Means): Laid {

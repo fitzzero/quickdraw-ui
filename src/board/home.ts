@@ -6,6 +6,7 @@ import type { Facts, Kind } from "#bones/tree";
 import {
   cellAt,
   insideOf,
+  isShort,
   type Kid,
   kidsOf,
   type Laid,
@@ -78,8 +79,8 @@ export function homeAt(laid: Laid, at: number, way = cellAt(laid.page, at).along
  */
 function grows(laid: Laid, { at, up, size: own, sits, box }: Cell, way: Way): boolean {
   if (up < 0) {
-    // A page has a size. Only a part that others use can go without a height.
-    return way === 1 && leastOf(box).high === 0;
+    // A page has a size. Only a part that others use, or one of a back end, can go without a height.
+    return way === 1 && isShort(box);
   }
   if (own[way] >= 0) {
     return false;

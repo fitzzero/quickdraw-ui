@@ -1,7 +1,7 @@
 // What a hand would take or do at a point of the window. A finger needs more room around everything than a
 // mouse.
 import type { Lettering } from "#board/labels";
-import { numberOf, rectOf } from "#board/lay";
+import { isShort, numberOf, rectOf } from "#board/lay";
 import { center, end, holds, other, type Point, type Rect, size, start } from "#board/rect";
 import { under } from "#board/under";
 import { onPane } from "#board/view";
@@ -23,6 +23,8 @@ interface Reach {
   readonly room: Size;
   /** Into a long one, a bar or a rail, it does from so many pixels on. */
   readonly bar: number;
+  /** So far below a page without free room, it still draws the next box in there. */
+  readonly below: number;
   /** So far inside of an edge it takes that edge. */
   readonly into: number;
   /**
@@ -40,12 +42,14 @@ interface Reach {
 type Size = Pick<Rect, "wide" | "high">;
 export const MOUSE: Reach = {
   ...{ slack: 9, near: 3, least: { wide: 44, high: 24 }, room: { wide: 90, high: 36 }, bar: 28 },
-  ...{ into: 4, grip: [7, 12], rim: 2, still: 4, patience: 450 },
+  ...{ below: 12, into: 4, grip: [7, 12], rim: 2 },
+  ...{ still: 4, patience: 450 },
 };
 /** A finger takes an edge only by its grip. */
 export const FINGER: Reach = {
   ...{ slack: 15, near: 10, least: { wide: 64, high: 44 }, room: { wide: 80, high: 48 }, bar: 35 },
-  ...{ into: 10, grip: [16, 24], rim: Number.NEGATIVE_INFINITY, still: 8, patience: 380 },
+  ...{ below: 28, into: 10, grip: [16, 24], rim: Number.NEGATIVE_INFINITY },
+  ...{ still: 8, patience: 380 },
 };
 export interface Target {
   readonly sheet: Sheet;
@@ -67,17 +71,18 @@ const FAR = 2;
 export function targetAt(
   surface: Surface,
   at: Point,
-  { near, least, room, bar }: Reach,
+  { near, least, room, bar, below }: Reach,
   { lettering, titles }: Measure,
 ): Target | undefined {
   const { view, pane, sheets } = surface;
   const point = surface.pointAt(at);
   const wideOf = (words: string): number => lettering.wideOf(words, titles);
+  const isFar = (sheet: Sheet): boolean => rectOn(sheet).wide * view.zoom < least.wide * FAR;
   for (const sheet of [...sheets.all].reverse()) {
     const { zoom } = view;
     const [x, y] = [point[0] - sheet.at[0], point[1] - sheet.at[1]];
     const { wide, high } = rectOn(sheet);
-    if (wide * zoom < least.wide * FAR && holds({ x: 0, y: 0, wide, high }, [x, y])) {
+    if (isFar(sheet) && holds({ x: 0, y: 0, wide, high }, [x, y])) {
       return { sheet, path: sheet.name, isThing: true, isFar: true };
     }
     const [name, box] = [least, room].map((one) => ({
@@ -93,7 +98,16 @@ export function targetAt(
       return { sheet, path: title.path, isThing: true, isName: true };
     }
   }
-  return undefined;
+  const short = sheets.all.find(
+    (sheet) => !isFar(sheet) && isBelow(sheet, point, below / view.zoom),
+  );
+  return short && { sheet: short, path: short.name, isThing: false };
+}
+/** Whether a point is right below a page that is only as high as what is in it. There, its next box begins. */
+function isBelow(sheet: Sheet, [x, y]: Point, reach: number): boolean {
+  const { wide, high } = rectOn(sheet);
+  const [left, top] = sheet.at;
+  return isShort(sheet.box) && holds({ x: left, y: top + high, wide, high: reach }, [x, y]);
 }
 /** The number of the sentence at this point of the window. From afar, they are small. */
 export function noteAt(surface: Surface, at: Point, { near, least }: Reach): string | undefined {

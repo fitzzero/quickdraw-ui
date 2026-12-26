@@ -75,17 +75,17 @@ for (const hand of ["mouse", "finger"] as const) {
     test.skip(isFinger && browserName !== "chromium", "Only Chrome lets a test do that");
     await page.setViewportSize(isFinger ? PHONE : DESK);
     const board = await Board.open(page, isFinger);
-    await board.pull([40, 80], [320, 620]);
+    await board.pull([40, 80], [250, 500]);
     await become(board, "Service");
     await board.type("Shop");
-    for (const [name, kind] of [
-      ["Orders", "Database"],
-      ["Mails", "Queue"],
-      ["Every night", "Job"],
+    // A service is only as high as what is in it. So the next box begins at its end, or right below that.
+    for (const [name, kind, below] of [
+      ["Orders", "Database", -5],
+      ["Mails", "Queue", 5],
+      ["Every night", "Job", 9],
     ] as const) {
-      // A service is only as high as what is in it, so the next box begins at its lower end.
       const { x, y, wide, high } = await board.where("Shop");
-      await board.pull([x + 14, y + high - 5], [x + wide - 14, y + high + 60]);
+      await board.pull([x + 14, y + high + below], [x + wide - 14, y + high + 60]);
       await become(board, kind);
       await board.type(name);
     }

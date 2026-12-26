@@ -60,6 +60,8 @@ export class Bar {
   constructor(onPress: (press: () => void, isByHand: boolean) => void) {
     const { element } = this;
     element.className = "bar";
+    // On a board that one can only look at, there is none.
+    element.hidden = true;
     element.setAttribute("role", "toolbar");
     element.setAttribute("aria-label", "Board");
     element.append(...this.parts, this.choose.element);
@@ -76,6 +78,7 @@ export class Bar {
   // --- what is in it
 
   show(groups: Groups): void {
+    this.element.hidden = false;
     this.groups = groups;
     this.items.clear();
     const [always, about, comes] = groups;

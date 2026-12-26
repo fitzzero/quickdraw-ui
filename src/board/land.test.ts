@@ -527,6 +527,24 @@ it("lies on top of what nobody wants to see torn apart", () => {
 
 // --- what the language and the board ask for
 
+it("draws a back end box by box, although a service has no room beyond what is in it", () => {
+  // The first one is much higher than the empty page. The next ones begin at its end, or right below that.
+  const strokes: readonly Stroke[] = [
+    ["Orders", 20, 30, 370, 140],
+    ["Mails", 20, 134, 372, 222],
+    ["Every night", 22, 246, 368, 330],
+  ];
+  for (const slack of [10, 30]) {
+    const [first] = land(pageOf("Shop: service\n"), { from: [30, 40], to: [360, 260], slack });
+    expect(first?.how).toBe("inside");
+  }
+  expect(drawAll(pageOf("Shop: service\n"), strokes)).toBe(`Shop: service
+  Orders: 112 high
+  Mails: 88 high
+  Every night: 84 high
+`);
+});
+
 it("draws for the state that is shown", () => {
   const list = `  List: rest
     First: 60 high, only in full
