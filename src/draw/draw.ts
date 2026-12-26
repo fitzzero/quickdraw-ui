@@ -1,0 +1,208 @@
+// The words of a drawing as running code. Each one adds a fact and hands on a new chain.
+// words.ts has their types, and check.ts what the compiler refuses in a whole drawing.
+import { settle } from "#bones/settle";
+import type { Arrow, Box, Facts, Kind, Place, Side, Tree } from "#bones/tree";
+import type { Drawing, Right, Tops } from "#draw/check";
+import {
+  HOLDS_NOTHING,
+  NOTHING_OWN,
+  SAY_WHICH,
+  SAYS_NOTHING,
+  TWIN,
+  WORDS_FIRST,
+} from "#draw/sentences";
+import type { Holder, Part, Plain, Says, Screen } from "#draw/words";
+
+/** What a chain has said so far. */
+interface Said {
+  readonly facts: Facts;
+  readonly to: readonly Pick<Arrow, "to" | "does">[];
+  readonly inside: Inside;
+  /** Whether it can hold boxes. */
+  readonly holds: boolean;
+}
+const SAID = Symbol("said");
+/** Called with words it says them, called with boxes it holds them. */
+interface Chain {
+  (what: string | Inside): Chain;
+  readonly [SAID]: Said;
+}
+type Inside = Readonly<Record<string, Chain>>;
+
+/** A word without brackets, such as `rest`. */
+const word = (act: (from: Chain) => Chain): PropertyDescriptor => ({
+  get(this: Chain) {
+    return act(this);
+  },
+});
+/** A word with something in brackets, such as `wide(280)`. */
+const given = <V extends readonly unknown[]>(
+  act: (from: Chain, ...values: V) => Chain,
+): PropertyDescriptor => ({
+  value(this: Chain, ...values: V) {
+    return act(this, ...values);
+  },
+});
+const near = (side: Side): PropertyDescriptor =>
+  given((from, to: string, by?: number) => {
+    const { facts, ...said } = from[SAID];
+    const place = { side, to, ...(by !== undefined && { by }) };
+    return chain({ ...said, facts: { ...facts, near: [...(facts.near ?? []), place] } });
+  });
+
+/** Every word that can follow another one. All chains share them, so a box costs little. */
+const WORDS = Object.create(null, {
+  rest: word((from) => add(from, { rest: true })),
+  many: word((from) => add(from, { many: true })),
+  scrolls: word((from) => add(from, { scrolls: true })),
+  row: word((from) => hold(from, { row: true })),
+  column: word((from) => hold(from, {})),
+  wide: given((from, wide: number) => add(from, { wide })),
+  high: given((from, high: number) => add(from, { high })),
+  thick: given((from, thick: number) => add(from, { thick })),
+  over: given((from, over: string) => add(from, { over })),
+  at: given((from, at: Place) => add(from, { at })),
+  behind: near("behind"),
+  inFrontOf: near("in front of"),
+  rightOf: near("right of"),
+  leftOf: near("left of"),
+  above: near("above"),
+  below: near("below"),
+  turned: given((from, degrees: number, side: "left" | "right") =>
+    add(from, { turned: side === "left" ? degrees : -degrees }),
+  ),
+  onlyIn: given((from, onlyIn: string) => add(from, { onlyIn })),
+  to: given((from, to: string, does?: string) => {
+    const said = from[SAID];
+    return chain({ ...said, to: [...said.to, { to, does: does ?? "" }] });
+  }),
+  states: given((from, states: Readonly<Record<string, Inside>>) => from(together(states))),
+}) as object;
+
+function add(from: Chain, facts: Facts): Chain {
+  const said = from[SAID];
+  const twice = Object.keys(facts).find((fact) => fact in said.facts);
+  if (twice !== undefined) {
+    throw new Error(`"${twice}" is said twice`);
+  }
+  return chain({ ...said, facts: { ...said.facts, ...facts } });
+}
+/** Makes a row or a column of a box. A screen is a column until it says `row`. */
+function hold(from: Chain, facts: Facts): Chain {
+  const { holds, facts: before } = from[SAID];
+  if (holds && before.kind !== "screen") {
+    throw new Error("a box is a row or a column, not both");
+  }
+  const { [SAID]: said } = add(from, facts);
+  return chain({ ...said, holds: true });
+}
+/** The boxes of all states, and each one knows its state. */
+function together(states: Readonly<Record<string, Inside>>): Inside {
+  const boxes = Object.entries(states).flatMap(([onlyIn, inside]) =>
+    Object.entries(inside).map(([name, box]) => [name, add(box, { onlyIn })] as const),
+  );
+  const names = boxes.map(([name]) => name);
+  const twin = names.find((name, at) => names.indexOf(name) !== at);
+  if (twin !== undefined) {
+    // An object would keep only the last one, and nobody would notice.
+    throw new Error(`"${twin}" ${TWIN}`);
+  }
+  return Object.fromEntries(boxes);
+}
+/** Why these words or boxes can't stand in the brackets, if they can't. */
+function refuse(
+  { facts, holds }: Said,
+  what: string | Inside,
+  isStart: boolean,
+): string | undefined {
+  if (facts.same !== undefined) {
+    return NOTHING_OWN;
+  }
+  const isPlain = facts.kind === undefined;
+  if (typeof what !== "string") {
+    return holds ? undefined : isPlain ? HOLDS_NOTHING : SAY_WHICH;
+  }
+  return isPlain ? SAYS_NOTHING : isStart ? undefined : WORDS_FIRST;
+}
+function chain(said: Said, isStart = false): Chain {
+  const next = (what: string | Inside): Chain => {
+    const why = refuse(said, what, isStart);
+    if (why !== undefined) {
+      throw new Error(why);
+    }
+    return typeof what === "string" ? add(self, { words: what }) : chain({ ...said, inside: what });
+  };
+  const self = Object.assign(next, { [SAID]: said });
+  Object.setPrototypeOf(self, WORDS);
+  return self;
+}
+
+/** The types know more than a running chain does. This is the one place where the two meet. */
+const start = <T>(facts: Facts, holds = false): T =>
+  chain({ facts, to: [], inside: {}, holds }, true) as T;
+const kind = <const K extends Kind>(one: K): Says<K> => start({ kind: one });
+
+/** A plain box that holds nothing. */
+export const box: Plain<"box"> = start({});
+/** A box that holds others, from left to right. */
+export const row: Holder<"row"> = start({ row: true }, true);
+/** A box that holds others, from top to bottom. */
+export const column: Holder<"column"> = start({}, true);
+/** A page. What is inside goes from top to bottom, unless it says `row`. */
+export const screen: Screen = start({ kind: "screen" }, true);
+
+/** A heading: `title("Your chats")`. Without words, code gives them. */
+export const title = kind("title");
+/** Words to read: `text("No chats yet.")`. Without words, code gives them. */
+export const text = kind("text");
+/** A photo, an icon or a chart. */
+export const picture = kind("picture");
+/** Something to press: `button("Save")`. */
+export const button = kind("button");
+/** It leads to another page: `link("Home")`. */
+export const link = kind("link");
+/** Something to type into. Its words stand there while it's empty. */
+export const field = kind("field");
+/** A switch, to turn something on and off. */
+export const toggle = kind("switch");
+/** A 3D model. */
+export const model = kind("3D model");
+
+/** A part of the back end that answers others. */
+export const service = kind("service");
+/** Where data stays. */
+export const database = kind("database");
+/** A place where files lie. */
+export const files = kind("files");
+/** Work that waits for its turn. */
+export const queue = kind("queue");
+/** Work that runs by itself, at a certain time or again and again. */
+export const job = kind("job");
+/** Something that belongs to somebody else. */
+export const external = kind("external");
+
+/** The same part once more, by its address: `same("Home.Sidebar")`. */
+export const same = <const A extends string>(part: A): Part<`same as ${A}`> =>
+  start({ same: part });
+
+/** A whole drawing, as the only thing in its file: `export default drawing({ ... })`. */
+export function drawing<const D extends Tops>(boxes: Right<D>): Drawing<D> {
+  const { tree, wrong } = settle(treeOf(boxes as unknown as Inside));
+  if (wrong.length > 0) {
+    // The compiler can't see these. So here they are, all of them at once.
+    const list = wrong.map((one) => `  ${one.box}: ${one.what}`);
+    throw new Error(`Mistakes in this drawing:\n${list.join("\n")}`);
+  }
+  return tree as Drawing<D>;
+}
+function treeOf(boxes: Inside): Tree {
+  const arrows: Arrow[] = [];
+  const read = (inside: Inside, before: string): readonly Box[] =>
+    Object.entries(inside).map(([name, one]) => {
+      const { facts, to, inside: own } = one[SAID];
+      const path = before + name;
+      arrows.push(...to.map((arrow) => ({ from: path, ...arrow })));
+      return { name, ...facts, inside: read(own, `${path}.`) };
+    });
+  return { boxes: read(boxes, ""), arrows };
+}
