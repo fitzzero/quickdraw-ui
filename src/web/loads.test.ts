@@ -9,5 +9,5 @@ it("loads nothing of a board", async () => {
   });
   const files = Object.keys(metafile.inputs);
   expect(files).toContain("src/web/painter.ts");
-  expect(files.filter((path) => path.includes("board"))).toEqual([]);
+  expect(files.filter((path) => path.includes("board") || path.includes("letters"))).toEqual([]);
 });

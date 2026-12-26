@@ -5,11 +5,11 @@ import { onPane, type Pane, type View } from "#board/view";
 import type { Composer } from "#engine/frame";
 import type { Cell } from "#engine/page";
 import type { Color, Letters } from "#skin/skin";
-import { faded } from "#web/board/ink";
+import { faded, type Ink } from "#web/board/ink";
 import type { Paint } from "#web/board/paint";
 import type { Sheet } from "#web/board/sheets";
-import { clipOf } from "#web/board/spread";
-import type { Writing } from "#web/board/writing";
+import { clipOf, type Seen } from "#web/board/spread";
+import type { Letters as LetterStore } from "#web/letters/letters";
 
 export interface Look {
   readonly edge?: Color;
@@ -24,24 +24,30 @@ export class Over {
   readonly view: View;
   readonly pane: Pane;
   private readonly composer: Composer;
-  private readonly writing: Writing;
-  private readonly places: readonly [boxes: number, letters: number];
+  private readonly store: LetterStore;
+  private readonly ink: Ink;
+  private readonly places: readonly [window: number, board: number];
   private readonly density: number;
+  private readonly isZooming: boolean;
   private readonly clip: ReturnType<typeof clipOf>;
 
   constructor(
     composer: Composer,
     { tint, density }: Paint,
-    writing: Writing,
-    { view, pane }: { readonly view: View; readonly pane: Pane },
+    store: LetterStore,
+    ink: Ink,
+    { view, pane, isZooming }: Pick<Seen, "view" | "pane" | "isZooming">,
   ) {
-    [this.view, this.pane, this.tint] = [view, pane, tint];
-    [this.composer, this.writing, this.density] = [composer, writing, density];
+    [this.view, this.pane, this.tint, this.isZooming] = [view, pane, tint, isZooming];
+    [this.composer, this.store, this.ink, this.density] = [composer, store, ink, density];
     const clip = clipOf(pane, density);
     this.clip = clip;
+    const [ox, oy] = onPane(view, pane, [0, 0]).map((size) =>
+      isZooming ? size * density : Math.round(size * density),
+    ) as [number, number];
     this.places = [
       composer.places.add(0, 0, density, clip),
-      composer.places.add(0, 0, density * writing.zoom, clip),
+      composer.places.add(ox, oy, density * view.zoom, clip, isZooming),
     ];
   }
   /** A box around something on the board. */
@@ -90,7 +96,7 @@ export class Over {
   /** A few words at the lower end of something, on a patch of their own. */
   says(words: string, { x, y, wide, high }: Rect): void {
     const [right, bottom] = onPane(this.view, this.pane, [x + wide, y + high]);
-    const letters = { ...this.writing.ink.lettering.letters, size: 12, weight: 600, line: 20 };
+    const letters = { ...this.ink.lettering.letters, size: 12, weight: 600, line: 20 };
     const own = this.wideOf(words, letters) + 12;
     const at: Point = [
       Math.min(right + 6, this.pane.wide - own - 6),
@@ -102,23 +108,23 @@ export class Over {
   }
   /** Words that begin at this point of the window, always in this size. */
   words(words: string, letters: Letters, at: Point, ink: Color): void {
-    const { composer, places } = this;
-    const { zoom, pictures } = this.writing;
-    const own = { ...letters, size: letters.size / zoom, line: letters.line / zoom };
-    const spot = { x: Math.round(at[0]) / zoom, y: Math.round(at[1]) / zoom, place: places[1] };
-    pictures.put({ words, letters: own, ink }, spot, composer.shapes);
+    const spot = { x: Math.round(at[0]), y: Math.round(at[1]), place: this.places[0] };
+    this.store.put({ words, letters, ink }, spot, this.composer.shapes);
+  }
+  /** Words that stand at this point on the board, and zoom with it. */
+  onBoard(words: string, letters: Letters, [x, y]: Point, ink: Color): void {
+    this.store.put({ words, letters, ink }, { x, y, place: this.places[1] }, this.composer.shapes);
   }
   /** The name of a box once more, where a ring lies over it. */
   name({ glide, at }: Sheet, cell: Cell): void {
-    const { composer, writing, clip, density, view, pane } = this;
-    const [x, y] = onPane(view, pane, at).map((size) => Math.round(size * density)) as [
-      number,
-      number,
-    ];
-    const place = composer.places.add(x, y, view.zoom * density, clip);
-    writing.ink.name(glide.part, { ...cell, place }, composer.shapes);
+    const { composer, ink, clip, density, view, pane, isZooming } = this;
+    const [x, y] = onPane(view, pane, at).map((size) =>
+      isZooming ? size * density : Math.round(size * density),
+    ) as [number, number];
+    const place = composer.places.add(x, y, view.zoom * density, clip, isZooming);
+    ink.name(glide.part, { ...cell, place }, composer.shapes);
   }
   wideOf(words: string, letters: Letters): number {
-    return this.writing.pictures.wideOf(words, letters);
+    return this.store.wideOf(words, letters);
   }
 }
