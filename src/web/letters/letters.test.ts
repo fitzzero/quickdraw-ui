@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { Places } from "#engine/places";
 import { AWAY, BOX, CLIP, FRAGMENT } from "#engine/shader";
 import { Shapes } from "#engine/shape";
 import type { Letters as FontLetters } from "#skin/skin";
 import { rungOf } from "#web/letters/atlas";
+import { type Chunk, newShapeSnapshot } from "#web/letters/compile";
+import { inspectPlaces } from "#web/letters/gl";
 import { LETTERS_TAG } from "#web/letters/letters";
 import { BOARD_FRAGMENT } from "#web/letters/shader";
 import { isDarkInk, isRtlText, Measurer } from "#web/letters/units";
@@ -147,5 +150,91 @@ describe("units and font probes", () => {
     expect((board.words[9 + 5] ?? 0) & 0xffff).toBe(4);
     expect(board.words[9 + 4]).toBe(7);
     expect(board.words[9 + 8]).toBe(LETTERS_TAG);
+  });
+
+  it("matches re-composed Shapes word-for-word and ignores box-only moving places for sharpness", () => {
+    const snap = newShapeSnapshot();
+    const a = new Shapes();
+    a.box({ x: 10, y: 20, wide: 80, high: 30 }, { place: 1, fill: 0xffffffff, round: 4 });
+    expect(snap.matches(a)).toBe(false);
+    snap.save(a);
+    const b = new Shapes();
+    b.box({ x: 10, y: 20, wide: 80, high: 30 }, { place: 1, fill: 0xffffffff, round: 4 });
+    expect(snap.matches(b)).toBe(true);
+    b.box({ x: 0, y: 0, wide: 10, high: 10 }, { place: 0, fill: 0x000000ff });
+    expect(snap.matches(b)).toBe(false);
+
+    const clip = { left: 0, top: 0, right: 800, bottom: 600, round: 0 };
+    const places = new Places();
+    places.add(3.5, 4.25, 2, clip, true); // moving background dots (no lines)
+    places.add(100, 120, 1.5, clip, false); // page at rest
+    places.add(0, 0, 2, clip, false); // window overlay titles at rest
+    const emptyGlyphs = new Uint32Array(0);
+    const line = { id: 0, start: 0, count: 4, place: 1, x: 0, y: 0, wide: 40, high: 20, size: 15 };
+    const chunks: readonly Chunk[] = [
+      {
+        place: 0,
+        start: 0,
+        count: 10,
+        x0: 0,
+        y0: 0,
+        x1: 800,
+        y1: 600,
+        lines: [],
+        glyphs: emptyGlyphs,
+      },
+      {
+        place: 1,
+        start: 10,
+        count: 4,
+        x0: 0,
+        y0: 0,
+        x1: 40,
+        y1: 20,
+        lines: [line],
+        glyphs: emptyGlyphs,
+      },
+      {
+        place: 2,
+        start: 14,
+        count: 4,
+        x0: 0,
+        y0: 0,
+        x1: 40,
+        y1: 20,
+        lines: [{ ...line, place: 2 }],
+        glyphs: emptyGlyphs,
+      },
+    ];
+    expect(inspectPlaces(places, chunks)).toEqual({
+      isMoving: false,
+      primaryScale: 1.5,
+      scales: [15_000, 20_000],
+    });
+  });
+
+  it("restores font and textRendering before measuring when GlyphStore shares the 2D context", () => {
+    const baseCtx = stubContext() as CanvasRenderingContext2D & { textRendering?: string };
+    baseCtx.textRendering = "auto";
+    baseCtx.measureText = (text: string) => {
+      const sizeMatch = /(\d+(?:\.\d+)?)px/.exec(baseCtx.font);
+      const px = Number(sizeMatch?.[1] ?? 14);
+      const extra = baseCtx.textRendering === "geometricPrecision" ? 2 : 0;
+      return {
+        width: [...text].length * (px * 0.5 + extra),
+        actualBoundingBoxLeft: 0,
+        actualBoundingBoxRight: [...text].length * (px * 0.5 + extra),
+        actualBoundingBoxAscent: 11,
+        actualBoundingBoxDescent: 3,
+      } as TextMetrics;
+    };
+    const measurer = new Measurer(baseCtx);
+    const style = measurer.styleOf(FONT, "en");
+    expect(measurer.widthOf(style, "Save")).toBe(28);
+    // Simulate GlyphStore drawing a 22px rung in geometricPrecision on the same 2D context.
+    baseCtx.font = "600 22px sans-serif";
+    baseCtx.textRendering = "geometricPrecision";
+    expect(measurer.widthOf(style, "Due today")).toBe(63);
+    expect(baseCtx.textRendering).toBe("auto");
   });
 });

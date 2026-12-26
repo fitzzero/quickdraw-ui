@@ -97,7 +97,8 @@ export class GlyphStore {
       if (stamp !== started && remaining < budgetMs * 0.2) {
         break;
       }
-      const cost = this.runBatch(exactClass, Math.max(4, remaining / this.perCost));
+      const limit = budgetMs > 100 ? 1e9 : Math.min(36, Math.max(4, remaining / this.perCost));
+      const cost = this.runBatch(exactClass, limit);
       const now = performance.now();
       if (cost > 0) {
         const observed = (now - stamp) / cost;

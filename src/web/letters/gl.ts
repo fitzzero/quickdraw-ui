@@ -23,20 +23,48 @@ export interface Uniforms {
   readonly uBarPx: WebGLUniformLocation | null;
 }
 
-export function inspectPlaces(places: Places): { isMoving: boolean; primaryScale: number } {
+export interface InspectedPlaces {
+  readonly isMoving: boolean;
+  readonly primaryScale: number;
+  readonly scales: readonly number[];
+}
+
+export function inspectPlaces(places: Places, chunks: readonly Chunk[]): InspectedPlaces {
   const { data, count } = places;
+  let isMoving = false;
+  let primaryScale = 0;
+  const scales: number[] = [];
+  for (const chunk of chunks) {
+    if (chunk.lines.length === 0 || chunk.place >= count) {
+      continue;
+    }
+    const signedScale = data[chunk.place * PLACE + 3] ?? 0;
+    const absScale = Math.abs(signedScale);
+    if (signedScale < 0) {
+      primaryScale = isMoving ? primaryScale : absScale;
+      isMoving = true;
+    } else if (primaryScale === 0) {
+      primaryScale = absScale;
+    }
+    const key = Math.round(absScale * 10_000);
+    if (key > 0 && !scales.includes(key)) {
+      scales.push(key);
+    }
+  }
+  return scales.length > 0 ? { isMoving, primaryScale, scales } : inspectRawPlaces(places);
+}
+
+function inspectRawPlaces({ data, count }: Places): InspectedPlaces {
   let isMoving = false;
   let primaryScale = 0;
   for (let row = 0; row < count; row++) {
     const signedScale = data[row * PLACE + 3] ?? 0;
-    if (signedScale < 0) {
-      isMoving = true;
-    }
+    isMoving ||= signedScale < 0;
     if (primaryScale === 0 && signedScale !== 0) {
       primaryScale = Math.abs(signedScale);
     }
   }
-  return { isMoving, primaryScale };
+  return { isMoving, primaryScale, scales: [] };
 }
 
 export function findVisibleChunks(

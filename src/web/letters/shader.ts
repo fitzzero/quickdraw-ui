@@ -109,27 +109,30 @@ void main() {
 
   if (uBarPx > 0.0 && want < uBarPx) {
     uint barUnits = (L.w >> 16) & 0x3fffu;
-    if (barUnits == 0u) {
+    if (barUnits == 0u || want < uBarPx * 0.34) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       return;
     }
     float barWide = (float(barUnits - 1u) / 16.0) * want;
-    float barHigh = max(1.0, want * 0.52);
+    float barHigh = max(1.0, want * 0.4);
     float midY = p.y + barMid * scale;
     vec4 area = vec4(p.x, midY - barHigh * 0.5, p.x + barWide, midY + barHigh * 0.5);
+    if (still > 0.5) {
+      area = floor(area + HALF);
+    }
     if (area.z <= clip.x || area.x >= clip.z || area.w <= clip.y || area.y >= clip.w) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       return;
     }
-    vec2 corner = mix(area.xy, area.zw, side) + (side * 2.0 - 1.0);
+    vec2 corner = mix(area.xy, area.zw, side) + (side * 2.0 - 1.0) * (1.0 - still);
     vec2 pt = clamp(corner, clip.xy, max(clip.xy, clip.zw));
     point = pt;
     vT = vec2(0.0);
     box = area;
     seen = clip;
-    inside = unpackPremul(st.x) * 0.36;
+    inside = unpackPremul(st.x) * 0.4;
     rim = vec4(0.0);
-    sizes = vec4(barHigh * 0.4, 0.0, place.z, 0.0);
+    sizes = vec4(barHigh * 0.5, 0.0, place.z, 0.0);
     vClamp = vec4(0.0);
     vMeta = ivec4(0, 0, 1, 0);
     gl_Position = project(pt);
@@ -147,13 +150,8 @@ void main() {
     S = texelFetch(uE, ivec2(exactIdx & 1023, exactIdx >> 10), 0);
     origin = vec2(floor(q * 0.25), floor(p.y + 0.5));
     uint slotTok = (S.x >> 26) | ((S.y >> 26) << 6);
-    hasExact = (S.y & 0xffffffu) != 0u && slotTok == uTok;
-    if (hasExact) {
-      float ratio = want / uintBitsToFloat(S.w);
-      if (ratio > 1.01) {
-        stretch = ratio;
-      }
-    }
+    hasExact =
+      (S.y & 0xffffffu) != 0u && slotTok == uTok && abs(want - uintBitsToFloat(S.w)) <= 0.05;
   }
 
   if (!hasExact) {

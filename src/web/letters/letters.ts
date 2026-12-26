@@ -76,6 +76,7 @@ export class Letters {
 
   close(): void {
     this.host.remove();
+    this.canvas.width = 0;
     this.isMounted = false;
   }
 
@@ -197,6 +198,10 @@ export class Letters {
     }
     this.isMounted = true;
     const { root, canvas, host } = this;
+    if (canvas.width === 0) {
+      canvas.width = 2048;
+      canvas.height = 704;
+    }
     const smooth = getComputedStyle(root).getPropertyValue("-webkit-font-smoothing").trim();
     const value = smooth === "" ? "antialiased" : smooth;
     canvas.style.cssText = `-webkit-font-smoothing:${value};-moz-osx-font-smoothing:grayscale`;

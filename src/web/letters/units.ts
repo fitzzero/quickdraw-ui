@@ -90,8 +90,6 @@ export class Measurer {
   private readonly styles = new Map<string, FontStyle>();
   private readonly joins = new Map<string, FontJoin>();
   private readonly context: CanvasRenderingContext2D;
-  private activeCss = "";
-  private activeLang = "";
   private nextId = 0;
 
   constructor(context: CanvasRenderingContext2D) {
@@ -101,8 +99,6 @@ export class Measurer {
   reset(): void {
     this.styles.clear();
     this.joins.clear();
-    this.activeCss = "";
-    this.activeLang = "";
   }
 
   styleOf(letters: FontLetters, lang: string): FontStyle {
@@ -226,12 +222,12 @@ export class Measurer {
   }
 
   private rawWidth(cssFont: string, lang: string, text: string): number {
-    if (this.activeCss !== cssFont || this.activeLang !== lang) {
-      this.context.setTransform(1, 0, 0, 1, 0, 0);
-      setContextFont(this.context, cssFont, lang);
-      this.activeCss = cssFont;
-      this.activeLang = lang;
+    const withMode = this.context as CanvasRenderingContext2D & { textRendering?: string };
+    if ("textRendering" in withMode && withMode.textRendering !== "auto") {
+      withMode.textRendering = "auto";
     }
+    this.context.setTransform(1, 0, 0, 1, 0, 0);
+    setContextFont(this.context, cssFont, lang);
     const dir = RTL.test(text) ? "rtl" : "ltr";
     if (this.context.direction !== dir) {
       this.context.direction = dir;
@@ -240,8 +236,6 @@ export class Measurer {
   }
 
   private probeFont(letters: FontLetters, lang: string): FontJoin {
-    this.activeCss = "";
-    this.activeLang = "";
     const probeCss = `${letters.weight} 20px ${letters.font}`;
     return {
       joinsF: differsByPieces(this.context, probeCss, lang, ["fi", "fl", "ff", "ft"]),

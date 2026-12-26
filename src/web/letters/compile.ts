@@ -39,6 +39,43 @@ export interface BuiltTables {
   readonly lineCount: number;
 }
 
+export interface ShapeSnapshot {
+  readonly matches: (shapes: Shapes) => boolean;
+  readonly save: (shapes: Shapes) => void;
+  readonly reset: () => void;
+}
+
+export function newShapeSnapshot(): ShapeSnapshot {
+  let buffer = new Uint32Array(0);
+  let length = -1;
+  return {
+    matches(shapes) {
+      const len = shapes.count * SHAPE;
+      if (len !== length) {
+        return false;
+      }
+      const { words } = shapes;
+      for (let i = 0; i < len; i++) {
+        if (words[i] !== buffer[i]) {
+          return false;
+        }
+      }
+      return true;
+    },
+    save(shapes) {
+      const len = shapes.count * SHAPE;
+      if (len > buffer.length) {
+        buffer = new Uint32Array(Math.max(len, buffer.length * 2, 1024));
+      }
+      buffer.set(shapes.words.subarray(0, len));
+      length = len;
+    },
+    reset() {
+      length = -1;
+    },
+  };
+}
+
 const shapeVersions = new WeakMap<Shapes, number>();
 const hookedShapes = new WeakSet<Shapes>();
 
@@ -111,7 +148,9 @@ class TableBuilder {
   private readonly boxes: Table;
   private readonly styleMap = new Map<string, number>();
   private readonly chunks: Chunk[] = [];
-  private readonly everyGlyph = new Set<number>();
+  private readonly everySeen: Uint8Array;
+  private readonly chunkSeen: Int32Array;
+  private readonly everyList: number[] = [];
 
   private styleCount = 0;
   private instAt = 0;
@@ -119,6 +158,7 @@ class TableBuilder {
   private lineId = 0;
   private letterCount = 0;
 
+  private chunkId = 1;
   private chunkPlace = -1;
   private chunkStart = 0;
   private x0 = 1e9;
@@ -126,13 +166,16 @@ class TableBuilder {
   private x1 = -1e9;
   private y1 = -1e9;
   private chunkLines: CompiledLine[] = [];
-  private chunkGlyphs = new Set<number>();
+  private chunkList: number[] = [];
 
   constructor(letters: Letters, instances: Table, styles: Table, boxes: Table) {
     this.letters = letters;
     this.instances = instances;
     this.styles = styles;
     this.boxes = boxes;
+    const glyphCap = Math.max(1, letters.glyphs.length);
+    this.everySeen = new Uint8Array(glyphCap);
+    this.chunkSeen = new Int32Array(glyphCap);
   }
 
   build(shapes: Shapes): BuiltTables {
@@ -157,7 +200,7 @@ class TableBuilder {
     this.boxes.touch(0, this.boxAt * 2);
     return {
       chunks: this.chunks,
-      allGlyphs: new Uint32Array(this.everyGlyph),
+      allGlyphs: new Uint32Array(this.everyList),
       letterCount: this.letterCount,
       boxCount: this.boxAt,
       lineCount: this.lineId,
@@ -184,12 +227,13 @@ class TableBuilder {
       x1: this.x1,
       y1: this.y1,
       lines: this.chunkLines,
-      glyphs: new Uint32Array(this.chunkGlyphs),
+      glyphs: new Uint32Array(this.chunkList),
     });
     this.chunkStart = this.instAt;
     [this.x0, this.y0, this.x1, this.y1] = [1e9, 1e9, -1e9, -1e9];
     this.chunkLines = [];
-    this.chunkGlyphs = new Set<number>();
+    this.chunkList = [];
+    this.chunkId++;
   }
 
   private styleOf(ink: Color, size: number, roomRight: number, barMid: number): number {
@@ -235,17 +279,24 @@ class TableBuilder {
       if (hasRoom && unit.dx >= shownWide) {
         continue;
       }
+      const gid = unit.glyph.id;
       const dst = this.instAt * 4;
       this.instances.f32[dst] = x + unit.dx;
       this.instances.f32[dst + 1] = baseline;
-      this.instances.u32[dst + 2] = (unit.glyph.id | stId) >>> 0;
+      this.instances.u32[dst + 2] = (gid | stId) >>> 0;
       const barBits = emitted === 0 ? barUnits << 16 : 0;
       this.instances.u32[dst + 3] = (place | barBits) >>> 0;
       this.instAt++;
       this.letterCount++;
       emitted++;
-      this.chunkGlyphs.add(unit.glyph.id);
-      this.everyGlyph.add(unit.glyph.id);
+      if (this.chunkSeen[gid] !== this.chunkId) {
+        this.chunkSeen[gid] = this.chunkId;
+        this.chunkList.push(gid);
+      }
+      if (this.everySeen[gid] === 0) {
+        this.everySeen[gid] = 1;
+        this.everyList.push(gid);
+      }
     }
     if (emitted === 0) {
       return;

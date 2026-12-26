@@ -28,6 +28,7 @@ export class GlyphPlanner {
   private lineSeen = new Float64Array(256);
   private glyphStamp = new Int32Array(4096);
   private exactStamp = new Int32Array(16_384);
+  private knownGlyphs = 0;
   private spareRung = -1;
   private spareAt = 0;
   private primeAt = 0;
@@ -45,16 +46,21 @@ export class GlyphPlanner {
     } else {
       this.lineSeen.fill(0, 0, lineCount);
     }
-    this.spareRung = -1;
-    this.spareAt = 0;
-    this.primeAt = 0;
   }
 
   ensureCapacity(): void {
     const total = this.letters.glyphs.length;
-    const { atlas } = this.store;
-    for (let id = 0; id < total; id++) {
-      atlas.registerGlyph(this.letters.glyphs[id] as Glyph);
+    if (total > this.knownGlyphs) {
+      const { atlas } = this.store;
+      for (let id = this.knownGlyphs; id < total; id++) {
+        atlas.registerGlyph(this.letters.glyphs[id] as Glyph);
+      }
+      this.knownGlyphs = total;
+      if (this.spareRung < -1) {
+        this.spareRung = -1;
+        this.spareAt = 0;
+        this.primeAt = 0;
+      }
     }
     if (total >= this.glyphStamp.length) {
       let size = this.glyphStamp.length;
@@ -309,8 +315,15 @@ export class GlyphPlanner {
     const exactAt = glyphId * 4 + phase;
     const existing = atlas.exactSlots[exactAt];
     if (existing?.token === atlas.token) {
-      existing.pg.used = frameId;
-      return;
+      if (Math.abs(existing.px - wantPx) <= 0.05) {
+        existing.pg.used = frameId;
+        return;
+      }
+      if (existing.pg.used === frameId) {
+        this.singleGlyph[0] = glyphId;
+        this.queueSteps(this.singleGlyph, scale, 0);
+        return;
+      }
     }
     this.lineSeen[lineId] = 0;
     if (this.exactStamp[exactAt] === frameId) {

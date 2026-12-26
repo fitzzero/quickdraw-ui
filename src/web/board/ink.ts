@@ -1,50 +1,56 @@
 // The pen of a board. Lines end where the board's own ruler ends them, because there is no HTML. From afar,
-// words are gray bars, and then nothing.
+// the board painter turns small lines into gray bars, and then nothing.
+import { labelOf, type Lettering, ROOM } from "#board/labels";
 import type { BoardRuler, Line } from "#board/letters";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Pen } from "#engine/part";
 import type { Shapes } from "#engine/shape";
-import type { Color, Letters, Skin } from "#skin/skin";
-import { labelOf, type Lettering, ROOM } from "#board/labels";
+import type { Color, Skin } from "#skin/skin";
 import { inContext } from "#web/context";
-import type { Pictures } from "#web/pictures";
+import type { Letters } from "#web/letters/letters";
 
-/** So large on the screen, letters can be read. And so large, they still are a bar. */
-const [READABLE, VISIBLE] = [5, 1.7];
 /** The same color, but one sees only so much of it. */
 export const faded = (color: Color, part: number): Color =>
   ((color & 0xffffff00) | Math.round((color & 255) * part)) >>> 0;
 
 export class Ink implements Pen {
-  readonly lettering: Lettering;
+  lettering: Lettering;
   /** The page as it will be. Its words stand in the same lines while the boxes are on their way. */
   goal: Part | undefined;
   isHeld = false;
   private readonly ruler: BoardRuler;
-  private readonly pictures: Pictures;
+  private readonly store: Letters;
   private readonly skin: Skin;
-  private readonly zoom: number;
-  /** How many pixels of the screen one of the page has. */
-  private readonly scale: number;
+  private zoom = 0;
 
-  constructor(ruler: BoardRuler, pictures: Pictures, skin: Skin, zoom: number, density: number) {
+  constructor(ruler: BoardRuler, store: Letters, skin: Skin) {
     this.ruler = ruler;
-    this.pictures = pictures;
+    this.store = store;
     this.skin = skin;
-    this.zoom = zoom;
-    this.scale = zoom * density;
     const letters = { ...skin.words, ...skin.names };
-    this.lettering = { letters, zoom, wideOf: (words, own) => pictures.wideOf(words, own) };
+    this.lettering = { letters, zoom: 1, wideOf: (words, own) => store.wideOf(words, own) };
+  }
+  /** Updates the zoom for box labels at rest, and says whether it changed. */
+  setZoom(zoom: number): boolean {
+    if (this.zoom === zoom) {
+      return false;
+    }
+    this.zoom = zoom;
+    this.lettering = { ...this.lettering, zoom };
+    return true;
+  }
+  get hasZoom(): boolean {
+    return this.zoom > 0;
   }
   begin(): void {
-    this.pictures.oldest = this.pictures.next;
+    this.store.oldest = this.store.next;
   }
   oldest(): number {
-    return this.pictures.oldest;
+    return this.store.oldest;
   }
   gone(): number {
-    return this.pictures.gone;
+    return this.store.gone;
   }
 
   write(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {
@@ -63,23 +69,12 @@ export class Ink implements Pen {
     const color = isField ? this.skin.paper.hint : ink;
     for (const [k, line] of lines.entries()) {
       const left = middle ? (wide - line.wide) / 2 : padX + lead;
-      const spot = { x: x + left, y: top + k * letters.line, place };
-      this.line({ words, letters, ink: color, ...line }, spot, shapes);
-    }
-  }
-  private line(
-    { words, letters, ink, from, to, wide }: Line & { words: string; letters: Letters; ink: Color },
-    { x, y, place }: { readonly x: number; readonly y: number; readonly place: number },
-    shapes: Shapes,
-  ): void {
-    const size = letters.size * this.zoom;
-    if (size >= READABLE) {
-      const said = inContext(words, from, to, false);
-      this.pictures.put({ words: said, letters, ink }, { x: this.whole(x), y, place }, shapes);
-    } else if (size >= VISIBLE) {
-      const high = letters.size * 0.4;
-      const bar = { x, y: y + (letters.line - high) / 2, wide, high };
-      shapes.box(bar, { place, fill: faded(ink, 0.4), round: high / 2 });
+      const said = inContext(words, line.from, line.to, false);
+      this.store.put(
+        { words: said, letters, ink: color },
+        { x: x + left, y: top + k * letters.line, place },
+        shapes,
+      );
     }
   }
   name(part: Part, cell: Cell, shapes: Shapes): void {
@@ -93,10 +88,6 @@ export class Ink implements Pen {
     // The line of the box ends beside it.
     shapes.box(rect, { place, fill: look.fill, round: 3 });
     const line = { words, letters, ink: this.skin.paper.names };
-    this.pictures.put(line, { x: this.whole(x + ROOM), y, place }, shapes);
-  }
-  /** Letters begin on a whole pixel. So while a box glides, they need no new picture for each frame. */
-  private whole(x: number): number {
-    return Math.round(x * this.scale) / this.scale;
+    this.store.put(line, { x: x + ROOM, y, place }, shapes);
   }
 }

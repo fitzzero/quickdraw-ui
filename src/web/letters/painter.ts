@@ -4,7 +4,7 @@
 import type { Frame, Painter } from "#engine/frame";
 import type { Places } from "#engine/places";
 import type { Shapes } from "#engine/shape";
-import { buildTables, type Chunk, trackShapes } from "#web/letters/compile";
+import { buildTables, type Chunk, newShapeSnapshot, trackShapes } from "#web/letters/compile";
 import {
   bind2D,
   bindArray,
@@ -31,8 +31,8 @@ import { GlyphPlanner, type MotionPlan } from "#web/letters/plan";
 import { GlyphStore } from "#web/letters/store";
 import { Table } from "#web/letters/table";
 
-const MOVING_BUDGET_MS = 5;
-const REST_BUDGET_MS = 30;
+const MOVING_BUDGET_MS = 4;
+const REST_BUDGET_MS = 8;
 
 export interface BoardPainterOptions {
   readonly isClear?: boolean;
@@ -55,6 +55,7 @@ export interface BoardPainter extends Painter {
   readonly isSharp: () => boolean;
   readonly spare: (budgetMs?: number) => boolean;
   readonly stats: () => BoardStats;
+  readonly reset: (letters: Letters, barsBelowPx?: number) => void;
   readonly close: () => void;
 }
 
@@ -79,6 +80,7 @@ export function newBoardPainter(
     isSharp: () => engine.isSharp,
     spare: (ms) => engine.spare(ms),
     stats: () => engine.stats(),
+    reset: (next, bars) => engine.reset(next, bars),
     paint: (frame) => engine.paint(frame),
     close: () => engine.close(),
   };
@@ -88,18 +90,21 @@ class BoardPainterEngine {
   isSharp = true;
 
   private readonly gl: WebGL2RenderingContext;
-  private readonly letters: Letters;
   private readonly program: WebGLProgram;
   private readonly parallel: unknown;
   private readonly vao: WebGLVertexArrayObject;
-  private readonly store: GlyphStore;
   private readonly instances: Table;
   private readonly styles: Table;
   private readonly boxes: Table;
-  private readonly planner: GlyphPlanner;
+  private readonly snapshot = newShapeSnapshot();
+  private readonly restScales = new Set<number>();
   private readonly movingBudgetMs: number;
   private readonly restBudgetMs: number;
-  private readonly barThreshold: number;
+
+  private letters: Letters;
+  private store: GlyphStore;
+  private planner: GlyphPlanner;
+  private barThreshold: number;
 
   private uniforms: Uniforms | undefined;
   private isLinked = false;
@@ -114,7 +119,7 @@ class BoardPainterEngine {
   private letterCount = 0;
   private boxCount = 0;
   private prevScale = 0;
-  private restScale = -1;
+  private wasMoving = false;
   private wasShown = false;
 
   constructor(gl: WebGL2RenderingContext, letters: Letters, options: BoardPainterOptions) {
@@ -155,6 +160,23 @@ class BoardPainterEngine {
 
   spare(budgetMs = 8): boolean {
     return this.planner.spare(budgetMs);
+  }
+
+  reset(letters: Letters, barsBelowPx = this.barThreshold): void {
+    this.store.close();
+    this.letters.close();
+    this.letters = letters;
+    this.barThreshold = barsBelowPx;
+    this.store = new GlyphStore(this.gl, letters.context, letters.density);
+    this.planner = new GlyphPlanner(letters, this.store, this.instances);
+    this.snapshot.reset();
+    this.restScales.clear();
+    this.compiledShapes = undefined;
+    this.compiledVersion = -1;
+    this.prevScale = 0;
+    this.wasMoving = false;
+    this.wasShown = false;
+    this.isSharp = true;
   }
 
   paint(frame: Frame): void {
@@ -214,29 +236,40 @@ class BoardPainterEngine {
 
   private syncShapes(shapes: Shapes): void {
     const version = trackShapes(shapes);
-    if (shapes !== this.compiledShapes || version !== this.compiledVersion) {
-      const built = buildTables(shapes, this.letters, this.instances, this.styles, this.boxes);
-      this.chunks = built.chunks;
-      this.allGlyphs = built.allGlyphs;
-      this.letterCount = built.letterCount;
-      this.boxCount = built.boxCount;
-      this.planner.resetForScene(built.lineCount);
-      this.compiledShapes = shapes;
-      this.compiledVersion = version;
-    } else {
+    if (shapes === this.compiledShapes && version === this.compiledVersion) {
       this.planner.ensureCapacity();
+      return;
     }
+    this.compiledShapes = shapes;
+    this.compiledVersion = version;
+    if (this.snapshot.matches(shapes)) {
+      this.planner.ensureCapacity();
+      return;
+    }
+    this.snapshot.save(shapes);
+    const built = buildTables(shapes, this.letters, this.instances, this.styles, this.boxes);
+    this.chunks = built.chunks;
+    this.allGlyphs = built.allGlyphs;
+    this.letterCount = built.letterCount;
+    this.boxCount = built.boxCount;
+    this.planner.resetForScene(built.lineCount);
   }
 
   private planMotion(places: Places): MotionPlan {
-    const { isMoving: movingNow, primaryScale } = inspectPlaces(places);
+    const { isMoving: movingNow, primaryScale, scales } = inspectPlaces(places, this.chunks);
     const dir = movingNow && this.prevScale > 0 ? Math.sign(primaryScale - this.prevScale) : 0;
     if (primaryScale > 0) {
       this.prevScale = primaryScale;
     }
     const { atlas } = this.store;
-    if (!movingNow && primaryScale > 0 && this.restScale !== primaryScale) {
-      this.restScale = primaryScale;
+    if (movingNow) {
+      this.wasMoving = true;
+    } else if (this.wasMoving || !allKnown(scales, this.restScales)) {
+      this.wasMoving = false;
+      this.restScales.clear();
+      for (const s of scales) {
+        this.restScales.add(s);
+      }
       atlas.token = (atlas.token % 4095) + 1;
     }
     return { movingNow, primaryScale, dir };
@@ -283,3 +316,6 @@ class BoardPainterEngine {
     }
   }
 }
+
+const allKnown = (scales: readonly number[], known: ReadonlySet<number>): boolean =>
+  scales.every((scale) => known.has(scale));

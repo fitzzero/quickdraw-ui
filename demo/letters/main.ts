@@ -69,7 +69,10 @@ if (!isDom && !isBare && !painter && !webPainter) {
 }
 
 const sheetWidth = Number(query.get("sw") ?? "360");
-const samples = pageKind === "latin" ? LATIN_CHINESE_SAMPLES : SHEET_SAMPLES;
+const baseSamples = pageKind === "latin" ? LATIN_CHINESE_SAMPLES : SHEET_SAMPLES;
+const samples = query.has("noemoji")
+  ? baseSamples.filter(([, lang]) => lang !== "emoji")
+  : baseSamples;
 const writer = pictures ?? letters;
 const scene: SheetScene | BoardScene | PartScene = isBare
   ? {
