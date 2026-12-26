@@ -201,14 +201,28 @@ export function transportBesideAt(
   };
 }
 
+/**
+ * Who has the box in hand that a change would take away. A box that only goes when it's empty stays
+ * with something in it. Then nothing happens, and nobody has to hear about it.
+ */
+function whyHeld(
+  tree: Tree,
+  one: Change,
+  heldWhy: (box: string) => string | undefined,
+): string | undefined {
+  const stays = one.do === "remove" && one.ifEmpty && entryAt(tree, one.box)?.box.inside;
+  return (one.do === "remove" || one.do === "move") && !stays ? heldWhy(one.box) : undefined;
+}
+
 function singleRoomChange(
+  tree: Tree,
   only: Change | undefined,
   heldWhy: (box: string) => string | undefined,
 ): { readonly wanted: Change[]; readonly held: string[]; readonly beside: undefined } {
   if (!only) {
     return { wanted: [], held: [], beside: undefined };
   }
-  const why = only.do === "remove" || only.do === "move" ? heldWhy(only.box) : undefined;
+  const why = whyHeld(tree, only, heldWhy);
   return why === undefined
     ? { wanted: [only], held: [], beside: undefined }
     : { wanted: [], held: [why], beside: undefined };
@@ -227,7 +241,7 @@ function stepRoomChange(
     applied.push({});
     return current;
   }
-  const why = mapped.do === "remove" || mapped.do === "move" ? heldWhy(mapped.box) : undefined;
+  const why = whyHeld(current, mapped, heldWhy);
   if (why !== undefined) {
     held.push(why);
     applied.push({});
@@ -261,7 +275,7 @@ export function takeRoomChanges(
   readonly beside: Beside | undefined;
 } {
   if (changes.length <= 1 && missed.length === 0 && !beside) {
-    const fast = singleRoomChange(changes[0], heldWhy);
+    const fast = singleRoomChange(tree, changes[0], heldWhy);
     const answer = change(tree, fast.wanted);
     return {
       answer,

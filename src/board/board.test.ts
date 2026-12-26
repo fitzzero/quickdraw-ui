@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { alone, Copy, Room, type Sent, type Start, type Stroke, type Who } from "#board/index";
+import type { Change } from "#bones/act";
 import { writeText } from "#bones/text";
 import { equal } from "#bones/tree";
 
@@ -190,6 +191,24 @@ describe("two at once (section 5 table)", () => {
     ada.make([{ do: "remove", box: "Home.Head.Title" }]);
     syncOne(ada, ADA, room, [ada, ben], 3300);
     expect(writeText(room.tree).trim()).toBe("Home: screen, 390 x 844\n  Head");
+  });
+
+  it("says nothing about a box that only goes when it's empty, while somebody types in there", () => {
+    const text = "Home: screen, 390 x 844\n  Row: row\n    Title\n  Empty\n";
+    const room = new Room({ n: 0, text, beside: {} });
+    const take = (id: string, ...changes: readonly Change[]): readonly string[] =>
+      room.take({ id, page: "p-ada", at: room.n, changes }, ADA, 1500).wrong;
+    room.hold({ box: "Home.Row.Title", does: "types" }, BEN, "p-ben", 1000);
+    expect(take("1", { do: "remove", box: "Home.Row", ifEmpty: true })).toEqual([]);
+    // Together with another change, as when a box is carried out of a row.
+    const set = { do: "set", box: "Home.Empty", facts: { high: 40 } } as const;
+    expect(take("2", set, { do: "remove", box: "Home.Row", ifEmpty: true })).toEqual([]);
+    expect(writeText(room.tree)).toBe(text.replace("Empty", "Empty: 40 high"));
+    // An empty one would really go.
+    room.hold({ box: "Home.Empty", does: "types" }, BEN, "p-ben", 1000);
+    expect(take("3", { do: "remove", box: "Home.Empty", ifEmpty: true })).toEqual([
+      "Ben is typing in Empty right now",
+    ]);
   });
 
   it("6. I delete what you changed a second ago: it goes, and my undo brings it back as you left it", () => {
