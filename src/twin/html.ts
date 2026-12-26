@@ -92,9 +92,10 @@ function wordsIn({ part }: Writing, cell: Cell): string {
 /** Where boxes share the rest or scroll, what is inside of them stands a step further in. */
 function wrap(cell: Cell, inside: string): string {
   if (isScroller(cell)) {
-    const name = clean(cell.box.name);
-    // It takes the focus, or nobody could scroll it with the keyboard.
-    return `<div class="v" tabindex="0" role="group" aria-label="${name}"><div class="in">${inside}</div></div>`;
+    // Unless something in it does, it takes the focus, or a keyboard could never move it.
+    const tabindex = /<(button|a|input) | data-press/.test(inside) ? "-1" : "0";
+    const about = written({ tabindex, role: "group", "aria-label": cell.box.name });
+    return `<div class="v"${about}><div class="in">${inside}</div></div>`;
   }
   if (!cell.isShared || (!cell.holds && cell.box.kind === "field")) {
     return inside;

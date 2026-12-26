@@ -77,6 +77,7 @@ class Player implements Stage {
   private readonly watcher = new ResizeObserver(([entry]) => {
     const { width = 0, height = 0 } = entry?.contentRect ?? {};
     [this.wide, this.high] = [width, height];
+    this.size = this.sizeNow();
     // Right now and not with the next frame, so the picture never has another size than the page.
     this.measure();
   });
@@ -94,6 +95,8 @@ class Player implements Stage {
   private isDrawn = false;
   private wide = 0;
   private high = 0;
+  /** The size that the page had in the last frame. */
+  private size = "";
   /** For which density, and for which zoom, the picture is made. */
   private made = "";
   /** For which size of the screen the canvas is made. */
@@ -228,7 +231,13 @@ class Player implements Stage {
     // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
-    const { painter, wide, high } = this;
+    const { painter, wide, high, size } = this;
+    this.size = this.sizeNow();
+    if (this.isDrawn && this.size !== size) {
+      // The watcher comes right after this, in the same frame, and knows it exactly.
+      this.ask();
+      return;
+    }
     const isAsked = !this.isPlain && !this.isPrinting && !this.forced.matches;
     const canDraw = isAsked && wide > 0 && high > 0 && painter?.isReady() === true;
     if (canDraw && (this.isDue || !this.isDrawn)) {
@@ -238,6 +247,10 @@ class Player implements Stage {
       options.checks?.picture(twin.part, (at) => twin.placeAt(twin.part, at));
     }
     this.turn(canDraw);
+  }
+  private sizeNow(): string {
+    const { clientWidth, clientHeight } = this.root;
+    return `${clientWidth} ${clientHeight}`;
   }
   /** The picture for what the screen is like right now. */
   private pictureNow(): Picture {
@@ -305,7 +318,6 @@ class Player implements Stage {
       }
     };
     root.addEventListener("scroll", scrolled, { signal, capture: true, passive: true });
-    window.addEventListener("resize", () => this.draw(), { signal });
     this.followDensity();
     night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });

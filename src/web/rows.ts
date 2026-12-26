@@ -8,14 +8,18 @@ const rowsIn = (list: Element): readonly HTMLElement[] => [
 const listOf = (row: Element): Element | null =>
   row.parentElement?.className === "r" ? row.parentElement.parentElement : null;
 
-/** Makes sure that Tab goes to one of the rows. What scrolls needs no stop of its own then. */
+/**
+ * Makes sure that Tab goes to one of the rows. What scrolls needs a stop of its own only when nothing
+ * in it has one, or a keyboard could never move it.
+ */
 export function setStop(list: Element): void {
   const rows = rowsIn(list);
   const stop = rows.find(({ tabIndex }) => tabIndex === 0) ?? rows[0];
   if (stop) {
     stop.tabIndex = 0;
   }
-  list.closest(".v")?.setAttribute("tabindex", stop ? "-1" : "0");
+  const view = list.closest(".v");
+  view?.setAttribute("tabindex", view.querySelector("button,a,input,[data-press]") ? "-1" : "0");
 }
 /** Tab comes back to the row that had the focus last. */
 export function stopAt(row: HTMLElement): void {

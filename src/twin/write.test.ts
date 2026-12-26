@@ -116,8 +116,10 @@ it("uses the elements that a browser and a screen reader know", () => {
   );
   expect(tagOf(body, 'role="list"')).toContain('aria-label="Chat"');
   expect(tagOf(body, 'class="r"')).toContain('role="listitem"');
-  // What scrolls can take the focus, or a keyboard could never move it.
+  // What scrolls can take the focus, or a keyboard could never move it. With a button in it, that one does.
   expect(tagOf(body, 'class="v"')).toContain('tabindex="0" role="group" aria-label="List"');
+  const Chat = each([1], () => ({ is: null, Name: "Ada", onPress: nothing }));
+  expect(tagOf(bodyOf(said({ Chat })), 'class="v"')).toContain('tabindex="-1" role="group"');
   expect(tagOf(body, "Online")).toMatch(/hidden .*role="img"/);
 });
 
