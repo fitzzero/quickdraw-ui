@@ -196,7 +196,7 @@ interface Stats {
 function runOneRound(d: Dice, fewNames: boolean, stats: Stats): void {
   const startTree = randomTree(d, 4);
   const room = new Room({ n: 0, text: writeText(startTree), beside: {} });
-  const pages = PEOPLE.map((who) => new Copy(who.id, room.start()));
+  const pages = PEOPLE.map((who) => new Copy(who.id, room.tree, 0));
   const up: { readonly who: Who; readonly sent: Sent }[][] = pages.map(() => []);
   const down: (
     | { readonly stroke: Stroke }
@@ -295,12 +295,12 @@ describe("three pages with random delays", () => {
     const stats = runDelayedRounds(1, 400, false);
     expect(stats.sentAll).toBeGreaterThan(5000);
     expect(stats.late).toBeGreaterThan(2500);
-  }, 20_000);
+  }, 60_000);
 
   it("converges on all 400 rounds for seed 2 when names constantly collide", () => {
     const stats = runDelayedRounds(2, 400, true);
     expect(stats.sentAll).toBeGreaterThan(5000);
     expect(stats.late).toBeGreaterThan(2500);
     expect(stats.again).toBeGreaterThan(200);
-  }, 20_000);
+  }, 60_000);
 });

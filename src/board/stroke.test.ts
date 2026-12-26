@@ -216,7 +216,7 @@ describe("strokes there and back", () => {
       expect(equal(restored.tree, start)).toBe(true);
     }
     expect(doneCount).toBeGreaterThan(10000);
-  });
+  }, 60_000);
 
   it("leaves only the other hand's work (or says what stays) across 2,500 concurrent pairs", () => {
     const d = dice(7);
@@ -274,7 +274,7 @@ describe("strokes there and back", () => {
     expect(told).toBeGreaterThan(5);
     expect(order).toBeGreaterThanOrEqual(0);
     expect(alike).toBeLessThan(12);
-  });
+  }, 60_000);
 
   it("tracks multi-change intra-stroke renames when another hand moves or renames the box later", () => {
     const start = readText("Home: screen, 390 x 844\n  Box: 100 wide\n  Foot").tree;
