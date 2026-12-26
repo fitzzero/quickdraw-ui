@@ -1,0 +1,48 @@
+{
+  "title": "Shop orders",
+  "boxes": [
+    { "name": "Customer", "kind": "external" },
+    { "name": "Bank", "kind": "external" },
+    { "name": "Shop", "kind": "service", "many": true },
+    {
+      "name": "Payment",
+      "kids": [
+        { "name": "Payment service", "kind": "service" },
+        { "name": "Second payment service", "kind": "service", "state": "outage" },
+        { "name": "Payment table", "kind": "database" }
+      ]
+    },
+    {
+      "name": "Orders",
+      "kids": [
+        { "name": "New orders", "kind": "queue" },
+        { "name": "Stock", "kind": "service" },
+        { "name": "Mail", "kind": "service" },
+        { "name": "Invoices", "kind": "job" }
+      ]
+    },
+    { "name": "Order table", "kind": "database" },
+    { "name": "Stock table", "kind": "database" },
+    { "name": "Invoice files", "kind": "files" }
+  ],
+  "arrows": [
+    { "from": "Customer", "to": "Shop", "does": "orders" },
+    { "from": "Shop", "to": "Order table", "does": "writes" },
+    { "from": "Shop", "to": "Payment.Payment service", "does": "asks for the money" },
+    {
+      "from": "Shop",
+      "to": "Payment.Second payment service",
+      "does": "asks for the money while the first one is down"
+    },
+    { "from": "Payment.Payment service", "to": "Bank", "does": "collects the money" },
+    { "from": "Payment.Second payment service", "to": "Bank", "does": "collects the money" },
+    { "from": "Payment.Payment service", "to": "Payment.Payment table", "does": "writes" },
+    { "from": "Shop", "to": "Orders.New orders", "does": "sends a paid order" },
+    { "from": "Orders.New orders", "to": "Orders.Stock", "does": "sends" },
+    { "from": "Orders.New orders", "to": "Orders.Invoices", "does": "starts" },
+    { "from": "Orders.Stock", "to": "Stock table", "does": "takes the goods off the list" },
+    { "from": "Orders.Invoices", "to": "Invoice files", "does": "writes the invoice" },
+    { "from": "Orders.Invoices", "to": "Orders.Mail", "does": "hands over the invoice" },
+    { "from": "Orders.Mail", "to": "Customer", "does": "sends it" }
+  ]
+}

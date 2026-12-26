@@ -1,0 +1,122 @@
+{
+  "title": "Machine hall",
+  "boxes": [
+    { "name": "Weather feed", "kind": "external" },
+    { "name": "Harbor desk", "kind": "external" },
+    {
+      "name": "North row",
+      "row": true,
+      "kids": [
+        {
+          "name": "Umber",
+          "w": 600,
+          "h": 2000,
+          "thick": 1000,
+          "kids": [
+            { "name": "Tove", "kind": "service" },
+            { "name": "Brill", "kind": "service", "many": true },
+            { "name": "Marl", "kind": "database" },
+            { "name": "Fen", "kind": "queue" }
+          ]
+        },
+        {
+          "name": "Ochre",
+          "w": 600,
+          "h": 2000,
+          "thick": 1000,
+          "kids": [
+            { "name": "Pell", "kind": "service" },
+            { "name": "Sedge", "kind": "job" },
+            { "name": "Rook", "kind": "database" }
+          ]
+        },
+        {
+          "name": "Sienna",
+          "w": 600,
+          "h": 2000,
+          "thick": 1000,
+          "kids": [
+            { "name": "Wick", "kind": "service", "many": true },
+            { "name": "Tarn", "kind": "files" },
+            { "name": "Holt", "kind": "job", "state": "harvest" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "South row",
+      "row": true,
+      "near": [{ "side": "behind", "to": "North row", "by": 1200 }],
+      "kids": [
+        {
+          "name": "Cobalt",
+          "w": 600,
+          "h": 2000,
+          "thick": 1000,
+          "kids": [
+            { "name": "Lark", "kind": "service" },
+            { "name": "Moss", "kind": "queue" },
+            { "name": "Dell", "kind": "database" }
+          ]
+        },
+        {
+          "name": "Teal",
+          "w": 600,
+          "h": 2000,
+          "thick": 1000,
+          "kids": [
+            { "name": "Finch", "kind": "service", "many": true },
+            { "name": "Bramble", "kind": "job" },
+            { "name": "Vale", "kind": "files" }
+          ]
+        },
+        {
+          "name": "Indigo",
+          "w": 600,
+          "h": 1200,
+          "thick": 1000,
+          "kids": [
+            { "name": "Quarry", "kind": "service", "state": "storm" },
+            { "name": "Thorn", "kind": "database" },
+            { "name": "Eddy", "kind": "queue" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Cooler",
+      "kind": "3D model",
+      "w": 900,
+      "h": 1200,
+      "near": [{ "side": "right of", "to": "South row", "by": 200 }],
+      "turned": 90
+    }
+  ],
+  "arrows": [
+    { "from": "Harbor desk", "to": "North row.Umber.Tove", "does": "says that a ship is in" },
+    { "from": "Weather feed", "to": "North row.Ochre.Pell", "does": "sends the wind" },
+    { "from": "North row.Umber.Tove", "to": "North row.Umber.Marl", "does": "writes" },
+    { "from": "North row.Umber.Tove", "to": "North row.Umber.Fen", "does": "sends a berth wanted" },
+    { "from": "North row.Umber.Fen", "to": "North row.Umber.Brill", "does": "sends" },
+    { "from": "North row.Umber.Brill", "to": "North row.Ochre.Rook", "does": "reads" },
+    { "from": "North row.Umber.Brill", "to": "North row.Sienna.Wick", "does": "asks for a plan" },
+    { "from": "North row.Ochre.Pell", "to": "North row.Ochre.Rook", "does": "writes" },
+    { "from": "North row.Ochre.Sedge", "to": "North row.Ochre.Rook", "does": "reads" },
+    {
+      "from": "North row.Ochre.Sedge",
+      "to": "North row.Sienna.Tarn",
+      "does": "writes the daily map"
+    },
+    { "from": "North row.Sienna.Wick", "to": "South row.Cobalt.Lark", "does": "books a crane" },
+    { "from": "North row.Sienna.Wick", "to": "South row.Indigo.Quarry", "does": "books a crane" },
+    { "from": "South row.Cobalt.Lark", "to": "South row.Cobalt.Dell", "does": "writes" },
+    { "from": "South row.Cobalt.Lark", "to": "South row.Cobalt.Moss", "does": "sends a move" },
+    { "from": "South row.Cobalt.Moss", "to": "South row.Teal.Finch", "does": "sends" },
+    { "from": "South row.Teal.Finch", "to": "South row.Teal.Vale", "does": "writes the film" },
+    { "from": "South row.Teal.Finch", "to": "South row.Indigo.Eddy", "does": "says it's done" },
+    { "from": "South row.Indigo.Eddy", "to": "South row.Teal.Bramble", "does": "starts" },
+    { "from": "South row.Teal.Bramble", "to": "South row.Indigo.Thorn", "does": "writes the bill" },
+    { "from": "South row.Indigo.Quarry", "to": "South row.Cobalt.Dell", "does": "writes" },
+    { "from": "North row.Sienna.Holt", "to": "South row.Indigo.Thorn", "does": "reads" }
+  ]
+}

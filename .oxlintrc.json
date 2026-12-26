@@ -64,6 +64,6 @@
       "files": ["src/web/**", "src/**/*.test.ts"],
       "rules": { "no-restricted-globals": "off", "no-restricted-imports": "off" }
     },
-    { "files": ["scripts/**"], "rules": { "no-console": "off" } }
+    { "files": ["scripts/**", "glance/**"], "rules": { "no-console": "off" } }
   ]
 }

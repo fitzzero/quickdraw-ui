@@ -1,0 +1,17 @@
+{
+  "title": "Doorbell",
+  "boxes": [
+    { "name": "Klink", "kind": "external" },
+    { "name": "Dorrit", "kind": "service" },
+    { "name": "Hum", "kind": "queue" },
+    { "name": "Wax", "kind": "database" },
+    { "name": "Pip", "kind": "job" }
+  ],
+  "arrows": [
+    { "from": "Klink", "to": "Dorrit", "does": "says that somebody rang" },
+    { "from": "Dorrit", "to": "Wax", "does": "writes down when" },
+    { "from": "Dorrit", "to": "Hum", "does": "sends a ring" },
+    { "from": "Hum", "to": "Pip", "does": "starts" },
+    { "from": "Pip", "to": "Klink", "does": "plays the chime" }
+  ]
+}

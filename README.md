@@ -23,6 +23,7 @@ Open http://localhost:3061. One violet box sits in the middle of the page, drawn
 | `src/web`    | The web player. It draws what the engine hands it, with WebGL2.                      |
 | `demo`       | The demo page.                                                                       |
 | `scripts`    | The size check: what an app downloads for each part, against `size-limits.json`.     |
+| `glance`     | A test, run by hand: do agents understand a drawing from its text alone?             |
 
 ## How an app gets it
 

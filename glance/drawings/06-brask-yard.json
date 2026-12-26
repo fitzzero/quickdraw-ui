@@ -1,0 +1,374 @@
+{
+  "title": "Brask yard",
+  "boxes": [
+    {
+      "name": "Quay",
+      "kind": "screen",
+      "w": 1280,
+      "h": 800,
+      "kids": [
+        {
+          "name": "Masthead",
+          "row": true,
+          "h": 56,
+          "kids": [
+            { "name": "Brask yard", "kind": "title", "words": "Brask yard", "rest": true },
+            { "name": "Tide", "kind": "text" },
+            { "name": "Bell", "kind": "button" },
+            { "name": "Come aboard", "kind": "button", "words": "Come aboard", "state": "guest" }
+          ]
+        },
+        {
+          "name": "Planking",
+          "row": true,
+          "rest": true,
+          "kids": [
+            {
+              "name": "Gangway",
+              "w": 220,
+              "scrolls": true,
+              "kids": [
+                { "name": "Berths", "kind": "link", "words": "Berths" },
+                { "name": "Timber", "kind": "link", "words": "Timber" },
+                { "name": "Crew", "kind": "link", "words": "Crew" },
+                { "name": "Toll", "kind": "link", "words": "Toll" },
+                { "name": "Locks", "kind": "link", "words": "Locks", "state": "warden" },
+                { "name": "Pennant", "h": 28, "many": true }
+              ]
+            },
+            {
+              "name": "Moorings",
+              "rest": true,
+              "scrolls": true,
+              "kids": [
+                {
+                  "name": "Barge",
+                  "row": true,
+                  "h": 96,
+                  "many": true,
+                  "state": "filled",
+                  "kids": [
+                    { "name": "Hull", "kind": "picture", "w": 72, "h": 72 },
+                    { "name": "Keel", "kind": "title", "rest": true },
+                    { "name": "Berthed", "kind": "text" },
+                    { "name": "Overdue", "kind": "text", "words": "Past its day", "state": "late" },
+                    { "name": "Cast off", "kind": "button", "words": "Cast off", "state": "warden" }
+                  ]
+                },
+                { "name": "Fog", "h": 96, "many": true, "state": "loading" },
+                {
+                  "name": "Calm",
+                  "kind": "text",
+                  "words": "No barge is tied up.",
+                  "at": "middle",
+                  "state": "empty"
+                }
+              ]
+            },
+            {
+              "name": "Manifest",
+              "w": 320,
+              "kids": [
+                { "name": "Cargo", "kind": "title" },
+                { "name": "Weight", "kind": "text" },
+                { "name": "Remark", "kind": "field", "words": "Write a remark" },
+                { "name": "Seal it", "kind": "button", "words": "Seal it" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Bell list",
+          "w": 260,
+          "over": "Quay",
+          "near": [{ "side": "below", "to": "Quay.Masthead.Bell" }],
+          "kids": [{ "name": "Toll call", "h": 40, "many": true }]
+        },
+        {
+          "name": "Cast dialog",
+          "w": 420,
+          "over": "Quay",
+          "at": "middle",
+          "kids": [
+            { "name": "Farewell", "kind": "title", "words": "Let this barge go?" },
+            {
+              "name": "Knots",
+              "row": true,
+              "at": "right",
+              "kids": [
+                { "name": "Keep it", "kind": "button", "words": "Keep it" },
+                { "name": "Let go", "kind": "button", "words": "Let go" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Loft",
+      "kind": "screen",
+      "w": 1280,
+      "h": 800,
+      "kids": [
+        { "name": "Masthead", "same": "Quay.Masthead" },
+        {
+          "name": "Racks",
+          "row": true,
+          "rest": true,
+          "kids": [
+            { "name": "Gangway", "same": "Quay.Planking.Gangway" },
+            {
+              "name": "Stacks",
+              "rest": true,
+              "scrolls": true,
+              "kids": [
+                {
+                  "name": "Plank",
+                  "row": true,
+                  "h": 44,
+                  "many": true,
+                  "state": "filled",
+                  "kids": [
+                    { "name": "Grain", "kind": "picture", "w": 28, "h": 28 },
+                    { "name": "Length", "kind": "text", "rest": true },
+                    { "name": "Remnant", "kind": "text" },
+                    { "name": "Saw", "kind": "button", "state": "warden" }
+                  ]
+                },
+                { "name": "Dust", "h": 44, "many": true, "state": "loading" },
+                {
+                  "name": "Bare floor",
+                  "kind": "text",
+                  "words": "No planks left.",
+                  "at": "middle",
+                  "state": "empty"
+                }
+              ]
+            },
+            {
+              "name": "Saw bench",
+              "w": 340,
+              "kids": [
+                { "name": "Cut", "kind": "field", "words": "How long?" },
+                { "name": "Steady hand", "kind": "switch" },
+                { "name": "Start the saw", "kind": "button", "words": "Start the saw" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Splinter note",
+          "kind": "text",
+          "words": "The saw is dull",
+          "over": "Loft",
+          "at": "top",
+          "state": "late"
+        }
+      ]
+    },
+    {
+      "name": "Roster",
+      "kind": "screen",
+      "w": 1280,
+      "h": 800,
+      "kids": [
+        { "name": "Masthead", "same": "Quay.Masthead" },
+        {
+          "name": "Watches",
+          "row": true,
+          "rest": true,
+          "kids": [
+            { "name": "Gangway", "same": "Quay.Planking.Gangway" },
+            {
+              "name": "Week",
+              "rest": true,
+              "kids": [
+                {
+                  "name": "Week bar",
+                  "row": true,
+                  "h": 48,
+                  "kids": [
+                    { "name": "Earlier", "kind": "button", "words": "Earlier" },
+                    { "name": "Dates", "kind": "title", "rest": true },
+                    { "name": "Later", "kind": "button", "words": "Later" }
+                  ]
+                },
+                {
+                  "name": "Shifts",
+                  "rest": true,
+                  "scrolls": true,
+                  "kids": [
+                    {
+                      "name": "Shift",
+                      "row": true,
+                      "h": 64,
+                      "many": true,
+                      "state": "filled",
+                      "kids": [
+                        { "name": "Hand", "kind": "text", "rest": true },
+                        { "name": "Hours", "kind": "text" },
+                        { "name": "Trade", "kind": "button" }
+                      ]
+                    },
+                    { "name": "Blank", "h": 64, "many": true, "state": "loading" },
+                    {
+                      "name": "Slack water",
+                      "kind": "text",
+                      "words": "Nobody is on watch.",
+                      "at": "middle",
+                      "state": "empty"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Hands",
+              "w": 260,
+              "kids": [
+                { "name": "Crew ashore", "kind": "title", "words": "Crew ashore" },
+                {
+                  "name": "Mate",
+                  "row": true,
+                  "h": 36,
+                  "many": true,
+                  "kids": [
+                    { "name": "Face", "kind": "picture", "w": 24, "h": 24 },
+                    { "name": "Mate name", "kind": "text", "rest": true }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tollhouse",
+      "kind": "screen",
+      "w": 1280,
+      "h": 800,
+      "kids": [
+        { "name": "Masthead", "same": "Quay.Masthead" },
+        {
+          "name": "Counter",
+          "row": true,
+          "rest": true,
+          "kids": [
+            { "name": "Gangway", "same": "Quay.Planking.Gangway" },
+            {
+              "name": "Ledger",
+              "rest": true,
+              "scrolls": true,
+              "kids": [
+                {
+                  "name": "Coin row",
+                  "row": true,
+                  "h": 40,
+                  "many": true,
+                  "state": "filled",
+                  "kids": [
+                    { "name": "Payer", "kind": "text", "rest": true },
+                    { "name": "Sum", "kind": "text" },
+                    { "name": "Reminder", "kind": "button", "state": "late" }
+                  ]
+                },
+                { "name": "Rust", "h": 40, "many": true, "state": "loading" },
+                {
+                  "name": "Bare chest",
+                  "kind": "text",
+                  "words": "Nothing is owed.",
+                  "at": "middle",
+                  "state": "empty"
+                }
+              ]
+            },
+            {
+              "name": "Scales",
+              "w": 280,
+              "kids": [
+                { "name": "Owed", "kind": "title" },
+                { "name": "Paid", "kind": "title" },
+                {
+                  "name": "Close the books",
+                  "kind": "button",
+                  "words": "Close the books",
+                  "state": "warden"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Book note",
+          "w": 300,
+          "over": "Tollhouse",
+          "at": "bottom right",
+          "state": "late",
+          "kids": [
+            { "name": "Page turn", "kind": "picture" },
+            { "name": "Page words", "kind": "text", "words": "The books are behind" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Pocket",
+      "kind": "screen",
+      "w": 390,
+      "h": 844,
+      "kids": [
+        { "name": "Masthead", "same": "Quay.Masthead" },
+        { "name": "Berth list", "rest": true, "same": "Quay.Planking.Moorings" },
+        {
+          "name": "Rope bar",
+          "row": true,
+          "h": 56,
+          "kids": [
+            { "name": "Rope", "kind": "button" },
+            { "name": "Stretch", "kind": "text", "rest": true },
+            { "name": "Lamp", "kind": "switch" }
+          ]
+        },
+        { "name": "Slide", "over": "Pocket", "at": "left", "same": "Quay.Planking.Gangway" },
+        { "name": "Sheet", "over": "Pocket", "at": "bottom", "same": "Quay.Planking.Manifest" }
+      ]
+    }
+  ],
+  "arrows": [
+    { "from": "Quay.Planking.Gangway.Berths", "to": "Quay", "does": "goes there" },
+    { "from": "Quay.Planking.Gangway.Timber", "to": "Loft", "does": "goes there" },
+    { "from": "Quay.Planking.Gangway.Crew", "to": "Roster", "does": "goes there" },
+    { "from": "Quay.Planking.Gangway.Toll", "to": "Tollhouse", "does": "goes there" },
+    { "from": "Quay.Masthead.Bell", "to": "Quay.Bell list", "does": "opens" },
+    { "from": "Quay.Planking.Moorings.Barge", "to": "Quay.Planking.Manifest", "does": "fills it" },
+    { "from": "Quay.Planking.Moorings.Barge.Cast off", "to": "Quay.Cast dialog", "does": "opens" },
+    { "from": "Quay.Cast dialog.Knots.Keep it", "to": "Quay.Cast dialog", "does": "closes" },
+    {
+      "from": "Quay.Cast dialog.Knots.Let go",
+      "to": "Quay.Planking.Moorings.Barge",
+      "does": "takes it off the list"
+    },
+    {
+      "from": "Loft.Racks.Saw bench.Start the saw",
+      "to": "Loft.Racks.Stacks.Plank",
+      "does": "cuts it"
+    },
+    {
+      "from": "Roster.Watches.Week.Week bar.Earlier",
+      "to": "Roster.Watches.Week.Shifts",
+      "does": "shows the week before"
+    },
+    {
+      "from": "Roster.Watches.Week.Week bar.Later",
+      "to": "Roster.Watches.Week.Shifts",
+      "does": "shows the week after"
+    },
+    {
+      "from": "Tollhouse.Counter.Scales.Close the books",
+      "to": "Tollhouse.Book note",
+      "does": "closes"
+    },
+    { "from": "Pocket.Rope bar.Rope", "to": "Pocket.Slide", "does": "opens" }
+  ]
+}
