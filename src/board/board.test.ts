@@ -700,3 +700,198 @@ describe("server-truth undo, unmerged hand movements, reconnects, and stale stro
     );
   });
 });
+
+const cloneStart = (room: Room): Start => JSON.parse(JSON.stringify(room.start())) as Start;
+
+describe("server restarts, rollback detection, and Start size", () => {
+  it("carries on across a JSON restart in the middle of a stroke without duplicates or lost waiting work", () => {
+    const room1 = new Room({
+      n: 0,
+      text: "Home: screen, 390 x 844\n  One\n  Two\n",
+      beside: {},
+    });
+    const ada = new Copy("ada", cloneStart(room1));
+    const ben = new Copy("ben", cloneStart(room1));
+
+    // Ada sends s1 (committed on room1, but the answer is lost when room1 restarts) and queues s2 behind it.
+    ada.make([
+      { do: "add", into: "Home.One", box: { name: "Save", kind: "button", words: "Save" } },
+    ]);
+    const s1 = ada.next() as Sent;
+    ada.make([{ do: "set", box: "Home.One.Save", facts: { wide: 140 } }]);
+
+    const first = room1.take(s1, ADA);
+    expect(first.stroke?.n).toBe(1);
+    ben.hear(first.stroke as Stroke);
+
+    // Ben swaps One -> Shop and Two -> One before room1 restarts.
+    ben.make([{ do: "rename", box: "Home.One", name: "Shop" }]);
+    deliver(room1, ben, BEN, [ben]);
+    ben.make([{ do: "rename", box: "Home.Two", name: "One" }]);
+    deliver(room1, ben, BEN, [ben]);
+    expect(room1.n).toBe(3);
+
+    // Deploy: new Room boots solely from JSON-serialized room1.start().
+    const room2 = new Room(cloneStart(room1));
+    expect(room2.treeAt(3)).toBeDefined();
+    expect(room2.treeAt(2)).toBeUndefined();
+    expect(room2.undo("ben")).toBeUndefined();
+
+    expect(ada.open(cloneStart(room2))).toBeUndefined();
+    expect(ben.open(cloneStart(room2))).toBeUndefined();
+    // Even before retry() resolves, Ada sees Save once (widened to 140) inside Shop, never "Save 2".
+    expect(writeText(ada.shown).trim()).toBe(
+      'Home: screen, 390 x 844\n  Shop\n    "Save": button, 140 wide\n  One',
+    );
+
+    // Ada retries s1: room2 recognizes s1.id from before the restart without doing it twice.
+    const retry = ada.retry() as Sent;
+    const dup = room2.take(retry, ADA);
+    expect(dup.stroke?.n).toBe(1);
+    expect(dup.wrong).toEqual([]);
+    expect(room2.n).toBe(3);
+    ada.ack(retry.id, { n: dup.stroke?.n, wrong: dup.wrong });
+
+    // Ada's waiting s2 now goes out and lands on Home.Shop.Save.
+    deliver(room2, ada, ADA, [ada, ben]);
+    expect(room2.n).toBe(4);
+    expect(writeText(room2.tree).trim()).toBe(
+      'Home: screen, 390 x 844\n  Shop\n    "Save": button, 140 wide\n  One',
+    );
+    expect(equal(ada.shown, room2.tree)).toBe(true);
+    expect(equal(ben.shown, room2.tree)).toBe(true);
+
+    // Also verify an in-flight stroke that had NOT reached room1 before the restart still follows pre-restart moves on room2.
+    const lateOnOldBase = room2.take(
+      {
+        id: "ben:late",
+        page: "other",
+        at: 1,
+        changes: [{ do: "set", box: "Home.One", facts: { high: 300 } }],
+      },
+      BEN,
+    );
+    expect(lateOnOldBase.stroke?.n).toBe(5);
+    expect(writeText(room2.tree).trim()).toBe(
+      'Home: screen, 390 x 844\n  Shop: 300 high\n    "Save": button, 140 wide\n  One',
+    );
+  });
+
+  it("notices a board that went back after a crash even when stroke numbers match or advance past", () => {
+    const room1 = new Room({
+      n: 0,
+      text: "Home: screen, 390 x 844\n  One\n  Two\n",
+      beside: {},
+    });
+    const ada = new Copy("ada", cloneStart(room1));
+    const cleo = new Copy("cleo", cloneStart(room1));
+    const farWitness = new Copy("far", cloneStart(room1));
+
+    // Strokes 1 and 2 are saved to disk.
+    ada.make([{ do: "set", box: "Home.One", facts: { wide: 120 } }]);
+    deliver(room1, ada, ADA, [ada, cleo, farWitness]);
+    ada.make([{ do: "set", box: "Home.Two", facts: { wide: 140 } }]);
+    deliver(room1, ada, ADA, [ada, cleo, farWitness]);
+    const savedOnDisk = cloneStart(room1);
+    expect(savedOnDisk.n).toBe(2);
+
+    // Strokes 3 and 4 happen in memory before room1 crashes; Ada and farWitness hear them and queue waiting work.
+    ada.make([{ do: "rename", box: "Home.One", name: "Lost" }]);
+    deliver(room1, ada, ADA, [ada, farWitness]);
+    ada.make([{ do: "add", into: "Home.Lost", box: { name: "Ghost" } }]);
+    deliver(room1, ada, ADA, [ada, farWitness]);
+    expect(ada.n).toBe(4);
+    ada.make([{ do: "set", box: "Home.Lost.Ghost", facts: { high: 50 } }]);
+    farWitness.make([{ do: "set", box: "Home.Lost", facts: { high: 90 } }]);
+
+    // Cleo only received an HTTP ack for stroke 5 (confirmedN = 5) before hearing 3..5.
+    cleo.make([{ do: "set", box: "Home.Two", facts: { high: 200 } }]);
+    const cleoSent = cleo.next() as Sent;
+    const cleoTook = room1.take(cleoSent, AGENT);
+    expect(cleoTook.stroke?.n).toBe(5);
+    cleo.ack(cleoSent.id, { n: 5, wrong: [] });
+
+    // CRASH: room2 boots from savedOnDisk (n = 2), and Ben draws two different strokes so room2.n === 4 === ada.n!
+    const room2 = new Room(savedOnDisk);
+    const ben = new Copy("ben", cloneStart(room2));
+    ben.make([{ do: "rename", box: "Home.One", name: "Kept" }]);
+    deliver(room2, ben, BEN, [ben]);
+    ben.make([{ do: "set", box: "Home.Kept", facts: { wide: 260 } }]);
+    deliver(room2, ben, BEN, [ben]);
+    expect(room2.n).toBe(4);
+
+    // Ada reconnects at the exact same stroke number (n = 4): rollback is noticed and waiting work is left out.
+    const adaNotice = ada.open(cloneStart(room2));
+    expect(adaNotice).toContain("went back");
+    expect(adaNotice).toContain("waiting changes were left out");
+    expect(ada.mine).toEqual([]);
+    expect(equal(ada.shown, room2.tree)).toBe(true);
+
+    // Cleo (at oldN = 2, but holding ack confirmedN = 5) also notices the rollback even after room2 reaches n = 5.
+    ben.make([{ do: "set", box: "Home.Two", facts: { high: 88 } }]);
+    deliver(room2, ben, BEN, [ben]);
+    expect(room2.n).toBe(5);
+    const cleoNotice = cleo.open(cloneStart(room2));
+    expect(cleoNotice).toContain("went back");
+    expect(cleo.mine).toEqual([]);
+
+    // Even 60 strokes later (past the recent id window), farWitness notices via runs that stroke 4 rolled back.
+    for (let k = 0; k < 60; k++) {
+      room2.take(
+        {
+          id: `after:${k}`,
+          page: "ben",
+          at: room2.n,
+          changes: [{ do: "set", box: "Home.Two", facts: { wide: 150 + k } }],
+        },
+        BEN,
+      );
+    }
+    const farNotice = farWitness.open(cloneStart(room2));
+    expect(farNotice).toContain("went back");
+    expect(farWitness.mine).toEqual([]);
+  });
+
+  it("keeps Start metadata beside text, places, and remarks under 2 KB after 400 ordinary strokes", () => {
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    for (let k = 1; k <= 400; k++) {
+      if (k <= 20) {
+        room.take(
+          {
+            id: `p1:s1:${k}`,
+            page: "p1",
+            at: room.n,
+            changes: [{ do: "add", into: "Home", box: { name: `Item ${k}`, wide: 100 } }],
+          },
+          ADA,
+        );
+      } else if (k % 25 === 0) {
+        const idx = (k / 25) % 20 || 20;
+        room.take(
+          {
+            id: `p2:s2:${k}`,
+            page: "p2",
+            at: room.n,
+            changes: [{ do: "rename", box: `Home.Item ${idx}`, name: `Renamed ${k}` }],
+          },
+          BEN,
+        );
+      } else {
+        room.take(
+          {
+            id: `p1:s1:${k}`,
+            page: "p1",
+            at: room.n,
+            changes: [{ do: "set", box: "Home", facts: { high: 800 + (k % 40) } }],
+          },
+          ADA,
+        );
+      }
+    }
+    expect(room.n).toBe(400);
+    const { text: _text, beside: _beside, ...meta } = room.start();
+    const bytes = Buffer.byteLength(JSON.stringify(meta), "utf8");
+    expect(meta.moved).toHaveLength(16);
+    expect(bytes).toBeLessThan(2048);
+  });
+});
