@@ -1,17 +1,9 @@
 // Does one small change, all of it or nothing, and says how to take it back. Every address in it
 // is whole, so it never lands on another box. It costs as much as the page it's on.
-import { around, entriesIn, entryAt, isIn, join, nameIn, short } from "#bones/address";
-import { follow, placeOf, pointingInto, put, type Where, within } from "#bones/edit";
-import { isOneLine } from "#bones/names";
-import {
-  type Changed,
-  keep,
-  whyNoRest,
-  withFacts,
-  withInside,
-  wrongBeside,
-  wrongIn,
-} from "#bones/resolve";
+import { around, entriesIn, entryAt, isIn, join, nameIn, short, wrongLevel } from "#bones/address";
+import { follow, placeOf, pointingInto, put, type Where } from "#bones/edit";
+import { type Changed, keep, none, withFacts, withInside, within } from "#bones/anew";
+import { whyNoRest, wrongAmong, wrongBeside, wrongDoes } from "#bones/resolve";
 import { sayArrow, sayBox } from "#bones/text";
 import { type Arrow, type Box, type Entry, type Facts, isSame, type Tree } from "#bones/tree";
 import { sayNews, type Shorten } from "#bones/words";
@@ -82,24 +74,10 @@ export function attempt<T>(doIt: () => T): T | Refused {
 }
 
 /** Does one change, or throws a `Refused`. */
-export function act(tree: Tree, change: Change): Step {
-  switch (change.do) {
-    case "add":
-      return add(tree, change);
-    case "set":
-      return set(tree, change);
-    case "move":
-      return move(tree, change);
-    case "rename":
-      return rename(tree, change);
-    case "remove":
-      return remove(tree, change);
-    default:
-      return change.do === "connect" ? connect(tree, change.arrow) : disconnect(tree, change.arrow);
-  }
-}
+export const act = (tree: Tree, change: Change): Step => DOES[change.do](tree, change as never);
 
 function add(tree: Tree, { into = "", box: given, place }: Of<"add">): Step {
+  checkLevels(given, levelIn(into));
   const box = tidy(given);
   const next = insert(tree, { into, box, place });
   const to = join(into, box.name);
@@ -118,7 +96,7 @@ function add(tree: Tree, { into = "", box: given, place }: Of<"add">): Step {
 
 function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">): Step {
   const { box, parent } = must(tree, path);
-  const said: Changed = { ...facts, ...Object.fromEntries(not.map((fact) => [fact, undefined])) };
+  const said: Changed = { ...facts, ...none(not) };
   const after = tidy(makeRoom(replace(box, said), said, parent?.box));
   const next = insert(tree, {
     from: path,
@@ -126,9 +104,9 @@ function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">): Step {
     box: after,
     place: placeOf(tree, path),
   });
-  // Everything it named, and whatever had to go for that. So both ways are exact.
-  const names = [...new Set(Object.keys({ ...box, ...after, ...said }))] as (keyof Changed)[];
-  const touched = names.filter((name) => name in said || !isSame(box[name], after[name]));
+  // Everything that is different now, also what had to go. So both ways are exact.
+  const names = Object.keys({ ...box, ...after }) as (keyof Box)[];
+  const touched = names.filter((name) => !isSame(box[name], after[name]));
   const news = sayNews(box, after, shortIn(next));
   return {
     tree: next,
@@ -139,11 +117,15 @@ function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">): Step {
     to: path,
   };
 }
-/** Some facts of a box, as a change says them. */
-function pick(box: Box, names: readonly (keyof Changed)[]): Pick<Of<"set">, "facts" | "not"> {
-  const not = names.filter((name) => box[name] === undefined) as (keyof Facts)[];
-  const has = names.filter((name) => box[name] !== undefined).map((name) => [name, box[name]]);
-  return { facts: Object.fromEntries(has) as Facts, ...(not.length > 0 && { not }) };
+/** Some facts of a box, as a change says them. What the box doesn't have is taken away. */
+export function pick(
+  box: Box,
+  names: readonly string[],
+): { readonly facts: Facts; readonly not?: readonly (keyof Facts)[] } {
+  const all = names.map((name) => [name as keyof Facts, box[name as keyof Facts]] as const);
+  const not = all.filter(([, value]) => value === undefined).map(([name]) => name);
+  const facts = Object.fromEntries(all.filter(([, value]) => value !== undefined)) as Facts;
+  return { facts, ...(not.length > 0 && { not }) };
 }
 
 function move(tree: Tree, { box: path, into = around(path), place }: Of<"move">): Step {
@@ -152,6 +134,7 @@ function move(tree: Tree, { box: path, into = around(path), place }: Of<"move">)
   if (isBeside || isIn(into, path)) {
     throw new Refused(`"${box.name}" can't move ${isBeside ? "beside" : "into"} itself`);
   }
+  checkLevels(box, levelIn(into));
   const to = join(into, box.name);
   const after = makeRoom(box, {}, into === "" ? undefined : must(tree, into).box);
   const next = insert(tree, { from: path, into, box: after, place });
@@ -229,18 +212,31 @@ function insert(tree: Tree, { from, into, box, place }: Goes): Tree {
   }
   // Only the box, what is in it, what is around it and what points to it can be wrong now.
   const own = must(next, to);
+  const [mine] = wrongAmong(next, [own]);
+  if (mine) {
+    throw new Refused(mine[1]);
+  }
   const others = [own.parent ?? [], entriesIn(next, to), pointingInto(next, to)].flat();
-  for (const entry of [own, ...others]) {
-    const [wrong] = wrongIn(next, entry);
-    if (wrong) {
-      throw new Refused(entry === own ? wrong[0] : sayOther(next, entry, wrong[0]));
-    }
+  const [theirs] = wrongAmong(next, others);
+  if (theirs) {
+    throw new Refused(`it doesn't go with ${short(next, theirs[0].path)}: ${theirs[1]}`);
   }
   return next;
 }
+/** Refuses a box that would go too deep. It looks no further than that, so it can't get lost. */
+function checkLevels({ inside = [] }: Box, level: number): void {
+  const why = wrongLevel(level);
+  if (why !== undefined) {
+    throw new Refused(why);
+  }
+  for (const box of inside) {
+    checkLevels(box, level + 1);
+  }
+}
+const levelIn = (into: string): number => (into === "" ? 0 : into.split(".").length);
 /** Refuses a name that's taken or can't be one, also inside the box. */
-function checkNames(others: readonly Box[], { name, words, inside = [] }: Box): void {
-  const why = wrongBeside(others, name, words);
+function checkNames(others: readonly Box[], { name, inside = [] }: Box): void {
+  const why = wrongBeside(others, name);
   if (why !== undefined) {
     throw new Refused(why);
   }
@@ -248,13 +244,6 @@ function checkNames(others: readonly Box[], { name, words, inside = [] }: Box): 
     checkNames(inside.slice(0, k), box);
   }
 }
-/** Why a change can't be done when another box is in the way. */
-function sayOther(tree: Tree, { box, path }: Entry, why: string): string {
-  const start = `"${box.name}" `;
-  const says = why.startsWith(start) ? `, which ${why.slice(start.length)}` : `: ${why}`;
-  return `it doesn't go with ${short(tree, path)}${says}`;
-}
-
 /** An empty list says nothing, so a tree never has one. */
 function tidy(box: Box): Box {
   const { inside = [], near } = box;
@@ -277,7 +266,7 @@ function makeRoom(box: Box, said: Changed, outer: Box | undefined): Box {
   const old = said.rest ? ([outer?.row ? "wide" : "high", "at"] as const) : (["rest"] as const);
   let next = box;
   for (const fact of old) {
-    const isInTheWay = outer && next.rest && whyNoRest(next, outer) !== undefined;
+    const isInTheWay = outer && whyNoRest(next, outer) !== undefined;
     if (isInTheWay && !(fact in said)) {
       next = withFacts(next, { [fact]: undefined });
     }
@@ -285,21 +274,22 @@ function makeRoom(box: Box, said: Changed, outer: Box | undefined): Box {
   return next;
 }
 
-function connect(tree: Tree, arrow: Arrow): Step {
+function connect(tree: Tree, { arrow }: { readonly arrow: Arrow }): Step {
   const old = arrowLike(tree, arrow);
-  if (!isOneLine(arrow.does)) {
-    throw new Refused(`what an arrow does is one line, without a space around it: "${arrow.does}"`);
+  const why = wrongDoes(arrow.does);
+  if (why !== undefined) {
+    throw new Refused(why);
   }
   const { arrows } = tree;
   const next = old ? arrows.map((one) => (one === old ? arrow : one)) : [...arrows, arrow];
   return {
-    tree: { ...tree, arrows: next },
+    tree: old?.does === arrow.does ? tree : { ...tree, arrows: next },
     says: sayNewArrow(tree, arrow, old),
     done: { do: "connect", arrow },
     back: [old ? { do: "connect", arrow: old } : { do: "disconnect", arrow }],
   };
 }
-function disconnect(tree: Tree, arrow: Arrow): Step {
+function disconnect(tree: Tree, { arrow }: { readonly arrow: Arrow }): Step {
   const old = arrowLike(tree, arrow);
   const ends = sayArrow({ ...arrow, does: "" }, shortIn(tree));
   if (!old) {
@@ -312,6 +302,10 @@ function disconnect(tree: Tree, arrow: Arrow): Step {
     back: [{ do: "connect", arrow: old }],
   };
 }
+/** What does each change. Which one gets which data is more than a type can say here. */
+type Doing = Readonly<Record<Change["do"], (tree: Tree, change: never) => Step>>;
+const DOES: Doing = { add, set, move, rename, remove, connect, disconnect };
+
 /** The arrow that is there already between these two boxes, in this direction. */
 function arrowLike(tree: Tree, { from, to }: Arrow): Arrow | undefined {
   must(tree, from);
@@ -341,7 +335,8 @@ const shortIn =
   (tree: Tree): Shorten =>
   (address, withScreen) =>
     short(tree, address, withScreen);
-const inWhich = (tree: Tree, into: string): string =>
+/** In which box something is, in words. */
+export const inWhich = (tree: Tree, into: string): string =>
   into === "" ? "at the top level" : `in ${short(tree, into)}`;
 /** Where a box is, in words: "in Head, after Title". */
 function whereIs(tree: Tree, path: string): string {

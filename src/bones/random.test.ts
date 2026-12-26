@@ -1,9 +1,9 @@
 // Random drawings and random changes, from fixed seeds. They find what nobody thinks of.
 import { expect, it, vi } from "vitest";
-import { entryAt, short } from "#bones/address";
+import { entryAt, isIn, short } from "#bones/address";
 import { type Change, change, type Where } from "#bones/index";
 import { resolve } from "#bones/resolve";
-import { readText, sayArrow, writeText } from "#bones/text";
+import { readText, sayArrow, sayBox, writeText } from "#bones/text";
 import {
   type Arrow,
   type Box,
@@ -18,7 +18,7 @@ import {
 } from "#bones/tree";
 import { sayFacts, type Shorten } from "#bones/words";
 
-// They take about two seconds here, and a good deal longer where a machine is slow or busy.
+// They take about five seconds here, and a good deal longer where a machine is slow or busy.
 vi.setConfig({ testTimeout: 60_000 });
 
 /** Names and words that look like something else in a line. */
@@ -28,6 +28,8 @@ const NAMES = [
   ...["button", "into", "after Save", "🙂", "A  B", "- dash", "1) one", "to the top level"],
   ...["Save -", "back\\slash", "set", "日本"],
 ];
+/** With so few, an address often fits several boxes. */
+const FEW = NAMES.slice(0, 4);
 const WORDS = ["Save", 'Say "hi"', "a, b: c", "x -> y", "a\nb", "\\", '"', "", "\t", "日本"];
 const DOES = ["", "opens", "goes there: now", "a -> b", 'says "hi", then stops', '"quoted"'];
 
@@ -89,10 +91,10 @@ function inOrder(raw: Tree): Tree {
   const { tree, wrong } = resolve(raw);
   return wrong.length === 0 ? tree : inOrder(tree);
 }
-function randomTree(dice: Dice): Tree {
+function randomTree(dice: Dice, names: readonly string[]): Tree {
   const boxes = (depth: number): readonly Box[] =>
     dice.some(dice.upTo(4), () => {
-      const name = dice.pick(NAMES);
+      const name = dice.pick(names);
       const facts: Facts = depth === 0 ? { kind: "screen", wide: 390 } : randomFacts(dice, 0.12);
       const isNamed = facts.kind !== undefined && dice.next() < 0.2;
       const inside = depth < 4 && dice.next() < 0.5 ? boxes(depth + 1) : [];
@@ -119,15 +121,25 @@ const randomArrow = (dice: Dice, paths: readonly string[]): Arrow => ({
   to: dice.pick(paths),
   does: dice.pick(DOES),
 });
+/** Boxes that come along in a new one. */
+const randomInside = (dice: Dice, paths: readonly string[], depth: number): readonly Box[] =>
+  dice.some(dice.upTo(3), () => ({
+    name: dice.pick(NAMES),
+    ...randomFacts(dice, 0.06, paths),
+    inside: dice.next() < 0.3 && depth < 3 ? randomInside(dice, paths, depth + 1) : [],
+  }));
 /** A change that somebody could want. Many of them can't be. */
 function randomChange(dice: Dice, tree: Tree): Change {
   const paths = ["Gone", ...entries(tree).map(({ path }) => path)];
-  const [name, box, into] = [dice.pick(NAMES), dice.pick(paths), dice.pick(["", ...paths])];
+  const [box, into] = [dice.pick(paths), dice.pick(["", ...paths])];
+  const name = dice.pick(dice.pick([NAMES, FEW]));
   const beside = (entryAt(tree, into)?.box.inside ?? []).map((one) => `${into}.${one.name}`);
   const neighbor = dice.pick([...beside, ...beside, dice.pick(paths)]);
   const place = dice.pick<Where>(["first", "last", { after: neighbor }, { before: neighbor }]);
   const facts = randomFacts(dice, 0.08, paths);
-  const inside = dice.maybe(0.2, () => ({ name: dice.pick(NAMES), ...randomFacts(dice, 0.1) }));
+  const [page = ""] = into.split(".", 1);
+  const near = paths.filter((path) => isIn(path, page));
+  const inside = dice.next() < 0.4 ? [] : randomInside(dice, near, 0);
   const not = dice.some(dice.upTo(3) - 1, () =>
     dice.pick(["row", "rest", "wide", "high", "kind", "over", "near", "same", "at"] as const),
   );
@@ -135,6 +147,7 @@ function randomChange(dice: Dice, tree: Tree): Change {
   return dice.pick<Change>([
     { do: "add", into, box: { name, ...facts, inside }, place },
     { do: "add", into, box: { name, ...facts } },
+    { do: "add", into, box: { name, inside } },
     { do: "set", box, facts, not },
     { do: "set", box, facts },
     { do: "move", box, into, place },
@@ -148,7 +161,7 @@ function randomChange(dice: Dice, tree: Tree): Change {
 
 const TREES = (() => {
   const dice = new Dice(1);
-  return dice.some(2000, () => randomTree(dice));
+  return dice.some(1000, () => [randomTree(dice, NAMES), randomTree(dice, FEW)]).flat();
 })();
 
 it("goes to text and back, 2,000 times", () => {
@@ -189,6 +202,13 @@ it("never throws at a spoiled text, and names every line that it lost", () => {
   expect(failed).toEqual([]);
 });
 
+/** Whether everything that says the same as before is still the same object. */
+const isShared = (before: Tree, after: Tree): boolean =>
+  (after.arrows === before.arrows || !isSame(after.arrows, before.arrows)) &&
+  entries(after).every(({ box, path }) => {
+    const was = entryAt(before, path)?.box;
+    return was === box || !isSame(was, box);
+  });
 /** What is wrong with the answer to one change, if anything is. */
 function faultsOf(before: Tree, one: Change): readonly string[] {
   const { tree, did, wrong } = change(before, [one]);
@@ -202,6 +222,7 @@ function faultsOf(before: Tree, one: Change): readonly string[] {
   const back = change(tree, step.back);
   return [
     ...(resolve(tree).tree === tree ? [] : ["what comes out isn't in order"]),
+    ...(isShared(before, tree) ? [] : ["a box that stayed as it was is made anew"]),
     ...(equal(change(before, [step.done]).tree, tree) ? [] : ["done again, it's something else"]),
     ...(back.wrong.length === 0 ? [] : [`can't be taken back: ${back.wrong[0]?.what}`]),
   ];
@@ -283,8 +304,15 @@ it("takes 2,000 runs of changes back, one by one", () => {
 function lineOf(tree: Tree, one: Change): string | undefined {
   const say: Shorten = (address, withScreen) => short(tree, address, withScreen);
   switch (one.do) {
-    case "add":
-      return one.box.inside ? undefined : `add ${sayNew(one, say)}`;
+    case "add": {
+      const { tree: after } = change(tree, [one]);
+      const below = sayInside(one.box.inside, (address, withScreen) =>
+        short(after, address, withScreen),
+      );
+      // A mark at the start of a row belongs to a list, and to no name.
+      const isMarked = below.some((row) => /^ +(?:[-`]|\d+\) )/.test(row));
+      return isMarked ? undefined : [`add ${sayNew(one, say)}`, ...below].join("\n");
+    }
     case "set": {
       const facts = sayFacts(one.facts, say);
       return one.not || one.facts.near || facts === ""
@@ -303,6 +331,9 @@ function lineOf(tree: Tree, one: Change): string | undefined {
       return `${one.do === "connect" ? "add" : "remove"} ${sayArrow(one.arrow, say)}`;
   }
 }
+/** The boxes in a new one stand below it, as in a text. */
+const sayInside = (boxes: readonly Box[] = [], say: Shorten, indent = "  "): readonly string[] =>
+  boxes.flatMap((box) => [indent + sayBox(box, say), ...sayInside(box.inside, say, `${indent}  `)]);
 const beside = (place: Where | undefined, say: Shorten): string =>
   typeof place === "object" && "after" in place ? `after ${say(place.after)}` : "first";
 function sayNew({ into, box, place }: Extract<Change, { do: "add" }>, say: Shorten): string {
@@ -317,19 +348,20 @@ function sayNew({ into, box, place }: Extract<Change, { do: "add" }>, say: Short
 }
 it("does the same for a line as for its data", () => {
   const dice = new Dice(4);
-  let count = 0;
-  const failed = TREES.flatMap((tree) => {
+  const count = { lines: 0, blocks: 0 };
+  const failed = [...TREES, ...TREES].flatMap((tree) => {
     const { tree: goal, did } = change(tree, [randomChange(dice, tree)]);
     const line = did[0] && lineOf(tree, did[0].done);
     if (line === undefined) {
       return [];
     }
-    count += 1;
+    count[line.includes("\n") ? "blocks" : "lines"] += 1;
     const answer = change(tree, line);
     return equal(answer.tree, goal) && answer.wrong.length === 0
       ? []
       : [{ line, wrong: answer.wrong, tree: writeText(tree) }];
   });
   expect(failed.slice(0, 3)).toEqual([]);
-  expect(count).toBeGreaterThan(900);
+  expect(count.lines).toBeGreaterThan(2000);
+  expect(count.blocks).toBeGreaterThan(150);
 });

@@ -1,9 +1,11 @@
 // Small changes as somebody writes them: one a line, with short addresses. Whatever is meant
 // without a doubt gets done. What nobody understands is left out, and the answer names it.
-import { act, attempt, type Change, Refused, type Step } from "#bones/act";
-import { around, entryAt, fitting, isIn, join, nameIn, seek, short } from "#bones/address";
+import { act, attempt, type Change, inWhich, pick, Refused, type Step } from "#bones/act";
+import { around, entryAt, fits, isIn, join, nameIn, outerOf, seek, short } from "#bones/address";
+import { none, withAddresses, withFacts, withInside } from "#bones/anew";
 import type { Where } from "#bones/edit";
-import { FENCE, named, readArrow } from "#bones/text";
+import { boxInOrder, type Look } from "#bones/resolve";
+import { type Fail, named, readArrow, readRows, type Row, rowsIn, sayLost } from "#bones/text";
 import {
   type Arrow,
   type Box,
@@ -16,13 +18,14 @@ import {
 } from "#bones/tree";
 import {
   bare,
-  distance,
   head,
   leftOut,
+  nearestOf,
   type Piece,
   readFact,
   readPieces,
   type Said,
+  saidWith,
   split,
   together,
   unknown,
@@ -38,36 +41,80 @@ const LIKE: Readonly<Record<Verb, string>> = {
   rename: "rename Save: Keep",
   remove: "remove Save",
 };
-type Fail = (what: string) => void;
+
+/** A line that asks for something, and the rows below an "add": the boxes in the new one. */
+export interface Ask {
+  readonly line: number;
+  readonly said: string;
+  readonly below: readonly Row[];
+}
+/** What a text asks for, one after another. */
+export function asksIn(text: string): readonly Ask[] {
+  const asks: Ask[] = [];
+  const open: { readonly indent: number; readonly below: Row[] }[] = [];
+  for (const { line, indent, text: raw } of rowsIn(text)) {
+    // Whoever gets a list with numbers often answers with one, and whoever writes code with its marks.
+    const said = raw.replace(/^(?:[-*•]|\d+[.):]) +/, "").replace(/^`(.+)`$/, "$1");
+    while ((open.at(-1)?.indent ?? -1) >= indent) {
+      open.pop();
+    }
+    const block = open.at(-1);
+    const arrow = readArrow(said) !== undefined;
+    if (block && !arrow && !isOwn(said)) {
+      block.below.push({ line, indent, text: said.replace(/^add /, "") });
+      continue;
+    }
+    const below: Row[] = [];
+    // An arrow in a block is one more thing to add.
+    asks.push({
+      line,
+      said: block && arrow && !IS_CHANGE.test(said) ? `add ${said}` : said,
+      below,
+    });
+    if (said.startsWith("add ") && !arrow) {
+      open.push({ indent, below });
+    }
+  }
+  return asks;
+}
+const IS_CHANGE = /^(?:add|set|move|rename|remove) /;
+/** Whether a row in a block is a change of its own. A box is called "Add item", but not "add Item". */
+const isOwn = (said: string): boolean =>
+  IS_CHANGE.test(said) && !/^add [^.:,>]*(?:[:,]|$)/.test(said);
+
 /** A line that asks for something, taken apart. */
 interface Line {
   readonly tree: Tree;
+  readonly line: number;
   /** The box that it names. */
   readonly address: string;
   /** What stands behind that name, cut at the commas. */
   readonly parts: readonly string[];
-  /** Hears about every piece that is left out. */
-  readonly fail: Fail;
+  readonly below: readonly Row[];
+  /** Hears about every piece of this line that is left out. */
+  readonly fail: (what: string) => void;
+  /** The same for the rows below it. */
+  readonly failAt: Fail;
 }
 type Doing = Readonly<Record<Verb, (line: Line) => Step | undefined>>;
 const ON_BOX: Doing = { add, set, move, rename, remove };
 
-/** The lines that ask for something, by their number. */
-export const linesIn = (
-  text: string,
-): readonly { readonly line: number; readonly said: string }[] =>
-  text
-    .split("\n")
-    .map((raw, k) => ({ line: k + 1, said: plain(raw.trim()) }))
-    .filter(({ said }) => said !== "");
-/** Whoever gets a list with numbers often answers with one, and whoever writes code with its marks. */
-const plain = (line: string): string =>
-  FENCE.test(line) ? "" : line.replace(/^(?:[-*•]|\d+[.):]) +/, "").replace(/^`(.+)`$/, "$1");
-
-/** Does what a line asks for, or throws a `Refused`. Nothing comes back when nothing of it was left. */
-export function actOnLine(tree: Tree, line: string, fail: Fail): Step | undefined {
-  const [first = "", ...words] = line.split(" ");
-  const verb = VERBS.find((one) => one === first.toLowerCase());
+/** Does what a line asks for, or says why not. Nothing comes back when nothing of it was left. */
+export function answerTo(tree: Tree, ask: Ask, failAt: Fail): Step | Refused | undefined {
+  const step = attempt(() => actOnLines(tree, ask, failAt));
+  const count = ask.below.length;
+  if (count === 0 || !(step instanceof Refused)) {
+    return step;
+  }
+  // Nobody shall look for what was to go into it.
+  const { message } = step;
+  const lines = count === 1 ? "line below it isn't" : `${count} lines below it aren't`;
+  return new Refused(`${message}${message.endsWith("?") ? "" : "."} So the ${lines} done either`);
+}
+function actOnLines(tree: Tree, ask: Ask, failAt: Fail): Step | undefined {
+  const { line, said, below } = ask;
+  const [first = "", ...words] = said.split(" ");
+  const verb = VERBS.find((one) => one === first);
   if (!verb) {
     throw new Refused(
       `I don't know \`${first}\`. A change starts with add, set, move, rename or remove`,
@@ -83,7 +130,8 @@ export function actOnLine(tree: Tree, line: string, fail: Fail): Step | undefine
   if (address === "" || (parts.length === 0 && verb !== "add" && verb !== "remove")) {
     throw tooLittle(verb);
   }
-  return ON_BOX[verb]({ tree, address, parts, fail });
+  const fail = (what: string): void => failAt(line, what);
+  return ON_BOX[verb]({ tree, line, address, parts, below, fail, failAt });
 }
 const tooLittle = (verb: Verb): Refused =>
   new Refused(`this says too little. It should look like \`${LIKE[verb]}\``);
@@ -93,63 +141,150 @@ function onArrow(tree: Tree, verb: Verb, arrow: Arrow): Change {
     throw tooLittle(verb);
   }
   if (verb === "set") {
-    throw new Refused(
-      "an arrow can only be added or removed. Add it again to change its words. To lead it elsewhere, remove it and add another one",
-    );
+    throw new Refused("an arrow can only be added or removed. Add it again to change its words");
   }
   const [from, to] = [look(tree, arrow.from).path, look(tree, arrow.to).path];
   return { do: verb === "add" ? "connect" : "disconnect", arrow: { ...arrow, from, to } };
 }
 
+/** Adds a box, with all that stands below it. It's one change, and one takes it back. */
 function add(line: Line): Step | undefined {
-  const { tree, address, fail } = line;
-  // The new name can stand in quotes, as in a text: Toolbar."Save"
+  const { tree, address, below, fail, failAt } = line;
+  const { into, name } = newIn(tree, address);
+  const { spot, others } = readSpot(line, { into });
+  const off = others.filter(isOff);
+  // Whoever says "not" has a box in mind that is there. A second one would only be in the way.
+  const [there] = off.length === 0 ? [] : fits(tree, join(spot.into ?? "", bare(name)));
+  if (there) {
+    const instead = `set ${short(tree, there.path)}: ${others.join(", ")}`;
+    throw new Refused(`${there.path} is there already. To change it, write \`${instead}\``);
+  }
+  off.forEach((part) => fail(leftOut(part, "a new box has nothing to take away")));
+  const on = others.filter((part) => !isOff(part));
+  const own = named(name, together(readPieces(on, fail)));
+  const { boxes, lineOf } = readRows(below, failAt);
+  const raw = withInside(own, boxes);
+  const target = spot.into ?? "";
+  const box = boxInOrder(tree, target, raw, lookFrom(join(target, raw.name)), (lost) => {
+    failAt(lost.of === raw ? line.line : lineOf(lost.of), sayLost(lost));
+  });
+  return box && act(tree, { do: "add", ...spot, box });
+}
+/** The box that a new one goes into, and the name of the new one as it was written. */
+function newIn(tree: Tree, address: string): { into: string | undefined; name: string } {
+  // The name can stand in quotes, as in a text: Toolbar."Save"
   const names = (address.match(/(?:[^".]|"[^"]*")+/g) ?? []).map((name) => name.trim());
   const name = names.pop() ?? "";
-  const into = names.length === 0 ? undefined : look(tree, names.join(".")).path;
-  const { spot, others } = readSpot(line, { into });
-  // A new box has nothing yet that a "not" could take away.
-  const { pieces } = readFacts(tree, { name }, others, fail);
-  return eachThatCan(pieces, fail, (some) =>
-    act(tree, { do: "add", ...spot, box: named(name, together(some)) }),
-  );
+  // No name has a dot in it. So when its beginning is a box, this is an address in quotes. Some
+  // write an address with > in it, and without quotes that can't mean anything else.
+  const whole = dotted(address);
+  const isPath = !name.includes('"') && name.includes(" > ");
+  if (isPath || (/\.| > /.test(name) && typeof seek(tree, around(whole)) === "object")) {
+    return { into: look(tree, around(whole)).path, name: nameIn(whole) };
+  }
+  return { into: names.length === 0 ? undefined : look(tree, names.join(".")).path, name };
 }
+const dotted = (address: string): string => bare(address).replaceAll(" > ", ".");
+/** Finds what a new box points to. Where several fit, one of those that came with it is meant. */
+const lookFrom =
+  (path: string): Look =>
+  (tree, address, from) => {
+    // Neither the box itself nor what is in it can be what it lies over or stands beside.
+    const isOther = (one: Entry): boolean => !isIn(one.path, from.path);
+    const exact = entryAt(tree, address);
+    const all = exact && isOther(exact) ? [exact] : [...fits(tree, address)].filter(isOther);
+    const mine = all.filter((one) => isIn(one.path, path));
+    return outerOf(all) ?? outerOf(mine) ?? meant(tree, address);
+  };
 
 function set({ tree, address, parts, fail }: Line): Step | undefined {
   const { box, path } = look(tree, address);
   const others = parts.filter((part) => {
     if (isPlace(part)) {
-      fail(leftOut(part, "it says where a box goes, and that's what move is for"));
+      fail(leftOut(part, "that's what move is for"));
     }
     return !isPlace(part);
   });
-  const { pieces, off } = readFacts(tree, box, others, fail);
+  const read = (some: readonly string[]): readonly Piece[] =>
+    readPieces(some, fail).flatMap((piece) => wholePiece(tree, piece, fail));
+  const off = others.filter(isOff).flatMap((part) => {
+    const word = part.replace(OFF, "");
+    const said = saidWith(word, box) ?? read([word])[0]?.said;
+    // "not text" takes nothing away from a button. And what isn't there needn't be taken.
+    const isOther = Object.entries(said ?? {}).some(([key, value]) => {
+      const has = box[key as keyof Facts];
+      return key !== "near" && has !== undefined && !isSame(has, value);
+    });
+    if (isOther) {
+      fail(leftOut(part, `${box.name} isn't that`));
+    }
+    return said && !isOther ? [said] : [];
+  });
+  const pieces = read(others.filter((part) => !isOff(part)));
   return eachThatCan(pieces, fail, (some) =>
     some.length + off.length === 0
       ? undefined
       : act(tree, { do: "set", box: path, ...changeOf(box, some, off) }),
   );
 }
+/** Takes a fact away: "not many". */
+const OFF = /^not? /;
+const isOff = (part: string): boolean => OFF.test(part);
+/** The piece with whole addresses in it. When one means no box, the whole piece is left out. */
+function wholePiece(tree: Tree, { text, said }: Piece, fail: Line["fail"]): readonly Piece[] {
+  let why: string | undefined;
+  const { name: _none, ...whole } = withAddresses({ name: "", ...said } as Box, (address) => {
+    const other = meant(tree, address);
+    why = typeof other === "string" ? other : why;
+    return typeof other === "string" ? address : other.path;
+  });
+  if (why !== undefined) {
+    fail(leftOut(text, why));
+    return [];
+  }
+  return [{ text, said: whole }];
+}
 /** What a line says about a box, as a change. A place beside another box only replaces its own side. */
 function changeOf(
   box: Box,
   pieces: readonly Piece[],
   off: readonly Said[],
-): { facts: Facts; not: readonly (keyof Facts)[] } {
+): ReturnType<typeof pick> {
   const { near = [], ...said } = together(pieces);
   const gone = off.flatMap((one) => one.near ?? []);
   const stays = ({ side, to }: Near): boolean =>
     !near.some((one) => one.side === side) &&
     !gone.some((one) => one.side === side && one.to === to);
   const places = [...(box.near ?? []).filter(stays), ...near];
-  const all = new Map<string, unknown>([
-    ...off.flatMap((one) => Object.keys(one)).map((fact) => [fact, undefined] as const),
-    ...Object.entries(said),
-    ...(near.length + gone.length === 0 ? [] : [["near", places] as const]),
-  ]);
-  const not = [...all].filter(([, value]) => value === undefined).map(([fact]) => fact);
-  const facts = [...all].filter(([, value]) => value !== undefined);
-  return { facts: Object.fromEntries(facts) as Facts, not: not as (keyof Facts)[] };
+  const all: Said = { ...none(off.flatMap(Object.keys)), ...said, near: places };
+  return pick(withFacts(box, all), Object.keys(all));
+}
+/** Does a change with as many pieces of its line as can be. The others are named. */
+function eachThatCan(
+  pieces: readonly Piece[],
+  fail: Line["fail"],
+  doIt: (some: readonly Piece[]) => Step | undefined,
+): Step | undefined {
+  const all = attempt(() => doIt(pieces));
+  if (!(all instanceof Refused)) {
+    return all;
+  }
+  let last = attempt(() => doIt([]));
+  if (last instanceof Refused) {
+    throw all;
+  }
+  // Something in it can't be. So they go in one by one, and each has to fit those before it.
+  const some: Piece[] = [];
+  for (const piece of pieces) {
+    const next = attempt(() => doIt([...some, piece]));
+    if (next instanceof Refused) {
+      fail(leftOut(piece.text, next.message));
+    } else {
+      some.push(piece);
+      last = next;
+    }
+  }
+  return last;
 }
 
 function move(line: Line): Step {
@@ -177,79 +312,6 @@ function remove({ tree, address, parts, fail }: Line): Step {
   return act(tree, { do: "remove", box: path });
 }
 
-/** Does a change with as many pieces of its line as can be. The others are named. */
-function eachThatCan(
-  pieces: readonly Piece[],
-  fail: Fail,
-  doIt: (some: readonly Piece[]) => Step | undefined,
-): Step | undefined {
-  const all = attempt(() => doIt(pieces));
-  if (!(all instanceof Refused)) {
-    return all;
-  }
-  let last = attempt(() => doIt([]));
-  if (last instanceof Refused) {
-    throw all;
-  }
-  // Something in it can't be. So they go in one by one, and each has to fit those before it.
-  const some: Piece[] = [];
-  for (const piece of pieces) {
-    const next = attempt(() => doIt([...some, piece]));
-    if (next instanceof Refused) {
-      fail(leftOut(piece.text, next.message));
-    } else {
-      some.push(piece);
-      last = next;
-    }
-  }
-  return last;
-}
-/** Takes a fact away: "not many". */
-const OFF = /^not? /;
-/** The facts of a line with whole addresses in them, and the ones that it takes away. */
-function readFacts(
-  tree: Tree,
-  box: Box,
-  parts: readonly string[],
-  fail: Fail,
-): { pieces: readonly Piece[]; off: readonly Said[] } {
-  const isOff = (part: string): boolean => OFF.test(part);
-  const read = (some: readonly string[]): readonly Piece[] =>
-    readPieces(some, fail).flatMap((piece) => wholePiece(tree, piece, fail));
-  const off = parts.filter(isOff).flatMap((part) => {
-    const [piece] = read([part.replace(OFF, "")]);
-    if (!piece) {
-      return [];
-    }
-    const { said } = piece;
-    // "not text" takes nothing away from a button. And what isn't there needn't be taken.
-    const isOther = Object.entries(said).some(([key, value]) => {
-      const has = box[key as keyof Facts];
-      return key !== "near" && has !== undefined && !isSame(has, value);
-    });
-    if (isOther) {
-      fail(leftOut(part, `${box.name} isn't that`));
-    }
-    return isOther ? [] : [said];
-  });
-  return { pieces: read(parts.filter((part) => !isOff(part))), off };
-}
-function wholePiece(tree: Tree, piece: Piece, fail: Fail): readonly Piece[] {
-  const { over, near: [place] = [], same } = piece.said;
-  const address = over ?? place?.to ?? same;
-  const other = address === undefined ? undefined : meant(tree, address);
-  if (typeof other === "string") {
-    fail(leftOut(piece.text, other));
-    return [];
-  }
-  if (!other) {
-    return [piece];
-  }
-  const { path } = other;
-  const said = place ? { near: [{ ...place, to: path }] } : over ? { over: path } : { same: path };
-  return [{ ...piece, said }];
-}
-
 const TOP = /^(?:(?:into|in|to|at|on) )?(?:the )?top level$/;
 const INTO = /^(?:into|in|to) (?!front of )(.+)$/;
 const BESIDE = /^(after|before) (.+)$/;
@@ -263,9 +325,10 @@ interface Spot {
   readonly spot: { readonly into?: string; readonly place?: Where };
   readonly others: readonly string[];
 }
-/** The box that the address of a new one names, or the one that a box is in by now. */
 interface Known {
+  /** The box that the address of a new one names. */
   readonly into?: string | undefined;
+  /** The box that another one is in before it moves. */
   readonly home?: string;
 }
 function readSpot(line: Line, { into, home }: Known): Spot {
@@ -289,7 +352,7 @@ function readSpot(line: Line, { into, home }: Known): Spot {
     const place = side === "after" ? { after: path } : { before: path };
     return { spot: { into: around(path), place }, others };
   }
-  const where = target ? `in ${short(tree, target)}` : "at the top level";
+  const where = inWhich(tree, target ?? "");
   fail(leftOut(beside, `no box ${where} is called "${bare(address)}"`));
   return { spot: { ...spot, place: "last" }, others };
 }
@@ -334,22 +397,22 @@ function neighborIn(
 /** The box that an address means, or a sentence that says why there is none. */
 function meant(tree: Tree, address: string): Entry | string {
   const found = seek(tree, address);
-  if (typeof found === "object" || fitting(tree, address).length > 0) {
+  if (typeof found === "object") {
     return found;
   }
   // The right name in the wrong place, or a name that is nearly right.
-  const name = nameIn(address);
-  const all = entries(tree).map((entry) => ({ entry, far: distance(entry.box.name, name) }));
-  const [first, second] = all.sort((a, b) => a.far - b.far);
-  const isNear = first && first.far <= Math.max(1, Math.floor(name.length / 3));
-  return !isNear || second?.far === first.far
-    ? found
-    : `${found}, did you mean "${short(tree, first.entry.path)}"?`;
+  const names = new Set(entries(tree).map(({ box }) => box.name));
+  const near = nearestOf(nameIn(address), [...names]);
+  const [one, ...more] = near === undefined ? [] : fits(tree, near);
+  return !one || more.length > 0 ? found : `${found}, did you mean "${short(tree, one.path)}"?`;
 }
 function look(tree: Tree, address: string): Entry {
-  const found = meant(tree, bare(address));
-  if (typeof found === "string") {
-    throw new Refused(found);
+  const [whole, found] = [seek(tree, dotted(address)), meant(tree, bare(address))];
+  if (typeof found === "object") {
+    return found;
   }
-  return found;
+  if (typeof whole === "object") {
+    return whole;
+  }
+  throw new Refused(found);
 }

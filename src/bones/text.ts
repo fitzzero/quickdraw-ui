@@ -1,11 +1,14 @@
 // The short text of a drawing: one line is one box, and the arrows stand at the end. It's for
 // talking and for the board. A repository keeps a drawing as typed code.
-import { short } from "#bones/address";
-import { inOrder, withFacts } from "#bones/resolve";
-import { type Arrow, type Box, entries, type Tree } from "#bones/tree";
+import { short, wrongLevel } from "#bones/address";
+import { withFacts } from "#bones/anew";
+import { HAS_A_MARK } from "#bones/names";
+import { inOrder, type Lost } from "#bones/resolve";
+import { type Arrow, type Box, entries, entriesOf, type Tree } from "#bones/tree";
 import {
   bare,
   head,
+  leftOut,
   readPieces,
   type Said,
   sayFacts,
@@ -52,89 +55,120 @@ export interface ReadLines {
 /** Reads a short text. It never throws: what can't be read is left out, and has its line in `wrong`. */
 export function readText(text: string): ReadLines {
   const wrong: WrongLine[] = [];
+  const fail: Fail = (line, what) => {
+    wrong.push({ line, what });
+  };
+  const { boxes, arrows, lineOf } = readRows(rowsIn(text), fail);
+  const tree = inOrder({ boxes, arrows }, (lost) => fail(lineOf(lost.of), sayLost(lost)));
+  return { tree, wrong: wrong.sort((a, b) => a.line - b.line) };
+}
+/** Hears what is wrong in a line. */
+export type Fail = (line: number, what: string) => void;
+
+/** A line that says something. */
+export interface Row {
+  readonly line: number;
+  /** How many spaces stand before it. A tab counts as two. */
+  readonly indent: number;
+  readonly text: string;
+}
+export const rowsIn = (text: string): readonly Row[] =>
+  text.split("\n").flatMap((raw, k) => {
+    const [said, start] = [raw.trim(), raw.length - raw.trimStart().length];
+    // Whoever copies a text out of a chat often brings the marks around it along.
+    return said === "" || /^```\w*$/.test(said)
+      ? []
+      : [{ line: k + 1, indent: raw.slice(0, start).replaceAll("\t", "  ").length, text: said }];
+  });
+
+/** What some rows say. Nothing in it has been looked up yet. */
+export interface Drawn {
+  readonly boxes: readonly Box[];
+  readonly arrows: readonly Arrow[];
+  readonly lineOf: (one: Box | Arrow) => number;
+}
+export function readRows(rows: readonly Row[], fail: Fail): Drawn {
   const lines = new Map<Box | Arrow, number>();
   const arrows: Arrow[] = [];
-  const rows: Row[] = [];
-  const said = text.split("\n").map((raw, k) => ({ line: k + 1, raw, text: raw.trim() }));
-  const written = said.filter((one) => one.text !== "" && !FENCE.test(one.text));
-  const levelOf = levels(written.map(({ raw }) => raw));
-  for (const { line, raw, text: own } of written) {
-    const fail = (what: string): void => {
-      wrong.push({ line, what });
-    };
-    const arrow = readArrow(own);
+  const read: Read[] = [];
+  const levelOf = levels(rows, fail);
+  let last = -1;
+  for (const row of rows) {
+    const { line, text } = row;
+    const arrow = readArrow(text);
     if (arrow) {
       arrows.push(arrow);
       lines.set(arrow, line);
+      continue;
+    }
+    last = levelOf(row, last + 1);
+    const why = wrongLevel(last);
+    if (why === undefined) {
+      read.push({ line, level: last, box: readBox(text, (what) => fail(line, what)) });
     } else {
-      const depth = levelOf(raw, (rows.at(-1)?.depth ?? -1) + 1, fail);
-      rows.push({ line, depth, box: readBox(own, fail) });
+      fail(line, why);
     }
   }
-  const tree = inOrder({ boxes: nest(rows, lines), arrows }, ({ what, of, isGone }) => {
-    wrong.push({ line: lines.get(of) ?? 0, what: isGone ? what + withIt(of) : what });
-  });
-  return { tree, wrong: wrong.sort((a, b) => a.line - b.line) };
+  return { boxes: nest(read, lines), arrows, lineOf: (one) => lines.get(one) ?? 0 };
 }
-/** Whoever copies a text out of a chat often brings the marks around it along. */
-export const FENCE = /^```\w*$/;
-
-/** A box that can't stay takes along what is in it, and nobody shall look for that. */
-function withIt(of: Box | Arrow): string {
-  const count = "name" in of ? size(of) - 1 : 0;
-  return count === 0
-    ? ""
-    : `. So ${count === 1 ? "the box" : `the ${count} boxes`} in it can't stay either`;
-}
-const size = ({ inside = [] }: Box): number => inside.reduce((sum, box) => sum + size(box), 1);
-
 /**
- * Says how many boxes are around a line. A level is two spaces, or a tab. When every line fits
- * four, a level is four. A whole text may stand further in, as it does in the middle of a chat.
+ * Says how many boxes are around a row. A level is two spaces. When every row fits four, it's four.
+ * A whole text may stand further in, as it does in the middle of a chat.
  */
-function levels(
-  lines: readonly string[],
-): (line: string, deepest: number, fail: (what: string) => void) => number {
-  const wide = (line: string): number =>
-    [...line.slice(0, line.length - line.trimStart().length)].reduce(
-      (sum, space) => sum + (space === "\t" ? 2 : 1),
-      0,
-    );
-  const all = lines.map(wide);
-  const least = Math.min(...all);
-  const level = all.every((one) => (one - least) % 4 === 0) ? 4 : 2;
-  return (line, deepest, fail) => {
-    const spaces = wide(line) - least;
-    const depth = Math.floor(spaces / level);
-    if (spaces % level !== 0) {
-      fail(`indented by ${spaces} spaces, and a level is ${level}`);
+function levels(rows: readonly Row[], fail: Fail): (row: Row, deepest: number) => number {
+  const least = rows.reduce((so, { indent }) => Math.min(so, indent), Infinity);
+  const wide = rows.every(({ indent }) => (indent - least) % 4 === 0) ? 4 : 2;
+  return ({ line, indent }, deepest) => {
+    const spaces = indent - least;
+    const level = Math.floor(spaces / wide);
+    if (spaces % wide !== 0) {
+      fail(line, `indented by ${spaces} spaces, and a level is ${wide}`);
     }
-    if (depth > deepest) {
-      fail("indented too far, so it counts as inside the box above");
+    if (level > deepest) {
+      fail(line, "indented too far, so it counts as inside the box above");
     }
-    return Math.min(depth, deepest);
+    return Math.min(level, deepest);
   };
 }
-
-interface Row {
+interface Read {
   readonly line: number;
-  /** How many boxes are around it. */
-  readonly depth: number;
+  readonly level: number;
   readonly box: Box;
 }
-/** Puts every box into the one around it. From the last line on, what is in a box is ready before it. */
-function nest(rows: readonly Row[], lines: Map<Box | Arrow, number>): readonly Box[] {
+/** Puts every box into the one around it. From the last row on, what is in a box is ready before it. */
+function nest(read: readonly Read[], lines: Map<Box | Arrow, number>): readonly Box[] {
   const ready: Box[][] = [];
-  for (const { line, depth, box: own } of [...rows].reverse()) {
-    const inside = ready[depth + 1] ?? [];
-    ready[depth + 1] = [];
+  for (const { line, level, box: own } of [...read].reverse()) {
+    const inside = ready[level + 1] ?? [];
+    ready[level + 1] = [];
     const box = inside.length === 0 ? own : { ...own, inside: inside.reverse() };
     lines.set(box, line);
-    (ready[depth] ??= []).push(box);
+    (ready[level] ??= []).push(box);
   }
   return (ready[0] ?? []).reverse();
 }
 
+/** Says what is left out and why, with the words of its line. */
+export function sayLost({ what, of, gone }: Lost): string {
+  if (gone) {
+    return leftOut(
+      sayFacts(gone, (address) => address),
+      what,
+    );
+  }
+  if (!("name" in of)) {
+    return what;
+  }
+  // Somebody took a whole sentence for the name: "Nothing here."
+  const why =
+    of.words === of.name && what.startsWith(HAS_A_MARK)
+      ? `words with . : , / or quotes need a name of their own, like Hint: text ${JSON.stringify(of.words)}`
+      : what;
+  // A box that can't stay takes along what is in it, and nobody shall look for that.
+  const count = entriesOf(of).length - 1;
+  const all = count === 1 ? "the box" : `the ${count} boxes`;
+  return count === 0 ? why : `${why}. So ${all} in it can't stay either`;
+}
 /** Reads the line of a box. */
 function readBox(line: string, fail: (what: string) => void): Box {
   const [first, about] = head(line);
@@ -152,8 +186,8 @@ export function named(first: string, facts: Said): Box {
 /** Reads the line of an arrow. Nothing comes back when it's the line of a box. */
 export function readArrow(line: string): Arrow | undefined {
   const [ends, does] = head(line);
-  const [, from, to] = /^((?:[^"]|"[^"]*")+?) *-> *(.+)$/.exec(ends) ?? [];
-  return from === undefined || to === undefined
-    ? undefined
-    : { from: bare(from), to: bare(to), does };
+  // What stands in quotes is a name, also when it looks like an arrow.
+  const at = ends.replaceAll(/"[^"]*"/g, (name) => "x".repeat(name.length)).indexOf("->");
+  const [from, to] = [ends.slice(0, at), ends.slice(at + 2)].map((end) => bare(end).trim());
+  return at === -1 || !from || !to ? undefined : { from, to, does };
 }

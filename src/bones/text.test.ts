@@ -81,6 +81,7 @@ it.each(readdirSync("drawings"))("loses nothing of drawings/%s", async (file) =>
 });
 
 const UNKNOWN = "so it's left out";
+const WORDS_NEED_A_NAME = "words with . : , / or quotes need a name of their own, like Hint: text";
 /** A text, what is left of it, and what is said about the rest. */
 const mistakes: readonly (readonly [text: string, left: string, ...wrong: readonly string[]])[] = [
   ["Save: button, red", "Save: button", `line 1: I don't know \`red\`, ${UNKNOWN}`],
@@ -100,19 +101,44 @@ const mistakes: readonly (readonly [text: string, left: string, ...wrong: readon
     "Hint",
     `line 1: I don't know \`only when empty\`, ${UNKNOWN}. Did you mean \`only in empty\`?`,
   ],
+  [
+    "Hint: turned left",
+    "Hint",
+    `line 1: I don't know \`turned left\`, ${UNKNOWN}. Did you mean \`turned 9 left\`?`,
+  ],
+  [
+    'Hint: "Hello"',
+    "Hint",
+    'line 1: `"Hello"` is left out: "Hint" says something, so it needs a kind, such as text or button',
+  ],
   ['Save: rest, button "Go', "Save: rest", 'line 1: `button "Go` is left out: a quote is missing'],
   [
     "Save: 40 wide, button, 50 wide",
     "Save: button, 40 wide",
     "line 1: `50 wide` is left out: it contradicts what this line says before",
   ],
-  ["Save: 0 wide", "Save", "line 1: wide wants a whole number above 0, not 0"],
-  ["Save\n\nHint: over Sve", "Save\nHint", 'line 3: no box is called "Sve"'],
+  [
+    "Save: 0 wide, button",
+    "Save: button",
+    "line 1: `0 wide` is left out: wide wants a whole number above 0, not 0",
+  ],
+  [
+    "Save\n\nHint: over Sve, below Save",
+    "Save\nHint: below Save",
+    'line 3: `over Sve` is left out: no box is called "Sve"',
+  ],
+  // A side is one slot. And of several places, only the one goes that can't be.
+  [
+    "Lair\nMap: right of Lair, 40 right of Lair, 0 below Lair, above Lair",
+    "Lair\nMap: right of Lair, above Lair",
+    "line 2: `40 right of Lair` is left out: it contradicts what this line says before",
+    "line 2: `0 below Lair` is left out: below wants a whole number above 0, not 0",
+  ],
   ["Save\nSave -> Ask: opens", "Save", 'line 2: no box is called "Ask"'],
   [
     "Save\nAsk\nSave -> Ask: opens\nSave -> Ask: closes",
     "Save\nAsk\n\nSave -> Ask: opens",
-    "line 4: there is an arrow Save -> Ask already, and one is enough",
+    "line 4: Save -> Ask is there already",
   ],
   [
     "Home\n      Save",
@@ -126,16 +152,23 @@ const mistakes: readonly (readonly [text: string, left: string, ...wrong: readon
     "Home\n  Save",
     `line 3: "Save" is already there, give one of them another name. So the 2 boxes in it can't stay either`,
   ],
+  ['Save\n"Nothing here.": text', "Save", `line 2: ${WORDS_NEED_A_NAME} "Nothing here."`],
+  ['Save\n"x -> y": text', "Save", `line 2: ${WORDS_NEED_A_NAME} "x -> y"`],
   [
-    'Save\n"Nothing here.": text',
-    "Save",
-    "line 2: a name can't hold . : , / quotes or ->, so give these words a name of their own: Nothing here.",
+    '"Save": button\n"Save": button',
+    '"Save": button',
+    `line 2: "Save" is already there, give one of them another name`,
+  ],
+  [
+    'Head\nTop: same as Head, button "Go"',
+    'Head\nTop: button "Go"',
+    `line 2: \`same as Head\` is left out: "Top" is a part used again, so it can't hold anything of its own`,
   ],
   // One mistake after another, in the order of the lines.
   [
     "Save: over Nowhere\nHint: huge\nSave",
     "Save\nHint",
-    'line 1: no box is called "Nowhere"',
+    'line 1: `over Nowhere` is left out: no box is called "Nowhere"',
     `line 2: I don't know \`huge\`, ${UNKNOWN}`,
     `line 3: "Save" is already there, give one of them another name`,
   ],
@@ -162,16 +195,53 @@ it.each([
   ],
   ["a size without spaces", "Home: screen, 390x844", "Home: screen, 390 x 844\n"],
   [
+    "sizes as on the web, and places as in typed code",
+    "Home: screen, 390px x 844px\n  Save: button, 64px high, at bottom\n  Hint: 8 px below Save, at the top left",
+    "Home: screen, 390 x 844\n  Save: button, 64 high, bottom\n  Hint: top left, 8 below Save\n",
+  ],
+  [
     "four spaces a level",
     "Home\n    Head\n        Save\n    List",
     "Home\n  Head\n    Save\n  List\n",
   ],
   ["tabs", "Home\n\tHead\n\t\tSave\n\tList", "Home\n  Head\n    Save\n  List\n"],
   ["a text out of a chat", "```\n  Home\n    Head\n\n  Shop\n```", "Home\n  Head\nShop\n"],
+  [
+    "a text out of a chat, with four spaces a level",
+    "  Home\n      Head\n          Save",
+    "Home\n  Head\n    Save\n",
+  ],
+  ["an arrow without a space", "Save\nAsk\nSave->Ask", "Save\nAsk\n\nSave -> Ask\n"],
   ["one thing said twice", "Head: rest, rest", "Head: rest\n"],
+  ["a space before the colon", "Head : rest", "Head: rest\n"],
+  [
+    "two pages without anything in them",
+    "Home: screen\nShop: screen",
+    "Home: screen\n\nShop: screen\n",
+  ],
   ["a backslash that isn't JSON", String.raw`Path: text "C:\dir"`, `Path: text "C:\\\\dir"\n`],
 ])("understands %s", (_, text, written) => {
   expect(again(text)).toEqual({ text: written, wrong: [] });
+});
+
+it("goes 100 levels deep, and says so", () => {
+  const { tree, wrong } = readText(
+    Array.from({ length: 1000 }, (_, k) => `${"  ".repeat(k)}Box`).join("\n"),
+  );
+  expect(entries(tree)).toHaveLength(100);
+  expect(wrong).toHaveLength(900);
+  expect(wrong[0]).toEqual({ line: 101, what: "a drawing is at most 100 levels deep" });
+});
+
+// With the square of its length, each of these would take minutes.
+it.each([
+  ["lines", "Save\n".repeat(300_000)],
+  ["spaces", `Save${" ".repeat(400_000)}Go: button`],
+  ["facts", `Save: ${"40 wide, ".repeat(100_000)}`],
+  ["letters that say nothing", `Save: ${"x".repeat(400_000)}`],
+  ["quotes", `Save: ${'"a'.repeat(200_000)}`],
+])("gets through a text with far too many %s", (_, text) => {
+  expect(entries(readText(text).tree)).toHaveLength(1);
 });
 
 it("says whether two drawings are the same, whatever the order of their arrows", () => {

@@ -26,7 +26,7 @@ The drawing says what is there. Code decides which state shows, how many of a li
 
 A kind is one of title, text, picture, button, link, field, switch and 3D model on a screen, and one of service, database, files, queue, job and external in a back end. In typed code a switch is a `toggle` and a 3D model a `model`, because `switch` is taken and a name can't start with a number.
 
-From one box to another there is one arrow, because two couldn't be told apart.
+From one box to another there is one arrow, because two couldn't be told apart. And on each side a box stands beside one other box, so `right of` is said once, like every other fact.
 
 A place is `middle`, one of the sides `left`, `right`, `top` and `bottom`, one of the four corners such as `top left`, or the middle of a side: `top middle`, `bottom middle`, `left middle` and `right middle`. `middle` alone means both directions.
 
@@ -40,16 +40,17 @@ One line is one box.
  4 row       what is inside goes from left to right. Without it, from top to bottom
  5 kind      title, text, picture, button, link, field, switch, 3D model,
              service, database, files, queue, job, external
- 6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too
+ 6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too.
+             Links, fields and switches say something as well: "Mute": switch
  7 size      280 wide, 64 high, 12 thick (a solid slab). Without a size a box is as big as what is inside,
              and across it fills the box around it. rest: all the room the others leave
  8 many      one is drawn, any number can be there
  9 state     only in empty: there only in the state "empty" of the box around it
 10 scrolls   it can hold more than fits
 11 over      over Home: lies on Home and takes no room. It covers all of it, unless it has a size or a place
-12 place     middle, left, right, top, bottom, top left: it sits there, only as big as what is inside.
-             turned 30 left. 400 behind Home, in front of Home, right of Home, left of Home, above Home,
-             below Home
+12 place     middle, left, right, top, bottom, top left, top middle, bottom middle, left middle, right middle:
+             it sits there, only as big as what is inside. turned 30 left. 400 behind Home, in front of Home,
+             right of Home, left of Home, above Home, below Home
 13 same as   same as Home.Sidebar: the same part once more
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
@@ -69,12 +70,15 @@ rename Explorer: Files                            everything that points to it f
 remove Stats                                      with everything inside
 add Save -> Confirm: opens
 remove Save -> Confirm
+add Shop.Totals: row                              with everything that is indented below it
+  Sum: text "Sum", rest
+  Amount: text "$12"
 add Print: button, after Question                 a neighbor says where, so it needs no address
 move Confirm: to the top level                    out of the box it's in
 add Save -> Confirm: closes                       if it's there already, it says this now
 ```
 
-**They're read kindly.** `box` for a plain box, a comma in place of the first colon, quotes around a name and a list with numbers all do no harm. What nobody understands is left out, and the answer names it: ``line 3: I don't know `red`, so it's left out``. An address that fits no box, or two, is never guessed.
+**They're read kindly.** `box` for a plain box, a comma in place of the first colon, `64px high`, `at bottom`, quotes around a name and a list with numbers all do no harm. What nobody understands is left out, and the answer names it: ``line 3: I don't know `red`, so it's left out``. An address that fits no box, or two, is never guessed.
 
 **`change` in `src/bones` does them,** and says for each one what it did and what takes it back. A board sends the same changes as data.
 

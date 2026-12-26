@@ -20,6 +20,7 @@ Explorer
 Panel
   Confirm
     Question: title
+Shop: screen
 `);
   // An example stands at the left, and a remark at the right.
   const [, examples = ""] = PAGE.split("one a line:\n\n");
@@ -34,8 +35,9 @@ Panel
     "Stats is gone",
     "new arrow Save -> Confirm: opens",
     "the arrow Save -> Confirm is gone",
+    "new Totals: row, with 2 boxes in it, in Shop",
     "new Print: button, in Confirm, after Question",
-    "Confirm is now at the top level, after Panel",
+    "Confirm is now at the top level, after Shop",
     "new arrow Save -> Confirm: closes",
   ]);
 });

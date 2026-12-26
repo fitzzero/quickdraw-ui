@@ -54,7 +54,7 @@ it.each<[change: Change, says: string, done: Change, back: readonly Change[]]>([
   ],
   [
     { do: "set", box: "Chats.Head", facts: { high: 64, wide: 300 }, not: ["row"] },
-    "Head: 300 x 64 (was 56 high), no longer row",
+    "Head: 300 wide, 64 high (was 56 high), no longer row",
     { do: "set", box: "Chats.Head", facts: { high: 64, wide: 300 }, not: ["row"] },
     [{ do: "set", box: "Chats.Head", facts: { high: 56, row: true }, not: ["wide"] }],
   ],
@@ -94,7 +94,7 @@ it.each<[change: Change, says: string, done: Change, back: readonly Change[]]>([
 ])("does %j, and knows what takes it back", (one, says, done, back) => {
   const answer = change(chats, [one]);
   expect(answer.wrong).toEqual([]);
-  expect(answer.did).toEqual([{ says, done, back }]);
+  expect(answer.did).toStrictEqual([{ says, done, back }]);
   // The same once more, from what it says it did.
   expect(equal(change(chats, [done]).tree, answer.tree)).toBe(true);
   expect(equal(takeBack(answer), chats)).toBe(true);
@@ -187,24 +187,27 @@ it("lets what is new win over what was there, where a box can't have both", () =
   Side: same as Page.Head
   Foot: button "Go", row
 `);
-  const answer = change(
-    tree,
-    `set Head: rest
-set Head: 40 high
-set Head: rest, 300 wide
-set Side: text "Hi"
-set Side: same as Title
-set Foot: not button`,
-  );
+  const steps: readonly (readonly [line: string, says: string])[] = [
+    ["set Head: rest", "Head: rest, no longer 56 high"],
+    ["set Head: 40 high", "Head: 40 high, no longer rest"],
+    ["set Head: rest, 300 wide", "Head: 300 wide, rest, no longer 40 high"],
+    // In a row it's the other direction that counts.
+    ["set Title: 40 high, top", "Title: 40 high, top"],
+    ["set Title: 90 wide", "Title: 90 wide, no longer rest"],
+    ["set Title: 80 x 30", "Title: 80 x 30 (was 90 x 40)"],
+    ["set Title: rest", "Title: rest, no longer 80 wide"],
+    ["set Title: right", "Title: right (was top), no longer rest"],
+    ["set Title: rest", "Title: rest, no longer right"],
+    ["set Side: 80 wide", "Side: 80 wide"],
+    ["set Side: row", "Side: row, no longer same as Page.Head"],
+    ["set Side: same as Head", "Side: same as Page.Head, no longer row"],
+    ['set Side: text "Hi"', 'Side: text "Hi", no longer same as Page.Head'],
+    ["set Side: same as Title", 'Side: same as Page.Title, no longer text "Hi"'],
+    ["set Foot: not button", 'Foot: no longer button "Go"'],
+  ];
+  const answer = change(tree, steps.map(([line]) => line).join("\n"));
   expect(wrongOf(answer)).toEqual([]);
-  expect(saysOf(answer)).toEqual([
-    "Head: rest, no longer 56 high",
-    "Head: 40 high, no longer rest",
-    "Head: 300 wide (was 40 high), rest",
-    'Side: text "Hi", no longer same as Page.Head',
-    'Side: same as Page.Title, no longer text "Hi"',
-    'Foot: no longer button "Go"',
-  ]);
+  expect(saysOf(answer)).toEqual(steps.map(([, says]) => says));
   expect(equal(takeBack(answer), tree)).toBe(true);
 });
 
@@ -247,14 +250,31 @@ it.each<[change: Change, what: string]>([
     { do: "set", box: "Chats.Head", facts: { words: "Hi" } },
     `"Head" says something, so it needs a kind, such as text or button`,
   ],
+  [
+    {
+      do: "set",
+      box: "Chats.List",
+      facts: {
+        near: [
+          { side: "below", to: "Chats.Head" },
+          { side: "below", to: "Chats.Ask" },
+        ],
+      },
+    },
+    `"below" is said twice`,
+  ],
+  [
+    { do: "set", box: "Phone.Rows", facts: { same: "Chats.Head", row: true } },
+    `"Rows" is a part used again, so it can't hold anything of its own`,
+  ],
   // Another box would be wrong then, and a change only ever changes its own.
   [
     { do: "add", into: "Phone.Rows", box: { name: "Tip" } },
-    "it doesn't go with Rows, which is a part used again, so it can't hold anything of its own",
+    `it doesn't go with Rows: "Rows" is a part used again, so it can't hold anything of its own`,
   ],
   [
     { do: "set", box: "Chats.Head", facts: { scrolls: true } },
-    "it doesn't go with Title, which can't take the rest: in a box that scrolls, there is no end to the room",
+    `it doesn't go with Title: "Title" can't take the rest: in a box that scrolls, there is no end to the room`,
   ],
   [
     { do: "disconnect", arrow: { from: "Chats.Ask", to: "Chats.Head.New", does: "" } },
@@ -269,6 +289,30 @@ it.each<[change: Change, what: string]>([
   expect(answer.wrong).toEqual([{ line: 1, what }]);
   expect(answer.did).toEqual([]);
   expect(answer.tree).toBe(chats);
+});
+
+it("names the other boxes that are in the way", () => {
+  const tree = read("Home\n  Card\n    Tip: right of List\n  List\n  Copy: same as Home.List\n");
+  expect(wrongOf(change(tree, "move Card: into List\nremove List"))).toEqual([
+    "line 1: it doesn't go with Tip: a box can't stand beside, behind or in front of the one it's inside of. To cover it, say over",
+    `line 2: "List" can't go, because it's still needed by Tip, Copy`,
+  ]);
+});
+
+it("refuses to go deeper than a drawing can", () => {
+  const deep = (levels: number): Box =>
+    levels === 1 ? { name: "Box" } : { name: "Box", inside: [deep(levels - 1)] };
+  const what = "a drawing is at most 100 levels deep";
+  const { tree, wrong } = change(chats, [{ do: "add", box: deep(100) }]);
+  expect(wrong).toEqual([]);
+  expect(
+    change(tree, [
+      { do: "add", box: { ...deep(101), name: "Other" } },
+      { do: "add", into: "Chats.List", box: deep(99) },
+      { do: "move", box: "Box", into: "Phone" },
+    ]).wrong,
+  ).toEqual([1, 2, 3].map((line) => ({ line, what })));
+  expect(change(tree, [{ do: "add", into: "Chats.List", box: deep(98) }]).wrong).toEqual([]);
 });
 
 it("tells which addresses are others now", () => {
@@ -313,9 +357,21 @@ it("shares every box that a change doesn't touch", () => {
   const news = entries(tree).filter(isNew);
   expect(news.map(({ path }) => path)).toEqual(["Chats", "Chats.List", "Chats.List.Chat"]);
   expect(tree.arrows).toBe(chats.arrows);
-  // Nothing is different here, so there is nothing to draw again.
-  const nothing = "set Chat: 72 high\nmove New: last\nrename Hint: Hint";
-  expect(change(chats, nothing).tree).toBe(chats);
+});
+
+it("says so when nothing is different, and then there is nothing to draw or to take back", () => {
+  const answer = change(
+    chats,
+    "set Chat: 72 high\nmove New: last\nrename Hint: Hint\nadd New -> Ask: opens",
+  );
+  expect(saysOf(answer)).toEqual([
+    "Chat stays as it is",
+    "New stays where it is",
+    "Hint is called that already",
+    "the arrow New -> Ask stays as it is",
+  ]);
+  expect(answer.tree).toBe(chats);
+  expect(answer.did[0]?.back).toStrictEqual([{ do: "set", box: "Chats.List.Chat", facts: {} }]);
 });
 
 it("costs its own page, and never looks at another one again", () => {

@@ -16,10 +16,9 @@ export const TAKEN = [
 export const IS_TAKEN = "this name is a word of fill, so start it with a capital letter";
 export const IS_A_NUMBER = "a number alone can't be a name, so put a word before it";
 export const HAS_A_MARK = "a name can't hold . : , / quotes or ->";
-const MARKS = /[.:,/"]|->/;
 
-/** Why a box can't have this name, if it can't. `words` are what it says on the screen. */
-export function wrongName(name: string, words?: string): string | undefined {
+/** Why a box can't have this name, if it can't. */
+export function wrongName(name: string): string | undefined {
   // Code keeps the boxes in an object, and an object puts whole numbers first.
   if (/^-?\d+$/.test(name)) {
     return IS_A_NUMBER;
@@ -31,10 +30,6 @@ export function wrongName(name: string, words?: string): string | undefined {
   if (name in {}) {
     return `"${name}" is a word of JavaScript, so give the box another name`;
   }
-  // Somebody took a whole sentence for the name: "Nothing here."
-  if (words === name && MARKS.test(name)) {
-    return `${HAS_A_MARK}, so give these words a name of their own: ${name}`;
-  }
   return wrongState(name);
 }
 
@@ -43,7 +38,7 @@ export function wrongState(name: string): string | undefined {
   if (name === "") {
     return "a name can't be empty";
   }
-  if (MARKS.test(name)) {
+  if (/[.:,/"]|->/.test(name)) {
     return `${HAS_A_MARK}: ${name}`;
   }
   return isOneLine(name)

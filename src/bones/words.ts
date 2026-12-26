@@ -20,17 +20,16 @@ const beside = (side: Side): readonly (readonly [says: string, means: Means])[] 
   [`# ${side} @`, (by, to) => ({ near: [{ side, to, by: Number(by) }] })],
   [`${side} @`, (to) => ({ near: [{ side, to }] })],
 ];
+/** These three are said as a number and their own name. */
+const SIZES = ["wide", "high", "thick"] as const;
+/** These are there or not. */
+const FLAGS = ["row", "rest", "many", "scrolls"] as const;
 /** Every word but the kinds and the places. # is a number, @ the name of a state or an address. */
 const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["same as @", (same) => ({ same })],
   ["# x #", (wide, high) => ({ wide: Number(wide), high: Number(high) })],
-  ["# wide", (wide) => ({ wide: Number(wide) })],
-  ["# high", (high) => ({ high: Number(high) })],
-  ["# thick", (thick) => ({ thick: Number(thick) })],
-  ["row", () => ({ row: true })],
-  ["rest", () => ({ rest: true })],
-  ["many", () => ({ many: true })],
-  ["scrolls", () => ({ scrolls: true })],
+  ...SIZES.map((fact) => [`# ${fact}`, (size: string) => ({ [fact]: Number(size) })] as const),
+  ...FLAGS.map((fact) => [fact, () => ({ [fact]: true })] as const),
   ["over @", (over) => ({ over })],
   ...SIDES.flatMap(beside),
   ["turned # left", (turned) => ({ turned: Number(turned) })],
@@ -38,8 +37,9 @@ const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["only in @", (onlyIn) => ({ onlyIn })],
 ];
 const PATTERNS = WORDS.map(([says, means]) => {
+  // The web counts in px, and so does everybody who knows it.
   const pattern = says
-    .replaceAll("#", String.raw`(\d+(?:\.\d+)?)`)
+    .replaceAll("#", String.raw`(\d+(?:\.\d+)?)(?: ?px)?`)
     .replace(" x ", " ?[x×] ?")
     .replace("@", "(.+)");
   return { means, pattern: new RegExp(`^${pattern}$`) };
@@ -73,7 +73,8 @@ export function readFact(text: string): Said | undefined {
   if (text === "column") {
     return { row: undefined };
   }
-  const at = PLACES.find((place) => place === text);
+  // "at bottom" is how typed code says it.
+  const at = PLACES.find((place) => place === text.replace(/^at (?:the )?/, ""));
   if (at) {
     return { at };
   }
@@ -86,26 +87,40 @@ export function readFact(text: string): Said | undefined {
   return undefined;
 }
 
+/** What a box says with this word, for somebody who leaves the value out: "not wide", "not behind". */
+export function saidWith(word: string, box: Facts): Said | undefined {
+  const like = [`# ${word}`, `${word} @`, `${word} # left`];
+  const [, means] = WORDS.find(([says]) => like.includes(says)) ?? [];
+  const [fact] = means ? (Object.keys(means("", "")) as (keyof Facts)[]) : [];
+  return fact === "near"
+    ? { near: box.near?.filter(({ side }) => side === word) }
+    : fact && { [fact]: box[fact] };
+}
+
 /** Makes an address as short as it can be. A part used again also names its screen. */
 export type Shorten = (address: string, withScreen?: boolean) => string;
 
-const size = ({ wide, high }: Facts): string => {
-  if (wide !== undefined && high !== undefined) {
-    return `${wide} x ${high}`;
-  }
-  return wide === undefined ? (high === undefined ? "" : `${high} high`) : `${wide} wide`;
-};
+type Say = (box: Said, short: Shorten) => string;
+const [sayWide, sayHigh, sayThick] = SIZES.map(
+  (fact): Say =>
+    ({ [fact]: size }) =>
+      size === undefined ? "" : `${size} ${fact}`,
+) as [Say, Say, Say];
+const hasBoth = ({ wide, high }: Said): boolean => wide !== undefined && high !== undefined;
+const saySize: Say = (box, short) =>
+  hasBoth(box) ? `${box.wide} x ${box.high}` : sayWide(box, short) + sayHigh(box, short);
 /** Everything that a line can say about its box, always in this order. "" when it doesn't. */
-const SAYS: readonly ((box: Facts, short: Shorten) => string)[] = [
+const SAYS: readonly Say[] = [
   ({ same }, short) => (same === undefined ? "" : `same as ${short(same, true)}`),
   ({ kind, words }) =>
     [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)].flat().join(" "),
-  size,
-  ({ thick }) => (thick === undefined ? "" : `${thick} thick`),
-  ({ row }) => (row ? "row" : ""),
-  ({ rest }) => (rest ? "rest" : ""),
-  ({ many }) => (many ? "many" : ""),
-  ({ scrolls }) => (scrolls ? "scrolls" : ""),
+  saySize,
+  sayThick,
+  ...FLAGS.map(
+    (fact): Say =>
+      (box) =>
+        box[fact] ? fact : "",
+  ),
   ({ over }, short) => (over === undefined ? "" : `over ${short(over)}`),
   ({ at = "" }) => at,
   ({ near = [] }, short) =>
@@ -115,14 +130,18 @@ const SAYS: readonly ((box: Facts, short: Shorten) => string)[] = [
   ({ onlyIn }) => (onlyIn === undefined ? "" : `only in ${onlyIn}`),
 ];
 /** What a line says about its box behind the name. */
-export const sayFacts = (box: Facts, short: Shorten): string =>
+export const sayFacts = (box: Said, short: Shorten): string =>
   SAYS.map((say) => say(box, short))
     .filter((said) => said !== "")
     .join(", ");
 /** What is different now: "120 wide (was 90 wide), rest, no longer many". */
 export function sayNews(before: Facts, after: Facts, short: Shorten): string {
   const [news, gone]: [string[], string[]] = [[], []];
-  for (const say of SAYS) {
+  // Like goes with like: how high it was says nothing about how wide it is.
+  const all = SAYS.flatMap((say) =>
+    say === saySize && !(hasBoth(before) && hasBoth(after)) ? [sayWide, sayHigh] : [say],
+  );
+  for (const say of all) {
     const [was, is] = [say(before, short), say(after, short)];
     if (was !== is && is === "") {
       gone.push(was);
@@ -144,70 +163,91 @@ export function readPieces(
   parts: readonly string[],
   fail: (what: string) => void,
 ): readonly Piece[] {
-  const pieces: Piece[] = [];
-  for (const text of parts) {
+  const before = new Map<string, unknown>();
+  const isOther = ([slot, value]: readonly [string, unknown]): boolean =>
+    before.has(slot) && !isSame(before.get(slot), value);
+  let isState = false;
+  return parts.flatMap((text) => {
     const said = readFact(text);
-    if (!said) {
-      fail(unknown(text));
-      continue;
+    isState = said ? said.onlyIn !== undefined : isState;
+    const slots = slotsOf(said ?? {});
+    if (!said || slots.some(isOther)) {
+      const why = "it contradicts what this line says before";
+      fail(said ? leftOut(text, why) : unknown(text, isState));
+      return [];
     }
-    const before = new Map(Object.entries(together(pieces)));
-    // It can stand beside several boxes. Everything else can only be said once.
-    const isOther = ([fact, value]: [string, unknown]): boolean =>
-      fact !== "near" && before.has(fact) && !isSame(before.get(fact), value);
-    if (Object.entries(said).some(isOther)) {
-      fail(leftOut(text, "it contradicts what this line says before"));
-    } else {
-      pieces.push({ text, said });
+    for (const [slot, value] of slots) {
+      before.set(slot, value);
     }
-  }
-  return pieces;
+    return [{ text, said }];
+  });
 }
+/** All that is said once. Every side is a slot of its own, so a box can stand between two others. */
+const slotsOf = ({ near = [], ...facts }: Said): readonly (readonly [string, unknown])[] => [
+  ...Object.entries(facts),
+  ...near.map((one) => [one.side, one] as const),
+];
 /** What several parts of a line say. */
 export function together(pieces: readonly Piece[]): Said {
-  const near = pieces.flatMap(({ said }) => said.near ?? []);
-  const all = Object.assign({}, ...pieces.map(({ said }) => said)) as Said;
-  return near.length === 0 ? all : { ...all, near };
+  const near = new Map(pieces.flatMap(({ said }) => said.near ?? []).map((one) => [one.side, one]));
+  const all = Object.fromEntries(pieces.flatMap(({ said }) => Object.entries(said))) as Said;
+  return near.size === 0 ? all : { ...all, near: [...near.values()] };
 }
 
 export const leftOut = (text: string, why: string): string => `\`${text}\` is left out: ${why}`;
-/** What is said about a word that nobody knows. */
-export function unknown(text: string): string {
-  if ((text.match(/"/g) ?? []).length % 2 === 1) {
+/** What is said about a word that nobody knows. `isState`: it stands behind the name of a state. */
+export function unknown(text: string, isState = false): string {
+  if (text.replaceAll(/"(?:[^"\\]|\\.)*"/g, "").includes('"')) {
     return leftOut(text, "a quote is missing");
   }
   const guess = nearest(text);
+  if (guess === undefined && isState) {
+    return leftOut(text, "it looks like another state, and a box is there in one state only");
+  }
   const ask = guess === undefined ? "" : `. Did you mean \`${guess}\`?`;
   return `I don't know \`${text}\`, so it's left out${ask}`;
 }
-/** The word that somebody probably meant, with the numbers, names and quotes as they wrote them. */
+/** The word that somebody probably meant, with the numbers, the name and the quotes as they wrote them. */
 function nearest(text: string): string | undefined {
-  const [, plain = text, quoted] = QUOTED.exec(text) ?? [];
-  const words = plain.split(" ");
-  const tries = [...KINDS.map(nameOf), ...PLACES, ...WORDS.map(([says]) => says)].map((says) => {
-    // A name at the end can be anything, so only what stands before it is compared.
-    const count = says.endsWith("@") ? says.split(" ").length - 1 : words.length;
-    const start = words.slice(0, count).join(" ");
-    const numbers = [...start.matchAll(/\d+/g)].map(([number]) => number);
-    const guess = says
-      .replaceAll("#", () => numbers.shift() ?? "9")
-      .replace("@", () => words.slice(count).join(" ") || "Home");
-    const far = distance(start.replaceAll(/\d+/g, "#"), says.replace(" @", ""));
-    return { guess, far, isNear: far <= Math.max(1, Math.floor(start.length / 3)) };
+  const [, plain = text, quoted = ""] = QUOTED.exec(text) ?? [];
+  const name = plain.split(" ").at(-1) ?? "";
+  const says = WORDS.map(([one]) => {
+    const numbers = plain.match(/\d+/g) ?? [];
+    return one.replace("@", name).replaceAll("#", () => numbers.shift() ?? "9");
   });
-  const [best] = tries.filter(({ isNear }) => isNear).sort((a, b) => a.far - b.far);
-  return best && [best.guess, quoted ?? []].flat().join(" ");
+  const best = nearestOf(plain, [...KINDS.map(nameOf), ...PLACES, ...says]);
+  return best && `${best} ${quoted}`.trim();
+}
+/** The one of these that somebody meant with a slip or two. Nothing, when two are equally near. */
+export function nearestOf(word: string, all: readonly string[]): string | undefined {
+  // Something longer is no word with a slip in it.
+  let far = word.length > 40 ? 0 : Math.max(1, Math.floor(word.length / 3)) + 1;
+  let best: string | undefined;
+  for (const one of all) {
+    // A slip can be at one end, but hardly ever at both. And this is quick, which counting isn't.
+    const isLike = one[0] === word[0] || one.at(-1) === word.at(-1);
+    const slips =
+      isLike && Math.abs(one.length - word.length) <= far ? slipsBetween(word, one) : far + 1;
+    if (slips < far) {
+      [best, far] = [one, slips];
+    } else if (slips === far) {
+      best = undefined;
+    }
+  }
+  return best;
 }
 /** How many letters have to change until one word is the other. */
-export function distance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, k) => k);
-  for (const [i, letter] of [...a].entries()) {
-    const next = [i + 1];
-    for (const [k, other] of [...b].entries()) {
-      const swapped = (row[k] ?? 0) + (letter === other ? 0 : 1);
-      next.push(Math.min((row[k + 1] ?? 0) + 1, (next[k] ?? 0) + 1, swapped));
+function slipsBetween(a: string, b: string): number {
+  // How many it takes from the start of one to each start of the other.
+  const row = Array.from({ length: b.length + 1 }, (_, k) => k);
+  for (let i = 0; i < a.length; i++) {
+    let before = i;
+    row[0] = i + 1;
+    for (let k = 0; k < b.length; k++) {
+      const swapped = before + (a[i] === b[k] ? 0 : 1);
+      before = row[k + 1] ?? 0;
+      row[k + 1] = Math.min(before + 1, (row[k] ?? 0) + 1, swapped);
     }
-    row = next;
   }
   return row[b.length] ?? 0;
 }

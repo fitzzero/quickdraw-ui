@@ -2,8 +2,8 @@
 // says what each one did, and has what takes it back.
 import { act, attempt, type Change, type Did, Refused, type Step } from "#bones/act";
 import { entriesIn } from "#bones/address";
-import { actOnLine, linesIn } from "#bones/lines";
-import type { WrongLine } from "#bones/text";
+import { answerTo, asksIn } from "#bones/lines";
+import type { Fail, WrongLine } from "#bones/text";
 import { entriesOf, type Tree } from "#bones/tree";
 
 export interface Answer {
@@ -24,38 +24,28 @@ export interface Answer {
  */
 export function change(tree: Tree, changes: readonly Change[] | string): Answer {
   const [did, wrong]: [Did[], WrongLine[]] = [[], []];
+  const fail: Fail = (line, what) => {
+    wrong.push({ line, what });
+  };
   const trail = new Trail();
   let now = tree;
-  for (const { line, doIt } of asked(changes)) {
-    const fail: Fail = (what) => {
-      wrong.push({ line, what });
-    };
-    const step = doIt(now, fail);
+  const asks = typeof changes === "string" ? asksIn(changes) : changes;
+  for (const [k, ask] of asks.entries()) {
+    const before = now;
+    const step = "do" in ask ? attempt(() => act(before, ask)) : answerTo(before, ask, fail);
     if (step instanceof Refused) {
-      fail(step.message);
+      fail("do" in ask ? k + 1 : ask.line, step.message);
     } else if (step) {
       const { says, done, back } = step;
       did.push({ says, done, back });
-      trail.follow(now, step);
+      trail.follow(before, step);
       now = step.tree;
     }
   }
   const count = now.boxes.reduce((sum, top) => sum + entriesOf(top).length, 0);
+  wrong.sort((a, b) => a.line - b.line);
   return { tree: now, did, same: count - trail.touched.size, moved: trail.moved(), wrong };
 }
-
-type Fail = (what: string) => void;
-interface Asked {
-  readonly line: number;
-  readonly doIt: (tree: Tree, fail: Fail) => Step | Refused | undefined;
-}
-const asked = (changes: readonly Change[] | string): readonly Asked[] =>
-  typeof changes === "string"
-    ? linesIn(changes).map(({ line, said }) => ({
-        line,
-        doIt: (tree, fail) => attempt(() => actOnLine(tree, said, fail)),
-      }))
-    : changes.map((one, k) => ({ line: k + 1, doIt: (tree) => attempt(() => act(tree, one)) }));
 
 /** Knows where the boxes were before the first change. */
 class Trail {

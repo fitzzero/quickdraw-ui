@@ -40,6 +40,12 @@ export const nameIn = (address: string): string => address.slice(address.lastInd
 /** The address of the box around this one. "" is the top level. */
 export const around = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf(".")));
 
+/** Nobody draws this deep. But somebody can write it, and then nothing shall break. */
+const DEEPEST = 100;
+/** Why a box can't be on this level, if it can't. One at the top is on level 0. */
+export const wrongLevel = (level: number): string | undefined =>
+  level < DEEPEST ? undefined : `a drawing is at most ${DEEPEST} levels deep`;
+
 /** The box at exactly this address. A short one finds nothing here, so it can't find another box. */
 export function entryAt(tree: Tree, path: string): Entry | undefined {
   const [first] = path.split(".", 1);
@@ -54,53 +60,45 @@ export function entriesIn(tree: Tree, path: string): readonly Entry[] {
   return top ? entriesOf(top).filter((entry) => isIn(entry.path, path)) : [];
 }
 
-/** Whether an address can mean the box at this path. It may leave out names in between. */
-function means(path: string, address: string): boolean {
-  const [have, want] = [path.split("."), address.split(".")];
-  if (have.pop() !== want.pop()) {
-    return false;
-  }
+/** Whether these names stand in a path, one after another. It may have others in between. */
+function hasAll(path: string, names: readonly string[]): boolean {
   let next = 0;
-  for (const name of have) {
-    next += name === want[next] ? 1 : 0;
+  for (const name of path.split(".")) {
+    next += name === names[next] ? 1 : 0;
   }
-  return next === want.length;
+  return next === names.length;
 }
 
 /** The boxes an address fits, one after another, so that nobody has to look at more than needed. */
-function* fits(tree: Tree, address: string): Generator<Entry> {
-  const [first = ""] = address.split(".", 1);
+export function* fits(tree: Tree, address: string): Generator<Entry> {
+  const outer = address.split(".");
+  const last = outer.pop() ?? "";
   for (const top of tree.boxes) {
     const { byName } = indexOf(top);
-    for (const entry of byName.has(first) ? (byName.get(nameIn(address)) ?? []) : []) {
-      if (means(entry.path, address)) {
+    for (const entry of byName.has(outer[0] ?? last) ? (byName.get(last) ?? []) : []) {
+      if (hasAll(around(entry.path), outer)) {
         yield entry;
       }
     }
   }
 }
-/** The boxes that an address could mean. When one of them holds all the others, it's only that one. */
-export function fitting(tree: Tree, address: string): readonly Entry[] {
-  const exact = entryAt(tree, address);
-  if (exact) {
-    return [exact];
-  }
-  const all = [...fits(tree, address)];
-  const outer = all.find(({ path }) => all.every((other) => isIn(other.path, path)));
-  return outer ? [outer] : all;
-}
+/** The one that holds all the others. When it's among them, it's the one that is meant. */
+export const outerOf = (all: readonly Entry[]): Entry | undefined =>
+  all.find(({ path }) => all.every((other) => isIn(other.path, path)));
 
 /** The one box an address means, or a sentence that says why there is none. */
 export function seek(tree: Tree, address: string): Entry | string {
-  const [first, ...more] = fitting(tree, address);
-  if (!first) {
-    return `no box is called "${address}"`;
+  const exact = entryAt(tree, address);
+  if (exact) {
+    return exact;
   }
-  if (more.length === 0) {
-    return first;
-  }
-  const paths = [first, ...more].map(({ path }) => path);
-  return `"${address}" fits ${paths.length} boxes: ${paths.join(", ")}`;
+  const all = [...fits(tree, address)];
+  const paths = all.map(({ path }) => path).join(", ");
+  const why =
+    paths === ""
+      ? `no box is called "${address}"`
+      : `"${address}" fits ${all.length} boxes: ${paths}`;
+  return outerOf(all) ?? why;
 }
 
 /** The one box an address means. Throws when it fits none, or more than one. */

@@ -13,6 +13,27 @@ const NAMES = ["home", "sidebar", "drawer", "empty"];
 
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[a-z]+/g) ?? [];
 
+/** Two lines as the models saw them, and as they are since we know better. */
+const LINES = [
+  [
+    `"Save": button has it as its name too
+`,
+    `"Save": button has it as its name too.
+             Links, fields and switches say something as well: "Mute": switch
+`,
+  ],
+  [
+    `12 place     middle, left, right, top, bottom, top left: it sits there, only as big as what is inside.
+             turned 30 left. 400 behind Home, in front of Home, right of Home, left of Home, above Home,
+             below Home
+`,
+    `12 place     middle, left, right, top, bottom, top left, top middle, bottom middle, left middle, right middle:
+             it sits there, only as big as what is inside. turned 30 left. 400 behind Home, in front of Home,
+             right of Home, left of Home, above Home, below Home
+`,
+  ],
+] as const;
+
 /** Whether a page is short enough, and names everything that its reader knows. */
 export function pages(): Found {
   const known: Readonly<Record<string, readonly string[]>> = {
@@ -31,9 +52,10 @@ export function pages(): Found {
       ...[...new Set(missing)].map((word) => `${name} knows "${word}", and its page doesn't`),
     ];
   });
-  // Whoever only reads LANGUAGE.md has to find there what the code does.
+  // Whoever only reads LANGUAGE.md has to find there what the code does. The prompts stay as they were.
   const shown = readFileSync(join(import.meta.dirname, "../LANGUAGE.md"), "utf8");
-  const old = [ours.PAGE, SMALL].filter((page) => !shown.includes(page));
+  const now = LINES.reduce((page, [then, since]) => page.replace(then, since), ours.PAGE);
+  const old = [now, SMALL].filter((page) => !shown.includes(page));
   return {
     said: "3 pages with at most 14 lines, and no word that isn't on them",
     wrong: [

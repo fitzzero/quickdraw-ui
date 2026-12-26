@@ -53,12 +53,6 @@ const mistakes: readonly Mistake[] = [
     "a name can't hold . : , / quotes or ->: Next.js",
   ],
   [
-    "a sentence that was taken for the name",
-    [{ name: "Nothing here.", kind: "text", words: "Nothing here." }],
-    "Home.Nothing here.",
-    "a name can't hold . : , / quotes or ->, so give these words a name of their own: Nothing here.",
-  ],
-  [
     "a space at the end of a name",
     [{ name: "Save " }],
     "Home.Save ",
@@ -115,6 +109,22 @@ const mistakes: readonly Mistake[] = [
     "Home.Hint",
     "behind wants a whole number above 0, not -4",
     { name: "Hint" },
+  ],
+  [
+    "one side twice",
+    [
+      save,
+      {
+        name: "Hint",
+        near: [
+          { side: "right of", to: "Save" },
+          { side: "right of", to: "Save", by: 8 },
+        ],
+      },
+    ],
+    "Home.Hint",
+    '"right of" is said twice',
+    { name: "Hint", near: [{ side: "right of", to: "Home.Save" }] },
   ],
   [
     "the rest, and a size in the same direction",
@@ -297,10 +307,22 @@ it("keeps one arrow from one box to another, because two couldn't be told apart"
   expect(wrong).toEqual([
     {
       box: "Home.Save",
-      what: "there is an arrow Home.Save -> Home.Hint already, and one is enough",
+      what: "Home.Save -> Home.Hint is there already",
     },
   ]);
   expect(tree.arrows.map(({ does }) => does)).toEqual(["opens", "closes"]);
+});
+
+it("goes along a chain as long as a text", () => {
+  const boxes = Array.from({ length: 20_000 }, (_, k): Box => {
+    const [before, name] = [`B${k - 1}`, `B${k}`];
+    return k === 0 ? { name } : { name, near: [{ side: "right of", to: before }] };
+  });
+  expect(resolve(home(...boxes)).wrong).toEqual([]);
+  // The first one stands beside the last one, so all of them are in one circle.
+  const [first, ...others] = boxes;
+  const closed = { ...(first as Box), near: [{ side: "below", to: "B19999" } as const] };
+  expect(resolve(home(closed, ...others)).wrong).toHaveLength(20_000);
 });
 
 it("knows when a box can take the rest", () => {

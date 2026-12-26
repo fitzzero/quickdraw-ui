@@ -1,7 +1,7 @@
-// New trees out of old ones. Only what is on the way to a change becomes a new object, and
-// everything else is shared. So whoever compares sees at once what has stayed.
+// Where a box stands among its neighbors, and what goes along when it's somewhere else.
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
-import { keep, withAddresses, withInside } from "#bones/resolve";
+import { keep, withAddresses, within } from "#bones/anew";
+import { pointsOf } from "#bones/resolve";
 import { type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
 
 type Boxes = readonly Box[];
@@ -9,17 +9,6 @@ type Boxes = readonly Box[];
 /** The boxes in this one. "" is the top level. */
 export const listIn = (tree: Tree, into: string): Boxes =>
   into === "" ? tree.boxes : (entryAt(tree, into)?.box.inside ?? []);
-
-/** The tree with another list in one box. "" is the top level. */
-export function within(tree: Tree, into: string, anew: (list: Boxes) => Boxes): Tree {
-  const go = (list: Boxes, [first, ...names]: readonly string[]): Boxes =>
-    first === undefined
-      ? anew(list)
-      : list.map((box) =>
-          box.name === first ? withInside(box, go(box.inside ?? [], names)) : box,
-        );
-  return { ...tree, boxes: go(tree.boxes, into === "" ? [] : into.split(".")) };
-}
 
 /** The tree with something else in the place of one box. */
 export const edit = (tree: Tree, path: string, anew: (box: Box) => Box): Tree =>
@@ -65,10 +54,9 @@ function pointingOn(top: Box): ReadonlyMap<Entry, readonly string[]> {
   if (before) {
     return before;
   }
-  const all = entriesOf(top).map((entry) => {
-    const { over, near = [], same } = entry.box;
-    return [entry, [over ?? [], near.map(({ to }) => to), same ?? []].flat()] as const;
-  });
+  const all = entriesOf(top).map(
+    (entry) => [entry, pointsOf(entry.box).map(({ to }) => to)] as const,
+  );
   const pointing = new Map(all.filter(([, to]) => to.length > 0));
   known.set(top, pointing);
   return pointing;

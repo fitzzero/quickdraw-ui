@@ -36,17 +36,19 @@ function answerTo(lines: string): readonly string[] {
 it.each([
   ["add Main.Foot: row, 56 high, first", "new Foot: 56 high, row, in Main, first"],
   ["add Phone: screen, 390 x 844", "new Phone: screen, 390 x 844"],
+  ["add Phone: screen, after Chat", "new Phone: screen, at the top level, after Chat"],
   ["add Cache: service", "new Cache: service, at the top level"],
   ["set Send: 120 wide, not button", "Send: 120 wide (was 64 wide), no longer button"],
-  ['set Hint: "Nothing here"', 'Hint: text "Nothing here" (was text "No messages yet."), middle'],
+  ['set Hint: "Nothing here"', 'Hint: text "Nothing here" (was text "No messages yet.")'],
   ["move Send: before Bar", "Send is now in Main, first"],
   ["move Path: into Members, last", "Path is now in Members, after Member, no longer rest"],
   ["rename Members: People", "Members is now called People"],
   ["remove Details", "Details is gone, with 5 boxes in it"],
+  ["remove Buttons", "Buttons is gone, with 1 box in it and 1 arrow"],
   ["add Send -> Hint: hides", "new arrow Send -> Hint: hides"],
   ["remove Cancel -> Confirm", "the arrow Cancel -> Confirm is gone"],
 ])("does %s", (line, says) => {
-  expect(answerTo(line)).toEqual([says.replace(", middle", "")]);
+  expect(answerTo(line)).toEqual([says]);
 });
 
 // Models wrote all of these by themselves, on a board or in the glance test.
@@ -115,9 +117,24 @@ it.each<[what: string, line: string, ...says: readonly string[]]>([
   ],
   [
     "two states",
-    "set Send: only in refused, late",
-    "Send: only in refused",
-    "line 1: I don't know `late`, so it's left out",
+    "set Send: only in empty, refused, late",
+    "Send: only in empty",
+    "line 1: `refused` is left out: it looks like another state, and a box is there in one state only",
+    "line 1: `late` is left out: it looks like another state, and a box is there in one state only",
+  ],
+  [
+    "a word with a slip in it behind a state",
+    "set Send: only in empty, buton, 80 wide, red",
+    "Send: 80 wide (was 64 wide), only in empty",
+    "line 1: I don't know `buton`, so it's left out. Did you mean `button`?",
+    "line 1: I don't know `red`, so it's left out",
+  ],
+  [
+    "a fact without its value",
+    "set Dragon: not behind, turned 30 left\nset Dragon: not turned, not in front of\nset Send: not wide, not high",
+    "Dragon: in front of Title (was in front of Title, behind Members), turned 30 left",
+    "Dragon: no longer in front of Title, turned 30 left",
+    "Send: no longer 64 wide",
   ],
 ])("understands %s", (_, line, ...says) => {
   expect(answerTo(line)).toEqual(says);
@@ -146,10 +163,25 @@ it.each<[line: string, ...says: readonly string[]]>([
   ["add Tip: text, after Sen", 'line 1: no box is called "Sen", did you mean "Send"?'],
   ["set Send: red", "line 1: I don't know `red`, so it's left out"],
   ["set Send: not text", "line 1: `not text` is left out: Send isn't that"],
+  ['set Hint: not text "Bye"', 'line 1: `not text "Bye"` is left out: Hint isn\'t that'],
+  // What isn't there needn't be taken away.
+  ["set Send: not many", "Send stays as it is"],
+  ["set Dragon: not behind Title", "Dragon stays as it is"],
+  // Each piece that can be done is done.
+  [
+    "set Messages: 90 high, rest, row",
+    "Messages: 90 high, row, no longer rest",
+    'line 1: `rest` is left out: "Messages" can\'t take the rest and be 90 high',
+  ],
+  [
+    "set GitHub: rest, 30 high\nset Bar: not row, 90 wide",
+    "GitHub: 30 high, rest",
+    "line 2: it doesn't go with GitHub: \"GitHub\" can't take the rest and be 30 high",
+  ],
   [
     "set Send: 80 wide, after Bar",
     "Send: 80 wide (was 64 wide)",
-    "line 1: `after Bar` is left out: it says where a box goes, and that's what move is for",
+    "line 1: `after Bar` is left out: that's what move is for",
   ],
   [
     "set Hint: over Sen, 40 high",
@@ -160,6 +192,27 @@ it.each<[line: string, ...says: readonly string[]]>([
     "add Main.Log: 90 high, rest, scrolls",
     "new Log: 90 high, scrolls, in Main",
     `line 1: \`rest\` is left out: "Log" can't take the rest and be 90 high`,
+  ],
+  // A side is one slot, as every other fact is. In the next line, the same side is another place.
+  [
+    "set Send: right of Bar, 40 right of Hint, below Bar, right of Bar\nset Send: 9 right of Hint",
+    "Send: right of Bar, below Bar",
+    "Send: below Bar, 9 right of Hint (was right of Bar, below Bar)",
+    "line 1: `40 right of Hint` is left out: it contradicts what this line says before",
+  ],
+  // It was meant as a "set". And a second box with this name would get the next line.
+  [
+    "add Send: not 64 wide, last",
+    "line 1: Chat.Main.Send is there already. To change it, write `set Send: not 64 wide`",
+  ],
+  [
+    'add Main."Send": 9 high, not button\n  Icon: picture',
+    "line 1: Chat.Main.Send is there already. To change it, write `set Send: 9 high, not button`. So the line below it isn't done either",
+  ],
+  [
+    "add Details.Send: not many, row",
+    "new Send: row, in Details",
+    "line 1: `not many` is left out: a new box has nothing to take away",
   ],
   [
     "add Main.Tip: over Details, over Send",
@@ -182,23 +235,34 @@ it.each<[line: string, ...says: readonly string[]]>([
     "line 1: `after Bar` is left out: the line says another place too",
   ],
   [
+    "move Send: into Bar, into Details",
+    "Send is now in Bar, after GitHub",
+    "line 1: `into Details` is left out: the line says another place too",
+  ],
+  [
     "add Details.Print: button, into Confirm",
     "new Print: button, in Details",
     "line 1: `into Confirm` is left out: the address says another place",
   ],
   ["remove Send, Path", "Send is gone", "line 1: `Path` is left out: one line removes one box"],
+  ["set Send", "line 1: this says too little. It should look like `set Save: 120 wide, not many`"],
+  ["remove", "line 1: this says too little. It should look like `remove Save`"],
+  [
+    "move Send -> Bar",
+    "line 1: this says too little. It should look like `move Save: into Toolbar, first`",
+  ],
   ["rename Send", "line 1: this says too little. It should look like `rename Save: Keep`"],
   ["rename Send -> Go", "line 1: this says too little. It should look like `rename Save: Keep`"],
   ["add", "line 1: this says too little. It should look like `add Toolbar.Save: button`"],
   ["add Details.Title: text", 'line 1: "Title" is already there, give one of them another name'],
   [
     'add Bar."Next.js": text',
-    "line 1: a name can't hold . : , / quotes or ->, so give these words a name of their own: Next.js",
+    'line 1: words with . : , / or quotes need a name of their own, like Hint: text "Next.js"',
   ],
   ["add Send -> Nowhere", 'line 1: no box is called "Nowhere"'],
   [
     "set Cancel -> Confirm: ends at Details",
-    "line 1: an arrow can only be added or removed. Add it again to change its words. To lead it elsewhere, remove it and add another one",
+    "line 1: an arrow can only be added or removed. Add it again to change its words",
   ],
   [
     "swap Bar, Send",
@@ -208,13 +272,200 @@ it.each<[line: string, ...says: readonly string[]]>([
   expect(answerTo(line)).toEqual(says);
 });
 
+it("puts what is indented below an add inside the new box, as one change", () => {
+  const answer = change(
+    chat,
+    `add Details.Totals: row, 64px high, after Title
+  Sum: text "Sum", rest
+  Amount: column
+    Number: text "$12", at the right
+    Tip: over Sum, below Number
+  "Pay": button
+set Send: 90 wide`,
+  );
+  expect(answer.wrong).toEqual([]);
+  expect(answer.did.map(({ says }) => says)).toEqual([
+    "new Totals: 64 high, row, with 5 boxes in it, in Details, after Title",
+    "Send: 90 wide (was 64 wide)",
+  ]);
+  expect(writeText(answer.tree)).toContain(`    Title: title
+    Totals: 64 high, row
+      "Sum": text, rest
+      Amount
+        Number: text "$12", right
+        Tip: over Sum, below Number
+      "Pay": button
+`);
+  // One way back, for all of it.
+  expect(answer.did[0]?.back).toEqual([{ do: "remove", box: "Chat.Details.Totals" }]);
+});
+
+it("finds what a block points to in the block first, also further down, and then outside", () => {
+  const { tree, wrong } = change(
+    chat,
+    `add Main.Foot: row
+  Tip: over Send, right of Title, below Confirm
+  Send: button "Send it"
+  Copy: same as Members
+  Lost: over Nowhere
+  Two
+    Hint: below Save
+    Save
+  Three: red
+    Save`,
+  );
+  const [, foot = ""] = writeText(tree).split("    Foot: row\n");
+  expect(foot).toMatch(/^      Tip: over Foot.Send, right of Title, below Confirm\n/);
+  expect(foot).toMatch(/\n      Copy: same as Chat.Members\n/);
+  const saves = "Chat.Main.Foot.Two.Save, Chat.Main.Foot.Three.Save";
+  expect(wrong).toEqual([
+    { line: 5, what: '`over Nowhere` is left out: no box is called "Nowhere"' },
+    { line: 7, what: `\`below Save\` is left out: "Save" fits 2 boxes: ${saves}` },
+    { line: 9, what: "I don't know `red`, so it's left out" },
+  ]);
+});
+
+it("knows in a block what is a box, an arrow or a change of its own", () => {
+  const answer = change(
+    chat,
+    `- add Details.Foot: row
+  - Add item: button "Add item"
+  - Remove: button
+  - add Undo: button
+  - Undo -> Confirm: opens
+  - add Remove -> Confirm: opens
+  - remove Cancel -> Confirm
+  - set Send: 90 wide
+  - add Details.Foot.More: row
+    - Icon: picture
+- remove Hint`,
+  );
+  expect(answer.wrong).toEqual([]);
+  expect(answer.did.map(({ says }) => says)).toEqual([
+    "new Foot: row, with 3 boxes in it, in Details",
+    "new arrow Undo -> Confirm: opens",
+    "new arrow Remove -> Confirm: opens",
+    "the arrow Cancel -> Confirm is gone",
+    "Send: 90 wide (was 64 wide)",
+    "new More: row, with 1 box in it, in Foot",
+    "Hint is gone",
+  ]);
+});
+
+it("only takes lines below an add for what is inside", () => {
+  const what = "I don't know `Icon:`. A change starts with add, set, move, rename or remove";
+  expect(
+    answerTo("set Send: 90 wide\n  Icon: picture\nadd Send -> Hint: hides\n  Icon: text"),
+  ).toEqual([
+    "Send: 90 wide (was 64 wide)",
+    "new arrow Send -> Hint: hides",
+    `line 2: ${what}`,
+    `line 4: ${what}`,
+  ]);
+});
+
+it("names every line of a block that isn't there", () => {
+  const { did, wrong } = change(
+    chat,
+    `add Details.Foot: row
+  Save: button, red
+  save: text
+    Icon: picture
+  Next.js: rest
+add Detials.Foot: row
+  Save: button
+  Undo: button
+add Main.Send: row
+  Icon: picture`,
+  );
+  expect(did.map(({ says }) => says)).toEqual(["new Foot: row, with 1 box in it, in Details"]);
+  expect(wrong.map(({ line, what }) => `line ${line}: ${what}`)).toEqual([
+    "line 2: I don't know `red`, so it's left out",
+    'line 3: "Save" is already there, give one of them another name. So the box in it can\'t stay either',
+    "line 5: a name can't hold . : , / quotes or ->: Next.js",
+    'line 6: no box is called "Detials", did you mean "Details"? So the 2 lines below it aren\'t done either',
+    'line 9: "Send" is already there, give one of them another name. So the line below it isn\'t done either',
+  ]);
+});
+
+it.each([
+  ['add "Chat.Details.Tip": text "Hi"', 'new Tip: text "Hi", in Details'],
+  ['set "Chat.Main.Send": 90px wide', "Send: 90 wide (was 64 wide)"],
+  ["add Chat > Details > Tip: text, after Title", "new Tip: text, in Details, after Title"],
+  ["move Main > Send: into Details, first", "Send is now in Details, first"],
+  ["add Chat > Send -> Confirm: opens", "new arrow Send -> Confirm: opens"],
+  ["set Send: at bottom, 40 px high", "Send: 40 high, bottom"],
+  ["add Details . Foot: row", "new Foot: row, in Details"],
+  // Words and names can have such marks in them.
+  ['add Details."Home > Shop": link', 'new "Home > Shop": link, in Details'],
+])("takes %s for what it is", (line, says) => {
+  expect(answerTo(line)).toEqual([says]);
+});
+
+it("doesn't take a sentence for a change", () => {
+  expect(answerTo("Add a button to the page\nSet > Up: now")).toEqual([
+    "line 1: I don't know `Add`. A change starts with add, set, move, rename or remove",
+    "line 2: I don't know `Set`. A change starts with add, set, move, rename or remove",
+  ]);
+  expect(answerTo("add Shop > Tip: text")).toEqual(['line 1: no box is called "Shop"']);
+});
+
 it("only guesses a name when there is one that's nearest", () => {
-  const { tree } = readText("Safe\nSave\nCard");
-  const whats = change(tree, "remove Sane\nremove Cart").wrong.map(({ what }) => what);
-  expect(whats).toEqual([
+  const { tree } = readText("Safe\nSave\nCard\n  Icon\nPage\n  Icon");
+  const { wrong } = change(tree, "remove Sane\nremove Cart\nremove Icom");
+  expect(wrong.map(({ what }) => what)).toEqual([
     'no box is called "Sane"',
     'no box is called "Cart", did you mean "Card"?',
+    'no box is called "Icom"',
   ]);
+});
+
+it("looks for a neighbor beside the box first, then further in, and then anywhere", () => {
+  const { tree } = readText(`Home
+  Head
+    Row
+    Save
+  List
+    Row
+    Part
+      Icon
+  Icon
+Page
+  Icon
+`);
+  const { did, wrong } = change(
+    tree,
+    `move Save: before Row
+add List.Tip, after Icon
+move Head: after Part
+move Head: after Icon`,
+  );
+  expect(did.map(({ says }) => says)).toEqual([
+    "Save is now in Head, first",
+    "new Tip, in Part, after Icon",
+    "Head is now in List, after Part",
+  ]);
+  const icons = "Home.List.Part.Icon, Home.Icon, Page.Icon";
+  expect(wrong).toEqual([{ line: 4, what: `"Icon" fits 3 boxes: ${icons}` }]);
+  // A whole address says it exactly, also when there are the same names further in.
+  const twice = readText("Row\n  Row\n    Save\n  Save\n  Hint");
+  const [moved] = change(twice.tree, "move Hint: into Row, before Row.Save").did;
+  expect(moved?.done).toEqual({
+    ...{ do: "move", box: "Row.Hint", into: "Row" },
+    place: { after: "Row.Row" },
+  });
+});
+
+it("takes a whole address for exactly that box, and never for the box itself", () => {
+  const { tree } = readText("Save\nHome\n  Save\n");
+  const { tree: next } = change(
+    tree,
+    "add Home.Foot\n  Copy: same as Save\nremove Home.Foot\nremove Save\nadd Save: same as Save",
+  );
+  expect(writeText(change(tree, "add Home.Foot\n  Copy: same as Save").tree)).toContain(
+    "    Copy: same as Save\n",
+  );
+  expect(writeText(next)).toBe("Home\n  Save\nSave: same as Home.Save\n");
 });
 
 it("goes on after a line that can't be done, and every mistake has its line", () => {
@@ -246,6 +497,9 @@ it("moves a box out to the top level", () => {
   expect(tree.boxes.map(({ name }) => name)).toEqual(["Chat", "Confirm"]);
   // A neighbor up there says it as well.
   expect(change(chat, "move Confirm: after Chat").tree).toEqual(tree);
+  for (const place of ["top level", "at the top level", "into top level, last"]) {
+    expect(change(chat, `move Confirm: ${place}`).tree).toEqual(tree);
+  }
   // Unless a box is really called that.
   const named = change(chat, "add top level: screen\nmove Question: into top level");
   expect(named.did[1]?.says).toBe("Question is now in top level, first");
