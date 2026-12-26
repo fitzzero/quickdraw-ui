@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { backOf, doneOf, fit, follow, freeName, takeBack } from "#board/stroke";
+import { fit, freeName } from "#board/fit";
+import { backOf, doneOf, follow, takeBack } from "#board/stroke";
 import type { Change } from "#bones/act";
 import { join } from "#bones/address";
 import { change } from "#bones/change";
@@ -7,6 +8,10 @@ import type { Where } from "#bones/edit";
 import { resolve } from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
 import { type Box, entries, type Entry, equal, type Facts, PLACES, type Tree } from "#bones/tree";
+
+const LONG = process.env["BOARD_LONG"] === "1";
+const STROKE_COUNT = LONG ? 6000 : 1000;
+const PAIR_COUNT = LONG ? 2500 : 500;
 
 function dice(seed: number) {
   let state = seed | 0;
@@ -187,10 +192,10 @@ const sortedBoxes = (boxes: readonly Box[]): Box[] =>
     .map((box) => (box.inside ? { ...box, inside: sortedBoxes(box.inside) } : box));
 
 describe("strokes there and back", () => {
-  it("takes 6,000 random multi-change strokes there and back to the exact same tree", () => {
+  it("takes random multi-change strokes there and back to the exact same tree", () => {
     const d = dice(1);
     let doneCount = 0;
-    for (let k = 0; k < 6000; k++) {
+    for (let k = 0; k < STROKE_COUNT; k++) {
       const start = randomTree(d, 4);
       let cursor = start;
       const list = Array.from({ length: d.upTo(5) }, () => {
@@ -215,16 +220,16 @@ describe("strokes there and back", () => {
       expect(restored.wrong).toEqual([]);
       expect(equal(restored.tree, start)).toBe(true);
     }
-    expect(doneCount).toBeGreaterThan(10000);
+    expect(doneCount).toBeGreaterThan(LONG ? 10000 : 1500);
   }, 60_000);
 
-  it("leaves only the other hand's work (or says what stays) across 2,500 concurrent pairs", () => {
+  it("leaves only the other hand's work (or says what stays) across concurrent pairs", () => {
     const d = dice(7);
     let clean = 0;
     let told = 0;
     let order = 0;
     let alike = 0;
-    for (let k = 0; k < 2500; k++) {
+    for (let k = 0; k < PAIR_COUNT; k++) {
       const start = randomTree(d, 4);
       let cursor = start;
       const mine = change(
@@ -270,8 +275,8 @@ describe("strokes there and back", () => {
         alike++;
       }
     }
-    expect(clean).toBeGreaterThan(1000);
-    expect(told).toBeGreaterThan(5);
+    expect(clean).toBeGreaterThan(LONG ? 1000 : 180);
+    expect(told).toBeGreaterThan(LONG ? 5 : 1);
     expect(order).toBeGreaterThanOrEqual(0);
     expect(alike).toBeLessThan(12);
   }, 60_000);

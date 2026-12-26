@@ -29,9 +29,12 @@ const lines = entries.map(([name, file]) => ({
   name: name.slice(2),
   code: `export * from "${file}";`,
 }));
+// Optional tools that an app which only shows pages never loads.
+const TOOLS = new Set(["./code", "./board"]);
+const core = entries.filter(([name]) => !TOOLS.has(name));
 lines.push({
   name: "all",
-  code: entries.map(([, file], at) => `export * as e${at} from "${file}";`).join("\n"),
+  code: core.map(([, file], at) => `export * as e${at} from "${file}";`).join("\n"),
 });
 
 /** What is wrong with a size, or nothing. */

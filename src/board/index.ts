@@ -1,14 +1,15 @@
 export { Copy } from "#board/copy";
-export { type ActiveNote, type Kept, Room } from "#board/room";
+export { fit, freeName } from "#board/fit";
+export { type ActiveNote, type HistoryEntry, type Kept, Room, type UndoPlan } from "#board/room";
 export {
   backOf,
   doneOf,
-  fit,
   follow,
   followBeside,
-  freeName,
   type Moved,
   now,
+  type Since,
+  type StepSince,
   takeBack,
   type TakenBack,
 } from "#board/stroke";
@@ -16,6 +17,7 @@ export {
   alone,
   type Beside,
   type Hand,
+  type MovedStroke,
   type Note,
   type Sent,
   type Start,

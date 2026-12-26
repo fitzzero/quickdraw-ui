@@ -1,6 +1,14 @@
 // The server's side of one board: puts strokes in order, remembers the last 400 so a retried
 // stroke is never done twice and an agent can read against what it saw, and guards held boxes.
-import { doneOf, follow, followBeside, type Moved, now, takeBack } from "#board/stroke";
+import {
+  doneOf,
+  follow,
+  followBeside,
+  type Moved,
+  now,
+  type StepSince,
+  takeBack,
+} from "#board/stroke";
 import type { Beside, Hand, Note, Sent, Start, Stroke, Who } from "#board/wire";
 import type { Change, Did } from "#bones/act";
 import { entryAt, isIn, nameIn } from "#bones/address";
@@ -17,16 +25,28 @@ export interface Kept {
   readonly besideBack?: Beside;
 }
 
+export interface HistoryEntry extends StepSince {
+  readonly id: string;
+  readonly page: string;
+  readonly did: readonly Did[];
+  readonly moved: Moved;
+  readonly beside?: Beside;
+  readonly besideBack?: Beside;
+  readonly undoes?: string;
+  readonly kind?: "undo" | "redo";
+}
+
 export type ActiveNote = Note & { readonly says: string };
 
 interface Held {
   readonly by: Who;
+  readonly page: string;
   box: string;
   readonly does: "types" | "carries";
   readonly until?: number;
 }
 
-const KEEP = 400;
+export const KEEP = 400;
 const HOLD_MS = 4000;
 const TAKEN = /is already there/;
 
@@ -231,6 +251,45 @@ export function undoBeside(
   return { ...(nextPlaces && { places: nextPlaces }), ...(nextNotes && { notes: nextNotes }) };
 }
 
+export interface UndoPlan {
+  readonly changes: readonly Change[];
+  readonly stays: readonly string[];
+  readonly undoes: string;
+  readonly beside?: Beside;
+}
+
+/** Shared undo calculation over one ordered stroke timeline (`Room` and `Copy` both use it). */
+export function planUndo(
+  tree: Tree,
+  places: ReadonlyMap<string, readonly [number, number]>,
+  notes: ReadonlyMap<string, ActiveNote>,
+  timeline: readonly HistoryEntry[],
+  at: number,
+): UndoPlan {
+  const target = timeline[at] as HistoryEntry;
+  const later = timeline.slice(at + 1);
+  const taken = takeBack(tree, target, later);
+  const stays = [...taken.stays];
+  const afterTree = change(tree, taken.changes).tree;
+  const effectiveChanges = afterTree === tree ? [] : taken.changes;
+  const beside = undoBeside(
+    afterTree,
+    target.did,
+    target.beside,
+    target.besideBack,
+    later.map(({ moved }) => moved),
+    places,
+    notes,
+    stays,
+  );
+  return {
+    changes: effectiveChanges,
+    stays,
+    undoes: target.id,
+    ...(beside && { beside }),
+  };
+}
+
 /** The server's side of one board: the drawing, the order, who has what in hand. */
 export class Room {
   tree: Tree;
@@ -256,13 +315,20 @@ export class Room {
     if (already) {
       return { stroke: already.stroke, wrong: [] };
     }
+    if (this.treeAt(sent.at) === undefined) {
+      return {
+        wrong: [`Too much has changed since stroke ${sent.at}; read the board again first.`],
+      };
+    }
     const missed = this.since(sent.at, sent.page).map(({ moved }) => moved);
     const held: string[] = [];
     const wanted = sent.changes
       .map((one) => missed.reduce(follow, one))
       .filter((one) => {
         const why =
-          one.do === "remove" || one.do === "move" ? this.heldWhy(one.box, by, time) : undefined;
+          one.do === "remove" || one.do === "move"
+            ? this.heldWhy(one.box, sent.page, time)
+            : undefined;
         if (why !== undefined) {
           held.push(why);
         }
@@ -276,7 +342,7 @@ export class Room {
     }
     const beside = sent.beside && missed.reduce(followBeside, sent.beside);
     const besideBack = snapshotBeside(beside, this.places, this.notes);
-    if (answer.did.length === 0 && !this.hasBesideChange(beside, by) && sent.undoes === undefined) {
+    if (answer.tree === before && !this.hasBesideChange(beside, by) && sent.undoes === undefined) {
       return { wrong };
     }
     this.tree = answer.tree;
@@ -294,36 +360,36 @@ export class Room {
       ...(beside && { beside }),
       ...(sent.undoes !== undefined && { undoes: sent.undoes }),
     };
-    const record: Kept = {
+    this.kept.push({
       stroke,
       did: answer.did,
       moved: answer.moved,
       before,
       ...(besideBack && { besideBack }),
-    };
-    this.kept.push(record);
+    });
     if (this.kept.length > KEEP) {
       this.kept.splice(0, this.kept.length - KEEP);
     }
     return { stroke, wrong };
   }
 
-  hold(hand: Hand, by: Who, time?: number): void {
+  hold(hand: Hand, by: Who, page = by.id, time?: number): void {
     if (hand.box === undefined || (hand.does !== "types" && hand.does !== "carries")) {
-      this.busy.delete(by.id);
+      this.busy.delete(page);
       return;
     }
-    this.busy.set(by.id, {
+    this.busy.set(page, {
       by,
+      page,
       box: hand.box,
       does: hand.does,
       ...(time !== undefined && { until: time + HOLD_MS }),
     });
   }
 
-  /** Releases anything this person held when they leave the board. */
-  leave(userId: string): void {
-    this.busy.delete(userId);
+  /** Releases anything this page held when it leaves the board. */
+  leave(page: string): void {
+    this.busy.delete(page);
   }
 
   /** The last 400 strokes after `n`, each with its sentences. */
@@ -333,9 +399,9 @@ export class Room {
     );
   }
 
-  /** The drawing as it stood at stroke `n`, for reading lines an agent wrote against it. */
-  treeAt(n: number): Tree {
-    return this.kept.find(({ stroke }) => stroke.n === n + 1)?.before ?? this.tree;
+  /** The drawing at stroke `n`, or `undefined` when more than 400 strokes have passed since. */
+  treeAt(n: number): Tree | undefined {
+    return n === this.n ? this.tree : this.kept.find(({ stroke }) => stroke.n === n + 1)?.before;
   }
 
   beside(): Beside {
@@ -349,74 +415,67 @@ export class Room {
   }
 
   start(): Start {
-    return { n: this.n, text: writeText(this.tree), beside: this.beside() };
+    return {
+      n: this.n,
+      text: writeText(this.tree),
+      beside: this.beside(),
+      moved: this.kept.map(({ stroke, moved }) => ({
+        n: stroke.n,
+        page: stroke.page,
+        moved: Object.fromEntries(moved),
+      })),
+    };
   }
 
   /** What takes back this page's last stroke that still stands, passing over no-ops. */
-  undo(page: string):
-    | {
-        readonly changes: readonly Change[];
-        readonly stays: readonly string[];
-        readonly undoes: string;
-        readonly beside?: Beside;
-      }
-    | undefined {
+  undo(page: string): UndoPlan | undefined {
+    const timeline: HistoryEntry[] = this.kept.map((one) => ({
+      id: one.stroke.id,
+      page: one.stroke.page,
+      did: one.did,
+      moved: one.moved,
+      ...(one.stroke.beside && { beside: one.stroke.beside }),
+      ...(one.besideBack && { besideBack: one.besideBack }),
+      ...(one.stroke.undoes !== undefined && { undoes: one.stroke.undoes }),
+    }));
     const depth = new Map<string, number>();
     const gone = new Set<string>(this.passed);
-    for (const { stroke } of this.kept) {
-      if (stroke.undoes !== undefined) {
-        gone.add(stroke.undoes);
+    for (const one of timeline) {
+      if (one.undoes !== undefined) {
+        gone.add(one.undoes);
       }
-      const prev = stroke.undoes === undefined ? -1 : (depth.get(stroke.undoes) ?? 0);
-      depth.set(stroke.id, prev + 1);
+      const prev = one.undoes === undefined ? -1 : (depth.get(one.undoes) ?? 0);
+      depth.set(one.id, prev + 1);
     }
-    for (let at = this.kept.length - 1; at >= 0; at--) {
-      const entry = this.kept[at];
+    for (let at = timeline.length - 1; at >= 0; at--) {
+      const entry = timeline[at];
       if (
         !entry ||
-        entry.stroke.page !== page ||
-        gone.has(entry.stroke.id) ||
-        (depth.get(entry.stroke.id) ?? 0) % 2 !== 0
+        entry.page !== page ||
+        gone.has(entry.id) ||
+        (depth.get(entry.id) ?? 0) % 2 !== 0
       ) {
         continue;
       }
-      const later = this.kept.slice(at + 1).map(({ moved }) => moved);
-      const taken = takeBack(this.tree, entry, later);
-      const stays = [...taken.stays];
-      const afterTree = change(this.tree, taken.changes).tree;
-      const beside = undoBeside(
-        afterTree,
-        entry.did,
-        entry.stroke.beside,
-        entry.besideBack,
-        later,
-        this.places,
-        this.notes,
-        stays,
-      );
-      if (taken.changes.length === 0 && !beside) {
-        this.passed.add(entry.stroke.id);
-        if (stays.length === 0) {
+      const plan = planUndo(this.tree, this.places, this.notes, timeline, at);
+      if (plan.changes.length === 0 && !plan.beside) {
+        this.passed.add(entry.id);
+        if (plan.stays.length === 0) {
           continue;
         }
       }
-      return {
-        changes: taken.changes,
-        stays,
-        undoes: entry.stroke.id,
-        ...(beside && { beside }),
-      };
+      return plan;
     }
     return undefined;
   }
 
-  private heldWhy(path: string, by: Who, time?: number): string | undefined {
-    for (const [userId, one] of this.busy) {
+  private heldWhy(path: string, senderPage: string, time?: number): string | undefined {
+    for (const [heldPage, one] of this.busy) {
       if (one.until !== undefined && time !== undefined && one.until <= time) {
-        this.busy.delete(userId);
+        this.busy.delete(heldPage);
         continue;
       }
-      if (one.by.id !== by.id && (isIn(one.box, path) || isIn(path, one.box))) {
+      if (heldPage !== senderPage && (isIn(one.box, path) || isIn(path, one.box))) {
         const action = one.does === "types" ? "is typing in" : "is carrying";
         return `${one.by.name} ${action} ${nameIn(one.box)} right now`;
       }

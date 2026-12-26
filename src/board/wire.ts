@@ -44,11 +44,19 @@ export interface Stroke extends Omit<Sent, "at"> {
   readonly by: Who;
 }
 
+/** One kept stroke's renames and moves, so a reconnecting page can follow what it missed. */
+export interface MovedStroke {
+  readonly n: number;
+  readonly page: string;
+  readonly moved: Readonly<Record<string, string>>;
+}
+
 /** The whole board. It comes first, and again after every reconnect. */
 export interface Start {
   readonly n: number;
   readonly text: string;
   readonly beside: Beside;
+  readonly moved?: readonly MovedStroke[];
 }
 
 /** What a hand is doing right now. Nobody keeps it. */
@@ -99,7 +107,7 @@ export function alone(text = ""): Wire {
       });
     },
     hand(current) {
-      room.hold(current, ME);
+      room.hold(current, ME, "alone");
       const shown = { ...current, by: ME, page: "alone" };
       for (const ear of [...handEars]) {
         ear(shown);

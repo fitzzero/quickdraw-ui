@@ -150,7 +150,7 @@ describe("two at once (section 5 table)", () => {
     const ada = new Copy("p-ada", room.start());
     const ben = new Copy("p-ben", room.start());
 
-    room.hold({ box: "Home.Head.Title", does: "types" }, BEN, 1000);
+    room.hold({ box: "Home.Head.Title", does: "types" }, BEN, "p-ben", 1000);
 
     ada.make([{ do: "remove", box: "Home.Head.Title" }]);
     const tryDelete = ada.next() as Sent;
@@ -160,16 +160,33 @@ describe("two at once (section 5 table)", () => {
     ada.ack(tryDelete.id, refused);
     expect(equal(ada.shown, room.tree)).toBe(true);
 
+    // My own agent shares my user id ("ada") on another page, and is still blocked by my hold.
+    room.hold({ does: "looks" }, BEN, "p-ben", 2520);
+    room.hold({ box: "Home.Head.Title", does: "types" }, ADA, "p-ada", 2550);
+    const agentTry = room.take(
+      {
+        id: "agent:1",
+        page: "p-agent",
+        at: room.n,
+        changes: [{ do: "remove", box: "Home.Head.Title" }],
+      },
+      AGENT,
+      2600,
+    );
+    expect(agentTry.stroke).toBeUndefined();
+    expect(agentTry.wrong).toEqual(["Ada is typing in Title right now"]);
+    room.leave("p-ada");
+
     // Deleting an ancestor of what Ben is carrying is also refused.
-    room.hold({ box: "Home.Head.Title", does: "carries" }, BEN, 2600);
+    room.hold({ box: "Home.Head.Title", does: "carries" }, BEN, "p-ben", 2600);
     ada.make([{ do: "remove", box: "Home.Head" }]);
     const tryParent = ada.next() as Sent;
     const refusedParent = room.take(tryParent, ADA, 3000);
     expect(refusedParent.wrong).toEqual(["Ben is carrying Title right now"]);
     ada.ack(tryParent.id, refusedParent);
 
-    // Once Ben lets go (or after 4 seconds), deleting works.
-    room.hold({ does: "looks" }, BEN, 3200);
+    // Once Ben's page leaves (or lets go, or after 4 seconds), deleting works.
+    room.leave("p-ben");
     ada.make([{ do: "remove", box: "Home.Head.Title" }]);
     syncOne(ada, ADA, room, [ada, ben], 3300);
     expect(writeText(room.tree).trim()).toBe("Home: screen, 390 x 844\n  Head");
@@ -434,5 +451,252 @@ describe("per-page undo, beside remarks/places, and alone()", () => {
 
     stopFollow();
     stopHands();
+  });
+});
+
+function deliver(room: Room, from: Copy, who: Who, all: readonly Copy[], sent = from.next()): void {
+  if (!sent) {
+    return;
+  }
+  const result = room.take(sent, who);
+  if (result.stroke) {
+    for (const one of all) {
+      one.hear(result.stroke);
+    }
+    from.ack(sent.id, { n: result.stroke.n, wrong: result.wrong });
+    return;
+  }
+  from.refused(sent.id, result.isTaken === true);
+}
+
+describe("server-truth undo, unmerged hand movements, reconnects, and stale strokes", () => {
+  it('undoes my numbered box ("Box 2") or rename ("Save 2") and never removes the other hand\'s "Box" or "Save"', () => {
+    for (const wide of [undefined, 40]) {
+      const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+      const ada = new Copy("a", room.start());
+      const ben = new Copy("b", room.start());
+      ada.make([{ do: "add", into: "Home", box: { name: "Box" } }]);
+      ben.make([
+        { do: "add", into: "Home", box: { name: "Box", ...(wide !== undefined && { wide }) } },
+      ]);
+      const benFirst = ben.next() as Sent;
+      deliver(room, ada, ADA, [ada, ben]);
+      deliver(room, ben, BEN, [ada, ben], benFirst);
+      deliver(room, ben, BEN, [ada, ben]);
+      expect(ben.undo()).toEqual({ did: true, stays: [] });
+      deliver(room, ben, BEN, [ada, ben]);
+      expect(writeText(room.tree).trim()).toBe("Home: screen, 390 x 844\n  Box");
+      expect(equal(ada.shown, room.tree)).toBe(true);
+      expect(equal(ben.shown, room.tree)).toBe(true);
+    }
+
+    // Scene 3: my stroke still waits locally when Ada's "Box" arrives, then I undo.
+    const waitingRoom = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const adaW = new Copy("a", waitingRoom.start());
+    const benW = new Copy("b", waitingRoom.start());
+    adaW.make([{ do: "add", into: "Home", box: { name: "Box" } }]);
+    benW.make([{ do: "add", into: "Home", box: { name: "Box" } }]);
+    deliver(waitingRoom, adaW, ADA, [adaW, benW]);
+    expect(writeText(benW.shown).trim()).toBe("Home: screen, 390 x 844\n  Box\n  Box 2");
+    expect(benW.undo()).toEqual({ did: true, stays: [] });
+    expect(writeText(benW.shown).trim()).toBe("Home: screen, 390 x 844\n  Box");
+    deliver(waitingRoom, benW, BEN, [adaW, benW]);
+    deliver(waitingRoom, benW, BEN, [adaW, benW]);
+    expect(writeText(waitingRoom.tree).trim()).toBe("Home: screen, 390 x 844\n  Box");
+
+    // Scene 4: both rename to "Save", mine becomes "Save 2", then I undo.
+    const renameRoom = new Room({
+      n: 0,
+      text: "Home: screen, 390 x 844\n  One\n  Two\n",
+      beside: {},
+    });
+    const adaR = new Copy("a", renameRoom.start());
+    const benR = new Copy("b", renameRoom.start());
+    adaR.make([{ do: "rename", box: "Home.One", name: "Save" }]);
+    benR.make([{ do: "rename", box: "Home.Two", name: "Save" }]);
+    const benRenameFirst = benR.next() as Sent;
+    deliver(renameRoom, adaR, ADA, [adaR, benR]);
+    deliver(renameRoom, benR, BEN, [adaR, benR], benRenameFirst);
+    deliver(renameRoom, benR, BEN, [adaR, benR]);
+    expect(writeText(benR.shown).trim()).toBe("Home: screen, 390 x 844\n  Save\n  Save 2");
+    expect(benR.undo()).toEqual({ did: true, stays: [] });
+    deliver(renameRoom, benR, BEN, [adaR, benR]);
+    expect(writeText(renameRoom.tree).trim()).toBe("Home: screen, 390 x 844\n  Save\n  Two");
+  });
+
+  it("keeps each hand movement as its own stroke while one is on its way, and keeps a renamed box another hand filled", () => {
+    // Scene 5: three strokes while the first is in flight -> one undo removes only "Three".
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const ada = new Copy("a", room.start());
+    const ben = new Copy("b", room.start());
+    ben.make([{ do: "add", into: "Home", box: { name: "One" } }]);
+    const first = ben.next() as Sent;
+    ben.make([{ do: "add", into: "Home", box: { name: "Two" } }]);
+    ben.make([{ do: "add", into: "Home", box: { name: "Three" } }]);
+    deliver(room, ben, BEN, [ada, ben], first);
+    deliver(room, ben, BEN, [ada, ben]);
+    expect(writeText(ben.shown).trim()).toBe("Home: screen, 390 x 844\n  One\n  Two\n  Three");
+    expect(ben.undo()).toEqual({ did: true, stays: [] });
+    expect(writeText(ben.shown).trim()).toBe("Home: screen, 390 x 844\n  One\n  Two");
+
+    // Scene 6: Ben adds Box and renames it to Shop, Ada draws Cart inside Shop, Ben undoes twice.
+    const shared = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const adaS = new Copy("a", shared.start());
+    const benS = new Copy("b", shared.start());
+    benS.make([{ do: "add", into: "Home", box: { name: "Box" } }]);
+    deliver(shared, benS, BEN, [adaS, benS]);
+    benS.make([{ do: "rename", box: "Home.Box", name: "Shop" }]);
+    deliver(shared, benS, BEN, [adaS, benS]);
+    adaS.make([{ do: "add", into: "Home.Shop", box: { name: "Cart" } }]);
+    deliver(shared, adaS, ADA, [adaS, benS]);
+
+    expect(benS.undo()).toEqual({ did: true, stays: [] });
+    deliver(shared, benS, BEN, [adaS, benS]);
+    expect(benS.undo()).toEqual({ did: false, stays: ["Home.Box"] });
+    expect(writeText(shared.tree).trim()).toBe("Home: screen, 390 x 844\n  Box\n    Cart");
+  });
+
+  it("follows missed renames via Start.moved on reconnect (waiting, in-flight, and undo) and drops waiting work past 400 strokes", () => {
+    // Scene a + pre-disconnect undo: Ben swaps One -> Shop and Two -> One while I am offline.
+    const room = new Room({
+      n: 0,
+      text: "Home: screen, 390 x 844\n  One\n  Two\n",
+      beside: {},
+    });
+    const me = new Copy("me", room.start());
+    me.make([{ do: "set", box: "Home.One", facts: { high: 60 } }]);
+    deliver(room, me, ADA, [me]);
+
+    // Connection drops: I widen One and draw Mine into it while Ben renames One -> Shop and Two -> One.
+    me.make([{ do: "set", box: "Home.One", facts: { wide: 100 } }]);
+    me.make([{ do: "add", into: "Home.One", box: { name: "Mine" } }]);
+    room.take(
+      { id: "b1", page: "ben", at: 1, changes: [{ do: "rename", box: "Home.One", name: "Shop" }] },
+      BEN,
+    );
+    room.take(
+      { id: "b2", page: "ben", at: 2, changes: [{ do: "rename", box: "Home.Two", name: "One" }] },
+      BEN,
+    );
+
+    expect(me.open(room.start())).toBeUndefined();
+    expect(writeText(me.shown).trim()).toBe(
+      "Home: screen, 390 x 844\n  Shop: 100 x 60\n    Mine\n  One",
+    );
+    deliver(room, me, ADA, [me]);
+    deliver(room, me, ADA, [me]);
+    expect(writeText(room.tree).trim()).toBe(
+      "Home: screen, 390 x 844\n  Shop: 100 x 60\n    Mine\n  One",
+    );
+
+    // Undoing all three of my strokes (including high: 60 from before the disconnect) targets Home.Shop, never Ben's Home.One.
+    for (let k = 0; k < 3; k++) {
+      expect(me.undo()).toEqual({ did: true, stays: [] });
+      deliver(room, me, ADA, [me]);
+    }
+    expect(writeText(room.tree).trim()).toBe("Home: screen, 390 x 844\n  Shop\n  One");
+
+    // Scene b: first offline stroke was already on its way when the connection dropped.
+    const inFlightRoom = new Room({
+      n: 0,
+      text: "Home: screen, 390 x 844\n  One\n  Two\n",
+      beside: {},
+    });
+    const tab = new Copy("tab", inFlightRoom.start());
+    tab.make([{ do: "set", box: "Home.One", facts: { wide: 100 } }]);
+    tab.next();
+    tab.make([{ do: "add", into: "Home.One", box: { name: "Mine" } }]);
+    inFlightRoom.take(
+      { id: "x1", page: "ben", at: 0, changes: [{ do: "rename", box: "Home.One", name: "Shop" }] },
+      BEN,
+    );
+    inFlightRoom.take(
+      { id: "x2", page: "ben", at: 1, changes: [{ do: "rename", box: "Home.Two", name: "One" }] },
+      BEN,
+    );
+    expect(tab.open(inFlightRoom.start())).toBeUndefined();
+    deliver(inFlightRoom, tab, ADA, [tab], tab.retry());
+    deliver(inFlightRoom, tab, ADA, [tab]);
+    expect(writeText(inFlightRoom.tree).trim()).toBe(
+      "Home: screen, 390 x 844\n  Shop: 100 wide\n    Mine\n  One",
+    );
+
+    // Away for more than 400 strokes: waiting strokes are left out rather than landing by guess.
+    tab.make([{ do: "set", box: "Home.Shop", facts: { high: 200 } }]);
+    for (let k = 0; k < 405; k++) {
+      inFlightRoom.take(
+        {
+          id: `long:${k}`,
+          page: "ben",
+          at: inFlightRoom.n,
+          changes: [{ do: "set", box: "Home.One", facts: { wide: 10 + k } }],
+        },
+        BEN,
+      );
+    }
+    const warning = tab.open(inFlightRoom.start());
+    expect(warning).toContain("400 strokes");
+    expect(tab.mine).toEqual([]);
+  });
+
+  it("returns undefined from treeAt and refuses strokes older than the 400-stroke window", () => {
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n  A\n", beside: {} });
+    room.take(
+      { id: "r0", page: "ben", at: 0, changes: [{ do: "set", box: "Home.A", facts: { wide: 1 } }] },
+      BEN,
+    );
+    for (let k = 0; k < 300; k++) {
+      room.take(
+        {
+          id: `f:${k}`,
+          page: "ben",
+          at: room.n,
+          changes: [{ do: "set", box: "Home.A", facts: { wide: 2 + k } }],
+        },
+        BEN,
+      );
+    }
+    room.take(
+      {
+        id: "swap",
+        page: "ben",
+        at: room.n,
+        changes: [
+          { do: "rename", box: "Home.A", name: "B" },
+          { do: "add", into: "Home", box: { name: "A", high: 5 } },
+        ],
+      },
+      BEN,
+    );
+    for (let k = 0; k < 200; k++) {
+      room.take(
+        {
+          id: `g:${k}`,
+          page: "ben",
+          at: room.n,
+          changes: [{ do: "set", box: "Home.B", facts: { wide: 1000 + k } }],
+        },
+        BEN,
+      );
+    }
+
+    expect(room.treeAt(1)).toBeUndefined();
+    expect(room.treeAt(room.n - 400)).toBeDefined();
+    const stale = room.take(
+      {
+        id: "agent:stale",
+        page: "p-agent",
+        at: 1,
+        changes: [{ do: "set", box: "Home.A", facts: { high: 77 } }],
+      },
+      AGENT,
+    );
+    expect(stale.stroke).toBeUndefined();
+    expect(stale.wrong).toEqual([
+      "Too much has changed since stroke 1; read the board again first.",
+    ]);
+    expect(writeText(room.tree).trim()).toBe(
+      "Home: screen, 390 x 844\n  B: 1199 wide\n  A: 5 high",
+    );
   });
 });

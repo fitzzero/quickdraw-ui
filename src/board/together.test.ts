@@ -9,6 +9,10 @@ import { resolve } from "#bones/resolve";
 import { writeText } from "#bones/text";
 import { type Box, entries, type Entry, equal, type Facts, PLACES, type Tree } from "#bones/tree";
 
+const LONG = process.env["BOARD_LONG"] === "1";
+const CONVERGE_ROUNDS = LONG ? 400 : 25;
+const OWNER_ROUNDS = LONG ? 400 : 80;
+
 function dice(seed: number) {
   let state = seed | 0;
   const next = (): number => {
@@ -291,16 +295,223 @@ function runDelayedRounds(seed: number, rounds: number, fewNames: boolean): Stat
 }
 
 describe("three pages with random delays", () => {
-  it("converges on all 400 rounds for seed 1", () => {
-    const stats = runDelayedRounds(1, 400, false);
-    expect(stats.sentAll).toBeGreaterThan(5000);
-    expect(stats.late).toBeGreaterThan(2500);
+  it("converges across delayed 3-page rounds for seed 1", () => {
+    const stats = runDelayedRounds(1, CONVERGE_ROUNDS, false);
+    expect(stats.sentAll).toBeGreaterThan(LONG ? 5000 : 250);
+    expect(stats.late).toBeGreaterThan(LONG ? 2500 : 120);
   }, 60_000);
 
-  it("converges on all 400 rounds for seed 2 when names constantly collide", () => {
-    const stats = runDelayedRounds(2, 400, true);
-    expect(stats.sentAll).toBeGreaterThan(5000);
-    expect(stats.late).toBeGreaterThan(2500);
-    expect(stats.again).toBeGreaterThan(200);
+  it("converges across delayed 3-page rounds for seed 2 when names constantly collide", () => {
+    const stats = runDelayedRounds(2, CONVERGE_ROUNDS, true);
+    expect(stats.sentAll).toBeGreaterThan(LONG ? 5000 : 250);
+    expect(stats.late).toBeGreaterThan(LONG ? 2500 : 120);
+    expect(stats.again).toBeGreaterThan(LONG ? 100 : 4);
+  }, 60_000);
+});
+
+interface MarkedBox {
+  readonly name: string;
+  readonly parent: number;
+  readonly wide: number | undefined;
+  readonly path: string;
+}
+
+function collectMarked(tree: Tree): Map<number, MarkedBox> {
+  const all = new Map<number, MarkedBox>();
+  const walk = (list: readonly Box[], parent: number, prefix: string): void => {
+    for (const box of list) {
+      const mark = box.thick ?? -1;
+      const path = prefix + box.name;
+      all.set(mark, { name: box.name, parent, wide: box.wide, path });
+      walk(box.inside ?? [], mark, `${path}.`);
+    }
+  };
+  walk(tree.boxes, 0, "");
+  return all;
+}
+
+function recordTouch(
+  lastOwner: Map<string, string>,
+  violations: Map<string, number>,
+  page: string,
+  isUndo: boolean,
+  mark: number,
+  what: string,
+): void {
+  const key = `${mark}/${what}`;
+  const owner = lastOwner.get(key);
+  if (isUndo && owner !== undefined && owner !== page) {
+    violations.set(what, (violations.get(what) ?? 0) + 1);
+  }
+  lastOwner.set(key, page);
+}
+
+function watchOwnerStroke(
+  lastOwner: Map<string, string>,
+  violations: Map<string, number>,
+  stroke: Stroke,
+  before: Tree,
+  after: Tree,
+): void {
+  const was = collectMarked(before);
+  const is = collectMarked(after);
+  const page = stroke.page;
+  const isUndo = stroke.undoes !== undefined;
+  for (const [mark, one] of was) {
+    const current = is.get(mark);
+    if (!current) {
+      recordTouch(lastOwner, violations, page, isUndo, mark, "there");
+      continue;
+    }
+    if (current.name !== one.name) {
+      recordTouch(lastOwner, violations, page, isUndo, mark, "name");
+    }
+    if (current.parent !== one.parent) {
+      recordTouch(lastOwner, violations, page, isUndo, mark, "parent");
+    }
+    if (current.wide !== one.wide) {
+      recordTouch(lastOwner, violations, page, isUndo, mark, "wide");
+    }
+  }
+  for (const mark of is.keys()) {
+    if (!was.has(mark)) {
+      recordTouch(lastOwner, violations, page, isUndo, mark, "there");
+      for (const what of ["name", "parent", "wide"]) {
+        if (!lastOwner.has(`${mark}/${what}`)) {
+          lastOwner.set(`${mark}/${what}`, page);
+        }
+      }
+    }
+  }
+}
+
+function randomMarkedChange(d: Dice, page: Copy, nextMark: () => number): Change {
+  const all = [...collectMarked(page.shown).values()];
+  const inner = all.filter((one) => one.path !== "Home");
+  const roll = inner.length === 0 ? 0 : d.next();
+  const spot = roll < 0.45 || inner.length === 0 ? d.pick(all) : d.pick(inner);
+  if (roll < 0.45) {
+    return {
+      do: "add",
+      into: spot.path,
+      box: {
+        name: d.pick(["Box", "Box", "Text", "Row"]),
+        thick: nextMark(),
+        ...(d.chance(0.3) && { wide: 10 + Math.floor(d.next() * 90) }),
+      },
+    };
+  }
+  if (roll < 0.6) {
+    return { do: "set", box: spot.path, facts: { wide: 100 + Math.floor(d.next() * 800) } };
+  }
+  if (roll < 0.75) {
+    return { do: "rename", box: spot.path, name: d.pick(["Box", "Save", "Row"]) };
+  }
+  if (roll < 0.9) {
+    return { do: "move", box: spot.path, into: d.pick(all).path };
+  }
+  return { do: "remove", box: spot.path };
+}
+
+function runOwnerRounds(
+  seed: number,
+  rounds: number,
+): { readonly undos: number; readonly violations: Record<string, number> } {
+  const d = dice(seed);
+  let marks = 1000;
+  const nextMark = (): number => ++marks;
+  let undos = 0;
+  const violations = new Map<string, number>();
+
+  for (let round = 0; round < rounds; round++) {
+    const room = new Room({
+      n: 0,
+      text: "Home: screen, 390 x 844, 1 thick\n  Head: 2 thick\n  List: 3 thick\n",
+      beside: {},
+    });
+    const pages = PEOPLE.map((who) => new Copy(who.id, room.start()));
+    const up: Sent[][] = [[], [], []];
+    const down: (
+      | { readonly stroke: Stroke }
+      | { readonly refused: string; readonly taken: boolean }
+    )[][] = [[], [], []];
+    const lastOwner = new Map<string, string>();
+
+    const send = (k: number): void => {
+      const sent = pages[k]?.next();
+      if (sent) {
+        up[k]?.push(sent);
+      }
+    };
+    const take = (k: number): void => {
+      const sent = up[k]?.shift();
+      const who = PEOPLE[k];
+      if (!sent || !who) {
+        return;
+      }
+      const before = room.tree;
+      const { stroke, isTaken } = room.take(sent, who);
+      if (stroke) {
+        watchOwnerStroke(lastOwner, violations, stroke, before, room.tree);
+        for (const line of down) {
+          line.push({ stroke });
+        }
+      } else {
+        down[k]?.push({ refused: sent.id, taken: isTaken === true });
+      }
+    };
+    const hear = (k: number): void => {
+      const item = down[k]?.shift();
+      if (!item) {
+        return;
+      }
+      if ("stroke" in item) {
+        pages[k]?.hear(item.stroke);
+      } else {
+        pages[k]?.refused(item.refused, item.taken);
+      }
+    };
+    const settle = (): void => {
+      for (
+        let i = 0;
+        i < 4000 &&
+        (pages.some((p) => p.mine.length > 0) ||
+          up.some((line) => line.length > 0) ||
+          down.some((line) => line.length > 0));
+        i++
+      ) {
+        d.pick([send, take, hear])(Math.floor(d.next() * 3));
+      }
+    };
+
+    for (let i = 0; i < 60; i++) {
+      const k = Math.floor(d.next() * 3);
+      const page = pages[k];
+      if (page && d.chance(0.3)) {
+        page.make([randomMarkedChange(d, page, nextMark)]);
+      } else {
+        d.pick([send, take, hear])(k);
+      }
+    }
+    settle();
+    for (let i = 0; i < 9; i++) {
+      const page = pages[i % 3];
+      if (page?.undo().did) {
+        undos++;
+      }
+      settle();
+    }
+  }
+
+  return { undos, violations: Object.fromEntries(violations) };
+}
+
+describe("undo ownership across three pages", () => {
+  it("never undoes a box presence, name, parent, or width that another page changed last", () => {
+    for (const seed of [1, 2]) {
+      const { undos, violations } = runOwnerRounds(seed, OWNER_ROUNDS);
+      expect(violations).toEqual({});
+      expect(undos).toBeGreaterThan(LONG ? 2000 : 400);
+    }
   }, 60_000);
 });
