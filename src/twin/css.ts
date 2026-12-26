@@ -157,7 +157,8 @@ function scrollerRules(
   const whole =
     along === 0 ? ["min-width:100%", "width:max-content", "height:100%"] : ["min-height:100%"];
   return [
-    rule(me, [...outside, "position:relative", "display:flex"]),
+    // First, so that a whole page that scrolls can still say `absolute`.
+    rule(me, ["position:relative", ...outside, "display:flex"]),
     // Over the rows that pass below it, so the edge is in view all around.
     rule(`${me}::after`, [
       'content:""',

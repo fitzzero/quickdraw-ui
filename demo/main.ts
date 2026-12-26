@@ -96,8 +96,11 @@ function start(): void {
     draw(one);
   }
   fit();
-  const wanted = shown.findIndex(({ page }) => page.key === key);
-  goTo(Math.max(0, wanted), "instant");
+  at = Math.max(
+    0,
+    shown.findIndex(({ page }) => page.key === key),
+  );
+  goTo(at, "instant");
   arrive();
 }
 function linkToBox(): HTMLElement {
