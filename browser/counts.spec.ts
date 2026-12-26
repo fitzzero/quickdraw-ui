@@ -126,6 +126,28 @@ test("a chat that changes writes only its own row", async ({ page }) => {
   expect(Math.abs(more)).toBeLessThanOrEqual(1);
 });
 
+test("somebody who comes in above is one picture, also when that moves the list", async ({
+  page,
+}) => {
+  await page.goto("/team/index.html");
+  await expect(page.locator("canvas")).toBeVisible();
+  // This comes from outside, and so with the next frame. A press doesn't wait for one.
+  const show = (from: number): Promise<void> =>
+    page.evaluate((first) => {
+      const guests = Array.from({ length: 60 }, (_, at) => ({ id: `Guest ${at}`, group: "Hall" }));
+      const groups = [{ id: "Hall", people: guests.slice(first) }];
+      (window as unknown as Hatch).set(() => ({ groups }));
+    }, from);
+  const view = page.locator(".v");
+  await show(1);
+  await view.evaluate((element) => {
+    element.scrollTop = 600;
+  });
+  // The browser tells about our own scrolling with the frame after that. Nobody draws for it.
+  await costs(page, () => show(0), PICTURE);
+  expect(await view.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(620);
+});
+
 test.describe("with 1,000 chats", () => {
   const MOST = 200;
   const rows = (page: Page): Locator => page.locator(".r");
@@ -205,7 +227,6 @@ test.describe("with 1,000 chats", () => {
     await page.getByRole("textbox", { name: "Write a message" }).click();
     await page.keyboard.type("Hello");
     const top = (): Promise<number> => page.locator(".v").evaluate(({ scrollTop }) => scrollTop);
-    // The browser tells about our own scrolling with the next frame. Nobody draws for that.
     await costs(page, () => page.keyboard.press("Enter"), PICTURE);
     expect(await top()).toBe(41_082);
   });

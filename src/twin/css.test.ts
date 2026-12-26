@@ -77,6 +77,8 @@ it("scrolls the way the boxes follow each other", () => {
   const rules = sizes(page);
   expect(rules.match(/overflow:hidden auto/g)).toHaveLength(1);
   expect(rules.match(/overflow:auto hidden/g)).toHaveLength(1);
+  // The player keeps what one sees in its place. A browser with a way of its own stays out of that.
+  expect(rules).toMatch(/overflow:hidden auto;[^}]*overflow-anchor:none/);
 });
 
 it("lets a whole page scroll", () => {
