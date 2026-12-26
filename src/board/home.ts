@@ -219,6 +219,20 @@ export interface Edge {
   readonly at: number;
   readonly isAfter: boolean;
 }
+/** A hand is a bit off. So what goes into an empty box may be so much longer or higher than that. */
+const ABOUT = 1.15;
+/**
+ * Whether something fits into a box, across it and down. One with others in it makes room, and so does one that
+ * is as large as what is in it. And across that box, a carried one without a size gets as large as there is room.
+ */
+function fits(laid: Laid, home: Cell, { box, rect }: Carry): boolean {
+  const [own, room] = [entryAt(laid.tree, box)?.box, rectOf(laid.part, home.at)];
+  const isWide = (way: Way): boolean => {
+    const isLoose = way !== home.along && (way === 0 ? own?.wide : own?.high) === undefined;
+    return isLoose || size(rect, way) < size(room, way) * ABOUT || grows(laid, home, way);
+  };
+  return home.holds || (isWide(0) && isWide(1));
+}
 /** The box under a hand. The carried one, and all that is in it, don't count. */
 export function homeUnder(laid: Laid, carry: Carry): { readonly home: Home; readonly edge?: Edge } {
   const { page, part } = laid;
@@ -227,7 +241,9 @@ export function homeUnder(laid: Laid, carry: Carry): { readonly home: Home; read
     ({ at }) =>
       isOpen(laid, at) && !isIn(pathOf(page, at), carried) && holds(reachOf(laid, at), hand),
   );
-  const inmost = under.filter((cell) => isSmaller(rect, cell, rectOf(part, cell.at))).at(-1);
+  const inmost = under
+    .filter((cell) => isSmaller(rect, cell, rectOf(part, cell.at)) && fits(laid, cell, carry))
+    .at(-1);
   let edge = besideAlike(laid, under.at(-1)?.at ?? 0, carry);
   let at = edge ? cellAt(page, edge.at).up : (inmost?.at ?? 0);
   for (let next = edgeUnder(laid, at, carry); next; next = edgeUnder(laid, at, carry)) {
