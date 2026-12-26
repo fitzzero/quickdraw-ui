@@ -21,6 +21,8 @@ export interface Aim {
   readonly least: Pick<Rect, "wide" | "high">;
   /** In an empty box that is no larger than this, nobody draws. So a hand can take it anywhere. */
   readonly room: Pick<Rect, "wide" | "high">;
+  /** In a long one somebody does from so many pixels on, across it: in a bar or a rail, but not in a line of text. */
+  readonly bar: number;
 }
 
 export function under(laid: Laid, hand: Point, lettering: Lettering, aim: Aim): Under | undefined {
@@ -60,11 +62,10 @@ function bodyOf(laid: Laid, cell: Cell, aim: Aim): Body {
   // Right beside a box, somebody draws the next one.
   return { rect: own, reach: isRoom ? 0 : reach / 2, isRoom };
 }
-/** Whether somebody would draw in an empty box. In a bar or a rail they do, although that is low or narrow. */
-function isLarge({ wide, high }: Rect, { least, room }: Aim): boolean {
+/** Whether somebody would draw in an empty box. */
+function isLarge({ wide, high }: Rect, { room, bar }: Aim): boolean {
   const isLong = Math.max(wide, high) > room.wide * 2;
-  const needed = isLong ? { wide: least.wide * 0.8, high: least.high * 0.8 } : room;
-  return wide > needed.wide && high > needed.high;
+  return isLong ? Math.min(wide, high) > bar : wide > room.wide && high > room.high;
 }
 /**
  * Around the name of a box, but never so large that nobody could draw in the box any more. Below a name on an

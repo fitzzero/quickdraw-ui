@@ -87,32 +87,42 @@ for (const order of [
   });
 }
 
-test("the next box begins right beside the last one, and a small one can be taken anywhere", async ({
-  page,
-}) => {
-  const board = await Board.open(page);
-  await board.pull([300, 100], [500, 640]);
-  await board.pull(await board.spot("Page", 0.04, 0.04), await board.spot("Page", 0.96, 0.2));
-  await board.type("Card");
-  const card = await board.where("Page.Card");
-  await board.pull([card.x + 10, card.y + 12], [card.x + 72, card.y + 84]);
-  await board.type("Photo");
-  const photo = await board.where("Page.Card.Photo");
-  // The photo is still selected, and this one begins 4 pixels beside its edge.
-  const left = photo.x + photo.wide + 4;
-  await board.pull([left, photo.y + 3], [left + 140, photo.y + 34]);
-  await board.type("Name");
-  expect(await board.shape()).toMatch(/Card: .*row\n {4}Photo: .*\n {4}Name: /);
-  const after = await board.where("Page.Card.Photo");
-  expect(after.wide).toBeCloseTo(photo.wide, 1);
-  // Taken near its corner, it goes to the other side of the name.
-  const name = await board.where("Page.Card.Name");
-  const by = name.x + name.wide - after.x;
-  await board.press(await board.spot("Page", 0.5, 0.95));
-  await board.pull([after.x + 7, after.y + 7], [after.x + 7 + by, after.y + 9]);
-  expect(await board.shape()).toMatch(/Card: .*row\n {4}Name: .*\n {4}Photo: /);
-  expect(board.errors).toEqual([]);
-});
+// So many pixels beside the edge of the last box, and below its upper end, somebody begins the next one.
+for (const [hand, window, beside, below] of [
+  ["mouse", DESK, 4, 3],
+  ["finger", PHONE, 17, 13],
+] as const) {
+  test(`the next box begins right beside the last one, and a small one can be taken anywhere: ${hand}`, async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(hand === "finger" && browserName !== "chromium", "Only Chrome lets a test do that");
+    await page.setViewportSize(window);
+    const board = await Board.open(page, hand === "finger");
+    await board.pull([30, 60], [310, 640]);
+    await board.pull(await board.spot("Page", 0.04, 0.04), await board.spot("Page", 0.96, 0.18));
+    await board.type("Card");
+    const card = await board.where("Page.Card");
+    await board.pull([card.x + 10, card.y + 12], [card.x + 57, card.y + 76]);
+    await board.type("Photo");
+    const photo = await board.where("Page.Card.Photo");
+    expect(Math.abs(photo.high - 68)).toBeLessThan(3);
+    // It's still selected, and one can pull its edge.
+    const [x, y] = [photo.x + photo.wide + beside, photo.y + below];
+    await board.pull([x, y], [x + 140, y + 31]);
+    await board.type("Name");
+    expect(await board.shape()).toMatch(/Card: .*row\n {4}Photo: .*\n {4}Name: /);
+    const after = await board.where("Page.Card.Photo");
+    expect(after.wide).toBeCloseTo(photo.wide, 1);
+    // Taken near its corner, it goes to the other side of the name.
+    const name = await board.where("Page.Card.Name");
+    const by = name.x + name.wide - after.x;
+    await board.press(await board.spot("Page", 0.5, 0.95));
+    await board.pull([after.x + 7, after.y + 7], [after.x + 7 + by, after.y + 9]);
+    expect(await board.shape()).toMatch(/Card: .*row\n {4}Name: .*\n {4}Photo: /);
+    expect(board.errors).toEqual([]);
+  });
+}
 
 test("a box goes to another page, one sees where before, and one undo puts it back", async ({
   page,

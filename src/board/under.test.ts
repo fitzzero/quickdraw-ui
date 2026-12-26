@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { pageOf, widths } from "#board/fixture";
 import { labelOf, type Lettering } from "#board/labels";
-import { cellAt, type Laid, numberOf } from "#board/lay";
+import { cellAt, type Laid, numberOf, rectOf } from "#board/lay";
 import type { Point } from "#board/rect";
 import { under } from "#board/under";
 import { bones } from "#skin/bones";
@@ -10,7 +10,7 @@ const lettering = (zoom = 1): Lettering => ({
   ...{ letters: { ...bones.words, ...bones.names }, zoom },
   wideOf: widths,
 });
-const AIM = { reach: 3, least: { wide: 44, high: 26 }, room: { wide: 90, high: 36 } };
+const AIM = { reach: 3, least: { wide: 44, high: 26 }, room: { wide: 90, high: 36 }, bar: 28 };
 const PAGE = `Page: screen, 390 x 844
   Head: 200 high
   Row: row
@@ -25,7 +25,8 @@ const what = (laid: Laid, x: number, y: number, zoom = 1): string => {
   const near = (size: typeof AIM.least): typeof AIM.least => ({
     ...{ wide: size.wide / zoom, high: size.high / zoom },
   });
-  const aim = { reach: AIM.reach / zoom, least: near(AIM.least), room: near(AIM.room) };
+  const [reach, bar] = [AIM.reach / zoom, AIM.bar / zoom];
+  const aim = { reach, least: near(AIM.least), room: near(AIM.room), bar };
   const found = under(laid, [x, y] as Point, lettering(zoom), aim);
   return found ? `${found.isThing ? "take" : "draw in"} ${found.path}` : "nothing";
 };
@@ -86,6 +87,19 @@ it("draws in a bar and in a rail, although those are low or narrow", () => {
   expect(what(page, 40, 100)).toBe("draw in Page.Rail");
   // From further away, they are too small for that as well.
   expect(what(page, 60, 30, 0.5)).toBe("take Page.Bar");
+  // A line of text is as long, but only 21 pixels high in the window. Nobody draws in there.
+  const lines = pageOf(`Page: screen, 390 x 844\n  Card: 200 high\n    Name: 24 high\n`);
+  const { x, y, wide, high } = rectOf(lines.part, numberOf(lines.page, "Page.Card.Name"));
+  for (const [across, down] of [
+    [0.05, 0.2],
+    [0.2, 0.9],
+    [0.7, 0.5],
+    [0.97, 0.8],
+  ] as const) {
+    const at = [x + wide * across, y + high * down] as const;
+    expect(what(lines, ...at, 0.87)).toBe("take Page.Card.Name");
+  }
+  expect(what(lines, x + wide / 2, y + high + 20, 0.87)).toBe("draw in Page.Card");
 });
 
 it("shows from afar only names that somebody has chosen, and takes nothing by the others", () => {
