@@ -14,6 +14,7 @@ import {
   rectOf,
   stateOf,
 } from "#board/lay";
+import type { Carry } from "#board/reading";
 import {
   area,
   end,
@@ -204,10 +205,11 @@ function isMeant(
     holds(rect, from, slack) &&
     start(drawn, 0) > start(rect, 0) - slack &&
     end(drawn, 0) < end(rect, 0) + slack * 2;
-  // Something as big as an empty box doesn't go into it.
-  const isSmaller = cellAt(page, at).holds || area(drawn) < area(rect) * 0.92;
-  return isSmaller && (isBegun || share(drawn, rect) >= 0.72);
+  return isSmaller(drawn, cellAt(page, at), rect) && (isBegun || share(drawn, rect) >= 0.72);
 }
+/** Something as big as an empty box doesn't go into it. */
+const isSmaller = (one: Rect, { holds: isFull }: Cell, rect: Rect): boolean =>
+  isFull || area(one) < area(rect) * 0.92;
 
 // --- under what a hand carries
 
@@ -217,18 +219,17 @@ export interface Edge {
   readonly isAfter: boolean;
 }
 /** The box under a hand. The carried one, and all that is in it, don't count. */
-export function homeUnder(
-  laid: Laid,
-  hand: Point,
-  slack: number,
-  carried: string,
-): { readonly home: Home; readonly edge?: Edge } {
-  const { page } = laid;
+export function homeUnder(laid: Laid, carry: Carry): { readonly home: Home; readonly edge?: Edge } {
+  const { page, part } = laid;
+  const { box: carried, at: hand, rect } = carry;
   const isUnder = (at: number): boolean =>
-    isOpen(laid, at) && !isIn(pathOf(page, at), carried) && holds(reachOf(laid, at), hand);
+    isOpen(laid, at) &&
+    !isIn(pathOf(page, at), carried) &&
+    holds(reachOf(laid, at), hand) &&
+    isSmaller(rect, cellAt(page, at), rectOf(part, at));
   let at = page.cells.filter((cell) => isUnder(cell.at)).at(-1)?.at ?? 0;
   let edge: Edge | undefined;
-  for (let next = edgeUnder(laid, at, hand, slack); next; next = edgeUnder(laid, at, hand, slack)) {
+  for (let next = edgeUnder(laid, at, carry); next; next = edgeUnder(laid, at, carry)) {
     edge = next;
     at = cellAt(page, at).up;
   }
@@ -248,8 +249,10 @@ function reachOf({ page, part }: Laid, at: number): Rect {
     ? { x, wide, y: y - look.padY, high: high + look.padY * 2 }
     : { y, high, x: x - look.padX, wide: wide + look.padX * 2 };
 }
-function edgeUnder({ page, part }: Laid, at: number, hand: Point, slack: number): Edge | undefined {
-  const { up, holds: isFull, look } = cellAt(page, at);
+function edgeUnder(laid: Laid, at: number, carry: Carry): Edge | undefined {
+  const { page, part } = laid;
+  const { at: hand, slack } = carry;
+  const { up, holds: isFull, look, isBare } = cellAt(page, at);
   if (up < 0) {
     return undefined;
   }
@@ -257,9 +260,38 @@ function edgeUnder({ page, part }: Laid, at: number, hand: Point, slack: number)
   const rect = rectOf(part, at);
   const [first, last] = [start(rect, along), end(rect, along)];
   const [before, after] = [hand[along] - first, last - hand[along]];
+  const isAfter = after < before;
+  if (isBare && isAtEnd(laid, rect, along, isAfter, carry)) {
+    return { at, isAfter };
+  }
   // With something in the box, the first gap in there begins soon behind its edge.
   const thick = isFull
     ? (along === 0 ? look.padX : look.padY) / 3
     : Math.min(slack * 1.6, (last - first) / 4);
-  return Math.min(before, after) < thick ? { at, isAfter: after < before } : undefined;
+  return Math.min(before, after) < thick ? { at, isAfter } : undefined;
 }
+/**
+ * A row or a column that nobody drew has no edge that one could see. So what is about as high as such a
+ * column goes beside it once it reaches one of its ends. Anything else does so only at the far end, because
+ * lines begin at the other one. And whatever somebody pulls straight down in a column stays in there.
+ */
+function isAtEnd(
+  { page, part }: Laid,
+  own: Rect,
+  way: Way,
+  isAfter: boolean,
+  { box, at: hand, rect, slack }: Carry,
+): boolean {
+  const from = page.cells.find(({ at }) => pathOf(page, at) === box);
+  const moved = from ? start(rect, way) - start(rectOf(part, from.at), way) : 0;
+  const [first, last] = [start(rect, way) - start(own, way), end(own, way) - end(rect, way)];
+  const isAlike = size(rect, other(way)) > size(own, other(way)) * ALIKE;
+  const isShorter = size(rect, way) < size(own, way) * ALIKE;
+  const isFar = isAfter && way === 0 && end(own, way) - hand[way] < size(own, way) / 5;
+  return (
+    (!from || (isAfter ? moved : -moved) > slack) &&
+    (isFar || (isAlike && isShorter && (isAfter ? last : first) < slack * 3))
+  );
+}
+/** From so much of a size on, two boxes are about as large. */
+const ALIKE = 0.75;

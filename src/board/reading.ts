@@ -15,6 +15,16 @@ export interface Pull {
   /** How far off a hand may be, in pixels of the page. A finger needs more than a mouse. */
   readonly slack: number;
 }
+/** A box in a hand, over a page. It can come from another page. */
+export interface Carry {
+  /** The address of the box. */
+  readonly box: string;
+  /** Where the hand is, and where the box is shown meanwhile. */
+  readonly at: Point;
+  readonly rect: Rect;
+  /** How far off a hand may be, in pixels of the page. */
+  readonly slack: number;
+}
 /**
  * Where a hand is, for everything that asks about it. `last` is what this said before. It follows the
  * hand on a short rope, so nothing trembles when the hand shakes a little.

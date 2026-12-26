@@ -105,6 +105,48 @@ it("goes beside the only other box on a page, and gives the two of them a row", 
 `);
 });
 
+const plant = (...boxes: readonly string[]): Laid => page(`  Card: row\n${boxes.join("")}`);
+const PHOTO = "    Photo: 80 x 80\n";
+const LINES = `    Column: rest
+      Name: 24 high
+      When: 24 high
+`;
+it.each([0, 16])("goes to the other end of a card, past a column that nobody drew: %s", (off) => {
+  // The hand holds it in its middle. Its edge is at the end of the card then, or not quite.
+  const [first, last] = [plant(PHOTO, LINES), plant(LINES, PHOTO)];
+  const { x, y, wide } = rectAt(first, "Column");
+  expect(carried(first, "Photo", [x + wide - 40 - off, y + 40])).toBe(
+    `  Card: row\n${LINES}${PHOTO}`,
+  );
+  const { x: left } = rectAt(last, "Column");
+  expect(carried(last, "Photo", [left + 40 + off, y + 40])).toBe(`  Card: row\n${PHOTO}${LINES}`);
+  // In the middle, it goes in between the two lines.
+  expect(carry(first, "Photo", [x + 110, y + 28])?.box).toBe("Page.Card.Column.Photo");
+});
+
+it("keeps a line in its column when somebody pulls it straight down by its first letters", () => {
+  const laid = plant(
+    PHOTO,
+    `    Column: rest\n      Name: text "Ficus"\n      When: text "Water on Monday"\n`,
+  );
+  const [name, when] = [rectAt(laid, "Name"), rectAt(laid, "When")];
+  const rect = { ...name, y: when.y + 12 };
+  const at: Point = [name.x + 16, when.y + 24];
+  const got = drop(laid, { box: "Page.Card.Column.Name", at, rect, slack: 10 });
+  expect(writeText(got?.after.tree ?? laid.tree)).toContain(`    Column: rest
+      When: text "Water on Monday"
+      Name: text "Ficus"
+`);
+});
+
+it("changes places with a box that is as large, and goes into an empty one that is larger", () => {
+  const laid = page(`  One: 120 high\n  Two: 120 high\n  "Go": button, 100 wide`);
+  const { y } = rectAt(laid, "Two");
+  expect(carry(laid, "One", [195, y + 80])?.box).toBe("Page.One");
+  expect(carried(laid, "One", [195, y + 80])).toContain("  Two: 120 high\n  One: 120 high\n");
+  expect(carry(laid, "Go", [195, y + 60])?.box).toBe("Page.Two.Go");
+});
+
 it("loses a place that it has no more", () => {
   const low = page(`  Head: title "Settings"\n  "Go": button, bottom\n  Bar: 56 high, bottom`);
   expect(carried(low, "Go", [195, 70])).toBe(`  Head: title "Settings"

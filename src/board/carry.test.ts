@@ -10,7 +10,16 @@ import { canHold } from "#board/home";
 import { cellAt, type Kid, kidsOf, type Laid, numberOf, pathOf, rectOf } from "#board/lay";
 import { PAGES, ROOMY } from "#board/pages";
 import { center, end, other, type Point, size, start } from "#board/rect";
-import { Dice, type Hand, HANDS, type Miss, right, shapeOf, treeOf } from "#board/robot";
+import {
+  Dice,
+  type Hand,
+  HANDS,
+  type Miss,
+  right,
+  shapeOf,
+  treeOf,
+  withUndrawn,
+} from "#board/robot";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -21,6 +30,15 @@ it.each<[keyof typeof HANDS, number, number]>([
 ])("carries boxes from anywhere to anywhere: %s", (who, onPages, onRoomy) => {
   expect(right(carryAround(PAGES, HANDS[who]))).toBeGreaterThan(onPages);
   expect(right(carryAround(ROOMY, HANDS[who]))).toBeGreaterThan(onRoomy);
+});
+
+it.each<[keyof typeof HANDS, number, number]>([
+  ["exact", 90, 96],
+  ["mouse", 85, 94],
+  ["finger", 70, 88],
+])("carries boxes among rows and columns that nobody drew: %s", (who, onPages, onRoomy) => {
+  expect(right(carryAround(withUndrawn(PAGES), HANDS[who]))).toBeGreaterThan(onPages);
+  expect(right(carryAround(withUndrawn(ROOMY), HANDS[who]))).toBeGreaterThan(onRoomy);
 });
 
 function carryAround(pages: readonly Box[], hand: Hand): readonly Miss[] {

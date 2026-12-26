@@ -90,6 +90,24 @@ export function tidyPage(seed: number): Box {
   const inside = Array.from({ length: 2 + dice.below(4) }, () => box(3, row));
   return { name: "Page", kind: "screen", ...size, ...(row && { row }), inside };
 }
+/** The same pages, but more than half of the boxes with others in them are rows and columns that nobody drew. */
+export function withUndrawn(pages: readonly Box[]): readonly Box[] {
+  const dice = new Dice(31);
+  let count = 1;
+  const change = (box: Box, isPage = false): Box => {
+    const inside = box.inside?.map((one) => change(one));
+    if (!inside) {
+      return box;
+    }
+    if (isPage || inside.length < 2 || dice.next() > 0.6) {
+      return { ...box, inside };
+    }
+    const { wide: _wide, high: _high, ...own } = box;
+    count += 1;
+    return { ...own, name: `${box.row ? "Row" : "Column"} ${count}`, inside };
+  };
+  return pages.map((page) => change(page, true));
+}
 /** Which boxes are in which, and how they follow each other. For one alone, that doesn't matter. */
 export function shapeOf({ name, row, inside = [] }: Box): string {
   const way = inside.length < 2 ? "" : row ? "-" : "|";
