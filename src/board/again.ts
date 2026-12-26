@@ -71,19 +71,30 @@ export function fillTogether(room: Room, rects: readonly Rect[], slack: number):
 /** Whether they fill their room, and who takes the rest of it then. */
 export interface Share {
   readonly isFull: boolean;
-  readonly taker?: Kid;
+  /** The old ones among them. More than one of them only when all share it, the new one as well. */
+  readonly takers: readonly Kid[];
 }
+/** About as big as each other, as somebody draws three cards or four columns. */
+export const areAlike = (sizes: readonly number[]): boolean =>
+  sizes.length > 1 && Math.max(...sizes) <= Math.min(...sizes) * 1.25;
 /**
- * The biggest one takes it, and one in the middle counts double. So of three alike it's the middle one, and
- * those at the sides keep the size that they were drawn with. A new one among them is only a rectangle. It
- * takes the rest unless another one is a good deal bigger, because nobody likes to see an old box change
- * for nothing.
+ * Side by side, those that are alike share it. Below each other they are a list, and that can go on, so
+ * they keep their height. Of all others the biggest one takes it, and one in the middle counts double. A
+ * new one among them is only a rectangle. It takes the rest unless another one is a good deal bigger,
+ * because nobody likes to see an old box change for nothing.
  */
 export function shareOf(room: Room, line: readonly (Kid | Rect)[], slack: number): Share {
   const rects = line.map((one) => (isKid(one) ? one.rect : one));
   const isFull = fillTogether(room, rects, slack);
   if (!isFull || line.some((one) => isKid(one) && one.box.rest)) {
-    return { isFull };
+    return { isFull, takers: [] };
+  }
+  const kids = line.filter(isKid);
+  if (areAlike(rects.map((rect) => size(rect, room.along)))) {
+    const isShared = room.along === 0 && kids.every((kid) => canTake(kid, room, slack));
+    if (isShared || line.length > 2) {
+      return { isFull: isShared, takers: isShared ? kids : [] };
+    }
   }
   const weights = line.map((one, at) => {
     const isInner = at > 0 && at < line.length - 1;
@@ -92,10 +103,11 @@ export function shareOf(room: Room, line: readonly (Kid | Rect)[], slack: number
   });
   const best = line[weights.indexOf(Math.max(...weights))];
   if (!best || !isKid(best)) {
-    return { isFull };
+    return { isFull, takers: [] };
   }
   // Where the biggest one can't take it, a small one shouldn't either.
-  return canTake(best, room, slack) ? { isFull, taker: best } : { isFull: false };
+  const isTaken = canTake(best, room, slack);
+  return { isFull: isTaken, takers: isTaken ? [best] : [] };
 }
 /** So much bigger has to be whoever takes the rest away from a new box. */
 export const BIGGER = 1.5;
@@ -195,9 +207,9 @@ function letGo(
   const line = kids.map((kid) =>
     fills(kid) ? { ...kid, rect: stretch(kid.rect, way, from, to) } : kid,
   );
-  const { taker } = along === way ? {} : shareOf(slotIn(home), line, slack);
+  const takers = along === way ? [] : shareOf(slotIn(home), line, slack).takers;
   for (const kid of along === way ? [] : kids) {
-    const [isTaker, isFull] = [kid.path === taker?.path, fills(kid)];
+    const [isTaker, isFull] = [takers.some(({ path }) => path === kid.path), fills(kid)];
     if (isFull || isTaker) {
       const across = isFull ? "fill" : saidIn(kid.cell, way);
       const stand = { along: inLine(kid.cell, along), across, isFull };

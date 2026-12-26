@@ -1,7 +1,7 @@
 // Something is about to stand beside a box, or beside several. This says which row they get, where those
 // that are there already stand in it, and who takes the rest. wrap.ts writes that down.
 import type { Way } from "#bones/place";
-import { BIGGER, fillTogether, saidIn } from "#board/again";
+import { areAlike, BIGGER, fillTogether, saidIn } from "#board/again";
 import type { Aim } from "#board/drawn";
 import { type Home, isHeld, slotIn } from "#board/home";
 import { insideOf, type Kid, type Laid, pictureOf } from "#board/lay";
@@ -69,7 +69,7 @@ export function pairOf(aim: Aim, home: Home, run: Run): Pair {
   return {
     ...{ aim, home, run, fit, picture, isAfter, isAll },
     ...{ stand, isRest: share.isRest },
-    slot: { ...slot, isTaken: share.isRest, isFull: share.isFull },
+    slot: { ...slot, isTaken: share.isRest && !share.isShared, isFull: share.isFull },
   };
 }
 const neighbor = (isBefore: boolean, one: NonNullable<Slot["after"]>): Partial<Slot> =>
@@ -147,6 +147,8 @@ const isAlone = ({ page }: Laid, { cell }: Home, run: Run, fit: Fit): boolean =>
 function shareIn(pair: Omit<Pair, "isAll" | "isRest">): {
   readonly isFull: boolean;
   readonly isRest: boolean;
+  /** The new one takes some of the rest, too. */
+  readonly isShared?: boolean;
 } {
   const { aim, home, run, fit, picture, isAfter, stand, slot } = pair;
   const { rect, slack } = aim;
@@ -156,6 +158,9 @@ function shareIn(pair: Omit<Pair, "isAll" | "isRest">): {
   // No word means the rest of one way and the middle of the other. Then nobody takes it.
   const isStuck = isBigger && run.length === 1 && stand.across === "middle";
   const share = { isFull: isFull && !isStuck, isRest: isBigger && !isStuck };
+  if (isFull && isHalf(pair)) {
+    return { isFull, isRest: true, isShared: true };
+  }
   if (!run.some((kid) => fillsRoom(kid, way, run.length === 1))) {
     return share;
   }
@@ -163,6 +168,14 @@ function shareIn(pair: Omit<Pair, "isAll" | "isRest">): {
   // the new one stands at the far end.
   const isShort = size(picture, way) < size(home.inner, way) - slack * 4;
   return { ...share, isRest: !isShort || !isAfter || isAtEnd(rect, slot, slack) };
+}
+/** Side by side and about as wide as each other, both take the rest. Words are as wide as what they say. */
+function isHalf({ aim, run, fit, picture, stand, slot }: Omit<Pair, "isAll" | "isRest">): boolean {
+  const { cell } = run[0];
+  const canTake = run.length > 1 || cell.size[0] >= 0 || cell.isBare;
+  const isPlaced = fit === "middle" || stand.across === "middle";
+  const isAlike = areAlike([picture, aim.rect].map(({ wide }) => wide));
+  return slot.along === 0 && canTake && !isPlaced && isAlike;
 }
 /** Whether it needs all the room across. In a group of several, a place there needs it as well. */
 function fillsRoom({ cell: { sits, size: own } }: Kid, way: Way, isSingle: boolean): boolean {

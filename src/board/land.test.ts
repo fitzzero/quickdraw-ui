@@ -162,9 +162,9 @@ it("doesn't mind when something goes along with the middle of its room", () => {
 
 it("gives the rest of a row to the one in the middle, whoever comes last", () => {
   const [one, two, three]: readonly [Stroke, Stroke, Stroke] = [
-    ["One", 10, 10, 430, 790],
-    ["Two", 440, 10, 840, 790],
-    ["Three", 850, 10, 1270, 790],
+    ["One", 10, 10, 310, 790],
+    ["Two", 320, 10, 940, 790],
+    ["Three", 950, 10, 1270, 790],
   ];
   const orders = [
     [one, two, three],
@@ -177,19 +177,55 @@ it("gives the rest of a row to the one in the middle, whoever comes last", () =>
   for (const order of orders) {
     // What was there before the one in the middle says that it stands at the end.
     expect(drawAll(desk(), order).replace(", right", "")).toBe(`Page: screen, 1280 x 800, row
-  One: 420 wide
+  One: 300 wide
   Two: rest
-  Three: 420 wide
+  Three: 320 wide
 `);
   }
 });
 
+it("lets those that are about as wide as each other share the rest", () => {
+  const cards: readonly Stroke[] = [
+    ["One", 10, 10, 430, 200],
+    ["Two", 444, 16, 836, 196],
+    ["Three", 850, 8, 1268, 204],
+  ];
+  for (const order of [
+    [0, 1, 2],
+    [2, 1, 0],
+    [1, 0, 2],
+  ]) {
+    const text = drawAll(
+      desk(),
+      order.map((k) => cards[k] as Stroke),
+    );
+    expect([...text.matchAll(/(\w+): .*rest/g)].map(([, name]) => name)).toEqual([
+      ...["One", "Two", "Three"],
+    ]);
+  }
+  const columns = [0, 1, 2, 3].map((k): Stroke => [`C${k}`, 12 + k * 316, 12, 320 + k * 316, 788]);
+  expect(drawAll(desk(), columns)).toBe(`Page: screen, 1280 x 800, row
+  C0: rest
+  C1: rest
+  C2: rest
+  C3: rest
+`);
+  // Below each other they are a list. The next one makes the page longer, and no row lower.
+  const list = [0, 1, 2, 3].map((k): Stroke => [`R${k}`, 12, 12 + k * 196, 1268, 198 + k * 196]);
+  expect(drawAll(desk(), list)).toBe(`Page: screen, 1280 x 800
+  R0: 188 high
+  R1: 188 high
+  R2: 188 high
+  R3: 188 high
+`);
+});
+
 it("gives the rest to the new one of two, or to an old one that is a good deal bigger", () => {
-  const halves = drawAll(desk(), [
-    ["Left", 10, 10, 660, 790],
-    ["Right", 670, 10, 1270, 790],
+  const two = drawAll(desk(), [
+    ["Left", 10, 10, 730, 790],
+    ["Right", 740, 10, 1270, 790],
   ]);
-  expect(halves).toContain("  Left: 652 wide\n  Right: rest\n");
+  expect(two).toContain("  Left: 720 wide\n  Right: rest\n");
   const big = drawAll(desk(), [
     ["Left", 10, 10, 900, 790],
     ["Right", 910, 10, 1270, 790],
@@ -462,10 +498,10 @@ it("keeps an old word that is still true, although a row doesn't need it", () =>
 });
 
 it("turns a box around when only one other is in there", () => {
-  expect(drawn(phone("  One: 160 x 120"), 190, 14, 370, 130)).toBe(`  One: 160 x 120
+  expect(drawn(phone("  One: 120 x 120"), 150, 14, 370, 130)).toBe(`  One: 120 x 120
   Box: 116 high, rest
 `);
-  expect(best(phone("  One: 160 x 120"), 190, 14, 370, 130).after.tree.boxes[0]?.row).toBe(true);
+  expect(best(phone("  One: 120 x 120"), 150, 14, 370, 130).after.tree.boxes[0]?.row).toBe(true);
 });
 
 it("puts a box around those that it's drawn around", () => {
