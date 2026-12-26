@@ -56,6 +56,40 @@ export function pullOver({ x, y, wide, high }: Rect, hand: Hand, dice: Dice): Pu
 }
 
 export const treeOf = (page: Box): Tree => ({ boxes: [page], arrows: [] });
+/** A page as people make them: cards and rows, some with a size and some only as big as what is in them. */
+export function tidyPage(seed: number): Box {
+  const dice = new Dice(seed);
+  let count = 0;
+  const pixels = (least: number, step: number): number => least + step * dice.below(5);
+  const small = (name: string): Box =>
+    dice.pick<Box>([
+      { name, kind: "text", words: "See you at the harbour" },
+      { name, kind: "button", words: "Go" },
+      { name, kind: "button", words: "Go", at: "left" },
+      { name, kind: "picture", wide: pixels(40, 20), high: pixels(40, 15) },
+      { name, high: pixels(40, 16) },
+      { name, wide: pixels(80, 40), high: pixels(40, 16) },
+    ]);
+  const box = (deep: number, isInRow: boolean): Box => {
+    count += 1;
+    const [name, isRow] = [`B${count}`, dice.next() < 0.5];
+    if (deep === 0 || dice.next() < 0.4) {
+      return small(name);
+    }
+    const inside = Array.from({ length: 1 + dice.below(3) }, () => box(deep - 1, isRow));
+    const own = isInRow ? { wide: pixels(120, 40) } : { high: pixels(80, 40) };
+    return { name, ...(isRow && { row: true }), inside, ...(dice.next() < 0.4 && own) };
+  };
+  const [size, row] = [
+    dice.pick([
+      { wide: 390, high: 844 },
+      { wide: 1280, high: 800 },
+    ]),
+    dice.next() < 0.3,
+  ];
+  const inside = Array.from({ length: 2 + dice.below(4) }, () => box(3, row));
+  return { name: "Page", kind: "screen", ...size, ...(row && { row }), inside };
+}
 /** Which boxes are in which, and how they follow each other. For one alone, that doesn't matter. */
 export function shapeOf({ name, row, inside = [] }: Box): string {
   const way = inside.length < 2 ? "" : row ? "-" : "|";

@@ -27,10 +27,19 @@ it("says nothing about a box that fills the room, and rounds the size of any oth
   expect(facts(4, 2, 3, 2)).toEqual({ wide: 8, high: 8 });
 });
 
+it("still fills the room when some is missing on both sides, but not with a whole bar on one", () => {
+  const wide = { ...EMPTY, inner: { x: 0, y: 0, wide: 1000, high: 800 } };
+  expect(facts(38, 0, 924, 60, wide)).toEqual({ high: 60 });
+  expect(facts(76, 0, 924, 60, wide)).toEqual({ wide: 924, high: 60, at: "right" });
+  expect(facts(0, 0, 924, 60, wide)).toEqual({ wide: 924, high: 60 });
+});
+
 it("takes the rest between two neighbors, but nothing that is gone already", () => {
   expect(facts(2, 6, 390, 790)).toEqual({ rest: true });
   expect(facts(2, 6, 390, 790, { ...EMPTY, isTaken: true })).toEqual({ high: 792 });
   expect(facts(2, 6, 390, 790, { ...EMPTY, isEndless: true })).toEqual({ high: 792 });
+  // Together with others, somebody leaves room that nobody has taken yet.
+  expect(facts(2, 6, 390, 790, { ...EMPTY, isFull: false })).toEqual({ high: 792 });
 });
 
 it("sits where it was drawn", () => {

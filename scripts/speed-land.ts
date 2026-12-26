@@ -71,11 +71,12 @@ const searches = take(() => {
   const to = [from[0] + dice.from(20, 350), from[1] + dice.from(16, 316)] as const;
   tries.push(land(laid, { from, to, slack: 10 }).length);
 });
+const drawn = { x: 12, y: 400, wide: 366, high: 60 };
 const sixty = take(() => {
   for (let k = 0; k < 60; k++) {
     const box = { name: "Box", high: 40 + k };
     const tree = redraw(laid.tree, [{ do: "add", into: "Page.List", box }]);
-    stirIn(laid, layPage(tree, "Page", MEANS), (name) => name === "Box");
+    stirIn(laid, layPage(tree, "Page", MEANS), drawn, (name) => name === "Box");
   }
 });
 console.log(`${laid.page.cells.length - 1} boxes on the page`);

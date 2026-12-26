@@ -17,8 +17,12 @@ export interface Slot {
   readonly after?: Neighbor | undefined;
   /** One of the others takes the rest, so no room is free. */
   readonly isTaken: boolean;
+  /** Together with the new one, they fill all the room. Only then there's a rest for one of them to take. */
+  readonly isFull?: boolean;
   /** The box around them scrolls. Its room has no end, so nothing can take the rest of it. */
   readonly isEndless?: boolean;
+  /** So much of the room is only there because of what is in it, as on a page that is longer than its screen. */
+  readonly over?: number;
   /** Across, the box around them is only as big as what is in it. So it grows with a bigger one. */
   readonly canGrow?: boolean;
 }
@@ -32,7 +36,7 @@ export function placeFor(x: Sits, y: Sits): Place | undefined {
   return PLACES.find((place) => sitsAt(place, 0) === left && sitsAt(place, 1) === top);
 }
 /** The same, by the way in which the others follow each other. */
-const placeIn = (way: Way, along: Sits, across: Sits): Place | undefined =>
+export const placeIn = (way: Way, along: Sits, across: Sits): Place | undefined =>
   way === 0 ? placeFor(along, across) : placeFor(across, along);
 
 const LEAST = 8;
@@ -42,41 +46,63 @@ export const inSteps = (pixels: number): number => Math.max(LEAST, Math.round(pi
 export const sizeIn = (way: Way, pixels: number): Facts =>
   way === 0 ? { wide: pixels } : { high: pixels };
 
+/**
+ * Where something stands among the others and across them. "fill" is where it stands without a word: behind
+ * the one before it, or at the start.
+ */
+export interface Stand {
+  readonly along: Sits;
+  readonly across: Sits;
+  /** It fills all the room across, so it needs no size there. */
+  readonly isFull: boolean;
+}
+export function standsIn(rect: Rect, slot: Slot, slack: number): Stand {
+  const isFull = fillsAcross(rect, slot, slack);
+  const across = isFull ? "fill" : sideAcross(rect, slot, slack);
+  return { along: sideAlong(rect, slot, slack), across, isFull };
+}
+
 /** Everything about a box that somebody has drawn there. */
 export function factsFor(drawn: Rect, slot: Slot, slack: number): Facts {
   const { inner, along } = slot;
   const way = other(along);
-  const isFull = fillsAcross(drawn, slot, slack);
-  const beside = isFull ? "fill" : sideAcross(drawn, slot, slack);
+  const { isFull, across, along: next } = standsIn(drawn, slot, slack);
   const wide = isFull ? {} : sizeIn(way, inSteps(size(drawn, way)));
   // No word means the middle of one direction and all of the other one.
-  if (beside !== "middle" && takesRest(drawn, slot, slack)) {
-    const at = placeIn(along, "fill", beside);
+  if (across !== "middle" && takesRest(drawn, slot, slack)) {
+    const at = placeIn(along, "fill", across);
     return { ...wide, rest: true, ...(at && { at }) };
   }
   const long = sizeIn(along, inSteps(size(drawn, along)));
-  const next = sideAlong(drawn, slot, slack);
   if (next === "middle" && isFull) {
     return { ...wholeAcross(inner, way), ...long, at: "middle" };
   }
-  const at = placeIn(along, next, beside);
+  const at = placeIn(along, next, across);
   return { ...wide, ...long, ...(at && { at }) };
 }
+/** Nobody leaves out a whole bar by mistake, and hardly any is lower than this. */
+const BAR = 48;
 function fillsAcross(drawn: Rect, { inner, along, canGrow }: Slot, slack: number): boolean {
-  const [room, own] = [size(inner, other(along)), size(drawn, other(along))];
+  const way = other(along);
+  const room = size(inner, way);
+  const [before, after] = [
+    start(drawn, way) - start(inner, way),
+    end(inner, way) - end(drawn, way),
+  ];
   const less = Math.min(Math.max(slack * 2.2, room * 0.12), room / 3);
-  return own >= room - less && !(canGrow && own > room + slack);
+  const isNear = Math.max(before, after) <= Math.min(slack * 4, BAR);
+  return isNear && before + after <= less && !(canGrow && before + after < -slack);
 }
 /** Whether it takes all the room between its neighbors. */
 function takesRest(drawn: Rect, slot: Slot, slack: number): boolean {
-  const { along, before, after, isTaken, isEndless } = slot;
+  const { along, before, after, isTaken, isEndless, isFull = true } = slot;
   const [first, last] = freeAround(drawn, slot);
   const near = nearIn(slot, slack);
   const isWhole = Math.abs(first) < near && Math.abs(last) < near;
   // What stands in the middle would have to go to one end.
   const isMoving = before?.side === "middle" || after?.side === "middle";
   const room = first + size(drawn, along) + last;
-  return isWhole && room > 48 && !isTaken && !isEndless && !isMoving;
+  return isFull && isWhole && room > 48 && !isTaken && !isEndless && !isMoving;
 }
 
 /**
@@ -99,7 +125,7 @@ export function placedFor(rect: Rect, slot: Slot, slack: number, box: Box, from:
   return { ...(isRest && { rest: true }), ...(at && { at }) };
 }
 /** "middle" means both directions. So what fills one of them needs its size there. */
-const wholeAcross = (inner: Rect, way: Way): Facts =>
+export const wholeAcross = (inner: Rect, way: Way): Facts =>
   sizeIn(way, Math.max(LEAST, Math.floor(size(inner, way))));
 
 // --- the sides
@@ -125,8 +151,8 @@ const [MIDDLE, END] = [1 / 3, 3 / 4];
  */
 function sideAlong(rect: Rect, slot: Slot, slack: number): Sits {
   const [first, last] = freeAround(rect, slot);
-  const { before = { side: "start" }, after = { side: "end" }, isTaken } = slot;
-  if (isTaken || before.side === after.side || first + last < slack * 2) {
+  const { before = { side: "start" }, after = { side: "end" } } = slot;
+  if (!hasFree(rect, slot, slack) || before.side === after.side) {
     return "fill";
   }
   const part = first / (first + last);
@@ -139,6 +165,11 @@ function sideAlong(rect: Rect, slot: Slot, slack: number): Sits {
   // One of the two stands in the middle already. It goes along with that one, or to the other one.
   return part < 0.5 ? "fill" : after.side;
 }
+/** Whether there is any free room beside it. Without that, its place says nothing. */
+export function hasFree(rect: Rect, slot: Slot, slack: number): boolean {
+  const [first, last] = freeAround(rect, slot);
+  return !slot.isTaken && first + last >= slack * 2;
+}
 /** Whether it sits at the end of the free room there. */
 export const isAtEnd = (rect: Rect, slot: Slot, slack: number): boolean =>
   sideAlong(rect, slot, slack) === "end";
@@ -149,14 +180,15 @@ export function fitsIn(rect: Rect, slot: Slot): boolean {
 }
 
 /** How much room is free before it and behind it. Below zero it lies over a neighbor. */
-function freeAround(
-  rect: Rect,
-  { inner, along, gap, before, after }: Slot,
-): readonly [first: number, last: number] {
-  const from = before ? end(before.rect, along) + gap : start(inner, along);
-  const to = after ? start(after.rect, along) - gap : end(inner, along);
-  return [start(rect, along) - from, to - end(rect, along)];
+export function freeAround(rect: Rect, slot: Slot): readonly [first: number, last: number] {
+  const [from, to] = roomIn(slot);
+  return [start(rect, slot.along) - from, to - end(rect, slot.along)];
 }
+/** From where to where one can go between its neighbors. */
+export const roomIn = ({ inner, along, gap, before, after }: Slot): readonly [number, number] => [
+  before ? end(before.rect, along) + gap : start(inner, along),
+  after ? start(after.rect, along) - gap : end(inner, along),
+];
 /** How far beside a line still means that line. */
-const nearIn = ({ inner, along }: Slot, slack: number): number =>
+export const nearIn = ({ inner, along }: Pick<Slot, "inner" | "along">, slack: number): number =>
   Math.max(slack * 1.8, size(inner, along) * 0.05);

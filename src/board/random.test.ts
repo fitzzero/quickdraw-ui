@@ -4,6 +4,7 @@ import { around, entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { isUndrawn } from "#bones/names";
 import { entries, equal, type Tree } from "#bones/tree";
+import { wrongMake } from "#board/check";
 import { clear } from "#board/clear";
 import { cut } from "#board/cut";
 import { drop } from "#board/drop";
@@ -11,8 +12,8 @@ import { layFirst } from "#board/fixture";
 import { land } from "#board/land";
 import { type Laid, pathOf, rectOf } from "#board/lay";
 import type { Reading } from "#board/reading";
-import type { Point, Rect } from "#board/rect";
-import { Dice } from "#board/robot";
+import { type Point, size, type Way } from "#board/rect";
+import { Dice, tidyPage, treeOf } from "#board/robot";
 import { randomTree } from "../../demo/same/random";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -25,8 +26,9 @@ function start(seed: number): { laid: Laid; dice: Dice; point: () => Point } {
   const high = laid.part.h[0] ?? 0;
   return { laid, dice, point: () => [dice.from(0, 390), dice.from(0, high)] };
 }
-/** Whether the changes can be done, lead to the page that was shown, and can be taken back. */
+/** Whether the changes can be sent and done, lead to the page that was shown, and can be taken back. */
 function check({ tree }: Laid, { changes, after }: Reading): void {
+  expect(wrongMake(changes)).toBeUndefined();
   const answer = change(tree, changes);
   expect(answer.wrong).toEqual([]);
   expect(equal(answer.tree, after.tree)).toBe(true);
@@ -34,13 +36,12 @@ function check({ tree }: Laid, { changes, after }: Reading): void {
   expect(equal(change(answer.tree, back).tree, tree)).toBe(true);
 }
 
-/** Where everything is that one can see. */
-const picture = ({ page, part }: Laid): ReadonlyMap<string, Rect> =>
-  new Map(
-    page.cells
-      .filter(({ at }) => part.isThere[at])
-      .map(({ at }) => [pathOf(page, at), rectOf(part, at)]),
-  );
+/** Where everything is that one can see. A row that nobody drew shows nothing itself. */
+const picture = ({ page, part }: Laid): string =>
+  page.cells
+    .filter(({ at, isBare }) => part.isThere[at] && !isBare)
+    .map(({ at }) => `${pathOf(page, at)} ${JSON.stringify(rectOf(part, at))}`)
+    .join("\n");
 
 it("draws anywhere", () => {
   for (let seed = 1; seed <= 250; seed++) {
@@ -56,8 +57,46 @@ it("draws anywhere", () => {
   }
 });
 
+it("leaves every box as big as somebody made it", () => {
+  const changed: string[] = [];
+  for (let seed = 1; seed <= 1500; seed++) {
+    const laid = layFirst(treeOf(tidyPage(seed)));
+    const dice = new Dice(seed + 9000);
+    const { wide, high } = rectOf(laid.part, 0);
+    const from: Point = [dice.from(0, wide * 0.8), dice.from(0, high * 0.9)];
+    const to: Point = [from[0] + dice.from(30, wide * 0.6), from[1] + dice.from(24, 240)];
+    const [best] = land(laid, { from, to, slack: 10 });
+    // Where nothing fits, something has to give.
+    const isFit = best && best.cost < 150;
+    changed.push(...(isFit ? resized(laid, best.after) : []).map((one) => `${seed}: ${one}`));
+  }
+  expect(changed).toEqual([]);
+});
+/** The boxes with a size of their own that has changed, although they don't take the rest. */
+function resized(before: Laid, after: Laid): readonly string[] {
+  return before.page.cells.slice(1).flatMap(({ at, box, size: own }) => {
+    const next = after.page.cells.find((one) => one.box.name === box.name);
+    if (!next || (next.box.rest && !box.rest)) {
+      return [];
+    }
+    const [was, is, home] = [
+      rectOf(before.part, at),
+      rectOf(after.part, next.at),
+      rectOf(after.part, next.up),
+    ];
+    const isOther = (way: Way): boolean =>
+      own[way] >= 0 && Math.abs(size(is, way) - size(was, way)) > 40;
+    // No box is wider than the one around it.
+    const isSqueezed = is.wide < was.wide && is.wide + 30 > home.wide;
+    return [
+      ...(isOther(0) && !isSqueezed ? [`${box.name} wide ${was.wide} -> ${is.wide}`] : []),
+      ...(isOther(1) ? [`${box.name} high ${was.high} -> ${is.high}`] : []),
+    ];
+  });
+}
+
 it("gives everything back when the new box goes again, and with it a row that nobody drew", () => {
-  let rows = 0;
+  let [rows, same] = [0, 0];
   for (let seed = 1; seed <= 250; seed++) {
     const { laid, dice, point } = start(seed);
     const from = point();
@@ -73,12 +112,14 @@ it("gives everything back when the new box goes again, and with it a row that no
       expect(count(tree)).toBe(count(laid.tree));
       // Another row that nobody drew can go along with it. Then others have the same places.
       if (entries(laid.tree).every(({ path }) => entryAt(tree, path))) {
-        expect(picture(layFirst(tree))).toEqual(picture(laid));
         rows += 1;
+        same += picture(layFirst(tree)) === picture(laid) ? 1 : 0;
       }
     }
   }
   expect(rows).toBeGreaterThan(100);
+  // Whoever has taken the rest of the row keeps it. So that one is bigger afterwards, but that's rare.
+  expect(same / rows).toBeGreaterThan(0.95);
 });
 
 it("carries anything anywhere", () => {

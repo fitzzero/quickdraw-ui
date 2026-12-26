@@ -1,14 +1,14 @@
 // What a line does that goes right across a box: it cuts the box in two. The smaller part gets a
 // size, and the bigger one takes the rest.
-import type { Way } from "#bones/place";
 import type { Box, Facts } from "#bones/tree";
 import { Draft } from "#board/draft";
 import { type Home, homeAt, isOpen, slotIn, stateIn } from "#board/home";
 import { cellAt, insideOf, type Kid, type Laid, pathOf, rectOf } from "#board/lay";
 import { Names } from "#board/names";
+import type { Run } from "#board/pair";
 import { type Pull, type Reading, readingOf } from "#board/reading";
-import { center, end, holds, other, type Point, size, start, stretch } from "#board/rect";
-import { emptyRow, goTheWay, handedOver, moveInto, type Run } from "#board/row";
+import { center, end, holds, other, type Point, size, start, stretch, type Way } from "#board/rect";
+import { emptyRow, goTheWay, handedOver, moveInto } from "#board/row";
 import { factsFor, inSteps, sizeIn } from "#board/size";
 
 /** A line across a box. */

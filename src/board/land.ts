@@ -4,13 +4,14 @@
 // others least.
 import type { Box } from "#bones/tree";
 import { stirIn } from "#board/cost";
-import { homesFor, isOpen } from "#board/home";
+import type { Drawn, Try } from "#board/drawn";
+import { homesFor, isOnEdge, isOpen } from "#board/home";
 import { type Laid, layPage, numberOf, pictureOf, rectOf } from "#board/lay";
 import { Names } from "#board/names";
 import type { Pull, Reading } from "#board/reading";
 import { area, between, common, distance, type Rect, share, shrink, start } from "#board/rect";
 import { redraw } from "#board/redraw";
-import { type Drawn, onTop, triesIn, type Try } from "#board/tries";
+import { triesIn } from "#board/tries";
 
 /** A place that a drawn box could take. */
 export interface Landing extends Reading {
@@ -53,11 +54,7 @@ function allPlaces(laid: Laid, { from, to, slack }: Pull, what: Box): readonly L
   const [rect, names] = [between(from, to), new Names(laid.page)];
   const box = { ...what, name: names.free(what.name) };
   const drawn = { laid, rect, what: box, names, slack, isFree: isInFree(laid, rect, slack) };
-  // Whoever draws in a box means that one before the box around it.
-  const tries = homesFor(laid, rect, from, slack).flatMap((home, k) =>
-    triesIn(drawn, home).map((one) => ({ ...one, extra: one.extra + (k * slack) / 2 })),
-  );
-  return [...tries, onTop(drawn)]
+  return triesIn(drawn, homesFor(laid, rect, from, slack))
     .map((one) => landingOf(drawn, one))
     .sort((one, two) => one.cost - two.cost);
 }
@@ -71,24 +68,35 @@ function isInFree(laid: Laid, drawn: Rect, slack: number): boolean {
   return (
     isOnPage &&
     page.cells.every(({ at, holds }) => {
-      const seen = at === 0 || holds || !part.isThere[at] ? undefined : pictureOf(laid, at);
+      if (at === 0 || !part.isThere[at]) {
+        return true;
+      }
+      if (holds) {
+        // In there it's free, but one can see the edge.
+        return !isOnEdge(laid, at, drawn);
+      }
+      const seen = pictureOf(laid, at);
       // A corner that only just touches something doesn't count.
-      return !seen || common(core, seen) <= Math.min(area(core), area(seen)) / 10;
+      return common(core, seen) <= Math.min(area(core), area(seen)) / 10;
     })
   );
 }
 
 /** Lays the page out as it would be, and says what speaks against it. */
 function landingOf(drawn: Drawn, { how, changes, box, along, extra, isLoose }: Try): Landing {
-  const { laid, what, names, isFree } = drawn;
+  const { laid, what, names, isFree, slack } = drawn;
   const means = how === "on top" ? { ...laid.means, over: box } : laid.means;
   const after = layPage(redraw(laid.tree, changes), laid.page.screen, means);
   const rect = rectOf(after.part, numberOf(after.page, box));
   const made = [what.name, names.row(0), names.row(1)];
-  const { mean, most, tight, broken } = stirIn(laid, after, (name) => made.includes(name));
+  const { mean, most, tight, broken } = stirIn(laid, after, drawn.rect, (name) =>
+    made.includes(name),
+  );
   // It doesn't matter much how far it goes up to the others, once it's a bit away from them.
   const up = isLoose ? Math.max(0, start(drawn.rect, along) - start(rect, along) - 12) : 0;
-  const stir = mean / 2 + (isFree ? most : most / 10) + tight + broken;
+  // In free room, nobody expects the others to move. But a hand is never exact.
+  const push = isFree ? Math.max(0, most - slack) : most / 10;
+  const stir = mean / 2 + push + tight + broken;
   const cost = distance(rect, drawn.rect) - up * 0.85 + stir + extra;
   return { how, changes, box, rect, after, cost };
 }

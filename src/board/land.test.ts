@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { change } from "#bones/change";
 import { writeText } from "#bones/text";
+import { equal } from "#bones/tree";
+import { clear } from "#board/clear";
 import { layFirst, pageOf } from "#board/fixture";
 import { land, type Landing } from "#board/land";
 import { kidsOf, type Laid, numberOf, rectOf } from "#board/lay";
@@ -9,6 +11,7 @@ import type { Point, Rect } from "#board/rect";
 import { Dice } from "#board/robot";
 
 const phone = (text = ""): Laid => pageOf(`Page: screen, 390 x 844\n${text}`);
+const desk = (text = ""): Laid => pageOf(`Page: screen, 1280 x 800\n${text}`);
 const pullOver = ({ x, y, wide, high }: Rect): Pull => ({
   ...{ from: [x, y], to: [x + wide, y + high], slack: 10 },
 });
@@ -56,7 +59,7 @@ it("makes a page for a phone out of eight strokes", () => {
     Yes: 156 x 56
     No: 160 wide
   Tabs: 60 high, row, bottom
-    Home: 100 x 40
+    Home: 100 wide
     Me: 104 wide, right
 `);
 });
@@ -73,16 +76,195 @@ it("makes a page for a desk out of nine strokes", () => {
     ["Foot", 24, 730, 240, 780],
     ["Links", 24, 24, 246, 300],
   ];
-  expect(drawAll(pageOf("Page: screen, 1280 x 800"), strokes)).toBe(`Page: screen, 1280 x 800, row
+  expect(drawAll(desk(), strokes)).toBe(`Page: screen, 1280 x 800, row
   Side: 256 wide
     Links: 276 high
     Foot: 52 high, bottom
   Main: rest
     Head: 60 high, row
-      Name: 192 x 40
+      Name: 192 wide
       New: 96 wide, right
     List: rest
       First: 60 high
+`);
+});
+
+// --- who gives room up, and who takes the rest
+
+it("draws a head beside a sidebar, and not over it", () => {
+  const strokes: readonly Stroke[] = [
+    ["Side", 10, 10, 240, 790],
+    ["Head", 250, 10, 1270, 70],
+    ["Main", 250, 80, 1270, 790],
+  ];
+  expect(drawAll(desk(), strokes.slice(0, 2))).toBe(`Page: screen, 1280 x 800, row
+  Side: 232 wide
+  Head: 60 high, rest
+`);
+  // Only what comes below the head needs a column, together with it.
+  expect(drawAll(desk(), strokes)).toBe(`Page: screen, 1280 x 800, row
+  Side: 232 wide
+  Column: rest
+    Head: 60 high
+    Main: rest
+`);
+});
+
+it("draws a sidebar beside a head that is only as high as what is in it", () => {
+  const head = `  Head: row
+    "Your trips": title, rest
+    "New": button
+`;
+  // Without its place, it would fill the whole height from now on.
+  expect(drawn(desk(head), 10, 10, 240, 790)).toBe(
+    `  Box: 232 wide\n${head.replace("row", "row, rest, top")}`,
+  );
+});
+
+const LIST = `  List: rest
+    First: 72 high
+    Second: 72 high
+`;
+
+it("draws a sidebar beside a full list, when the hand draws along its edge", () => {
+  const head = "  Head: 60 high\n";
+  expect(drawn(desk(head + LIST), 12, 82, 244, 788)).toBe(`${head}  Row: row, rest
+    Box: 232 wide
+    List: rest
+      First: 72 high
+      Second: 72 high
+`);
+  // Further in, it goes into the list. The same for a line at its lower end, which is no foot of the page.
+  expect(best(desk(head + LIST), 26, 96, 258, 774).box).toBe("Page.List.Box");
+  const side = desk(`  Row: row, rest\n    Side: 232 wide\n      Links: 80 high\n    Main: rest\n`);
+  expect(best(side, 12, 744, 244, 788).box).toBe("Page.Row.Side.Box");
+});
+
+it("draws a head over a full page, and not into the first part of it", () => {
+  const page = `  Page: rest, scrolls
+    Hero: 400 high
+      Name: title "Sail with us", middle
+    Story: text "We go out every day at eight."
+`;
+  expect(drawn(desk(page), 12, 12, 1268, 72)).toBe(`  Box: 60 high\n${page}`);
+});
+
+it("doesn't mind when something goes along with the middle of its room", () => {
+  const mail = `  Side: 280 wide
+  Page: rest
+    Nothing: 240 x 80, middle
+`;
+  // It still stands in the middle of the page, which is smaller now.
+  expect(drawn(pageOf(`Post: screen, 1280 x 800, row\n${mail}`), 300, 14, 700, 786)).toBe(
+    mail.replace("  Page", "  Box: 400 wide\n  Page"),
+  );
+});
+
+it("gives the rest of a row to the one in the middle, whoever comes last", () => {
+  const [one, two, three]: readonly [Stroke, Stroke, Stroke] = [
+    ["One", 10, 10, 430, 790],
+    ["Two", 440, 10, 840, 790],
+    ["Three", 850, 10, 1270, 790],
+  ];
+  const orders = [
+    [one, two, three],
+    [one, three, two],
+    [two, one, three],
+    [two, three, one],
+    [three, one, two],
+    [three, two, one],
+  ];
+  for (const order of orders) {
+    // What was there before the one in the middle says that it stands at the end.
+    expect(drawAll(desk(), order).replace(", right", "")).toBe(`Page: screen, 1280 x 800, row
+  One: 420 wide
+  Two: rest
+  Three: 420 wide
+`);
+  }
+});
+
+it("gives the rest to the new one of two, or to an old one that is a good deal bigger", () => {
+  const halves = drawAll(desk(), [
+    ["Left", 10, 10, 660, 790],
+    ["Right", 670, 10, 1270, 790],
+  ]);
+  expect(halves).toContain("  Left: 652 wide\n  Right: rest\n");
+  const big = drawAll(desk(), [
+    ["Left", 10, 10, 900, 790],
+    ["Right", 910, 10, 1270, 790],
+  ]);
+  expect(big).toContain("  Left: rest\n  Right: 360 wide\n");
+});
+
+it("keeps the size of what stands in a card that is only as high as what is in it", () => {
+  const card = `  Card
+    Face: 100 x 60
+    Line: 100 x 40
+  List: rest
+`;
+  expect(drawn(phone(card), 140, 28, 360, 84)).toContain(`  Card
+    Row: row
+      Face: 100 x 60
+      Box: rest
+    Line: 100 x 40
+`);
+  // Beside both of them, the card itself becomes the row. It doesn't get a height from that.
+  expect(drawn(phone(card), 140, 28, 360, 140)).toContain(`  Card: row
+    Column
+      Face: 100 x 60
+      Line: 100 x 40
+    Box: rest
+`);
+  // The same for a column in a low row, and on a page that is longer than its screen.
+  const low = `  Row: row\n    Face: 100 x 60\n    Line: 200 x 60\n  List: rest\n`;
+  expect(drawn(phone(low), 124, 76, 320, 110)).toContain(
+    "      Line: 200 x 60\n      Box: 36 high\n",
+  );
+  const two = `  Row: row\n    Face: 100 x 40\n    Photo: 60 x 80\n    "Go": button\n  List: rest\n`;
+  expect(drawn(phone(two), 124, 82, 300, 130)).toContain("Photo: 60 x 80\n");
+  const inRow = `  Row: row\n    Card: 300 wide\n      Photo: 60 x 80\n  List: rest\n`;
+  expect(drawn(phone(inRow), 110, 30, 240, 100)).toContain("Photo: 60 x 80\n");
+  const long = `  Photo: 700 high\n  Face: 120 x 100\n  Hint: 100 high\n`;
+  expect(drawn(phone(long), 144, 724, 376, 820)).toContain("  Row: row\n    Face: 120 x 100\n");
+});
+
+it("keeps a width when the new column gets wider than what stands in it", () => {
+  const row = `  Row: row, rest\n    Face: 120 x 40\n    Side: 120 wide\n`;
+  expect(drawn(phone(row), 40, 68, 230, 140)).toContain("      Face: 120 x 40\n");
+});
+
+it("lets go of a height when a row gets lower", () => {
+  const page = `  Head: 60 high
+  Row: row, rest
+    Side: 232 x 630
+    Main: 630 high, rest
+`;
+  // The two of them were a bit lower than the row. Now they are as high as it is, so they need no height.
+  expect(drawn(desk(page), 12, 730, 1268, 788)).toBe(`  Head: 60 high
+  Row: row, rest
+    Side: 232 wide
+    Main: rest
+  Box: 60 high
+`);
+});
+
+it("gives the rest to one of those that get a column together", () => {
+  const page = "  Head: 60 high\n  Talk: 640 high\n  Write: 56 high\n";
+  expect(drawn(desk(page), 1010, 12, 1268, 788)).toBe(`  Column: rest
+    Head: 60 high
+    Talk: rest
+    Write: 56 high
+  Box: 260 wide
+`);
+});
+
+it("leaves two of them their width beside a sidebar when there is room enough", () => {
+  const page = `  Head: 800 x 60, top middle\n  Talk: 800 x 640, top middle\n`;
+  expect(drawn(desk(page), 12, 12, 230, 780)).toBe(`  Box: 220 wide
+  Column: rest
+    Head: 800 x 60
+    Talk: 800 x 640
 `);
 });
 
@@ -181,6 +363,18 @@ it.each([
   }
 });
 
+it("leaves one in the middle where it is when something takes all the room below it", () => {
+  const before = phone("  One: 200 x 200, middle");
+  // Together, the two of them would go up into the middle.
+  expect(drawn(before, 12, 530, 378, 836)).toBe(`  One: 200 x 200, bottom middle
+  Box: 308 high
+`);
+  const [was, is] = [before, best(before, 12, 530, 378, 836).after].map((laid) =>
+    rectOf(laid.part, 1),
+  );
+  expect(Math.abs((was?.y ?? 0) - (is?.y ?? 99))).toBeLessThan(12);
+});
+
 it("keeps two boxes side by side that somebody draws without looking up in between", () => {
   const start = phone(TITLE + BAR);
   for (const y of [120, 200, 300, 420, 560]) {
@@ -238,6 +432,33 @@ it("gives the row the place of what stood there", () => {
     Box: 72 wide
   Note: text "Loud"
 `);
+  // No word means the middle of one direction and all of the other one. So the row says how wide it is.
+  const wide = drawAll(phone(), [
+    ["Text", 130, 380, 380, 450],
+    ["Photo", 12, 380, 120, 450],
+  ]);
+  expect(wide).toBe(`Page: screen, 390 x 844
+  Row: 366 wide, row, middle
+    Photo: 108 wide
+    Text: 72 high, rest
+`);
+});
+
+it("keeps an old word that is still true, although a row doesn't need it", () => {
+  const page = phone(`  "Go": button, left\n  "Later": button, left\n  Note: 300 high`);
+  const { after, box } = best(page, 250, 10, 378, 60);
+  expect(writeText(after.tree)).toContain(`  Row: row
+    "Go": button, left
+    Box: 128 wide, right
+`);
+  // Without it, the button would be as wide as the page once the new box is gone again.
+  const without = change(after.tree, [{ do: "remove", box }]).tree;
+  expect(equal(change(without, clear(without, "Page.Row")).tree, page.tree)).toBe(true);
+  // "Later" is as wide as the new column. That's no reason to fill it: a longer word can come.
+  expect(drawn(page, 250, 10, 378, 108)).toContain(`    Column
+      "Go": button, left
+      "Later": button, left
+`);
 });
 
 it("turns a box around when only one other is in there", () => {
@@ -284,6 +505,11 @@ it("draws for the state that is shown", () => {
 it("takes no rest where there is no end to the room", () => {
   const list = `  Head: title "Settings"\n  List: rest, scrolls\n    First: 60 high`;
   expect(drawn(phone(list), 26, 140, 364, 820)).toContain("    Box: 680 high\n");
+  // The same for whoever is in there already, although it's bigger and the two of them fill the list.
+  const full = list.replace("60 high", "600 high");
+  expect(drawn(phone(full), 26, 670, 364, 820)).toContain(
+    "    First: 600 high\n    Box: 152 high\n",
+  );
 });
 
 it("puts nothing into a part that is used again", () => {
