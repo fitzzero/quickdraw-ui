@@ -25,7 +25,7 @@ http://localhost:3061/same/ shows how well the two agree on whatever device open
 | ------------ | --------------------------------------------------------------------------------------- |
 | `drawings`   | Three drawings: a chat with its pages, a back end, and one with solid things.           |
 | `src/draw`   | The words of a drawing as typed code, and `fill`, with which code gives it its data.    |
-| `src/bones`  | A drawing as plain data: one tree, which layout, painter, board and app all read.       |
+| `src/bones`  | A drawing as plain data: one tree, its short text, and changes that can be taken back.  |
 | `src/skin`   | How things look: one typed object, in the light and in the dark. The first is `bones`.  |
 | `src/engine` | The engine: where everything stands, and which shapes that makes. iOS will use it too.  |
 | `src/twin`   | A page as HTML and CSS: there first, and later see-through on top. It only writes text. |

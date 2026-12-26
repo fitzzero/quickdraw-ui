@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { find, insideOf, partOf, short } from "#bones/address";
+import { entryAt, find, insideOf, partOf, short } from "#bones/address";
 import { type Box, entries, type Tree } from "#bones/tree";
 
 const box = (name: string, ...inside: readonly Box[]): Box => ({ name, inside });
@@ -16,21 +16,21 @@ const tree: Tree = {
   arrows: [],
 };
 
-it("numbers the boxes in the order they're written", () => {
-  expect(entries(tree).map(({ index, path }) => `${index} ${path}`)).toEqual([
-    "0 Home",
-    "1 Home.Menu",
-    "2 Home.Menu.Menu",
-    "3 Home.Menu.Save",
-    "4 Home.List",
-    "5 Home.List.Row",
-    "6 Home.List.Row.Save",
-    "7 Home.List.Row.Name",
-    "8 Shop",
-    "9 Shop.Price",
-    "10 Phone",
-    "11 Phone.Side",
-    "12 Phone.Drawer",
+it("lists the boxes in the order they're written, each before what is inside it", () => {
+  expect(entries(tree).map(({ path }) => path)).toEqual([
+    "Home",
+    "Home.Menu",
+    "Home.Menu.Menu",
+    "Home.Menu.Save",
+    "Home.List",
+    "Home.List.Row",
+    "Home.List.Row.Save",
+    "Home.List.Row.Name",
+    "Shop",
+    "Shop.Price",
+    "Phone",
+    "Phone.Side",
+    "Phone.Drawer",
   ]);
   expect(find(tree, "Name").parent?.parent?.path).toBe("Home.List");
 });
@@ -65,6 +65,20 @@ it("makes an address as short as it can be", () => {
   expect(shortest.map((address) => find(tree, address).path)).toEqual(
     entries(tree).map(({ path }) => path),
   );
+  // Whoever reads "same as Home.List" sees at once which page to look at.
+  expect(short(tree, "Home.List", true)).toBe("Home.List");
+  expect(short(tree, "Home.List.Row.Save", true)).toBe("Row.Save");
+});
+
+it("only finds a box at exactly this address when somebody asks for that", () => {
+  expect(entryAt(tree, "Home.Menu.Save")?.box.name).toBe("Save");
+  // "Price" is short for Shop.Price, and "Home.Save" fits two.
+  expect(["Price", "Home.Save", "Home.Menu.Sve", ""].map((path) => entryAt(tree, path))).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });
 
 it("follows a part that repeats another part", () => {

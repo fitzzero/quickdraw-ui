@@ -109,30 +109,56 @@ export interface Entry {
   readonly box: Box;
   /** Its whole address: the names from the outside in, with dots between them. */
   readonly path: string;
-  /** Its number: how many boxes stand before it. */
-  readonly index: number;
   /** The box it's inside of. A box at the top has none. */
   readonly parent?: Entry;
 }
 
-const known = new WeakMap<Tree, readonly Entry[]>();
+const known = new WeakMap<Box, readonly Entry[]>();
 
-/** Every box in the order it's written, each before what is inside it. Worked out once a tree. */
-export function entries(tree: Tree): readonly Entry[] {
-  const before = known.get(tree);
+/**
+ * A box at the top and everything in it, each box before what is inside it. Worked out once,
+ * so after a change only the page it was made on costs anything again.
+ */
+export function entriesOf(top: Box): readonly Entry[] {
+  const before = known.get(top);
   if (before) {
     return before;
   }
   const found: Entry[] = [];
-  const walk = (boxes: readonly Box[], parent?: Entry): void => {
-    for (const box of boxes) {
-      const path = parent ? `${parent.path}.${box.name}` : box.name;
-      const entry: Entry = { box, path, index: found.length, ...(parent && { parent }) };
-      found.push(entry);
-      walk(box.inside ?? [], entry);
+  const walk = (box: Box, parent?: Entry): void => {
+    const path = parent ? `${parent.path}.${box.name}` : box.name;
+    const entry: Entry = { box, path, ...(parent && { parent }) };
+    found.push(entry);
+    for (const kid of box.inside ?? []) {
+      walk(kid, entry);
     }
   };
-  walk(tree.boxes);
-  known.set(tree, found);
+  walk(top);
+  known.set(top, found);
   return found;
+}
+
+/** Every box in the order it's written. So its number is its place in this list. */
+export const entries = (tree: Tree): readonly Entry[] =>
+  tree.boxes.flatMap((top) => entriesOf(top));
+
+/** Whether two drawings say the same. The order of the arrows says nothing. */
+export function equal(a: Tree, b: Tree): boolean {
+  const sorted = ({ arrows }: Tree): readonly string[] =>
+    arrows.map(({ from, to, does }) => JSON.stringify([from, to, does])).sort();
+  return isSame(a.boxes, b.boxes) && isSame(sorted(a), sorted(b));
+}
+/** Compares plain data. Two trees share whatever no change has touched, so this is quick. */
+export function isSame(a: unknown, b: unknown): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+    return false;
+  }
+  const [one, two] = [Object.entries(a), new Map(Object.entries(b))];
+  return (
+    one.length === two.size &&
+    one.every(([key, value]) => two.has(key) && isSame(value, two.get(key)))
+  );
 }

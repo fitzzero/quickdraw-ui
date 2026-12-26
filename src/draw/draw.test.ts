@@ -153,6 +153,7 @@ it("lists everything that only shows when the file loads", () => {
         save: button,
         Ask: column.over("Ask")({ "Hint ": text }),
         Head: row.high(0),
+        Side: box.rightOf("Save").rightOf("Head", 8),
       }),
     });
   expect(draw).toThrow(
@@ -162,6 +163,7 @@ it("lists everything that only shows when the file loads", () => {
       `  Home.Ask.Hint : a name can't start or end with a space, or go on in a new line: "Hint "`,
       `  Home.Head: high wants a whole number above 0, not 0`,
       `  Home.Ask: no other box is called "Ask"`,
+      `  Home.Side: "right of" is said twice`,
     ].join("\n"),
   );
 });

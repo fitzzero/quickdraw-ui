@@ -111,6 +111,22 @@ const mistakes: readonly Mistake[] = [
     { name: "Hint" },
   ],
   [
+    "one side twice",
+    [
+      save,
+      {
+        name: "Hint",
+        near: [
+          { side: "right of", to: "Save" },
+          { side: "right of", to: "Save", by: 8 },
+        ],
+      },
+    ],
+    "Home.Hint",
+    '"right of" is said twice',
+    { name: "Hint", near: [{ side: "right of", to: "Home.Save" }] },
+  ],
+  [
     "the rest, and a size in the same direction",
     [{ name: "List", rest: true, high: 300, wide: 200 }],
     "Home.List",
@@ -276,6 +292,37 @@ it("leaves out arrows that can't be, and lists every mistake at once", () => {
     `Home.Save: what an arrow does is one line, without a space around it: "opens\nand closes"`,
   ]);
   expect(tree.arrows).toEqual([{ from: "Home.Save", to: "Home.Hint", does: "opens" }]);
+});
+
+it("keeps one arrow from one box to another, because two couldn't be told apart", () => {
+  const back = { from: "Hint", to: "Save", does: "closes" };
+  const { tree, wrong } = resolve({
+    ...home(save, { name: "Hint" }),
+    arrows: [
+      { from: "Save", to: "Hint", does: "opens" },
+      { from: "Home.Save", to: "Hint", does: "closes" },
+      back,
+    ],
+  });
+  expect(wrong).toEqual([
+    {
+      box: "Home.Save",
+      what: "Home.Save -> Home.Hint is there already",
+    },
+  ]);
+  expect(tree.arrows.map(({ does }) => does)).toEqual(["opens", "closes"]);
+});
+
+it("goes along a chain as long as a text", () => {
+  const boxes = Array.from({ length: 20_000 }, (_, k): Box => {
+    const [before, name] = [`B${k - 1}`, `B${k}`];
+    return k === 0 ? { name } : { name, near: [{ side: "right of", to: before }] };
+  });
+  expect(resolve(home(...boxes)).wrong).toEqual([]);
+  // The first one stands beside the last one, so all of them are in one circle.
+  const [first, ...others] = boxes;
+  const closed = { ...(first as Box), near: [{ side: "below", to: "B19999" } as const] };
+  expect(resolve(home(closed, ...others)).wrong).toHaveLength(20_000);
 });
 
 it("knows when a box can take the rest", () => {
