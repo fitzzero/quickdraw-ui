@@ -119,10 +119,10 @@ interface Around {
 function listOf(book: Book, first: Box, code: Needed | undefined, around: Around): Cells {
   const { nodes, objects } = read(book.tree, first, code);
   const [root] = nodes;
-  const under = new Map(nodes.map((node) => [node.box, node]));
   for (const node of nodes) {
     if (node.box.over !== undefined && node !== root) {
-      const carrier = under.get(find(book.tree, node.box.over).box);
+      const { box } = find(book.tree, node.box.over);
+      const carrier = nodes.find((one) => one.box === box);
       (carrier && canCarry(carrier.box) ? carrier : root).over.push(node);
     }
   }

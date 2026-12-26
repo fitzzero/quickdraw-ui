@@ -166,24 +166,31 @@ const PLAIN = {
   ...{ middle: false, crossed: false, edge: 0 },
 };
 
-const known = new WeakMap<Skin, Map<string, Full>>();
+const known = new WeakMap<Skin, Map<Kind | undefined, Full[]>>();
 /** Everything the skin says about a box. Boxes of the same sort share one answer. */
 export function lookOf(skin: Skin, seen: Seen): Full {
-  const before = known.get(skin) ?? new Map<string, Full>();
-  known.set(skin, before);
-  const sort = sortOf(skin, seen);
-  const found = before.get(sort) ?? newLook(skin, seen);
-  before.set(sort, found);
-  return found;
+  const { box, addresses } = seen;
+  if (addresses.some((address) => skin.boxes?.[address])) {
+    return newLook(skin, seen);
+  }
+  const kinds = known.get(skin) ?? new Map<Kind | undefined, Full[]>();
+  known.set(skin, kinds);
+  const looks = kinds.get(box.kind) ?? [];
+  kinds.set(box.kind, looks);
+  return (looks[sortOf(skin, seen)] ??= newLook(skin, seen));
 }
-/** Everything that a look depends on, as one word. */
-function sortOf({ paper, boxes }: Skin, seen: Seen): string {
-  const { box, addresses, holds, depth, isInLow, isInOver } = seen;
-  const { kind, row, many, over } = box;
-  const own = boxes ? addresses.filter((address) => boxes[address]).join(" ") : "";
-  const deep = Math.min(depth, paper.depths.length);
-  return `${kind} ${deep} ${holds} ${row} ${many} ${over !== undefined} ${isInLow} ${isInOver} ${own}`;
+/** Everything that a look depends on beside the kind, as one number. */
+function sortOf({ paper }: Skin, { box, holds, depth, isInLow, isInOver }: Seen): number {
+  const marks =
+    bit(holds, 1) +
+    bit(box.row, 2) +
+    bit(box.many, 4) +
+    bit(box.over !== undefined, 8) +
+    bit(isInLow, 16) +
+    bit(isInOver, 32);
+  return marks + 64 * Math.min(depth, paper.depths.length);
 }
+const bit = (is: boolean | undefined, value: number): number => (is ? value : 0);
 function newLook(skin: Skin, seen: Seen): Full {
   const { box, holds, depth } = seen;
   const { ink, depths } = skin.paper;
