@@ -1,7 +1,10 @@
 // What one can do with what is selected. Keys and the bar do the same things.
+import { clear } from "#board/clear";
 import type { Point } from "#board/rect";
 import { write } from "#board/write";
-import { entryAt } from "#bones/address";
+import type { Change } from "#bones/act";
+import { around, entryAt } from "#bones/address";
+import { change } from "#bones/change";
 import { type Choice, nextOf } from "#web/board/choice";
 import type { Surface } from "#web/board/surface";
 
@@ -58,11 +61,14 @@ export function onTop(surface: Surface): void {
   surface.pick(picked);
 }
 export function remove(surface: Surface): void {
-  const { picked, noted } = surface;
+  const { picked, noted, copy } = surface;
   if (picked !== undefined) {
     // A page takes its place along. So both come back together, whatever has got that name meanwhile.
     const beside = picked.includes(".") ? undefined : { places: { [picked]: null } };
-    surface.make([{ do: "remove", box: picked }], beside);
+    const gone: readonly Change[] = [{ do: "remove", box: picked }];
+    // With only one box left in it, a row that nobody drew goes, too.
+    const left = clear(change(copy.shown, gone).tree, around(picked));
+    surface.make([...gone, ...left], beside);
   } else if (noted !== undefined) {
     surface.make([], { notes: [{ id: noted, says: null }] });
   }

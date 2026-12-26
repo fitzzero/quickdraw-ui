@@ -204,6 +204,24 @@ test("from afar a hand takes a whole page, and one finger pushes the board", asy
   expect(after.places).not.toEqual(before.places);
 });
 
+test("deleting one of two that stand beside each other leaves nothing behind", async ({ page }) => {
+  const board = await Board.open(page);
+  await board.pull([300, 100], [500, 640]);
+  await board.pull(await board.spot("Page", 0.05, 0.1), await board.spot("Page", 0.95, 0.2));
+  await board.type("Head");
+  await board.pull(await board.spot("Page", 0.05, 0.3), await board.spot("Page", 0.45, 0.45));
+  await board.type("Card");
+  await board.pull(await board.spot("Page", 0.55, 0.3), await board.spot("Page", 0.95, 0.45));
+  // Nobody has to hear that there is one already. The second one gets a number.
+  await board.type("Card");
+  const before = await board.kept();
+  expect(before.text).toMatch(/Row: .*\n {4}Card: .*\n {4}Card 2: /);
+  await page.keyboard.press("Delete");
+  expect((await board.kept()).text).toMatch(/^Page: .*\n {2}Head: .*\n {2}Card: .*\n$/);
+  await page.keyboard.press("Control+z");
+  expect(await board.kept()).toEqual(before);
+});
+
 test("a finger sees that it can draw after a moment, and hears once how to push a full page", async ({
   page,
   browserName,

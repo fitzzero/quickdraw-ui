@@ -130,13 +130,12 @@ export class Opened {
   private resize(): void {
     const { surface, panel } = this;
     const { clientWidth: wide, clientHeight: high } = panel.board;
+    const { top, bottom } = panel.covered;
     const isNarrow = wide < 640;
+    // Above a page, there is its name.
     surface.pane = {
-      ...{ wide, high, top: isNarrow ? 38 : 46 },
-      ...{
-        bottom: panel.bar.element.offsetHeight + (isNarrow ? 18 : 26),
-        side: isNarrow ? 10 : 24,
-      },
+      ...{ wide, high, top: top + (isNarrow ? 38 : 46) },
+      ...{ bottom: bottom + (isNarrow ? 10 : 14), side: isNarrow ? 10 : 24 },
     };
     if (!this.hasLooked && surface.sheets.all.length === 0) {
       surface.begin();
@@ -153,7 +152,7 @@ export class Opened {
       panel.bar.show(itemsOf(surface, field));
     }
     const { sheets, sentences } = surface;
-    const isBusy = field.isOpen || surface.act !== undefined;
+    const isBusy = field.isOpen || surface.act !== undefined || options.canDraw === false;
     const isEmpty = sheets.all.length + sentences.all.length === 0 && !isBusy;
     panel.suggest(...(isEmpty ? ["Draw. A line, to write on.", "A box, to begin a page."] : []));
   }

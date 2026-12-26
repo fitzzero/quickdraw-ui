@@ -57,9 +57,6 @@ export class Stage {
   get canDraw(): boolean {
     return this.painter !== undefined;
   }
-  get letters(): Writing | undefined {
-    return this.writing;
-  }
   /** The light or the screen is another one now. */
   renew(paint: Paint): void {
     this.painting.close();

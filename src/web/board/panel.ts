@@ -7,6 +7,8 @@ import { type Tint, writeTint } from "#web/board/tint";
 
 /** So long one can read what the board says. */
 const LONG = 3200;
+/** So far from the upper end that stands, as the style says, on a screen without anything in the way. */
+const SAYING = 12;
 
 export class Panel {
   readonly board = document.createElement("div");
@@ -50,6 +52,16 @@ export class Panel {
   /** What has the focus in here, if anything has. */
   get focused(): Element | null {
     return this.host.shadowRoot?.activeElement ?? null;
+  }
+  /**
+   * How much of the board the bar covers, and how much a phone does at its upper end. Both stand clear of
+   * whatever a phone shows at its own edges.
+   */
+  get covered(): { readonly top: number; readonly bottom: number } {
+    const { board, bar, saying } = this;
+    const { offsetHeight, offsetTop } = bar.element;
+    const bottom = offsetHeight === 0 ? 0 : board.clientHeight - offsetTop;
+    return { top: Math.max(0, saying.offsetTop - SAYING), bottom };
   }
   paint(tint: Tint): void {
     writeTint(this.board, tint);
