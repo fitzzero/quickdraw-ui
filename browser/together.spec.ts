@@ -1,6 +1,9 @@
 // Two people at one board, each in a window of their own. The line of each of them can break at any time.
 import { expect, type Page, test } from "playwright/test";
+import { Dice } from "#board/robot";
 import { Board } from "./board";
+import { anyHand, type Point } from "./hands";
+import { expectSame } from "./pictures";
 
 test.use({
   ...{ contextOptions: { reducedMotion: "reduce" }, viewport: { width: 1600, height: 760 } },
@@ -177,4 +180,48 @@ test("an empty board only tells those to draw who may, and nothing hides behind 
   expect((await ada.where("Page")).y).toBeGreaterThan(44 + 24);
   const said = await ben.part("say").boundingBox();
   expect(said?.y).toBeGreaterThan(44);
+});
+
+test("40 random hands, two at one board, while their lines break", async ({ page }, info) => {
+  test.setTimeout(150_000);
+  // Each window is 699 pixels wide, and the head of the app covers 44 of its height.
+  await page.setViewportSize({ width: 1400, height: 660 });
+  const boards = await Board.together(page);
+  const dice = new Dice(13);
+  for (let k = 1; k <= 40; k++) {
+    const whose = dice.pick([ADA, BEN]);
+    if (dice.next() < 0.15) {
+      await turn(page, whose, dice.next() < 0.5);
+    }
+    const kind = await anyHand(
+      boards[whose],
+      dice,
+      (): Point => [whose * 701 + dice.from(10, 690), dice.from(54, 580)],
+    );
+    expect(boards[ADA].errors, `hand ${k}, a ${kind}`).toEqual([]);
+  }
+  for (const whose of [ADA, BEN]) {
+    await turn(page, whose, true);
+  }
+  const halfOf = async (whose: Whose): Promise<Buffer> => {
+    const x = whose * 701;
+    // Beside the bar, so this only takes the focus there.
+    await boards[whose].press([x + 680, 640]);
+    for (let k = 0; k < 8; k++) {
+      await page.keyboard.press("Escape");
+    }
+    await page.keyboard.press("Home");
+    await page.mouse.move(700, 1);
+    // Letters get new pictures a moment after the last step of zooming.
+    await page.waitForTimeout(250);
+    return page.screenshot({
+      clip: { x, y: 44, width: 699, height: 616 },
+      style: ".bar, .say, .hint, .others { visibility: hidden }",
+    });
+  };
+  // Whatever has happened, both see the same board once everything has arrived.
+  await expect(async () => {
+    await expectSame(page, info, { html: await halfOf(ADA), engine: await halfOf(BEN) });
+  }).toPass({ timeout: 10_000 });
+  expect(boards[ADA].errors).toEqual([]);
 });
