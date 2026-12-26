@@ -32,6 +32,14 @@ export const tintOf = ({ paper, kinds, over }: Skin, isDark: boolean): Tint => (
   top: over?.fill ?? paper.ground,
   rim: over?.edge ?? paper.ring,
 });
+/**
+ * The colors of whoever else is there. Nobody gets violet, because that's one's own hand. In the light they're
+ * dark enough for light letters on them, and in the dark the other way round.
+ */
+export const colorsIn = (isDark: boolean): readonly Color[] =>
+  isDark
+    ? [0xf783acff, 0x3bc9dbff, 0xffa94dff, 0x69db7cff, 0x74c0fcff, 0xffd43bff, 0xff8787ff]
+    : [0xb3215aff, 0x0a6c7dff, 0xb0430cff, 0x23702fff, 0x1864abff, 0x765800ff, 0xb42323ff];
 /** The same for the parts of a board that are HTML. */
 export const writeTint = (element: HTMLElement, tint: Tint): void => {
   for (const [name, color] of Object.entries(tint)) {

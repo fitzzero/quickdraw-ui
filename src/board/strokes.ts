@@ -23,34 +23,44 @@ export class Strokes {
   readonly copy: Copy;
   private readonly wire: Wire;
   private readonly shown: Shown;
-  /** The board has come, and since then no stroke got lost on its way. Only then another one may go. */
+  /** The board has come at all. */
+  hasCome = false;
+  /** It has come since the last stroke got lost on its way, if one did. Only then another one may go. */
   private isOpen = false;
   /** Counts what went out, and how often the whole board came. An answer from before that is too late. */
   private turn = 0;
   private isSending = false;
+  private leave: (() => void) | undefined;
+  /** Nobody looks at this board any more. */
+  private isOver = false;
 
   constructor(wire: Wire, shown: Shown) {
     [this.wire, this.shown] = [wire, shown];
     this.copy = new Copy(wire.page);
   }
-  /**
-   * Nobody knows whether the last stroke has arrived, or the board hasn't come at all yet. What somebody draws
-   * meanwhile stays here.
-   */
+  /** Nobody knows whether the last stroke has arrived. What somebody draws meanwhile stays here. */
   get isWaiting(): boolean {
-    return !this.isOpen;
+    return this.hasCome && !this.isOpen;
   }
 
-  /** Begins to listen. What comes back ends that. */
-  open(): () => void {
-    return this.wire.follow((item) => this.hear(item));
+  /** Begins to listen. */
+  open(): void {
+    this.leave = this.wire.follow((item) => this.hear(item));
+  }
+  /**
+   * Nobody looks at the board any more. But it goes on until all that was drawn has arrived, because whoever
+   * goes away mostly does so right after the last stroke.
+   */
+  close(): void {
+    this.isOver = true;
+    this.show((path) => path);
   }
   private hear(item: Start | Stroke): void {
     const { copy } = this;
     if ("text" in item) {
       this.say(copy.open(item));
       // Whatever was on its way has either come along with the board, or it goes again.
-      [this.isOpen, this.isSending] = [true, false];
+      [this.hasCome, this.isOpen, this.isSending] = [true, true, false];
       this.turn += 1;
     } else {
       this.say(copy.hear(item));
@@ -75,16 +85,22 @@ export class Strokes {
   }
 
   private say(what: string | undefined): void {
-    if (what !== undefined) {
+    if (what !== undefined && !this.isOver) {
       this.shown.say(what);
     }
   }
   private settleOwn(moved: Moved = NOBODY): void {
-    this.shown.settle((path) => now(path, moved));
-    void this.send();
+    this.show((path) => now(path, moved));
   }
   private settle(): void {
-    this.shown.settle((path) => this.copy.whereNow(path));
+    this.show((path) => this.copy.whereNow(path));
+  }
+  private show(to: Follow): void {
+    if (!this.isOver) {
+      this.shown.settle(to);
+    } else if (this.copy.mine.length === 0) {
+      this.leave?.();
+    }
     void this.send();
   }
   /** Sends what waits, one stroke at a time. */

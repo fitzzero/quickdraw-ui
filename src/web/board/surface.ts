@@ -50,6 +50,8 @@ export class Surface {
   last: (Last & { readonly page: string; readonly when: number }) | undefined;
   /** The other places for a box that somebody has just drawn. */
   choice: Choice | undefined;
+  /** Whether one may draw here, or only look. */
+  canDraw = true;
   private looks: Looks;
 
   constructor(wire: ConstructorParameters<typeof Strokes>[0], looks: Looks, ears: Ears) {
@@ -72,11 +74,13 @@ export class Surface {
   /** Does something that can be taken back. Says whether all of it could be done. */
   make(...stroke: Parameters<Strokes["make"]>): boolean {
     [this.last, this.choice] = [undefined, undefined];
-    return this.strokes.make(...stroke);
+    return this.canDraw && this.strokes.make(...stroke);
   }
   undo(isRedo = false): void {
     [this.last, this.choice] = [undefined, undefined];
-    this.strokes.undo(isRedo);
+    if (this.canDraw) {
+      this.strokes.undo(isRedo);
+    }
   }
   /** Brings what one sees in line with the drawing. What a hand has to do with can have another address now. */
   private settle(to: Follow): void {

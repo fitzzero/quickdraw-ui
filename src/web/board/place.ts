@@ -1,6 +1,6 @@
 // A hand carries a whole page by its name. That says nothing in the drawing, only where the page lies.
 import type { Point, Rect } from "#board/rect";
-import type { Act, Follow } from "#web/board/act";
+import { type Act, draftOf, type Follow, type Tells } from "#web/board/act";
 import type { Over } from "#web/board/over";
 import { rectOn, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
@@ -38,6 +38,12 @@ export class PlacePage implements Act {
     } else if (free) {
       surface.make([], { places: { [name]: [Math.round(free.x), Math.round(free.y)] } });
     }
+  }
+  get tells(): Tells {
+    const { name, surface, free } = this;
+    const sheet = surface.sheetNamed(name);
+    const [x, y] = sheet?.at ?? [0, 0];
+    return { does: "carries", box: name, ...(free && { draft: draftOf({ ...free, x, y }) }) };
   }
   show(over: Over): void {
     const { free } = this;

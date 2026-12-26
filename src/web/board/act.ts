@@ -1,13 +1,22 @@
 // What a hand does from going down to letting go. There is one class for each thing that it can do, and all of
 // them show what would happen before they do it.
 import type { Laid } from "#board/lay";
-import type { Point } from "#board/rect";
+import type { Point, Rect } from "#board/rect";
 import type { Follow } from "#board/strokes";
+import type { Hand } from "#board/wire";
 export type { Follow };
 import type { Over } from "#web/board/over";
 import type { Sentence } from "#web/board/sentences";
 import type { Sheet } from "#web/board/sheets";
 
+/** What this hand does, the box that it holds, and what it pulls or carries, on the board. */
+export type Tells = Pick<Hand, "does" | "box" | "draft">;
+export const draftOf = ({ x, y, wide, high }: Rect): NonNullable<Hand["draft"]> => [
+  x,
+  y,
+  wide,
+  high,
+];
 /** A page as it would be. */
 export interface Ghost {
   /** The name of the page. */
@@ -30,6 +39,8 @@ export interface Act {
   readonly held?: Sheet | undefined;
   /** A sentence that hangs on the hand, and not where it stands on the board. */
   readonly words?: Sentence;
+  /** What others see of it. */
+  readonly tells?: Tells;
   /** Shows what the hand itself does, over all pages. */
   readonly show: (over: Over) => void;
   /** What the mouse looks like meanwhile. */

@@ -118,7 +118,10 @@ class Table {
     return (
       this.ways.every(
         ({ there, back, broken }) => there.length + back.length + broken.length === 0,
-      ) && this.pages.every(({ copy, isWaiting }) => copy.mine.length === 0 && !isWaiting)
+      ) &&
+      this.pages.every(
+        ({ copy, hasCome, isWaiting }) => copy.mine.length === 0 && hasCome && !isWaiting,
+      )
     );
   }
 }
@@ -178,11 +181,12 @@ async function oneAt(room: Room): Promise<{ way: Way; page: Strokes; said: strin
   const [way, said] = [new Way("Ada"), [] as string[]];
   const page = new Strokes(way, { say: (what) => said.push(what), settle: () => {} });
   page.open();
-  expect(page.isWaiting).toBe(true);
+  // What somebody draws before the board is there waits for it.
+  expect(page.hasCome).toBe(false);
   way.join(room.start());
   way.back.shift()?.();
   await rest();
-  expect(page.isWaiting).toBe(false);
+  expect(page.hasCome).toBe(true);
   return { way, page, said };
 }
 /** The server takes all that has arrived, and the page hears of it. */
@@ -255,4 +259,26 @@ it("says who holds what somebody wants to take away, and gives it back", async (
   expect(said).toEqual(["Ben is typing in Head right now"]);
   expect(writeText(page.copy.shown)).toMatch(/Head: 2 thick\n {2}List: 3 thick\n {2}One\n$/);
   expect(writeText(page.copy.shown)).toBe(writeText(room.tree));
+});
+
+it("goes on until everything has arrived, also when nobody looks at the board any more", async () => {
+  const room = begin();
+  const { way, page } = await oneAt(room);
+  let isLeft = false;
+  way.onLeave = () => {
+    isLeft = true;
+  };
+  page.make(add("One"));
+  page.make(add("Two"));
+  page.close();
+  way.cut(true);
+  way.broken.shift()?.();
+  await rest();
+  expect(isLeft).toBe(false);
+  way.join(room.start());
+  way.back.shift()?.();
+  await rest();
+  await goOn(room, way);
+  expect(writeText(room.tree)).toMatch(/One\n {2}Two\n$/);
+  expect(isLeft).toBe(true);
 });

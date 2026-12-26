@@ -5,7 +5,7 @@ import { type Landing, Search } from "#board/land";
 import type { Laid } from "#board/lay";
 import { type Pull, type Reading, steady } from "#board/reading";
 import { between, type Point, type Rect } from "#board/rect";
-import type { Act, Follow, Ghost } from "#web/board/act";
+import { type Act, draftOf, type Follow, type Ghost, type Tells } from "#web/board/act";
 import { choiceOf } from "#web/board/choice";
 import type { Over } from "#web/board/over";
 import { saysSame, type Sheet } from "#web/board/sheets";
@@ -146,9 +146,16 @@ export class DrawBox implements Act {
     }
     surface.pick(box);
   }
+  /** On the board, and not on the page. */
+  private get pulled(): Rect {
+    const { drawn, corner } = this;
+    return { ...drawn, x: drawn.x + corner[0], y: drawn.y + corner[1] };
+  }
+  get tells(): Tells {
+    return { does: "draws", draft: draftOf(this.pulled) };
+  }
   show(over: Over): void {
-    const { corner, slack, drawn } = this;
-    const rect = { ...drawn, x: drawn.x + corner[0], y: drawn.y + corner[1] };
+    const { slack, pulled: rect } = this;
     if (isLine(rect, slack, over.view.zoom)) {
       over.line(rect, over.tint.hand);
     } else {

@@ -17,6 +17,7 @@ export class Way implements Wire {
   /** Promises that nobody keeps any more. That can turn out at any time. */
   readonly broken: (() => void)[] = [];
   heard: (item: Item) => void = () => {};
+  onLeave: () => void = () => {};
   /** Everything that this page has sent. */
   readonly sent: Sent[] = [];
   private readonly waits = new Map<string, { tell: (reply: Reply) => void; fail: () => void }>();
@@ -26,7 +27,7 @@ export class Way implements Wire {
   }
   follow(heard: (item: Item) => void): () => void {
     this.heard = heard;
-    return () => {};
+    return () => this.onLeave();
   }
   send(sent: Sent): Promise<Reply> {
     this.sent.push(clone(sent));

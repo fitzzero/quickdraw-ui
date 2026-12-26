@@ -4,7 +4,7 @@ import { drop } from "#board/drop";
 import { layPage, numberOf, rectOf } from "#board/lay";
 import type { Reading } from "#board/reading";
 import type { Point, Rect } from "#board/rect";
-import type { Act, Follow, Ghost } from "#web/board/act";
+import { type Act, draftOf, type Follow, type Ghost, type Tells } from "#web/board/act";
 import type { Over } from "#web/board/over";
 import { inHand, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
@@ -81,6 +81,9 @@ export class Carry implements Act {
     } else if (reading && reading.changes.length > 0 && surface.make(reading.changes)) {
       surface.pick(surface.copy.whereIs(reading.box));
     }
+  }
+  get tells(): Tells {
+    return { does: "carries", box: this.path, draft: draftOf(this.rect) };
   }
   show(over: Over): void {
     over.box(this.rect, { edge: over.tint.hand, out: 2 });

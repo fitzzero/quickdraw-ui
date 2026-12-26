@@ -3,9 +3,9 @@
 import { isGiven } from "#board/labels";
 import type { Point, Rect } from "#board/rect";
 import { onPane } from "#board/view";
-import type { Follow } from "#board/strokes";
 import { speaks } from "#board/write";
 import { entryAt } from "#bones/address";
+import type { Follow, Tells } from "#web/board/act";
 import { seenRect } from "#web/board/aim";
 import { say, writeIn } from "#web/board/changes";
 import { WIDEST } from "#web/board/sentences";
@@ -46,6 +46,11 @@ export class Field {
   /** Whether somebody types this sentence right now. Then the field shows it. */
   isAt(note: string): boolean {
     return this.typed !== undefined && "note" in this.typed && this.typed.note === note;
+  }
+  /** What others see of it. Nobody can take a box away while somebody types in it. */
+  get tells(): Tells | undefined {
+    const { typed } = this;
+    return typed && { does: "types", ...("path" in typed && { box: typed.path }) };
   }
   /** `first` is the letter that somebody has typed already. */
   write(path: string, first = ""): void {
@@ -96,11 +101,17 @@ export class Field {
     surface.ears.refresh();
     surface.ears.wake();
   }
-  /** Somebody has gone somewhere else with the focus. While that is another window, the field just waits. */
+  /**
+   * Somebody has gone somewhere else with the focus. While that is another window, the field just waits. The
+   * browser only knows a moment later which one it is.
+   */
   private leave(): void {
-    if (document.hasFocus()) {
-      this.finish(true, true);
-    }
+    setTimeout(() => {
+      const { activeElement } = this.element.getRootNode() as ShadowRoot;
+      if (document.hasFocus() && activeElement !== this.element) {
+        this.finish(true, true);
+      }
+    });
   }
   /** Takes the words over, or leaves everything as it was. */
   finish(isKept = true, isLeft = false): void {

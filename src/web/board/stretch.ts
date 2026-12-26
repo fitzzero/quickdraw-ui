@@ -4,7 +4,7 @@ import { type Laid, numberOf, rectOf } from "#board/lay";
 import type { Reading } from "#board/reading";
 import { end, type Point, type Rect, start, stretch } from "#board/rect";
 import { resize } from "#board/resize";
-import type { Act, Follow, Ghost } from "#web/board/act";
+import { type Act, draftOf, type Follow, type Ghost, type Tells } from "#web/board/act";
 import type { Grip } from "#web/board/grips";
 import type { Over } from "#web/board/over";
 import { saysSame, type Sheet } from "#web/board/sheets";
@@ -70,11 +70,19 @@ export class Stretching implements Act {
       surface.make(reading.changes);
     }
   }
+  /** The box as it would be, on the board. */
+  private get rect(): Rect {
+    const { reading, corner, size } = this;
+    const { x, y, wide, high } = reading?.rect ?? size;
+    return { x: x + corner[0], y: y + corner[1], wide, high };
+  }
+  /** Nobody may take it away meanwhile. */
+  get tells(): Tells {
+    return { does: "carries", box: this.path, draft: draftOf(this.rect) };
+  }
   show(over: Over): void {
-    const { reading, corner } = this;
-    if (reading) {
-      const { x, y, wide, high } = reading.rect;
-      over.says(sizeOf(reading), { x: x + corner[0], y: y + corner[1], wide, high });
+    if (this.reading) {
+      over.says(sizeOf(this.reading), this.rect);
     }
   }
 }
