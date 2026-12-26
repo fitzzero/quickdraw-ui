@@ -24,6 +24,7 @@ export type Kind = (typeof KINDS)[number];
 export const isUsed = (kind: Kind | undefined): boolean =>
   kind === "button" || kind === "link" || kind === "field" || kind === "toggle";
 
+/** `middle` alone names both directions. Every other place says one or both by name. */
 export const PLACES = [
   "middle",
   "left",
@@ -31,8 +32,12 @@ export const PLACES = [
   "top",
   "bottom",
   "top left",
+  "top middle",
   "top right",
+  "left middle",
+  "right middle",
   "bottom left",
+  "bottom middle",
   "bottom right",
 ] as const;
 export type Place = (typeof PLACES)[number];

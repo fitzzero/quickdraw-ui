@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { entries, type Tree } from "#bones/tree";
+import { entries, type Place, PLACES, type Tree } from "#bones/tree";
 import {
   box,
   button,
@@ -89,6 +89,16 @@ it("turns every word into its fact", () => {
   expect(arrows).toEqual([
     { from: "Home.Menu.Save", to: "Home.Ask", does: "opens" },
     { from: "Home.Menu.Save", to: "Map", does: "" },
+  ]);
+});
+
+it("knows every place, also the middle of a side", () => {
+  const at = (place: Place): Place | undefined =>
+    drawing({ Home: screen({ Save: button("Save").at(place) }) }).boxes[0]?.inside?.[0]?.at;
+  expect(PLACES.map(at)).toEqual([
+    ...["middle", "left", "right", "top", "bottom"],
+    ...["top left", "top middle", "top right", "left middle", "right middle"],
+    ...["bottom left", "bottom middle", "bottom right"],
   ]);
 });
 

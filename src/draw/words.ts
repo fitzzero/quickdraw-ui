@@ -60,7 +60,7 @@ interface Words<K extends Start, F extends string, H extends boolean>
   over<const A extends string>(box: A): Next<K, F | `over ${A}`, H>;
   /**
    * It sits at this side. In each direction that it names it's only as big as its content:
-   * `right` names one, `top left` and `middle` both.
+   * `top` names one, `top left`, `top middle` and `middle` both.
    */
   at(place: Place): Next<K, F, H>;
   /** It stands behind another box, this far away. */
