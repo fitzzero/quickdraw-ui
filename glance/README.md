@@ -2,7 +2,7 @@
 
 **Does an agent understand a drawing from its text alone, at first sight?** This test asks models, and their answers settle the words of the language. It needs no engine, and an app can't import it.
 
-**So far they do.** [RESULTS.md](RESULTS.md) has the numbers and [LANGUAGE.md](LANGUAGE.md) the words that came out of it.
+**They do.** Four models of two families read it right in 99.6% of their answers, without any explanation. [RESULTS.md](RESULTS.md) has the numbers and [LANGUAGE.md](LANGUAGE.md) the words that came out of it.
 
 ## How it works
 
@@ -115,17 +115,17 @@ bun glance/score.ts --wrong 20                     # also prints 20 answers that
 
 ## The files
 
-| File                                                                            | What is in it                                                                                                              |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `tree.ts`, `drawings/`                                                          | the neutral tree, and the twelve drawings                                                                                  |
-| `marks.ts`, `blocks.ts`, `words.ts`                                             | the two wordings, and what they share. `PAGE` explains each one on a page                                                  |
-| `ours.ts`                                                                       | the winner of round 1: Marks, with all its words                                                                           |
-| `draw.d.ts`, `typed.ts`, `parse.ts`                                             | typed code: its words, how it's written, and how it's read. TypeScript's own parser takes it apart, and it never runs      |
-| `today.ts`, `html.ts`, `json.ts`, `picture.ts`, `measure.ts`                    | the forms they are held against                                                                                            |
-| `ask.ts`, `change.ts`, `ops.ts`, `pick.ts`                                      | questions, changes, small changes, and which ones a round asks                                                             |
-| `calls.ts`, `prompts.ts`, `readers.ts`, `runner.ts`, `store.ts`, `traces.ts`    | the calls of a round, what they say, who gets them, what is kept, and what never is: an address, a path, an id             |
-| `rescue.ts`, `mend.ts`                                                          | what can still be read of an answer with a slip in it: a forgotten bracket or tag costs one line, not everything behind it |
-| `judge.ts`, `compare.ts`, `answers.ts`, `collect.ts`, `verdict.ts`, `report.ts` | the marking, the rules and the tables                                                                                      |
-| `run.ts`, `score.ts`, `check.ts`, `checks/`                                     | the three programs, and what the check looks at                                                                            |
-| `LANGUAGE.md`                                                                   | the fifteen things that a drawing can say, in both notations, and why these words                                          |
-| `results/<round>/`, `RESULTS.md`                                                | the questions and the answers of a round, notes, and the page that `score.ts` writes from them                             |
+| File                                                                            | What is in it                                                                                                                      |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `tree.ts`, `drawings/`                                                          | the neutral tree, and the twelve drawings                                                                                          |
+| `marks.ts`, `blocks.ts`, `words.ts`                                             | the two wordings, and what they share. `PAGE` explains each one on a page                                                          |
+| `ours.ts`                                                                       | the winner of round 1: Marks, with all its words                                                                                   |
+| `draw.d.ts`, `typed.ts`, `parse.ts`                                             | typed code: its words, how it's written, and how it's read. TypeScript's own parser takes it apart, and it never runs              |
+| `today.ts`, `html.ts`, `json.ts`, `picture.ts`, `measure.ts`                    | the forms they are held against                                                                                                    |
+| `ask.ts`, `change.ts`, `ops.ts`, `pick.ts`                                      | questions, changes, small changes, and which ones a round asks                                                                     |
+| `calls.ts`, `prompts.ts`, `readers.ts`, `runner.ts`, `store.ts`, `traces.ts`    | the calls of a round, what they say, who gets them, what is kept, and what never is: an address, a path, an id                     |
+| `rescue.ts`, `mend.ts`                                                          | what can still be read of an answer with a slip in it: a forgotten bracket or tag costs one line, not everything behind it         |
+| `judge.ts`, `compare.ts`, `answers.ts`, `collect.ts`, `verdict.ts`, `report.ts` | the marking, the rules and the tables                                                                                              |
+| `run.ts`, `score.ts`, `check.ts`, `checks/`                                     | the three programs, and what the check looks at                                                                                    |
+| `LANGUAGE.md`                                                                   | the fifteen things that a drawing can say, in both notations, and why these words                                                  |
+| `results/`, `RESULTS.md`                                                        | the questions and the answers of each round, notes, what a builder has to know, and the page that `score.ts` writes from all of it |

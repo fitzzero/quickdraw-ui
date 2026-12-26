@@ -2,7 +2,7 @@
 //   --wrong 20   prints that many answers that were marked wrong. Read them before you
 //                believe a table: a question or the marking may be at fault.
 //   --round 2    only answers of that round
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { type Round, ROUNDS } from "./calls";
@@ -16,10 +16,12 @@ import { format, Store } from "./store";
 export function writeResults(home: string): Map<Round, Collected> {
   const rounds = new Map(ROUNDS.map((round) => [round, collect(home, round)]));
   const path = join(home, "RESULTS.md");
-  writeFileSync(
-    path,
-    report(rounds, (round) => new Store(home, round).notes()),
-  );
+  const summary = join(home, "results", "summary.md");
+  const page = report(rounds, {
+    summary: existsSync(summary) ? readFileSync(summary, "utf8").trim() : undefined,
+    notesOf: (round) => new Store(home, round).notes(),
+  });
+  writeFileSync(path, page);
   format(path);
   return rounds;
 }

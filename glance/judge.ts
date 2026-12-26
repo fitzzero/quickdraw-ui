@@ -116,8 +116,8 @@ function isWords(answer: string, words: string): boolean {
   return [answer, quoted ?? answer].some((one) => plain(one) === plain(words));
 }
 
-/** Whether an answer is right. */
-export function isRight({ reply, key, names }: Question, answer: string): boolean {
+/** Whether an answer is right just as it stands. */
+function isJustRight({ reply, key, names }: Question, answer: string): boolean {
   if (plain(answer) === "") {
     return false;
   }
@@ -137,6 +137,24 @@ export function isRight({ reply, key, names }: Question, answer: string): boolea
       return isWords(answer, first);
   }
 }
+
+/**
+ * An answer without the remark in brackets behind it, such as "Stock (a guess)". Whoever names
+ * another box in there, a number, or says "or", hasn't made up their mind.
+ */
+function withoutRemark(answer: string, names: readonly string[]): string {
+  const [, said = answer, remark = ""] = /^(.*\S)\s*\(([^()]*)\)\W*$/.exec(answer) ?? [];
+  const words = ` ${remark.replace(/[^\p{L}\p{N}]+/gu, " ")} `;
+  // Names start with a capital letter, and "from the name" isn't the box called Name.
+  const isOpen =
+    /\bor\b|\d/i.test(remark) ||
+    names.some((name) => words.includes(` ${name} `) && !said.includes(name));
+  return isOpen ? answer : said;
+}
+
+/** Whether an answer is right. */
+export const isRight = (question: Question, answer: string): boolean =>
+  isJustRight(question, answer) || isJustRight(question, withoutRemark(answer, question.names));
 
 /**
  * The answers by their number. When a number comes twice, the later one counts. A single

@@ -43,8 +43,11 @@ const EXAMPLES: readonly Example[] = [
   {
     drawing: "08-night-post",
     asks: "What is Skein?",
-    right: ["b", "b) a place that keeps data", "a place that keeps data"],
-    wrong: ["c", "a place that keeps documents and pictures", "a", "a database"],
+    right: [
+      ...["b", "b) a place that keeps data", "a place that keeps data"],
+      "b (a guess from the name alone)",
+    ],
+    wrong: [...["c", "a place that keeps documents and pictures", "a", "a database"], "b (or c)"],
   },
   {
     drawing: "03-one-chat",
@@ -139,8 +142,14 @@ const EXAMPLES: readonly Example[] = [
   {
     drawing: "05-admin-service",
     asks: "Which box is Service directly inside of?",
-    right: ["Access", "the Access box", "Details.Access", "box Access"],
-    wrong: ["Service Access", "Service", "Details", "All"],
+    right: [
+      ...["Access", "the Access box", "Details.Access", "box Access"],
+      ...["Access (a guess from the name)", "Access (inside Access)"],
+    ],
+    wrong: [
+      ...["Service Access", "Service", "Details", "All"],
+      ...["Access (or Details)", "Details (Access is in there)", "Access (All fits as well)"],
+    ],
   },
   {
     drawing: "05-admin-service",
@@ -170,7 +179,7 @@ const EXAMPLES: readonly Example[] = [
     drawing: "08-night-post",
     asks: "Count the boxes directly inside Vault",
     right: ["3", "3.", "three", "3 boxes", "**3**"],
-    wrong: ["4", "3 or 4", "Parrow, Skein, Cask", "none"],
+    wrong: ["4", "3 or 4", "3 (4 with the arrows)", "Parrow, Skein, Cask", "none"],
   },
   {
     drawing: "01-lair",

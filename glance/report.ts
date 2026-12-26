@@ -61,12 +61,13 @@ function readTable(reads: readonly Read[]): string {
   const readers = readersIn(reads);
   const rows = [...groups(reads)].map(([name, own]) => {
     const each = readersOf(own);
-    const questions = own.length / Math.max(1, each.size);
+    // Not everybody has answered every call, so the most that one of them got.
+    const counts = readers.map((reader) => own.filter((one) => one.reader === reader).length);
     return [
       name,
       ...readers.map((reader) => percent(each.get(reader))),
       `**${percent(share(own))}**`,
-      String(Math.round(questions)),
+      String(Math.max(...counts)),
     ];
   });
   return table(["Right answers", ...readers, "All readers", "Questions"], rows);
@@ -138,7 +139,7 @@ function limitLines(limits: readonly Limit[], readers: readonly string[]): strin
       .join(", ");
   const parts = [
     ...(names(true) === "" ? [] : [`Passed: ${names(true)}.`]),
-    ...(names(false) === "" ? [] : [`Not passed: ${names(false)}.`]),
+    ...(names(false) === "" ? [] : [`Missed: ${names(false)}.`]),
     ...(names(undefined) === "" ? [] : [`Not decided yet: ${names(undefined)}.`]),
   ];
   return (
@@ -149,11 +150,11 @@ function limitLines(limits: readonly Limit[], readers: readonly string[]): strin
 
 function fullRound(full: Collected, limits: readonly Limit[]): string[] {
   const word = (passed: boolean | undefined): string =>
-    passed === undefined ? "not decided yet" : passed ? "yes" : "**no**";
+    passed === undefined ? "not decided yet" : passed ? "passed" : "**missed**";
   return [
     "## The full round: is it good enough",
     table(
-      ["Limit", "What it asks", "What came out", "Passed"],
+      ["Limit", "What it asks", "What came out", ""],
       limits.map(({ name, asks, found, passed }) => [name, asks, found, word(passed)]),
     ),
     readTable(full.reads),
@@ -201,10 +202,33 @@ function countTable(rounds: ReadonlyMap<Round, Collected>): string {
   return table(["Round", "Reader", "Calls answered", "Tokens in", "Tokens out"], rows);
 }
 
-/** The whole page, from the marked answers of every round and what somebody noted about it. */
+/** The calls that nobody answered: how many of which kind each reader has. */
+function openCalls(rounds: ReadonlyMap<Round, Collected>): string {
+  const each = [...rounds].flatMap(([round, { counts }]) =>
+    counts.flatMap(({ reader, open }) => {
+      const kinds = new Map<string, number>();
+      for (const { task, form } of open) {
+        const kind = task === "guess" ? "`guess`" : `\`${task} ${form}\``;
+        kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
+      }
+      const list = [...kinds].map(([kind, count]) => `${count} of ${kind}`).join(" and ");
+      return kinds.size === 0 ? [] : [`${reader} ${list} in the ${ROUND_NAMES[round]} round`];
+    }),
+  );
+  const all = "Without the calls that failed. An open call never counts as wrong.";
+  return each.length === 0 ? all : `${all} These are open: ${each.join(", ")}.`;
+}
+
+/** What somebody wrote by hand: what a builder has to know, and notes about a round. */
+export interface Written {
+  readonly summary: string | undefined;
+  readonly notesOf: (round: Round) => string | undefined;
+}
+
+/** The whole page, from the marked answers of every round and what somebody wrote about them. */
 export function report(
   rounds: ReadonlyMap<Round, Collected>,
-  notesOf: (round: Round) => string | undefined,
+  { summary, notesOf }: Written,
 ): string {
   const [first, mixed, full] = ROUNDS.map((round) => rounds.get(round)) as [
     Collected,
@@ -224,6 +248,7 @@ export function report(
       ? limitLines(limits, readersIn(full.reads))
       : "**The full round hasn't been asked yet, so no limit is decided.**",
     "`bun glance/score.ts` writes this page from the saved answers.",
+    ...(hasFull && summary !== undefined ? ["## What a builder has to know", summary] : []),
     ...(first.reads.length > 0 ? [...firstRound(first), ...noted("1")] : []),
     ...(proof
       ? [
@@ -238,7 +263,7 @@ export function report(
       : []),
     ...(hasFull ? [...fullRound(full, limits), ...noted("2")] : []),
     "## What it took",
-    "Without the calls that failed. An open call never counts as wrong.",
+    openCalls(rounds),
     countTable(rounds),
   ];
   return `${parts.join("\n\n")}\n`;

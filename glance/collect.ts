@@ -42,6 +42,8 @@ export interface Count {
   readonly reader: string;
   readonly answered: number;
   readonly total: number;
+  /** The calls without an answer that counts. */
+  readonly open: readonly Call[];
   readonly input: number;
   readonly output: number;
 }
@@ -61,7 +63,7 @@ class Marker {
   readonly reads = new Map<string, { read: Read; runs: number }>();
   readonly changes: Rewritten[] = [];
   readonly rows: Rewritten[] = [];
-  answered = 0;
+  readonly open: Call[] = [];
 
   constructor(
     private readonly reader: Reader,
@@ -87,9 +89,9 @@ class Marker {
   mark(call: Call, drawing: Drawing, paper: Paper): void {
     const answer = this.answer(call, drawing, paper);
     if (answer === undefined) {
+      this.open.push(call);
       return;
     }
-    this.answered += 1;
     const { task, form } = call;
     const seen = {
       reader: this.reader.name,
@@ -156,8 +158,9 @@ export function collect(home: string, round: Round): Collected {
     const sum = (key: "in" | "out"): number => lines.reduce((all, line) => all + line[key], 0);
     const count = {
       reader: reader.name,
-      answered: marker.answered,
+      answered: calls.length - marker.open.length,
       total: calls.length,
+      open: marker.open,
       input: sum("in"),
       output: sum("out"),
     };
