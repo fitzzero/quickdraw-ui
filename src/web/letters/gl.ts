@@ -19,11 +19,8 @@ export const UNIT_COLOR = 8;
 export interface Uniforms {
   readonly uBase: WebGLUniformLocation | null;
   readonly uTok: WebGLUniformLocation | null;
-  readonly uView: WebGLUniformLocation | null;
-  readonly uPersp: WebGLUniformLocation | null;
-  readonly uFiner: WebGLUniformLocation | null;
+  readonly uScreen: WebGLUniformLocation | null;
   readonly uBarPx: WebGLUniformLocation | null;
-  readonly uTaps: WebGLUniformLocation | null;
 }
 
 export function inspectPlaces(places: Places): { isMoving: boolean; primaryScale: number } {
@@ -42,32 +39,12 @@ export function inspectPlaces(places: Places): { isMoving: boolean; primaryScale
   return { isMoving, primaryScale };
 }
 
-export function tiltBounds(
-  wide: number,
-  high: number,
-  tilt: number,
-): readonly [lo: number, hi: number] {
-  if (tilt === 0) {
-    return [1, 1];
-  }
-  const persp = 1.35 * Math.max(wide, high);
-  const [sinT, cosT] = [Math.sin(tilt), Math.cos(tilt)];
-  const projectY = (sy: number): number => sy / (cosT + (sy * sinT) / persp);
-  const top = projectY(-high / 2);
-  const bot = projectY(high / 2);
-  return [1 / (1 - (top * sinT) / persp), 1 / (1 - (bot * sinT) / persp)];
-}
-
 export function findVisibleChunks(
   chunks: readonly Chunk[],
   places: Places,
   wide: number,
   high: number,
-  isTilted: boolean,
 ): readonly Chunk[] {
-  if (isTilted) {
-    return chunks;
-  }
   const { data, count } = places;
   const visible: Chunk[] = [];
   for (const chunk of chunks) {
@@ -188,11 +165,8 @@ export function linkProgram(gl: WebGL2RenderingContext, program: WebGLProgram): 
   return {
     uBase: gl.getUniformLocation(program, "uBase"),
     uTok: gl.getUniformLocation(program, "uTok"),
-    uView: gl.getUniformLocation(program, "uView"),
-    uPersp: gl.getUniformLocation(program, "uPersp"),
-    uFiner: gl.getUniformLocation(program, "uFiner"),
+    uScreen: gl.getUniformLocation(program, "uScreen"),
     uBarPx: gl.getUniformLocation(program, "uBarPx"),
-    uTaps: gl.getUniformLocation(program, "uTaps"),
   };
 }
 

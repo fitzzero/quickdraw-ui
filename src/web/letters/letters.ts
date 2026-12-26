@@ -1,20 +1,9 @@
-// How words on a board become single-letter runs, and a pen that lays out boxes and names without
-// asking an HTML twin.
-import type { Part } from "#engine/given";
-import type { Cell } from "#engine/page";
-import type { Pen } from "#engine/part";
-import type { Rect, Shapes } from "#engine/shape";
-import type { Color, Letters as FontLetters, Skin } from "#skin/skin";
-import { inContext } from "#web/context";
+// How words on a board become single-letter runs, with the same `wideOf` / `put` / `oldest` /
+// `next` / `gone` surface as `Pictures`, made once for a board instead of once per zoom.
+import type { Shapes } from "#engine/shape";
+import type { Letters as FontLetters } from "#skin/skin";
 import { type Glyph, RUNGS } from "#web/letters/atlas";
-import {
-  fontOf,
-  type FontStyle,
-  inferLang,
-  isDarkInk,
-  isRtlText,
-  Measurer,
-} from "#web/letters/units";
+import { fontOf, type FontStyle, isDarkInk, isRtlText, Measurer } from "#web/letters/units";
 import type { Spot, Words } from "#web/pictures";
 
 /** Marks a `Shapes.picture` entry that points to a letter run in `Letters`. */
@@ -36,29 +25,7 @@ export interface LineRun {
   readonly units: readonly RunGlyph[];
 }
 
-/** One line in a box: which letters stand in it, and optionally how wide it is or where it starts. */
-export interface PlacedLine {
-  readonly from: number;
-  readonly to: number;
-  readonly wide?: number | undefined;
-  readonly x?: number | undefined;
-}
-
-/** Where a board pen gets the lines of a box, without HTML. `BoardRuler` satisfies this directly. */
-export interface LineSource {
-  readonly linesOf: (part: Part, at: number) => readonly PlacedLine[];
-}
-
-/** Anything that measures and writes lines of words (`Letters` or `Pictures`). */
-export interface LetterWriter {
-  oldest: number;
-  readonly next: number;
-  readonly gone: number;
-  readonly wideOf: (words: string, letters: FontLetters) => number;
-  readonly put: (line: BoardWords, spot: Spot, shapes: Shapes) => void;
-}
-
-export class Letters implements LetterWriter {
+export class Letters {
   oldest = 1;
   readonly glyphs: Glyph[] = [];
   readonly runs: LineRun[] = [];
@@ -86,9 +53,7 @@ export class Letters implements LetterWriter {
     this.context = this.canvas.getContext("2d", {
       willReadFrequently: true,
     }) as CanvasRenderingContext2D;
-    this.measurer = new Measurer(this.context, density, (cssFont, lang, text) =>
-      this.measureDomWidth(cssFont, lang, text),
-    );
+    this.measurer = new Measurer(this.context);
   }
 
   get next(): number {
@@ -116,8 +81,8 @@ export class Letters implements LetterWriter {
 
   wideOf(words: string, letters: FontLetters): number {
     this.mount();
-    const style = this.measurer.styleOf(letters, inferLang(words, this.rootLang));
-    return this.measurer.lineWidthOf(style, words, isRtlText(words));
+    const style = this.measurer.styleOf(letters, this.rootLang);
+    return this.measurer.widthOf(style, words);
   }
 
   put(line: BoardWords, { x, y, place, room }: Spot, shapes: Shapes): void {
@@ -125,11 +90,11 @@ export class Letters implements LetterWriter {
       return;
     }
     this.mount();
-    const lang = line.lang ?? inferLang(line.words, this.rootLang);
+    const lang = line.lang ?? this.rootLang;
     const style = this.measurer.styleOf(line.letters, lang);
     const isRtl = line.isRtl ?? isRtlText(line.words);
     const isOnWhite = isDarkInk(line.ink);
-    const runId = this.resolveRun(line, style, lang, isRtl, isOnWhite);
+    const runId = this.resolveRun(line, style, isRtl, isOnWhite);
     if (runId < 0) {
       return;
     }
@@ -151,7 +116,6 @@ export class Letters implements LetterWriter {
   private resolveRun(
     line: BoardWords,
     style: FontStyle,
-    lang: string,
     isRtl: boolean,
     isOnWhite: boolean,
   ): number {
@@ -176,7 +140,7 @@ export class Letters implements LetterWriter {
         );
         units.push({ glyph, dx: unit.x });
       }
-      rightEdge = Math.max(rightEdge, unit.x + this.measurer.unitWidth(style, unit));
+      rightEdge = Math.max(rightEdge, unit.x + this.measurer.widthOf(style, unit.text));
     }
     if (units.length === 0) {
       this.runIds.set(key, -1);
@@ -184,7 +148,7 @@ export class Letters implements LetterWriter {
     }
     const runId = this.runs.length;
     this.runs.push({
-      baseOffset: this.baseOf(line.letters, lang, line.words),
+      baseOffset: this.baseOf(line.letters),
       wide: rightEdge,
       size: line.letters.size,
       units,
@@ -241,26 +205,18 @@ export class Letters implements LetterWriter {
     (root.ownerDocument.head ?? root).append(host);
   }
 
-  private baseOf(letters: FontLetters, lang: string, words: string): number {
-    const [bucket, sample] = scriptSampleOf(words);
-    const key = `${fontOf(letters)}/${letters.line}/${this.density}/${lang}/${bucket}`;
+  private baseOf(letters: FontLetters): number {
+    const key = `${fontOf(letters)}/${letters.line}/${this.density}`;
     const cached = this.bases.get(key);
     if (cached !== undefined) {
       return cached;
     }
     const probe = document.createElement("div");
-    if (lang !== "") {
-      probe.lang = lang;
-    }
     const { size, weight, line, font } = letters;
-    probe.style.cssText = `position:absolute;visibility:hidden;top:0;left:0;white-space:pre;font:${weight} ${size}px/${line}px ${font}`;
+    probe.style.cssText = `position:absolute;visibility:hidden;top:0;left:0;font:${weight} ${size}px/${line}px ${font}`;
     const mark = document.createElement("i");
     mark.style.display = "inline-block";
-    if (sample === "") {
-      probe.append(mark);
-    } else {
-      probe.append(sample, mark);
-    }
+    probe.append(mark);
     this.root.append(probe);
     const below = mark.getBoundingClientRect().bottom - probe.getBoundingClientRect().top;
     probe.remove();
@@ -268,44 +224,6 @@ export class Letters implements LetterWriter {
     this.bases.set(key, snapped);
     return snapped;
   }
-
-  private measureDomWidth(cssFont: string, lang: string, text: string): number {
-    const probe = document.createElement("span");
-    if (lang !== "") {
-      probe.lang = lang;
-    }
-    probe.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${cssFont}`;
-    probe.textContent = text;
-    this.root.append(probe);
-    const wide = probe.getBoundingClientRect().width;
-    probe.remove();
-    return wide;
-  }
-}
-
-const ASCII_LATIN = /^[\x20-\u024f]*$/;
-const INDIC = /[\u0900-\u0d7f]/;
-const RTL_SCRIPT = /[\u0590-\u08ff\ufb1d-\ufefc]/;
-const KANA_SCRIPT = /[\u3040-\u30ff]/;
-const HAN_SCRIPT = /[\u3400-\u9fff]/;
-
-function scriptSampleOf(words: string): readonly [bucket: string, sample: string] {
-  if (ASCII_LATIN.test(words)) {
-    return ["lat", ""];
-  }
-  if (INDIC.test(words)) {
-    return ["ind", "\u092a\u0941\u0915\u0940"];
-  }
-  if (RTL_SCRIPT.test(words)) {
-    return ["rtl", "\u0633\u064a"];
-  }
-  if (KANA_SCRIPT.test(words)) {
-    return ["ja", "\u96e8\u304c"];
-  }
-  if (HAN_SCRIPT.test(words)) {
-    return ["han", "\u660e\u5929"];
-  }
-  return ["sym", ""];
 }
 
 function hasUnitBefore(units: readonly RunGlyph[], room: number): boolean {
@@ -316,89 +234,3 @@ function hasUnitBefore(units: readonly RunGlyph[], room: number): boolean {
   }
   return false;
 }
-
-/** A `Pen` for boards and views without an HTML twin. Accepts `BoardRuler` directly. */
-export function newBoardPen(source: LineSource, writer: LetterWriter, skin: Skin): Pen {
-  const names = { ...skin.words, ...skin.names };
-
-  const writeField = (part: Part, cell: Cell, ink: Color, shapes: Shapes): void => {
-    const { padX, words: letters } = cell.look;
-    const { x, y, wide, high } = rectOf(part, cell);
-    const value = fieldValueOf(part.given[cell.at]);
-    const says = part.words[cell.at] ?? "";
-    const fallback = says.trim() === "" ? cell.box.name : says;
-    const isEmpty = value === "";
-    const text = (isEmpty ? fallback : value).replaceAll(/[\r\n]/g, "");
-    const spot = {
-      x: x + padX,
-      y: y + (high - letters.line) / 2,
-      place: cell.place,
-      room: wide - padX * 2,
-    };
-    writer.put({ words: text, letters, ink: isEmpty ? skin.paper.hint : ink }, spot, shapes);
-  };
-
-  const writeWords = (part: Part, cell: Cell, ink: Color, shapes: Shapes): void => {
-    const words = part.words[cell.at] ?? "";
-    if (words === "") {
-      return;
-    }
-    const { padX, padY, lead, middle, words: letters } = cell.look;
-    const lines = source.linesOf(part, cell.at);
-    const { x, y, wide, high } = rectOf(part, cell);
-    const room = Math.max(0, wide - padX * 2 - lead);
-    const spare = high - padY * 2 - lines.length * letters.line;
-    const top = y + padY + Math.max(0, spare) / 2;
-    const isRtl = isRtlText(words);
-    for (const [k, line] of lines.entries()) {
-      const { from, to } = line;
-      const lineWide = line.wide ?? writer.wideOf(words.slice(from, to), letters);
-      const offsetX = line.x ?? alignOffset(room, lineWide, middle, isRtl);
-      const spot = { x: x + padX + lead + offsetX, y: top + k * letters.line, place: cell.place };
-      const said = inContext(words, from, to, isRtl);
-      writer.put({ words: said, letters, ink, isRtl }, spot, shapes);
-    }
-  };
-
-  return {
-    begin: () => {
-      writer.oldest = writer.next;
-    },
-    oldest: () => writer.oldest,
-    gone: () => writer.gone,
-    write: (part, cell, ink, shapes) => {
-      const { kind } = cell.box;
-      if (kind === "field") {
-        writeField(part, cell, ink, shapes);
-      } else if (kind !== "picture" && kind !== "model" && part.words[cell.at] !== "") {
-        writeWords(part, cell, ink, shapes);
-      }
-    },
-    name: (part, cell, shapes) => {
-      const { place, look, named, box } = cell;
-      const rect = rectOf(part, cell);
-      const wide = writer.wideOf(box.name, names) + 6;
-      const left = named === "middle" ? (rect.wide - wide) / 2 : 8;
-      const top = { edge: -names.line / 2, top: 2, middle: (rect.high - names.line) / 2 };
-      const patch = { x: rect.x + left, y: rect.y + top[named ?? "edge"], wide, high: names.line };
-      shapes.box(patch, { place, fill: look.fill, round: 3 });
-      const line = { words: box.name, letters: names, ink: skin.paper.names };
-      writer.put(line, { x: patch.x + 3, y: patch.y, place }, shapes);
-    },
-  };
-}
-
-const alignOffset = (room: number, wide: number, middle: boolean, isRtl: boolean): number =>
-  middle ? Math.max(0, (room - wide) / 2) : isRtl ? Math.max(0, room - wide) : 0;
-
-const fieldValueOf = (given: unknown): string =>
-  typeof given === "object" && given !== null && "value" in given && typeof given.value === "string"
-    ? given.value
-    : "";
-
-const rectOf = ({ x, y, w, h }: Part, { at }: Cell): Rect => ({
-  x: x[at] ?? 0,
-  y: y[at] ?? 0,
-  wide: w[at] ?? 0,
-  high: h[at] ?? 0,
-});

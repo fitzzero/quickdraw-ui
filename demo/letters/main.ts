@@ -5,14 +5,18 @@ import {
   Letters,
   newBoardPainter,
 } from "@fitzzero/quickdraw-ui/web/letters";
+import { newPainter } from "#web/painter";
+import { Pictures } from "#web/pictures";
 import {
   type BoardScene,
   buildBoard5000,
   buildPartScene,
   buildSheet,
   cssColor,
+  LATIN_CHINESE_SAMPLES,
   type PartScene,
   renderSheetDom,
+  SHEET_SAMPLES,
   type SheetScene,
 } from "./scenes";
 
@@ -24,12 +28,13 @@ const hud = document.getElementById("hud") as HTMLElement;
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 6;
-const TILT_RAD = (35 * Math.PI) / 180;
 
 const isLight = query.has("light");
 const isDom = query.has("dom");
+const isPictures = query.has("pictures");
+const isBare = query.has("bare");
 const isQuiet = query.has("quiet");
-const pageKind = (query.get("page") ?? "board") as "board" | "sheet" | "part";
+const pageKind = (query.get("page") ?? "board") as "board" | "sheet" | "latin" | "part";
 const fontFamily = query.has("apple")
   ? "-apple-system, system-ui, sans-serif"
   : "system-ui, -apple-system, sans-serif";
@@ -49,31 +54,45 @@ function syncSize(): void {
 }
 syncSize();
 
-const letters = new Letters(stage, density);
+const initialZoom = Number(query.get("z") ?? "1");
+const letters = isPictures || isBare ? undefined : new Letters(stage, density);
+const pictures = isPictures ? new Pictures(stage, density, initialZoom) : undefined;
 const barsBelowPx = query.has("bars") ? Number(query.get("bars") || "3.5") : 0;
-const painter = isDom ? undefined : newBoardPainter(canvas, letters, { barsBelowPx });
-if (!isDom && !painter) {
-  throw new Error("WebGL2 is required for BoardPainter");
-}
-if (painter && query.has("tilt")) {
-  painter.setView({ tilt: TILT_RAD });
+const painter =
+  isDom || isPictures || isBare || !letters
+    ? undefined
+    : newBoardPainter(canvas, letters, { barsBelowPx });
+const webPainter = isPictures ? newPainter(canvas) : undefined;
+
+if (!isDom && !isBare && !painter && !webPainter) {
+  throw new Error("WebGL2 is required");
 }
 
-const scene: SheetScene | BoardScene | PartScene =
-  pageKind === "sheet"
-    ? buildSheet(letters, fontFamily, isLight, Number(query.get("sw") ?? "360"))
+const sheetWidth = Number(query.get("sw") ?? "360");
+const samples = pageKind === "latin" ? LATIN_CHINESE_SAMPLES : SHEET_SAMPLES;
+const writer = pictures ?? letters;
+const scene: SheetScene | BoardScene | PartScene = isBare
+  ? {
+      kind: "sheet",
+      ground: isLight ? 0xffffffff : 0x101116ff,
+      shapes: buildSheet(new Letters(stage, density), fontFamily, isLight, sheetWidth, []).shapes,
+      lines: [],
+      width: sheetWidth,
+      height: 20,
+    }
+  : pageKind === "sheet" || pageKind === "latin"
+    ? buildSheet(writer as Letters, fontFamily, isLight, sheetWidth, samples)
     : pageKind === "part"
-      ? buildPartScene(letters, isLight)
-      : buildBoard5000(letters, fontFamily, isLight);
+      ? buildPartScene(letters as Letters, isLight)
+      : buildBoard5000(letters as Letters, fontFamily, isLight);
 
 document.body.style.background = cssColor(scene.ground);
 
 const state = {
-  zoom: Number(query.get("z") ?? "1"),
+  zoom: initialZoom,
   x: 0,
   y: 0,
   isMoving: false,
-  tilt: query.has("tilt") ? TILT_RAD : 0,
   spareDoneAt: 0,
   sharpAt: 0,
   moveAt: 0,
@@ -85,7 +104,10 @@ if (scene.kind === "board") {
   state.y = query.has("y") ? Number(query.get("y")) : scene.focusY - viewH / 2 / state.zoom;
 }
 
-if (isDom && scene.kind === "sheet") {
+if (isBare) {
+  canvas.hidden = true;
+  state.readyAt = performance.now();
+} else if (isDom && scene.kind === "sheet") {
   canvas.hidden = true;
   domHost.hidden = false;
   renderSheetDom(domHost, scene);
@@ -104,7 +126,7 @@ interface FrameStat {
 }
 
 const places = new Places();
-let dirty = !isDom;
+let dirty = !isDom && !isBare;
 let stepFn: ((index: number) => boolean) | undefined;
 let stepIndex = 0;
 let isLogging = false;
@@ -112,7 +134,36 @@ const frameStats: FrameStat[] = [];
 let prevScale = 0;
 let prevGrown = 0;
 
+function drawPicturesFrame(): void {
+  if (!webPainter || !pictures) {
+    return;
+  }
+  if (!webPainter.isReady()) {
+    dirty = true;
+    return;
+  }
+  const scale = state.zoom * density;
+  places.clear();
+  const clip = { left: 0, top: 0, right: canvas.width, bottom: canvas.height, round: 0 };
+  places.add(-state.x * scale, -state.y * scale, scale, clip, false);
+  webPainter.take(pictures.store, pictures.fresh);
+  webPainter.paint({
+    shapes: scene.shapes,
+    places,
+    wide: canvas.width,
+    high: canvas.height,
+    ground: scene.ground,
+  });
+  if (state.readyAt === 0) {
+    state.readyAt = performance.now();
+  }
+}
+
 function drawNow(timestamp: number): void {
+  if (isPictures) {
+    drawPicturesFrame();
+    return;
+  }
   if (!painter) {
     return;
   }
@@ -138,8 +189,8 @@ function drawNow(timestamp: number): void {
 }
 
 function updateMotionState(timestamp: number, scale: number): boolean {
-  const moving = state.tilt !== 0 || (prevScale > 0 && Math.abs(scale - prevScale) > 1e-6);
-  if (moving && state.tilt === 0) {
+  const moving = prevScale > 0 && Math.abs(scale - prevScale) > 1e-6;
+  if (moving) {
     state.moveAt = timestamp;
     dirty = true;
   }
@@ -219,7 +270,7 @@ function tick(timestamp: number): void {
 window.addEventListener(
   "wheel",
   (event) => {
-    if (isDom) {
+    if (isDom || isPictures || isBare) {
       return;
     }
     event.preventDefault();
@@ -381,8 +432,6 @@ export interface Harness {
   readonly painter: BoardPainter | undefined;
   readonly stats: () => BoardStats | undefined;
   readonly setZoom: (zoom: number, x?: number, y?: number) => void;
-  readonly setBars: (px: number) => void;
-  readonly setTilt: (rad: number) => void;
   readonly zoomRun: typeof zoomRun;
   readonly stopsRun: typeof stopsRun;
 }
@@ -400,15 +449,6 @@ const harness: Harness = {
     if (y !== undefined) {
       state.y = y;
     }
-    dirty = true;
-  },
-  setBars: (px) => {
-    painter?.setView({ barsBelowPx: px });
-    dirty = true;
-  },
-  setTilt: (rad) => {
-    state.tilt = rad;
-    painter?.setView({ tilt: rad });
     dirty = true;
   },
   zoomRun,

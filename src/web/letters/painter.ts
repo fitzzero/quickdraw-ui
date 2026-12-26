@@ -15,7 +15,6 @@ import {
   lightOf,
   linkProgram,
   mergeSpans,
-  tiltBounds,
   UNIT_BOXES,
   UNIT_COLOR,
   UNIT_E,
@@ -43,11 +42,6 @@ export interface BoardPainterOptions {
   readonly restBudgetMs?: number;
 }
 
-export interface BoardViewOptions {
-  readonly tilt?: number;
-  readonly barsBelowPx?: number;
-}
-
 export interface BoardStats {
   readonly grown: number;
   readonly blank: number;
@@ -60,7 +54,6 @@ export interface BoardStats {
 export interface BoardPainter extends Painter {
   readonly isSharp: () => boolean;
   readonly spare: (budgetMs?: number) => boolean;
-  readonly setView: (view: BoardViewOptions) => void;
   readonly stats: () => BoardStats;
   readonly close: () => void;
 }
@@ -85,7 +78,6 @@ export function newBoardPainter(
     isReady: () => engine.isReady(),
     isSharp: () => engine.isSharp,
     spare: (ms) => engine.spare(ms),
-    setView: (view) => engine.setView(view),
     stats: () => engine.stats(),
     paint: (frame) => engine.paint(frame),
     close: () => engine.close(),
@@ -107,6 +99,7 @@ class BoardPainterEngine {
   private readonly planner: GlyphPlanner;
   private readonly movingBudgetMs: number;
   private readonly restBudgetMs: number;
+  private readonly barThreshold: number;
 
   private uniforms: Uniforms | undefined;
   private isLinked = false;
@@ -123,8 +116,6 @@ class BoardPainterEngine {
   private prevScale = 0;
   private restScale = -1;
   private wasShown = false;
-  private tiltAngle = 0;
-  private barThreshold: number;
 
   constructor(gl: WebGL2RenderingContext, letters: Letters, options: BoardPainterOptions) {
     this.gl = gl;
@@ -148,15 +139,6 @@ class BoardPainterEngine {
     return (
       this.isLinked || !this.parallel || this.gl.getProgramParameter(this.program, DONE) === true
     );
-  }
-
-  setView({ tilt, barsBelowPx }: BoardViewOptions): void {
-    if (tilt !== undefined) {
-      this.tiltAngle = tilt;
-    }
-    if (barsBelowPx !== undefined) {
-      this.barThreshold = barsBelowPx;
-    }
   }
 
   stats(): BoardStats {
@@ -185,14 +167,8 @@ class BoardPainterEngine {
     atlas.frame++;
     this.store.queue.length = 0;
 
-    const motion = this.planMotion(frame.places, frame.wide, frame.high);
-    const visibleChunks = findVisibleChunks(
-      this.chunks,
-      frame.places,
-      frame.wide,
-      frame.high,
-      motion.isTilted,
-    );
+    const motion = this.planMotion(frame.places);
+    const visibleChunks = findVisibleChunks(this.chunks, frame.places, frame.wide, frame.high);
     this.planner.queueVisible(
       visibleChunks,
       this.chunks.length,
@@ -214,7 +190,7 @@ class BoardPainterEngine {
       atlas.dropOldExact(exactClass);
     }
     this.letters.noteEviction(atlas.evicted);
-    this.renderFrame(frame, visibleChunks, motion);
+    this.renderFrame(frame, visibleChunks);
   }
 
   close(): void {
@@ -252,10 +228,8 @@ class BoardPainterEngine {
     }
   }
 
-  private planMotion(places: Places, wide: number, high: number): MotionPlan {
-    const { isMoving, primaryScale } = inspectPlaces(places);
-    const isTilted = this.tiltAngle !== 0;
-    const movingNow = isMoving || isTilted;
+  private planMotion(places: Places): MotionPlan {
+    const { isMoving: movingNow, primaryScale } = inspectPlaces(places);
     const dir = movingNow && this.prevScale > 0 ? Math.sign(primaryScale - this.prevScale) : 0;
     if (primaryScale > 0) {
       this.prevScale = primaryScale;
@@ -265,14 +239,12 @@ class BoardPainterEngine {
       this.restScale = primaryScale;
       atlas.token = (atlas.token % 4095) + 1;
     }
-    const [lo, hi] = tiltBounds(wide, high, this.tiltAngle);
-    return { movingNow, isTilted, primaryScale, dir, finer: isTilted ? 1 : 0, lo, hi };
+    return { movingNow, primaryScale, dir };
   }
 
   private renderFrame(
     { places, wide, high, ground }: Frame,
     visibleChunks: readonly Chunk[],
-    motion: MotionPlan,
   ): void {
     const { gl } = this;
     const { atlas } = this.store;
@@ -302,11 +274,8 @@ class BoardPainterEngine {
     bindArray(gl, UNIT_COLOR, atlas.colorTexture);
 
     gl.uniform1ui(u.uTok, atlas.token);
-    gl.uniform4f(u.uView, wide, high, Math.sin(this.tiltAngle), Math.cos(this.tiltAngle));
-    gl.uniform1f(u.uPersp, 1.35 * Math.max(wide, high));
-    gl.uniform1f(u.uFiner, motion.finer);
+    gl.uniform2f(u.uScreen, wide, high);
     gl.uniform1f(u.uBarPx, this.barThreshold);
-    gl.uniform1f(u.uTaps, motion.isTilted ? 4 : 1);
 
     for (const [drawStart, drawCount] of mergeSpans(visibleChunks)) {
       gl.uniform1i(u.uBase, drawStart);

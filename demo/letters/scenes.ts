@@ -1,12 +1,15 @@
-// Deterministic 7-language sample sheet, 5,000-box / 60,000-letter zooming board, and `drawPart`
-// board page for testing and benchmarking `@fitzzero/quickdraw-ui/web/letters`.
-import { newRuler } from "@fitzzero/quickdraw-ui/board";
+// Deterministic 7-language sample sheet, Latin/Chinese HTML-comparison sheet, 5,000-box /
+// 60,000-letter zooming board, and `drawPart` board page for testing `#web/letters`.
+import { type BoardRuler, newRuler } from "@fitzzero/quickdraw-ui/board";
 import { readText } from "@fitzzero/quickdraw-ui/bones";
 import {
+  type Cell,
   drawPart,
   layOut,
   newDrawn,
   newPart,
+  type Part,
+  type Pen,
   prepare,
   Shapes,
   take,
@@ -17,12 +20,23 @@ import {
   inDark,
   inLight,
   type Letters as FontLetters,
+  type Skin,
 } from "@fitzzero/quickdraw-ui/skin";
-import { type BoardWords, type Letters, newBoardPen } from "@fitzzero/quickdraw-ui/web/letters";
+import type { Letters } from "@fitzzero/quickdraw-ui/web/letters";
+import { inContext } from "#web/context";
+import type { Spot, Words } from "#web/pictures";
 
 export const cssColor = (color: Color): string => `#${color.toString(16).padStart(8, "0")}`;
 
 export type Lang = "en" | "de" | "zh" | "ja" | "ar" | "hi" | "emoji";
+
+export interface TextWriter {
+  oldest: number;
+  readonly next: number;
+  readonly gone: number;
+  readonly wideOf: (words: string, letters: FontLetters) => number;
+  readonly put: (line: Words, spot: Spot, shapes: Shapes) => void;
+}
 
 export interface SheetLine {
   readonly words: string;
@@ -84,30 +98,34 @@ export const SHEET_SAMPLES: readonly [
   ["Wave Type Quay", "en", 600, 24, 36],
 ];
 
+export const LATIN_CHINESE_SAMPLES = SHEET_SAMPLES.filter(
+  ([, lang]) => lang === "en" || lang === "de" || lang === "zh",
+);
+
 const DARK_INKS: readonly Color[] = [0xefeae0ff, 0xcfc2f0ff, 0x9ce0e9ff, 0xa8e0c0ff, 0xf8d580ff];
 const LIGHT_INKS: readonly Color[] = [0x1a1a22ff, 0x3b5bdbff];
 const FILLS: readonly Color[] = [0x8b76c926, 0x6ecfdb1f, 0x4fbf6726, 0xf5c35420, 0x6b638020];
 const EDGES: readonly Color[] = [0x8b76c9ff, 0x6ecfdbff, 0x4fbf67ff, 0xd9ab45ff, 0x6b6380ff];
 
 export function buildSheet(
-  letters: Letters,
+  writer: TextWriter,
   fontFamily: string,
   isLight: boolean,
   width = 360,
+  samples: readonly (readonly [string, Lang, number, number, number])[] = SHEET_SAMPLES,
 ): SheetScene {
   const shapes = new Shapes(32);
   const lines: SheetLine[] = [];
   let y = 10;
-  for (const [idx, [words, lang, weight, size, line]] of SHEET_SAMPLES.entries()) {
+  for (const [idx, [words, lang, weight, size, line]] of samples.entries()) {
     const font: FontLetters = { font: fontFamily, size, weight, line };
-    const wide = letters.wideOf(words, font);
+    const wide = writer.wideOf(words, font);
     const rtl = isRtl(words);
     const x = rtl ? Math.round(width - 10 - wide) : 10;
     const ink = isLight
       ? (LIGHT_INKS[idx % 3 === 2 ? 1 : 0] as Color)
       : (DARK_INKS[idx % 5 === 4 ? 2 : 0] as Color);
-    const entry: BoardWords = { words, letters: font, ink, isRtl: rtl, lang };
-    letters.put(entry, { x, y, place: 0 }, shapes);
+    writer.put({ words, letters: font, ink, isRtl: rtl }, { x, y, place: 0 }, shapes);
     lines.push({ words, lang, letters: font, x, y, wide, ink, isRtl: rtl });
     y += line + 4;
   }
@@ -126,9 +144,6 @@ export function renderSheetDom(host: HTMLElement, scene: SheetScene): void {
   const fragment = document.createDocumentFragment();
   for (const line of scene.lines) {
     const el = document.createElement("div");
-    if (line.lang !== "emoji") {
-      el.lang = line.lang;
-    }
     el.dir = line.isRtl ? "rtl" : "ltr";
     const { weight, size, line: lineHeight, font } = line.letters;
     el.style.cssText = `position:absolute;left:${line.x}px;top:${line.y}px;white-space:pre;font:${weight} ${size}px/${lineHeight}px ${font};color:${cssColor(line.ink)};width:max-content`;
@@ -159,10 +174,60 @@ export function buildPartScene(letters: Letters, isLight: boolean): PartScene {
   const ruler = newRuler((text, font) => letters.wideOf(text, font));
   const [width, height] = [380, 360];
   layOut(part, ruler, { wide: width, high: height });
-  const pen = newBoardPen(ruler, letters, skin);
+  const pen = demoPen(ruler, letters, skin);
   const drawn = newDrawn();
   drawPart(part, skin.paper, pen, drawn, -1);
   return { kind: "part", ground: skin.paper.ground, shapes: drawn.shapes, width, height };
+}
+
+function demoPen(ruler: BoardRuler, writer: TextWriter, skin: Skin): Pen {
+  const names = { ...skin.words, ...skin.names };
+  const writeCell = (part: Part, cell: Cell, ink: Color, shapes: Shapes): void => {
+    const { at, look, box, place } = cell;
+    if (box.kind === "picture" || box.kind === "model") {
+      return;
+    }
+    const [x = 0, y = 0, wide = 0, high = 0] = [part.x[at], part.y[at], part.w[at], part.h[at]];
+    const { padX, padY, lead, middle, words: font } = look;
+    if (box.kind === "field") {
+      const spot = { x: x + padX, y: y + (high - font.line) / 2, place, room: wide - padX * 2 };
+      writer.put({ words: box.name, letters: font, ink: skin.paper.hint }, spot, shapes);
+      return;
+    }
+    const text = part.words[at] ?? "";
+    if (text === "") {
+      return;
+    }
+    const lines = ruler.linesOf(part, at);
+    const top = y + padY + Math.max(0, high - padY * 2 - lines.length * font.line) / 2;
+    const rtl = isRtl(text);
+    const room = Math.max(0, wide - padX * 2 - lead);
+    for (const [k, ln] of lines.entries()) {
+      const dx = middle ? (room - ln.wide) / 2 : rtl ? Math.max(0, room - ln.wide) : 0;
+      const said = inContext(text, ln.from, ln.to, rtl);
+      const spot = { x: x + padX + lead + dx, y: top + k * font.line, place };
+      writer.put({ words: said, letters: font, ink, isRtl: rtl }, spot, shapes);
+    }
+  };
+  return {
+    begin: () => {
+      writer.oldest = writer.next;
+    },
+    oldest: () => writer.oldest,
+    gone: () => writer.gone,
+    write: writeCell,
+    name: (part, cell, shapes) => {
+      const [x = 0, y = 0] = [part.x[cell.at], part.y[cell.at]];
+      const wide = writer.wideOf(cell.box.name, names) + 6;
+      const patch = { x: x + 8, y: y - names.line / 2, wide, high: names.line };
+      shapes.box(patch, { place: cell.place, fill: cell.look.fill, round: 3 });
+      writer.put(
+        { words: cell.box.name, letters: names, ink: skin.paper.names },
+        { x: patch.x + 3, y: patch.y, place: cell.place },
+        shapes,
+      );
+    },
+  };
 }
 
 const CORPUS: Readonly<Record<Lang, readonly string[]>> = {
@@ -355,7 +420,7 @@ function emitNoteCard(ctx: BoardBuildCtx, x: number, y: number, colorIdx: number
   if (title) {
     const tx = isRtl(title.text) ? x + w - 14 - title.wide : x + 14;
     letters.put(
-      { words: title.text, letters: headFont, ink: accent, lang },
+      { words: title.text, letters: headFont, ink: accent },
       { x: tx, y: y + 12, place: 0 },
       shapes,
     );
@@ -368,7 +433,7 @@ function emitNoteCard(ctx: BoardBuildCtx, x: number, y: number, colorIdx: number
     const lx = isRtl(ln.text) ? x + w - 14 - ln.wide : x + 14;
     const ly = y + 38 + k * 19;
     letters.put(
-      { words: ln.text, letters: bodyFont, ink: bodyInk, lang },
+      { words: ln.text, letters: bodyFont, ink: bodyInk },
       { x: lx, y: ly, place: 0 },
       shapes,
     );
@@ -402,7 +467,7 @@ function emitLabelCard(ctx: BoardBuildCtx, x: number, y: number, colorIdx: numbe
   const topY = y + (h - wrapped.length * 20) / 2;
   for (const [k, ln] of wrapped.entries()) {
     letters.put(
-      { words: ln.text, letters: labelFont, ink: accent, lang },
+      { words: ln.text, letters: labelFont, ink: accent },
       { x: x + (w - ln.wide) / 2, y: topY + k * 20, place: 0 },
       shapes,
     );

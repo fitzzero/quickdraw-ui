@@ -32,20 +32,13 @@ interface FontJoin {
 
 export interface FontStyle {
   readonly id: number;
-  readonly font: string;
   readonly cssFont: string;
-  readonly measureCssFont: string;
-  readonly textDivisor: number;
-  readonly emojiCssFont: string;
-  readonly emojiDivisor: number;
-  readonly scalesWithSize: boolean;
   readonly familyKey: string;
   readonly weight: number;
   readonly size: number;
   readonly lang: string;
   readonly join: FontJoin;
   readonly widths: Map<string, number>;
-  readonly emojiWidths: Map<string, number>;
   readonly pairs: Map<string, Map<string, number>>;
 }
 
@@ -68,9 +61,7 @@ const TOKEN_JOIN_F = new RegExp(
   "gu",
 );
 const TOKEN_PLAIN_F = new RegExp(`(${EMOJI})|(${JOIN_WORD})|(\\s+)|\\P{M}\\p{M}*`, "gu");
-const HAS_EMOJI = new RegExp(EMOJI, "u");
 
-const KANA = /[\u3040-\u30ff]/;
 const SIMPLE_LATIN = /^[\x20-\u024f]*$/;
 const WIDE_CJK = /^[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}]$/u;
 const ALONE_CJK = /^[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\u3000-\u303f\uff00-\uffef]/u;
@@ -79,13 +70,6 @@ const STRIP_SIGNS = /[\s,.;!?…]+/g;
 const TAIL_SIGNS = /[,.;!?…]+$/;
 
 const fix = (value: number): number => Math.round(value * 65_536) / 65_536;
-
-export function inferLang(text: string, fallback: string): string {
-  if (fallback !== "") {
-    return fallback;
-  }
-  return KANA.test(text) ? "ja" : "";
-}
 
 export function setContextFont(
   context: CanvasRenderingContext2D,
@@ -102,22 +86,16 @@ export function setContextFont(
   context.font = cssFont;
 }
 
-export type DomWidthProbe = (cssFont: string, lang: string, text: string) => number | undefined;
-
 export class Measurer {
   private readonly styles = new Map<string, FontStyle>();
   private readonly joins = new Map<string, FontJoin>();
   private readonly context: CanvasRenderingContext2D;
-  private readonly density: number;
-  private readonly domProbe: DomWidthProbe | undefined;
   private activeCss = "";
   private activeLang = "";
   private nextId = 0;
 
-  constructor(context: CanvasRenderingContext2D, density = 1, domProbe?: DomWidthProbe) {
+  constructor(context: CanvasRenderingContext2D) {
     this.context = context;
-    this.density = density;
-    this.domProbe = domProbe;
   }
 
   reset(): void {
@@ -140,44 +118,19 @@ export class Measurer {
       join = this.probeFont(letters, lang);
       this.joins.set(familyKey, join);
     }
-    const scaledFont =
-      this.density > 1 ? fontOf({ ...letters, size: letters.size * this.density }) : cssFont;
-    const useScaledText = this.usesScaledText(cssFont, scaledFont, lang);
-    const useScaledEmoji = useScaledText || this.usesScaledEmoji(cssFont, scaledFont, lang);
-    const textDivisor = useScaledText ? this.density : 1;
-    const emojiDivisor = useScaledEmoji ? this.density : 1;
     const created: FontStyle = {
       id: this.nextId++,
-      font: letters.font,
       cssFont,
-      measureCssFont: useScaledText ? scaledFont : cssFont,
-      textDivisor,
-      emojiCssFont: useScaledEmoji ? scaledFont : cssFont,
-      emojiDivisor,
-      scalesWithSize: useScaledText,
       familyKey,
       weight: letters.weight,
       size: letters.size,
       lang,
       join,
       widths: new Map(),
-      emojiWidths: new Map(),
       pairs: new Map(),
     };
     this.styles.set(key, created);
     return created;
-  }
-
-  lineWidthOf(style: FontStyle, text: string, isRtl: boolean): number {
-    if (style.emojiDivisor === style.textDivisor || !HAS_EMOJI.test(text)) {
-      return this.widthOf(style, text);
-    }
-    const units = this.placeUnits(text, style, isRtl);
-    const last = units.at(-1);
-    if (!last) {
-      return 0;
-    }
-    return last.x + this.unitWidth(style, last);
   }
 
   widthOf(style: FontStyle, text: string): number {
@@ -185,21 +138,8 @@ export class Measurer {
     if (cached !== undefined) {
       return cached;
     }
-    const measured = this.rawWidth(style.measureCssFont, style.lang, text) / style.textDivisor;
+    const measured = this.rawWidth(style.cssFont, style.lang, text);
     style.widths.set(text, measured);
-    return measured;
-  }
-
-  unitWidth(style: FontStyle, unit: PlacedUnit): number {
-    if (unit.kind !== 2 || style.emojiDivisor === style.textDivisor) {
-      return this.widthOf(style, unit.text);
-    }
-    const cached = style.emojiWidths.get(unit.text);
-    if (cached !== undefined) {
-      return cached;
-    }
-    const measured = this.rawWidth(style.emojiCssFont, style.lang, unit.text) / style.emojiDivisor;
-    style.emojiWidths.set(unit.text, measured);
     return measured;
   }
 
@@ -213,8 +153,9 @@ export class Measurer {
     if (cached !== undefined) {
       return cached;
     }
-    const joint = this.rawWidth(style.measureCssFont, style.lang, left + right) / style.textDivisor;
-    const advance = fix(joint - this.widthOf(style, right));
+    const advance = fix(
+      this.rawWidth(style.cssFont, style.lang, left + right) - this.widthOf(style, right),
+    );
     byRight.set(right, advance);
     return advance;
   }
@@ -240,7 +181,7 @@ export class Measurer {
         break;
       }
       x += isSeparatePair(isEasy, current, next)
-        ? fix(this.unitWidth(style, current))
+        ? fix(this.widthOf(style, current.text))
         : this.pairAdvance(style, current.text, next.text);
     }
     return placed;
@@ -298,33 +239,6 @@ export class Measurer {
     return this.context.measureText(text).width;
   }
 
-  private usesScaledText(cssFont: string, scaledFont: string, lang: string): boolean {
-    if (this.density <= 1 || !this.domProbe) {
-      return false;
-    }
-    const sample = probeSampleFor(lang);
-    const domWide = this.domProbe(cssFont, lang, sample);
-    if (domWide === undefined || domWide <= 0) {
-      return false;
-    }
-    const cssWide = this.rawWidth(cssFont, lang, sample);
-    const scaledWide = this.rawWidth(scaledFont, lang, sample) / this.density;
-    return Math.abs(scaledWide - domWide) <= Math.abs(cssWide - domWide) + 0.05;
-  }
-
-  private usesScaledEmoji(cssFont: string, scaledFont: string, lang: string): boolean {
-    if (this.density <= 1 || !this.domProbe) {
-      return false;
-    }
-    const domWide = this.domProbe(cssFont, lang, "\u{1f34e}");
-    if (domWide === undefined || domWide <= 0) {
-      return false;
-    }
-    const cssWide = this.rawWidth(cssFont, lang, "\u{1f34e}");
-    const scaledWide = this.rawWidth(scaledFont, lang, "\u{1f34e}") / this.density;
-    return Math.abs(scaledWide - domWide) + 0.1 < Math.abs(cssWide - domWide);
-  }
-
   private probeFont(letters: FontLetters, lang: string): FontJoin {
     this.activeCss = "";
     this.activeLang = "";
@@ -334,23 +248,6 @@ export class Measurer {
       joinsSigns: differsByPieces(this.context, probeCss, lang, ["11:45", "=>", "e-mail", "A-Z"]),
     };
   }
-}
-
-function probeSampleFor(lang: string): string {
-  const base = "Hamburgefonstiv 0123 ";
-  if (lang.startsWith("ja")) {
-    return `${base}\u96e8\u304c\u3084\u3093\u3060\u3089\u5c4b\u6839\u306e\u4e0a`;
-  }
-  if (lang.startsWith("hi")) {
-    return `${base}\u092a\u0941\u0938\u094d\u0924\u0915\u093e\u0932\u092f \u0915\u0940 \u0918\u0921\u093c\u0940`;
-  }
-  if (lang.startsWith("zh")) {
-    return `${base}\u660e\u5929\u65e9\u4e0a\u516b\u70b9`;
-  }
-  if (lang.startsWith("ar")) {
-    return `${base}\u0633\u0627\u0639\u0629 \u0627\u0644\u0645\u0643\u062a\u0628\u0629`;
-  }
-  return base;
 }
 
 function isSeparatePair(isEasy: boolean, current: PlacedUnit, next: PlacedUnit): boolean {

@@ -1,17 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { newRuler } from "#board/letters";
-import { readText } from "#bones/text";
-import { newPart, take } from "#engine/given";
-import { layOut } from "#engine/layout";
-import { prepare } from "#engine/page";
-import { drawPart, newDrawn } from "#engine/part";
+import { AWAY, BOX, CLIP, FRAGMENT } from "#engine/shader";
 import { Shapes } from "#engine/shape";
-import { bones } from "#skin/bones";
-import { inDark, inLight, type Letters as FontLetters } from "#skin/skin";
+import type { Letters as FontLetters } from "#skin/skin";
 import { rungOf } from "#web/letters/atlas";
-import { LETTERS_TAG, type LetterWriter, newBoardPen } from "#web/letters/letters";
-import { inferLang, isDarkInk, isRtlText, Measurer } from "#web/letters/units";
-import type { Spot } from "#web/pictures";
+import { LETTERS_TAG } from "#web/letters/letters";
+import { BOARD_FRAGMENT } from "#web/letters/shader";
+import { isDarkInk, isRtlText, Measurer } from "#web/letters/units";
 
 const FONT: FontLetters = { font: "sans-serif", size: 14, weight: 400, line: 20 };
 
@@ -56,14 +50,10 @@ function stubContext(
 }
 
 describe("units and font probes", () => {
-  it("detects RTL direction, kana language fallback, dark ink polarity, and size-step rungs", () => {
+  it("detects RTL direction, dark ink polarity, size-step rungs, and shared box shader text", () => {
     expect(isRtlText("ساعة المكتبة 7 دقائق")).toBe(true);
     expect(isRtlText("Hello ساعة")).toBe(false);
     expect(isRtlText("123")).toBe(false);
-
-    expect(inferLang("雨がやんだら、猫が戻る。", "")).toBe("ja");
-    expect(inferLang("明天早上八点", "")).toBe("");
-    expect(inferLang("雨がやんだら", "zh")).toBe("zh");
 
     expect(isDarkInk(0x1a1a22ff)).toBe(true);
     expect(isDarkInk(0xefeae0ff)).toBe(false);
@@ -72,6 +62,12 @@ describe("units and font probes", () => {
     expect(rungOf(16)).toBe(3);
     expect(rungOf(32)).toBe(4);
     expect(rungOf(600)).toBe(8);
+
+    // Both fragment programs get box SDF, stroke, cross, and round-clip math from one place.
+    for (const shared of [AWAY, BOX, CLIP]) {
+      expect(FRAGMENT.includes(shared)).toBe(true);
+      expect(BOARD_FRAGMENT.includes(shared)).toBe(true);
+    }
   });
 
   it("keeps f-ligatures, inner-sign words, joined scripts, and multi-codepoint emoji intact", () => {
@@ -135,130 +131,21 @@ describe("units and font probes", () => {
     expect(nonSpace).toEqual(["\u200f(تقريبًا).\u200f", "(", "7", ")", "\u200fساعة\u200f"]);
   });
 
-  it("uses device-scaled FreeType metrics when the DOM probe matches size * density, and CSS metrics for optical fonts", () => {
-    const makeHintedCtx = (optical: boolean): CanvasRenderingContext2D => {
-      const base = stubContext({ joinsF: false, joinsSigns: false });
-      let currentPx = 14;
-      Object.defineProperty(base, "font", {
-        get: () => `${currentPx}px sans-serif`,
-        set: (value: string) => {
-          const m = /(\d+(?:\.\d+)?)px/.exec(value);
-          currentPx = m ? Number(m[1]) : 14;
-        },
-      });
-      base.measureText = (text: string) => {
-        const len = [...text].length;
-        // Optical font widens by +10% at 2x size; hinted FreeType rounds 1.025*px per glyph.
-        const perChar = optical
-          ? currentPx * (currentPx > 20 ? 1.1 : 1)
-          : Math.round(currentPx * 1.025);
-        const width = len * perChar;
-        return {
-          width,
-          actualBoundingBoxLeft: 0,
-          actualBoundingBoxRight: width,
-          actualBoundingBoxAscent: currentPx * 0.8,
-          actualBoundingBoxDescent: currentPx * 0.2,
-        } as TextMetrics;
-      };
-      return base;
-    };
-
-    const freetype = new Measurer(makeHintedCtx(false), 2, (_css, _lang, sample) => {
-      // HTML on 2x FreeType hints at 28px and divides by 2 (round(28 * 1.025) / 2 = 14.5).
-      return ([...sample].length * Math.round(28 * 1.025)) / 2;
+  it("preserves LETTERS_TAG and offsets place indices when Shapes.copy composes board pages", () => {
+    const page = new Shapes();
+    page.box({ x: 0, y: 0, wide: 100, high: 40 }, { place: 0, fill: 0xffffffff, round: 6 });
+    page.picture({ x: 8, y: 10, wide: 60, high: 20 }, { u: 7, v: 0, wide: 1, high: 0 }, 0, {
+      ink: 0x1a1a22ff,
+      isOnWhite: true,
     });
-    const jaStyle = freetype.styleOf(FONT, "ja");
-    expect(jaStyle.scalesWithSize).toBe(true);
-    expect(jaStyle.textDivisor).toBe(2);
-    expect(freetype.widthOf(jaStyle, "が")).toBe(14.5);
+    page.words[(page.count - 1) * 9 + 8] = LETTERS_TAG;
 
-    const optical = new Measurer(makeHintedCtx(true), 2, (_css, _lang, sample) => {
-      // HTML on 2x optical font keeps CSS 14px tracking (14.0 per char).
-      return [...sample].length * 14;
-    });
-    const enStyle = optical.styleOf(FONT, "en");
-    expect(enStyle.scalesWithSize).toBe(false);
-    expect(enStyle.textDivisor).toBe(1);
-    expect(optical.widthOf(enStyle, "A")).toBe(14);
-  });
-});
-
-describe("newBoardPen with BoardRuler", () => {
-  it("writes titles, centered buttons, RTL text, fields, and box names without an HTML twin", () => {
-    const calls: { words: string; spot: Spot; ink: number; isRtl: boolean | undefined }[] = [];
-    const writer: LetterWriter = {
-      oldest: 1,
-      next: 3,
-      gone: 1,
-      wideOf: (text) => [...text].length * 7,
-      put: (line, spot, shapes) => {
-        calls.push({ words: line.words, spot, ink: line.ink, isRtl: line.isRtl });
-        shapes.picture(
-          { x: spot.x, y: spot.y, wide: 20, high: line.letters.line },
-          { u: calls.length - 1, v: 0, wide: 0, high: 0 },
-          spot.place,
-          { ink: line.ink },
-        );
-        shapes.words[(shapes.count - 1) * 9 + 8] = LETTERS_TAG;
-      },
-    };
-
-    const parsed = readText(
-      [
-        "Chats: screen",
-        '  Heading: title "Inbox"',
-        '  Arabic: text "مرحبا بكم"',
-        "  Draft: field",
-        '  Send: button "Go"',
-        "  Preview: 120x60",
-      ].join("\n"),
-    );
-    const light = inLight(bones);
-    const dark = inDark(bones);
-    const page = prepare(parsed.tree, "Chats", light, null);
-    const part = newPart(page);
-    take(part, {});
-
-    const ruler = newRuler((text, font) => {
-      void font;
-      return [...text].length * 7;
-    });
-    layOut(part, ruler, { wide: 360, high: 640 });
-
-    const pen = newBoardPen(ruler, writer, light);
-    const drawn = newDrawn();
-    drawPart(part, light.paper, pen, drawn, -1);
-
-    expect(drawn.since).toBe(3);
-    expect(calls.some((c) => c.words === "Inbox")).toBe(true);
-    // Empty field shows its box name as placeholder in `skin.paper.hint` with a room clip.
-    const draft = calls.find((c) => c.words === "Draft");
-    expect(draft?.ink).toBe(light.paper.hint);
-    expect(draft?.spot.room).toBeGreaterThan(0);
-    // Button text is centered horizontally (`x > padX`).
-    const sendAt = page.cells.findIndex((c) => c.box.name === "Send");
-    const sendCall = calls.find((c) => c.words === "Go");
-    expect(sendCall?.spot.x).toBeGreaterThan((part.x[sendAt] ?? 0) + 12);
-    // RTL text is right-aligned and marked `isRtl: true`.
-    const arabicCall = calls.find((c) => c.words.includes("مرحبا"));
-    expect(arabicCall?.isRtl).toBe(true);
-    // Named empty box ("Preview") gets its name patch and label.
-    expect(calls.some((c) => c.words === "Preview" && c.ink === light.paper.names)).toBe(true);
-
-    // Copying shapes into a board buffer preserves LETTERS_TAG and offsets `place`.
-    const boardShapes = new Shapes();
-    boardShapes.copy(drawn.shapes, 0, drawn.shapes.count, 5);
-    let tagged = 0;
-    for (let i = 0; i < boardShapes.count; i++) {
-      const at = i * 9;
-      expect((boardShapes.words[at + 5] ?? 0) & 0xffff).toBe(5);
-      if (boardShapes.words[at + 8] === LETTERS_TAG) {
-        tagged++;
-      }
-    }
-    expect(tagged).toBe(calls.length);
-    expect(isDarkInk(dark.paper.ink)).toBe(false);
-    expect(isDarkInk(light.paper.ink)).toBe(true);
+    const board = new Shapes();
+    board.copy(page, 0, page.count, 4);
+    expect(board.count).toBe(2);
+    expect((board.words[5] ?? 0) & 0xffff).toBe(4);
+    expect((board.words[9 + 5] ?? 0) & 0xffff).toBe(4);
+    expect(board.words[9 + 4]).toBe(7);
+    expect(board.words[9 + 8]).toBe(LETTERS_TAG);
   });
 });
