@@ -1,6 +1,7 @@
 // The same tree as the HTML that a web developer would write by hand. What HTML has no word
 // for goes into data attributes.
 import type { Part, Said } from "./compare";
+import { type Blocks, type Mark, mend } from "./mend";
 import { type Box, type Drawing, type Kind, type Side, short, type Spot, spots } from "./tree";
 
 const TAGS = new Map<Kind | undefined, string>([
@@ -210,11 +211,18 @@ function readAttributes(text: string): Attribute[] {
   });
 }
 
-/** Reads HTML into elements. `lost` counts the pieces that belong nowhere. */
-export function parse(html: string): { list: Element[]; lost: number } {
+interface Parsed {
+  readonly list: Element[];
+  /** How many pieces belong nowhere. */
+  readonly lost: number;
+  /** How many elements don't end where they should. */
+  readonly loose: number;
+}
+
+function parseTags(html: string): Parsed {
   const root: Element = { tag: "", attributes: [], text: "", kids: [] };
   const open = [root];
-  let lost = 0;
+  let [lost, loose] = [0, 0];
   for (const [, end, tag, attributes = "", closed, text = ""] of html.matchAll(TOKEN)) {
     const around = open.at(-1) ?? root;
     if (tag !== undefined) {
@@ -232,16 +240,38 @@ export function parse(html: string): { list: Element[]; lost: number } {
     } else if (end !== undefined) {
       const at = open.map((one) => one.tag).lastIndexOf(end.toLowerCase());
       if (at > 0) {
-        open.splice(at);
+        loose += open.splice(at).length - 1;
       } else {
-        lost += 1;
+        [lost, loose] = [lost + 1, loose + 1];
       }
     } else if (text.trim() !== "") {
       lost += around === root ? 1 : 0;
       around.text = [around.text, unescape(text.trim())].filter(Boolean).join(" ");
     }
   }
-  return { list: root.kids, lost };
+  return { list: root.kids, lost, loose: loose + open.length - 1 };
+}
+
+const TAGS_IN: Blocks = {
+  marksIn: (row) =>
+    [...row.matchAll(TOKEN)].flatMap(({ 0: text, 1: end, 2: tag, 4: closed, index }): Mark[] => {
+      if (tag !== undefined && closed !== "/" && !EMPTY.has(tag.toLowerCase())) {
+        return [{ at: index, text, end: `</${tag}>` }];
+      }
+      return end === undefined ? [] : [{ at: index, text }];
+    }),
+  between: () => "",
+};
+
+/** Reads HTML into elements. Where tags don't match, the indentation says what belongs where. */
+export function parse(html: string): Parsed {
+  const plain = parseTags(html);
+  if (plain.loose === 0) {
+    return plain;
+  }
+  const mended = mend(html, TAGS_IN);
+  const other = parseTags(mended.text);
+  return other.loose < plain.loose ? { ...other, lost: other.lost + mended.lost } : plain;
 }
 
 /** The arrows that an element starts, and its other attributes. */

@@ -2,7 +2,8 @@
 import { markChange, rightAnswer } from "../answers";
 import { questions } from "../ask";
 import { callsOf, drawingsOf, load, makePapers } from "../calls";
-import { formOf } from "../forms";
+import { kept as compare } from "../compare";
+import { formOf, type FormName } from "../forms";
 import { isRight, numbered } from "../judge";
 import { random } from "../pick";
 import type { Found } from "./shared";
@@ -186,6 +187,12 @@ interface Case {
   readonly less: number;
 }
 
+/** Two drawings in the forms whose blocks have an end. */
+const WITH_ENDS = ["typed", "html"].flatMap((form) => [
+  `${form} 08-night-post`,
+  `${form} 03-one-chat`,
+]);
+
 const CASES: readonly Case[] = [
   { what: "as it should be", make: (text) => text, less: 0 },
   { what: "in a fence", make: (text) => `\`\`\`\n${text}\`\`\``, less: 0 },
@@ -222,6 +229,36 @@ const CASES: readonly Case[] = [
     what: "without the line that holds everything",
     only: ["typed 08-night-post", "typed 03-one-chat"],
     make: (text) => text.replace("export default drawing({\n", ""),
+    less: 1,
+  },
+  {
+    what: "without the import and the export",
+    only: ["typed 08-night-post", "typed 03-one-chat"],
+    make: (text) => text.replace(/^import.*\n\nexport default /, ""),
+    less: 1,
+  },
+  {
+    what: "with a list that has only one of its brackets",
+    only: ["typed 08-night-post"],
+    make: (text) => text.replace("Vault: box({", "Vault: box{"),
+    less: 1,
+  },
+  {
+    what: "with an end that somebody forgot",
+    only: WITH_ENDS,
+    make: (text) => text.replace(/^ *(?:\}\),|<\/div>)\n/m, ""),
+    less: 1,
+  },
+  {
+    what: "with an end too many",
+    only: WITH_ENDS,
+    make: (text) => text.replace(/^ *(?:\}\),|<\/div>)\n/m, "$&$&"),
+    less: 1,
+  },
+  {
+    what: "without the last line",
+    only: ["typed 08-night-post", "typed 03-one-chat", "html 03-one-chat"],
+    make: (text) => text.replace(/\n.*\n$/, "\n"),
     less: 1,
   },
   {
@@ -321,5 +358,38 @@ export function messy(): Found {
   return {
     said: `${count} right answers with something around them, marked alike in every form`,
     wrong,
+  };
+}
+
+/** How many boxes and arrows a forgotten line costs, every line of every drawing in turn. */
+function price(form: FormName): number {
+  const { read, write } = formOf(form);
+  const costs = [...drawingsOf("1").values()].flatMap((drawing) => {
+    const rows = write(drawing)
+      .split("\n")
+      .filter((row) => row.trim() !== "");
+    const all = read?.(rows.join("\n"));
+    return rows.map((_, at) => {
+      const left = read?.(rows.filter((__, index) => index !== at).join("\n"));
+      if (!all || !left) {
+        return 0;
+      }
+      const { same, of } = compare(all, all, left, new Set());
+      return of - same;
+    });
+  });
+  return costs.reduce((sum, cost) => sum + cost, 0) / costs.length;
+}
+
+/** A slip has to cost the same in every form that somebody writes in. */
+export function forgotten(): Found {
+  const names = ["marks", "blocks", "typed", "html"] as const;
+  const prices = names.map((form) => [form, price(form)] as const);
+  const [marks] = prices.map(([, cost]) => cost);
+  return {
+    said: `a forgotten line costs ${prices.map(([form, cost]) => `${cost.toFixed(1)} in ${form}`).join(", ")}`,
+    wrong: prices
+      .filter(([, cost]) => Math.abs(cost - (marks ?? 0)) > 0.5)
+      .map(([form, cost]) => `${cost.toFixed(1)} boxes and arrows are gone in ${form}`),
   };
 }

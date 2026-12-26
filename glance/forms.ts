@@ -5,8 +5,8 @@ import * as html from "./html";
 import * as json from "./json";
 import * as marks from "./marks";
 import * as ours from "./ours";
-import { read, readAnswer } from "./parse";
 import * as picture from "./picture";
+import { readAnswer } from "./rescue";
 import * as today from "./today";
 import { write } from "./typed";
 
@@ -15,8 +15,8 @@ export const FORMS = {
   marks: wording(marks),
   blocks: wording(blocks),
   ours: wording(ours),
-  /** Typed code. Its answers are read by TypeScript's parser, which goes on after a mistake. */
-  typed: { ...wording({ read, write }), read: readAnswer },
+  /** Typed code. */
+  typed: { write, read: readAnswer, asks: always, makes: always },
   html: { write: html.write, read: html.read, asks: always, makes: always },
   json,
   picture,

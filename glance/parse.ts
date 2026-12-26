@@ -2,10 +2,9 @@
 // stands in it is only looked at: an answer never runs.
 import { createRequire } from "node:module";
 import type * as TypeScript from "typescript";
-import { type Said, said } from "./compare";
 import { type Arrow, type Box, type Drawing, type Facts, settle, spots, Wrong } from "./tree";
 import { BESIDE, STARTS } from "./typed";
-import { checkName, PLACES, SPOILED, take, unknown } from "./words";
+import { checkName, PLACES, take, unknown } from "./words";
 
 /** Facts that are a word alone. */
 const FLAGS: ReadonlyMap<string, Facts> = new Map<string, Facts>([
@@ -51,7 +50,7 @@ function typescript(): typeof TypeScript {
   return loaded;
 }
 
-class Parser {
+export class Parser {
   readonly drawing: Drawing = { title: "", boxes: [], arrows: [] };
   readonly where = new Map<Box | Arrow, number>();
   /** The boxes that said something nobody can read. */
@@ -91,12 +90,16 @@ class Parser {
     }
   }
 
-  /** Whether the text is code at all. The parser reads on after a mistake, and lists them here. */
-  private checkCode(): void {
-    const { parseDiagnostics: found } = this.file as unknown as {
+  /** Where the text is no code. The parser reads on after a mistake. */
+  get mistakes(): readonly TypeScript.DiagnosticWithLocation[] {
+    const { parseDiagnostics } = this.file as unknown as {
       parseDiagnostics: readonly TypeScript.DiagnosticWithLocation[];
     };
-    const [first] = found;
+    return parseDiagnostics;
+  }
+
+  private checkCode(): void {
+    const [first] = this.mistakes;
     if (first && !this.goOn) {
       const { line } = this.file.getLineAndCharacterOfPosition(first.start);
       throw new Wrong(line + 1, this.ts.flattenDiagnosticMessageText(first.messageText, " "));
@@ -335,75 +338,4 @@ class Parser {
 export function read(text: string): Drawing {
   const { drawing, where } = new Parser(text, false).read();
   return settle(drawing, where);
-}
-
-/** The code in an answer, without what somebody says around it. */
-function codeIn(text: string): { code: string; lost: number } {
-  const rows = text.split("\n");
-  const says = (row: string): boolean => row.trim() !== "";
-  const first = Math.max(
-    0,
-    rows.findIndex((row) => /^\s*(?:import|export|const)\b/.test(row)),
-  );
-  const ends = rows.map((row) => says(row) && /^[\s})\];,]+$/.test(row));
-  const last = ends.lastIndexOf(true) > first ? ends.lastIndexOf(true) : rows.length - 1;
-  const inside = rows.slice(first, last + 1);
-  const lost = [...rows.slice(0, first), ...rows.slice(last + 1)].filter(says).length;
-  if (inside.some((row) => /^\s*(?:export\b|const\b)/.test(row))) {
-    return { code: inside.join("\n"), lost };
-  }
-  // Without the line that holds everything, everything behind it would be lost.
-  const start = inside.findIndex((row) => says(row) && !/^\s*(?:import\b|\w+,$|\} from)/.test(row));
-  const [imports, boxes] = [inside.slice(0, start), inside.slice(start)];
-  return { code: [...imports, "export default drawing({", ...boxes].join("\n"), lost: lost + 1 };
-}
-
-const parts = (drawing: Drawing): (Box | Arrow)[] => [
-  ...spots(drawing).map(({ box }) => box),
-  ...drawing.arrows,
-];
-
-/** Settles a drawing, and leaves out what stands in the way: first a fact, then the box. */
-function settleMost(drawing: Drawing, lost: number): { drawing: Drawing; lost: number } {
-  const copy = structuredClone(drawing);
-  // Every part gets its own number, so an error says which one it's about.
-  const numbers = new Map(parts(copy).map((part, index) => [part, index]));
-  try {
-    return { drawing: settle(copy, numbers), lost };
-  } catch (error) {
-    const part = error instanceof Wrong ? parts(drawing)[error.line] : undefined;
-    if (!part) {
-      throw error;
-    }
-    if ("does" in part) {
-      drawing.arrows.splice(drawing.arrows.indexOf(part), 1);
-      return settleMost(drawing, lost + 1);
-    }
-    if (part.turned !== SPOILED) {
-      for (const pointing of ["over", "same", "near"] as const) {
-        delete part[pointing];
-      }
-      part.turned = SPOILED;
-      return settleMost(drawing, lost);
-    }
-    const spot = spots(drawing).find(({ box }) => box === part);
-    spot?.list.splice(spot.index, 1);
-    return settleMost(drawing, lost + 1);
-  }
-}
-
-/** Reads as much of an answer as can be read. A box with a word that nobody knows is spoiled. */
-export function readMost(text: string): { drawing: Drawing; lost: number } {
-  const { code, lost } = codeIn(text);
-  const parser = new Parser(code, true).read();
-  for (const box of parser.spoiled) {
-    box.turned = SPOILED;
-  }
-  return settleMost(parser.drawing, lost + parser.lost);
-}
-
-/** What an answer says. */
-export function readAnswer(text: string): Said {
-  const { drawing, lost } = readMost(text);
-  return said(drawing, lost);
 }

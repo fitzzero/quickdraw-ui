@@ -2,7 +2,7 @@
 import { everyChange, together } from "./checks/changes";
 import { compiled, typedMistakes } from "./checks/compiler";
 import { sizes, thereAndBack } from "./checks/drawings";
-import { examples, messy, spoiled } from "./checks/examples";
+import { examples, forgotten, messy, spoiled } from "./checks/examples";
 import { madeUp } from "./checks/marking";
 import { mistakes, pages } from "./checks/pages";
 import { privateNames, prompts } from "./checks/private";
@@ -13,7 +13,7 @@ import { staysOpen, stopAndGo, thrownAway } from "./checks/runner";
 const CHECKS = [
   ...[sizes, thereAndBack, everyChange, together],
   ...[pages, mistakes, compiled, typedMistakes],
-  ...[keys, solved, enough, nothingOnTop, ownWords, examples, messy, spoiled],
+  ...[keys, solved, enough, nothingOnTop, ownWords, examples, messy, spoiled, forgotten],
   ...[privateNames, prompts],
   ...[madeUp, averaged, rules, stopAndGo, thrownAway, staysOpen],
 ];
