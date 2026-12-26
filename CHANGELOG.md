@@ -4,6 +4,7 @@ What changes for an app that uses this package, the newest first.
 
 ## [Unreleased]
 
+- **Drawing files for tools.** `@fitzzero/quickdraw-ui/code` reads a drawing file and writes one without running it: `readCode(ts, code)` takes the caller's TypeScript and reports every mistake with its line, and `writeCode(tree)` writes typed code as the formatter leaves it.
 - **A drawing has a short text, for boards and for agents.** `writeText(tree)` writes one line a box, and `readText(text)` reads it back without losing anything. It never throws: every mistake has its line, and everything else is still read. Both are in `@fitzzero/quickdraw-ui/bones`, together with `PAGE`, which explains the text to an agent on one page, and `equal`, which compares two drawings.
 - **Small changes that can be taken back.** `change(tree, changes)` takes them as lines, such as `add Print: button, after Question`, or as data. Lines that are indented below an `add` are what is inside the new box, and all of it is one change. For each change the answer has a sentence about what it did, the change as it was done, and what takes it back. A change costs its own page, however big the drawing is, and every box that it doesn't touch stays the same object.
 - **From one box to another there is one arrow, and on each side a box stands beside one other box.** A second arrow and a second `rightOf` are mistakes in a drawing now, because nobody could tell which of the two counts. Where one of several places can't be, only that one is left out.

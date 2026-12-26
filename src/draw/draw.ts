@@ -20,10 +20,12 @@ interface Said {
   readonly inside: Inside;
   /** Whether it can hold boxes. */
   readonly holds: boolean;
+  /** Where it stands in its file, when a tool reads it. */
+  readonly line?: number;
 }
-const SAID = Symbol("said");
+export const SAID = Symbol("said");
 /** Called with words it says them, called with boxes it holds them. */
-interface Chain {
+export interface Chain {
   (what: string | Inside): Chain;
   readonly [SAID]: Said;
 }
@@ -141,6 +143,9 @@ function chain(said: Said, isStart = false): Chain {
   Object.setPrototypeOf(self, WORDS);
   return self;
 }
+
+/** The same chain, and it knows its line. */
+export const onLine = (from: Chain, line: number): Chain => chain({ ...from[SAID], line });
 
 /** The types know more than a running chain does. This is the one place where the two meet. */
 const start = <T>(facts: Facts, holds = false): T =>
