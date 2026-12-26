@@ -15,36 +15,61 @@ export interface Under {
 }
 /** How a hand hits something. */
 export interface Aim {
-  /** So far beside it, it still counts, in pixels of the page. */
+  /** So far beside words, it still takes them, in pixels of the page. Beside a box, it's half as far. */
   readonly reach: number;
   /** A name is a handle, so it's at least so large. */
   readonly least: Pick<Rect, "wide" | "high">;
+  /** In an empty box that is no larger than this, nobody draws. So a hand can take it anywhere. */
+  readonly room: Pick<Rect, "wide" | "high">;
 }
 
 export function under(laid: Laid, hand: Point, lettering: Lettering, aim: Aim): Under | undefined {
   const { page, part } = laid;
   // What was drawn last lies on top.
   for (const cell of [...page.cells].reverse()) {
-    const { at, isBare } = cell;
-    if (!part.isThere[at] || isBare) {
+    if (!part.isThere[cell.at] || cell.isBare) {
       continue;
     }
     const label = labelOf(part, cell, lettering);
-    if (label && holds(handleOf(label, rectOf(part, at), aim), hand)) {
+    if (label && holds(handleOf(label, rectOf(part, cell.at), aim), hand)) {
       return { path: takenAs(laid, cell), isThing: true };
     }
-    const isRoom = canHold(cell) && (cell.holds || cell.up < 0 || isLarge(rectOf(part, at), aim));
-    const seen = canHold(cell) || cell.look.fill % 256 > 0 ? rectOf(part, at) : pictureOf(laid, at);
-    if (holds(seen, hand, isRoom ? 0 : aim.reach)) {
+    const { rect, reach, isRoom } = bodyOf(laid, cell, aim);
+    if (holds(rect, hand, reach)) {
       return { path: takenAs(laid, cell), isThing: !isRoom || isRepeated(laid, cell) };
     }
   }
   return undefined;
 }
-/** Whether a hand could draw in an empty box. In a smaller one, it takes the box, wherever it is on that. */
-const isLarge = ({ wide, high }: Rect, { least }: Aim): boolean =>
-  wide > least.wide * 1.1 && high > least.high * 1.1;
-/** Around the name of a box, but never so large that nobody could draw in the box any more. */
+interface Body {
+  readonly rect: Rect;
+  /** So far beside it, it still counts. */
+  readonly reach: number;
+  /** One draws in there. */
+  readonly isRoom: boolean;
+}
+/** What one sees of a box, besides its name. */
+function bodyOf(laid: Laid, cell: Cell, aim: Aim): Body {
+  const { reach } = aim;
+  const own = rectOf(laid.part, cell.at);
+  const isOpen = canHold(cell);
+  if (!isOpen && cell.look.fill % 256 === 0) {
+    return { rect: pictureOf(laid, cell.at), reach, isRoom: false };
+  }
+  const isRoom = isOpen && (cell.holds || cell.up < 0 || isLarge(own, aim));
+  // Right beside a box, somebody draws the next one.
+  return { rect: own, reach: isRoom ? 0 : reach / 2, isRoom };
+}
+/** Whether somebody would draw in an empty box. In a bar or a rail they do, although that is low or narrow. */
+function isLarge({ wide, high }: Rect, { least, room }: Aim): boolean {
+  const isLong = Math.max(wide, high) > room.wide * 2;
+  const needed = isLong ? { wide: least.wide * 0.8, high: least.high * 0.8 } : room;
+  return wide > needed.wide && high > needed.high;
+}
+/**
+ * Around the name of a box, but never so large that nobody could draw in the box any more. Below a name on an
+ * edge, somebody draws in the corner of the box.
+ */
 function handleOf({ rect }: Label, box: Rect, { reach, least }: Aim): Rect {
   const wide = Math.min(Math.max(rect.wide + reach * 2, least.wide), box.wide * 0.6);
   const high = Math.min(
@@ -52,7 +77,8 @@ function handleOf({ rect }: Label, box: Rect, { reach, least }: Aim): Rect {
     Math.max(rect.high, box.high * 0.5),
   );
   const [x, y] = [rect.x + rect.wide / 2, rect.y + rect.high / 2];
-  return { x: x - wide / 2, y: y - high / 2, wide, high };
+  const below = rect.y < box.y ? rect.high / 2 : high / 2;
+  return { x: x - wide / 2, y: y - high / 2, wide, high: high / 2 + below };
 }
 const isRepeated = (laid: Laid, cell: Cell): boolean =>
   pathOf(laid.page, cell.at) !== takenAs(laid, cell);

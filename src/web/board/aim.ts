@@ -2,21 +2,11 @@
 // mouse.
 import type { Lettering } from "#board/labels";
 import { numberOf, rectOf } from "#board/lay";
-import {
-  center,
-  end,
-  holds,
-  other,
-  type Point,
-  type Rect,
-  size,
-  start,
-  type Way,
-} from "#board/rect";
+import { center, end, holds, other, type Point, type Rect, size, start } from "#board/rect";
 import { under } from "#board/under";
 import { onPane } from "#board/view";
 import type { Letters } from "#skin/skin";
-import { type Grip, gripsFor } from "#web/board/grips";
+import { type Grip, gripsFor, hasGrip } from "#web/board/grips";
 import { rectOn, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { titleAt, titlesOf } from "#web/board/titles";
@@ -28,22 +18,29 @@ interface Reach {
   /** So near beside something small, it still means that. */
   readonly near: number;
   /** A name is at least so large for it. */
-  readonly least: Pick<Rect, "wide" | "high">;
-  /** So far outside of an edge, and so far inside, it takes that edge, and so far beside its middle. */
-  readonly edge: readonly [out: number, into: number, beside: number];
+  readonly least: Size;
+  /** Into an empty box it only draws when that is larger than this. It takes a smaller one, wherever it is on it. */
+  readonly room: Size;
+  /** So far inside of an edge it takes that edge. */
+  readonly into: number;
+  /** So far outside of it, and so far beside its middle, where one sees the grip. */
+  readonly grip: readonly [out: number, beside: number];
+  /** So far outside of it anywhere else. There it's free room, and somebody draws the next box. */
+  readonly rim: number;
   /** So far it goes before a press becomes something else. */
   readonly still: number;
   /** After so many milliseconds without moving, it lifts a box. */
   readonly patience: number;
 }
+type Size = Pick<Rect, "wide" | "high">;
 export const MOUSE: Reach = {
-  ...{ slack: 9, near: 3, least: { wide: 44, high: 24 } },
-  ...{ edge: [7, 4, Number.POSITIVE_INFINITY], still: 4, patience: 450 },
+  ...{ slack: 9, near: 3, least: { wide: 44, high: 24 }, room: { wide: 90, high: 36 } },
+  ...{ into: 4, grip: [7, 12], rim: 2, still: 4, patience: 450 },
 };
-/** A finger takes an edge only in its middle. Otherwise the next box, right beside this one, would pull it. */
+/** A finger takes an edge only by its grip. */
 export const FINGER: Reach = {
-  ...{ slack: 15, near: 10, least: { wide: 64, high: 44 } },
-  ...{ edge: [22, 10, 24], still: 8, patience: 380 },
+  ...{ slack: 15, near: 10, least: { wide: 64, high: 44 }, room: { wide: 80, high: 48 } },
+  ...{ into: 10, grip: [22, 24], rim: Number.NEGATIVE_INFINITY, still: 8, patience: 380 },
 };
 export interface Target {
   readonly sheet: Sheet;
@@ -65,7 +62,7 @@ const FAR = 2;
 export function targetAt(
   surface: Surface,
   at: Point,
-  { near, least }: Reach,
+  { near, least, room }: Reach,
   { lettering, titles }: Measure,
 ): Target | undefined {
   const { view, pane, sheets } = surface;
@@ -78,10 +75,11 @@ export function targetAt(
     if (wide * zoom < least.wide * FAR && holds({ x: 0, y: 0, wide, high }, [x, y])) {
       return { sheet, path: sheet.name, isThing: true, isFar: true };
     }
-    const reach = {
-      ...{ reach: near / zoom, least: { wide: least.wide / zoom, high: least.high / zoom } },
-    };
-    const found = under(sheet.laid, [x, y], { ...lettering, zoom }, reach);
+    const [name, box] = [least, room].map((one) => ({
+      ...{ wide: one.wide / zoom, high: one.high / zoom },
+    })) as [Size, Size];
+    const aim = { reach: near / zoom, least: name, room: box };
+    const found = under(sheet.laid, [x, y], { ...lettering, zoom }, aim);
     if (found) {
       return { sheet, ...found };
     }
@@ -137,24 +135,25 @@ export function seenRect(surface: Surface, path: string): Rect | undefined {
   return { ...rect, x: rect.x + sheet.at[0], y: rect.y + sheet.at[1] };
 }
 /** The edges of what is selected at this point of the window. At a corner, those are two. */
-export function edgesAt(surface: Surface, at: Point, { edge }: Reach): readonly Grip[] {
+export function edgesAt(
+  surface: Surface,
+  at: Point,
+  { into, grip, rim }: Pick<Reach, "into" | "grip" | "rim">,
+): readonly Grip[] {
   const { picked, view } = surface;
   const rect = picked === undefined ? undefined : seenRect(surface, picked);
   if (!rect) {
     return [];
   }
   const point = surface.pointAt(at);
-  const [out, into, beside] = edge.map((far) => far / view.zoom) as [number, number, number];
-  const isNear = ([0, 1] as const).every(
-    (way) => point[way] > start(rect, way) - out && point[way] < end(rect, way) + out,
-  );
-  /** How far it is from the middle of an edge, along that edge. */
-  const off = (way: Way): number => Math.abs(point[other(way)] - center(rect, other(way)));
-  return isNear
-    ? gripsFor(surface).filter(({ way, isEnd }) => {
-        const inside = isEnd ? end(rect, way) - point[way] : point[way] - start(rect, way);
-        // Of something small there has to be enough left to take it by.
-        return inside < Math.min(into, size(rect, way) / 5) && off(way) < beside;
-      })
-    : [];
+  return gripsFor(surface).filter(({ way, isEnd }) => {
+    const across = other(way);
+    const inside = isEnd ? end(rect, way) - point[way] : point[way] - start(rect, way);
+    const beside = Math.abs(point[across] - center(rect, across)) * view.zoom;
+    const isAtGrip = beside < grip[1] && hasGrip(rect, way, view.zoom);
+    const out = (isAtGrip ? grip[0] : rim) / view.zoom;
+    const isAlong = beside < (size(rect, across) / 2 + out) * view.zoom;
+    // Of something small there has to be enough left to take it by.
+    return isAlong && inside > -out && inside < Math.min(into / view.zoom, size(rect, way) / 5);
+  });
 }

@@ -10,7 +10,7 @@ const lettering = (zoom = 1): Lettering => ({
   ...{ letters: { ...bones.words, ...bones.names }, zoom },
   wideOf: widths,
 });
-const AIM = { reach: 3, least: { wide: 44, high: 26 } };
+const AIM = { reach: 3, least: { wide: 44, high: 26 }, room: { wide: 90, high: 36 } };
 const PAGE = `Page: screen, 390 x 844
   Head: 200 high
   Row: row
@@ -22,8 +22,11 @@ const PAGE = `Page: screen, 390 x 844
 `;
 /** Whether a hand would take something at this point, or draw in there. Its reach is the same on the screen. */
 const what = (laid: Laid, x: number, y: number, zoom = 1): string => {
-  const least = { wide: AIM.least.wide / zoom, high: AIM.least.high / zoom };
-  const found = under(laid, [x, y] as Point, lettering(zoom), { reach: AIM.reach / zoom, least });
+  const near = (size: typeof AIM.least): typeof AIM.least => ({
+    ...{ wide: size.wide / zoom, high: size.high / zoom },
+  });
+  const aim = { reach: AIM.reach / zoom, least: near(AIM.least), room: near(AIM.room) };
+  const found = under(laid, [x, y] as Point, lettering(zoom), aim);
   return found ? `${found.isThing ? "take" : "draw in"} ${found.path}` : "nothing";
 };
 
@@ -36,8 +39,10 @@ it("takes a box by its name, and draws everywhere else in it", () => {
   expect(what(page, 195, 60)).toBe("draw in Page.Head");
   // And that of a box with others in it on its edge.
   const card = cellAt(page.page, numberOf(page.page, "Page.Card"));
-  const { rect } = labelOf(page.part, card, lettering()) ?? { rect: { x: 0, y: 0 } };
+  const { rect } = labelOf(page.part, card, lettering()) ?? { rect: { x: 0, y: 0, high: 0 } };
   expect(what(page, rect.x + 8, rect.y + 5)).toBe("take Page.Card");
+  // Right below the name, somebody draws in the corner of the box.
+  expect(what(page, rect.x + 8, rect.y + rect.high + 2)).toBe("draw in Page.Card");
   expect(what(page, 300, rect.y + 100)).toBe("draw in Page.Card");
   expect(what(page, 5, 400)).toBe("draw in Page");
   expect(what(page, 500, 400)).toBe("nothing");
@@ -55,18 +60,32 @@ it("takes words only where their letters are, and buttons and pictures everywher
   expect(what(alone, 200, 25)).toBe("draw in Page");
 });
 
-it("takes a small box wherever the hand is on it, because nobody could draw in there", () => {
+it("takes a small box wherever the hand is on it, because nobody draws in there", () => {
   const page = pageOf(`Page: screen, 390 x 844
   Card: row, 200 high
-    Photo: 40 x 40
+    Photo: 62 x 72
     Side: 120 wide
 `);
-  // Its name doesn't even fit in there.
-  expect(what(page, 30, 40)).toBe("take Page.Card.Photo");
-  expect(what(page, 90, 60)).toBe("draw in Page.Card.Side");
-  expect(what(page, 300, 60)).toBe("draw in Page.Card");
-  // Whoever comes closer can draw in it.
-  expect(what(page, 30, 40, 2)).toBe("draw in Page.Card.Photo");
+  // It goes from 24, 18 to 86, 90. In two corners, right beside it, and where the next box begins.
+  expect(what(page, 26, 20)).toBe("take Page.Card.Photo");
+  expect(what(page, 85, 88)).toBe("take Page.Card.Photo");
+  expect(what(page, 87, 40)).toBe("take Page.Card.Photo");
+  expect(what(page, 89, 40)).toBe("draw in Page.Card");
+  // This one is larger. And whoever comes closer can draw in the small one as well.
+  expect(what(page, 100, 40)).toBe("draw in Page.Card.Side");
+  expect(what(page, 26, 20, 2)).toBe("draw in Page.Card.Photo");
+});
+
+it("draws in a bar and in a rail, although those are low or narrow", () => {
+  const page = pageOf(`Page: screen, 390 x 844
+  Bar: 30 high
+  Rail: 56 wide, 400 high
+`);
+  expect(what(page, 60, 30)).toBe("draw in Page.Bar");
+  expect(what(page, 195, 27)).toBe("take Page.Bar");
+  expect(what(page, 40, 100)).toBe("draw in Page.Rail");
+  // From further away, they are too small for that as well.
+  expect(what(page, 60, 30, 0.5)).toBe("take Page.Bar");
 });
 
 it("shows from afar only names that somebody has chosen, and takes nothing by the others", () => {

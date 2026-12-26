@@ -1,9 +1,9 @@
 // What is selected: a ring around it, and where one can pull it.
 import { cellAt, numberOf } from "#board/lay";
-import { center, end, other, type Rect, size, start } from "#board/rect";
+import { center, end, other, type Rect, start } from "#board/rect";
 import { around } from "#bones/address";
 import { seenRect } from "#web/board/aim";
-import { type Grip, gripsFor } from "#web/board/grips";
+import { type Grip, gripsFor, hasGrip } from "#web/board/grips";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
 
@@ -28,11 +28,11 @@ export function markPicked(over: Over, surface: Surface): void {
     }
   }
 }
-/** A small bar in the middle of an edge, if that is long enough. */
+/** A small bar in the middle of an edge. */
 function markGrip(over: Over, rect: Rect, { way, isEnd }: Grip): void {
   const { zoom } = over.view;
   const [long, thick, out] = [18 / zoom, 5 / zoom, 4 / zoom];
-  if (size(rect, other(way)) * zoom > 40) {
+  if (hasGrip(rect, way, zoom)) {
     const edge = (isEnd ? end(rect, way) + out : start(rect, way) - out) - thick / 2;
     const beside = center(rect, other(way)) - long / 2;
     const bar =
