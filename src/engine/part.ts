@@ -1,7 +1,7 @@
 // A page or a row becomes shapes. That happens again only when something in it changed. Otherwise the
 // next frame copies them.
 import { canPress, type Part } from "#engine/given";
-import { type Cell, isLifted, isScroller } from "#engine/page";
+import { type Cell, isLifted, isRaised, isScroller } from "#engine/page";
 import { type Paint, type Rect, Shapes } from "#engine/shape";
 import { type Color, type Paper, SWITCH } from "#skin/skin";
 
@@ -62,26 +62,33 @@ class Drawing {
   }
 
   /**
-   * Draws these boxes. The edges of what scrolls lie over everything that passes below them, names lie
-   * over that, and what is lifted lies over all of it. A browser has the same order.
+   * Draws these boxes in the order of a browser. The edges of what scrolls lie over everything that
+   * passes below them, names lie over that, and what is lifted lies over all of it.
    */
   draw(from: number, to: number): void {
-    const { list, isThere } = this.part;
     const later: Later = { edges: [], names: [], lifted: [] };
+    this.walk(from, to, later);
+    this.finish(later);
+  }
+  private walk(from: number, to: number, later: Later): void {
+    const { list, isThere } = this.part;
+    const raised: Cell[] = [];
     for (let at = from; at < to; ) {
       const cell = list.cells[at] as Cell;
-      const isApart = isLifted(cell) && at > from;
+      const isApart = at > from && (isLifted(cell) || isRaised(cell));
       at = isApart || !isThere[at] ? cell.end : at + 1;
       if (!isThere[cell.at]) {
         continue;
       }
       if (isApart) {
-        later.lifted.push(cell);
+        (isLifted(cell) ? later.lifted : raised).push(cell);
       } else {
         this.now(cell, later);
       }
     }
-    this.finish(later);
+    for (const cell of raised) {
+      this.walk(cell.at, cell.end, later);
+    }
   }
   private now(cell: Cell, { edges, names }: Later): void {
     const { shapes, cuts } = this.drawn;
@@ -99,6 +106,9 @@ class Drawing {
   }
   private finish({ edges, names, lifted }: Later): void {
     const { shapes } = this.drawn;
+    for (const list of [edges, names, lifted]) {
+      list.sort((one, other) => one.at - other.at);
+    }
     for (const { at, place, look } of edges) {
       const { line, round, edge } = look;
       shapes.box(this.rectOf(at), { place, fill: 0, edge, line, round });

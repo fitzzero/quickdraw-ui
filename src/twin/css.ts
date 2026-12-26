@@ -6,7 +6,15 @@
 // it's as big as what is inside. A size, `rest` or a place says otherwise. The browser follows it
 // here, and the engine follows the same rule by itself.
 import type { Sits, Way } from "#bones/place";
-import { type Cell, type Cells, isLifted, isScroller, leastOf, type Page } from "#engine/page";
+import {
+  type Cell,
+  type Cells,
+  isBlock,
+  isLifted,
+  isScroller,
+  leastOf,
+  type Page,
+} from "#engine/page";
 import { type Color, type Letters, type Skin, SWITCH } from "#skin/skin";
 
 /** A color as CSS writes it. */
@@ -36,7 +44,9 @@ export const sizes = (page: Page): string =>
   [
     ...BASE,
     ...namesOf(page.skin),
-    ...[...cellsOf(page)].map(([cell, around]) => sizesOf(cell, around)),
+    ...[...cellsOf(page)].map(
+      ([cell, around]) => sizesOf(cell, around) + nameRule(`.b${cell.id}`, cell, page.skin),
+    ),
   ]
     .filter(Boolean)
     .join("\n");
@@ -75,29 +85,46 @@ const BASE = [
   `.qd [role=switch][aria-checked=true]::after{left:${px(SWITCH.wide - SWITCH.high + 3)}}`,
 ];
 
-/** Where the names stand. The two quotes keep them from a screen reader, which hears the real thing. */
+/**
+ * The names. They take no room, and nothing around them has to be positioned for them, or it would
+ * come to lie over things that it stands beside. The two quotes keep them from a screen reader,
+ * which hears the real thing.
+ */
 function namesOf({ words, names }: Skin): readonly string[] {
   if (!names) {
     return [];
   }
   const letters = { ...words, ...names };
-  const [edge, top, middle] = ["edge", "top", "middle"].map((where) => `.qd [data-${where}]`);
-  const all = [edge, top, middle].map((one) => `${one}::before`).join(",");
-  const say = (where: string): string => `content:attr(data-${where}) / ""`;
+  const places = ["edge", "top", "middle"].map((place) => `.qd [data-${place}]::before`);
   return [
-    `:where(${edge},${top},${middle}){position:relative}`,
-    `${all}{box-sizing:border-box;position:absolute;z-index:2;left:8px;padding:0 3px;border-radius:3px;${fontOf(letters)};white-space:nowrap;pointer-events:none}`,
-    `${edge}::before{${say("edge")};top:${px(-letters.line / 2)}}`,
-    `${top}::before{${say("top")};top:2px}`,
-    // Not with `translate`, which would put it between two pixels.
-    `${middle}::before{${say("middle")};inset:0;margin:auto;width:fit-content;max-width:100%;height:${px(letters.line)};overflow:clip visible}`,
+    `${places.join(",")}{position:absolute;z-index:2;align-self:flex-start;padding:0 3px;border-radius:3px;${fontOf(letters)};white-space:nowrap;pointer-events:none}`,
+    ...["edge", "top", "middle"].map((place, k) =>
+      rule(places[k] ?? "", [`content:attr(data-${place}) / ""`]),
+    ),
+    ".qd [data-middle]{display:flex;justify-content:center}",
+    ".qd [data-middle]::before{align-self:center}",
   ];
+}
+/** From the corner of what is inside of a box to its name. */
+function nameRule(me: string, cell: Cell, { words, names }: Skin): string {
+  const { named, look } = cell;
+  if (!names || !named || named === "middle") {
+    return "";
+  }
+  const { line } = { ...words, ...names };
+  // Where the padding stands one step further in, the corner is that of the box.
+  const isBare = isScroller(cell) || cell.isShared;
+  const [padX, padY] = isBare ? [0, 0] : [look.padX, look.padY];
+  const top = (named === "edge" ? -line / 2 : 2) - padY;
+  return rule(`${me}::before`, [`margin:${px(top)} 0 0 ${px(8 - padX)}`]);
 }
 
 function sizesOf(cell: Cell, around: Cell | undefined): string {
   const { id, look, rows } = cell;
   const me = `.b${id}`;
-  const place = around ? placeIn(cell, around) : ["position:absolute", "inset:0"];
+  const place = around
+    ? [...(cell.carries ? ["position:relative"] : []), ...placeIn(cell, around)]
+    : ["position:absolute", "inset:0"];
   // The corners stand here and not among the colors, because the ring around the focus follows them.
   const outside = [...place, ...(look.round > 0 ? [`border-radius:${px(look.round)}`] : [])];
   if (rows) {
@@ -177,18 +204,25 @@ function scrollerRules(
       "border-radius:inherit",
       "pointer-events:none",
     ]),
-    rule(`${me}>.v`, ["flex:1 1 0%", "min-width:0", `border-radius:${px(look.round)}`, ...view]),
+    // The names in it are placed, and only a placed box cuts those off.
+    rule(`${me}>.v`, [
+      ...["position:relative", "flex:1 1 0%", "min-width:0"],
+      ...[`border-radius:${px(look.round)}`, ...view],
+    ]),
     rule(`${me}>.v>.in`, [...whole, ...inside]),
   ].join("");
 }
 
 /** A list. Down, its rows are plain blocks: a browser finds out faster where those stand. */
-function listRules(me: string, { along, look, box }: Cell, outside: readonly string[]): string {
-  if (along === 0 || box.rest) {
+function listRules(me: string, cell: Cell, outside: readonly string[]): string {
+  const { along, look } = cell;
+  if (!isBlock(cell)) {
     const flow = `flex-direction:${along === 0 ? "row" : "column"}`;
     return (
       rule(me, [...outside, "display:flex", flow, `gap:${px(look.gap)}`]) +
-      rule(`${me}>.r`, ["display:contents"])
+      rule(`${me}>.r`, ["display:contents"]) +
+      // Every row is a thing of its own, as the others are by `contain`.
+      rule(`${me}>.r>*`, ["isolation:isolate"])
     );
   }
   return (

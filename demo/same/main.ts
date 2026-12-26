@@ -1,12 +1,12 @@
 // Do the browser and our engine make the same page of a drawing, on this device? First with numbers: both
 // lay out random screens. Then for the eye: every drawing as a page that blinks between the two.
-import { each, fill, type Fill, type Filled } from "@fitzzero/quickdraw-ui/draw";
+import { type Drawing, each, fill, type Fill, type Filled } from "@fitzzero/quickdraw-ui/draw";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { type Picked, sample } from "@fitzzero/quickdraw-ui/twin";
-import { play } from "@fitzzero/quickdraw-ui/web";
+import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import Chats from "../chats/drawing";
 import { DRAWINGS } from "../lab/drawings";
-import { type LabPage, pagesOf } from "../lab/pages";
+import { pagesOf } from "../lab/pages";
 import { type Compared, Comparison } from "./compare";
 import { randomTree, randomValues } from "./random";
 
@@ -128,18 +128,49 @@ function manyChats(): Filled {
     Ask: null,
   });
 }
-/** `#one-chat/Chat page|Confirm` is that page with the dialog Confirm on top. */
-function pageFor({ key, drawing, screen }: LabPage, onTop: readonly string[]): Filled {
+/** Arabic letters join. A box can be so narrow that it breaks them apart, and there a canvas gives up. */
+function inPlainWords<T>(value: T): T {
+  if (typeof value === "string") {
+    return (/[\u0600-\u06ff]/.test(value) ? "Good morning, I bring coffee" : value) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map(inPlainWords) as T;
+  }
+  if (typeof value === "function" && value.length === 0) {
+    return ((...all: unknown[]) =>
+      inPlainWords((value as (...some: unknown[]) => unknown)(...all))) as T;
+  }
+  return typeof value === "object" && value !== null
+    ? (Object.fromEntries(Object.entries(value).map(([key, one]) => [key, inPlainWords(one)])) as T)
+    : value;
+}
+/**
+ * `one-chat/Chat page|Confirm` is that page with the dialog Confirm on top, and `random/12` the random
+ * screen with the number 12.
+ */
+function pageAt(address: string): Filled | undefined {
+  const [key = "", ...onTop] = address.split("|");
+  const [, seed] = /^random\/(\d+)$/.exec(key) ?? [];
   if (key === MANY) {
     return manyChats();
   }
+  if (seed !== undefined) {
+    const drawing = randomTree(Number(seed), true) as unknown as Drawing;
+    const values = randomValues(drawing, "Page", Number(seed));
+    return { drawing: inPlainWords(drawing), screen: "Page", values: inPlainWords(values) };
+  }
+  const found = pages.find((one) => one.key === key);
+  if (!found) {
+    return undefined;
+  }
+  const { drawing, screen } = found;
   const picked: Picked = Object.fromEntries(onTop.map((one) => [one, true as const]));
   return { drawing, screen, values: sample(drawing, screen, picked) };
 }
-function open(filled: Filled): void {
+function open(first: Filled): Playing {
   const [flip, blink] = [find("flip"), find("blink")];
   let isPlain = false;
-  const playing = play(find("page"), filled, {
+  const playing = play(find("page"), first, {
     skin: bones,
     onDrawn: (isDrawn) => {
       flip.textContent = isDrawn ? "Engine" : "HTML";
@@ -171,24 +202,35 @@ function open(filled: Filled): void {
   find("back").addEventListener("click", () => {
     location.hash = "";
   });
+  return playing;
 }
 
-const [first] = pages;
-const all = first ? [...pages, { ...first, key: MANY, name: "300 chats" }] : pages;
-const [key, ...onTop] = decodeURIComponent(location.hash.slice(1)).split("|");
-const page = all.find((one) => one.key === key);
-addEventListener("hashchange", () => location.reload());
+const addressNow = (): string => decodeURIComponent(location.hash.slice(1));
+const page = pageAt(addressNow());
 if (page) {
   find("page").hidden = false;
   find("hands").hidden = false;
-  open(pageFor(page, onTop));
+  const playing = open(page);
+  addEventListener("hashchange", () => {
+    const next = pageAt(addressNow());
+    if (next) {
+      playing.show(next);
+    } else {
+      location.reload();
+    }
+  });
 } else {
+  addEventListener("hashchange", () => location.reload());
   find("numbers").hidden = false;
+  const links = pages.map(({ key, name, from }) => [
+    key,
+    name === from ? name : `${from}: ${name}`,
+  ]);
   find("pages").replaceChildren(
-    ...all.map(({ key: to, name, from }) => {
+    ...[...links, [MANY, "Chats: 300 of them"]].map(([key = "", says = ""]) => {
       const [item, link] = [document.createElement("li"), document.createElement("a")];
-      link.href = `#${encodeURIComponent(to)}`;
-      link.textContent = name === from ? name : `${from}: ${name}`;
+      link.href = `#${encodeURIComponent(key)}`;
+      link.textContent = says;
       item.append(link);
       return item;
     }),

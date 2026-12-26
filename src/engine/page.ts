@@ -24,6 +24,8 @@ export interface Cell {
   /** The way in which the boxes inside of it follow each other. */
   readonly along: Way;
   readonly holds: boolean;
+  /** Something can lie over it. */
+  readonly carries: boolean;
   /** Another box beside it takes the rest as well, so they share. */
   readonly isShared: boolean;
   /** It lies over the whole screen, and somebody can use what is in it. */
@@ -230,6 +232,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     look: lookOf(skin, { box, holds, addresses, ...around }),
     along: box.row ? 0 : 1,
     holds,
+    carries: node.over.length > 0,
     isShared: around.isShared,
     isDialog: box.over !== undefined && parent?.box.kind === "screen" && canBeUsed(tree, part),
     named: skin.names && !(isPage && holds) ? namedAt(box, holds, around) : undefined,
@@ -257,7 +260,7 @@ function wholeList(cell: Cell, rows: Cells, { along, look }: Cell): Draft {
     },
     look: { ...cell.look, ...NOTHING, gap: look.gap },
     along,
-    holds: false,
+    ...{ holds: false, carries: false },
     named: undefined,
     size: NO_SIZE,
     // Along the way the list has the place that its rows want. Across, each of them sits by itself.
@@ -274,6 +277,17 @@ const NOTHING = {
 export const isScroller = ({ box, holds }: Cell): boolean => box.scrolls === true && holds;
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
+/** Rows below each other, each as high as it wants. */
+export const isBlock = ({ rows, along, box }: Cell): boolean =>
+  rows !== undefined && along === 1 && box.rest !== true;
+/**
+ * Whether a browser draws it after the other boxes. One only sees that where there's too little room,
+ * and boxes come to lie over each other.
+ */
+export const isRaised = (cell: Cell): boolean => {
+  const isSwitch = cell.box.kind === "toggle" && !cell.holds;
+  return cell.carries || cell.rows !== undefined || isScroller(cell) || isSwitch;
+};
 /** The least a box gets in one direction, when the drawing gives it no size there. */
 export const leastOf = ({ size, holds, look }: Cell, way: Way): number =>
   size[way] >= 0 || holds ? 0 : way === 0 ? look.wide : look.high;

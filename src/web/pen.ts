@@ -5,6 +5,7 @@ import type { Cell } from "#engine/page";
 import type { Pen } from "#engine/part";
 import type { Rect, Shapes } from "#engine/shape";
 import type { Color, Skin } from "#skin/skin";
+import { inContext } from "#web/context";
 import type { Pictures } from "#web/pictures";
 import type { WebRuler } from "#web/ruler";
 import type { Twin } from "#web/twin";
@@ -21,7 +22,8 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     const { padX, words: letters } = cell.look;
     const { x, y, wide, high } = rectOf(part, cell);
     const isEmpty = field.value === "";
-    const words = isEmpty ? field.placeholder : field.value;
+    // A field is one line, whatever stands in the drawing.
+    const words = (isEmpty ? field.placeholder : field.value).replaceAll(/[\r\n]/g, "");
     const spot = { x: x + padX, y: y + (high - letters.line) / 2, place: cell.place };
     const line = { words, letters, ink: isEmpty ? skin.paper.hint : ink };
     pictures.put(line, { ...spot, room: wide - padX * 2 }, shapes);
@@ -35,7 +37,8 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     for (const [k, line] of lines.entries()) {
       const { from, to, cuts } = line;
       const spot = { x: x + padX + lead + line.x, y: top + k * letters.line, place: cell.place };
-      pictures.put({ words: words.slice(from, to), letters, ink, isRtl, cuts }, spot, shapes);
+      const said = cuts ? words.slice(from, to) : inContext(words, from, to, isRtl);
+      pictures.put({ words: said, letters, ink, isRtl, cuts }, spot, shapes);
     }
   };
   return {
@@ -56,15 +59,13 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     name: (part, cell, shapes) => {
       const { place, look, named, box } = cell;
       const rect = rectOf(part, cell);
-      const own = pictures.wideOf(box.name, names) + 6;
-      const wide = named === "middle" ? Math.min(own, rect.wide) : own;
+      const wide = pictures.wideOf(box.name, names) + 6;
       const left = named === "middle" ? (rect.wide - wide) / 2 : 8;
       const top = { edge: -names.line / 2, top: 2, middle: (rect.high - names.line) / 2 };
       const patch = { x: rect.x + left, y: rect.y + top[named ?? "edge"], wide, high: names.line };
       shapes.box(patch, { place, fill: look.fill, round: 3 });
       const line = { words: box.name, letters: names, ink: skin.paper.names };
-      const spot = { x: patch.x + 3, y: patch.y, place, room: wide - 3 };
-      pictures.put(line, spot, shapes);
+      pictures.put(line, { x: patch.x + 3, y: patch.y, place }, shapes);
     },
   };
 }

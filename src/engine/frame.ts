@@ -1,6 +1,6 @@
 // Puts a frame together: the shapes of a page, and between them those of the rows that can be seen.
 import type { Part } from "#engine/given";
-import type { Cell } from "#engine/page";
+import { type Cell, isBlock } from "#engine/page";
 import type { Drawn } from "#engine/part";
 import { type Clip, Places, TIE } from "#engine/places";
 import { Shapes } from "#engine/shape";
@@ -71,12 +71,13 @@ export class Composer {
     for (const { before, at } of drawn.cuts) {
       shapes.copy(drawn.shapes, from, before, first);
       from = before;
-      const { place } = list.cells[at] as Cell;
-      const around = views[place] ?? view;
+      const cell = list.cells[at] as Cell;
+      const around = views[cell.place] ?? view;
       const { scale } = view;
+      const starts = isBlock(cell) ? whole : asItIs;
       for (const row of scene.rowsOf(part, at)) {
-        const left = whole(around.x + ((x[at] ?? 0) + row.left) * scale, view);
-        const top = whole(around.y + ((y[at] ?? 0) + row.top) * scale, view);
+        const left = starts(around.x + ((x[at] ?? 0) + row.left) * scale, view);
+        const top = starts(around.y + ((y[at] ?? 0) + row.top) * scale, view);
         if (canBeSeen(row, left, top, around)) {
           this.add(row, { ...around, x: left, y: top });
         }
@@ -110,14 +111,15 @@ export class Composer {
     };
   }
 }
+const asItIs = (size: number): number => size;
 /**
- * A row, and all that is in a box that scrolls, begin on a whole pixel. So they move as a whole, and
- * no two rows round differently. Browsers do the same.
+ * Rows below each other, and all that is in a box that scrolls, begin on a whole pixel. So they move as
+ * a whole, and no two rows round differently. Browsers do the same.
  */
 const whole = (size: number, { isMoving }: View): number =>
   isMoving ? size : Math.floor(size + 0.5 + TIE);
 /** Rows far away from what can be seen aren't even drawn. */
 function canBeSeen({ w, h }: Part, left: number, top: number, { scale, clip }: View): boolean {
   const [right, bottom] = [left + (w[0] ?? 0) * scale, top + (h[0] ?? 0) * scale];
-  return left < clip.right && right > clip.left && top < clip.bottom && bottom > clip.top;
+  return left < clip.right && right >= clip.left && top < clip.bottom && bottom >= clip.top;
 }

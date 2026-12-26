@@ -153,13 +153,13 @@ function startsOf(node: Text, rows: readonly Row[], zoom: number): readonly numb
   }
   return starts;
 }
-/** A letter that ends a line may have no place of its own. Then the one before it knows. */
+/** A letter can have an empty place on the line before as well, and none at all where a line ends. */
 function topAt(node: Text, at: number): number {
   for (let k = at; k >= 0; k--) {
-    const rects = rectsOf(node, k, k + 1);
-    const last = rects[rects.length - 1];
-    if (last) {
-      return last.top;
+    const rects = [...rectsOf(node, k, k + 1)];
+    const place = rects.find(({ width }) => width > 0) ?? rects[0];
+    if (place) {
+      return place.top;
     }
   }
   return Number.NEGATIVE_INFINITY;

@@ -92,15 +92,15 @@ it("draws from back to front, in the order of a browser", () => {
   });
   const drawn = draw(part);
   expect(said(drawn)).toEqual([
-    // The page, and what stands in it.
-    ...["screen", "row", "words", "button", "words", "column", "words"],
-    // The edge of the list, over all of its rows. Then the names.
+    // The page, and what stands in it. What scrolls comes last.
+    ...["screen", "row", "words", "button", "words", "words", "column"],
+    // Its edge, over all of its rows. Then the names.
     ...["edge", "name", "name"],
     // The dialog lies over all of that, with its own name on top.
     ...["shade", "column edge", "words", "button", "words", "name"],
   ]);
-  // The rows go between the list's fill and its edge.
-  expect(drawn.cuts).toEqual([{ before: 6, at: part.list.cells.find(({ rows }) => rows)?.at }]);
+  // The rows go between the fill of the list and its edge.
+  expect(drawn.cuts).toEqual([{ before: 7, at: part.list.cells.find(({ rows }) => rows)?.at }]);
 });
 
 it("leaves out what isn't there, with everything in it", () => {
@@ -125,13 +125,41 @@ it("shows how a button and a switch stand", () => {
   const page = (canGo: boolean, on: boolean): Part =>
     layPage(tree, "Home", PHONE, { skin: SKIN, values: values(canGo, on) }).part;
   const [on, off] = [draw(page(true, true)), draw(page(false, false))];
-  const rest = ["edge", "words", "edge", "name"];
-  expect(said(on)).toEqual(["screen", "button", "words", "pressed edge", ...rest]);
-  expect(said(off)).toEqual(["screen", "off", "words", "toggle edge", ...rest]);
+  // The photo, then the switch with its knob and its words, and last the photo's name.
+  const rest = ["edge", "words", "name"];
+  expect(said(on)).toEqual(["screen", "button", "words", "edge", "pressed edge", ...rest]);
+  expect(said(off)).toEqual(["screen", "off", "words", "edge", "toggle edge", ...rest]);
   // The knob goes from one side to the other.
-  const knob = ({ shapes }: Drawn): number => shapes.floats[4 * SHAPE] ?? 0;
+  const knob = ({ shapes }: Drawn): number => shapes.floats[5 * SHAPE] ?? 0;
   expect([knob(off), knob(on)]).toEqual([3, 19]);
-  expect((on.shapes.words[6 * SHAPE + 5] ?? 0) >>> 16).toBe(CROSSED);
+  expect((on.shapes.words[3 * SHAPE + 5] ?? 0) >>> 16).toBe(CROSSED);
   // Number 1 is the button, and somebody holds it down.
   expect(said(draw(page(true, true), 1))[1]).toBe("pressed");
+});
+
+it("draws boxes that lie over each other in the order of a browser", () => {
+  const tree = drawing({
+    Home: screen({
+      // Much higher than its room, so everything in it lies over what comes below.
+      Low: column.high(10)({
+        Plain: button("Plain"),
+        Dark: toggle("Dark"),
+        Under: column({ Go: text("Go"), Hint: column.over("Home.Low.Under")({ A: button("A") }) }),
+      }),
+      Next: button("Next"),
+    }),
+  });
+  const { part } = layPage(tree, "Home", PHONE, {
+    skin: { ...SKIN, kinds: { ...SKIN.kinds, column: { fill: color(FILL.column) } } },
+    values: {
+      ...{ Plain: ask.Create, Next: ask.Create, Hint: { A: ask.Create } },
+      Dark: { on: false, onToggle: ask.Create },
+    },
+  });
+  expect(said(draw(part))).toEqual([
+    ...["screen", "column", "button", "words", "button", "words"],
+    // A switch, and a box that something can lie over, come after their neighbors.
+    ...["toggle edge", "edge", "words", "column", "words"],
+    ...["name", "name", "column", "button", "words", "name"],
+  ]);
 });

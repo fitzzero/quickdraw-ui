@@ -4,7 +4,7 @@
 // it asks.
 import type { Sits, Way } from "#bones/place";
 import type { Part } from "#engine/given";
-import { type Cell, type Cells, isLifted, isScroller, leastOf } from "#engine/page";
+import { type Cell, type Cells, isBlock, isLifted, isScroller, leastOf } from "#engine/page";
 
 /** What layout can't know by itself. On the web the twin answers, on iOS CoreText. */
 export interface Ruler {
@@ -75,9 +75,6 @@ const says = ({ part, cell }: Node): boolean =>
 
 /** Whether its height comes from outside, whatever is inside of it. A list never has one of its own. */
 const isHeld = ({ cell }: Node): boolean => (cell.isShared && !cell.rows) || cell.size[1] >= 0;
-/** Rows below each other, each as high as it wants. */
-const isBlock = ({ rows, along, box }: Cell): boolean =>
-  rows !== undefined && along === 1 && box.rest !== true;
 
 const shift = (sits: Sits, spare: number): number =>
   sits === "middle" ? half(spare) : sits === "end" ? spare : 0;
