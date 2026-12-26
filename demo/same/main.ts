@@ -38,11 +38,22 @@ interface Sum {
   most: number;
   worst: string;
   readonly different: string[];
+  texts: number;
+  /** Words whose lines end somewhere else on a board. */
+  readonly broken: string[];
+  /** The furthest that a board is off about how wide some words are. */
+  wide: number;
 }
-const sum: Sum = { screens: 0, boxes: 0, most: 0, worst: "", different: [] };
-function add(name: string, { boxes, worst, differences }: Compared): void {
+const sum: Sum = {
+  ...{ screens: 0, boxes: 0, most: 0, worst: "", different: [] },
+  ...{ texts: 0, broken: [], wide: 0 },
+};
+function add(name: string, { boxes, worst, differences, texts }: Compared): void {
   sum.screens++;
   sum.boxes += boxes;
+  sum.texts += texts.length;
+  sum.broken.push(...texts.filter(({ isSame }) => !isSame).map(({ words }) => words));
+  sum.wide = Math.max(sum.wide, ...texts.map(({ by }) => by));
   if (!worst) {
     return;
   }
@@ -94,18 +105,22 @@ function count(): void {
   go();
 }
 function say(isDone: boolean): void {
-  const { screens, boxes, most, worst, different } = sum;
+  const { screens, boxes, most, worst, different, texts, broken, wide } = sum;
   const result = find("result");
   const many = (number: number): string => number.toLocaleString("en");
   const verdict =
     different.length === 0
       ? `none is off by more than ${most.toFixed(2)} px.`
       : `${many(different.length)} screens differ.\n${different.slice(0, 5).join("\n")}`;
-  result.textContent = `${many(screens)} screens with ${many(boxes)} boxes: ${verdict}`;
+  const lines = `Lines that end somewhere else on a board: in ${many(broken.length)} of ${many(texts)} texts.`;
+  result.textContent = `${many(screens)} screens with ${many(boxes)} boxes: ${verdict}\n${lines}`;
   if (isDone) {
     result.dataset["different"] = String(different.length);
     result.dataset["most"] = String(most);
     result.dataset["worst"] = worst;
+    result.dataset["texts"] = String(texts);
+    result.dataset["broken"] = JSON.stringify(broken);
+    result.dataset["wide"] = String(wide);
   }
 }
 

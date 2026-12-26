@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { MEANS, pageOf } from "#board/fixture";
 import { layPage, type Means, numberOf } from "#board/lay";
-import { newRuler } from "#board/letters";
+import { newRuler, type Widths } from "#board/letters";
 
 /** Every letter is 10 pixels wide, so that a test can count in its head. */
 const TENS: Means = { ...MEANS, ruler: newRuler((text) => [...text].length * 10) };
@@ -33,9 +33,22 @@ it("breaks a line where the words say so, and leaves an empty one", () => {
   expect(lines("one\n\ntwo", 300)).toEqual(["one", "", "two"]);
 });
 
-it("breaks behind a hyphen, and in Chinese and Japanese behind every sign", () => {
+it("breaks behind a hyphen, and behind the question mark of a web address", () => {
   expect(lines("well-known", 60)).toEqual(["well-", "known"]);
+  expect(lines("-5 to -1", 50)).toEqual(["-5 to", "-1"]);
+  expect(lines("a.example/map?view=3", 150)).toEqual(["a.example/map?", "view=3"]);
+  expect(lines("no way?!", 70)).toEqual(["no", "way?!"]);
+});
+
+it("breaks behind every sign of Chinese and Japanese, but for some marks", () => {
   expect(lines("雨がやんだら猫が戻る", 40)).toEqual(["雨がやん", "だら猫が", "戻る"]);
+  // No line begins with 、or 」or 。and none ends with 「.
+  expect(lines("雨がやんだら、猫が「戻る」。", 50)).toEqual([
+    "雨がやんだ",
+    "ら、猫が",
+    "「戻る」。",
+  ]);
+  expect(lines("。「", 100)).toEqual(["。「"]);
 });
 
 it("breaks a word anywhere when it's longer than a whole line", () => {
@@ -44,8 +57,23 @@ it("breaks a word anywhere when it's longer than a whole line", () => {
   expect(lines("abc", 5)).toEqual(["a", "b", "c"]);
 });
 
+/** One text in a box that is made for it, so it has just the room that its words need. */
+function inRow(says: string, widths: Widths): { wide: number; lines: number } {
+  const { tree } = pageOf(`Page: screen\n  Bar: row, middle\n    Text: text "${says}", rest`);
+  const ruler = newRuler(widths);
+  const { page, part } = layPage(tree, "Page", { ...MEANS, ruler });
+  const at = numberOf(page, "Page.Bar.Text");
+  return { wide: ruler.wide(part, at), lines: ruler.linesOf(part, at).length };
+}
+
 it("knows how wide words are in one piece, whatever room they have", () => {
-  const { page, part } = pageOf(`Page: screen, 390 x 844\n  Row: row\n    Text: text "one two"`);
-  const at = numberOf(page, "Page.Row.Text");
-  expect(TENS.ruler.wide(part, at)).toBe(70);
+  expect(inRow("one two", (text) => text.length * 10)).toEqual({ wide: 70, lines: 1 });
+  // What takes the rest gets it in 64ths of a pixel, and that's a bit less than these need.
+  const wide = expect.closeTo(70.091) as number;
+  expect(inRow("one two", (text) => text.length * 10.013)).toEqual({ wide, lines: 1 });
+});
+
+it("measures a word together with the one before it, because that can pull it closer", () => {
+  const pulled: Widths = (text) => text.length * 10 - (text.match(/\S \S/g)?.length ?? 0);
+  expect(inRow("one two three", pulled)).toEqual({ wide: 128, lines: 1 });
 });

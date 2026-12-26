@@ -61,10 +61,21 @@ interface Piece extends Line {
   readonly whole: number;
 }
 const EAST = String.raw`\u3040-\u30ff\u3400-\u9fff\uff00-\uffef`;
-/** A line can end behind a space, behind a hyphen, and behind every sign of Chinese and Japanese. */
-const PIECE = new RegExp(String.raw`(?:[${EAST}]|[^\s${EAST}-]+-*|-+)[^\S\n]*|[^\S\n]+`, "g");
-/** Sizes are sums, so they're never exact to the last digit. */
-const NOTHING = 0.01;
+/** No line ends with one of these, */
+const OPEN = "「『（［｛〔〈《【";
+/** and none begins with one of those. */
+const SHUT = "、。，．・：；？！々ゝゞヽヾ」』）］｝〕〉》】";
+/** A line can end behind every other sign of Chinese and Japanese, */
+const SIGN = `(?![${OPEN}${SHUT}])[${EAST}]`;
+/** and behind a word, behind a hyphen in it, and behind the question mark of a web address. */
+const LETTER = String.raw`[^\s${EAST}${OPEN}${SHUT}]`;
+const WORD = String.raw`${LETTER}+?(?:-+|\?(?=\w)|(?!${LETTER}))`;
+const PIECE = new RegExp(
+  String.raw`(?:[${OPEN}]*(?:${SIGN}|${WORD})[${SHUT}]*|[${OPEN}${SHUT}]+)\s*|\s+`,
+  "g",
+);
+/** What takes the rest gets it in 64ths of a pixel. So it can be that much narrower than its own words. */
+const NOTHING = 0.02;
 
 class Words {
   /** How wide they are in one piece. */
@@ -81,15 +92,15 @@ class Words {
     this.wideOf = wideOf;
     let from = 0;
     this.rows = says.split("\n").map((row) => {
+      let before = "";
       const pieces = (row.match(PIECE) ?? [""]).map((text): Piece => {
         const letters = text.trimEnd();
-        const piece = {
-          from,
-          to: from + letters.length,
-          wide: wideOf(letters),
-          whole: wideOf(text),
-        };
+        // Behind another word, one can stand a bit closer to it, as in Arabic.
+        const left = wideOf(before);
+        const [wide, whole] = [wideOf(before + letters) - left, wideOf(before + text) - left];
+        const piece = { from, to: from + letters.length, wide, whole };
         from += text.length;
+        before = text;
         return piece;
       });
       from += 1;
@@ -133,12 +144,14 @@ class Words {
     const lines: Line[] = [];
     let line: Line = { from, to: from, wide: 0 };
     for (const letter of this.says.slice(from, to)) {
-      const wide = this.wideOf(letter);
-      if (line.to > line.from && line.wide + wide > room + NOTHING) {
+      const next = line.to + letter.length;
+      const wide = this.wideOf(this.says.slice(line.from, next));
+      if (line.to > line.from && wide > room + NOTHING) {
         lines.push(line);
-        line = { from: line.to, to: line.to, wide: 0 };
+        line = { from: line.to, to: next, wide: this.wideOf(letter) };
+      } else {
+        line = { from: line.from, to: next, wide };
       }
-      line = { from: line.from, to: line.to + letter.length, wide: line.wide + wide };
     }
     return [...lines, line];
   }
