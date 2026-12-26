@@ -5,10 +5,11 @@ import { Draft } from "#board/draft";
 import { type Edge, type Home, homeUnder, isOpen, slotIn, stateIn } from "#board/home";
 import { type Kid, type Laid, pictureOf } from "#board/lay";
 import { Names, withFreeName } from "#board/names";
+import { pairOf } from "#board/pair";
 import { leaving, type Reading } from "#board/reading";
 import { center, end, holds, other, type Point, type Rect, size, start } from "#board/rect";
-import { makeRow, pairOf, type Spot } from "#board/row";
 import { placedFor } from "#board/size";
+import { makeRow, type Spot } from "#board/wrap";
 
 /** A box in a hand, over a page. It can come from another page. */
 export interface Carry {
@@ -38,7 +39,8 @@ export function drop(laid: Laid, carry: Carry): Reading | undefined {
   const own = withFreeName(draft, laid, from, spot.path, word);
   const to = draft.move(own, spot.path, spot.place);
   const placed = placedFor(rect, spot.slot, slack, box, was.row ? 0 : 1);
-  draft.settle(to, box, { ...placed, ...(spot.path === home.path && stateIn(laid, home)) });
+  const now = { ...placed, ...(spot.path === home.path && stateIn(laid, home)) };
+  draft.settle(to, box, { now });
   return leaving(laid, word ? "beside" : "inside", draft, from, to);
 }
 
@@ -57,7 +59,11 @@ function wordUnder(laid: Laid, { kids, along }: Home, { at: hand, slack }: Carry
   return isNearEnd || (isInLine && isBehind) ? kid : undefined;
 }
 const besideWord = (draft: Draft, laid: Laid, home: Home, word: Kid, carry: Carry): Spot =>
-  makeRow(draft, pairOf(laid, home, [word], carry.rect, carry.slack), new Names(laid.page));
+  makeRow(
+    draft,
+    pairOf({ laid, rect: carry.rect, slack: carry.slack }, home, [word]),
+    new Names(laid.page),
+  );
 
 /** The nearest gap, or the one on this side of the box that the hand is on the edge of. */
 function gapUnder(home: Home, edge: Edge | undefined, { at: hand }: Carry): Spot {

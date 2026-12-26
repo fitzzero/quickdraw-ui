@@ -2,7 +2,7 @@
 import type { Way } from "#bones/place";
 import type { Rect } from "#engine/shape";
 
-export type { Rect };
+export type { Rect, Way };
 export type Point = readonly [x: number, y: number];
 const BOTH = [0, 1] as const;
 
@@ -32,6 +32,9 @@ export function shrink({ x, y, wide, high }: Rect, by: number): Rect {
 /** How much two of them share in one direction. */
 export const meet = (one: Rect, two: Rect, way: Way): number =>
   Math.max(0, Math.min(end(one, way), end(two, way)) - Math.max(start(one, way), start(two, way)));
+/** How much of the first one's side the second one covers, from 0 to 1. */
+export const shareAcross = (one: Rect, two: Rect, way: Way): number =>
+  meet(one, two, way) / Math.max(1, size(one, way));
 /** How many pixels both of them cover. */
 export const common = (one: Rect, two: Rect): number => meet(one, two, 0) * meet(one, two, 1);
 /** How much of the first one lies in the second one, from 0 to 1. */
@@ -51,3 +54,9 @@ export const distance = (one: Rect, two: Rect): number =>
   (apart(one, two, 0) + apart(one, two, 1)) / 2;
 const apart = (one: Rect, two: Rect, way: Way): number =>
   Math.abs(start(one, way) - start(two, way)) + Math.abs(end(one, way) - end(two, way));
+/** The smallest one that holds all of these. */
+export function spanOf(rects: readonly Rect[]): Rect {
+  const from = (way: Way): number => Math.min(...rects.map((rect) => start(rect, way)));
+  const to = (way: Way): number => Math.max(...rects.map((rect) => end(rect, way)));
+  return { x: from(0), y: from(1), wide: to(0) - from(0), high: to(1) - from(1) };
+}

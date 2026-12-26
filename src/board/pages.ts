@@ -190,3 +190,106 @@ Post: screen, 1280 x 800, row
   Page: rest
     Nothing: 240 x 80, middle
 `);
+
+/** The usual pages for a desk. Somebody draws the sidebar first, and somebody else the head. */
+export const DESKS = read(`
+Side first: screen, 1280 x 800, row
+  Side: 232 wide
+  Column: rest
+    Head: 60 high
+    Main: rest
+With a foot: screen, 1280 x 800, row
+  Side: 232 wide
+  Column: rest
+    Head: 60 high
+    Main: rest
+    Foot: 60 high
+Head first: screen, 1280 x 800
+  Head: 60 high
+  Row: row, rest
+    Side: 232 wide
+    Main: rest
+Three: screen, 1280 x 800
+  Head: 60 high
+  Row: row, rest
+    Side: 232 wide
+    Main: rest
+    Info: 260 wide
+Columns: screen, 1280 x 800, row
+  Side: 232 wide
+  Main: rest
+  Info: 260 wide
+Plain: screen, 1280 x 800
+  Head: 64 high
+  Main: rest
+  Foot: 56 high
+All around: screen, 1280 x 800
+  Head: 60 high
+  Row: row, rest
+    Side: 232 wide
+    Main: rest
+  Foot: 56 high
+Talk: screen, 1280 x 800, row
+  Side: 280 wide
+  Column: rest
+    Head: 60 high
+    Lines: rest
+    Write: 72 high
+  Who: 240 wide
+`);
+
+/** Full pages, as an agent makes them: most boxes in there are only as big as what is in them. */
+export const FULL = read(`
+Trips: screen, 1280 x 800
+  Head: row
+    "Your trips": title, rest
+    "New": button
+  Row: row, rest
+    Side: 232 wide
+      "Home": link
+      "Chats": link
+    List: rest
+      First: 72 high
+      Second: 72 high
+Orders: screen, 1280 x 800, row
+  Side: 232 wide
+    "Home": link
+    "People": link
+  Column: rest
+    Head: row
+      "All orders": title, rest
+      "Search": field, 240 wide
+    Table: rest
+      One: 48 high
+      Two: 48 high
+    Foot: row
+      Count: text "2 orders", rest
+      "Next": button
+Docs: screen, 1280 x 800
+  Bar: row
+    "How it works": title, rest
+    "Search": field, 300 wide
+  Row: row, rest
+    Links: 220 wide
+      "Start": link
+      "Boards": link
+    Words: rest
+      Story: text "Draw a box where you want one. The page makes room for it."
+      Photo: picture, 240 high
+    On this page: 200 wide
+      "Draw": link
+      "Undo": link
+Mails: screen, 1280 x 800, row
+  Rail: 64 wide
+    "In": button
+    "Out": button
+  Letters: 320 wide
+    One: 72 high
+    Two: 72 high
+  Letter: rest
+    "Lunch?": title
+    Text: text "Are you free at noon? The place at the corner is open again."
+    Answer: row, bottom
+      "Write back": field, rest
+      "Send": button
+`);

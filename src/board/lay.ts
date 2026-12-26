@@ -26,8 +26,12 @@ export interface Laid {
   readonly means: Means;
 }
 
-/** A screen without a size is a phone. */
-const PHONE = { wide: 390, high: 844 } as const;
+/** How big a page is at least. A screen without a size is a phone. */
+export const leastOf = ({
+  kind,
+  wide = 390,
+  high = kind === "screen" ? 844 : 0,
+}: Box): Pick<Rect, "wide" | "high"> => ({ wide, high });
 
 /** Lays out one page. It's at least as big as its screen, and grows with what is in it. */
 export function layPage(tree: Tree, screen: string, means: Means): Laid {
@@ -38,8 +42,7 @@ export function layPage(tree: Tree, screen: string, means: Means): Laid {
   const page = prepare(tree, screen, means.skin, nothingFor(top));
   const part = newPart(page);
   show(page, part, means.over);
-  const { kind, wide = PHONE.wide, high = kind === "screen" ? PHONE.high : 0 } = top;
-  layOut(part, means.ruler, { wide, high, isLeast: true });
+  layOut(part, means.ruler, { ...leastOf(top), isLeast: true });
   return { tree, page, part, means };
 }
 /** Code gives nothing to a page on a board. Said like this, the engine needn't look the page up. */

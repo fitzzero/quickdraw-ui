@@ -3,16 +3,28 @@ import { entryAt, isIn } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import type { Way } from "#bones/place";
 import type { Facts, Kind } from "#bones/tree";
-import { cellAt, type Kid, kidsOf, type Laid, pathOf, rectOf, stateOf } from "#board/lay";
+import {
+  cellAt,
+  insideOf,
+  type Kid,
+  kidsOf,
+  type Laid,
+  leastOf,
+  pathOf,
+  rectOf,
+  stateOf,
+} from "#board/lay";
 import {
   area,
   end,
   holds,
   isDeepIn,
+  meet,
   other,
   type Point,
   type Rect,
   share,
+  size,
   start,
 } from "#board/rect";
 import type { Slot } from "#board/size";
@@ -32,6 +44,10 @@ export interface Home {
   readonly gap: number;
   /** Across that way, it's only as big as what is in it. */
   readonly canGrow: boolean;
+  /** It scrolls, or it's as long as what is in it. So nothing can take the rest of its room. */
+  readonly isEndless: boolean;
+  /** So much longer than its screen a page is, because of what is in it. */
+  readonly over: number;
 }
 /** `way` is how the boxes in it are going to follow each other. */
 export function homeAt(laid: Laid, at: number, way = cellAt(laid.page, at).along): Home {
@@ -44,12 +60,45 @@ export function homeAt(laid: Laid, at: number, way = cellAt(laid.page, at).along
       ...{ x: x + padX, wide: Math.max(0, wide - padX * 2) },
       ...{ y: y + padY, high: Math.max(0, high - padY * 2) },
     },
-    ...{ kids: kidsOf(laid, at), along: cell.along, gap, canGrow: growsAcross(laid, cell) },
+    ...{
+      kids: kidsOf(laid, at),
+      along: cell.along,
+      gap,
+      canGrow: grows(laid, cell, other(cell.along)),
+    },
+    isEndless: cell.box.scrolls === true || grows(laid, cell, cell.along),
+    over: cell.up < 0 && cell.along === 1 ? high - (leastOf(cell.box).high || high) : 0,
   };
 }
-function growsAcross({ page }: Laid, { up, along, size, box }: Cell): boolean {
-  const way = other(along);
-  return up >= 0 && cellAt(page, up).along === way && size[way] < 0 && box.rest !== true;
+/**
+ * Whether it's only as big in this direction as what is in it. In a row, a box is as high as the row. So that
+ * depends on the row, and on whether somebody else in there holds it that high.
+ */
+function grows(laid: Laid, { at, up, size: own, sits, box }: Cell, way: Way): boolean {
+  if (up < 0) {
+    // A page has a size. Only a part that others use can go without a height.
+    return way === 1 && leastOf(box).high === 0;
+  }
+  if (own[way] >= 0) {
+    return false;
+  }
+  const around = cellAt(laid.page, up);
+  if (around.along === way) {
+    return box.rest !== true;
+  }
+  return sits[way] !== "fill" || (grows(laid, around, way) && !isHeld(laid, up, way, [at]));
+}
+/** Whether one of the others in there is as big by itself in this direction as these are now. */
+export function isHeld(
+  { page, part }: Laid,
+  up: number,
+  way: Way,
+  but: readonly number[],
+): boolean {
+  const most = Math.max(...but.map((at) => size(rectOf(part, at), way)));
+  return insideOf(page, up).some(
+    ({ at, size: own }) => part.isThere[at] === true && !but.includes(at) && own[way] > most - 1,
+  );
 }
 /** An empty box looks different from one with something in it, and this is about the second one. */
 function lookFor(
@@ -67,14 +116,13 @@ function lookFor(
 }
 /** The room between two boxes in there. `but` are those that are about to leave. */
 export function slotIn(
-  { inner, along, gap, cell, kids, canGrow }: Home,
+  { inner, along, gap, isEndless, over, kids, canGrow }: Home,
   before?: Kid,
   after?: Kid,
   but: readonly Kid[] = [],
 ): Slot {
   const isTaken = kids.some((kid) => kid.cell.box.rest === true && !but.includes(kid));
-  const isEndless = cell.box.scrolls === true;
-  return { inner, along, gap, before, after, isTaken, isEndless, canGrow };
+  return { inner, along, gap, before, after, isTaken, isEndless, over, canGrow };
 }
 
 /** In a box that shows a state, whatever a hand does is meant for that state. */
@@ -114,6 +162,34 @@ export function homesFor(laid: Laid, drawn: Rect, from: Point, slack: number): r
   return homes.slice(0, isDeep ? 1 : MOST);
 }
 const halfPadding = ({ look }: Cell): Point => [look.padX / 2, look.padY / 2];
+/** So much of a side counts as all of it. And so much of the page makes a bar or a sidebar. */
+const [WHOLE, LONG] = [0.8, 0.6];
+/**
+ * Whether somebody drew a bar or a sidebar right on the edge of this box, along a whole side of it. One can
+ * see that edge. So whoever does that doesn't mean a place in the box, but one beside it.
+ */
+export function isOnEdge({ page, part }: Laid, at: number, drawn: Rect): boolean {
+  const cell = cellAt(page, at);
+  if (!cell.holds || cell.isBare) {
+    return false;
+  }
+  const [rect, all, pad] = [rectOf(part, at), rectOf(part, 0), halfPadding(cell)];
+  const isAlong = (way: Way): boolean => {
+    const both = meet(drawn, rect, other(way));
+    const [before, after] = [
+      start(drawn, way) - start(rect, way),
+      end(rect, way) - end(drawn, way),
+    ];
+    return (
+      both > size(rect, other(way)) * WHOLE &&
+      both > size(all, other(way)) * LONG &&
+      meet(drawn, rect, way) > 0 &&
+      // Only at one of the two ends. Whoever draws over the whole box means something else.
+      before < pad[way] !== after < pad[way]
+    );
+  };
+  return isAlong(0) || isAlong(1);
+}
 /** It holds most of what was drawn, or the hand began in it. */
 function isMeant(
   { page, part }: Laid,

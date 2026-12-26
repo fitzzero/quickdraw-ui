@@ -7,6 +7,12 @@ import type { Box, Facts } from "#bones/tree";
 /** What a box says about its place in the one around it. Somewhere else, it isn't true any more. */
 const LOCAL = ["rest", "at", "onlyIn"] as const;
 
+/** What a box says about itself in a new place, and what it has no reason to say any more. */
+export interface Says {
+  readonly now: Facts;
+  readonly not?: readonly (keyof Facts)[];
+}
+
 export class Draft {
   readonly changes: Change[] = [];
 
@@ -34,9 +40,27 @@ export class Draft {
     }
   }
   /** Says what is true about a box in its new place. `was` is what it said before. */
-  settle(box: string, was: Box, now: Facts): void {
-    const news = Object.entries(now).filter(([name, value]) => was[name as keyof Facts] !== value);
-    const gone = LOCAL.filter((name) => was[name] !== undefined && now[name] === undefined);
-    this.set(box, Object.fromEntries(news) as Facts, gone);
+  settle(box: string, was: Box, { now, not = [] }: Says): void {
+    const gone = [...LOCAL, ...not].filter(
+      (name) => was[name] !== undefined && now[name] === undefined,
+    );
+    this.set(box, newsIn(was, now), gone);
+  }
+  /**
+   * The same in two steps, for a box that gets other company in between. What isn't true any more goes
+   * before that, because it might not go with them. What is new comes after it.
+   */
+  leave(box: string, was: Box, { now, not = [] }: Says): void {
+    const gone = [...LOCAL, ...not].filter(
+      (name) => was[name] !== undefined && now[name] !== was[name],
+    );
+    this.set(box, {}, gone);
+  }
+  arrive(box: string, was: Box, { now }: Says): void {
+    this.set(box, newsIn(was, now));
   }
 }
+const newsIn = (was: Box, now: Facts): Facts =>
+  Object.fromEntries(
+    Object.entries(now).filter(([name, value]) => was[name as keyof Facts] !== value),
+  ) as Facts;

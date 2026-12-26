@@ -49,11 +49,8 @@ function putBack(draft: Draft, { path, row, home, kid, place }: Left): void {
     return;
   }
   const at = sitsLike(row, kid, home.row ? 0 : 1);
-  draft.settle(draft.move(own, into, place), kid, {
-    ...(row.rest && { rest: true }),
-    ...(at && { at }),
-    ...state,
-  });
+  const now = { ...(row.rest && { rest: true as const }), ...(at && { at }), ...state };
+  draft.settle(draft.move(own, into, place), kid, { now });
 }
 /** The place of the row, and across the one of the box, where the row says nothing about that. */
 function sitsLike(row: Box, kid: Box, along: Way): Facts["at"] {
