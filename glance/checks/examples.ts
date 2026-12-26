@@ -130,7 +130,10 @@ const EXAMPLES: readonly Example[] = [
   {
     drawing: "04-game-page",
     asks: 'Which boxes directly inside Table can be seen in the case called "empty"? Name all, also',
-    right: ["Nobody", "Nobody; none can always be seen", "Nobody, no others"],
+    right: [
+      ...["Nobody", "Nobody; none can always be seen", "Nobody, no others"],
+      "Nobody; no box is always visible",
+    ],
     wrong: ["None", "none can always be seen", "Best", "Nobody, Best", "empty"],
   },
   {

@@ -201,8 +201,11 @@ function countTable(rounds: ReadonlyMap<Round, Collected>): string {
   return table(["Round", "Reader", "Calls answered", "Tokens in", "Tokens out"], rows);
 }
 
-/** The whole page, from the marked answers of every round. */
-export function report(rounds: ReadonlyMap<Round, Collected>): string {
+/** The whole page, from the marked answers of every round and what somebody noted about it. */
+export function report(
+  rounds: ReadonlyMap<Round, Collected>,
+  notesOf: (round: Round) => string | undefined,
+): string {
   const [first, mixed, full] = ROUNDS.map((round) => rounds.get(round)) as [
     Collected,
     Collected,
@@ -210,6 +213,10 @@ export function report(rounds: ReadonlyMap<Round, Collected>): string {
   ];
   const limits = limitsOf(full);
   const hasFull = full.reads.length > 0;
+  const noted = (round: Round): string[] => {
+    const notes = notesOf(round);
+    return notes === undefined ? [] : ["### Notes", notes];
+  };
   const proof = proofOf(first, mixed, winnerOf(first).base);
   const parts = [
     "# What came out",
@@ -217,7 +224,7 @@ export function report(rounds: ReadonlyMap<Round, Collected>): string {
       ? limitLines(limits, readersIn(full.reads))
       : "**The full round hasn't been asked yet, so no limit is decided.**",
     "`bun glance/score.ts` writes this page from the saved answers.",
-    ...(first.reads.length > 0 ? firstRound(first) : []),
+    ...(first.reads.length > 0 ? [...firstRound(first), ...noted("1")] : []),
     ...(proof
       ? [
           "## The proof of a mixed winner",
@@ -229,7 +236,7 @@ export function report(rounds: ReadonlyMap<Round, Collected>): string {
             }`,
         ]
       : []),
-    ...(hasFull ? fullRound(full, limits) : []),
+    ...(hasFull ? [...fullRound(full, limits), ...noted("2")] : []),
     "## What it took",
     "Without the calls that failed. An open call never counts as wrong.",
     countTable(rounds),
