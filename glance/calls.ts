@@ -62,16 +62,16 @@ const THRICE = { small: 3, large: 3 };
 
 const JOBS: Readonly<Record<Round, readonly Job[]>> = {
   "1": [
-    { task: "change", forms: ["today", "marks", "blocks"], runs: ONCE },
-    { task: "read", forms: ["today", "marks", "blocks"], runs: { small: 3, large: 1 } },
+    { task: "change", forms: ["today", "marks", "blocks", "typed"], runs: ONCE },
+    { task: "read", forms: ["today", "marks", "blocks", "typed"], runs: { small: 3, large: 1 } },
   ],
   mixed: [{ task: "read", forms: ["ours"], runs: { small: 3, large: 1 } }],
   "2": [
     { task: "ten", forms: ["ours"], runs: ONCE, drawings: ["03", "09"] },
     { task: "ten-small", forms: ["ours"], runs: ONCE, drawings: ["03", "09"] },
-    { task: "change", forms: ["ours", "html"], runs: ONCE },
+    { task: "change", forms: ["ours", "typed", "html"], runs: ONCE },
     { task: "change-small", forms: ["ours"], runs: ONCE },
-    { task: "read", forms: ["ours", "html"], runs: THRICE },
+    { task: "read", forms: ["ours", "typed", "html"], runs: THRICE },
     { task: "read", forms: ["json", "picture"], runs: ONCE },
     { task: "read-page", forms: ["ours"], runs: ONCE },
     { task: "guess", forms: ["ours"], runs: ONCE },

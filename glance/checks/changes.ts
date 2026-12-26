@@ -1,13 +1,13 @@
 // The changes: do they go there and back, and does the marking know right from wrong?
 import { load } from "../calls";
 import { after, type Change, changes } from "../change";
-import { dissolve, isDone, kept, type Said } from "../compare";
+import { dissolve, isDone, kept, renameBack, type Said } from "../compare";
 import { formOf, type FormName } from "../forms";
 import { apply } from "../ops";
 import * as ours from "../ours";
 import { fit, pickThree } from "../pick";
 import { type Drawing, equal } from "../tree";
-import { type Found, WORDINGS } from "./shared";
+import { type Found, WHOLE } from "./shared";
 
 const tell = (facts: Parameters<typeof ours.facts>[0]): string =>
   ours.facts(facts, (path) => path).join(", ");
@@ -24,13 +24,13 @@ function onTree(drawing: Drawing, { there, back }: Change): string[] {
     ...(equal(after(now, back), drawing) ? [] : ["isn't undone by its opposite"]),
     ...(small ? [] : ["differs as a small change"]),
     ...(undone ? [] : ["isn't undone by small changes"]),
-    ...Object.entries(WORDINGS).flatMap(([form, { read, write }]) =>
+    ...Object.entries(WHOLE).flatMap(([form, { read, write }]) =>
       equal(read(write(now)), now) ? [] : [`comes back from ${form} as another drawing`],
     ),
   ];
 }
 
-const ANSWERED: readonly FormName[] = ["today", "marks", "blocks", "html"];
+const ANSWERED: readonly FormName[] = ["today", "marks", "blocks", "typed", "html"];
 
 /** Whether the marking takes the key for right, and the old text and an empty one for wrong. */
 function asMarked(drawing: Drawing, change: Change): string[] {
@@ -42,7 +42,7 @@ function asMarked(drawing: Drawing, change: Change): string[] {
     }
     const text = write(after(drawing, there));
     const [start, key, empty] = [read(write(drawing)), read(text), read("")];
-    const named = read(renamed ? text.replaceAll(renamed[0], renamed[1]) : text);
+    const named = renamed ? renameBack(key, ...renamed) : key;
     const back = around === undefined ? named : dissolve(named, around);
     const done = (now: Said): boolean => isDone(key, start, now, touched);
     const rest = (now: Said): number => {

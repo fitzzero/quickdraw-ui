@@ -4,7 +4,7 @@ import type { Said } from "../compare";
 import * as html from "../html";
 import * as json from "../json";
 import { type Drawing, equal, settle, spots } from "../tree";
-import { type Found, WORDINGS } from "./shared";
+import { type Found, WHOLE } from "./shared";
 
 /** What the drawings hold: boxes and arrows. */
 const SIZES: Readonly<Record<string, readonly [boxes: number, arrows: number]>> = {
@@ -54,7 +54,7 @@ function lost(drawing: Drawing): string[] {
   const things = JSON.parse(json.write(drawing)) as { x?: number; w?: number; h?: number }[];
   const placed = things.filter(({ w = 0, h = 0 }) => w > 0 && h > 0);
   return [
-    ...Object.entries(WORDINGS).flatMap(([form, { read, write }]) =>
+    ...Object.entries(WHOLE).flatMap(([form, { read, write }]) =>
       equal(read(write(drawing)), drawing) ? [] : [`comes back from ${form} as another one`],
     ),
     ...(html.print(list) === text && pieces === 0
@@ -71,7 +71,7 @@ function lost(drawing: Drawing): string[] {
 export function thereAndBack(): Found {
   const drawings = load();
   return {
-    said: `${drawings.size} drawings come back the same from Marks, Blocks, the winner and HTML`,
+    said: `${drawings.size} drawings come back the same from Marks, Blocks, the winner, typed code and HTML`,
     wrong: [...drawings].flatMap(([name, drawing]) =>
       lost(drawing).map((what) => `${name} ${what}`),
     ),

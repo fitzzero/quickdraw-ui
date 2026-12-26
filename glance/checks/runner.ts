@@ -1,7 +1,7 @@
 // The runner: what it does when it is stopped, and when an answer does not count.
 import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Call, nameOf } from "../calls";
+import { type Call, callsOf, makePapers, nameOf } from "../calls";
 import { claude, Failed, readAgy, type Reader, READERS, start } from "../readers";
 import { Runner } from "../runner";
 import { writeResults } from "../score";
@@ -105,6 +105,7 @@ export function thrownAway(): Promise<Found> {
     const saved = new Store(home, "1").lines(reader.name);
     const calls = readFileSync(join(home, "calls"), "utf8").split("\n").filter(Boolean).length;
     const strange = saved.filter(({ model, answer }) => model !== reader.model || answer === "");
+    const total = callsOf("1", makePapers("1"), reader).length;
     const events = [
       `{"event":"init","init":{"model":"m"}}`,
       `{"event":"step_update","step_update":{"conversation_id":"c","step_type":"agent_response"}}`,
@@ -133,8 +134,10 @@ export function thrownAway(): Promise<Found> {
     return {
       said: `${FAULTS.length} answers that don't count were thrown away and asked again`,
       wrong: [
-        ...(left === 0 && saved.length === 72 ? [] : [`${saved.length} of 72 calls answered`]),
-        ...(calls === 72 + FAULTS.length ? [] : [`${calls} calls for 72 answers`]),
+        ...(left === 0 && saved.length === total
+          ? []
+          : [`${saved.length} of ${total} calls answered`]),
+        ...(calls === total + FAULTS.length ? [] : [`${calls} calls for ${total} answers`]),
         ...(strange.length === 0 ? [] : [`${strange.length} answers were saved that don't count`]),
         ...(told ===
         "1: x c 5 | failed c | failed c | failed at a limit undefined | failed undefined"

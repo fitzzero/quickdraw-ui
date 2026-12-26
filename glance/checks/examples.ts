@@ -207,6 +207,24 @@ const CASES: readonly Case[] = [
     less: 1,
   },
   {
+    what: "with a word that nobody knows",
+    only: ["typed 08-night-post"],
+    make: (text) => text.replace("Vault: box({", "Vault: box.bold({"),
+    less: 1,
+  },
+  {
+    what: "with a list whose line says nothing",
+    only: ["typed 08-night-post"],
+    make: (text) => text.replace("Vault: box({", '"Va.ult": box({'),
+    less: 9,
+  },
+  {
+    what: "without the line that holds everything",
+    only: ["typed 08-night-post", "typed 03-one-chat"],
+    make: (text) => text.replace("export default drawing({\n", ""),
+    less: 1,
+  },
+  {
     what: "with a list whose line says nothing",
     only: ["marks 08-night-post", "blocks 08-night-post"],
     make: (text) => text.replace(/^(?:box )?Vault$/m, "Va.ult"),

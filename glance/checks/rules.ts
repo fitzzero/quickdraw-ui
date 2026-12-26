@@ -5,7 +5,7 @@ import type { Collected, Read, Rewritten } from "../collect";
 import type { FormName } from "../forms";
 import { Runner } from "../runner";
 import { writeResults } from "../score";
-import { limitsOf, proofOf, winnerOf } from "../verdict";
+import { limitsOf, proofOf, typedOf, winnerOf } from "../verdict";
 import { inFolder, knows, options } from "./home";
 import type { Found } from "./shared";
 
@@ -104,13 +104,26 @@ function full(right: Right, small: readonly [done: number, kept: number] = [20, 
     .join("");
 }
 
+/** Whether typed code is close enough to the winner's text. `kept` is out of a thousand. */
+function typed(right: Right, kept: readonly [text: number, code: number] = [1000, 1000]): string {
+  const changes = [
+    ...changed("change", "ours", [20, kept[0]]),
+    ...changed("change", "typed", [20, kept[1]]),
+  ];
+  return typedOf(collected({ reads: reads(["ours", "typed"], right), changes }), "ours")
+    .map(({ fits }) => (fits ? "yes" : "no"))
+    .join(" ");
+}
+
 const both =
   (...all: readonly Right[]): Right =>
   (one) =>
     Math.min(...all.map((right) => right(one)));
 
 /** What happens, what comes out, and what should. */
-const cases = (): readonly (readonly [what: string, found: string, wanted: string])[] => [
+type Case = readonly [what: string, found: string, wanted: string];
+
+const winners = (): readonly Case[] => [
   ["both are equal", first(() => 1), "marks MMMMMMMM"],
   ["Blocks is 2 points ahead", first(misses("marks", A, 1)), "blocks BBBBBBBB"],
   [
@@ -168,6 +181,9 @@ const cases = (): readonly (readonly [what: string, found: string, wanted: strin
     first(both(misses("marks", ["next"], 2), misses("blocks", ["next"], 2))),
     "marks MMMMMMMM mixed next",
   ],
+];
+
+const limits = (): readonly Case[] => [
   ["everything is right", full(() => 1), ""],
   [
     "one reader has only 79% right",
@@ -190,14 +206,32 @@ const cases = (): readonly (readonly [what: string, found: string, wanted: strin
   ],
 ];
 
+/** The answers are for all readers, for Claude and for Gemini. */
+const code = (): readonly Case[] => [
+  ["typed code is as good as the text", typed(() => 1), "yes yes yes"],
+  ["typed code leaves 2 points less", typed(() => 1, [1000, 980]), "yes yes yes"],
+  ["typed code leaves 3 points less", typed(() => 1, [1000, 970]), "no yes yes"],
+  ["typed code reads 2.4 points worse", typed(misses("typed", ["next", "many"], 2)), "no yes yes"],
+  [
+    "typed code reads 4.7 points worse in one family",
+    typed(misses("typed", ["next", "many"], 4, NAMES.slice(2))),
+    "no yes no",
+  ],
+  [
+    "typed code reads 3.5 points worse in one family",
+    typed(misses("typed", ["next", "many"], 3, NAMES.slice(2))),
+    "yes yes yes",
+  ],
+];
+
 export function rules(): Found {
-  const all = cases();
+  const all = [...winners(), ...limits(), ...code()];
   const small = collected({ reads: reads(["marks"], () => 1) });
   const again = collected({ reads: reads(["ours"], misses("ours", ["next"], 1)) });
   const proof = proofOf(small, again, "marks");
   const open = limitsOf(collected({ reads: reads(["ours", "html"], () => 1), counts: [] }));
   return {
-    said: `${all.length} tallies at the edge of the rules for the winner and the limits`,
+    said: `${all.length} tallies at the edge of the rules for the winner, the limits and typed code`,
     wrong: [
       ...all
         .filter(([, found, wanted]) => found !== wanted)
@@ -224,7 +258,7 @@ export function averaged(): Promise<Found> {
     await new Runner(options(home, "1", [sometimes])).run();
     const [round] = [...writeResults(home).values()];
     const wrong = (round?.reads ?? []).filter(({ right }) => Math.abs(right - 2 / 3) > 1e-9);
-    const forms = ["today", "marks", "blocks"] as const;
+    const forms = ["today", "marks", "blocks", "typed"] as const;
     const total = [...makePapers("1").values()]
       .flatMap(({ questions: items }) => forms.map((form) => itemsFor(items, form).length))
       .reduce((sum, count) => sum + count, 0);

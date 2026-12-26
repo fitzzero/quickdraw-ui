@@ -1,18 +1,18 @@
 // Checks the whole test without asking a model: bun glance/check.ts
 import { everyChange, together } from "./checks/changes";
+import { compiled, typedMistakes } from "./checks/compiler";
 import { sizes, thereAndBack } from "./checks/drawings";
 import { examples, messy, spoiled } from "./checks/examples";
 import { madeUp } from "./checks/marking";
 import { mistakes, pages } from "./checks/pages";
 import { privateNames, prompts } from "./checks/private";
-import { enough, keys, nothingOnTop, ownWords } from "./checks/questions";
+import { enough, keys, nothingOnTop, ownWords, solved } from "./checks/questions";
 import { averaged, rules } from "./checks/rules";
 import { staysOpen, stopAndGo, thrownAway } from "./checks/runner";
-import { solved } from "./checks/solve";
 
 const CHECKS = [
   ...[sizes, thereAndBack, everyChange, together],
-  ...[pages, mistakes],
+  ...[pages, mistakes, compiled, typedMistakes],
   ...[keys, solved, enough, nothingOnTop, ownWords, examples, messy, spoiled],
   ...[privateNames, prompts],
   ...[madeUp, averaged, rules, stopAndGo, thrownAway, staysOpen],

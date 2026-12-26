@@ -2,7 +2,9 @@
 import * as blocks from "../blocks";
 import * as marks from "../marks";
 import * as ours from "../ours";
+import { read } from "../parse";
 import type { Drawing } from "../tree";
+import { write } from "../typed";
 
 export interface Found {
   /** What this check has looked at. */
@@ -11,11 +13,20 @@ export interface Found {
   readonly wrong: readonly string[];
 }
 
-export interface Wording {
-  readonly PAGE: string;
+/** A form that holds everything, so it goes back into the same tree. */
+export interface Whole {
   readonly read: (text: string) => Drawing;
   readonly write: (drawing: Drawing) => string;
 }
 
-/** The two wordings and the winner. */
-export const WORDINGS: Readonly<Record<string, Wording>> = { marks, blocks, ours };
+/** The two wordings and the winner. Each has a page that explains it. */
+export const WORDINGS: Readonly<Record<string, Whole & { readonly PAGE: string }>> = {
+  marks,
+  blocks,
+  ours,
+};
+
+export const WHOLE: Readonly<Record<string, Whole>> = {
+  ...WORDINGS,
+  "typed code": { read, write },
+};

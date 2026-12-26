@@ -4,7 +4,17 @@ import { type Round, ROUNDS, type Task } from "./calls";
 import type { Collected, Read, Rewritten } from "./collect";
 import type { FormName } from "./forms";
 import { READERS } from "./readers";
-import { type Limit, limitsOf, proofOf, readersOf, share, shareOf, winnerOf } from "./verdict";
+import {
+  behind,
+  type Limit,
+  limitsOf,
+  proofOf,
+  readersOf,
+  share,
+  shareOf,
+  typedOf,
+  winnerOf,
+} from "./verdict";
 
 const percent = (value: number | undefined): string =>
   value === undefined ? "" : `${value.toFixed(1)}%`;
@@ -22,6 +32,7 @@ const FORM_NAMES: Readonly<Record<FormName, string>> = {
   marks: "Marks",
   blocks: "Blocks",
   ours: "The winner",
+  typed: "Typed code",
   html: "HTML",
   json: "JSON",
   picture: "A picture",
@@ -114,6 +125,7 @@ function firstRound(first: Collected): string[] {
       better === "" ? "Today's form wins no kind." : `Today's form wins ${better}.`
     } ${mixed ? "The winner takes words from both, so it has to read these drawings once more." : "The winner is unmixed."}`,
     changeTable("Three changes in one call", first.changes),
+    ...typedCode(first, base, false),
     kindTable(first.reads),
   ];
 }
@@ -148,6 +160,36 @@ function fullRound(full: Collected, limits: readonly Limit[]): string[] {
     kindTable(full.reads),
     changeTable("Three changes in one call", full.changes),
     ...(full.rows.length > 0 ? [changeTable("Ten changes and back, one a call", full.rows)] : []),
+    ...typedCode(full, "ours", true),
+  ];
+}
+
+/** Whether the file in a repository can be typed code. */
+function typedCode(collected: Collected, text: FormName, isLast: boolean): string[] {
+  const all = typedOf(collected, text);
+  if (all.length === 0) {
+    return [];
+  }
+  const fits = all.every((one) => one.fits);
+  const kinds = behind(collected, text);
+  const name = FORM_NAMES[text];
+  return [
+    `**Can the drawing be typed code? ${fits ? "Yes" : "No"}${isLast ? "" : ", so far"}.** It may be ` +
+      "at most 2 points behind the short text over all readers and 4 in either family, in reading " +
+      `and in what is left after a change.${
+        fits || kinds.length === 0 ? "" : ` In reading it's behind in ${kinds.join(", ")}.`
+      }`,
+    table(
+      ["", `Right: ${name}`, "Right: typed code", `Left: ${name}`, "Left: typed code", "Fits"],
+      all.map(({ who, right, kept, fits: is }) => [
+        who,
+        percent(right.text),
+        percent(right.code),
+        percent(kept.text),
+        percent(kept.code),
+        is ? "yes" : "**no**",
+      ]),
+    ),
   ];
 }
 

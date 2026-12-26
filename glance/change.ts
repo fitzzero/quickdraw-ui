@@ -121,7 +121,7 @@ const add: Maker = ({ sheet, spot, name, parent, plain, leaf }) => {
   }
   const { name: own, ...facts } = box;
   const inside = parent === undefined ? "" : ` inside ${parent}`;
-  const words = isBackEnd ? "" : ` The screen says "${own}" on it.`;
+  const words = isBackEnd ? "" : ` The screen shows "${own}" on it.`;
   return [
     {
       kind: "add",

@@ -3,7 +3,7 @@
 import { type Question, questions } from "./ask";
 import { type Call, isRow, type Item, itemsFor, type Paper } from "./calls";
 import { after, type Change, changes, type Step } from "./change";
-import { dissolve, isDone, kept, type Said, type Share } from "./compare";
+import { dissolve, isDone, kept, renameBack, type Said, type Share } from "./compare";
 import { formOf, type FormName } from "./forms";
 import { inWords, isRight, numbered } from "./judge";
 import { apply } from "./ops";
@@ -130,14 +130,12 @@ function reading(form: FormName): (text: string) => Said {
   return read;
 }
 
-/** What the text says with the names and the boxes that a change brought taken back. */
-function takeBack(text: string, made: readonly Change[], read: (text: string) => Said): Said {
-  const names = made.reduce(
-    (now, { renamed }) => (renamed ? now.replaceAll(renamed[0], renamed[1]) : now),
-    text,
-  );
-  return made.reduce((now, { around }) => (around ? dissolve(now, around) : now), read(names));
-}
+/** What a text said before the changes brought new names and boxes around others. */
+const takeBack = (text: Said, made: readonly Change[]): Said =>
+  made.reduce((now, { renamed, around }) => {
+    const named = renamed ? renameBack(now, ...renamed) : now;
+    return around === undefined ? named : dissolve(named, around);
+  }, text);
 
 /** Marks an answer that changes a drawing in one call. */
 export function markChange(call: Call, drawing: Drawing, paper: Paper, answer: string): Changed {
@@ -154,13 +152,12 @@ export function markChange(call: Call, drawing: Drawing, paper: Paper, answer: s
     const others = steps.filter((step) => step !== change.there);
     return isDone(read(key), read(write(after(drawing, ...others))), said, change.touched);
   });
-  const back = { ...takeBack(text, made, read), lost: said.lost };
   return {
     done: { same: done.length, of: made.length },
     kept: kept(
       read(write(drawing)),
-      takeBack(key, made, read),
-      back,
+      takeBack(read(key), made),
+      takeBack(said, made),
       new Set(made.flatMap(({ touched }) => touched)),
     ),
   };

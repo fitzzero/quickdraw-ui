@@ -221,8 +221,8 @@ function drop(rows: string[], at: number): number {
   return gone.length;
 }
 
-/** A fact that no drawing has. A box that gets it is never the same as another one. */
-const SPOILED = "turned 9999 left";
+/** A turn that no drawing has. A box that gets it is never the same as another one. */
+export const SPOILED = 9999;
 
 /**
  * Reads as much of a text as can be read. A box with a fact that can't be read is there, so
@@ -250,7 +250,7 @@ export function readMost(
       tried.set(at, times + 1);
       const space = row.slice(0, indent(row));
       if (facts !== "" && times === 0) {
-        rows[at] = `${space}${name}: ${SPOILED}`;
+        rows[at] = `${space}${name}: turned ${SPOILED} left`;
       } else if (facts !== "" && times === 1) {
         // It may be a line that has no facts, but holds others.
         rows[at] = space + name;

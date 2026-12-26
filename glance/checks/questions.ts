@@ -4,9 +4,11 @@ import { load } from "../calls";
 import { changes } from "../change";
 import { FORMS } from "../forms";
 import { inWords, isRight } from "../judge";
-import { find, KINDS, settle, SIDES, spots } from "../tree";
+import { type Drawing, find, KINDS, settle, SIDES, spots } from "../tree";
 import { PLACES } from "../words";
 import type { Found } from "./shared";
+
+export { solved } from "./solve";
 
 const all = (): [name: string, asked: Question[]][] =>
   [...load()].map(([name, drawing]) => [name, questions(drawing)]);
@@ -62,7 +64,7 @@ export function nothingOnTop(): Found {
 }
 
 /** A drawing that has everything, with names that are no words. */
-function everything(): Parameters<typeof settle>[0] {
+export function everything(): Drawing {
   const kinds = KINDS.slice(1).map((kind, at) => ({ name: `Zk${at}`, kind, words: `Zw${at}` }));
   const near = SIDES.flatMap((side) => [
     { side, to: "Za", by: 7 },
@@ -118,8 +120,9 @@ function vocabulary(): Set<string> {
  * ones, what boxes and arrows are called, and the two sides that `next` asks for.
  */
 const SHARED = new Set([
-  ...["a", "as", "b", "d", "from", "in", "it", "of", "the", "to"],
-  ...["arrow", "arrows", "box", "data", "end", "front", "link", "name", "screen", "side"],
+  ...["a", "as", "at", "b", "d", "from", "in", "it", "of", "the", "to"],
+  ...["arrow", "arrows", "box", "data", "drawing", "end", "front", "link", "name", "screen"],
+  "side",
   ...["start", "type", "right", "below"],
 ]);
 

@@ -228,3 +228,13 @@ export function dissolve({ parts, arrows, lost }: Said, name: string): Said {
     lost,
   };
 }
+
+/** Gives a box its old name back, everywhere. The new one is a word that nothing else has. */
+export function renameBack({ parts, arrows, lost }: Said, now: string, before: string): Said {
+  const old = (part: Part): Part => ({
+    name: part.name === now ? before : part.name,
+    facts: part.facts.replaceAll(now, before),
+    kids: part.kids.map(old),
+  });
+  return { parts: parts.map(old), arrows: arrows.map((one) => one.replaceAll(now, before)), lost };
+}
