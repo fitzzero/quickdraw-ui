@@ -8,9 +8,14 @@ import * as ours from "./ours";
 const list = (items: readonly Item[]): string =>
   items.map(({ text }, index) => `${index + 1}. ${text}`).join("\n");
 
+/**
+ * The last sentence says what the questions mean by a box. Blocks and typed code have `box` as
+ * a word for the plain ones only, and without it a small model counts no others.
+ */
 const HOW =
   'each on a line of its own, like "1: answer". Write nothing else. Use the names as they ' +
-  "stand in the drawing. Several names are separated by commas.";
+  "stand in the drawing. Several names are separated by commas. In the questions, every " +
+  "screen, button, text, service, database and so on is called a box.";
 
 function readPrompt(task: Task, form: FormName, text: string, asked: string): string {
   const answerThem = `Answer the questions about it, ${HOW}\n\n${asked}\n`;

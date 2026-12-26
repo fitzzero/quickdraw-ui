@@ -1,6 +1,7 @@
 // Marks the saved answers and writes the tables: bun glance/score.ts
 //   --wrong 20   prints that many answers that were marked wrong. Read them before you
 //                believe a table: a question or the marking may be at fault.
+//   --round 2    only answers of that round
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -37,10 +38,15 @@ function printWrong(rounds: ReadonlyMap<Round, Collected>, count: number): void 
 
 if (import.meta.main) {
   const { values } = parseArgs({
-    options: { home: { type: "string", default: import.meta.dirname }, wrong: { type: "string" } },
+    options: {
+      home: { type: "string", default: import.meta.dirname },
+      wrong: { type: "string" },
+      round: { type: "string" },
+    },
   });
   const rounds = writeResults(values.home);
+  const wanted = [...rounds].filter(([round]) => round === (values.round ?? round));
   if (values.wrong !== undefined) {
-    printWrong(rounds, Number(values.wrong));
+    printWrong(new Map(wanted), Number(values.wrong));
   }
 }

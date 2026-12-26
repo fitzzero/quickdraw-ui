@@ -8,7 +8,6 @@ import { checkName, PLACES, take, unknown } from "./words";
 
 /** Facts that are a word alone. */
 const FLAGS: ReadonlyMap<string, Facts> = new Map<string, Facts>([
-  ["row", { row: true }],
   ["rest", { rest: true }],
   ["many", { many: true }],
   ["scrolls", { scrolls: true }],
@@ -19,19 +18,21 @@ const SIZES: ReadonlyMap<string, "w" | "h" | "thick"> = new Map([
   ["high", "h"],
   ["thick", "thick"],
 ]);
-/** Facts with words, a name or an address. */
-const NAMES: ReadonlyMap<string, "words" | "over" | "state"> = new Map([
-  ["says", "words"],
+/** Facts with a name or an address. */
+const NAMES: ReadonlyMap<string, "over" | "state"> = new Map([
   ["over", "over"],
   ["onlyIn", "state"],
 ]);
 
-/** Every word that a chain can start or go on with. */
-export const KNOWN = [
-  ...["row", "same", ...STARTS.keys()],
-  ...[...FLAGS.keys(), ...SIZES.keys(), ...NAMES.keys(), ...BESIDE.keys()],
+/** Every word that a chain can start with, and every one it can go on with. */
+const FIRST = ["row", "column", "same", ...STARTS.keys()];
+const LATER = [
+  ...["row", "column", ...FLAGS.keys(), ...SIZES.keys(), ...NAMES.keys(), ...BESIDE.keys()],
   ...["at", "turned", "to", "states"],
 ];
+/** The words that take two values. All others take one, or have no brackets. */
+const TWO = new Set(["turned", "to", ...BESIDE.keys()]);
+export const KNOWN = [...FIRST, ...LATER];
 
 type Node = TypeScript.Node;
 type Expression = TypeScript.Expression;
@@ -40,7 +41,8 @@ type Expression = TypeScript.Expression;
 interface Link {
   readonly word: string;
   readonly node: Node;
-  readonly values: readonly Expression[];
+  /** Missing without brackets. */
+  readonly values?: readonly Expression[];
 }
 
 let loaded: typeof TypeScript | undefined;
@@ -56,6 +58,8 @@ export class Parser {
   /** The boxes that said something nobody can read. */
   readonly spoiled = new Set<Box>();
   lost = 0;
+  /** The boxes that say `column`. The tree has no word for it: it's what a box does anyway. */
+  private readonly columns = new Set<Box>();
   private readonly ts = typescript();
   private readonly file: TypeScript.SourceFile;
   private readonly starts = new Map<Arrow, Box>();
@@ -121,13 +125,10 @@ export class Parser {
     const { ts } = this;
     const node = this.bare(raw);
     if (ts.isIdentifier(node)) {
-      return [{ word: node.text, node, values: [] }];
+      return [{ word: node.text, node }];
     }
     if (ts.isPropertyAccessExpression(node)) {
-      return [
-        ...this.chain(node.expression),
-        { word: node.name.text, node: node.name, values: [] },
-      ];
+      return [...this.chain(node.expression), { word: node.name.text, node: node.name }];
     }
     if (ts.isCallExpression(node)) {
       const links = this.chain(node.expression);
@@ -135,7 +136,7 @@ export class Parser {
       const [value] = node.arguments;
       const holds = value !== undefined && ts.isObjectLiteralExpression(this.bare(value));
       // `high(56)` gives its number to `high`, and `high(56)({ ... })` holds boxes.
-      if (last && !(holds && last.word !== "states")) {
+      if (last && !last.values && !(holds && last.word !== "states")) {
         return [...links.slice(0, -1), { ...last, values: [...node.arguments] }];
       }
       return [...links, { word: "", node, values: [...node.arguments] }];
@@ -144,7 +145,7 @@ export class Parser {
   }
 
   private text(link: Link, at: number): string {
-    const value = link.values[at] && this.bare(link.values[at]);
+    const value = link.values?.[at] && this.bare(link.values[at]);
     if (!value || !this.ts.isStringLiteralLike(value)) {
       throw new Error(`${link.word} wants words in quotes`);
     }
@@ -152,7 +153,7 @@ export class Parser {
   }
 
   private number(link: Link, at: number): number {
-    const value = link.values[at] && this.bare(link.values[at]);
+    const value = link.values?.[at] && this.bare(link.values[at]);
     if (!value || !this.ts.isNumericLiteral(value)) {
       throw new Error(`${link.word} wants a number`);
     }
@@ -160,25 +161,38 @@ export class Parser {
   }
 
   /** What the start of a chain says. */
-  private startFact(link: Link): Facts {
-    if (link.word === "row") {
-      return { row: true };
-    }
-    if (link.word === "same") {
+  private startFact(box: Box, link: Link): Facts {
+    const { word, values } = link;
+    if (word === "same") {
       return { same: this.text(link, 0) };
     }
-    if (!STARTS.has(link.word)) {
-      throw unknown(link.word, KNOWN.slice(0, STARTS.size + 2));
+    if (word !== "row" && word !== "column" && !STARTS.has(word)) {
+      throw unknown(word, FIRST);
     }
-    const kind = STARTS.get(link.word);
-    return kind === undefined ? {} : { kind };
+    const kind = STARTS.get(word);
+    if (kind !== undefined) {
+      if (values && values.length > 1) {
+        throw new Error(`${word} has a value too many in its brackets`);
+      }
+      return { kind, ...(values ? { words: this.text(link, 0) } : {}) };
+    }
+    if (values) {
+      throw new Error(`${word} shows no words, that takes a kind: text("..."), button("...")`);
+    }
+    if (word === "column") {
+      this.columns.add(box);
+    }
+    return word === "row" ? { row: true } : {};
   }
 
   /** What another word of it says. */
   private fact(link: Link): Facts {
     const { word, values } = link;
     const flag = FLAGS.get(word);
-    if (flag && values.length === 0) {
+    if (flag) {
+      if (values) {
+        throw new Error(`${word} has no brackets`);
+      }
       return flag;
     }
     const [size, name, side] = [SIZES.get(word), NAMES.get(word), BESIDE.get(word)];
@@ -193,7 +207,7 @@ export class Parser {
       return { [name]: words };
     }
     if (side) {
-      const by = values.length > 1 ? { by: this.number(link, 1) } : {};
+      const by = values && values.length > 1 ? { by: this.number(link, 1) } : {};
       return { near: [{ side, to: this.text(link, 0), ...by }] };
     }
     return this.place(link);
@@ -202,41 +216,92 @@ export class Parser {
   private place(link: Link): Facts {
     const { word } = link;
     if (word !== "at" && word !== "turned") {
-      throw unknown(word, KNOWN.slice(STARTS.size + 2));
+      throw unknown(word, LATER);
+    }
+    if (word === "turned") {
+      const [degrees, side] = [this.number(link, 0), this.text(link, 1)];
+      if (side !== "left" && side !== "right") {
+        throw new Error(`turned wants "left" or "right" behind the number`);
+      }
+      return { turned: degrees * (side === "left" ? 1 : -1) };
     }
     const where = this.text(link, 0);
-    if (word === "turned") {
-      if (where !== "left" && where !== "right") {
-        throw new Error(`turned wants "left" or "right"`);
-      }
-      return { turned: this.number(link, 1) * (where === "left" ? 1 : -1) };
-    }
     if (!PLACES.some((place) => place === where)) {
       throw unknown(where, PLACES);
     }
     return { at: where };
   }
 
+  /** Which way the boxes inside go is said once, and a screen has a way of its own. */
+  private takeWay(box: Box, { word, values }: Link): void {
+    if (values) {
+      throw new Error(`${word} has no brackets for that`);
+    }
+    if (box.row || this.columns.has(box)) {
+      throw new Error(`${word} doesn't go with what this line says before it`);
+    }
+    if (word === "column" && box.kind === "screen") {
+      throw new Error("a screen goes from top to bottom without a word for it");
+    }
+    if (word === "column") {
+      this.columns.add(box);
+    } else {
+      box.row = true;
+    }
+  }
+
+  /** Whether a box may hold others: a row, a column or a screen. */
+  private checkHolder(box: Box, node: Node): void {
+    this.try(node, box, () => {
+      if (!box.row && !this.columns.has(box) && box.kind !== "screen") {
+        throw new Error("a box that holds others is a row or a column");
+      }
+    });
+  }
+
+  private takeArrow(box: Box, link: Link): void {
+    const does = link.values && link.values.length > 1 ? this.text(link, 1) : "";
+    const arrow: Arrow = { from: "", to: this.text(link, 0), does };
+    this.drawing.arrows.push(arrow);
+    this.starts.set(arrow, box);
+    this.where.set(arrow, this.line(link.node));
+  }
+
+  /** Reads the boxes inside, all at once or by the state they are there in. */
+  private takeBoxes(box: Box, { word, node, values }: Link): void {
+    const [value] = values ?? [];
+    if (!value) {
+      throw new Error("a box that holds others has them in its brackets: column({ ... })");
+    }
+    this.checkHolder(box, node);
+    const kids = (box.kids ??= []);
+    if (word === "") {
+      this.boxes(value, kids);
+      return;
+    }
+    this.each(value, (state, inside) => {
+      checkName(state);
+      this.boxes(inside, kids, state);
+    });
+  }
+
   /** Reads one word into its box. */
   private take(box: Box, link: Link): void {
-    const [value] = link.values;
-    if (link.word === "to") {
-      const does = link.values.length > 1 ? this.text(link, 1) : "";
-      const arrow: Arrow = { from: "", to: this.text(link, 0), does };
-      this.drawing.arrows.push(arrow);
-      this.starts.set(arrow, box);
-      this.where.set(arrow, this.line(link.node));
-    } else if (link.word === "" && value) {
-      this.boxes(value, (box.kids ??= []));
-    } else if (link.word === "states" && value) {
-      const kids = (box.kids ??= []);
-      this.each(value, (state, inside) => {
-        checkName(state);
-        this.boxes(inside, kids, state);
-      });
+    const { word, values = [] } = link;
+    if (box.kids) {
+      throw new Error("what is known about a box stands before the boxes inside");
+    }
+    if (values.length > (TWO.has(word) ? 2 : 1)) {
+      throw new Error(`${word || "a box"} has a value too many in its brackets`);
+    }
+    if (word === "row" || word === "column") {
+      this.takeWay(box, link);
+    } else if (word === "to") {
+      this.takeArrow(box, link);
+    } else if (word === "" || word === "states") {
+      this.takeBoxes(box, link);
     } else {
-      const fact = this.fact(link);
-      take(box, fact, link.word);
+      take(box, this.fact(link), word);
     }
   }
 
@@ -276,7 +341,7 @@ export class Parser {
     this.where.set(box, this.line(node));
     if (start) {
       this.try(start.node, box, () => {
-        take(box, this.startFact(start), start.word);
+        take(box, this.startFact(box, start), start.word);
       });
     }
     for (const link of links) {

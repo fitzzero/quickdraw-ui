@@ -131,49 +131,26 @@ const winners = (): readonly Case[] => [
     "marks BMMMMMMM mixed",
   ],
   [
-    "Blocks has 4 more answers in states",
-    first(misses("marks", ["state"], 1)),
+    "Blocks has 5 more answers in states",
+    first(both(misses("marks", ["state"], 1), misses("marks", ["state"], 2, NAMES.slice(0, 1)))),
     "marks MMMMBMMM mixed",
   ],
+  ["Blocks has 4 more answers in states", first(misses("marks", ["state"], 1)), "marks MMMMMMMM"],
   [
-    "Blocks has 3 more answers in states",
-    first(misses("marks", ["state"], 1, NAMES.slice(0, 3))),
-    "marks MMMMBMMM mixed",
-  ],
-  [
-    "Blocks has 3 more, though its weakest reader did worse",
-    first(
-      both(
-        misses("marks", ["state"], 2, NAMES.slice(0, 3)),
-        misses("blocks", ["state"], 3, NAMES.slice(3)),
-      ),
-    ),
-    "marks MMMMBMMM mixed",
-  ],
-  [
-    "Blocks has 2 more, though its weakest reader did worse",
-    first(
-      both(
-        misses("marks", ["state"], 2, NAMES.slice(0, 3)),
-        misses("blocks", ["state"], 4, NAMES.slice(3)),
-      ),
-    ),
+    "Blocks has 4 more in states, all of them from one reader",
+    first(misses("marks", ["state"], 4, NAMES.slice(0, 1))),
     "marks MMMMMMMM",
   ],
   [
-    "Blocks has 2 more, and its weakest reader did better",
-    first(misses("marks", ["state"], 2, NAMES.slice(0, 1))),
-    "marks MMMMBMMM mixed",
-  ],
-  [
-    "both miss as much, but Marks with one reader only",
+    "Blocks is 2 points ahead, and Marks has 5 more answers in what goes on",
     first(
       both(
-        misses("marks", ["many"], 2, ["claude-small"]),
-        misses("blocks", ["many"], 1, NAMES.slice(0, 2)),
+        misses("marks", A, 2),
+        misses("blocks", ["grows"], 1),
+        misses("blocks", ["grows"], 2, NAMES.slice(0, 1)),
       ),
     ),
-    "marks MMMBMMMM mixed",
+    "blocks BBMBBBBB mixed",
   ],
   [
     "today's form wins what stands side by side",

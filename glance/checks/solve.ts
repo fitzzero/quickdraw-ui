@@ -58,7 +58,7 @@ const ANSWERS: readonly (readonly [question: RegExp, answer: Answer])[] = [
       names(things.filter((thing) => thing.name === name).flatMap(({ around }) => around ?? [])),
   ],
   [
-    /^Which box comes directly after (.+), and does it stand/,
+    /^Which box comes directly after (.+) in the layout, and does it stand/,
     ([name], sheet) => {
       const thing = one(sheet, name);
       const all = thing.around?.inside ?? [];
@@ -67,7 +67,10 @@ const ANSWERS: readonly (readonly [question: RegExp, answer: Answer])[] = [
   ],
   [
     /^Count the boxes directly inside (.+)\. What/,
-    ([name], sheet) => String(one(sheet, name).inside.length),
+    ([name], sheet) => {
+      const { inside, grouped } = one(sheet, name);
+      return grouped ? "1" : String(inside.length);
+    },
   ],
   [
     /^(?:An arrow starts|Arrows start) at (.+)\. At which/,
@@ -98,8 +101,10 @@ const ANSWERS: readonly (readonly [question: RegExp, answer: Answer])[] = [
   ],
   [
     /^(?:The screen )?(.+) gets 100 (?:wider|taller)\. Which one of the boxes directly inside (.+) gets/,
-    ([screen, name], sheet) =>
-      names(one(sheet, name === "it" ? screen : name).inside.filter(({ grows }) => grows)),
+    ([screen, name], sheet) => {
+      const { inside, grouped } = one(sheet, name === "it" ? screen : name);
+      return grouped ? "a group without a name" : names(inside.filter(({ grows }) => grows));
+    },
   ],
   [/^What is (.+)\? a\) /, ([name], sheet) => MEANINGS[one(sheet, name).kind ?? ""] ?? ""],
   [/^Which words does the screen show on (.+)\?$/, ([name], sheet) => one(sheet, name).words ?? ""],

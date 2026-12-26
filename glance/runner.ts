@@ -20,6 +20,8 @@ export interface Options {
   readonly home: string;
   readonly round: Round;
   readonly readers: readonly Reader[];
+  /** Only calls whose name fits. A row of calls goes by its first one. */
+  readonly only?: RegExp;
   readonly atOnce: number;
   /** In milliseconds: no new call after `last`, and everything ends at `end`. */
   readonly last: number;
@@ -100,9 +102,12 @@ export class Runner {
     this.answers.set(reader.name, new Map(lines));
     this.tries.set(reader.name, this.store.tries(reader.name));
     const rows = new Map<string, Call[]>();
-    for (const call of callsOf(this.options.round, this.papers, reader)) {
+    const { round, only } = this.options;
+    for (const call of callsOf(round, this.papers, reader)) {
       const name = nameOf({ ...call, step: 1 });
-      rows.set(name, [...(rows.get(name) ?? []), call]);
+      if (!only || only.test(name)) {
+        rows.set(name, [...(rows.get(name) ?? []), call]);
+      }
     }
     return [...rows.values()].map((calls) => ({ reader, calls, busy: false }));
   }

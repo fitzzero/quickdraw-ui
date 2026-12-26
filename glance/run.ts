@@ -2,15 +2,16 @@
 //
 // It starts no new call after 45 seconds and ends within a minute. The next start goes on
 // where this one stopped, so start it again until it says that nothing is open.
+//   --only    asks only the calls whose name fits, such as "read typed 03-one-chat 1". Read the
+//             wrong answers of a few before you ask the rest: --only "^read .* 1$"
 //   --dry     prints the calls and about how many tokens they take, and asks nobody
 //   --again   asks the calls once more that failed four times
 //   --clean   deletes the sessions that a program kept for this round, and no others
 import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { rightAnswer, textFor } from "./answers";
-import { type Call, callsOf, drawingsOf, makePapers, type Round, ROUNDS } from "./calls";
+import { type Call, callsOf, drawingsOf, makePapers, nameOf, type Round, ROUNDS } from "./calls";
 import type { FormName } from "./forms";
-import { DECIDED } from "./ours";
 import { promptOf } from "./prompts";
 import { AT_ONCE, type Reader, READERS } from "./readers";
 import { NORMAL, Runner } from "./runner";
@@ -27,11 +28,13 @@ const PICTURE = 2600;
 const thousands = (count: number): string => `${Math.round(count / 1000)}k`;
 
 /** Prints what a round would ask, and asks nobody. */
-function dry(store: Store, round: Round, readers: readonly Reader[]): void {
+function dry(store: Store, round: Round, readers: readonly Reader[], only: RegExp): void {
   const papers = store.papers() ?? makePapers(round);
   const drawings = drawingsOf(round);
   const all = readers.map((reader) => {
-    const calls = callsOf(round, papers, reader);
+    const calls = callsOf(round, papers, reader).filter((call) =>
+      only.test(nameOf({ ...call, step: 1 })),
+    );
     let [into, out] = [0, 0];
     const tasks = new Map<string, number>();
     for (const call of calls) {
@@ -80,7 +83,7 @@ async function ask(
   store: Store,
   round: Round,
   family: Reader["family"],
-  home: string,
+  only: RegExp,
 ): Promise<void> {
   const readers = READERS.filter((reader) => reader.family === family);
   const unlock = store.lock(family);
@@ -88,7 +91,11 @@ async function ask(
     const say = (text: string): void => {
       console.log(text);
     };
-    const runner = new Runner({ home, round, readers, atOnce: AT_ONCE[family], say, ...NORMAL });
+    const { home } = store;
+    const runner = new Runner({
+      ...{ home, round, readers, only, atOnce: AT_ONCE[family], say },
+      ...NORMAL,
+    });
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       process.once(signal, () => {
         runner.stop();
@@ -107,12 +114,25 @@ async function ask(
   }
 }
 
+/** The questions that were saved when the round began count, also when the code has new ones. */
+function checkPapers(store: Store, round: Round): void {
+  const saved = store.papers();
+  const text = (papers: ReadonlyMap<string, unknown>): string => JSON.stringify([...papers]);
+  if (saved && round !== "mixed" && text(saved) !== text(makePapers(round))) {
+    console.log(
+      `results/${round}/asked.json has other questions than the code makes now, and it counts. ` +
+        "If it's an old one, take the one from the repository.",
+    );
+  }
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
       round: { type: "string" },
       family: { type: "string" },
       home: { type: "string", default: import.meta.dirname },
+      only: { type: "string", default: "" },
       dry: { type: "boolean", default: false },
       again: { type: "boolean", default: false },
       clean: { type: "boolean", default: false },
@@ -124,16 +144,14 @@ async function main(): Promise<void> {
     throw new Error(`say --round ${ROUNDS.join(" or ")} and --family claude or gemini`);
   }
   const { home } = values;
+  const only = new RegExp(values.only);
   const store = new Store(home, round);
   const readers = READERS.filter((reader) => reader.family === family);
   if (values.dry) {
-    dry(store, round, readers);
+    dry(store, round, readers, only);
   } else if (values.clean) {
     clean(store);
   } else {
-    if (round !== "1" && !DECIDED && family !== "made-up") {
-      throw new Error("the first round hasn't decided yet what stands in ours.ts");
-    }
     if (family === "made-up" && home === import.meta.dirname) {
       throw new Error("the made-up readers need a folder of their own, with --home");
     }
@@ -142,7 +160,8 @@ async function main(): Promise<void> {
         store.saveTries(name, new Map());
       }
     }
-    await ask(store, round, family, home);
+    checkPapers(store, round);
+    await ask(store, round, family, only);
   }
 }
 

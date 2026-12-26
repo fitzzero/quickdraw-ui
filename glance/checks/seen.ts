@@ -17,6 +17,8 @@ export interface Thing {
   w?: number;
   h?: number;
   grows?: boolean;
+  /** Whether only a group without a name is directly inside, and the boxes are in there. */
+  grouped?: boolean;
   many?: boolean;
   state?: string;
   scrolls?: boolean;
@@ -203,6 +205,7 @@ export function fromToday(text: string): Sheet {
     Object.assign(own, {
       around,
       row,
+      grouped: row,
       grows: facts.split(" ").includes("fill"),
       w: number(w) ?? (around?.row ? size : undefined),
       h: number(h) ?? (around?.row ? undefined : size),
