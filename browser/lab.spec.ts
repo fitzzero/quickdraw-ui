@@ -74,6 +74,37 @@ test("the engine draws the page in the middle, and a switch gives it to the brow
   }
 });
 
+test("a page that goes before the engine is ready keeps its colors", async ({ page }) => {
+  // As on a phone that takes its time for the first program. Not every browser here can say so.
+  await page.addInitScript(() => {
+    const { prototype } = WebGL2RenderingContext;
+    const { getExtension, getProgramParameter } = prototype;
+    prototype.getExtension = function extension(this: unknown, name: string): unknown {
+      const isAsked = name === "KHR_parallel_shader_compile";
+      return isAsked ? {} : Reflect.apply(getExtension, this, [name]);
+    } as typeof getExtension;
+    prototype.getProgramParameter = function parameter(program, name): unknown {
+      const isReady = document.documentElement.hasAttribute("data-ready");
+      return name === 0x91b1 ? isReady : Reflect.apply(getProgramParameter, this, [program, name]);
+    };
+  });
+  await page.reload();
+  await says(page, "Chats");
+  const canvas = middle(page).locator("canvas");
+  await expect(canvas).toHaveCount(1);
+  await page.keyboard.press("ArrowRight");
+  await says(page, "Chats page");
+  await expect(canvas).toHaveCount(1);
+  await page.evaluate(() => document.documentElement.setAttribute("data-ready", ""));
+  await expect(canvas).toBeVisible();
+  const color = await page
+    .locator(".slide")
+    .first()
+    .getByText("New", { exact: true })
+    .evaluate((words) => getComputedStyle(words).color);
+  expect(color).not.toBe("rgba(0, 0, 0, 0)");
+});
+
 test("light, dark, and with names or without, whoever draws", async ({ page }, info) => {
   const canvas = middle(page).locator("canvas");
   const picture = (): Promise<Buffer> => middle(page).locator(".frame").screenshot();

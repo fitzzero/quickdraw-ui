@@ -266,6 +266,8 @@ class Player {
     this.watcher.disconnect();
     cancelAnimationFrame(this.asked);
     this.painter?.close();
+    // It may not have been ready yet, and nobody waits for it now.
+    this.painter = undefined;
     this.canvas.remove();
     this.sheets.color(true);
   }
