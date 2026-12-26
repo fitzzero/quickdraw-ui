@@ -9,7 +9,7 @@
 //   --clean   deletes the sessions that a program kept for this round, and no others
 import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
-import { rightAnswer, textFor } from "./answers";
+import { knowsAll, rightAnswer, textFor } from "./answers";
 import { type Call, callsOf, drawingsOf, makePapers, nameOf, type Round, ROUNDS } from "./calls";
 import type { FormName } from "./forms";
 import { promptOf } from "./prompts";
@@ -114,14 +114,17 @@ async function ask(
   }
 }
 
-/** The questions that were saved when the round began count, also when the code has new ones. */
+/** The questions that were saved when the round began count. But somebody has to know their keys. */
 function checkPapers(store: Store, round: Round): void {
-  const saved = store.papers();
-  const text = (papers: ReadonlyMap<string, unknown>): string => JSON.stringify([...papers]);
-  if (saved && round !== "mixed" && text(saved) !== text(makePapers(round))) {
-    console.log(
-      `results/${round}/asked.json has other questions than the code makes now, and it counts. ` +
-        "If it's an old one, take the one from the repository.",
+  const [saved, drawings] = [store.papers(), drawingsOf(round)];
+  const strange = [...(saved ?? [])].filter(([name, paper]) => {
+    const drawing = drawings.get(name);
+    return !drawing || !knowsAll(paper, drawing);
+  });
+  if (strange.length > 0) {
+    throw new Error(
+      `results/${round}/asked.json has questions that the code doesn't know any more. Take the one ` +
+        "from the repository, or delete it when nobody has asked them yet.",
     );
   }
 }

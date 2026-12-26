@@ -6,6 +6,7 @@ import { claude, Failed, readAgy, type Reader, READERS, start } from "../readers
 import { Runner } from "../runner";
 import { writeResults } from "../score";
 import { Store } from "../store";
+import { TRACES } from "../traces";
 import { inFolder, knows, options, printed, sleep } from "./home";
 import type { Found } from "./shared";
 
@@ -71,6 +72,43 @@ export function onlySome(): Promise<Found> {
         ...(open === 0 && new Set(all).size === all.length
           ? []
           : ["one was asked twice, or never"]),
+      ],
+    };
+  });
+}
+
+/** What a program tells its model about somebody. Put together, so that this file holds none. */
+const PATH = ["", "home", "somebody", "work"].join("/");
+const ADDRESS = ["somebody", "example.org"].join("@");
+const CONTEXT =
+  "<system-reminder>\nAs you answer the user's questions, you can use the following context:\n" +
+  `# userEmail\n${ADDRESS}\n</system-reminder>\n`;
+
+/** A reader that repeats all of that. None of it may be saved, and its answers still count. */
+export function nothingPrivate(): Promise<Found> {
+  return inFolder(async (home) => {
+    const talks: Reader = {
+      ...knows,
+      ask: async (prompt, stop, right) => {
+        const reply = await knows.ask(prompt, stop, right);
+        const answer = `<system-reminder>\n${reply.answer}\n</system-reminder>\n`;
+        return { ...reply, answer: `${CONTEXT}${answer}I am in ${PATH}, write to ${ADDRESS}` };
+      },
+    };
+    await new Runner({ ...options(home, "1", [talks]), only: / marks .* 1$/ }).run();
+    const saved = new Store(home, "1").lines(talks.name).map(({ answer }) => answer);
+    const [round] = [...writeResults(home).values()];
+    const [reads, changes] = [round?.reads ?? [], round?.changes ?? []];
+    const found = TRACES.filter(([, find]) => saved.some((answer) => answer.search(find) >= 0));
+    return {
+      said: `${saved.length} answers that repeat an address and a path, saved without them`,
+      wrong: [
+        ...found.map(([what]) => `an answer was saved with ${what}`),
+        ...(saved.some((answer) => answer.includes("<system-reminder>")) ? ["and with tags"] : []),
+        ...(reads.length > 0 && reads.every(({ right }) => right === 1) ? [] : ["reading fails"]),
+        ...(changes.length > 0 && changes.every(({ done }) => done.same === done.of)
+          ? []
+          : ["changing fails"]),
       ],
     };
   });

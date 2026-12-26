@@ -6,7 +6,7 @@ import { formOf, type FormName } from "../forms";
 import { apply } from "../ops";
 import * as ours from "../ours";
 import { fit, pickThree } from "../pick";
-import { type Drawing, equal } from "../tree";
+import { type Drawing, equal, spots } from "../tree";
 import { type Found, WHOLE } from "./shared";
 
 const tell = (facts: Parameters<typeof ours.facts>[0]): string =>
@@ -28,6 +28,23 @@ function onTree(drawing: Drawing, { there, back }: Change): string[] {
       equal(read(write(now)), now) ? [] : [`comes back from ${form} as another drawing`],
     ),
   ];
+}
+
+/**
+ * Whether a change only names a case that a neighbor has, in a box that is always there. With
+ * any other one, readers look for the case elsewhere, or let the box around show in it as well.
+ */
+function asPeopleSay(drawing: Drawing, { kind, there, touched: [name] }: Change): string[] {
+  const all = spots(after(drawing, there));
+  const spot = all.find(({ box }) => box.name === name);
+  if (kind !== "state" || !spot) {
+    return [];
+  }
+  const isShared = spot.list.some((one) => one !== spot.box && one.state === spot.box.state);
+  const around = all.filter(({ path }) => spot.path.startsWith(`${path}.`));
+  return isShared && around.every(({ box }) => box.state === undefined)
+    ? []
+    : ["names a case that no neighbor has"];
 }
 
 const ANSWERED: readonly FormName[] = ["today", "marks", "blocks", "typed", "html"];
@@ -61,15 +78,20 @@ function asMarked(drawing: Drawing, change: Change): string[] {
 
 export function everyChange(): Found {
   let count = 0;
-  const wrong = [...load()].flatMap(([name, drawing]) =>
+  const all = [...load()].flatMap(([name, drawing]) =>
     changes(drawing).flatMap((change) => {
       count += 1;
-      return [...onTree(drawing, change), ...asMarked(drawing, change)].map(
-        (what) => `${name}: "${change.there.say}" ${what}`,
-      );
+      const wrong = [
+        ...[...onTree(drawing, change), ...asPeopleSay(drawing, change)],
+        ...asMarked(drawing, change),
+      ];
+      return wrong.map((what) => `${name}: "${change.there.say}" ${what}`);
     }),
   );
-  return { said: `${count} changes and their opposites, on the tree and in every form`, wrong };
+  return {
+    said: `${count} changes and their opposites, on the tree and in every form`,
+    wrong: all,
+  };
 }
 
 /** Three changes that go into one call have to give the same drawing in any order. */
