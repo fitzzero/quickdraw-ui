@@ -39,6 +39,11 @@ test("arrow keys flip through the pages, and quick presses add up", async ({ pag
   await says(page, "Chat page");
 });
 
+test("there is a way to a board that one can draw on", async ({ page }) => {
+  await page.getByRole("link", { name: "A board to draw on" }).click();
+  await expect(page.getByText("A box, to begin a page.")).toBeVisible();
+});
+
 test("where there is code, the page works, whoever draws it", async ({ page }) => {
   const dialog = middle(page).getByRole("dialog", { name: "Ask" });
   const first = middle(page).getByRole("listitem").first();

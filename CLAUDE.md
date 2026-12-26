@@ -35,6 +35,8 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **A browser draws a box with `position` after its neighbors.** So the twin only has that where the engine does the same (`isRaised` in `src/engine/page.ts`), and boxes that lie over each other look alike.
 - **Shapes count in pixels of the page.** They know neither how many pixels the screen has nor how far somebody zoomed in. Only the table of places does, and only the painter rounds.
 - **After a press, the HTML is right before the event is over.** An iPhone opens its keyboard only then. So nothing between a press and the HTML waits for a frame or a promise. The picture may come with the next frame.
+- **Whatever a hand does on the board is an `Act`** (`src/web/board/act.ts`): it moves once for each picture, shows what would happen, and only its end changes the drawing. So Escape and a second finger leave nothing behind.
+- **A hand never waits for the board.** What takes longer than a few milliseconds on a full page goes on in the next picture, as `Search` does in `src/board/land.ts`.
 - **Nothing runs while nothing changes,** and one change is one picture. `browser/counts.spec.ts` counts.
 - **What an element says about its box stands in `saidOf`** (`src/twin/html.ts`), once for both: the page as text, and the page that runs.
 - **No CSS rule such as `* ~ *`.** With one, a browser looks at the whole page again for every new row.

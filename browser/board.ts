@@ -1,0 +1,162 @@
+// Hands on the board of the lab, as people move them: a mouse, or fingers.
+import { type CDPSession, expect, type Locator, type Page } from "playwright/test";
+
+type Point = readonly [x: number, y: number];
+interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly wide: number;
+  readonly high: number;
+}
+/** What a page of the lab gives to the console. */
+interface Lab {
+  readonly board: { readonly where: (at: string) => Rect | undefined };
+}
+/** What is on the board: the text of the drawing, the sentences beside it, and where all of that lies. */
+export interface Kept {
+  readonly text: string;
+  readonly places: Readonly<Record<string, Point>>;
+  readonly says: readonly string[];
+  readonly spots: readonly Point[];
+}
+
+export class Board {
+  readonly page: Page;
+  /** Whatever went wrong on the page. */
+  readonly errors: string[] = [];
+  private readonly touch: CDPSession | undefined;
+
+  private constructor(page: Page, touch?: CDPSession) {
+    [this.page, this.touch] = [page, touch];
+    page.on("pageerror", (error) => this.errors.push(String(error.stack ?? error)));
+  }
+  /** Opens an empty board, for a mouse or for a finger. Only Chrome lets a test move a finger. */
+  static async open(page: Page, isFinger = false, query = ""): Promise<Board> {
+    const touch = isFinger ? await page.context().newCDPSession(page) : undefined;
+    const board = new Board(page, touch);
+    await page.goto(`/board/index.html${query}`);
+    await expect(page.getByText("Draw. A line, to write on.")).toBeVisible();
+    return board;
+  }
+
+  get isFinger(): boolean {
+    return this.touch !== undefined;
+  }
+
+  // --- what is there
+
+  async kept(): Promise<Kept> {
+    // What a hand has done is kept a moment later.
+    await this.rest();
+    return this.page.evaluate(() => {
+      const kept = localStorage.getItem("quickdraw-board");
+      const { text = "", beside = {} } = (kept ? JSON.parse(kept) : {}) as {
+        text?: string;
+        beside?: {
+          places?: Record<string, readonly [number, number]>;
+          notes?: readonly { says: string; at: readonly [number, number] }[];
+        };
+      };
+      const { places = {}, notes = [] } = beside;
+      return {
+        ...{ text, places },
+        ...{ says: notes.map(({ says }) => says), spots: notes.map(({ at }) => at) },
+      };
+    });
+  }
+  /** The text without its numbers, which depend on the hand. */
+  async shape(): Promise<string> {
+    const { text } = await this.kept();
+    return text
+      .replaceAll(/\d+ (high|wide)/g, "N $1")
+      .replaceAll(/^( .*?)\d+ x \d+/gm, "$1N x N")
+      .trim();
+  }
+  private see(at: string): Promise<Rect | undefined> {
+    return this.page.evaluate((path) => (window as unknown as Lab).board.where(path), at);
+  }
+  async isShown(at: string): Promise<boolean> {
+    await this.rest();
+    return (await this.see(at)) !== undefined;
+  }
+  /** Where a box is in the window. */
+  async where(at: string): Promise<Rect> {
+    await this.rest();
+    const rect = await this.see(at);
+    expect(rect, `where ${at} is`).toBeDefined();
+    return rect as Rect;
+  }
+  /** The address of a box on the first page: in it, or in a row or a column that nobody drew. */
+  async find(name: string): Promise<string> {
+    const rows = ["", "Row.", "Column.", "Row.Column.", "Column.Row."];
+    for (const path of rows.map((row) => `Page.${row}${name}`)) {
+      if (await this.isShown(path)) {
+        return path;
+      }
+    }
+    throw new Error(`nothing is called ${name}`);
+  }
+  /** A point in a box: 0 is its left or upper edge, and 1 the other one. */
+  async spot(at: string, across = 0.5, down = 0.5): Promise<Point> {
+    const { x, y, wide, high } = await this.where(at);
+    return [x + wide * across, y + high * down];
+  }
+  /** Two pictures later, everything has arrived. */
+  async rest(): Promise<void> {
+    await this.page.evaluate(
+      () =>
+        new Promise<void>((then) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => then()));
+        }),
+    );
+  }
+
+  // --- one hand
+
+  async down([x, y]: Point): Promise<void> {
+    if (this.touch) {
+      await this.fingers([[x, y]], "touchStart");
+    } else {
+      await this.page.mouse.move(x, y);
+      await this.page.mouse.down();
+    }
+  }
+  async move([fromX, fromY]: Point, [x, y]: Point, steps = 6): Promise<void> {
+    for (let k = 1; k <= steps; k++) {
+      const at: Point = [fromX + ((x - fromX) * k) / steps, fromY + ((y - fromY) * k) / steps];
+      await (this.touch ? this.fingers([at], "touchMove") : this.page.mouse.move(...at));
+    }
+  }
+  async up(): Promise<void> {
+    await (this.touch ? this.fingers([], "touchEnd") : this.page.mouse.up());
+    await this.rest();
+  }
+  async pull(from: Point, to: Point, steps?: number): Promise<void> {
+    await this.down(from);
+    await this.move(from, to, steps);
+    await this.up();
+  }
+  async press(at: Point): Promise<void> {
+    await this.down(at);
+    await this.up();
+  }
+  /** Types a name or a sentence. */
+  async type(words: string): Promise<void> {
+    await this.page.keyboard.type(words);
+    await this.page.keyboard.press("Enter");
+    await this.rest();
+  }
+
+  // --- several fingers, and the bar
+
+  async fingers(
+    points: readonly Point[],
+    type: "touchStart" | "touchMove" | "touchEnd",
+  ): Promise<void> {
+    const touchPoints = points.map(([x, y], id) => ({ x, y, id }));
+    await this.touch?.send("Input.dispatchTouchEvent", { type, touchPoints });
+  }
+  button(name: string): Locator {
+    return this.page.getByRole("button", { name, exact: true });
+  }
+}
