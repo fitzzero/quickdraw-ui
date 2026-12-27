@@ -132,7 +132,7 @@ export class Bars {
   }
   /** One of their buttons, and nothing in a panel. */
   isButton(element: Element | null): boolean {
-    return element?.closest(".bar .part") !== null && element !== null;
+    return element !== null && element.closest(".bar .part") !== null;
   }
   /** Somebody types in one of them. */
   get isTyping(): boolean {

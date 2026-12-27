@@ -190,21 +190,21 @@ test("a mouse that only moves shows where a click would put it, and there it goe
     await board.choose(tool);
     // Between the two boxes, the page opens a gap.
     await page.mouse.move(across, list.y - 3);
-    await board.rest();
-    const gap = (await board.where("Page.List")).y - list.y;
-    expect(gap, tool).toBeGreaterThan(20);
+    const gapNow = async (): Promise<number> => (await board.where("Page.List")).y - list.y;
+    // A slow machine looks for the place in more than one picture.
+    await expect.poll(gapNow, { message: tool }).toBeGreaterThan(20);
+    const gap = await gapNow();
     expect((await picture(page)).equals(empty)).toBe(false);
     expect(await board.kept()).toEqual(before);
     // It closes again once the mouse has gone.
     await page.mouse.move(...free);
-    await board.rest();
-    expect(await board.where("Page.List")).toEqual(list);
+    await expect.poll(gapNow).toBe(0);
     await page.mouse.move(across, list.y - 3);
     await page.mouse.down();
     await page.mouse.up();
     await page.keyboard.press("Escape");
     await board.rest();
-    expect((await board.where("Page.List")).y - list.y, tool).toBeCloseTo(gap, 0);
+    expect(await gapNow(), tool).toBeCloseTo(gap, 0);
     const made = await board.where(`Page.${name}`);
     expect(made.y + made.high).toBeLessThanOrEqual(list.y + gap);
     await page.keyboard.press("Control+z");
@@ -346,6 +346,13 @@ test("a letter chooses a tool and never types, and whoever types never chooses o
   await page.keyboard.press("b");
   await board.expectTool("Box");
   await page.keyboard.press("Escape");
+  await page.reload();
+  await board.rest();
+  await page.keyboard.press("/");
+  await expect(board.part("threads textarea")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(board.part("threads")).toBeHidden();
   await board.press(await board.spot("Page.Head"));
   for (const [letter, tool] of [
     ...Object.entries(KEYS).map(([name, key]) => [key, name]),

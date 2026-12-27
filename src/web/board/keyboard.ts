@@ -37,9 +37,8 @@ export class Keyboard {
         const { key, ctrlKey, metaKey, altKey, defaultPrevented } = event;
         const isFree = document.activeElement === document.body && !defaultPrevented;
         const isPlain = key.length === 1 && key !== " " && !(ctrlKey || metaKey || altKey);
-        if (isFree && isPlain) {
+        if (isFree && isPlain && this.key(event)) {
           panel.board.focus({ preventScroll: true });
-          this.key(event);
         }
       },
       { signal },
@@ -57,10 +56,13 @@ export class Keyboard {
       this.hand.push(isDown);
     }
   }
-  private key(event: KeyboardEvent): void {
-    if (this.keyOfAny(event.key) || this.keyOfBoard(event)) {
+  /** Says whether it was one of the board's. */
+  private key(event: KeyboardEvent): boolean {
+    const isOwn = this.keyOfAny(event.key) || this.keyOfBoard(event);
+    if (isOwn) {
       event.preventDefault();
     }
+    return isOwn;
   }
   /** These do the same wherever somebody is. Says whether it was one of them. */
   private keyOfAny(key: string): boolean {
@@ -94,11 +96,12 @@ export class Keyboard {
     const { surface, field, panel } = this;
     const { focused, bars, board } = panel;
     const { key, ctrlKey, metaKey, altKey } = event;
-    if (key === " " && focused === board) {
+    const isBoard = focused === board || !focused;
+    if (key === " " && isBoard) {
       this.push(true);
       return true;
     }
-    if (focused === board || ctrlKey || metaKey) {
+    if (isBoard || ctrlKey || metaKey) {
       return takeKey(event, surface, field);
     }
     // With a button of a bar in the focus, Enter presses that one. But a letter is still that of a tool.

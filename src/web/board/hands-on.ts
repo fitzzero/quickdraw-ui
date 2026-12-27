@@ -37,7 +37,9 @@ export class HandsOn {
         const { talk } = surface;
         if (talk) {
           talk.begin(box);
-        } else if (box !== undefined) {
+        } else if (box === undefined) {
+          panel.say("Press on a box to say something about it.");
+        } else {
           // An app without threads still has the drawing, and that can say something at its boxes.
           field.sayAt(box);
         }

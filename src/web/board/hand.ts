@@ -172,7 +172,11 @@ export class Hand {
     const { fingers, press, surface, zoom, desk } = this;
     const at = this.pointOf(event);
     if (!fingers.has(event.pointerId)) {
-      this.hover(this.reachOf(event) === MOUSE ? at : undefined);
+      const { mouse } = this;
+      // Some browsers say so once more when something else has moved near a mouse at rest.
+      if (at[0] !== mouse?.[0] || at[1] !== mouse[1]) {
+        this.hover(this.reachOf(event) === MOUSE ? at : undefined);
+      }
       return;
     }
     fingers.set(event.pointerId, at);
