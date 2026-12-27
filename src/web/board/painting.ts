@@ -1,6 +1,7 @@
 // One picture of the board: its ground, the pages that can be seen, and what a hand is doing over them.
 import { Dots } from "#web/board/dots";
 import { Ink } from "#web/board/ink";
+import { manyBehind } from "#web/board/many";
 import { Over } from "#web/board/over";
 import type { Paint } from "#web/board/paint";
 import { clipOf, type Seen } from "#web/board/seen";
@@ -19,6 +20,7 @@ export class Painting {
     this.paint = paint;
     this.letters = new Letters(paint.gauge, paint.density);
     this.ink = new Ink(paint.ruler, this.letters, paint.skin);
+    this.ink.behind = manyBehind(this.ink);
   }
 
   draw(painter: BoardPainter, seen: Seen, over: (over: Over) => void): void {

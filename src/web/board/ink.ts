@@ -69,6 +69,12 @@ export class Ink implements Pen {
     return 0;
   }
 
+  /** Set by whoever draws the pages: what stands behind a box that can be there any number of times. */
+  behind: Pen["behind"];
+  /** A part used again says so with its edge. */
+  isDotted({ box }: Cell): boolean {
+    return box.same !== undefined;
+  }
   write(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {
     const { at, look, box, place } = cell;
     const { kind } = box;
