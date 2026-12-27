@@ -157,6 +157,13 @@ test("a finger does the same on a phone, and the question has room there", async
   await board.down(await board.spot("Home.Card", 0.5, 0.85));
   await expect(item(board, "Make a part")).toBeVisible();
   await board.up();
+  // One sees all of the menu at once, down to its last line.
+  const [menu, last] = [
+    await board.part("popup").boundingBox(),
+    await item(board, "Delete").boundingBox(),
+  ];
+  const endOf = (one: typeof menu): number => (one?.y ?? 0) + (one?.height ?? 0);
+  expect(endOf(last)).toBeLessThanOrEqual(endOf(menu));
   await board.pressOn(item(board, "Make a part"));
   await says(board, "The same is on 2 other pages.");
   const button = await answer(board).boundingBox();

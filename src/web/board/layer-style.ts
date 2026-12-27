@@ -91,6 +91,7 @@ export const LAYER_STYLE = `
 .popup button:focus-visible { outline: 0; background: color-mix(in srgb, var(--hand) 14%, transparent); }
 @media (pointer: coarse) {
   .layer input, .layer textarea { font-size: 16px; }
+  .popup { max-height: min(600px, calc(100vh - 16px)); }
   .layer button, .layer .pick, .popup button { height: 44px; }
   .layer .dot { width: 34px; height: 30px; }
   .pad { grid-template-columns: repeat(3, 34px); }

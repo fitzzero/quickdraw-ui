@@ -19,6 +19,14 @@ it("puts together what fits a box, and the most exact word wins", () => {
   expect(lookOf(skin, seen({ kind: "text" })).round).toBe(4);
 });
 
+it("says how long a row is on its way, for all lists or for one, and it's 240 without that", () => {
+  const row = seen({ many: true }, { holds: true, addresses: ["Home.Part"] });
+  expect([lookOf(bones, row).moves, lookOf(plain, row).moves]).toEqual([240, 240]);
+  const skin: Skin = { ...plain, many: { moves: 260 }, boxes: { "Home.Part": { moves: 0 } } };
+  expect(lookOf(skin, row).moves).toBe(0);
+  expect(lookOf(skin, seen({ many: true }, { holds: true })).moves).toBe(260);
+});
+
 it("fills a box by how deep it lies, when nothing else says it", () => {
   const { depths } = bones.paper;
   const fills = [0, 1, 2, 3, 9].map((depth) => lookOf(plain, seen({}, { depth })).fill);

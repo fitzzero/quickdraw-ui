@@ -104,21 +104,43 @@ export async function scrollUp(page: Page, by: number): Promise<void> {
   await drawn(page);
 }
 
+/** The room is so high from now on, one after another: with each of the next pictures, or after so many milliseconds. */
+export const roomIs = (page: Page, highs: readonly number[], after?: number): Promise<void> =>
+  page.evaluate(
+    async ([all, wait]) => {
+      const room = document.getElementById("app");
+      for (const high of all) {
+        await new Promise<unknown>((then) => {
+          if (wait === undefined) {
+            requestAnimationFrame(then);
+          } else {
+            setTimeout(then, wait);
+          }
+        });
+        room?.style.setProperty("height", `${high}px`, "important");
+      }
+    },
+    [highs, after] as const,
+  );
+/** Somebody pulls the edge of the window up and down again. */
+export const PULLED = Array.from({ length: 20 }, (_, k) => 844 - Math.min(k + 1, 19 - k) * 31);
+
 /** A message that one sees as a whole: its number in the list, its words, and where it stands. */
 export interface Seen {
   readonly at: number;
   readonly says: string;
   readonly clip: { x: number; y: number; width: number; height: number };
 }
-export const seenIn = (page: Page): Promise<readonly Seen[]> =>
-  messages(page).evaluate((view) => {
+const wholeIn = (page: Page, rows: string): Promise<readonly Seen[]> =>
+  messages(page).evaluate((view, which) => {
     const { top, bottom } = view.getBoundingClientRect();
-    return [...view.querySelectorAll<HTMLElement>(".r>*")].flatMap((row, at) => {
+    return [...view.querySelectorAll<HTMLElement>(which)].flatMap((row, at) => {
       const { x, y, width, height } = row.getBoundingClientRect();
       const isWhole = y >= top - 0.5 && y + height <= bottom + 0.5;
       return isWhole ? [{ at, says: row.innerText, clip: { x, y, width, height } }] : [];
     });
-  });
+  }, rows);
+export const seenIn = (page: Page): Promise<readonly Seen[]> => wholeIn(page, ".r>*");
 interface Edges {
   readonly top: number;
   readonly bottom: number;
@@ -138,9 +160,15 @@ export async function inPictures(
     const pictures: Edges[][] = [];
     Object.assign(window, { pictures });
     const look = (): void => {
-      // It says where they stand once everybody has done what they do before the next picture.
+      const nth = pictures.push([]) - 1;
+      // It says where they stand once everybody has done what they do before the next picture. On a busy machine, it only
+      // says so after the next one, and then also where they are by then.
       const observer = new IntersectionObserver((seen) => {
-        pictures.push(seen.map(({ boundingClientRect: { top, bottom } }) => ({ top, bottom })));
+        pictures[nth] = watched.flatMap((one) => {
+          const { top, bottom } =
+            seen.find(({ target }) => target === one)?.boundingClientRect ?? {};
+          return top === undefined || bottom === undefined ? [] : [{ top, bottom }];
+        });
         observer.disconnect();
       });
       watched.forEach((one) => one && observer.observe(one));
@@ -155,14 +183,14 @@ export async function inPictures(
   const pictures = await page.evaluate(() => {
     const { pictures: found } = window as unknown as Watching;
     Object.assign(window, { pictures: undefined });
-    return found;
+    return found.filter((one) => one.length > 0);
   });
   expect(pictures.length).toBeGreaterThan(2);
   return pictures;
 }
 /**
  * Does something. In no picture after it, a message that one has seen as a whole stands anywhere else, and it looks the
- * same.
+ * same. It would also be somewhere else while it glides.
  */
 export async function keeps(page: Page, does: () => Promise<unknown>, nth = 1): Promise<void> {
   const found = (await seenIn(page))[nth];
@@ -176,10 +204,13 @@ export async function keeps(page: Page, does: () => Promise<unknown>, nth = 1): 
   );
   await expectSame(page, test.info(), { html: before, engine: await page.screenshot({ clip }) });
 }
-/** Whether one sees the last message, whole, and right above the lower edge of the list. */
+/**
+ * Whether one sees the last message, whole, and right above the lower edge of the list. While it's still gliding there, the
+ * element around it says so already.
+ */
 export async function expectEnd(page: Page, says?: string): Promise<void> {
   await drawn(page);
-  const last = (await seenIn(page)).at(-1);
+  const last = (await wholeIn(page, ".r")).at(-1);
   const count = await messages(page).locator(".r").count();
   expect(last?.at, "the last one is in sight").toBe(count - 1);
   if (says !== undefined) {

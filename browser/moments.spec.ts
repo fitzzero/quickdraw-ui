@@ -2,6 +2,8 @@
 // that's how it is, because the keyboard goes with the press. A browser may tell the one or the other first, and a picture
 // can come between them.
 import { expect, type Locator, type Page, test } from "playwright/test";
+import { bones } from "#skin/bones";
+import type { Skin } from "#skin/skin";
 import * as places from "./place";
 import {
   always,
@@ -11,8 +13,10 @@ import {
   expectEnd,
   inPictures,
   messages,
+  openTalk,
   rewrite,
   scrollUp,
+  type Talk,
 } from "./talk";
 
 const LONG =
@@ -86,12 +90,15 @@ async function goesBy(
   expect(Math.min(...tops), `${what}: ${tops.join(" ")}`).toBeGreaterThanOrEqual(from);
   expect(Math.max(...tops), `${what}: ${tops.join(" ")}`).toBeLessThanOrEqual(to);
 }
+/** So many pictures are between the two, and so many milliseconds between a wheel and the size. */
+const MOMENTS = { pictures: [0, 1, 3], waits: [0, 8, 16, 30, 50] };
 /** Scrolls up and down in each of these moments. `begin` brings the row there. */
 async function everyMoment(
   page: Page,
   [view, row]: readonly [view: Locator, row: Locator],
   sizes: Sizes,
   begin: () => Promise<void>,
+  { pictures, waits } = MOMENTS,
 ): Promise<void> {
   const [side, other, before] = sizes;
   const again = async (): Promise<void> => {
@@ -100,7 +107,7 @@ async function everyMoment(
   };
   for (const by of [60, -60]) {
     for (const isSizeFirst of [false, true]) {
-      for (const between of [0, 1, 3]) {
+      for (const between of pictures) {
         await again();
         const what = `${side} ${by}, ${between} between, ${isSizeFirst ? "the size" : "the hand"} first`;
         await goesBy(page, row, by, what, () =>
@@ -111,7 +118,7 @@ async function everyMoment(
   }
   // Now a real wheel, and nobody knows when a browser tells of it.
   await view.hover({ position: { x: 100, y: 150 } });
-  for (const [at, wait] of [0, 8, 16, 30, 50].entries()) {
+  for (const [at, wait] of waits.entries()) {
     const by = at % 2 === 0 ? 60 : -60;
     await again();
     await goesBy(page, row, by, `${side} ${by}, ${wait} after the wheel`, async () => {
@@ -130,6 +137,12 @@ async function putAt(page: Page, [view, row]: readonly [Locator, Locator]): Prom
   await page.waitForTimeout(200);
 }
 
+/** Lines break elsewhere above and below what one sees, and all that would push it. */
+const WORDS = Object.fromEntries(
+  Array.from({ length: 60 }, (_, k) => [k + 1, `${k}. ${k < 10 || k > 45 ? LONG : "Short"}`]),
+);
+/** Messages are so slow in this one that they're still on their way when a moment is over. */
+const SLOW: Skin = { ...bones, many: { ...bones.many, moves: 6000 } };
 for (const sizes of [
   ["height", 500, 844],
   ["width", 300, 390],
@@ -137,16 +150,76 @@ for (const sizes of [
   always(
     `in a chat, one gets as far as ever when the ${sizes[0]} is another one right then`,
     async (page) => {
-      // Lines break elsewhere above and below what one sees, and all that would push it.
-      const others = Array.from({ length: 60 }, (_, k) => k).filter((k) => k < 10 || k > 45);
-      const short = Array.from({ length: 36 }, (_, k) => [k + 11, `${k + 10}. Short`] as const);
-      const words = [...others.map((k) => [k + 1, `${k}. ${LONG}`] as const), ...short];
-      await rewrite(page, Object.fromEntries(words));
+      await rewrite(page, WORDS);
       const both = [messages(page), messages(page).locator(".r").nth(25)] as const;
       await everyMoment(page, both, sizes, () => putAt(page, both));
     },
   );
+  test(`that's also so for the ${sizes[0]} while messages are on their way`, async ({
+    page,
+    browserName,
+  }) => {
+    await openTalk(page);
+    await rewrite(page, WORDS);
+    const [view, row] = [messages(page), messages(page).locator(".r").nth(25)];
+    let isThere = true;
+    const begin = async (): Promise<void> => {
+      // With that, whoever is still on their way from the last time has arrived.
+      await page.evaluate((skin) => (window as unknown as Talk).playing.wear(skin), SLOW);
+      await putAt(page, [view, row]);
+      // One right below it goes, and comes back the next time. The others make room for that, and it's one of them.
+      isThere = !isThere;
+      await page.evaluate(
+        (isBack) =>
+          (window as unknown as Talk).set(({ messages: all }) => ({
+            messages: isBack
+              ? [...all.slice(0, 27), { id: 28, says: "27. Short" }, ...all.slice(27)]
+              : all.filter(({ id }) => id !== 28),
+          })),
+        isThere,
+      );
+      await drawn(page);
+      const [goal = 0, now = 0] = await row.evaluate((around) =>
+        [around, around.firstElementChild].map((one) => one?.getBoundingClientRect().top ?? 0),
+      );
+      expect(Math.abs(now - goal), "it's on its way").toBeGreaterThan(10);
+    };
+    // Now and then, Firefox forgets a wheel when a script scrolls right after it, also where nothing glides.
+    const waits = browserName === "firefox" ? [] : [16];
+    // The row around it is where it goes. So that's what nobody may push.
+    await everyMoment(page, [view, row], sizes, begin, { pictures: [0], waits });
+  });
 }
+always(
+  "nobody gets pushed right after a change, before the page has looked again",
+  async (page) => {
+    await rewrite(page, WORDS);
+    const [view, row] = [messages(page), messages(page).locator(".r").nth(25)];
+    for (const by of [60, -60]) {
+      await sizeIs(page, "height", 844);
+      await putAt(page, [view, row]);
+      const went = await row.evaluate(async (element, far) => {
+        const picture = (): Promise<void> =>
+          new Promise((then) => {
+            requestAnimationFrame(() => setTimeout(then));
+          });
+        const topOf = (): number => element.getBoundingClientRect().top;
+        // One right below it goes. The page has held on to a single message for that, and the others stand elsewhere now.
+        (window as unknown as Talk).set(({ messages: all }) => ({
+          messages: all.filter((_, k) => k !== 27),
+        }));
+        await picture();
+        const before = topOf();
+        (element.closest(".v") as Element).scrollTop += far;
+        document.getElementById("app")?.style.setProperty("height", "500px", "important");
+        await picture();
+        await picture();
+        return before - topOf();
+      }, by);
+      expect(went).toBeCloseTo(by, 0);
+    }
+  },
+);
 places.always("in any other list, one gets as far as ever, too", async (page) => {
   await page.setViewportSize({ width: 900, height: 600 });
   const more =
