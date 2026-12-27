@@ -17,7 +17,10 @@ export interface Beside {
   readonly notes?: readonly Note[];
 }
 
-/** A sentence on the board, or what somebody says or asks at a box. */
+/**
+ * A sentence on the board, or what the drawing itself says at a box, for whoever builds it one day. What people and
+ * agents say to each other is in a `Thread`.
+ */
 export interface Note {
   readonly id: string;
   /** `null` takes it away. */
@@ -32,9 +35,9 @@ export interface Note {
    */
   readonly by?: string;
   /**
-   * It's a question, and stands at its box until somebody answers. An answer is one stroke: it takes the question away
-   * and says something at the same box. When a stroke only takes the question away, nobody has answered. Only agents
-   * ask.
+   * It's a question, as older boards can have one. It stands at its box until somebody answers. An answer is one stroke:
+   * it takes the question away and says something at the same box. When a stroke only takes the question away, nobody has
+   * answered. Today, an agent asks with a `Word` in a thread.
    */
   readonly asks?: true;
 }
