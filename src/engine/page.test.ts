@@ -99,7 +99,7 @@ it("knows where a box sits, how it runs, and what it can do", () => {
   expect(cell(page, "Head")).toMatchObject({ along: 0, size: [-1, 56], sits: ["fill", "fill"] });
   // The size of a screen is what its drawing assumes. The window has the last word.
   expect(cell(page, "Chats").size).toEqual([-1, -1]);
-  expect(page.cells.filter(isScroller).map(({ box: { name } }) => name)).toEqual(["List"]);
+  expect(page.cells.filter(isScroller).map(({ box: { name } }) => name)).toEqual(["List", "Ask"]);
   // Somebody can type into Ask. Saved only says something.
   expect([cell(page, "Ask").isDialog, cell(page, "Saved").isDialog]).toEqual([true, false]);
 });
@@ -287,14 +287,36 @@ it("knows in which box that scrolls each box stands", () => {
       Strip: row.scrolls({ Tag: text("Tag") }),
       List: column.scrolls({ Chat: row.many.scrolls({ Name: text }) }),
       Ask: column.over("Home")({ Go: button("Go") }),
+      Pick: column.over("Home")({
+        Choices: column.scrolls({ One: text("One") }),
+        Ok: button("Ok"),
+      }),
     }),
   });
   const page = pageOf(home, "Home");
   const places = (list: Cells): Record<string, number> =>
     Object.fromEntries(list.cells.map((one) => [one.box.name, one.place]));
-  expect(page.scrollers.map((at) => page.cells[at]?.box.name)).toEqual(["Home", "Strip", "List"]);
-  // What lies on top of a page doesn't scroll with it.
-  expect(places(page)).toEqual({ Home: 0, Strip: 1, Tag: 2, List: 1, Chat: 3, Ask: 0, Go: 0 });
+  expect(page.scrollers.map((at) => page.cells[at]?.box.name)).toEqual([
+    "Home",
+    "Strip",
+    "List",
+    "Ask",
+    "Choices",
+  ]);
+  // What lies on top doesn't scroll with the page; without a scroller in it, the whole of it scrolls.
+  expect(places(page)).toEqual({
+    Home: 0,
+    Strip: 1,
+    Tag: 2,
+    List: 1,
+    Chat: 3,
+    Ask: 0,
+    Go: 4,
+    Pick: 0,
+    Choices: 0,
+    One: 5,
+    Ok: 0,
+  });
   // A row counts for itself.
   expect(places(cell(page, "Chat").rows as Cells)).toEqual({ Chat: 0, Name: 1 });
 });

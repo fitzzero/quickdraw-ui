@@ -107,7 +107,7 @@ export class TriedPage {
     this.playing.show(next, how);
   }
   private get views(): readonly Element[] {
-    return [...this.frame.page.querySelectorAll(".v")];
+    return [...this.frame.page.querySelectorAll(".v,.w")];
   }
   private offer(): void {
     const { shell, trial, shown } = this;

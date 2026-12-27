@@ -132,7 +132,7 @@ export function seenAt(
       move(1, (part.y[at] ?? 0) + row.top);
     }
     for (const scroller of scrollersOf(part, at)) {
-      move(scroller.along, -scrolledTo(part, scroller.at));
+      move(scroller.box.scrolls ? scroller.along : 1, -scrolledTo(part, scroller.at));
       views.push(spansOf(part, scroller.at));
     }
   }

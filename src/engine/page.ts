@@ -36,6 +36,10 @@ export interface Cell {
   readonly isShared: boolean;
   /** It lies over the screen and wants all of somebody's attention. So the page below it is darker, and can't be used. */
   readonly isDialog: boolean;
+  /** What is in it can scroll: because the drawing says so, or because it lies on top without a scroller in it. */
+  readonly scrolls: boolean;
+  /** It gets smaller when a column around it has too little room: a vertical scroller, or a box around one. */
+  readonly shrinks: boolean;
   /**
    * Where its name stands: on its edge, below its edge when that lies at the edge of what is
    * around it, or in the middle of a box that shows nothing else.
@@ -292,6 +296,16 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   for (const kid of node.inside) {
     lineUp(book, cells, kid, { ...inner, isShared: rests > 1 && kid.box.rest === true }, cell);
   }
+  if (!cell.scrolls && cell.size[1] < 0) {
+    cell.shrinks = node.inside.some((kid) => {
+      const own = cells[kid.at];
+      return (
+        own !== undefined &&
+        own.shrinks &&
+        (cell.along === 1 || (own.sits[1] === "fill" && own.size[1] < 0))
+      );
+    });
+  }
   for (const kid of node.over) {
     // What lies over a box that scrolls stays where it is.
     lineUp(book, cells, kid, { ...inner, place: around.place, isInLow: false }, cell);
@@ -334,7 +348,9 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     holdsUsed: holdsUsed(tree, node),
     carries: node.over.length > 0,
     isShared: around.isShared,
-    isDialog: parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part),
+    isDialog: isDialogOf(tree, part, box, sits, parent),
+    scrolls: scrollsOf(node, holds, parent !== undefined),
+    shrinks: box.scrolls === true && holds && !box.row,
     named: skin.names && namedAt({ ...seen, isWide, isBeside }, isPage),
     size: isPage ? NO_SIZE : sizeOf(box, skin),
     sits,
@@ -343,6 +359,24 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     scope: node.scope,
   };
 }
+const isDialogOf = (tree: Tree, part: Box, box: Box, sits: Cell["sits"], parent?: Cell): boolean =>
+  parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part);
+/** Without a box in it that scrolls, an overlay scrolls as a whole when the window gets too small. */
+const scrollsOf = (node: Node, holds: boolean, hasParent: boolean): boolean =>
+  (node.whole.scrolls === true && holds) ||
+  (hasParent &&
+    node.whole.over !== undefined &&
+    !isList(node) &&
+    node.inside.length > 0 &&
+    !hasDownScroller(node));
+/** Whether a box inside of it already scrolls from top to bottom. */
+const hasDownScroller = ({ inside }: Node): boolean =>
+  inside.some(
+    (kid) =>
+      !isList(kid) &&
+      ((kid.whole.scrolls === true && !kid.whole.row && kid.inside.length + kid.over.length > 0) ||
+        hasDownScroller(kid)),
+  );
 /** A text or title that stands in the middle of its box centers its lines, too. */
 function lookFor(skin: Skin, seen: Seen, across: Sits): Full {
   const look = lookOf(skin, seen);
@@ -394,6 +428,8 @@ function wholeList(cell: Cell, rows: Cells, parent: Cell, isWide: boolean): Draf
     along,
     holds: false,
     carries: false,
+    scrolls: false,
+    shrinks: false,
     named: undefined,
     size: NO_SIZE,
     // Along the way the list has the place that its rows want. Across, each of them sits by itself.
@@ -424,8 +460,8 @@ const NOTHING = {
   crossed: false,
 };
 
-/** Whether what is inside of it can be longer than the box. It scrolls the way its boxes follow each other. */
-export const isScroller = ({ box, holds }: Cell): boolean => box.scrolls === true && holds;
+/** Whether what is inside of it can be longer than the box. */
+export const isScroller = ({ scrolls }: Cell): boolean => scrolls;
 /**
  * Whether code can give it a picture to show. One that holds others only puts them in order. And without code, as on a
  * board, every picture is a cross.

@@ -374,3 +374,55 @@ it("leaves no room for the words of a picture, because nobody sees them", () => 
   expect(place("Cat")).toEqual([0, 0, 0, 20]);
   expect(place("Face")).toEqual([0, 20, 400, 40]);
 });
+
+it("caps what lies on top at the window, shrinks its scrollers in equal shares, and uses height as a limit", () => {
+  const tree = drawing({
+    Home: screen({
+      Whole: column.wide(500).over("Home").at("middle")({
+        Head: title("Terms"),
+        Body: box.high(900),
+        Close: button("Close").high(44),
+      }),
+      Two: column.wide(300).over("Home").at("middle")({
+        Head: title("Pick").high(30),
+        First: column.scrolls({ A: box.high(400) }),
+        Second: column.scrolls({ B: box.high(800) }),
+        Done: button("Done").high(40),
+      }),
+      Short: column.wide(300).high(500).over("Home").at("middle")({
+        Head: title("Quick").high(30),
+        Done: button("Done").high(40),
+      }),
+      Capped: column.wide(300).high(500).over("Home").at("middle")({
+        Body: box.high(900),
+      }),
+    }),
+  });
+  const values = {
+    Whole: { Close: () => undefined },
+    Two: { Done: () => undefined },
+    Short: { Done: () => undefined },
+    Capped: {},
+  };
+  const window = layPage(tree, "Home", { wide: 360, high: 560 }, { values });
+  // Never wider or higher than the window, and its content stays whole inside so the overlay scrolls.
+  expect(window.place("Whole")).toEqual([0, 0, 360, 560]);
+  expect(window.place("Close")[1]).toBe(920);
+  // Two scrollers give up the same share of their height, so Head and Done stay in sight.
+  expect(window.place("Two")).toEqual([30, 0, 300, 560]);
+  expect(window.place("First")[3]).toBeCloseTo(163.33, 1);
+  expect(window.place("Second")[3]).toBeCloseTo(326.67, 1);
+  expect(window.place("Done")).toEqual([30, 520, 300, 40]);
+  // A drawn height is the most it gets: shorter content leaves no empty room below.
+  expect(window.place("Short")).toEqual([30, 245, 300, 70]);
+  expect(window.place("Capped")).toEqual([30, 30, 300, 500]);
+
+  // Above a phone's keyboard, the window ends where the keyboard begins.
+  const keyboard = layPage(tree, "Home", { wide: 360, high: 800, seen: 420 }, { values });
+  expect(keyboard.place("Whole")).toEqual([0, 0, 360, 420]);
+  expect(keyboard.place("Short")).toEqual([30, 175, 300, 70]);
+
+  // On a board there is no window, so a dialog grows with what is in it.
+  const board = layPage(tree, "Home", { wide: 360, high: 560, isLeast: true }, { values });
+  expect(board.place("Whole")[3]).toBe(964);
+});

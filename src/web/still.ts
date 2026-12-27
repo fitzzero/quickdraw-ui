@@ -19,7 +19,7 @@ export interface Things {
 }
 /** `startOf` says where something begins, from the top or from the left. */
 export function thingsIn(view: Element, startOf: (element: Element) => number): Things {
-  const things = [...view.querySelectorAll(THINGS)].filter((one) => one.closest(".v") === view);
+  const things = [...view.querySelectorAll(THINGS)].filter((one) => one.closest(".v,.w") === view);
   const start = startOf(view);
   let [low, high] = [0, things.length];
   while (low < high) {
@@ -34,7 +34,7 @@ export function thingsIn(view: Element, startOf: (element: Element) => number): 
  * again. `went` has the rows that somebody put elsewhere in the meantime: nobody follows those.
  */
 export function holdStill(root: HTMLElement): (went: ReadonlySet<Element>, zoom: number) => void {
-  const views = [...root.querySelectorAll<HTMLElement>(".v")]
+  const views = [...root.querySelectorAll<HTMLElement>(".v,.w")]
     // At the very top, one sees what comes in there.
     .filter(({ scrollTop }) => scrollTop > 0)
     .map((view) => ({ view, seen: seenIn(view) }));

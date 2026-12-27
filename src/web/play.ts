@@ -354,12 +354,7 @@ class Player implements Stage {
     this.isDue = false;
     twin.zoom = this.zoomNow();
     // The rows that a picture needs are there before it's drawn. On paper, all of them are.
-    let isWaiting = false;
-    if (this.isPrinting) {
-      twin.showAll();
-    } else {
-      isWaiting = twin.reach(isQuiet ? MORE : 0);
-    }
+    const isWaiting = this.isPrinting ? (twin.showAll(), false) : twin.reach(isQuiet ? MORE : 0);
     this.hands.tops.stand(this.isPrinting);
     if (painter && isDrawing) {
       const picture = this.pictureNow();
@@ -395,7 +390,7 @@ class Player implements Stage {
     return isOther;
   }
   private now(time: number): Now {
-    return { wide: this.wide, high: this.high, time };
+    return { wide: this.wide, high: this.high, seen: this.hands.tops.seen(), time };
   }
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
@@ -491,6 +486,7 @@ class Player implements Stage {
     this.frame();
   }
   measure(): void {
+    this.hands.tops.stand(this.isPrinting);
     this.arrive();
     this.picture?.move();
     this.isDue = true;
@@ -517,14 +513,12 @@ class Player implements Stage {
     }
     sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
-    const lettered = (): void => {
-      // Lines can break elsewhere now, so whatever is below them stands elsewhere, too.
-      this.arrive();
-      this.renew();
-    };
-    document.fonts.addEventListener("loadingdone", lettered, { signal });
+    document.fonts.addEventListener("loadingdone", () => (this.arrive(), this.renew()), { signal });
     window.addEventListener("beforeprint", () => this.print(true), { signal });
     window.addEventListener("afterprint", () => this.print(false), { signal });
+    const onView = (): void => (this.hands.tops.hasChanged() ? this.measure() : undefined);
+    window.visualViewport?.addEventListener("resize", onView, { signal });
+    window.visualViewport?.addEventListener("scroll", onView, { signal });
   }
   private lose(event: Event): void {
     // Without this, it wouldn't come back.
@@ -543,10 +537,10 @@ class Player implements Stage {
   /** On paper, words are better than a picture of them, and scrolling boxes open to their full height. */
   private print(isPrinting: boolean): void {
     if (isPrinting && !this.isPrinting) {
-      this.scrolls = [...this.root.querySelectorAll<HTMLElement>(".v")].map((view) => [
-        view,
-        view.scrollLeft,
-        view.scrollTop,
+      this.scrolls = [...this.root.querySelectorAll<HTMLElement>(".v,.w")].map((v) => [
+        v,
+        v.scrollLeft,
+        v.scrollTop,
       ]);
     }
     this.isPrinting = isPrinting;

@@ -2,6 +2,7 @@
 // the console. On its own it shows a small shop.
 import { change, readText } from "@fitzzero/quickdraw-ui/bones";
 import { now } from "@fitzzero/quickdraw-ui/board";
+import { watch } from "@fitzzero/quickdraw-ui/checks";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
 import { type Try, type Tried, tryPage } from "@fitzzero/quickdraw-ui/web/try";
@@ -45,21 +46,34 @@ Bag.Pay -> Orders: writes to
 `;
 let tree = readText(SHOP).tree;
 let page: Tried | undefined;
+let app: ReturnType<typeof play> | undefined;
 const element = document.getElementById("page") as HTMLElement;
 const tried = {
   redraw,
   /** Shows a page of this drawing as an app does that somebody goes to, with nothing around it. */
   play: (text: string, name: string, [wide, high]: readonly [wide: number, high: number]): void => {
     void page?.close();
+    page = undefined;
+    app?.close();
+    for (const sheet of document.querySelectorAll("style[data-qd]")) {
+      sheet.remove();
+    }
+    element.replaceChildren();
     Object.assign(element.style, { width: `${wide}px`, height: `${high}px` });
     const onChange = (): void => playing.show(trial.filled());
     const trial = new Trial({ tree: readText(text).tree, page: name, onChange, onSay: alert });
-    const playing = play(element, trial.filled(), { skin: bones });
+    const checks = watch((what) => console.warn(what));
+    const playing = play(element, trial.filled(), { skin: bones, checks });
+    app = playing;
     playing.show(trial.filled(), { at: "start" });
   },
+  setPlain: (isPlain: boolean): void => app?.setPlain(isPlain),
   /** Tries a page of this drawing. */
   open: (text: string, name: string, how: Partial<Try> = {}): void => {
     void page?.close();
+    app?.close();
+    app = undefined;
+    element.replaceChildren();
     ({ tree } = readText(text));
     const onLeave = (): void => void page?.close();
     page = tryPage(element, { tree, page: name, skin: bones, onLeave, ...how });

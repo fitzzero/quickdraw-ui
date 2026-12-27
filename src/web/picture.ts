@@ -15,6 +15,7 @@ import type { Twin } from "#web/twin";
 export interface Now {
   readonly wide: number;
   readonly high: number;
+  readonly seen?: number | undefined;
   readonly time: number;
 }
 /** What a hand does right now. */

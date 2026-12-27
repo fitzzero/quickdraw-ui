@@ -102,7 +102,8 @@ export class Composer {
   }
   /** What is inside of a box that scrolls: where it lies now, and what can be seen of it. */
   private scrolled(part: Part, at: number, around: View): View {
-    const { look, along } = part.list.cells[at] as Cell;
+    const { look, along, box } = part.list.cells[at] as Cell;
+    const way = box.scrolls ? along : 1;
     const { scale, clip } = around;
     const [left, top] = [
       around.x + (part.x[at] ?? 0) * scale,
@@ -111,8 +112,8 @@ export class Composer {
     const by = part.isThere[at] ? whole(this.scene.scrolledTo(part, at) * scale, around) : 0;
     return {
       ...around,
-      x: around.x - (along === 0 ? by : 0),
-      y: around.y - (along === 1 ? by : 0),
+      x: around.x - (way === 0 ? by : 0),
+      y: around.y - (way === 1 ? by : 0),
       clip: {
         left: Math.max(clip.left, left),
         top: Math.max(clip.top, top),

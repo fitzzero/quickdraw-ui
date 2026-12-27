@@ -185,8 +185,12 @@ export function imageOf(part: Part, cell: Cell): Attributes | undefined {
 /** Where boxes share the rest or scroll, what is inside of them stands a step further in. */
 function wrap(cell: Cell, inside: string): string {
   if (isScroller(cell)) {
+    const hasStop = /<(button|a|input) | data-press/.test(inside);
+    if (!cell.box.scrolls) {
+      return `<div class="w"${hasStop ? "" : ' tabindex="0"'}><div class="in">${inside}</div></div>`;
+    }
     // Unless something in it does, it takes the focus, or a keyboard could never move it.
-    const tabindex = /<(button|a|input) | data-press/.test(inside) ? "-1" : "0";
+    const tabindex = hasStop ? "-1" : "0";
     const about = written({ tabindex, role: "group", "aria-label": cell.box.name });
     return `<div class="v"${about}><div class="in">${inside}</div></div>`;
   }
