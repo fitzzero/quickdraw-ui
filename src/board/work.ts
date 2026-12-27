@@ -33,16 +33,23 @@ export class Work {
       this.do({ do: "set", box, facts, ...(not.length > 0 && { not }) });
     }
   }
-  /** Says this as well, unless something else that the box says itself would have to go for that. */
-  add(path: string, facts: Facts): boolean {
-    const [box, before] = [this.boxAt(path), this.tree];
-    const isDone = this.try({ do: "set", box: path, facts });
-    if (isDone && !isSame(this.boxAt(path), { ...box, ...facts })) {
+  /** Does it if it can be done and all is right after that. Otherwise, nothing has happened. */
+  tryIf(one: Change, isRight: () => boolean): boolean {
+    const before = this.tree;
+    const isDone = this.try(one);
+    if (isDone && !isRight()) {
       this.tree = before;
       this.changes.pop();
       return false;
     }
     return isDone;
+  }
+  /** Says this as well, unless something else that the box says itself would have to go for that. */
+  add(path: string, facts: Facts): boolean {
+    const box = this.boxAt(path);
+    return this.tryIf({ do: "set", box: path, facts }, () =>
+      isSame(this.boxAt(path), { ...box, ...facts }),
+    );
   }
   boxAt(path: string): Box {
     return entryAt(this.tree, path)?.box ?? { name: nameIn(path) };

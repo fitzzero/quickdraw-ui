@@ -1,7 +1,7 @@
 // The same box, drawn on several pages. Once one of them is a part, the others can show that part, too: one press does it
 // for all of them.
 import type { Change } from "#bones/act";
-import { entryAt, isIn } from "#bones/address";
+import { entryAt, isIn, whole } from "#bones/address";
 import { pointingInto } from "#bones/edit";
 import { type Box, entries, type Entry, isSame, type Kind, speaks, type Tree } from "#bones/tree";
 import { mapBox } from "#board/follow";
@@ -138,13 +138,41 @@ function unsay(work: Work, part: string, paths: readonly string[]): void {
 function give(work: Work, part: string, path: string): void {
   const [own, box] = [work.boxAt(part), work.boxAt(path)];
   leadToPart(work, part, path);
-  for (const { name } of box.inside ?? []) {
-    work.do({ do: "remove", box: `${path}.${name}` });
-  }
+  empty(work, path);
   // What the part says as well, it needn't say itself.
   const lent = SIZES.filter((fact) => box[fact] !== undefined && box[fact] === own[fact]);
   work.set(path, { same: part }, [...(box.scrolls ? (["scrolls"] as const) : []), ...lent]);
+  // Whoever shows this box shows the part itself now, unless they have something from here, such as another size.
+  for (const { path: user, box: before } of pointingInto(work.tree, path)) {
+    const saysNow = (): unknown => ({
+      ...whole(work.tree, work.boxAt(user)),
+      same: "",
+      inside: [],
+    });
+    const said = saysNow();
+    if (before.same === path) {
+      work.tryIf({ do: "set", box: user, facts: { same: part } }, () => isSame(saysNow(), said));
+    }
+  }
 }
+/** Takes away all that is in there. What lies over another one of them, or shows it, goes before that one. */
+function empty(work: Work, path: string): void {
+  const inside = (): readonly Box[] => work.boxAt(path).inside ?? [];
+  for (let left = inside(); left.length > 0; left = inside()) {
+    left.forEach(({ name }) => work.try({ do: "remove", box: `${path}.${name}` }));
+    if (inside().length === left.length) {
+      // Two of them hold on to each other. Once they have let go, nobody can keep any of them.
+      for (const { path: at, box } of entries(work.tree).filter((one) => isIn(one.path, path))) {
+        const holds = HOLDS.filter((fact) => at !== path && box[fact] !== undefined);
+        work.set(at, {}, holds);
+      }
+      inside().forEach(({ name }) => work.do({ do: "remove", box: `${path}.${name}` }));
+      return;
+    }
+  }
+}
+/** With these, a box holds on to another one. */
+const HOLDS = ["over", "near", "same"] as const;
 /** Whoever has something from in there has it from the part now, and arrows begin and end there. */
 function leadToPart(work: Work, part: string, path: string): void {
   const inPart = (address: string): string =>

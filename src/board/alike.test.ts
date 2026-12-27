@@ -6,11 +6,14 @@ import { Copy } from "#board/copy";
 import { copiesOf } from "#board/copy-of";
 import { canLift, lift } from "#board/lift";
 import { lookAt, lookOf } from "#board/looks";
+import { oddTree, withSame } from "#board/drawings";
 import { Dice } from "#board/robot";
+import { entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
 import { entries, equal, isForPages, type Tree } from "#bones/tree";
 import { randomMenu } from "../../demo/same/random";
+import YourChats from "../../drawings/your-chats";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -206,4 +209,57 @@ it("lets nothing look different, in 300 drawings in which pages are there severa
   }
   expect(count).toBe(300);
   expect(found).toBeGreaterThan(600);
+});
+
+it("does it with a sidebar that has a menu over one of its own boxes, and arrows in it", () => {
+  const twice = change(YourChats, copiesOf(YourChats, ["Your chats", "Your chats phone"]).changes);
+  const { next } = shown(twice.tree, "Your chats.Sidebar");
+  const lines = writeText(next).split("\n");
+  // The page for a phone has it from the other one, and now it has it from the part.
+  expect(lines.filter((line) => line.startsWith("  Sidebar:"))).toEqual([
+    "  Sidebar: same as Sidebar",
+    "  Sidebar: same as Sidebar, over Your chats phone, left",
+    "  Sidebar: same as Sidebar",
+    "  Sidebar: same as Sidebar, over Your chats phone 2, left",
+  ]);
+  expect(lines.filter((line) => line.includes("User menu") && line.includes("->"))).toEqual([
+    "User -> User menu: opens",
+    "Sign Out -> User menu: closes",
+  ]);
+  const { tree, wrong } = change(next, [
+    { do: "set", box: "Sidebar.Brand.quickdraw", facts: { words: "The lamp shop" } },
+  ]);
+  expect(wrong).toEqual([]);
+  for (const page of ["Your chats", "Your chats 2"]) {
+    expect(lookAt(tree, page), page).toContain("The lamp shop");
+  }
+});
+
+it("never gets stuck, whatever lies over what in there, in 600 odd drawings", () => {
+  let count = 0;
+  for (let seed = 1; seed <= 600; seed++) {
+    const dice = new Dice(seed);
+    let tree = withSame(dice, oddTree(dice));
+    const some = entries(tree).filter(({ path }) => canLift(tree, path));
+    const large = some.filter(({ box }) => (box.inside?.length ?? 0) > 1);
+    if (large.length === 0) {
+      continue;
+    }
+    const { path } = dice.pick(large);
+    for (const { name } of tree.boxes.slice(0, 2)) {
+      tree = change(tree, copiesOf(tree, [name]).changes).tree;
+    }
+    const { changes = [], part = "" } = lift(tree, path) ?? {};
+    const middle = change(tree, changes).tree;
+    const all = alikeTo(middle, part).map((one) => ({ path: one.path, part }));
+    if (all.length > 0) {
+      const made = showThere(middle, all).changes;
+      expect(made.length, `${seed}`).toBeGreaterThan(0);
+      const { tree: next, wrong } = change(middle, made);
+      expect(wrong, `${seed}`).toEqual([]);
+      expect(entryAt(next, all[0]?.path ?? "")?.box.same, `${seed}`).toBe(part);
+      count += 1;
+    }
+  }
+  expect(count).toBeGreaterThan(200);
 });

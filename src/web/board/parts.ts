@@ -80,13 +80,14 @@ function showElsewhere(surface: Surface, parts: readonly string[], names: readon
   const free = all.filter(({ path }) => !held.some((one) => one.path === path));
   const { changes, moved } = showThere(copy.shown, free);
   const notes = notesIn(copy, moved);
-  if (changes.length > 0) {
-    surface.make(changes, notes.length > 0 ? { notes } : undefined, true);
-  }
+  const isDone =
+    changes.length > 0 && surface.make(changes, notes.length > 0 ? { notes } : undefined, true);
   // It comes again when somebody else was quicker, and for those that had to wait.
   askAbout(surface, parts, names);
   const [first] = held;
-  if (first) {
+  if (free.length > 0 && !isDone) {
+    ears.say("Nobody could draw that. All of them stay as they are.");
+  } else if (first) {
     ears.say(`${first.why}, so "${first.path.split(".")[0]}" stays as it is.`);
   }
 }

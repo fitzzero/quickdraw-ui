@@ -1,18 +1,21 @@
 // The way from a box to the part that it shows, and from there to all pages that show it.
 import { partsOn } from "#board/as-shown";
 import { cellAt, numberOf } from "#board/lay";
-import { entryAt, find } from "#bones/address";
+import { entryAt, partAt } from "#bones/address";
 import { entriesOf, isForPages } from "#bones/tree";
 import { bringIntoSight, keepInSight } from "#web/board/sight";
 import type { Surface } from "#web/board/surface";
 
-/** The part that a box repeats, by its address. The box can stand in a part itself, as one sees it on a page. */
-function partShownBy(surface: Surface, box = ""): string | undefined {
+/**
+ * The part that a box repeats, by its address. The box can stand in a part itself, as one sees it on a page. And it can show
+ * one that only shows another one. Then it's that one, because nobody can change anything in between.
+ */
+function partShownBy(surface: Surface, path = ""): string | undefined {
   const { shown } = surface.copy;
-  const page = surface.sheetNamed(box.split(".")[0])?.laid.page;
-  const at = page ? numberOf(page, box) : -1;
-  const { same } = page && at >= 0 ? cellAt(page, at).box : (entryAt(shown, box)?.box ?? {});
-  return same === undefined ? undefined : find(shown, same).path;
+  const page = surface.sheetNamed(path.split(".")[0])?.laid.page;
+  const at = page ? numberOf(page, path) : -1;
+  const box = page && at >= 0 ? cellAt(page, at).box : entryAt(shown, path)?.box;
+  return box?.same === undefined ? undefined : partAt(shown, path, box);
 }
 /** The part that the selected box repeats. */
 export const partOfPicked = (surface: Surface): string | undefined =>

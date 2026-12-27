@@ -225,3 +225,19 @@ Face: 40 x 40
   expect(surface.visited).toBe("Shop.Bar");
   expect(surface.looks.over).toBeUndefined();
 });
+
+it("leads to where one can change it, also from a box that shows another page's box", () => {
+  const { surface } = open(`Home: screen, 390 x 844
+  Bar: same as Bar, 300 wide
+Shop: screen, 390 x 844
+  Bar: same as Home.Bar
+Cart: screen, 390 x 844
+Bar: row
+  Go: button
+`);
+  surface.pick("Shop.Bar");
+  expect(partOfPicked(surface)).toBe("Bar");
+  goToPart(surface);
+  expect(surface.picked).toBe("Bar");
+  expect(usesOf(surface, "Bar")).toEqual(["Home.Bar", "Shop.Bar"]);
+});
