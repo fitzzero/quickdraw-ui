@@ -59,7 +59,7 @@ it("gives a page something for each thing that it needs", () => {
   }
   const first = values("Shop");
   expect(first).toMatchObject({ Title: { says: "Title" }, List: { is: ["filled"] }, Ask: null });
-  expect(first).toMatchObject({ is: [], Side: { is: [] }, Hidden: { on: true } });
+  expect(first).toMatchObject({ is: [], Side: { is: [] }, Hidden: { on: false } });
 });
 
 it("shows what somebody picked", () => {

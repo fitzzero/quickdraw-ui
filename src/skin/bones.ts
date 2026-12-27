@@ -1,10 +1,14 @@
 // The bones: the first skin, which shows a drawing as a drawing. Paper and thin edges. A box is
 // darker the deeper it lies, violet can be pressed, and yellow lies over something.
-import type { Color, Colors, Look, Skin } from "#skin/skin";
+import type { Color, Colors, Look, Off, Skin } from "#skin/skin";
 
 const NONE: Color = 0;
 /** What a finger can hit. */
 const FINGER = 44;
+
+/** Gray says that nobody can use it, whatever it is. */
+const OFF: Off = { fill: 0xf4f5f9ff, edge: 0xb4bccfff, ink: 0x6d768fff };
+const DARK_OFF: Off = { fill: 0x201d2bff, edge: 0x5a5273ff, ink: 0x9389adff };
 
 const line = 1;
 const round = 7;
@@ -49,9 +53,14 @@ export const bones: Skin = {
       edge: 0x5b50d6ff,
       ink: 0x3d33b8ff,
       pressed: 0xd3cff5ff,
-      off: { fill: 0xf4f5f9ff, edge: 0xb4bccfff, ink: 0x6d768fff },
+      off: OFF,
+      on: { fill: 0x5b50d6ff, edge: 0x5b50d6ff, ink: 0xffffffff },
     },
-    link: { pad: [3, 8], high: 28, round, fill: NONE, ink: 0x3d33b8ff },
+    link: {
+      ...{ pad: [3, 8], high: 28, round, fill: NONE, ink: 0x3d33b8ff },
+      off: { ...OFF, fill: NONE },
+      on: { fill: 0xd9d5f7ff, edge: NONE, ink: 0x2c2495ff },
+    },
     // Below 16, an iPhone zooms in when somebody taps on it.
     field: {
       pad: [0, 12],
@@ -62,6 +71,7 @@ export const bones: Skin = {
       words: { size: 16 },
       fill: 0xffffffff,
       edge,
+      off: OFF,
     },
     toggle: {
       pad: [3, 0],
@@ -72,6 +82,7 @@ export const bones: Skin = {
       fill: 0xffffffff,
       edge: 0x5b50d6ff,
       pressed: 0xd3cff5ff,
+      off: OFF,
     },
     service: part,
     database: part,
@@ -107,11 +118,16 @@ export const bones: Skin = {
         edge: 0xb7a5f2ff,
         ink: 0xf1edffff,
         pressed: 0x57498aff,
-        off: { fill: 0x201d2bff, edge: 0x5a5273ff, ink: 0x9389adff },
+        off: DARK_OFF,
+        on: { fill: 0xb7a5f2ff, edge: 0xb7a5f2ff, ink: 0x15141cff },
       },
-      link: { ink: 0xc5b6ffff },
-      field: { fill: 0x15141cff, edge: 0x8f82bdff },
-      toggle: { fill: 0x15141cff, edge: 0xb7a5f2ff, pressed: 0x57498aff },
+      link: {
+        ink: 0xc5b6ffff,
+        off: { ...DARK_OFF, fill: NONE },
+        on: { fill: 0x3a3357ff, edge: NONE, ink: 0xf1edffff },
+      },
+      field: { fill: 0x15141cff, edge: 0x8f82bdff, off: DARK_OFF },
+      toggle: { fill: 0x15141cff, edge: 0xb7a5f2ff, pressed: 0x57498aff, off: DARK_OFF },
       service: darkPart,
       database: darkPart,
       files: darkPart,
