@@ -1,6 +1,7 @@
 // Page Down and its like move the list of a page, wherever the focus is. A page fills its window, so a browser finds
 // nothing that it could move with them by itself.
 import { expect, type Locator, type Page, test } from "playwright/test";
+import type { TriedLab } from "../demo/tried/main";
 import { list, open, shelves } from "./place";
 import { draft, drawn, fromEnd, messages, openTalk, type Talk } from "./talk";
 
@@ -173,4 +174,38 @@ test("a list is a stop for Tab for as long as nobody can use anything in it", as
   }
   await older(20);
   await expect(messages(page)).toHaveAttribute("tabindex", "-1");
+});
+
+test("in a dialog that scrolls as a whole, Page Down moves it from a button or a field", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 360 });
+  await page.goto("/tried/index.html?empty");
+  const text = `Home: screen, 390 x 360
+  Open: button "Open"
+  Ask: 320 wide, over Home, middle
+    Heading: title "Long dialog"
+    First: button "First"
+    Topic: field "Subject"
+    Block 1: 300 high
+    Block 2: 300 high
+    Done: button "Done"
+
+Open -> Ask: opens
+Done -> Ask: closes
+`;
+  await page.evaluate((drawnText) => {
+    (window as unknown as { tried: TriedLab }).tried.play(drawnText, "Home", [390, 360]);
+  }, text);
+  await page.getByRole("button", { name: "Open" }).click();
+  const view = page.locator("dialog[open] .w");
+  await expect(page.getByRole("button", { name: "First" })).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => view.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(100);
+  await view.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await page.getByRole("textbox", { name: "Subject" }).focus();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => view.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(100);
 });

@@ -36,8 +36,12 @@ export class Turning {
     const way = shiftKey ? (key === " " ? "back" : undefined) : WAYS.get(key);
     const element = target instanceof Element ? target : null;
     if (way && element && !needsIt(element, key)) {
+      const before = new Map(scrollersIn(twin).map(({ view, by }) => [view, by]));
       setTimeout(() => {
-        const isFree = !this.signal.aborted && !event.defaultPrevented;
+        const isMoved = scrollersIn(twin).some(
+          ({ view, by }) => !isClose(by, before.get(view) ?? by),
+        );
+        const isFree = !this.signal.aborted && !event.defaultPrevented && !isMoved;
         if (isFree && !movesByItself(element) && this.turn(twin, way)) {
           // There can be another page beside this one.
           event.preventDefault();
@@ -84,6 +88,9 @@ const needsIt = (element: Element, key: string): boolean =>
   element.matches("input") ? !key.startsWith("Page") : key === " " && element.matches("button");
 /** Whether a browser moves something for that: what has the focus, something around it, or the whole document. */
 function movesByItself(element: Element): boolean {
+  if (element.matches("input")) {
+    return false;
+  }
   const { documentElement: whole, body } = document;
   // When nothing has the focus, the body only stands for the document.
   let now = element === body ? null : element;

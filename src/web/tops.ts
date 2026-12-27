@@ -225,9 +225,10 @@ const isDialog = (top: Element | null): top is HTMLDialogElement =>
   top instanceof HTMLDialogElement;
 /** Nothing on the page has the focus. */
 const isNowhere = (focused: Element | null): boolean => !focused || focused === document.body;
-/** Whatever can take the focus in a dialog. */
+/** Whatever can take the focus in a dialog, before any box that only scrolls. */
 const stopsIn = (dialog: Element): readonly Element[] => [
-  ...dialog.querySelectorAll('input,button,a,[tabindex]:not([tabindex="-1"])'),
+  ...dialog.querySelectorAll('input,button,a,[tabindex]:not([tabindex="-1"],.v,.w)'),
+  ...dialog.querySelectorAll('[tabindex="0"]:is(.v,.w)'),
 ];
 function rewind(top: HTMLElement): void {
   for (const view of top.querySelectorAll(".v,.w")) {

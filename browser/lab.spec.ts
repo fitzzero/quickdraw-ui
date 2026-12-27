@@ -175,3 +175,21 @@ test("a page that is shown smaller than it is stays the same, too", async ({ pag
     await page.keyboard.press("ArrowRight");
   }
 });
+
+test("in a subfolder, the lab and the garden still load their faces and logo", async ({ page }) => {
+  await page.route("**/experimental/lab/**", async (route) => {
+    const url = new URL(route.request().url());
+    url.pathname = url.pathname.replace(/^\/experimental\/lab/, "") || "/";
+    const response = await route.fetch({ url: url.toString() });
+    await route.fulfill({ response });
+  });
+  await page.goto("/experimental/lab/index.html");
+  await says(page, "Chats");
+  await expect.poll(() => middle(page).locator('[data-picture="there"]').count()).toBeGreaterThan(0);
+
+  await page.goto("/experimental/lab/chats/index.html?every=0&faces");
+  await expect.poll(() => page.locator('[data-picture="there"]').count()).toBeGreaterThan(0);
+
+  await page.goto("/experimental/lab/garden/index.html");
+  await expect(page.locator('[data-picture="there"]')).toHaveCount(1);
+});

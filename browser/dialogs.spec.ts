@@ -243,3 +243,48 @@ Agree -> Sure: closes
   await agree.click();
   await expect(page.locator(".over dialog.o")).toBeHidden();
 });
+
+test("opening a dialog gives the focus to its first control ahead of any scroller, or to the scroller when it has none", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 420 });
+  const text = `Home: screen, 390 x 420
+  Open whole: button "Open whole"
+  Open list: button "Open list"
+  Open words: button "Open words"
+  Whole: 320 wide, over Home, middle
+    Heading: title "Whole"
+    Part 1: 300 high
+    Topic: field "Subject"
+    Done: button "Done"
+  With list: 320 wide, over Home, middle
+    Heading: title "With list"
+    Terms: scrolls
+      Note 1: text "Read carefully"
+      Note 2: 300 high
+    Confirm: button "Confirm"
+  Words only: 320 wide, over Home, middle
+    Heading: title "Words only"
+    Long 1: 300 high
+    Long 2: 300 high
+    Close: button "Close", disabled
+
+Open whole -> Whole: opens
+Done -> Whole: closes
+Open list -> With list: opens
+Confirm -> With list: closes
+Open words -> Words only: opens
+Close -> Words only: closes
+`;
+  await playInApp(page, text, "Home", [390, 420]);
+  await page.getByRole("button", { name: "Open whole" }).click();
+  await expect(page.getByRole("textbox", { name: "Subject" })).toBeFocused();
+  await page.getByRole("button", { name: "Done" }).click();
+
+  await page.getByRole("button", { name: "Open list" }).click();
+  await expect(page.getByRole("button", { name: "Confirm" })).toBeFocused();
+  await page.getByRole("button", { name: "Confirm" }).click();
+
+  await page.getByRole("button", { name: "Open words" }).click();
+  await expect(page.locator("dialog[open] .w")).toBeFocused();
+});

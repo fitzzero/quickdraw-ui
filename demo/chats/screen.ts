@@ -31,15 +31,17 @@ const ABOUT = [
   " · Lost and found 🧦",
 ];
 /** Chats with so many people. After the first twenty, a number tells them apart. */
-export const people = (count: number, hasFaces = false): readonly Chat[] =>
+export const people = (count: number, faces: boolean | string = false): readonly Chat[] =>
   Array.from({ length: count }, (_, id) => {
     const names = FIRST.split(" ");
     const first = names[id % names.length] ?? "";
     const name = `${first}${ABOUT[(id * 7) % ABOUT.length]}`;
     const [again, isOnline] = [id >= names.length, id % 3 === 0];
+    const folder = faces === true ? "../faces" : faces || undefined;
     // Some have none. And each address is another one, as it would be for so many people.
-    const face = id % 6 === 4 ? null : `/faces/${first.toLowerCase()}.svg${again ? `?${id}` : ""}`;
-    return { id, name: again ? `${name} ${id}` : name, isOnline, ...(hasFaces && { face }) };
+    const face =
+      id % 6 === 4 ? null : `${folder}/${first.toLowerCase()}.svg${again ? `?${id}` : ""}`;
+    return { id, name: again ? `${name} ${id}` : name, isOnline, ...(folder && { face }) };
   });
 
 /** The list with one more at the top, unless somebody only typed spaces. */
@@ -81,8 +83,12 @@ export const comeAndGo =
   };
 
 /** The page with so many chats. `follow` is where live data comes in, and it says how to stop that. */
-export const chatsWith = (count: number, follow?: Follow, hasFaces = false): Screen<State> => ({
-  start: () => ({ chats: people(count, hasFaces), draft: "", topic: null }),
+export const chatsWith = (
+  count: number,
+  follow?: Follow,
+  faces: boolean | string = false,
+): Screen<State> => ({
+  start: () => ({ chats: people(count, faces), draft: "", topic: null }),
   ...(follow && { follow }),
   show: ({ chats, draft, topic }, set) => {
     const create = (): void =>

@@ -37,7 +37,7 @@ function codeOf<S extends object>(screen: Screen<S>): Code {
 const isStill = new URLSearchParams(location.search).has("still");
 /** By the key of the page. */
 export const CODE: Readonly<Record<string, Code>> = {
-  "chats/Chats": codeOf(chatsWith(20, isStill ? undefined : comeAndGo(4000), !isStill)),
+  "chats/Chats": codeOf(chatsWith(20, isStill ? undefined : comeAndGo(4000), !isStill && "faces")),
   "talk/Talk": codeOf(talkWith(30, isStill ? undefined : othersWrite(8000))),
   "menus/Plans": codeOf(plansWith(5)),
 };
