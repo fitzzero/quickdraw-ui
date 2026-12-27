@@ -21,21 +21,23 @@ async function newIn(board: Board, before: string): Promise<string> {
 const picture = (page: Page): Promise<Buffer> =>
   page.screenshot({ style: ".tip, .bar { visibility: hidden }" });
 
-/**
- * What a click makes in the free room of a page, and what a pull does, and what stands in the small bar then. Most of them
- * ask for something: what they say, or their name.
- */
+/** What a click makes in the free room of a page, and what a pull does. Of some of them one types what they say. */
 const MADE = [
-  ["Box", "  Box: N x N, middle", "  Box: N x N, middle", "Name: Box"],
-  ["Words", '  "Ask": text, middle', '  "Ask": text, N wide, middle', "Words: Ask"],
-  ["Button", '  "Ask": button, middle', '  "Ask": button, N wide, middle', "Words: Ask"],
-  ["Field", '  "Ask": field, middle', '  "Ask": field, N wide, middle', "Words: Ask"],
-  ["Picture", "  Ask: picture, N x N, middle", "  Ask: picture, N x N, middle", "Name: Ask"],
-  ["Link", '  "Ask": link, middle', '  "Ask": link, N wide, middle', "Words: Ask"],
-  ["Switch", '  "Ask": switch, middle', '  "Ask": switch, N wide, middle', "Words: Ask"],
-  ["Title", '  "Ask": title, middle', '  "Ask": title, N wide, middle', "Words: Ask"],
-  ["3D model", "  Ask: 3D model, N x N, middle", "  Ask: 3D model, N x N, middle", "Name: Ask"],
+  ["Box", "  Box: N x N, middle", "  Box: N x N, middle", false],
+  ["Words", '  "Ask": text, middle', '  "Ask": text, N wide, middle', true],
+  ["Button", '  "Ask": button, middle', '  "Ask": button, N wide, middle', true],
+  ["Field", '  "Ask": field, middle', '  "Ask": field, N wide, middle', true],
+  ["Picture", "  Ask: picture, N x N, middle", "  Ask: picture, N x N, middle", true],
+  ["Link", '  "Ask": link, middle', '  "Ask": link, N wide, middle', true],
+  ["Switch", '  "Ask": switch, middle', '  "Ask": switch, N wide, middle', true],
+  ["Title", '  "Ask": title, middle', '  "Ask": title, N wide, middle', true],
+  ["3D model", "  Ask: 3D model, N x N, middle", "  Ask: 3D model, N x N, middle", true],
 ] as const;
+/** What stands in the bar for it. In a drawing, words stand in quotes, and a name doesn't. */
+const labelOf = (made: string): string => {
+  const [says = ""] = made.trim().split(":");
+  return says.startsWith('"') ? `Words: ${says.slice(1, -1)}` : `Name: ${says}`;
+};
 for (const [hand, by] of [
   ["mouse", "key"],
   ["mouse", "button"],
@@ -50,7 +52,7 @@ for (const [hand, by] of [
     await page.setViewportSize(isFinger ? PHONE : DESK);
     const board = await Board.with(page, PAGE, {}, isFinger);
     const [before, shape] = [await board.kept(), await board.shape()];
-    for (const [tool, clicked, pulled, says] of MADE) {
+    for (const [tool, clicked, pulled, isTyped] of MADE) {
       if (by === "key" && !(tool in KEYS)) {
         // Whatever stands behind "More" has no key.
         continue;
@@ -62,7 +64,6 @@ for (const [hand, by] of [
         await (wanted === clicked && tool !== "Box"
           ? board.press(from)
           : board.pull([from[0] - 50, from[1] - 25], [from[0] + 50, from[1] + 25]));
-        const isTyped = says.endsWith("Ask");
         const field = page.getByRole("textbox");
         await expect(field).toHaveCount(isTyped ? 1 : 0);
         if (isTyped) {
@@ -72,7 +73,7 @@ for (const [hand, by] of [
         expect(await newIn(board, shape), `${tool}`).toBe(wanted);
         // It's selected, and the tool has done its work.
         await board.expectTool("Select");
-        await expect(board.button(says)).toBeVisible();
+        await expect(board.button(labelOf(wanted))).toBeVisible();
         for (let k = 0; k < 2 && (await board.kept()).text !== before.text; k++) {
           await page.keyboard.press("Control+z");
         }

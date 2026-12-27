@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>One page, three looks: press 1, 2 or 3</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        transition: background-color 0.3s;
+      }
+      #app {
+        flex: 1;
+        min-height: 0;
+      }
+      #looks {
+        position: relative;
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+      /* What lies between a dialog and the page goes on over the switch, and one can press it all the same. */
+      body:has(#app dialog[open]) #looks::after {
+        position: absolute;
+        inset: 0;
+        background: var(--shade);
+        content: "";
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <nav id="looks" aria-label="The look of this page"></nav>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

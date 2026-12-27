@@ -2,7 +2,7 @@
 // knows nothing about pages.
 import type { Frame, Painter } from "#engine/frame";
 import { PLACE } from "#engine/places";
-import { FRAGMENT, VERTEX } from "#engine/shader";
+import { PLAIN, type Program } from "#engine/shader";
 import { type Piece, SHAPE } from "#engine/shape";
 import type { Color } from "#skin/skin";
 import { onDensity } from "#web/density";
@@ -10,6 +10,8 @@ import { onDensity } from "#web/density";
 export interface WebPainter extends Painter {
   /** Takes over the pieces of a store that it doesn't have yet. Another store takes the place of the first. */
   readonly take: (store: HTMLCanvasElement, fresh: Piece[]) => void;
+  /** Draws with another program from here on. Before that it has to be ready again. */
+  readonly use: (program: Program | undefined) => void;
   /** Gives its memory back. */
   readonly close: () => void;
 }
@@ -18,15 +20,17 @@ const DONE = 0x91b1;
 const STORE = 0;
 const PLACES = 1;
 
-/**
- * Gives nothing back where there is no WebGL2. When it's clear, one sees what lies behind the canvas.
- */
+interface Options {
+  /** One sees what lies behind the canvas. */
+  readonly isClear?: boolean;
+  /** Called when the window goes to a screen with more or fewer pixels. */
+  readonly onScreen?: () => void;
+  readonly program?: Program;
+}
+/** Gives nothing back where there is no WebGL2. */
 export function newPainter(
   canvas: HTMLCanvasElement,
-  {
-    isClear = false,
-    onScreen,
-  }: { readonly isClear?: boolean; readonly onScreen?: () => void } = {},
+  { isClear = false, onScreen, program: first = PLAIN }: Options = {},
 ): WebPainter | undefined {
   const gl = canvas.getContext("webgl2", {
     ...{ alpha: isClear, antialias: false, depth: false, stencil: false },
@@ -43,18 +47,24 @@ export function newPainter(
       signal: over.signal,
     });
   }
-  const program = newProgram(gl);
+  let program = newProgram(gl, first);
   const parallel = gl.getExtension("KHR_parallel_shader_compile");
   let screen: WebGLUniformLocation | null = null;
   let isLinked = false;
   let bytes = 0;
   let rows = 0;
   let taken: HTMLCanvasElement | undefined;
-  bindShapes(gl);
+  let letGo = bindShapes(gl, first);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   return {
+    use: (next = PLAIN) => {
+      gl.deleteProgram(program);
+      letGo();
+      [program, letGo] = [newProgram(gl, next), bindShapes(gl, next)];
+      [isLinked, bytes] = [false, 0];
+    },
     // Asking for the result waits for it, so that comes last.
     isReady: () => isLinked || !parallel || gl.getProgramParameter(program, DONE) === true,
     take: (store, fresh) => {
@@ -83,7 +93,8 @@ export function newPainter(
       const numbers = shapes.count * SHAPE;
       if (numbers * 4 > bytes) {
         bytes = shapes.words.byteLength;
-        gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.DYNAMIC_DRAW);
+        // Room for one more, because a shape can read the numbers of the one behind it.
+        gl.bufferData(gl.ARRAY_BUFFER, bytes + SHAPE * 4, gl.DYNAMIC_DRAW);
       }
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, shapes.words, 0, numbers);
       gl.viewport(0, 0, wide, high);
@@ -99,11 +110,11 @@ export function newPainter(
   };
 }
 
-function newProgram(gl: WebGL2RenderingContext): WebGLProgram {
+function newProgram(gl: WebGL2RenderingContext, { vertex, fragment }: Program): WebGLProgram {
   const program = gl.createProgram();
   const sources = [
-    [gl.VERTEX_SHADER, VERTEX],
-    [gl.FRAGMENT_SHADER, FRAGMENT],
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
   ] as const;
   for (const [type, source] of sources) {
     const shader = gl.createShader(type) as WebGLShader;
@@ -126,10 +137,14 @@ function link(gl: WebGL2RenderingContext, program: WebGLProgram): WebGLUniformLo
   return gl.getUniformLocation(program, "screen");
 }
 
-/** Tells the shader where the numbers of a shape are. They're in the order of `SHAPE`. */
-function bindShapes(gl: WebGL2RenderingContext): void {
-  gl.bindVertexArray(gl.createVertexArray());
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+/**
+ * Tells the shader where the numbers of a shape are. They're in the order of `SHAPE`. What comes back gives the memory
+ * for them back.
+ */
+function bindShapes(gl: WebGL2RenderingContext, { inputs: more = [] }: Program): () => void {
+  const [list, buffer] = [gl.createVertexArray(), gl.createBuffer()];
+  gl.bindVertexArray(list);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   const stride = SHAPE * 4;
   gl.vertexAttribPointer(0, 4, gl.FLOAT, false, stride, 0);
   for (const [k, at] of [16, 20, 24].entries()) {
@@ -137,10 +152,21 @@ function bindShapes(gl: WebGL2RenderingContext): void {
   }
   gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, stride, 28);
   gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, true, stride, 32);
-  for (let input = 0; input < 6; input++) {
+  for (const [k, [at, isColor]] of more.entries()) {
+    if (isColor) {
+      gl.vertexAttribPointer(k + 6, 4, gl.UNSIGNED_BYTE, true, stride, at);
+    } else {
+      gl.vertexAttribIPointer(k + 6, 2, gl.SHORT, stride, at);
+    }
+  }
+  for (let input = 0; input < 6 + more.length; input++) {
     gl.enableVertexAttribArray(input);
     gl.vertexAttribDivisor(input, 1);
   }
+  return () => {
+    gl.deleteVertexArray(list);
+    gl.deleteBuffer(buffer);
+  };
 }
 
 /** A new texture in the place of the one before. */

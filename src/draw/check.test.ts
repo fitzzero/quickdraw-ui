@@ -1,6 +1,5 @@
 // What TypeScript 5.9 says about a drawing. A good message breaks without anybody noticing, so
 // each one stands here with its line and its beginning.
-import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { expect, it } from "vitest";
@@ -8,49 +7,15 @@ import { seek } from "#bones/address";
 import { type Needed, needs, type Own } from "#bones/needs";
 import { type Box, entries, type Tree } from "#bones/tree";
 import * as words from "#draw/index";
+import { Compiler, type Said } from "../../scripts/compiler";
 
 const IMPORT = `import { ${Object.keys(words).join(", ")}, type Fill } from "@fitzzero/quickdraw-ui/draw";\n`;
 
-/** A file that is only here. The compiler sees it beside the real drawings. */
-const FILE = resolve("drawings/only-in-this-test.ts");
-let [code, version] = ["", 0];
-const read = (file: string): string | undefined => (file === FILE ? code : ts.sys.readFile(file));
-const { config } = ts.readConfigFile("tsconfig.shared.json", (file) => ts.sys.readFile(file)) as {
-  config: unknown;
-};
-const { options } = ts.parseJsonConfigFileContent(config, ts.sys, resolve("."));
-/** TypeScript as an editor runs it. */
-const editor = ts.createLanguageService({
-  getCompilationSettings: () => ({
-    ...options,
-    noUnusedLocals: false,
-    noUnusedParameters: false,
-  }),
-  getScriptFileNames: () => [FILE],
-  getScriptVersion: (file) => (file === FILE ? String(version) : "0"),
-  getScriptSnapshot: (file) => ts.ScriptSnapshot.fromString(read(file) ?? ""),
-  getCurrentDirectory: () => resolve("."),
-  getDefaultLibFileName: ts.getDefaultLibFilePath,
-  fileExists: (file) => file === FILE || ts.sys.fileExists(file),
-  readFile: read,
-});
-function open(text: string): void {
-  code = IMPORT + text;
-  version += 1;
-}
-
-interface Said {
-  readonly line: number;
-  readonly says: string;
-}
+const compiler = new Compiler("drawings/only-in-this-test.ts");
+const { editor, file } = compiler;
 /** What the compiler says, each time with its line in the text. */
-function check(text: string): readonly Said[] {
-  open(text);
-  return editor.getSemanticDiagnostics(FILE).map(({ start = 0, messageText }) => ({
-    line: code.slice(0, start).split("\n").length - 1,
-    says: ts.flattenDiagnosticMessageText(messageText, "\n"),
-  }));
-}
+const check = (text: string): readonly Said[] =>
+  compiler.check(IMPORT + text).map(({ line, says }) => ({ line: line - 1, says }));
 /** What it says about the boxes of a drawing, with the first box in line 1. */
 const compile = (boxes: string): readonly Said[] =>
   check(`export default drawing({\n${boxes}\n});\n`).map(({ line, says }) => ({
@@ -320,14 +285,15 @@ it.each([
   // After its boxes there is nothing more to say.
   ["column({}).", ""],
   ["words.", Object.keys(words).join(" ")],
-])("lists behind %s only what fits, with a line that explains it", (start, expected) => {
-  open(`import * as words from "@fitzzero/quickdraw-ui/draw";\nexport const one = ${start};\n`);
-  const at = code.lastIndexOf(";");
+])("lists behind %s only what fits, with a line that explains it", (begin, expected) => {
+  const start = `import * as words from "@fitzzero/quickdraw-ui/draw";\nexport const one = ${begin};\n`;
+  compiler.open(IMPORT + start);
+  const at = compiler.code.lastIndexOf(";");
   const names =
-    editor.getCompletionsAtPosition(FILE, at, {})?.entries.map(({ name }) => name) ?? [];
+    editor.getCompletionsAtPosition(file, at, {})?.entries.map(({ name }) => name) ?? [];
   expect([...names].sort()).toEqual(expected.split(" ").filter(Boolean).sort());
   const silent = names.filter((name) => {
-    const about = editor.getCompletionEntryDetails(FILE, at, name, {}, undefined, {}, undefined);
+    const about = editor.getCompletionEntryDetails(file, at, name, {}, undefined, {}, undefined);
     return ts.displayPartsToString(about?.documentation) === "";
   });
   expect(silent).toEqual([]);

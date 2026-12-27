@@ -71,6 +71,8 @@ export interface Cells {
   readonly scopes: readonly Scope[];
   /** The boxes that scroll, by their number. */
   readonly scrollers: readonly number[];
+  /** So far a shadow or light in there goes beyond it. A row that is out of sight can still be seen by that. */
+  readonly reach: number;
 }
 export interface Page extends Cells {
   /** The address of the screen. */
@@ -144,7 +146,10 @@ function listOf(book: Book, first: Box, code: Needed | undefined, around: Around
   for (const node of nodes) {
     if (node.box.over !== undefined && node !== root) {
       const { box } = find(book.tree, node.box.over);
-      const carrier = nodes.find((one) => one.box === box);
+      // On another screen, that can be a part which is used again there.
+      const carrier =
+        nodes.find((one) => one.box === box) ??
+        nodes.find((one) => partOf(book.tree, one.box) === box);
       (carrier && canCarry(carrier.box) ? carrier : root).over.push(node);
     }
   }
@@ -157,7 +162,8 @@ function listOf(book: Book, first: Box, code: Needed | undefined, around: Around
     }
   }
   const scopes = objects.map(({ up, key, node }) => ({ up, key, cell: node.at }));
-  return { cells, scopes, scrollers: cells.filter(isScroller).map(({ at }) => at) };
+  const reach = Math.max(...cells.map(({ look }) => look.reach ?? 0));
+  return { cells, scopes, scrollers: cells.filter(isScroller).map(({ at }) => at), reach };
 }
 type Draft = { -readonly [K in keyof Cell]: Cell[K] };
 
@@ -220,7 +226,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
     depth: around.depth + (cell.isBare ? 0 : 1),
     place: isScroller(cell) ? cells.filter(isScroller).length : around.place,
     isInOver: around.isInOver || node.box.over !== undefined,
-    isInLow: (around.isInLow || isLow(cell)) && !cell.box.scrolls,
+    isInLow: (around.isInLow || isLow(cell, book.skin)) && !cell.box.scrolls,
     isShared: false,
     isWide: isWide || cell.size[0] >= 0,
     isInRow: cell.along === 0,
@@ -241,7 +247,8 @@ function fillsAcross({ box, sits }: Pick<Cell, "box" | "sits">, around: Cell | u
 }
 /** A row lower than this has room for two lines of text, but not for names and wide margins. */
 const LOW = 100;
-const isLow = ({ along, size: [, high] }: Cell): boolean => along === 0 && high >= 0 && high < LOW;
+const isLow = ({ along, size: [, high] }: Cell, { larger = 1 }: Skin): boolean =>
+  along === 0 && high >= 0 && high < LOW * larger;
 
 function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cell): Draft {
   const { tree, skin, paths } = book;
@@ -273,7 +280,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     isShared: around.isShared,
     isDialog: parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part),
     named: skin.names && namedAt({ ...seen, isWide }, isPage),
-    size: isPage ? NO_SIZE : sizeOf(box),
+    size: isPage ? NO_SIZE : sizeOf(box, skin),
     sits,
     place: around.place,
     needed: node.needed,
@@ -292,7 +299,11 @@ const takesOver = ({ over, near }: Box, [across, down]: Cell["sits"]): boolean =
 const sitsDown = (box: Box, says: Sits, holds: boolean, { isInRow }: Around): Sits =>
   says === "fill" && isInRow && isSmall(box, holds) ? "middle" : says;
 const NO_SIZE = [-1, -1] as const;
-const sizeOf = ({ wide = -1, high = -1 }: Box): Cell["size"] => [wide, high];
+/** What holds words grows with them. */
+const sizeOf = ({ kind, wide = -1, high = -1 }: Box, { larger = 1 }: Skin): Cell["size"] => [
+  wide,
+  high < 0 || kind === "picture" || kind === "model" ? high : Math.round(high * larger),
+];
 /** A list as one box. What the drawing says about a size counts for each of its rows. */
 function wholeList(cell: Cell, rows: Cells, parent: Cell, isWide: boolean): Draft {
   const { along, look } = parent;
