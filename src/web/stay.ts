@@ -14,7 +14,7 @@ export type Follow = (path: string) => string;
  * back puts right for it what one only sees then.
  */
 export function stay(twin: Twin, page: Page, values: unknown, to: Follow): (now: Twin) => void {
-  const { root, composing } = twin;
+  const { root, fields } = twin;
   const [letGo, focused] = [holdStill(root), focusedIn(root)];
   const next = new Twin(document.createElement("div"), page, values);
   match(
@@ -29,7 +29,7 @@ export function stay(twin: Twin, page: Page, values: unknown, to: Follow): (now:
     if (focused && focusedIn(root) !== focused && root.contains(focused)) {
       focusFirst([focused]);
     }
-    now.composing = composing;
+    now.fields.composing = fields.composing;
     // A field that stays may have to say something else now.
     now.follow(values);
   };

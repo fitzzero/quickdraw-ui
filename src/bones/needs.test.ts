@@ -105,6 +105,21 @@ it("asks for the real words where the drawing only has an example", () => {
   ]);
 });
 
+it("asks for the same, however high somebody draws a field", () => {
+  const notes = drawing({
+    Notes: screen({
+      One: field("One"),
+      Six: field("Six").lines(6),
+      Grows: field("Grows").linesUpTo(5),
+      High: field("High").high(200),
+      Rest: field("Rest").rest,
+    }),
+  });
+  expect(needs(notes, "Notes").inside.map(say)).toEqual(
+    ["One", "Six", "Grows", "High", "Rest"].map((name) => `${name}(value onType)`),
+  );
+});
+
 it("asks for the state in which a part is there, also where that is used again", () => {
   const game = drawing({
     Desk: screen({

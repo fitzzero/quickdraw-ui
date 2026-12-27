@@ -133,6 +133,7 @@ class Player implements Stage {
     twin.zoom = this.zoomNow();
     // It begins with the first rows of a long list. One may see others, or more of them.
     twin.reach();
+    twin.fields.fit();
     return twin;
   }
   /** `isAnew` says that its state begins anew. */
@@ -188,13 +189,11 @@ class Player implements Stage {
     this.page = page;
     if (isSame) {
       const { parts, isMoved } = this.twin.follow(page.values);
+      this.twin.fields.fit();
       for (const part of parts) {
         this.change({ part });
       }
-      if (isMoved) {
-        this.picture?.move();
-        this.draw();
-      }
+      this.makeRoom(isMoved);
     } else if (isHere) {
       this.redraw(page, to);
     } else {
@@ -210,6 +209,13 @@ class Player implements Stage {
     if (!isSame) {
       // Only now, so nobody sees it anywhere else first.
       this.renew();
+    }
+  }
+  /** Boxes have another size, or stand elsewhere. A field that has grown is one of them. */
+  private makeRoom(isMoved = false): void {
+    if (this.twin.fields.hasGrown() || isMoved) {
+      this.picture?.move();
+      this.draw();
     }
   }
   /** Whoever has just come is where they belong, whatever has come in since. */
@@ -304,7 +310,10 @@ class Player implements Stage {
     }
   }
   check(spot: Spot): void {
-    if (this.twin.isTyped(spot)) {
+    const { fields } = this.twin;
+    fields.note(spot);
+    this.makeRoom();
+    if (fields.isTyped(spot)) {
       this.typed = spot;
       this.ask();
     }
@@ -327,10 +336,11 @@ class Player implements Stage {
   /** `time` says that this is a frame of the screen, and when it began. */
   private frame(time?: number): void {
     this.update();
-    if (this.typed && this.twin.write(this.typed)) {
+    if (this.typed && this.twin.fields.write(this.typed)) {
       this.change(this.typed);
     }
     this.typed = undefined;
+    this.makeRoom();
     // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
@@ -448,6 +458,7 @@ class Player implements Stage {
       sheets.open(page, skin);
       sheets.color(!this.isDrawn);
     });
+    twin.fields.fit();
     picture?.wear();
     this.use(skin);
     this.draw();
@@ -471,6 +482,7 @@ class Player implements Stage {
     this.frame();
   }
   measure(): void {
+    this.twin.fields.fit();
     this.arrive();
     this.picture?.move();
     this.isDue = true;
@@ -483,12 +495,19 @@ class Player implements Stage {
     const { root, sheets, forced } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
-      // A long text in a field scrolls as well, and the field shows that by itself. And when we scrolled
-      // to keep something in its place, the picture shows that already.
-      const isField = target instanceof HTMLInputElement;
-      if (target instanceof Element && !isField && this.twin.isScrolled(target)) {
+      // When we scrolled to keep something in its place, the picture shows that already.
+      if (!(target instanceof Element) || !this.twin.isScrolled(target)) {
+        return;
+      }
+      if (!target.matches("input,textarea")) {
         this.arrival.end();
         this.draw();
+        return;
+      }
+      // A long text in a field scrolls as well. With the focus, the field shows that by itself.
+      const spot = target.matches("textarea:not(:focus)") && this.twin.boxAt(target.parentElement);
+      if (spot) {
+        this.change(spot);
       }
     };
     root.addEventListener("scroll", scrolled, { signal, capture: true, passive: true });
@@ -496,6 +515,7 @@ class Player implements Stage {
     forced.addEventListener("change", () => this.frame(), { signal });
     const lettered = (): void => {
       // Lines can break elsewhere now, so whatever is below them stands elsewhere, too.
+      this.twin.fields.fit();
       this.arrive();
       this.renew();
     };

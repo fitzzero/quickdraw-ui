@@ -187,7 +187,7 @@ const isDialog = (top: Element | null): top is HTMLDialogElement =>
 const isNowhere = (focused: Element | null): boolean => !focused || focused === document.body;
 /** Whatever can take the focus in a dialog. */
 const stopsIn = (dialog: Element): readonly Element[] => [
-  ...dialog.querySelectorAll("input,button,a,[tabindex]"),
+  ...dialog.querySelectorAll("input,textarea,button,a,[tabindex]"),
 ];
 /** Only the foremost dialog can be reached and what lies over it, such as a toast. */
 function shield(dialogs: readonly HTMLDialogElement[]): void {

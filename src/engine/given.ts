@@ -1,7 +1,7 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
 import type { Press, Rows } from "#draw/needs";
-import { type Cell, type Cells, type Scope, wordsOf } from "#engine/page";
+import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
 import { isUsed } from "#bones/tree";
 
 /** A list of boxes with its values. Every array has a place for each box, by its number. */
@@ -168,3 +168,8 @@ export function isOff({ box, needed }: Cell, given: unknown): boolean {
 /** Whether a switch is on, or a button or a link the one that somebody has chosen. Code counts more than the drawing. */
 export const isOn = ({ box }: Cell, given: unknown): boolean =>
   (handsOf(given).on ?? box.on) === true;
+/** What stands in a field. One line has no other one below it, and a browser leaves out whatever ends one by itself. */
+export function typedIn(cell: Cell, given: unknown): string {
+  const { value = "" } = handsOf(given);
+  return isRolling(cell) ? value.replaceAll(/\r\n?/g, "\n") : value.replaceAll(/[\r\n]/g, "");
+}

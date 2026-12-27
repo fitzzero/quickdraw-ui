@@ -1,0 +1,106 @@
+// The fields of a page: what stands in them, and how high those get that grow with what somebody writes.
+import { type Part, typedIn } from "#engine/given";
+import { highWith } from "#engine/lines";
+import type { Cell } from "#engine/page";
+import type { Full } from "#skin/skin";
+import type { FieldElement } from "#web/focus";
+import type { Spot, Twin } from "#web/twin";
+
+export class Fields {
+  /** The one in which somebody is putting a word together out of several keys, as in Japanese. */
+  composing: Element | undefined;
+  private readonly twin: Twin;
+  /** How many lines stood in each field that grows when the page was laid out last. */
+  private readonly lines = new WeakMap<Element, number>();
+  /** Those in which something else stands since then. */
+  private written: readonly Spot[] = [];
+  constructor(twin: Twin) {
+    this.twin = twin;
+  }
+
+  /** The element that takes the typing. Some fields have it one step further in. */
+  elementAt(part: Part, at: number): FieldElement {
+    const element = this.twin.elementAt(part, at);
+    return (element.firstElementChild ?? element) as FieldElement;
+  }
+  /** Whether a field shows something else than what code gives, because somebody has just typed it. */
+  isTyped({ part, at }: Spot): boolean {
+    const field = this.elementAt(part, at);
+    return field !== this.composing && field.value !== valueOf(part, at);
+  }
+  /** Brings what stands in a field in line with what code gives. Says whether the picture shows that. */
+  write({ part, at }: Spot): boolean {
+    if (!this.isTyped({ part, at })) {
+      return false;
+    }
+    const field = this.elementAt(part, at);
+    const value = valueOf(part, at);
+    const isTyping = field.matches(":focus");
+    // The cursor stays where it is, counted from the end: what somebody typed stands before it.
+    const behind = field.value.length - (field.selectionEnd ?? 0);
+    field.value = value;
+    this.note({ part, at });
+    if (isTyping) {
+      const cursor = Math.max(0, value.length - behind);
+      field.setSelectionRange(cursor, cursor);
+    }
+    return !isTyping;
+  }
+
+  // --- those that grow
+
+  /** Something else stands in this field now. */
+  note(spot: Spot): void {
+    if (spot.part.list.cells[spot.at]?.upTo !== undefined) {
+      this.written = [...this.written, spot];
+    }
+  }
+  /** Whether one of them has another height by now. */
+  hasGrown(): boolean {
+    const { written } = this;
+    this.written = [];
+    const grown = written.filter(({ part, at }) => {
+      const before = this.lines.get(this.elementAt(part, at));
+      return part.isThere[at] && this.linesAt(part, at) !== before;
+    });
+    return grown.length > 0;
+  }
+  /** How many lines stand in a field that grows. */
+  linesAt(part: Part, at: number): number {
+    const field = this.elementAt(part, at);
+    const lines = linesIn(field, (part.list.cells[at] as Cell).look);
+    this.lines.set(field, lines);
+    return lines;
+  }
+  /** Gives all of them their height, where a browser can't do that by itself. */
+  fit(): void {
+    const { twin } = this;
+    for (const field of canGrow() ? [] : twin.root.querySelectorAll("textarea")) {
+      const { part, at = 0 } = twin.boxAt(field.parentElement) ?? {};
+      const cell = part?.list.cells[at];
+      if (cell?.upTo !== undefined && field.scrollHeight > 0) {
+        linesIn(field, cell.look);
+      }
+    }
+  }
+}
+/** What a field should show. */
+const valueOf = ({ list, given }: Part, at: number): string =>
+  typedIn(list.cells[at] as Cell, given[at]);
+
+let isAble: boolean | undefined;
+/** Whether a field grows by itself here, because the style sheet says so. */
+const canGrow = (): boolean => (isAble ??= CSS.supports("field-sizing", "content"));
+/** In an older browser, the field also has the height for that many afterwards. Nobody sees anything of it in between. */
+function linesIn(field: HTMLElement, look: Full): number {
+  const { style } = field;
+  if (!canGrow()) {
+    // As high as one line, and without a bar, which would take room away from the words.
+    [style.height, style.overflow] = ["", "hidden"];
+  }
+  const lines = Math.max(1, Math.round((field.scrollHeight - look.padY * 2) / look.words.line));
+  if (!canGrow()) {
+    [style.height, style.overflow] = [`${highWith(lines, look)}px`, ""];
+  }
+  return lines;
+}

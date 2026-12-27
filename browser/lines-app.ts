@@ -1,0 +1,129 @@
+// The app for lines.spec.ts: every kind of field for many lines, on a page for a desk and on one for a phone. It runs in a
+// window of its own, and says there what a test can do with it.
+import {
+  button,
+  column,
+  drawing,
+  each,
+  field,
+  type Fill,
+  fill,
+  type Filled,
+  row,
+  same,
+  screen,
+  text,
+  title,
+} from "@fitzzero/quickdraw-ui/draw";
+import { watch } from "@fitzzero/quickdraw-ui/checks";
+import type { Screen } from "@fitzzero/quickdraw-ui/engine";
+import { bones } from "@fitzzero/quickdraw-ui/skin";
+import { play } from "@fitzzero/quickdraw-ui/web";
+
+const Talk = drawing({
+  Desk: screen.row({
+    Side: column.wide(300)({
+      About: field("A few words about you, and then about your dragon").lines(6),
+      Plan: field("Write a plan").high(100),
+      Notes: field("Notes").rest,
+      Off: field("Nobody writes here").lines(2).disabled,
+    }),
+    Main: column.rest({
+      Heading: title("Talk"),
+      Said: column.rest.scrolls({ Word: text.many }),
+      Bar: row({
+        Message: field("Write a message, and Enter sends it").rest.linesUpTo(5),
+        Send: button("Send").at("bottom"),
+      }),
+      Name: field("Your name"),
+    }),
+  }),
+  Phone: screen({ Main: same("Desk.Main").rest, About: same("Desk.Side.About") }),
+  // Four at once, high enough for all that stands in them.
+  Texts: screen.row({
+    One: field("One").rest.high(676),
+    Two: field("Two").rest.high(676),
+    Three: field("Three").rest.high(676),
+    Four: field("Four").rest.high(676),
+  }),
+});
+
+/** What stands in the fields, by their names. */
+export type Values = Readonly<Record<"About" | "Plan" | "Notes" | "Message" | "Name", string>>;
+export interface State extends Values {
+  readonly isPhone: boolean;
+  readonly said: readonly string[];
+  /** Enter sends a message. Without that, it makes a new line. */
+  readonly sends: boolean;
+  /** With these, it's the page with four fields and nothing else. */
+  readonly texts?: readonly string[];
+}
+/** What the window has of it. */
+export interface App {
+  readonly set: (change: Partial<State>) => void;
+  readonly now: () => State;
+  /** How often code has heard of something that somebody typed. */
+  heard: number;
+  /** What is wrong with the page. */
+  readonly wrong: string[];
+  /** Leaves the drawing to the browser, or to the engine again. */
+  readonly setPlain: (isPlain: boolean) => void;
+}
+
+const FIRST: State = {
+  ...{ About: "", Plan: "", Notes: "", Message: "", Name: "" },
+  ...{ isPhone: document.getElementById("app")?.clientWidth === 390, said: [], sends: true },
+};
+let state = FIRST;
+let set: App["set"] = () => undefined;
+const own: Screen<State> = {
+  start: () => FIRST,
+  follow: (change) => {
+    set = (to) => change(() => to);
+    return () => undefined;
+  },
+  show: (now) => {
+    state = now;
+    return pageOf(now);
+  },
+};
+function pageOf({ isPhone, said, sends, texts, ...values }: State): Filled {
+  if (texts) {
+    const at = (number: number) => ({ value: texts[number] ?? "", onType: () => undefined });
+    return fill(Talk, "Texts", { One: at(0), Two: at(1), Three: at(2), Four: at(3) });
+  }
+  const typed = (name: keyof Values) => ({
+    value: values[name],
+    onType: (words: string) => {
+      app.heard += 1;
+      set({ [name]: words });
+    },
+  });
+  const send = (): void => set({ said: [...state.said, state.Message], Message: "" });
+  const Main: Fill<typeof Talk, "Desk.Main"> = {
+    Word: each(
+      said.map((words, id) => ({ id, words })),
+      ({ words }) => words,
+    ),
+    Message: { ...typed("Message"), ...(sends && { onEnter: send }) },
+    Send: send,
+    Name: typed("Name"),
+  };
+  return isPhone
+    ? fill(Talk, "Phone", { Main, About: typed("About") })
+    : fill(Talk, "Desk", {
+        ...Main,
+        ...{ About: typed("About"), Plan: typed("Plan"), Notes: typed("Notes") },
+      });
+}
+const app: App = {
+  ...{ heard: 0, wrong: [], now: () => state, set: (change) => set(change) },
+  setPlain: (isPlain) => playing.setPlain(isPlain),
+};
+Object.assign(window, { app });
+const root = document.getElementById("app") as HTMLElement;
+/** Among other things, this says when the browser and the engine don't agree on where a box is. */
+const checks = watch((what) => app.wrong.push(what));
+const playing = play(root, own, {
+  ...{ skin: bones, isPlain: root.hasAttribute("data-plain"), checks },
+});

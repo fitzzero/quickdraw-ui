@@ -2,7 +2,7 @@
 // because an app has to ask for them first. For everybody else, what both pages have stays where it is, and the rest
 // begins at its start, with the focus on the title.
 import type { Tree } from "#bones/tree";
-import { focusedIn, focusFirst } from "#web/focus";
+import { focusedIn, focusFirst, isField } from "#web/focus";
 import { hasBox, type Name, spotOf } from "#web/names";
 import { type Place, placeOn, soundPlace, type View } from "#web/place";
 import { scrollersIn } from "#web/scroller";
@@ -49,7 +49,7 @@ export class Arrival {
     this.end();
     if (at === "start") {
       // Whoever types goes on with it, when that field is on the next page as well.
-      const { focus } = focused instanceof HTMLInputElement ? here : {};
+      const { focus } = isField(focused) ? here : {};
       this.place = { ...(focus && { focus }), views: isSame ? sameLists(here) : here.views };
     } else {
       this.place = at ? soundPlace(at) : here;
@@ -100,7 +100,7 @@ export class Arrival {
       if (focus && this.focus(elementOf(twin, tree, focus))) {
         // That has arrived, and from now on it can go elsewhere.
         focus = undefined;
-      } else if (needsTitle && !focused.closest("input,dialog")) {
+      } else if (needsTitle && !focused.closest("input,textarea,dialog")) {
         // Whoever types in a field that is still there goes on with it, and an open dialog has the focus already.
         this.focusTitle(twin);
       }
@@ -119,7 +119,7 @@ export class Arrival {
     if (!hasIt()) {
       focusFirst(all);
       const field = hasIt() ? focusedIn(this.root) : null;
-      if (field instanceof HTMLInputElement) {
+      if (isField(field)) {
         // Whoever typed there goes on at the end. A browser would begin before it, or mark all of it.
         field.setSelectionRange(field.value.length, field.value.length);
       }

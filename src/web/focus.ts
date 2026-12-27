@@ -1,5 +1,9 @@
 // The focus: who has it, who gets it, and who keeps it on the way elsewhere. And the words that somebody has marked.
 
+/** What somebody types into, one line or many. */
+export type FieldElement = HTMLInputElement | HTMLTextAreaElement;
+export const isField = (element: unknown): element is FieldElement =>
+  element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
 /** The element that has it. In a shadow root, that's the one in there. */
 export function focusedIn(root: HTMLElement): Element | null {
   const { activeElement } = root.getRootNode() as Document | ShadowRoot;
@@ -8,7 +12,7 @@ export function focusedIn(root: HTMLElement): Element | null {
 /** Whether somebody types in this element right now, or in a field in it. */
 export function hasCursor(root: HTMLElement, element: Element): boolean {
   const focused = focusedIn(root);
-  return focused instanceof HTMLInputElement && element.contains(focused);
+  return isField(focused) && element.contains(focused);
 }
 /** Gives it to the first of these that takes it. */
 export function focusFirst(elements: Iterable<Element>): void {

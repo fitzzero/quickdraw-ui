@@ -107,6 +107,37 @@ it("drops the old aria-label when words come from code, and brings it back witho
   );
 });
 
+it("writes a field for many lines with its lines, and all that others say about themselves", () => {
+  const Notes = drawing({
+    Notes: screen({
+      Six: field("Six\n lines").lines(6),
+      Say: field("Say\n  something").linesUpTo(5),
+      High: field("High").high(200).disabled,
+      Bar: row({ One: field("One").rest, Two: field("Two").rest.lines(2) }),
+    }),
+  });
+  const typed = (value: string) => ({ value, onType: nothing });
+  const { body } = write(
+    fill(Notes, "Notes", {
+      Six: typed("\n\nA <b>\r\nand\ra C"),
+      Say: { ...typed("Hi"), onEnter: nothing },
+      ...{ One: typed("On\ne"), Two: typed("") },
+    }),
+    bones,
+  );
+  expect(body).toBe(
+    '<main class="b0">' +
+      // A browser leaves out the first of these ends.
+      '<div class="b1"><textarea class="in" rows="1" placeholder="Six\n lines" aria-label="Six\n lines">\n\n\nA &lt;b&gt;\nand\na C</textarea></div>' +
+      '<div class="b2"><textarea class="in" rows="1" placeholder="Say something" aria-label="Say\n  something" enterkeyhint="go">Hi</textarea></div>' +
+      '<div class="b3"><textarea class="in" rows="1" placeholder="High" aria-label="High" disabled></textarea></div>' +
+      '<div class="b4" data-edge="Bar">' +
+      '<div class="b5"><input class="in" size="1" autocomplete="off" placeholder="One" aria-label="One" value="One"></div>' +
+      '<div class="b6"><textarea class="in" rows="1" placeholder="Two" aria-label="Two"></textarea></div>' +
+      "</div></main>",
+  );
+});
+
 it("gives <main> to the first box called Main outside of what lies on top, and borrowed ones too", () => {
   const App = drawing({
     Desk: screen.row({

@@ -14,7 +14,7 @@ The drawing says what is there. Code decides which state shows, how many of a li
 | 4 side by side         | `row`. Without it, from top to bottom                          | `row({ … })` or `column({ … })`, also `service.column({ … })`. Only a screen may leave it out |
 | 5 kind                 | `Save: button`, `Mute: switch, on`, `Send: button, disabled`   | `Save: button`, `Mute: toggle.on`, `Send: button.disabled`                                    |
 | 6 words                | `Save: button "Save changes"`, `Who: text "Ada", example`      | `Save: button("Save changes")`, `Who: text("Ada").example`                                    |
-| 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`                      | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`                                              |
+| 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`, `up to 5 lines`     | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`, `.linesUpTo(5)`                             |
 | 8 many                 | `many`                                                         | `.many`                                                                                       |
 | 9 state                | `only in empty`                                                | `.onlyIn("empty")`, or `.states({ empty: { … } })` when all inside have one                   |
 | 10 scrolls             | `scrolls`                                                      | `.scrolls`                                                                                    |
@@ -27,6 +27,8 @@ The drawing says what is there. Code decides which state shows, how many of a li
 A kind is one of title, text, picture, button, link, field, switch and 3D model on a screen, and one of service, database, files, queue, job and external in a back end. In typed code a switch is a `toggle` and a 3D model a `model`, because `switch` is taken and a name can't start with a number.
 
 Words can be an example, such as "Ada" for a name in a list. One sees them where somebody draws, and on a page without code. In a page that runs nobody ever does, because code has to give the real ones, exactly as for a box without any words. That goes with whatever shows words: a title, a text, a button, a link, a field or a switch.
+
+A field is one line high. `6 lines` makes it always six lines high, and with `up to 5 lines` it's one line high at first and grows while somebody writes. In typed code that's `.lines(6)` and `.linesUpTo(5)`. A field that is drawn higher than one line, or takes the rest of a column, is for many lines as well, and needs no word for it.
 
 From one box to another there is one arrow, because two couldn't be told apart. And on each side a box stands beside one other box, so `right of` is said once, like every other fact.
 
@@ -58,6 +60,7 @@ One line is one box.
              and across it fills the box around it. But in a row, a button, link, field or switch
              keeps its own height, in the middle, and so does a picture or 3D model with a height.
              rest: all the room the others leave
+             a field is one line high. 4 lines: always so high. up to 5 lines: one line at first, and it grows
  8 many      one is drawn, any number can be there
  9 state     only in empty: there only in the state "empty" of the box around it
 10 scrolls   it can hold more than fits
@@ -102,6 +105,7 @@ add Save -> Confirm: closes                       if it's there already, it says
 - **Marks won against Blocks,** the other wording, with all of its words. Only one choice was clear: states. In Blocks they have a line of their own, `state empty`, and Claude's small model took it for a box. The other three models read both wordings equally well. So apart from states, the words of Blocks would do as well.
 - **`row` and `column` in typed code** came out of the first round. Nothing said that a plain box stacks its insides, and in back ends Claude's models mostly put them side by side. Gemini's never needed the word. Now nobody has to guess. The short text shows it by its lines.
 - **`example` is a word like `on`,** because it comes and goes without touching the words. Said as `example "Ada"`, it read a bit worse, and models drew less with `such as "Ada"`.
+- **`6 lines` and `up to 5 lines`** were read right at first sight by a small model, and written right as well. They're one fact, so a field never says both.
 - **A menu has a line on the page, with an example.** Without it, Claude's small model wrote `Menu: below More` and forgot that it lies `over Home`: right in 1 of 20 answers, and with the line in 46 of 50.
 - **Both read equally well.** The short text is the shortest, and typed code takes a quarter more tokens. HTML takes twice as many, and JSON four times.
 

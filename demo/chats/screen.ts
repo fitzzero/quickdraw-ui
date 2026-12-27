@@ -36,9 +36,12 @@ export const people = (count: number): readonly Chat[] =>
     return { id, name: id < names.length ? name : `${name} ${id}`, isOnline: id % 3 === 0 };
   });
 
-/** The list with one more at the top, unless somebody only typed spaces. */
+/** So many letters of a message fit into a row of the list. */
+const MOST = 60;
+/** The list with one more at the top, unless somebody only typed spaces. Its name is how the message begins. */
 function withNew(chats: readonly Chat[], words: string): readonly Chat[] {
-  const name = words.trim();
+  const [first = ""] = words.trim().split("\n");
+  const name = first.length > MOST ? `${first.slice(0, MOST).trimEnd()}…` : first;
   const id = 1 + Math.max(-1, ...chats.map((chat) => chat.id));
   return name === "" ? chats : [{ id, name, isOnline: true }, ...chats];
 }

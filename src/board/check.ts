@@ -23,7 +23,7 @@ import type { Change } from "#bones/act";
 import { wrongLevel } from "#bones/address";
 import { wrongState } from "#bones/names";
 import { wrongDoes, wrongSize } from "#bones/resolve";
-import { type Arrow, type Facts, KINDS, type Near, PLACES, SIDES } from "#bones/tree";
+import { type Arrow, type Facts, KINDS, type Lines, type Near, PLACES, SIDES } from "#bones/tree";
 
 export { MAX_COORD, MAX_NAME, MAX_WORDS };
 export const MAX_CHANGES = 500;
@@ -43,6 +43,7 @@ const SENT_KEYS: Keys<Sent> = {
 const BESIDE_KEYS: Keys<Beside> = { places: true, notes: true };
 const NOTE_KEYS: Keys<Note> = { id: true, says: true, on: true, at: true, by: true, asks: true };
 const NEAR_KEYS: Keys<Near> = { side: true, to: true, by: true };
+const LINES_KEYS: Keys<Exclude<Lines, number>> = { upTo: true };
 const ARROW_KEYS: Keys<Arrow> = { from: true, to: true, does: true };
 const HAND_DOES: Readonly<Record<NonNullable<Hand["does"]>, true>> = {
   draws: true,
@@ -87,6 +88,12 @@ const checkTrue = (label: string, v: unknown): string | undefined =>
 
 const checkPositiveSize = (word: string, v: unknown): string | undefined =>
   typeof v === "number" ? wrongSize(word, v) : `${word} must be a number`;
+
+/** So many, or up to so many. */
+const checkLines = (v: unknown): string | undefined =>
+  isPlainObject(v)
+    ? (unknownKey(v, LINES_KEYS, "lines") ?? checkPositiveSize("lines", v["upTo"]))
+    : checkPositiveSize("lines", v);
 
 const checkTurned = (v: unknown): string | undefined =>
   typeof v !== "number" || !Number.isInteger(v) || v === 0
@@ -137,6 +144,7 @@ const FACT_CHECKS: {
   row: (v) => checkTrue("row", v),
   wide: (v) => checkPositiveSize("wide", v),
   high: (v) => checkPositiveSize("high", v),
+  lines: checkLines,
   thick: (v) => checkPositiveSize("thick", v),
   rest: (v) => checkTrue("rest", v),
   many: (v) => checkTrue("many", v),

@@ -657,6 +657,8 @@ function randomFactsCandidate(
     [0.25, () => ({ wide: rng.pick(sizes) })],
     [0.25, () => ({ high: rng.pick(sizes) })],
     [0.15, () => ({ thick: rng.pick(sizes) })],
+    [0.1, () => ({ kind: "field", lines: rng.pick(sizes) })],
+    [0.1, () => ({ kind: "field", lines: { upTo: rng.pick(sizes) } })],
     [0.15, () => ({ at: rng.pick(places) })],
     [0.15, () => ({ over: rng.pick(pool) })],
     [0.12, () => ({ same: rng.pick(pool) })],
@@ -709,8 +711,8 @@ function randomChangeCandidate(rng: Rng, paths: readonly string[], crooked: bool
     ...(crooked ? [{ after: "A", before: "B" }] : []),
   ];
   const notPool = crooked
-    ? ["wide", "high", "row", "name", "unknown"]
-    : ["wide", "high", "row", "rest", "over", "near"];
+    ? ["wide", "high", "lines", "row", "name", "unknown"]
+    : ["wide", "high", "lines", "row", "rest", "over", "near"];
   const doesPool = crooked
     ? ["", "opens", "bad\u2028line", " trim "]
     : ["", "opens", "a -> b: c", 'says "hi"'];

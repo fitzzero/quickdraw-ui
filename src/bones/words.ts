@@ -1,6 +1,15 @@
 // The words of the short text: what each one means, and how a box is said with them. What reads
 // and what writes stand here together, and a test sends every word there and back.
-import { type Facts, isSame, type Kind, KINDS, PLACES, type Side, SIDES } from "#bones/tree";
+import {
+  type Facts,
+  isSame,
+  type Kind,
+  KINDS,
+  PLACES,
+  sayLines,
+  type Side,
+  SIDES,
+} from "#bones/tree";
 
 /** What a word says about a box. A fact that is there as `undefined` is one that it takes away. */
 export type Said = { readonly [F in keyof Facts]?: Facts[F] | undefined };
@@ -30,6 +39,8 @@ const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["example", () => ({ example: true })],
   ["# x #", (wide, high) => ({ wide: Number(wide), high: Number(high) })],
   ...SIZES.map((fact) => [`# ${fact}`, (size: string) => ({ [fact]: Number(size) })] as const),
+  ["# lines", (lines) => ({ lines: Number(lines) })],
+  ["up to # lines", (upTo) => ({ lines: { upTo: Number(upTo) } })],
   ...FLAGS.map((fact) => [fact, () => ({ [fact]: true })] as const),
   ["over @", (over) => ({ over })],
   ...SIDES.flatMap(beside),
@@ -42,6 +53,8 @@ const OTHER_WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["# tall", (high) => ({ high: Number(high) })],
   ["height:? #", (high) => ({ high: Number(high) })],
   ["width:? #", (wide) => ({ wide: Number(wide) })],
+  ["# line", (lines) => ({ lines: Number(lines) })],
+  ["up to # line", (upTo) => ({ lines: { upTo: Number(upTo) } })],
 ];
 const PATTERNS = [...WORDS, ...OTHER_WORDS].map(([says, means]) => {
   // The web counts in px, and so does everybody who knows it.
@@ -143,6 +156,7 @@ const SAYS: readonly Say[] = [
     [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)].flat().join(" "),
   ({ example }) => (example ? "example" : ""),
   saySize,
+  ({ lines }) => (lines === undefined ? "" : sayLines(lines)),
   sayThick,
   ...FLAGS.map(
     (fact): Say =>

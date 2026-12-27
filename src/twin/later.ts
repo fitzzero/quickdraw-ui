@@ -3,9 +3,7 @@ import { isIn, whole } from "#bones/address";
 import { type Box, entries, type Tree } from "#bones/tree";
 import { wayTo } from "#engine/nodes";
 
-/** A field higher than this is for many lines. */
-const ONE_LINE = 64;
-const REASONS: readonly (readonly [what: string, is: (box: Box, around?: Box) => boolean])[] = [
+const REASONS: readonly (readonly [what: string, is: (box: Box) => boolean])[] = [
   ["solid", ({ thick }) => thick !== undefined],
   ["turned", ({ turned }) => turned !== undefined],
   ["in front of or behind another box", ({ near = [] }) => near.some(({ side }) => !wayTo(side))],
@@ -14,23 +12,18 @@ const REASONS: readonly (readonly [what: string, is: (box: Box, around?: Box) =>
     "placed beside another box",
     ({ near = [], over }) => over === undefined && near.some(({ side }) => wayTo(side)),
   ],
-  [
-    "a field for many lines",
-    ({ kind, rest, high = 0 }, around) =>
-      kind === "field" && (high > ONE_LINE || (rest === true && around?.row !== true)),
-  ],
 ];
 
 /** Such as "Gold and Ruby: solid". */
 export function later(tree: Tree, screen: string): readonly string[] {
   const names = new Map<string, Set<string>>();
-  for (const { box, path, parent } of entries(tree)) {
+  for (const { box, path } of entries(tree)) {
     if (!isIn(path, screen)) {
       continue;
     }
     const { over } = whole(tree, box);
     const own = over === undefined ? box : { ...box, over };
-    const reasons = REASONS.filter(([, is]) => is(own, parent?.box)).map(([what]) => what);
+    const reasons = REASONS.filter(([, is]) => is(own)).map(([what]) => what);
     if (reasons.length > 0) {
       const why = reasons.join(" and ");
       names.set(why, (names.get(why) ?? new Set()).add(box.name));

@@ -83,6 +83,18 @@ const mistakes: readonly Mistake[] = [
     `Property 'on' does not exist on type 'Said<"field", "says", false>'.`,
   ],
   [
+    "lines for words that nobody types",
+    `Hint: text("Hello").lines(3),`,
+    1,
+    `Property 'lines' does not exist on type 'Said<"text", "says", false>'.`,
+  ],
+  [
+    "how many lines a field has, without its brackets",
+    `Name: field("Name").lines.rest,`,
+    1,
+    `Property 'rest' does not exist on type '(count: number) => Said<"field", "says", false>'.`,
+  ],
+  [
     "a kind that doesn't exist",
     `Save: buton("Save"),`,
     1,
@@ -276,7 +288,9 @@ it.each([
   // Only what somebody can use can be disabled, and a field is never on.
   ['button("Save").', `${FACTS} row column on disabled example`],
   ["toggle.row.", `${FACTS} states on disabled`],
-  ["field.", `${FACTS} row column disabled`],
+  ["field.", `${FACTS} row column disabled lines linesUpTo`],
+  ['field("Name").linesUpTo(5).', `${FACTS} row column disabled lines linesUpTo example`],
+  ["field.row.", `${FACTS} states disabled lines linesUpTo`],
   ['text("Hello").', `${FACTS} row column example`],
   // Once is enough, and without words there is none.
   ['text("Hello").wide(90).example.', `${FACTS} row column`],

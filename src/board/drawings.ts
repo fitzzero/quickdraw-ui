@@ -23,6 +23,7 @@ function oddBox(dice: Dice, name: string, deep: number): Box {
     [0.15, () => ({ scrolls: true })],
     [0.15, () => ({ on: true })],
     [0.15, () => ({ disabled: true })],
+    [0.1, () => ({ kind: "field", lines: dice.pick([1, 6, { upTo: 5 }]) })],
     [0.2, () => ({ at: dice.pick(PLACES) })],
     [0.1, () => ({ over: other() })],
     [0.12, () => ({ same: other() })],

@@ -8,11 +8,14 @@
 // here, and the engine follows the same rule by itself.
 import type { Sits, Way } from "#bones/place";
 import { isUsed } from "#bones/tree";
+import { highWith } from "#engine/lines";
 import {
   type Cell,
   type Cells,
   isBlock,
+  isHollow,
   isLifted,
+  isRolling,
   isScroller,
   leastOf,
   type Page,
@@ -70,8 +73,10 @@ const BASE = [
   // leave color emoji behind.
   ".qd{color:transparent;text-shadow:0 0 0 transparent}",
   ":where(.qd,.qd *){box-sizing:border-box;margin:0}",
-  ":where(.qd button,.qd input,.qd dialog){appearance:none;border:0;padding:0;background:none;color:inherit;font:inherit;border-radius:0;text-align:start;text-shadow:inherit}",
-  ":where(.qd input)::placeholder{color:inherit;opacity:1}",
+  ":where(.qd button,.qd input,.qd textarea,.qd dialog){appearance:none;border:0;padding:0;background:none;color:inherit;font:inherit;border-radius:0;text-align:start;text-shadow:inherit}",
+  ":where(.qd input,.qd textarea)::placeholder{color:inherit;opacity:1}",
+  // The bar only takes room while there are more lines than fit.
+  ":where(.qd textarea){display:block;resize:none;overflow:hidden auto;scrollbar-width:thin;white-space:pre-wrap;overflow-wrap:anywhere}",
   // What the engine draws.
   ".qd>canvas{position:absolute;left:0;top:0;pointer-events:none}",
   ":where(.qd h1,.qd h2,.qd p,.qd span:not(.in),.qd button,.qd a){white-space:pre-wrap;overflow-wrap:anywhere;text-decoration:none;color:inherit}",
@@ -143,8 +148,7 @@ function nameRule(me: string, cell: Cell, { words, names }: Skin): string {
   }
   const { line } = { ...words, ...names };
   // Where the padding stands one step further in, the corner is that of the box.
-  const isBare = isScroller(cell) || cell.isShared;
-  const [padX, padY] = isBare ? [0, 0] : [look.padX, look.padY];
+  const [padX, padY] = isHollow(cell) ? [0, 0] : [look.padX, look.padY];
   const top = (named === "edge" ? -line / 2 : 2) - padY;
   return rule(`${me}::before`, [`margin:${px(top)} 0 0 ${px(8 - padX)}`]);
 }
@@ -167,21 +171,28 @@ function sizesOf(cell: Cell, around: Cell | undefined): string {
   if (isScroller(cell)) {
     return scrollerRules(me, cell, outside, inside) + gaps;
   }
-  if (cell.isShared) {
+  if (isHollow(cell)) {
     // The padding stands one step further in. A browser gives a box at least its padding, and
     // several boxes that share the rest would get unequal shares then.
-    const inner = ["flex:1 1 0%", cell.box.kind === "field" ? "width:0" : "", "min-width:0"];
+    const own = cell.box.kind === "field" ? ["width:0", "border-radius:inherit"] : [];
     return (
       rule(me, [...outside, "display:flex"]) +
-      rule(insideOf(me, cell), [...inner.filter(Boolean), ...inside]) +
+      rule(insideOf(me, cell), ["flex:1 1 0%", "min-width:0", ...own, ...inside]) +
+      growRules(insideOf(me, cell), cell) +
       gaps
     );
   }
   return rule(me, [...outside, ...inside]) + gaps;
 }
+/** A field that grows does so by itself. In older browsers, the player does it (src/web/typed.ts). */
+const growRules = (inside: string, { upTo, look }: Cell): string =>
+  upTo === undefined
+    ? ""
+    : rule(inside, ["field-sizing:content", `max-height:${px(highWith(upTo, look))}`]) +
+      rule(`${inside}::placeholder`, ["white-space:nowrap"]);
 /** The element that the boxes or the words of a box stand in. */
 const insideOf = (me: string, cell: Cell): string =>
-  isScroller(cell) ? `${me}>.v>.in` : cell.isShared ? `${me}>.in` : me;
+  isScroller(cell) ? `${me}>.v>.in` : isHollow(cell) ? `${me}>.in` : me;
 
 /** How the boxes in it follow each other. */
 const flowOf = ({ along, look }: Cell): string[] => [
@@ -192,10 +203,11 @@ const flowOf = ({ along, look }: Cell): string[] => [
 const roomOf = ({ look: { padY, padX, lead } }: Cell): string[] => [
   `padding:${px(padY)} ${px(padX)}${lead > 0 ? ` ${px(padY)} ${px(padX + lead)}` : ""}`,
 ];
-const wordsOf = ({ look }: Cell): string[] => [
-  "align-content:center",
-  ...(look.middle ? ["text-align:center"] : []),
-  fontOf(look.words),
+/** What somebody writes begins at the top. All other words stand in the middle of what is there. */
+const wordsOf = (cell: Cell): string[] => [
+  ...(isRolling(cell) ? [] : ["align-content:center"]),
+  ...(cell.look.middle ? ["text-align:center"] : []),
+  fontOf(cell.look.words),
 ];
 /**
  * A spacer takes one gap back, because it isn't a box. A rule such as `* ~ *` would leave gaps too.
@@ -348,11 +360,11 @@ export function hands(page: Page): string {
     // Chrome works out a second look for every row when a dialog opens. Whoever knows `base-select` is new.
     rule(".qd::selection", marked),
     `@supports not (appearance:base-select){${rule(".qd ::selection", marked)}}`,
-    rule(".qd input:focus::placeholder", [`color:${css(paper.hint)}`]),
+    rule(".qd :focus::placeholder", [`color:${css(paper.hint)}`]),
     // Below a dialog nobody can scroll, and the bar would shine through it, because it lies on the picture.
     // Phones hide it by themselves. There, this rule would only cost time. The color goes on to everything
     // inside. So without the second rule, every row would get another look as well.
-    `@media(hover:hover){${rule(".qd [inert] .v,.qd .v[inert]", ["scrollbar-color:transparent transparent"])}${rule(".qd .v>.in", ["scrollbar-color:auto"])}}`,
+    `@media(hover:hover){${rule(".qd [inert] .v,.qd .v[inert],.qd [inert] textarea", ["scrollbar-color:transparent transparent"])}${rule(".qd .v>.in", ["scrollbar-color:auto"])}}`,
     ...[...cellsOf(page)].map(([cell]) => handsOf(cell)),
   ]
     .filter(Boolean)
@@ -360,12 +372,14 @@ export function hands(page: Page): string {
 }
 function handsOf(cell: Cell): string {
   const { id, look, box, holds } = cell;
+  const bar = [`scrollbar-color:${css(look.edge)} transparent`];
   if (isScroller(cell)) {
-    return rule(`.b${id}>.v`, [`scrollbar-color:${css(look.edge)} transparent`]);
+    return rule(`.b${id}>.v`, bar);
   }
   // The field itself has the focus, or it stands one step further in.
   return box.kind === "field" && !holds
-    ? rule(`.b${id}:focus-within`, [`color:${css(look.ink)}`, "text-shadow:none"])
+    ? rule(`.b${id}:focus-within`, [`color:${css(look.ink)}`, "text-shadow:none"]) +
+        (isRolling(cell) ? rule(`.b${id}>.in`, bar) : "")
     : "";
 }
 
@@ -378,7 +392,7 @@ export function colors(page: Page): string {
   return [
     flesh?.css.before,
     rule(".qd", [ground, `color:${css(paper.ink)}`, "text-shadow:none"]),
-    rule(".qd input::placeholder", [`color:${css(paper.hint)}`]),
+    rule(".qd ::placeholder", [`color:${css(paper.hint)}`]),
     rule(".qd dialog.o", [`background:${css(paper.shade)}`]),
     ...[...cellsOf(page)].map(([cell]) => (cell.rows ? "" : colorsOf(cell, page.skin))),
   ]

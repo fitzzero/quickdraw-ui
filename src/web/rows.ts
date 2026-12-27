@@ -23,7 +23,7 @@ export function setStop(list: Element, seen: readonly Element[]): void {
     stop?.setAttribute("tabindex", "0");
   }
   const view = list.closest<HTMLElement>(".v");
-  const wanted = view?.querySelector("button,a,input,[data-press]") ? -1 : 0;
+  const wanted = view?.querySelector("button,a,input,textarea,[data-press]") ? -1 : 0;
   if (view && view.tabIndex !== wanted) {
     view.tabIndex = wanted;
   }

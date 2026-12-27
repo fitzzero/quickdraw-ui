@@ -16,7 +16,15 @@ import {
   shift,
 } from "#engine/beside";
 import type { Part } from "#engine/given";
-import { type Cell, type Cells, isBlock, isLifted, isScroller, leastOf } from "#engine/page";
+import {
+  type Cell,
+  type Cells,
+  isBlock,
+  isHollow,
+  isLifted,
+  isScroller,
+  leastOf,
+} from "#engine/page";
 import type { Rect } from "#engine/shape";
 
 /** What layout can't know by itself. On the web the twin answers, on iOS CoreText. */
@@ -25,6 +33,8 @@ export interface Ruler {
   readonly wide: (part: Part, at: number) => number;
   /** How many lines they take in this width. */
   readonly lines: (part: Part, at: number, wide: number) => number;
+  /** How many lines stand in a field that grows. Without it, nobody has written anything yet. */
+  readonly typed?: (part: Part, at: number) => number;
   /** The rows of a list. Of a long one only how many it has, because each of them has its place already. */
   readonly rows: (part: Part, at: number) => readonly Part[] | number;
   /** How wide a scroll bar is. It takes no room on phones and Macs, and some on Windows and Linux. */
@@ -98,6 +108,8 @@ interface Node {
 }
 
 const cellAt = ({ cells }: Cells, at: number): Cell => cells[at] as Cell;
+const within = (least: number, size: number, most: number): number =>
+  Math.min(most, Math.max(least, size));
 const sum = (list: readonly number[]): number => list.reduce((all, one) => all + one, 0);
 const most = (list: readonly number[]): number => list.reduce((all, one) => Math.max(all, one), 0);
 /** Browsers count in 64ths of a pixel, and so does this. Then sums are the same to the last digit. */
@@ -106,15 +118,14 @@ const fine = (size: number): number => Math.floor(size * 64 + 0.001) / 64;
 const padsOf = ({ look }: Cell, way: Way): number =>
   way === 0 ? look.padX * 2 + look.lead : look.padY * 2;
 /** No box gets smaller than its padding, unless that stands one step further in. */
-const slimmest = (cell: Cell, way: Way): number =>
-  cell.isShared || isScroller(cell) ? 0 : padsOf(cell, way);
+const slimmest = (cell: Cell, way: Way): number => (isHollow(cell) ? 0 : padsOf(cell, way));
 /** The size that the drawing gives it, but no less than its padding. */
 const givenSize = (cell: Cell, way: Way): number => Math.max(cell.size[way], slimmest(cell, way));
 const gapsOf = ({ cell, kids }: Node): number => cell.look.gap * Math.max(0, kids.length - 1);
 const isRest = ({ cell: { box } }: Node): boolean => box.rest === true;
 const takesRest = ({ cell, around }: Node, way: Way): boolean =>
   cell.box.rest === true && !isLifted(cell) && around?.along === way;
-/** Whether it shows words of its own. A field is always one line high, whatever it says. */
+/** Whether it shows words of its own. Those of a field say nothing about its size: somebody types them. */
 const says = ({ part, cell }: Node): boolean =>
   !cell.rows && !cell.holds && cell.box.kind !== "field" && part.words[cell.at] !== "";
 
@@ -229,7 +240,8 @@ class Layout {
     const { part, cell, wide } = node;
     const { line } = cell.look.words;
     if (!cell.holds && cell.box.kind === "field") {
-      return line;
+      const { upTo = 1 } = cell;
+      return upTo > 1 ? within(1, this.ruler.typed?.(part, cell.at) ?? 1, upTo) * line : line;
     }
     return says(node) ? this.ruler.lines(part, cell.at, wide - padsOf(cell, 0)) * line : 0;
   }

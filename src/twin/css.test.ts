@@ -84,12 +84,33 @@ it("lets a button and its like stand in the middle of a row, and fill the width 
 
 it("scrolls the way the boxes follow each other", () => {
   const rules = sizes(page);
-  expect(rules.match(/overflow:hidden auto/g)).toHaveLength(1);
-  expect(rules.match(/overflow:auto hidden/g)).toHaveLength(1);
+  expect(rules.match(/overflow:hidden auto;overscroll/g)).toHaveLength(1);
+  expect(rules.match(/overflow:auto hidden;overscroll/g)).toHaveLength(1);
   // The player keeps what one sees in its place. A browser with a way of its own stays out of that.
   expect(rules).toMatch(/overflow:hidden auto;[^}]*overflow-anchor:none/);
   // And Chrome gives it a layer of its own, so it never shows old rows at a new place.
   expect(rules).toMatch(/overflow:hidden auto;[^}]*will-change:scroll-position/);
+});
+
+it("lets a field grow by itself, and holds back its words at the last line", () => {
+  const notes = drawing({
+    Notes: screen({
+      Six: field("Six").lines(6),
+      Bar: row({ Say: field("Say").rest.linesUpTo(5), Go: button("Go").at("bottom") }),
+    }),
+  });
+  const long = prepare(notes, "Notes", bones);
+  const { padY, words } = long.cells.find(({ box: { name } }) => name === "Say")?.look ?? {};
+  // The box has the size, and the field in it all the room there.
+  expect(ruleFor(long, "Six")).toContain(`height:${(padY ?? 0) * 2 + 6 * (words?.line ?? 0)}px`);
+  expect(ruleFor(long, "Say")).not.toMatch(/padding|[; ]height/);
+  const rules = sizes(long);
+  const grows = `field-sizing:content;max-height:${(padY ?? 0) * 2 + 5 * (words?.line ?? 0)}px`;
+  expect(rules.match(/field-sizing:[^}]+/g)).toEqual([grows]);
+  // An empty one is one line high, however much its hint says.
+  expect(rules.match(/::placeholder\{white-space:nowrap\}/g)).toHaveLength(1);
+  // Words in the middle would jump with every new line.
+  expect(rules).not.toMatch(/>\.in\{[^}]*align-content/);
 });
 
 it("lets a whole page scroll", () => {
