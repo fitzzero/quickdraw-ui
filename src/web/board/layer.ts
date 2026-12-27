@@ -8,7 +8,7 @@ import { ActsPart } from "#web/board/layer-acts";
 import { type Asked, Lines } from "#web/board/layer-lines";
 import { button, make } from "#web/board/layer-parts";
 import type { Spots } from "#web/board/layer-places";
-import type { Option } from "#web/board/popup";
+import { type AboutSeveral, fillAll, optionsOf } from "#web/board/layer-several";
 import { tell } from "#web/board/put";
 
 export interface LayerWays extends Asked {
@@ -38,6 +38,8 @@ export class Layer {
   private readonly byName: readonly (readonly [name: string, line: HTMLElement])[];
   private readonly acts: ActsPart;
   private readonly sign = make("i");
+  /** In the place of a name, for several that have none together. */
+  private readonly count = make("b", "count");
   private readonly address = make("code");
   private readonly copy = button("Copy its address", "small", "copy");
 
@@ -57,7 +59,7 @@ export class Layer {
     cross.addEventListener("click", () => ways.close());
     copy.addEventListener("click", () => ways.copyAddress());
     element.append(
-      make("div", "top", this.sign, lines.name.element, cross),
+      make("div", "top", this.sign, lines.name.element, this.count, cross),
       make("div", "address", this.address, copy),
       ...this.byName.map(([, line]) => line),
       this.acts.element,
@@ -136,6 +138,7 @@ export class Layer {
   /** Only these lines are there. The empty name is that of the lines between them. */
   private only(isThere: Readonly<Record<string, boolean>>, hasName = true): void {
     this.lines.name.element.hidden = !hasName;
+    this.count.hidden = true;
     for (const [name, line] of this.byName) {
       line.hidden = isThere[name] !== true;
     }
@@ -153,6 +156,22 @@ export class Layer {
     this.lines.words.show(says);
     this.only({ words: true }, false);
   }
+  /** What all of them have in common. A change there changes all of them. */
+  showSeveral({ says, names, about }: AboutSeveral): void {
+    this.head("several", says, names);
+    this.copy.hidden = true;
+    this.only(
+      {
+        ...{ kind: about !== undefined, size: about !== undefined },
+        ...{ screens: about?.screens.length !== 0, flags: about?.flags.length !== 0 },
+      },
+      false,
+    );
+    [this.count.textContent, this.count.hidden] = [says, false];
+    if (about) {
+      fillAll(this.lines, this.ways, about);
+    }
+  }
   show(all: AboutBox): void {
     const { path, box, stands, isSpoken, isRow, looks, states, flags, others } = all.about;
     this.lines.name.element.setAttribute("aria-label", "Name");
@@ -169,15 +188,7 @@ export class Layer {
   private fill({ about, remark, part = "", canStand, hasOthers }: AboutBox): void {
     const { lines, ways } = this;
     const { box, kinds, isRow, looks, sizes, stands, flags, states, others } = about;
-    lines.kind.show(
-      kinds.map(
-        ({ kind, says, isOn, isOff }): Option => ({
-          ...{ says, isOn, isOff, icon: kind ?? "box" },
-          onTry: (isThere) => ways.look(isThere ? { do: "kind", kind } : undefined),
-          onChoose: () => ways.want({ do: "kind", kind }),
-        }),
-      ),
-    );
+    lines.kind.show(optionsOf(kinds, ways));
     lines.words.show(box.words ?? "", box.name);
     lines.rows.show([
       { id: "row", says: "Row", isOn: isRow === true },

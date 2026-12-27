@@ -117,7 +117,9 @@ export function changesForAll(all: readonly One[], want: Want): readonly Change[
     flag && aboutBox(laid, path)?.flags.find((one) => one.flag === flag)?.isOn;
   // One that is on for only some of them gets on for all of them.
   const isAll = all.every((one) => isOnIn(one) === true);
-  const rounds = want.do === "size" && typeof want.to === "number" ? ROUNDS : 1;
+  const isAmongOthers = all.some(({ path }) => path.includes("."));
+  const isExact = want.do === "size" && typeof want.to === "number";
+  const rounds = isExact && isAmongOthers ? ROUNDS : 1;
   const done: Change[] = [];
   let here = all;
   for (let k = 0; k < all.length * rounds; k++) {
@@ -131,7 +133,7 @@ export function changesForAll(all: readonly One[], want: Want): readonly Change[
   }
   return done;
 }
-/** All of them, once this one has changed. Only its own page has to be laid out again for that. */
+/** All of them, once this one has changed. Only its own page has to be laid out again, if there are others in it. */
 function after(
   all: readonly One[],
   { laid, path }: One,
@@ -139,7 +141,9 @@ function after(
 ): readonly One[] {
   const { tree, moved } = change(laid.tree, changes);
   const page = pageOf(path);
-  const next = layPage(tree, now(page, moved), lookingAfter(laid.means, changes));
+  const next = path.includes(".")
+    ? layPage(tree, now(page, moved), lookingAfter(laid.means, changes))
+    : { ...laid, tree };
   return all.map((other) => ({
     path: now(other.path, moved),
     laid: pageOf(other.path) === page ? next : { ...other.laid, tree },

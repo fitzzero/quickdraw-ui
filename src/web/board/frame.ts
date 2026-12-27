@@ -6,7 +6,6 @@ import { joined, together, wordsCalled } from "#board/several";
 import { entryAt } from "#bones/address";
 import type { Act, Follow, Over } from "#web/board/act";
 import { faded } from "#web/board/ink";
-import { ringEach } from "#web/board/mark-several";
 import { rectOn, seenOn, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
@@ -47,6 +46,9 @@ export class Frame implements Act {
     // What is selected follows by itself.
     this.before = this.how.isMore ? this.surface.names : [];
   }
+  get takes(): readonly string[] {
+    return joined(this.before, this.found);
+  }
   /** What it takes right now. Somebody else can draw meanwhile, so that's found anew each time. */
   private get found(): readonly string[] {
     const { surface, page } = this;
@@ -65,23 +67,21 @@ export class Frame implements Act {
     return [...pages.map(({ name }) => name), ...words.map(({ id }) => wordsCalled(id))];
   }
   end(): void {
-    const { surface, found, before, how } = this;
-    surface.take(joined(before, found));
+    const { surface, found, takes, how } = this;
+    surface.take(takes);
     if (found.length === 0) {
       how.onNothing?.();
     }
   }
   show(over: Over): void {
-    const { surface, page, before, found } = this;
-    ringEach(over, surface, joined(before, found));
     const { hand } = over.tint;
     const frame = between(this.from, this.to);
-    const sheet = surface.sheetNamed(page);
+    const sheet = this.surface.sheetNamed(this.page);
     // In a page, it's only about what is in there.
     const rect = sheet
       ? within(frame, { ...rectOn(sheet), x: sheet.at[0], y: sheet.at[1] })
       : frame;
-    over.box(rect, { edge: hand, fill: faded(hand, 0.08), line: 1, round: 0 });
+    over.box(rect, { edge: hand, fill: faded(hand, 0.06), line: 1, round: 0 });
   }
 }
 /** As much of it as lies in the other one. */

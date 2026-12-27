@@ -43,6 +43,8 @@ export interface Act {
   readonly held?: Sheet | undefined;
   /** The sentences that hang on the hand, and aren't where they stand on the board. */
   readonly words?: readonly Sentence[];
+  /** What is going to be selected, by its names. So one sees that already while the hand still pulls a frame around it. */
+  readonly takes?: readonly string[];
   /** Somebody does it with the keyboard. Says whether that was a key for it. */
   readonly key?: (key: string) => boolean;
   /** What others see of it. */

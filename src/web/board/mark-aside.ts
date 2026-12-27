@@ -19,12 +19,12 @@ export function markAside(
   markNames(onBoard, surface, words);
   markSentences(onBoard, surface, field);
   markArrows(between, surface, field, words, letters);
-  const { hovered, names, act } = surface;
-  for (const path of new Set([hovered, ...names])) {
+  const { hovered, marked, act } = surface;
+  for (const path of new Set([hovered, ...marked])) {
     const rect = path === undefined ? undefined : seenRect(surface, path);
     if (path !== undefined && rect) {
       const over = onTop(faceOf(surface, path));
-      const edge = faded(over.tint.hand, names.includes(path) ? 1 : 0.4);
+      const edge = faded(over.tint.hand, marked.includes(path) ? 1 : 0.4);
       over.box(rect, { edge, line: 2, out: 2, round: 8 * over.view.zoom + 2 });
     }
   }

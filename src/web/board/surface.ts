@@ -276,6 +276,10 @@ export class Surface {
     const { picked, noted, several } = this;
     return picked === undefined ? (noted === undefined ? several : [wordsCalled(noted)]) : [picked];
   }
+  /** The same, or what is going to be selected once a hand lets go. That's what one sees. */
+  get marked(): readonly string[] {
+    return this.act?.takes ?? this.names;
+  }
   /** Those of them that are there and go together. */
   private hold(names: readonly string[]): void {
     const { shown, notes } = this.copy;

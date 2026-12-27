@@ -105,9 +105,11 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Abou
   };
   return [
     calledNow(surface, field, box, words?.says),
+    // With one press, one gets out of there again.
+    ...(surface.isAdding ? addingItems(surface) : []),
     // On a phone, the editor has what it is in its second line, and there is little room beside the name.
     ...(surface.pane.wide < WIDE ? [edit(surface)] : [what]),
-    ...addingItems(surface),
+    ...(surface.isAdding ? [] : addingItems(surface)),
     { icon: "copy", says: "Copy", isSlim: true, onPress: () => clipboard.copy() },
     again,
     gone(surface),

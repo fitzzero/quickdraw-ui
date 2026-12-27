@@ -1,7 +1,7 @@
 // Whether the editor is open, and what it's about. On a desk with enough room it's open from the beginning, and is there as
 // soon as something is selected. Elsewhere a button opens it.
 import { arrowAt } from "#bones/address";
-import { aboutPicked } from "#web/board/about-picked";
+import { aboutAllOf, aboutPicked } from "#web/board/about-picked";
 import type { Doing } from "#web/board/acts";
 import { Aside } from "#web/board/aside";
 import { Layer } from "#web/board/layer";
@@ -122,11 +122,13 @@ export class Editor {
       this.layer.showWords(words.says);
       return true;
     }
-    const about = aboutPicked(surface);
-    if (about) {
+    const [several, about] = [aboutAllOf(surface), aboutPicked(surface)];
+    if (several) {
+      this.layer.showSeveral(several);
+    } else if (about) {
       this.layer.show(about);
     }
-    return about !== undefined;
+    return (several ?? about) !== undefined;
   }
   /** Right before a picture. On a phone, it stands above the keyboard. */
   step(): void {
