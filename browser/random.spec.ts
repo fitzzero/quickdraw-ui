@@ -27,7 +27,6 @@ Pay: screen, 390 x 844
   Send: button "Pay"
 Home.Go -> Shop: opens shop
 `;
-
 type Hand = "mouse" | "finger";
 /** What is there at first: nothing, pages that nobody has put anywhere, or some with states and lists. */
 function startOf(hand: Hand, run: number): string | undefined {

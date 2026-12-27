@@ -307,17 +307,28 @@ test("printing a board puts the whole board on one light sheet without the bar, 
     const context = canvas.getContext("2d");
     const data =
       context?.getImageData(0, 0, canvas.width, canvas.height).data ?? new Uint8ClampedArray();
-    let [light, dark] = [0, 0];
+    let [light, dark, marginNonWhite] = [0, 0, 0];
     for (let k = 0; k < data.length; k += 64) {
       const sum = (data[k] ?? 0) + (data[k + 1] ?? 0) + (data[k + 2] ?? 0);
       light += sum > 660 ? 1 : 0;
       dark += sum < 360 ? 1 : 0;
     }
-    return { width: canvas.width, height: canvas.height, light, dark };
+    // The outer margin is pure white ground with zero grid dots.
+    const marginRows = 36;
+    for (let y = 2; y < marginRows; y++) {
+      for (let x = 2; x < canvas.width - 2; x += 4) {
+        const i = (y * canvas.width + x) * 4;
+        if (data[i] !== 255 || data[i + 1] !== 255 || data[i + 2] !== 255 || data[i + 3] !== 255) {
+          marginNonWhite += 1;
+        }
+      }
+    }
+    return { width: canvas.width, height: canvas.height, light, dark, marginNonWhite };
   });
   expect(stats.width).toBeGreaterThanOrEqual(2400);
   expect(stats.light).toBeGreaterThan(stats.dark * 5);
   expect(stats.dark).toBeGreaterThan(50);
+  expect(stats.marginNonWhite).toBe(0);
 
   await page.emulateMedia({ media: null });
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
@@ -343,4 +354,51 @@ test("printing a board puts the whole board on one light sheet without the bar, 
     expect(widePdf.sheets).toBe(1);
     expect(widePdf.bytes).toBeGreaterThan(15_000);
   }
+});
+
+test("printing a board with many pages keeps every arrow on a pure white dot-free sheet", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const names = ["A", "B", "C", "D", "E", "F"];
+  const text = `${names.map((n) => `${n}: screen, 390 x 844`).join("\n\n")}\n\nA -> B\nC -> D\nE -> F\n`;
+  const places = Object.fromEntries(names.map((n, k) => [n, [k * 640, 0] as const]));
+  const board = await Board.with(page, text, places);
+  await page
+    .getByRole("group", { name: "Ink" })
+    .getByRole("button", { name: "violet", exact: true })
+    .click();
+  await board.press(await board.spot("C"));
+  await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+  const printed = await page.locator("#board .paper").evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d");
+    const { width, height } = canvas;
+    const data = ctx?.getImageData(0, 0, width, height).data ?? new Uint8ClampedArray();
+    let groundNonWhite = 0;
+    for (let y = height - 92; y < height - 64; y++) {
+      for (let x = 80; x < width - 80; x += 2) {
+        const i = (y * width + x) * 4;
+        if (data[i] !== 255 || data[i + 1] !== 255 || data[i + 2] !== 255 || data[i + 3] !== 255) {
+          groundNonWhite += 1;
+        }
+      }
+    }
+    const gapArrows = [0.135, 0.5, 0.865].map((share) => {
+      const cx = Math.round(width * share);
+      let ink = 0;
+      for (let y = Math.round(height * 0.25); y < Math.round(height * 0.8); y++) {
+        for (let dx = -6; dx <= 6; dx++) {
+          const i = (y * width + cx + dx) * 4;
+          if ((data[i] ?? 255) < 245 || (data[i + 1] ?? 255) < 245 || (data[i + 2] ?? 255) < 245) {
+            ink += 1;
+          }
+        }
+      }
+      return ink > 0;
+    });
+    return { groundNonWhite, gapArrows };
+  });
+  expect(printed.groundNonWhite).toBe(0);
+  expect(printed.gapArrows).toEqual([true, true, true]);
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
 });
