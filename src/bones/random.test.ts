@@ -79,6 +79,7 @@ function randomFacts(dice: Dice, part: number, paths: readonly string[] = []): F
     ...[(): Facts => ({ onlyIn: dice.pick(NAMES) })],
     ...[(): Facts => ({ kind: dice.pick(KINDS.slice(1)) }), (): Facts => ({ kind: "service" })],
     ...[(): Facts => ({ kind: dice.pick(["button", "text"]), words: dice.pick(WORDS) })],
+    ...[(): Facts => ({ kind: "text", words: dice.pick(WORDS), example: true })],
   ];
   const pointing: readonly (() => Facts)[] = [
     () => ({ over: dice.pick(paths) }),
@@ -143,7 +144,10 @@ function randomChange(dice: Dice, tree: Tree): Change {
   const near = paths.filter((path) => isIn(path, page));
   const inside = dice.next() < 0.4 ? [] : randomInside(dice, near, 0);
   const not = dice.some(dice.upTo(3) - 1, () =>
-    dice.pick(["row", "rest", "wide", "high", "kind", "over", "near", "same", "at"] as const),
+    dice.pick([
+      ...(["row", "rest", "wide", "high", "kind", "over", "near", "same", "at"] as const),
+      ...(["words", "example"] as const),
+    ]),
   );
   const arrow = dice.pick([randomArrow(dice, paths), ...tree.arrows]);
   return dice.pick<Change>([

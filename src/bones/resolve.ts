@@ -12,6 +12,7 @@ import {
   entries,
   isUsed,
   type Near,
+  speaks,
   type Tree,
 } from "#bones/tree";
 
@@ -147,9 +148,21 @@ export const ONLY_TURNED = "only a button, a link or a switch can be on";
 export const canBeOff = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind);
 export const canBeOn = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind) && kind !== "field";
 
-/** Only what somebody can use can be disabled, and only some of that can be on. */
-function* wrongStates(box: Box): Generator<Mistake> {
-  const { on, disabled } = box;
+export const ONLY_SPOKEN =
+  "only a title, a text, a button, a link, a field or a switch can be an example";
+export const NEEDS_WORDS = 'an example needs words, like text "Ada", example';
+/** Whether what a box says can be an example. It has to say something, and to be something that shows it. */
+export const canBeExample = ({ kind, words }: Pick<Changed, "kind" | "words">): boolean =>
+  speaks(kind) && words !== undefined;
+
+/** Only what somebody can use can be disabled, only some of that can be on, and only words can be an example. */
+function* wrongFlags(box: Box): Generator<Mistake> {
+  const { kind, words, on, disabled, example } = box;
+  if (example && words === undefined) {
+    yield [NEEDS_WORDS, { example }];
+  } else if (example && kind !== undefined && !speaks(kind)) {
+    yield [ONLY_SPOKEN, { example }];
+  }
   if (on && !canBeOn(box)) {
     yield [ONLY_TURNED, { on }];
   }
@@ -159,26 +172,27 @@ function* wrongStates(box: Box): Generator<Mistake> {
 }
 /** A box at the top has none around it. */
 function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
-  const { name, kind, words, row, inside = [], same } = box;
+  const { name, kind, words, example, row, inside = [], same } = box;
   yield* wrongSizes(box);
-  yield* wrongStates(box);
+  yield* wrongFlags(box);
   yield* wrongRest(box, around);
   yield* wrongOnlyIn(box, around);
+  // Without its words, nothing is an example any more.
+  const said = { words, ...(example && { example }) };
   if (kind === "screen" && around) {
-    yield [`"${name}" is a screen, so it can't stand inside another box`, { kind, words }];
+    yield [`"${name}" is a screen, so it can't stand inside another box`, { kind, ...said }];
   }
-  const said = kind === undefined ? { words } : {};
   if (same !== undefined && (kind ?? words ?? row ?? inside[0]) !== undefined) {
     yield [
       `"${name}" is a part used again, so it can't hold anything of its own`,
-      { same, ...said },
+      { same, ...(kind === undefined && said) },
     ];
   } else if (kind === undefined && words !== undefined) {
     yield [`"${name}" says something, so it needs a kind, such as text or button`, said];
   }
   const empty = wrongWords(box, words);
   if (empty !== undefined) {
-    yield [empty, { words }];
+    yield [empty, said];
   }
 }
 /** A state is one of the box around it. A box at the top has none around it, so it's always there. */

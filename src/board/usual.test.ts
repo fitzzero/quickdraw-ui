@@ -4,9 +4,12 @@
 // are here because it isn't: a sign-in card would tell everybody that something has failed.
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { oddTree, withSame } from "#board/drawings";
+import { Dice } from "#board/robot";
 import { alwaysThere, newState, NO_STATES, stateNow } from "#board/states";
 import { partOf } from "#bones/address";
 import { change } from "#bones/change";
+import { needs } from "#bones/needs";
 import { readText } from "#bones/text";
 import { type Box, entries, type Tree } from "#bones/tree";
 import OneChat from "../../drawings/one-chat";
@@ -153,6 +156,25 @@ Quiet: screen, 390 x 844
     // Two of them stand for each other, as far as anybody can tell. One alone is an addition.
     ...{ Form: "more", Quiet: undefined },
   });
+});
+
+it("shows no state by itself that code isn't asked for in a page that runs", () => {
+  let [shown, borrowed] = [0, 0];
+  for (let seed = 1; seed <= 200; seed++) {
+    const dice = new Dice(seed);
+    const tree = withSame(dice, oddTree(dice));
+    for (const { path, box } of entries(tree)) {
+      const state = stateNow(tree, NO_STATES, path);
+      if (state !== undefined) {
+        expect(needs(tree, path).states, `seed ${seed}: ${path}`).toContain(state);
+        shown += 1;
+        // In some, only a part that is used again knows that state.
+        borrowed += box.inside && box.inside.every(({ onlyIn }) => onlyIn !== state) ? 1 : 0;
+      }
+    }
+  }
+  expect(shown).toBeGreaterThan(500);
+  expect(borrowed).toBeGreaterThan(50);
 });
 
 it("adds nothing to what is always there on the 30 pages of an app", () => {

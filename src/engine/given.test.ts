@@ -170,6 +170,51 @@ it("finds the values of a part used again in its own object", () => {
   ]);
 });
 
+it("never says an example, whatever code gives", () => {
+  const team = drawing({
+    Team: screen({
+      Who: text("Ada").example,
+      Send: button("Send 3 files").example,
+      Role: text("Warden"),
+    }),
+  });
+  const says = (given: unknown): readonly string[] => {
+    const part = newPart(prepare(team, "Team", bones));
+    take(part, given);
+    return seen(part);
+  };
+  const Send = { onPress: nothing, says: "Send it" };
+  expect(says({ Who: "Ben", Send })).toEqual([
+    ...["Team", "Who: Ben", "Send: Send it", "Role: Warden"],
+  ]);
+  // The compiler asks for the words. Whoever leaves them out all the same shows nothing there.
+  for (const given of [undefined, {}, { Who: undefined, Send: nothing }]) {
+    expect(says(given)).toEqual(["Team", "Who", "Send", "Role: Warden"]);
+  }
+});
+
+it("shows a part used again when code says the state of that part", () => {
+  const game = drawing({
+    Desk: screen({
+      World: column.onlyIn("playing")({ Score: text }),
+      Failed: text("It didn't load.").onlyIn("failed"),
+    }),
+    Phone: screen({ World: same("Desk.World"), Failed: same("Desk.Failed") }),
+    // It repeats one that repeats another one, and that one says the state.
+    Watch: screen({ World: same("Phone.World") }),
+  });
+  const World = { Score: "12" };
+  const all = ["World", "Score: 12"];
+  expect(seen(partOf(fill(game, "Phone", { is: "playing", World })))).toEqual(["Phone", ...all]);
+  expect(seen(partOf(fill(game, "Phone", { is: "failed", World: undefined })))).toEqual([
+    "Phone",
+    "Failed: It didn't load.",
+  ]);
+  expect(seen(partOf(fill(game, "Phone", { is: null, World })))).toEqual(["Phone"]);
+  expect(seen(partOf(fill(game, "Watch", { is: "playing", World })))).toEqual(["Watch", ...all]);
+  expect(seen(partOf(fill(game, "Watch", { is: null, World })))).toEqual(["Watch"]);
+});
+
 it("asks the box that something is written in, not only the one it lies over", () => {
   const map = drawing({
     Home: screen({

@@ -3,7 +3,15 @@
 import { around, entriesIn, entryAt, isIn, join, nameIn, short, wrongLevel } from "#bones/address";
 import { follow, placeOf, pointingInto, put, type Where } from "#bones/edit";
 import { type Changed, keep, none, withFacts, withInside, within } from "#bones/anew";
-import { canBeOff, canBeOn, whyNoRest, wrongAmong, wrongBeside, wrongDoes } from "#bones/resolve";
+import {
+  canBeExample,
+  canBeOff,
+  canBeOn,
+  whyNoRest,
+  wrongAmong,
+  wrongBeside,
+  wrongDoes,
+} from "#bones/resolve";
 import { sayArrow, sayBox } from "#bones/text";
 import { type Arrow, type Box, type Entry, type Facts, isSame, type Tree } from "#bones/tree";
 import { sayNews, type Shorten } from "#bones/words";
@@ -268,7 +276,7 @@ function tidy(box: Box): Box {
   return withInside(next, keep(inside.map(tidy), inside));
 }
 /** What a part used again can't say for itself. */
-const OWN = none(["kind", "words", "row", "on", "disabled"]);
+const OWN = none(["kind", "words", "example", "row", "on", "disabled"]);
 /** The box with other facts. An old one that can't stand beside a new one goes. */
 function replace(box: Box, said: Changed): Box {
   const next = withFacts(box, said);
@@ -276,11 +284,13 @@ function replace(box: Box, said: Changed): Box {
     return withFacts(next, { ...OWN, ...said });
   }
   const isOwn = (said.kind ?? said.words ?? said.row) !== undefined;
-  // Without its kind, a box can't say anything any more. And only some kinds can be on, or disabled.
+  // Without its kind, a box can't say anything any more, and without words there is no example. And only some kinds can
+  // be on, or disabled.
   const words = next.kind === undefined ? said.words : next.words;
+  const example = canBeExample({ ...next, words }) ? next.example : said.example;
   const on = canBeOn(next) ? next.on : said.on;
   const disabled = canBeOff(next) ? next.disabled : said.disabled;
-  return withFacts(next, { same: isOwn ? undefined : next.same, words, on, disabled });
+  return withFacts(next, { same: isOwn ? undefined : next.same, words, example, on, disabled });
 }
 /** `rest` says how big a box is in one direction. What said something else there before goes. */
 function makeRoom(box: Box, said: Changed, outer: Box | undefined): Box {

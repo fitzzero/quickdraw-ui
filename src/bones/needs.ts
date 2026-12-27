@@ -1,6 +1,6 @@
 // What code has to give to a drawing, for running code. The types in draw/needs.ts say the same
 // to the compiler, and a test holds the two together.
-import { find } from "#bones/address";
+import { find, whole } from "#bones/address";
 import { type Box, type Entry, type Kind, speaks, type Tree } from "#bones/tree";
 
 /** A value that a box needs itself, under the name that `fill` gives it. */
@@ -59,15 +59,17 @@ function inObject(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
   const needed = { ...alone(tree, entry, isMaybe), inside };
   const { group, box } = needed;
   const isMine =
-    group === "on top" ? entry.box.onlyIn !== undefined : group === "part" && box.disabled === true;
+    group === "on top"
+      ? whole(tree, entry.box).onlyIn !== undefined
+      : group === "part" && box.disabled === true;
   return { ...needed, isOptional: isMine && isEmpty(needed) };
 }
 /** What the boxes inside another one put into the object around them, however deep they are. */
 function shared(tree: Tree, { box, path }: Entry, isMaybe: boolean): readonly Needed[] {
-  return (box.inside ?? []).flatMap(({ name, onlyIn }) => {
-    const entry = find(tree, `${path}.${name}`);
-    const maybe = isMaybe || onlyIn !== undefined;
-    return groupOf(entry.box) === undefined
+  return (box.inside ?? []).flatMap((kid) => {
+    const entry = find(tree, `${path}.${kid.name}`);
+    const maybe = isMaybe || whole(tree, kid).onlyIn !== undefined;
+    return groupOf(kid) === undefined
       ? [alone(tree, entry, maybe), ...shared(tree, entry, maybe)]
       : [inObject(tree, entry, maybe)];
   });
@@ -77,7 +79,7 @@ function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
   const all = parts(tree, entry);
   const { box } = all.at(-1) ?? entry;
   const isStart = all.some(({ path }) => tree.arrows.some(({ from }) => from === path));
-  const states = new Set((box.inside ?? []).flatMap(({ onlyIn }) => onlyIn ?? []));
+  const states = new Set((box.inside ?? []).flatMap((kid) => whole(tree, kid).onlyIn ?? []));
   const group = groupOf(entry.box);
   const needed = {
     key: entry.box.name,
@@ -113,10 +115,13 @@ const USED: Readonly<Partial<Record<Kind, readonly Own[]>>> = {
   field: ["value", "onType"],
   toggle: ["on", "onToggle"],
 };
-/** Any other box can be pressed when an arrow starts from it. Words that aren't drawn come from code. */
-function ownOf({ kind, words, disabled }: Box, isStart: boolean): readonly Own[] {
+/**
+ * Any other box can be pressed when an arrow starts from it. Words that aren't drawn come from code, and so do those that
+ * are only an example.
+ */
+function ownOf({ kind, words, example, disabled }: Box, isStart: boolean): readonly Own[] {
   const own = disabled ? [] : ((kind && USED[kind]) ?? (isStart ? ["onPress"] : []));
-  return speaks(kind) && words === undefined ? [...own, "says"] : own;
+  return speaks(kind) && (words === undefined || example) ? [...own, "says"] : own;
 }
 
 const isEmpty = ({ own, states, inside }: Pick<Needed, "own" | "states" | "inside">): boolean =>
