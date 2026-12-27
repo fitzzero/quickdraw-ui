@@ -9,21 +9,66 @@ export function focusedIn(root: HTMLElement): Element | null {
   const { activeElement } = root.getRootNode() as Document | ShadowRoot;
   return activeElement ?? document.activeElement;
 }
-/** Whether somebody types in this element right now, or in a field in it. */
-export function hasCursor(root: HTMLElement, element: Element): boolean {
+/** The field on this page that has it. */
+export function fieldIn(root: HTMLElement): FieldElement | undefined {
   const focused = focusedIn(root);
-  return isField(focused) && element.contains(focused);
+  return isField(focused) && root.contains(focused) ? focused : undefined;
 }
-/** Gives it to the first of these that takes it. */
-export function focusFirst(elements: Iterable<Element>): void {
+/** Whether somebody types in this element right now, or in a field in it. */
+export const hasCursor = (root: HTMLElement, element: Element): boolean =>
+  element.contains(fieldIn(root) ?? null);
+/** Nothing on the page has the focus. */
+export const isNowhere = (focused: Element | null): boolean =>
+  !focused || focused === document.body;
+/** Gives it to the first of these that takes it. `hasRing` says whether one sees a ring there. Otherwise, a browser decides. */
+export function focusFirst(elements: Iterable<Element>, hasRing?: boolean): void {
   for (const element of elements) {
     if (element instanceof HTMLElement) {
-      element.focus({ preventScroll: true });
+      element.focus({
+        preventScroll: true,
+        ...(hasRing !== undefined && { focusVisible: hasRing }),
+      });
       if (element.matches(":focus")) {
         return;
       }
     }
   }
+}
+/**
+ * Gives it to something that mostly can't have it, such as a title. It only takes it for this: nobody gets there with Tab, or
+ * with a press. Without `hasRing`, nobody sees a ring around it. As long as nobody has pressed anything, a browser would draw
+ * one for everybody. Says whether it has it now.
+ */
+export function lend(element: Element, hasRing: boolean): boolean {
+  if (!(element instanceof HTMLElement)) {
+    return false;
+  }
+  const canHaveIt = element.tabIndex >= 0 || element.hasAttribute("tabindex");
+  if (!canHaveIt) {
+    element.tabIndex = -1;
+  }
+  // Not every browser hears `focusVisible`.
+  element.style.outline = hasRing ? "" : "none";
+  const letGo = (): void => {
+    element.style.outline = "";
+    // A row that somebody can press by now needs it.
+    if (!canHaveIt && !element.matches("[data-press]")) {
+      element.removeAttribute("tabindex");
+    }
+  };
+  focusFirst([element], hasRing);
+  const hasIt = element.matches(":focus");
+  if (hasIt) {
+    element.addEventListener("blur", letGo, { once: true });
+  } else {
+    letGo();
+  }
+  return hasIt;
+}
+/** Marks all that stands in a field, so the first letter replaces it. In one with many lines, somebody goes on at the end. */
+export function markAll(field: FieldElement): void {
+  const { length } = field.value;
+  field.setSelectionRange(field instanceof HTMLInputElement ? 0 : length, length);
 }
 /**
  * An element and everything around it, up to the root of a page, or from outside of that up to the document. That one is
@@ -35,6 +80,13 @@ export function* outwards(element: Element | null, root: Element): Generator<Ele
     yield now;
   }
 }
+/** Finds what isn't there right now. */
+export const GONE = "[hidden],dialog:not([open])";
+/** Whether an element isn't on the page any more, or hidden there. */
+export const isGone = (element: Element): boolean =>
+  !element.isConnected || element.closest(GONE) !== null;
+/** Whether nobody can use it right now: it's gone, or a button that is off. A browser takes the focus away from both. */
+export const isOut = (element: Element): boolean => isGone(element) || element.matches(":disabled");
 /** Whether somebody has marked words in an element, or a part of them. */
 export function isMarked(element: Element): boolean {
   const home = element.getRootNode() as Document;

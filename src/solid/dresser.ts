@@ -87,11 +87,12 @@ export class Carpenter extends Tailor {
 
   // --- a whole picture
 
-  /** What has come toward the hand lies over all others. */
+  /** What has come toward the hand lies over all others, but for the rows that glide over that. In the HTML, that's the same. */
   inOrder(rows: readonly Part[]): readonly Part[] {
     const upOf = (row: Part): number => Math.max(0, this.come.get(row)?.get(0)?.[0] ?? 0);
+    const levelOf = ({ glide }: Part): number => glide?.level ?? 0;
     return rows.some((row) => upOf(row) > 0)
-      ? [...rows].sort((one, other) => upOf(one) - upOf(other))
+      ? [...rows].sort((one, other) => levelOf(one) - levelOf(other) || upOf(one) - upOf(other))
       : rows;
   }
   isLeaning(): boolean {

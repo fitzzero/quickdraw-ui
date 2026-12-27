@@ -82,8 +82,10 @@ export class Sight {
         one.seen = undefined;
         continue;
       }
+      // What isn't there any more has no place, and neither has a line that a row doesn't show now.
       const isStill = (thing: Element): boolean =>
-        thing.isConnected && [...outwards(thing, scroller.view)].every((outer) => !went.has(outer));
+        thing.getClientRects().length > 0 &&
+        [...outwards(thing, scroller.view)].every((outer) => !went.has(outer));
       const [thing, before = 0] = seen.find(([some]) => isStill(some)) ?? [];
       if (thing) {
         scroller.goTo(scroller.by + scroller.from(thing) - before);

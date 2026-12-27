@@ -25,7 +25,12 @@ export default drawing({
         },
         mine: {
           Own: text("I do.").example.at("right"),
+          Sent: text("Sent").at("right"),
         },
+      }),
+      Coming: column.many({
+        Own: text("I bring the lamps.").example.at("right"),
+        Sending: text("Sending…").at("right"),
       }),
       Hint: text("Say hello.").at("middle").onlyIn("empty"),
     }),

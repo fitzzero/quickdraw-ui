@@ -1,5 +1,6 @@
 // A box that scrolls, across or down: how far, and what one sees at its beginning.
 import { isHanging } from "#engine/page";
+import { thingsIn } from "#engine/slip";
 import type { Twin } from "#web/twin";
 
 /** Rows, and the boxes that stand among them in what scrolls. One that isn't there has no place. */
@@ -100,6 +101,15 @@ export class Scroller {
       twin.scrolledTo(part, at);
     }
   }
+  /** Scrolls as far as it takes to see something in it. */
+  show(element: Element): void {
+    const [start, end] = this.edgesOf(element);
+    const from = this.from(element);
+    const beyond = from + (end - start) / this.twin.zoom - this.long;
+    if (from < 0 || beyond > 0) {
+      this.goTo(this.by + (from < 0 ? from : Math.min(from, beyond)));
+    }
+  }
   private edgesOf(element: Element): readonly [start: number, end: number] {
     const { left, right, top, bottom } = element.getBoundingClientRect();
     return this.isAcross ? [left, right] : [top, bottom];
@@ -111,32 +121,52 @@ export class Scroller {
   /**
    * What one sees in it, and then what is around that, the nearest first. Each of them comes with how far from where one
    * begins to see it it should begin. The first one stands at the edge that nothing comes in at: that's the upper one, and
-   * for a list that opens at its end the lower one. `isWhole` is for a first one that isn't cut off there.
+   * for a list that opens at its end the lower one.
+   *
+   * `toHold` is for whoever holds on to that. Then the first one isn't cut off there. And before it comes what one reads in
+   * it, because its own edge moves away from that when it gets a line above it.
    */
-  seen(isWhole = false): readonly Seen[] {
+  seen(toHold = false): readonly Seen[] {
     const { view } = this;
     const things = [...view.querySelectorAll(THINGS)].filter((one) => one.closest(".v") === view);
     const edges = this.edgesOf(view);
     const [start, end] = edges;
     const { at: last, by: left = 0 } = owed.get(view) ?? {};
     const missing = last === this.by ? left : 0;
-    const near = (at: number, isOn: boolean): readonly Seen[] =>
-      (isOn ? things.slice(at, at + MANY) : things.slice(Math.max(0, at - MANY), at).reverse()).map(
-        (thing) => [thing, this.from(thing, edges) - missing],
-      );
+    const near = (at: number, isOn: boolean): readonly Element[] =>
+      isOn ? things.slice(at, at + MANY) : things.slice(Math.max(0, at - MANY), at).reverse();
+    const placesOf = (all: readonly Element[]): readonly Seen[] =>
+      [...(toHold ? this.readIn(all[0], edges) : []), ...all].map((thing) => [
+        thing,
+        this.from(thing, edges) - missing,
+      ]);
     if (this.isHanging) {
       const next = this.firstFrom(end, things);
       const above = near(next, false);
       // Rows come in after a button for older ones, and before a line that always stands at the end.
-      const rows = above.filter(([one]) => isRow(one) && this.edgesOf(one)[1] > start);
-      return [...rows, ...above.filter((one) => !rows.includes(one)), ...near(next, true)];
+      const rows = above.filter((one) => isRow(one) && this.edgesOf(one)[1] > start);
+      const others = above.filter((one) => !rows.includes(one));
+      return placesOf([...rows, ...others, ...near(next, true)]);
     }
     const whole = this.firstFrom(start, things);
     const before = things[whole - 1];
     // It can be cut off there, or be out of sight as a whole.
     const isCut = before !== undefined && this.edgesOf(before)[1] > start + 1;
-    const first = isCut && !isWhole ? whole - 1 : whole;
-    return [...near(first, true), ...near(first, false)];
+    const first = isCut && !toHold ? whole - 1 : whole;
+    return placesOf([...near(first, true), ...near(first, false)]);
+  }
+  /** What one sees in a row itself, in the order in which it counts there. */
+  private readIn(
+    row: Element | undefined,
+    [start, end]: readonly [start: number, end: number],
+  ): readonly Element[] {
+    const { twin } = this;
+    const { part } = (row && isRow(row) && twin.boxAt(row)) || {};
+    const all = part ? thingsIn(part, 1).map(({ cell }) => twin.elementAt(part, cell.at)) : [];
+    return all.filter((one) => {
+      const [from, to] = this.edgesOf(one);
+      return from < end && to > start;
+    });
   }
   /** The number of the first one that begins there, or after it. */
   private firstFrom(place: number, things: readonly Element[]): number {
@@ -152,3 +182,10 @@ export class Scroller {
 /** Every box that scrolls, from the outside in. */
 export const scrollersIn = (twin: Twin): readonly Scroller[] =>
   [...twin.root.querySelectorAll<HTMLElement>(".v")].map((view) => new Scroller(twin, view));
+/** Brings an element into sight, in everything around it that scrolls. Nobody takes that for a hand that scrolls. */
+export function bringIntoSight(twin: Twin, element: Element): void {
+  const isAround = ({ view }: Scroller): boolean => view !== element && view.contains(element);
+  for (const scroller of scrollersIn(twin).filter(isAround).reverse()) {
+    scroller.show(element);
+  }
+}

@@ -10,6 +10,8 @@ export interface Glide {
   readonly x: number;
   readonly y: number;
   readonly much: number;
+  /** It lies over all that have a lower one. At rest, that's 0. */
+  readonly level?: number;
 }
 /** It's at its place, and one sees all of it. */
 export const HERE: Glide = { x: 0, y: 0, much: 1 };
@@ -156,6 +158,8 @@ export interface Hands {
   readonly value?: string;
   readonly onType?: Field["onType"];
   readonly onEnter?: () => void;
+  readonly onEscape?: () => void;
+  readonly onLeave?: () => void;
   readonly on?: boolean;
   readonly onToggle?: (on: boolean) => void;
   readonly onClose?: Press;

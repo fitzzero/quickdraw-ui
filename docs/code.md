@@ -69,14 +69,16 @@ const chats: Screen<State> = {
 - **An item is known by its `id`.** So a row stays the same one when it moves, with its focus. A text or a number is its own `id`.
 - **A row runs again only when its item is another one,** or the third value of `each`, which all rows share. So an item gets replaced, never changed: `{ ...chat, name }`.
 - **Whatever a row shows comes from its item, or from that third value.** For today's date, it's `each(plants, (plant, today) => ({ ... }), today)`. `set` is always the same one, so a row may also take it from around itself. When all rows need several things, put them into an object, and hand on the same one as long as nothing in it has changed.
-- **A row glides to its new place** when its list changes, and those that make room for it do so as well. One that comes fades in, and one that goes fades out. An app has nothing to do for that, because it's the `id` of an item that says which row is which. What one sees is what one presses, also on the way. And only what moves on the screen glides: older messages that come in above a chat move nobody. Whoever wants less motion gets everything at once. A look says how many milliseconds it takes: `many: { moves: 260 }` is for all lists, and `0` is at once. [`moves`](../garden/README.md#what-it-says-about-a-box) can also be for the rows of a single one.
-- **In a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls),** what one sends oneself comes into sight wherever one was, as long as it's in the state when the press is over. So show it at once, and let the server confirm it later.
+- **A row glides to its new place** when its list changes, and those that make room for it do so as well. One that comes fades in, and one that goes fades out. An app has nothing to do for that, because it's the `id` of an item that says which row is which. A row that goes from one list and comes in another one with the same change is still the same row when both lists stand directly in the same box. What one sees is what one presses, also on the way. And only what moves on the screen glides: older messages that come in above a chat move nobody, also when the one below them no longer has to say who wrote it. Whoever wants less motion gets everything at once. A look says how many milliseconds it takes: `many: { moves: 260 }` is for all lists, and `0` is at once. [`moves`](../garden/README.md#what-it-says-about-a-box) can also be for the rows of a single one.
+- **In a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls),** what one sends oneself comes into sight wherever one was, as long as it's in the state when the press is over. So show it at once, and let the server confirm it later. Until then it can stand in a list of its own, right after all others, and nobody sees it go over from there. For that it keeps its `id`, so the app gives it one, and not only the server. [`demo/talk`](../demo/talk/screen.ts) does it like that.
 - **A list of more than 200 rows** wants a height for them: [Speed](speed.md#long-lists).
 
 ## Fields
 
 - **`onEnter` can stay away.** With it, Enter does that. In a field [with many lines](drawing.md#fields-with-many-lines), Shift+Enter begins a new line then, and without it, Enter does.
-- **With `onType: null`, nobody can type there right now,** for instance while there is no connection. The field keeps its words, the focus and the cursor. So whoever was writing goes on as soon as there is a function again.
+- **With `onEscape`, that key is for the field,** and doesn't close the dialog around it.
+- **`onLeave` comes when somebody has gone elsewhere,** once their press is over. When that press takes the field away, as "Save" does, it stays quiet, also when "Save" has to wait for the server. A menu that opens from the field, a dialog above it and another window only borrow the focus. And with a finger, nobody leaves a field by pressing a button.
+- **With `onType: null`, nobody can type there right now,** for instance while there is no connection. The field keeps its words, the focus and the cursor. So whoever was writing goes on as soon as there is a function again. Until then, it tells code nothing: no `onEnter`, no `onEscape`, no `onLeave`.
 - **Nobody gets pushed while a field grows.** Whoever is at the end of a chat above it stays there, and whoever has scrolled up sees the same as before.
 
 ## Pictures
@@ -102,6 +104,41 @@ const turn = (): void => set(({ open }) => ({ open: open === id ? null : id }));
 
 - **Give it an `onClose`,** and the page does the rest. A menu finds room for itself, closes with Escape and with a press beside it, and the arrow keys go through it. A dialog keeps the focus and gives it back. A screen reader hears at the button whether its menu is open.
 - **One menu is enough for all rows of a list.** It opens at the row that somebody has pressed, and `show` fills it for that one. [`demo/menus`](../demo/menus/screen.ts) has three kinds of them.
+
+## Where the focus goes
+
+One changes a title right where it stands when a field takes its place. Both are in the same box, each in a [state](drawing.md#lists-states-and-what-scrolls) of its own. Code only says which state it is, and what the field does:
+
+```ts
+interface Named {
+  readonly title: string;
+  /** What somebody types in place of the title, or null while it only stands there. */
+  readonly draft: string | null;
+}
+const headOf = ({ title, draft }: Named, set: Setter<Named>) => {
+  const save = (): void => set((now) => ({ title: now.draft || now.title, draft: null }));
+  return {
+    Head: draft === null ? "shown" : "changing",
+    Title: title,
+    Edit: () => set((now) => ({ draft: now.title })),
+    "New title": {
+      value: draft ?? "",
+      onType: (text: string) => set(() => ({ draft: text })),
+      onEnter: save,
+      onEscape: () => set(() => ({ draft: null })),
+      onLeave: save,
+    },
+  };
+};
+```
+
+[`demo/members`](../demo/members/screen.ts) is a page with such a title, and with a list of names that work the same.
+
+- **The focus goes where one goes on,** and no app writes a line for that. Whoever presses "Edit" can type: the field has the focus, all of its words are marked, and a phone opens its keys. After Enter, the focus is on "Edit" again. It's the same whenever something goes with a press: the first field that has come in its place gets the focus, or without one the first thing that one can use.
+- **It can also come a moment later,** when the app asks its server first: for two seconds at most, or until somebody presses, types or scrolls. But an iPhone only opens its keys for a field that is there when the press is over. So show it at once.
+- **What others change takes the focus from nobody.** When the box goes that has it, it waits at the nearest one that is still there. No key does anything by mistake there, and Tab goes on from there.
+- **Whoever has sent a message writes the next one:** when a press empties the field that somebody has come from, they go on in there, and with a finger they never leave it, so a phone keeps its keys open.
+- **A button that is off can't have the focus,** in any browser. So while "Save" is off because the server has the words, the focus waits right beside it. When the button is on again within two seconds, as after an error, it has the focus again.
 
 ## From one page to the next, and back
 

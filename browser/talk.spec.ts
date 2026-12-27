@@ -116,7 +116,9 @@ always("what one sends comes into sight, wherever one was", async (page) => {
   await draft(page).fill("And some cake");
   await button(page, "Send").click();
   await expectEnd(page, "And some cake");
-  // From then on, one is at the end.
+  // From then on, one is at the end. As long as it waits for the server, it even stands below what others write.
+  await expect(messages(page).getByText("Sending…")).toHaveCount(0);
+  await expectEnd(page, "And some cake");
   await write(page, "Thank you!");
   await expectEnd(page, "Thank you!");
 });

@@ -410,6 +410,9 @@ it("takes what the drawing asks for, short or as an object", () => {
   // Escape, or a press beside it.
   const closing = VALUES.Ask.replace(/ }$/, ", onClose: go }");
   expect(fillChats({ Ask: closing })).toEqual([]);
+  // A field can also hear of its keys, and that somebody has left it.
+  const hearing = VALUES.Ask.replace("says", "onEnter: go, onEscape: go, onLeave: go, says");
+  expect(fillChats({ Ask: hearing })).toEqual([]);
   const others = {
     New: '{ onPress: null, says: "New chat" }',
     List: '["empty"]',

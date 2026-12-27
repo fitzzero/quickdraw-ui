@@ -239,6 +239,10 @@ it("puts a row that comes over all others", () => {
   all(1000);
   all(1050);
   expect(carpenter.inOrder(rows)).toEqual([two, three, one]);
+  // Whatever glides over the others also does that here. So the last one still says how high all of them lie.
+  three.glide = { x: 0, y: 9, much: 1, level: 1 };
+  expect(carpenter.inOrder(rows)).toEqual([two, one, three]);
+  three.glide = undefined;
   carpenter.touch([{ part: two, at: 0 }], undefined);
   all(2000);
   all(2140);
