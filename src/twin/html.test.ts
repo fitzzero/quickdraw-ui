@@ -159,3 +159,82 @@ it("gives <main> to the first box called Main outside of what lies on top, and b
   expect(modalOnly.startsWith('<main class="b0">')).toBe(true);
   expect(modalOnly.match(/<main\b/g)).toEqual(["<main"]);
 });
+
+it("gives <header>, <footer> and <nav> by the same rule, with Header and Footer only outside of Main", () => {
+  const App = drawing({
+    Desk: screen.row({
+      Sidebar: column.wide(240)({
+        Nav: column({ Home: link("Home"), Scores: link("Scores") }),
+        OtherNav: column({ Nav: column({ Help: link("Help") }) }),
+      }),
+      Page: column.rest({
+        Header: row.high(56).onlyIn("bar")({ Where: text("Scores") }),
+        Second: column({ Header: row({ Extra: text("Ignored") }) }),
+        Main: column.rest({
+          Header: row({ Sub: text("Inside main") }),
+          Footer: row({ Note: text("Also inside") }),
+          Heading: title("High scores"),
+        }),
+        Footer: row.high(48)({ Legal: text("MIT") }),
+      }),
+      Dialog: column.over("Desk").at("middle")({
+        Header: row({ Top: text("Modal") }),
+        Nav: row({ Back: link("Back") }),
+        Footer: row({ Close: button("Close") }),
+      }),
+    }),
+    InsideNav: screen({
+      Header: title("Not a plain box"),
+      Footer: button("Footer"),
+      Nav: link("Nav"),
+      Main: column.rest({
+        Header: row({ Inner: text("In main") }),
+        Nav: row({ Tab: link("Overview") }),
+      }),
+      After: column({
+        Header: row({ Real: text("Outside main") }),
+        Footer: same("Desk.Page.Footer"),
+      }),
+    }),
+    NoMain: screen({
+      Header: row({ Top: text("Inside root main") }),
+      Nav: row({ Go: link("Go") }),
+      Footer: row({ End: text("Inside root main") }),
+    }),
+  });
+
+  const desk = write(
+    fill(App, "Desk", { Home: "/", Scores: "/scores", Help: "/help", Page: "bar", Dialog: null }),
+    bones,
+  ).body;
+  expect(desk.match(/<(main|header|footer|nav)\b/g)).toEqual([
+    "<nav",
+    "<header",
+    "<main",
+    "<footer",
+  ]);
+  expect(desk).toContain('<header class="b9" data-edge="Header">');
+  expect(desk).toContain('<footer class="b20" data-edge="Footer">');
+
+  const hiddenBar = write(
+    fill(App, "Desk", { Home: "/", Scores: "/scores", Help: "/help", Page: null, Dialog: null }),
+    bones,
+  ).body;
+  expect(hiddenBar).toContain('<header class="b9" data-edge="Header" hidden>');
+
+  const insideNav = write(
+    fill(App, "InsideNav", { Footer: nothing, Nav: "/", Tab: "/tab" }),
+    bones,
+  ).body;
+  expect(insideNav.match(/<(main|header|footer|nav)\b/g)).toEqual([
+    "<main",
+    "<nav",
+    "<header",
+    "<footer",
+  ]);
+
+  // Without a box called Main, the whole screen is <main>, so Header and Footer inside it stay plain divs.
+  const noMain = write(fill(App, "NoMain", { Go: "/" }), bones).body;
+  expect(noMain.startsWith('<main class="b0">')).toBe(true);
+  expect(noMain.match(/<(main|header|footer|nav)\b/g)).toEqual(["<main", "<nav"]);
+});

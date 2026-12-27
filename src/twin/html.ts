@@ -17,21 +17,24 @@ interface Writing {
   readonly rowsOf: RowsOf;
   /** The number of the page's title. All others come after it. */
   readonly title: number;
-  /** The number of the box called Main, if the page has one. */
-  readonly main: number;
+  /** Which boxes stand for `<main>`, `<header>`, `<footer>` and `<nav>`, by their number. */
+  readonly places: ReadonlyMap<number, string>;
   readonly isRow: boolean;
 }
+const NO_PLACES: ReadonlyMap<number, string> = new Map();
 
 /** What goes into the element that holds the page. */
 export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf): string {
   const isTitle = (cell: Cell): boolean => cell.box.kind === "title" && !isInLifted(cells, cell);
   const title = cells.find(isTitle)?.id ?? -1;
-  const main = cells.find((cell) => isMain(cells, cell))?.id ?? -1;
-  return boxHtml({ part, rowsOf, title, main, isRow: false }, first(part.list));
+  return boxHtml({ part, rowsOf, title, places: placesOf(cells), isRow: false }, first(part.list));
 }
 /** One row of a list that has so many. */
 export function rowHtml(part: Part, rowsOf: RowsOf, list: Cell, count: number): string {
-  const inside = boxHtml({ part, rowsOf, title: -1, main: -1, isRow: true }, first(part.list));
+  const inside = boxHtml(
+    { part, rowsOf, title: -1, places: NO_PLACES, isRow: true },
+    first(part.list),
+  );
   return `<div class="r" role="listitem"${written(placeOf(part, list, count))}>${inside}</div>`;
 }
 /** Which row it is, and of how many. A browser counts only those that exist. */
@@ -53,12 +56,41 @@ const isInMany = (cells: readonly Cell[], cell: Cell): boolean => {
   const around = cells[cell.up];
   return cell.box.many === true || (around !== undefined && isInMany(cells, around));
 };
-const isMain = (cells: readonly Cell[], cell: Cell): boolean =>
-  cell.up >= 0 &&
-  cell.box.name === "Main" &&
-  (cell.box.kind === undefined || cell.box.kind === "screen") &&
-  !isInLifted(cells, cell) &&
-  !isInMany(cells, cell);
+const PLACES = [
+  ["Main", "main"],
+  ["Nav", "nav"],
+  ["Header", "header"],
+  ["Footer", "footer"],
+] as const;
+const isStrictlyIn = ({ at, end }: Cell, cell: Cell): boolean => cell.at > at && cell.at < end;
+function placesOf(cells: readonly Cell[]): ReadonlyMap<number, string> {
+  const isPlain = (cell: Cell): boolean =>
+    cell.up >= 0 &&
+    (cell.box.kind === undefined || cell.box.kind === "screen") &&
+    !isInLifted(cells, cell) &&
+    !isInMany(cells, cell);
+  const main = cells.find((cell) => isPlain(cell) && cell.box.name === "Main") ?? cells[0];
+  const found = new Map<number, string>(main ? [[main.id, "main"]] : []);
+  const blocked = cells.filter(
+    (cell) => cell === main || (cell.up >= 0 && cell.box.kind === "screen"),
+  );
+  for (const [name, tag] of PLACES.slice(1)) {
+    const cell = cells.find(
+      (one) =>
+        isPlain(one) &&
+        one.box.name === name &&
+        !found.has(one.id) &&
+        (name === "Nav" || !blocked.some((around) => isStrictlyIn(around, one))),
+    );
+    if (cell) {
+      found.set(cell.id, tag);
+      if (name === "Nav") {
+        blocked.push(cell);
+      }
+    }
+  }
+  return found;
+}
 
 const MARKS: Readonly<Record<string, string>> = {
   "&": "&amp;",
@@ -91,11 +123,10 @@ const SIMPLE_TAGS: Partial<Record<Kind, string>> = {
   toggle: "button",
   link: "a",
 };
-const screenTag = (up: number, main: number): string =>
-  up >= 0 ? "section" : main < 0 ? "main" : "div";
-function tagOf({ id, up, box, holds, isShared }: Cell, { title, main, isRow }: Writing): string {
-  if (id === main) {
-    return "main";
+function tagOf({ id, up, box, holds, isShared }: Cell, { title, places, isRow }: Writing): string {
+  const place = places.get(id);
+  if (place) {
+    return place;
   }
   if (!box.kind) {
     return "div";
@@ -106,7 +137,7 @@ function tagOf({ id, up, box, holds, isShared }: Cell, { title, main, isRow }: W
   }
   switch (box.kind) {
     case "screen":
-      return screenTag(up, main);
+      return up >= 0 ? "section" : "div";
     case "title":
       return holds ? "div" : id === title ? "h1" : "h2";
     case "text":
