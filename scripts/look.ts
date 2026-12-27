@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { type BrowserContext, chromium, type Page } from "playwright";
 import { checksOf, inWindows, momentsOf, openLook, wrongAt } from "../browser/looks";
-import { Compiler } from "./compiler";
+import { Compiler, type Said } from "./compiler";
 
 const PICTURES = "test-results/looks";
 /** The engine's painter in software, as in the tests. But shadows of the HTML are ten times quicker without it. */
@@ -19,12 +19,21 @@ const names = asked.length > 0 ? asked : files.map((file) => file.slice(0, -".ts
 /** A sentence of ours stands in quotes in what the compiler says. Of anything else, the first line is enough. */
 const plainly = (says: string): string =>
   /Property '"(.+?)"' is missing in type/.exec(says)?.[1] ?? (says.split("\n")[0] as string);
+/** With a digit too many or too few, a color is another one. The compiler only sees that it's a number. */
+const miscounted = (code: string): readonly Said[] =>
+  [...code.matchAll(/\b0x([\da-f]+)\b/gi)]
+    .filter(([, digits = ""]) => digits.length !== 8)
+    .map(({ 0: color, index }) => ({
+      line: code.slice(0, index).split("\n").length,
+      says: `${color} has ${color.length - 2} digits, and a color has 8: 0xRRGGBBAA`,
+    }));
 function compile(name: string): readonly string[] {
   const file = `garden/${name}.ts`;
   if (!files.includes(`${name}.ts`)) {
     return [`${file}: there is no such file`];
   }
-  const said = new Compiler(file).check(readFileSync(file, "utf8"));
+  const code = readFileSync(file, "utf8");
+  const said = [...new Compiler(file).check(code), ...miscounted(code)];
   return said.map(({ line, says }) => `${file}:${line}: ${plainly(says)}`);
 }
 

@@ -14,6 +14,8 @@ bun run typecheck      # once for everything, once for the shared files without 
 bun run test
 bun run size           # what an app downloads for each part, since `dev` and against its budget
 
+bun run look office    # what is still wrong with a look in garden/, and pictures of it
+
 bun run browsers       # once: Chrome, Firefox and Safari's engine for the next one
 bun run test:browser   # the demo pages in all three. For less: -- --project "firefox*" -g "nothing moves"
 
@@ -33,6 +35,9 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **A drawing file** holds its imports and `export default drawing({ ... })`, nothing else. No remarks either: the next tool that writes the file would drop them.
 - **A skin's dark side holds colors only,** and the twin keeps sizes and colors in style sheets of their own. So nothing moves when the light changes, or when the engine takes over.
 - **Two lay out a page, by one rule:** the browser with `src/twin/css.ts`, and the engine with `src/engine/layout.ts`. Whoever changes one changes the other, and `bun run test:browser` says whether they still agree.
+- **Two draw a look, by one table:** the browser with `src/flesh/css.ts`, and the engine with `src/flesh/shader.ts`. The numbers that both need stand in `src/flesh/numbers.ts`. Whoever changes one changes the other, and `browser/garden-picture.spec.ts` compares them.
+- **Nothing imports `src/flesh` but a look.** Everything else asks `skin.flesh?.` (`src/engine/flesh.ts`), so an app in `bones` loads none of it. `src/web/loads.test.ts` counts.
+- **Every file in `garden/` is a look,** and by being there it gets all its tests. [garden/README.md](garden/README.md) has the words.
 - **A board has no HTML that it could ask how big words are.** Its ruler (`src/board/letters.ts`) asks a canvas and has its own rules for where a line ends. `browser/ruler.spec.ts` says whether a browser still ends it there.
 - **A browser draws a box with `position` after its neighbors.** So the twin only has that where the engine does the same (`isRaised` in `src/engine/page.ts`), and boxes that lie over each other look alike.
 - **Shapes count in pixels of the page.** They know neither how many pixels the screen has nor how far somebody zoomed in. Only the table of places does, and only the painter rounds.

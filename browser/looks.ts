@@ -148,11 +148,16 @@ async function lookAt(page: Page, asked: Asked): Promise<readonly Wrong[]> {
 }
 /** One sentence for each thing, with the worst place of all. */
 function gather(found: readonly Wrong[]): readonly string[] {
-  return [...new Set(found.map(({ about }) => about))].map((about) => {
-    const own = found.filter((one) => one.about === about);
-    const worst = own.reduce((least, one) => (one.by < least.by ? one : least));
+  const things = new Map<string, readonly Wrong[]>();
+  for (const about of new Set(found.map((one) => one.about))) {
+    const own = found.filter((one) => one.about === about).sort((one, other) => one.by - other.by);
+    // Where a look has one side only, the same is wrong by day and by night.
+    const says = own[0]?.says ?? "";
+    things.set(says, [...(things.get(says) ?? []), ...own]);
+  }
+  return [...things].map(([says, own]) => {
     const more = own.length > 1 ? `, and ${own.length - 1} more` : "";
-    return `${worst.says} (${worst.where}${more})`;
+    return `${says} (${own[0]?.where}${more})`;
   });
 }
 

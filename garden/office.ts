@@ -18,7 +18,9 @@ const first = {
   press: { fill: 0x163a88ff, edge: 0x163a88ff, shadow: "none" },
 } as const;
 const nightFirst = {
-  ...{ fill: 0x3a6fe0ff, edge: 0x3a6fe0ff, ink: 0xffffffff },
+  fill: 0x3a6fe0ff,
+  edge: 0x3a6fe0ff,
+  ink: 0xffffffff,
   hover: { fill: 0x3464ccff, edge: 0x7fa6f5ff },
   press: { fill: 0x2c55afff, edge: 0x2c55afff },
 } as const;
@@ -53,7 +55,12 @@ export default dress(YourChats, {
     title: { words: { size: 18, weight: 600, line: 26 } },
     picture: { wide: 32, high: 32, round: 8, fill: 0x2155c4ff },
     button: {
-      ...{ pad: [8, 16], high: 44, wide: 44, middle: true, round: 8, line: 1 },
+      pad: [8, 16],
+      high: 44,
+      wide: 44,
+      middle: true,
+      round: 8,
+      line: 1,
       fill: 0xffffffff,
       edge: 0xd5d0c4ff,
       shadow: quiet,
@@ -63,7 +70,9 @@ export default dress(YourChats, {
       off: { fill: 0xf3f1ebff, edge: 0xe3dfd5ff, ink: 0x686d77ff, shadow: "none" },
     },
     link: {
-      ...{ pad: [8, 12], high: 44, round: 8 },
+      pad: [8, 12],
+      high: 44,
+      round: 8,
       ink: 0x474d58ff,
       words: { weight: 500 },
       hover: { fill: 0x23262d0f, ink: 0x23262dff },
@@ -71,7 +80,10 @@ export default dress(YourChats, {
       on: { fill: 0x2155c41f, ink: 0x1b47a6ff },
     },
     field: {
-      ...{ pad: [0, 14], high: 48, round: 8, line: 1 },
+      pad: [0, 14],
+      high: 48,
+      round: 8,
+      line: 1,
       fill: 0xffffffff,
       edge: 0x8d887bff,
       words: { size: 16 },
@@ -80,7 +92,10 @@ export default dress(YourChats, {
   },
   many: { pad: [8, 12] },
   over: {
-    ...{ pad: 24, gap: 16, round: 12, line: 1 },
+    pad: 24,
+    gap: 16,
+    round: 12,
+    line: 1,
     fill: 0xffffffff,
     edge: 0xe3dfd5ff,
     shadow: { far: 12, soft: 36, strong: 0.2 },
@@ -95,7 +110,12 @@ export default dress(YourChats, {
       words: { size: 13, weight: 600, line: 18 },
     },
     "Sidebar.User": {
-      ...{ pad: [6, 8], gap: 12, round: 8, fill: NONE, line: 0, shadow: "none" },
+      pad: [6, 8],
+      gap: 12,
+      round: 8,
+      fill: NONE,
+      line: 0,
+      shadow: "none",
       hover: { fill: 0x23262d0f },
       press: { fill: 0x23262d1f },
     },
@@ -115,7 +135,10 @@ export default dress(YourChats, {
     Create: first,
     List: { gap: 8 },
     Chat: {
-      ...{ pad: [14, 16], gap: 2, round: 10, line: 1 },
+      pad: [14, 16],
+      gap: 2,
+      round: 10,
+      line: 1,
       fill: 0xffffffff,
       edge: 0xe3dfd5ff,
       shadow: quiet,
@@ -142,7 +165,8 @@ export default dress(YourChats, {
     kinds: {
       picture: { fill: 0x5b8bf4ff },
       button: {
-        ...{ fill: 0x2d2f35ff, edge: 0x4b4e57ff },
+        fill: 0x2d2f35ff,
+        edge: 0x4b4e57ff,
         hover: { fill: 0x34373eff, edge: 0x6b6f7aff },
         press: { fill: 0x26282dff },
         off: { fill: 0x24262bff, edge: 0x373a42ff, ink: 0x969ba6ff },
@@ -165,7 +189,8 @@ export default dress(YourChats, {
       "New Chat": nightFirst,
       Create: nightFirst,
       Chat: {
-        ...{ fill: 0x26282dff, edge: 0x393c44ff },
+        fill: 0x26282dff,
+        edge: 0x393c44ff,
         hover: { edge: 0x5b8bf4ff },
         press: { fill: 0x202227ff },
       },

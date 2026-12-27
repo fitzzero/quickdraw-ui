@@ -55,6 +55,8 @@ function textNow(): number {
   return Number(asked.get("text") ?? Math.max(1, apple, browser));
 }
 
+const hex = (color: number): string => `#${color.toString(16).padStart(8, "0")}`;
+
 const narrow = matchMedia("(max-width: 800px)");
 /** The size of the window decides whether it's the page of a phone. */
 let put: Hatch["put"] = () => undefined;
@@ -79,8 +81,9 @@ async function start(root: HTMLElement, bar: HTMLElement): Promise<void> {
     switchTo({ names: choices, at: choices.indexOf(on.name), wear: pick });
   /** What stands around both pages has the color that they end with. */
   const paint = (): void => {
-    const { ground } = switchSkin().paper;
-    document.body.style.backgroundColor = `#${ground.toString(16).padStart(8, "0")}`;
+    const { ground, shade } = switchSkin().paper;
+    document.body.style.backgroundColor = hex(ground);
+    document.body.style.setProperty("--shade", hex(shade));
   };
   const dress = (look: Skin): void => {
     on = look;
