@@ -5,8 +5,8 @@ import { Bar } from "#web/board/bar";
 import { STYLE } from "#web/board/style";
 import { type Tint, writeTint } from "#web/board/tint";
 
-/** So long one can read what the board says. */
-const LONG = 3200;
+/** So long one can read what the board says, and so long for each letter when it says more than that. */
+const [LONG, EACH] = [3200, 60];
 
 export class Panel {
   readonly board = document.createElement("div");
@@ -113,10 +113,13 @@ export class Panel {
     this.isSaying = true;
     this.show(what);
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => {
-      this.isSaying = false;
-      this.show(this.lasting);
-    }, LONG);
+    this.timer = window.setTimeout(
+      () => {
+        this.isSaying = false;
+        this.show(this.lasting);
+      },
+      Math.max(LONG, what.length * EACH),
+    );
   }
   /** Says something until it isn't true any more. Then nothing comes with it. */
   keep(what = ""): void {

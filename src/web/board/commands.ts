@@ -3,7 +3,6 @@
 import { type Rect, spanOf } from "#board/rect";
 import { lookAt, pageFrom, rectOnPane, reveal } from "#board/view";
 import { arrowAt, entryAt } from "#bones/address";
-import { seenRect } from "#web/board/aim";
 import type { Groups, Item } from "#web/board/bar";
 import {
   duplicate,
@@ -14,9 +13,10 @@ import {
   turnAround,
   whatItCouldBe,
 } from "#web/board/changes";
+import type { Clipboard } from "#web/board/clipboard";
 import { addPage } from "#web/board/draw-page";
 import type { Field } from "#web/board/field";
-import { rectOn } from "#web/board/sheets";
+import { rectOn, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
 /** Another page: as large as the last one, or as fits the window, and where there is room for it. */
@@ -91,7 +91,7 @@ export function lookFirst(surface: Surface): boolean {
  * What is always there, then what is about the selection, and at the end what comes and goes. What there is no
  * room for goes behind "More", the last one first. So the most important ones stand in front.
  */
-export function itemsOf(surface: Surface, field: Field): Groups {
+export function itemsOf(surface: Surface, field: Field, clipboard: Clipboard): Groups {
   const { copy } = surface;
   if (!surface.canDraw) {
     return [[], [wholeBoard(surface)], []];
@@ -105,14 +105,23 @@ export function itemsOf(surface: Surface, field: Field): Groups {
     onPress: () => elsewhere(surface),
   };
   const about =
-    aboutArrow(surface, field) ?? aboutPicked(surface, field) ?? aboutAll(surface, field);
+    aboutArrow(surface, field) ??
+    aboutPicked(surface, field, clipboard) ??
+    aboutAll(surface, field, clipboard);
   return [back, about, [others]];
 }
-const aboutAll = (surface: Surface, field: Field): Groups[1] => [
+const aboutAll = (surface: Surface, field: Field, clipboard: Clipboard): Groups[1] => [
   { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
   saySomething(surface, field),
   wholeBoard(surface),
+  paste(clipboard),
+  { icon: "agent", says: "Copy for an agent", onPress: () => clipboard.copyForAgent() },
 ];
+/** The key does the same. A phone has none. */
+const paste = (clipboard: Clipboard): Item => ({
+  ...{ icon: "paste", says: "Paste" },
+  onPress: () => void clipboard.paste(),
+});
 /** At the selected box. Without one, it's a sentence on the board. */
 const saySomething = (surface: Surface, field: Field): Item => ({
   ...{ icon: "say", says: "Say something" },
@@ -155,7 +164,7 @@ function aboutArrow(surface: Surface, field: Field): Groups[1] | undefined {
   );
 }
 /** The same for a box and for a sentence. */
-function aboutPicked(surface: Surface, field: Field): Groups[1] | undefined {
+function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Groups[1] | undefined {
   const { picked, noted, copy, sentences } = surface;
   const box = picked === undefined ? undefined : entryAt(copy.shown, picked)?.box;
   const words = sentences.named(noted);
@@ -181,7 +190,9 @@ function aboutPicked(surface: Surface, field: Field): Groups[1] | undefined {
     what,
     saySomething(surface, field),
     gone(surface),
-    { icon: "copy", says: "Copy", isOff: !box, onPress: () => duplicate(surface) },
+    { icon: "again", says: "One more", isOff: !box, onPress: () => duplicate(surface) },
     top,
+    { icon: "copy", says: "Copy", isMore: true, onPress: () => clipboard.copy() },
+    { ...paste(clipboard), isMore: true },
   ];
 }

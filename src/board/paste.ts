@@ -4,6 +4,7 @@ import { byBoxes, byOwn } from "#board/paste-boxes";
 import { byLines } from "#board/paste-lines";
 import type { Point } from "#board/rect";
 import { laySpots, type Lies, wordsSize } from "#board/rows";
+import { unquote } from "#board/split-lines";
 import { freeNear, WORDS_GAP } from "#board/view";
 import type { Beside } from "#board/wire";
 import type { Change } from "#bones/act";
@@ -19,7 +20,7 @@ export interface Target {
 export interface Drawn {
   readonly changes: readonly Change[];
   readonly beside: Beside;
-  /** What it's about, by the address of a box, or by the number of a sentence. */
+  /** What somebody wants to see of it: the address of a box, or the number of a sentence. */
   readonly picks?: string;
 }
 /** Nothing can be done with it, and this says why. */
@@ -41,7 +42,7 @@ export function pasted(
   newId: () => string,
   own?: string,
 ): Drawn | Says {
-  const again = own === undefined ? undefined : byOwn(lies, own, target);
+  const again = own === undefined ? undefined : pastedOwn(lies, own, target, newId);
   if (again) {
     return again;
   }
@@ -59,6 +60,16 @@ export function pasted(
     why ??= made;
   }
   return why ?? asSentence(lies, said, target.at, newId);
+}
+
+function pastedOwn(
+  lies: Lies,
+  own: string,
+  target: Target,
+  newId: () => string,
+): Drawn | undefined {
+  const says = own.startsWith("write ") ? unquote(own.slice(6)) : undefined;
+  return says === undefined ? byOwn(lies, own, target) : sentence(lies, says, target.at, newId);
 }
 
 /** What stands between ``` marks, block by block, each from the left on. Without the last mark, it's all that follows. */
@@ -98,7 +109,7 @@ const typed = (text: string): string =>
     return arrow ? "->" : all.length > 1 ? all : " ";
   });
 
-function asSentence(lies: Lies, text: string, [x, y]: Point, newId: () => string): Drawn | Says {
+function asSentence(lies: Lies, text: string, at: Point, newId: () => string): Drawn | Says {
   // Nothing else of what one can't see goes along.
   const says = text
     .replaceAll(/[^\P{Cc}\n\t]/gu, "")
@@ -107,9 +118,12 @@ function asSentence(lies: Lies, text: string, [x, y]: Point, newId: () => string
   if (says === "") {
     return { says: "There are no words in it that one could paste." };
   }
-  if ([...says].length > MOST) {
-    return { says: "That's no drawing, and too long for a sentence." };
-  }
+  return [...says].length > MOST
+    ? { says: "That's no drawing, and too long for a sentence." }
+    : sentence(lies, says, at, newId);
+}
+/** Words at this point, or at the nearest one where they lie on no page. */
+function sentence(lies: Lies, says: string, [x, y]: Point, newId: () => string): Drawn {
   const { wide, high } = wordsSize(says);
   const pages = laySpots(lies).filter(({ note }) => !note);
   const taken = pages.map((page) => ({ ...page, gap: WORDS_GAP }));

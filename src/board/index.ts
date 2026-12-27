@@ -1,7 +1,7 @@
 export { BOARD_PAGE } from "#board/board-page";
 export { wrongHand, wrongSent } from "#board/check";
 export { clear } from "#board/clear";
-export { clipHere, clipOf } from "#board/clip";
+export { clipHere, clipNote, clipOf } from "#board/clip";
 export { Copy } from "#board/copy";
 export { cut } from "#board/cut";
 export { drop } from "#board/drop";

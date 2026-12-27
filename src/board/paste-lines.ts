@@ -34,6 +34,8 @@ export function byLines(
   if (wrong.length > 0) {
     return { says: sayWrong(text, wrong) };
   }
-  const picks = mainOf(drawn.did, drawn.tree);
-  return { changes: doneOf(drawn), beside: told.beside, ...(picks !== undefined && { picks }) };
+  const { beside } = told;
+  const words = beside.notes?.find(({ says }) => says !== null)?.id;
+  const picks = mainOf(drawn.did, drawn.tree) ?? words ?? Object.keys(beside.places ?? {})[0];
+  return { changes: doneOf(drawn), beside, ...(picks !== undefined && { picks }) };
 }

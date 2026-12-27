@@ -32,6 +32,14 @@ export const rectOn = ({ laid, place: [x, y] }: Pick<Sheet, "laid" | "place">): 
   ...{ x, y },
 });
 
+/** The same for a box on it, wherever one still sees that on its way. One that isn't there right now has its page. */
+export function homeOf(sheet: Sheet, path: string): Rect {
+  const { laid, place } = sheet;
+  const at = numberOf(laid.page, path);
+  const { x, y, wide, high } = rectOf(laid.part, laid.part.isThere[at] ? at : 0);
+  return { x: x + place[0], y: y + place[1], wide, high };
+}
+
 /** Whether a point is right below a page that is only as high as what is in it. There, its next box begins. */
 export function isBelow(sheet: Sheet, [x, y]: Point, reach: number): boolean {
   const { wide, high } = rectOn(sheet);
@@ -89,6 +97,17 @@ export class Sheets {
       const { wide, high } = rectOf(laid.part, 0);
       return { name, wide, high };
     });
+  }
+  /** How large a page is, in this drawing or in one that somebody only thinks about. */
+  sizeOf(name: string, tree: Tree): Omit<Rect, "x" | "y"> {
+    const { means } = this;
+    const sheet = this.all.find((one) => one.name === name);
+    const box = tree.boxes.find((one) => one.name === name);
+    const isKnown =
+      tree === this.tree || (box !== undefined && sheet?.box === box && !repeats(box));
+    const laid = sheet && isKnown ? sheet.laid : means && layPage(tree, name, means);
+    const { wide, high } = laid ? rectOf(laid.part, 0) : { wide: 0, high: 0 };
+    return { wide, high };
   }
   /** Each of them goes to its place. A new one is simply there. */
   put(found: ReadonlyMap<string, Point>): void {

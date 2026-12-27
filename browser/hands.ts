@@ -48,6 +48,7 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
     case "back":
       return page.keyboard.press(dice.pick(["Control+z", "Control+z", "Control+Shift+z"]));
     case "bar": {
+      await ownClipboard(board);
       const buttons = board.part("bar").getByRole("button");
       const button = buttons.nth(dice.below(await buttons.count()));
       return button.dispatchEvent("click", { detail: 1 });
@@ -68,6 +69,25 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
       return zoom(board, dice, from);
   }
 }
+/** Tests run side by side, and all windows share one clipboard. So a random hand has one that nobody else sees. */
+const ownClipboard = (board: Board): Promise<void> =>
+  board.part("bar").evaluate(() => {
+    if (!("isOwn" in navigator.clipboard)) {
+      let text = "";
+      const value = {
+        isOwn: true,
+        writeText: (next: string) => {
+          text = next;
+          return Promise.resolve();
+        },
+        write: async ([item]: readonly ClipboardItem[]) => {
+          text = (await (await item?.getType("text/plain"))?.text()) ?? "";
+        },
+        readText: () => Promise.resolve(text),
+      };
+      Object.defineProperty(navigator, "clipboard", { value, configurable: true });
+    }
+  });
 /** An arrow out of any box, if that one and its dot are in the window. */
 async function pullOut(board: Board, dice: Dice, to: Point): Promise<void> {
   const { tree } = readText((await board.kept()).text);

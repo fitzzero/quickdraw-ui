@@ -32,6 +32,9 @@ export function clipHere(tree: Tree, path: string, isCut = false): string {
   return writeWith({ boxes: [mapBox(box, at)], arrows }, (address) => address);
 }
 
+/** A sentence as it stands on the board. Whatever its words are, it comes back as one. */
+export const clipNote = (says: string): string => `write ${JSON.stringify(says)}`;
+
 const pageOf = (path: string): string => path.split(".")[0] ?? path;
 
 /**
