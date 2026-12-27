@@ -36,7 +36,7 @@ export function write(tree: Tree, box: string, words: string): readonly Change[]
   const name = nameFor(says) ?? wordFor(there.kind);
   return [
     { do: "set", box, facts: { words: says } },
-    ...(follows(there) ? call(tree, box, name) : []),
+    ...(follows(there) && !there.example ? call(tree, box, name) : []),
   ];
 }
 /** Gives a box another name. No changes when it has that one already, or when nothing of it can stay. */
@@ -46,5 +46,5 @@ export function call(tree: Tree, box: string, words: string): readonly Change[] 
   return !there || name === undefined || name === there.name ? [] : [{ do: "rename", box, name }];
 }
 /** Whether nobody has chosen its name: it's a given one, or the one that its words have made. */
-const follows = (box: Box): boolean =>
+export const follows = (box: Box): boolean =>
   isGiven(box) || withoutNumber(box.name) === withoutNumber(nameFor(box.words ?? "") ?? "");

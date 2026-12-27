@@ -37,6 +37,8 @@ export class Lines {
   readonly name: FieldPart;
   readonly kind: ListPart;
   readonly words: FieldPart;
+  /** One switch: whether those words are only an example. */
+  readonly example: ChipsPart<Flag>;
   readonly rows: ChipsPart<"row" | "column">;
   readonly looks: ChipsPart<string>;
   readonly newLook: FieldPart;
@@ -63,6 +65,8 @@ export class Lines {
     this.name.element.classList.add("called");
     this.kind = new ListPart("What it is", popup);
     this.words = new FieldPart("What it says", asked.say, true);
+    const flags = this.asks((flag: Flag) => ({ do: "flag", flag }));
+    this.example = new ChipsPart("What the words are", "chips", flags);
     this.rows = new ChipsPart<"row" | "column">(
       "Its boxes",
       "seg",
@@ -88,11 +92,7 @@ export class Lines {
       this.asks((screen) => ({ do: "screen", screen })),
     );
     this.places = new PlacesPart(this.asks((to) => ({ do: "place", to })));
-    this.flags = new ChipsPart(
-      "How it is",
-      "chips",
-      this.asks((flag) => ({ do: "flag", flag })),
-    );
+    this.flags = new ChipsPart("How it is", "chips", flags);
     this.state = new FieldPart("Only in this state", (words) => want({ do: "state", words }));
     this.always.addEventListener("click", () => want({ do: "state", words: "" }));
     this.states.id = "states";
@@ -118,13 +118,13 @@ export class Lines {
   }
   /** By their names, in their order. An empty name is a line between those that don't belong together. */
   all(): readonly (readonly [name: string, line: HTMLElement])[] {
-    const { sizes, places, fills, others, state, always } = this;
+    const { words, example, sizes, places, fills, others, state, always } = this;
     const [wide, high] = sizes;
     const stands = make("div", "stands", places.element, make("div", "", fills, others));
     return [
       ["part", line("Same as", this.part)],
       ["kind", line("What it is", this.kind.element)],
-      ["words", line("Says", this.words.element)],
+      ["words", line("Says", make("div", "says", words.element, example.element))],
       ["rows", line("Its boxes", this.rows.element)],
       ["looks", line("States", make("div", "looks", this.looks.element, this.newLook.element))],
       ["", make("hr")],
