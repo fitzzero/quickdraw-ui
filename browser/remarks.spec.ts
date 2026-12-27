@@ -77,6 +77,7 @@ async function open(
 }
 /** With whatever this hand is. */
 async function press(board: Board, part: Locator): Promise<void> {
+  await expect(part).toBeVisible();
   const { x, y, wide, high } = await rectOf(part);
   await board.press([x + wide / 2, y + high / 2]);
 }

@@ -1,4 +1,5 @@
 // Random hands on a board, as people have them: mostly they pull, and sometimes they press anything at all.
+import type { Locator } from "playwright/test";
 import type { Dice } from "#board/robot";
 import { readText } from "#bones/text";
 import { entries } from "#bones/tree";
@@ -50,24 +51,12 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
       return page.keyboard.press(dice.pick(KEYS));
     case "back":
       return page.keyboard.press(dice.pick(["Control+z", "Control+z", "Control+Shift+z"]));
-    case "bar": {
-      const buttons = board.part("bar").getByRole("button");
-      const button = buttons.nth(dice.below(await buttons.count()));
-      return button.dispatchEvent("click", { detail: 1 });
-    }
+    case "bar":
+      return pressAny(board.part("bar").getByRole("button"), dice);
     case "word":
-      // Points at something, whatever that is, and says something about it or goes away again.
-      await page.keyboard.press("/");
-      await board.press(from);
-      await page.keyboard.type(dice.pick(WORDS));
-      return page.keyboard.press(dice.pick(["Enter", "Enter", "Escape"]));
-    case "talk": {
-      const buttons = board.part("board").locator(TALKS);
-      const count = await buttons.count();
-      return count > 0
-        ? buttons.nth(dice.below(count)).dispatchEvent("click", { detail: 1 })
-        : undefined;
-    }
+      return say(board, dice, from);
+    case "talk":
+      return pressAny(board.part("board").locator(TALKS), dice);
     case "wait":
       await board.down(from);
       await page.waitForTimeout(500);
@@ -83,6 +72,20 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
     default:
       return zoom(board, dice, from);
   }
+}
+async function pressAny(buttons: Locator, dice: Dice): Promise<void> {
+  const count = await buttons.count();
+  if (count > 0) {
+    await buttons.nth(dice.below(count)).dispatchEvent("click", { detail: 1 });
+  }
+}
+/** Points at something, whatever that is, and says something about it or goes away again. */
+async function say(board: Board, dice: Dice, at: Point): Promise<void> {
+  const { page } = board;
+  await page.keyboard.press("/");
+  await board.press(at);
+  await page.keyboard.type(dice.pick(WORDS));
+  await page.keyboard.press(dice.pick(["Enter", "Enter", "Escape"]));
 }
 /** An arrow out of any box, if that one and its dot are in the window. */
 async function pullOut(board: Board, dice: Dice, to: Point): Promise<void> {
