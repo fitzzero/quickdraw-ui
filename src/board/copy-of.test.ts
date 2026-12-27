@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
+import type { Change } from "#bones/act";
 import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
 import type { Tree } from "#bones/tree";
 import { Copy } from "#board/copy";
-import { copyOf } from "#board/copy-of";
+import { copiesOf } from "#board/copy-of";
 import { Room } from "#board/room";
 import { write } from "#board/write";
 
@@ -25,6 +26,12 @@ Yes -> Home: goes there
 Home -> Shop: goes there
 `;
 const { tree: TREE } = readText(TEXT);
+/** One alone. */
+function copyOf(tree: Tree, path: string): { box: string; changes: readonly Change[] } | undefined {
+  const { boxes, changes } = copiesOf(tree, [path]);
+  const box = boxes.get(path);
+  return box === undefined ? undefined : { box, changes };
+}
 /** The drawing with one more box. It also goes to text and back. */
 function after(tree: Tree, path: string): string {
   const { tree: next, wrong } = change(tree, copyOf(tree, path)?.changes ?? []);
@@ -104,4 +111,76 @@ it("loses no copy when two hands make the same one in the same moment", () => {
     expect(text).toContain(`over ${name}, middle`);
     expect(text).toContain(`${name}.Open -> ${name}.Ask: opens`);
   }
+});
+
+const TWO = `Home: screen, 390 x 844
+  Top: 80 high
+  Card: 80 high, row
+    Photo: picture, 60 x 60
+  Card 2: 80 high, row
+    Photo: same as Home.Card.Photo
+    Badge: 20 x 20, over Home.Card, bottom right
+  Foot: rest
+
+Shop: screen, 390 x 844
+  Side: same as Home.Card
+  "Open": button
+
+Cart: screen, 390 x 844
+  Side: same as Shop.Side
+  "Pay": button
+
+Open -> Cart: opens
+Pay -> Shop: goes back
+Cart -> Home: goes there
+`;
+const { tree: BOTH } = readText(TWO);
+
+it("copies two pages that lead to each other, and the copies lead to each other", () => {
+  const { changes, boxes } = copiesOf(BOTH, ["Cart", "Shop"]);
+  const { tree, wrong } = change(BOTH, changes);
+  expect(wrong).toEqual([]);
+  expect([...boxes]).toEqual([
+    ["Shop", "Shop 2"],
+    ["Cart", "Cart 2"],
+  ]);
+  expect(tree.boxes.map(({ name }) => name)).toEqual(["Home", "Shop", "Cart", "Shop 2", "Cart 2"]);
+  expect(writeText(tree)).toContain(`
+Shop 2: screen, 390 x 844
+  Side: same as Home.Card
+  "Open": button
+
+Cart 2: screen, 390 x 844
+  Side: same as Shop 2.Side
+  "Pay": button
+
+Shop.Open -> Cart: opens
+Cart.Pay -> Shop: goes back
+Cart -> Home: goes there
+Shop 2.Open -> Cart 2: opens
+Cart 2.Pay -> Shop 2: goes back
+Cart 2 -> Home: goes there
+`);
+});
+
+it("puts the copies of boxes that stand side by side behind the last one of them", () => {
+  const { changes, boxes } = copiesOf(BOTH, ["Home.Card", "Home.Card 2", "Home.Foot"]);
+  const { tree, wrong } = change(BOTH, changes);
+  expect(wrong).toEqual([]);
+  expect([...boxes.values()]).toEqual(["Home.Card 3", "Home.Card 4", "Home.Foot 2"]);
+  const [home] = tree.boxes;
+  expect(home?.inside?.map(({ name }) => name)).toEqual([
+    ...["Top", "Card", "Card 2", "Foot"],
+    ...["Card 3", "Card 4", "Foot 2"],
+  ]);
+  // What one of them repeats of another one, or lies over, the copy repeats of its copy.
+  const second = home?.inside?.find(({ name }) => name === "Card 4");
+  expect(second?.inside).toMatchObject([{ same: "Home.Card 3.Photo" }, { over: "Home.Card 3" }]);
+});
+
+it("leaves the others where they are when two don't stand side by side", () => {
+  const { tree } = change(BOTH, copiesOf(BOTH, ["Home.Foot", "Home.Top"]).changes);
+  expect(tree.boxes[0]?.inside?.map(({ name }) => name)).toEqual([
+    ...["Top", "Top 2", "Card", "Card 2", "Foot", "Foot 2"],
+  ]);
 });

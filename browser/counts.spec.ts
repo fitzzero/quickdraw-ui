@@ -201,6 +201,42 @@ test("with any tool, a mouse at rest costs nothing, also where it shows what a p
   }
 });
 
+test("a frame around several is one picture for each move, and nothing goes on after that", async ({
+  page,
+}) => {
+  await openDrawn(
+    page,
+    ["Home", "Shop", "Cart"].map((name) => `${name}: screen, 390 x 844\n`).join("\n"),
+    { places: { Home: [0, 0], Shop: [500, 0], Cart: [1000, 0] } },
+  );
+  // Below them, where the board is free.
+  const [x, y] = await middleOf(page, "Shop");
+  const low = y + 335;
+  await page.mouse.move(x, low);
+  await rests(page);
+  await page.mouse.down();
+  await page.mouse.move(x - 40, low - 10, { steps: 3 });
+  await rests(page);
+  await costs(page, () => page.waitForTimeout(500), NOTHING);
+  // One that takes nothing yet, one that takes a page, and one that takes two.
+  await costs(page, () => page.mouse.move(x - 60, low - 15), PICTURE);
+  await costs(page, () => page.mouse.move(x - 60, y), PICTURE);
+  await costs(page, () => page.mouse.move(x - 260, y), PICTURE);
+  await page.mouse.up();
+  await expect(page.getByText("2 pages")).toBeVisible();
+  await rests(page);
+  await costs(page, () => page.waitForTimeout(500), NOTHING);
+  // Whoever carries both of them needs one for each move as well.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 30, y + 10, { steps: 3 });
+  await rests(page);
+  await costs(page, () => page.mouse.move(x + 60, y + 20), PICTURE);
+  await page.mouse.up();
+  await rests(page);
+  await costs(page, () => page.waitForTimeout(500), NOTHING);
+});
+
 test("a thread that is open costs nothing while nobody does anything, nor while somebody writes", async ({
   page,
 }) => {

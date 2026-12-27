@@ -59,13 +59,13 @@ export class TypedPreview {
       this.clear(surface);
       return;
     }
-    const [sheet, box] = target;
+    const [sheet] = target;
     const key = `${typed.isName ? "n" : "w"}:${typed.path}:${raw}`;
     if (this.last?.laid === sheet.laid && this.last.key === key) {
       this.restore(surface);
       return;
     }
-    const preview = previewFor(sheet, box, typed.path, raw, typed.isName);
+    const preview = previewFor(surface, target, typed, raw);
     this.apply(surface, preview);
     this.last = { laid: sheet.laid, key, preview };
   }
@@ -95,16 +95,16 @@ function targetOf(surface: Surface, path: string): readonly [Sheet, Box] | undef
   return sheet && box ? [sheet, box] : undefined;
 }
 function previewFor(
-  sheet: Sheet,
-  box: Box,
-  path: string,
+  surface: Surface,
+  [sheet, box]: readonly [Sheet, Box],
+  { path, isName }: { readonly path: string; readonly isName: boolean },
   raw: string,
-  isName: boolean,
 ): Preview | undefined {
   const changes = changesFor(sheet.laid.tree, box, path, raw, isName);
-  return changes.length > 0
-    ? new Preview({ ...changed(sheet, path, changes), isAtOnce: true }, path, sheet)
-    : undefined;
+  const ghosts = changed([sheet], changes, path).map(
+    (one) => ({ ...one, isAtOnce: true }) as const,
+  );
+  return changes.length > 0 ? new Preview(ghosts, surface, [sheet]) : undefined;
 }
 function changesFor(
   tree: Tree,

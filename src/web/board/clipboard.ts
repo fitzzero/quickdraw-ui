@@ -1,21 +1,15 @@
 // Copying and pasting. The keys come as events of the browser, and a button asks for its clipboard right in the press.
 // A chat gets plain text, and a board also the box as it stands on this one, so that it repeats the same parts.
-import { clipHere, clipNote, clipOf } from "#board/clip";
+import type { Clip } from "#board/clip-all";
 import { forAgent } from "#board/for-agent";
 import { pasted } from "#board/paste";
 import type { Point } from "#board/rect";
-import type { Lies } from "#board/rows";
 import { remove } from "#web/board/changes";
 import type { Field } from "#web/board/field";
 import type { Panel } from "#web/board/panel";
-import { homeOf } from "#web/board/sheets";
+import { aimAt, clipNow, comeIntoSight, liesOn } from "#web/board/selected-text";
 import type { Surface } from "#web/board/surface";
 
-/** What goes on the clipboard: for everybody, and as it stands on this board. */
-interface Clip {
-  readonly plain: string;
-  readonly own?: string;
-}
 type Key = "copy" | "cut" | "paste";
 
 const PLAIN = "text/plain";
@@ -80,18 +74,17 @@ export class Clipboard {
    */
   private isFor(key: Key): boolean {
     const { surface, field, panel } = this;
-    const { picked, noted = "", copy, act, canDraw, talk } = surface;
+    const { names, act, canDraw, talk } = surface;
     const { focused } = panel;
     const isHere = focused !== null && !focused.matches("input, textarea") && !talk?.hasFocus;
     if (!isHere || field.isOpen || act || (key !== "copy" && !canDraw)) {
       return false;
     }
     // An arrow alone is nothing that one could paste.
-    const isSelected = picked !== undefined || copy.notes.has(noted);
-    return key === "paste" || (isSelected && !String(document.getSelection()));
+    return key === "paste" || (names.length > 0 && !String(document.getSelection()));
   }
   private give(event: ClipboardEvent, key: "copy" | "cut"): void {
-    const clip = this.next ?? (this.isFor(key) ? this.selected(key === "cut") : undefined);
+    const clip = this.next ?? (this.isFor(key) ? clipNow(this.surface, key === "cut") : undefined);
     const { clipboardData } = event;
     if (!clip || !clipboardData) {
       return;
@@ -114,27 +107,16 @@ export class Clipboard {
       this.draw({ plain: clipboardData.getData(PLAIN), ...(own !== "" && { own }) });
     }
   }
-  /** What is selected, as text. */
-  private selected(isCut = false): Clip | undefined {
-    const { picked, noted = "", copy } = this.surface;
-    const { shown, notes } = copy;
-    if (picked !== undefined) {
-      return { plain: clipOf(shown, picked), own: clipHere(shown, picked, isCut) };
-    }
-    const says = notes.get(noted)?.says;
-    return says === undefined ? undefined : { plain: says, own: clipNote(says) };
-  }
-
   // --- the buttons
 
   copy(): void {
-    const clip = this.selected();
+    const clip = clipNow(this.surface);
     if (clip) {
       void this.write(clip, COPIED);
     }
   }
   cut(): void {
-    if (this.selected()) {
+    if (clipNow(this.surface)) {
       this.copy();
       remove(this.surface);
     }
@@ -145,7 +127,7 @@ export class Clipboard {
   }
   /** All of the board, and before that how an agent reads and changes it. */
   copyForAgent(): void {
-    void this.write({ plain: forAgent(this.lies) }, FOR_AGENT);
+    void this.write({ plain: forAgent(liesOn(this.surface)) }, FOR_AGENT);
   }
   async paste(): Promise<void> {
     const clip = await readAll().catch(() => undefined);
@@ -177,25 +159,19 @@ export class Clipboard {
 
   // --- on the board
 
-  private get lies(): Lies {
-    const { copy, sheets } = this.surface;
-    const { shown: tree, places, notes } = copy;
-    return { tree, places, notes, sizeOf: (page, other) => sheets.sizeOf(page, other) };
-  }
   private draw({ plain, own }: Clip): void {
     const { surface, panel, last } = this;
     const isLast = own === undefined && last !== undefined && flat(last.plain) === flat(plain);
-    const target = { at: this.at, into: surface.picked, states: surface.states };
-    const made = pasted(this.lies, plain, target, this.newId, isLast ? last.own : own);
+    const target = aimAt(surface, this.at);
+    const made = pasted(liesOn(surface), plain, target, this.newId, isLast ? last.own : own);
     if ("says" in made) {
       panel.say(made.says);
       return;
     }
     // The last one can have had a mistake in it.
     panel.hush();
-    const { changes, beside, picks } = made;
-    if (surface.make(changes, beside, true) && picks !== undefined) {
-      this.show(picks);
+    if (surface.make(made.changes, made.beside, true)) {
+      comeIntoSight(surface, made);
     }
   }
   /** The point of the board below the mouse. Without one, it's the middle of what one sees. */
@@ -210,23 +186,6 @@ export class Clipboard {
     this.count += 1;
     return `${this.surface.copy.page}:${Date.now().toString(36)}.${this.count}`;
   };
-  /** Selects what has come, and brings it into sight. For something that somebody says at a box, that's the box. */
-  private show(what: string): void {
-    const { surface } = this;
-    const { copy, sentences } = surface;
-    const note = copy.notes.get(what);
-    const path = note ? note.on : copy.whereIs(what);
-    if (path === undefined) {
-      surface.note(what);
-    } else {
-      surface.pick(path);
-    }
-    const sheet = surface.sheetNamed(path?.split(".")[0]);
-    const rect = path !== undefined && sheet ? homeOf(sheet, path) : sentences.named(what)?.rect;
-    if (rect) {
-      surface.reveal(rect);
-    }
-  }
 }
 
 /** Windows gives every line another end. */

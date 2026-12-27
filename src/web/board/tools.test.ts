@@ -73,8 +73,7 @@ it("has a sign, a name and a line about each, and no letter for two of them", ()
   expect(new Set(ALL.map(({ says }) => says)).size).toBe(ALL.length);
   for (const tool of ALL) {
     expect(iconOf(tool.icon), tool.says).toMatch(/<(path|rect)/);
-    // Whoever selects needs no words for that.
-    expect(tool.hints.length > 0, tool.says).toBe(tool !== SELECT);
+    expect(tool.hints.length > 0, tool.says).toBe(true);
   }
   expect(named("Picture").hints[0]).toEqual(["Click", "and write"]);
   expect(named("3D model").hints[0]).toEqual(["Click", "and write"]);

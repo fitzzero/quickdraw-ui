@@ -14,11 +14,17 @@ export interface Gone {
   readonly says: string | undefined;
 }
 export function gone(tree: Tree, path: string): Gone {
+  const { given, ...all } = goes(tree, path);
+  return { ...all, says: whereTo(path, given) };
+}
+/** Where each part of it is now that somebody else needs, by where it was. */
+export type Given = ReadonlyMap<string, string>;
+export function goes(tree: Tree, path: string): Omit<Gone, "says"> & { readonly given: Given } {
   const { changes, given } = away(tree, path);
   // With only one box left in it, a row that nobody drew goes, too.
   const left = clear(change(tree, changes).tree, around(path));
   const whole = changes.length > 1 ? true : undefined;
-  return { changes: [...changes, ...left], whole, says: whereTo(path, given) };
+  return { changes: [...changes, ...left], whole, given };
 }
 
 /** One sentence for a deleted page whose parts moved elsewhere, or `undefined` when its steps say enough. */
@@ -48,7 +54,7 @@ const FEW = 3;
  * Where the parts of a deleted box are now, in one sentence. `given` says which ones somebody else needs. Nothing
  * comes back when nobody needed any of it.
  */
-function whereTo(path: string, given: ReadonlyMap<string, string>): string | undefined {
+export function whereTo(path: string, given: Given, whose = "Its"): string | undefined {
   const pages = new Map<string, string[]>();
   for (const [part, to] of given) {
     const page = to.split(".")[0] ?? to;
@@ -65,9 +71,9 @@ function whereTo(path: string, given: ReadonlyMap<string, string>): string | und
   const verb = first.names.length === 1 ? "stands" : "stand";
   const others = more.map(
     ({ page, names }, k) =>
-      `${k < more.length - 1 ? "," : ", and"} its ${listed(names)} on "${page}"`,
+      `${k < more.length - 1 ? "," : ", and"} ${whose.toLowerCase()} ${listed(names)} on "${page}"`,
   );
-  return `Its ${listed(first.names)} ${verb} on "${first.page}" now${others.join("")}.`;
+  return `${whose} ${listed(first.names)} ${verb} on "${first.page}" now${others.join("")}.`;
 }
 function listed(names: readonly string[]): string {
   const more = names.length - FEW;

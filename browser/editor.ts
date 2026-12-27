@@ -46,6 +46,11 @@ export async function lineOf(board: Board, name: string): Promise<string> {
 /** In the menu at the hand. */
 export const item = (board: Board, name: string): Locator =>
   board.part("popup").getByRole("menuitem", { name, exact: true });
-/** The drawing alone, without the editor and what the board says about it. The editor still hears the mouse. */
+/**
+ * The drawing alone, without the editor and what the board says about it. The editor still hears the mouse. A busy Chrome
+ * paints the bars a tiny bit differently from one picture to the next, so they aren't in it either.
+ */
 export const drawn = (page: Page): Promise<Buffer> =>
-  page.screenshot({ style: ".layer, .popup, .say { opacity: 0 !important }" });
+  page.screenshot({
+    style: ".bar, .corner, .layer, .popup, .say { opacity: 0 !important }",
+  });

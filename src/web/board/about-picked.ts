@@ -7,6 +7,8 @@ import { remarkOf } from "#web/board/remark";
 import { partOfPicked } from "#web/board/state-items";
 import type { Surface } from "#web/board/surface";
 
+export { aboutAllOf } from "#web/board/several-items";
+
 /** Nothing comes back when no box is selected, or when one doesn't see it. */
 export function aboutPicked(surface: Surface): AboutBox | undefined {
   const { picked = "" } = surface;

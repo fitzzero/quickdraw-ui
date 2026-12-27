@@ -1,5 +1,6 @@
 // Where in the window one sees something, from wherever one looks.
-import type { Point, Rect } from "#board/rect";
+import { end, type Point, type Rect, spanOf } from "#board/rect";
+import { idIn, isWords } from "#board/several";
 import { rectOnPane } from "#board/view";
 import { STEP } from "#engine/heights";
 import { faceOf, spanAside } from "#web/board/aim-aside";
@@ -14,6 +15,12 @@ export function whereSeen(surface: Surface, at: string): Rect | undefined {
   const box = where(surface, at);
   // The words of an arrow are as high as the first layer of a page.
   return from(surface, box ?? wordsSeen(surface).get(at), box ? heightOf(surface, at) : STEP);
+}
+/** Whether the window shows any of a page, or of a box. */
+export function isInSight(surface: Surface, at: string): boolean {
+  const { wide, high } = surface.pane;
+  const rect = whereSeen(surface, at);
+  return !!rect && rect.x < wide && rect.y < high && end(rect, 0) > 0 && end(rect, 1) > 0;
 }
 /** Where a page would be from the front, and what looking from here does to that. So something else can lie right on it. */
 export function placeSeen(surface: Surface, page: string): Place | undefined {
@@ -40,25 +47,38 @@ export function cornerSeen(surface: Surface, path: string): Point | undefined {
   const rect = seenRect(surface, path);
   return rect && surface.seen([rect.x + rect.wide, rect.y], faceOf(surface, path));
 }
-/** The same as `whereSeen` for whatever is selected, and that can also be a sentence. */
+/** The same as `whereSeen` for whatever is selected. That can also be a sentence, or several at once. */
 export function whereSelected(surface: Surface): Rect | undefined {
-  const { picked, noted, led, view, pane, sentences } = surface;
-  const name = picked ?? led;
-  if (name !== undefined) {
-    return whereSeen(surface, name);
+  const { names, led, isAdding, pane } = surface;
+  if (led !== undefined) {
+    return whereSeen(surface, led);
   }
-  const words = noted && sentences.from(view.zoom).find(({ id }) => id === noted)?.rect;
-  return from(surface, words ? rectOnPane(view, pane, words) : undefined, 0);
+  const all = names.flatMap((name) => {
+    const words = isWords(name) ? from(surface, flatSeen(surface, name), 0) : undefined;
+    return words ?? whereSeen(surface, name) ?? [];
+  });
+  if (all.length > 0) {
+    return spanOf(all);
+  }
+  // Whoever has begun to select several can end that also while they have none.
+  const isEmpty = isAdding && names.length === 0;
+  return isEmpty ? { x: pane.wide / 2, y: pane.high - pane.bottom, wide: 0, high: 0 } : undefined;
+}
+/** Where a box or a sentence would be in the window if one looked from the front. */
+export function flatSeen(surface: Surface, name: string): Rect | undefined {
+  const { view, pane, sentences } = surface;
+  if (!isWords(name)) {
+    return where(surface, name);
+  }
+  const words = sentences.from(view.zoom).find(({ id }) => id === idIn(name))?.rect;
+  return words && rectOnPane(view, pane, words);
 }
 /** And for whatever one can press right above that. */
-export function linesSeen(surface: Surface): readonly Rect[] {
-  const { picked } = surface;
-  return picked === undefined
-    ? []
-    : linesAbove(surface, picked).flatMap(
-        ({ on, rect }) => from(surface, rect, faceOf(surface, on)) ?? [],
-      );
-}
+export const linesSeen = (surface: Surface): readonly Rect[] =>
+  surface.names
+    .filter((name) => !isWords(name))
+    .flatMap((name) => linesAbove(surface, name))
+    .flatMap(({ on, rect }) => from(surface, rect, faceOf(surface, on)) ?? []);
 /** The word for a state stands on its box: "Home.List: empty". For a page it's beside the name, and that lies on the board. */
 function heightOf(surface: Surface, at: string): number {
   const [, path = at] = surface.has(at) ? [] : (/^(.*): /.exec(at) ?? []);

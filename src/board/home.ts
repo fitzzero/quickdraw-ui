@@ -2,7 +2,7 @@
 import { entryAt, isIn } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import type { Way } from "#bones/place";
-import type { Facts, Kind } from "#bones/tree";
+import { type Facts, isPart, type Kind } from "#bones/tree";
 import {
   cellAt,
   insideOf,
@@ -82,8 +82,8 @@ export const hasNoEnd = (laid: Laid, cell: Cell, way: Way): boolean =>
  */
 function grows(laid: Laid, { at, up, size: own, sits, box }: Cell, way: Way): boolean {
   if (up < 0) {
-    // A page has a size. Only a part that others use, or one of a back end, can go without a height.
-    return way === 1 && isShort(box);
+    // A page has a size. Only a part that others use, or one of a back end, can go without one.
+    return way === 0 ? isPart(box.kind) && own[0] < 0 : isShort(box);
   }
   if (own[way] >= 0) {
     return false;

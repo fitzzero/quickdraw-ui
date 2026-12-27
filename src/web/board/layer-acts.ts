@@ -46,6 +46,8 @@ export class ActsPart {
       one.title = letter === undefined ? says : `${says} (${letter})`;
       return one;
     });
-    put(element, doing.surface.picked === undefined ? all : [...all, more]);
+    // Of a sentence and an arrow, that's all of it already.
+    const { picked, several } = doing.surface;
+    put(element, picked === undefined && several.length === 0 ? all : [...all, more]);
   }
 }

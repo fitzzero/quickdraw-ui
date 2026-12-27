@@ -1,5 +1,5 @@
-// What a picture of a large board costs while somebody zooms, pushes the board and types a name: 48 pages with 800
-// boxes, on a processor that is slowed down 4 times. Run it by hand while nothing else runs, and `bun run dev`
+// What a picture of a large board costs while somebody zooms, pushes the board, carries ten pages at once and types a name:
+// 48 pages with 800 boxes, on a processor that is slowed down 4 times. Run it by hand while nothing else runs, and `bun run dev`
 // before it: node scripts/speed-pictures.mjs
 // With `--card`, the graphics card of this machine draws. Without one, Chrome's painter in software would take most
 // of the time. So each call that draws has nothing to draw then, and only our own work is measured.
@@ -65,25 +65,23 @@ function watchFrames(isDrawn) {
       seen.events = 0;
     });
 }
-/** One step of the wheel in each frame, right where a hand would be. It belongs to our work as well. */
-function turnWheel({ steps, isZoom }) {
+/** One of these events in each frame. What we do right when it comes belongs to our work as well. */
+function sendEach({ kind, type, all }) {
   const canvas = document
     .getElementById("board")
     .firstElementChild.shadowRoot.querySelector("canvas");
-  const at = { clientX: innerWidth / 2 - 40, clientY: innerHeight / 2 - 60 };
   const own = window.setTimeout.bind(window);
   return new Promise((done) => {
     let k = 0;
     const channel = new MessageChannel();
     const next = () => {
-      if (k === steps.length) {
+      if (k === all.length) {
         own(done, 300);
         return;
       }
-      const [deltaX, deltaY] = steps[k++];
       const start = performance.now();
-      const event = { ...at, deltaX, deltaY, ctrlKey: isZoom, bubbles: true, cancelable: true };
-      canvas.dispatchEvent(new WheelEvent("wheel", event));
+      const how = { ...all[k++], bubbles: true, cancelable: true };
+      canvas.dispatchEvent(new window[kind](type, how));
       window.seen.events += performance.now() - start;
       const { length } = window.seen.frames;
       const wait = () => {
@@ -100,6 +98,26 @@ function turnWheel({ steps, isZoom }) {
     channel.port2.postMessage(0);
   });
 }
+/** The wheel, right where a hand would be. */
+const turnWheel = (page, steps, isZoom) => {
+  const at = { clientX: WINDOW.width / 2 - 40, clientY: WINDOW.height / 2 - 60 };
+  const all = steps.map(([deltaX, deltaY]) => ({ ...at, deltaX, deltaY, ctrlKey: isZoom }));
+  return page.evaluate(sendEach, { kind: "WheelEvent", type: "wheel", all });
+};
+/** The mouse goes down at the first of these points, along all of them, and up again at the last one. */
+const pull = async (page, points) => {
+  await page.mouse.move(...points[0]);
+  await clear(page);
+  await page.mouse.down();
+  const all = points.map(([clientX, clientY]) => ({ clientX, clientY, pointerId: 1, buttons: 1 }));
+  await page.evaluate(sendEach, { kind: "PointerEvent", type: "pointermove", all });
+  await page.mouse.move(...points.at(-1));
+  await page.mouse.up();
+};
+const middleOf = async (page, name) => {
+  const { x, y, wide, high } = await page.evaluate((at) => window.board.where(at), name);
+  return [x + wide / 2, y + high / 2];
+};
 const times = (count, step) => Array.from({ length: count }, (_, k) => step(k));
 /** A hand that pushes goes round in a circle, so that it always comes back. */
 const round = (far) => (k) => [
@@ -107,21 +125,39 @@ const round = (far) => (k) => [
   Math.sin((k / 120) * Math.PI * 2) * far,
 ];
 const TYPING = "types a name";
+/** Over all the other pages, so there is hardly any free place near. */
+const carry = async (page) => {
+  const [x, y] = await middleOf(page, "Page 3");
+  await pull(
+    page,
+    times(150, (k) => [x + 260 * Math.sin(k / 24), y + k * 1.6]),
+  );
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Escape");
+};
 const SCENES = {
   // From the whole board to one page, and back.
-  zooms: async (page) => {
-    await page.evaluate(turnWheel, {
-      isZoom: true,
-      steps: [...times(150, () => [0, -3.4]), ...times(150, () => [0, 3.4])],
-    });
-  },
-  "pushes, far away": (page) =>
-    page.evaluate(turnWheel, { isZoom: false, steps: times(150, round(9)) }),
+  zooms: (page) =>
+    turnWheel(page, [...times(150, () => [0, -3.4]), ...times(150, () => [0, 3.4])], true),
+  "pushes, far away": (page) => turnWheel(page, times(150, round(9)), false),
   "pushes, near": async (page) => {
     await page.evaluate(() => window.board.look("Page 1"));
     await page.waitForTimeout(900);
     await clear(page);
-    await page.evaluate(turnWheel, { isZoom: false, steps: times(150, round(9)) });
+    await turnWheel(page, times(150, round(9)), false);
+  },
+  "carries one": async (page) => {
+    await page.evaluate(() => window.board.look("all"));
+    await page.waitForTimeout(900);
+    await carry(page);
+  },
+  "carries ten": async (page) => {
+    await page.keyboard.down("Shift");
+    for (const k of times(10, (one) => one)) {
+      await page.mouse.click(...(await middleOf(page, `Page ${k + 1}`)));
+    }
+    await page.keyboard.up("Shift");
+    await carry(page);
   },
   [TYPING]: async (page) => {
     await page.evaluate(() => window.board.look("all"));

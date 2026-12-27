@@ -21,6 +21,8 @@ export interface Desk {
   /** Whoever typed is done. */
   readonly finish: () => void;
   readonly say: (what: string) => void;
+  /** The same, but only the first time. */
+  readonly sayOnce: (what: string) => void;
   /** Something has come of the tool: a box or a page at this address, or something else. */
   readonly made: (box?: string) => void;
 }
@@ -41,6 +43,8 @@ export interface Press {
   /** It's on the dot that an arrow comes out of. */
   readonly isDot?: boolean | undefined;
   readonly edges: readonly Grip[];
+  /** With Shift, or a finger after "Several": it's about one more, or one less. */
+  readonly isAdding?: boolean;
 }
 /** Which box is below the hand right now. */
 export type Find = () => string | undefined;

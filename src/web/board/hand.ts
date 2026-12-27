@@ -67,6 +67,10 @@ export class Hand {
       },
       false,
     );
+    for (const name of ["mouseup", "auxclick"] as const) {
+      // On Linux, the middle button also pastes the words that somebody has marked last. Here it only pushes the board.
+      on(name, (event) => event.button === 1 && event.preventDefault(), false);
+    }
     // The browser would make up a press of a mouse after a finger. And a quick pull would roll on for it, and swallow the
     // next press on a button.
     on("touchstart", (event) => event.preventDefault(), false);
@@ -197,7 +201,7 @@ export class Hand {
       this.asked = event.button === 2 ? at : undefined;
     } else {
       this.at = at;
-      this.press = this.find(at, this.reachOf(event));
+      this.press = this.find(at, this.reachOf(event), event.shiftKey);
       this.rest(this.press);
     }
   }
@@ -229,7 +233,7 @@ export class Hand {
       const { mouse } = this;
       // Some browsers say so once more when something else has moved near a mouse at rest.
       if (at[0] !== mouse?.[0] || at[1] !== mouse[1]) {
-        this.hover(this.reachOf(event) === MOUSE ? at : undefined);
+        this.hover(this.reachOf(event) === MOUSE ? at : undefined, event.shiftKey);
       }
       return;
     }
@@ -266,12 +270,12 @@ export class Hand {
     const at = this.next ?? this.at;
     return endAt(this.surface, at, this.find(at, reach).target);
   }
-  /** What a hand would take here. */
-  private find(at: Point, reach: typeof MOUSE): Press {
-    return find(at, reach, this.surface, this.desk);
+  /** What a hand would take here. With Shift, that's one more. */
+  private find(at: Point, reach: typeof MOUSE, isShift = false): Press {
+    return find(at, reach, this.surface, this.desk, isShift);
   }
   /** The mouse says what a press would do here. */
-  private hover(at: Point | undefined): void {
+  private hover(at: Point | undefined, isShift = false): void {
     const { surface, canvas } = this;
     this.mouse = at;
     if (surface.act) {
@@ -279,7 +283,7 @@ export class Hand {
       surface.ears.wake();
       return;
     }
-    const press = at && this.find(at, MOUSE);
+    const press = at && this.find(at, MOUSE, isShift);
     canvas.style.cursor = press ? cursorFor(press, surface) : "";
     this.clicks.offer.show(press?.rule);
     this.plan(press);

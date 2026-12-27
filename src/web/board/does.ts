@@ -8,7 +8,7 @@ import type { Desk, Find, Press } from "#web/board/press";
 import { cursorOf } from "#web/board/stretch";
 import type { Surface } from "#web/board/surface";
 import { Swing } from "#web/board/swing";
-import { arrowFrom, take } from "#web/board/take";
+import { arrowFrom, take, takeSeveral } from "#web/board/take-several";
 
 /** Pushes the board. */
 export const push = (surface: Surface, at: Point): Act => new Pan(surface, surface.pointAt(at));
@@ -29,9 +29,12 @@ export function pulled(
     case "try":
       return push(surface, at);
     case "select":
-      return surface.camera
-        ? new Swing(surface, at)
-        : (take(press, surface, desk, find) ?? push(surface, at));
+      return (
+        takeSeveral(press, surface, desk) ??
+        (surface.camera
+          ? new Swing(surface, at)
+          : (take(press, surface, desk, find) ?? push(surface, at)))
+      );
     case "page":
     case "make":
       return pullOut(press, to, surface, desk);

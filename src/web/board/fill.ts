@@ -1,7 +1,7 @@
 // What stands in the three bars of a board right now, and beside what that of the selection does.
 import { Bars } from "#web/board/bars";
 import type { Clipboard } from "#web/board/clipboard";
-import { itemsOf } from "#web/board/commands";
+import { hintsOf, itemsOf } from "#web/board/commands";
 import type { Field } from "#web/board/field";
 import { type Below, footOf, inOne, inPercent } from "#web/board/foot";
 import { WIDE } from "#web/board/style";
@@ -34,8 +34,7 @@ export function fill(
     // There is only room for one of the two in a narrow window.
     foot: isNarrow && about ? undefined : footOf(surface, clipboard, menu),
     about: isNarrow && about ? inOne(about, surface, clipboard) : about,
-    // Whoever only selects needs no words for that, unless they have begun to pull something.
-    hints: tools.isSelecting ? (act?.hints ?? tools.now.hints) : tools.now.hints,
+    hints: hintsOf(surface),
   });
   if (field.isOpen) {
     bars.close();
