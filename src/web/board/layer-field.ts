@@ -1,10 +1,14 @@
 // Where somebody types in the editor. What one is typing stays, whatever comes in meanwhile.
 import { make } from "#web/board/layer-parts";
 
+/** These put the caret somewhere. */
+const MOVES = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
 /** Where somebody types. Enter takes it over, and so does going away. */
 export class FieldPart {
   readonly element: HTMLInputElement | HTMLTextAreaElement;
   private shown = "";
+  /** Somebody has just come in here, and hasn't typed or put the caret anywhere yet. So they begin anew. */
+  private isFresh = false;
   private readonly onSay: (words: string) => void;
 
   constructor(says: string, onSay: (words: string) => void, isLong = false) {
@@ -19,12 +23,37 @@ export class FieldPart {
       rows: 2,
     });
     element.addEventListener("focus", () => {
-      const { value } = element;
+      this.isFresh = true;
       element.select();
-      // Whoever comes to a long one with Tab has the caret at its beginning in Safari, and only after this.
-      setTimeout(() => element.matches(":focus") && element.value === value && element.select());
     });
     element.addEventListener("blur", () => this.take());
+    this.listen();
+  }
+  /**
+   * Safari puts the caret somewhere at any time after the focus. So all of it is marked again when a key or the button goes up,
+   * and at the latest before the first letter comes in, however quick somebody is.
+   */
+  private listen(): void {
+    const { element } = this;
+    const forget = (): void => {
+      this.isFresh = false;
+    };
+    element.addEventListener("keydown", (event) =>
+      MOVES.has((event as KeyboardEvent).key) ? forget() : this.markAgain(),
+    );
+    element.addEventListener("keyup", () => this.markAgain());
+    element.addEventListener("pointerdown", forget);
+    element.addEventListener("click", () => {
+      this.markAgain();
+      forget();
+    });
+    element.addEventListener("input", forget);
+  }
+  private markAgain(): void {
+    const { element, isFresh } = this;
+    if (isFresh && element.selectionStart === element.selectionEnd) {
+      element.select();
+    }
   }
   get isTyped(): boolean {
     const { element, shown } = this;

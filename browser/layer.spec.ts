@@ -215,9 +215,12 @@ test("one finds every line with keys alone, and gets back to the board", async (
   await page.keyboard.press("Enter");
   expect(await lineOf(board, "Price")).toBe('Price: field "Sell"');
   await expect(named(board, "What it is: Field")).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(field(board, "What it says")).toBeFocused();
+  // Whoever is quick types already while Tab is still down. What was in there is gone all the same.
+  await page.keyboard.down("Tab");
   await page.keyboard.type("Buy");
+  await page.keyboard.up("Tab");
+  await expect(field(board, "What it says")).toBeFocused();
+  await expect(field(board, "What it says")).toHaveValue("Buy");
   // The nine places are one stop, and the arrows go through them.
   for (let k = 0; k < 5; k++) {
     await page.keyboard.press("Tab");
