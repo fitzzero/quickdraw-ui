@@ -144,6 +144,7 @@ export interface Pending {
   tracked: TrackedChange[];
   beside?: Beside;
   readonly undoes?: string;
+  readonly whole?: true;
   readonly kind?: "undo" | "redo";
   confirmedN?: number;
   live?: HistoryEntry | undefined;
@@ -151,13 +152,14 @@ export interface Pending {
 
 /** A waiting stroke as it goes to the server. `at` is the last one that this page knows. */
 export const sentOf = (
-  { id, changes, beside, undoes }: Pending,
+  { id, changes, beside, undoes, whole }: Pending,
   page: string,
   at: number,
 ): Sent => ({
   ...{ id, page, at, changes },
   ...(beside && { beside }),
   ...(undoes !== undefined && { undoes }),
+  ...(whole && { whole }),
 });
 
 interface Seed {
