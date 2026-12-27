@@ -68,6 +68,9 @@ test("a list of all keys opens with one of them, and goes away with it", async (
   const board = await Board.with(page, PAGE);
   const list = board.part("all-keys");
   await board.press(await board.spot("Page.Head"));
+  // The name of what is selected shows its key, as the tools do.
+  await expect(board.part("about .name kbd")).toHaveText("↵");
+  await expect(board.button("Name: Head")).toHaveAttribute("title", "Head (↵)");
   await page.keyboard.press("?");
   await expect(list).toBeVisible();
   for (const name of Object.keys(KEYS)) {
@@ -140,7 +143,15 @@ test("on a phone, the tools stand near the thumb, and what there is no room for 
     expect(await board.names("Tools")).toEqual([...names.slice(0, -1), name]);
     await board.expectTool(name);
   }
-  // A page ends above both bars.
+  // Nobody has these keys there.
+  await page.keyboard.press("Escape");
+  await board.press(await board.spot("Page.Head"));
+  await expect(board.button("Name: Head")).toBeVisible();
+  for (const key of await board.part("bar kbd").all()) {
+    await expect(key).toBeHidden();
+  }
+  // A page ends above both bars. The one of the whole board comes back when nothing is selected.
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await board.button("Whole board").click();
   const { y: low = 0 } = (await board.bar("Board").boundingBox()) ?? {};
