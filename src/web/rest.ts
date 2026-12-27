@@ -31,14 +31,17 @@ export class Rest {
       this.isFresh = true;
     }, SOON);
   }
-  /** This is scrolled elsewhere now, whoever did that. */
+  /**
+   * This is scrolled elsewhere now, whoever did that. In a long list, the rows there come only after this. So somebody looks
+   * once more, also when nothing has moved since the last time.
+   */
   follow(stage: Looking, view: Element): void {
-    if (this.sight?.twin !== stage.twin) {
+    if (this.sight?.twin === stage.twin) {
+      this.sight.follow(view);
+    } else {
       this.sight = undefined;
     }
-    if (this.sight?.follow(view) !== false) {
-      this.wait(stage);
-    }
+    this.wait(stage);
   }
   /** What one sees right now, for a change that holds on to it. So it's known here, too, when that brings one to the end. */
   look(stage: Looking): Sight {
