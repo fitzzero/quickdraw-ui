@@ -1,8 +1,10 @@
 // The arrows on the board: which of them one sees, and where each of them runs. A way counts in pixels of the board.
 // So it stays the same while the view moves, and is only looked for again once a box has moved.
 import type { Point, Rect } from "#board/rect";
-import { longIn, type Path, piecesOf } from "#board/route";
-import { routes } from "#board/side-by-side";
+import { isAcross } from "#board/lanes";
+import { rectOf } from "#board/lay";
+import { longIn, type Path, piecesOf, route } from "#board/route";
+import { sideBySide } from "#board/side-by-side";
 import { around, arrowName } from "#bones/address";
 import { type Arrow, isSame } from "#bones/tree";
 import { seenOn, seenRect, type Sheet } from "#web/board/sheets";
@@ -12,6 +14,8 @@ import type { Surface } from "#web/board/surface";
 export interface Lead extends Arrow {
   readonly name: string;
   readonly path: Path;
+  /** The same when nobody else has to have room beside it. */
+  readonly alone: Path;
   readonly pieces: readonly Rect[];
   /** The longest of them. */
   readonly piece: Rect;
@@ -30,11 +34,22 @@ const SHORT = 24;
 /** The names of the pages where an arrow begins and where it ends. */
 export const pagesOf = ({ from, to }: Pick<Arrow, "from" | "to">): readonly string[] =>
   [from, to].map((path) => path.split(".")[0] ?? path);
-/** Says whether neither of its ends is on a page of an app. One that shows another page is what that one is. */
-function alwaysOn({ sheets }: Surface): (arrow: Arrow) => boolean {
-  const kindOf = ({ glide }: Sheet): string | undefined => glide.goal.page.cells[0]?.box.kind;
-  const screens = sheets.all.filter((sheet) => kindOf(sheet) === "screen").map(({ name }) => name);
-  const own = new Set(screens);
+/** The names of the pages that belong to an app. Another drawing has another list of pages. */
+const screens = new WeakMap<Surface["sheets"]["all"], ReadonlySet<string>>();
+function screensOn({ sheets: { all } }: Surface): ReadonlySet<string> {
+  const known = screens.get(all);
+  if (known) {
+    return known;
+  }
+  // One that shows another page is what that one is.
+  const isScreen = ({ glide }: Sheet): boolean => glide.goal.page.cells[0]?.box.kind === "screen";
+  const found = new Set(all.filter(isScreen).map(({ name }) => name));
+  screens.set(all, found);
+  return found;
+}
+/** Says whether neither of its ends is on a page of an app. */
+function alwaysOn(surface: Surface): (arrow: Arrow) => boolean {
+  const own = screensOn(surface);
   return (arrow) => !pagesOf(arrow).some((page) => own.has(page));
 }
 
@@ -91,34 +106,73 @@ function leadsNow(surface: Surface, isSeen: (arrow: Arrow) => boolean): readonly
     }
   }
   const before = isMoving ? rested.get(surface) : undefined;
-  let [still, others]: [readonly Lead[], readonly Arrow[]] = [[], arrows];
-  if (before) {
-    // While something moves, a hand can't wait for the ways of all of them. So it's only those that one sees there,
-    // and what begins or ends on the same pages, because that can run beside them.
-    const moved = othersIn(before.pages, pages);
-    const near = new Set(arrows.filter((one) => isOn(one, moved) && isSeen(one)).flatMap(pagesOf));
-    const known = new Map(before.leads.map((lead) => [lead.name, lead]));
-    const isStill = (one: Arrow): boolean => !isOn(one, near) && known.has(arrowName(one));
-    still = arrows.flatMap((one) => (isStill(one) ? (known.get(arrowName(one)) ?? []) : []));
-    others = arrows.filter((one) => !isStill(one));
-  }
-  const leads = [...still, ...leadsOf(surface, others)];
+  const leads = before
+    ? leadsAround(surface, arrows, before, othersIn(before.pages, pages), isSeen)
+    : leadsOf(surface, arrows);
   (isMoving ? last : rested).set(surface, { arrows, pages, leads });
   return leads;
+}
+/**
+ * While something moves, a hand can't wait for the ways of all of them. So it's only those that one sees there, and what
+ * begins or ends on the same pages, because that can run beside them. Of these, only what has an end on a page that has
+ * moved needs another way, and what that page now lies on.
+ */
+function leadsAround(
+  surface: Surface,
+  arrows: readonly Arrow[],
+  before: Known,
+  moved: ReadonlySet<string>,
+  isSeen: (arrow: Arrow) => boolean,
+): readonly Lead[] {
+  const near = new Set(arrows.filter((one) => isOn(one, moved) && isSeen(one)).flatMap(pagesOf));
+  const known = new Map(before.leads.map((lead) => [lead.name, lead]));
+  const carried = [...moved].flatMap((name) => seenRect(surface, name) ?? []);
+  const wayOf = (one: Arrow): Path | undefined => {
+    const way = isOn(one, moved) ? undefined : known.get(arrowName(one))?.alone;
+    const isCut = way && piecesOf(way).some((it) => carried.some((page) => isAcross(it, page, 1)));
+    return isCut ? undefined : way;
+  };
+  const isStill = (one: Arrow): boolean => !isOn(one, near) && known.has(arrowName(one));
+  return [
+    ...arrows.flatMap((one) => (isStill(one) ? (known.get(arrowName(one)) ?? []) : [])),
+    ...leadsOf(
+      surface,
+      arrows.filter((one) => !isStill(one)),
+      wayOf,
+    ),
+  ];
 }
 const isOn = (arrow: Arrow, pages: ReadonlySet<string>): boolean =>
   pagesOf(arrow).some((page) => pages.has(page));
 /** The names of the pages that aren't the same in both, or not in the same place. */
 function othersIn(before: Pages, now: Pages): ReadonlySet<string> {
-  const names = [...before.keys(), ...now.keys()];
-  return new Set(names.filter((name) => !isSame(before.get(name), now.get(name))));
+  const others = new Set<string>();
+  for (const [one, two] of [
+    [before, now],
+    [now, before],
+  ] as const) {
+    for (const [name, [[x, y], moves]] of one) {
+      const [at, count] = two.get(name) ?? [];
+      if (at?.[0] !== x || at[1] !== y || count !== moves) {
+        others.add(name);
+      }
+    }
+  }
+  return others;
 }
-function leadsOf(surface: Surface, arrows: readonly Arrow[]): readonly Lead[] {
+function leadsOf(
+  surface: Surface,
+  arrows: readonly Arrow[],
+  wayOf: (arrow: Arrow) => Path | undefined = () => undefined,
+): readonly Lead[] {
   const rects = new Map(
-    surface.sheets.all.map(({ name }) => [name, seenRect(surface, name)] as const),
+    surface.sheets.all.map(({ name, at: [x, y], glide }) => [
+      name,
+      { ...rectOf(glide.part, 0), x, y },
+    ]),
   );
-  const all = [...rects.values()].flatMap((rect) => rect ?? []);
-  const boxes = new Map<string, readonly Rect[]>();
+  const all = [...rects.values()];
+  const [boxes, names] = [new Map<string, readonly Rect[]>(), new Map<string, readonly Rect[]>()];
   const always = alwaysOn(surface);
   const ends = arrows.flatMap((arrow) => {
     const [from, to] = [standFor(surface, arrow.from), standFor(surface, arrow.to)];
@@ -135,8 +189,19 @@ function leadsOf(surface: Surface, arrows: readonly Arrow[]): readonly Lead[] {
     }
     return [{ arrow, pages, from: from.rect, to: to.rect, others, isAlways: always(arrow) }];
   });
-  return routes(ends).map((path, k): Lead => {
+  /** What stands on both pages of an arrow, unless it's one page. Then all of it is known already. */
+  const insideOf = (pages: readonly string[]): readonly Rect[] =>
+    (pages[0] === pages[1] ? [] : pages).flatMap((name) => {
+      const found = names.get(name) ?? namedOn(surface.sheetNamed(name));
+      names.set(name, found);
+      return found;
+    });
+  const ways = ends.map(
+    (one) => wayOf(one.arrow) ?? route({ ...one, inside: insideOf(one.pages) }),
+  );
+  return sideBySide(ways, ends).map((path, k): Lead => {
     const { arrow, pages, isAlways } = ends[k] as (typeof ends)[number];
+    const alone = ways[k] ?? path;
     const pieces = piecesOf(path);
     const piece = pieces.reduce((one, two) =>
       two.wide + two.high > one.wide + one.high ? two : one,
@@ -147,9 +212,14 @@ function leadsOf(surface: Surface, arrows: readonly Arrow[]): readonly Lead[] {
       return long < SHORT ? 0 : long;
     };
     const quiet = [quietOn(path, pages[0]), quietOn([...path].reverse(), pages[1])] as const;
-    return { ...arrow, name: arrowName(arrow), path, pieces, piece, isAlways, quiet };
+    return { ...arrow, name: arrowName(arrow), path, alone, pieces, piece, isAlways, quiet };
   });
 }
+/** The boxes on a page that hold nothing. Those have their name in the middle, or words. */
+const namedOn = (sheet: Sheet | undefined): readonly Rect[] =>
+  (sheet ? seenOn(sheet) : [])
+    .filter(({ cell: { at, end } }) => end === at + 1)
+    .map(({ rect }) => rect);
 /** The box itself, or while nobody sees it the nearest one around it. */
 function standFor(
   surface: Surface,

@@ -36,8 +36,10 @@ const INSIDE = 12;
 const [BEGIN, HEAD] = [4, 10];
 
 /** The ways of all arrows of a board. */
-export function routes(all: readonly Among[]): readonly Path[] {
-  const paths = all.map(route);
+export const routes = (all: readonly Among[]): readonly Path[] => sideBySide(all.map(route), all);
+/** The same where somebody knows already which way each of them takes when it's alone. */
+export function sideBySide(ways: readonly Path[], all: readonly Among[]): readonly Path[] {
+  const paths = ways.map((way) => way.map(([x, y]): Loose => [x, y]));
   // First the heights at which they leave and arrive. Those say which of them share a gap.
   for (const across of [1, 0] as const) {
     for (const group of groupsOf(paths, all, across)) {

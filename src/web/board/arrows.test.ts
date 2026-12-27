@@ -1,20 +1,31 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { end, type Rect } from "#board/rect";
+import type * as Route from "#board/route";
 import type * as SideBySide from "#board/side-by-side";
 import { leadsSeen, sharesOn } from "#web/board/arrows";
 import { surfaceWith } from "#web/board/fixture";
 import { seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
-/** For how many arrows somebody has looked for a way, each time. */
-const asked: number[] = [];
+/** For how many arrows somebody has looked for a way, and how many of them had to make room for each other, each time. */
+const asked: [ways: number, beside: number][] = [];
+let ways = 0;
+vi.mock("#board/route", async (load) => {
+  const real = await load<typeof Route>();
+  const route: typeof real.route = (ends) => {
+    ways++;
+    return real.route(ends);
+  };
+  return { ...real, route };
+});
 vi.mock("#board/side-by-side", async (load) => {
   const real = await load<typeof SideBySide>();
-  const routes: typeof real.routes = (all) => {
-    asked.push(all.length);
-    return real.routes(all);
+  const sideBySide: typeof real.sideBySide = (all, ends) => {
+    asked.push([ways, all.length]);
+    ways = 0;
+    return real.sideBySide(all, ends);
   };
-  return { ...real, routes };
+  return { ...real, sideBySide };
 });
 beforeEach(() => {
   asked.length = 0;
@@ -101,13 +112,13 @@ Two.Name -> Two
 it("looks for the ways only once, and while something moves only for those around", () => {
   const surface = twelve();
   seenFrom(surface, "P5");
-  expect(asked).toEqual([11]);
+  expect(asked).toEqual([[11, 11]]);
   // From now on all of them are known, wherever somebody looks.
   seenFrom(surface, "P9");
   surface.view = { x: 3000, y: 200, zoom: 0.5 };
   const [before] = leadsSeen(surface);
-  expect(asked).toEqual([11]);
-  // A hand carries a page, picture by picture. That takes the two arrows there, and those beside them.
+  expect(asked).toEqual([[11, 11]]);
+  // A hand carries a page, picture by picture. That takes the two arrows there, and those beside them make room.
   const page = surface.sheetNamed("P9") as Sheet;
   const from = page.at;
   surface.isMoving = true;
@@ -116,7 +127,7 @@ it("looks for the ways only once, and while something moves only for those aroun
     seenFrom(surface, "P9");
   }
   const [after] = leadsSeen(surface);
-  expect(asked.slice(1, 4)).toEqual([4, 4, 4]);
+  expect(asked.slice(1, 4)).toEqual([2, 2, 2].map((count) => [count, 4]));
   expect(after?.name).toBe(before?.name);
   expect(after?.path.at(-1)).not.toEqual(before?.path.at(-1));
   // It lies there now, so the others follow.
@@ -124,5 +135,5 @@ it("looks for the ways only once, and while something moves only for those aroun
   surface.isMoving = false;
   seenFrom(surface, "P9");
   seenFrom(surface, "P1");
-  expect(asked).toEqual([11]);
+  expect(asked).toEqual([[11, 11]]);
 });

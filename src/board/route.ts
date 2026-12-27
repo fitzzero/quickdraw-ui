@@ -1,6 +1,17 @@
 // Where an arrow runs on a board: straight pieces, across and down, with at most four corners. That follows
 // from where the boxes are and from nothing else, so it's the same every time.
-import { alongLane, type Around, CORNER, isAcross, isIn, landing, sides } from "#board/lanes";
+import {
+  alongLane,
+  type Around,
+  aroundCorner,
+  CORNER,
+  isAcross,
+  isIn,
+  isNameInWay,
+  landing,
+  NAME,
+  sides,
+} from "#board/lanes";
 import {
   between,
   center,
@@ -25,9 +36,13 @@ export interface Ends {
   readonly to: Rect;
   /** All pages, or all boxes of the page that both are on. */
   readonly others: readonly Rect[];
+  /** Between two pages: the boxes on both of them that hold nothing. A line through one would cross out its name. */
+  readonly inside?: readonly Rect[];
 }
-/** So far from another page it turns, if there is that much room. */
-const TURN = 45;
+/** So far from another page it turns, if there is that much room. And so high is the name above one. */
+const [TURN, TITLE] = [45, 30];
+/** So far around its two pages it looks for a way first. */
+const NEAR = 300;
 /** With less room between two boxes than this, nobody sees a line there, only its head. So long can a bow be instead. */
 const [SHORT, BOW] = [20, 300];
 /** Between two boxes that are nearer than this there is only room for a few lines. */
@@ -40,25 +55,32 @@ export const piecesOf = (path: Path): readonly Rect[] =>
   path.slice(1).map((two, k) => between(path[k] as Point, two));
 
 /** The way from one box to another. It goes through something only when it can't get around it with four corners. */
-export function route({ from, to, others }: Ends): Loose[] {
+export function route(ends: Ends): Loose[] {
+  const { from, to, others } = ends;
   /** The page that only this one is on, or else the box itself. */
   const pageOf = (box: Rect, but: Rect): Rect =>
     others.find((one) => isIn(box, one) && !isIn(one, box) && !isIn(but, one)) ?? box;
   const [home, goal] = [pageOf(from, to), pageOf(to, from)];
   if (home === from && goal !== to) {
     // Out of a page it's the same way as into that page.
-    return route({ from: to, to: from, others }).reverse();
+    return route({ ...ends, from: to, to: from }).reverse();
   }
-  const [blocks, frames]: [Rect[], Rect[]] = [[from, to], []];
+  // Mostly only the pages around these two are in the way. Only when it would go through one further away, it asks all.
+  const { x, y, wide, high } = spanOf([home, goal]);
+  const area = { x: x - NEAR, y: y - NEAR, wide: wide + NEAR * 2, high: high + NEAR * 2 };
+  const [near, far]: [Rect[], Rect[]] = [[], []];
   for (const one of others) {
-    const [isHome, isGoal] = [isIn(from, one), isIn(to, one)];
-    if (isHome && isGoal) {
-      frames.unshift(one);
-    } else if (!isHome && !isGoal) {
-      blocks.push(one);
-    }
+    (isAcross(one, area, 0) ? near : far).push(one);
   }
-  const around: Around = { from, to, home, goal, blocks, frames, others };
+  const path = wayAmong(aroundOf({ ...ends, others: near }, home, goal));
+  const pieces = piecesOf(path);
+  const span = spanOf(pieces);
+  const isInWay = (one: Rect): boolean =>
+    isAcross(one, span, 0) && pieces.some((piece) => isAcross(piece, one, 1));
+  return far.some(isInWay) ? wayAmong(aroundOf(ends, home, goal)) : path;
+}
+/** The best way among these. */
+function wayAmong(around: Around): Loose[] {
   let [best, least]: [Loose[], number] = [[], Number.POSITIVE_INFINITY];
   for (const [extra, find] of pathsOf(around)) {
     if (least < extra) {
@@ -72,6 +94,26 @@ export function route({ from, to, others }: Ends): Loose[] {
     }
   }
   return cornersOf(best);
+}
+/** All that an arrow has to do with, when its ends are on these pages. */
+function aroundOf({ from, to, others, inside = [] }: Ends, home: Rect, goal: Rect): Around {
+  const [blocks, frames]: [Rect[], Rect[]] = [[from, to], []];
+  for (const one of others) {
+    const [isHome, isGoal] = [isIn(from, one), isIn(to, one)];
+    if (isHome && isGoal) {
+      frames.unshift(one);
+    } else if (!isHome && !isGoal) {
+      blocks.push(one);
+    }
+  }
+  const isOther = (one: Rect): boolean =>
+    ![from, to].some((box) => isIn(one, box) || isIn(box, one));
+  // The name of a page stands above its left half.
+  const titles = [home, goal]
+    .filter((page) => page !== from && page !== to)
+    .map(({ x, y, wide }) => ({ x, y: y - TITLE, wide: wide / 2, high: TITLE }));
+  const names = frames.length === 0 ? [...inside.filter(isOther), ...titles] : [];
+  return { from, to, home, goal, blocks, frames, names };
 }
 /** Without the points at which it goes straight on, or where it is already. */
 export function cornersOf(path: readonly Loose[]): Loose[] {
@@ -89,7 +131,7 @@ export function cornersOf(path: readonly Loose[]): Loose[] {
   return found;
 }
 /** What a way costs. Once that's more than another one does, nobody has to know how much. */
-function costOf(path: Path, { blocks, frames }: Around, most: number): number {
+function costOf(path: Path, { blocks, frames, names }: Around, most: number): number {
   const long = longOf(path);
   let cost = long + (long < SHORT ? AROUND + BOW : 0);
   for (const piece of piecesOf(path)) {
@@ -98,6 +140,9 @@ function costOf(path: Path, { blocks, frames }: Around, most: number): number {
       if (cost > most) {
         return cost;
       }
+    }
+    for (const name of names) {
+      cost += isAcross(piece, name, 1) ? NAME : 0;
     }
     cost += frames.length > 0 ? tight(piece, blocks) : 0;
   }
@@ -119,15 +164,16 @@ function tight(piece: Rect, blocks: readonly Rect[]): number {
 }
 
 type Find = () => Loose[] | undefined;
+type Option = readonly [extra: number, find: Find];
 /**
  * All that it could be, the usual ones first, and what each costs beside its length. Mostly the first one is free,
  * and then nobody looks for the others.
  */
-function* pathsOf(around: Around): Generator<readonly [extra: number, find: Find]> {
+function* pathsOf(around: Around): Generator<Option> {
   const { from, to, home, goal, frames } = around;
   const isLoop = isIn(from, to);
-  // A page is left and reached at its side, because above and below a box there are others. On one page one knows
-  // those. The corners say which way is the usual one: they stay where they are when a box grows.
+  // A page is left and reached at its side, because above and below a box there are mostly others. On one page both
+  // ways are good. The corners say which one is the usual one: they stay where they are when a box grows.
   const isKnown = !isLoop && (frames.length > 0 || (home === from && goal === to));
   const isDown = Math.abs(goal.y - home.y) > Math.abs(goal.x - home.x);
   const both: readonly Way[] = isDown ? [1, 0] : [0, 1];
@@ -137,20 +183,37 @@ function* pathsOf(around: Around): Generator<readonly [extra: number, find: Find
     for (const [n, along] of turns.entries()) {
       yield [(k / 2) * AROUND + (k + n) * UNUSUAL, () => twoCorners(around, way, along)];
     }
-    const beside = sides(around, spanOf([home, goal]), way);
-    for (const [n, along] of beside.entries()) {
-      const extra = AROUND + (k + turns.length + n) * UNUSUAL;
-      yield [extra, () => twoCorners(around, way, along)];
-    }
     const isTop = !isLoop && (isKnown || goal === to);
-    const three = isTop ? threeCorners(around, way) : [];
-    for (const [n, find] of three.entries()) {
-      yield [AROUND + (k + turns.length + beside.length + n) * UNUSUAL, find];
+    const finds: readonly Find[] = [
+      ...sides(around, spanOf([home, goal]), way).map(
+        (along): Find =>
+          () =>
+            twoCorners(around, way, along),
+      ),
+      ...(isTop ? threeCorners(around, way) : []),
+    ];
+    for (const [n, find] of finds.entries()) {
+      yield [AROUND + (k + turns.length + n) * UNUSUAL, find];
     }
   }
-  for (const [k, way] of isLoop ? [] : ways.entries()) {
-    yield [(2 + k / 2) * AROUND, () => fourCorners(around, way)];
-  }
+  yield* isLoop ? [] : isKnown ? aroundOnOne(around, ways) : aroundOnTwo(around);
+}
+/** On one page, or from page to page: around everything in between. */
+const aroundOnOne = (around: Around, ways: readonly Way[]): readonly Option[] =>
+  ways.map((way, k) => [(2 + k / 2) * AROUND, () => fourCorners(around, way)]);
+/**
+ * The same when a box on a page is an end. It leaves and arrives at the sides, unless names are in the way there. Then
+ * it can also be from above or from below: the shortest one, and rather one with fewer corners.
+ */
+function aroundOnTwo(around: Around): readonly Option[] {
+  const options = (
+    ways: readonly Way[],
+    count: number,
+    find: typeof fourCorners,
+  ): readonly Option[] => ways.map((way) => [AROUND + count * UNUSUAL, () => find(around, way)]);
+  return isNameInWay(around)
+    ? [...options([0, 1], 3, aroundOne), ...options([0, 1], 4, fourCorners)]
+    : options([0], 4, fourCorners);
 }
 /** Out of its box, and up to this place. */
 function begin({ from }: Around, way: Way, along: number): readonly Loose[] {
@@ -171,6 +234,18 @@ function threeCorners(around: Around, way: Way): readonly Find[] {
       ...arrive(around, across, lane, along),
     ]),
   );
+}
+/** The same, wherever there is a free way like that. */
+function aroundOne(around: Around, way: Way): Loose[] | undefined {
+  const turns = aroundCorner(around, way);
+  if (!turns) {
+    return undefined;
+  }
+  const [out, lane] = turns;
+  return [
+    ...[...begin(around, way, out), spot(way, out, lane)],
+    ...arrive(around, other(way), lane, out),
+  ];
 }
 /** Around everything in between, if there is a way. */
 function fourCorners(around: Around, way: Way): Loose[] | undefined {
