@@ -222,8 +222,8 @@ Cart: screen, 200 x 300
 
   if (browserName === "chromium") {
     const finger = await Board.join(page);
-    await finger.down(from);
-    await finger.move(from, [from[0] + 50, from[1] + 30], 3);
+    // Both at once. On a slow machine the finger would rest in between, and ask for the menu.
+    await Promise.all([finger.down(from), finger.move(from, [from[0] + 50, from[1] + 30], 3)]);
     await page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await finger.up();
     expect((await finger.kept()).places["Home"]).toEqual([0, 0]);
