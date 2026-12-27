@@ -21,7 +21,8 @@ export interface Alone {
   readonly slack: number;
   /** A part of a back end. Without one, it's a page. */
   readonly thing: Thing;
-  readonly onMade: () => void;
+  /** What it's called. A line across a page makes a box in there, and that has an address. */
+  readonly onMade: (name: string) => void;
 }
 export class DrawPage implements Act {
   readonly cursor = "crosshair";
@@ -62,12 +63,15 @@ export class DrawPage implements Act {
   }
   end(): void {
     const { surface, page, reading, alone } = this;
+    let made: string | undefined;
     if (reading && surface.make(reading.changes)) {
-      surface.pick(surface.copy.whereIs(reading.box));
-      alone.onMade();
+      made = surface.copy.whereIs(reading.box);
+      surface.pick(made);
     } else if (!reading && page) {
-      addPage(surface, page, alone.thing);
-      alone.onMade();
+      made = addPage(surface, page, alone.thing);
+    }
+    if (made !== undefined) {
+      alone.onMade(made);
     }
   }
   get tells(): Tells {

@@ -107,6 +107,9 @@ for (const [hand, by] of [
         const { text } = await board.kept();
         expect(text.replace(small, "").trim(), tool).toBe(wanted);
         await board.expectTool("Select");
+        // It asks for its name, and without one it keeps this one.
+        await expect(page.getByRole("textbox")).toBeFocused();
+        await page.keyboard.press("Escape");
         await page.keyboard.press("Control+z");
         await page.keyboard.press("Home");
         expect(await board.kept()).toEqual(before);
@@ -126,6 +129,63 @@ for (const [hand, by] of [
     await board.press(await board.spot("Small", 0.5, high > 100 ? 0.4 : 0.5));
     await board.type("Go");
     expect(await board.shape()).toContain('"Go": button');
+    expect(board.errors).toEqual([]);
+  });
+}
+
+for (const hand of ["mouse", "finger"] as const) {
+  test(`a page and a part of a back end ask what they are called, and a plain box doesn't: ${hand}`, async ({
+    page,
+    browserName,
+  }) => {
+    const isFinger = hand === "finger";
+    test.skip(isFinger && browserName !== "chromium", "Only Chrome lets a test move a finger");
+    await page.setViewportSize(isFinger ? PHONE : DESK);
+    const board = await Board.open(page, isFinger);
+    const field = page.getByRole("textbox");
+    const names = async (): Promise<readonly string[]> =>
+      (await board.shape()).split("\n").flatMap((line) => /^\w[^:]*/.exec(line) ?? []);
+    // Whoever types right away means its name, and no tool.
+    await board.choose("Page");
+    await board.pull([30, 100], [310, 560]);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAccessibleName("Page");
+    await page.keyboard.type("Shop");
+    expect(await names()).toEqual(["Page"]);
+    await page.keyboard.press("Enter");
+    expect(await names()).toEqual(["Shop"]);
+    await board.expectTool("Select");
+    // With Enter, with Escape, and with a press somewhere else, it keeps the name that it has.
+    const free: Point = isFinger ? [381, 300] : [1200, 700];
+    const leaves = [
+      () => page.keyboard.press("Enter"),
+      () => page.keyboard.press("Escape"),
+      () => board.press(free),
+    ];
+    for (const leave of leaves) {
+      await page.keyboard.press("Home");
+      await board.rest();
+      await board.choose("Page");
+      await board.press(await board.spot("Shop", 0.5, 0.5));
+      await expect(field).toBeFocused();
+      await leave();
+      await expect(field).toHaveCount(0);
+      expect(await names()).toEqual(["Shop", "Page"]);
+      await page.keyboard.press("Control+z");
+      expect(await names()).toEqual(["Shop"]);
+    }
+    // A plain box: one often draws several of them in a row. But with this tool, there can be a page as well.
+    await page.keyboard.press("Home");
+    await board.rest();
+    await board.draw("Box", await board.spot("Shop", 0.1, 0.1), await board.spot("Shop", 0.9, 0.3));
+    await expect(field).toHaveCount(0);
+    expect(await board.isShown("Shop.Box")).toBe(true);
+    // A part of a back end, in a page and beside it.
+    await board.pressTool("Database");
+    await board.press(await board.spot("Shop", 0.5, 0.7));
+    await expect(field).toHaveAccessibleName("Database");
+    await board.type("Orders");
+    expect(await board.shape()).toContain("  Orders: database");
     expect(board.errors).toEqual([]);
   });
 }

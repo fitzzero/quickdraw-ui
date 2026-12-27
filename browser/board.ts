@@ -294,10 +294,14 @@ export class Board {
     await this.move(from, to, steps);
     await this.up();
   }
-  /** Chooses this tool first. */
+  /** Chooses this tool first. A page asks for its name, and here it keeps the one that it has. */
   async draw(tool: Tool, from: Point, to: Point, steps?: number): Promise<void> {
     await this.choose(tool);
     await this.pull(from, to, steps);
+    if (tool === "Page" && (await this.isTyping())) {
+      await this.page.keyboard.press("Enter");
+      await this.rest();
+    }
   }
   async press(at: Point): Promise<void> {
     await this.down(at);
