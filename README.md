@@ -77,7 +77,7 @@ play(element, chats, { skin: bones });
 
 - **`show` is called again whenever the state has changed.** The page then changes where something is different, and nowhere else.
 - **A row runs again only when its item is another one,** or the third value of `each`, which all rows share. So an item gets replaced, never changed.
-- **Give the rows of a long list a height,** such as `row.many.high(72)`. From 200 rows on, only those around what one sees exist then, so a page with 1,000 chats is as quick as one with 20. That works for rows below each other. The browser's own search only finds words in rows that exist.
+- **Give the rows of a long list a height,** such as `row.many.high(72)`. From 200 rows on, only those around what one sees exist then, so a list of 1,000 costs no more than one of 200. That works for rows below each other. The browser's own search only finds words in rows that exist.
 - **While you develop, let the page say what is wrong with it:** `play(element, chats, { skin: bones, checks: watch(console.warn) })`, with `watch` from `/checks`. It names rows that run for nothing, a button without words, and a style sheet that reaches in. Leave it out of what you ship.
 - **An app that keeps its state somewhere else** hands over a page instead of a screen: `const page = play(element, fill(...), { skin: bones })`, and then `page.show(fill(...))` for every change.
 
