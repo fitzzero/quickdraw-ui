@@ -4,7 +4,7 @@ import { nowSince, type StepSince } from "#board/since";
 import { type Moved, now, takeBack } from "#board/stroke";
 import type { Beside, Note, Who } from "#board/wire";
 import type { Change, Did } from "#bones/act";
-import { entryAt, isIn } from "#bones/address";
+import { around, entryAt, isIn } from "#bones/address";
 import { change } from "#bones/change";
 import { isSame, type Tree } from "#bones/tree";
 
@@ -255,10 +255,13 @@ export function undoBeside(
   if (!besideBack) {
     return undefined;
   }
-  // What this stroke itself has removed comes back right now, under the name that it had.
-  const isGone = (path: string): boolean =>
-    did.some(({ done }) => done.do === "remove" && isIn(path, done.box));
-  const here = (path: string): string => (isGone(path) ? path : nowSince(path, later));
+  // What this stroke itself has removed comes back right now, under the name that it had. But somebody can have
+  // renamed or moved the box around it since then.
+  const here = (path: string): string => {
+    const gone = did.find(({ done }) => done.do === "remove" && isIn(path, done.box))?.done;
+    const known = gone?.do === "remove" ? around(gone.box) : path;
+    return known === "" ? path : nowSince(known, later) + path.slice(known.length);
+  };
   const addedPages = new Set(
     did.flatMap(({ done }) =>
       done.do === "add" && (done.into === undefined || done.into === "")

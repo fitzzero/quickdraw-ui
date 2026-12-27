@@ -1,21 +1,25 @@
-// Typing: a field of the browser that lies right over the name of a box, or over the sentence that somebody
-// writes on the board. The browser does everything about words, on a phone as well.
+// Typing: a field of the browser that lies right over the name of a box, over the sentence that somebody writes on
+// the board, or in the bubble where somebody answers. The browser does everything about words, on a phone as well.
 import { isGiven } from "#board/labels";
 import type { Point, Rect } from "#board/rect";
-import { onPane } from "#board/view";
+import { onPane, rectOnPane } from "#board/view";
 import { arrowAt, arrowNow, entryAt } from "#bones/address";
 import { speaks } from "#bones/tree";
 import type { Follow, Tells } from "#web/board/act";
 import { seenAt } from "#web/board/arrows";
-import { say, tell, writeIn } from "#web/board/changes";
+import { say, sayAt, type Saying, tell, writeIn } from "#web/board/changes";
 import { WIDEST } from "#web/board/sentences";
 import type { Surface } from "#web/board/surface";
 
-/** What somebody is typing: what a box says, or only its name, a sentence on the board, or what an arrow does. */
+/**
+ * What somebody is typing: what a box says or only its name, a sentence on the board, what an arrow does, or something
+ * at a box.
+ */
 type Typed =
   | { readonly path: string; readonly isName: boolean }
   | { readonly note: string; readonly at: Point }
-  | { readonly led: string; readonly isNew: boolean };
+  | { readonly led: string; readonly isNew: boolean }
+  | Saying;
 
 /** With smaller letters, an iPhone comes closer by itself. */
 const LEAST = 16;
@@ -52,8 +56,14 @@ export class Field {
   }
   /** What others see of it. Nobody can take a box away while somebody types in it. */
   get tells(): Tells | undefined {
+    const { typed, saying } = this;
+    const box = typed && "path" in typed ? typed.path : saying?.on;
+    return typed && { does: "types", ...(box !== undefined && { box }) };
+  }
+  /** What somebody is about to say at a box. */
+  get saying(): Saying | undefined {
     const { typed } = this;
-    return typed && { does: "types", ...("path" in typed && { box: typed.path }) };
+    return typed && "on" in typed ? typed : undefined;
   }
   /**
    * What a box says, or its name, if that's all it has. `first` is the letter that somebody has typed already.
@@ -86,10 +96,19 @@ export class Field {
       }
     }
   }
-  /** A new sentence, on a line that somebody has drawn. No other page gives it the same number. */
+  /** A new sentence on the board, such as on a line that somebody has drawn. */
   writeOn(at: Point): void {
-    const { page } = this.surface.copy;
-    this.open({ note: `${page}:${Date.now().toString(36)}`, at }, "", "Write");
+    this.open({ note: this.newId, at }, "", "Write");
+  }
+  /** Something to say at this box, or the answer to a question there. */
+  sayAt(on: string, answers?: string): void {
+    const [id, isAnswer] = [this.newId, answers !== undefined];
+    const saying = { id, on, ...(isAnswer && { answers }) };
+    this.open(saying, "", isAnswer ? "Answer" : "Say something");
+  }
+  /** No other page gives anything the same number. */
+  private get newId(): string {
+    return `${this.surface.copy.page}:${Date.now().toString(36)}`;
   }
   /** Somebody has given a box around this one another name, or moved it. */
   follow(to: Follow): void {
@@ -98,6 +117,8 @@ export class Field {
       this.typed = { ...typed, path: to(typed.path) };
     } else if (typed && "led" in typed) {
       this.typed = { ...typed, led: arrowNow(typed.led, to) };
+    } else if (typed && "on" in typed) {
+      this.typed = { ...typed, on: to(typed.on) };
     }
   }
   private open(typed: Typed, says: string, hint: string): void {
@@ -106,14 +127,15 @@ export class Field {
     element.value = says;
     element.placeholder = hint;
     const isSentence = "note" in typed;
-    element.className = isSentence ? "sentence" : "";
+    element.className = isSentence ? "sentence" : "on" in typed ? "words" : "";
     element.setAttribute("aria-label", isSentence ? "Sentence" : hint);
     element.hidden = false;
+    // A bubble makes room for it first.
+    surface.ears.refresh();
     this.place();
     // Before the press is over, or an iPhone opens no keyboard.
     element.focus({ preventScroll: true });
     element.setSelectionRange(says.length, says.length);
-    surface.ears.refresh();
     surface.ears.wake();
   }
   /**
@@ -143,6 +165,8 @@ export class Field {
       say(surface, typed.note, element.value, typed.at);
     } else if (isKept && "led" in typed) {
       tell(surface, typed.led, element.value, typed.isNew);
+    } else if (isKept && "on" in typed) {
+      sayAt(surface, typed, element.value);
     }
     this.onEnd(isLeft);
     surface.ears.refresh();
@@ -165,20 +189,24 @@ export class Field {
   /** The field goes along with the board. It's called with each picture. */
   place(): void {
     const { typed, surface } = this;
-    if (!typed) {
-      return;
-    }
-    if ("note" in typed) {
+    if (typed && "note" in typed) {
       this.placeOn(typed.at, typed.note);
       return;
     }
-    const { view, pane } = surface;
+    // Something at a box stands in its bubble, and that says where.
+    if (!typed || "on" in typed) {
+      return;
+    }
     const rect = seenAt(surface, "led" in typed ? typed.led : typed.path);
     if (rect) {
-      const [x, y] = onPane(view, pane, [rect.x, rect.y]);
-      const seen = { x, y, wide: rect.wide * view.zoom, high: rect.high * view.zoom };
+      const seen = rectOnPane(surface.view, surface.pane, rect);
       this.placeOver("led" in typed ? undefined : typed.path, seen);
     }
+  }
+  /** A bubble has room for it here, and goes up for a phone's keyboard by itself. So the view needn't. */
+  placeIn(slot: Rect): void {
+    this.style(slot, { size: LEAST, line: 22, align: "left" });
+    this.placed = undefined;
   }
   /** A sentence stands in the field as it's going to stand on the board, with as many lines. */
   private placeOn(at: Point, note: string): void {
