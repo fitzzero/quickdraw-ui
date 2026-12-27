@@ -1,6 +1,6 @@
 // The keys of a board. A letter chooses a tool. The others are about what is selected, take back, find a page, or are
 // about what one sees. Whoever may only look has less of them.
-import { FRONT, isFront, isSameTurn, type Turn, TURNS } from "#board/turn";
+import { isSameTurn, TURNS } from "#board/turn";
 import { around } from "#bones/address";
 import { duplicate, remove } from "#web/board/changes";
 import { look } from "#web/board/commands";
@@ -34,26 +34,21 @@ export function takeKey(event: KeyboardEvent, surface: Surface, field: Field): b
   }
   return (
     !event.altKey &&
-    (takeForTurn(event, surface) ||
+    (takeForFace(event.key, surface) ||
       takeForView(event.key, surface) ||
       takePlain(event.key, surface, field))
   );
 }
-/** With Shift, each arrow goes to the view from where it points, and back to the front from the opposite one. */
-const VIEWS: Readonly<Record<string, Turn | undefined>> = {
-  ...{ ArrowLeft: TURNS[1], ArrowRight: TURNS[2], ArrowDown: TURNS[3], ArrowUp: FRONT },
-};
-function takeForTurn({ key, shiftKey }: KeyboardEvent, surface: Surface): boolean {
-  const { turning } = surface;
-  const to = shiftKey ? VIEWS[key] : undefined;
-  if (to) {
-    const isStep = isFront(turning.goal) || isSameTurn(turning.goal, to);
-    surface.turnTo(isStep ? to : FRONT);
-  } else if (key === "3") {
-    turning.turnOver();
-    surface.ears.wake();
+/**
+ * The number on a face of the die is also its key, on a number block and above the letters. Somebody can hold it down,
+ * so the one from which they look already does nothing.
+ */
+function takeForFace(key: string, surface: Surface): boolean {
+  const to = TURNS[Number(key) - 1];
+  if (to && !isSameTurn(to, surface.turning.goal)) {
+    surface.turnTo(to);
   }
-  return to !== undefined || key === "3";
+  return to !== undefined;
 }
 /** What one sees. */
 function takeForView(key: string, surface: Surface): boolean {
