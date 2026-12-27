@@ -43,7 +43,8 @@ export const Lab = drawing({
       Ways: row.high(66).scrolls({
         Way: column.many({
           About: text("Width").example,
-          Choices: row({ Choice: link("On a phone").example.many }),
+          // An app can have more skins than fit beside each other on a phone.
+          Choices: row.scrolls({ Choice: link("On a phone").example.many }),
         }),
       }),
       Looks: box.rest,

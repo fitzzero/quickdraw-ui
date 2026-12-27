@@ -101,6 +101,9 @@ export class LabPage {
     this.words = next.words ?? this.words;
     this.open = "open" in next ? next.open : this.open;
     this.around.show();
+    if (next.open === "choices") {
+      this.around.reach();
+    }
   }
   private show(): void {
     const { asked, now, options, around, shown } = this;

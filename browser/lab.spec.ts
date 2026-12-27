@@ -312,6 +312,26 @@ test.describe("on a phone", () => {
     await link(page, "All 4 looks").tap();
     await expect(looks(page)).toHaveCount(4);
   });
+
+  test("a finger reaches the last of more skins than fit beside each other", async ({ page }) => {
+    await open(page);
+    const more = page.getByRole("button", { name: "How one looks at it" });
+    const [first, last] = [link(page, "Bones"), link(page, "Green")];
+    await more.tap();
+    await expect(first).toBeInViewport({ ratio: 1 });
+    await expect(last).not.toBeInViewport();
+    // Its row scrolls, and isn't only cut off.
+    const sideways = (one: Element): string => getComputedStyle(one.closest(".v") ?? one).overflowX;
+    expect(await last.evaluate(sideways)).toBe("auto");
+    await last.tap();
+    await isAt(page, "#chats/Chats?on=phone&skin=Green");
+    await page.keyboard.press("Escape");
+    await expect(last).toBeHidden();
+    // Whoever comes back sees at once which one it is.
+    await more.tap();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(first).not.toBeInViewport();
+  });
 });
 
 test("an app with a look for each drawing gives a function, and gets its page back when the lab closes", async ({

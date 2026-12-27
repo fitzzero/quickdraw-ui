@@ -8,6 +8,8 @@ import type { Skin } from "#skin/skin";
 import { onDesk, onPhone } from "#web/lab/page";
 import { play, type Playing } from "#web/play";
 
+/** So many pixels of the choice beside it are in sight as well. So one sees that there are more. */
+const BESIDE = 24;
 export class Around {
   private readonly element: HTMLElement;
   private readonly now: () => Now;
@@ -30,6 +32,18 @@ export class Around {
   /** The part or the page that one looks at is in sight in the list, however long that is. */
   find(): void {
     this.element.querySelector("a[aria-current]")?.scrollIntoView({ block: "nearest" });
+  }
+  /** What somebody has chosen is in sight in its row, also where an app has more skins than fit beside each other. */
+  reach(): void {
+    for (const here of this.element.querySelectorAll("a[aria-current]")) {
+      const row = here.closest(".v");
+      if (row) {
+        const [own, all] = [here.getBoundingClientRect(), row.getBoundingClientRect()];
+        const after = Math.max(0, own.right + BESIDE - all.right);
+        const before = Math.max(0, all.left + BESIDE - own.left);
+        row.scrollLeft += after - before;
+      }
+    }
   }
   /** The window is as wide as a phone by now, or isn't any more. That's another page, with another room for the looks. */
   turn(isPhone: boolean): void {
