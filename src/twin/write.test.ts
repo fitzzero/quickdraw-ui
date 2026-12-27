@@ -226,6 +226,20 @@ it("writes the picture that code gives, with its words for whoever can't see it"
   );
 });
 
+it("says at a face whether the menu that it opens is open, as at any other button", () => {
+  const Home = drawing({
+    Home: screen({
+      Me: picture.wide(36).high(36).to("Menu", "opens"),
+      Menu: column.over("Home").below("Me")({ Out: button("Sign out") }),
+    }),
+  });
+  const Me = { onPress: nothing, src: "/ada.png", says: "Ada" };
+  const tagWith = (Menu: object | null): string =>
+    tagOf(bodyOf({ drawing: Home, screen: "Home", values: { Me, Menu } }), "data-letter");
+  expect(tagWith(null)).toMatch(/aria-label="Ada" role="button" aria-expanded="false"/);
+  expect(tagWith({ Out: nothing })).toMatch(/aria-expanded="true" aria-controls="qd-\d+"/);
+});
+
 it("tells the keyboard of a phone when Enter does something", () => {
   const Draft = { value: "", onType: nothing };
   expect(tagOf(bodyOf(said({ Draft })), "Write")).not.toContain("enterkeyhint");
