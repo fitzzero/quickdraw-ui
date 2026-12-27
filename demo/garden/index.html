@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <meta name="color-scheme" content="light dark" />
-    <title>One page, three looks</title>
+    <title>One page, three looks: press 1, 2 or 3</title>
     <link rel="icon" href="data:," />
     <style>
       html,
@@ -19,60 +19,14 @@
       body {
         display: flex;
         flex-direction: column;
-        background: var(--ground);
+        transition: background-color 0.3s;
       }
       #app {
         flex: 1;
         min-height: 0;
       }
       #looks {
-        display: flex;
-        justify-content: center;
-        gap: 4px;
-        padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-        border-top: 1px solid var(--edge);
-        background: var(--ground);
-        color: var(--ink);
-        font:
-          14px/20px system-ui,
-          sans-serif;
-        transition:
-          background-color 0.3s,
-          border-color 0.3s,
-          color 0.3s;
-      }
-      #looks button {
-        appearance: none;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        height: 44px;
-        padding: 0 16px;
-        border: 0;
-        border-radius: 22px;
-        background: none;
-        color: inherit;
-        font: inherit;
-        cursor: pointer;
-        touch-action: manipulation;
-      }
-      #looks [aria-pressed="true"] {
-        background: var(--ink);
-        color: var(--ground);
-        font-weight: 600;
-      }
-      #looks button:focus-visible {
-        outline: 2px solid var(--ring);
-        outline-offset: 2px;
-      }
-      #looks small {
-        font-size: 12px;
-        opacity: 0.7;
-      }
-      @media (hover: hover) {
-        #looks [aria-pressed="false"]:hover {
-          background: color-mix(in srgb, var(--ink) 10%, transparent);
-        }
+        padding-bottom: env(safe-area-inset-bottom);
       }
     </style>
   </head>

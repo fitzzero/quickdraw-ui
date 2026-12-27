@@ -6,15 +6,16 @@ import type { Screen } from "@fitzzero/quickdraw-ui/engine";
 import { inDark, inLight, larger, type Skin } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
 import { chatsWith, type State } from "./screen";
+import { forSwitch, switchTo } from "./switch";
 
 const asked = new URLSearchParams(location.search);
-const NAMES = ["bones", "office", "quickdraw"];
+const THREE = ["bones", "office", "quickdraw"];
 const first = asked.get("look") ?? "bones";
-const names = NAMES.includes(first) ? NAMES : [...NAMES, first];
+const files = THREE.includes(first) ? THREE : [...THREE, first];
 
 /** Every file in garden/ is a look, so whoever adds one tells nobody. */
-const load = async (name: string): Promise<Skin> => {
-  const { default: look } = (await import(`../../garden/${name}.ts`)) as { default: Skin };
+const load = async (file: string): Promise<Skin> => {
+  const { default: look } = (await import(`../../garden/${file}.ts`)) as { default: Skin };
   return look;
 };
 
@@ -23,7 +24,8 @@ function textNow(): number {
   const probe = document.createElement("i");
   probe.style.font = "-apple-system-body";
   document.body.append(probe);
-  const apple = probe.style.font === "" ? 1 : Number.parseFloat(getComputedStyle(probe).fontSize) / 17;
+  const apple =
+    probe.style.font === "" ? 1 : Number.parseFloat(getComputedStyle(probe).fontSize) / 17;
   probe.remove();
   const browser = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
   return Number(asked.get("text") ?? Math.max(1, apple, browser));
@@ -42,56 +44,56 @@ const night = matchMedia("(prefers-color-scheme: dark)");
 const text = textNow();
 
 async function start(root: HTMLElement, bar: HTMLElement): Promise<void> {
-  const looks = await Promise.all(names.map(load));
-  const skins = looks.map((look) => (text > 1 ? larger(look, text) : look));
-  let at = names.indexOf(first);
-  const playing = play(root, chatsWith(Number(asked.get("count") ?? 24), follow), {
-    skin: skins[at] as Skin,
+  const looks = (await Promise.all(files.map(load))).map((look) =>
+    text > 1 ? larger(look, text) : look,
+  );
+  const names = looks.map(({ name }) => name);
+  let at = files.indexOf(first);
+  const skin = (): Skin => looks[at] as Skin;
+  const switchSkin = (): Skin => forSwitch(night.matches ? inDark(skin()) : inLight(skin()));
+  const options = {
     isPlain: asked.has("plain"),
     checks: asked.has("shipped") ? undefined : watch((what) => console.warn(what)),
-  });
-  const buttons = skins.map(({ name }, k) => {
-    const [button, key] = [document.createElement("button"), document.createElement("small")];
-    key.textContent = String(k + 1);
-    key.ariaHidden = "true";
-    button.append(name, key);
-    button.addEventListener("click", () => wear(k));
-    return button;
-  });
-  bar.append(...buttons);
-  /** The bar belongs to the lab. It only takes a few colors from the look. */
-  const paint = (): void => {
-    const skin = skins[at] as Skin;
-    const { paper, kinds } = night.matches ? inDark(skin) : inLight(skin);
-    const colors = {
-      ...{ ground: paper.ground, ink: paper.ink, ring: paper.ring },
-      edge: kinds.field?.edge,
-    };
-    for (const [name, color = 0] of Object.entries(colors)) {
-      document.body.style.setProperty(`--${name}`, `#${color.toString(16).padStart(8, "0")}`);
-    }
-    buttons.forEach((button, k) => button.setAttribute("aria-pressed", String(k === at)));
   };
-  const wear = (k: number): void => {
-    const skin = skins[k];
-    if (!skin || k === at) {
+  /** What stands around both pages has the color that they end with. */
+  const paint = (): void => {
+    const { ground } = switchSkin().paper;
+    document.body.style.backgroundColor = `#${ground.toString(16).padStart(8, "0")}`;
+  };
+  const wear = (next: number): void => {
+    if (!looks[next] || next === at) {
       return;
     }
-    at = k;
-    playing.wear(skin);
+    at = next;
+    page.wear(skin());
+    choice.wear(switchSkin());
+    choice.show(switchTo({ names, at, wear }));
     paint();
-    asked.set("look", names[k] ?? "");
+    asked.set("look", files[at] ?? "");
     history.replaceState(null, "", `?${asked.toString()}${location.hash}`);
   };
+  const page = play(root, chatsWith(Number(asked.get("count") ?? 24), follow), {
+    ...options,
+    skin: skin(),
+  });
+  const choice = play(bar, switchTo({ names, at, wear }), { ...options, skin: switchSkin() });
   paint();
-  night.addEventListener("change", paint);
+  night.addEventListener("change", () => {
+    choice.wear(switchSkin());
+    paint();
+  });
   document.addEventListener("keydown", ({ key, target, altKey, ctrlKey, metaKey }) => {
     if (!(target instanceof HTMLInputElement) && !altKey && !ctrlKey && !metaKey) {
       wear(Number(key) - 1);
     }
   });
 }
-const [root, bar] = [document.getElementById("app"), document.getElementById("looks")];
-if (root && bar) {
+
+const [root, home] = [document.getElementById("app"), document.getElementById("looks")];
+if (root && home) {
+  // One document has room for one page, and so has each shadow root.
+  const bar = document.createElement("div");
+  bar.style.height = `${72 * text}px`;
+  home.attachShadow({ mode: "open" }).append(bar);
   void start(root, bar);
 }

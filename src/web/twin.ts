@@ -16,6 +16,7 @@ import { focusedIn, focusFirst, isMarked } from "#web/focus";
 import { setStop, sightOf } from "#web/rows";
 import { holdStill } from "#web/still";
 
+export type { Spot } from "#engine/flesh";
 /** What is different on a page now, and has to be drawn. */
 export interface Change {
   readonly parts: Set<Part>;
@@ -291,10 +292,17 @@ export class Twin {
 
   // --- another skin
 
-  /** Every box keeps its element, and every row what it shows. */
-  wear(page: Page): void {
+  /**
+   * Every box keeps its element, and every row what it shows. `dye` is where the style sheets change. After that, one
+   * still sees the same rows.
+   */
+  wear(page: Page, dye: () => void): void {
+    const letGo = holdStill(this.root);
+    dye();
     this.page = page;
     this.dress(this.part, page);
+    letGo(NOBODY, this.zoom);
+    this.reach();
   }
   private dress(part: Part, list: Cells): void {
     part.list = list;
@@ -561,6 +569,7 @@ const valueOf = ({ given }: Part, at: number): string =>
 const canLift = ({ cells }: Cells): boolean =>
   cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));
 const NOTHING: Change = { parts: new Set(), isMoved: false };
+const NOBODY: ReadonlySet<Element> = new Set();
 /** Newer browsers can do that without taking the focus away. */
 function moveBefore(box: HTMLElement, element: Element, next: Element | null): void {
   if ("moveBefore" in box && element.parentElement === box) {

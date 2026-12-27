@@ -1,14 +1,16 @@
 // What a look says about a box, for each state that the box can be in, with nothing left open.
-import { flatOf, seenOf } from "#flesh/numbers";
+import { endOf, flatOf, seenOf } from "#flesh/numbers";
 import type {
   Color,
   Full,
   Halo,
   Look,
+  Off,
   Paper,
   Settled,
   Shine,
   StateLook,
+  States,
   TouchLook,
 } from "#skin/skin";
 
@@ -43,26 +45,35 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper): Full {
       restOf(more),
     ]),
   );
-  const [hover, press, off] = (["hover", "press", "off"] as const).map((state) => {
+  const [hover, press, off, on] = (["hover", "press", "off", "on"] as const).map((state) => {
     const all = looks.flatMap(({ more }) => more?.[state] ?? []);
     return all.length === 0 ? undefined : (Object.assign({}, ...all) as TouchLook);
   });
   const quick = hover?.ms ?? HOVER;
-  const states = {
-    ...{ rest: resolve(rest), off: resolve(rest, off ?? {}) },
+  const states: States = {
+    ...{ rest: resolve(rest), off: resolve(rest, off ?? {}), on: resolve(rest, on ?? press ?? {}) },
     hover: hover && resolve(rest, hover),
     press: press && resolve(rest, press),
     both: hover && press && resolve(rest, hover, press),
-    ms: [quick, press?.ms ?? Math.min(quick, PRESS)] as const,
+    ms: [quick, press?.ms ?? Math.min(quick, PRESS)],
   };
-  const { fill, edge, ink: dead } = states.off;
   return {
     ...full,
-    pressed: flatOf(states.press?.fill ?? states.rest.fill),
-    off: { fill: flatOf(fill), edge: flatOf(edge), ink: dead },
-    states,
+    pressed: flatOf((states.press ?? states.rest).fill),
+    ...{ off: flat(states.off), on: flat(states.on), states },
+    reach: reachOf(states),
   };
 }
+const flat = ({ fill, edge, ink }: Settled): Off => ({
+  ...{ fill: flatOf(fill), edge: flatOf(edge), ink },
+});
+/** So far one can see something of it around the box, in any state. */
+const reachOf = ({ rest, off, on, hover, press, both }: States): number => {
+  const halos = [rest, off, on, hover, press, both].flatMap((one) =>
+    one ? [one.shadow, one.glow] : [],
+  );
+  return Math.max(...halos.map(({ far, soft, ink }) => (seenOf(ink) > 0 ? endOf(far, soft) : 0)));
+};
 /** What it always says, and not only for a while. */
 const restOf = ({ fill, edge, light, shadow, glow }: StateLook): StateLook => ({
   ...(fill !== undefined && { fill }),

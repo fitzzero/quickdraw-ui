@@ -117,6 +117,25 @@ const shop = drawing({
   Phone: screen({ Again: same("Shop.Main").rest }),
 });
 
+it("lays something over a part also where that is used again", () => {
+  const tree = drawing({
+    Desk: screen({
+      Main: column.rest({
+        Save: button("Save"),
+        Toast: row.over("Desk.Main").at("bottom")({ Close: button("Close") }),
+      }),
+    }),
+    Phone: screen({ Bar: row.high(56), Main: same("Desk.Main").rest }),
+  });
+  for (const address of ["Desk", "Phone"]) {
+    const page = pageOf(tree, address);
+    const toast = cell(page, "Toast");
+    expect(page.cells[toast.up]?.box.name, address).toBe("Main");
+    // Over a whole screen, it would be a dialog.
+    expect(toast.isDialog, address).toBe(false);
+  }
+});
+
 it("puts what lies over a box behind it, wherever it's written", () => {
   const page = pageOf(shop, "Shop");
   expect(names(page)).toEqual("Shop Main World Menu Buy Side Go Dragon Toast".split(" "));

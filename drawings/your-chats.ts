@@ -21,7 +21,7 @@ export default drawing({
       }),
       Places: column.rest.scrolls({
         Home: link("Home"),
-        Chats: link("Chats"),
+        Chats: link("Chats").on,
         Recent: text("Recent"),
         "Recent chat": link.many,
         Game: link("Game"),

@@ -3,7 +3,7 @@
 // goes over each pixel once.
 import { fragmentWith, type Program, vertexWith } from "#engine/shader";
 import { SHAPE } from "#engine/shape";
-import { FADED, GROUND, MORE, RICH } from "#flesh/numbers";
+import { ENDS, FADED, GROUND, MORE, RICH } from "#flesh/numbers";
 
 /** From here on, a shape's numbers belong to the one behind it, which holds the rest of a box. */
 const NEXT = SHAPE * 4;
@@ -26,7 +26,6 @@ flat out vec4 rimTo;
 flat out vec4 dark;
 flat out vec4 bright;
 flat out vec4 halos;`,
-  // A blur in CSS has nothing left after one and a half times what it's called.
   does: `if (what == ${MORE}u) {
     box = vec4(0.0);
     reach = vec2(0.0);
@@ -42,10 +41,10 @@ flat out vec4 halos;`,
     piece = vec4(way - way / 128 * 256) / 64.0;
     if (what == ${RICH}u) {
       if (dark.a > 0.0) {
-        reach = max(reach, vec2(0.0, abs(halos.x)) + halos.y * 1.5 + 1.0);
+        reach = max(reach, vec2(0.0, abs(halos.x)) + halos.y * ${ENDS} + 1.0);
       }
       if (bright.a > 0.0) {
-        reach = max(reach, vec2(halos.z + halos.w * 1.5 + 1.0));
+        reach = max(reach, vec2(halos.z + halos.w * ${ENDS} + 1.0));
       }
     } else {
       halos.x = scale;
@@ -105,7 +104,9 @@ vec4 run(vec4 from, vec4 via, vec4 to, float at) {
 ${SOFT}`,
   does: ` else if (sizes.w == ${FADED}.0) {
     vec2 at = clamp(piece.xy + here / size * piece.zw, piece.xy + 0.5, piece.xy + piece.zw - 0.5);
-    color = textureLod(store, at / vec2(textureSize(store, 0)), 0.0) * inside.a;
+    color = textureLod(store, at / vec2(textureSize(store, 0)), 0.0);
+    color = rim.a > 0.0 ? inside * (rim.a > 0.75 ? 1.0 - color.r : color.r) : color * inside.a;
+    color *= clamp(0.5 - away(box, 0.0), 0.0, 1.0);
   } else if (sizes.w == ${GROUND}.0) {
     vec2 at = here / size - 0.5;
     color = run(inside, insideVia, insideTo, 0.5 + dot(at, piece.xy));

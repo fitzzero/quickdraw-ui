@@ -72,7 +72,8 @@ const mainOf = ({ chats, said }: State, set: Setter<State>): Main => {
     "First one": ask,
     List: chats.length === 0 ? "empty" : "filled",
     Chat: each(chats, ChatRow, set),
-    Toast: said === null ? null : { "What happened": said, Close: () => set(() => ({ said: null })) },
+    Toast:
+      said === null ? null : { "What happened": said, Close: () => set(() => ({ said: null })) },
   };
 };
 const sidebarOf = ({ chats, isMenu }: State, set: Setter<State>): Sidebar => ({

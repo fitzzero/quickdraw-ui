@@ -69,6 +69,8 @@ export interface Cells {
   readonly scopes: readonly Scope[];
   /** The boxes that scroll, by their number. */
   readonly scrollers: readonly number[];
+  /** So far a shadow or light in there goes beyond it. A row that is out of sight can still be seen by that. */
+  readonly reach: number;
 }
 export interface Page extends Cells {
   /** The address of the screen. */
@@ -142,7 +144,10 @@ function listOf(book: Book, first: Box, code: Needed | undefined, around: Around
   for (const node of nodes) {
     if (node.box.over !== undefined && node !== root) {
       const { box } = find(book.tree, node.box.over);
-      const carrier = nodes.find((one) => one.box === box);
+      // On another screen, that can be a part which is used again there.
+      const carrier =
+        nodes.find((one) => one.box === box) ??
+        nodes.find((one) => partOf(book.tree, one.box) === box);
       (carrier && canCarry(carrier.box) ? carrier : root).over.push(node);
     }
   }
@@ -155,7 +160,8 @@ function listOf(book: Book, first: Box, code: Needed | undefined, around: Around
     }
   }
   const scopes = objects.map(({ up, key, node }) => ({ up, key, cell: node.at }));
-  return { cells, scopes, scrollers: cells.filter(isScroller).map(({ at }) => at) };
+  const reach = Math.max(...cells.map(({ look }) => look.reach ?? 0));
+  return { cells, scopes, scrollers: cells.filter(isScroller).map(({ at }) => at), reach };
 }
 type Draft = { -readonly [K in keyof Cell]: Cell[K] };
 

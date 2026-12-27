@@ -3,7 +3,6 @@
 // it goes away, the HTML is the page.
 import type { Filled } from "#draw/fill";
 import type { Checks } from "#engine/checks";
-import type { Spot } from "#engine/flesh";
 import { type Page, prepare } from "#engine/page";
 import { open, type Opened, type Screen } from "#engine/screen";
 import { inDark, inLight, type Skin } from "#skin/skin";
@@ -11,8 +10,7 @@ import { Hands, type Stage } from "#web/hands";
 import { newPainter, type WebPainter } from "#web/painter";
 import { type Now, Picture } from "#web/picture";
 import { Sheets } from "#web/sheets";
-import { holdStill } from "#web/still";
-import { Twin } from "#web/twin";
+import { type Spot, Twin } from "#web/twin";
 
 export interface Options {
   readonly skin: Skin;
@@ -349,27 +347,24 @@ class Player implements Stage {
     this.frame();
   }
   wear(skin: Skin): void {
-    const { twin, sheets, picture, page } = this;
-    const isOther = skin.flesh !== this.skin.flesh;
     this.update();
+    const { twin, sheets, picture, page, painter } = this;
+    const isOther = skin.flesh !== this.skin.flesh;
     if (this.isDrawn && !isOther && !this.calm.matches) {
       picture?.leave(this.now(performance.now()));
     }
-    const letGo = holdStill(this.root);
     this.skin = skin;
-    sheets.close();
-    sheets.open(page, skin);
-    sheets.color(!this.isDrawn);
-    twin.wear(this.prepared(page));
-    letGo(new Set(), twin.zoom);
-    twin.reach();
+    twin.wear(this.prepared(page), () => {
+      sheets.close();
+      sheets.open(page, skin);
+      sheets.color(!this.isDrawn);
+    });
     picture?.wear();
-    if (isOther && this.painter) {
-      // Another program draws it from here on. Until it's ready, the browser does.
+    if (isOther && painter) {
+      // Until that one is ready, the browser draws.
+      painter.use(skin.flesh?.program);
       this.turn(false);
-      this.picture?.close();
-      this.painter = this.picture = undefined;
-      this.start();
+      this.wait();
     }
     this.draw();
   }

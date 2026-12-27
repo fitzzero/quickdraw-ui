@@ -180,11 +180,15 @@ export class List {
     return fresh;
   }
 
-  /** The rows that one sees, and as many above and below them, as far as they exist. */
-  around(): readonly Part[] {
-    const [first, last] = [this.seen[0]?.number ?? 0, this.seen.at(-1)?.number ?? -1];
-    const more = this.seen.length;
-    return this.rows.filter(({ number }) => number >= first - more && number <= last + more);
+  /** The rows that one sees, and up to so many above and below them, as far as they exist. */
+  around(more: number): readonly Part[] {
+    const { seen, there } = this;
+    const [first, last] = [seen[0]?.number ?? 0, seen.at(-1)?.number ?? -1];
+    const find = (from: number): readonly Part[] =>
+      Array.from({ length: more }, (_, at) => there.get(from + at)).filter(
+        (row) => row !== undefined,
+      );
+    return more === 0 ? seen : [...find(first - more), ...seen, ...find(last + 1)];
   }
 
   /**

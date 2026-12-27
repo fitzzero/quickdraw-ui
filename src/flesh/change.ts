@@ -1,11 +1,12 @@
 // The way from one skin to another. What one saw and what one is going to see are two lists of shapes, and each
 // shape says to which box it belongs. So every box glides from its place to its new one, with all that it looks like.
-// Its words change over in the middle, and quickly: from dark to light everything meets at gray, and words that
-// went along would be gone there.
+// Between light and dark, everything meets at gray. There, neither dark nor light words would be gone, but both on
+// top of each other would. So words change over at once, in the middle. And what only one of the two has is gone
+// before that, or comes after it.
 import type { Change, Shot } from "#engine/flesh";
-import type { Part } from "#engine/given";
 import { PLACE, Places } from "#engine/places";
 import { CROSSED, type Rect, SHAPE, Shapes } from "#engine/shape";
+import { Index, numberOf, type Own, placeOf } from "#flesh/index-of";
 import {
   between,
   faded,
@@ -15,7 +16,6 @@ import {
   isBox,
   kindOf,
   mix,
-  mixColor,
   MORE,
   put,
   read,
@@ -26,77 +26,30 @@ import {
 export const WAY = 300;
 /** Slow at both ends. */
 const ease = (part: number): number => part * part * (3 - 2 * part);
-/** Between these parts of the way, words change over. */
-const [SOON, LATE] = [0.35, 0.65];
-const comingIn = (part: number): number => Math.min(1, Math.max(0, (part - SOON) / (LATE - SOON)));
+/** How much one sees of what only the old picture has, and of what only the new one has. */
+const goes = (part: number): number => Math.max(0, 1 - part * 2);
+const comes = (part: number): number => goes(1 - part);
 /** Two lines that say the same are about as wide for their height. Others aren't pulled into one shape. */
 const ALIKE = 1.7;
 
-/** The shapes of one box, in the order in which they're drawn. */
-interface Own {
-  readonly boxes: number[];
-  readonly words: number[];
-}
-/** All of them in one picture: by the part of the page, and by the number of the box in it. */
-class Index {
-  readonly shot: Shot;
-  private readonly parts = new Map<Part, Own[]>();
-  /** The part that a place belongs to, and where that begins. */
-  private readonly homes: Shot["parts"][number][] = [];
-  constructor(shot: Shot) {
-    this.shot = shot;
-    const { shapes, places, parts } = shot;
-    for (const [k, home] of parts.entries()) {
-      const end = parts[k + 1]?.first ?? places.count;
-      for (let at = home.first; at < end; at++) {
-        this.homes[at] = home;
-      }
-      this.parts.set(home.part, []);
-    }
-    for (let shape = 0; shape < shapes.count; shape++) {
-      const kind = kindOf(shapes, shape);
-      if (kind !== MORE) {
-        const own = this.ownOf(shape);
-        (isBox(kind) ? own.boxes : own.words).push(shape);
-      }
-    }
-  }
-  homeOf(place: number): Shot["parts"][number] {
-    return this.homes[place] as Shot["parts"][number];
-  }
-  firstOf(part: Part): number | undefined {
-    return this.shot.parts.find((one) => one.part === part)?.first;
-  }
-  ownOf(shape: number): Own {
-    const at = numberOf(this.shot.shapes, shape);
-    const all = this.parts.get(this.homeOf(placeOf(this.shot.shapes, shape)).part) ?? [];
-    return (all[at] ??= { boxes: [], words: [] });
-  }
-  find(part: Part, at: number): Own | undefined {
-    return this.parts.get(part)?.[at];
-  }
-  /** Where a box itself stands. A name or the shade of a dialog can come with it. */
-  anchorOf({ boxes }: Own): Rect | undefined {
-    const { shapes } = this.shot;
-    const own = boxes.find((shape) => [RICH, CROSSED].includes(kindOf(shapes, shape))) ?? boxes[0];
-    return own === undefined ? undefined : rectOf(shapes, own);
-  }
-}
-const placeOf = ({ words }: Shapes, shape: number): number =>
-  (words[shape * SHAPE + 5] ?? 0) & 0xffff;
-const numberOf = ({ words }: Shapes, shape: number): number =>
-  (words[shape * SHAPE + 5] ?? 0) >>> 20;
-function rectOf({ floats }: Shapes, shape: number): Rect {
-  const [x = 0, y = 0, wide = 0, high = 0] = floats.subarray(shape * SHAPE, shape * SHAPE + 4);
-  return { x, y, wide, high };
-}
 const rectBetween = (from: Rect, to: Rect, part: number): Rect => ({
   x: between(from.x, to.x, part),
   y: between(from.y, to.y, part),
   wide: between(from.wide, to.wide, part),
   high: between(from.high, to.high, part),
 });
-/** Something that goes along with its box. */
+
+/** One box on its way. */
+interface Trip {
+  readonly before: Own | undefined;
+  readonly after: Own;
+  readonly place: number;
+  /** Where it stood, where it's going to stand, and where it stands now. */
+  readonly start: Rect | undefined;
+  readonly goal: Rect | undefined;
+  readonly now: Rect | undefined;
+}
+/** Something that only goes along with its box. */
 const along = (one: Rect, from: Rect | undefined, to: Rect | undefined): Rect => ({
   ...one,
   x: one.x + (to?.x ?? 0) - (from?.x ?? 0),
@@ -105,8 +58,10 @@ const along = (one: Rect, from: Rect | undefined, to: Rect | undefined): Rect =>
 
 export class Way implements Change {
   private readonly from: Index;
-  private readonly now = { shapes: new Shapes(256), places: new Places() };
+  private readonly shapes = new Shapes(256);
+  private readonly places = new Places();
   private start: number | undefined;
+  private part = 0;
   /** It keeps a copy: whoever drew that picture goes on with the same lists. */
   constructor({ shapes, places, parts }: Shot) {
     const kept = { shapes: new Shapes(shapes.count), places: new Places(), parts: [...parts] };
@@ -118,157 +73,127 @@ export class Way implements Change {
 
   on(shot: Shot, time: number): Shot | undefined {
     this.start ??= time;
-    const part = ease(Math.min(1, Math.max(0, (time - this.start) / WAY)));
-    if (part === 1) {
+    this.part = ease(Math.min(1, Math.max(0, (time - this.start) / WAY)));
+    if (this.part === 1) {
       return undefined;
     }
     const to = new Index(shot);
-    this.now.shapes.clear();
-    this.now.places.clear();
+    const { shapes, places } = this;
+    shapes.clear();
+    places.clear();
     for (let place = 0; place < shot.places.count; place++) {
-      this.place(to, place, part);
+      this.move(to, place);
     }
     for (let shape = 0; shape < shot.shapes.count; shape++) {
       const kind = kindOf(shot.shapes, shape);
       if (kind !== MORE) {
-        this.shape(to, shape, kind, part);
+        const trip = this.tripOf(to, shape);
+        shapes.tag = numberOf(shot.shapes, shape);
+        if (isBox(kind)) {
+          this.box(to, shape, trip);
+        } else if (this.part >= 0.5 || !trip.before?.words.length) {
+          this.word(to, shape, { ...trip, others: trip.before }, this.from, comes(this.part));
+        }
       }
     }
-    return { ...this.now, parts: shot.parts };
+    return { shapes, places, parts: shot.parts };
   }
-  private place(to: Index, place: number, part: number): void {
-    const { places } = to.shot;
-    const { part: page, first } = to.homeOf(place);
-    const before = this.from.firstOf(page);
-    const start = before === undefined ? undefined : before + place - first;
+  /** A row of the table of places glides as well, such as what is scrolled. */
+  private move(to: Index, place: number): void {
+    const { part, first } = to.homeOf(place);
+    const before = this.from.firstOf(part);
     const rowIn = ({ data }: Places, at: number): Float32Array =>
       data.subarray(at * PLACE, (at + 1) * PLACE);
-    const goal = rowIn(places, place);
-    const from = start === undefined ? goal : rowIn(this.from.shot.places, start);
-    const all = [...goal].map((one, k) => between(from[k] ?? one, one, part));
+    const goal = rowIn(to.places, place);
+    const from = before === undefined ? goal : rowIn(this.from.places, before + place - first);
+    const all = [...goal].map((one, k) => between(from[k] ?? one, one, this.part));
     const [x = 0, y = 0, round = 0, , left = 0, top = 0, right = 0, bottom = 0] = all;
-    const scale = Math.abs(goal[3] ?? 1);
-    this.now.places.add(x, y, scale, { left, top, right, bottom, round }, true);
+    this.places.add(x, y, Math.abs(goal[3] ?? 1), { left, top, right, bottom, round }, true);
+  }
+  private tripOf(to: Index, shape: number): Trip {
+    const place = placeOf(to.shapes, shape);
+    const after = to.ownOf(shape);
+    const before = this.from.find(to.homeOf(place).part, numberOf(to.shapes, shape));
+    const [start, goal] = [before && this.from.anchorOf(before), to.anchorOf(after)];
+    const now = start && goal ? rectBetween(start, goal, this.part) : goal;
+    return { before, after, place, start, goal, now };
   }
 
-  private shape(to: Index, shape: number, kind: number, part: number): void {
-    const { shapes } = to.shot;
-    const [place, at] = [placeOf(shapes, shape), numberOf(shapes, shape)];
-    const after = to.ownOf(shape);
-    const before = this.from.find(to.homeOf(place).part, at);
-    const [start, goal] = [before && this.from.anchorOf(before), to.anchorOf(after)];
-    const anchor = start && goal ? rectBetween(start, goal, part) : goal;
-    this.now.shapes.tag = at;
-    if (!isBox(kind)) {
-      const k = after.words.indexOf(shape);
-      const twin = twinOf(before?.words, after.words, k, this.from.shot.shapes, shapes);
-      const own = rectOf(shapes, shape);
-      const rect = twin
-        ? rectBetween(rectOf(this.from.shot.shapes, twin), own, part)
-        : along(own, goal, anchor);
-      if (twin && isSame(this.from.shot.shapes, twin, shapes, shape)) {
-        this.word(shapes, shape, { rect, place }, 1, inkOf(this.from.shot.shapes, twin), part);
-      } else {
-        this.word(shapes, shape, { rect, place }, comingIn(part));
-      }
-      return;
-    }
-    const k = after.boxes.indexOf(shape);
-    const own = rectOf(shapes, shape);
+  private box(to: Index, shape: number, trip: Trip): void {
+    const { before, after, place, start, goal, now } = trip;
+    const { from, shapes, part } = this;
+    const [k, own, numbers] = [
+      after.boxes.indexOf(shape),
+      to.rectOf(shape),
+      read(to.shapes, shape),
+    ];
     const twin = before?.boxes[k];
-    const numbers = read(shapes, shape);
     if (twin === undefined) {
-      put(this.now.shapes, along(own, goal, anchor), place, fadedBox(numbers, part), RICH);
+      put(shapes, along(own, goal, now), place, fadedBox(numbers, comes(part)));
     } else {
-      const old = this.from.shot.shapes;
-      const rect = rectBetween(rectOf(old, twin), own, part);
-      const mixed = mix(read(old, twin), numbers, part);
-      put(this.now.shapes, rect, place, mixed, kind === GROUND ? GROUND : RICH);
-      this.cross(rect, place, old, twin, 1 - part);
-      this.cross(rect, place, shapes, shape, part);
+      const rect = rectBetween(from.rectOf(twin), own, part);
+      const isGround = kindOf(to.shapes, shape) === GROUND;
+      const mixed = mix(read(from.shapes, twin), numbers, part, true);
+      put(shapes, rect, place, mixed, isGround ? GROUND : RICH);
+      this.cross(rect, place, from.shapes, twin, goes(part));
+      this.cross(rect, place, to.shapes, shape, comes(part));
     }
     if (before && k === 0) {
-      this.leave(before, after, to, { start, anchor, place, part });
+      // Right on top of the box, all that only the old picture has of it.
+      for (const old of before.boxes.slice(after.boxes.length)) {
+        const rect = along(from.rectOf(old), start, now);
+        put(shapes, rect, place, fadedBox(read(from.shapes, old), goes(part)));
+      }
+      for (const old of part < 0.5 || after.words.length === 0 ? before.words : []) {
+        this.word(from, old, { ...trip, goal: start, others: after }, to, goes(part));
+      }
     }
   }
   /** The cross of a box that is a picture in the bones. */
-  private cross(rect: Rect, place: number, shapes: Shapes, shape: number, part: number): void {
-    if (kindOf(shapes, shape) === CROSSED) {
-      const [, , , color = 0] = read(shapes, shape);
-      const [line = 0, round = 0] = read(shapes, shape).slice(16);
-      const edge = faded(color, part);
-      this.now.shapes.box(rect, { place, fill: 0, edge, line, round, isCrossed: true });
+  private cross(rect: Rect, place: number, shapes: Shapes, shape: number, seen: number): void {
+    if (kindOf(shapes, shape) === CROSSED && seen > 0) {
+      const all = read(shapes, shape);
+      const [line = 0, round = 0] = all.slice(16);
+      const edge = faded(all[3] ?? 0, seen);
+      this.shapes.box(rect, { place, fill: 0, edge, line, round, isCrossed: true });
     }
   }
-  /** What only the old picture has of a box: words, and the names that the bones write. */
-  private leave(
-    before: Own,
-    after: Own,
-    to: Index,
-    way: { start: Rect | undefined; anchor: Rect | undefined; place: number; part: number },
-  ): void {
-    const { shapes: old } = this.from.shot;
-    const { start, anchor, place, part } = way;
-    for (const shape of before.boxes.slice(after.boxes.length)) {
-      const rect = along(rectOf(old, shape), start, anchor);
-      put(this.now.shapes, rect, place, fadedBox(read(old, shape), 1 - part), RICH);
-    }
-    for (const [k, shape] of before.words.entries()) {
-      const next = after.words[k];
-      const twin = twinOf(before.words, after.words, k, old, to.shot.shapes);
-      if (twin !== undefined && next !== undefined && isSame(old, shape, to.shot.shapes, next)) {
-        continue;
-      }
-      const own = rectOf(old, shape);
-      const rect =
-        twin === undefined || next === undefined
-          ? along(own, start, anchor)
-          : rectBetween(own, rectOf(to.shot.shapes, next), part);
-      this.word(old, shape, { rect, place }, 1 - comingIn(part));
-    }
-  }
-  /** A line of words, of which one sees only a part. Where both pictures have it, its color goes along. */
+  /**
+   * A line of words out of one of the pictures. Where the `other` one has it as well, it stands between both. Else it
+   * goes along with its box, and one sees only so much of it.
+   */
   private word(
-    from: Shapes,
+    one: Index,
     shape: number,
-    { rect, place }: { rect: Rect; place: number },
+    trip: Pick<Trip, "place" | "goal" | "now"> & { readonly others: Own | undefined },
+    other: Index,
     seen: number,
-    before?: number,
-    part = 1,
   ): void {
-    if (seen === 0) {
-      return;
-    }
-    const { shapes } = this.now;
+    const { place, goal, now, others } = trip;
+    const own = one.rectOf(shape);
+    const lines = one.ownOf(shape).words;
+    const twin =
+      others?.words.length === lines.length ? others.words[lines.indexOf(shape)] : undefined;
+    const rect =
+      twin === undefined ? undefined : this.meet(own, other.rectOf(twin), one === this.from);
+    const isAlone = !others?.words.length;
+    const { x, y, wide, high } = rect ?? along(own, goal, now);
     const at = shape * SHAPE;
-    const [piece = 0, , size = 0, ink = 0, mask = 0] = from.words.subarray(at + 4, at + SHAPE);
-    const hasColors = mask === 0;
-    const kind = hasColors ? FADED : kindOf(from, shape);
-    const own = hasColors ? (kindOf(from, shape) === FADED ? ink : 255) : ink;
-    const to = shapes.next(rect.x, rect.y, rect.wide, rect.high, place, kind);
-    shapes.words[to + 4] = piece;
-    shapes.words[to + 6] = size;
-    shapes.words[to + 7] = faded(before === undefined || hasColors ? own : mixColor(before, own, part), seen);
-    shapes.words[to + 8] = mask;
+    const [piece = 0, , size = 0, ink = 0, mask = 0] = one.shapes.words.subarray(
+      at + 4,
+      at + SHAPE,
+    );
+    const to = this.shapes.next(x, y, wide, high, place, FADED);
+    // A picture with colors of its own has none to say, only how much one sees of it.
+    const color = mask === 0 && kindOf(one.shapes, shape) !== FADED ? 255 : ink;
+    this.shapes.words.set([piece], to + 4);
+    this.shapes.words.set([size, isAlone ? faded(color, seen) : color, mask], to + 6);
   }
-}
-const inkOf = ({ words }: Shapes, shape: number): number => words[shape * SHAPE + 7] ?? 0;
-/** Whether both are the very same picture of a line. */
-const isSame = (one: Shapes, a: number, other: Shapes, b: number): boolean =>
-  [4, 6, 8].every((k) => one.words[a * SHAPE + k] === other.words[b * SHAPE + k]);
-/** The line of the other picture that says the same, as far as one can tell from outside. */
-function twinOf(
-  before: readonly number[] | undefined,
-  after: readonly number[],
-  k: number,
-  old: Shapes,
-  now: Shapes,
-): number | undefined {
-  const [from, to] = [before?.[k], after[k]];
-  if (before?.length !== after.length || from === undefined || to === undefined) {
-    return undefined;
+  /** Between two lines that say the same, as far as one can tell from outside. */
+  private meet(own: Rect, twin: Rect, isOld: boolean): Rect | undefined {
+    const slim = ({ wide, high }: Rect): number => wide / Math.max(1, high);
+    const by = slim(own) / Math.max(0.01, slim(twin));
+    const isAlike = by < ALIKE && by > 1 / ALIKE;
+    return isAlike ? rectBetween(own, twin, isOld ? this.part : 1 - this.part) : undefined;
   }
-  const slim = ({ wide, high }: Rect): number => wide / Math.max(1, high);
-  const by = slim(rectOf(old, from)) / Math.max(0.01, slim(rectOf(now, to)));
-  return by < ALIKE && by > 1 / ALIKE ? from : undefined;
 }

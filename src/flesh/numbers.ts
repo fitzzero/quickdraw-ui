@@ -50,6 +50,11 @@ export function groundOf({ fill, dots }: Behind): Numbers {
   return [...stopsOf(fill), 0, 0, 0, 0, ink, ...wayOf(fill), 0, 0, 0, 0, every, size, 0, 0];
 }
 
+/** A blur has nothing left after one and a half times what CSS calls it. */
+export const ENDS = 1.5;
+/** So far a shadow or light goes beyond its box, with one pixel to round. */
+export const endOf = (far: number, soft: number): number => Math.abs(far) + soft * ENDS + 1;
+
 /** How much of a color one sees, from 0 to 255. */
 export const seenOf = (color = 0): number => color & 255;
 /** Whether there is anything to see of a box. */
@@ -107,12 +112,21 @@ function like(one: Numbers, other: Numbers): Numbers {
   }
   return all;
 }
-export function mix(from: Numbers, to: Numbers, part: number): Numbers {
+/** With `isInTurn`, a color that only one of them has is gone before the middle, or comes after it. */
+export function mix(from: Numbers, to: Numbers, part: number, isInTurn = false): Numbers {
   if (part >= 1 || from === to) {
     return to;
   }
   const [a, b] = [like(from, to), like(to, from)];
-  return a.map((one, k) => (k < COLORS ? mixColor : between)(one, b[k] ?? 0, part));
+  const dye = (one: Color, other: Color): Color => {
+    if (isInTurn && seenOf(one) === 0) {
+      return faded(other, Math.max(0, part * 2 - 1));
+    }
+    return isInTurn && seenOf(other) === 0
+      ? faded(one, Math.max(0, 1 - part * 2))
+      : mixColor(one, other, part);
+  };
+  return a.map((one, k) => (k < COLORS ? dye(one, b[k] ?? 0) : between(one, b[k] ?? 0, part)));
 }
 /** The same box, of which one sees only a part. */
 export const fadedBox = (all: Numbers, part: number): Numbers =>

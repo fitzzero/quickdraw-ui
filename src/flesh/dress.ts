@@ -56,13 +56,18 @@ type Lost<L, D> = L extends { readonly boxes: infer B }
       };
     }
   : unknown;
-type Refused<L, D> = Foreign<L, WholeLook> & Lost<L, D> & (L extends { readonly dark: infer N } ? { readonly dark: Lost<N, D> } : unknown);
+type Refused<L, D> = Foreign<L, WholeLook> &
+  Lost<L, D> &
+  (L extends { readonly dark: infer N } ? { readonly dark: Lost<N, D> } : unknown);
 
 /**
  * A look for this drawing: `export default dress(YourChats, { ... })`. A box in `boxes` is named as an arrow names it,
  * by as much of its address as it takes.
  */
-export function dress<D, const L extends WholeLook>(drawing: Drawing<D>, look: L & Refused<L, D>): Skin {
+export function dress<D, const L extends WholeLook>(
+  drawing: Drawing<D>,
+  look: L & Refused<L, D>,
+): Skin {
   const { name, words, names, paper, behind, dark, ...looks }: WholeLook = look;
   const byDay = { ...looks, boxes: byPath(drawing, looks.boxes) };
   const skin: Skin = {
@@ -87,10 +92,10 @@ export function dress<D, const L extends WholeLook>(drawing: Drawing<D>, look: L
 
 /** A skin with nothing but flat colors as a look, for whoever wants to begin with one. */
 export function asLook({ paper, dark, name, words, names, ...looks }: Skin): WholeLook {
-  const wide = ({ pressed, off, more: _more, ...look }: Look): BoxLook => ({
+  const wide = ({ pressed, off, on, more: _more, ...look }: Look): BoxLook => ({
     ...look,
     ...(pressed !== undefined && { press: { fill: pressed } }),
-    ...(off && { off }),
+    ...{ ...(off && { off }), ...(on && { on }) },
   });
   // Without the color of the page itself: that's what lies behind it now.
   const sheet = ({ ground: _ground, depths, ...others }: Paper): LookPaper => ({
@@ -138,12 +143,13 @@ function each<A, B>(looks: Partial<Looks<A>>, change: (look: A) => B): Looks<B> 
 /** What the dark side says, on top of what the same box says in the light. Only colors come out. */
 function both(day: Looks<BoxLook>, night: Partial<Looks<DarkLook>>): Partial<Looks<BoxLook>> {
   const pick = (one: BoxLook = {}, other: DarkLook = {}): BoxLook => {
-    const { fill, edge, ink, light, shadow, glow, hover, press, off } = one;
+    const { fill, edge, ink, light, shadow, glow, hover, press, off, on } = one;
     return known<BoxLook>({
       ...{ fill, edge, ink, light, shadow, glow, ...other },
       hover: over(hover, other.hover),
       press: over(press, other.press),
       off: over(off, other.off),
+      on: over(on, other.on),
     });
   };
   const all = (one: Named<BoxLook> = {}, other: Named<DarkLook> = {}): Named<BoxLook> =>
@@ -165,8 +171,8 @@ const known = <T extends object>(all: { readonly [K in keyof T]: T[K] | undefine
 
 /** A look as the engine reads it: flat colors for everybody, and beside them all that goes further. */
 function split(look: BoxLook): Look {
-  const { fill, edge, ink, light, shadow, glow, hover, press, off, ...others } = look;
-  const more = known<More>({ fill, edge, light, shadow, glow, hover, press, off });
+  const { fill, edge, ink, light, shadow, glow, hover, press, off, on, ...others } = look;
+  const more = known<More>({ fill, edge, light, shadow, glow, hover, press, off, on });
   const flat = (paint: BoxLook["fill"]): Color | undefined =>
     paint === undefined ? undefined : flatOf(paint);
   return known<Look>({ ...others, fill: flat(fill), edge: flat(edge), ink, more });

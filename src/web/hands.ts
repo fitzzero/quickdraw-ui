@@ -2,12 +2,11 @@
 // out what was pressed, moves the focus, types, marks and scrolls. This file calls the function that
 // code gave for it. Before the event is over, the page is right: an iPhone opens its keyboard only
 // then, and a screen reader says what it finds there.
-import type { Spot } from "#engine/flesh";
 import { type Hands as Given, handsOf } from "#engine/given";
 import { focusFirst, isMarked, outwards } from "#web/focus";
 import { goFrom, heirOf, stopAt } from "#web/rows";
 import { Tops } from "#web/tops";
-import type { Twin } from "#web/twin";
+import type { Spot, Twin } from "#web/twin";
 
 /** What the hands need of the player. */
 export interface Stage {
@@ -52,7 +51,9 @@ export class Hands {
     on("keydown", (event) => this.key(event));
     on("pointerdown", (event) => this.touch(event));
     // A finger is on nothing before it presses.
-    on("pointerover", ({ target, pointerType }) => this.over(pointerType === "touch" ? null : target));
+    on("pointerover", ({ target, pointerType }) =>
+      this.over(pointerType === "touch" ? null : target),
+    );
     on("pointerleave", () => this.over(null));
     on("focusin", ({ target }) => this.focus(target, true));
     on("focusout", ({ target }) => this.focus(target, false));

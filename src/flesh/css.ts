@@ -1,9 +1,10 @@
 // A box with flesh as CSS, for the page that the browser draws. It says the same as the shader does. Only the edge
 // whose colors run needs a picture for that: CSS has none that follows round corners and takes no room.
+import { isUsed } from "#bones/tree";
 import type { Css } from "#engine/flesh";
 import { type Cell, isScroller } from "#engine/page";
 import { flatOf, seenOf } from "#flesh/numbers";
-import type { Color, Full, Paper, Run, Settled, Shine } from "#skin/skin";
+import type { Color, Full, Paper, Run, Settled, Shine, States } from "#skin/skin";
 import { css } from "#twin/color";
 
 const WAYS = {
@@ -82,40 +83,73 @@ function saysOf(state: Settled, { look, isRunning, isApart, hasWords }: Way): re
 const taking = (ms: number): string => `transition-duration:${ms}ms`;
 const GLIDES = `transition:${["background-color", "box-shadow", "color", ...RUNNING].join(" 1ms,")} 1ms;transition-timing-function:cubic-bezier(.333,.667,.667,1)`;
 
+/** A state that a box can be in, and when it is. */
+interface When {
+  readonly is: string;
+  readonly state: Settled | undefined;
+  readonly ms?: number;
+  /** A finger is on nothing before it presses. */
+  readonly needsMouse?: boolean;
+}
+/** The states of a box beside the one that it's in most of the time. Each counts more than those before it. */
+function statesOf({ box, holds, needed, holdsUsed }: Cell, states: States): readonly When[] {
+  const isLive = isUsed(box.kind);
+  if (!isLive && needed === undefined) {
+    return [];
+  }
+  const { hover, press, both, on, off } = states;
+  const [me, ms] = [isLive ? "" : "[data-press]", states.ms[1]];
+  // While somebody presses something in it, only that one is held down.
+  const held = `${me}:active${holdsUsed && !isLive ? ":not(:has(:active))" : ""}`;
+  // Whoever types into a field doesn't hold it down, and nobody chooses one.
+  const isField = box.kind === "field" && !holds;
+  return [
+    { is: `${me}:hover`, state: hover, needsMouse: true },
+    { is: held, state: isField ? undefined : press, ms },
+    { is: `${held}:hover`, state: isField ? undefined : both, ms, needsMouse: true },
+    { is: ON, state: isLive && !isField ? on : undefined },
+    { is: OFF, state: isLive ? off : undefined },
+  ];
+}
+const ON = "[aria-current],[aria-pressed=true],[aria-checked=true]";
+/** A field that shares the rest stands one step inside of its box. */
+const OFF = ":disabled,:has(>:disabled),[aria-disabled=true]";
+
 function boxRules(me: string, cell: Cell): string {
-  const { look, box, holds, needed, holdsUsed } = cell;
+  const { look, box, holds } = cell;
   const { states } = look;
   if (!states) {
     return "";
   }
-  const { rest, off, hover, press, both, ms } = states;
-  const isField = box.kind === "field" && !holds;
-  const isUsed = box.kind === "button" || box.kind === "link" || isField;
-  // Whoever types into a field doesn't hold it down.
-  const [canTouch, canHold] = [isUsed || needed !== undefined, !isField];
-  const all = [rest, ...(canTouch ? [off, hover, press, both] : [])];
+  const { rest, hover, press, off, ms: times } = states;
+  const others = statesOf(cell, states).filter(({ state }) => state !== undefined);
+  const isRunning = [rest, ...others.map(({ state }) => state)].some(
+    (state) => state && isRun(state.fill),
+  );
   const isApart = isScroller(cell);
-  const isRunning = all.some((state) => state && isRun(state.fill));
   const way: Way = { look, isRunning, isApart, hasWords: !holds };
-  const says = (state: Settled): readonly string[] => saysOf(state, way);
-  const live = box.kind === "button" ? ":enabled" : isUsed ? "" : "[data-press]";
-  const held = `${live}:active${holdsUsed && !isUsed ? ":not(:has(:active))" : ""}`;
-  const isMoving = canTouch && (hover ?? press) !== undefined;
+  const glides = others.length > 0 && (hover ?? press) ? [GLIDES, taking(times[0])] : [];
+  const when = ({ is, state = rest, ms, needsMouse }: When): string => {
+    const time = ms === undefined ? [] : [taking(ms)];
+    // All of them ask for the same, so the last one counts.
+    const says = rule(`${me}:where(${is})`, [...saysOf(state, way), ...time]);
+    return needsMouse ? `@media(hover:hover){${says}}` : says;
+  };
   return [
-    rule(me, [...says(rest), ...(isMoving ? [GLIDES, taking(ms[0])] : [])]),
+    rule(me, [...saysOf(rest, way), ...glides]),
     isApart ? rule(`${me}::after`, edgeOf(look, rest)) : "",
-    box.kind === "button" ? rule(`${me}:disabled`, says(off)) : "",
-    canTouch && hover ? onMouse(rule(`${me}${live}:hover`, says(hover))) : "",
-    canTouch && canHold && press ? rule(`${me}${held}`, [...says(press), taking(ms[1])]) : "",
-    canTouch && canHold && both ? onMouse(rule(`${me}${held}:hover`, says(both))) : "",
+    ...others.map(when),
+    box.kind === "field" && !holds
+      ? rule(`${me}:disabled::placeholder,${me} :disabled::placeholder`, [`color:${css(off.ink)}`])
+      : "",
   ].join("");
 }
-/** A finger is on nothing before it presses. */
-const onMouse = (rules: string): string => `@media(hover:hover){${rules}}`;
 /** Only the edge of a box, over what scrolls in it. */
 const edgeOf = (look: Full, state: Settled): readonly string[] => {
   const [picture] = pictureOf(look, state);
-  return picture ? [`background:${picture}`] : lineOf(look, state).map((line) => `box-shadow:${line}`);
+  return picture
+    ? [`background:${picture}`]
+    : lineOf(look, state).map((line) => `box-shadow:${line}`);
 };
 
 function behindRule({ behind, ground }: Paper): string {

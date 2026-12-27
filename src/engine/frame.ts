@@ -129,8 +129,9 @@ const asItIs = (size: number): number => size;
 const whole = (size: number, { isMoving }: View): number =>
   isMoving ? size : Math.floor(size + 0.5 + TIE);
 /** Rows far away from what can be seen aren't even drawn. */
-function canBeSeen({ w, h }: Part, x: number, y: number, { scale, clip, more = 0 }: View): boolean {
-  const [right, bottom] = [x + (w[0] ?? 0) * scale + more, y + (h[0] ?? 0) * scale + more];
-  const [left, top] = [x - more, y - more];
-  return left < clip.right && right >= clip.left && top < clip.bottom && bottom >= clip.top;
+function canBeSeen({ w, h, list }: Part, x: number, y: number, view: View): boolean {
+  const { scale, clip, more = 0 } = view;
+  const by = more + list.reach * scale;
+  const [right, bottom] = [x + (w[0] ?? 0) * scale + by, y + (h[0] ?? 0) * scale + by];
+  return x - by < clip.right && right >= clip.left && y - by < clip.bottom && bottom >= clip.top;
 }

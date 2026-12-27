@@ -1,7 +1,7 @@
 // Draws the boxes of a page with flesh, and knows which of them the mouse is on. A box glides from one state to the
 // next, and it can turn around on its way. There's no clock in here: the player says what time it is.
 import type { Dresser, Spot } from "#engine/flesh";
-import { canPress, type Part } from "#engine/given";
+import { isOff, isOn, type Part } from "#engine/given";
 import { type Cell, isScroller } from "#engine/page";
 import type { Rect, Shapes } from "#engine/shape";
 import {
@@ -54,7 +54,11 @@ export class Tailor implements Dresser {
     return [...(this.glides.get(part)?.values() ?? [])].some((glide) => this.partOf(glide) < 1);
   }
   touch(hovered: readonly Spot[], held: Spot | undefined): readonly Part[] {
-    const spots = [...this.hovered, ...hovered, ...[this.held, held].filter((one) => one !== undefined)];
+    const spots = [
+      ...this.hovered,
+      ...hovered,
+      ...[this.held, held].filter((one) => one !== undefined),
+    ];
     const states = (): readonly (Settled | undefined)[] =>
       spots.map(({ part, at }) => this.stateOf(part, part.list.cells[at] as Cell));
     const before = states();
@@ -93,10 +97,15 @@ export class Tailor implements Dresser {
     this.known.set(state, known);
     return known;
   }
-  private stateOf(part: Part, { at, box, look }: Cell): Settled | undefined {
+  private stateOf(part: Part, cell: Cell): Settled | undefined {
+    const { at, look } = cell;
     const { states } = look;
-    if (!states || (box.kind === "button" && !canPress(part.given[at]))) {
+    if (!states || isOff(cell, part.given[at])) {
       return states?.off;
+    }
+    // Whatever somebody has chosen stays like that, also under the mouse.
+    if (isOn(cell, part.given[at])) {
+      return states.on;
     }
     const isIt = (spot: Spot | undefined): boolean => spot?.part === part && spot.at === at;
     const [isOver, isHeld] = [this.hovered.some(isIt), isIt(this.held)];
@@ -131,4 +140,5 @@ export class Tailor implements Dresser {
 }
 const withoutEdge = (all: Numbers): Numbers => all.map((one, k) => (k > 2 && k < 6 ? 0 : one));
 /** Only its edge: no fill, no shadow and no light. */
-const onlyEdge = (all: Numbers): Numbers => all.map((one, k) => (k < 3 || k === 6 || k === 7 ? 0 : one));
+const onlyEdge = (all: Numbers): Numbers =>
+  all.map((one, k) => (k < 3 || k === 6 || k === 7 ? 0 : one));

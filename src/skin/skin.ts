@@ -157,6 +157,8 @@ export interface More extends StateLook {
   readonly press?: TouchLook;
   /** While nobody can use it. */
   readonly off?: StateLook;
+  /** It's the button or the link that somebody has chosen, such as the place one is at. */
+  readonly on?: StateLook;
 }
 /** How one kind of box looks, with everything that a look can say. */
 export interface BoxLook extends Omit<Look, keyof Colors | "more">, More {}
@@ -165,6 +167,7 @@ export interface DarkLook extends DarkState {
   readonly hover?: DarkState;
   readonly press?: DarkState;
   readonly off?: DarkState;
+  readonly on?: DarkState;
 }
 type DarkState = Pick<StateLook, "fill" | "edge" | "ink" | "light">;
 
@@ -212,6 +215,8 @@ export interface Full {
   readonly on: Off;
   /** Everything beyond flat colors, for each state that the box can be in. */
   readonly states?: States | undefined;
+  /** So far its shadow or its light goes beyond it. */
+  readonly reach?: number;
 }
 /** A halo with its color. How much of that one sees says how strong it is. */
 export interface Shine {
@@ -230,6 +235,7 @@ export interface Settled {
 export interface States {
   readonly rest: Settled;
   readonly off: Settled;
+  readonly on: Settled;
   /** Without them, it looks the same under the mouse or held down. */
   readonly hover?: Settled | undefined;
   readonly press?: Settled | undefined;
@@ -265,7 +271,10 @@ function looksOfKind({ kinds }: Skin, { box, holds }: Seen): readonly (Look | un
   const plain = kinds[holds ? (box.row ? "row" : "column") : "box"];
   return [plain, own && colorsOf(own)];
 }
-const COLORS = ["fill", "edge", "ink", "pressed", "off", "on"] as const satisfies (keyof Colors)[];
+const COLORS = [
+  ...(["fill", "edge", "ink", "pressed", "off", "on"] as const satisfies (keyof Colors)[]),
+  "more",
+] as const;
 const colorsOf = (look: Look): Look =>
   Object.fromEntries(COLORS.flatMap((color) => (color in look ? [[color, look[color]]] : [])));
 
@@ -379,7 +388,9 @@ export function larger(skin: Skin, by: number): Skin {
     };
   };
   const all = (looks: Named<Look> = {}): Readonly<Record<string, Look>> =>
-    Object.fromEntries(Object.entries(looks).flatMap(([name, look]) => (look ? [[name, own(look)]] : [])));
+    Object.fromEntries(
+      Object.entries(looks).flatMap(([name, look]) => (look ? [[name, own(look)]] : [])),
+    );
   const own = (look: Look): Look => (look.words ? { ...look, words: grow(look.words) } : look);
   const { words, names, kinds, boxes, many = {}, low = {}, inOver = {}, over = {} } = skin;
   return {

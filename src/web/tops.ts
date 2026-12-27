@@ -4,10 +4,10 @@
 //
 // The browser could open a dialog itself, above everything else. But then it lies outside of its page,
 // and has to be put into its place again whenever the page moves or gets another size.
-import type { Spot } from "#engine/flesh";
 import { handsOf } from "#engine/given";
 import { focusedIn, focusFirst, outwards } from "#web/focus";
 import type { Stage } from "#web/hands";
+import type { Spot } from "#web/twin";
 
 /** From the CloseWatcher API: some browsers tell a page about the back button. */
 interface Watcher {

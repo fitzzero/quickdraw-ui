@@ -108,7 +108,10 @@ export class Picture implements Scene {
     }
     const { shapes, places } = this.onWay(now) ?? (this.compose(now, false), composer);
     painter.take(pictures.store, pictures.fresh);
-    const size = { wide: Math.round(now.wide * this.scale), high: Math.round(now.high * this.scale) };
+    const size = {
+      wide: Math.round(now.wide * this.scale),
+      high: Math.round(now.high * this.scale),
+    };
     painter.paint({ shapes, places, ...size, ground: twin.page.skin.paper.ground });
   }
   close(): void {
@@ -195,7 +198,8 @@ export class Picture implements Scene {
     if (!list?.isLong) {
       return list?.rows ?? [];
     }
-    const rows = this.isWhole ? list.around() : list.seen;
+    const { seen, pitch, cells } = list;
+    const rows = list.around(this.isWhole ? seen.length : Math.ceil(cells.reach / pitch));
     for (const row of rows) {
       if (!this.done.has(row)) {
         this.done.add(row);

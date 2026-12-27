@@ -112,14 +112,7 @@ export class Shapes {
     this.count += end - start;
   }
   /** Room for one more shape. Says where its numbers begin. */
-  next(
-    x: number,
-    y: number,
-    wide: number,
-    high: number,
-    place: number,
-    kind: number,
-  ): number {
+  next(x: number, y: number, wide: number, high: number, place: number, kind: number): number {
     this.grow(1);
     const at = this.count * SHAPE;
     this.count++;
