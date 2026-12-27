@@ -48,6 +48,56 @@ export async function keyboardOf(page: Page): Promise<(high: number) => Promise<
     page.evaluate((by) => (window as unknown as { cover: (by: number) => void }).cover(by), high);
 }
 
+/**
+ * After a moment without moving, a press on the board lifts a box. While a test only moves its hand from `down` to
+ * `move` or `up`, that clock stands still, however slow the machine is.
+ */
+function holdTimers(isOn: boolean): void {
+  interface Held {
+    readonly hold: (now: boolean) => void;
+    readonly run: () => void;
+  }
+  const host = window as unknown as { held?: Held };
+  if (!host.held) {
+    const [set, clear] = [window.setTimeout.bind(window), window.clearTimeout.bind(window)];
+    const waiting = new Map<number, readonly [() => void, number]>();
+    let [isHolding, next] = [false, 0];
+    window.setTimeout = ((then: TimerHandler, time = 0, ...rest: readonly unknown[]) => {
+      if (isHolding && time >= 200 && typeof then === "function") {
+        waiting.set(--next, [() => (then as (...of: readonly unknown[]) => void)(...rest), time]);
+        return next;
+      }
+      return set(then, time, ...rest);
+    }) as typeof window.setTimeout;
+    window.clearTimeout = ((id?: number) => {
+      if (id !== undefined && id < 0) {
+        waiting.delete(id);
+      } else {
+        clear(id);
+      }
+    }) as typeof window.clearTimeout;
+    host.held = {
+      hold: (now) => {
+        isHolding = now;
+        if (!now) {
+          for (const [then, time] of waiting.values()) {
+            set(then, time);
+          }
+          waiting.clear();
+        }
+      },
+      run: () => {
+        const all = [...waiting.values()];
+        waiting.clear();
+        for (const [then] of all) {
+          then();
+        }
+      },
+    };
+  }
+  host.held.hold(isOn);
+}
+
 /** A board that isn't the whole page, and where it begins. */
 interface Part {
   readonly frame: Frame;
@@ -211,7 +261,13 @@ export class Board {
 
   // --- one hand
 
+  private async holdClock(isOn: boolean): Promise<void> {
+    if (!this.pass) {
+      await this.frame.evaluate(holdTimers, isOn);
+    }
+  }
   async down([x, y]: Point): Promise<void> {
+    await this.holdClock(true);
     if (this.touch) {
       await this.fingers([[x, y]], "touchStart");
     } else {
@@ -219,14 +275,26 @@ export class Board {
       await this.page.mouse.down();
     }
   }
+  /** The hand waits where it is, until the board lifts what is under it or lets a finger draw. */
+  async wait(): Promise<void> {
+    if (this.pass) {
+      await this.pass(500);
+      return;
+    }
+    await this.frame.evaluate(() => {
+      (window as unknown as { held?: { run: () => void } }).held?.run();
+    });
+  }
   async move([fromX, fromY]: Point, [x, y]: Point, steps = 5): Promise<void> {
     for (let k = 1; k <= steps; k++) {
       const at: Point = [fromX + ((x - fromX) * k) / steps, fromY + ((y - fromY) * k) / steps];
       await (this.touch ? this.fingers([at], "touchMove") : this.page.mouse.move(...at));
     }
+    await this.holdClock(false);
   }
   async up(): Promise<void> {
     await (this.touch ? this.fingers([], "touchEnd") : this.page.mouse.up());
+    await this.holdClock(false);
     await this.rest();
   }
   async pull(from: Point, to: Point, steps?: number): Promise<void> {
