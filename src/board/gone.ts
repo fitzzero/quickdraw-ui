@@ -21,24 +21,25 @@ export function gone(tree: Tree, path: string): Gone {
   return { changes: [...changes, ...left], whole, says: whereTo(path, given) };
 }
 
-/** Summarizes a multi-step page deletion into one sentence when parts moved to other pages. */
-export function onePageGone(before: Tree, after: Tree, did: readonly Did[]): readonly Did[] {
+/** One sentence for a deleted page whose parts moved elsewhere, or `undefined` when its steps say enough. */
+export function onePageGone(
+  before: Tree,
+  after: Tree,
+  did: readonly Did[],
+): readonly string[] | undefined {
   if (did.length <= 1 || after.boxes.length !== before.boxes.length - 1) {
-    return did;
+    return undefined;
   }
   const removed = before.boxes.filter((b) => !after.boxes.some((a) => a.name === b.name));
   const page = removed.length === 1 ? removed[0]?.name : undefined;
   if (page === undefined || !did.some(({ done }) => done.do === "remove" && done.box === page)) {
-    return did;
+    return undefined;
   }
   const where = whereTo(page, away(before, page).given);
   if (where === undefined) {
-    return did;
+    return undefined;
   }
-  const says = `${page} is gone, and ${where[0]?.toLowerCase() ?? ""}${where.slice(1, -1)}`;
-  return [
-    { says, done: { do: "remove", box: page }, back: [...did].reverse().flatMap((d) => d.back) },
-  ];
+  return [`${page} is gone, and ${where[0]?.toLowerCase() ?? ""}${where.slice(1, -1)}`];
 }
 
 /** So many names one reads at a glance. */

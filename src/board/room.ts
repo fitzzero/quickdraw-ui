@@ -21,20 +21,20 @@ import {
   type UndoPlan,
 } from "#board/beside";
 import { wrongHand, wrongSent } from "#board/check";
-import { onePageGone } from "#board/gone";
 import { wrongTreeSize } from "#board/limits";
+import { followInRoom, keptOf, type Tree } from "#board/room-follow";
 import { signed } from "#board/signed";
-import { doneOf, followStep, type Moved, now, type Spot } from "#board/stroke";
+import { doneOf, type Moved, now, type Spot } from "#board/stroke";
 import { serverAddedPathsOf, takeRoomChanges } from "#board/transport";
 import type { Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
-import { entryAt, isIn, nameIn } from "#bones/address";
+import { isIn, nameIn } from "#bones/address";
 import { readText, writeText } from "#bones/text";
-
-type Tree = ReturnType<typeof readText>["tree"];
 
 export interface Kept {
   readonly stroke: Stroke;
   readonly did: HistoryEntry["did"];
+  /** What one tells somebody of this stroke when that is shorter than its steps. */
+  readonly says?: readonly string[];
   readonly moved: Moved;
   /** The drawing before this stroke. */
   readonly before: Tree;
@@ -158,7 +158,6 @@ export class Room {
   private readonly priorDone: Map<string, number>;
   private readonly runs: readonly (readonly [number, string])[];
   private readonly kept: Kept[] = [];
-  private readonly fullDid = new WeakMap<Kept, HistoryEntry["did"]>();
   private readonly busy = new Map<string, Held>();
   private readonly passed = new Set<string>();
   /** What this run has refused, by the number of the stroke. */
@@ -252,7 +251,7 @@ export class Room {
     return this.kept.map((one) => ({
       id: one.stroke.id,
       page: one.stroke.page,
-      did: this.fullDid.get(one) ?? one.did,
+      did: one.did,
       moved: one.moved,
       ...(one.stroke.beside && { beside: one.stroke.beside }),
       ...(one.besideBack && { besideBack: one.besideBack }),
@@ -310,23 +309,7 @@ export class Room {
 
   /** Where a pin known at stroke `n` stands now, or which stroke removed its box. */
   follow(spot: Spot | string, n: number): Spot {
-    let here: Spot = typeof spot === "string" ? { on: spot } : spot;
-    for (const one of this.priorMoved) {
-      if (one.n > n) {
-        here = followStep(here, one.moved);
-      }
-    }
-    for (const one of this.kept) {
-      if (one.stroke.n > n) {
-        here = followStep(here, {
-          id: one.stroke.id,
-          ...(one.stroke.undoes !== undefined && { undoes: one.stroke.undoes }),
-          did: this.fullDid.get(one) ?? one.did,
-          moved: one.moved,
-        });
-      }
-    }
-    return "on" in here && !entryAt(this.tree, here.on) ? { box: here.on, part: "" } : here;
+    return followInRoom(this.tree, this.priorMoved, this.kept, spot, n);
   }
 
   /**
@@ -462,19 +445,7 @@ export class Room {
       ...(beside && { beside }),
       ...(sent.undoes !== undefined && { undoes: sent.undoes }),
     };
-    const shownDid =
-      sent.undoes === undefined ? onePageGone(before, answer.tree, answer.did) : answer.did;
-    const kept: Kept = {
-      stroke,
-      did: shownDid,
-      moved: answer.moved,
-      before,
-      ...(besideBack && { besideBack }),
-    };
-    if (shownDid !== answer.did) {
-      this.fullDid.set(kept, answer.did);
-    }
-    this.kept.push(kept);
+    this.kept.push(keptOf(stroke, before, answer.tree, answer, besideBack));
     this.trimWindow();
     return stroke;
   }

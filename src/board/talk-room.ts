@@ -2,7 +2,7 @@
 // came. A board without a server has its talk here, and so do the demos and the tests.
 import type { Room } from "#board/room";
 import { firstWords } from "#board/says";
-import { followStep, type Spot } from "#board/since";
+import type { Spot } from "#board/since";
 import type { Hand, Pin, Talk, Thread, Who, Word } from "#board/wire";
 import { entryAt } from "#bones/address";
 
@@ -24,10 +24,8 @@ interface Kept {
   readonly words: Word[];
 }
 
-type PinRoom = Pick<Room, "n" | "tree" | "since"> & Partial<Pick<Room, "follow">>;
-
 export class TalkRoom {
-  private readonly room: PinRoom;
+  private readonly room: Pick<Room, "n" | "tree" | "follow">;
   private readonly now: () => number;
   /** The one with the newest word stands last. */
   private readonly all = new Map<string, Kept>();
@@ -41,7 +39,7 @@ export class TalkRoom {
   private told = "[]";
 
   /** `now` is the clock, in milliseconds since 1970. */
-  constructor(room: PinRoom, now: () => number) {
+  constructor(room: Pick<Room, "n" | "tree" | "follow">, now: () => number) {
     [this.room, this.now, this.n] = [room, now, room.n];
   }
   /** The talk as somebody has it who is here. */
@@ -148,23 +146,8 @@ export class TalkRoom {
   /** Somebody has drawn. The pins go along with their boxes. */
   follow(): void {
     const { room } = this;
-    const follow = room.follow?.bind(room);
-    if (follow) {
-      for (const kept of this.all.values()) {
-        kept.pins = kept.pins.map(({ n, ...spot }) => ({ n, ...follow(spot, this.n) }));
-      }
-    } else {
-      for (const { stroke, did, moved } of room.since(this.n)) {
-        const step = {
-          id: stroke.id,
-          ...(stroke.undoes !== undefined && { undoes: stroke.undoes }),
-          did,
-          moved,
-        };
-        for (const kept of this.all.values()) {
-          kept.pins = kept.pins.map(({ n, ...spot }) => ({ n, ...followStep(spot, step) }));
-        }
-      }
+    for (const kept of this.all.values()) {
+      kept.pins = kept.pins.map(({ n, ...spot }) => ({ n, ...room.follow(spot, this.n) }));
     }
     this.n = room.n;
     // Some can have gone, or can be back.

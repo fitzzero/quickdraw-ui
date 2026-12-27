@@ -529,9 +529,17 @@ Cart: screen, 390 x 844
   );
   expect(wrong).toEqual([]);
   expect(stroke?.n).toBe(1);
-  expect(room.since(0).flatMap(({ did }) => did.map(({ says }) => says))).toEqual([
+  const [kept] = room.since(0);
+  expect(kept?.says).toEqual([
     'Desk is gone, and its Side stands on "Phone" now, and its Main on "Cart"',
   ]);
+  expect(room.since(0).flatMap(({ says, did }) => says ?? did.map((one) => one.says))).toEqual([
+    'Desk is gone, and its Side stands on "Phone" now, and its Main on "Cart"',
+  ]);
+  // The full steps remain in `did`, so pins and history follow handed-over parts onto their new pages.
+  expect((kept?.did.length ?? 0) > 1).toBe(true);
+  expect(room.follow("Desk.Side", 0)).toEqual({ on: "Phone.Side" });
+  expect(room.follow("Desk.Main", 0)).toEqual({ on: "Cart.Main" });
   const plan = room.undo("ada");
   expect(plan).toBeDefined();
   if (plan) {
