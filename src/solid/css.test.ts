@@ -62,13 +62,13 @@ it("makes the side a part of whatever can be pressed, and lets the ring go aroun
   expect(save).toContain(`.qd>canvas:not([hidden])~.b0 .b${idOf("Save")}{contain:layout`);
   expect(save).toMatch(/::after\{content:"";[^}]*inset:0 0 -5px/);
   expect(save).toMatch(/:focus-visible::after\{outline:inherit;outline-color:#112233/);
-  // Where its lower end was belongs to it as well, for as long as it's further up.
-  expect(save).toMatch(/::before\{content:"";[^}]*inset:0 0 -9px;pointer-events:none/);
-  expect(save).toMatch(/:hover::before\{pointer-events:auto/);
+  // The place that it has at rest belongs to it as well, wherever it is. That counts from the middle of its face.
+  expect(save).toMatch(/::before\{content:"";[^}]*inset:0 0 -5px;[^}]*transform:var\(--qd-back\)/);
+  expect(save).toContain("transform-origin:50% calc(50% - 2.5px)");
   // One without a side keeps its own ring.
   const trips = sidesOf(always, "Trips");
-  expect(trips).toHaveLength(3);
-  expect(trips[1]).toContain("inset:0 0 -2px");
+  expect(trips).toHaveLength(2);
+  expect(trips[1]).toContain("inset:0 0 0px");
   // A row only is a thing when code lets somebody press it. And this one never comes.
   const chat = sidesOf(always, "Chat");
   expect(chat).toHaveLength(4);

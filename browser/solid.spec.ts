@@ -174,6 +174,30 @@ test("below a mouse that rests, nothing trembles, wherever that is", async ({ pa
   }
 });
 
+test("nor does it below a mouse that holds something down at its very edge", async ({ page }) => {
+  await open(page);
+  const [left, top, right, bottom] = await boxOf(thingOf(page, "Ben"));
+  const [x, y] = [left + 90, top + 30];
+  for (const [atX, atY] of [
+    ...[left - 0.4, left, left + 1, right - 1, right - 0.4, right].map((at) => [at, y] as const),
+    ...[-4, 0, 1, 2, 3, 4].map((by) => [x, top + by] as const),
+    ...[-1, 1, 3, 5].map((by) => [x, bottom + by] as const),
+  ]) {
+    await goTo(page, x, y);
+    await goTo(page, atX, atY);
+    await page.mouse.down();
+    await page.clock.runFor(600);
+    // A browser can take a while to say that the mouse is on something else now.
+    await see(page);
+    await page.clock.runFor(600);
+    await pictures(page);
+    await see(page);
+    await page.clock.runFor(600);
+    expect(await pictures(page), `at ${atX - left}, ${atY - top}`).toEqual([]);
+    await page.mouse.up();
+  }
+});
+
 test("it gives way below a press, comes up again, and has been pressed", async ({ page }) => {
   await open(page);
   const [left, top] = await boxOf(thingOf(page, "Ben"));
@@ -493,4 +517,38 @@ test("where the browser draws, nothing comes, and nothing is left behind", async
       return raised(page);
     })
     .toEqual(["Ben"]);
+});
+
+test("from one look to another, what is up goes down as the sides get thinner, and comes with them", async ({
+  page,
+}) => {
+  await open(page);
+  const [left, top] = await boxOf(thingOf(page, "Ben"));
+  await goTo(page, left + 90, top + 30);
+  /** How far up the row is in each picture on the way to this look. */
+  const wear = async (name: "flat" | "solid"): Promise<readonly number[]> => {
+    await pictures(page);
+    await page.evaluate((skin) => (window as unknown as Hatch).app.wear(skin), name);
+    await page.clock.runFor(1000);
+    const all = await pictures(page);
+    expectAlong(all);
+    // More than a few of them, and after the last one nothing runs.
+    expect(all.length).toBeGreaterThan(9);
+    await page.clock.runFor(500);
+    expect(await pictures(page)).toEqual([]);
+    return all.map(({ drawn: [row] }) => top - (row?.[1] ?? top));
+  };
+  const down = await wear("flat");
+  expect(await raised(page)).toEqual([]);
+  const up = await wear("solid");
+  expect(await raised(page)).toEqual(["Ben"]);
+  for (const all of [[...down].reverse(), up]) {
+    const [first = Number.NaN, last = 0] = [all[0], all.at(-1)];
+    expect(first).toBeLessThan(0.5);
+    expect(last).toBeGreaterThan(4);
+    // It never turns around on its way, and never jumps.
+    const steps = all.slice(1).map((one, k) => one - (all[k] ?? 0));
+    expect(Math.min(...steps)).toBeGreaterThan(-0.01);
+    expect(Math.max(...steps)).toBeLessThan(1);
+  }
 });

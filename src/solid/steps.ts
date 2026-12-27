@@ -4,6 +4,7 @@
 import type { Pose, Raised } from "#engine/flesh";
 import { rectOf } from "#engine/given";
 import type { Rect } from "#engine/shape";
+import { backFrom } from "#solid/lean";
 import type { Posed } from "#solid/raise";
 
 /** So many pixels an element can be away from its thing: on the way, and when nothing moves any more. */
@@ -16,11 +17,11 @@ export const inSteps = (
   before: readonly Raised[],
   isMoving: boolean,
 ): readonly Raised[] =>
-  raised.map((one) => {
-    const { part, at, pose } = one;
-    const last = before.find((other) => other.part === part && other.at === at)?.step;
-    const far = between(last ?? FLAT, pose, rectOf(part, at));
-    return { ...one, step: far < (isMoving ? ON_ITS_WAY : THERE) ? last : pose };
+  raised.map(({ part, at, pose }) => {
+    const now = { there: pose, back: backFrom(pose) };
+    const last = before.find((one) => one.part === part && one.at === at)?.step;
+    const far = between(last?.there ?? FLAT, pose, rectOf(part, at));
+    return { part, at, now, step: far < (isMoving ? ON_ITS_WAY : THERE) ? last : now };
   });
 
 /** How far apart the corners of a thing are in these two, at most. */

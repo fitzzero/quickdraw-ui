@@ -4,6 +4,7 @@ import { drawing, row, screen, text } from "#draw/index";
 import { layPage } from "#engine/fixture";
 import type { Raised } from "#engine/flesh";
 import { stanceOf } from "#solid/lean";
+import type { Posed } from "#solid/raise";
 import { inSteps } from "#solid/steps";
 
 const Page = drawing({
@@ -23,7 +24,7 @@ const goes = (
   of: typeof part,
   rises: number,
   mouse: readonly [number, number] = [0, 0],
-): Omit<Raised, "step"> => ({
+): Posed => ({
   part: of,
   at: 0,
   pose: stanceOf({ ...SIZE, rises }, mouse).pose,
@@ -45,19 +46,19 @@ it("goes along in a few steps, and is there at the end", () => {
   expect(steps[0]).toBeUndefined();
   // The last one was so near that nobody could tell. Half a pixel more, and it goes there.
   see(5.5, false);
-  expect(steps.at(-1)).toEqual(goes(first, 5.5).pose);
+  expect(steps.at(-1)?.there).toEqual(goes(first, 5.5).pose);
 });
 
 it("follows the corners, and those of each thing by itself", () => {
   const near = goes(first, 5, [-200, -30]);
   const before = inSteps([near, goes(second, 5)], [], false);
-  expect(before.map(({ step }) => step)).toEqual([near.pose, goes(second, 5).pose]);
+  expect(before.map(({ step }) => step?.there)).toEqual([near.pose, goes(second, 5).pose]);
   // The middle of the first one stays where it is, and its corners don't.
   const now = inSteps([goes(first, 5, [200, 30]), goes(second, 5)], before, false);
-  expect(now[0]?.step).toEqual(goes(first, 5, [200, 30]).pose);
+  expect(now[0]?.step?.there).toEqual(goes(first, 5, [200, 30]).pose);
   expect(now[1]?.step).toBe(before[1]?.step);
   // A mouse that only trembles moves nothing.
   const later = inSteps([goes(first, 5, [198, 30])], now, false);
   expect(later[0]?.step).toBe(now[0]?.step);
-  expect(later[0]?.pose).not.toEqual(now[0]?.pose);
+  expect(later[0]?.now).not.toEqual(now[0]?.now);
 });

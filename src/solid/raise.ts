@@ -1,7 +1,7 @@
 // A picture is put together, and some things in it have come toward the hand. Each of them gets a place of its own there,
 // and so does everything on it: words, faces and buttons. So all of that goes along, and while a thing only leans, no
 // shape on the page is made anew.
-import type { Hand, Pose, Raised, Shot } from "#engine/flesh";
+import type { Hand, Pose, Shot, Spot } from "#engine/flesh";
 import { type Part, rectOf } from "#engine/given";
 import type { Cell } from "#engine/page";
 import { PLACE, type Places } from "#engine/places";
@@ -16,7 +16,9 @@ export interface Doing extends Pick<Hand, "mouse" | "much"> {
   readonly comeOf: (part: Part) => ReadonlyMap<number, Come> | undefined;
 }
 /** A box that has come, and where one sees it. */
-export type Posed = Omit<Raised, "step">;
+export interface Posed extends Spot {
+  readonly pose: Pose;
+}
 /** A thing that has come, where one sees it in the window. */
 interface Up {
   /** Counted from the corner of the window. */

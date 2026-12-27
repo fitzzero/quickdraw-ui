@@ -90,14 +90,19 @@ export interface Hand {
  * by, because whatever is nearer looks larger. All of it counts from the middle of the box, in pixels of the page.
  */
 export type Pose = readonly number[];
+/** Where one sees such a box, and the way back from there to where it is at rest. */
+export interface Stance {
+  readonly there: Pose;
+  readonly back: Pose;
+}
 /** A box that has come toward the hand. */
 export interface Raised extends Spot {
-  readonly pose: Pose;
+  readonly now: Stance;
   /**
    * The same for its element, while nobody sees that. For a browser, each step of an element is more work than all of the
    * picture. So this one stays the same until that is too far away. Without it, the element is still at rest.
    */
-  readonly step: Pose | undefined;
+  readonly step: Stance | undefined;
 }
 
 /** All shapes of a picture, and which part of the page each of them belongs to. */

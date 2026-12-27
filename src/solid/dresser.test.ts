@@ -6,7 +6,9 @@ import type { Raised, Shot, Spot } from "#engine/flesh";
 import type { Part } from "#engine/given";
 import { Places } from "#engine/places";
 import { type Rect, Shapes } from "#engine/shape";
-import { asLook } from "#flesh/dress";
+import { WAY, Way } from "#flesh/change";
+import { asLook, dress as dressFlat } from "#flesh/dress";
+import { Tailor } from "#flesh/dresser";
 import { type Numbers, read, THICK } from "#flesh/numbers";
 import { bones } from "#skin/bones";
 import { dress } from "#solid/dress";
@@ -35,14 +37,18 @@ const skin = dress(Page, {
   },
   many: { fill: WHITE, thick: 6, hover: { rises: 5, leans: 3 } },
 });
+const flat = dressFlat(Page, {
+  ...{ name: "y", words, paper: { ...paper, depths: [0] }, behind: { fill: WHITE } },
+  kinds: { button: { fill: BLACK } },
+});
 const nothing = (): void => undefined;
-const newPage = (): Fixture =>
+const newPage = (own = skin): Fixture =>
   layPage(
     Page,
     "Home",
     { wide: 400, high: 800 },
     {
-      skin,
+      skin: own,
       values: {
         ...{ Save: nothing, Loud: { on: false, onToggle: nothing }, Face: { src: "x", says: "x" } },
         Card: {
@@ -80,8 +86,8 @@ function draw(
 }
 /** How many pixels it is above its place, and how much one side of it is nearer than the other one. */
 const upBy = (raised: Raised | undefined): number =>
-  Math.round(-(raised?.pose[5] ?? 0) * 10) / 10 + 0;
-const turnOf = (raised: Raised | undefined): number => Math.abs(raised?.pose[6] ?? 0);
+  Math.round(-(raised?.now.there[5] ?? 0) * 10) / 10 + 0;
+const turnOf = (raised: Raised | undefined): number => Math.abs(raised?.now.there[6] ?? 0);
 
 it("comes, leans and goes back with the colors, and is at rest after that", () => {
   const [{ part, find }, carpenter] = [newPage(), new Carpenter(skin.paper)];
@@ -193,6 +199,32 @@ it("lets the knob of a switch stand on its track, and go in while somebody press
   // Only its knob does that. The switch and its words stay where they are.
   const shot = { shapes: new Shapes(), places: new Places(), parts: [{ part, first: 0 }] };
   expect(carpenter.raise(shot, { mouse: undefined, much: 1, isMoving: true })).toEqual([]);
+});
+
+it("lets a side grow on the way from a flat look, and shrink on the way back", () => {
+  const { part } = newPage();
+  /** The same page in this look. */
+  const shotOf = ({ part: { list }, find }: Fixture, tailor: Tailor): Shot => {
+    const [shapes, places] = [new Shapes(), new Places()];
+    part.list = list;
+    tailor.begin(0, true);
+    tailor.open(part);
+    tailor.box(part, find("Save"), RECT, shapes);
+    places.add(0, 0, 1, { left: 0, top: 0, right: 400, bottom: 800, round: 0 });
+    return { shapes, places, parts: [{ part, first: 0 }] };
+  };
+  const without = shotOf(newPage(flat), new Tailor(flat.paper));
+  const thick = shotOf(newPage(), new Carpenter(skin.paper));
+  const thickOn = (from: Shot, to: Shot): readonly (number | undefined)[] => {
+    const way = new Way(from);
+    return [0, WAY / 2, WAY * 0.9999].map((time) => {
+      const { shapes } = way.on(to, time) as Shot;
+      // The first one is its shadow, which falls from all of the thing.
+      return read(shapes, 0)[THICK];
+    });
+  };
+  expect(thickOn(without, thick)).toEqual([0, 2.5, 5]);
+  expect(thickOn(thick, without)).toEqual([5, 2.5, 0]);
 });
 
 it("puts a row that comes over all others", () => {

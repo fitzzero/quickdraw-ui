@@ -47,8 +47,8 @@ export async function boxOf(one: Locator): Promise<Box> {
  * where that element is, but it paints it without the perspective, on any page (measured with a bare `translateZ`).
  */
 export const paintsDepth = (browserName: string): boolean => browserName !== "webkit";
-/** A picture of the window. A browser's own frames don't go by our clock, so this waits until it has shown the last one. */
-export async function see(page: Page): Promise<Buffer> {
+/** Waits until a browser has shown all that is drawn. Its own frames don't go by our clock. */
+export async function shown(page: Page): Promise<void> {
   await page.evaluate(async () => {
     // Without a graphics card, all that is to be drawn can take longer than a frame. Asking for a pixel waits for that.
     const gl = document
@@ -66,6 +66,10 @@ export async function see(page: Page): Promise<Buffer> {
       });
     }
   });
+}
+/** A picture of the window, with the last one of the engine in it. */
+export async function see(page: Page): Promise<Buffer> {
+  await shown(page);
   return page.screenshot();
 }
 const lettersOf = (picture: Buffer): string => picture.toString("base64");
@@ -144,7 +148,8 @@ export function expectAlong(
   expect(all.length).toBeGreaterThan(0);
   for (const [k, { drawn, twin, raised: names }] of all.entries()) {
     const most = isSeen || k === all.length - 1 ? THERE : ON_ITS_WAY;
-    const lost = drawn.filter((box) => twin.every((one) => far(box, one) > most));
+    const nearest = (box: Box): number => Math.min(...twin.map((one) => far(box, one)));
+    const lost = drawn.filter((box) => nearest(box) > most).map((box) => [nearest(box), ...box]);
     const says = `drawn, but no element is there: ${JSON.stringify(lost)}. Up are: ${names.join(", ")}`;
     expect([0, gone * BOXES], says).toContain(lost.length);
     // Whatever isn't at rest is a box that one sees.

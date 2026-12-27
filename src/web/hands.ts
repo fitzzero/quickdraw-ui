@@ -42,6 +42,8 @@ const HOVERED = "button:enabled,a,input,textarea,[data-press]";
 const SOON = 80;
 /** A hand that presses can tremble so many pixels. */
 const STILL = 10;
+/** So often it looks again by itself, at most. Things on a thing come after that one, and then it has to be quiet. */
+const AGAIN = 4;
 /** A press that has begun: on what, where that was, and where the hand was. */
 interface Down {
   readonly element: Element;
@@ -66,6 +68,8 @@ export class Hands {
   /** Where the mouse is. It's nowhere while it's not on the page, or after a finger. Until it moves, nobody knows. */
   private mouse: Point | null | undefined;
   private readonly hovers = matchMedia("(hover: hover)");
+  /** How often it has done so since something else has happened. */
+  private again = 0;
   private soon = 0;
 
   constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
@@ -119,16 +123,24 @@ export class Hands {
     document.addEventListener("keydown", everywhere, { signal });
   }
   /** Only a mouse is somewhere before it presses, or a pen. */
-  private move({ clientX, clientY, pointerType }: PointerEvent): void {
-    this.mouse = pointerType === "touch" ? null : [clientX, clientY];
+  private move(event: PointerEvent): void {
+    const { clientX, clientY, pointerType, buttons } = event;
+    const isFinger = pointerType === "touch";
+    if (this.isDown && !isFinger && buttons === 0) {
+      // Somebody has let go where no browser says so, such as on a scroll bar.
+      this.letGo(event);
+    }
+    this.mouse = isFinger ? null : [clientX, clientY];
+    this.again = 0;
     this.stage.touch({ mouse: this.mouse ?? undefined });
   }
   /**
    * What the mouse is on, and what somebody holds down. It may have rested on a box since before this page was ours, or since
    * before its boxes were these, and no browser says that again. Nor does it when rows glide away below a mouse that rests.
    */
-  look(): void {
+  look(again = 0): void {
     const { root, stage, isDown, mouse } = this;
+    this.again = again;
     if (this.hovers.matches && mouse !== null) {
       const home = root.getRootNode() as Document | ShadowRoot;
       const isOn = (): Element | undefined => [...root.querySelectorAll(":hover")].at(-1);
@@ -136,6 +148,15 @@ export class Hands {
     }
     if (isDown) {
       stage.touch({ held: this.held() });
+    }
+  }
+  /**
+   * Whatever has come up is there, and with it everything on it. So the mouse can be on something else now, and no browser
+   * says that either.
+   */
+  settle(): void {
+    if (this.again < AGAIN) {
+      this.look(this.again + 1);
     }
   }
   /** The box of an element. Some fields stand one step inside of theirs. */
@@ -232,9 +253,13 @@ export class Hands {
       stage.touch({ held: this.held() });
     }
   }
+  /** While somebody holds something down, the mouse is on nothing else, wherever it goes. In a browser, that's the same. */
   private over(target: EventTarget | null): void {
+    const held = this.isDown ? this.down?.element : undefined;
     const inside = target instanceof Element ? [...outwards(target, this.root)] : [];
-    const found = inside.filter((element) => element.matches(HOVERED));
+    const found = inside.filter(
+      (element) => element.matches(HOVERED) && (!held || element.contains(held)),
+    );
     this.stage.touch({ hovered: found.flatMap((element) => this.spotOf(element) ?? []) });
   }
   private held(): Spot | undefined {
@@ -253,6 +278,8 @@ export class Hands {
     } else {
       stage.touch({ held: undefined });
     }
+    // By now it can be on something else, and the browser has said so long ago.
+    this.look();
   }
 
   // --- the keyboard

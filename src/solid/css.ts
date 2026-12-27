@@ -20,29 +20,26 @@ const BEHIND = 'content:"";position:absolute;z-index:-1;align-self:auto;border-r
 
 export const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => {
   const { thick = 0, states } = cell.look;
-  const rises = Math.max(0, states?.hover?.rises ?? 0);
-  if (thick + rises === 0 || !isThing(cell)) {
+  const canMove = [states?.hover, states?.press].some((one) => one?.rises || one?.leans);
+  if (!isThing(cell) || (thick === 0 && !canMove)) {
     return "";
   }
   const own = isUsed(cell.box.kind) ? me : `${me}[data-press]`;
+  const below = `${BEHIND};inset:0 0 ${-thick}px;pointer-events:inherit`;
   const side = [
-    `${own}::after{${BEHIND};inset:0 0 ${-thick}px;pointer-events:inherit}`,
+    `${own}::after{${below}}`,
     `${own}:focus-visible{outline-color:transparent}`,
     `${own}:focus-visible::after{outline:inherit;outline-color:${css(paper.ring)};outline-offset:inherit}`,
   ];
-  // As it comes, it leaves the place where its lower end was. A mouse that rests there would lose it, and it would go back
-  // and come again without end. So for a while, that place belongs to it as well. It's always there, or a browser would lay
-  // out and paint the page anew for each thing that the mouse goes over. A name would need the same room.
-  const canStay = rises > 0 && (!names || cell.named === undefined);
-  const below = [
-    `${own}::before{${BEHIND};inset:0 0 ${-thick - rises}px;pointer-events:none}`,
-    `${own}:hover::before{pointer-events:auto}`,
-  ].join("");
+  // As it comes, it leaves a part of the place that it has at rest. A mouse that rests there would lose it, and it would go
+  // back and come again without end. So as long as it isn't at rest, that place belongs to it as well. Its element says how
+  // to get back there, counted from the middle of its face. A name would need the same room.
+  const hold = `${own}::before{${below};transform:var(--qd-back);transform-origin:50% calc(50% - ${thick / 2}px)}`;
   return [
-    // With `contain`, what sticks out of it is only to be seen, so no list gets longer by that. And with a `transform` at
-    // rest, a browser has nothing to lay out when it comes.
-    `${own}{contain:layout;transform:translate(0)}`,
+    // With `contain`, what sticks out of it is only to be seen, so no list gets longer by that. With a `transform` at rest, a
+    // browser has nothing to lay out when it comes. And what stands on it doesn't take the way back from it.
+    `${own}{contain:layout;transform:translate(0);--qd-back:none}`,
     ...(thick > 0 ? side : []),
-    canStay ? `@media(hover:hover) and (prefers-reduced-motion:no-preference){${below}}` : "",
+    canMove && (!names || cell.named === undefined) ? hold : "",
   ].join("");
 };

@@ -57,6 +57,26 @@ export const onto = (outer: Pose, own: Pose): Pose =>
       [0, 1, 2].reduce((sum, k) => sum + (outer[row + k] ?? 0) * (own[k * 3 + column] ?? 0), 0),
     ),
   );
+/** From where it is back to where it is at rest. Both together change nothing. */
+export function backFrom([
+  a = 1,
+  b = 0,
+  c = 0,
+  d = 0,
+  e = 1,
+  f = 0,
+  g = 0,
+  h = 0,
+  i = 1,
+]: Pose): Pose {
+  const all = [
+    ...[e * i - f * h, c * h - b * i, b * f - c * e],
+    ...[f * g - d * i, a * i - c * g, c * d - a * f],
+    ...[d * h - e * g, b * g - a * h, a * e - b * d],
+  ];
+  const { 8: whole = 1 } = all;
+  return all.map((one) => one / whole);
+}
 /** The same, counted from the corner of the window, for a thing with its middle here. A pixel of the page is so large there. */
 export const placed = (pose: Pose, [x, y]: Point, scale: number): Pose =>
   onto(onto([scale, 0, x, 0, scale, y, 0, 0, 1], pose), [

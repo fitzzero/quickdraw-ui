@@ -38,6 +38,7 @@ export interface State {
 /** What the window has of it. */
 export interface App {
   readonly set: (change: Partial<State>, how?: How) => void;
+  readonly state: () => State;
   readonly wear: (skin: keyof typeof SKINS) => void;
   readonly plain: (isPlain: boolean) => void;
   /** The names of all things that somebody has pressed. */
@@ -48,6 +49,8 @@ export interface App {
   readonly pictures: Picture[];
   /** Where everything is right now. */
   readonly now: () => Picture;
+  /** With the mouse there, these things should be up and aren't, or the other way round. */
+  readonly astray: (x: number, y: number, canRise: boolean) => readonly string[];
   /** Where somebody sees something in this picture of the window that they can't press, or the other way round. */
   readonly scan: (png: string, name: string, around: Box) => Promise<readonly string[]>;
   /** The box around everything in this picture that has more of one color than of the others. */
@@ -229,6 +232,15 @@ const now = (): Picture => {
     raised: things.map((one) => (one.querySelector("span,p") ?? one).textContent ?? ""),
   };
 };
+/** A thing is up when the mouse is on it, or on something that stands on it. */
+function astray(x: number, y: number, canRise: boolean): readonly string[] {
+  const below = document.elementFromPoint(x, y);
+  return [...root.querySelectorAll<HTMLElement>("[data-press],button")].flatMap((one) => {
+    const [isUp, isBelow] = [one.style.transform !== "", one.contains(below)];
+    const says = `${one.tagName} ${one.textContent}${one.getAttribute("aria-label") ?? ""}`;
+    return isUp === (isBelow && canRise) ? [] : [`${says} is ${isUp ? "up" : "at rest"}`];
+  });
+}
 /** The boxes with a row in the table that says how they stand there. */
 function drawnNow(): readonly Box[] {
   const floats = new Float32Array(shapes.buffer);
@@ -390,11 +402,12 @@ const isPlain = root.hasAttribute("data-plain");
 const checks = watch((what) => said.push(what));
 const playing = play(root, pageOf(state), { skin: SKINS.solid, isPlain, checks });
 const app: App = {
-  ...{ pressed, said, pictures, now, scan, find, differ, follow },
+  ...{ pressed, said, pictures, now, astray, scan, find, differ, follow },
   set: (change, how) => {
     state = { ...state, ...change };
     playing.show(pageOf(state), how);
   },
+  state: () => state,
   wear: (skin) => playing.wear(SKINS[skin]),
   plain: (isIt) => playing.setPlain(isIt),
 };

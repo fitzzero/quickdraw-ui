@@ -98,8 +98,7 @@ class Player implements Stage {
   constructor(root: HTMLElement, start: Begin, options: Options) {
     [this.root, this.options, this.skin] = [root, options, options.skin];
     this.isPlain = options.isPlain ?? false;
-    this.sheets = new Sheets(root);
-    this.size = new PageSize(root);
+    [this.sheets, this.size] = [new Sheets(root), new PageSize(root)];
     this.arrival = new Arrival(root, this.size);
     const come = (): void => {
       // Many can come at the same moment. All of them are there with the next frame.
@@ -307,7 +306,6 @@ class Player implements Stage {
   private start(): void {
     // Phones have room for only a few of them. Where the browser draws, nobody needs one.
     clearTimeout(this.retry);
-    this.retry = 0;
     if (this.over.signal.aborted || this.painter || this.isPlain || isHidden()) {
       return;
     }
@@ -386,7 +384,7 @@ class Player implements Stage {
       this.grow(typed);
     }
     this.look();
-    const { painter, twin, options, canDraw } = this;
+    const { painter, twin, canDraw } = this;
     const at = time ?? performance.now();
     this.glide(at);
     // Only now, or all of that would ask for one more frame.
@@ -409,14 +407,19 @@ class Player implements Stage {
     }
     this.hands.tops.stand(this.paper.isNow);
     if (painter && isDrawing) {
-      const picture = this.pictureNow();
-      this.isDue = picture.draw(painter, this.now(at));
-      options.checks?.picture(twin.part, picture.placeOf);
+      this.paint(painter, at);
     }
     this.turn(canDraw);
     if (isWaiting || this.isDue) {
       this.ask();
     }
+  }
+  private paint(painter: WebPainter, at: number): void {
+    const picture = this.pictureNow();
+    const settle = (): void => this.hands.settle();
+    // The mouse may be on something else by then, and that is one more picture.
+    this.isDue = picture.draw(painter, this.now(at), settle) || this.isDue;
+    this.options.checks?.picture(this.twin.part, picture.placeOf);
   }
   /** Whatever is on its way goes on, and then the mouse is on another row. Nothing gets stuck where it was. */
   private glide(time: number): void {
@@ -579,10 +582,9 @@ class Player implements Stage {
     cancelAnimationFrame(this.asked);
     clearTimeout(this.retry);
     this.picture?.close();
-    this.picture = undefined;
     this.painter?.close();
     // It may not have been ready yet, and nobody waits for it now.
-    this.painter = undefined;
+    [this.picture, this.painter] = [undefined, undefined];
     this.canvas.remove();
     this.faces.close();
     this.sheets.color(true);

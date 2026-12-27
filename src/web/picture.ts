@@ -130,8 +130,11 @@ export class Picture implements Scene {
     const hasMoved = touched.mouse?.join() !== before.mouse?.join();
     return parts.size > 0 || (hasMoved && dresser?.isLeaning?.() === true);
   }
-  /** Says whether there has to be another picture, because something still moves by itself. */
-  draw(painter: WebPainter, now: Now): boolean {
+  /**
+   * Says whether there has to be another picture, because something still moves by itself. When nothing does, and an element
+   * has gone somewhere since the last time, it calls `settle`.
+   */
+  draw(painter: WebPainter, now: Now, settle: () => void): boolean {
     const { pictures, twin, own, change } = this;
     if (this.isLaidOut) {
       // Something may have been scrolled, and an open menu goes along with its button.
@@ -150,6 +153,9 @@ export class Picture implements Scene {
       high: Math.round(now.high * this.scale),
     };
     painter.paint({ shapes, places, ...size, ground: twin.page.skin.paper.ground });
+    if (!isMoving) {
+      this.gliding.leaning.settle(settle);
+    }
     return isMoving || painter.isWaiting();
   }
   /** From the corner of the page, in pixels of the screen. */

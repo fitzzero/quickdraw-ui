@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Pose } from "#engine/flesh";
-import { onto, placed, stanceOf, type Thing } from "#solid/lean";
+import { backFrom, onto, placed, stanceOf, type Thing } from "#solid/lean";
 
 const ROW: Thing = { wide: 360, high: 68, thick: 6, rises: 5, leans: 3 };
 const BUTTON: Thing = { wide: 80, high: 44, thick: 5, rises: 4, leans: 3 };
@@ -31,6 +31,23 @@ it("does nothing to a thing at rest, wherever the mouse is", () => {
   const { pose, light } = stanceOf({ ...ROW, rises: 0, leans: 0 }, [100, 20]);
   expect(pose.map((one) => one + 0)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   expect(light + 0).toBe(0);
+});
+
+it("knows the way back from anywhere", () => {
+  for (const thing of [ROW, BUTTON, { ...ROW, rises: -3 }]) {
+    const { pose } = stanceOf(thing, [thing.wide / 3, -9]);
+    for (const [x, y] of [
+      [0, 0],
+      [-thing.wide / 2, thing.high / 2],
+      [12, -7],
+    ] as const) {
+      // Both ways, because an element first goes there, and what is on it goes back from that.
+      for (const both of [onto(pose, backFrom(pose)), onto(backFrom(pose), pose)]) {
+        const [toX, toY] = move(both, x, y);
+        expect(Math.max(Math.abs(toX - x), Math.abs(toY - y))).toBeLessThan(1e-9);
+      }
+    }
+  }
 });
 
 it("brings a thing nearer without a mouse: it goes up, and gets a little larger", () => {
