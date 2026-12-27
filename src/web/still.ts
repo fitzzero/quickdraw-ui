@@ -48,12 +48,12 @@ export class Sight {
   }
   /**
    * Somebody has scrolled this, and what they see has moved along. So when another size comes in the same moment, nobody is
-   * taken back or pushed. Says whether it's anywhere else than before.
+   * taken back or pushed.
    */
-  follow(view: Element): boolean {
+  follow(view: Element): void {
     const one = this.views.find(({ scroller }) => scroller.view === view);
     if (!one) {
-      return true;
+      return;
     }
     const { scroller, stand, seen } = one;
     const went = scroller.wentFrom(stand, one.went);
@@ -66,7 +66,6 @@ export class Sight {
           ?.map(([thing, from]): Seen => [thing, from - went])
           .sort((first, second) => farOf(first) - farOf(second))
       : undefined;
-    return went !== 0;
   }
   /** Brings what one saw to the same place again. */
   hold({ went, came, isOwn }: Moved = NOTHING): void {
