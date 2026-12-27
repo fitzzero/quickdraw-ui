@@ -45,22 +45,33 @@ const none = { isWhole: false, isLarge: false };
 
 it("knows what a picture shows, whatever code leaves out", () => {
   const src = "/ada.png";
-  expect(given("Logo", { src, says: "Ada" })).toEqual({ src, says: "Ada", ...none });
+  const ada = { says: "Ada", letter: "Ada" };
+  expect(given("Logo", { src, says: "Ada" })).toEqual({ src, ...ada, ...none });
   expect(given("Logo", { src, says: "", fit: "whole" })).toEqual({
-    ...{ src, says: "", isWhole: true, isLarge: false },
+    ...{ src, says: "", letter: "", isWhole: true, isLarge: false },
   });
   for (const no of [null, undefined, ""]) {
-    expect(given("Logo", { src: no, says: "Ada" })).toEqual({
-      src: undefined,
-      says: "Ada",
-      ...none,
-    });
+    expect(given("Logo", { src: no, says: "Ada" })).toEqual({ src: undefined, ...ada, ...none });
   }
   // Without types, code can forget what it says. Then it's what the drawing says.
-  expect(given("Cat", { src })).toEqual({ src, says: "A cat in a lamp", ...none });
+  const cat = "A cat in a lamp";
+  expect(given("Cat", { src })).toEqual({ src, says: cat, letter: cat, ...none });
   expect(given("Way", { src, says: "Home", onPress: nothing })).toMatchObject({
     src,
     says: "Home",
+  });
+});
+
+it("shows another letter than the one of what it says, or none, or one that nobody hears", () => {
+  const src = "/ada.png";
+  expect(given("Logo", { src, letter: "Ada" })).toEqual({ src, says: "", letter: "Ada", ...none });
+  expect(given("Logo", { src: null, letter: "Ada" })).toMatchObject({ says: "", letter: "Ada" });
+  expect(given("Logo", { src, says: "Lamps", letter: "" })).toMatchObject({
+    ...{ says: "Lamps", letter: "" },
+  });
+  // Whoever hears it still hears what the drawing says.
+  expect(given("Cat", { src, letter: "Tom" })).toMatchObject({
+    ...{ says: "A cat in a lamp", letter: "Tom" },
   });
 });
 
@@ -83,7 +94,7 @@ it("leaves a picture alone that code says nothing about, and every other box", (
 it("has no picture for a box that is larger than 256 pixels in one direction", () => {
   const says = "Hall";
   expect(given("Hall", { src: "/hall.png", says })).toEqual({
-    ...{ src: undefined, says, isWhole: false, isLarge: true },
+    ...{ src: undefined, says, letter: says, isWhole: false, isLarge: true },
   });
   expect(given("Hall", { src: null, says })?.isLarge).toBe(false);
   expect([isTooLarge(256, 256), isTooLarge(20, 257), isTooLarge(256.5, 20)]).toEqual([

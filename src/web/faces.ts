@@ -188,6 +188,16 @@ export class Faces {
     return parts;
   }
 
+  /** Paper waits for nobody. So this asks how large all those boxes are of which the browser hasn't said it yet. */
+  measure(): void {
+    for (const box of this.root.querySelectorAll<HTMLElement>("[data-picture=coming]")) {
+      if (this.open.has(box) && this.open.get(box) === undefined) {
+        this.open.set(box, isTooLarge(box.offsetWidth, box.offsetHeight));
+        this.sized.add(box);
+      }
+    }
+  }
+
   /** From here on, the browser shows each of them by itself, once it's there. */
   close(): void {
     this.isOver = true;

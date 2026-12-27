@@ -29,7 +29,7 @@ for (const look of ["round", "lines"] as const) {
       face: { src: gallery.at(kind), says },
     }));
     // The last one has none, so it shows its letter.
-    const alone = { id: 5, name: "Gia", face: { src: null, says: "Gia" } };
+    const alone = { id: 5, name: "Gia", face: { src: null, letter: "Gia" } };
     await open(page, { pictures, people: [...faces, alone] }, { look });
     await there(page, 10);
     const engine = await page.screenshot();

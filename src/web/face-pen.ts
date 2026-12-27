@@ -27,7 +27,7 @@ export function facePen(
       return (shapes) => pictures.show(shown, place, shapes);
     },
     write: (part, cell, ink, shapes) => {
-      const letter = letterIn(faceOf(part, cell)?.says ?? "");
+      const letter = letterIn(faceOf(part, cell)?.letter ?? "");
       if (letter === "") {
         return;
       }

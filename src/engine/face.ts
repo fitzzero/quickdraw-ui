@@ -10,6 +10,8 @@ export interface Face {
   /** Its address, if it has one. */
   readonly src: string | undefined;
   readonly says: string;
+  /** Until it has come, one sees the first letter of this. */
+  readonly letter: string;
   /** One sees all of it. Without that, it fills its box, and what sticks out is cut off. */
   readonly isWhole: boolean;
   /** The drawing says that its box is too large for one. So it has no address here. */
@@ -21,15 +23,16 @@ export function faceOf({ given, words }: Part, cell: Cell): Face | undefined {
   if (!isFace(cell) || !isObject(own)) {
     return undefined;
   }
-  const { src, says, fit } = own;
-  if (typeof src !== "string" && typeof says !== "string") {
+  const { src, letter, fit } = own;
+  if (![src, letter, own["says"]].some((one) => typeof one === "string")) {
     return undefined;
   }
+  const says = words[cell.at] ?? "";
   const address = typeof src === "string" && src !== "" ? src : undefined;
   const isLarge = address !== undefined && isTooLarge(...cell.size);
   return {
     src: isLarge ? undefined : address,
-    says: words[cell.at] ?? "",
+    ...{ says, letter: typeof letter === "string" ? letter : says },
     ...{ isWhole: fit === "whole", isLarge },
   };
 }
@@ -42,7 +45,7 @@ export const isTooLarge = (wide: number, high: number): boolean =>
 /** A letter with its accents, a number, or a little picture such as 🧦. */
 const FIRST =
   /\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier}|\u200d\p{Extended_Pictographic})*|[\p{L}\p{N}]\p{M}*/u;
-/** What stands in the box until the picture has come: the first letter of what it says. */
+/** What stands in the box until the picture has come. */
 export const letterIn = (says: string): string => FIRST.exec(says)?.[0] ?? "";
 /** How that letter looks. It follows from the size of the box, as far as the drawing or the look says one. */
 export function letteringOf({ size, look }: Cell): Letters {

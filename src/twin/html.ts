@@ -278,7 +278,7 @@ export function namesOf(part: Part, cell: Cell): Attributes {
     named === place && !face ? nameOf(box) : undefined;
   return {
     ...{ "data-edge": nameAt("edge"), "data-top": nameAt("top"), "data-middle": nameAt("middle") },
-    "data-letter": (face && letterIn(face.says)) || undefined,
+    "data-letter": (face && letterIn(face.letter)) || undefined,
   };
 }
 const FIELD: Attributes = { size: "1", autocomplete: "off" };

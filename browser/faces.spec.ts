@@ -176,11 +176,13 @@ always("a row that comes back into sight has its face at once", async (page, { i
 });
 
 always("whoever can't see it hears who that is", async (page, { isPlain }) => {
-  const [ada, ben, cleo] = people(gallery, 3);
+  const [ada, ben, cleo, dan] = people(gallery, 4);
   const all = [
     ada,
     { ...ben, face: { src: null, says: "Ben" } },
     { ...cleo, face: { ...cleo?.face, says: "" } },
+    // His letter is only there for the eye, because his name stands beside it.
+    { ...dan, face: { src: null, letter: "Dan" } },
   ];
   const pictures = {
     Logo: { ...logo, src: gallery.at("sized") },
@@ -209,7 +211,12 @@ always("whoever can't see it hears who that is", async (page, { isPlain }) => {
           - listitem:
             - text: Cleo
             - button "Go"
+          - listitem:
+            - text: Dan
+            - button "Go"
   `);
+  await expect(page.locator("[data-letter]")).toHaveCount(3 + 2);
+  await looksTheSame(page, isPlain);
 });
 
 always(
@@ -265,6 +272,27 @@ test("without a graphics card, on paper and in high contrast, it's the same pict
   });
   await expect(page.locator("canvas")).toBeHidden();
   expect(await sun()).toBe("#fff6d8");
+});
+
+test("on paper, every row of a long list has its picture, also where only the browser knows its size", async ({
+  page,
+}) => {
+  const all = people(gallery, 300).map((one) => ({
+    ...{ ...one, face: { src: gallery.at("sized", one.id % 3), letter: one.name } },
+  }));
+  await open(page, { page: "Guests", people: all });
+  await expect(page.locator("[data-picture=coming]")).toHaveCount(0);
+  expect(await page.locator("[data-picture]").count()).toBeLessThan(all.length);
+  // Right after this event, a browser puts the page on paper, and waits for nobody.
+  const onPaper = await page.evaluate(() => {
+    dispatchEvent(new Event("beforeprint"));
+    return [...document.querySelectorAll<HTMLElement>("[data-picture]")].map((box) => {
+      const { complete, naturalWidth } = box.querySelector("img") as HTMLImageElement;
+      return `${box.dataset["picture"]} ${complete && naturalWidth > 0}`;
+    });
+  });
+  expect(onPaper).toHaveLength(all.length);
+  expect(new Set(onPaper)).toEqual(new Set(["there true"]));
 });
 
 const large = (page: Page, wide: number): Promise<void> =>
