@@ -104,7 +104,7 @@ export class Kept {
   }
 
   /** Whether nobody has moved the view since. */
-  private get isStill(): boolean {
+  get isStill(): boolean {
     const { was, last, surface } = this;
     return (
       was !== undefined &&

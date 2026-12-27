@@ -43,6 +43,10 @@ export class Turning {
   get goal(): Turn {
     return this.way?.to ?? this.at;
   }
+  /** Whether somebody looks from the side, or is about to. */
+  get isAside(): boolean {
+    return !isFront(this.goal);
+  }
   /** `isAtOnce` is for a hand that pulls it. */
   goTo(to: Turn, isAtOnce = false): void {
     const { tools } = this.surface;
@@ -61,7 +65,7 @@ export class Turning {
   }
   /** Whoever draws or types does that from the front. Says whether there is anything to do. */
   goToFront(): boolean {
-    const isAside = !isFront(this.goal);
+    const { isAside } = this;
     if (isAside) {
       this.goTo(FRONT);
     }
@@ -97,6 +101,10 @@ export class Turning {
   viewFor(view: View): View {
     const isAside = !isFront(this.at) || !isFront(this.goal);
     return isAside ? this.kept.viewFor(view, this.goal) : view;
+  }
+  /** Whether the view is still where the last turn has brought it, and nobody has moved it since. */
+  get isStill(): boolean {
+    return this.kept.isStill;
   }
   /** How much smaller everything is than from the front, only because more has to fit in from here. */
   get share(): number {
