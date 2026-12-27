@@ -15,7 +15,7 @@ export interface Person {
 }
 /** With more of them, there is a number. */
 const MOST = 5;
-const [LIGHT, DARK] = ["#ffffff", "#16131f"];
+const [LIGHT, DARK] = ["#ffffff", "#121316"];
 
 export class People {
   readonly element = document.createElement("div");

@@ -1,0 +1,243 @@
+// The ink that everything is drawn in. One chooses it at the edge of the window, and only other people have a color.
+import { expect, type FrameLocator, type Locator, type Page, test } from "playwright/test";
+import type { Ink } from "#skin/ink";
+import { ink, type InkName } from "#skin/inks";
+import { Board, quiet } from "./board";
+import { colorsAt, expectSame } from "./pictures";
+
+test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: { width: 1280, height: 720 } });
+
+const PAGE = `Page: screen, 390 x 600
+  Day: field "Which day?"
+  Save: button "Save"
+`;
+const dot = (within: Page | FrameLocator, name: InkName): Locator =>
+  within.getByRole("group", { name: "Ink" }).getByRole("button", { name, exact: true });
+const css = (color = 0): string => `#${(color >>> 8).toString(16).padStart(6, "0")}`;
+const partsOf = (color: string): readonly number[] =>
+  [1, 3, 5].map((from) => Number.parseInt(color.slice(from, from + 2), 16));
+const sideOf = ({ day, night }: Ink, isDark = false): Ink["day"] => (isDark ? night : day);
+/** The colors of these spots of the window, as somebody sees them. */
+const seenAt = async (page: Page, ...at: readonly (readonly [number, number])[]) =>
+  colorsAt(
+    page,
+    await page.screenshot(),
+    at.map(([x, y]) => [Math.floor(x), Math.floor(y)] as const),
+  );
+
+test("one press, and all of the board is in another ink, also the next time", async ({
+  page,
+}, info) => {
+  const board = await Board.with(page, PAGE);
+  const before = await board.kept();
+  await board.press(await board.spot("Page.Save"));
+  await expect(board.button("Name: Save")).toBeVisible();
+  const { x, y } = await board.where("Page.Save");
+  // Beside the page, and in the button.
+  const spots = [
+    [60, 200],
+    [x + 6, y + 20],
+  ] as const;
+  for (const isDark of [false, true]) {
+    await page.emulateMedia({ colorScheme: isDark ? "dark" : "light" });
+    for (const name of ["green", "bone", "violet"] as const) {
+      await dot(page, name).click();
+      await expect(dot(page, name)).toHaveAttribute("aria-pressed", "true");
+      await board.rest();
+      const { board: around, press } = sideOf(ink(name), isDark);
+      const seen = await seenAt(page, ...spots);
+      expect(seen, name).toEqual([css(around.fill), css(press.fill)]);
+    }
+  }
+  // It's about how things look. So nothing is drawn or gone, and what was selected still is.
+  expect(await board.kept()).toEqual(before);
+  await expect(board.button("Name: Save")).toBeVisible();
+  // Out of the button, and out of the page.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.mouse.move(1, 1);
+  await quiet(page);
+  const drawn = await page.screenshot();
+  await page.reload();
+  await expect(dot(page, "violet")).toHaveAttribute("aria-pressed", "true");
+  await quiet(page);
+  await expectSame(page, info, { html: await page.screenshot(), engine: drawn });
+  expect(board.errors).toEqual([]);
+});
+
+test("the app hears each time that it's another ink, and not when it's the same", async ({
+  page,
+}) => {
+  const board = await Board.with(page, PAGE);
+  const kept = (): Promise<string | null> =>
+    page.evaluate(() => localStorage.getItem("quickdraw-ink"));
+  expect(await kept()).toBeNull();
+  await dot(page, "amber").click();
+  expect(await kept()).toBe("amber");
+  await page.evaluate(() => localStorage.setItem("quickdraw-ink", "nothing heard"));
+  await dot(page, "amber").click();
+  expect(await kept()).toBe("nothing heard");
+  // The board can be gone when somebody presses.
+  await page.evaluate(() => (window as unknown as { board: { close(): void } }).board.close());
+  await dot(page, "blue").click();
+  expect(await kept()).toBe("nothing heard");
+  expect(board.errors).toEqual([]);
+});
+
+test("each of two people has an ink, and nobody else's color looks like that", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 760 });
+  const [ada, ben] = await Board.together(page, PAGE);
+  const own = (locator: Locator, name: string): Promise<string> =>
+    locator.evaluate((one, what) => getComputedStyle(one).getPropertyValue(what), name);
+  const [bens, adas] = [ada.button("Follow Ben"), ben.button("Follow Ada")];
+  const before = [await own(bens, "--own"), await own(adas, "--own")];
+  const others = page.frameLocator("iframe[title=Ben]");
+  // Ada is nearly blue for him. So once that's what he draws in, she gets another color.
+  await dot(others, "blue").click();
+  await expect
+    .poll(() => own(ben.part("tools"), "--hand"))
+    .toBe(`${css(ink("blue").day.board.hand)}ff`);
+  const after = await own(adas, "--own");
+  expect(after).not.toBe(before[1]);
+  expect(after).toMatch(/^#[0-9a-f]{6}ff$/);
+  // For herself, nothing is another one, nor is he.
+  expect(await own(ada.part("tools"), "--hand")).toBe(`${css(ink("bone").day.board.hand)}ff`);
+  expect(await own(bens, "--own")).toBe(before[0]);
+  // And she keeps the new one while he goes back.
+  await dot(others, "bone").click();
+  await expect
+    .poll(() => own(ben.part("tools"), "--hand"))
+    .toBe(`${css(ink("bone").day.board.hand)}ff`);
+  expect(await own(adas, "--own")).toBe(after);
+  expect([...ada.errors, ...ben.errors]).toEqual([]);
+});
+
+test("in the lab, every page is in it, whoever draws the page, and so is the board", async ({
+  page,
+}, info) => {
+  const middle = page.locator(".slide:not([inert])");
+  const picture = (): Promise<Buffer> => middle.locator(".frame").screenshot();
+  const press = (name: string): Promise<void> =>
+    page.getByRole("button", { name, exact: true }).first().click();
+  await page.setViewportSize({ width: 1700, height: 1100 });
+  await page.goto("/?still");
+  await press("example");
+  for (const name of ["amber", "violet"] as const) {
+    await dot(page, name).click();
+    await expect(middle.locator("canvas")).toBeVisible();
+    const engine = await picture();
+    await press("browser");
+    await expect(middle.locator("canvas")).toBeHidden();
+    await expectSame(page, info, { html: await picture(), engine });
+    await press("engine");
+    const { x = 0, y = 0 } = (await middle.locator(".frame").boundingBox()) ?? {};
+    // In the page, and around it.
+    const seen = await seenAt(page, [x + 5, y + 200], [x - 60, y + 200]);
+    expect(seen, name).toEqual([css(ink(name).day.depths[0]), css(ink(name).day.board.fill)]);
+  }
+  await page.getByRole("link", { name: "A board to draw on" }).click();
+  await expect(dot(page, "violet")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Choose the page, and pull one here.")).toBeVisible();
+  expect(await seenAt(page, [60, 200])).toEqual([css(ink("violet").day.board.fill)]);
+});
+
+test("the dots near a hand are brighter while it draws, and as before once it lets go", async ({
+  page,
+}) => {
+  const board = await Board.open(page);
+  // The hand pulls to the right and down. So right below it there is nothing but dots.
+  const [from, to] = [
+    [200, 160],
+    [420, 380],
+  ] as const;
+  const [ground = [0]] = (await seenAt(page, to)).map(partsOf);
+  /** How bright the dot is that stands so far to the right of the hand, and a bit below. */
+  const seen = async (): Promise<readonly number[]> => {
+    await board.rest();
+    const picture = await page.screenshot();
+    const all: number[] = [];
+    for (const right of [4, 54, 104, 164]) {
+      const spots = Array.from({ length: 26 * 26 }, (_, k) => {
+        return [to[0] + right + (k % 26), to[1] + 6 + Math.floor(k / 26)] as const;
+      });
+      const parts = (await colorsAt(page, picture, spots)).map(partsOf);
+      all.push(Math.max(...parts.map((one) => Math.abs((one[0] ?? 0) - (ground[0] ?? 0)))));
+    }
+    return all;
+  };
+  await page.mouse.move(...to);
+  const before = await seen();
+  // A tool alone draws nothing yet.
+  await board.choose("Arrow");
+  expect(await seen()).toEqual(before);
+  await board.choose("Page");
+  await board.down(from);
+  await board.move(from, to);
+  const drawing = await seen();
+  const [near = 0, further = 0, far = 0, away] = drawing.map((one, k) => one - (before[k] ?? 0));
+  expect(near).toBeGreaterThan(further);
+  expect(further).toBeGreaterThan(far);
+  expect(far).toBeGreaterThan(10);
+  expect(away).toBe(0);
+  await page.keyboard.press("Escape");
+  await board.up();
+  await board.choose("Select");
+  expect(await seen()).toEqual(before);
+  // Whoever only pushes the board draws nothing.
+  await page.mouse.move(...to);
+  await page.mouse.down({ button: "middle" });
+  await page.mouse.move(to[0] + 40, to[1]);
+  await page.mouse.move(...to);
+  expect(await seen()).toEqual(before);
+  await page.mouse.up({ button: "middle" });
+  // And whoever draws with the keyboard has no hand there, also where a tool has just shown what a press would do.
+  await board.draw("Page", [900, 160], [1100, 500]);
+  await page.mouse.move(...to);
+  await board.choose("Box");
+  await board.choose("Select");
+  const still = await seen();
+  await page.keyboard.press(">");
+  expect(await seen()).toEqual(still);
+  expect(board.errors).toEqual([]);
+});
+
+test("paper has the same ink by day, whatever the light is, on plain white and without dots", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  const board = await Board.with(page, PAGE);
+  await dot(page, "violet").click();
+  // Somebody can print while a hand draws. That one isn't on the paper either.
+  await board.choose("Page");
+  await board.down([200, 160]);
+  await board.move([200, 160], [420, 380]);
+  await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+  const colors = await page.locator("#board .paper").evaluate((paper: HTMLCanvasElement) => {
+    const { width, height } = paper;
+    const data = paper.getContext("2d")?.getImageData(0, 0, width, height).data ?? [];
+    const count: Record<string, number> = {};
+    for (let at = 0; at < data.length; at += 4) {
+      const color = [0, 1, 2].map((k) => (data[at + k] ?? 0).toString(16).padStart(2, "0"));
+      count[`#${color.join("")}`] = (count[`#${color.join("")}`] ?? 0) + 1;
+    }
+    /** Left of the page, as far as its edge goes. */
+    const beside = new Set<string>();
+    for (let y = 0; y < height; y++) {
+      const at = (y * width + 40) * 4;
+      beside.add([data[at], data[at + 1], data[at + 2]].join());
+    }
+    return { count, beside: [...beside] };
+  });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  expect(colors.beside).toEqual(["255,255,255"]);
+  const { day, night } = ink("violet");
+  const most = Object.entries(colors.count).sort(([, one], [, other]) => other - one);
+  const seen = most.slice(0, 8).map(([color]) => color);
+  expect(seen).toEqual(expect.arrayContaining(["#ffffff", css(day.press.fill)]));
+  for (const never of [day.board.fill, day.board.dots, night.depths[0], night.press.fill]) {
+    expect(colors.count[css(never)] ?? 0, css(never)).toBeLessThan(20);
+  }
+  await page.keyboard.press("Escape");
+  await board.up();
+  expect(board.errors).toEqual([]);
+});

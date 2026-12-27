@@ -224,6 +224,28 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   await expect.poll(async () => (await now(page)).spots - wheelSpots).toBe(1);
 });
 
+test("a mouse that only moves over a board draws nothing, and the light near a hand goes out again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/board/index.html?new");
+  await page.mouse.move(200, 300);
+  await rests(page);
+  await costs(page, () => page.mouse.move(700, 500, { steps: 20 }), NOTHING);
+  await page.keyboard.press("p");
+  await page.mouse.down();
+  await page.mouse.move(800, 600, { steps: 3 });
+  await rests(page);
+  // While the hand holds still, nothing runs. And each of its moves is one picture, as without the light.
+  await costs(page, () => page.waitForTimeout(500), NOTHING);
+  await costs(page, () => page.mouse.move(820, 610), PICTURE);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.keyboard.press("v");
+  await rests(page);
+  await costs(page, () => page.mouse.move(300, 300, { steps: 20 }), NOTHING);
+});
+
 test("with any tool, a mouse at rest costs nothing, also where it shows what a press would do", async ({
   page,
 }) => {

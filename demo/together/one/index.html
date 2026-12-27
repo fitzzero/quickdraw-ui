@@ -7,13 +7,17 @@
     <title>One of two at a board</title>
     <link rel="icon" href="data:," />
     <style>
+      :root {
+        --raised: light-dark(#fcfbf8, #17181c);
+        --ink: light-dark(#17181b, #eceae3);
+      }
       html,
       body {
         height: 100%;
         margin: 0;
         overflow: hidden;
         overscroll-behavior: none;
-        background: light-dark(#e3e7f1, #0c0b11);
+        background: light-dark(#ebe8e1, #0a0b0d);
       }
       #board {
         position: fixed;
@@ -30,8 +34,8 @@
         font:
           14px/20px system-ui,
           sans-serif;
-        color: light-dark(#1b2440, #e3def4);
-        background: light-dark(#f7f8fce0, #1b1926e0);
+        color: var(--ink);
+        background: color-mix(in srgb, var(--raised) 88%, transparent);
       }
       h1 {
         flex: 1;
@@ -50,6 +54,7 @@
     <div id="board"></div>
     <header>
       <h1></h1>
+      <div id="inks" role="group" aria-label="Ink"></div>
       <label><input type="checkbox" checked />Line</label>
       <label><input type="checkbox" checked />May draw</label>
     </header>

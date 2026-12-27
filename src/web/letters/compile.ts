@@ -1,6 +1,6 @@
 // Turns a list of boxes and single-letter runs into 16-byte GPU tables and contiguous single-place spatial
 // chunks.
-import { PICTURE, SHAPE, type Shapes } from "#engine/shape";
+import { DOTS, PICTURE, SHAPE, type Shapes } from "#engine/shape";
 import type { Color } from "#skin/skin";
 import { LETTERS_TAG, type Letters, type LineRun } from "#web/letters/letters";
 import type { Table } from "#web/letters/table";
@@ -246,12 +246,14 @@ export class BlockBuilder {
       floats[at + 2] ?? 0,
       floats[at + 3] ?? 0,
     ];
-    const roundAndLine = words[at + 6] ?? 0;
+    const both = words[at + 6] ?? 0;
+    const [round = 0, line = 0] =
+      kind === DOTS ? [floats[at + 6], floats[at + 4]] : [(both & 0xffff) / 16, (both >>> 16) / 16];
     const bDst = this.boxAt * 8;
     this.boxes.f32[bDst] = bw;
     this.boxes.f32[bDst + 1] = bh;
-    this.boxes.f32[bDst + 2] = (roundAndLine & 0xffff) / 16;
-    this.boxes.f32[bDst + 3] = (roundAndLine >>> 16) / 16;
+    this.boxes.f32[bDst + 2] = round;
+    this.boxes.f32[bDst + 3] = line;
     this.boxes.u32[bDst + 4] = words[at + 7] ?? 0;
     this.boxes.u32[bDst + 5] = words[at + 8] ?? 0;
     this.boxes.u32[bDst + 6] = kind;
