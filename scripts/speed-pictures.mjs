@@ -105,6 +105,7 @@ const round = (far) => (k) => [
   Math.cos((k / 120) * Math.PI * 2) * far,
   Math.sin((k / 120) * Math.PI * 2) * far,
 ];
+const TYPING = "types a name";
 const SCENES = {
   // From the whole board to one page, and back.
   zooms: async (page) => {
@@ -121,7 +122,7 @@ const SCENES = {
     await clear(page);
     await page.evaluate(turnWheel, { isZoom: false, steps: times(150, round(9)) });
   },
-  "types a name": async (page) => {
+  [TYPING]: async (page) => {
     await page.evaluate(() => window.board.look("all"));
     await page.waitForTimeout(900);
     const { x, y, wide, high } = await page.evaluate(() => window.board.where("Page 1"));
@@ -165,7 +166,10 @@ async function measure(count) {
   await context.close();
   return found;
 }
-/** A picture is late when the screen could have shown another one before it. */
+/**
+ * A picture is late when the screen could have shown another one before it. That's only for whatever moves all the
+ * time. Between two letters that somebody types, nothing has to come.
+ */
 const lateIn = (frames) =>
   frames.filter(({ time }, k) => {
     const gap = time - (frames[k - 1]?.time ?? time);
@@ -191,7 +195,8 @@ for (const count of counts.length > 0 ? counts : [48]) {
     const took = frames.map((frame) => frame.took);
     console.log(
       `${name.padEnd(20)}${String(count).padStart(6)}${String(frames.length).padStart(10)}` +
-        `${String(lateIn(frames)).padStart(6)}    ${[0.5, 0.95, 1].map((part) => cell(below(part, took))).join("")}`,
+        `${String(name === TYPING ? "-" : lateIn(frames)).padStart(6)}` +
+        `    ${[0.5, 0.95, 1].map((part) => cell(below(part, took))).join("")}`,
     );
   }
 }
