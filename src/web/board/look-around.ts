@@ -16,7 +16,7 @@ export class LookAround {
     [this.surface, this.by] = [surface, by];
   }
   start(at: Point): void {
-    [this.from, this.isPulling] = [{ at, turn: this.surface.turning.at }, false];
+    [this.from, this.isPulling] = [{ at, turn: this.surface.angle.at }, false];
   }
   move([x, y]: Point, still: number): void {
     const { from, by, surface } = this;
@@ -35,7 +35,7 @@ export class LookAround {
     const { surface, from, isPulling } = this;
     this.from = undefined;
     if (from && isPulling) {
-      surface.turnTo(nearest(surface.turning.at));
+      surface.turnTo(nearest(surface.angle.at));
     }
     return from !== undefined && isPulling;
   }

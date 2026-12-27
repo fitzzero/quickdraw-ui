@@ -6,7 +6,10 @@
 // painter rounds.
 import type { Color } from "#skin/skin";
 
-/** Numbers for each shape: x, y, wide, high | u, v, or thick | place, kind and height | round, line | fill | edge */
+/**
+ * Numbers for each shape: x, y, wide, high | u, v, or thick | place, kind and height | round, line | fill | edge.
+ * Whatever else a box says about itself goes elsewhere: that its edge is dotted is the top bit of its line.
+ */
 export const SHAPE = 9;
 /** So many bits of the number behind `place` say the kind. One more says whether it's a label, and the rest how high. */
 export const KIND_BITS = 3;
@@ -20,6 +23,8 @@ export const SOFT = 3;
 export const DOTS = 4;
 /** Corners and edges are kept in sixteenths of a pixel. */
 const PARTS = 16;
+/** With this bit in its line, the edge of a box has gaps. It's free, because no edge is 2,048 pixels thick. */
+export const DOTTED = 0x8000;
 
 /** A rectangle with round corners. Sizes are CSS pixels on the web and points on iOS. */
 export interface Shape {
@@ -48,6 +53,8 @@ export interface Paint {
   readonly line?: number;
   readonly round?: number;
   readonly isCrossed?: boolean;
+  /** Its edge is a dotted line. */
+  readonly isDotted?: boolean;
   /** It has no edge. Over so many pixels as `line` says, its color gets weaker until there is nothing left of it. */
   readonly isSoft?: boolean;
   /** It's a slab, and one sees its sides from the side. This is how thick it is, in whole pixels of the page. */
@@ -89,7 +96,7 @@ export class Shapes {
    * sees that.
    */
   height = 0;
-  /** And it's only the name of a box, on its edge. From some sides, those are in the way. */
+  /** And it only stands on the edge of a box, as its name does. From some sides, those are in the way. */
   isLabel = false;
   constructor(room = 16) {
     const memory = new ArrayBuffer(room * SHAPE * 4);
@@ -101,10 +108,11 @@ export class Shapes {
     this.turn++;
   }
   box({ x, y, wide, high }: Rect, paint: Paint): void {
-    const { place, fill, edge = 0, line = 0, round = 0, thick = 0 } = paint;
+    const { place, fill, edge = 0, line = 0, round = 0, thick = 0, isDotted } = paint;
     const at = this.next(x, y, wide, high, place, kindOf(paint));
+    const lineAndDots = Math.round(line * PARTS) | (isDotted ? DOTTED : 0);
     this.words[at + 4] = thick;
-    this.words[at + 6] = pair(Math.round(round * PARTS), Math.round(line * PARTS));
+    this.words[at + 6] = pair(Math.round(round * PARTS), lineAndDots);
     this.words[at + 7] = fill;
     this.words[at + 8] = edge;
   }

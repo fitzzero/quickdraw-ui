@@ -29,8 +29,9 @@ export interface Board {
   readonly look: (at: string) => void;
   /**
    * Where one sees it right now, in pixels of the element that the board is in: a page or a box, by its address. With
-   * the name of an arrow, such as "Home.Save -> Done", it's where the words of that one stand, if they have room. From
-   * the side, a box is no rectangle there, and this is the one around it.
+   * the name of an arrow, such as "Home.Save -> Done", it's where the words of that one stand, if they have room. And
+   * with "Home.List: empty", it's the word for that state of the box. From the side, a box is no rectangle there, and
+   * this is the one around it.
    */
   readonly where: (at: string) => Rect | undefined;
   /** From now on, all of it is drawn in this ink. */

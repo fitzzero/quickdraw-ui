@@ -32,7 +32,7 @@ Settings: screen, 390 x 844
 `;
 const MEASURE = {
   lettering: { letters: { font: "", size: 11, weight: 400, line: 12 }, zoom: 1, wideOf: () => 0 },
-  titles: { font: "", size: 13, weight: 600, line: 18 },
+  titles: () => 0,
 };
 const isLeft = ([ax, ay]: Point, [bx, by]: Point, [x, y]: Point): number =>
   (bx - ax) * (y - ay) - (by - ay) * (x - ax);
@@ -113,7 +113,7 @@ it("selects from the side what one sees there, down to the sides of a slab", () 
     const target = targetAside(surface, at, MEASURE);
     // The names of pages lie on the board, where no slab is.
     const found = target?.isName ? undefined : target?.path;
-    expect(found, `at ${at.join()} from ${surface.turning.at.join()}`).toBe(seen);
+    expect(found, `at ${at.join()} from ${surface.angle.at.join()}`).toBe(seen);
     if (seen) {
       hits.add(seen);
     }
@@ -251,7 +251,7 @@ it("draws last what is nearest to the eye, so nobody needs to know how far away 
       if (seen !== near) {
         // With too little room, boxes lie in each other, and then nobody can say which of them is nearer.
         const [one, two] = [seen, near].map((path = "") => seenRect(surface, path));
-        const where = `at ${at.join()} from ${surface.turning.at.join()}`;
+        const where = `at ${at.join()} from ${surface.angle.at.join()}`;
         expect(one && two && common(one, two), `${seen} and ${near} ${where}`).toBeGreaterThan(0);
         others++;
       }

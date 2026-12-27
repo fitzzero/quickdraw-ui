@@ -91,7 +91,7 @@ export class Opened {
     const { act } = surface;
     if (hands.field.isOpen || (act && !act.isLooking)) {
       // Whoever types or draws does that from the front.
-      surface.turning.goToFront();
+      surface.angle.goToFront();
     }
     // Whoever follows somebody sees what those do, from the first page on.
     this.hasLooked ||= company.following.whom !== undefined || lookFirst(surface);

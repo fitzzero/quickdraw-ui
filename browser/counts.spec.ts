@@ -114,6 +114,25 @@ async function rests(page: Page, what: keyof Counts = "frames"): Promise<void> {
 const NOTHING = { pictures: 0, frames: 0, writes: 0 };
 const PICTURE = { pictures: 1, frames: 1 };
 
+/** A board on which this is drawn already, in a wide window. */
+async function openBoard(page: Page, text: string, beside: object = {}): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(
+    (kept) => localStorage.setItem("quickdraw-board", kept),
+    JSON.stringify({ n: 0, text, beside }),
+  );
+  await page.goto("/board/index.html");
+}
+type Lab = Window & {
+  board: { where: (at: string) => { x: number; y: number; wide: number; high: number } };
+};
+/** The middle of a box, or of the word for one of its states. */
+const middleOf = (page: Page, at: string): Promise<readonly [x: number, y: number]> =>
+  page.evaluate((path) => {
+    const { x, y, wide, high } = (window as unknown as Lab).board.where(path);
+    return [x + wide / 2, y + high / 2] as const;
+  }, at);
+
 test("nothing runs while nothing changes", async ({ page }) => {
   await openChats(page);
   await costs(page, () => page.waitForTimeout(1000), NOTHING);
@@ -174,12 +193,7 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   }
   notes.push({ id: "asked", says: "What is this for?", on: "Page.Box 3", by: "Eva", asks: true });
   const text = `Page: screen, 390 x 844\n${boxes.map((name) => `  ${name}: 24 high\n`).join("")}`;
-  await page.addInitScript(
-    (kept) => localStorage.setItem("quickdraw-board", kept),
-    JSON.stringify({ n: 0, text, beside: { notes } }),
-  );
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/board/index.html");
+  await openBoard(page, text, { notes });
   await expect(page.locator(".remarks")).toHaveCount(20);
   await expect(page.locator(".bubble.asks")).toBeVisible();
   await page.mouse.move(200, 400);
@@ -258,12 +272,7 @@ test("a mouse that only moves over a board draws nothing, and the light near a h
 test("with any tool, a mouse at rest costs nothing, also where it shows what a press would do", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.addInitScript(
-    (kept) => localStorage.setItem("quickdraw-board", kept),
-    JSON.stringify({ n: 0, text: "Page: screen, 390 x 844\n  Dragon: 200 high\n", beside: {} }),
-  );
-  await page.goto("/board/index.html");
+  await openBoard(page, "Page: screen, 390 x 844\n  Dragon: 200 high\n");
   const { width: wide, height: high } = page.viewportSize() ?? { width: 0, height: 0 };
   for (const letter of "hpbtufiac") {
     await page.keyboard.press(letter);
@@ -279,12 +288,7 @@ test("with any tool, a mouse at rest costs nothing, also where it shows what a p
 test("a thread that is open costs nothing while nobody does anything, nor while somebody writes", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.addInitScript(
-    (kept) => localStorage.setItem("quickdraw-board", kept),
-    JSON.stringify({ n: 0, text: "Page: screen, 390 x 844\n  Dragon: 200 high\n", beside: {} }),
-  );
-  await page.goto("/board/index.html");
+  await openBoard(page, "Page: screen, 390 x 844\n  Dragon: 200 high\n");
   // The first one is the board. The other one is only the die.
   await page.locator("canvas").first().click();
   await page.keyboard.press("/");
@@ -306,17 +310,9 @@ async function openPages(page: Page, count: number): Promise<void> {
     { length: count },
     (_, k) => `Page ${k}: screen, 390 x 844\n  Head: 64 high, row\n    Go: button\n  List: rest\n`,
   ).join("\n");
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.addInitScript(
-    (kept) => localStorage.setItem("quickdraw-board", kept),
-    JSON.stringify({ n: 0, text, beside: {} }),
-  );
-  await page.goto("/board/index.html");
+  await openBoard(page, text);
   await quiet(page);
 }
-type Lab = Window & {
-  board: { where: (at: string) => { x: number; y: number; wide: number; high: number } };
-};
 test("from the side, a board at rest draws nothing either, and each move of it is one picture", async ({
   page,
 }) => {
@@ -327,8 +323,7 @@ test("from the side, a board at rest draws nothing either, and each move of it i
     await page.keyboard.press(face);
     await quiet(page);
     await costs(page, () => page.waitForTimeout(1000), NOTHING);
-    const list = await page.evaluate(() => (window as unknown as Lab).board.where("Page 1.List"));
-    const [x, y] = [list.x + list.wide / 2, list.y + list.high / 2];
+    const [x, y] = await middleOf(page, "Page 1.List");
     // What is below the mouse gets a ring, and after that it can go anywhere in there.
     await page.mouse.move(x, y);
     await quiet(page);
@@ -355,6 +350,70 @@ test("from the side, a picture takes a handful of draws, however many pages ther
   }
   expect(found[0]).toBeLessThanOrEqual(6);
   expect(found[1]).toBe(found[0]);
+});
+
+test.describe("on a board, every step at once", () => {
+  test.use({
+    contextOptions: { reducedMotion: "reduce" },
+    viewport: { width: 1280, height: 800 },
+  });
+
+  test("a state, a list and a word that lights up are one picture each, and nothing runs after that", async ({
+    page,
+  }) => {
+    const text = `Page: screen, 390 x 844
+  List: rest
+    Row: 60 high, only in filled, many
+    Hint: text "None", only in empty
+`;
+    await openBoard(page, text);
+    await rests(page);
+    // The list shows three boxes, and stands still.
+    await costs(page, () => page.waitForTimeout(1000), NOTHING);
+    const [empty, filled, row] = [
+      await middleOf(page, "Page.List: empty"),
+      await middleOf(page, "Page.List: filled"),
+      await middleOf(page, "Page.List.Row"),
+    ];
+    // Letters that nobody has seen yet need a picture of their own first. From then on, they're there. Two quick clicks can
+    // be over before there is any picture.
+    for (const state of [empty, filled]) {
+      await page.mouse.click(...state);
+      await rests(page);
+    }
+    await costs(page, () => page.mouse.move(...empty), PICTURE);
+    await page.mouse.down();
+    await costs(page, () => page.mouse.up(), PICTURE);
+    await page.mouse.click(...filled);
+    await page.mouse.click(...row);
+    const many = page.getByRole("button", { name: "Many" });
+    // On its way there, the mouse leaves the row, and that's a picture as well.
+    await many.hover();
+    await rests(page);
+    for (let turn = 0; turn < 2; turn++) {
+      await costs(page, () => many.click(), PICTURE);
+    }
+    // Somebody else draws in a state that one doesn't see. The word for it is lit for three seconds, and then it goes.
+    // With a picture for every frame, that would be more than a hundred of them.
+    await page.mouse.move(100, 400);
+    await rests(page);
+    const { pictures: before } = await now(page);
+    await page.evaluate(() => {
+      const { wire } = window as unknown as {
+        wire: { seat: (who: object) => { send: (sent: object) => Promise<unknown> } };
+      };
+      const { n } = JSON.parse(localStorage.getItem("quickdraw-board") ?? "{}") as { n: number };
+      const box = { name: "Start", kind: "button", onlyIn: "empty" };
+      const changes = [{ do: "add", into: "Page.List", box }];
+      return wire.seat({ id: "ben", name: "Ben" }).send({ id: "one", page: "ben", at: n, changes });
+    });
+    await page.waitForTimeout(3500);
+    await rests(page);
+    const { pictures: after } = await now(page);
+    expect(after - before).toBeGreaterThan(1);
+    expect(after - before).toBeLessThan(10);
+    await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  });
 });
 
 test("somebody who comes in above is one picture, also when that moves the list", async ({

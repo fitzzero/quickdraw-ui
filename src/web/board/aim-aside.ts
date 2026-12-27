@@ -5,7 +5,7 @@ import { cellAt, isOnlyWords, numberOf } from "#board/lay";
 import { end, holds, type Point, type Rect, spanOf, start } from "#board/rect";
 import { heightsOn, slabOf } from "#board/stands-out";
 import { takenAs } from "#board/under";
-import { isFar, type Measure, MOUSE, type Target } from "#web/board/aim";
+import { isFarFor, type Measure, MOUSE, type Target } from "#web/board/aim";
 import { rectOn, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { titleAt, titlesOn } from "#web/board/titles";
@@ -34,7 +34,7 @@ export function targetAside(surface: Surface, at: Point, measure: Measure): Targ
   );
   if (hit) {
     const { sheet } = hit;
-    const isAll = isFar(sheet, zoom, MOUSE);
+    const isAll = isFarFor(surface, MOUSE.least, sheet);
     const { laid } = sheet;
     const path = isAll ? sheet.name : takenAs(laid, cellAt(laid.page, hit.at));
     return { sheet, path, isThing: true, isFar: isAll };
@@ -78,8 +78,8 @@ function isOnWay(rect: Rect, from: Point, to: Point): boolean {
   return first <= last;
 }
 /** The names of the pages lie flat on the board. */
-function titleHit(surface: Surface, at: Point, { lettering, titles }: Measure): Target | undefined {
-  const names = titlesOn(surface, (words) => lettering.wideOf(words, titles));
+function titleHit(surface: Surface, at: Point, { titles }: Measure): Target | undefined {
+  const names = titlesOn(surface, titles);
   for (const [k, sheet] of surface.sheets.all.entries()) {
     const title = titleAt(names[k] ?? [], at, MOUSE.near);
     if (title) {
@@ -89,8 +89,8 @@ function titleHit(surface: Surface, at: Point, { lettering, titles }: Measure): 
   return undefined;
 }
 /** The part of the window in which one sees this from here. It's a rectangle from the front, so high above the board. */
-export function spanAside({ turning, pane, view }: Surface, rect: Rect, height: number): Rect {
-  const corners = cornersOf(rect).map((at) => turning.seenIn(pane, at, height * view.zoom));
+export function spanAside({ angle, pane, view }: Surface, rect: Rect, height: number): Rect {
+  const corners = cornersOf(rect).map((at) => angle.seenIn(pane, at, height * view.zoom));
   return spanOf(corners.map(([x, y]) => ({ x, y, wide: 0, high: 0 })));
 }
 /** How high the upper face of a box is above the board. */

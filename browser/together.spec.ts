@@ -3,7 +3,7 @@ import { expect, type Page, test } from "playwright/test";
 import { Dice } from "#board/robot";
 import { readText } from "#bones/text";
 import { Board } from "./board";
-import { anyHand, type Point } from "./hands";
+import { anyHand, DRAWN, inAllStates, letGo, type Point } from "./hands";
 import { expectSame } from "./pictures";
 
 test.use({
@@ -234,7 +234,7 @@ test("40 random hands, two at one board, while their lines break", async ({ page
   test.setTimeout(150_000);
   // Each window is 699 pixels wide, and the head of the app covers 44 of its height.
   await page.setViewportSize({ width: 1400, height: 660 });
-  const boards = await Board.together(page);
+  const boards = await Board.together(page, DRAWN);
   const dice = new Dice(13);
   for (let k = 1; k <= 40; k++) {
     const whose = dice.pick([ADA, BEN]);
@@ -251,6 +251,20 @@ test("40 random hands, two at one board, while their lines break", async ({ page
   for (const whose of [ADA, BEN]) {
     await turn(page, whose, true);
   }
+  /** Each of them looks at states of their own, and the same can only be on both boards when there are none. */
+  const showAll = async (): Promise<void> => {
+    const changes = inAllStates((await boards[ADA].kept()).text);
+    await page.evaluate((all) => {
+      const { agent } = window as unknown as {
+        agent: { page: string; at: number; send: (sent: unknown) => Promise<unknown> };
+      };
+      const id = `all ${agent.at}`;
+      return all.length > 0 && agent.send({ id, page: agent.page, at: agent.at, changes: all });
+    }, changes);
+    for (const board of boards) {
+      await letGo(board);
+    }
+  };
   const calm = async (whose: Whose): Promise<void> => {
     // Beside the bars, so this only takes the focus there.
     await boards[whose].press([whose * 701 + 680, 640]);
@@ -267,17 +281,19 @@ test("40 random hands, two at one board, while their lines break", async ({ page
   const halfOf = (whose: Whose): Promise<Buffer> =>
     page.screenshot({
       clip: { x: whose * 701, y: 44, width: 699, height: 616 },
-      style: ".bar, .corner, .say, .tip, .hint, .others, .bubbles { visibility: hidden }",
+      style: ".bar, .corner, .say, .tip, .hint, .others, .bubbles, .talks { visibility: hidden }",
     });
   // Whatever has happened, both see the same board once everything has arrived. Each of them also sees what the
-  // other one has selected, so first nobody has anything selected any more.
+  // other one has selected, so first nobody has anything selected any more. How much somebody hasn't read yet is
+  // another number for each of them.
   await expect(async () => {
+    await showAll();
     await calm(ADA);
     await calm(BEN);
     await page.mouse.move(700, 1);
     // Letters get new pictures a moment after the last step of zooming.
     await page.waitForTimeout(250);
     await expectSame(page, info, { html: await halfOf(ADA), engine: await halfOf(BEN) });
-  }).toPass({ timeout: 20_000 });
+  }).toPass({ timeout: 40_000 });
   expect(boards[ADA].errors).toEqual([]);
 });

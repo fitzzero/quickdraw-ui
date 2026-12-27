@@ -1,22 +1,22 @@
 // One page of a board, laid out. No code gives anything to it, so every box says what the drawing
 // says, or else its own name.
-import { entryAt, isIn, join, nameIn } from "#bones/address";
-import type { Needed } from "#bones/needs";
+import { entryAt } from "#bones/address";
 import { type Sits, sitsAt } from "#bones/place";
-import { type Box, speaks, type Tree } from "#bones/tree";
+import type { Box, Tree } from "#bones/tree";
 import type { BoardRuler } from "#board/letters";
 import type { Rect } from "#board/rect";
-import { newPart, type Part } from "#engine/given";
+import { cellAt, insideOf, type Looking, pathOf, rectOf, shownOn } from "#board/shown";
+import type { Part } from "#engine/given";
 import { further, layOut } from "#engine/layout";
-import { type Cell, isLifted, type Page, prepareFor, wordsOf } from "#engine/page";
+import type { Cell, Page } from "#engine/page";
 import type { Skin } from "#skin/skin";
 
-/** What it takes to show a page: how boxes look, and how big words are. */
-export interface Means {
+export { cellAt, insideOf, numberOf, pathOf, rectOf, stateAt, statesAt } from "#board/shown";
+
+/** What it takes to show a page: how boxes look, how big words are, and what somebody looks at. */
+export interface Means extends Looking {
   readonly skin: Skin;
   readonly ruler: BoardRuler;
-  /** The address of what lies on top and is shown right now. Nothing else that lies on top is. */
-  readonly over?: string | undefined;
 }
 /** A page with the place and the size of every box. */
 export interface Laid {
@@ -41,72 +41,10 @@ export function layPage(tree: Tree, screen: string, means: Means): Laid {
   if (!top) {
     throw new Error(`no page is called "${screen}"`);
   }
-  const page = prepareFor(tree, screen, means.skin, nothingFor(top));
-  const part = newPart(page);
-  show(page, part, means.over);
+  const [page, part] = shownOn(tree, top, means);
   // One that shows another page is as big as that one, unless it says something else.
   layOut(part, means.ruler, { ...leastOf(cellAt(page, 0).box), isLeast: true });
   return { tree, page, part, means };
-}
-/** Code gives nothing to a page on a board. Said like this, the engine needn't look the page up. */
-const nothingFor = (box: Box): Needed => ({
-  ...{ key: box.name, box, entry: { box, path: box.name } },
-  ...{ own: [], states: [], isMaybe: false, isOptional: false, inside: [] },
-});
-
-// --- what is there, and what it says
-
-function show(page: Page, { isThere, words }: Part, over: string | undefined): void {
-  for (const cell of page.cells) {
-    const { at, up, box, holds } = cell;
-    const isShown = (): boolean =>
-      isLifted(cell)
-        ? over !== undefined && isIn(over, pathOf(page, at))
-        : box.onlyIn === undefined || box.onlyIn === stateOf(page, up);
-    // The page itself is always there, whatever it says. It isn't in anything that could have a state.
-    isThere[at] = up < 0 || (isThere[up] === true && isShown());
-    words[at] = holds ? "" : saysOf(box);
-  }
-}
-/**
- * The state in which a box is shown. As long as something is always in it, that alone is there. Only
- * when nothing is, it shows its first state.
- */
-export function stateOf(page: Page, at: number): string | undefined {
-  const inside = insideOf(page, at);
-  return inside.every(({ box }) => box.onlyIn !== undefined) ? inside[0]?.box.onlyIn : undefined;
-}
-const saysOf = (box: Box): string => box.words ?? (speaks(box.kind) ? box.name : wordsOf(box));
-
-// --- the boxes, by their numbers
-
-export const cellAt = ({ cells }: Page, at: number): Cell => cells[at] as Cell;
-export const rectOf = ({ x, y, w, h }: Part, at: number): Rect => ({
-  x: x[at] ?? 0,
-  y: y[at] ?? 0,
-  wide: w[at] ?? 0,
-  high: h[at] ?? 0,
-});
-/** The address of a box. In a part used again, it's the address that the box would have. */
-export function pathOf(page: Page, at: number): string {
-  const { within, box } = cellAt(page, at);
-  return within < 0 ? page.screen : join(pathOf(page, within), box.name);
-}
-/** The number of the box at this address, or -1. */
-export function numberOf(page: Page, path: string): number {
-  const name = nameIn(path);
-  return page.cells.findIndex(({ at, box }) => box.name === name && pathOf(page, at) === path);
-}
-
-/** What stands in a box, shown or not. What lies on top isn't among them. */
-export function insideOf(page: Page, at: number): readonly Cell[] {
-  const inside: Cell[] = [];
-  for (let k = at + 1; k < cellAt(page, at).end; k = cellAt(page, k).end) {
-    if (!isLifted(cellAt(page, k))) {
-      inside.push(cellAt(page, k));
-    }
-  }
-  return inside;
 }
 
 /** One of several boxes that follow each other. */

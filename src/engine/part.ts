@@ -15,6 +15,12 @@ export interface Pen {
   readonly write: (part: Part, cell: Cell, ink: Color, shapes: Shapes) => void;
   /** Puts the name of a box where it belongs. */
   readonly name: (part: Part, cell: Cell, shapes: Shapes) => void;
+  /** Whether it also has something to put at the edge of a box that shows no name. */
+  readonly hasMore?: (part: Part, cell: Cell) => boolean;
+  /** Puts something behind a box, right before that is drawn. From the side, that lies below the box. */
+  readonly behind?: (part: Part, cell: Cell, shapes: Shapes, heights: Heights) => void;
+  /** Whether the edge of this box is a dotted line. */
+  readonly isDotted?: (cell: Cell) => boolean;
   /** What of a box stands out from the side when nobody sees more of it than words. Without this, it's all of it. */
   readonly slab?: (part: Part, cell: Cell) => Rect;
   /** From here on, `oldest` watches which pictures of letters are used. */
@@ -41,8 +47,9 @@ export const newDrawn = (): Drawn => ({
 });
 
 /**
- * `pressed` is the number of the box that somebody holds down, or -1. Only where one can look at a page from the side,
- * somebody has to know how high its boxes stand.
+ * `pressed` is the number of the box that somebody holds down, or -1. With `from`, it's only that box and what is in it,
+ * where they stand on their page. Only where one can look at a page from the side, somebody has to know how high its
+ * boxes stand.
  */
 export function drawPart(
   part: Part,
@@ -50,13 +57,14 @@ export function drawPart(
   pen: Pen,
   drawn: Drawn,
   pressed: number,
+  from = 0,
   heights: Heights = NONE,
 ): void {
   drawn.shapes.clear();
   drawn.cuts.length = 0;
   pen.begin();
   const drawing = new Drawing(part, paper, pen, drawn, pressed, heights);
-  drawing.draw(0, part.list.cells.length);
+  drawing.draw(from, part.list.cells[from]?.end ?? 0);
   drawn.since = pen.oldest();
   [drawn.moves, drawn.heights] = [part.moves, heights];
 }
@@ -120,11 +128,13 @@ class Drawing {
       cuts.push({ before: shapes.count, at: cell.at });
       return;
     }
+    shapes.height = this.heights.foot[cell.at] ?? 0;
+    this.pen.behind?.(this.part, cell, shapes, this.heights);
     this.box(cell);
     if (isScroller(cell)) {
       edges.push(cell);
     }
-    if (cell.named) {
+    if (cell.named || this.pen.hasMore?.(this.part, cell)) {
       names.push(cell);
     }
   }
@@ -133,15 +143,17 @@ class Drawing {
     for (const list of [edges, names, lifted]) {
       list.sort((one, other) => one.at - other.at);
     }
-    for (const { at, place, look } of edges) {
+    for (const cell of edges) {
+      const { at, place, look } = cell;
       const { line, round, edge } = look;
+      const isDotted = this.pen.isDotted?.(cell) === true;
       this.stand(at);
-      shapes.box(this.rectOf(at), { place, fill: 0, edge, line, round });
+      shapes.box(this.rectOf(at), { place, fill: 0, edge, line, round, isDotted });
     }
     for (const cell of names) {
       this.stand(cell.at);
       // The painter of an app knows nothing of heights, and reads this together with the kind of a shape.
-      shapes.isLabel = this.heights.top > 0 && cell.named !== "middle";
+      shapes.isLabel = this.heights.top > 0;
       this.pen.name(this.part, cell, shapes);
       shapes.isLabel = false;
     }
@@ -176,8 +188,11 @@ class Drawing {
       const fill = at === this.pressed && own === look.fill ? look.pressed : own;
       // The edge of what scrolls comes later, over its rows.
       const line = isScroller(cell) ? 0 : look.line;
-      const paint = { place, fill, edge, line, round: look.round, isCrossed: look.crossed };
-      this.slab(cell, this.rectOf(at), paint);
+      const { round, crossed: isCrossed } = look;
+      const isDotted = pen.isDotted?.(cell) === true;
+      this.slab(cell, this.rectOf(at), {
+        ...{ place, fill, edge, line, round, isCrossed, isDotted },
+      });
     }
     if (!holds) {
       pen.write(part, cell, ink, shapes);

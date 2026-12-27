@@ -45,12 +45,6 @@ export const sidesOf = ({ edge, soft, raised }: Tint, isDark: boolean): Sides =>
   isDark
     ? { side: mixed(edge, soft, 0.22), shades: [0.9, 0.62, 1.25, 0.92] }
     : { side: mixed(edge, raised, 0.16), shades: [0.96, 0.86, 1.06, 0.84] };
-/** So much of the second color in the first one. */
-const mixed = (one: Color, two: Color, share: number): Color =>
-  [24, 16, 8].reduce((sum, by) => {
-    const [from, to] = [(one >>> by) & 255, (two >>> by) & 255];
-    return sum + Math.round(from + (to - from) * share) * 2 ** by;
-  }, 255);
 /**
  * The colors of whoever else is there. In the light they're dark enough for light letters on them, and in the dark the
  * other way round.
@@ -93,6 +87,15 @@ function wheelOf(color: Color): readonly [at: number, isGray: boolean] {
         : 4 + (red - green) / far;
   return [(at + 6) % 6, far <= most * GRAY];
 }
+/** The same color, but one sees only so much of it. */
+export const faded = (color: Color, part: number): Color =>
+  ((color & 0xffffff00) | Math.round((color & 255) * part)) >>> 0;
+/** So much of a color over another one. Nothing shines through that. */
+export const mixed = (under: Color, over: Color, part: number): Color =>
+  [24, 16, 8].reduce((color, by) => {
+    const [from, to] = [(under >>> by) & 255, (over >>> by) & 255];
+    return color | (Math.round(from + (to - from) * part) << by);
+  }, 255) >>> 0;
 /** The same for the parts of a board that are HTML. */
 export const writeTint = (element: HTMLElement, tint: Tint): void => {
   for (const [name, color] of Object.entries(tint)) {

@@ -5,6 +5,8 @@ import type { Point, Rect } from "#board/rect";
 import type { Follow } from "#board/strokes";
 import type { Hand } from "#board/wire";
 export type { Follow };
+// What stays of the last one: where it has put its box, and where else that could go.
+export type { Choice, Drawn } from "#web/board/choice";
 import type { Over } from "#web/board/over";
 import type { Sentence } from "#web/board/sentences";
 import type { Sheet } from "#web/board/sheets";

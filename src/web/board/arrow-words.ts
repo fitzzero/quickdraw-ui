@@ -6,7 +6,7 @@ import { HIGH, PAD, placeWords } from "#board/words-on-arrows";
 import { type Lead, leadsSeen, pagesOf } from "#web/board/arrows";
 import { rectOn, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import { titleLetters, titlesAbove } from "#web/board/titles";
+import { titleLetters, titlesAbove, widthsAbove } from "#web/board/titles";
 import { writtenOn } from "#web/board/written";
 
 /** From further away than this, one only sees the lines. */
@@ -154,10 +154,8 @@ function writtenNear(surface: Surface, leads: readonly Lead[], zoom: number): re
   // Until words look for another place, one can come a bit nearer. There, other names have room, and headings are of
   // another size. So whatever one sees at both ends of that way counts.
   const ends = [zoom, zoom * NEARER];
-  const letters = titleLetters(looks.skin.words);
-  const names = ends.map((from) =>
-    titlesAbove(surface, from, (says) => looks.wideOf(says, letters)),
-  );
+  const widths = widthsAbove(looks.skin.words, looks.wideOf);
+  const names = ends.map((from) => titlesAbove(surface, from, widths));
   return [
     ...sheets.all.flatMap((sheet, k) => {
       const page = seenRect(surface, sheet.name);

@@ -52,10 +52,12 @@ export class Tops {
     this.stage.update();
     return true;
   }
-  /** Whether a press on one of these elements is one beside the box. */
+  /** Whether a press on one of these elements is one beside the box. A toast that lies over it isn't beside it. */
   isBeside({ part, at }: Spot, elements: readonly (Element | null)[]): boolean {
     const box = this.stage.twin.elementAt(part, at);
-    return part.isThere[at] === true && elements.every((element) => !box.contains(element));
+    const isBeside = (element: Element | null): boolean =>
+      !box.contains(element) && !isAfter(element?.closest(".o"), box);
+    return part.isThere[at] === true && elements.every(isBeside);
   }
 
   /** After the page has changed. When it has just begun, the focus stays where it is. */
@@ -106,12 +108,17 @@ export class Tops {
     this.back?.destroy();
   }
 }
-/** Only the foremost dialog can be reached, and nothing that it lies over. */
+/** Only the foremost dialog can be reached and what lies over it, such as a toast. */
 function shield(dialogs: readonly HTMLDialogElement[]): void {
   for (const page of new Set(dialogs.map(({ parentElement }) => parentElement))) {
     const top = dialogs.filter((one) => one.open && one.parentElement === page).at(-1);
     for (const kid of page?.children ?? []) {
-      (kid as HTMLElement).inert = top !== undefined && kid !== top;
+      (kid as HTMLElement).inert = isAfter(top, kid);
     }
   }
 }
+/** Whether an element comes after another one, and so lies over it. */
+const isAfter = (element: Element | null | undefined, other: Element): boolean =>
+  element
+    ? (other.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    : false;

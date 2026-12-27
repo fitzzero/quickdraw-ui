@@ -5,12 +5,13 @@ import { Composer } from "#engine/frame";
 import { drawPart, newDrawn } from "#engine/part";
 import { Shapes } from "#engine/shape";
 import type { Ink } from "#web/board/ink";
+import { placeCopies } from "#web/board/many";
 import type { Paint } from "#web/board/paint";
 import { clipOf, inPane, type Seen } from "#web/board/seen";
 import { shade } from "#web/board/shadow";
-import type { Sheet } from "#web/board/sheets";
 import type { Layer } from "#web/letters/blocks";
 
+type Sheet = Seen["sheets"][number];
 export class Spread {
   /** It only says where things are. Each page keeps its own shapes, and nothing scrolls on a board. */
   readonly composer = new Composer({
@@ -53,13 +54,10 @@ export class Spread {
         place: places.count,
         isPage: true,
       });
-      composer.place(sheet.glide.part, {
-        x,
-        y,
-        scale: view.zoom * density,
-        clip,
-        isMoving: isZooming,
+      const views = composer.place(sheet.glide.part, {
+        ...{ x, y, scale: view.zoom * density, clip, isMoving: isZooming },
       });
+      placeCopies(composer, sheet.glide, views);
     }
     return layers;
   }
@@ -78,7 +76,7 @@ function drawn(sheet: Sheet, { skin }: Paint, ink: Ink, isAside: boolean): Shape
   const { drawn: own, glide, isHeld } = sheet;
   if (own.moves !== glide.part.moves || (isAside && own.heights !== heightsNow(sheet))) {
     [ink.goal, ink.isHeld] = [glide.goal.part, isHeld === true];
-    drawPart(glide.part, skin.paper, ink, own, -1, heightsNow(sheet));
+    drawPart(glide.part, skin.paper, ink, own, -1, 0, heightsNow(sheet));
   }
   return own.shapes;
 }

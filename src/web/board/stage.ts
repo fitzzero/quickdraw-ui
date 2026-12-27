@@ -129,7 +129,7 @@ export class Stage {
     const { pane } = surface;
     const moves = [
       ...[this.moveView(passed), this.glide(passed), this.others.step(passed)],
-      ...[surface.turning.step(passed), this.shine(passed)],
+      ...[surface.angle.step(passed), this.shine(passed)],
     ];
     if (surface.view.zoom !== this.zoom) {
       this.zoom = surface.view.zoom;
@@ -179,9 +179,9 @@ export class Stage {
     );
   }
   private seen(isZooming: boolean): Parameters<Painting["draw"]>[1] {
-    const { view, pane, sheets, act, goal, ahead, turning } = this.surface;
+    const { view, pane, sheets, act, goal, ahead, angle } = this.surface;
     const all = act?.held ? [...sheets.all, act.held] : sheets.all;
-    const { share } = turning;
+    const { share } = angle;
     return { view, pane, sheets: all, isZooming, goal: (goal ?? ahead)?.zoom, share };
   }
 

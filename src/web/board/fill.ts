@@ -7,7 +7,7 @@ import { footOf, inOne, inPercent } from "#web/board/foot";
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 import { toolsOf } from "#web/board/toolbar";
-import { whereSelected } from "#web/board/where-seen";
+import { linesSeen, whereSelected } from "#web/board/where-seen";
 
 export function fill(bars: Bars, surface: Surface, field: Field, clipboard: Clipboard): void {
   const { pane, act, tools, talk } = surface;
@@ -31,7 +31,7 @@ export function fill(bars: Bars, surface: Surface, field: Field, clipboard: Clip
 }
 /** Right before a picture: the bar of the selection goes along with that, and one reads how near one is now. */
 export function place(bars: Bars, surface: Surface): void {
-  const { picked, pane, view } = surface;
-  bars.place(whereSelected(surface), picked?.includes(".") === false, pane);
+  const { pane, view } = surface;
+  bars.place(whereSelected(surface), linesSeen(surface), pane);
   bars.foot.tell("zoom", inPercent(view.zoom));
 }

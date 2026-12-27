@@ -1,7 +1,7 @@
 // The shaders for whoever looks from the side. They have the text of those for the front, with a few pieces in place of
 // others. Everything is as on the flat board until the very end. Then a matrix takes it to where one sees it from there,
 // with its height above the board as the third number. So the front pays nothing for any of this.
-import { AWAY, BOX } from "#engine/shader";
+import { AWAY, BOX, GAPS } from "#engine/shader";
 import { SOFT } from "#engine/shape";
 import { FINER } from "#web/letters/plan";
 import { BOARD_FRAGMENT, BOARD_VERTEX } from "#web/letters/shader";
@@ -142,7 +142,8 @@ float away(vec4 area, float round) {
 }`;
 /**
  * The sides of a slab. From each point of them, the way up ends at the edge of its upper face. How that edge stands there
- * says how light the side is. So around a round corner it changes softly.
+ * says how light the side is. So around a round corner it changes softly. They go on a bit below the face, and through a
+ * faint one, one would see that.
  */
 const SIDES_OF = `uniform vec4 uShades;
 vec4 sidesOf(vec2 lean, float round) {
@@ -159,7 +160,8 @@ vec4 sidesOf(vec2 lean, float round) {
   vec2 edge = max(abs(at) - reach + max(min(round, min(reach.x, reach.y)), 1e-2), 0.0);
   vec2 share = edge * edge / max(1e-6, dot(edge, edge));
   float light = share.x * (at.x < 0.0 ? uShades.x : uShades.y) + share.y * (at.y < 0.0 ? uShades.z : uShades.w);
-  return vec4(inside.rgb * light, inside.a) * clamp(0.5 - outside, 0.0, 1.0);
+  float beside = much < 1.0 ? clamp(1.0 + awayFrom(from, reach, round, by), 0.0, 1.0) : 1.0;
+  return vec4(inside.rgb * light, inside.a) * clamp(0.5 - outside, 0.0, 1.0) * beside;
 }`;
 export const DEEP_FRAGMENT = rewrite(BOARD_FRAGMENT, [
   // A shadow still counts in pixels of the board.
@@ -181,7 +183,8 @@ export const DEEP_FRAGMENT = rewrite(BOARD_FRAGMENT, [
         textureLod(uMask, vec3(clamp(vT + dx * 3.0 - dy, vClamp.xy, vClamp.zw), layer), 0.0).r +
         textureLod(uMask, vec3(clamp(vT - dx - dy * 3.0, vClamp.xy, vClamp.zw), layer), 0.0).r);`,
   ],
-  // The same for a dot and for a box as from the front, with distances in pixels of the window.
+  // The same for a dot and for a box as from the front, with distances in pixels of the window. A gap in an edge begins and
+  // ends softly here, because it lies askew.
   [
     "clamp(0.5 + sizes.x * 0.5 - length(off), 0.0, 1.0)",
     "clamp(0.5 + (sizes.x * 0.5 - length(off)) * nearIn(off / max(length(off), 1e-3)), 0.0, 1.0)",
@@ -190,14 +193,22 @@ export const DEEP_FRAGMENT = rewrite(BOARD_FRAGMENT, [
     BOX,
     `    float by;
     float outside = awayFrom(here - size * 0.5, size * 0.5, sizes.x, by);
-    if (sizes.w == ${SIDES}.0) {
+    float sort = mod(sizes.w, ${GAPS}.0);
+    if (sort == ${SIDES}.0) {
       color = sidesOf((point - vClamp.xy) * vClamp.z, sizes.x);
-    } else if (sizes.w == ${SOFT}.0) {
+    } else if (sort == ${SOFT}.0) {
       float far = pow(clamp(1.0 + awayOnBoard(box, sizes.x) / sizes.y, 0.0, 1.0), 0.625);
       color = inside * (1.0 - pow(1.0 - inside.a, 1.0 - far)) / inside.a;
     } else {
       float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y * by, 0.0, 1.0) : 0.0;
-      if (sizes.w == 2.0) {
+      if (sizes.w > ${GAPS - 0.5}) {
+        float dash = max(1.0, sizes.y) * 2.0;
+        vec2 straight = step(vec2(sizes.x), min(here, size - here));
+        float beside = abs(mod(here.x + here.y + dash * 0.5, dash * 2.0) - dash) - dash * 0.5;
+        float gap = 0.5 + beside / length(vec2(stepX.x + stepX.y, stepY.x + stepY.y));
+        covered *= 1.0 - max(straight.x, straight.y) * clamp(gap, 0.0, 1.0);
+      }
+      if (sort == 2.0) {
         vec2 slope = vec2(size.y, size.x) / length(size);
         float down = abs(dot(here, vec2(slope.x, -slope.y))) - sizes.y * 0.5;
         float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y))) - sizes.y * 0.5;

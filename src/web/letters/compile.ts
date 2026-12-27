@@ -1,6 +1,7 @@
 // Turns a list of boxes and single-letter runs into 16-byte GPU tables and contiguous single-place spatial
 // chunks.
-import { DOTS, KIND_BITS, PICTURE, SHAPE, type Shapes } from "#engine/shape";
+import { GAPS } from "#engine/shader";
+import { DOTS, DOTTED, KIND_BITS, PICTURE, SHAPE, type Shapes } from "#engine/shape";
 import type { Color } from "#skin/skin";
 import { LETTERS_TAG, type Letters, type LineRun } from "#web/letters/letters";
 import type { Table } from "#web/letters/table";
@@ -259,9 +260,12 @@ export class BlockBuilder {
       floats[at + 2] ?? 0,
       floats[at + 3] ?? 0,
     ];
-    const both = words[at + 6] ?? 0;
-    const [round = 0, line = 0] =
-      kind === DOTS ? [floats[at + 6], floats[at + 4]] : [(both & 0xffff) / 16, (both >>> 16) / 16];
+    const [low, high] = [(words[at + 6] ?? 0) & 0xffff, (words[at + 6] ?? 0) >>> 16];
+    // For dots, all of it is one number, and they lie flat. For any other box, the top bit says that its edge is dotted.
+    const [round = 0, line = 0, gaps = 0, thick = 0] =
+      kind === DOTS
+        ? [floats[at + 6], floats[at + 4]]
+        : [low / 16, (high & (DOTTED - 1)) / 16, high < DOTTED ? 0 : GAPS, words[at + 4]];
     const bDst = this.boxAt * 8;
     this.boxes.f32[bDst] = bw;
     this.boxes.f32[bDst + 1] = bh;
@@ -269,8 +273,8 @@ export class BlockBuilder {
     this.boxes.f32[bDst + 3] = line;
     this.boxes.u32[bDst + 4] = words[at + 7] ?? 0;
     this.boxes.u32[bDst + 5] = words[at + 8] ?? 0;
-    this.boxes.u32[bDst + 6] = kind;
-    this.boxes.u32[bDst + 7] = kind === DOTS ? 0 : (words[at + 4] ?? 0);
+    this.boxes.u32[bDst + 6] = kind + gaps;
+    this.boxes.u32[bDst + 7] = thick;
 
     const dst = this.instAt * 4;
     this.instances.f32[dst] = bx;

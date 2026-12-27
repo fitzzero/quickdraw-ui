@@ -12,6 +12,7 @@ import {
 } from "#web/board/changes";
 import type { Clipboard } from "#web/board/clipboard";
 import type { Field } from "#web/board/field";
+import { goThere, manyOfPicked, nameOfPicked, statesOfPicked } from "#web/board/state-items";
 import type { Surface } from "#web/board/surface";
 
 export { bringIntoSight, look, lookFirst, where } from "#web/board/look";
@@ -24,7 +25,9 @@ export function itemsOf(surface: Surface, field: Field, clipboard: Clipboard): G
     ...{ icon: "next", says: "Somewhere else", isSlim: true, isAway: !othersOf(surface) },
     onPress: () => elsewhere(surface),
   };
-  return about ? { about, comes: surface.picked === undefined ? [] : [others] } : undefined;
+  // At most one of the two is there: nobody has just drawn a part that is used again.
+  const comes = surface.picked === undefined ? [] : [others, goThere(surface)];
+  return about ? { about, comes } : undefined;
 }
 const gone = (surface: Surface): Item => ({
   ...{ icon: "gone", says: "Delete", isSlim: true },
@@ -54,6 +57,7 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Abou
   if (!box && !words) {
     return undefined;
   }
+  const name = box ? nameOfPicked(surface, box.name) : { says: words?.says ?? "" };
   const change = (): void =>
     picked === undefined ? field.change(noted ?? "") : field.write(picked, true);
   const what: Item = {
@@ -78,12 +82,14 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Abou
     onPress: () => duplicate(surface),
   };
   return [
-    { ...NAME, says: box?.name ?? words?.says ?? "", onPress: change },
+    { ...NAME, ...name, onPress: change },
     what,
     { icon: "copy", says: "Copy", isSlim: true, onPress: () => clipboard.copy() },
     again,
     gone(surface),
     say,
     top,
+    statesOfPicked(surface, field),
+    manyOfPicked(surface),
   ];
 }

@@ -39,7 +39,7 @@ function rest(surface: Surface): void {
       };
       [surface.view, surface.goal] = share === 1 ? [goal, undefined] : [next, goal];
     }
-    surface.turning.step(16);
+    surface.angle.step(16);
   }
 }
 /** Where one sees the corners of all pages. */
@@ -91,7 +91,7 @@ it("does so with each picture of a turn, and for a hand that pulls", () => {
   rest(surface);
   const { view } = surface;
   surface.turnTo(LEFT);
-  while (surface.turning.step(16)) {
+  while (surface.angle.step(16)) {
     expectAllIn(surface);
   }
   for (let k = 0; k <= 40; k++) {
@@ -109,7 +109,7 @@ it("swings from one side to the other without coming nearer in between", () => {
   rest(surface);
   const { zoom } = surface.view;
   surface.turnTo(RIGHT);
-  while (surface.turning.step(16)) {
+  while (surface.angle.step(16)) {
     expect(surface.view.zoom).toBeLessThan(zoom * 1.02);
     expectAllIn(surface);
   }
@@ -191,7 +191,7 @@ it("begins anew once somebody has pushed the board, and gets no smaller with eac
     surface.view = { ...surface.view, x: surface.view.x + 3 };
     const own = surface.view;
     // The first small turn doesn't jump.
-    const turn = surface.turning.at;
+    const turn = surface.angle.at;
     surface.turnTo([turn[0], turn[1] - 0.1], true);
     expect(Math.abs(surface.view.zoom / own.zoom - 1)).toBeLessThan(0.02);
     surface.turnTo(FRONT);

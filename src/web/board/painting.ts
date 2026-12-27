@@ -1,7 +1,7 @@
 // One picture of the board: its ground, the pages that can be seen, and what a hand is doing over them.
-import type { Camera } from "#board/turn";
 import { Dots } from "#web/board/dots";
 import { Ink } from "#web/board/ink";
+import { manyBehind } from "#web/board/many";
 import { Over } from "#web/board/over";
 import type { Paint } from "#web/board/paint";
 import { PaintingAside } from "#web/board/painting-aside";
@@ -22,6 +22,7 @@ export class Painting {
     this.paint = paint;
     this.letters = new Letters(paint.gauge, paint.density);
     this.ink = new Ink(paint.ruler, this.letters, paint.skin);
+    this.ink.behind = manyBehind(this.ink);
     const { spread, dots, letters, ink } = this;
     const { places } = spread.composer;
     this.aside = new PaintingAside({
@@ -58,7 +59,7 @@ export class Painting {
   drawAside(
     painter: BoardPainter,
     seen: Seen,
-    camera: Camera,
+    camera: NonNullable<Seen["camera"]>,
     mark: Parameters<PaintingAside["layOut"]>[3],
   ): void {
     const { paint, spread, aside } = this;

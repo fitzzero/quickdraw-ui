@@ -5,7 +5,7 @@ import { type Ink, inked } from "#skin/ink";
 import { type Color, inDark, inLight, type Skin } from "#skin/skin";
 import type { Measure } from "#web/board/aim";
 import { boardSkin, colorsIn, type Sides, sidesOf, type Tint, tintOf } from "#web/board/tint";
-import { titleLetters } from "#web/board/titles";
+import { widthsAbove } from "#web/board/titles";
 import { newWidths } from "#web/widths";
 
 /** Smaller than this on the screen, nobody can read a line of words, and it becomes a gray bar. */
@@ -48,7 +48,10 @@ export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement, ink?: 
   };
 }
 /** How large words are, for whatever a hand could take by them. */
-export const measureOf = ({ skin, wideOf }: Paint, zoom: number): Measure => ({
+export const measureOf = (
+  { skin, wideOf }: Pick<Paint, "skin" | "wideOf">,
+  zoom: number,
+): Measure => ({
   lettering: { letters: { ...skin.words, ...skin.names }, zoom, wideOf },
-  titles: titleLetters(skin.words),
+  titles: widthsAbove(skin.words, wideOf),
 });

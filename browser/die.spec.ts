@@ -148,13 +148,16 @@ test("whoever pulls the die turns the board, and it clicks into the nearest face
   expect(board.errors).toEqual([]);
 });
 
-/** Where one sees the only button of the board. By day, its face is all that is as white as that. */
-async function seenButton(page: Page): Promise<Awaited<ReturnType<typeof findColor>>> {
+type Found = Awaited<ReturnType<typeof findColor>>;
+/** Where the board itself has a color, without the bars, the inks and all else that lies over it. */
+async function seenAs(page: Page, color: string): Promise<Found> {
   const picture = await page.screenshot({
-    style: ".bar, .die, .corner, .tip, .say { visibility: hidden !important }",
+    style: ".bar, .die, .corner, .tip, .say, #inks { visibility: hidden !important }",
   });
-  return findColor(page, picture, "#ffffff");
+  return findColor(page, picture, color);
 }
+/** Where one sees the only button of the board. By day, its face is all that is as white as that. */
+const seenButton = (page: Page): Promise<Found> => seenAs(page, "#ffffff");
 test("a press from the side selects what one sees there, down to the side of a slab", async ({
   page,
 }) => {
@@ -191,6 +194,36 @@ test("a press from the side selects what one sees there, down to the side of a s
     await expect(board.button("Name: Save")).toBeHidden();
     await page.keyboard.press("1");
   }
+  expect(board.errors).toEqual([]);
+});
+
+test("the words for the states of a box stand on its edge, and on a table they would be in the way", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  const text = `Page: screen, 390 x 844
+  Head: 90 high
+  List: rest
+    Row: 90 high, only in filled, many
+    Hint: 90 high, only in empty
+`;
+  const board = await Board.with(page, text);
+  // The state that the list shows is filled with the ink of one's own hand, and nothing else on the board is.
+  const seenState = (): Promise<Found> => seenAs(page, "#17181b");
+  for (const face of [1, 2, 3]) {
+    await page.keyboard.press(String(face));
+    await board.rest();
+    const [seen, { x, y, wide, high }] = [
+      await seenState(),
+      await board.where("Page.List: filled"),
+    ];
+    expect(seen.count, `from ${face}`).toBeGreaterThan(40);
+    const [across, down] = [seen.x + seen.wide / 2, seen.y + seen.high / 2];
+    expect(Math.hypot(x + wide / 2 - across, y + high / 2 - down), `from ${face}`).toBeLessThan(2);
+  }
+  await page.keyboard.press("4");
+  await board.rest();
+  expect((await seenState()).count).toBe(0);
   expect(board.errors).toEqual([]);
 });
 

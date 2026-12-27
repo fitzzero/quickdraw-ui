@@ -132,8 +132,8 @@ export class Hand {
   }
   private begin(act: Act | undefined): void {
     const { surface, canvas } = this;
-    [surface.act, surface.plan, surface.hovered] = [act, undefined, undefined];
-    surface.hand = undefined;
+    [surface.act, surface.plan, surface.hand] = [act, undefined, undefined];
+    [surface.hovered, surface.turning] = [undefined, undefined];
     this.next = undefined;
     canvas.style.cursor = act?.cursor ?? "";
     surface.ears.refresh();
@@ -153,7 +153,7 @@ export class Hand {
     surface.goal = undefined;
     if (!surface.tools.isLooking) {
       // Whoever makes something is at the front with that, also when they are quicker than the board.
-      surface.turning.arrive();
+      surface.angle.arrive();
     }
     if (fingers.size > 1) {
       this.cancel();
@@ -232,7 +232,8 @@ export class Hand {
     canvas.style.cursor = press ? cursorFor(press, surface) : "";
     this.plan(press);
     // Beside the pages one still looks at the last one: its arrows go through there, and a hand can take them.
-    surface.hover(press && hoveredBy(press, surface), press?.target?.sheet.name);
+    const hovered = press && hoveredBy(press, surface);
+    surface.hover(hovered, press?.target?.sheet.name, press?.state);
   }
   private plan(press: Press | undefined): void {
     const { surface, desk } = this;

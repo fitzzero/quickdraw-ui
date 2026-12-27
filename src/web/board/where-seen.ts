@@ -4,14 +4,14 @@ import { rectOnPane } from "#board/view";
 import { STEP } from "#engine/heights";
 import { faceOf, spanAside } from "#web/board/aim-aside";
 import { wordsSeen } from "#web/board/arrow-words";
-import { where } from "#web/board/look";
+import { linesAbove, where } from "#web/board/look";
 import type { Surface } from "#web/board/surface";
 
-/** A box by its address, or the words of an arrow by its name. */
+/** A box by its address, one of its states, or the words of an arrow by its name. */
 export function whereSeen(surface: Surface, at: string): Rect | undefined {
   const box = where(surface, at);
   // The words of an arrow are as high as the first layer of a page.
-  return from(surface, box ?? wordsSeen(surface).get(at), box ? faceOf(surface, at) : STEP);
+  return from(surface, box ?? wordsSeen(surface).get(at), box ? heightOf(surface, at) : STEP);
 }
 /** The same for whatever is selected, and that can also be a sentence. */
 export function whereSelected(surface: Surface): Rect | undefined {
@@ -22,6 +22,20 @@ export function whereSelected(surface: Surface): Rect | undefined {
   }
   const words = noted && sentences.from(view.zoom).find(({ id }) => id === noted)?.rect;
   return from(surface, words ? rectOnPane(view, pane, words) : undefined, 0);
+}
+/** And for whatever one can press right above that. */
+export function linesSeen(surface: Surface): readonly Rect[] {
+  const { picked } = surface;
+  return picked === undefined
+    ? []
+    : linesAbove(surface, picked).flatMap(
+        ({ on, rect }) => from(surface, rect, faceOf(surface, on)) ?? [],
+      );
+}
+/** The word for a state stands on its box: "Home.List: empty". For a page it's beside the name, and that lies on the board. */
+function heightOf(surface: Surface, at: string): number {
+  const [, path = at] = surface.has(at) ? [] : (/^(.*): /.exec(at) ?? []);
+  return path === at || path.includes(".") ? faceOf(surface, path) : 0;
 }
 /** `rect` is where it would be from the front, and `height` is how high above the board it lies. */
 const from = (surface: Surface, rect: Rect | undefined, height: number): Rect | undefined =>

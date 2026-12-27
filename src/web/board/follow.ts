@@ -83,7 +83,7 @@ export class Following {
     surface.pick(undefined);
     surface.goal = undefined;
     // Only from the front one sees what somebody else has selected.
-    surface.turning.goToFront();
+    surface.angle.goToFront();
     this.view = surface.view;
     this.refresh();
     surface.ears.say(`You follow ${who.name}, until you move the board yourself.`);
@@ -167,7 +167,7 @@ export class Following {
     if (!whom) {
       return;
     }
-    if (surface.turning.isStill) {
+    if (surface.angle.isStill) {
       // On the way to the front, the view moves along with that.
       this.view = surface.view;
     }
@@ -195,10 +195,10 @@ export class Following {
   }
   /** Somebody has pushed the board, turned it or zoomed, has begun to draw, or has selected something. */
   private get isTaken(): boolean {
-    const { view, goal, act, selected, turning } = this.surface;
+    const { view, goal, act, selected, angle } = this.surface;
     // Two fingers that only rest on a trackpad can say that they scroll, by nothing.
     const isMoved = goal !== undefined || !this.view || !isAlike(view, this.view);
-    return isMoved || turning.isAside || act !== undefined || selected !== undefined;
+    return isMoved || angle.isAside || act !== undefined || selected !== undefined;
   }
   /** The view in which one sees where they are. Mostly it's this one. */
   private viewFrom(view: View, at: Where | undefined): View {

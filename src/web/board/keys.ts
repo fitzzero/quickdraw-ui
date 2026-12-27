@@ -45,7 +45,7 @@ export function takeKey(event: KeyboardEvent, surface: Surface, field: Field): b
  */
 function takeForFace(key: string, surface: Surface): boolean {
   const to = TURNS[Number(key) - 1];
-  if (to && !isSameTurn(to, surface.turning.goal)) {
+  if (to && !isSameTurn(to, surface.angle.goal)) {
     surface.turnTo(to);
   }
   return to !== undefined;

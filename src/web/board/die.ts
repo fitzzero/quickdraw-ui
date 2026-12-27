@@ -73,8 +73,8 @@ export class Die {
     element.addEventListener("pointerdown", onPress, { capture: true });
     flat.addEventListener("click", () => surface.turnTo(FRONT));
     deep.addEventListener("click", () => {
-      if (isFront(surface.turning.goal)) {
-        surface.turning.turnOver();
+      if (isFront(surface.angle.goal)) {
+        surface.angle.turnOver();
         surface.ears.wake();
       }
     });
@@ -122,14 +122,14 @@ export class Die {
     const isTip = Math.hypot(at[0] - x * SIZE, at[1] - y * SIZE - LOW) < TIP;
     const face = this.faces.find(({ corners }) => isIn(corners, at));
     // The face from which one looks already goes back to the front, as its tip does.
-    const isBack = isTip || !face || isSameTurn(face.turn, surface.turning.goal);
+    const isBack = isTip || !face || isSameTurn(face.turn, surface.angle.goal);
     surface.turnTo(isBack ? FRONT : face.turn);
   }
 
   // --- how it looks
 
   private turned([x, y, z]: Corner): Corner {
-    const [above, left] = this.surface.turning.at;
+    const [above, left] = this.surface.angle.at;
     const [a, b] = [(-above * DOWN * Math.PI) / 180, (left * ACROSS * Math.PI) / 180];
     const [across, near] = [x * Math.cos(b) + z * Math.sin(b), z * Math.cos(b) - x * Math.sin(b)];
     return [across, y * Math.cos(a) - near * Math.sin(a), y * Math.sin(a) + near * Math.cos(a)];
@@ -150,7 +150,7 @@ export class Die {
   /** Called with each picture of the board. It only draws when it has turned. */
   place(): void {
     const { canvas, colors, flat, deep, by } = this;
-    const { at, goal } = this.surface.turning;
+    const { at, goal } = this.surface.angle;
     const now = [at, goal, colors, by];
     if (!colors || by === 0 || now.every((one, k) => one === this.shown[k])) {
       return;

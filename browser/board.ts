@@ -10,7 +10,10 @@ interface Rect {
 }
 /** What a page of the lab gives to the console. */
 interface Lab {
-  readonly board: { readonly where: (at: string) => Rect | undefined };
+  readonly board: {
+    readonly where: (at: string) => Rect | undefined;
+    readonly look: (at: string) => void;
+  };
 }
 /** What the page with two windows gives to it. */
 interface Served {
@@ -218,6 +221,11 @@ export class Board {
     );
     const [x, y] = this.corner;
     return rect && { ...rect, x: rect.x + x, y: rect.y + y };
+  }
+  /** Brings a page into sight. */
+  async look(at: string): Promise<void> {
+    await this.frame.evaluate((path) => (window as unknown as Lab).board.look(path), at);
+    await this.rest();
   }
   async isShown(at: string): Promise<boolean> {
     await this.rest();

@@ -1,6 +1,6 @@
 // What a hand would take at a point of the window, with the chosen tool.
 import type { Point } from "#board/rect";
-import { dotAt, edgesAt, leadAt, type MOUSE, noteAt, targetAt } from "#web/board/aim";
+import { dotAt, edgesAt, leadAt, type MOUSE, noteAt, stateAt, targetAt } from "#web/board/aim";
 import { targetAside } from "#web/board/aim-aside";
 import type { Desk, Press } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
@@ -19,11 +19,13 @@ export function find(at: Point, reach: typeof MOUSE, surface: Surface, desk: Des
   if (isDot || noted !== undefined) {
     return { ...press, isDot, noted };
   }
-  const target = targetAt(surface, at, reach, desk.measure());
+  const measure = desk.measure();
+  const target = targetAt(surface, at, reach, measure);
   return isSelecting
     ? {
         ...{ ...press, target, led: leadAt(surface, at, reach, target) },
         edges: surface.canTake ? edgesAt(surface, at, reach) : [],
+        state: stateAt(surface, at, reach, measure),
       }
     : { ...press, target };
 }
