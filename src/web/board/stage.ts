@@ -74,7 +74,13 @@ export class Stage {
     this.painter = this.newPainter();
     onDensity(() => this.wake(), parts.signal);
     onPaper(canvas, surface, () => this.paint, parts.signal);
+    window.addEventListener("pagehide", (event) => !event.persisted && this.close(), {
+      signal: parts.signal,
+    });
     this.card = this.cardOf(canvas);
+    if (!this.painter) {
+      this.replace();
+    }
   }
   private cardOf(canvas: HTMLCanvasElement): Card {
     // By the time it says something, another one can have taken over.
@@ -147,11 +153,15 @@ export class Stage {
     }
   }
   close(): void {
+    if (this.isClosed) {
+      return;
+    }
     this.isClosed = true;
     this.stopWarm();
     cancelAnimationFrame(this.asked);
     this.painting.close();
     this.painter?.close();
+    this.painter = undefined;
   }
 
   /** Nobody sees the board from here on. */

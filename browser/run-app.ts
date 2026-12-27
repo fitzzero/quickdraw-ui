@@ -10,7 +10,7 @@ async function codeOf(file: string): Promise<string> {
   });
   return outputFiles[0]?.text ?? "";
 }
-/** The app finds an element of this size, with the id "app". `?plain` in the address leaves the drawing to the browser. */
+/** The app finds an element of this size, with the id "app". `data-plain` on it leaves the drawing to the browser. */
 export async function runApp(
   page: Page,
   file: string,
@@ -19,8 +19,10 @@ export async function runApp(
 ): Promise<void> {
   const code = codes.get(file) ?? codeOf(file);
   codes.set(file, code);
-  await page.goto(`/box/index.html${isPlain ? "?plain" : ""}`);
-  await page.setContent(`<div id="app" style="width:${wide}px;height:${high}px"></div>`);
+  await page.goto("/tried/index.html?empty");
+  await page.setContent(
+    `<div id="app"${isPlain ? " data-plain" : ""} style="width:${wide}px;height:${high}px"></div>`,
+  );
   await page.addStyleTag({ content: "body{margin:0}" });
   await page.addScriptTag({ content: await code });
   if (!isPlain) {
