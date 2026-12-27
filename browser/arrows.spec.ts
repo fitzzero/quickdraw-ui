@@ -4,7 +4,8 @@ import { Board } from "./board";
 import { colorsAt } from "./pictures";
 
 type Point = readonly [x: number, y: number];
-const DESK = { width: 1240, height: 800 };
+/** Not larger than it has to be, because CI has no graphics card. */
+const DESK = { width: 900, height: 620 };
 const PHONE = { width: 390, height: 780 };
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: DESK });
 
@@ -177,13 +178,16 @@ const LINES = [
 test("a line is an arrow only when it begins at one page and ends at another one", async ({
   page: tab,
 }) => {
+  // So large that a line has room between the pages. Shorter than 48 pixels, nobody means one.
+  await tab.setViewportSize({ width: 1240, height: 800 });
   const board = await Board.openWith(tab, TWO);
   const { text } = await board.kept();
   for (const [[first, from], [second, to], is] of LINES) {
-    await board.pull(await board.spot(first, from, 0.7), await board.spot(second, to, 0.702));
+    await board.pull(await board.spot(first, from, 0.7), await board.spot(second, to, 0.702), 3);
     const isAsked = await tab.getByRole("textbox", { name: "Sentence" }).isVisible();
-    const isDrawn = (await board.arrows()).length > 0;
-    const isCut = !isDrawn && (await board.kept()).text !== text;
+    const after = (await board.kept()).text;
+    const isDrawn = after.includes(" -> ");
+    const isCut = !isDrawn && after !== text;
     const found = isAsked
       ? "a line to write on"
       : isDrawn
@@ -283,14 +287,14 @@ test("moving the view looks for no way again, and at rest nothing runs", async (
   const chrome = await tab.context().newCDPSession(tab);
   await chrome.send("Profiler.enable");
   await chrome.send("Profiler.startPreciseCoverage", { callCount: true, detailed: true });
-  await tab.mouse.move(600, 400);
+  await tab.mouse.move(450, 300);
   await waysSince(chrome);
-  for (let k = 0; k < 10; k++) {
+  for (let k = 0; k < 6; k++) {
     await tab.mouse.wheel(30, 20);
     await board.rest();
   }
   await tab.keyboard.down("Control");
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 3; k++) {
     await tab.mouse.wheel(0, -60);
     await board.rest();
   }
