@@ -249,6 +249,34 @@ test("whoever makes something or types does that from the front", async ({ page 
   expect(board.errors).toEqual([]);
 });
 
+test("an open question is only there from the front, and a mouse at rest means what is below it", async ({
+  page,
+}) => {
+  // With so much room around it, the page stays as large as it is, whatever the side. So nothing else asks for a picture.
+  const small = 'Small: screen, 390 x 300\n  Day: 90 high\n  Save: button "Save"\n';
+  const asked = { id: "asked", says: "What is this for?", on: "Small.Save", by: "Eva", asks: true };
+  const board = await Board.with(page, small, {}, false, { notes: [asked] });
+  const question = page.locator(".bubble.asks");
+  await expect(question).toBeVisible();
+  const cursor = (): Promise<string> =>
+    page
+      .locator("#board canvas")
+      .first()
+      .evaluate(({ style }) => style.cursor);
+  await page.mouse.move(200, 400);
+  for (const face of [4, 2, 3, 4] as const) {
+    await page.keyboard.press(String(face));
+    await board.rest();
+    await expect(question).toBeHidden({ timeout: 1 });
+    expect(await cursor()).toBe("grab");
+    await page.keyboard.press("1");
+    await board.rest();
+    await expect(question).toBeVisible({ timeout: 1 });
+    expect(await cursor()).toBe("");
+  }
+  expect(board.errors).toEqual([]);
+});
+
 test("the whole board is in sight from each side, and on paper it's always the front", async ({
   page,
 }) => {

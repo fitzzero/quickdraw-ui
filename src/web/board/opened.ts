@@ -93,8 +93,6 @@ export class Opened {
       // Whoever types or draws does that from the front.
       surface.turning.goToFront();
     }
-    // Bubbles look for free places as if it were the front. So from the side, nobody sees them.
-    panel.board.classList.toggle("aside", surface.camera !== undefined);
     // Whoever follows somebody sees what those do, from the first page on.
     this.hasLooked ||= company.following.whom !== undefined || lookFirst(surface);
     hands.step();

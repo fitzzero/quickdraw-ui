@@ -81,9 +81,9 @@ export class Turning {
   turnOver(): void {
     this.goTo(isFront(this.goal) ? this.lastAside : FRONT);
   }
-  /** So many milliseconds later. Says whether it's still on its way. */
+  /** So many milliseconds later. Says whether that takes another picture. */
   step(passed: number): boolean {
-    const { way } = this;
+    const { way, at } = this;
     let share = 1;
     if (way) {
       way.passed += passed;
@@ -92,7 +92,8 @@ export class Turning {
       this.way = share < 1 ? way : undefined;
     }
     this.kept.step(this.at, share);
-    return this.way !== undefined;
+    // Right before the next picture, a mouse at rest finds out what is below it now that it's the front, or no longer.
+    return this.way !== undefined || isFront(at) !== isFront(this.at);
   }
 
   // --- the view from there

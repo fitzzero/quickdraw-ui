@@ -27,7 +27,15 @@ export interface Kept {
 /** Where pages lie, and the sentences beside them. */
 export interface Beside {
   readonly places?: Kept["places"];
-  readonly notes?: readonly { readonly id: string; readonly says: string; readonly at: Point }[];
+  readonly notes?: readonly {
+    readonly id: string;
+    readonly says: string;
+    /** A sentence stands there on the board. What somebody says about a box has that one instead. */
+    readonly at?: Point;
+    readonly on?: string;
+    readonly by?: string;
+    readonly asks?: boolean;
+  }[];
 }
 /** The keyboard of a phone, as far as a page hears of it: one sees less of the page. Says how high it is now. */
 export async function keyboardOf(page: Page): Promise<(high: number) => Promise<void>> {

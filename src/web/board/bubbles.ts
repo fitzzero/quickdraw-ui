@@ -144,9 +144,12 @@ export class Bubbles {
   }
   /** Brings all of them to their places. It's called with each picture. */
   place(isOther = false): void {
-    const { field, all, panel, stands, surface } = this;
-    // From the side, nobody sees them, and looking for their places takes longer than all the rest.
-    if (all.size > 0 && !surface.camera) {
+    const { field, all, panel, stands, surface, element } = this;
+    // They look for free places as if it were the front, and that takes longer than all the rest. So from the side,
+    // nobody sees them.
+    const isAside = surface.camera !== undefined;
+    element.classList.toggle("aside", isAside);
+    if (all.size > 0 && !isAside) {
       const typed = field.saying && all.get(field.saying.on);
       const isLarger = typed?.type(field.element.value) === true;
       // They only go up for a keyboard when somebody types in one of them. Otherwise they'd be in the way there.
