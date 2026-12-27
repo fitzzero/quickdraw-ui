@@ -56,8 +56,9 @@ const pageNow = ({ isOpen, canClose, asks }: State): Filled =>
     Sure: asks ? { Why: FIELD, onClose: null } : null,
     Note: { Words: FIELD, onClose: null },
   });
-const playing = play(document.getElementById("app") as HTMLElement, pageNow(state), {
-  ...{ skin: bones, isPlain: location.search.includes("plain") },
+const root = document.getElementById("app") as HTMLElement;
+const playing = play(root, pageNow(state), {
+  ...{ skin: bones, isPlain: root.hasAttribute("data-plain") },
 });
 function set(change: Partial<State>): void {
   state = { ...state, ...change };

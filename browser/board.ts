@@ -70,6 +70,18 @@ type Bar = "Tools" | "Board" | "Selected";
 
 /** In a window that is as wide as this, the editor is open from the beginning. */
 const ROOMY = 1100;
+/** Longer than `Stands` waits after the last step of the wheel before it settles the bubbles. */
+const STILL = 160;
+type Box = NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>;
+const sameBox = (one: Box | null, two: Box | null): two is Box =>
+  Boolean(
+    one &&
+    two &&
+    two.width > 0 &&
+    two.height > 0 &&
+    Math.hypot(two.x - one.x, two.y - one.y) < 0.5 &&
+    Math.hypot(two.width - one.width, two.height - one.height) < 0.5,
+  );
 /**
  * Everything about what is selected stands in the small bar at it, or in the editor. Most tests are about the bar, so this
  * closes the editor. Those of the editor itself open it again.
@@ -162,11 +174,15 @@ export class Board {
     isFinger = false,
     { notes = [] }: Beside = {},
   ): Promise<Board> {
-    await page.goto("/board/index.html");
+    if (!page.url().startsWith("http")) {
+      await page.goto("/tried/index.html?empty");
+    }
     const kept = JSON.stringify({ n: 0, text, beside: { places, notes } });
     await page.evaluate((start) => localStorage.setItem("quickdraw-board", start), kept);
     const board = new Board(page, isFinger ? await page.context().newCDPSession(page) : undefined);
-    await board.reload();
+    await page.goto("/board/index.html");
+    await board.rest();
+    await closeEditor(page);
     return board;
   }
   /** The same board, but from now on with a finger. */
@@ -386,6 +402,36 @@ export class Board {
   async press(at: Point): Promise<void> {
     await this.down(at);
     await this.up();
+  }
+  private wait(milliseconds: number): Promise<void> {
+    if (this.pass) {
+      return this.pass(milliseconds);
+    }
+    return this.frame.evaluate(
+      (ms) =>
+        new Promise<void>((then) => {
+          setTimeout(() => requestAnimationFrame(() => then()), ms);
+        }),
+      milliseconds,
+    );
+  }
+  /** Waits until a part over the board has stood still across the wheel-rest window, then presses it. */
+  async pressOn(part: Locator): Promise<void> {
+    await expect(part).toBeVisible();
+    let box = await part.boundingBox();
+    const end = Date.now() + 5000;
+    for (;;) {
+      await this.wait(STILL);
+      const next = await part.boundingBox();
+      if (sameBox(box, next)) {
+        await this.press([next.x + next.width / 2, next.y + next.height / 2]);
+        return;
+      }
+      if (Date.now() >= end) {
+        throw new Error("The part never stood still.");
+      }
+      box = next;
+    }
   }
   private isTyping(): Promise<boolean> {
     return this.frame.evaluate(() => {
