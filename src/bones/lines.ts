@@ -109,6 +109,38 @@ export function asksIn(text: string): readonly Ask[] {
 export const unlisted = (said: string): string =>
   said.replace(/^(?:[-*•]|\d+[.):]) +/, "").replace(/^`(.+)`$/, "$1");
 export const IS_CHANGE = /^(?:add|set|move|rename|remove) /;
+const IS_ANY_CHANGE = /^(?:add|set|move|rename|remove)\s/i;
+const ARROW_VERB = /^(?:(add)\s+arrow|(arrow|connect)):?\s+(?=\S.*->)(.+)$/i;
+/** Turns an arrow written alone or behind `arrow` or `connect` into `add ...`. */
+export function arrowLine(
+  raw: string,
+  isKnown: (name: string) => boolean = () => false,
+): string | undefined {
+  const said = unlisted(raw);
+  const [, addWord, , rest] = ARROW_VERB.exec(said) ?? [];
+  if (rest !== undefined) {
+    const subject =
+      said
+        .replace(/^add\s+/i, "")
+        .split("->")[0]
+        ?.trim() ?? "";
+    if (
+      (addWord !== undefined || !IS_ANY_CHANGE.test(said)) &&
+      !isKnown(subject) &&
+      readArrow(rest)
+    ) {
+      return `add ${rest}`;
+    }
+  }
+  if (
+    !IS_ANY_CHANGE.test(said) &&
+    !/^(?:line\s+up|put|write)(?:[\s:]|$)/i.test(said) &&
+    readArrow(said)
+  ) {
+    return `add ${said}`;
+  }
+  return undefined;
+}
 /** Whether a row in a block is a change of its own. A box is called "Add item", but not "add Item". */
 const isOwn = (said: string): boolean =>
   IS_CHANGE.test(said) && !/^add [^.:,>]*(?:[:,]|$)/.test(said);
@@ -143,10 +175,30 @@ export function answerTo(tree: Tree, ask: Ask, failAt: Fail): Step | Refused | u
   return new Refused(`${message}${message.endsWith("?") ? "" : "."} So the ${lines} done either`);
 }
 function actOnLines(tree: Tree, ask: Ask, failAt: Fail): Step | undefined {
-  const { line, said, below } = ask;
+  const { line, below } = ask;
+  const said =
+    arrowLine(ask.said, (name) => typeof seek(tree, bare(name)) === "object") ?? ask.said;
   const [first = "", ...words] = said.split(" ");
   const verb = VERBS.find((one) => one === first);
   if (!verb) {
+    const [subject, about] = head(said);
+    if (/^"(?:[^"\\]|\\.)*"$/.test(subject) && about !== "") {
+      const own = named(subject, together(readPieces(split(about), () => {})));
+      let why: string | undefined;
+      boxInOrder(
+        tree,
+        "",
+        own,
+        () => "x",
+        (lost) => {
+          why = sayLost(lost);
+        },
+      );
+      if (why?.startsWith("words with ")) {
+        throw new Refused(why.replace(", like ", ", like add "));
+      }
+      throw new Refused(`A change starts with add, like \`add ${said}\``);
+    }
     throw new Refused(
       `I don't know \`${first}\`. A change starts with add, set, move, rename or remove`,
     );
@@ -204,7 +256,7 @@ function add(line: Line): Step | undefined {
 /** The box that a new one goes into, and the name of the new one as it was written. */
 function newIn(tree: Tree, address: string): { into: string | undefined; name: string } {
   // The name can stand in quotes, as in a text: Toolbar."Save"
-  const names = (address.match(/(?:[^".]|"[^"]*")+/g) ?? []).map((name) => name.trim());
+  const names = (address.match(/(?:[^".]|"(?:[^"\\]|\\.)*")+/g) ?? []).map((name) => name.trim());
   const name = names.pop() ?? "";
   // No name has a dot in it. So when its beginning is a box, this is an address in quotes. Some
   // write an address with > in it, and without quotes that can't mean anything else.

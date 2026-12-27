@@ -447,3 +447,78 @@ test("moving the view looks for no way again, and at rest nothing runs", async (
   expect(await frames()).toBe(before);
   expect(board.errors).toEqual([]);
 });
+
+test("from afar, arrows are thinner, with smaller heads, and paler unless selected", async ({
+  page: tab,
+}) => {
+  const names = ["S0", "S1", "S2", "S3", "S4", "S5"];
+  const text = `${names.map((n) => `${n}: service\n  In: queue, 80 high\n`).join("\n")}\nS0.In -> S1.In\n`;
+  const places = Object.fromEntries(names.map((n, k) => [n, [k * 2300, 0] as const]));
+  const board = await Board.with(tab, text, places);
+
+  const measureArrow = async (): Promise<{
+    readonly peak: number;
+    readonly headInk: number;
+    readonly serviceWide: number;
+  }> => {
+    await board.rest();
+    const [s0, s1] = [await board.where("S0"), await board.where("S1")];
+    const midX = Math.round(s0.x + s0.wide + (s1.x - (s0.x + s0.wide)) * 0.5);
+    const midY = Math.round(s0.y + s0.high * 0.5);
+    const tipX = Math.round(s1.x);
+    const points: Point[] = [];
+    for (let dy = -6; dy <= 6; dy++) {
+      points.push([midX, midY + dy]);
+    }
+    const shaftCount = points.length;
+    for (let dx = -10; dx <= 2; dx++) {
+      for (let dy = -8; dy <= 8; dy++) {
+        points.push([tipX + dx, midY + dy]);
+      }
+    }
+    const groundPt: Point = [midX, Math.max(4, midY - 30)];
+    const allColors = await colorsAt(tab, await tab.screenshot(), [groundPt, ...points]);
+    const rgb = (hex: string): readonly [number, number, number] => [
+      Number.parseInt(hex.slice(1, 3), 16),
+      Number.parseInt(hex.slice(3, 5), 16),
+      Number.parseInt(hex.slice(5, 7), 16),
+    ];
+    const [gr, gg, gb] = rgb(allColors[0] ?? "#000000");
+    const diff = (hex: string): number => {
+      const [r, g, b] = rgb(hex);
+      return Math.abs(r - gr) + Math.abs(g - gg) + Math.abs(b - gb);
+    };
+    const shaft = allColors.slice(1, 1 + shaftCount).map(diff);
+    const head = allColors.slice(1 + shaftCount).map(diff);
+    return {
+      peak: Math.max(...shaft),
+      headInk: head.filter((d) => d > 25).length,
+      serviceWide: s0.wide,
+    };
+  };
+
+  // Zoom in on S0 and S1 first to measure full close-up weight.
+  await tab.evaluate(() => {
+    const { board: b } = window as unknown as {
+      board: { look: (at: string) => void };
+    };
+    b.look("S0");
+  });
+  const near = await measureArrow();
+  expect(near.serviceWide).toBeGreaterThan(150);
+
+  // Now view the whole wide back end (~30px wide services).
+  await board.button("Whole board").click();
+  const far = await measureArrow();
+  expect(far.serviceWide).toBeLessThan(40);
+  expect(far.peak).toBeGreaterThan(15);
+  expect(far.peak).toBeLessThan(near.peak * 0.8);
+  expect(far.headInk).toBeLessThan(near.headInk * 0.65);
+
+  // Selecting the arrow makes it strong again even from afar.
+  const [s0, s1] = [await board.where("S0"), await board.where("S1")];
+  await board.press([s0.x + s0.wide + (s1.x - (s0.x + s0.wide)) * 0.5, s0.y + s0.high * 0.5]);
+  const selected = await measureArrow();
+  expect(selected.peak).toBeGreaterThan(far.peak * 1.25);
+  expect(board.errors).toEqual([]);
+});

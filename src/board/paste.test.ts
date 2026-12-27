@@ -528,4 +528,13 @@ describe("the text for an agent", () => {
   it("says when there is nothing yet", () => {
     expect(forAgent(on({ boxes: [], arrows: [] }))).toMatch(/Nothing is on the board yet\.\n$/);
   });
+
+  it("understands bare, arrow, and connect lines alike when pasted", () => {
+    for (const prefix of ["", "arrow ", "connect ", "add arrow "]) {
+      const { changes = [] } = paste(`${prefix}Home.Sidebar.Save -> Shop: opens`);
+      expect(changes, prefix).toEqual([
+        { do: "connect", arrow: { from: "Home.Sidebar.Save", to: "Shop", does: "opens" } },
+      ]);
+    }
+  });
 });

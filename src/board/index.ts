@@ -26,14 +26,18 @@ export {
   sayRows,
   type Size,
 } from "#board/rows";
+export { firstWords } from "#board/says";
 export {
   backOf,
   doneOf,
   follow,
   followBeside,
+  followStep,
   type Moved,
   now,
+  nowSince,
   type Since,
+  type Spot,
   type StepSince,
   takeBack,
   type TakenBack,

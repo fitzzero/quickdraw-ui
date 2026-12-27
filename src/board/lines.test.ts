@@ -1747,4 +1747,37 @@ describe("small-model trials", () => {
     expect(payRemark?.on).toBe("Checkout.Apple Pay");
     assertApart(b.lies());
   });
+
+  it("draws bare, arrow, and connect lines and skips side tasks when a quoted mark name is refused", () => {
+    const b = makeBoard(
+      [
+        "Plants: screen, 1280 x 800",
+        '  Save: button "Save"',
+        "Refund: screen, 1280 x 800",
+        '  Back: button "Back"',
+        "Help: screen, 1280 x 800",
+      ].join("\n"),
+    );
+    b.run('line up "1 Main": Plants, Refund, Help');
+    const res = b.run(
+      [
+        "Plants.Save -> Refund: opens the refund request",
+        "arrow Refund.Back -> Help: asks",
+        "connect Help -> Plants: home",
+        'add "Mon–Fri 9:00–18:00": text, below Plants',
+      ].join("\n"),
+    );
+    expect(res.wrong).toEqual([]);
+    expect(res.treeWrong).toEqual([
+      'line 4: words with . : , / or quotes need a name of their own, like Hint: text "Mon–Fri 9:00–18:00"',
+    ]);
+    expect(b.copy.shown.arrows).toEqual([
+      { from: "Plants.Save", to: "Refund", does: "opens the refund request" },
+      { from: "Refund.Back", to: "Help", does: "asks" },
+      { from: "Help", to: "Plants", does: "home" },
+    ]);
+    const plantsX = b.copy.places.get("Plants")?.[0] ?? 0;
+    const refundX = b.copy.places.get("Refund")?.[0] ?? 0;
+    expect(refundX - (plantsX + 1280)).toBeGreaterThan(BESIDE);
+  });
 });

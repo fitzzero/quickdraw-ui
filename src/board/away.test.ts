@@ -500,3 +500,53 @@ it("leaves each page where it lies, and brings the deleted one back there", () =
     }
   }
 });
+
+it("tells an agent of a deleted page in one sentence while still taking all of it back", () => {
+  const text = `Desk: screen, 390 x 844
+  Side: 200 high
+  Main: 300 high
+
+Phone: screen, 390 x 844
+  Side: same as Desk.Side
+
+Cart: screen, 390 x 844
+  Side: same as Desk.Side
+  Main: same as Desk.Main
+`;
+  const beside = { places: { Desk: [0, 0], Phone: [500, 0], Cart: [1000, 0] } } as const;
+  const room = new Room({ n: 0, text, beside });
+  const { changes } = away(room.tree, "Desk");
+  const { stroke, wrong } = room.take(
+    {
+      id: "del-desk",
+      page: "ada",
+      at: 0,
+      changes,
+      beside: { places: { Desk: null } },
+      whole: true,
+    },
+    { id: "ada", name: "Ada" },
+  );
+  expect(wrong).toEqual([]);
+  expect(stroke?.n).toBe(1);
+  expect(room.since(0).flatMap(({ did }) => did.map(({ says }) => says))).toEqual([
+    'Desk is gone, and its Side stands on "Phone" now, and its Main on "Cart"',
+  ]);
+  const plan = room.undo("ada");
+  expect(plan).toBeDefined();
+  if (plan) {
+    room.take(
+      {
+        id: "undo-desk",
+        page: "ada",
+        at: room.n,
+        changes: plan.changes,
+        beside: plan.beside,
+        undoes: plan.undoes,
+      },
+      { id: "ada", name: "Ada" },
+    );
+  }
+  expect(writeText(room.tree)).toBe(text);
+  expect(room.places.get("Desk")).toEqual([0, 0]);
+});
