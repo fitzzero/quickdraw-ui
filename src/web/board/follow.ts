@@ -82,6 +82,8 @@ export class Following {
     // From now on whatever gets selected is one's own move.
     surface.pick(undefined);
     surface.goal = undefined;
+    // Only from the front one sees what somebody else has selected.
+    surface.angle.goToFront();
     this.view = surface.view;
     this.refresh();
     surface.ears.say(`You follow ${who.name}, until you move the board yourself.`);
@@ -89,8 +91,10 @@ export class Following {
   }
   stop(): void {
     clearTimeout(this.timer);
+    const { surface, flight } = this;
+    // Whoever turns the board ends this, and then it can already be about their own view.
+    surface.ahead = surface.ahead === flight?.to ? undefined : surface.ahead;
     [this.at, this.next, this.flight, this.timer] = [undefined, undefined, undefined, 0];
-    this.surface.ahead = undefined;
     if (this.whom) {
       this.whom = undefined;
       this.refresh();
@@ -163,12 +167,16 @@ export class Following {
     if (!whom) {
       return;
     }
+    if (surface.angle.isStill) {
+      // On the way to the front, the view moves along with that.
+      this.view = surface.view;
+    }
     if (this.isTaken) {
       this.stop();
       return;
     }
     const time = this.still.matches ? Number.POSITIVE_INFINITY : performance.now() - this.began;
-    const goal = this.flight?.to ?? surface.view;
+    const goal = surface.ahead ?? surface.view;
     const to = this.viewFrom(goal, this.at);
     if (to !== goal) {
       this.flight = flightOf(surface.view, to, surface.pane, this.flight?.speedAt(time));
@@ -185,12 +193,12 @@ export class Following {
       surface.ears.wake();
     }
   }
-  /** Somebody has pushed the board or zoomed, has begun to draw, or has selected something. */
+  /** Somebody has pushed the board, turned it or zoomed, has begun to draw, or has selected something. */
   private get isTaken(): boolean {
-    const { view, goal, act, selected } = this.surface;
+    const { view, goal, act, selected, angle } = this.surface;
     // Two fingers that only rest on a trackpad can say that they scroll, by nothing.
     const isMoved = goal !== undefined || !this.view || !isAlike(view, this.view);
-    return isMoved || act !== undefined || selected !== undefined;
+    return isMoved || angle.isAside || act !== undefined || selected !== undefined;
   }
   /** The view in which one sees where they are. Mostly it's this one. */
   private viewFrom(view: View, at: Where | undefined): View {

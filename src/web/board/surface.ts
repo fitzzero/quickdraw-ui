@@ -6,6 +6,7 @@ import {
   freePlace,
   lookAt,
   onBoard,
+  onPane,
   PAGE_GAP,
   type Pane,
   reveal,
@@ -25,11 +26,11 @@ import {
 } from "#board/states";
 import { type Follow, Strokes } from "#board/strokes";
 import { around, arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
-import type { Act } from "#web/board/act";
-import type { Choice, Drawn } from "#web/board/choice";
+import type { Act, Choice, Drawn } from "#web/board/act";
 import { type Looks, Sentences } from "#web/board/sentences";
 import { rectOn, saysSame, type Sheet, sheetIn, Sheets } from "#web/board/sheets";
 import { Tools } from "#web/board/tools";
+import { Turning } from "#web/board/turning";
 
 /** Whoever shows the board. */
 export interface Ears {
@@ -82,6 +83,8 @@ export class Surface {
   /** A hand or the wheel has just moved the view, and it hasn't rested yet. */
   isPushed = false;
   pane: Pane = { wide: 1, high: 1, top: 0, bottom: 0, side: 0 };
+  /** From where one looks. */
+  readonly angle = new Turning(this);
   /** What is selected: the address of a box, the number of a sentence, or the name of an arrow. Never two of them. */
   picked: string | undefined;
   noted: string | undefined;
@@ -122,6 +125,8 @@ export class Surface {
   showsAll = false;
   /** The states in which somebody else has just drawn something that one doesn't see. */
   news: () => readonly News[] = () => [];
+  /** What the die covers of the window. Whatever comes into sight stands clear of that. */
+  die: () => Rect | undefined = () => undefined;
 
   constructor(wire: ConstructorParameters<typeof Strokes>[0] | Strokes, looks: Looks, ears: Ears) {
     this.looks = looks;
@@ -160,9 +165,12 @@ export class Surface {
     this.canDraw = canDraw;
     this.tools.let(canDraw);
   }
-  /** Another tool. What the last one would have done here is over. */
+  /** Another tool. What the last one would have done here is over. Whoever makes something does that from the front. */
   private turn(): void {
     [this.plan, this.hovered, this.turning] = [undefined, undefined, undefined];
+    if (!this.tools.isLooking) {
+      this.angle.goToFront();
+    }
     this.ears.turn?.();
     this.ears.refresh();
     this.ears.wake();
@@ -344,9 +352,21 @@ export class Surface {
     }
     return nearest;
   }
-  /** Which point of the board is below this one of the window. */
-  pointAt(at: Point): Point {
-    return onBoard(this.view, this.pane, at);
+  /**
+   * Which point of the board is below this one of the window. From the side, a layer so high above the board has another
+   * one there, in pixels of the board.
+   */
+  pointAt(at: Point, height = 0): Point {
+    return onBoard(this.view, this.pane, this.flat(at, height));
+  }
+  /** Where in the window one sees this point of the board, or of a layer so high above it. */
+  seen(point: Point, height = 0): Point {
+    const { view, pane, angle } = this;
+    return angle.seenIn(pane, onPane(view, pane, point), height * view.zoom);
+  }
+  /** Where this point of the window would be if one looked from the front. */
+  flat(at: Point, height = 0): Point {
+    return this.angle.flatIn(this.pane, at, height * this.view.zoom);
   }
 
   // --- the view
@@ -361,9 +381,31 @@ export class Surface {
     [this.goal, this.view, this.isPushed] = [undefined, view, true];
     this.ears.wake();
   }
+  turnTo(...to: Parameters<Turning["goTo"]>): void {
+    this.angle.goTo(...to);
+    this.ears.wake();
+  }
+  /** What looking from the side does to each point. From the front, it's nothing. */
+  get camera(): ReturnType<Turning["cameraIn"]> {
+    return this.angle.cameraIn(this.pane);
+  }
+  /** Does something as if the window was this one. */
+  within(pane: Pane, then: () => void): void {
+    const before = this.pane;
+    this.pane = pane;
+    try {
+      then();
+    } finally {
+      this.pane = before;
+    }
+  }
+  /** The same for a view that shows all of something from the front. From another side, that takes another one. */
+  goToSee(view: View): void {
+    this.goTo(this.angle.viewFor(view));
+  }
   /** Goes to a page, as near as all of it fits in. */
   visit(sheet: Sheet): void {
-    this.goTo(lookAt(this.pane, rectOn(sheet)));
+    this.goToSee(lookAt(this.pane, rectOn(sheet)));
   }
   /**
    * Brings a page into sight. Mostly it is, and then nothing moves. When it's less than `least` pixels wide in the

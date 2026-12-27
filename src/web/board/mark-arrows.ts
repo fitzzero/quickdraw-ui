@@ -15,6 +15,8 @@ export function markArrows(
   surface: Surface,
   field: Pick<Field, "isAt">,
   words: Letters,
+  /** From the side, the letters go over all that is higher than the lines. */
+  onTop = over,
 ): void {
   const { hand, arrows, ground } = over.tint;
   const letters = titleLetters(words);
@@ -36,7 +38,7 @@ export function markArrows(
     if (rect && !field.isAt(lead.name)) {
       const [edge, ink] = isMeant(lead) ? [hand, hand] : [0, arrows];
       over.patch(rect, { fill: faded(ground, share), edge, round: 5 });
-      over.words(lead.does, letters, [rect.x + PAD, rect.y - 1], faded(ink, share));
+      onTop.words(lead.does, letters, [rect.x + PAD, rect.y - 1], faded(ink, share));
     }
   }
 }

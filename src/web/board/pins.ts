@@ -1,9 +1,9 @@
 // The pins of the open thread: a round sign at the corner of each box that it points at. Nothing on the board says that
 // there are other threads.
 import { nameIn } from "#bones/address";
-import { where } from "#web/board/commands";
 import { put } from "#web/board/put";
 import type { Surface } from "#web/board/surface";
+import { cornerSeen } from "#web/board/where-seen";
 
 export interface Pinned {
   /** Its number in the thread, once the server has counted it. */
@@ -67,8 +67,8 @@ export class Pins {
   place(): void {
     const placed: (readonly [number, number])[] = [];
     for (const { pinned, sign } of this.all) {
-      const box = where(this.surface, pinned.on);
-      const at = box && freePin(placed, Math.round(box.x + box.wide), Math.round(box.y));
+      const corner = cornerSeen(this.surface, pinned.on);
+      const at = corner && freePin(placed, Math.round(corner[0]), Math.round(corner[1]));
       const transform = at ? `translate(${at[0]}px, ${at[1]}px)` : "scale(0)";
       if (sign.style.transform !== transform) {
         sign.style.transform = transform;

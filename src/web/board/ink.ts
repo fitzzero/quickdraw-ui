@@ -1,11 +1,11 @@
 // The pen of a board. Lines end where the board's own ruler ends them, because there is no HTML. From afar,
 // the board painter turns small lines into gray bars, and then nothing.
-import { labelOf, type Lettering, linesOn, ROOM } from "#board/labels";
+import { labelOf, type Lettering, linesOn, ROOM, slabFor } from "#board/labels";
 import type { BoardRuler, Line } from "#board/letters";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Pen } from "#engine/part";
-import type { Shapes } from "#engine/shape";
+import type { Rect, Shapes } from "#engine/shape";
 import type { Color, Skin } from "#skin/skin";
 import { hasSides, type Light, putLight, putSides } from "#web/board/sides";
 import { inContext } from "#web/context";
@@ -16,6 +16,8 @@ export type { Light };
 
 /** So much too large or too small a name may get on the way to another zoom, and then it's about to be noticed. */
 const OFF = Math.log(1.2);
+/** From the side, the zoom is worked out from others. Then it can be the same one, but for the last digits. */
+const NOTHING = 1e-9;
 /** For which zoom names are drawn on the way to this goal: a bit ahead, so that they stay right for longer. */
 function onTheWay(names: number, zoom: number, goal: number): number {
   const way = Math.sign(goal - names);
@@ -50,7 +52,7 @@ export class Ink implements Pen {
    */
   setZoom(zoom: number, isZooming: boolean, goal = this.zoom): boolean {
     const next = isZooming && this.zoom > 0 ? onTheWay(this.zoom, zoom, goal) : zoom;
-    if (this.zoom === next) {
+    if (Math.abs(this.zoom - next) < next * NOTHING) {
       return false;
     }
     this.zoom = next;
@@ -91,18 +93,25 @@ export class Ink implements Pen {
       this.store.put({ words: said, letters, ink: color }, { x, y, place }, shapes);
     }
   }
+  slab(part: Part, cell: Cell): Rect {
+    return slabFor(part, cell, this.ruler, this.goal);
+  }
   /** Whatever stands at the edge of a box: its name, and its states or the sign of a part that is used again. */
   name(part: Part, cell: Cell, shapes: Shapes): void {
     const lettering = { ...this.lettering, isHeld: this.isHeld };
     const label = labelOf(part, cell, lettering);
-    const { place } = cell;
+    const { place, named } = cell;
+    const { isLabel } = shapes;
     if (label) {
       const { words, letters, rect } = label;
       const { x, y } = rect;
+      // One in the middle of its box stands on no edge.
+      shapes.isLabel = isLabel && named !== "middle";
       // The line of the box ends beside it.
       shapes.box(rect, { place, fill: cell.look.fill, round: 3 });
       const line = { words, letters, ink: this.skin.paper.names };
       this.store.put(line, { x: x + ROOM, y, place }, shapes);
+      shapes.isLabel = isLabel;
     }
     putSides(part, cell, shapes, { ...this, lettering });
   }

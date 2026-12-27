@@ -2,6 +2,7 @@
 // changes, nothing of ours runs at all.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter, State } from "../demo/team/main";
+import { middleOf, openDrawn, quiet } from "./board";
 
 interface Counts {
   /** Pictures that were drawn. */
@@ -12,6 +13,8 @@ interface Counts {
   writes: number;
   /** How often open bubbles looked for a free place. */
   spots: number;
+  /** How often the graphics card was told to draw something. */
+  draws: number;
   /** Animation frames asked for that haven't run yet. */
   pending?: number;
 }
@@ -21,7 +24,7 @@ type Hatch = Window & { set: Setter<State> };
 test.use({ viewport: { width: 390, height: 844 } });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    const counts: Counts = { pictures: 0, frames: 0, writes: 0, spots: 0 };
+    const counts: Counts = { pictures: 0, frames: 0, writes: 0, spots: 0, draws: 0 };
     Object.assign(window, { counts });
     // Each picture begins with that, however many calls it takes: a board paints one layer after the other.
     const { prototype } = WebGL2RenderingContext;
@@ -29,6 +32,11 @@ test.beforeEach(async ({ page }) => {
     prototype.viewport = function first(...sizes): void {
       counts.pictures++;
       begin.apply(this, sizes);
+    };
+    const draw = prototype.drawArraysInstanced;
+    prototype.drawArraysInstanced = function drawn(...what): void {
+      counts.draws++;
+      draw.apply(this, what);
     };
     const pending = new Set<number>();
     const [ask, cancel] = [window.requestAnimationFrame, window.cancelAnimationFrame];
@@ -83,14 +91,9 @@ async function costs(
       }),
   );
   const before = await now(page);
-  const since = async (): Promise<Counts> => {
-    const { pictures, frames, writes, spots } = await now(page);
-    return {
-      pictures: pictures - before.pictures,
-      frames: frames - before.frames,
-      writes: writes - before.writes,
-      spots: spots - before.spots,
-    };
+  const since = async (): Promise<Partial<Counts>> => {
+    const all = Object.entries(await now(page)) as [keyof Counts, number][];
+    return Object.fromEntries(all.map(([name, count]) => [name, count - (before[name] ?? 0)]));
   };
   await what();
   await expect.poll(since).toMatchObject(wanted);
@@ -187,12 +190,7 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   }
   notes.push({ id: "asked", says: "What is this for?", on: "Page.Box 3", by: "Eva", asks: true });
   const text = `Page: screen, 390 x 844\n${boxes.map((name) => `  ${name}: 24 high\n`).join("")}`;
-  await page.addInitScript(
-    (kept) => localStorage.setItem("quickdraw-board", kept),
-    JSON.stringify({ n: 0, text, beside: { notes } }),
-  );
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/board/index.html");
+  await openDrawn(page, text, { notes });
   await expect(page.locator(".remarks")).toHaveCount(20);
   await expect(page.locator(".bubble.asks")).toBeVisible();
   await page.mouse.move(200, 400);
@@ -274,12 +272,7 @@ test("a mouse that only moves over a board draws nothing, and the light near a h
 test("with any tool, a mouse at rest costs nothing, also where it shows what a press would do", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.addInitScript(
-    (kept) => localStorage.setItem("quickdraw-board", kept),
-    JSON.stringify({ n: 0, text: "Page: screen, 390 x 844\n  Dragon: 200 high\n", beside: {} }),
-  );
-  await page.goto("/board/index.html");
+  await openDrawn(page, "Page: screen, 390 x 844\n  Dragon: 200 high\n");
   const { width: wide, height: high } = page.viewportSize() ?? { width: 0, height: 0 };
   for (const letter of "hpbtufiac") {
     await page.keyboard.press(letter);
@@ -295,13 +288,9 @@ test("with any tool, a mouse at rest costs nothing, also where it shows what a p
 test("a thread that is open costs nothing while nobody does anything, nor while somebody writes", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.addInitScript(
-    (kept) => localStorage.setItem("quickdraw-board", kept),
-    JSON.stringify({ n: 0, text: "Page: screen, 390 x 844\n  Dragon: 200 high\n", beside: {} }),
-  );
-  await page.goto("/board/index.html");
-  await page.locator("canvas").click();
+  await openDrawn(page, "Page: screen, 390 x 844\n  Dragon: 200 high\n");
+  // The first one is the board. The other one is only the die.
+  await page.locator("canvas").first().click();
   await page.keyboard.press("/");
   await page.keyboard.type("Is this right?");
   await page.keyboard.press("Enter");
@@ -315,17 +304,50 @@ test("a thread that is open costs nothing while nobody does anything, nor while 
   await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
 });
 
+test("from the side, a board at rest draws nothing either, and each move of it is a handful of draws", async ({
+  page,
+}) => {
+  const openPages = async (count: number): Promise<void> => {
+    const one = "screen, 390 x 844\n  Head: 64 high, row\n    Go: button\n  List: rest\n";
+    await openDrawn(page, Array.from({ length: count }, (_, k) => `Page ${k}: ${one}`).join("\n"));
+    await quiet(page);
+  };
+  const move = async (): Promise<void> => {
+    const { draws } = await now(page);
+    await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
+    expect((await now(page)).draws - draws).toBeLessThanOrEqual(6);
+  };
+  await openPages(3);
+  await page.mouse.move(640, 120);
+  for (const face of ["2", "4", "3"]) {
+    // It turns for a while, and that ends. The first picture from there can take long, and it isn't the last one.
+    await page.keyboard.press(face);
+    await quiet(page);
+    await costs(page, () => page.waitForTimeout(1000), NOTHING);
+    const [x, y] = await middleOf(page, "Page 1.List");
+    // What is below the mouse gets a ring, and after that it can go anywhere in there.
+    await page.mouse.move(x, y);
+    await quiet(page);
+    await costs(page, () => page.mouse.move(x + 20, y + 30, { steps: 10 }), NOTHING);
+    await move();
+  }
+  await page.keyboard.press("1");
+  await quiet(page);
+  await costs(page, () => page.waitForTimeout(500), NOTHING);
+  // It takes no more of them, however many pages there are.
+  await openPages(40);
+  await page.keyboard.press("2");
+  await quiet(page);
+  await move();
+});
+
 test("the editor costs nothing while it's open, nor while somebody types in it, and the view goes on below it", async ({
   page,
   browserName,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.addInitScript(
-    (kept) => localStorage.setItem("quickdraw-board", kept),
-    JSON.stringify({ n: 0, text: "Page: screen, 390 x 844\n  Dragon: 200 high\n", beside: {} }),
-  );
-  await page.goto("/board/index.html");
-  await page.locator("canvas").click();
+  await openDrawn(page, "Page: screen, 390 x 844\n  Dragon: 200 high\n");
+  // The first one is the board. The other one is only the die.
+  await page.locator("canvas").first().click();
   const editor = page.getByRole("form");
   await expect(editor).toBeVisible();
   await rests(page);
@@ -342,10 +364,7 @@ test("the editor costs nothing while it's open, nor while somebody types in it, 
 });
 
 test.describe("on a board, every step at once", () => {
-  test.use({
-    contextOptions: { reducedMotion: "reduce" },
-    viewport: { width: 1280, height: 800 },
-  });
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
 
   test("a state, a list and a word that lights up are one picture each, and nothing runs after that", async ({
     page,
@@ -355,27 +374,13 @@ test.describe("on a board, every step at once", () => {
     Row: 60 high, only in filled, many
     Hint: text "None", only in empty
 `;
-    await page.addInitScript(
-      (kept) => localStorage.setItem("quickdraw-board", kept),
-      JSON.stringify({ n: 0, text, beside: {} }),
-    );
-    await page.goto("/board/index.html");
-    const middleOf = (at: string): Promise<readonly [number, number]> =>
-      page.evaluate((path) => {
-        const { board } = window as unknown as {
-          board: { where: (at: string) => { x: number; y: number; wide: number; high: number } };
-        };
-        const { x, y, wide, high } = board.where(path);
-        return [x + wide / 2, y + high / 2] as const;
-      }, at);
+    await openDrawn(page, text);
     await rests(page);
     // The list shows three boxes, and stands still.
     await costs(page, () => page.waitForTimeout(1000), NOTHING);
-    const [empty, filled, row] = [
-      await middleOf("Page.List: empty"),
-      await middleOf("Page.List: filled"),
-      await middleOf("Page.List.Row"),
-    ];
+    const empty = await middleOf(page, "Page.List: empty");
+    const filled = await middleOf(page, "Page.List: filled");
+    const row = await middleOf(page, "Page.List.Row");
     // Letters that nobody has seen yet need a picture of their own first. From then on, they're there. Two quick clicks can
     // be over before there is any picture.
     for (const state of [empty, filled]) {

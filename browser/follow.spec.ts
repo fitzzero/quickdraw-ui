@@ -32,6 +32,11 @@ async function viewOf(watched: Watched, name = "Page 1"): Promise<string> {
   const { x, y, wide } = (await watched.where(name)) ?? {};
   return [x, y, wide].map((one = 0) => Math.round(one)).join(" ");
 }
+/** Whether he looks from the front. Only there, a page has the shape that somebody has drawn. */
+async function isFront(watched: Watched, name = "Page 1"): Promise<boolean> {
+  const { wide = 0, high = 0 } = (await watched.where(name)) ?? {};
+  return Math.abs(high / wide - 844 / 390) < 0.01;
+}
 const isFollowed = (board: Board, name: string): Promise<void> =>
   expect(board.button(`You follow ${name}`)).toHaveAttribute("aria-pressed", "true");
 const isFree = (board: Board, name: string): Promise<void> =>
@@ -157,8 +162,28 @@ test("it ends with one's own move, whatever that is", async ({ page }) => {
   await expect(ben.button("Delete")).toBeHidden();
   await ben.draw("Box", await ben.spot("Page 1", 0.1, 0.5), await ben.spot("Page 1", 0.9, 0.7));
   await isFree(ben, "Ada");
-  // The bar takes him somewhere else.
+  // He turns the board, with a key or with the die.
   await page.keyboard.press("Escape");
+  const pullDie = async (): Promise<void> => {
+    // It stands somewhere else while something is selected.
+    const { x = 0, y = 0, width = 0 } = (await ben.part("die canvas").boundingBox()) ?? {};
+    const middle = [x + width / 2, y + width / 2] as const;
+    await ben.pull(middle, [middle[0] - 40, middle[1] - 30]);
+  };
+  for (const turn of [() => page.keyboard.press("4"), pullDie]) {
+    // From the side he wouldn't see what she has selected. So it begins at the front.
+    await follow();
+    expect(await isFront(watched)).toBe(true);
+    // He is there already, and nothing turns.
+    await page.keyboard.press("1");
+    await watched.pass(100);
+    await isFollowed(ben, "Ada");
+    await turn();
+    await watched.pass(100);
+    await isFree(ben, "Ada");
+    expect(await isFront(watched)).toBe(false);
+  }
+  // The bar takes him somewhere else.
   await follow();
   await ben.button("Whole board").click();
   await watched.pass(SOON);
@@ -289,5 +314,30 @@ test.describe("with movement", () => {
     const { x = 0, wide = 0 } = (await watched.where("Page 12")) ?? {};
     expect(x > 0 && x + wide < 800, `at ${x}`).toBe(true);
     expect(await watched.pictures(1000)).toBe(0);
+  });
+
+  test("whoever begins from the side gets to the front on the way there", async ({ page }) => {
+    const watched = await Watched.open(page, textOf(12));
+    const { ben } = watched;
+    await ben.button("Whole board").click();
+    await watched.pass(SOON * 2);
+    // Once with a page that he sees already, and once with one that he only sees from near.
+    for (const name of ["Page 6", "Page 12"]) {
+      await page.keyboard.press("2");
+      await watched.pass(SOON);
+      expect(await isFront(watched, name)).toBe(false);
+      await watched.hand({ box: name, does: "looks" });
+      await ben.button(`Follow ${AGENT}`).click();
+      await watched.pass(SOON * 2);
+      await isFollowed(ben, AGENT);
+      expect(await isFront(watched, name)).toBe(true);
+      expect(await isInSight(watched, [name])).toBe(true);
+      expect((await watched.where(name))?.wide).toBeGreaterThan(200);
+      expect(await watched.pictures(1000)).toBe(0);
+      await ben.button(`You follow ${AGENT}`).click();
+      await ben.button("Whole board").click();
+      await watched.pass(SOON * 2);
+    }
+    expect(ben.errors).toEqual([]);
   });
 });
