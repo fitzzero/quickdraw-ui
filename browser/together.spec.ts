@@ -126,6 +126,8 @@ test("nobody can delete the box in which somebody types, and the board says who"
 });
 
 test("what a box could be goes along with what somebody else does to it", async ({ page }) => {
+  // So wide that there is room for that in the small bar.
+  await page.setViewportSize({ width: 2002, height: 760 });
   const [ada, ben] = await Board.together(page, PAGE);
   const [what, button] = [ada.button("What it is"), ada.button("Button")];
   await ada.press(await ada.spot("Page.Card"));

@@ -30,6 +30,7 @@ const KINDS = [
   ...(["pull", "pull", "pull", "pull", "pull", "line", "line", "press", "press"] as const),
   ...(["type", "key", "back", "bar", "bar", "space", "zoom", "dot", "dot", "arrow"] as const),
   ...(["word", "word", "talk", "talk", "state", "state", "state"] as const),
+  ...(["edit", "edit", "edit"] as const),
 ];
 type Kind = (typeof KINDS)[number];
 const WORDS = [
@@ -44,12 +45,17 @@ const WORDS = [
   "A long name for a box",
 ];
 const STATES = ["empty", "loading", "Not sent"];
-const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace", "?", "+", "-"];
+const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace", "?", "+", "-", "e", "F2"];
 /** Nobody chooses the hand as often as something to draw with. */
 const TOOLS = [..."bbbbpputufiaacchvr"];
 /** Whatever one can press in the threads, or for them. */
 const TALKS = ".talks, .pins button, .threads button:not([hidden], [hidden] *)";
 const WAYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+/** What one can press in the editor, and where one types. Some of its lines aren't there for every kind. */
+const EDITS = ".layer button:not([hidden], [hidden] *)";
+const FIELDS = ".layer :is(input, textarea):not([hidden], [hidden] *)";
+/** Most of it is only words, but a number changes something in each of the fields. */
+const NUMBERS = ["0", "12", "120", "300", "9999", "empty", ""];
 /** Does anything at all on this board. Says what it was. */
 export async function anyHand(board: Board, dice: Dice, somewhere: () => Point): Promise<Kind> {
   const kind = dice.pick(KINDS);
@@ -96,7 +102,7 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
 }
 /** What takes more than one step by itself. */
 const OTHERS = {
-  ...{ zoom, word: say, state: turn },
+  ...{ zoom, word: say, state: turn, edit },
   talk: (board: Board, dice: Dice) => pressAny(board.part("board").locator(TALKS), dice),
 } as const;
 /** Any tool, but as often as not it stays the one that it is. */
@@ -124,6 +130,34 @@ async function pressAny(buttons: Locator, dice: Dice): Promise<void> {
   if (count > 0) {
     await buttons.nth(dice.below(count)).dispatchEvent("click", { detail: 1 });
   }
+}
+/** Presses anything in the editor, or types in it. Whatever is open beside it comes first, and sometimes one only looks. */
+async function edit(board: Board, dice: Dice): Promise<void> {
+  const { keyboard } = board.page;
+  const within = board.part("board");
+  const listed = within.locator(".popup button");
+  if ((await within.locator(EDITS).count()) === 0) {
+    await keyboard.press("e");
+  }
+  const fields = within.locator(FIELDS);
+  const count = await fields.count();
+  if (count > 0 && dice.next() < 0.4) {
+    const field = fields.nth(dice.below(count));
+    await field.evaluate((one: HTMLElement) => one.focus());
+    if (dice.next() < 0.6) {
+      await keyboard.type(dice.pick([...WORDS, ...NUMBERS]));
+    } else {
+      await keyboard.press(dice.pick(["ArrowUp", "Shift+ArrowDown", "ArrowDown"]));
+    }
+    return keyboard.press(dice.pick(["Enter", "Enter", "Tab", "Escape"]));
+  }
+  await ownClipboard(board);
+  await pressAny(within.locator(EDITS), dice);
+  if ((await listed.count()) > 0) {
+    await keyboard.press(dice.pick(WAYS));
+    return dice.next() < 0.7 ? pressAny(listed, dice) : keyboard.press("Escape");
+  }
+  return undefined;
 }
 /** With any other tool, a press makes something, and doesn't mean what is there. */
 const select = (board: Board): Promise<void> =>

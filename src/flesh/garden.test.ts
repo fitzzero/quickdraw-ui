@@ -1,0 +1,36 @@
+// What garden/README.md tells somebody who adds a look. They may know nothing else, so all of it has to be true.
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import { writeText } from "#bones/text";
+import type { BoxLook, LookPaper, TouchLook, WholeLook } from "#skin/skin";
+import YourChats from "../../drawings/your-chats";
+import { Compiler } from "../../scripts/compiler";
+
+const PAGE = readFileSync("garden/README.md", "utf8");
+
+it("shows the boxes as they're drawn", () => {
+  // An arrow is nothing that one could see.
+  const boxes = writeText({ ...YourChats, arrows: [] }).trimEnd();
+  expect(PAGE).toContain(`\`\`\`\n${boxes}\n\`\`\``);
+});
+
+it("shows a whole look that the compiler takes", () => {
+  const [, code = ""] = /```ts\n(.*?)```/s.exec(PAGE) ?? [];
+  expect(code).toContain("export default dress(YourChats, {");
+  expect(new Compiler("garden/only-in-this-test.ts").check(code)).toEqual([]);
+});
+
+/** Whoever adds a word also writes it on the page. Nothing here lies in a low row. */
+type Word = keyof BoxLook | keyof LookPaper | keyof TouchLook | Exclude<keyof WholeLook, "low">;
+const WORDS: Readonly<Record<Word, true>> = {
+  ...{ name: true, words: true, names: true, behind: true, paper: true, dark: true },
+  ...{ kinds: true, many: true, inOver: true, over: true, boxes: true },
+  ...{ ink: true, hint: true, ring: true, mark: true, shade: true, shadow: true, depths: true },
+  ...{ pad: true, gap: true, wide: true, high: true, round: true, line: true, middle: true },
+  ...{ crossed: true, fill: true, edge: true, glow: true, light: true, ms: true },
+  ...{ hover: true, press: true, on: true, off: true },
+};
+it("has every word that a look can say", () => {
+  const missing = Object.keys(WORDS).filter((word) => !new RegExp(`\`${word}\\b`).test(PAGE));
+  expect(missing).toEqual([]);
+});

@@ -1,11 +1,15 @@
 // The parts of a board that are HTML: the canvas, its bars, the upper corners, a hint, and a line for what somebody has
 // to read. They stand in a shadow root of their own.
 import { Bars } from "#web/board/bars";
-import { STYLE, WIDE } from "#web/board/style";
+import { LAYER_STYLE } from "#web/board/layer-style";
+import { EDGE, NARROW, STYLE, WIDE } from "#web/board/style";
 import { type Tint, writeTint } from "#web/board/tint";
 
 /** So long one can read what the board says, and so long for each letter when it says more than that. */
 const [LONG, EACH] = [3200, 60];
+
+/** On a phone, a panel takes this share of what one sees: without a keyboard, and with one. */
+const [HALF, ABOVE] = [0.46, 0.58];
 
 /** What an app puts into the upper corners. It stands there with the board's own things, and looks like those. */
 export interface Corners {
@@ -44,7 +48,7 @@ export class Panel {
     const { host, board, canvas, bars, hint, saying, room, corner, start } = this;
     host.style.cssText = "display:block;width:100%;height:100%";
     const style = document.createElement("style");
-    style.textContent = STYLE;
+    style.textContent = STYLE + LAYER_STYLE;
     room.className = "gauge";
     room.append(gauge);
     board.className = "board";
@@ -89,6 +93,22 @@ export class Panel {
     return clientWidth < WIDE
       ? { top: room.offsetTop, bottom, tools: clientHeight - tools.offsetTop }
       : { top: tools.offsetTop + tools.offsetHeight, bottom, tools: 0 };
+  }
+  /** Panels come from below there, because they have no room beside a page. */
+  get isNarrow(): boolean {
+    return this.board.clientWidth < NARROW;
+  }
+  /**
+   * Where a panel stands that comes from below: above the tools, or above the keyboard, whichever is higher. It never
+   * covers more than a part of what one sees.
+   */
+  get sheet(): { readonly high: number; readonly low: number } {
+    const { seen, covered, board } = this;
+    const { clientHeight: all } = board;
+    return {
+      high: Math.round(Math.min(all * HALF, seen * ABOVE)),
+      low: Math.round(Math.max(covered.tools + EDGE, all - seen + EDGE)),
+    };
   }
   /** Down to where one sees something of the board, in its own pixels. A phone's keyboard lies over the rest. */
   get seen(): number {

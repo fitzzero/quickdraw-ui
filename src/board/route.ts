@@ -40,7 +40,7 @@ export interface Ends {
   readonly inside?: readonly Rect[];
 }
 /** So far from another page it turns, if there is that much room. And so high is the name above one. */
-const [TURN, TITLE] = [45, 30];
+const [TURN, TITLE] = [45, 28];
 /** So far around its two pages it looks for a way first. */
 const NEAR = 300;
 /** With less room between two boxes than this, nobody sees a line there, only its head. So long can a bow be instead. */
@@ -65,6 +65,14 @@ export function route(ends: Ends): Loose[] {
     // Out of a page it's the same way as into that page.
     return route({ ...ends, from: to, to: from }).reverse();
   }
+  const isWithin = others.some((one) => isIn(from, one) && isIn(to, one));
+  const whole = isWithin ? undefined : spanOf(others.length > 0 ? others : [home, goal]);
+  const isLarge = whole !== undefined && (whole.wide > 1500 || whole.high > 700);
+  const zoom =
+    whole && isLarge
+      ? Math.max(0.25, Math.min(1, 1000 / Math.max(1, whole.wide), 600 / Math.max(1, whole.high)))
+      : 1;
+  const titleHigh = isWithin ? TITLE : Math.round(TITLE / zoom);
   // Mostly only the pages around these two are in the way. Only when it would go through one further away, it asks all.
   const { x, y, wide, high } = spanOf([home, goal]);
   const area = { x: x - NEAR, y: y - NEAR, wide: wide + NEAR * 2, high: high + NEAR * 2 };
@@ -72,12 +80,14 @@ export function route(ends: Ends): Loose[] {
   for (const one of others) {
     (isAcross(one, area, 0) ? near : far).push(one);
   }
-  const path = wayAmong(aroundOf({ ...ends, others: near }, home, goal));
+  const path = wayAmong(aroundOf({ ...ends, others: near }, home, goal, zoom));
   const pieces = piecesOf(path);
   const span = spanOf(pieces);
-  const isInWay = (one: Rect): boolean =>
-    isAcross(one, span, 0) && pieces.some((piece) => isAcross(piece, one, 1));
-  return far.some(isInWay) ? wayAmong(aroundOf(ends, home, goal)) : path;
+  const isInWay = (one: Rect): boolean => {
+    const tall = isWithin ? one : { ...one, y: one.y - titleHigh, high: one.high + titleHigh };
+    return isAcross(tall, span, 0) && pieces.some((piece) => isAcross(piece, tall, 1));
+  };
+  return far.some(isInWay) ? wayAmong(aroundOf(ends, home, goal, zoom)) : path;
 }
 /** The best way among these. */
 function wayAmong(around: Around): Loose[] {
@@ -96,7 +106,12 @@ function wayAmong(around: Around): Loose[] {
   return cornersOf(best);
 }
 /** All that an arrow has to do with, when its ends are on these pages. */
-function aroundOf({ from, to, others, inside = [] }: Ends, home: Rect, goal: Rect): Around {
+function aroundOf(
+  { from, to, others, inside = [] }: Ends,
+  home: Rect,
+  goal: Rect,
+  zoom = 1,
+): Around {
   const [blocks, frames]: [Rect[], Rect[]] = [[from, to], []];
   for (const one of others) {
     const [isHome, isGoal] = [isIn(from, one), isIn(to, one)];
@@ -108,12 +123,25 @@ function aroundOf({ from, to, others, inside = [] }: Ends, home: Rect, goal: Rec
   }
   const isOther = (one: Rect): boolean =>
     ![from, to].some((box) => isIn(one, box) || isIn(box, one));
-  // The name of a page stands above its left half.
-  const titles = (frames.length === 0 ? [home, goal] : [])
-    .filter((page) => page !== from && page !== to)
-    .map(({ x, y, wide }) => ({ x, y: y - TITLE, wide: wide / 2, high: TITLE }));
+  const titleHigh = Math.round(TITLE / zoom);
+  const above = Math.round(45 / zoom);
+  const extraWide = Math.round(120 * (1 / zoom - 1));
+  // The name of every page stands above it, and takes more room on the board from afar.
+  const pages =
+    frames.length === 0
+      ? [...new Set([home, goal, ...blocks])].filter((page) => page !== from && page !== to)
+      : [];
+  const titles = pages.map((page) => ({
+    x: page.x,
+    y: page.y - titleHigh,
+    wide:
+      page === home || page === goal
+        ? page.wide / 2
+        : Math.min(page.wide, page.wide / 2 + extraWide),
+    high: titleHigh + 2,
+  }));
   const names = [...(frames.length === 0 ? inside.filter(isOther) : []), ...titles];
-  return { from, to, home, goal, blocks, frames, names, titles };
+  return { from, to, home, goal, blocks, frames, names, titles, above };
 }
 /** Without the points at which it goes straight on, or where it is already. */
 export function cornersOf(path: readonly Loose[]): Loose[] {

@@ -1,17 +1,40 @@
 // What a box is, and what it says: one press in the bar at that box, by mouse, by finger and with the keyboard.
-import { expect, type Page, test } from "playwright/test";
+import { expect, type Locator, type Page, test } from "playwright/test";
 import { Board, type Kept } from "./board";
+import { field, named, option } from "./editor";
 
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 780 };
 // Every step at once, so that nothing is still on its way.
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: DESK });
 
+/** Opens the list of all that the selected box can be. On a phone, there is only room for that in the editor. */
+async function kindsOf(board: Board): Promise<(what: string) => Locator> {
+  if (await board.button("What it is").isVisible()) {
+    await board.button("What it is").click();
+    return (what) => board.button(what);
+  }
+  await board.button("Everything about it").click();
+  await named(board, /^What it is: /).click();
+  return (what) => option(board, what);
+}
+async function closeEditor(board: Board): Promise<void> {
+  if (await named(board, "Close").isVisible()) {
+    await named(board, "Close").click();
+  }
+  await board.rest();
+}
+/** Gives it another name. Whatever says something has that only in the editor. */
+async function call(board: Board, name: string): Promise<void> {
+  await board.button("Everything about it").click();
+  await field(board, "Name").fill(name);
+  await field(board, "Name").press("Enter");
+  await closeEditor(board);
+}
 /** Makes the selected box something else. */
 async function become(board: Board, what: string): Promise<void> {
-  await board.button("What it is").click();
-  await board.button(what).click();
-  await board.rest();
+  await (await kindsOf(board))(what).click();
+  await closeEditor(board);
 }
 /** A page with a named box at its upper end, which is still selected. */
 async function boxOn(page: Page, name: string, isFinger = false): Promise<Board> {
@@ -52,15 +75,17 @@ for (const hand of ["mouse", "finger"] as const) {
     // It's as high as its words now. In a page of 390 pixels, that's 44.
     const [{ wide }, { high }] = [await board.where("Page"), await board.where("Page.Save")];
     expect((high * 390) / wide).toBeCloseTo(44, 0);
-    // The name goes along with the words, until somebody gives it another one in the bar.
+    // The name goes along with the words, until somebody gives it another one. In the bar, one reads the words of a button,
+    // and a press there changes them, as Enter does.
     await says(
-      () => retype("Page.Save", "Save changes"),
-      '"Save changes": button, N wide, top middle',
+      () => retype("Page.Save", "Save for $1.99"),
+      'Save for $1 99: button "Save for $1.99", N wide, top middle',
     );
     await says(async () => {
-      await board.button("Name: Save changes").click();
-      await board.type("Keep");
-    }, 'Keep: button "Save changes", N wide, top middle');
+      await board.button("Words: Save for $1.99").click();
+      await board.type("Save changes");
+    }, '"Save changes": button, N wide, top middle');
+    await says(() => call(board, "Keep"), 'Keep: button "Save changes", N wide, top middle');
     await says(() => retype("Page.Keep", "Save it"), 'Keep: button "Save it", N wide, top middle');
     await says(() => become(board, "Box"), "Keep: N wide, top middle");
     while (steps.length > 0) {
@@ -95,9 +120,11 @@ for (const hand of ["mouse", "finger"] as const) {
   Every night: job, N high`);
     // With others in it, it can't say anything itself. And a page can always be a screen again.
     await board.press(await board.spot("Shop.Orders"));
-    await board.button("What it is").click();
-    await expect(board.button("Database")).toHaveAttribute("aria-pressed", "true");
-    await expect(board.button("Button")).toHaveCount(0);
+    const could = await kindsOf(board);
+    const isOn = isFinger ? "aria-selected" : "aria-pressed";
+    await expect(could("Database")).toHaveAttribute(isOn, "true");
+    await expect(could("Button")).toHaveCount(0);
+    await closeEditor(board);
     await board.press([20, 40]);
     const { x, y } = await board.where("Shop");
     await board.press([x + 10, y - 12]);
@@ -191,7 +218,7 @@ for (const width of [320, 390, 1280]) {
     expect(Math.max(...moved)).toBeLessThan(NEARLY);
     await board.press(await board.spot(`Page.${long}`));
     // Whatever there is no room for is behind "More". On a phone, that's also what is about the whole board.
-    const all = ["What it is", "Copy", "One more", "Delete", "Say something", "On top"];
+    const all = ["Copy", "One more", "Delete", "Say something", "On top", "Everything about it"];
     if (isPhone) {
       await expect(board.button("On top")).toHaveCount(0);
       await board.button("More").click();
@@ -202,10 +229,12 @@ for (const width of [320, 390, 1280]) {
       await expect(board.button(name)).toBeVisible();
     }
     await expect(board.button("More")).toHaveCount(isPhone ? 1 : 0);
-    await board.button("What it is").click();
-    await expect(board.button("Paste")).toHaveCount(0);
+    // It closes that, and is itself what one closes next.
+    await (isPhone ? undefined : board.button("What it is").click());
     await expectWhole();
-    await board.button("Picture").click();
+    await page.keyboard.press("Escape");
+    await expect(board.button("Paste")).toHaveCount(0);
+    await become(board, "Picture");
     expect(await board.shape()).toContain(": picture, N x N");
     await expectWhole();
   });
@@ -242,19 +271,19 @@ test("the keyboard can do all of it", async ({ page, browserName }) => {
   await press("ArrowLeft", "Escape");
   await expect(board.button("Text")).toHaveCount(0);
   await expect(board.button("What it is")).toBeFocused();
-  await expect(board.button("Name: Save")).toBeVisible();
+  await expect(board.button("Words: Save")).toBeVisible();
   // One can also go on typing. That's for the board again.
-  await board.button("Name: Save").focus();
+  await board.button("Words: Save").focus();
   await press("Enter");
   await board.type("Keep");
-  expect(await board.shape()).toContain('Keep: button "Save"');
+  expect(await board.shape()).toContain('"Keep": button');
   await page.keyboard.press("Control+d");
-  expect(await board.shape()).toMatch(/Keep: button "Save".*\n {2}Keep 2: button "Save"/);
+  expect(await board.shape()).toMatch(/"Keep": button.*\n {2}Keep 2: button "Keep"/);
   expect(board.errors).toEqual([]);
 });
 
 test("a switch is on, and whatever one uses can be disabled", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
+  await page.setViewportSize({ width: 960, height: 640 });
   const board = await boxOn(page, "Mute");
   const what = board.button("What it is");
   await what.click();

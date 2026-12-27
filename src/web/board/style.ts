@@ -72,6 +72,7 @@ kbd svg { width: 10px; height: 10px; stroke-width: 2.4; }
   box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
 }
 .corner:empty { display: none; }
+.corner:has([aria-expanded="true"]) { z-index: 2; }
 .start { left: calc(14px + env(safe-area-inset-left)); max-width: calc(50% - 246px); }
 .corner.start * { flex-shrink: 1; min-width: 0; }
 .end { right: calc(14px + env(safe-area-inset-right)); }
@@ -197,18 +198,25 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .remarks::after { content: ""; flex: 1; align-self: stretch; clip-path: polygon(0 0, 100% 100%, 0 100%); background: var(--soft); }
 .remarks:hover:not([aria-disabled="true"]) { background: none; }
 .remarks:hover::after, .remarks[aria-expanded="true"]::after { background: var(--hand); }
-.people { display: flex; align-items: center; }
-.people button { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
-.people button[aria-pressed], .people button:hover { background: none; }
+.people { position: relative; display: flex; align-items: center; }
+.people > button:not(.more) { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
+.people > button:not(.more)[aria-pressed], .people > button:not(.more):hover { background: none; }
 .people b, .more { font-size: 13px; font-weight: 650; line-height: 28px; }
 .people b {
-  display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
+  display: flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
   background: var(--own); color: inherit; box-shadow: 0 0 0 1.5px var(--raised), 0 2px 7px #00000030;
 }
 .people svg { width: 13px; height: 13px; fill: currentcolor; stroke: none; }
 .people [aria-pressed="true"] b { box-shadow: 0 0 0 2.5px var(--raised), 0 0 0 5px var(--own); }
 .people .away b { opacity: 0.45; }
-.more { padding: 0 6px; color: var(--soft); }
+.more { min-width: 32px; justify-content: center; padding: 0 7px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.more[aria-expanded="true"] { background: color-mix(in srgb, var(--hand) 22%, transparent); color: var(--hand); }
+.roster {
+  top: calc(100% + 8px); right: 0; bottom: auto; display: flex; flex-direction: column;
+  min-width: 176px; max-width: min(240px, calc(100cqw - 16px));
+}
+.roster button { flex-direction: row; justify-content: start; gap: 9px; width: 100%; height: 36px; padding: 0 8px; font-size: 14px; }
+.roster span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [hidden] { display: none; }
 .hint {
   position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: max-content;
@@ -223,8 +231,8 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .say.on { opacity: 1; }
 @media (pointer: coarse) {
   .remarks::before { inset: -12px; }
-  button, .list button, .corner a { height: 44px; }
-  .part .slim, .tools .slim, .people button { width: 44px; height: 44px; }
+  button, .list button, .roster button, .corner a { height: 44px; }
+  .part .slim, .tools .slim, .people > button:not(.more) { width: 44px; height: 44px; }
 }
 @container (max-width: ${WIDE - 1}px) {
   .say { top: calc(68px + ${TOP}); }
@@ -242,7 +250,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   }
   .tip span + span { display: none; }
   .about { top: auto; }
-  button, .corner a { height: 44px; }
+  button, .roster button, .corner a { height: 44px; }
   .part .slim { width: 44px; }
   button.name { width: 92px; padding: 0 8px; }
   button.name svg { display: none; }

@@ -1,5 +1,6 @@
 // What the small bar at the selected box shows: what that is, and what one can do with it.
 import { arrowAt, entryAt } from "#bones/address";
+import { type Box, speaks } from "#bones/tree";
 import type { Groups, Item } from "#web/board/bar";
 import {
   duplicate,
@@ -13,6 +14,7 @@ import {
 import type { Clipboard } from "#web/board/clipboard";
 import type { Field } from "#web/board/field";
 import { goThere, manyOfPicked, nameOfPicked, statesOfPicked } from "#web/board/state-items";
+import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 
 export { bringIntoSight, linesAbove, look, lookFirst, where } from "#web/board/look";
@@ -33,6 +35,10 @@ const gone = (surface: Surface): Item => ({
   ...{ icon: "gone", says: "Delete", isSlim: true },
   onPress: () => remove(surface),
 });
+const edit = ({ ears }: Surface): Item => ({
+  ...{ icon: "edit", says: "Everything about it", letter: "E", isSlim: true },
+  onPress: () => ears.edit?.("turn"),
+});
 type About = NonNullable<Groups["about"]>;
 /** Enter does the same as a press on it. */
 const NAME = { icon: "name", isName: true, letter: "↵" } as const;
@@ -49,6 +55,19 @@ function aboutArrow(surface: Surface, field: Field): About | undefined {
     ]
   );
 }
+/** What one calls it. A button or a title is what it says, and its name stands in the editor. Enter does the same as a press. */
+function calledNow(surface: Surface, field: Field, box: Box | undefined, words = ""): Item {
+  const { picked = "", noted = "" } = surface;
+  if (!box) {
+    return { ...NAME, says: words, onPress: () => field.change(noted) };
+  }
+  const isSpoken = speaks(box.kind);
+  return {
+    ...NAME,
+    ...(isSpoken ? { says: box.words ?? box.name, is: "Words" } : nameOfPicked(surface, box.name)),
+    onPress: () => field.write(picked, !isSpoken),
+  };
+}
 /** The same for a box and for a sentence. */
 function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): About | undefined {
   const { picked, noted, copy, sentences, talk } = surface;
@@ -57,9 +76,6 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Abou
   if (!box && !words) {
     return undefined;
   }
-  const name = box ? nameOfPicked(surface, box.name) : { says: words?.says ?? "" };
-  const change = (): void =>
-    picked === undefined ? field.change(noted ?? "") : field.write(picked, true);
   const what: Item = {
     // Its sign is another one after each press in there, but the button stays.
     ...{ id: "what", icon: box ? (box.kind ?? "box") : "text", says: "What it is", isSlim: true },
@@ -82,8 +98,9 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Abou
     onPress: () => duplicate(surface),
   };
   return [
-    { ...NAME, ...name, onPress: change },
-    what,
+    calledNow(surface, field, box, words?.says),
+    // On a phone, the editor has what it is in its second line, and there is little room beside the name.
+    ...(surface.pane.wide < WIDE ? [edit(surface)] : [what]),
     { icon: "copy", says: "Copy", isSlim: true, onPress: () => clipboard.copy() },
     again,
     gone(surface),
@@ -91,5 +108,6 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Abou
     top,
     statesOfPicked(surface, field),
     manyOfPicked(surface),
+    ...(surface.pane.wide < WIDE ? [] : [edit(surface)]),
   ];
 }

@@ -1,8 +1,8 @@
 // The threads beside a drawing, as a server keeps them: who says what, what they point at, and in which order that
 // came. A board without a server has its talk here, and so do the demos and the tests.
-import { now as addressNow } from "#board/follow";
 import type { Room } from "#board/room";
 import { firstWords } from "#board/says";
+import type { Spot } from "#board/since";
 import type { Hand, Pin, Talk, Thread, Who, Word } from "#board/wire";
 import { entryAt } from "#bones/address";
 
@@ -16,16 +16,16 @@ interface Kept {
   readonly by: Who;
   readonly with: Who | undefined;
   /**
-   * Where each pin is, by its number. One whose box is gone keeps its address, because an undo can bring that box
-   * back.
+   * Where each pin is, by its number. One whose box is gone remembers which stroke removed it, so only undoing that
+   * stroke brings the pin back.
    */
-  pins: readonly { readonly n: number; readonly path: string }[];
+  pins: readonly ({ readonly n: number } & Spot)[];
   isDone: boolean;
   readonly words: Word[];
 }
 
 export class TalkRoom {
-  private readonly room: Pick<Room, "n" | "tree" | "since">;
+  private readonly room: Pick<Room, "n" | "tree" | "follow">;
   private readonly now: () => number;
   /** The one with the newest word stands last. */
   private readonly all = new Map<string, Kept>();
@@ -39,7 +39,7 @@ export class TalkRoom {
   private told = "[]";
 
   /** `now` is the clock, in milliseconds since 1970. */
-  constructor(room: Pick<Room, "n" | "tree" | "since">, now: () => number) {
+  constructor(room: Pick<Room, "n" | "tree" | "follow">, now: () => number) {
     [this.room, this.now, this.n] = [room, now, room.n];
   }
   /** The talk as somebody has it who is here. */
@@ -79,7 +79,9 @@ export class TalkRoom {
     return {
       ...{ id, title, by },
       ...(agent && { with: agent }),
-      pins: pins.map(({ n, path }): Pin => (this.has(path) ? { n, on: path } : { n })),
+      pins: pins.map(
+        (pin): Pin => ("on" in pin && this.has(pin.on) ? { n: pin.n, on: pin.on } : { n: pin.n }),
+      ),
       ...(isDone && { isDone }),
       count: words.length,
       ...(last && { last }),
@@ -120,9 +122,10 @@ export class TalkRoom {
   }
   /** The number of this box in a thread. It's the same one when somebody points at it again. */
   private pin(kept: Kept, path: string): number {
-    const known = kept.pins.find((one) => one.path === path);
+    const known = kept.pins.find((one) => "on" in one && one.on === path);
     const n = known?.n ?? kept.pins.length + 1;
-    kept.pins = known ? kept.pins : [...kept.pins, { n, path }];
+    const spot: Spot = this.has(path) ? { on: path } : { box: path, part: "" };
+    kept.pins = known ? kept.pins : [...kept.pins, { n, ...spot }];
     return n;
   }
   change(thread: string, { title, isDone }: Parameters<Talk["change"]>[1]): void {
@@ -143,10 +146,8 @@ export class TalkRoom {
   /** Somebody has drawn. The pins go along with their boxes. */
   follow(): void {
     const { room } = this;
-    for (const { moved } of room.since(this.n)) {
-      for (const kept of this.all.values()) {
-        kept.pins = kept.pins.map((pin) => ({ ...pin, path: addressNow(pin.path, moved) }));
-      }
+    for (const kept of this.all.values()) {
+      kept.pins = kept.pins.map(({ n, ...spot }) => ({ n, ...room.follow(spot, this.n) }));
     }
     this.n = room.n;
     // Some can have gone, or can be back.

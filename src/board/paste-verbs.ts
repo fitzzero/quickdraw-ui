@@ -4,7 +4,7 @@ import { LISTED } from "#board/paste-read";
 import { readSideAxis } from "#board/settle";
 import { splitColonFree } from "#board/split-lines";
 import { isIn, seek } from "#bones/address";
-import { asksIn, isPlace, unlisted } from "#bones/lines";
+import { arrowLine, asksIn, isPlace, unlisted } from "#bones/lines";
 import { readArrow, rowsIn, type WrongLine } from "#bones/text";
 import type { Tree } from "#bones/tree";
 import { bare, head, readFact, split } from "#bones/words";
@@ -47,7 +47,11 @@ const isOn = (tree: Tree, name: string): boolean => typeof seek(tree, bare(name)
 export function isChange(said: string, tree: Tree, isMarked: boolean): boolean {
   const { word, verb, rest } = verbOf(said);
   if (verb === "") {
-    return false;
+    const arrow = /^(?:arrow|connect):?\s+/i.test(said)
+      ? arrowLine(said, (name) => isOn(tree, name))
+      : undefined;
+    const parsed = arrow === undefined ? undefined : readArrow(arrow.slice(4));
+    return Boolean(parsed && (isMarked || isOn(tree, parsed.from) || isOn(tree, parsed.to)));
   }
   const [subject, about] = splitUp(rest, tree);
   const [isThere, isQuoted] = [isOn(tree, subject), IN_QUOTES.test(subject)];
@@ -125,11 +129,11 @@ export function meant(
   tree: Tree,
   pages: ReadonlySet<string>,
 ): string {
-  const { word, verb } = verbOf(said);
-  const [, arrow] = /^(?:add )?arrow:? (?=\S.* -> )(.+)$/i.exec(said) ?? [];
-  if (arrow !== undefined && !isOn(tree, said.split(" -> ")[0] ?? "")) {
-    return `add ${arrow}`;
+  const arrow = arrowLine(said, (name) => isOn(tree, name));
+  if (arrow !== undefined) {
+    return arrow;
   }
+  const { word, verb } = verbOf(said);
   if (verb !== "" && (!isFirst || ON_BOARD.has(verb))) {
     return said;
   }
@@ -139,9 +143,6 @@ export function meant(
   }
   const parts = split(head(said)[1]);
   const isBox = parts.length > 0 && parts.every((part) => readFact(part));
-  if (readArrow(said)) {
-    return `add ${said}`;
-  }
   return isFirst && isBox ? `add ${inItsPage(said, tree, pages)}` : said;
 }
 /** Whatever lies over a page stands in it, such as a dialog. Not everybody says that, so this adds its address. */

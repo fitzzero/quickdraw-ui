@@ -14,8 +14,8 @@ interface Size {
 }
 type Sizes = ReadonlyMap<string, Size>;
 
-/** Optional tools that an app which only shows pages never loads. */
-const TOOLS = new Set(["./code", "./board", "./web/board", "./web/letters"]);
+/** What an app that only shows pages in the bones never loads: tools, and looks with more than flat colors. */
+const TOOLS = new Set(["./code", "./board", "./flesh", "./web/board", "./web/letters"]);
 
 const read = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 /** All that this repository has in a folder, by the names under which an app imports it. */

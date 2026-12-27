@@ -76,6 +76,9 @@ it("has a sign, a name and a line about each, and no letter for two of them", ()
     // Whoever selects needs no words for that.
     expect(tool.hints.length > 0, tool.says).toBe(tool !== SELECT);
   }
+  expect(named("Picture").hints[0]).toEqual(["Click", "and write"]);
+  expect(named("3D model").hints[0]).toEqual(["Click", "and write"]);
+  expect(BOX.hints[2]).toEqual(["Click", "puts one there"]);
 });
 
 it("puts as many into the bar as there is room for, and all others behind More", () => {

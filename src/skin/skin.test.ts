@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { bones } from "#skin/bones";
 import { boxes, seen, sizesOf } from "#skin/fixture";
-import { inDark, inLight, lookOf, type Skin, withoutNames } from "#skin/skin";
+import { inDark, inLight, larger, lookOf, type Skin, withoutNames } from "#skin/skin";
 
 const plain: Skin = { ...bones, kinds: {}, many: {}, low: {}, over: {}, inOver: {} };
 
@@ -77,4 +77,22 @@ it("has room between a name and what is in its box", () => {
 
 it("can leave the names out", () => {
   expect(withoutNames(bones)).toEqual({ ...bones, names: undefined });
+});
+
+it("grows with the words of whoever needs them larger, and nothing else does", () => {
+  const twice = larger(bones, 2);
+  for (const box of boxes) {
+    const [before, after] = [lookOf(bones, box), lookOf(twice, box)];
+    expect(sizesOf({ ...after, words: before.words })).toEqual(sizesOf(before));
+    expect([after.fill, after.ink, after.edge]).toEqual([before.fill, before.ink, before.edge]);
+    const { size, line } = before.words;
+    expect(after.words).toEqual({ ...before.words, size: size * 2, line: line * 2 });
+  }
+  const { size = 0, line = 0 } = bones.names ?? {};
+  expect([twice.names?.size, twice.names?.line, twice.larger]).toEqual([size * 2, line * 2, 2]);
+  expect(larger(twice, 1.5).larger).toBe(3);
+  // The dark side has only colors, and still fits.
+  expect(inDark(twice).words).toEqual(twice.words);
+  const spaced = larger({ ...bones, words: { ...bones.words, track: 0.5, line: 21 } }, 1.5).words;
+  expect([spaced.track, spaced.line]).toEqual([0.75, 32]);
 });

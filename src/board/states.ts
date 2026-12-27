@@ -74,6 +74,10 @@ export function givenFor(all: readonly Box[], shown: Shown = {}): Given | undefi
     : { is: shownIn(all, shown), states: [...states], canBeNone: hasAlways(all) };
 }
 
+/** What a press on the word for a state shows. The one that is shown already goes again, when something is always there. */
+export const turnsTo = ({ is, canBeNone }: Given, state: string): string | undefined =>
+  state === is && canBeNone ? undefined : state;
+
 // --- what somebody looks at
 
 /** Another state of this box, or none of them. One that no box has yet isn't forgotten for that. */
@@ -196,20 +200,24 @@ export interface NewState {
   readonly state: string;
   readonly changes: readonly Change[];
 }
+/** What somebody has typed, but small. Whoever types one that is there already means that one. */
+export function stateNamed(words: string, known: readonly string[]): string | undefined {
+  const state = cleaned(words).toLowerCase();
+  return known.find((one) => one.toLowerCase() === state) ?? (state || undefined);
+}
 /**
- * Whatever is in a box that had no states until now belongs to the first one from here on. So the new one is empty. It's
- * called what somebody has typed, but small. Nothing comes back when no name can be made of that.
+ * Whatever is in a box that had no states until now belongs to the first one from here on. So the new one is empty.
+ * Nothing comes back when no name can be made of these words.
  */
 export function newState(tree: Tree, path: string, words: string): NewState | undefined {
   const all = allIn(tree, path);
-  const state = cleaned(words).toLowerCase();
   const known = statesIn(all);
+  const state = stateNamed(words, known);
   const first = known.length > 0 ? [] : solidIn(all);
-  return state === ""
+  return state === undefined
     ? undefined
     : {
-        // Whoever types one that is there already means that one.
-        state: known.find((one) => one.toLowerCase() === state) ?? state,
+        state,
         changes: first.map(({ name }) => ({
           ...{ do: "set", box: join(path, name) },
           facts: { onlyIn: FIRST },
