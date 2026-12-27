@@ -300,14 +300,22 @@ test("with three pages there is nothing to find, and the key belongs to the brow
   const board = await Board.with(page, three);
   await expect(board.button("Pages")).toHaveCount(0);
   await board.press([20, 20]);
-  const isTaken = page.evaluate(
-    () =>
-      new Promise((then) => {
-        window.addEventListener("keydown", (event) => then(event.defaultPrevented));
-      }),
-  );
+  // The page listens before the key comes, however quick that is.
+  await page.evaluate(() => {
+    const isTaken = new Promise<boolean>((then) => {
+      window.addEventListener("keydown", ({ key, defaultPrevented }) => {
+        if (key === "k") {
+          then(defaultPrevented);
+        }
+      });
+    });
+    Object.assign(window, { isTaken });
+  });
   await page.keyboard.press("Control+k");
-  expect(await isTaken).toBe(false);
+  const isTaken = await page.evaluate(
+    () => (window as unknown as { isTaken: Promise<boolean> }).isTaken,
+  );
+  expect(isTaken).toBe(false);
   // The fourth one brings it. Nothing that somebody presses twice in a row moves for it.
   const all = ["Further away", "Nearer", "Undo", "Redo", "Whole board"];
   const stand = (): Promise<readonly number[]> =>
