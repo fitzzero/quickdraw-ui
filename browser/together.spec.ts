@@ -265,7 +265,7 @@ test("40 random hands, two at one board, while their lines break", async ({ page
   const halfOf = (whose: Whose): Promise<Buffer> =>
     page.screenshot({
       clip: { x: whose * 701, y: 44, width: 699, height: 616 },
-      style: ".bar, .say, .hint, .others, .people { visibility: hidden }",
+      style: ".bar, .say, .hint, .others, .people, .bubbles { visibility: hidden }",
     });
   // Whatever has happened, both see the same board once everything has arrived. Each of them also sees what the
   // other one has selected, so first nobody has anything selected any more.

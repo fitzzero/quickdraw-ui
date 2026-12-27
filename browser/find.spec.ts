@@ -1,7 +1,7 @@
 // One's way on a large board: thirty pages in six rows, on a desk and on a phone.
 import { expect, type Page, test } from "playwright/test";
 import { appInRows, ROWS } from "./app";
-import { Board } from "./board";
+import { Board, keyboardOf } from "./board";
 
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 780 };
@@ -347,19 +347,7 @@ test("with one thumb to a page and back, and the list stays above the keyboard",
     ...(baseURL && { baseURL }),
   });
   const page = await context.newPage();
-  // The keyboard of a phone only makes what one sees smaller, and says nothing else.
-  await page.addInitScript(() => {
-    const seen = Object.assign(new EventTarget(), { offsetTop: 0, height: 780 });
-    Object.defineProperty(window, "visualViewport", { value: seen });
-    Object.assign(window, {
-      cover: (high: number) => {
-        seen.height = 780 - high;
-        seen.dispatchEvent(new Event("resize"));
-      },
-    });
-  });
-  const cover = (high: number): Promise<void> =>
-    page.evaluate((by) => (window as unknown as { cover: (by: number) => void }).cover(by), high);
+  const cover = await keyboardOf(page);
   const { text, beside } = appInRows();
   const board = await Board.with(page, text, beside.places, false, beside);
   await board.button("Pages").tap();

@@ -2,7 +2,7 @@
 // first.
 import { end, type Rect, spanOf } from "#board/rect";
 import { clusterRows, type RowCluster } from "#board/rows";
-import { lookAt, onPane, type View } from "#board/view";
+import { lookAt, rectOnPane, reveal, type View } from "#board/view";
 import { rectOn, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
@@ -106,9 +106,20 @@ function begins(surface: Surface, whole: View): View | undefined {
   return viewOf(surface, [{ ...page, high: Math.max(page.high, Math.min(room, below)) }], ids);
 }
 
+/**
+ * Selects a box and shows it, also one that lies on top of its page and is hidden otherwise. Something can cover the
+ * window from `low` down.
+ */
+export function bringIntoSight(surface: Surface, at: string, low: number): void {
+  surface.pick(at);
+  const { view, pane } = surface;
+  const rect = seenRect(surface, at);
+  if (rect) {
+    const bottom = Math.max(pane.bottom, pane.high - low);
+    surface.goTo(reveal(view, { ...pane, bottom }, rect));
+  }
+}
 export function where(surface: Surface, at: string): Rect | undefined {
   const rect = seenRect(surface, at);
-  const { view, pane } = surface;
-  const [x, y] = rect ? onPane(view, pane, [rect.x, rect.y]) : [0, 0];
-  return rect && { x, y, wide: rect.wide * view.zoom, high: rect.high * view.zoom };
+  return rect && rectOnPane(surface.view, surface.pane, rect);
 }

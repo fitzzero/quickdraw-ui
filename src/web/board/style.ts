@@ -6,6 +6,8 @@ export const EDGE = 8;
 export const PAD = 4;
 /** And so far each part of it from the next one, along with the line between them. */
 export const APART = 11;
+/** In a window that is less wide, bubbles stand right above the bar. */
+export const NARROW = 640;
 export const STYLE = `
 :host { display: block; }
 .board {
@@ -21,11 +23,11 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
   overflow: hidden; visibility: hidden;
 }
 .gauge div { position: relative; }
-.bar, .choose {
+.bar, .choose, .bubble {
   position: absolute; padding: 4px; border-radius: 14px; background: var(--raised);
   box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
 }
-.bar { left: max(8px, 50% - 400px); bottom: calc(12px + env(safe-area-inset-bottom) + var(--keys, 0px)); }
+.bar { left: max(8px, 50% - 455px); bottom: calc(12px + env(safe-area-inset-bottom) + var(--keys, 0px)); }
 .bar, .part { display: flex; }
 .part:not(:empty) + .part { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--edge); }
 .part:empty { display: none; }
@@ -56,7 +58,7 @@ svg {
   flex-direction: column; justify-content: center; gap: 4px; width: auto; height: 56px; padding: 0 2px;
   font-size: 12px; line-height: 16px;
 }
-.choose button span { display: block; max-width: 100%; }
+.choose button span { display: block; max-width: 100%; white-space: normal; text-align: center; }
 .choose > :not(button) { grid-column: 1 / -1; }
 .choose input {
   all: unset; position: sticky; top: -4px; z-index: 1; box-sizing: border-box; height: 44px; padding: 0 10px;
@@ -66,6 +68,7 @@ svg {
 .choose input::placeholder { color: var(--soft); opacity: 0.8; }
 .list { grid-template-columns: 1fr 1fr; }
 .list button { flex-direction: row; justify-content: start; height: 34px; padding: 0 10px; font-size: 14px; }
+.list button span { white-space: nowrap; text-align: start; }
 .list svg { display: none; }
 .list:has(input:focus) > button:first-of-type { background: color-mix(in srgb, var(--hand) 14%, transparent); }
 .list [role="heading"] {
@@ -83,18 +86,49 @@ textarea {
 }
 textarea.sentence { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 textarea::placeholder { color: var(--soft); opacity: 0.8; }
-.others { position: absolute; inset: 0; pointer-events: none; }
-.pointer, .tag { position: absolute; left: 0; top: 0; }
+.others, .bubbles { position: absolute; inset: 0; pointer-events: none; }
+.pointer, .tag, .bubbles > div, .line, .dots, .bubble { position: absolute; left: 0; top: 0; }
 .pointer, .pill { display: flex; }
 .pointer > svg { width: 16px; height: 18px; fill: var(--own); stroke: var(--raised); stroke-width: 1.4; }
 .pill {
   align-items: center; gap: 4px; max-width: 160px; box-sizing: border-box; padding: 0 7px; border-radius: 9px;
   background: var(--own); color: var(--raised); font-size: 12px; font-weight: 600; line-height: 18px;
 }
-.pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill span, .head b, .bubble .at { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill svg { width: 10px; height: 10px; fill: currentcolor; stroke: none; }
 .pointer .pill { margin: 13px 0 0 -4px; }
 .tag { transform: translate(-100%, calc(-100% - 5px)); }
+.bubbles { --own: var(--hand); overflow: clip; isolation: isolate; }
+.news { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.line { width: 1px; height: 1.5px; transform-origin: 0 50%; background: var(--own); }
+.bubble {
+  z-index: 1; box-sizing: border-box; width: max-content; min-width: 112px; max-width: 264px; padding: 7px 14px 12px;
+  pointer-events: auto; touch-action: none;
+}
+.bubble.asks { --hand: var(--raised); background: var(--own); color: var(--raised); }
+.said {
+  max-height: 212px; margin-right: -14px; padding-right: 14px; overflow: hidden auto; overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.head { display: flex; align-items: center; min-height: 22px; font-size: 12px; }
+.bubble p {
+  margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
+}
+.bubble button { width: auto; height: auto; padding: 0; border-radius: 5px; }
+.head b { margin-right: 6px; }
+.bubble .at { display: block; text-decoration: underline; text-underline-offset: 2px; }
+.bubble .away { flex: none; margin: 0 -5px 0 auto; padding: 5px; }
+.bubble .away svg { width: 12px; height: 12px; }
+.bubble .slot, textarea.words { padding: 7px 10px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble .slot, .bubble .slot:hover {
+  --hand: var(--own); display: block; width: 100%; min-width: 236px; min-height: 36px; margin-top: 8px;
+  font-size: 16px; line-height: 22px; background: var(--raised); color: var(--soft);
+  box-shadow: 0 0 0 1px var(--edge); cursor: text;
+}
+.head > :empty, .head b:empty ~ .away, .slot:empty, .looks .away { display: none; }
+.dots { width: auto; height: auto; gap: 2px; padding: 0; margin: -9px 0 0 9px; pointer-events: auto; }
+.dots::before { content: ""; position: absolute; inset: -7px; }
+.dots .pill { display: block; min-width: 20px; text-align: center; }
 .people {
   position: absolute; right: calc(8px + env(safe-area-inset-right)); display: flex; align-items: center;
   top: calc(6px + max(var(--cover), env(safe-area-inset-top)));
@@ -134,14 +168,18 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 }
 @container (max-width: 900px) {
   .people:not(:empty) ~ .say { top: calc(52px + max(var(--cover), env(safe-area-inset-top))); }
-}
-@container (max-width: 760px) {
-  .bar { left: 8px; bottom: calc(8px + env(safe-area-inset-bottom) + var(--keys, 0px)); }
+  .bar { left: max(8px, 50% - 240px); bottom: calc(8px + env(safe-area-inset-bottom) + var(--keys, 0px)); }
   button { height: 46px; width: 44px; padding: 0; justify-content: center; }
   button span { display: none; }
   button.name { width: 92px; padding: 0 6px; }
   button.name span { display: block; }
   button.name svg { display: none; }
+}
+@container (max-width: ${NARROW - 1}px) {
+  .bubble { width: calc(100cqw - 16px); max-width: none; padding-top: 4px; }
+  .bubble .at { padding: 12px 0; }
+  .bubble .away { margin-right: -14px; padding: 16px; }
+  .bubble .slot, textarea.words { min-height: 44px; padding: 11px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .say { transition: none; }

@@ -36,7 +36,9 @@ test.beforeEach(async ({ page }) => {
       const add = (records: readonly MutationRecord[]): void => {
         counts.writes += records.length;
       };
-      new MutationObserver(add).observe(document.getElementById("app") as Element, what);
+      const board = document.getElementById("board")?.firstElementChild?.shadowRoot;
+      const seen = document.getElementById("app") ?? board?.querySelector(".bubbles");
+      new MutationObserver(add).observe(seen as Element, what);
     });
   });
 });
@@ -137,6 +139,47 @@ test("a chat that changes writes only its own row", async ({ page }) => {
   // the edges one may be counted without the other.
   const more = writes - before.writes - (pictures - before.pictures);
   expect(Math.abs(more)).toBeLessThanOrEqual(1);
+});
+
+test("20 remarks and a question go along with the view, and nothing is laid out for that", async ({
+  page,
+  browserName,
+}) => {
+  const [boxes, notes] = [Array.from({ length: 20 }, (_, k) => `Box ${k}`), new Array<unknown>()];
+  for (const name of boxes) {
+    notes.push({ id: name, says: `About ${name}`, on: `Page.${name}`, by: "Ada" });
+  }
+  notes.push({ id: "asked", says: "What is this for?", on: "Page.Box 3", by: "Eva", asks: true });
+  const text = `Page: screen, 390 x 844\n${boxes.map((name) => `  ${name}: 24 high\n`).join("")}`;
+  await page.addInitScript(
+    (kept) => localStorage.setItem("quickdraw-board", kept),
+    JSON.stringify({ n: 0, text, beside: { notes } }),
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/board/index.html");
+  await expect(page.locator(".dots")).toHaveCount(20);
+  await expect(page.locator(".bubble.asks")).toBeVisible();
+  await page.mouse.move(200, 400);
+  await rests(page);
+  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  const isChrome = browserName === "chromium";
+  const chrome = isChrome ? await page.context().newCDPSession(page) : undefined;
+  await chrome?.send("Performance.enable");
+  const layouts = async (): Promise<number> => {
+    const { metrics } = (await chrome?.send("Performance.getMetrics")) ?? { metrics: [] };
+    return metrics.find(({ name }) => name === "LayoutCount")?.value ?? 0;
+  };
+  const before = await layouts();
+  // Each dot, the bubble and its line, and they only get another `transform`.
+  const moved = { pictures: 1, frames: 1, writes: 22 };
+  for (const [x, y] of [
+    [8, 0],
+    [0, 12],
+    [-20, 6],
+  ] as const) {
+    await costs(page, () => page.mouse.wheel(x, y), moved);
+  }
+  expect(await layouts()).toBe(before);
 });
 
 test("somebody who comes in above is one picture, also when that moves the list", async ({

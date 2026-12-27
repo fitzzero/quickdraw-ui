@@ -60,10 +60,7 @@ class Two {
     this.surface = new Surface(
       wire,
       { ...MEANS, wideOf: widths },
-      {
-        ...{ wake: nothing, refresh: nothing, follow: nothing, turnPages: nothing },
-        say: (what) => this.said.push(what),
-      },
+      { wake: nothing, refresh: nothing, follow: nothing, say: (what) => this.said.push(what) },
     );
     this.surface.pane = { wide: 1400, high: 900, top: 46, bottom: 78, side: 24 };
     this.surface.strokes.open();

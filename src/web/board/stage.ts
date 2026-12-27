@@ -1,5 +1,6 @@
 // Draws the board, one picture for each frame in which something has changed. In between it does nothing.
 import type { View } from "#board/view";
+import type { Bubbles } from "#web/board/bubbles";
 import type { Field } from "#web/board/field";
 import { mark } from "#web/board/marks";
 import type { Others } from "#web/board/others";
@@ -21,6 +22,7 @@ export class Stage {
   private readonly surface: Surface;
   private readonly field: Field;
   private readonly others: Others;
+  private readonly bubbles: Bubbles;
   /** Called before each picture. */
   private readonly before: () => void;
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -38,12 +40,13 @@ export class Stage {
   constructor(
     canvas: HTMLCanvasElement,
     surface: Surface,
-    { field, others }: { readonly field: Field; readonly others: Others },
+    parts: { readonly field: Field; readonly others: Others; readonly bubbles: Bubbles },
     paint: Paint,
     before: () => void,
   ) {
     [this.canvas, this.surface, this.before] = [canvas, surface, before];
-    [this.field, this.others, this.paint] = [field, others, paint];
+    [this.field, this.others, this.bubbles] = [parts.field, parts.others, parts.bubbles];
+    this.paint = paint;
     this.painting = new Painting(paint);
     this.painter = this.newPainter();
     canvas.addEventListener("webglcontextlost", (event) => {
@@ -119,6 +122,8 @@ export class Stage {
       this.zoom = surface.view.zoom;
       this.restsAt = time + REST;
     }
+    // The field can be in one of them.
+    this.bubbles.place();
     this.field.place();
     this.others.place();
     const [wide, high] = [pane.wide, pane.high].map((size) => Math.round(size * paint.density));

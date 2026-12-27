@@ -34,7 +34,7 @@ function surfaceWith({ pages, words }: Placed, pane: Pane): Surface {
       hands: () => nothing,
     },
     { ...MEANS, wideOf: widths },
-    { wake: nothing, refresh: nothing, follow: nothing, say: nothing, turnPages: nothing },
+    { wake: nothing, refresh: nothing, follow: nothing, say: nothing },
   );
   surface.pane = pane;
   surface.strokes.open();

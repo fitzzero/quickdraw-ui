@@ -31,8 +31,8 @@ export interface Ears {
   readonly follow: (to: Follow) => void;
   /** Somebody has to read this. */
   readonly say: (what: string) => void;
-  /** Opens the list of all pages, or closes it. */
-  readonly turnPages: () => void;
+  /** Opens the list of all pages, or closes it. Only whoever has a bar has that. */
+  readonly turnPages?: () => void;
 }
 export class Surface {
   readonly strokes: Strokes;

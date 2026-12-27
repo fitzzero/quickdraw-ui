@@ -184,7 +184,7 @@ for (const width of [320, 390, 1280]) {
     expect(Math.max(...moved)).toBeLessThan(NEARLY);
     await board.press(await board.spot(`Page.${long}`));
     // Whatever there is no room for is behind "More". On a desk there is room for everything.
-    const all = ["What it is", "Delete", "Copy", "On top"];
+    const all = ["What it is", "Say something", "Delete", "Copy", "On top"];
     await expect(board.button("More")).toHaveCount(isPhone ? 1 : 0);
     if (isPhone) {
       await board.button("More").click();

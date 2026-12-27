@@ -30,7 +30,7 @@ export function turnPages(surface: Surface): boolean {
   if (surface.selected !== undefined) {
     surface.pick(undefined);
   }
-  surface.ears.turnPages();
+  surface.ears.turnPages?.();
   return true;
 }
 /** Ctrl+K, or Cmd+K on a Mac. */

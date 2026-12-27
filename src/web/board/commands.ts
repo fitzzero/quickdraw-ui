@@ -1,6 +1,6 @@
 // What the bar shows: what is selected, and what one can do with it. And the two things that are about the
 // whole board.
-import { pageFrom } from "#board/view";
+import { pageFrom, reveal } from "#board/view";
 import { arrowAt, entryAt } from "#bones/address";
 import type { Groups, Item } from "#web/board/bar";
 import {
@@ -18,7 +18,7 @@ import { look } from "#web/board/look";
 import { pagesOf } from "#web/board/pages";
 import type { Surface } from "#web/board/surface";
 
-export { look, lookFirst, where } from "#web/board/look";
+export { bringIntoSight, look, lookFirst, where } from "#web/board/look";
 
 /** Another page: as large as the last one, or as fits the window, and where there is room for it. */
 function newPage(surface: Surface): void {
@@ -48,15 +48,40 @@ export function itemsOf(surface: Surface, field: Field): Groups {
     ...{ icon: "next", says: "Somewhere else", isAway: !othersOf(surface) },
     onPress: () => elsewhere(surface),
   };
-  const about = aboutArrow(surface, field) ?? aboutPicked(surface, field) ?? aboutAll(surface);
+  const about = aboutArrow(surface, field) ?? aboutPicked(surface, field);
+  if (!about) {
+    // Nothing can come here, and on a phone these need the room for it.
+    return [back, aboutAll(surface, field), []];
+  }
   return [back, about, [surface.sheetNamed(surface.picked) ? backToAll(surface) : others]];
 }
-const aboutAll = (surface: Surface): Groups[1] => [
+const aboutAll = (surface: Surface, field: Field): Groups[1] => [
   { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
+  saySomething(surface, field),
   wholeBoard(surface),
   // It comes with the fourth page. So it stands at the end, and nothing moves for it.
   ...pagesOf(surface),
 ];
+/** At the selected box. Without one, it's a sentence on the board. */
+const saySomething = (surface: Surface, field: Field): Item => ({
+  ...{ icon: "say", says: "Say something" },
+  onPress: () => {
+    const { picked } = surface;
+    if (picked === undefined) {
+      writeInTheMiddle(surface, field);
+    } else {
+      field.sayAt(picked);
+    }
+  },
+});
+/** With a page there, it's the nearest place beside that. */
+function writeInTheMiddle(surface: Surface, field: Field): void {
+  const { view, pane } = surface;
+  const [wide, high] = [200, surface.sentences.letters.line];
+  const [x, y] = surface.freeSpot({ x: view.x - wide / 2, y: view.y - high / 2, wide, high });
+  surface.goTo(reveal(view, pane, { x, y, wide, high }, 0));
+  field.writeOn([x, y]);
+}
 /** Whoever has gone to a page can go back from there, and then nothing is selected, as before. */
 const backToAll = (surface: Surface): Item => ({
   ...{ ...wholeBoard(surface), id: "back" },
@@ -112,6 +137,7 @@ function aboutPicked(surface: Surface, field: Field): Groups[1] | undefined {
   return [
     { icon: "name", says: box?.name ?? words?.says ?? "", isName: true, onPress: change },
     what,
+    saySomething(surface, field),
     gone(surface),
     { icon: "copy", says: "Copy", isOff: !box, onPress: () => duplicate(surface) },
     top,

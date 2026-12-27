@@ -24,6 +24,7 @@ const DRAWN = {
   pages:
     '<rect x="2.5" y="4" width="6.5" height="6" rx="1.5"/><path d="M13 5.5h6.5M13 8.5h4M13 14h6.5M13 17h4"/><rect x="2.5" y="12.5" width="6.5" height="6" rx="1.5"/>',
   name: '<path d="M4 17.5h14M6 14l1-3.4L14.6 3a1.4 1.4 0 012 0l.6.6a1.4 1.4 0 010 2L9.6 13.2z"/>',
+  say: '<path d="M4 4.5h14v10h-8l-4 3.5v-3.5H4z"/>',
   next: '<path d="M4 8h10l-3-3M18 14H8l3 3"/>',
   top: '<path d="M3 12l8 4 8-4M3 15.5l8 4 8-4" opacity=".45"/><path d="M11 3l8 4-8 4-8-4z"/>',
   copy: '<path d="M8 8h11v11H8zM14 3H3v11"/>',

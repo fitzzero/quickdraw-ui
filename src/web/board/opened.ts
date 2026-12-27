@@ -62,8 +62,8 @@ export class Opened {
     this.keyboard = new Keyboard(surface, field, this.hand, panel, signal);
     this.company = new Company(options.wire, { surface, field, panel }, signal, () => this.stop());
     this.company.paint(this.paint.colors);
-    const { others } = this.company;
-    this.stage = new Stage(panel.canvas, surface, { field, others }, this.paint, () =>
+    const { others, bubbles } = this.company;
+    this.stage = new Stage(panel.canvas, surface, { field, others, bubbles }, this.paint, () =>
       this.before(),
     );
     panel.paint(this.paint.tint);

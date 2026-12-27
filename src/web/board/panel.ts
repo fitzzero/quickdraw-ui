@@ -68,6 +68,12 @@ export class Panel {
     const bottom = offsetHeight === 0 ? 0 : board.clientHeight - offsetTop;
     return { top: room.offsetTop, bottom };
   }
+  /** Down to where one sees something of the board, in its own pixels. A phone's keyboard lies over the rest. */
+  get seen(): number {
+    const { top, height } = this.board.getBoundingClientRect();
+    const { visualViewport: seen } = window;
+    return seen ? Math.min(height, seen.offsetTop + seen.height - top) : height;
+  }
   /** So many pixels further up the bar stands, along with its panel. */
   lift(by: number): void {
     const { style } = this.board;

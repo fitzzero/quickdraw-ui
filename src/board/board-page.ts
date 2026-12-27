@@ -1,18 +1,22 @@
 // What an agent reads below `PAGE` when it works on a board: how to put pages in rows and write
-// sentences beside them, without ever counting in pixels.
+// sentences and remarks, without ever counting in pixels.
 
-export const BOARD_PAGE = `On a board, put pages in rows and write sentences beside them (never in pixels):
+export const BOARD_PAGE = `On a board, put pages in rows and write remarks (never in pixels):
 
-line up "1 Start": Sign in, Sign in phone         puts pages side by side below the rest, heading at left
-line up: Notes, Ideas                             a row without a heading. Same heading again reorders that row
-set Help: below Sign in                           places one page: right of, left of, above, below (also on add)
-write "Everyone starts here": above Sign in       writes a sentence on the board, or moves it if already there
-remove "Everyone starts here"                     takes a sentence away (without quotes, remove deletes a box)
+line up "1 Start\\nFirst visit": Sign in, Sign in phone   row below the rest, heading at left (\\n begins a new line)
+line up: Notes, Ideas                                    row without a heading; first line ("1 Start") finds a heading again
+put "3 Account": above "2 Chats"                         moves a whole row with its heading (above or below)
+set Help: below Sign in                                  places one page: right of, left of, above, below (also on add)
+write "Everyone starts here": above Sign in              writes or moves a sentence on the board
+write "Never works": at Account.Danger Zone              leaves a remark at a box
+rename "1 Start": "1 Welcome"                            changes a sentence's words in place
+remove "Everyone starts here"                            takes a sentence or remark away (without quotes, deletes a box)
 
-Example — add a page below another, put pages in rows, and write a sentence:
+Example — add a page, put rows in order, and leave a remark:
 add Reset link: screen, 390 x 844, below Sign in phone
   "Send link": button
 line up "1 Start": Sign in, Sign in phone
-set Help: right of Sign in phone
+put "1 Start": above "2 Chats"
 write "Ask before changing": above Sign in
+write "Needs email check": at Reset link.Send link
 `;
