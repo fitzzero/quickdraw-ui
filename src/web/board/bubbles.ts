@@ -92,7 +92,7 @@ export class Bubbles {
   /** Says in this talk what there is now. Comes back with what is new, unless it's one's own. */
   private fill(one: Talk, on: string, all: readonly ActiveNote[]): readonly ActiveNote[] {
     const { hasCome, element } = this;
-    const { canDraw, copy } = this.surface;
+    const { canDraw } = this.surface;
     const { saying } = this.field;
     const before = one.said;
     const isTyped = saying?.on === on;
@@ -111,7 +111,8 @@ export class Bubbles {
     if (fresh.length > 0 || (before.isTyped && !isTyped)) {
       this.leave(one);
     }
-    return fresh.filter(({ id }) => !id.startsWith(`${copy.page}:`));
+    // Only the server says who it was. Without a name, it's one's own words.
+    return fresh.filter(({ by }) => by !== undefined);
   }
   /** Somebody has given a box another name, or moved it. Its talk goes along. */
   follow(to: Follow): void {
@@ -191,7 +192,7 @@ export class Bubbles {
     });
     // A mouse that only happens to lie there doesn't read. And whoever goes from one part to the next one stays.
     on("pointermove", ({ pointerType }, one, target) => {
-      if (pointerType === "mouse") {
+      if (pointerType !== "touch") {
         this.hold(one, target);
       }
     });

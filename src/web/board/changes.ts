@@ -165,7 +165,8 @@ export function say(surface: Surface, id: string, words: string, at: Point): voi
   // Somebody else can have moved it meanwhile.
   const [x, y] = surface.freeSpot(sentences.of(id, says, before?.at ?? at).rect);
   if (says !== before?.says || x !== before.at?.[0] || y !== before.at[1]) {
-    surface.make([], { notes: [{ ...before, id, says, at: [x, y] }] });
+    const on = before?.on;
+    surface.make([], { notes: [{ id, says, at: [x, y], ...(on !== undefined && { on }) }] });
   }
   surface.note(id);
 }

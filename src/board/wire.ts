@@ -25,12 +25,15 @@ export interface Note {
   readonly on?: string;
   /** The place of a sentence on the board itself. */
   readonly at?: readonly [x: number, y: number];
-  /** A name. Without it, it's the name of whoever sends the stroke. */
+  /**
+   * Who says it. A `Room` writes the name of whoever has sent the stroke, whatever a person's page says here. Only an
+   * agent's stroke can have another one, such as "Ada, in the chat".
+   */
   readonly by?: string;
   /**
    * It's a question, and stands at its box until somebody answers. An answer is one stroke: it takes the question away
-   * and says something at the same box. When a stroke only takes the question away, nobody has answered. What an agent
-   * says without `by` is always a question.
+   * and says something at the same box. When a stroke only takes the question away, nobody has answered. Only agents
+   * ask, and what one of them says without `by` is always a question.
    */
   readonly asks?: true;
 }
@@ -111,14 +114,28 @@ export interface Wire {
 
 const ME: Who = { id: "alone", name: "You" };
 
+/** A board without a server. */
+export interface Alone extends Wire {
+  /** The same board for somebody else, such as an agent that asks something. */
+  readonly seat: (who: Who) => Wire;
+}
 /**
  * A board without a server, for the lab and for tests. It begins with a text, or with what somebody has kept
  * of another one: whoever follows it hears all of it first.
  */
-export function alone(start: string | Start = ""): Wire {
+export function alone(start: string | Start = ""): Alone {
   const room = new Room(typeof start === "string" ? { n: 0, text: start, beside: {} } : start);
   const ears = new Set<(item: Start | Stroke) => void>();
   const handEars = new Set<(hand: Hand & { by: Who; page: string }) => void>();
+  const seat = (who: Who): Wire => wireOf(room, who, ears, handEars);
+  return { ...seat(ME), seat };
+}
+function wireOf(
+  room: Room,
+  who: Who,
+  ears: Set<(item: Start | Stroke) => void>,
+  handEars: Set<(hand: Hand & { by: Who; page: string }) => void>,
+): Wire {
   const page = `p${Math.random().toString(36).slice(2, 8)}`;
   return {
     page,
@@ -131,7 +148,7 @@ export function alone(start: string | Start = ""): Wire {
     },
     send(sent) {
       const before = room.n;
-      const { stroke, isTaken, wrong } = room.take(sent, ME);
+      const { stroke, isTaken, wrong } = room.take(sent, who);
       if (stroke && stroke.n > before) {
         for (const ear of [...ears]) {
           ear(stroke);
@@ -144,8 +161,8 @@ export function alone(start: string | Start = ""): Wire {
       });
     },
     hand(current) {
-      room.hold(current, ME, page);
-      const shown = { ...current, by: ME, page };
+      room.hold(current, who, page);
+      const shown = { ...current, by: who, page };
       for (const ear of [...handEars]) {
         ear(shown);
       }

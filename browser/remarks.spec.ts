@@ -234,7 +234,8 @@ for (const hand of HANDS) {
     expect(isApart(await rectOf(question), day)).toBe(true);
     await expect(ada.button("Name: Day")).toBeVisible();
     // This one lies on top of its page, and is hidden until somebody selects it.
-    await tell(page, { ...ASKED, id: "other", on: "Lessons.Ask.Sure" }, { id: "b", name: "Ben's" });
+    const other = { id: "other agent", name: "Ben's agent", isAgent: true } as const;
+    await tell(page, { ...ASKED, id: "other", on: "Lessons.Ask.Sure" }, other);
     expect(await ada.isShown("Lessons.Ask.Sure")).toBe(false);
     await press(ada, ada.button("Sure"));
     await expect.poll(() => ada.isShown("Lessons.Ask.Sure")).toBe(true);

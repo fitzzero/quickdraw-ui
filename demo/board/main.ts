@@ -45,11 +45,11 @@ function ask(): void {
     id: "asked",
     says: "What happens here, and who needs it the most?",
     on: box ? `${page.name}.${box.name}` : page.name,
-    by: "An agent",
     asks: true,
   };
-  const stroke = { id: `asked ${n}`, page: "page of an agent", at: n, changes: [] };
-  void wire.send({ ...stroke, beside: { notes: [question] } });
+  const agent = wire.seat({ id: "agent", name: "An agent", isAgent: true });
+  const stroke = { id: `asked ${n}`, page: agent.page, at: n, changes: [] };
+  void agent.send({ ...stroke, beside: { notes: [question] } });
 }
 const root = document.getElementById("board");
 if (root) {
