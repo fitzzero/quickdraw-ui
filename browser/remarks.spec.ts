@@ -11,6 +11,10 @@ interface Seats {
     readonly let: (canDraw: boolean) => void;
   }[];
 }
+/** What the lab's own board gives to the console. */
+interface Lab {
+  readonly board: { readonly where: (at: string) => Rect };
+}
 const AGENT: Who = { id: "agent", name: "Ada's agent", isAgent: true };
 /** Somebody who has no window here says something. */
 const tell = (page: Page, note: Note, who = AGENT): Promise<void> =>
@@ -241,6 +245,16 @@ test("the lab asks a question, and one thumb answers it above the keyboard of a 
   await expect(question).toContainText("An agent", { timeout: 15_000 });
   const [before, bar] = [await rectOf(question), await rectOf(page.locator(".bar"))];
   expect(before.y + before.high).toBeLessThan(bar.y);
+  // While somebody only gives a box its name, the question doesn't get between that and the keyboard.
+  const save = await page.evaluate(() => (window as unknown as Lab).board.where("Lesson.Save"));
+  await page.mouse.click(save.x + save.wide / 2, save.y + save.high / 2);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("textarea")).toBeFocused();
+  await cover(330);
+  await page.waitForTimeout(300);
+  expect(await rectOf(question)).toEqual(before);
+  await page.keyboard.press("Escape");
+  await cover(0);
   await question.locator("p").click();
   await expect(field).toBeFocused();
   await cover(330);
@@ -349,6 +363,12 @@ test("keys are enough to answer, and a screen reader hears a question once", asy
   await page.keyboard.press("Enter");
   await expect(ada.part("words")).toBeFocused();
   await expect(ada.part("words")).toHaveAccessibleName("Answer");
+  await page.keyboard.press("Escape");
+  // The cross has the focus as well, and no word moves for that.
+  await ada.button("Take away").focus();
+  expect(await ada.part("said").evaluate(({ scrollLeft }) => scrollLeft)).toBe(0);
+  await answer.focus();
+  await page.keyboard.press("Enter");
   // With Escape, nobody has answered.
   await page.keyboard.type("Hm");
   await page.keyboard.press("Escape");

@@ -180,17 +180,42 @@ it("remarks go with their box, and one undo brings all of it back, wherever its 
   expect(table.said).toEqual([]);
 });
 
-it("a box that can't go keeps its remarks", async () => {
+it("what was said at a part that another page shows goes along to that page", async () => {
   const table = new Table();
   const { surface } = table;
   table.theirs([{ do: "add", into: "Lessons", box: { name: "Again", same: "Lesson.Day" } }]);
-  sayAt(surface, { id: "mine", on: "Lesson.Day" }, "Mondays only");
+  sayAt(surface, { id: "one", on: "Lesson.Day" }, "Mondays only");
+  sayAt(surface, { id: "two", on: "Lesson.Save" }, "Too small");
   await answered();
-  surface.pick("Lesson.Day");
+  surface.pick("Lesson");
   remove(surface);
   await answered();
-  expect(surface.has("Lesson.Day")).toBe(true);
-  expect(table.notes).toEqual([["Mondays only", "Lesson.Day", "Ada"]]);
+  expect(surface.has("Lesson")).toBe(false);
+  expect(table.notes).toEqual([["Mondays only", "Lessons.Again", "Ada"]]);
+  surface.undo();
+  await answered();
+  expect(table.notes).toEqual([
+    ["Mondays only", "Lesson.Day", "Ada"],
+    ["Too small", "Lesson.Save", "Ada"],
+  ]);
+});
+
+it("an answer that comes too late is still a remark", async () => {
+  const table = new Table();
+  table.theirs([], { notes: [ASKED] }, AGENT);
+  const late = { id: "late", on: "Lesson.Day", answers: "asked" };
+  table.theirs([], {
+    notes: [
+      { id: "asked", says: null },
+      { id: "first", says: "A date", on: "Lesson.Day" },
+    ],
+  });
+  sayAt(table.surface, late, "A weekday");
+  await answered();
+  expect(table.strokes.at(-1)?.beside).toEqual({
+    notes: [{ id: "late", says: "A weekday", on: "Lesson.Day" }],
+  });
+  expect(table.notes.map(([says]) => says)).toEqual(["A date", "A weekday"]);
 });
 
 it("says so when somebody else has deleted the box meanwhile", async () => {

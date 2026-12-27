@@ -84,7 +84,7 @@ export function reveal(view: View, pane: Pane, page: Rect, least = LEAST): View 
 }
 
 /** Pages have the size of a real screen, whatever was drawn. */
-const [PHONE, DESK] = [[390, 844] as const, [1280, 800] as const];
+export const [PHONE, DESK] = [[390, 844] as const, [1280, 800] as const];
 /** What somebody means who draws this on the empty board: the page of a phone, or that of a desk. */
 export function pageFrom(from: Point, to: Point): Rect {
   const [x, y] = [Math.min(from[0], to[0]), Math.min(from[1], to[1])];

@@ -45,10 +45,15 @@ export interface Sent {
   readonly changes: readonly Change[];
   readonly beside?: Beside;
   readonly undoes?: string;
+  /**
+   * All of it, or nothing. Without this, what can't be done any more is left out, because somebody else has
+   * drawn meanwhile.
+   */
+  readonly whole?: true;
 }
 
 /** The same for everybody, in the server's order and as it was done. */
-export interface Stroke extends Omit<Sent, "at"> {
+export interface Stroke extends Omit<Sent, "at" | "whole"> {
   readonly n: number;
   readonly by: Who;
 }

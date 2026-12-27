@@ -5,12 +5,10 @@ import { putIn, spotFor, thingsOn } from "#board/spot";
 import { onBoard, onPane, type Pane, rectOnPane, type View } from "#board/view";
 import { where } from "#web/board/commands";
 import { NOWHERE, rectOn } from "#web/board/sheets";
-import { NARROW } from "#web/board/style";
+import { EDGE, NARROW } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 import type { Talk } from "#web/board/talk";
 
-/** So far they stay away from the edges of the window, and from each other. */
-const EDGE = 8;
 /** So high is the name above a page, with the room below it. */
 const TITLE = 26;
 

@@ -1,9 +1,11 @@
 // What one can do with what is selected. Keys and the bar do the same things.
-import { clear } from "#board/clear";
+import { become, type Could, couldBe } from "#board/become";
+import { copyOf } from "#board/copy-of";
+import { gone } from "#board/gone";
 import type { Point } from "#board/rect";
-import { write } from "#board/write";
-import type { Change } from "#bones/act";
-import { around, entryAt, isIn } from "#bones/address";
+import { now } from "#board/follow";
+import { call, write } from "#board/write";
+import { entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { type Choice, nextOf } from "#web/board/choice";
 import type { Surface } from "#web/board/surface";
@@ -29,14 +31,14 @@ export function elsewhere(surface: Surface): void {
   surface.choice = { ...next.choice, box };
   surface.pick(box);
 }
-/** Types into a box: its name, or its words. */
-export function writeIn(surface: Surface, path: string, words: string): void {
+/** Types into a box: what it says, or only its name. */
+export function writeIn(surface: Surface, path: string, words: string, isName = false): void {
   const { choice, copy } = surface;
   if (!surface.has(path)) {
     surface.lose(path);
     return;
   }
-  const changes = write(copy.shown, path, words);
+  const changes = (isName ? call : write)(copy.shown, path, words);
   const [first] = changes;
   if (!first || !surface.make(changes)) {
     return;
@@ -45,6 +47,40 @@ export function writeIn(surface: Surface, path: string, words: string): void {
     // Whoever names a box right away can still want it somewhere else.
     surface.choice = { ...choice, name: first.name, box: surface.picked };
     surface.ears.refresh();
+  }
+}
+/** One thing that a box could be, as the bar shows it. */
+interface Shown extends Omit<Could, "kind"> {
+  readonly icon: NonNullable<Could["kind"]> | "box";
+  readonly onPress: () => void;
+}
+/** What the selected box could be. A press on one of them makes it that. */
+export function whatItCouldBe(surface: Surface): readonly Shown[] {
+  const { picked = "", copy } = surface;
+  return couldBe(copy.shown, picked).map(({ kind, ...one }) => ({
+    ...{ ...one, icon: kind ?? "box" },
+    onPress: () => {
+      const changes = become(copy.shown, picked, kind);
+      if (changes.length > 0) {
+        surface.make(changes);
+      }
+    },
+  }));
+}
+/** The same box once more, right behind this one. A page's copy lies beside its page. */
+export function duplicate(surface: Surface): void {
+  const { picked, copy } = surface;
+  const made = picked === undefined ? undefined : copyOf(copy.shown, picked);
+  if (picked === undefined || !made) {
+    return;
+  }
+  const place = surface.placeBeside(picked);
+  const beside = place && { places: { [made.box]: [place.x, place.y] as const } };
+  if (surface.make(made.changes, beside)) {
+    surface.pick(copy.whereIs(made.box));
+    if (place) {
+      surface.reveal(place);
+    }
   }
 }
 /** Lays what is selected on top of its page, as a dialog lies there, or puts it back where it's written. */
@@ -67,20 +103,21 @@ export function onTop(surface: Surface): void {
 export function remove(surface: Surface): void {
   const { picked, noted, copy } = surface;
   if (picked !== undefined) {
-    const gone: readonly Change[] = [{ do: "remove", box: picked }];
-    const { tree } = change(copy.shown, gone);
-    // A page takes its place along, and every box what has been said at it. So all of it comes back together, and
-    // whatever has got that name meanwhile has nothing to do with it.
-    const said = entryAt(tree, picked)
-      ? []
-      : [...copy.notes.values()].filter(({ on }) => on !== undefined && isIn(on, picked));
+    const { changes, whole, says } = gone(copy.shown, picked);
+    const { tree, moved } = change(copy.shown, changes);
+    // A page takes its place along, and every box what has been said at it. So all of it comes back together,
+    // whatever has got that name meanwhile.
+    const said = [...copy.notes.values()].filter(
+      ({ on = "" }) => surface.has(on) && !entryAt(tree, now(on, moved)),
+    );
     const beside = {
       ...(!picked.includes(".") && { places: { [picked]: null } }),
       ...(said.length > 0 && { notes: said.map(({ id }) => ({ id, says: null })) }),
     };
-    // With only one box left in it, a row that nobody drew goes, too.
-    const left = clear(tree, around(picked));
-    surface.make([...gone, ...left], Object.keys(beside).length > 0 ? beside : undefined);
+    const isMore = Object.keys(beside).length > 0;
+    if (surface.make(changes, isMore ? beside : undefined, whole) && says !== undefined) {
+      surface.ears.say(says);
+    }
   } else if (noted !== undefined) {
     takeAway(surface, noted);
   }

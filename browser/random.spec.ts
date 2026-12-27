@@ -55,7 +55,8 @@ async function expectWhatIsSaid(board: Board, info: TestInfo): Promise<void> {
     // A remark is open for a moment, and after that it's only a dot. Both see that one.
     return page.screenshot({ style: ".bar, .say, .hint, .bubble, .line { visibility: hidden }" });
   };
-  for (let k = 0; k < 8; k++) {
+  // One of them closes the panel of the bar. Each of the others goes out of one more box.
+  for (let k = 0; k < 10; k++) {
     await page.keyboard.press("Escape");
   }
   await page.mouse.move(1, 1);

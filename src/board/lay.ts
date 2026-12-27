@@ -3,7 +3,7 @@
 import { entryAt, isIn, join, nameIn } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import type { Sits } from "#bones/place";
-import { type Box, isUsed, type Kind, type Tree } from "#bones/tree";
+import { type Box, speaks, type Tree } from "#bones/tree";
 import type { BoardRuler } from "#board/letters";
 import type { Rect } from "#board/rect";
 import { newPart, type Part } from "#engine/given";
@@ -32,6 +32,8 @@ export const leastOf = ({
   wide = 390,
   high = kind === "screen" ? 844 : 0,
 }: Box): Pick<Rect, "wide" | "high"> => ({ wide, high });
+/** Whether a page is only as high as what is in it. So it grows with every box, and there is no free room in it. */
+export const isShort = (box: Box): boolean => leastOf(box).high === 0;
 
 /** Lays out one page. It's at least as big as its screen, and grows with what is in it. */
 export function layPage(tree: Tree, screen: string, means: Means): Laid {
@@ -42,7 +44,8 @@ export function layPage(tree: Tree, screen: string, means: Means): Laid {
   const page = prepare(tree, screen, means.skin, nothingFor(top));
   const part = newPart(page);
   show(page, part, means.over);
-  layOut(part, means.ruler, { ...leastOf(top), isLeast: true });
+  // One that shows another page is as big as that one, unless it says something else.
+  layOut(part, means.ruler, { ...leastOf(cellAt(page, 0).box), isLeast: true });
   return { tree, page, part, means };
 }
 /** Code gives nothing to a page on a board. Said like this, the engine needn't look the page up. */
@@ -74,8 +77,6 @@ export function stateOf(page: Page, at: number): string | undefined {
   return inside.every(({ box }) => box.onlyIn !== undefined) ? inside[0]?.box.onlyIn : undefined;
 }
 const saysOf = (box: Box): string => box.words ?? (speaks(box.kind) ? box.name : wordsOf(box));
-const speaks = (kind: Kind | undefined): boolean =>
-  kind === "title" || kind === "text" || isUsed(kind);
 
 // --- the boxes, by their numbers
 

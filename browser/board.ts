@@ -64,6 +64,16 @@ export class Board {
     return board;
   }
 
+  /** Opens a board on which somebody has already drawn this. */
+  static async with(page: Page, text: string, places: Kept["places"] = {}): Promise<Board> {
+    await page.goto("/board/index.html");
+    const kept = JSON.stringify({ n: 0, text, beside: { places } });
+    await page.evaluate((start) => localStorage.setItem("quickdraw-board", start), kept);
+    const board = new Board(page);
+    await page.reload();
+    await board.rest();
+    return board;
+  }
   /** The same board, but from now on with a finger. */
   static async join(page: Page): Promise<Board> {
     return new Board(page, await page.context().newCDPSession(page));

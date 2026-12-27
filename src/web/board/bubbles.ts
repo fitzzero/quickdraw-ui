@@ -208,7 +208,7 @@ export class Bubbles {
     });
   }
   private press(one: Talk, target: Element): void {
-    const { surface, field, stands } = this;
+    const { surface, field, panel, stands } = this;
     const { isTyped } = one.said;
     const crosses = [...one.element.querySelectorAll(".away")];
     const gone = one.notes[crosses.findIndex((cross) => cross.contains(target))];
@@ -216,6 +216,7 @@ export class Bubbles {
     // they answer is gone.
     if (!isTyped || gone) {
       field.finish(!isTyped);
+      panel.bar.close();
     }
     if (gone) {
       takeAway(surface, gone.id);

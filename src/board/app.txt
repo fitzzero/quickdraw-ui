@@ -1,0 +1,775 @@
+Landing: screen, 1280 x 800, row
+  Sidebar: 280 wide
+    Row: row
+      Logo: picture, 32 x 32
+      "quickdraw": title
+    "Home": link
+    Play: link "Game"
+    "High Scores": link
+    User: bottom
+      "Sign In": link, only in signed out
+      Waiting: text "Connecting...", only in connecting
+      Slow: text "Warming up the server… (demo budget ☕)", only in slow
+  Column: rest
+    Bar: 64 high, row
+      Page name: button "Page name ⌄", many
+      Flask: link "⚗", right
+      "GitHub": link
+    Main: rest, scrolls
+      Hero over moving snakes
+        Logo: picture, 96 x 96, top middle
+        "quickdraw": title, top middle
+        Tagline: text "The realtime fullstack starter for quickdraw-core", top middle
+        What it has and is built with: text, top middle
+        Row: row, top middle
+          "Play the demo": button
+          "View on GitHub": link
+      What you get
+        Promise: title "Everything wired, nothing hidden"
+        Row: row
+          Feature: button, 300 wide, many
+            Icon: picture, 28 x 28
+            Feature title: title
+            In three lines: text
+            "View the code": text
+      Quick start
+        "Zero to realtime in four commands": title
+        Command: text, many
+        Tip: text "# then make it yours — one script renames everything:"
+        Row: row, top middle
+          "GitHub": link
+          "quickdraw-core on npm": link
+  One feature: 900 wide, over Landing, middle
+    Feature title: title
+    Its story: text
+    Its real code: 200 high, scrolls
+      Line: text, many
+    Where it is: text
+    Row: row, right
+      "Close": button
+      "View source on GitHub": link
+  Page menu: 200 wide, over Landing.Main, top left
+    Another page: link, many
+
+Landing phone: screen, 390 x 844
+  Bar: 64 high, row
+    Menu: button "☰"
+    Logo: picture, 28 x 28, left middle
+    Page: button "Page ⌄", many
+    Flask: link "⚗", right
+    "GitHub": link
+  Main: same as Landing.Main
+  Sidebar: same as Landing.Sidebar, over Landing phone, left
+  One feature: same as Landing.One feature, 358 wide, over Landing phone, middle
+  Page menu: same as Landing.Page menu, over Landing phone.Main, top left
+
+Sign in: screen, 1280 x 800
+  Card: 400 wide, middle
+    "Welcome": title, top middle
+    "Sign in to Quickdraw": text, top middle
+    "Authentication was cancelled": text, only in cancelled
+    Failed: text "Authentication failed. Please try again.", only in failed
+    "An error occurred during login": text, only in broken
+    Ways in
+      "Continue with Google": button, only in ready
+      "Continue with Discord": button, only in ready
+      "Continue with GitHub": button, only in ready
+      "or": text, top middle, only in ready
+      "Continue as demo user": button, only in ready
+      Hint: text "Development only — sign in as a seeded demo account", only in ready
+      Wait: picture, 40 x 40, top middle, only in loading
+      Why: text "Couldn't reach the server to load the ways to sign in.", only in no answer
+      "Try again": button, only in no answer
+      "No way to sign in yet": title, only in none
+      What to do: text, only in none
+
+Sign in phone: screen, 390 x 844
+  Card: same as Sign in.Card
+
+Signing in: screen, 1280 x 800
+  Waiting: middle
+    Wait: picture, 40 x 40, top middle
+    Says: text "Completing sign in..."
+
+Signing in phone: screen, 390 x 844
+  Waiting: same as Signing in.Waiting
+
+Sign in required: screen, 1280 x 800, row
+  Sidebar: same as Landing.Sidebar
+  Column: rest
+    Bar: same as Landing.Bar
+    Main: rest
+      Locked: 400 wide, middle, only in signed out
+        Lock: picture, 64 x 64, top middle
+        "Sign In Required": title, top middle
+        "Please sign in to view this page": text, top middle
+        "Sign In": button, top middle
+      Waiting: middle, only in connecting
+        Wait: picture, 40 x 40, top middle
+        Says: text "Connecting...", top middle
+        Slow: text "Warming up the server… (demo budget ☕)", only in slow
+
+Sign in required phone: screen, 390 x 844
+  Bar: same as Landing phone.Bar
+  Main: same as Sign in required.Main
+  Sidebar: same as Landing.Sidebar, over Sign in required phone, left
+
+Not found: screen, 1280 x 800, row
+  Sidebar: same as Landing.Sidebar
+  Column: rest
+    Bar: same as Landing.Bar
+    Main: rest
+      Nothing here: 400 wide, middle, only in not found
+        Magnifier: picture, 64 x 64, top middle
+        "Not Found": title, top middle
+        "The page you're looking for doesn't exist": text, top middle
+        "Go Home": button, top middle
+      Crash: 600 wide, middle, only in crashed
+        "Something went wrong": title
+        Why: text "An unexpected error occurred. Please try refreshing the page."
+        Row: row
+          "Try Again": button
+          "Reload Page": button
+
+Not found phone: screen, 390 x 844
+  Bar: same as Landing phone.Bar
+  Main: same as Not found.Main
+  Sidebar: same as Landing.Sidebar, over Not found phone, left
+
+Your chats: screen, 1280 x 800, row
+  Sidebar: 280 wide
+    Row: row
+      Logo: picture, 32 x 32
+      "quickdraw": title
+    Column: rest, scrolls
+      Home: same as Landing.Home
+      Column
+        Column: only in full account
+          Row: row
+            All chats: link "Chats", rest
+            Fold: button "⌄"
+          Column
+            Recent chat: link "Weekend", many, only in filled
+            Gray line: 20 high, many, only in loading
+      Play: same as Landing.Play
+      High Scores: same as Landing.High Scores
+    User: row
+      Picture: picture, 36 x 36
+      Column: rest
+        My name: text "Ben"
+        My email: text "ben@example.com"
+  Column: rest
+    Bar: same as Landing.Bar
+    Main: rest, scrolls
+      Row: 800 wide, row, top middle
+        "Your Chats": title, rest
+        "New Chat": button
+      List: 800 wide, top middle
+        Chat: 72 high, many, only in filled
+          Chat title: text "Weekend"
+          Members and last message: text "3 members · Last message 12/26/2026"
+        Gray row: 72 high, many, only in loading
+        Nothing yet: text "You don't have any chats yet.", top middle, only in empty
+        "Create Your First Chat": button, top middle, only in empty
+        "Couldn't load your chats": title, top middle, only in failed
+        Why: text, top middle, only in failed
+        "Try again": button, top middle, only in failed
+  Name the chat: 444 wide, over Your chats, middle
+    "Create New Chat": title
+    "Chat Title": field
+    Why not: text, only in refused
+    Row: row, right
+      "Cancel": button
+      "Create": button
+  User menu: 200 wide, over Your chats, bottom left
+    Column
+      "Admin": link, only in admin
+    "Profile": link
+    "Account": link
+    "Sign Out": button
+  Toast: row, over Your chats, bottom middle
+    What happened: text
+    Close: button "✕"
+
+Your chats phone: screen, 390 x 844
+  Bar: same as Landing phone.Bar
+  Main: same as Your chats.Main
+  Sidebar: same as Your chats.Sidebar, over Your chats phone, left
+  Name the chat: same as Your chats.Name the chat, 358 wide, over Your chats phone, middle
+  User menu: same as Your chats.User menu, over Your chats phone, bottom left
+  Toast: same as Your chats.Toast, over Your chats phone, bottom middle
+
+One chat: screen, 1280 x 800, row
+  Sidebar: same as Your chats.Sidebar
+  Column: rest
+    Bar: same as Landing.Bar
+    Row: row, rest
+      Main: rest, only in open
+        Messages: rest, scrolls
+          Column: only in filled
+            "Load older messages": button, top middle, only in more
+            Message: 460 wide, row, many
+              Picture: picture, 32 x 32
+              Column: rest
+                Who: text "Ada"
+                What they wrote: text "See you tomorrow at nine"
+                When: text "10:42"
+            My message: 460 wide, row, many, right
+              Column: rest
+                My name: text "Ben"
+                What I wrote: text "I'll bring the tent"
+                Column
+                  When: text "10:43", only in sent
+                  "Sending…": text, only in sending
+                  "Checking…": text, only in checking
+              Picture: picture, 32 x 32
+            Not sent: 460 wide, right, only in refused
+              What I wrote: text
+              Why not: text
+              Row: row
+                "Retry": button
+                "Dismiss": button
+          Hint: text "No messages yet. Start the conversation!", middle, only in empty
+          Wait: picture, 40 x 40, middle, only in loading
+        Write: row
+          Message: field "Type a message...", rest
+          Send: button "➤"
+      Details: 300 wide, only in open
+        Column
+          Row: row, only in seen
+            Chat title: title "Weekend", rest
+            Column
+              Rename: button "✎", only in moderator
+          New title: field "Chat Title", only in renaming
+        Not renamed: text, only in not renamed
+        Column 2
+          Invite User: row, only in moderator
+            Username: field "Enter username", rest
+            Add: button "+"
+        Not invited: text "User not found", only in not invited
+        Members: rest, scrolls
+          Member: 56 high, row, many, only in filled
+            Picture: picture, 32 x 32, left middle
+            Name: text "Ada", rest
+            Role: text "Admin"
+            Column
+              Remove: button "−", only in moderator
+          Gray row: 56 high, many, only in loading
+          Not loaded: text, only in failed
+          "Retry": button, only in failed
+        Not done: text, only in not done
+        Column 3
+          "Delete Chat": button, only in admin
+      Not mine: 400 wide, middle, only in not mine
+        "Chat unavailable": title
+        Why: text "This chat was deleted, or you are not a member of it"
+        "Back to Chats": button
+      Deleted: 400 wide, middle, only in deleted
+        "Not Found": title
+        Why: text "Chat not found"
+        "Back to Chats": button
+      Failed: 400 wide, middle, only in failed
+        "Couldn't load this chat": title
+        Why: text
+        "Try again": button
+  Confirm: 444 wide, over One chat, middle
+    Question: title
+    What happens then: text
+    Row: row, right
+      "Cancel": button
+      Do it: button
+  Lost connection: text "Reconnecting…", over One chat, bottom middle, only in offline
+
+One chat phone: screen, 390 x 844
+  Row: row
+    Bar: same as Landing phone.Bar, rest
+    Info: button "ⓘ"
+  Column: rest
+    Main: same as One chat.Main
+    Not mine: same as One chat.Not mine
+    Deleted: same as One chat.Deleted
+    Failed: same as One chat.Failed
+  Sidebar: same as Your chats.Sidebar, over One chat phone, left
+  Details: 300 wide, over One chat phone, right
+    Row: row
+      "Details": title, rest
+      Close: button "✕"
+    Column: rest
+      About the chat: same as One chat.Details, rest
+  Confirm: same as One chat.Confirm, 358 wide, over One chat phone, middle
+  Lost connection: same as One chat.Lost connection, over One chat phone, bottom middle
+
+Profile: screen, 1280 x 800, row
+  Sidebar: same as Your chats.Sidebar
+  Column: rest
+    Bar: same as Landing.Bar
+    Main: rest, scrolls
+      "Profile": title, 600 wide, top middle
+      Card: 600 wide, top middle
+        Row: row
+          Picture: picture, 80 x 80
+          Column: rest
+            Row: row, only in seen
+              My name: title "Ben"
+              Edit: button "✎"
+            My email: text "ben@example.com", only in seen
+            Column: only in editing
+              New name: field "Display name"
+              Taken: text "That name is already taken", only in refused
+              Row: row
+                "Save": button
+                "Cancel": button
+            Gray line: 22 high, many, only in loading
+        "Public Profile": title
+        How others see me: text "This is how others see your profile. Your email is not visible to other users."
+        Where my name shows: text "Your display name is shown to other players in chats, in the game, and on the high-scores board."
+
+Profile phone: screen, 390 x 844
+  Bar: same as Landing phone.Bar
+  Main: same as Profile.Main
+  Sidebar: same as Your chats.Sidebar, over Profile phone, left
+
+Account: screen, 1280 x 800, row
+  Sidebar: same as Your chats.Sidebar
+  Column: rest
+    Bar: same as Landing.Bar
+    Main: rest, scrolls
+      "Account Settings": title, 600 wide, top middle
+      Account Information: 600 wide, top middle
+        Row: row
+          "Email": text, rest
+          My email: text "ben@example.com"
+        Row 2: row
+          "Display Name": text, rest
+          My name: text "Ben"
+      Preferences: 600 wide, top middle
+        "Notifications": switch
+        Column
+          "Receive notifications for new messages": text, only in allowed
+          Blocked: text "Blocked by your browser — update this site's notification permission in browser settings", only in blocked
+        Row: row, only in on
+          "Test notification": text, rest
+          "Send test": button
+        "Dark Mode": switch
+        "Currently always enabled": text
+      Security: 600 wide, top middle
+        Row: row
+          "Connected Accounts": text, rest
+          "Manage": button
+        Row 2: row
+          "Log out from all browsers and devices": text, rest
+          "Sign Out All Devices": button
+      Danger Zone: 600 wide, top middle
+        Row: row
+          "Permanently delete your account and all data": text, rest
+          "Delete": button
+  Confirm: same as One chat.Confirm, over Account, middle
+  Toast: same as Your chats.Toast, over Account, bottom middle
+
+Account phone: screen, 390 x 844
+  Bar: same as Landing phone.Bar
+  Main: same as Account.Main
+  Sidebar: same as Your chats.Sidebar, over Account phone, left
+  Confirm: same as One chat.Confirm, 358 wide, over Account phone, middle
+  Toast: same as Your chats.Toast, over Account phone, bottom middle
+
+Game: screen, 1280 x 800, row
+  Sidebar: same as Your chats.Sidebar
+  Column: rest
+    Bar: same as Landing.Bar
+    Snake world: rest
+      Longest snakes: 220 wide, top right, only in running
+        Column
+          "Leaderboard": title, only in alone
+          "Party": title, only in party
+        Snake: row, many
+          Rank and name: text "1. Ada", rest
+          Delay: text "21 ms", only in party
+          Length: text "148"
+        Fair link: text, only in party
+        "End party": button, only in hosting
+        "Leave party": button, only in joined
+      Open chat: button "💬 3", bottom right, only in running
+      Cover: middle, only in covered
+        "Quickdraw Snake": title, top middle
+        Column
+          "Loading game engine…": text, top middle, only in loading
+          "Connecting to the game server…": text, top middle, only in connecting
+          Why not: text, top middle, only in failed
+        Slow: text "Warming up the server… (demo budget ☕)", top middle, only in slow
+  Start: 380 wide, over Snake world, middle
+    Column
+      "Quickdraw Snake": title, top middle, only in before
+      "You died!": title, top middle, only in dead
+      Killed by whom: text, top middle, only in dead
+      How long that run was: text, top middle, only in dead
+    Column 2
+      My best run: text, top middle, only in has played
+    Go
+      Column: only in ready
+        "Start": button
+        "Loading world…": text, top middle, only in loading
+        Why not: text, top middle, only in failed
+      Column 2: only in signed out
+        Snake name: field "Pick a snake name…"
+        Wrong name: text "Use only letters, numbers, spaces and - _ . ' in the name.", only in wrong name
+        "Play as guest": button
+        "Log in": button
+        "Log in for persistent stats & high scores": text
+      "Starting…": button, only in starting
+      "Respawn": button, only in dead
+      Not joined: text, only in refused
+      "Try again": button, only in refused
+    Party
+      Column: only in alone
+        "Play with friends": text, top middle
+        Ended: text "The party ended: its host left.", only in ended
+        "Host a party": button
+        Row: row
+          Party code: field "Party code (like K7QD)", rest
+          "Join": button
+        No such party: text "No open party has that code.", only in wrong code
+      Column 2: only in hosting
+        "You host this party": text, top middle
+        Code: title "K7QD", top middle
+        Share it: text "Share the code: friends join with it. The party runs in this tab."
+        "End the party": button
+      Column 3: only in joined
+        "You joined this party": text, top middle
+        Code: title "K7QD", top middle
+        "Leave the party": button
+    All-time best
+      Run: row, many
+        Rank and name: text "1. Ada", rest
+        Length: text "148"
+    "All high scores": link, top middle
+  Chat: 360 x 480, over Snake world, bottom right
+    Row: row
+      "🌍 Game Server": title, rest
+      Minimize: button "⌄"
+    Messages: same as One chat.Messages
+    Write: same as One chat.Write
+
+Game phone: screen, 390 x 844
+  Bar: same as Landing phone.Bar
+  World: same as Game.Snake world
+  Sidebar: same as Your chats.Sidebar, over Game phone, left
+  Start: same as Game.Start, 340 wide, over Game phone.World, middle
+  Chat: same as Game.Chat, 340 x 480, over Game phone.World, bottom right
+
+High scores: screen, 1280 x 800, row
+  Sidebar: same as Your chats.Sidebar
+  Column: rest
+    Bar: same as Landing.Bar
+    Main: rest, scrolls
+      Row: 640 wide, row, top middle
+        Cup: picture, 28 x 28
+        "High Scores": title, rest
+      Slow: text "Warming up the server… (demo budget ☕)", 640 wide, top middle, only in slow
+      Column
+        Table: 640 wide, top middle, only in there
+          Heads: row
+            Rank: text "#", 64 wide
+            "Player": text, rest
+            "Best": text
+          Column
+            Run: row, many, only in filled
+              Rank: text "1", 64 wide
+              Picture: picture, 32 x 32, left middle
+              Name: text "Ada", rest
+              "Guest": text, only in guest
+              Longest: text "148"
+            Gray row: 44 high, many, only in loading
+            "No scores yet — go play!": text, top middle, only in empty
+        Failed: 400 wide, top middle, only in failed
+          "Couldn't load the high scores": title
+          Why: text
+          "Try again": button
+
+High scores phone: screen, 390 x 844
+  Bar: same as Landing phone.Bar
+  Main: same as High scores.Main
+  Sidebar: same as Your chats.Sidebar, over High scores phone, left
+
+Discord: screen, 1280 x 800
+  World: same as Game.Snake world, only in playing
+  Waiting: middle, only in connecting
+    Wait: picture, 40 x 40, top middle
+    Says: text "Connecting to Discord…"
+  Allowing: middle, only in asking
+    Wait: picture, 40 x 40, top middle
+    Says: text "Authorizing…"
+  Why not: text, middle, only in failed
+  Start: same as Game.Start, over Discord.World, middle
+  Chat: same as Game.Chat, over Discord.World, bottom right
+
+Discord phone: screen, 390 x 844
+  World: same as Game.Snake world, only in playing
+  Waiting: same as Discord.Waiting
+  Allowing: same as Discord.Allowing
+  Why not: same as Discord.Why not
+  Start: same as Game.Start, 340 wide, over Discord phone.World, middle
+  Chat: same as Game.Chat, 340 x 480, over Discord phone.World, bottom right
+
+Services: screen, 1280 x 800, row
+  Sidebar: 280 wide
+    Row: row
+      Shield: picture, 32 x 32
+      "Admin": title
+    Column: rest, scrolls
+      Service: link, many
+    "Back to App": link
+  Column: rest
+    Bar: same as Landing.Bar
+    Main: rest, scrolls
+      Column: only in filled
+        "Admin Dashboard": title
+        What it's for: text "Manage your application services and data."
+        Row: row
+          Service card: button, 300 wide, many
+            Icon: picture, 56 x 56, top middle
+            Service name: title, top middle
+            "Manage entries": text, top middle
+      Wait: picture, 40 x 40, top middle, only in loading
+  Denied: over Services, only in denied
+    Refused: 400 wide, middle
+      "Access Denied": title
+      Why: text "You don't have permission to access this resource"
+      "Go Home": button
+  Not signed in: same as Sign in required.Main, over Services
+
+Services phone: screen, 390 x 844
+  Bar: same as Landing phone.Bar
+  Main: same as Services.Main
+  Sidebar: same as Services.Sidebar, over Services phone, left
+  Denied: same as Services.Denied, over Services phone
+  Not signed in: same as Sign in required.Main, over Services phone
+
+One service: screen, 1280 x 800, row
+  Sidebar: same as Services.Sidebar
+  Column: rest
+    Bar: same as Landing.Bar
+    Row: row, rest
+      Main: rest, scrolls
+        Column: only in found
+          Row: row
+            Column: rest
+              Service name: title
+              How many entries: text
+            Column 2
+              "Add New": button, only in can add
+          Why not: text, only in failed
+          Table
+            Column: only in filled
+              Heads: row
+                "ID": text, 120 wide
+                Column name: button, many
+              Entry: row, many
+                Its ID: text, 120 wide
+                Value: text, many
+              Rows per page: row, right
+                How many: button "20 ⌄"
+                Which ones: text "1–20 of 57"
+                Back: button "‹"
+                Next: button "›"
+            Gray row: 34 high, many, only in loading
+            Nothing: text "No entries found.", top middle, only in empty
+        Unknown: text "Service not found or not configured for admin access.", only in unknown
+        Not loaded: text, only in failed
+        Wait: picture, 40 x 40, top middle, only in loading
+      Column
+        Details: 300 wide, rest, only in picked
+          Column: rest, only in loaded
+            Row: row
+              "Details": title, rest
+              Close: button "✕"
+            Fields: rest, scrolls
+              "ID": text
+              Its ID: text
+              Field: many
+                Label: text, only in seen
+                Value: text, only in seen
+                New value: field, only in editing
+              Service Access: only in a user
+                "Admin": switch, many
+                Other rights: text
+                Row: row
+                  "Grant All": button
+                  "Revoke All": button
+                Row 2: row, only in changed
+                  "Save Access": button
+                  "Cancel": button
+            Why not: text, only in refused
+            Column
+              "Edit": button, only in seen
+              Row: row, only in editing
+                "Save": button, rest
+                "Cancel": button
+            Column 2
+              Delete the entry: button "Delete", only in can delete
+          Wait: picture, 40 x 40, top middle, only in loading
+          Not loaded: text, only in failed
+  New entry: 600 wide, over One service, middle
+    "Create New Entry": title
+    Why not: text, only in refused
+    Field: field, many
+    Row: row, right
+      "Cancel": button
+      "Create": button
+  Confirm: same as One chat.Confirm, over One service, middle
+  Page sizes: 80 wide, over Rows per page, left middle
+    Other number: link "50", many
+
+One service phone: screen, 390 x 844
+  Row: row
+    Bar: same as Landing phone.Bar, rest
+    Info: button "ⓘ"
+  Main: same as One service.Main
+  Sidebar: same as Services.Sidebar, over One service phone, left
+  Details: same as One service.Details, over One service phone, right
+  New entry: same as One service.New entry, 358 wide, over One service phone, middle
+  Confirm: same as One chat.Confirm, 358 wide, over One service phone, middle
+  Page sizes: same as One service.Page sizes, over One service phone.Main, middle
+Back end: 1500 x 640
+  Row: row, rest
+    Column: 270 wide
+      People and agents
+        Ada's browser: external
+        Ben's browser: external
+        An agent: external
+      They say who somebody is
+        Google: external
+        Discord: external
+        GitHub: external
+      Notification services: external, bottom
+    Doors: 270 wide
+      Sign-in: service
+      Live connection: service
+      Single calls: service
+      Tools for agents: service
+      Agents at boards: service
+    Column 2: rest
+      Row: row, rest
+        All services: 270 wide
+          Users: service, rest
+          Chats: service, rest
+          Messages: service, rest
+          Documents: service, rest
+          Push Subscriptions: service, rest
+          Game Worlds: service, rest
+          Definitions: service, rest
+          Boards: service, rest
+        Database: database, rest
+          Row: row, rest
+            Users: rest
+            Accounts: rest
+            Sessions: rest
+          Row 2: row, rest
+            Chats: rest
+            Chat members: rest
+          Messages: rest
+          Documents: rest
+          Push subscriptions: rest
+          Row 3: row, rest
+            Game worlds: rest
+            Game scores: rest
+          Definitions: rest
+          Boards: rest
+      Row 2: row
+        In memory: row, rest
+          The snakes' world: job, rest
+          Open boards: rest
+        Every hour: job, 270 wide
+Ada sends a message: 620 x 790
+  Step 1
+    "1 Ada presses send": title
+    What: text "Her browser shows the message at once, as one that is on its way."
+  Step 2
+    "2 It goes to the server": title
+    What: text "On the line that stays open while she is here. The server knows her since she signed in."
+  Step 3
+    "3 May she write here?": title
+    What: text "Only a member of the chat may. Everybody else is refused, and reads why."
+  Step 4
+    "4 It is written down": title
+    What: text "The message, and the time of the chat's last message. Both of them, or nothing."
+  Step 5
+    "5 Everybody sees it": title
+    What: text "Whoever has the chat open gets it at once. In every member's list, the chat moves to the top."
+  Step 6
+    "6 Ada sees that it has arrived": title
+    What: text "It shows its time now. If the answer got lost, her browser asks, and it's never there twice."
+  Step 7
+    "7 Whoever is away is told": title
+    What: text "A notification goes to their devices: the chat, her name and her words. A press on it opens the chat."
+
+Landing.Home -> Landing: goes there
+Landing.Play -> Game: goes there
+Landing.High Scores -> High scores: goes there
+User.Sign In -> Sign in: goes there
+Page name -> Landing.Page menu: opens below it
+All chats -> Your chats: goes there
+Recent chat -> One chat: goes there
+Your chats.User -> Your chats.User menu: opens above it
+User menu.Admin -> Services: goes there
+User menu.Profile -> Profile: goes there
+User menu.Account -> Account: goes there
+Sign Out -> Landing: loads it afresh
+Play the demo -> Game: goes there
+Feature -> Landing.One feature: opens the dialog
+Menu -> Landing phone.Sidebar: slides in
+Ways in -> Signing in: leaves, comes back
+Signing in -> Landing: by itself
+Locked.Sign In -> Sign in: goes there
+Nothing here.Go Home -> Landing: goes there
+New Chat -> Your chats.Name the chat: opens the dialog
+Create Your First Chat -> Your chats.Name the chat: opens the dialog
+List.Chat -> One chat: goes there
+Name the chat.Create -> One chat: makes it, goes there
+Your chats -> Sign in required: while signed out
+Not mine.Back to Chats -> Your chats: goes there
+Deleted.Back to Chats -> Your chats: goes there
+Remove -> One chat.Confirm: asks "Remove this member?"
+Delete Chat -> One chat.Confirm: asks "Delete this chat?"
+Do it -> Your chats: after deleting a chat
+One chat phone.Info -> One chat phone.Details: slides in
+Sign Out All Devices -> Account.Confirm: asks "Sign out all devices?"
+Account.Confirm -> Sign in: after signing out
+Send test -> Account.Toast: says how it went
+Snake world -> Game.Start: after a death
+Go -> Snake world: the run begins
+Log in -> Sign in: goes there, comes back
+All high scores -> High scores: goes there
+Open chat -> Game.Chat: opens the panel
+Service card -> One service: goes there
+Service -> One service: goes there
+Back to App -> Landing: goes there
+Refused.Go Home -> Landing: goes there
+Entry -> One service.Details: shows it beside
+Add New -> One service.New entry: opens the dialog
+How many -> One service.Page sizes: opens on it
+Delete the entry -> One service.Confirm: asks "Delete this entry?"
+One service phone.Info -> One service phone.Details: slides in
+Ada's browser -> Sign-in: wants to come in
+Sign-in -> They say who somebody is: asks who she is
+Sign-in -> Sessions: writes that she's in
+Ada's browser -> Live connection: sends her message
+Live connection -> All services.Messages: hands it on, checked
+All services.Messages -> Database.Messages: writes it down
+All services.Messages -> Live connection: tells everybody in the chat
+Live connection -> Ben's browser: shows it at once
+All services.Messages -> Push Subscriptions: says who is away
+Push Subscriptions -> Notification services: sends a notification
+Notification services -> Ben's browser: wakes his device
+Ada's browser -> Ben's browser: party games, straight across
+An agent -> Tools for agents: works for its person
+Tools for agents -> All services: with its person's rights
+Tools for agents -> Agents at boards: draws, with a key
+Agents at boards -> All services.Boards: hands it on, checked
+All services.Boards -> Open boards: draws there
+Open boards -> Database.Boards: saved within seconds
+Game Worlds -> The snakes' world: puts a snake in
+All services.Definitions -> The snakes' world: new rules at once
+The snakes' world -> Live connection: 40 pictures a second
+The snakes' world -> Game scores: writes a new best
+Every hour -> Database: deletes what has ended

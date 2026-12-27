@@ -1,6 +1,11 @@
 // How the parts of a board look that are HTML: the bar, the field and a few words. They stand in a shadow root,
 // so no style sheet of an app gets in, and none of these gets out.
 
+/** So far the bar stays away from the edges of the window, and its buttons from its own, as the style says. */
+export const EDGE = 8;
+export const PAD = 4;
+/** And so far each part of it from the next one, along with the line between them. */
+export const APART = 11;
 /** In a window that is less wide, bubbles stand right above the bar. */
 export const NARROW = 640;
 export const STYLE = `
@@ -15,17 +20,17 @@ export const STYLE = `
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .gauge { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
 .gauge div { position: relative; }
-.bar {
-  --left: max(8px, min(50% - 250px, 100% - 704px));
-  position: absolute; left: var(--left); bottom: calc(12px + env(safe-area-inset-bottom));
-  display: flex; box-sizing: border-box; max-width: calc(100% - var(--left) - 8px); padding: 4px; border-radius: 14px;
-  background: var(--raised); box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
+.bar, .choose, .bubble {
+  position: absolute; padding: 4px; border-radius: 14px; background: var(--raised);
+  box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
 }
-.bar div { display: flex; min-width: 0; }
-.bar div + div { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--edge); }
+.bar { left: max(8px, 50% - 400px); bottom: calc(12px + env(safe-area-inset-bottom)); }
+.bar, .part { display: flex; }
+.part:not(:empty) + .part { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--edge); }
+.part:empty { display: none; }
 button {
-  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; height: 36px;
-  padding: 0 10px; border-radius: 10px; cursor: pointer; white-space: nowrap; min-width: 0;
+  all: unset; box-sizing: border-box; display: flex; flex: none; align-items: center; gap: 7px; height: 36px;
+  padding: 0 10px; border-radius: 10px; cursor: pointer; white-space: nowrap;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 button span { overflow: hidden; text-overflow: ellipsis; }
@@ -38,6 +43,16 @@ svg {
   flex: none; width: 20px; height: 20px; fill: none; stroke: currentcolor; stroke-width: 1.7;
   stroke-linecap: round; stroke-linejoin: round;
 }
+.choose {
+  box-sizing: border-box; bottom: calc(100% + 8px); overflow-y: auto;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+}
+.choose button {
+  flex-direction: column; justify-content: center; gap: 4px; width: auto; height: 56px; padding: 0 2px;
+  font-size: 12px; line-height: 16px;
+}
+.choose button span { display: block; max-width: 100%; white-space: normal; text-align: center; }
+.choose > :not(button) { grid-column: 1 / -1; }
 @media (hover: hover) {
   button:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--hand) 14%, transparent); }
 }
@@ -57,7 +72,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   align-items: center; gap: 4px; max-width: 160px; box-sizing: border-box; padding: 0 7px; border-radius: 9px;
   background: var(--own); color: var(--raised); font-size: 12px; font-weight: 600; line-height: 18px;
 }
-.pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill span, .head b, .bubble .at { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill svg { width: 10px; height: 10px; fill: currentcolor; stroke: none; }
 .pointer .pill { margin: 13px 0 0 -4px; }
 .tag { transform: translate(-100%, calc(-100% - 5px)); }
@@ -66,7 +81,6 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .line { width: 1px; height: 1.5px; transform-origin: 0 50%; background: var(--own); }
 .bubble {
   z-index: 1; box-sizing: border-box; width: max-content; min-width: 112px; max-width: 264px; padding: 7px 14px 12px;
-  border-radius: 12px; background: var(--raised); box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
   pointer-events: auto; touch-action: none;
 }
 .bubble.asks { --hand: var(--raised); background: var(--own); color: var(--raised); }
@@ -75,7 +89,6 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   touch-action: pan-y;
 }
 .head { display: flex; align-items: center; min-height: 22px; font-size: 12px; }
-.head b, .bubble .at { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bubble p {
   margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
 }
@@ -112,11 +125,14 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   background: var(--ink); color: var(--raised); pointer-events: none; opacity: 0; transition: opacity 0.18s;
 }
 .say.on { opacity: 1; }
+@media (pointer: coarse) {
+  button { height: 46px; }
+}
 @container (max-width: 760px) {
-  .bar { --left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); }
-  button { flex: none; height: 46px; width: 44px; padding: 0; justify-content: center; }
+  .bar { left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); }
+  button { height: 46px; width: 44px; padding: 0; justify-content: center; }
   button span { display: none; }
-  button.name { flex: 0 1 92px; width: 92px; padding: 0 6px; }
+  button.name { width: 92px; padding: 0 6px; }
   button.name span { display: block; }
   button.name svg { display: none; }
 }
