@@ -1,28 +1,23 @@
 // How the threads look: the panel, its button at the corner, and the pins on the board.
-import { NARROW } from "#web/board/style";
+import { NARROW, WIDE } from "#web/board/style";
 
 const CORNER = "max(var(--cover), env(safe-area-inset-top))";
+/** In a window that is less wide than this, five people and the word on the button would come too near to the tools. */
+const CROWDED = 1120;
 /** Between two parts of the panel. */
 const LINE = "1px solid color-mix(in srgb, var(--edge) 45%, transparent)";
 export const THREAD_STYLE = `
 .threads [hidden], .threads[hidden], .talks [hidden], .asked[hidden] { display: none; }
 .threads button, .talks, .asked button { width: auto; height: auto; padding: 0; justify-content: flex-start; }
 .threads button span { display: block; overflow: hidden; text-overflow: ellipsis; }
-.talks {
-  position: absolute; right: calc(8px + env(safe-area-inset-right)); top: calc(6px + ${CORNER});
-  width: 36px; height: 36px; justify-content: center; border-radius: 50%; background: var(--raised);
-  box-shadow: 0 0 0 1px var(--edge), 0 2px 7px #00000026;
-}
-.talks:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--hand) 14%, var(--raised)); }
-.talks[aria-expanded="true"] { color: var(--hand); }
-.talks ~ .people { right: calc(50px + env(safe-area-inset-right)); }
+.talks { gap: 7px; height: 36px; padding: 0 10px; border-radius: 10px; }
+.talks[aria-expanded="true"] { background: color-mix(in srgb, var(--hand) 14%, transparent); }
 .talks i, .threads i {
   box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; text-align: center;
   background: var(--hand); color: var(--raised); font-size: 11px; font-style: normal; font-weight: 700; line-height: 18px;
 }
-.talks i { position: absolute; right: -4px; top: -4px; }
 .talks i:empty, .threads i:empty { display: none; }
-.asked { position: absolute; right: calc(8px + env(safe-area-inset-right)); top: calc(50px + ${CORNER}); }
+.asked { position: absolute; right: calc(14px + env(safe-area-inset-right)); top: calc(70px + ${CORNER}); }
 .asked button {
   max-width: min(340px, 100cqw - 16px); padding: 9px 14px; border-radius: 12px;
   box-shadow: 0 6px 22px #0000002e; animation: come 0.16s ease-out;
@@ -35,8 +30,8 @@ export const THREAD_STYLE = `
 @keyframes come { from { opacity: 0; translate: 0 6px; } }
 
 .threads {
-  outline: 0; position: absolute; right: calc(8px + env(safe-area-inset-right)); top: calc(50px + ${CORNER});
-  bottom: calc(76px + env(safe-area-inset-bottom)); box-sizing: border-box; width: 340px; overflow: hidden;
+  outline: 0; position: absolute; right: calc(14px + env(safe-area-inset-right)); top: calc(74px + ${CORNER});
+  bottom: calc(14px + env(safe-area-inset-bottom)); box-sizing: border-box; width: 340px; overflow: hidden;
   display: flex; flex-direction: column; border-radius: 14px; background: var(--raised);
   box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e; animation: come 0.16s ease-out;
 }
@@ -118,7 +113,7 @@ export const THREAD_STYLE = `
 .typed { position: relative; display: flex; }
 .threads textarea {
   position: static; flex: 1; min-width: 0; min-height: 40px; max-height: 130px; padding: 10px 42px 10px 12px;
-  border-radius: 12px; outline: 1px solid var(--edge); outline-offset: -1px; background: none; font-size: inherit;
+  border-radius: 12px; outline: 1px solid var(--soft); outline-offset: -1px; background: none; font-size: inherit;
   line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; overscroll-behavior: contain;
 }
 .threads textarea:focus { outline: 2px solid var(--hand); }
@@ -151,21 +146,25 @@ export const THREAD_STYLE = `
   }
 }
 @media (pointer: coarse) {
-  .talks { width: 44px; height: 44px; }
-  .talks ~ .people { right: calc(56px + env(safe-area-inset-right)); }
-  .threads, .asked { top: calc(56px + ${CORNER}); }
+  .talks { height: 44px; }
   .title, .threads textarea { font-size: 16px; }
   .tops button { min-width: 44px; height: 40px; }
   .threads .sign { height: 32px; border-radius: 16px; }
   .threads .write .sign { padding-right: 8px; }
 }
-@container (max-width: 900px) {
-  .talks ~ .say { top: calc(52px + ${CORNER}); }
+@container (max-width: ${CROWDED - 1}px) {
+  .talks { width: 44px; padding: 0; justify-content: center; position: relative; }
+  .talks span { display: none; }
+  .talks i { position: absolute; right: 0; top: 0; }
+}
+@container (max-width: ${WIDE - 1}px) {
+  .talks { height: 44px; }
+  .threads { right: 8px; top: calc(66px + ${CORNER}); bottom: calc(74px + env(safe-area-inset-bottom)); }
+  .asked { right: 8px; top: calc(66px + ${CORNER}); }
 }
 @container (max-width: ${NARROW - 1}px) {
   .threads {
-    left: 0; right: 0; top: auto; bottom: var(--low, 0); width: auto; height: var(--high, 50%);
-    padding-bottom: var(--rim, 0); border-radius: 16px 16px 0 0;
+    left: 8px; right: 8px; top: auto; bottom: var(--low, 0); width: auto; height: var(--high, 50%);
   }
   .title, .threads textarea { font-size: 16px; }
   .asked { left: 8px; }

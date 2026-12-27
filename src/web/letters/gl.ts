@@ -22,6 +22,7 @@ export interface Uniforms {
   readonly uTok: WebGLUniformLocation | null;
   readonly uScreen: WebGLUniformLocation | null;
   readonly uBarPx: WebGLUniformLocation | null;
+  readonly uLinePx: WebGLUniformLocation | null;
 }
 
 export interface InspectedPlaces {
@@ -215,6 +216,7 @@ export function linkProgram(gl: WebGL2RenderingContext, program: WebGLProgram): 
     uTok: gl.getUniformLocation(program, "uTok"),
     uScreen: gl.getUniformLocation(program, "uScreen"),
     uBarPx: gl.getUniformLocation(program, "uBarPx"),
+    uLinePx: gl.getUniformLocation(program, "uLinePx"),
   };
 }
 

@@ -35,6 +35,8 @@ import { Table } from "#web/letters/table";
 
 const MOVING_BUDGET_MS = 4;
 const REST_BUDGET_MS = 8;
+/** However far away a box is, its edge is at least so thick, in CSS pixels. */
+const LEAST_LINE = 0.65;
 
 export interface BoardPainterOptions {
   readonly isClear?: boolean;
@@ -291,6 +293,7 @@ class BoardPainterEngine {
     gl.uniform1ui(u.uTok, atlas.token);
     gl.uniform2f(u.uScreen, wide, high);
     gl.uniform1f(u.uBarPx, this.barThreshold);
+    gl.uniform1f(u.uLinePx, LEAST_LINE * this.letters.density);
 
     for (const [drawStart, drawCount, place] of mergeSpans(visibleChunks)) {
       gl.uniform2i(u.uFrom, drawStart, place);

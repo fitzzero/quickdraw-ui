@@ -4,15 +4,15 @@ import { BOX, CROSSED, pair, type Rect, SHAPE, type Shapes } from "#engine/shape
 import type { Behind, Color, Full, Run, Settled } from "#skin/skin";
 
 /** Kinds of shapes, beside those of the engine. */
-export const RICH = 4;
+export const RICH = 5;
 /** It draws nothing. The box before it keeps the rest of its numbers here. */
-export const MORE = 5;
+export const MORE = 6;
 /** What a page lies on. */
-export const GROUND = 6;
+export const GROUND = 7;
 /** A picture with colors of its own, on its way in or out. */
-export const FADED = 7;
+export const FADED = 8;
 /** Only the shadow of the box behind it, which has light around it as well. A shape has room for one of the two. */
-export const SHADE = 8;
+export const SHADE = 9;
 
 /**
  * First the colors: three for the fill, three for the edge, the shadow, the light. Then which way fill and edge run,

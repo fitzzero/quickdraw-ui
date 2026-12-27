@@ -155,7 +155,7 @@ function countOffInked({
       Math.abs((a[at + 1] ?? 0) - (b[at + 1] ?? 0)),
       Math.abs((a[at + 2] ?? 0) - (b[at + 2] ?? 0)),
     );
-  // `🧦` is orange-red, while the skin's inks are blue-violet or slate.
+  // `🧦` is orange-red, and the bones have no color at all.
   const isWarm = (data: Uint8ClampedArray, at: number, ink: number): boolean =>
     ink > 30 && (data[at] ?? 0) - (data[at + 2] ?? 0) > 40;
   let [inked, off, colorful, browserColorful] = [0, 0, 0, 0];

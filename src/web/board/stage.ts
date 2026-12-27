@@ -125,6 +125,7 @@ export class Stage {
     const { surface, painter, canvas, paint } = this;
     const { pane } = surface;
     const moves = [this.moveView(passed), this.glide(passed), this.others.step(passed)];
+    moves.push(this.painting.step(surface, passed));
     if (surface.view.zoom !== this.zoom) {
       this.zoom = surface.view.zoom;
       this.restsAt = time + REST;
@@ -155,7 +156,7 @@ export class Stage {
   private get isWaiting(): boolean {
     const { surface, painter } = this;
     return (
-      surface.act?.isBusy === true ||
+      surface.showing?.isBusy === true ||
       (painter !== undefined && (!painter.isReady() || !painter.isSharp()))
     );
   }
@@ -186,10 +187,10 @@ export class Stage {
   }
   /** Boxes go to where they belong. While a hand is down, that's where they would be after it. */
   private glide(passed: number): boolean {
-    const { sheets, act } = this.surface;
+    const { sheets, act, showing } = this.surface;
     let isMoving = false;
     for (const sheet of sheets.all) {
-      const ghost = act?.ghosts.find(({ page }) => page === sheet.name);
+      const ghost = showing?.ghosts.find(({ page }) => page === sheet.name);
       sheet.glide.follow(ghost?.laid ?? sheet.laid);
       isMoving = sheet.glide.step(passed) || isMoving;
       isMoving = (!act && goTo(sheet, passed)) || isMoving;

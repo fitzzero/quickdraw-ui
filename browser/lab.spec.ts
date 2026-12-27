@@ -41,7 +41,7 @@ test("arrow keys flip through the pages, and quick presses add up", async ({ pag
 
 test("there is a way to a board that one can draw on", async ({ page }) => {
   await page.getByRole("link", { name: "A board to draw on" }).click();
-  await expect(page.getByText("A box, to begin a page.")).toBeVisible();
+  await expect(page.getByText("Choose the page, and pull one here.")).toBeVisible();
 });
 
 test("where there is code, the page works, whoever draws it", async ({ page }) => {

@@ -27,12 +27,13 @@ type Desk = Fill<typeof YourChats, "Your chats">;
 type Main = Fill<typeof YourChats, "Your chats.Page.Main">;
 type Sidebar = Fill<typeof YourChats, "Your chats.Sidebar">;
 
+/** Short enough for one line on a phone, with larger words and in any font. How high a chat is, the drawing says. */
 const NAMES = [
   "Weekend",
   "Book club",
   "Harbour picnic",
   "Lost and found 🧦",
-  "Ada, Ben and the bakery",
+  "Ada and the bakery",
   "雨の音",
   "Chess on Thursdays",
   "Moving on the 14th",

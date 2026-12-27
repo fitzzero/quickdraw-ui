@@ -107,8 +107,8 @@ export function asLook({ paper, dark, name, words, names, ...looks }: Skin): Who
     ...(pressed !== undefined && { press: { fill: pressed } }),
     ...{ ...(off && { off }), ...(on && { on }) },
   });
-  // Without the color of the page itself: that's what lies behind it now.
-  const sheet = ({ ground: _ground, depths, ...others }: Paper): LookPaper => ({
+  // Without the color of the page itself: that's what lies behind it now. And there's no board around it.
+  const sheet = ({ ground: _ground, board: _board, depths, ...others }: Paper): LookPaper => ({
     ...others,
     ...{ shadow: 0, depths: depths.slice(1) },
   });

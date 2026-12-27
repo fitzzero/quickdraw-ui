@@ -1,4 +1,4 @@
-// Arrows on the board: a hand pulls one out of a box, or draws a line from page to page, and says what it does.
+// Arrows on the board: a hand pulls one out of a box, or draws it with its own tool, and says what it does.
 import { readFileSync } from "node:fs";
 import { type CDPSession, expect, type Page, test } from "playwright/test";
 import { arrowName } from "#bones/address";
@@ -26,24 +26,26 @@ async function twoPages(
   await tab.setViewportSize(hand === "finger" ? PHONE : DESK);
   return Board.with(tab, TWO, {}, hand === "finger");
 }
-/** For each of these parts of the window, whether anything in the color of the hand is in it. */
+/** For each of these parts of the window, whether an arrow or its words are in it, in their color or in the hand's. */
 async function drawnIn(
   board: Board,
   parts: readonly (readonly Point[])[],
 ): Promise<readonly boolean[]> {
-  const hand = await board
-    .part("bar")
-    .evaluate((bar) => getComputedStyle(bar).getPropertyValue("--hand").slice(0, 7));
+  const inks = await board
+    .part("tools")
+    .evaluate((bar) =>
+      ["--arrows", "--hand"].map((name) => getComputedStyle(bar).getPropertyValue(name)),
+    );
   await board.rest();
   const colors = await colorsAt(board.page, await board.page.screenshot(), parts.flat());
   const partsOf = (color: string): readonly number[] =>
     [1, 3, 5].map((from) => Number.parseInt(color.slice(from, from + 2), 16));
-  const [red = 0, green = 0, blue = 0] = partsOf(hand);
   // The thin letters of some browsers have no pixel that is all in this color.
-  const isInk = (color: string): boolean => {
-    const [r = 0, g = 0, b = 0] = partsOf(color);
-    return Math.max(Math.abs(r - red), Math.abs(g - green), Math.abs(b - blue)) < 40;
-  };
+  const isInk = (color: string): boolean =>
+    inks.some((ink) => {
+      const own = partsOf(ink);
+      return partsOf(color).every((part, k) => Math.abs(part - (own[k] ?? 0)) < 40);
+    });
   let at = 0;
   return parts.map(({ length }) => colors.slice(at, (at += length)).some(isInk));
 }
@@ -125,30 +127,34 @@ for (const hand of HANDS) {
     expect(board.errors).toEqual([]);
   });
 
-  test(`a line from page to page is an arrow, and nothing had to be selected: ${hand}`, async ({
+  test(`with the tool for arrows, a pull from page to page is one, and so are two clicks: ${hand}`, async ({
     page: tab,
     browserName,
   }) => {
     const board = await twoPages(tab, hand, browserName);
     const before = await board.kept();
-    // It begins a bit beside the first page. There a finger waits a moment first, or it pushes the board.
-    const draw = async (from: Point, to: Point): Promise<void> => {
-      await board.down(from);
-      if (board.isFinger) {
-        await board.wait();
-      }
-      await board.move(from, to);
-      await board.up();
-    };
-    await draw(await board.spot("One", 1.03, 0.5), await board.spot("Two", 0.1, 0.505));
+    const [one, two] = [await board.spot("One", 0.5, 0.6), await board.spot("Two", 0.1, 0.605)];
+    await board.draw("Arrow", one, two);
     expect(await board.arrows()).toEqual(["One -> Two"]);
     // Without words it stays, too.
     await tab.keyboard.press("Enter");
     expect(await board.arrows()).toEqual(["One -> Two"]);
     await tab.keyboard.press("Control+z");
     expect(await board.kept()).toEqual(before);
-    // One that goes right across a page still cuts it, although it ends beside another one.
-    await draw(await board.spot("One", -0.02, 0.6), await board.spot("One", 1.05, 0.603));
+    await board.choose("Arrow");
+    await board.press(await board.spot("One.Save"));
+    expect(await board.kept()).toEqual(before);
+    await board.press(two);
+    await board.type("opens");
+    expect(await board.arrows()).toEqual(["Save -> Two: opens"]);
+    await tab.keyboard.press("Control+z");
+    // The tool for boxes never draws one. A line that goes right across a page cuts it, although it ends beside
+    // another one.
+    await board.draw(
+      "Box",
+      await board.spot("One", -0.02, 0.6),
+      await board.spot("One", 1.05, 0.603),
+    );
     const { text } = await board.kept();
     expect(text).not.toBe(before.text);
     expect(await board.arrows()).toEqual([]);
@@ -190,7 +196,7 @@ for (const hand of HANDS) {
 
 /** A service is only as high as what is in it. So right below its end, a hand draws the next box in there. */
 for (const hand of HANDS) {
-  test(`a line from right below a service to a database under it is an arrow: ${hand}`, async ({
+  test(`right below a service, one draws its next box, or an arrow out of it: ${hand}`, async ({
     page: tab,
     browserName,
   }) => {
@@ -202,14 +208,13 @@ for (const hand of HANDS) {
     const before = await board.kept();
     const [api, db] = [await board.where("Api"), await board.where("Db")];
     const from: Point = [api.x + api.wide * 0.4, api.y + api.high + 6];
-    await board.pull(from, [from[0] + 2, db.y + db.high / 2]);
+    await board.draw("Arrow", from, [from[0] + 2, db.y + db.high / 2]);
     expect(await board.arrows()).toEqual(["Api -> Db"]);
     await board.type("writes");
     expect(await board.arrows()).toEqual(["Api -> Db: writes"]);
     await tab.keyboard.press("Control+z");
     expect(await board.kept()).toEqual(before);
-    // Anything else that a hand draws there is still the next box of the service.
-    await board.pull(from, [from[0] + 90, from[1] + 50]);
+    await board.draw("Box", from, [from[0] + 90, from[1] + 50]);
     expect(await board.shape()).toMatch(/^Api: service\n {2}"Read": text\n {2}Box: /);
     expect(await board.arrows()).toEqual([]);
     expect(board.errors).toEqual([]);
@@ -218,39 +223,32 @@ for (const hand of HANDS) {
 
 /** Where a line begins and where it ends: 0 is the left edge of that page, and 1 the right one. */
 const LINES = [
-  [["One", 1.03], ["Two", 0.5], "an arrow"],
-  [["One", 1.01], ["Two", -0.03], "an arrow"],
-  [["Two", -0.02], ["One", 0.6], "an arrow"],
-  // This one begins at the page that it cuts, as before. Nobody hits both edges exactly.
-  [["Two", -0.03], ["Two", 0.85], "a cut"],
-  // And these go right across a page.
-  [["One", 1.02], ["Two", 0.99], "a cut"],
-  [["One", -0.04], ["Two", 0.2], "a cut"],
-  [["Two", 1.2], ["Two", 1.6], "a line to write on"],
+  ["Arrow", ["One", 1.03], ["Two", 0.5], "One -> Two"],
+  ["Arrow", ["One", 1.01], ["Two", -0.03], "One -> Two"],
+  ["Arrow", ["Two", -0.02], ["One", 0.6], "Two -> One"],
+  ["Arrow", ["One", 0.2], ["One", 0.9], "nothing"],
+  ["Box", ["Two", -0.03], ["Two", 0.85], "a cut"],
+  // And these go right across a page. Nobody hits both edges exactly.
+  ["Box", ["One", 1.02], ["Two", 0.99], "a cut"],
+  ["Box", ["One", -0.04], ["Two", 0.2], "a cut"],
+  ["Box", ["Two", 1.2], ["Two", 1.6], "nothing"],
 ] as const;
-test("a line is an arrow only when it begins at one page and ends at another one", async ({
+test("a line may begin and end a bit beside a page, and what it becomes is up to the tool", async ({
   page: tab,
 }) => {
   // So large that a line has room between the pages. Shorter than 48 pixels, nobody means one.
   await tab.setViewportSize({ width: 1240, height: 800 });
   const board = await Board.with(tab, TWO);
   const { text } = await board.kept();
-  for (const [[first, from], [second, to], is] of LINES) {
-    await board.pull(await board.spot(first, from, 0.7), await board.spot(second, to, 0.702), 3);
-    const isAsked = await tab.getByRole("textbox", { name: "Sentence" }).isVisible();
+  for (const [tool, [first, from], [second, to], is] of LINES) {
+    await board.draw(
+      ...[tool, await board.spot(first, from, 0.7), await board.spot(second, to, 0.702), 3],
+    );
     const after = (await board.kept()).text;
-    const isDrawn = after.includes(" -> ");
-    const isCut = !isDrawn && after !== text;
-    const found = isAsked
-      ? "a line to write on"
-      : isDrawn
-        ? "an arrow"
-        : isCut
-          ? "a cut"
-          : "nothing";
-    expect(found, `from ${first} ${from} to ${second} ${to}`).toBe(is);
+    const [arrow = after === text ? "nothing" : "a cut"] = await board.arrows();
+    expect(arrow, `${tool} from ${first} ${from} to ${second} ${to}`).toBe(is);
     await tab.keyboard.press("Escape");
-    if (!isAsked) {
+    if (after !== text) {
       await tab.keyboard.press("Control+z");
     }
     expect((await board.kept()).text).toBe(text);

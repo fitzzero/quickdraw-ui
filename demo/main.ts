@@ -1,9 +1,17 @@
 // The lab: every drawing of this repository as a page, in the look of the bones. The one in the middle
 // is drawn by the engine or by the browser, as somebody likes, and all others by the browser. Where
 // there is code, the page works. Everywhere else, a press follows the arrow of the drawing.
-import { inDark, inLight, type Skin, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import {
+  inDark,
+  type Ink,
+  inked,
+  inLight,
+  type Skin,
+  withoutNames,
+} from "@fitzzero/quickdraw-ui/skin";
 import { type Choice, choices, type Picked, sample } from "@fitzzero/quickdraw-ui/twin";
 import { look } from "./chats/look";
+import { dress, inkDots, keepInk, keptInk } from "./inks";
 import { type Step, stepsOf } from "./lab/arrows";
 import { CODE, type Code } from "./lab/code";
 import { DRAWINGS } from "./lab/drawings";
@@ -46,10 +54,12 @@ let hasNames = true;
 let isEngine = true;
 
 const isDarkNow = (): boolean => isDark ?? night.matches;
-/** All the ways in which the bones can look. The first one follows the device. */
-const skins = [look, withoutNames(look)].map(
-  (skin) => [skin, inLight(skin), inDark(skin)] as const,
-);
+/** All the ways in which the bones can look in this ink. The first one follows the device. */
+function waysOf(chosen: Ink): readonly (readonly Skin[])[] {
+  const skin = inked(chosen, look);
+  return [skin, withoutNames(skin)].map((one) => [one, inLight(one), inDark(one)]);
+}
+let skins = waysOf(keptInk());
 const skinNow = (): Skin =>
   skins[hasNames ? 0 : 1]?.[isDark === undefined ? 0 : isDark ? 2 : 1] ?? look;
 
@@ -404,6 +414,15 @@ find("names").addEventListener("click", () => {
   change(showLook);
 });
 night.addEventListener("change", showLook);
+dress(keptInk());
+inkDots(keptInk(), (chosen) => {
+  keepInk(chosen);
+  skins = waysOf(chosen);
+  change(() => {
+    dress(chosen);
+    showLook();
+  });
+});
 function showAlone(isAlone: boolean): void {
   change(() => {
     root.classList.toggle("alone", isAlone);

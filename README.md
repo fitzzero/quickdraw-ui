@@ -13,7 +13,7 @@ bun install
 bun run dev
 ```
 
-Open http://localhost:3061. It shows every drawing of this repository as a page: swipe through them, or use the arrow keys. Above the page you pick light or dark, with the names of the boxes or without.
+Open http://localhost:3061. It shows every drawing of this repository as a page: swipe through them, or use the arrow keys. Above the page you pick light or dark, with the names of the boxes or without. The dots at the lower edge are inks: everything is drawn in the one that you pick, and your browser keeps it.
 
 The first page, "Chats", has code behind it and works: make a chat, send a message, watch who comes online. All others show an example. There, a press follows the arrow of the drawing, and below the page you pick its states. http://localhost:3061/chats/ is the chat page alone, which is best on a phone. With `?count=1000&costs` it has 1,000 chats, and says what a picture costs.
 
@@ -21,7 +21,7 @@ http://localhost:3061/garden/ is one page with three looks, and the keys 1, 2 an
 
 The engine draws the page in the middle, with WebGL2. "Drawn by" gives it to the browser, which lays out the same page as plain HTML, and nothing moves.
 
-http://localhost:3061/board/ is a board to draw on, with a mouse or with fingers. Pull a rectangle to begin a page, then one for each box in it, and a line across a box to cut it in two. Type what a box is called, and "What it is" in the bar makes it a button, a title or a database. A line from one page to another is an arrow, and so is what you pull out of the dot beside a selected box. With more than three pages, "Pages" in the bar or Ctrl+K finds one by its name. The browser keeps what you draw. Ctrl+C and Ctrl+V take a page or a box to another board, or into a chat and back. With nothing selected, "Copy for an agent" in the bar copies the whole board along with its language. So any agent can draw here without a connection: paste that into its chat, say what you want, and press Ctrl+V on the board with its answer. http://localhost:3061/board/?new begins with an empty board, and http://localhost:3061/board/?demo with a drawing that has arrows. At http://localhost:3061/board/?ask a question comes to the first box after five seconds, as if there were an agent, and a press on it answers.
+http://localhost:3061/board/ is a board to draw on, with a mouse or with fingers. Its tools stand at the top, and on a phone near the thumb. Choose the page and pull one, and then boxes, words and buttons in it: a click puts one there, and a pull makes it as large as that. Before you press, the page shows where it goes. With the tool for a box, a line right across another one cuts it in two. After one thing it's "Select" again, which takes whatever is there, and a second press on a tool keeps it. `?` lists all keys. "What it is", in the small bar at a selected box, makes it a button, a title or a database. An arrow has a tool of its own, and also comes out of the dot beside a selected box. With more than three pages, "Pages" at the lower left or Ctrl+K finds one by its name. The browser keeps what you draw. Ctrl+C and Ctrl+V take a page or a box to another board, or into a chat and back. "Copy for an agent", behind the three dots at the lower left, copies the whole board along with its language. So any agent can draw here without a connection: paste that into its chat, say what you want, and press Ctrl+V on the board with its answer. http://localhost:3061/board/?new begins with an empty board, and http://localhost:3061/board/?demo with a drawing that has arrows. At http://localhost:3061/board/?ask a question comes to the first box after five seconds, as if there were an agent, and a press on it answers. With `?name=My game`, that stands in the upper corner, as an app puts it there.
 
 http://localhost:3061/together/ has two people at one board, each in a window of their own. There you can cut a line, go on drawing, and put it back. With `?walk`, an agent draws one row of pages after another, and a press on its star follows it.
 
@@ -37,7 +37,7 @@ http://localhost:3061/same/ shows how well the two agree on whatever device open
 | `src/bones`     | A drawing as plain data: one tree, its short text, and changes that can be taken back.      |
 | `src/code`      | Reads a drawing file and writes one, without running it, for the board and other tools.     |
 | `src/board`     | One board, many hands: where a box lands, whose stroke comes first, and a line that breaks. |
-| `src/skin`      | How things look: one typed object, in the light and in the dark. The first is `bones`.      |
+| `src/skin`      | How things look: one typed object, in the light and in the dark. `bones` come in five inks. |
 | `src/flesh`     | What goes beyond flat colors: runs, shadows, light, and the way from one look to another.   |
 | `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.         |
 | `src/twin`      | A page as HTML and CSS: there first, and later see-through on top. It only writes text.     |
@@ -106,7 +106,7 @@ page.wear(office);
 - **An app that stays in `bones` loads nothing of it.**
 - **`larger(skin, 1.5)`** from `/skin` is for whoever has told their device that they want larger words. What holds words grows with them.
 
-A board in an app is one call. It brings its own bar and its keys, and it needs an element with a size:
+A board in an app is one call. It brings its own tools and keys, and it needs an element with a size:
 
 ```ts
 import { alone } from "@fitzzero/quickdraw-ui/board";
@@ -119,13 +119,15 @@ const board = openBoard(element, { wire: alone(), skin: bones });
 `alone()` is a board without a server, for one person. With a server, the app writes a `Wire` once. `demo/together/seat.ts` is one, for a server in the same window.
 
 - **Coming back is the app's part, and sending again is the board's.** When a line breaks, `send` rejects. Once it's back, `follow` tells the whole board again, and the board sends the same stroke once more. The server's `Room` knows it by its `id`, so nothing is there twice.
-- **`line` says whether the line is up, and whether one may draw.** Without a line, one goes on drawing, and a sign says that it's kept. Whoever may only look has no tools, from that moment on.
+- **`line` says whether the line is up, and whether one may draw.** Without a line, one goes on drawing, and a sign says that it's kept. Whoever may only look has the hand and "Select", and nothing to draw with, from that moment on.
 - **`hand` and `hands` carry what somebody does right now:** where they point, what they have selected, and what they pull. A `Room` that hears it with `hold` lets nobody take away the box in which somebody types.
 - **`talk` carries what people and agents say to each other,** in threads beside the drawing. An app that leaves it out has none of them on the page. Each thread points at boxes with pins of its own, 1, 2, 3, and one sees those only while it's open. The server counts them, and lets them go along when a box gets another name or another place. It also says whose matter a thread is (`with`), so that only one agent answers. A `TalkRoom` does all of that in memory, beside a `Room`.
 - **An agent asks something with a word that has `asks: true`.** The next word in that thread is the answer.
 - **A note at a box is what the drawing itself says,** for whoever builds it one day: `{ id, says: "Never works without a line", on: "Lesson.Save" }`. On the board it's a small folded corner, and a press reads it. The `Room` writes who has sent it, and no page can choose that.
 - **Whoever else is there has a round sign at the upper right edge.** A press on it follows them, until one moves the board oneself. For that, `by` in `hands` and in each stroke says who it is: `id`, `name`, and `isAgent` for an agent.
 - **People copy and paste, and the app has nothing to do for it.** Ctrl+C, Ctrl+X and Ctrl+V are for the board while it has the focus and nobody types. In a frame of another site, its buttons for that need `allow="clipboard-read; clipboard-write"`.
+- **`ink: ink("violet")` says what all of it is drawn in,** also one's own hand, and `board.setInk` changes that while the board is open. `ink` and the list `INKS` come from `/skin`, with `bone`, `violet`, `blue`, `amber` and `green`. Without one, the bones are in `bone`: off-black on off-white, and the other way round at night. `onInk` hears each time that it's another one, so that the app can keep its `name`. The drawing stays as it is, and everybody sees it in an ink of their own. Only other people and agents have colors, and nobody gets one that looks like one's own ink.
+- **`corners: { start, end }`** puts an element of the app into each upper corner, such as its menu with the name of the board, and a button to share it. They stand there with the board's own things, and lie over nothing. That's inside of the board's shadow root: their buttons and links look like those of the board, words in a `span` end with dots where there is no room, and no style sheet of the app reaches them.
 - **`cover: { top: 60 }`** says how much of the upper edge the app itself lies over. Nothing of the board hides behind that.
 
 An app with style sheets of its own puts the element into a shadow root. Otherwise a rule such as `button { padding: 8px }` moves things on the page, and the engine doesn't know about it.
