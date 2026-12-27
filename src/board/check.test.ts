@@ -167,6 +167,23 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
     expect(wrongHand(JSON.parse('{"__proto__":{}}'))).toBeDefined();
   });
 
+  it("knows a stroke that is all or nothing, and does none of it when a part can't be done", () => {
+    expect(wrongSent({ ...baseSent(), whole: true })).toBeUndefined();
+    expect(wrongSent({ ...baseSent(), whole: false })).toBe("whole can only be true");
+    const changes = [
+      { do: "add", into: "Home", box: { name: "One" } },
+      { do: "remove", box: "Home.Nobody" },
+    ] as const;
+    for (const whole of [true, undefined]) {
+      const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+      const sent = { id: "s1", page: "p1", at: 0, changes, ...(whole && { whole }) };
+      const { stroke, wrong } = room.take(sent, { id: "ada", name: "Ada" });
+      expect(wrong).toEqual(['no box is called "Home.Nobody"']);
+      expect(stroke === undefined).toBe(whole === true);
+      expect(room.n).toBe(whole ? 0 : 1);
+    }
+  });
+
   it("refuses all 28+ crooked fact, address, hole, and limit shapes", () => {
     const crooked: readonly unknown[] = [
       // Missing or invalid top-level fields

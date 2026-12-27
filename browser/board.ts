@@ -50,16 +50,21 @@ export class Board {
     await expect(page.getByText("Draw. A line, to write on.")).toBeVisible();
     return board;
   }
-  /** The same for one that has something on it already. */
-  static async openWith(page: Page, text: string, isFinger = false): Promise<Board> {
-    const board = await Board.open(page, isFinger);
-    const start = JSON.stringify({ n: 0, text, beside: {} });
-    await page.evaluate((kept) => localStorage.setItem("quickdraw-board", kept), start);
+  /** Opens a board on which somebody has already drawn this. */
+  static async with(
+    page: Page,
+    text: string,
+    places: Kept["places"] = {},
+    isFinger = false,
+  ): Promise<Board> {
+    await page.goto("/board/index.html");
+    const kept = JSON.stringify({ n: 0, text, beside: { places } });
+    await page.evaluate((start) => localStorage.setItem("quickdraw-board", start), kept);
+    const board = new Board(page, isFinger ? await page.context().newCDPSession(page) : undefined);
     await page.reload();
     await board.rest();
     return board;
   }
-
   /** The same board, but from now on with a finger. */
   static async join(page: Page): Promise<Board> {
     return new Board(page, await page.context().newCDPSession(page));

@@ -1,12 +1,10 @@
 // What one can do with what is selected. Keys and the bar do the same things.
 import { become, type Could, couldBe } from "#board/become";
-import { clear } from "#board/clear";
 import { copyOf } from "#board/copy-of";
+import { gone } from "#board/gone";
 import type { Point } from "#board/rect";
 import { call, write } from "#board/write";
-import type { Change } from "#bones/act";
-import { around, arrowAt, arrowName, entryAt } from "#bones/address";
-import { change } from "#bones/change";
+import { arrowAt, arrowName, entryAt } from "#bones/address";
 import { type Choice, nextOf } from "#web/board/choice";
 import type { Surface } from "#web/board/surface";
 
@@ -133,10 +131,10 @@ export function remove(surface: Surface): void {
   if (picked !== undefined) {
     // A page takes its place along. So both come back together, whatever has got that name meanwhile.
     const beside = picked.includes(".") ? undefined : { places: { [picked]: null } };
-    const gone: readonly Change[] = [{ do: "remove", box: picked }];
-    // With only one box left in it, a row that nobody drew goes, too.
-    const left = clear(change(copy.shown, gone).tree, around(picked));
-    surface.make([...gone, ...left], beside);
+    const { changes, whole, says } = gone(copy.shown, picked);
+    if (surface.make(changes, beside, whole) && says !== undefined) {
+      surface.ears.say(says);
+    }
   } else if (noted !== undefined) {
     surface.make([], { notes: [{ id: noted, says: null }] });
   } else if (arrow) {

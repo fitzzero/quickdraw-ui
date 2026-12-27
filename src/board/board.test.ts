@@ -211,6 +211,25 @@ describe("two at once (section 5 table)", () => {
     ]);
   });
 
+  it("does all that a hand does in one go or nothing, and each line of an agent by itself", () => {
+    const text = "Home: screen, 390 x 844\n  Title: 40 high\n  List: 300 high\n";
+    const changes: readonly Change[] = [
+      { do: "add", into: "Home", box: { name: "Row", row: true }, place: "first" },
+      { do: "move", box: "Home.Title", into: "Home.Row" },
+      { do: "set", box: "Home.List", facts: { high: 400 } },
+    ];
+    const take = (by: Who): readonly [text: string, wrong: readonly string[]] => {
+      const room = new Room({ n: 0, text, beside: {} });
+      room.hold({ box: "Home.Title", does: "types" }, BEN, "p-ben", 1000);
+      const { wrong } = room.take({ id: "1", page: "p", at: 0, changes }, by, 1500);
+      return [writeText(room.tree), wrong];
+    };
+    const wrong = ["Ben is typing in Title right now"];
+    expect(take(ADA)).toEqual([text, wrong]);
+    const done = "Home: screen, 390 x 844\n  Row: row\n  Title: 40 high\n  List: 400 high\n";
+    expect(take(AGENT)).toEqual([done, wrong]);
+  });
+
   it("6. I delete what you changed a second ago: it goes, and my undo brings it back as you left it", () => {
     const room = new Room({
       n: 0,

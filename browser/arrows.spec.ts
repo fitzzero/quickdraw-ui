@@ -21,7 +21,7 @@ async function twoPages(
 ): Promise<Board> {
   test.skip(hand === "finger" && browserName !== "chromium", "Only Chrome lets a test do that");
   await tab.setViewportSize(hand === "finger" ? PHONE : DESK);
-  return Board.openWith(tab, TWO, hand === "finger");
+  return Board.with(tab, TWO, {}, hand === "finger");
 }
 /** Whether a line in the color of the hand goes through this point of the window. */
 async function isDrawnAt(board: Board, [x, y]: Point): Promise<boolean> {
@@ -180,7 +180,7 @@ test("a line is an arrow only when it begins at one page and ends at another one
 }) => {
   // So large that a line has room between the pages. Shorter than 48 pixels, nobody means one.
   await tab.setViewportSize({ width: 1240, height: 800 });
-  const board = await Board.openWith(tab, TWO);
+  const board = await Board.with(tab, TWO);
   const { text } = await board.kept();
   for (const [[first, from], [second, to], is] of LINES) {
     await board.pull(await board.spot(first, from, 0.7), await board.spot(second, to, 0.702), 3);
@@ -206,7 +206,7 @@ test("a line is an arrow only when it begins at one page and ends at another one
 });
 
 test("the keyboard draws an arrow, from box to box", async ({ page: tab }) => {
-  const board = await Board.openWith(tab, TWO);
+  const board = await Board.with(tab, TWO);
   const before = await board.kept();
   await board.press(await board.spot("One.Save"));
   await tab.keyboard.press(">");
@@ -229,7 +229,7 @@ test("with many pages, one only sees the arrows of the page that one looks at", 
 }) => {
   const names = ["A", "B", "C", "D", "E", "F"];
   // In two rows: A, B and C, and below them D, E and F.
-  const board = await Board.openWith(tab, `${names.map(page).join("\n")}\nA -> B\nE -> F\n`);
+  const board = await Board.with(tab, `${names.map(page).join("\n")}\nA -> B\nE -> F\n`);
   const [upper, lower] = [await behind(board, "A", "B"), await behind(board, "E", "F")];
   const seen = async (): Promise<readonly boolean[]> => [
     await isDrawnAt(board, upper),
@@ -286,7 +286,7 @@ test("moving the view looks for no way again, and at rest nothing runs", async (
   const chrome = await tab.context().newCDPSession(tab);
   await chrome.send("Profiler.enable");
   await chrome.send("Profiler.startPreciseCoverage", { callCount: true, detailed: true });
-  const board = await Board.openWith(tab, fullBoard());
+  const board = await Board.with(tab, fullBoard());
   expect((await board.arrows()).length).toBe(57);
   await tab.mouse.move(450, 300);
   expect(await waysSince(chrome)).toBeGreaterThanOrEqual(57);

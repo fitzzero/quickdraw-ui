@@ -67,9 +67,12 @@ export class Strokes {
     }
     this.settle();
   }
-  /** Does something that can be taken back. Says whether all of it could be done. */
-  make(changes: readonly Change[], beside?: Beside): boolean {
-    const { wrong, moved } = this.copy.make(changes, beside);
+  /**
+   * Does something that can be taken back. Says whether all of it could be done. With `whole`, it's all or
+   * nothing, also when somebody else draws in the same moment.
+   */
+  make(changes: readonly Change[], beside?: Beside, whole?: true): boolean {
+    const { wrong, moved } = this.copy.make(changes, beside, { ...(whole && { whole }) });
     this.say(wrong[0]?.what);
     this.settleOwn(moved);
     return wrong.length === 0;
