@@ -17,7 +17,7 @@ export interface Lies {
   readonly tree: Tree;
   readonly places: Places;
   readonly notes: Notes;
-  readonly sizeOf: (page: string) => Size;
+  readonly sizeOf: (page: string, tree: Tree) => Size;
 }
 export interface BoardRow {
   readonly says?: string;
@@ -53,14 +53,10 @@ export function laySpots(lies: Lies): Spot[] {
   const raw = Array.isArray(lies.notes)
     ? lies.notes
     : [...(lies.notes as ReadonlyMap<string, ActiveNote>).values()];
-  const ps = lies.tree.boxes.map((b) => {
-    const g = lies.sizeOf(b.name);
-    return {
-      name: b.name,
-      wide: g.wide > 0 ? g.wide : (b.wide ?? 1280),
-      high: g.high > 0 ? g.high : (b.high ?? 800),
-    };
-  });
+  const ps = lies.tree.boxes.map((b) => ({
+    name: b.name,
+    ...lies.sizeOf(b.name, lies.tree),
+  }));
   const ws = raw
     .filter((n) => n.at !== undefined)
     .map((note) => ({ note, name: `"${note.id}`, ...wordsSize(note.says), isWords: true }));

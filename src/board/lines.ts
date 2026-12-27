@@ -222,13 +222,11 @@ type Seeded = readonly [
 
 function seedSpots(lies: Lies, others: string): Seeded {
   const before = laySpots(lies);
-  const beforePages = new Map(before.filter((s) => !s.note).map((s) => [s.key, s]));
   const hadW = before.filter((s) => s.note !== undefined);
   const pre = others === "" ? undefined : change(lies.tree, others);
   const [tree, mv] = [pre ? pre.tree : lies.tree, pre?.moved];
-  const oldBoxes = new Map(lies.tree.boxes.map((b) => [b.name, b]));
-  const back = new Map(
-    [...(mv ?? [])].flatMap(([a, b]) => (a.includes(".") || b.includes(".") ? [] : [[b, a]])),
+  const beforePages = new Map(
+    before.flatMap((s) => (s.note ? [] : [[mv?.get(s.key) ?? s.key, s]])),
   );
   const wasP = new Map(
     [...lies.places].map(([k, [x, y]]) => [
@@ -238,8 +236,7 @@ function seedSpots(lies: Lies, others: string): Seeded {
   );
   const [spots, fresh, grown]: [Spot[], Set<Spot>, (readonly [Spot, Rect])[]] = [[], new Set(), []];
   for (const b of tree.boxes) {
-    const oldName = back.get(b.name) ?? b.name;
-    addSeedBox(b, beforePages.get(oldName), oldBoxes.get(oldName), spots, fresh, grown);
+    addSeedBox(b, lies.sizeOf(b.name, tree), beforePages.get(b.name), spots, fresh, grown);
   }
   for (const w of hadW) {
     spots.push({ ...w, x: Math.round(w.x), y: Math.round(w.y) });
@@ -257,22 +254,20 @@ function seedSpots(lies: Lies, others: string): Seeded {
 
 function addSeedBox(
   b: Box,
+  { wide, high }: { readonly wide: number; readonly high: number },
   prev: Spot | undefined,
-  oldBox: Box | undefined,
   spots: Spot[],
   fresh: Set<Spot>,
   grown: (readonly [Spot, Rect])[],
 ): void {
-  if (!prev || !oldBox) {
-    const spot: Spot = { key: b.name, x: 0, y: 0, wide: b.wide ?? 1280, high: b.high ?? 800 };
+  if (!prev) {
+    const spot: Spot = { key: b.name, x: 0, y: 0, wide, high };
     spots.push(spot);
     if (!b.near && b.over === undefined) {
       fresh.add(spot);
     }
     return;
   }
-  const wide = b.wide === oldBox.wide ? prev.wide : (b.wide ?? 1280);
-  const high = b.high === oldBox.high ? prev.high : (b.high ?? 800);
   const spot: Spot = { key: b.name, x: Math.round(prev.x), y: Math.round(prev.y), wide, high };
   spots.push(spot);
   if (wide > prev.wide || high > prev.high) {

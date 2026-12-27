@@ -12,7 +12,7 @@ import type { Beside, Sent, Who } from "#board/wire";
 import { change } from "#bones/change";
 import { PAGE } from "#bones/page";
 import { readText, writeText } from "#bones/text";
-import { equal } from "#bones/tree";
+import { type Box, equal, type Tree } from "#bones/tree";
 
 const AGENT: Who = { id: "agent", name: "Agent", isAgent: true };
 
@@ -86,16 +86,34 @@ interface Harness {
   };
 }
 
+const countInside = (box: Box | undefined): number =>
+  (box?.inside ?? []).reduce((sum, child) => sum + 1 + countInside(child), 0);
+
 function makeBoard(text = "", beside: Beside = {}, heights: Record<string, number> = {}): Harness {
-  const room = new Room({ n: 0, text, beside });
+  const tall = new Map(Object.entries(heights));
+  const sizeOf = (page: string, tree: Tree): Size => {
+    const b = tree.boxes.find((one) => one.name === page);
+    const wide = b?.wide ?? 390;
+    const minHigh = b?.high ?? (b?.kind === "screen" ? 844 : 200);
+    const contentHigh = countInside(b) > 0 ? 120 + countInside(b) * 80 : 0;
+    return { wide, high: tall.get(page) ?? Math.max(minHigh, contentHigh) };
+  };
+  let startBeside = beside;
+  if (!beside.places && text !== "") {
+    const notes =
+      beside.notes?.flatMap((n) => (n.says === null ? [] : [{ ...n, says: n.says }])) ?? [];
+    const seeded = laySpots({ tree: readText(text).tree, places: new Map(), notes, sizeOf });
+    startBeside = {
+      ...beside,
+      places: Object.fromEntries(
+        seeded.flatMap((s) => (s.note ? [] : [[s.key, [s.x, s.y] as const]])),
+      ),
+    };
+  }
+  const room = new Room({ n: 0, text, beside: startBeside });
   const copy = new Copy("p1");
   copy.open(room.start());
-  const tall = new Map(Object.entries(heights));
   let seq = 0;
-  const sizeOf = (page: string): Size => {
-    const b = copy.shown.boxes.find((one) => one.name === page);
-    return { wide: b?.wide ?? 1280, high: tall.get(page) ?? b?.high ?? 800 };
-  };
   const lies = (): Lies => ({ tree: copy.shown, places: copy.places, notes: copy.notes, sizeOf });
   const run = (lines: string) => {
     const told = tellBoard(lies(), lines, () => `n${++seq}`);
@@ -437,6 +455,64 @@ describe("tellBoard and rowsOf", () => {
     assertApart(b.lies());
   });
 
+  it("asks sizeOf with the updated drawing for grown pages, sizeless phones, and long new pages", () => {
+    const b = makeBoard();
+    const thirtyRows = Array.from({ length: 30 }, (_, i) => `  Row${i + 1}: text "Item ${i + 1}"`);
+    const first = b.run(
+      [
+        "add List: screen, 390 x 844",
+        ...thirtyRows,
+        "add Help: screen",
+        "add Next: screen, 390 x 844",
+        "add After: screen, 1280 x 800",
+        'line up "1 First": List, Help',
+        'line up "2 Second": Next, After',
+      ].join("\n"),
+    );
+    expect(first.wrong).toEqual([]);
+    expect(first.treeWrong).toEqual([]);
+
+    const listAt = b.copy.places.get("List") ?? [0, 0];
+    const helpAt = b.copy.places.get("Help") ?? [0, 0];
+    const nextAt = b.copy.places.get("Next") ?? [0, 0];
+    const afterAt = b.copy.places.get("After") ?? [0, 0];
+    // Help had no explicit size on `add Help: screen`, so sizeOf measures it as 390 x 844 (no 980 hole).
+    expect(helpAt).toEqual([listAt[0] + 390 + 90, listAt[1]]);
+    // List grew to 120 + 30 * 80 = 2520 high; row 2 sits whole and 130 below List.
+    expect(nextAt[1]).toBe(listAt[1] + 2520 + 130);
+    expect(afterAt[1]).toBe(nextAt[1]);
+    expect(afterAt[0]).toBe(nextAt[0] + 390 + 90);
+    expect(sayRows(rowsOf(b.lies()))).toBe(
+      ['"1 First": List, Help', '"2 Second": Next, After'].join("\n"),
+    );
+
+    // An existing page that grows longer in the same call also pushes the row below it as one unit.
+    b.run(
+      [
+        "add Bottom: screen, 1280 x 800",
+        "add Bottom phone: screen, 390 x 844",
+        'line up "3 Third": Bottom, Bottom phone',
+      ].join("\n"),
+    );
+    const growExisting = [
+      ...Array.from({ length: 30 }, (_, i) => `add Next.Item${i + 1}: text "Line ${i + 1}"`),
+      'write "Grew in place": above Next',
+    ].join("\n");
+    const second = b.run(growExisting);
+    expect(second.wrong).toEqual([]);
+    expect(second.treeWrong).toEqual([]);
+    const bottomAt = b.copy.places.get("Bottom") ?? [0, 0];
+    const bottomPhoneAt = b.copy.places.get("Bottom phone") ?? [0, 0];
+    expect(bottomAt[1]).toBe(nextAt[1] + 2520 + 130);
+    expect(bottomPhoneAt[1]).toBe(bottomAt[1]);
+    expect(sayRows(rowsOf(b.lies()))).toBe(
+      ['"1 First": List, Help', '"2 Second": Next, After', '"3 Third": Bottom, Bottom phone'].join(
+        "\n",
+      ),
+    );
+    assertApart(b.lies());
+  });
+
   it("puts pages in all four directions, beside pages or sentences, shoving obstacles on", () => {
     const b = makeBoard(screenLines(["Landing", "Your chats", "One chat", "Settings", "Help"]));
     b.run(
@@ -491,6 +567,7 @@ describe("tellBoard and rowsOf", () => {
   it("mixes drawing and board lines in one stroke, keeps line numbers, and undoes in one go", () => {
     const b = makeBoard(screenLines(["Landing", "Sign in"]));
     const beforeTree = b.copy.shown;
+    const beforePlaces = new Map(b.copy.places);
     const mixed = [
       "```",
       'write "Welcome row": above Landing',
@@ -511,12 +588,12 @@ describe("tellBoard and rowsOf", () => {
       [
         "add Reset: screen, 390 x 844",
         '  "Send": button',
-        'line up "1 Start": Landing, Sign in, Reset',
-        'write "Ask first": above Landing',
+        'line up "1 Start": Sign in, Landing, Reset',
+        'write "Ask first": above Sign in',
       ].join("\n"),
     );
     expect(b.copy.shown.boxes.map((x) => x.name)).toEqual(["Landing", "Sign in", "Reset"]);
-    expect(sayRows(rowsOf(b.lies()))).toBe('"1 Start": Landing, Sign in, Reset');
+    expect(sayRows(rowsOf(b.lies()))).toBe('"1 Start": Sign in, Landing, Reset');
     assertApart(b.lies());
 
     // One undo takes back the added page, the row places, and both sentences together.
@@ -528,7 +605,7 @@ describe("tellBoard and rowsOf", () => {
       b.copy.hear(res.stroke);
     }
     expect(equal(b.copy.shown, beforeTree)).toBe(true);
-    expect(b.copy.places.size).toBe(0);
+    expect(Object.fromEntries(b.copy.places)).toEqual(Object.fromEntries(beforePlaces));
     expect(b.copy.notes.size).toBe(0);
   });
 
