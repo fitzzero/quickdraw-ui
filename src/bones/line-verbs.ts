@@ -18,7 +18,7 @@ export const unlisted = (said: string): string =>
   said.replace(/^(?:[-*•]|\d+[.):]) +/, "").replace(/^`(.+)`$/, "$1");
 export const IS_CHANGE = /^(?:add|create|set|change|move|rename|remove|delete|swap) /;
 const IS_ANY_CHANGE = /^(?:add|create|set|change|move|rename|remove|delete|swap)\s/i;
-const ARROW_VERB = /^(?:(add|create)\s+arrow|(arrow|connect)):?\s+(.+)$/i;
+const ARROW_VERB = /^(?:(add|create|remove|delete)\s+arrow|(arrow|connect|disconnect)):?\s+(.+)$/i;
 const mask = (s: string): string => s.replaceAll(/"(?:[^"\\]|\\.)*"/g, (q) => "x".repeat(q.length));
 
 export function arrowLine(
@@ -26,15 +26,13 @@ export function arrowLine(
   isKnown = (_: string): boolean => false,
 ): string | undefined {
   const said = unlisted(raw);
-  const [, addWord, , rest] = ARROW_VERB.exec(said) ?? [];
+  const [, word, , rest] = ARROW_VERB.exec(said) ?? [];
   if (rest !== undefined && readArrow(rest)) {
-    const tail = said.replace(/^(?:add|create)\s+/i, "");
+    const tail = said.replace(/^(?:add|create|remove|delete)\s+/i, "");
     const at = /->|=>|→|⟶|[–—]>/.exec(mask(tail))?.index ?? 0;
-    if (
-      (addWord !== undefined || !IS_ANY_CHANGE.test(said)) &&
-      !isKnown(tail.slice(0, at).trim())
-    ) {
-      return `add ${rest}`;
+    if ((word !== undefined || !IS_ANY_CHANGE.test(said)) && !isKnown(tail.slice(0, at).trim())) {
+      const verb = /^(?:remove|delete|disconnect)\b/i.test(said) ? "remove" : "add";
+      return `${verb} ${rest}`;
     }
   }
   return !IS_ANY_CHANGE.test(said) &&
