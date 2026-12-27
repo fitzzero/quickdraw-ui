@@ -278,7 +278,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     scope: node.scope,
   };
 }
-/** What one presses or looks at isn't stretched to the height of a row. It stands in the middle of that. */
+/** What one presses isn't stretched to the height of a row. It stands in the middle of that. */
 const sitsDown = (box: Box, says: Sits, holds: boolean, { isInRow }: Around): Sits =>
   says === "fill" && isInRow && isSmall(box, holds) ? "middle" : says;
 const NO_SIZE = [-1, -1] as const;

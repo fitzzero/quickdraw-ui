@@ -1,7 +1,7 @@
 // What the old boxes say once there is a new one among them: what is true where they stand then. Nobody
 // gets a size that they didn't have. When they fill their room together, one of them takes the rest, so
 // that they fill it on another screen as well.
-import { isSmall, type Sits, type Way } from "#bones/place";
+import { isPicture, isSmall, type Sits, type Way } from "#bones/place";
 import type { Draft, Says } from "#board/draft";
 import type { Aim } from "#board/drawn";
 import { type Home, homeAt, slotIn } from "#board/home";
@@ -32,7 +32,8 @@ export function again(
   const next = isRest ? "fill" : stand.along;
   // No word means the middle of one direction and all of the other one. So there it keeps its size.
   const isHalf = next === "middle" && across === "fill";
-  const isSmallOne = isSmallCell(cell, along);
+  // A picture without a height fills the row, so it needs none for that.
+  const isSmallOne = isSmallCell(cell, along) && !(isFull && isPicture(cell.box.kind));
   const at = isSmallOne
     ? placeOfSmall(next, across)
     : isHalf
@@ -226,7 +227,7 @@ function letGo(
   const home = homeAt(laid, row.at);
   const { along, kids, inner } = home;
   const fills = ({ box, rect, cell }: Kid): boolean =>
-    !isSmallCell(cell, along) &&
+    (!isSmallCell(cell, along) || isPicture(cell.box.kind)) &&
     box[SIZES[way]] !== undefined &&
     size(rect, way) > room - slack * 3;
   const [from, to] = [start(inner, way), end(inner, way)];

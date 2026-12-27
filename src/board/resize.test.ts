@@ -55,7 +55,13 @@ it("makes a button as high as its row again when somebody pulls it up to the edg
     Photo: picture, 40 x 40, top
 `);
   expect(pulled(page, "Page.Card.Buy", { high: 94 })).toBe("Buy: button, 100 high");
-  expect(pulled(page, "Page.Card.Photo", { high: 97 })).toBe("Photo: picture, 40 x 100, top");
+  expect(pulled(page, "Page.Card.Photo", { high: 97 })).toBe("Photo: picture, 40 wide");
+  // A picture fills the row without a height, so it says none. In the middle of the row, it needs one.
+  const middle = pageOf(`Page: screen, 390 x 844
+  Card: row, 112 high
+    Photo: picture, 40 x 40, middle
+`);
+  expect(pulled(middle, "Page.Card.Photo", { high: 97 })).toBe("Photo: picture, 40 x 100, middle");
   // Anywhere else it gets the size of the hand, and stays in the middle.
   expect(pulled(page, "Page.Card.Buy", { high: 71 })).toBe("Buy: button, 72 high");
   const [down] = gripsOf(page, "Page.Card.Buy").filter(({ way }) => way === 1);

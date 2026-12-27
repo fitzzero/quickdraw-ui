@@ -94,4 +94,10 @@ it("needs no word for a button in the middle of a row, but one for the top and a
   expect(drawn(215, 78, 80, 44)).toEqual({ wide: 80, high: 44, at: "middle" });
   expect(drawn(112, 2, 80, 196)).toEqual({ wide: 80, high: 200 });
   expect(drawn(112, 78, 286, 44)).toEqual({ rest: true, high: 44 });
+  // A picture without a height fills the row, and any other one says its height.
+  const photo = { name: "Photo", kind: "picture" } as const;
+  expect(factsFor({ x: 112, y: 2, wide: 80, high: 196 }, slot, 10, photo)).toEqual({ wide: 80 });
+  expect(factsFor({ x: 112, y: 78, wide: 80, high: 44 }, slot, 10, photo)).toEqual({
+    ...{ wide: 80, high: 44 },
+  });
 });

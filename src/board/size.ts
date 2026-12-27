@@ -1,7 +1,7 @@
 // How big a box is and where it sits, in the words of the language: a number, the rest, or nothing at
 // all where it fills its room anyway. There is no number for a place. So a box sits at one of the
 // sides, in the middle, or behind the one before it.
-import { isSmall, type Sits, sitsAt, type Way } from "#bones/place";
+import { isPicture, isSmall, type Sits, sitsAt, type Way } from "#bones/place";
 import { type Box, type Facts, type Place, PLACES } from "#bones/tree";
 import type { Kid } from "#board/lay";
 import { end, other, type Rect, size, start } from "#board/rect";
@@ -81,7 +81,8 @@ export function standsIn(rect: Rect, slot: Slot, slack: number, isSmallOne = fal
 export function factsFor(drawn: Rect, slot: Slot, slack: number, what?: Box): Facts {
   const { inner, along } = slot;
   const way = other(along);
-  if (what && isSmallIn(along, what)) {
+  const isFilled = isPicture(what?.kind) && fillsAcross(drawn, slot, slack);
+  if (what && !isFilled && isSmallIn(along, { ...what, high: drawn.high })) {
     return factsForSmall(drawn, slot, slack);
   }
   const { isFull, across, along: next } = standsIn(drawn, slot, slack);

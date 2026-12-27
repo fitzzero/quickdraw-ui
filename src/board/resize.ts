@@ -1,6 +1,7 @@
 // What pulling an edge of a box says. A size is a number, except at the end of the room: there the box takes
 // the rest, or fills the box around it.
-import type { Way } from "#bones/place";
+import { isPicture, type Way } from "#bones/place";
+import type { Cell } from "#engine/page";
 import { again, isSmallCell, standsStill } from "#board/again";
 import { Draft } from "#board/draft";
 import { type Home, homeAt, slotIn } from "#board/home";
@@ -37,7 +38,7 @@ export function resize(laid: Laid, box: string, pulled: Stretch): Reading | unde
   for (const way of ways) {
     const isAlong = way === home.along;
     const isFull = kid !== undefined && isWhole(home, kid, way, pulled);
-    if (kid && isFull && !isAlong && isSmallCell(kid.cell, home.along)) {
+    if (kid && isFull && !isAlong && needsHeight(kid.cell, home.along)) {
       // Without a word, it would stand in the middle. So its size says that it's as high as the row.
       draft.set(box, wholeAcross(home.inner, way));
     } else if (kid && isFull) {
@@ -51,6 +52,12 @@ export function resize(laid: Laid, box: string, pulled: Stretch): Reading | unde
   }
   return readingOf(laid, "size", draft.changes, box);
 }
+/**
+ * Whether only its size can say that it's as high as its row. A picture without one fills that anyway, unless
+ * it stands in the middle of the row: the word for that means both directions.
+ */
+const needsHeight = (cell: Cell, along: Way): boolean =>
+  isSmallCell(cell, along) && (!isPicture(cell.box.kind) || cell.sits[0] === "middle");
 /** The edge that a hand can pull in one direction. */
 export interface Grip {
   readonly way: Way;

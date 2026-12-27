@@ -252,8 +252,6 @@ const KINDS = {
   field: field("Go"),
   switch: toggle("Go"),
   link: link("Go"),
-  picture,
-  "3D model": model,
 };
 it.each(Object.entries(KINDS))(
   "puts it in the middle of a row, as high as by itself: %s",
@@ -276,6 +274,27 @@ it.each(Object.entries(KINDS))(
     expect(at({ One: column({ In: kind.rest }) })).toEqual([0, 60]);
     // In a row that is too low for it, it sticks out on both sides alike.
     expect(at({ One: kind }, 10)).toEqual([-5, 20]);
+
+    const { place } = lay({ List: column.high(60)({ One: kind }) }, SMALL);
+    expect(place("One")).toEqual([0, 0, 400, 20]);
+  },
+);
+
+it.each(Object.entries({ picture, "3D model": model }))(
+  "fills the height of a row without a height, and stands in the middle with one: %s",
+  (_, kind) => {
+    const at = (boxes: Exclude<Parameters<typeof screen>[0], string>): readonly number[] => {
+      const { place } = lay({ Line: row.high(60)(boxes) }, SMALL);
+      return [place("One")[1] ?? 0, place("One")[3] ?? 0];
+    };
+    expect(at({ One: kind })).toEqual([0, 60]);
+    expect(at({ One: kind.wide(76) })).toEqual([0, 60]);
+    expect(at({ One: kind.rest })).toEqual([0, 60]);
+    expect(at({ One: kind.at("right") })).toEqual([0, 60]);
+    expect(at({ One: kind.wide(40).high(40) })).toEqual([10, 40]);
+    expect(at({ One: kind.high(40).at("right") })).toEqual([10, 40]);
+    expect(at({ One: kind.high(40).at("top") })).toEqual([0, 40]);
+    expect(at({ One: kind.at("bottom") })).toEqual([40, 20]);
 
     const { place } = lay({ List: column.high(60)({ One: kind }) }, SMALL);
     expect(place("One")).toEqual([0, 0, 400, 20]);

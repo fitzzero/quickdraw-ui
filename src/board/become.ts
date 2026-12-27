@@ -78,7 +78,8 @@ function asHighAsWords({ at, high, over, kind }: Box, home: Box | undefined): Ch
   }
   // In a row, or on top of a page, it would fill all of that without a height. Only a place says that it doesn't.
   // Only what stood in the middle without a word does so again.
-  const isAtTop = high !== undefined && !isSmall({ kind, over }, false) && sitsAt(at, 1) === "fill";
+  const isAtTop =
+    high !== undefined && !isSmall({ kind, over, high }, false) && sitsAt(at, 1) === "fill";
   return isAtTop ? { ...plain, at: placeFor(sitsAt(at, 0), "start") } : plain;
 }
 
