@@ -260,19 +260,27 @@ export class Hand {
     }
     this.cancel();
   }
-  /** One press selects. The next one on the same box writes in it, and a finger needn't hurry for that. */
-  private click({ target, noted, led, reach }: Press, { timeStamp }: PointerEvent): void {
-    const { surface, desk, clicked } = this;
+  private click(press: Press, { timeStamp }: PointerEvent): void {
+    const { target, noted, led, reach } = press;
+    const { surface } = this;
     const words = noted ?? led;
-    if (words !== undefined) {
-      const isAgain = words === surface.selected && desk.canDraw;
-      (isAgain ? desk.change : surface.note.bind(surface))(words);
+    // While somebody writes in a thread, a press on a box is for that.
+    if (surface.talk?.point(words === undefined ? target?.path : undefined)) {
       return;
     }
-    const path = target?.path;
+    if (words === undefined) {
+      this.clickBox(target?.path, reach === FINGER, timeStamp);
+    } else {
+      const isAgain = words === surface.selected && this.desk.canDraw;
+      (isAgain ? this.desk.change : surface.note.bind(surface))(words);
+    }
+  }
+  /** One press selects. The next one on the same box writes in it, and a finger needn't hurry for that. */
+  private clickBox(path: string | undefined, isFinger: boolean, timeStamp: number): void {
+    const { surface, desk, clicked } = this;
     const isSoon = path === clicked.path && timeStamp - clicked.when < TWICE;
     this.clicked = { path: path ?? "", when: timeStamp };
-    const isAgain = path !== undefined && path === surface.picked && (isSoon || reach === FINGER);
+    const isAgain = path !== undefined && path === surface.picked && (isSoon || isFinger);
     if (isAgain && desk.canDraw) {
       desk.write(path);
     } else {

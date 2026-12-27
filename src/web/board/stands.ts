@@ -3,11 +3,11 @@ import { numberOf, rectOf } from "#board/lay";
 import { common, type Point, type Rect } from "#board/rect";
 import { putIn, spotFor, thingsOn } from "#board/spot";
 import { onBoard, onPane, type Pane, rectOnPane, type View } from "#board/view";
+import type { Bubble } from "#web/board/bubble";
 import { where } from "#web/board/commands";
 import { NOWHERE, rectOn } from "#web/board/sheets";
 import { EDGE, NARROW } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
-import type { Talk } from "#web/board/talk";
 
 /** So high is the name above a page, with the room below it. */
 const TITLE = 26;
@@ -19,20 +19,20 @@ export class Stands {
   /** On a phone, they cover the window from here down. */
   low = 0;
   private readonly surface: Surface;
-  /** Who else is here. These lie over the board, and over the bubbles. */
-  private readonly signs: HTMLElement;
+  /** Who else is here, and the button beside them. These lie over the board, and over the bubbles. */
+  private readonly signs: readonly HTMLElement[];
   /** For what they have found their places. */
   private to: View | undefined;
   private pane: Pane | undefined;
 
-  constructor(surface: Surface, signs: HTMLElement) {
+  constructor(surface: Surface, signs: readonly HTMLElement[]) {
     [this.surface, this.signs] = [surface, signs];
   }
   /**
    * Brings each of them to its place. The first one is the nearest to the thumb. `isOther` says that something else
    * is there than before. While somebody types in one of them, a phone's keyboard covers the window below `seen`.
    */
-  place(all: readonly Talk[], typed: Talk | undefined, seen: number, isOther: boolean): void {
+  place(all: readonly Bubble[], typed: Bubble | undefined, seen: number, isOther: boolean): void {
     const { surface } = this;
     const { view, pane } = surface;
     const goal = goalOf(surface);
@@ -63,19 +63,19 @@ export class Stands {
     }
   }
   /** Finds a place for each. While the view stays the same, whoever has a free one keeps it. */
-  private settle(all: readonly Talk[], typed: Talk | undefined, isStill: boolean): void {
+  private settle(all: readonly Bubble[], typed: Bubble | undefined, isStill: boolean): void {
     const { sheets, sentences, pane } = this.surface;
     const goal = goalOf(this.surface);
     const seen = (rect: Rect, from?: Point): Rect => rectOnPane(goal, pane, rect, from);
     // What is above that belongs to the app.
     const top = pane.top - TITLE - EDGE;
-    const [wide, high] = [pane.wide - EDGE * 2, pane.high - pane.bottom - top];
+    const [wide, high] = [pane.wide - EDGE * 2 - (pane.right ?? 0), pane.high - pane.bottom - top];
     const room = { x: EDGE, y: top, wide, high };
     const pages: Rect[] = [];
-    const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = this.signs;
-    const signs = { x: offsetLeft, y: offsetTop, wide: offsetWidth, high: offsetHeight };
     const things = sentences.all.map(({ rect }) => seen(rect));
-    things.push(...(offsetWidth > 0 ? [signs] : []));
+    for (const { offsetLeft: x, offsetTop: y, offsetWidth, offsetHeight } of this.signs) {
+      things.push(...(offsetWidth > 0 ? [{ x, y, wide: offsetWidth, high: offsetHeight }] : []));
+    }
     for (const sheet of sheets.all) {
       const own = seen(rectOn(sheet));
       const page = { ...own, y: own.y - TITLE, high: own.high + TITLE };
@@ -101,7 +101,7 @@ export class Stands {
     }
   }
   /** Where its box is in the window. When that lies on top and is hidden, it's where the page is. */
-  private boxOf({ said }: Talk, seen: (rect: Rect, from: Point) => Rect): Rect | undefined {
+  private boxOf({ said }: Bubble, seen: (rect: Rect, from: Point) => Rect): Rect | undefined {
     const sheet = this.surface.sheetNamed(said.on.split(".")[0]);
     if (!sheet) {
       return undefined;

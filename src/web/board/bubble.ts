@@ -1,5 +1,5 @@
-// All that has been asked and said at one box: a dot at its corner for each remark, a bubble in which one can read
-// them, and a thin line from there to the box. It's HTML, so that one can press it and hear it.
+// What the drawing says at one of its boxes: a small folded corner when there are remarks, a bubble in which one can
+// read them, and a thin line from there to the box. It's HTML, so that one can press it and hear it.
 import type { ActiveNote } from "#board/beside";
 import { end, type Point, type Rect } from "#board/rect";
 import { putIn } from "#board/spot";
@@ -18,15 +18,15 @@ export interface Said {
 }
 /** Until the server has said who it was, it can only be a remark of one's own. */
 export const nameOf = ({ by = "You" }: ActiveNote): string => by;
-/** More dots than that are a number. */
-const MOST = 3;
+/** In a box that is smaller than that in the window, the corner would be most of what one sees. */
+const LEAST = { wide: 34, high: 22 };
 /** So far from its corner a bubble has its line. Most words stand in the middle of a box, or on the left. */
 const ASIDE = 14;
 const POINT = { wide: 0, high: 0 };
 const NOTE =
   '<div class="head"><b></b><button class="at"></button><button class="away" aria-label="Take away"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><p></p>';
 
-export class Talk {
+export class Bubble {
   readonly element = document.createElement("div");
   said: Said = { on: "", all: [], isOpen: false, hint: "", isTyped: false };
   /** When it's over, the remarks fold. */
@@ -36,7 +36,7 @@ export class Talk {
   /** Where one sees the bubble in the window right now. */
   own: Rect = { x: 0, y: 0, ...POINT };
   private readonly line = this.add("div", "line");
-  private readonly dots = this.add("button", "dots");
+  private readonly corner = this.add("button", "remarks");
   private readonly bubble = this.add("div", "bubble");
   private shown = "";
 
@@ -64,15 +64,12 @@ export class Talk {
       return;
     }
     [this.said, this.shown] = [said, shown];
-    const { line, dots, bubble, notes } = this;
+    const { line, corner, bubble, notes } = this;
     const { on, all, isOpen, hint, isTyped } = said;
     const names = all.filter(({ asks }) => !asks).map(nameOf);
-    const letters = names.map(([letter = "?"]) => letter.toUpperCase());
-    const span = names.length > MOST ? [`${names.length}`] : letters;
-    fill(dots, '<span class="pill"></span>'.repeat(span.length), { span });
-    dots.hidden = names.length === 0;
-    dots.setAttribute("aria-label", `${names.join(", ")} at ${nameIn(on)}`);
-    dots.setAttribute("aria-expanded", `${isOpen}`);
+    corner.hidden = names.length === 0;
+    corner.setAttribute("aria-label", `${names.join(", ")} at ${nameIn(on)}`);
+    corner.setAttribute("aria-expanded", `${isOpen}`);
     const slot = `<button class="slot"${isTyped ? " inert" : ""}></button>`;
     fill(bubble, `<div class="said">${NOTE.repeat(notes.length || 1)}</div>${slot}`, {
       ...{ b: notes.map(nameOf), p: notes.map(({ says }) => says) },
@@ -118,7 +115,8 @@ export class Talk {
   }
   /** Brings the bubble to this point of the window, and the rest to the box, if one sees that. */
   stand(at: Point, box: Rect | undefined): void {
-    bring(this.dots, box ? [end(box, 0), box.y] : at, box ? "translateX(-100%)" : "scale(0)");
+    const isLarge = box && box.wide >= LEAST.wide && box.high >= LEAST.high;
+    bring(this.corner, isLarge ? [end(box, 0), box.y] : at, isLarge ? "" : "scale(0)");
     if (!this.hasBubble) {
       return;
     }

@@ -68,7 +68,7 @@ textarea {
 textarea.sentence { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .others, .bubbles { position: absolute; inset: 0; pointer-events: none; }
-.pointer, .tag, .bubbles > div, .line, .dots, .bubble { position: absolute; left: 0; top: 0; }
+.pointer, .tag, .bubbles > div, .line, .remarks, .bubble { position: absolute; left: 0; top: 0; }
 .pointer, .pill { display: flex; }
 .pointer { transition: opacity 0.2s, display 0.2s allow-discrete; }
 .pointer[hidden] { opacity: 0; }
@@ -109,9 +109,11 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   box-shadow: 0 0 0 1px var(--edge); cursor: text;
 }
 .head > :empty, .head b:empty ~ .away, .slot:empty, .looks .away { display: none; }
-.dots { width: auto; height: auto; gap: 2px; padding: 0; margin: -9px 0 0 9px; pointer-events: auto; }
-.dots::before { content: ""; position: absolute; inset: -7px; }
-.dots .pill { display: block; min-width: 20px; text-align: center; }
+.remarks { width: 14px; height: 14px; margin: 0 0 0 -14px; padding: 0; border-radius: 0; pointer-events: auto; }
+.remarks::before { content: ""; position: absolute; inset: -8px; }
+.remarks::after { content: ""; flex: 1; align-self: stretch; clip-path: polygon(0 0, 100% 100%, 0 100%); background: var(--edge); }
+.remarks:hover:not([aria-disabled="true"]) { background: none; }
+.remarks:hover::after, .remarks[aria-expanded="true"]::after { background: var(--hand); }
 .people {
   position: absolute; right: calc(8px + env(safe-area-inset-right)); display: flex; align-items: center;
   top: calc(6px + max(var(--cover), env(safe-area-inset-top)));

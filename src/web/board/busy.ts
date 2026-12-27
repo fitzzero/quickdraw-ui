@@ -1,68 +1,91 @@
 // What agents do right now, as one says it: "is thinking", "is drawing Magic". Their hands and their strokes tell that.
+// And whoever has just been asked something thinks about it, before anybody hears of their hand.
 import { nameIn } from "#bones/address";
 import { keyOf, pagesIn } from "#board/whereabouts";
 import type { Hand, Stroke, Who } from "#board/wire";
 
-/** So long after a stroke, an agent still draws. In milliseconds. */
-const DRAWS = 3000;
-/** Whoever has said nothing for so long doesn't think any more. */
-const QUIET = 180_000;
-
-interface Does {
-  readonly who: Who;
-  readonly does: string | undefined;
-  /** What it draws, and that counts more. */
-  readonly draws: string | undefined;
+/** How long each of them counts without anything new, in milliseconds. The first one that there is counts. */
+const LONG = {
+  /** They have just drawn. */
+  draws: 3000,
+  /** Their hand says so. */
+  does: 180_000,
+  /** Somebody has asked them something. */
+  asked: 60_000,
+} as const;
+type Why = keyof typeof LONG;
+interface Doing {
+  readonly says: string;
   readonly timer: number;
 }
+const THINKS = "is thinking";
+
 export class Busy {
-  private readonly all = new Map<string, Does>();
+  private readonly all = new Map<string, Partial<Record<Why, Doing>>>();
   private readonly onChange: () => void;
 
   constructor(onChange: () => void) {
     this.onChange = onChange;
   }
-  /** Those that do something, the last one first. */
-  get now(): readonly { readonly who: Who; readonly does: string }[] {
-    const all = [...this.all.values()].reverse();
-    return all.flatMap(({ who, does, draws = does }) =>
-      draws === undefined ? [] : [{ who, does: draws }],
-    );
+  /** What this agent does, if it does anything. */
+  of(who: Who): string | undefined {
+    const { draws, does, asked } = this.all.get(keyOf(who)) ?? {};
+    return (draws ?? does ?? asked)?.says;
   }
-  /** An agent's hand says something else now. An empty one says that it has gone. */
+  /** Its hand says something else now. An empty one says that it has gone. */
   hear(who: Who, hand: Hand): void {
-    if (who.isAgent) {
-      const isGone = Object.keys(hand).length === 0;
-      this.put(who, doesNow(hand), isGone ? undefined : this.all.get(keyOf(who))?.draws);
+    if (!who.isAgent) {
+      return;
     }
+    if (Object.keys(hand).length === 0) {
+      this.put(who, "draws");
+      this.put(who, "asked");
+    }
+    this.put(who, "does", doesNow(hand));
   }
   drew({ by, changes }: Stroke): void {
     const pages = pagesIn(changes);
     if (by.isAgent && pages.length > 0) {
-      this.put(by, this.all.get(keyOf(by))?.does, `is drawing ${sayAll(pages)}`);
+      this.put(by, "draws", `is drawing ${sayAll(pages)}`);
     }
+  }
+  /** Somebody has said something to it. What it was looking at before that is over. */
+  ask(who: Who): void {
+    if (this.all.get(keyOf(who))?.does?.says !== THINKS) {
+      this.put(who, "does");
+    }
+    this.put(who, "asked", THINKS);
+  }
+  /** It has said something. Or nobody has heard what it was asked. */
+  answer(who: Who): void {
+    this.put(who, "asked");
   }
   /** After a while, there's one thing less to say. */
-  private put(who: Who, does: string | undefined, draws: string | undefined): void {
-    const { all, onChange } = this;
-    const key = keyOf(who);
-    clearTimeout(all.get(key)?.timer);
-    all.delete(key);
-    if (does !== undefined || draws !== undefined) {
-      const isDrawing = draws !== undefined;
-      const next = (): void => this.put(who, isDrawing ? does : undefined, undefined);
-      const timer = window.setTimeout(next, isDrawing ? DRAWS : QUIET);
-      all.set(key, { who, does, draws, timer });
+  private put(who: Who, why: Why, says?: string): void {
+    const before = this.of(who);
+    const own = { ...this.all.get(keyOf(who)) };
+    clearTimeout(own[why]?.timer);
+    delete own[why];
+    if (says !== undefined) {
+      own[why] = { says, timer: window.setTimeout(() => this.put(who, why), LONG[why]) };
     }
-    onChange();
+    this.all.set(keyOf(who), own);
+    if (this.of(who) !== before) {
+      this.onChange();
+    }
   }
   close(): void {
-    this.all.forEach(({ timer }) => clearTimeout(timer));
+    for (const own of this.all.values()) {
+      Object.values(own).forEach(({ timer }) => clearTimeout(timer));
+    }
   }
 }
-function doesNow({ does, box }: Hand): string | undefined {
-  const what = box === undefined ? "the board" : nameIn(box);
-  return does === "thinks" ? "is thinking" : does === "looks" ? `is looking at ${what}` : undefined;
-}
+/** An agent that looks at nothing in particular has nothing to do. */
+const doesNow = ({ does, box }: Hand): string | undefined =>
+  does === "thinks"
+    ? THINKS
+    : does === "looks" && box !== undefined
+      ? `is looking at ${nameIn(box)}`
+      : undefined;
 const sayAll = (names: readonly string[]): string =>
   names.length > 2 ? `${names.length} pages` : names.join(" and ");

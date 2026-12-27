@@ -113,14 +113,17 @@ const aboutAll = (surface: Surface, field: Field): Groups[1] => [
   saySomething(surface, field),
   wholeBoard(surface),
 ];
-/** At the selected box. Without one, it's a sentence on the board. */
+/** At the selected box, it begins a thread. Without a box, it's a sentence on the board. */
 const saySomething = (surface: Surface, field: Field): Item => ({
   ...{ icon: "say", says: "Say something" },
   onPress: () => {
-    const { picked } = surface;
+    const { picked, talk } = surface;
     if (picked === undefined) {
       writeInTheMiddle(surface, field);
+    } else if (talk) {
+      talk.begin(picked);
     } else {
+      // An app without threads still has the drawing, and that can say something at its boxes.
       field.sayAt(picked);
     }
   },

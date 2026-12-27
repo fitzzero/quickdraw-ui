@@ -16,6 +16,8 @@ export interface Pane {
   readonly top: number;
   readonly bottom: number;
   readonly side: number;
+  /** Something at the right covers so much more there. */
+  readonly right?: number;
 }
 const [FARTHEST, NEAREST] = [0.04, 6];
 const between = (least: number, value: number, most: number): number =>
@@ -44,9 +46,9 @@ export function pinned({ wide, high }: Pane, zoom: number, point: Point, at: Poi
 }
 
 /** The part of the window that nothing covers. */
-export const clearIn = ({ wide, high, top, bottom, side }: Pane): Rect => ({
+export const clearIn = ({ wide, high, top, bottom, side, right = 0 }: Pane): Rect => ({
   ...{ x: side, y: top },
-  ...{ wide: Math.max(1, wide - side * 2), high: Math.max(1, high - top - bottom) },
+  ...{ wide: Math.max(1, wide - side * 2 - right), high: Math.max(1, high - top - bottom) },
 });
 /** All of this in sight, as large as it fits, but not larger than it is. */
 export function lookAt(pane: Pane, { x, y, wide, high }: Rect): View {
