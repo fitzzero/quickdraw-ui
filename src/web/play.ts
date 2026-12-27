@@ -228,11 +228,7 @@ class Player implements Stage {
     const isAtOnce = !canGlide || calm.matches || document.hidden || arrival.isOn;
     // Asking for the size comes last: a browser may have to lay out the page for that.
     const isReady = !isAtOnce && this.isDrawn && this.canDraw && this.size === this.sizeNow();
-    const glide = isReady ? picture?.remember(this.now(performance.now())) : undefined;
-    if (!glide) {
-      picture?.gliding.rest();
-    }
-    return glide;
+    return picture?.remember(this.now(performance.now()), isReady);
   }
   /** Whoever has just come is where they belong, whatever has come in since. */
   private arrive(): void {

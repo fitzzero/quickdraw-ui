@@ -110,11 +110,16 @@ export class Picture implements Scene {
   }
   /**
    * The page is about to change, and its rows glide from where one sees them now. What comes back is called after that. It
-   * needs to know whether anything can have moved. Nothing comes back when this picture is out of date already.
+   * needs to know whether anything can have moved. When they can't glide, or this picture is out of date already, nothing
+   * comes back, and all of them are at their places.
    */
-  remember(now: Now): ((isMoved: boolean) => void) | undefined {
-    const glide = this.isLaidOut ? this.gliding.remember(this.viewOf(now)) : undefined;
-    return glide && ((isMoved) => glide(isMoved ? () => this.layOut(now) : undefined));
+  remember(now: Now, canGlide: boolean): ((isMoved: boolean) => void) | undefined {
+    if (!canGlide || !this.isLaidOut) {
+      this.gliding.rest();
+      return undefined;
+    }
+    const glide = this.gliding.remember(this.viewOf(now));
+    return (isMoved) => glide(isMoved ? () => this.layOut(now) : undefined);
   }
   private viewOf({ wide, high }: Now): View {
     const { scale } = this;
