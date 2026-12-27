@@ -347,6 +347,14 @@ Send -> Share: closes
     };
     await expect.poll(() => highOf(list)).toBeLessThan(14 * 44);
     await expectInSight("before the first line");
+    // Somebody has scrolled the list, and goes on seeing the same there.
+    await list.evaluate((one) => one.scrollTo(0, 130));
+    const topOf = (): Promise<number> =>
+      list.evaluate(
+        (one) => one.querySelector(".in > :nth-child(4)")?.getBoundingClientRect().top ?? -1,
+      );
+    const top = await topOf();
+    await page.waitForTimeout(200);
     let [wasField, wasList] = [await highOf(field), await highOf(list)];
     for (let line = 1; line <= 5; line++) {
       if (line > 1) {
@@ -358,6 +366,7 @@ Send -> Share: closes
       // The dialog is as high as it can be already. So whatever the field takes, the list gives.
       expect(room - wasList, `line ${line}`).toBeCloseTo(wasField - now, 0);
       expect(now > wasField, `line ${line}`).toBe(line > 1);
+      expect(await topOf(), `line ${line}`).toBeCloseTo(top, 0);
       [wasField, wasList] = [now, room];
     }
     expect(wasList).toBeGreaterThan(0);

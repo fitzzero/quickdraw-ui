@@ -162,3 +162,41 @@ it("says where a page and all that scrolls in it are, for whoever keeps the shap
   const half = whole.length / 2;
   expect(table).toEqual([...whole.slice(0, 2), ...whole.slice(half, half + 2)]);
 });
+
+it("draws the list with the highest row over all others in its box", () => {
+  const Two = drawing({
+    Home: screen({
+      Message: text.many.high(20),
+      Coming: text.many.high(20),
+      Menu: text.many.over("Home").high(20),
+    }),
+  });
+  const list = (words: string): object => ({ items: [...words], row: (one: string) => one });
+  const home = layPage(
+    Two,
+    "Home",
+    { wide: 300, high: 200 },
+    { values: { Message: list("AB"), Coming: list("CD"), Menu: list("EF") } },
+  );
+  const order = (): string =>
+    compose(home, () => 0, [view(1)])
+      .drawn.slice(1)
+      .map(({ words }) => words[0])
+      .join("");
+  expect(order()).toBe("ABCDEF");
+  const rowOf = (name: string, nth: number): Part =>
+    home.rowsAt(home.part, home.find(name).at)[nth] as Part;
+  const on = (level: number): Part["glide"] => ({ x: 0, y: 0, much: 0.5, level });
+  // Its rows come in the order of their levels already. Here, the last one of the first list makes room.
+  rowOf("Message", 1).glide = on(2);
+  expect(order()).toBe("CDABEF");
+  rowOf("Coming", 1).glide = on(1);
+  expect(order()).toBe("CDABEF");
+  // With the same level, the later list lies over the other one, as at rest.
+  rowOf("Coming", 1).glide = on(2);
+  expect(order()).toBe("ABCDEF");
+  // What lies on top of the box has nothing to do with that.
+  rowOf("Message", 1).glide = on(3);
+  rowOf("Menu", 1).glide = on(-1);
+  expect(order()).toBe("CDABEF");
+});

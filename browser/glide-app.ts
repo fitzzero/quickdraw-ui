@@ -9,6 +9,7 @@ import {
   type Filled,
   picture,
   row,
+  same,
   screen,
   text,
   title,
@@ -20,13 +21,17 @@ import { type How, type Place, play } from "@fitzzero/quickdraw-ui/web";
 
 /**
  * Rows of 50 with a gap of 10. In `List`, a menu stands at the button of a row, and in `Bag`, a switch comes after the last.
- * `Talk` opens at its end, and each of its rows is as high as its words are.
+ * `Both` has two lists in one box. So has `Talk`, which opens at its end, and each of its rows is as high as its words are.
+ * In `Named` and in `Feed`, only the first of several rows from the same person says who that is, and `Feed` opens at its
+ * beginning.
  */
-export type Name = "List" | "Bag" | "Groups" | "Tabs" | "Talk";
+export type Name = "List" | "Bag" | "Groups" | "Tabs" | "Both" | "Talk" | "Named" | "Feed";
 export interface State {
   readonly page: Name;
-  /** In groups, each of them is called as it begins, up to a colon. */
+  /** In groups, each of them is called as it begins, up to a colon. That's also who has written it. */
   readonly rows: readonly string[];
+  /** Where there are two lists, that's what is in the second one. */
+  readonly others: readonly string[];
   /** While they're on their way, there are gray ones. */
   readonly isLoading: boolean;
   /** Something above the list. */
@@ -84,7 +89,29 @@ const Shop = drawing({
     }),
   }),
   Tabs: screen({ Bar: row.scrolls({ Tab: button.many }), Rest: text.rest }),
-  Talk: screen({ All: column.rest.scrollsFromTheEnd({ Older: button("Older"), Said: text.many }) }),
+  Both: screen({
+    All: column.rest.scrolls({
+      Open: row.many.high(50)({ Who: text.rest }),
+      Heading: title("Done"),
+      Done: row.many.high(50)({ Who: text.rest }),
+    }),
+  }),
+  Talk: screen({
+    All: column.rest.scrollsFromTheEnd({
+      Older: button("Older"),
+      Said: text.many,
+      Coming: text.many,
+    }),
+  }),
+  Named: screen({
+    All: column.rest.scrollsFromTheEnd({
+      Older: button("Older"),
+      Note: column.many({ Who: text.onlyIn("first"), Says: text }),
+    }),
+  }),
+  Feed: screen({
+    All: column.rest.scrolls({ Head: title("All of them"), Note: same("Named.Note") }),
+  }),
 });
 const plain = asLook(bones);
 /** The mouse makes a row red. */
@@ -101,7 +128,9 @@ const SKINS = {
   }),
 } satisfies Readonly<Record<string, Skin>>;
 
-let state: State = { page: "List", rows: [], isLoading: false, notice: null, menu: null };
+let state: State = {
+  ...{ page: "List", rows: [], others: [], isLoading: false, notice: null, menu: null },
+};
 const pressed: string[] = [];
 const press = (name: string) => (): void => {
   pressed.push(name);
@@ -110,7 +139,18 @@ const groupsOf = (rows: readonly string[]): readonly { id: string; people: strin
   const ids = new Set(rows.map((one) => one.split(":")[0] as string));
   return [...ids].map((id) => ({ id, people: rows.filter((one) => one.startsWith(`${id}:`)) }));
 };
-function pageOf({ page, rows, isLoading, notice, menu }: State): Filled {
+/** Each of them with who has written it, if the one before is from somebody else. */
+const notesOf = (rows: readonly string[]) => {
+  const whoOf = (one = ""): string => one.split(":")[0] ?? "";
+  return each(
+    rows.map((id, k) => ({ id, isFirst: k === 0 || whoOf(rows[k - 1]) !== whoOf(id) })),
+    ({ id, isFirst }) => ({
+      ...{ is: isFirst ? ("first" as const) : null, Who: whoOf(id) },
+      Says: id.slice(whoOf(id).length + 1),
+    }),
+  );
+};
+function pageOf({ page, rows, others, isLoading, notice, menu }: State): Filled {
   switch (page) {
     case "List":
       return fill(Shop, page, {
@@ -138,7 +178,18 @@ function pageOf({ page, rows, isLoading, notice, menu }: State): Filled {
         })),
       });
     case "Talk":
-      return fill(Shop, page, { Older: press("Older"), Said: each(rows, (says) => says) });
+      return fill(Shop, page, {
+        ...{ Older: press("Older"), Said: each(rows, (says) => says) },
+        Coming: each(others, (says) => says),
+      });
+    case "Both": {
+      const Thing = (name: string) => ({ Who: name, onPress: press(name) });
+      return fill(Shop, page, { Open: each(rows, Thing), Done: each(others, Thing) });
+    }
+    case "Named":
+      return fill(Shop, page, { Older: press("Older"), Note: notesOf(rows) });
+    case "Feed":
+      return fill(Shop, page, { Note: notesOf(rows) });
     default:
       return fill(Shop, page, {
         Tab: each(rows, (name) => ({ says: name, onPress: press(name) })),

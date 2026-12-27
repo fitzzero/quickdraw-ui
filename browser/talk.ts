@@ -66,9 +66,10 @@ export const drawn = (page: Page, count = 2): Promise<void> =>
 export async function write(page: Page, says: string, who = "Ben"): Promise<void> {
   await page.evaluate(
     ([words, name]) =>
-      (window as unknown as Talk).set(({ messages: all }) => ({
-        messages: [...all, { id: (all.at(-1)?.id ?? 0) + 1, who: name, says: words }],
-      })),
+      (window as unknown as Talk).set(({ messages: all, coming }) => {
+        const id = Math.max(0, ...[...all, ...coming].map((one) => one.id)) + 1;
+        return { messages: [...all, { id, who: name, says: words }] };
+      }),
     [says, who] as const,
   );
   await drawn(page);

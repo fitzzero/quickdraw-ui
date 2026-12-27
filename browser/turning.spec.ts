@@ -208,6 +208,8 @@ Done -> Ask: closes
   await expect(page.getByRole("button", { name: "First" })).toBeFocused();
   await page.keyboard.press("PageDown");
   await expect.poll(() => view.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(100);
+  // The browser itself does that, and takes its time.
+  await page.waitForTimeout(600);
   // From both kinds of fields it's one page, whether a browser moves something for them by itself or not.
   const one = await pageOf(view);
   for (const name of ["Subject", "Story"]) {
@@ -219,7 +221,8 @@ Done -> Ask: closes
     await drawn(page);
     await page.keyboard.press("PageDown");
     await expect.poll(() => topOf(page, view), name).toBeCloseTo(one, 0);
-    await page.waitForTimeout(300);
+    // Longer than a list can be on its way. Before that, the next key would count from where this one leads.
+    await page.waitForTimeout(600);
     expect(await topOf(page, view), name).toBeCloseTo(one, 0);
   }
 });

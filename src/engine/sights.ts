@@ -4,7 +4,7 @@ import type { Way } from "#bones/place";
 import { type Scene, standsIn, startsIn, type View, viewsIn } from "#engine/frame";
 import type { Part } from "#engine/given";
 import type { List } from "#engine/list";
-import { type Cell, isInHanging } from "#engine/page";
+import { type Cell, sharesBox, isInHanging } from "#engine/page";
 
 /** What one has to know about a page for that. */
 export interface Lists extends Pick<Scene, "scrolledTo"> {
@@ -18,8 +18,9 @@ export interface Place {
 /** A list as one sees it at one moment. */
 export interface Sight {
   readonly list: List;
-  /** What it's in: the page, or a row of another list. */
+  /** What it's in: the page, or a row of another list. And its own box in there. */
   readonly part: Part;
+  readonly cell: Cell;
   readonly isInRow: boolean;
   readonly way: Way;
   /** What one sees of it: from here to there. */
@@ -37,18 +38,38 @@ export interface Sight {
 export const isIn = ({ from, to }: Pick<Sight, "from" | "to">, { at, long }: Place): boolean =>
   Math.max(at, from) < Math.min(at + long, to);
 
-/** Of all lists that are there. Those in a row come after the one that it's in, and go along with where one sees it. */
-export function* sightsIn(lists: Lists, part: Part, view: View, isInRow = false): Generator<Sight> {
+/** All lists that stand in the same box as this one, in their order, also those that are empty. */
+export const listsBeside = ({ listAt }: Lists, { part, cell }: Sight): readonly List[] =>
+  part.list.cells
+    .filter((one) => one.rows && sharesBox(one, cell))
+    .flatMap(({ at }) => listAt(part, at) ?? []);
+
+/**
+ * All lists that are there, and those that stand in the same box come together. The ones in a row come after the one that
+ * it's in, and go along with where one sees it.
+ */
+export function* sightsIn(
+  lists: Lists,
+  part: Part,
+  view: View,
+  isInRow = false,
+): Generator<readonly Sight[]> {
   const views = viewsIn(part, view, lists);
-  for (const cell of part.list.cells) {
+  const all = part.list.cells.flatMap((cell): readonly Sight[] => {
     const list = part.isThere[cell.at] ? lists.listAt(part, cell.at) : undefined;
-    if (list) {
-      yield { ...sightOf(list, part, cell, views), isInRow };
-      const around = views[cell.place] ?? view;
-      for (const row of hasLists(list) ? list.rows : []) {
-        const [x, y] = standsIn(row, part, cell, around);
-        yield* sightsIn(lists, row, { ...around, x, y }, true);
-      }
+    return list ? [{ ...sightOf(list, part, cell, views), isInRow }] : [];
+  });
+  for (const one of all) {
+    const box = all.filter(({ cell }) => sharesBox(one.cell, cell));
+    if (box[0] === one) {
+      yield box;
+    }
+  }
+  for (const { list, cell } of all) {
+    const around = views[cell.place] ?? view;
+    for (const row of hasLists(list) ? list.rows : []) {
+      const [x, y] = standsIn(row, part, cell, around);
+      yield* sightsIn(lists, row, { ...around, x, y }, true);
     }
   }
 }
@@ -76,7 +97,7 @@ function sightOf(
   const home = isInHanging(part.list, cell) ? box.at + box.long : box.at;
   const [page = around] = views;
   return {
-    ...{ list, part, way, home, start: spanOf(0, way).at },
+    ...{ list, part, cell, way, home, start: spanOf(0, way).at },
     scrolled: way === 1 ? page.y - around.y : page.x - around.x,
     ...(isSeen ? (way === 1 ? down : across) : { from: 0, to: 0 }),
     placeOf: ({ left, top, w, h }, before = way === 1 ? top : left) => ({

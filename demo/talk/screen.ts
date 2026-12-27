@@ -1,5 +1,5 @@
 // What the page of a chat does: one writes, others write, and older messages come in above. Nothing in here says where
-// the list is scrolled to.
+// the list is scrolled to, or how a message gets from one list to the other.
 import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
 import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
 import Drawing from "./drawing";
@@ -13,11 +13,11 @@ export interface Message {
 export interface State {
   /** The newest one comes last. */
   readonly messages: readonly Message[];
+  /** What one has sent, as long as the server doesn't have it. */
+  readonly coming: readonly Message[];
   /** So many older ones can still come. */
   readonly older: number;
   readonly draft: string;
-  /** The server hasn't said yet that it has one's own message. */
-  readonly isSending?: boolean;
 }
 
 const PEOPLE = "Ada Ben Cleo Dan Ella".split(" ");
@@ -49,11 +49,14 @@ export const withOlder = ({ messages, older }: State): Partial<State> => {
   const first = messages[0]?.id ?? 0;
   return { messages: [...messagesOf(first - count, count), ...messages], older: older - count };
 };
-/** One more at the end. Nobody sends only spaces. */
-export function withNew({ messages }: State, says: string, who?: string): Partial<State> {
-  const id = (messages.at(-1)?.id ?? 0) + 1;
-  return says.trim() === "" ? {} : { messages: [...messages, { id, says, ...(who && { who }) }] };
-}
+/** The id of the next one, whoever writes it. */
+const nextId = ({ messages, coming }: State): number =>
+  Math.max(0, ...[...messages, ...coming].map(({ id }) => id)) + 1;
+/** The server has this one, and all that one has sent before. Each keeps its id, so it's still the same row on the page. */
+export const withAnswer = ({ messages, coming }: State, upTo: number): Partial<State> => ({
+  messages: [...messages, ...coming.filter(({ id }) => id <= upTo)],
+  coming: coming.filter(({ id }) => id > upTo),
+});
 
 type Follow = NonNullable<Screen<State>["follow"]>;
 /** Every so many milliseconds, somebody writes something. In an app, that comes from a server. */
@@ -62,8 +65,8 @@ export const othersWrite =
   (set) => {
     const timer = setInterval(() => {
       set((now) => {
-        const { says, who = "Ben" } = messageOf((now.messages.at(-1)?.id ?? 0) + 1);
-        return withNew(now, says, who);
+        const next = messageOf(nextId(now));
+        return { messages: [...now.messages, { ...next, who: next.who ?? "Ben" }] };
       });
     }, every);
     return () => clearInterval(timer);
@@ -76,34 +79,34 @@ const MessageRow = ({ who, says }: Message): Fill<typeof Drawing, "Message"> => 
   Own: says,
 });
 /** The page with so many messages. `follow` is where those of others come in. Its server takes so long to keep one's own. */
-export const talkWith = (count: number, follow?: Follow, after = 0): Screen<State> => ({
-  start: () => ({ messages: messagesOf(1, count), older: 60, draft: "" }),
+export const talkWith = (count: number, follow?: Follow, after = 700): Screen<State> => ({
+  start: () => ({ messages: messagesOf(1, count), coming: [], older: 60, draft: "" }),
   ...(follow && { follow }),
-  show: ({ messages, older, draft, isSending = false }, set: Setter<State>) => {
-    const keep = (): void =>
-      set((now) => ({ ...withNew(now, now.draft), draft: "", isSending: false }));
+  show: (state, set: Setter<State>) => {
+    const { messages, coming, older, draft } = state;
+    // One's own message is there at once, and the server says later that it has it. So the field is free for the next one.
     const send = (): void => {
-      if (after > 0) {
-        set(() => ({ isSending: true }));
-        setTimeout(keep, after);
-      } else {
-        keep();
-      }
+      const message = { id: nextId(state), says: draft };
+      set((now) => ({ coming: [...now.coming, message], draft: "" }));
+      setTimeout(() => set((now) => withAnswer(now, message.id)), after);
     };
+    // Nobody sends only spaces.
+    const isEmpty = draft.trim() === "";
     return fill(Drawing, "Talk", {
       Topic: "Harbour picnic",
       Messages: [
         ...(older > 0 ? ["more" as const] : []),
-        ...(messages.length === 0 ? ["empty" as const] : []),
+        ...(messages.length + coming.length === 0 ? ["empty" as const] : []),
       ],
       Older: () => set(withOlder),
       Message: each(messages, MessageRow),
+      Coming: each(coming, ({ says }) => ({ Own: says })),
       Draft: {
         value: draft,
-        onType: isSending ? null : (words) => set(() => ({ draft: words })),
-        onEnter: send,
+        onType: (words) => set(() => ({ draft: words })),
+        onEnter: isEmpty ? () => set(() => ({ draft: "" })) : send,
       },
-      Send: isSending || draft.trim() === "" ? null : send,
+      Send: isEmpty ? null : send,
     });
   },
 });
