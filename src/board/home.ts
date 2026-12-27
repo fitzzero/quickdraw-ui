@@ -136,7 +136,10 @@ export function stateIn({ page }: Laid, { cell }: Pick<Home, "cell">): Facts {
 
 const NEVER = new Set<Kind | undefined>(["title", "text", "picture", "field", "toggle", "model"]);
 /** Whether others can stand in a box: in whatever says nothing itself. A card can be a button and hold some. */
-export function canHold({ box: { kind, words, same }, holds: isFull }: Cell): boolean {
+export function canHold({
+  box: { kind, words, same },
+  holds: isFull,
+}: Pick<Cell, "box" | "holds">): boolean {
   const isPressed = kind === "button" || kind === "link";
   return same === undefined && words === undefined && !NEVER.has(kind) && (!isPressed || isFull);
 }

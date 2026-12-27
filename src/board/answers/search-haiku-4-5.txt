@@ -1,0 +1,15 @@
+I'm making the sidebar narrower everywhere (from 280 to 240 wide), adding a search field at the top of it, and creating a new Search results page with the same layout as Chats page to show what the search finds.
+
+```
+set Chats page.Sidebar: 240 wide
+add Chats page.Sidebar.Search: field "Search chats...", first
+add "Search results": screen, 1280 x 800, row
+  Sidebar: same as Chats page.Sidebar
+  Main: rest
+    Head: row
+      "Search results": title, rest
+    List: rest, scrolls
+      Chat row: 72 high, many, only in filled
+      Hint: text "No results found.", only in empty
+add Search -> "Search results": goes there
+```

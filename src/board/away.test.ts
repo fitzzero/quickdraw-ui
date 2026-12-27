@@ -2,15 +2,14 @@
 // one undo brings everything back.
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { entryAt, partOf } from "#bones/address";
+import { entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
 import { type Box, entries, entriesOf, equal, type Tree } from "#bones/tree";
 import { away } from "#board/away";
 import { Copy } from "#board/copy";
-import { MEANS } from "#board/fixture";
 import { gone } from "#board/gone";
-import { layPage } from "#board/lay";
+import { lookOf, partsIn } from "#board/looks";
 import { oddTree, withSame } from "#board/drawings";
 import { Dice } from "#board/robot";
 import { Room } from "#board/room";
@@ -18,47 +17,6 @@ import type { Sent } from "#board/wire";
 
 vi.setConfig({ testTimeout: 60_000 });
 
-interface Look {
-  /** The boxes of other pages that this one shows. As long as those are the same, it looks the same. */
-  readonly parts: readonly Box[];
-  /** By the name of what lies on top right now. */
-  readonly seen: ReadonlyMap<string, string>;
-}
-const known = new WeakMap<Box, Look>();
-/** What one sees of a page, also of what lies on top of it once somebody has to do with that. */
-function lookOf(tree: Tree, page: Box): Look["seen"] {
-  const parts = partsIn(tree, page);
-  const before = known.get(page);
-  if (before && before.parts.every((one, k) => one === parts[k])) {
-    return before.seen;
-  }
-  const tops = entriesOf(page).filter(({ box, parent }) => parent && box.over !== undefined);
-  const all = [undefined, ...tops.map(({ path }) => path)].map((over) => {
-    const laid = layPage(tree, page.name, { ...MEANS, over });
-    const { isThere, x, y, w, h, words } = laid.part;
-    const cells = laid.page.cells.map(({ look, box, named }) => [look, box.name, box.kind, named]);
-    return [over ?? "", JSON.stringify([isThere, x, y, w, h, words, cells])] as const;
-  });
-  const seen = new Map(all);
-  known.set(page, { parts, seen });
-  return seen;
-}
-/** Every part that a page repeats, and those that they repeat themselves. */
-function partsIn(tree: Tree, page: Box): readonly Box[] {
-  const found = new Set<Box>();
-  const walk = (box: Box): void => {
-    if (box.same !== undefined) {
-      const part = partOf(tree, box);
-      if (!found.has(part)) {
-        found.add(part);
-        walk(part);
-      }
-    }
-    box.inside?.forEach(walk);
-  };
-  walk(page);
-  return [...found];
-}
 /** Whether a page shows a box: its own, or one in a part that it repeats. */
 const shows = (tree: Tree, page: Box, box: Box): boolean =>
   [page, ...partsIn(tree, page)].some((one) => entriesOf(one).some((entry) => entry.box === box));

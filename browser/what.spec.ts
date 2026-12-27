@@ -183,20 +183,26 @@ for (const width of [320, 390, 1280]) {
     const moved = after.map((at, k) => Math.abs(at - (before[k] ?? 0)));
     expect(Math.max(...moved)).toBeLessThan(NEARLY);
     await board.press(await board.spot(`Page.${long}`));
-    // Whatever there is no room for is behind "More". On a desk there is room for everything.
-    const all = ["What it is", "Say something", "Delete", "Copy", "On top"];
-    await expect(board.button("More")).toHaveCount(isPhone ? 1 : 0);
-    if (isPhone) {
-      await board.button("More").click();
-      await expectWhole();
+    // Whatever there is no room for is behind "More", and so is what one mostly does with a key.
+    const [first, last] = [
+      ["What it is", "Say something", "Delete", "One more", "On top"],
+      ["Copy", "Paste"],
+    ];
+    if (!isPhone) {
+      for (const name of first) {
+        await expect(board.button(name)).toBeVisible();
+      }
     }
-    for (const name of all) {
+    for (const name of isPhone ? ["On top", ...last] : last) {
+      await expect(board.button(name)).toHaveCount(0);
+    }
+    await board.button("More").click();
+    await expectWhole();
+    for (const name of [...first, ...last]) {
       await expect(board.button(name)).toBeVisible();
     }
-    if (isPhone) {
-      await board.button("More").click();
-      await expect(board.button("On top")).toHaveCount(0);
-    }
+    await board.button("More").click();
+    await expect(board.button("Paste")).toHaveCount(0);
     await board.button("What it is").click();
     await expectWhole();
     await board.button("Picture").click();
@@ -322,7 +328,7 @@ test("a copy lies behind the first box, and that of a page beside its page", asy
   await board.pull(await board.spot("Page", 0.1, 0.1), await board.spot("Page", 0.9, 0.25));
   await board.type("Save");
   await become(board, "Button");
-  await board.button("Copy").click();
+  await board.button("One more").click();
   // The new one is selected, so whoever types means that one.
   await board.type("Cancel");
   const lines = `  "Save": button, N wide, top middle
@@ -331,7 +337,7 @@ test("a copy lies behind the first box, and that of a page beside its page", asy
   expect(await board.shape()).toContain(lines);
   await page.keyboard.press("Escape");
   const [first, before] = [await board.where("Page"), await board.kept()];
-  await board.button("Copy").click();
+  await board.button("One more").click();
   // What lies on top of the first page lies on top of the second one there.
   const [text, second] = [await board.shape(), await board.where("Page 2")];
   for (const name of ["Page", "Page 2"]) {

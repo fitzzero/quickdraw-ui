@@ -244,8 +244,8 @@ test("with the keyboard alone one opens the list, goes through it, and closes it
 }) => {
   const board = await openApp(page);
   const field = page.getByRole("textbox", { name: "Find a page" });
-  // From the button of the bar, as far as Tab goes.
-  await board.button("Whole board").focus();
+  // From the button of the bar, as far as Tab goes. It's the last one there.
+  await board.button("Copy for an agent").focus();
   await page.keyboard.press("Tab");
   await expect(board.button("Pages")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -309,11 +309,14 @@ test("with three pages there is nothing to find, and the key belongs to the brow
   await page.keyboard.press("Control+k");
   expect(await isTaken).toBe(false);
   // The fourth one brings it, and nothing else in the bar moves for it.
-  const { x } = (await board.button("Whole board").boundingBox()) ?? {};
+  const all = ["Undo", "New page", "Whole board", "Say something", "Paste", "Copy for an agent"];
+  const stand = (): Promise<readonly number[]> =>
+    Promise.all(all.map(async (name) => (await board.button(name).boundingBox())?.x ?? 0));
+  const before = await stand();
   await board.button("New page").click();
   await page.keyboard.press("Escape");
   await expect(board.button("Pages")).toBeVisible();
-  expect((await board.button("Whole board").boundingBox())?.x).toBe(x);
+  expect(await stand()).toEqual(before);
 });
 
 test("a name goes on over the free room beside its page, and a hand takes the page there", async ({

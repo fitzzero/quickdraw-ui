@@ -1,0 +1,25 @@
+I'm adding a Settings page for desktop and a Settings phone for mobile, both with a sidebar/navigation, settings items with toggles, and structuring the phone version with a drawer for navigation.
+
+```
+add Settings page: screen, 1280 x 800, row
+  Sidebar: same as Chats page.Sidebar
+  Main: rest
+    Head: row
+      "Settings": title, rest
+    Items: rest, scrolls
+      Item: 56 high, many, row
+        Label: text, rest
+        Toggle: switch
+
+add Settings phone: screen, 390 x 844, row
+  Bar: 64 high, row
+    Back: button
+    "Settings": title, rest
+  Items: rest, scrolls
+    Item: 56 high, many, row
+      Label: text, rest
+      Toggle: switch
+  Drawer: same as Chats page.Sidebar, over Settings phone, left
+
+line up: Settings page, Settings phone
+```

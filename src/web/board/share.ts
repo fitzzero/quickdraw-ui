@@ -15,12 +15,17 @@ export interface Widths {
   readonly others: readonly number[];
   /** The button that is only there when not all others are. */
   readonly more: number;
+  /** Something always stands behind it. So it's there in any case. */
+  readonly hasMore?: boolean;
 }
 /** As many as there is room for. When it isn't enough for all of them, "More" needs some of it as well. */
-export function share(room: number, { name, least, others, more }: Widths): Shared {
+export function share(
+  room: number,
+  { name, least, others, more, hasMore = false }: Widths,
+): Shared {
   let count = others.length;
   let taken = others.reduce((sum, one) => sum + one, 0);
-  if (least + taken > room) {
+  if (hasMore || least + taken > room) {
     taken += more;
     while (count > 0 && least + taken > room) {
       count -= 1;

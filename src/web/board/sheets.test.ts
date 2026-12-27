@@ -46,3 +46,20 @@ it("has the whole drawing in each page, also when that stays as it was", () => {
   sheets.follow(next, MEANS);
   expect(sheets.all.map(({ laid }) => laid.tree)).toEqual([next, next, next]);
 });
+it("knows how large a page would be after a change that nobody has made yet", () => {
+  const sheets = new Sheets();
+  const { tree: now } = readText(`Frame: screen, 390 x 844
+  Bar: 60 high
+
+Card: 300 wide
+  Top: same as Frame.Bar`);
+  sheets.follow(now, MEANS);
+  const { tree: then } = change(now, [
+    { do: "set", box: "Frame.Bar", facts: { high: 160 } },
+    { do: "add", box: { name: "New", kind: "screen", wide: 500, high: 200 } },
+  ]);
+  const { wide, high } = sheets.sizeOf("Card", now);
+  expect(sheets.sizeOf("Card", then)).toEqual({ wide, high: high + 100 });
+  expect(sheets.sizeOf("New", then)).toEqual({ wide: 500, high: 200 });
+  expect(sheets.sizeOf("Card", now)).toEqual({ wide: 300, high });
+});
