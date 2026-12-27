@@ -552,6 +552,11 @@ class Player implements Stage {
     this.isPrinting = isPrinting;
     this.isDue = true;
     this.frame();
+    if (isPrinting) {
+      this.faces.measure();
+      this.hasCome = true;
+      this.look();
+    }
     if (!isPrinting && this.scrolls.length > 0) {
       for (const [view, left, top] of this.scrolls) {
         [view.scrollLeft, view.scrollTop] = [left, top];

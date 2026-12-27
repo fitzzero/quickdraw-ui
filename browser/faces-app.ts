@@ -28,7 +28,7 @@ export interface Person {
 }
 /** What the pages show. A picture that isn't in there is one that code says nothing about. */
 export interface State {
-  readonly page: "Home" | "Many" | "Wall" | "Open" | "Other";
+  readonly page: "Home" | "Many" | "Wall" | "Open" | "Guests" | "Other";
   readonly pictures: Readonly<Record<string, Picture>>;
   readonly people: readonly Person[];
 }
@@ -81,6 +81,12 @@ const Shop = drawing({
     Large: picture.wide(300).high(90),
     Rest: picture.rest,
   }),
+  // Each is as high as its row, and only the browser says how high that is.
+  Guests: screen({
+    All: column.rest.scrolls({
+      Guest: row.many.high(56)({ Photo: picture.wide(40), Who: text.rest }),
+    }),
+  }),
   Other: screen({ Title: title("Elsewhere"), Logo: picture.wide(32).high(32) }),
 });
 
@@ -127,6 +133,9 @@ const PersonRow = ({ name, face }: Person): Fill<typeof Shop, "Person"> => ({
   ...(face && { Face: face }),
 });
 const FaceRow = ({ face }: Person): Fill<typeof Shop, "Line.Face"> => face ?? {};
+const GuestRow = ({ name, face }: Person): Fill<typeof Shop, "Guest"> => ({
+  ...{ Who: name, ...(face && { Photo: face }) },
+});
 interface Line {
   readonly id: number;
   readonly people: readonly Person[];
@@ -153,6 +162,8 @@ function pageOf({ page, pictures, people }: State): Filled {
       return fill(Shop, page, { Line: each(linesOf(people, 10), LineRow) });
     case "Wall":
       return fill(Shop, page, { Beam: each(linesOf(people, 2), BeamRow) });
+    case "Guests":
+      return fill(Shop, page, { Guest: each(people, GuestRow) });
     case "Open":
       return fill(Shop, page, pictures);
     case "Other":
