@@ -23,35 +23,40 @@ const PLACE = new Set<string>([
   ...["name", "wide", "high", "thick", "turned", "at", "rest", "many", "onlyIn", "over", "near"],
   ...["inside", "on"],
 ]);
-/** An address as one means it from the box at this path. A page is always one's own. */
-const meant = (path: string, address: string): string =>
-  isIn(address, path)
-    ? address.slice(path.length)
-    : address.includes(".")
-      ? ` ${address}`
-      : " page";
+/** The names of all pages. Whatever lies over a page means its own one. */
+type Pages = ReadonlySet<string>;
+/** An address as one means it from the box at this path. */
+const meant = (address: string, path: string, pages: Pages): string =>
+  isIn(address, path) ? address.slice(path.length) : pages.has(address) ? " page" : ` ${address}`;
 /** All that is said about a box, but for what is in it. Of the outermost one, only what doesn't belong to its place. */
-function saidOf(box: Box, path: string, isOuter: boolean): unknown {
-  const all = Object.entries(mapBox({ ...box, inside: [] }, (address) => meant(path, address)));
+function saidOf([box, path]: Placed, pages: Pages, isOuter: boolean): unknown {
+  const { same = "" } = box;
+  const own = mapBox({ ...box, inside: [] }, (address) => meant(address, path, pages));
+  // Whoever shows a page means that one, and no other.
+  const all = Object.entries({ ...own, ...(pages.has(same) && { same }) });
   const isLeftOut = (fact: string): boolean =>
     isOuter ? PLACE.has(fact) : fact === "inside" || fact === "on";
   return Object.fromEntries(all.filter(([fact]) => !isLeftOut(fact)));
 }
+/** A box, and the address from which it's meant: that of the outermost one. */
+type Placed = readonly [box: Box, path: string];
 /** What is on in only one of the two, or nothing when they aren't the same. */
 function compare(
-  [one, onePath]: readonly [Box, string],
-  [two, twoPath]: readonly [Box, string],
+  first: Placed,
+  second: Placed,
+  pages: Pages,
   isOuter = true,
 ): Alike["on"] | undefined {
+  const [[one, onePath], [two, twoPath]] = [first, second];
   const [all, others] = [one.inside ?? [], two.inside ?? []];
   // Mostly it's something else, and that is soon said.
   const isOther = one.kind !== two.kind || one.words !== two.words || all.length !== others.length;
-  if (isOther || !isSame(saidOf(one, onePath, isOuter), saidOf(two, twoPath, isOuter))) {
+  if (isOther || !isSame(saidOf(first, pages, isOuter), saidOf(second, pages, isOuter))) {
     return undefined;
   }
   const on = one.on === two.on ? [] : [one.kind];
   for (const [k, kid] of all.entries()) {
-    const more = compare([kid, onePath], [others[k] as Box, twoPath], false);
+    const more = compare([kid, onePath], [others[k] as Box, twoPath], pages, false);
     if (!more) {
       return undefined;
     }
@@ -74,11 +79,14 @@ export function alikeTo(tree: Tree, path: string, some?: Some): readonly Alike[]
   const box = entryAt(tree, path)?.box;
   const found: Alike[] = [];
   const others = some ?? entries(tree).filter((one) => canLift(tree, one.path));
+  const pages = new Set(tree.boxes.flatMap(({ name, kind }) => (kind === "screen" ? [name] : [])));
   for (const { box: other, path: at } of box ? others : []) {
     const last = found.at(-1);
     const isInside = isIn(at, path) || (last !== undefined && isIn(at, last.path));
     const on =
-      box && !isInside && isNamedLike(box, other) ? compare([box, path], [other, at]) : undefined;
+      box && !isInside && isNamedLike(box, other)
+        ? compare([box, path], [other, at], pages)
+        : undefined;
     if (on) {
       found.push({ path: at, on });
     }

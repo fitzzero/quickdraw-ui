@@ -1,17 +1,18 @@
 // The same box on several pages: which of them say the same, and what becomes of a page once it shows a part instead of its
 // own copy.
 import { expect, it, vi } from "vitest";
-import { alikeTo, showThere } from "#board/alike";
+import { type Alike, alikeTo, showThere } from "#board/alike";
 import { Copy } from "#board/copy";
 import { copiesOf } from "#board/copy-of";
 import { canLift, lift } from "#board/lift";
 import { lookAt, lookOf } from "#board/looks";
 import { oddTree, withSame } from "#board/drawings";
 import { Dice } from "#board/robot";
+import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
-import { entries, equal, isForPages, type Tree } from "#bones/tree";
+import { entries, equal, type Facts, isForPages, KINDS, PLACES, type Tree } from "#bones/tree";
 import { randomMenu } from "../../demo/same/random";
 import YourChats from "../../drawings/your-chats";
 
@@ -135,17 +136,44 @@ Other: screen
   expect(pathsLike(tree, "Home.In.In")).toEqual(["Other.In.In"]);
 });
 
+it("knows two boxes apart that show other parts, and takes each page for its own", () => {
+  const page = (name: string, part: string, over = name): string => `${name}: screen
+  Side
+    Face: same as ${part}
+    Sure: over ${over}, middle
+      Yes: button
+`;
+  const parts = "Round: 40 x 40\nSquare: 40 x 40\n";
+  const others = [page("Shop", "Square"), page("Cart", "Round"), page("Pay", "Shop")];
+  const tree = read(page("Home", "Round") + others.join("") + parts);
+  // Only the cart shows the same face, and its dialog lies over its own page.
+  expect(pathsLike(tree, "Home.Side")).toEqual(["Cart.Side"]);
+  expect(pathsLike(tree, "Pay.Side")).toEqual([]);
+});
+
+interface Shown {
+  readonly middle: Tree;
+  readonly next: Tree;
+  /** What showed the same, and shows the part now. */
+  readonly all: readonly Alike[];
+}
 /** Makes a part of this box, and lets these show it as well. */
-function shown(tree: Tree, path: string): { readonly middle: Tree; readonly next: Tree } {
+function shown(tree: Tree, path: string): Shown {
   const { changes = [], part = "" } = lift(tree, path) ?? {};
   const middle = change(tree, changes).tree;
-  const all = alikeTo(middle, part).map((one) => ({ path: one.path, part }));
+  const all = alikeTo(middle, part);
   const copy = new Copy("a", middle);
-  expect(copy.make(showThere(middle, all).changes).wrong).toEqual([]);
+  const made = showThere(
+    middle,
+    all.map((one) => ({ path: one.path, part })),
+  );
+  expect(copy.make(made.changes).wrong).toEqual([]);
   const next = copy.shown;
-  copy.undo();
+  if (all.length > 0) {
+    copy.undo();
+  }
   expect(equal(copy.shown, middle), "one undo takes all of it back").toBe(true);
-  return { middle, next };
+  return { middle, next, all };
 }
 it("keeps the size and the place of each of them", () => {
   const { next } = shown(
@@ -263,3 +291,67 @@ it("never gets stuck, whatever lies over what in there, in 600 odd drawings", ()
   }
   expect(count).toBeGreaterThan(200);
 });
+
+/** One thing that somebody could change in a box. */
+function anyChange(dice: Dice, tree: Tree, box: string, into: string): Change {
+  const any = (): string => dice.pick(entries(tree)).path;
+  const facts: readonly Facts[] = [
+    ...[{ words: "x" }, { kind: dice.pick(KINDS) }, { row: true }, { wide: 40 }, { high: 40 }],
+    ...[{ many: true }, { rest: true }, { scrolls: true }, { disabled: true }, { on: true }],
+    ...[{ at: dice.pick(PLACES) }, { onlyIn: "empty" }, { example: true }, { over: any() }],
+    ...[{ same: "Round" }, { same: "Square" }, { near: [{ side: "below", to: any() }] }],
+  ] as const;
+  return dice.pick<Change>([
+    ...facts.map((one): Change => ({ do: "set", box, facts: one })),
+    ...([
+      { do: "rename", box, name: "Other" },
+      { do: "remove", box },
+    ] as const),
+    { do: "move", box, into, place: "last" },
+  ]);
+}
+it("says of no box that it's the same when one would see a difference, in 600 copies with a change", () => {
+  let [same, other] = [0, 0];
+  for (let seed = 1; seed <= 600; seed++) {
+    const dice = new Dice(seed);
+    const parts = ["Round", "Square"].map(
+      (name): Change => ({
+        ...{ do: "add", box: { name, wide: 40, high: name === "Round" ? 40 : 80 } },
+      }),
+    );
+    const odd = seed % 2 === 0 ? withSame(dice, oddTree(dice)) : randomMenu(seed, false);
+    let tree = change(odd, parts).tree;
+    const some = entries(tree).filter((one) => canLift(tree, one.path));
+    if (some.length === 0) {
+      continue;
+    }
+    const { path } = dice.pick(some);
+    const [page = ""] = path.split(".");
+    const shows: Change = { do: "add", into: path, box: { name: "Shows", same: "Round" } };
+    tree = change(tree, [shows]).tree;
+    const { changes, boxes } = copiesOf(tree, [page]);
+    tree = change(tree, changes).tree;
+    const own = `${boxes.get(page)}${path.slice(page.length)}`;
+    const { path: at } = dice.pick(entries(tree).filter((one) => one.path.startsWith(own)));
+    tree = change(tree, [anyChange(dice, tree, at, own)]).tree;
+    const { middle, next, all } = shown(tree, path);
+    if (all.length === 0) {
+      other += 1;
+      continue;
+    }
+    same += 1;
+    for (const one of all.some(({ on }) => on.length > 0) ? [] : middle.boxes) {
+      for (const over of isForPages(one) ? [] : lookOf(middle, one).keys()) {
+        const [was, is] = [middle, next].map((now) => seenOn(now, one.name, over));
+        expect(is, `${seed}: ${one.name} ${over}, a part of ${path}`).toEqual(was);
+      }
+    }
+  }
+  expect(same).toBeGreaterThan(80);
+  expect(other).toBeGreaterThan(200);
+});
+/** What one sees there, and nothing of what isn't there. */
+function seenOn(tree: Tree, page: string, over: string): readonly unknown[] {
+  const [isThere = [], ...facts] = JSON.parse(lookAt(tree, page, over)) as unknown[][];
+  return isThere.flatMap((is, k) => (is === true ? [facts.map((one) => one[k])] : []));
+}
