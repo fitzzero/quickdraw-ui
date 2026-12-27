@@ -4,6 +4,7 @@ import type { Drawing } from "@fitzzero/quickdraw-ui/draw";
 import Lair from "../../drawings/lair";
 import NightPost from "../../drawings/night-post";
 import OneChat from "../../drawings/one-chat";
+import Settings from "../../drawings/settings";
 import Chats from "../chats/drawing";
 
 export const DRAWINGS: Readonly<Record<string, Drawing>> = {
@@ -11,4 +12,5 @@ export const DRAWINGS: Readonly<Record<string, Drawing>> = {
   "one-chat": OneChat,
   lair: Lair,
   "night-post": NightPost,
+  settings: Settings,
 };
