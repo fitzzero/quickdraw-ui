@@ -95,31 +95,26 @@ export function normalizeNote(note: Note, by?: Who): ActiveNote | undefined {
   };
 }
 
-/** A page that is still in the drawing keeps its place, even when somebody wanted to delete it. */
-function applyPlaces(
-  changed: NonNullable<Beside["places"]>,
-  tree: Tree,
-  places: Map<string, readonly [number, number]>,
-): boolean {
-  let isOther = false;
-  for (const [path, place] of Object.entries(changed)) {
-    const clean = place === null ? null : ([place[0] || 0, place[1] || 0] as const);
-    if (clean === null && tree.boxes.some(({ name }) => name === path)) {
-      continue;
-    }
-    isOther ||= !isSame(places.get(path) ?? null, clean);
-    if (clean === null) {
-      places.delete(path);
-    } else {
-      places.set(path, clean);
-    }
+/**
+ * What lies beside the drawing after these changes. A page that they wanted to delete, but that is still there,
+ * keeps its place. Without such a change, `null` means that a page has no place of its own any more, as when
+ * somebody takes back that they have put it somewhere for the first time.
+ */
+export function besideAfter(beside: Beside, wanted: readonly Change[], tree: Tree): Beside {
+  const { places, ...others } = beside;
+  if (!places) {
+    return beside;
   }
-  return isOther;
+  const isKept = (page: string): boolean =>
+    wanted.some((one) => one.do === "remove" && one.box === page) &&
+    tree.boxes.some(({ name }) => name === page);
+  const own = Object.entries(places).filter(([page, at]) => at !== null || !isKept(page));
+  return { ...others, ...(own.length > 0 && { places: Object.fromEntries(own) }) };
 }
-/** Applies `beside` to `places` and `notes` of this drawing, and reports whether anything actually changed. */
+
+/** Applies `beside` to `places` and `notes`, and reports whether anything actually changed. */
 export function applyBeside(
   beside: Beside | undefined,
-  tree: Tree,
   places: Map<string, readonly [number, number]>,
   notes: Map<string, ActiveNote>,
   by?: Who,
@@ -127,7 +122,19 @@ export function applyBeside(
   if (!beside) {
     return false;
   }
-  let changed = applyPlaces(beside.places ?? {}, tree, places);
+  let changed = false;
+  for (const [path, place] of Object.entries(beside.places ?? {})) {
+    const prev = places.get(path) ?? null;
+    const clean = place === null ? null : ([place[0] || 0, place[1] || 0] as const);
+    if (!isSame(prev, clean)) {
+      changed = true;
+    }
+    if (clean === null) {
+      places.delete(path);
+    } else {
+      places.set(path, clean);
+    }
+  }
   for (const raw of beside.notes ?? []) {
     const prev = notes.get(raw.id);
     const next = normalizeNote(raw, by);

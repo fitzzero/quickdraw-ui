@@ -169,7 +169,7 @@ export class Room {
     this.priorMoved = loadPriorMoved(start, this.sinceN);
     this.priorDone = loadPriorDone(start, this.sinceN);
     this.runs = nextRuns(start.runs, start.n, Math.random().toString(36).slice(2, 8));
-    applyBeside(start.beside, this.tree, this.places, this.notes);
+    applyBeside(start.beside, this.places, this.notes);
   }
 
   take(sent: Sent, by: Who, time?: number): Answered {
@@ -213,7 +213,7 @@ export class Room {
       return this.refuse(sent, { wrong: [...wrong, tooBig] });
     }
     const besideBack = snapshotBeside(beside, this.places, this.notes);
-    const isOther = answer.tree !== before || this.hasBesideChange(beside, answer.tree, by);
+    const isOther = answer.tree !== before || this.hasBesideChange(beside, by);
     if (!isOther && sent.undoes === undefined) {
       return this.refuse(sent, { wrong });
     }
@@ -399,7 +399,7 @@ export class Room {
     for (const one of this.busy.values()) {
       one.box = now(one.box, answer.moved);
     }
-    applyBeside(beside, this.tree, this.places, this.notes, by);
+    applyBeside(beside, this.places, this.notes, by);
     const stroke: Stroke = {
       n: ++this.n,
       id: sent.id,
@@ -453,12 +453,12 @@ export class Room {
     return undefined;
   }
 
-  private hasBesideChange(beside: Beside | undefined, tree: Tree, by: Who): boolean {
+  private hasBesideChange(beside: Beside | undefined, by: Who): boolean {
     if (!beside) {
       return false;
     }
     const places = new Map(this.places);
     const notes = new Map(this.notes);
-    return applyBeside(beside, tree, places, notes, by);
+    return applyBeside(beside, places, notes, by);
   }
 }
