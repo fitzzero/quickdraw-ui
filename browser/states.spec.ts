@@ -1,6 +1,7 @@
 // What a box can look like, such as filled, loading and empty, and lists that look like lists.
 import { expect, type Page, test } from "playwright/test";
 import { Board } from "./board";
+import { expectSame } from "./pictures";
 
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 780 };
@@ -88,7 +89,7 @@ for (const hand of ["mouse", "finger"] as const) {
   test(`somebody draws an empty list, and every step is one undo: ${hand}`, async ({
     page,
     browserName,
-  }) => {
+  }, info) => {
     const board = await open(
       page,
       browserName,
@@ -132,7 +133,9 @@ for (const hand of ["mouse", "finger"] as const) {
       await board.down(from);
       await board.move(from, to);
       await board.rest();
-      expect((await pictureOf(page, words)).equals(before)).toBe(true);
+      // Over the line around a selected box, the same words are drawn a second time. So their edges can be a bit darker.
+      const still = { html: before, engine: await pictureOf(page, words) };
+      await expectSame(page, info, still, { close: 24 });
       await board.up();
     });
     const drawn = await does(() => board.type("Hint"));
