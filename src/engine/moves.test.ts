@@ -143,7 +143,8 @@ it("doesn't bring a row over the others when it comes back to where it was", () 
   page.at(100);
   page.show(scores(NAMES));
   const levels = new Map([...page.moves.all()].map(([{ words }, level]) => [words[0], level]));
-  expect([levels.get("C"), levels.get("D"), levels.get("H")]).toEqual([1, 1, 1]);
+  // As long as it's only just coming, it even lies below those that make room for it.
+  expect([levels.get("C"), levels.get("D"), levels.get("H")]).toEqual([0, 1, 1]);
   // Anywhere else, it's the one that everybody looks at.
   page.show(scores(NAMES.filter((name) => name !== "C")));
   page.at(150);

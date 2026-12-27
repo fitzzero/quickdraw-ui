@@ -4,14 +4,29 @@
 //
 // Each change gives a row one more leg to go, and all of them add up. So a list can change again while its rows are still
 // on their way, and none of them jumps or stops for that. What counts is the screen: a row that is still where one saw it
-// goes nowhere, however many have come above it.
+// goes nowhere, however many have come above it. And what counts of a row is what one reads there.
+//
+// All lists that stand in one box belong together. A message that one sends stands in a list of its own until a server has
+// it, and then it goes over to all others. It has the same id there, so it's still the same row.
 //
 // This file has no clock and no elements. The player says what time it is, and takes the elements along.
-import type { Item } from "#draw/needs";
 import type { View } from "#engine/frame";
 import { HERE, type Part } from "#engine/given";
-import { elsewhere, type Id, idOf, type List } from "#engine/list";
-import { isIn, type Lists, type Place, type Sight, sightsIn } from "#engine/sights";
+import { elsewhere, type List } from "#engine/list";
+import {
+  type Before,
+  hasStayed,
+  isGone,
+  type Left,
+  NEW,
+  NOTHING,
+  numberIn,
+  recognize,
+  type Stands,
+  type Stood,
+} from "#engine/same";
+import { isIn, type Lists, listsBeside, type Place, type Sight, sightsIn } from "#engine/sights";
+import { slipOf, type Thing, thingsIn } from "#engine/slip";
 
 /** How far a row was from its end as this began, and how much more one saw of it than one will there. */
 interface Leg {
@@ -29,35 +44,22 @@ interface Trip extends Pick<Sight, "list" | "way" | "isInRow"> {
   readonly end: number;
   /** A row lies over all that have a lower one. */
   readonly level: number;
-  /** Which row it was in its list before that. */
+  /** Which row it was in its box before that. */
   readonly number: number;
 }
 /** It's gone. It comes, or hasn't moved. It makes room for others. It went elsewhere. */
 const [GONE, STILL, MOVES, WENT] = [-1, 0, 1, 2];
 /** Closer than this, in pixels of the page, a row is still where it was. Safari only scrolls by whole ones. */
 const CLOSE = 1.5;
-
-/** A list before a change, with all that it had then. */
-interface Before extends Sight {
-  readonly items: readonly Item[];
-  readonly rows: readonly Part[];
-  readonly numbers: readonly number[];
-  /** How far each of them was from the beginning of the list, in pixels of the page. */
-  readonly places: readonly number[];
-}
-/** What is left of all legs of a row. */
-type Left = readonly [by: number, much: number];
-const NOTHING: Left = [0, 0];
-/** A row as one saw it: where, which one, and how much of it. */
-interface Stood extends Place {
-  readonly number: number;
-  readonly much: number;
-  readonly left: Left;
-  /** Whether one saw anything of it. A row in it that is on its way can reach out of it. */
-  readonly isSeen: boolean;
-}
 /** How far a row went along at once with something that isn't one, before it glides. When its list has jumped, it doesn't. */
 type Pushed = Pick<Stood, "isSeen"> & { readonly by: number; readonly hasJumped: boolean };
+/** What all lists of a page share while they change. */
+interface Shared {
+  readonly stood: Stands;
+  readonly pushed: Map<Part, Pushed>;
+  /** Whether what is new in a list fades in there. */
+  readonly isOpen: (list: List) => boolean;
+}
 /** What a row has to do after a change. */
 interface Goes {
   readonly row: Part;
@@ -69,7 +71,6 @@ interface Goes {
 
 /** Slow at both ends. */
 const ease = (part: number): number => part * part * (3 - 2 * part);
-const isGone = ({ number }: Part): boolean => number < 0;
 
 export class Moves {
   private readonly lists: Lists;
@@ -89,12 +90,13 @@ export class Moves {
    * the rows glide from there. It gets nothing to call when nothing on the page can have moved.
    */
   remember(page: Part, view: View): (layOut?: () => void) => void {
-    const before = [...sightsIn(this.lists, page, view)].map((sight): Before => {
+    const before = [...sightsIn(this.lists, page, view)].flat().map((sight): Before => {
       const { list, way } = sight;
       const { rows, all: items } = list;
       const places = rows.map(({ left, top }) => (way === 1 ? top : left));
       return { ...sight, items, rows, places, numbers: rows.map(({ number }) => number) };
     });
+    const things = this.thingsOf(before);
     // A long list lets go of a row that goes far away, unless somebody holds on to it.
     const seen = before.flatMap(({ list }) => (list.isLong ? list.seen : []));
     const held = seen.filter(({ glide }) => !glide);
@@ -105,46 +107,69 @@ export class Moves {
       if (layOut) {
         // Whoever lays out the page writes the new places over these. The rows in others come first.
         const holders = new Set<Part>();
-        const stood = new Map(
-          [...before].reverse().map((was) => [was.list, this.stoodIn(was, holders)]),
+        const stood: Stands = new Map(
+          [...before].reverse().map((was) => [was.list, this.stoodIn(was, holders, things)]),
         );
-        const pushed = new Map<Part, Pushed>();
+        const known = new Map(before.map((was) => [was.list, was]));
+        const [pushed, done] = [new Map<Part, Pushed>(), new Set<List>()];
         layOut();
-        for (const now of sightsIn(this.lists, page, view)) {
-          const was = before.find(({ list }) => list === now.list);
-          if (was) {
-            this.compare(was, stood.get(now.list) ?? new Map(), now, pushed);
-            stood.delete(now.list);
-          }
+        for (const box of sightsIn(this.lists, page, view)) {
+          const lists = listsBeside(this.lists, box[0] as Sight);
+          const had = lists.flatMap((list) => known.get(list) ?? []);
+          const isOpen = recognize(lists, had, stood, this.goOn);
+          // When no row has stayed, it's another list altogether, such as the first real rows in the place of gray ones.
+          const same = box.filter(({ list }) => isOpen(list) || hasStayed(list, stood));
+          same.forEach(({ list }) => done.add(list));
+          this.compare(same, had, { stood, pushed, isOpen });
         }
         // A row that fades out takes everything along that is still on its way in it.
         const goes = new Set([...this.trips.keys()].filter(isGone));
         for (const { list, part } of before) {
           if (goes.has(part)) {
-            stood.delete(list);
+            done.add(list);
             list.rows.forEach((row) => goes.add(row));
           }
         }
-        this.drop(({ list }) => stood.has(list));
+        this.drop(({ list }) => stood.has(list) && !done.has(list));
       }
       for (const row of held.filter((one) => !this.trips.has(one))) {
         row.glide = undefined;
       }
     };
   }
+  /** What stands in all rows that one sees or that are on their way, and in the next ones. The change writes over that. */
+  private thingsOf(before: readonly Before[]): ReadonlyMap<Part, readonly Thing[]> {
+    const things = new Map(
+      [...this.trips].map(([row, { way }]) => [row, thingsIn(row, way)] as const),
+    );
+    for (const was of before) {
+      // They stand in their order. So nobody has to ask a thousand of them for the few that one sees.
+      const { rows, way, from, to } = was;
+      const [first, last] = [firstBeyond(was, from), firstBeyond(was, to)];
+      for (const row of rows.slice(Math.max(0, first - 1), last + 2)) {
+        things.set(row, thingsIn(row, way));
+      }
+    }
+    return things;
+  }
   /**
    * Where one saw the rows of a list, also those that are gone and can still be seen. `holders` are all that hold a row that
-   * one saw.
+   * one saw, and `things` says what stood in them.
    */
-  private stoodIn(was: Before, holders: Set<Part>): Map<Part, Stood> {
+  private stoodIn(
+    was: Before,
+    holders: Set<Part>,
+    things: ReadonlyMap<Part, readonly Thing[]>,
+  ): Map<Part, Stood> {
     const { list, placeOf, rows, numbers, places } = was;
     const gone = [...this.trips].filter(([, trip]) => trip.list === list && trip.level === GONE);
     const all = [...rows, ...gone.map(([row]) => row)];
     return new Map(
       all.map((row, k) => {
         const trip = this.trips.get(row);
+        const nth = numbers[k];
         // One that is gone stood right before the one that has its number now.
-        const number = numbers[k] ?? (trip?.number ?? 0) - 0.5;
+        const number = nth === undefined ? (trip?.number ?? 0) - 0.5 : numberIn(was, nth);
         // A long list may have given it its new place already.
         const { at, long } = placeOf(row, places[k]);
         const left = trip ? this.leftOf(trip) : NOTHING;
@@ -154,62 +179,54 @@ export class Moves {
         if (isSeen) {
           holders.add(was.part);
         }
-        return [row, { ...place, number, much, left, isSeen }];
+        return [row, { ...place, number, much, left, isSeen, things: things.get(row) }];
       }),
     );
   }
-  /** Adds the rows that are new here, but that one saw while they went, or whose items the list had already. */
-  private complete(stood: Map<Part, Stood>, { items, placeOf }: Before, list: List): void {
-    const { pitch } = list;
-    const fresh = new Map<Id, Part>();
-    for (const row of list.rows.filter((one) => !stood.has(one))) {
-      fresh.set(list.idOf(row) as Id, row);
+  /** Another row has the place of this one from now on, and goes the rest of its way. */
+  private readonly goOn = (row: Part, as: Part, list: List): void => {
+    const trip = this.trips.get(row);
+    if (trip) {
+      this.trips.delete(row);
+      this.trips.set(as, { ...trip, list });
     }
-    if (fresh.size === 0) {
+  };
+  /**
+   * Lets the rows of all these lists in a box glide from where one saw them to where they are now. `had` are the lists that had
+   * rows there before. What has pushed them, and whether they have jumped, is the same for all of them.
+   */
+  private compare(
+    box: readonly Sight[],
+    had: readonly Before[],
+    { stood, pushed, isOpen }: Shared,
+  ): void {
+    const [[first], [was]] = [box, had];
+    if (!first || !was) {
       return;
     }
-    for (const [row, before] of [...stood]) {
-      const [again, trip] = [fresh.get(list.idOf(row) as Id), this.trips.get(row)];
-      if (isGone(row) && again && trip) {
-        stood.delete(row);
-        stood.set(again, before);
-        this.trips.delete(row);
-        this.trips.set(again, trip);
-      }
-    }
-    // In a long list, most items have no row. But everybody knows where each of them would be.
-    for (const [number, item] of pitch > 0 ? items.entries() : []) {
-      const row = fresh.get(idOf(item));
-      if (row && !stood.has(row)) {
-        const place = placeOf(row, number * pitch);
-        stood.set(row, { ...place, number, much: 1, left: NOTHING, isSeen: false });
-      }
+    const known = box.map((now) => knownIn(was, now, stood, this.scale));
+    const [all, outside] = [known.flat(), pushed.get(first.part)];
+    const by = pushIn(was, all, first, outside);
+    const hasJumped = outside?.hasJumped === true || jumps(was, all, first, by);
+    for (const [k, now] of box.entries()) {
+      const own = { stood: stood.get(now.list) ?? new Map(), known: known[k] ?? [] };
+      this.glide({ was, now, ...own, by, hasJumped, isOpen: isOpen(now.list) }, pushed);
     }
   }
   /**
-   * Lets the rows of a list glide from where one saw them to where they are now. `pushed` gets an entry for each of them. A
-   * row without one is there at once, and so is all that is in it.
+   * The same for one of these lists. `pushed` gets an entry for each of its rows. A row without one is there at once, and so
+   * is all that is in it.
    */
-  private compare(
-    was: Before,
-    stood: Map<Part, Stood>,
-    now: Sight,
-    pushed: Map<Part, Pushed>,
-  ): void {
+  private glide(change: Change, pushed: Map<Part, Pushed>): void {
+    const { now, stood, by, hasJumped } = change;
     const { list } = now;
     const takes = list.cells.cells[0]?.look.moves ?? 0;
     const trips = new Map<Part, Trip>();
-    this.complete(stood, was, list);
-    // When no row has stayed, it's another list altogether, such as the first real rows in the place of gray ones.
-    if (takes > 0 && list.rows.some((row) => stood.has(row))) {
-      const [all, outside] = [knownIn(stood, now), pushed.get(now.part)];
-      const by = pushIn(was, all, now, outside);
-      const hasJumped = outside?.hasJumped === true || jumps(was, all, now, by);
+    if (takes > 0) {
       for (const [row, { isSeen }] of stood) {
         pushed.set(row, { by, isSeen, hasJumped });
       }
-      const known = hasJumped ? [] : all;
-      for (const goes of goings({ was, stood, now, known, by }, this.scale)) {
+      for (const goes of goings(change, this.scale)) {
         const trip = this.tripOf(goes, now, takes);
         if (trip) {
           trips.set(goes.row, trip);
@@ -319,7 +336,8 @@ export class Moves {
     const off = Math.round(end + by) / this.scale;
     const seen = Math.min(1, Math.max(0, (level === GONE ? 0 : 1) + much));
     this.trips.set(row, trip);
-    row.glide = { x: way === 0 ? off : 0, y: way === 1 ? off : 0, much: seen };
+    const isBelow = level <= STILL;
+    row.glide = { x: way === 0 ? off : 0, y: way === 1 ? off : 0, much: seen, isBelow };
   }
   private drop(isOver: (trip: Trip) => boolean): void {
     for (const [row, trip] of this.trips) {
@@ -370,20 +388,42 @@ function added(legs: readonly Leg[], leg: Leg): readonly Leg[] {
     : [...legs, leg];
 }
 
+/** The number of the first row that ends beyond this place, or of the one after all of them. */
+function firstBeyond({ rows, placeOf }: Before, edge: number): number {
+  let [low, high] = [0, rows.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const { at, long } = placeOf(rows[middle] as Part);
+    [low, high] = at + long > edge ? [low, middle] : [middle + 1, high];
+  }
+  return low;
+}
 /** A row that was there before, and that one sees now or saw then. */
 interface Known {
   readonly row: Part;
   readonly before: Stood;
   readonly place: Place;
+  /** How much further into the row stands now what one saw in there, if anything of that is left. */
+  readonly slip: number | undefined;
 }
-/** All of them, in the order that they had before. */
-const knownIn = (stood: ReadonlyMap<Part, Stood>, now: Sight): readonly Known[] =>
-  now.list.rows
+/** All of them in a list, in the order that they had before. */
+function knownIn(was: Sight, now: Sight, stood: Stands, scale: number): readonly Known[] {
+  const { list, way, placeOf } = now;
+  const all = stood.get(list);
+  return list.rows
     .flatMap((row): readonly Known[] => {
-      const [before, place] = [stood.get(row), now.placeOf(row)];
-      return before && (before.isSeen || isIn(now, place)) ? [{ row, before, place }] : [];
+      const [before, place] = [all?.get(row), placeOf(row)];
+      if (!before || !(before.isSeen || isIn(now, place))) {
+        return [];
+      }
+      const { things = [], at } = before;
+      const isSeen = (one: Thing): boolean =>
+        isIn(was, { at: at + one.at * scale, long: one.long * scale });
+      const slip = slipOf(things, row, way, isSeen);
+      return [{ row, before, place, slip: slip && slip * scale }];
     })
     .sort((one, other) => one.before.number - other.before.number);
+}
 /**
  * Something that isn't a row can push the box around a list. Then its rows go along with that at once, and this is how far.
  * `outside` says that for the row that the list is in. That one can also have slipped, because its beginning was out of
@@ -391,7 +431,7 @@ const knownIn = (stood: ReadonlyMap<Part, Stood>, now: Sight): readonly Known[] 
  */
 function pushIn(was: Before, known: readonly Known[], now: Sight, outside?: Pushed): number {
   const farBy = (by: number): number =>
-    known.reduce((all, { before, place }) => all + Math.abs(farOf(was, before, place, by)), 0);
+    known.reduce((all, one) => all + Math.abs(farOf(was, one, by)), 0);
   const slip = outside?.isSeen ? now.start - was.start - outside.by : 0;
   const push = now.home - was.home - slip;
   return farBy(push) < farBy(0) ? push : 0;
@@ -404,9 +444,12 @@ function pushIn(was: Before, known: readonly Known[], now: Sight, outside?: Push
  */
 function jumps(was: Before, known: readonly Known[], now: Sight, by: number): boolean {
   const most = now.to - now.from;
-  const far = known.filter(({ before, place }) => Math.abs(farOf(was, before, place, by)) >= most);
+  // Whoever was only just coming into sight can be anywhere.
+  const seen = known.filter(({ before }) => before.isSeen);
+  const all = seen.length > 0 ? seen : known;
+  const far = all.filter((one) => Math.abs(farOf(was, one, by)) >= most);
   // When the page only holds its place, its rows are where they were. And one that was on its way can be anywhere.
-  return Math.abs(now.scrolled - was.scrolled) >= most && far.length * 2 > known.length;
+  return Math.abs(now.scrolled - was.scrolled) >= most && far.length * 2 > all.length;
 }
 
 /** A list before a change and after it. */
@@ -417,15 +460,21 @@ interface Change {
   readonly known: readonly Known[];
   /** So far, all of its rows went along at once with something else. */
   readonly by: number;
+  /** All of them are there at once. Only what is new comes in. */
+  readonly hasJumped: boolean;
+  /** Whether that fades in, or it's there at once as well. */
+  readonly isOpen: boolean;
 }
 /** Which way each row of a list has to go that one sees or saw. */
-function* goings({ was, stood, now, known, by }: Change, scale: number): Generator<Goes> {
+function* goings(change: Change, scale: number): Generator<Goes> {
+  const { was, stood, now, by, hasJumped, isOpen } = change;
+  const known = hasJumped ? [] : change.known;
   const { list, placeOf } = now;
-  for (const row of list.rows.filter((one) => !stood.has(one))) {
+  for (const row of isOpen ? list.rows.filter((one) => !stood.has(one)) : []) {
     const place = placeOf(row);
     if (isIn(now, place)) {
       const { at } = place;
-      const before = { ...place, number: 0, much: 0, left: NOTHING, isSeen: false };
+      const before = { ...NEW, ...place };
       yield { row, before, from: at, to: at, level: STILL };
     }
   }
@@ -433,18 +482,20 @@ function* goings({ was, stood, now, known, by }: Change, scale: number): Generat
   const fromTheEnd = known.map(({ row }) => row).reverse();
   const went = elsewhere(fromTheEnd, ({ number }) => -number);
   const reach = list.cells.reach * scale;
-  for (const { row, before, place } of known) {
+  for (const one of known) {
+    const { row, before, place, slip = 0 } = one;
     const isAway = went.has(row);
     // One can be longer now than it was, or shorter.
     const long = Math.max(before.long, place.long);
     const edges = [now.from - long - reach, now.to + reach] as const;
-    const from = place.at + farOf(was, before, place, by);
+    const from = place.at + farOf(was, one, by);
     const way = leaves(was, before, now, place)
-      ? { from: before.at, to: goalOf(before) }
+      ? { from: before.at - slip, to: goalOf(before) - slip }
       : isAway
         ? toEdges(from, place.at, edges)
         : inStep(from, place.at, edges, isIn(now, place));
-    yield { row, before, ...way, level: isAway ? WENT : MOVES };
+    // One that is only just coming still lies below the others when it makes room for the next one.
+    yield { row, before, ...way, level: isAway ? WENT : before.much < 1 ? STILL : MOVES };
   }
   for (const [row, before] of stood) {
     if (isGone(row) && before.much > 0 && before.isSeen) {
@@ -455,12 +506,16 @@ function* goings({ was, stood, now, known, by }: Change, scale: number): Generat
   }
 }
 /**
- * How far a row was from its place, when everything around it went so far. One that is cut off at its beginning and has
- * another size now, such as a group of others, may only have grown there. Then it goes as far as both of its ends do, as
- * long as nobody sees its beginning by that.
+ * How far a row was from its place, when everything around it went so far. What one reads there says so. When one saw nothing
+ * in it that is still there, it's the beginning of the row. One that is cut off there and has another size now, such as a
+ * group of others, may only have grown there. Then it goes as far as both of its ends do, as long as nobody sees its
+ * beginning by that.
  */
-function farOf({ from }: Sight, { at, long }: Stood, place: Place, by: number): number {
+function farOf({ from }: Sight, { before: { at, long }, place, slip }: Known, by: number): number {
   const start = at + by - place.at;
+  if (slip !== undefined) {
+    return start - slip;
+  }
   const end = start + long - place.long;
   const both = start * end > 0 ? Math.sign(start) * Math.min(Math.abs(start), Math.abs(end)) : 0;
   const isOut = (one: number): boolean => one < from - 1;

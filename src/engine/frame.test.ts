@@ -162,3 +162,37 @@ it("says where a page and all that scrolls in it are, for whoever keeps the shap
   const half = whole.length / 2;
   expect(table).toEqual([...whole.slice(0, 2), ...whole.slice(half, half + 2)]);
 });
+
+it("draws a row that only just comes, or that goes, below the rows of all lists in its box", () => {
+  const Two = drawing({
+    Home: screen({
+      Message: text.many.high(20),
+      Coming: text.many.high(20),
+      Menu: text.many.over("Home").high(20),
+    }),
+  });
+  const list = (words: string): object => ({ items: [...words], row: (one: string) => one });
+  const home = layPage(
+    Two,
+    "Home",
+    { wide: 300, high: 200 },
+    { values: { Message: list("AB"), Coming: list("CD"), Menu: list("EF") } },
+  );
+  const order = (): string =>
+    compose(home, () => 0, [view(1)])
+      .drawn.slice(1)
+      .map(({ words }) => words[0])
+      .join("");
+  expect(order()).toBe("ABCDEF");
+  const rowOf = (name: string, nth: number): Part =>
+    home.rowsAt(home.part, home.find(name).at)[nth] as Part;
+  const still = { x: 0, y: 0, much: 0.5 };
+  // Whoever moves lies where their list has them. That one knows who of its own lies over whom.
+  rowOf("Message", 1).glide = still;
+  expect(order()).toBe("ABCDEF");
+  rowOf("Coming", 1).glide = { ...still, isBelow: true };
+  rowOf("Message", 0).glide = { ...still, isBelow: true };
+  // What lies on top of the box has an order of its own.
+  rowOf("Menu", 0).glide = { ...still, isBelow: true };
+  expect(order()).toBe("DABCEF");
+});

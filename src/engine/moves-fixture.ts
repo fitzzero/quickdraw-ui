@@ -25,8 +25,11 @@ export class Page {
   readonly view: View;
   /** How far the box that scrolls is scrolled. From its end, that's below zero. */
   scrolled = 0;
+  /** The name of the box in each row that somebody reads there. Without it, it's the row that counts. */
+  private readonly reads: string | undefined;
   private readonly lists = new Map<Part, Map<number, List>>();
-  constructor(tree: Tree, values: unknown, { skin = BARE, scale = 1 } = {}) {
+  constructor(tree: Tree, values: unknown, { skin = BARE, scale = 1, reads = "" } = {}) {
+    this.reads = reads;
     this.part = newPart(prepare(tree, "Home", skin));
     this.view = {
       ...{ x: 0, y: 0, scale },
@@ -52,20 +55,20 @@ export class Page {
     return this.seen();
   }
   seen(): readonly Seen[] {
-    return this.drawn().map(({ part, ...place }) => ({ says: saysOf(part), ...place }));
+    return this.drawn().map(({ says, at, much }) => ({ says, at, much }));
   }
   /** Those of which one sees anything. One that holds others only counts while one sees its beginning. */
   inSight(): readonly Seen[] {
     const { scale } = this.view;
-    const seen = this.drawn().filter(({ part, at, much }) => {
+    const seen = this.drawn().filter(({ part, high, at, much }) => {
       const isGroup = part.list.cells.some(({ rows }) => rows);
       // A strip of less than a pixel and a half counts for nothing.
-      const least = isGroup ? 0 : 1.5 - (part.h[0] ?? 0);
+      const least = isGroup ? 0 : 1.5 - high;
       return much > 0.01 && at >= least * scale && at <= (HIGH - 1.5) * scale;
     });
-    return seen.map(({ part, ...place }) => ({ says: saysOf(part), ...place }));
+    return seen.map(({ says, at, much }) => ({ says, at, much }));
   }
-  private drawn(): readonly { readonly part: Part; readonly at: number; readonly much: number }[] {
+  private drawn(): readonly (Seen & { readonly part: Part; readonly high: number })[] {
     const rows: { readonly part: Part; readonly first: number }[] = [];
     const composer = new Composer({
       rowsOf: (part, at) => this.rowsAt(part, at),
@@ -86,11 +89,17 @@ export class Page {
       more: this.moves.isInRows ? this.view.clip.bottom : 0,
     });
     const { data } = composer.places;
-    return rows.slice(1).map(({ part, first }) => ({
-      part,
-      at: data[first * PLACE + 1] ?? 0,
-      much: Math.round((data[first * PLACE + 8] ?? 0) * 1000) / 1000,
-    }));
+    return rows.slice(1).map(({ part, first }) => {
+      const read = part.list.cells.find(({ box }) => box.name === this.reads);
+      const top = data[first * PLACE + 1] ?? 0;
+      return {
+        part,
+        says: read ? (part.words[read.at] ?? "") : saysOf(part),
+        at: top + (part.y[read?.at ?? 0] ?? 0) * this.view.scale,
+        high: part.h[read?.at ?? 0] ?? 0,
+        much: Math.round((data[first * PLACE + 8] ?? 0) * 1000) / 1000,
+      };
+    });
   }
   listOf(name: string, part = this.part): List {
     const { at } = part.list.cells.find(({ box, rows }) => rows && box.name === name) as Cell;
@@ -117,11 +126,15 @@ export class Page {
     }
   }
   private reach(): void {
-    for (const list of this.lists.get(this.part)?.values() ?? []) {
+    const lists = [...(this.lists.get(this.part)?.values() ?? [])];
+    const highOf = (all: readonly List[]): number =>
+      all.reduce((sum, { count, pitch }) => sum + count * pitch, 0);
+    for (const [k, list] of lists.entries()) {
       if (list.isLong) {
-        // What opens at its end begins far above that.
+        // What opens at its end begins far above that. And others can stand before this one, or after it.
         const isFromEnd = this.part.list.cells.some(isHanging);
-        const from = this.scrolled + (isFromEnd ? list.count * list.pitch - HIGH : 0);
+        const from =
+          this.scrolled + (isFromEnd ? highOf(lists.slice(k)) - HIGH : -highOf(lists.slice(0, k)));
         const fresh = list.see(from, from + HIGH, 0, ({ glide }) => glide !== undefined);
         for (const one of fresh) {
           this.fill(one, list.valuesOf(one));

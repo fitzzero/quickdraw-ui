@@ -10,6 +10,8 @@ export interface Glide {
   readonly x: number;
   readonly y: number;
   readonly much: number;
+  /** It's only just coming, or it's gone. So it lies below everybody else, also in the other lists of its box. */
+  readonly isBelow?: boolean;
 }
 /** It's at its place, and one sees all of it. */
 export const HERE: Glide = { x: 0, y: 0, much: 1 };
