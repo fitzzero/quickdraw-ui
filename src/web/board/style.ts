@@ -18,6 +18,12 @@ export const STYLE = `
   -webkit-tap-highlight-color: transparent; overscroll-behavior: none; container-type: size;
 }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.paper { display: none; }
+@media print {
+  .board { background: #fff; }
+  .board > :not(.paper) { display: none !important; }
+  .paper { display: block; position: static; width: 100%; height: 100%; object-fit: contain; }
+}
 .gauge {
   position: absolute; top: max(var(--cover), env(safe-area-inset-top)); width: 0; height: 0;
   overflow: hidden; visibility: hidden;

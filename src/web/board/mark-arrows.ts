@@ -10,7 +10,12 @@ import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
 import { titleLetters } from "#web/board/titles";
 
-export function markArrows(over: Over, surface: Surface, field: Field, words: Letters): void {
+export function markArrows(
+  over: Over,
+  surface: Surface,
+  field: Pick<Field, "isAt">,
+  words: Letters,
+): void {
   const { hand, ground } = over.tint;
   const letters = titleLetters(words);
   const shareOf = sharesOn(surface);
