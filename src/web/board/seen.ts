@@ -25,12 +25,13 @@ export const clipOf = ({ wide, high }: Pane, density: number): Clip => ({
 });
 /** Where a page is in the window. Nothing comes back for one that is out of sight, or only opens in a moment. */
 export function inPane(
-  { glide, at }: Sheet,
+  { glide, at, picture }: Sheet,
   { view, pane }: Pick<Seen, "view" | "pane">,
 ): Rect | undefined {
   const [x, y] = onPane(view, pane, at);
   const { w, h, isThere } = glide.part;
-  const rect = { x, y, wide: (w[0] ?? 0) * view.zoom, high: (h[0] ?? 0) * view.zoom };
+  const zoom = view.zoom * (picture?.scale ?? 1);
+  const rect = { x, y, wide: (w[0] ?? 0) * zoom, high: (h[0] ?? 0) * zoom };
   const isIn = x < pane.wide && y < pane.high && end(rect, 0) > 0 && end(rect, 1) > 0;
   return isThere[0] && isIn ? rect : undefined;
 }

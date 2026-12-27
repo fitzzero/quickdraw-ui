@@ -7,6 +7,7 @@ import type { Follow } from "#board/strokes";
 import { keyOf } from "#board/whereabouts";
 import type { Hand, Stroke, Talk, Thread, Who, Wire } from "#board/wire";
 import { Busy } from "#web/board/busy";
+import { remember, remembered } from "#web/board/remember";
 
 /** What somebody is about to say, and the boxes that it points at. */
 export interface Draft {
@@ -16,8 +17,6 @@ export interface Draft {
 const NOTHING: Draft = { says: "", on: [] };
 /** Nobody has said yet who one is oneself. */
 const YOU: Who = { id: "", name: "You" };
-/** Where this browser keeps what somebody has read. */
-const KEPT = "quickdraw-threads";
 
 export interface Heard {
   /** Whether this box or page is there. */
@@ -39,7 +38,7 @@ export class Talks {
   private readonly page: string;
   private readonly heard: Heard;
   private readonly busy: Busy;
-  private readonly reads = new Reads(readKept(), keep);
+  private readonly reads = new Reads(remembered("threads"), (all) => remember("threads", all));
   private there: readonly Thread[] = [];
   private hasCome = false;
   private readonly saids = new Map<string, Saids>();
@@ -258,20 +257,5 @@ export class Talks {
     this.leave();
     this.follows?.leave();
     this.busy.close();
-  }
-}
-/** Some browsers keep nothing for some pages. Then nobody remembers it. */
-function readKept(): string | null {
-  try {
-    return localStorage.getItem(KEPT);
-  } catch {
-    return null;
-  }
-}
-function keep(kept: string): void {
-  try {
-    localStorage.setItem(KEPT, kept);
-  } catch {
-    // It's only about what is new to them.
   }
 }

@@ -162,7 +162,7 @@ function materializeFresh(ctx: Ctx, spot: Spot): void {
   }
 }
 
-/** A new part lies beside the others, when there is a row of them. */
+/** A new part lies below the others, when there are some. */
 function placeFreshParts(ctx: Ctx): void {
   const { tree, fresh, newId } = ctx;
   const active = activeOf(ctx);

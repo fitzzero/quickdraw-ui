@@ -1,0 +1,222 @@
+// All looks of a part stand beside it on the board. A press on one shows it in the part, with a mouse and with a finger, and
+// they follow a hand that is still down.
+import { expect, type Page, test } from "playwright/test";
+import { Board, quiet } from "./board";
+import { colorsAt, expectSame } from "./pictures";
+import { DESK, PHONE, type Point } from "./several";
+
+const TEXT = `Home: screen, 390 x 844
+  Side: same as Side
+  List: rest
+Side: 280 x 600
+  Menu: rest
+    Home: link
+  User: 60 high
+    Me: button "Ada", only in signed in
+    In: link "Sign in", only in signed out
+    Wait: text "One moment", only in loading
+`;
+const PLACES = { Home: [0, 0], Side: [0, 1000] } as const;
+const [WIDE, HIGH] = [280, 600];
+/** So many times as large as the part each look is, and all three of them: two in the first line, and one below. */
+const SHARE = (HIGH - 44) / 2 / HIGH;
+const LOOKS = { "as usual": [0, 0], "signed out": [1, 0], loading: [0, 1] } as const;
+type Says = keyof typeof LOOKS;
+test.use({ viewport: DESK });
+
+/** Where a look stands in the window: its upper left corner, and how large it is there. */
+async function rectOf(board: Board, says: Says) {
+  const { x, y, wide } = await board.where("Side");
+  const [column, row] = LOOKS[says];
+  const zoom = wide / WIDE;
+  return {
+    x: x + (WIDE + 34 + column * (WIDE * SHARE + 18)) * zoom,
+    y: y + row * (HIGH * SHARE + 44) * zoom,
+    width: WIDE * SHARE * zoom,
+    height: HIGH * SHARE * zoom,
+  };
+}
+const middleOf = async (board: Board, says: Says): Promise<Point> => {
+  const { x, y, width, height } = await rectOf(board, says);
+  return [x + width / 2, y + height / 2];
+};
+/** A picture of one of them, without its edge and whatever else lies over the board. */
+async function drawnOf(board: Board, says: Says): Promise<Buffer> {
+  const { x, y, width, height } = await rectOf(board, says);
+  const clip = { x: x + 3, y: y + 3, width: width - 6, height: height - 6 };
+  const style = ".bar, .corner, .layer, .popup, .say, .die { opacity: 0 !important }";
+  return board.page.screenshot({ clip, style });
+}
+const pictureOf = async (board: Board, says: Says): Promise<string> =>
+  (await drawnOf(board, says)).toString("base64");
+/** Whether it's there: right above its lower edge, it has the same color as the part itself. */
+async function isThere(board: Board, says: Says): Promise<boolean> {
+  const [look, { x, y, wide, high }] = [await rectOf(board, says), await board.where("Side")];
+  const all = [
+    [look.x + look.width / 2, look.y + look.height - 3],
+    [x + wide / 2, y + high - 3],
+  ] as const;
+  const [one, two] = await colorsAt(
+    board.page,
+    await board.page.screenshot(),
+    all.map(([left, top]) => [Math.round(left), Math.round(top)]),
+  );
+  return one === two;
+}
+/** They come a moment after the board. */
+async function open(page: Page, isFinger = false): Promise<Board> {
+  const board = await Board.with(page, TEXT, PLACES, isFinger);
+  await board.look("Side");
+  await quiet(page);
+  await expect.poll(() => isThere(board, "loading")).toBe(true);
+  await board.look("Side");
+  await quiet(page);
+  return board;
+}
+/** Which of its three boxes one sees in the part itself. */
+async function shown(board: Board): Promise<readonly string[]> {
+  const all = ["Me", "In", "Wait"];
+  const seen = await Promise.all(all.map((name) => board.isShown(`Side.User.${name}`)));
+  return all.filter((_, k) => seen[k]);
+}
+
+for (const hand of ["the mouse", "a finger"]) {
+  test(`a press on a look with ${hand} shows it in the part, and draws nothing`, async ({
+    page,
+    browserName,
+  }) => {
+    const isFinger = hand === "a finger";
+    test.skip(isFinger && browserName !== "chromium", "Only Chrome lets a test move a finger");
+    if (isFinger) {
+      await page.setViewportSize(PHONE);
+    }
+    const board = await open(page, isFinger);
+    const before = await board.kept();
+    expect(await shown(board)).toEqual(["Me"]);
+    for (const [says, name] of [
+      ["signed out", "In"],
+      ["loading", "Wait"],
+      ["as usual", "Me"],
+    ] as const) {
+      const at = await middleOf(board, says);
+      if (!isFinger) {
+        await page.mouse.move(...at);
+        await expect(page.locator("canvas").first()).toHaveCSS("cursor", "pointer");
+      }
+      await board.press(at);
+      await expect.poll(() => shown(board)).toEqual([name]);
+      // The view can have moved, because the part is selected now. The next look is somewhere else then.
+      await quiet(page);
+    }
+    expect(await board.kept()).toEqual(before);
+    expect(board.errors).toEqual([]);
+  });
+}
+
+test("they follow a hand that is still down, and what it leaves alone stays as it was", async ({
+  page,
+}) => {
+  const board = await open(page);
+  const before = await pictureOf(board, "signed out");
+  await board.choose("Button");
+  const from = await board.spot("Side.Menu", 0.2, 0.5);
+  await board.down(from);
+  const { y, high } = await board.where("Side.Menu");
+  await board.move(from, [from[0] + 120, y + high * 0.75]);
+  // The button is only a thought so far, and each look has it already.
+  await expect.poll(() => pictureOf(board, "signed out")).not.toBe(before);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect.poll(() => pictureOf(board, "signed out")).toBe(before);
+  // Now it stays, and one more letter in its name is there as well.
+  await board.pull(from, [from[0] + 120, y + high * 0.75]);
+  await expect.poll(() => pictureOf(board, "signed out")).not.toBe(before);
+  const after = await pictureOf(board, "signed out");
+  await page.keyboard.type("Help");
+  await expect.poll(() => pictureOf(board, "signed out")).not.toBe(after);
+  await page.keyboard.press("Enter");
+  expect((await board.kept()).text).toMatch(/Help"?: button/);
+  expect(board.errors).toEqual([]);
+});
+
+test("without room for them, the name of the part says how many there are, and a press shows the next one", async ({
+  page,
+}) => {
+  const text = `${TEXT}Shop: screen, 390 x 844\nHelp: screen, 390 x 844\n`;
+  const board = await Board.with(page, text, { ...PLACES, Shop: [330, 1000], Help: [0, 1680] });
+  await board.look("Side");
+  await quiet(page);
+  const { x, y } = await board.where("Side");
+  const canvas = page.locator("canvas").first();
+  // Behind the name, one can press on something.
+  let far = 30;
+  const at = (): Point => [x + far, y - 21];
+  await expect(async () => {
+    far = far > 200 ? 30 : far + 8;
+    await page.mouse.move(...at());
+    await expect(canvas).toHaveCSS("cursor", "pointer", { timeout: 50 });
+  }).toPass();
+  for (const name of ["In", "Wait", "Me", "In"]) {
+    await board.press(at());
+    await expect.poll(() => shown(board)).toEqual([name]);
+  }
+  expect(board.errors).toEqual([]);
+});
+
+test("one turns them off in the menu, and they stay off until one wants them again", async ({
+  page,
+}) => {
+  const board = await open(page);
+  const turn = async (isOn: boolean): Promise<void> => {
+    await board.button("Menu").click();
+    const button = page.getByRole("button", { name: "Looks of the parts" });
+    await expect(button).toHaveAttribute("aria-pressed", String(isOn));
+    await button.click();
+  };
+  await turn(true);
+  await expect.poll(() => isThere(board, "loading")).toBe(false);
+  await board.reload();
+  await board.look("Side");
+  await quiet(page);
+  expect(await isThere(board, "loading")).toBe(false);
+  await turn(false);
+  await expect.poll(() => isThere(board, "loading")).toBe(true);
+  expect(board.errors).toEqual([]);
+});
+
+test("in another ink, and at night, they look as if the board had opened in that", async ({
+  page,
+}, info) => {
+  const board = await open(page);
+  await board.button("Menu").click();
+  const inks = page.getByRole("group", { name: "Ink" });
+  await inks.getByRole("button", { name: "violet", exact: true }).click();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.keyboard.press("Escape");
+  await page.mouse.move(1, 1);
+  await quiet(page);
+  const after = await drawnOf(board, "signed out");
+  await board.reload();
+  await board.look("Side");
+  await quiet(page);
+  await expect.poll(() => isThere(board, "loading")).toBe(true);
+  await quiet(page);
+  await expectSame(page, info, { html: await drawnOf(board, "signed out"), engine: after });
+  expect(board.errors).toEqual([]);
+});
+
+test("whoever is at the same board sees no other state after a press on a look", async ({
+  page,
+}) => {
+  const [ada, ben] = await Board.together(page, TEXT);
+  expect(await shown(ben)).toEqual(["Me"]);
+  await ada.look("Side");
+  await quiet(page);
+  await expect(async () => {
+    await ada.press(await middleOf(ada, "signed out"));
+    expect(await shown(ada)).toEqual(["In"]);
+  }).toPass();
+  await ben.rest();
+  expect(await shown(ben)).toEqual(["Me"]);
+  expect([...ada.errors, ...ben.errors]).toEqual([]);
+});

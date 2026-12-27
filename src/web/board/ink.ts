@@ -33,6 +33,8 @@ export class Ink implements Pen {
   /** The page as it will be. Its words stand in the same lines while the boxes are on their way. */
   goal: Part | undefined;
   isHeld = false;
+  /** It says neither the names of boxes nor their states. */
+  isQuiet = false;
   private readonly ruler: BoardRuler;
   readonly store: Letters;
   readonly skin: Skin;
@@ -98,6 +100,9 @@ export class Ink implements Pen {
   }
   /** Whatever stands at the edge of a box: its name, and its states or the sign of a part that is used again. */
   name(part: Part, cell: Cell, shapes: Shapes): void {
+    if (this.isQuiet) {
+      return;
+    }
     const lettering = { ...this.lettering, isHeld: this.isHeld };
     const label = labelOf(part, cell, lettering);
     const { place, named } = cell;
@@ -122,6 +127,6 @@ export class Ink implements Pen {
     putLitSign(part, cell, shapes, this);
   }
   hasMore(part: Part, cell: Cell): boolean {
-    return hasSides(part, cell);
+    return !this.isQuiet && hasSides(part, cell);
   }
 }

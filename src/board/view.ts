@@ -2,6 +2,8 @@
 // goes where it's in sight, and the view moves only as far as it has to.
 import { end, type Point, type Rect, spanOf, start } from "#board/rect";
 
+export type { Point, Rect };
+
 export interface View {
   /** The point of the board in the middle of the window. */
   readonly x: number;

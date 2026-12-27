@@ -78,10 +78,10 @@ export function cursorFor(press: Press, { canDraw, camera }: Surface): string {
 }
 /** The word for a state stands on the edge of its box, and so can a line. One presses it there, and doesn't pull that edge. */
 function cursorToTake(press: Press, canDraw: boolean): string {
-  const { edges, led, state, sign, rule, isDot } = press;
+  const { edges, led, state, sign, rule, look, isDot } = press;
   if (edges.length > 0 && !state && !sign && !rule) {
     return cursorOf(edges);
   }
-  const canPress = led || (state && !state.isShown) || sign || rule || isDot;
+  const canPress = led || (state && !state.isShown) || sign || rule || look || isDot;
   return canPress ? "pointer" : canDraw ? "" : "grab";
 }

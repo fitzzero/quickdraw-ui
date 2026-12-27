@@ -4,6 +4,7 @@ import { writeText } from "#bones/text";
 import { Question } from "#web/board/asked";
 import { surfaceWith } from "#web/board/fixture";
 import { asPart, makeParts, pressAsPart } from "#web/board/parts";
+import { rectOn, type Sheet } from "#web/board/sheets";
 import type { Asked, Surface } from "#web/board/surface";
 import { goToPart, partOfPicked, saysUses, usesOf } from "#web/board/uses";
 
@@ -87,7 +88,7 @@ Card: row
   expect(surface.copy.places.has("Card")).toBe(false);
 });
 
-it("puts the next one beside it, and never asks when nobody else has the same", () => {
+it("puts the next one below it, and never asks when nobody else has the same", () => {
   const { surface, asked } = open();
   surface.pick("Home.Card");
   makeParts(surface);
@@ -96,9 +97,11 @@ it("puts the next one beside it, and never asks when nobody else has the same", 
   makeParts(surface);
   expect(asked()).toBeUndefined();
   const [card, foot] = ["Card", "Foot"].map((name) => surface.copy.places.get(name) ?? [0, 0]);
-  expect(foot?.[1]).toBe(card?.[1]);
+  expect(foot?.[0]).toBe(card?.[0]);
   // As large as on its page, so that's how far away the next one is.
-  expect(foot?.[0]).toBe(366 + 90);
+  const { wide, high } = rectOn(surface.sheetNamed("Card") as Sheet);
+  expect(wide).toBe(366);
+  expect(foot?.[1]).toBe((card?.[1] ?? 0) + high + 110);
   expect(surface.copy.notes.size).toBe(1);
 });
 

@@ -3,6 +3,7 @@ import type { Point } from "#board/rect";
 import type { Rule } from "#web/board/act";
 import type { Measure, MOUSE, Target, Turned } from "#web/board/aim";
 import type { Grip } from "#web/board/grips";
+import type { Picture } from "#web/board/picture";
 import type { Tool } from "#web/board/tools";
 
 /** What a hand asks for that isn't drawing. */
@@ -42,6 +43,8 @@ export interface Press {
   readonly sign?: string | undefined;
   /** The line beside a box in the row that is selected. One can press it, but whoever pulls means what is below it. */
   readonly rule?: Rule | undefined;
+  /** The look of a part that stands beside it. A press shows it in the part. */
+  readonly look?: Picture | undefined;
   /** It's on the dot that an arrow comes out of. */
   readonly isDot?: boolean | undefined;
   readonly edges: readonly Grip[];
