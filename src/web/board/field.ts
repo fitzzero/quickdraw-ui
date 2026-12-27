@@ -7,7 +7,7 @@ import { arrowAt, arrowNow, entryAt, find } from "#bones/address";
 import { speaks } from "#bones/tree";
 import type { Follow, Tells } from "#web/board/act";
 import { seenAt } from "#web/board/arrow-words";
-import { say, sayAt, type Saying, tell, writeIn } from "#web/board/changes";
+import { newNote, say, sayAt, type Saying, tell, writeIn } from "#web/board/changes";
 import { WIDEST } from "#web/board/sentences";
 import type { Surface } from "#web/board/surface";
 
@@ -102,17 +102,13 @@ export class Field {
   }
   /** A new sentence on the board, such as on a line that somebody has drawn. */
   writeOn(at: Point): void {
-    this.open({ note: this.newId, at }, "", "Write");
+    this.open({ note: newNote(this.surface), at }, "", "Write");
   }
   /** Something to say at this box, or the answer to a question there. */
   sayAt(on: string, answers?: string): void {
-    const [id, isAnswer] = [this.newId, answers !== undefined];
+    const [id, isAnswer] = [newNote(this.surface), answers !== undefined];
     const saying = { id, on, ...(isAnswer && { answers }) };
     this.open(saying, "", isAnswer ? "Answer" : "Say something");
-  }
-  /** No other page gives anything the same number. */
-  private get newId(): string {
-    return `${this.surface.copy.page}:${Date.now().toString(36)}`;
   }
   /** Somebody has given a box around this one another name, or moved it. */
   follow(to: Follow): void {

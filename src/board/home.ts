@@ -69,10 +69,13 @@ export function homeAt(laid: Laid, at: number, way = cellAt(laid.page, at).along
       gap,
       canGrow: grows(laid, cell, other(cell.along)),
     },
-    isEndless: cell.box.scrolls === true || grows(laid, cell, cell.along),
+    isEndless: hasNoEnd(laid, cell, cell.along),
     over: cell.up < 0 && cell.along === 1 ? high - (leastOf(cell.box).high || high) : 0,
   };
 }
+/** Whether its room has no end in this direction. Then nobody in it can take the rest of that. */
+export const hasNoEnd = (laid: Laid, cell: Cell, way: Way): boolean =>
+  cell.box.scrolls === true || grows(laid, cell, way);
 /**
  * Whether it's only as big in this direction as what is in it. In a row, a box is as high as the row. So that
  * depends on the row, and on whether somebody else in there holds it that high.

@@ -1,0 +1,207 @@
+// The editor: everything that a drawing says about what is selected, always in the same shape and in the same order. What
+// doesn't fit a kind isn't there. It only shows and asks. What comes of that, whoever has made it knows.
+import type { About } from "#board/about";
+import { isScreen, type Screen, SCREENS } from "#board/screens";
+import type { Doing } from "#web/board/acts";
+import { type Icon, iconOf } from "#web/board/icons";
+import { ActsPart } from "#web/board/layer-acts";
+import { type Asked, Lines } from "#web/board/layer-lines";
+import { button, make } from "#web/board/layer-parts";
+import type { Spots } from "#web/board/layer-places";
+import type { Option } from "#web/board/popup";
+import { tell } from "#web/board/put";
+
+export interface LayerWays extends Asked {
+  readonly doing: Doing;
+  readonly copyAddress: () => void;
+  readonly close: () => void;
+  /** Whoever is done in here is at the board again. */
+  readonly leave: () => void;
+}
+/** Everything there is to say about a box right now. */
+export interface AboutBox {
+  readonly about: About;
+  readonly remark: string;
+  /** The address of the part that it repeats. */
+  readonly part: string | undefined;
+  readonly canStand: (spots: Spots) => boolean;
+  /** The board knows another place for it. */
+  readonly hasOthers: boolean;
+}
+const isField = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.matches("input, textarea");
+
+export class Layer {
+  readonly element = make("section", "layer");
+  private readonly ways: LayerWays;
+  private readonly lines: Lines;
+  private readonly byName: readonly (readonly [name: string, line: HTMLElement])[];
+  private readonly acts: ActsPart;
+  private readonly sign = make("i");
+  private readonly address = make("code");
+  private readonly copy = button("Copy its address", "small", "copy");
+
+  constructor(ways: LayerWays) {
+    [this.ways, this.lines, this.acts] = [
+      ways,
+      new Lines(ways),
+      new ActsPart(ways.doing, ways.popup),
+    ];
+    this.byName = this.lines.all();
+    const { element, lines, copy } = this;
+    element.hidden = true;
+    element.tabIndex = -1;
+    element.setAttribute("role", "form");
+    const cross = button("Close", "small", "close");
+    [cross.title, copy.title] = ["Close (E)", "Copy its address"];
+    cross.addEventListener("click", () => ways.close());
+    copy.addEventListener("click", () => ways.copyAddress());
+    element.append(
+      make("div", "top", this.sign, lines.name.element, cross),
+      make("div", "address", this.address, copy),
+      ...this.byName.map(([, line]) => line),
+      this.acts.element,
+    );
+    this.listen();
+  }
+  private listen(): void {
+    const { element, lines } = this;
+    // The board keeps the focus while a hand presses on a button in here, and a field gets it.
+    element.addEventListener("mousedown", (event) => {
+      if (!isField(event.target)) {
+        event.preventDefault();
+      }
+    });
+    element.addEventListener("pointerdown", (event) => event.stopPropagation());
+    // Whatever somebody has typed counts before what a button does.
+    element.addEventListener(
+      "click",
+      ({ target }) => {
+        const field = lines.fields.find(({ isTyped }) => isTyped);
+        if (field && target !== field.element) {
+          field.take();
+        }
+      },
+      { capture: true },
+    );
+    element.addEventListener("keydown", (event) => this.key(event));
+  }
+  private key(event: KeyboardEvent): void {
+    const field = this.lines.fields.find((one) => one.element === event.target);
+    const isOwn = this.keyOf(event, field);
+    if (isOwn) {
+      event.preventDefault();
+    }
+    if (isOwn || field) {
+      // In a field, all others are for the letters, and none of them for the board.
+      event.stopPropagation();
+    }
+  }
+  /** Says whether it was one of the editor's. */
+  private keyOf(event: KeyboardEvent, field: Lines["fields"][number] | undefined): boolean {
+    const { key, shiftKey, isComposing, ctrlKey, metaKey, altKey } = event;
+    const { ways } = this;
+    if (key === "F2") {
+      this.focus();
+    } else if (key === "Escape") {
+      field?.forget();
+      ways.leave();
+    } else if (key === "Enter" && field && !shiftKey && !isComposing) {
+      field.take();
+      ways.leave();
+    } else if (key.toLowerCase() === "e" && !field && !(ctrlKey || metaKey || altKey)) {
+      ways.close();
+    } else {
+      return false;
+    }
+    return true;
+  }
+  /** Goes into the name, with all of it marked. */
+  focus(): void {
+    this.lines.name.element.focus({ preventScroll: true });
+  }
+
+  /** What it's about: its sign, what one calls it, and where it is. A sentence has no address. */
+  private head(icon: Icon, name: string, address?: string): void {
+    const { sign, lines, element, copy } = this;
+    element.setAttribute("aria-label", `Everything about ${name}`);
+    if (sign.dataset["of"] !== icon) {
+      [sign.dataset["of"], sign.innerHTML] = [icon, iconOf(icon)];
+    }
+    lines.name.show(name);
+    tell(this.address, address ?? "A sentence beside the pages");
+    copy.hidden = address === undefined;
+    this.acts.show();
+  }
+  /** Only these lines are there. The empty name is that of the lines between them. */
+  private only(isThere: Readonly<Record<string, boolean>>, hasName = true): void {
+    this.lines.name.element.hidden = !hasName;
+    for (const [name, line] of this.byName) {
+      line.hidden = isThere[name] !== true;
+    }
+  }
+  /** An arrow is called by what it does, and it stands from one box to another. */
+  showArrow(name: string, does: string): void {
+    this.lines.name.element.setAttribute("aria-label", "What it does");
+    this.head("arrow", does, name.replace("->", "→"));
+    this.lines.name.show(does, "What does it do?");
+    this.only({});
+  }
+  /** A sentence on the board has nothing but its words. */
+  showWords(says: string): void {
+    this.head("text", says.split("\n")[0] ?? "");
+    this.lines.words.show(says);
+    this.only({ words: true }, false);
+  }
+  show(all: AboutBox): void {
+    const { path, box, stands, isSpoken, isRow, looks, states, flags, others } = all.about;
+    this.lines.name.element.setAttribute("aria-label", "Name");
+    this.head(box.kind ?? "box", box.name, path);
+    this.fill(all);
+    this.only({
+      ...{ "": true, kind: true, size: true, remark: true, flags: flags.length > 0 },
+      ...{ part: all.part !== undefined, words: isSpoken },
+      ...{ rows: isRow !== undefined, looks: looks !== undefined },
+      ...{ screens: box.kind === "screen", places: stands !== undefined },
+      ...{ state: states !== undefined, more: others.length > 0 },
+    });
+  }
+  private fill({ about, remark, part = "", canStand, hasOthers }: AboutBox): void {
+    const { lines, ways } = this;
+    const { box, kinds, isRow, looks, sizes, stands, flags, states, others } = about;
+    lines.kind.show(
+      kinds.map(
+        ({ kind, says, isOn, isOff }): Option => ({
+          ...{ says, isOn, isOff, icon: kind ?? "box" },
+          onTry: (isThere) => ways.look(isThere ? { do: "kind", kind } : undefined),
+          onChoose: () => ways.want({ do: "kind", kind }),
+        }),
+      ),
+    );
+    lines.words.show(box.words ?? "", box.name);
+    lines.rows.show([
+      { id: "row", says: "Row", isOn: isRow === true },
+      { id: "column", says: "Column", isOn: isRow === false },
+    ]);
+    lines.looks.show((looks?.states ?? []).map((id) => ({ id, says: id, isOn: id === looks?.is })));
+    lines.newLook.show("", "New state");
+    lines.sizes.forEach((one, way) => one.show(sizes[way as 0 | 1], box.kind));
+    const screens = Object.keys(SCREENS) as readonly Screen[];
+    lines.screens.show(screens.map((id) => ({ id, says: id, isOn: isScreen(box, id) })));
+    if (stands) {
+      lines.places.show(stands, canStand);
+      lines.fills.setAttribute("aria-pressed", String(stands.includes("fill")));
+    }
+    lines.others.setAttribute("aria-disabled", String(!hasOthers));
+    lines.flags.show(flags.map(({ flag, ...one }) => ({ ...one, id: flag })));
+    lines.state.show(box.onlyIn ?? "", "always there");
+    lines.always.hidden = box.onlyIn === undefined;
+    lines.states.replaceChildren(
+      ...(states ?? []).map((state) => Object.assign(make("option"), { value: state })),
+    );
+    lines.remark.show(remark, "for whoever builds it");
+    tell(lines.more, others.join(", "));
+    lines.part.querySelector("span")?.replaceChildren(part);
+    lines.part.setAttribute("aria-label", `Go to ${part}`);
+  }
+}
