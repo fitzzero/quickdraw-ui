@@ -192,3 +192,50 @@ function countOffInked({
   }
   return { share: off / Math.max(1, inked), colorful, browserColorful };
 }
+
+/** How far a part of a picture is from the other one, on average, when that is moved by so many pixels of the screen. */
+export interface Shift {
+  readonly across: number;
+  readonly down: number;
+  readonly off: number;
+}
+/** Tries it moved by a pixel in each direction, and not at all. What fits best comes first. `clip` is in pixels of the page. */
+export async function shifted(
+  page: Page,
+  pictures: { readonly html: Buffer; readonly engine: Buffer },
+  clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+): Promise<readonly Shift[]> {
+  const [html, engine] = [await read(page, pictures.html), await read(page, pictures.engine)];
+  return page.evaluate(tryShifts, { html, engine, clip });
+}
+function tryShifts({
+  html,
+  engine,
+  clip,
+}: {
+  html: ImageData;
+  engine: ImageData;
+  clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+}): readonly Shift[] {
+  const by = devicePixelRatio;
+  const [left, top] = [Math.round(clip.x * by) + 1, Math.round(clip.y * by) + 1];
+  const right = Math.min(html.width, Math.round((clip.x + clip.width) * by)) - 1;
+  const bottom = Math.min(html.height, Math.round((clip.y + clip.height) * by)) - 1;
+  const offBy = (across: number, down: number): number => {
+    let [sum, count] = [0, 0];
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) {
+        const [a, b] = [(y * html.width + x) * 4, ((y + down) * html.width + x + across) * 4];
+        for (let color = 0; color < 3; color++) {
+          sum += Math.abs((html.data[a + color] ?? 0) - (engine.data[b + color] ?? 0));
+        }
+        count += 3;
+      }
+    }
+    return sum / count;
+  };
+  const steps = [-1, 0, 1];
+  return steps
+    .flatMap((down) => steps.map((across) => ({ across, down, off: offBy(across, down) })))
+    .sort((one, other) => one.off - other.off);
+}

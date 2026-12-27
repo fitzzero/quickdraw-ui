@@ -309,8 +309,13 @@ function drawInto(context: CanvasRenderingContext2D, loaded: Loaded, goal: Rect)
   context.rect(left, top, wide, high);
   context.clip();
   const [across, down] = [wide * by.wide, high * by.high];
-  const from = "imageSmoothingQuality" in context ? image : halved(loaded, across, down);
-  context.imageSmoothingQuality = "high";
+  let from: CanvasImageSource = image;
+  // Whoever sets this where nobody knows it only gives the context something that looks as if.
+  if ("imageSmoothingQuality" in context) {
+    context.imageSmoothingQuality = "high";
+  } else {
+    from = halved(loaded, across, down);
+  }
   context.drawImage(from, left - (across - wide) / 2, top - (down - high) / 2, across, down);
 }
 /**
