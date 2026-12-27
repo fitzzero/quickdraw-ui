@@ -1,5 +1,4 @@
 // A picture that a browser has loaded and unpacked, and how it's drawn on a canvas.
-import { fitted } from "#engine/face";
 import type { Rect } from "#engine/shape";
 
 export type Size = Pick<Rect, "wide" | "high">;
@@ -66,22 +65,19 @@ function clipTo(context: CanvasRenderingContext2D, { wide, high }: Size, round: 
   context.arcTo(0, 0, wide, 0, corner);
   context.clip();
 }
-/** Draws it from the corner of the canvas on, as large as this. All four sides stand on whole pixels, as in browsers. */
+/** Draws it from the corner of the canvas on, into a box of this size with round corners. `goal` is where all of it goes. */
 export function paintInto(
   context: CanvasRenderingContext2D,
   loaded: Loaded,
   size: Size,
-  { round, isWhole }: { readonly round: number; readonly isWhole: boolean },
+  round: number,
+  goal: Rect,
 ): void {
   clipTo(context, size, round);
   const { image, by } = loaded;
-  const goal = fitted(size, loaded, isWhole);
-  const [left, top] = [Math.round(goal.x), Math.round(goal.y)];
-  const right = Math.round(goal.x + goal.wide);
-  const bottom = Math.round(goal.y + goal.high);
-  const [wide, high] = [Math.max(1, right - left), Math.max(1, bottom - top)];
+  const { x, y, wide, high } = goal;
   context.beginPath();
-  context.rect(left, top, wide, high);
+  context.rect(x, y, wide, high);
   context.clip();
   const [across, down] = [wide * by.wide, high * by.high];
   let from: CanvasImageSource = image;
@@ -91,7 +87,7 @@ export function paintInto(
   } else {
     from = halved(loaded, across, down);
   }
-  context.drawImage(from, left - (across - wide) / 2, top - (down - high) / 2, across, down);
+  context.drawImage(from, x - (across - wide) / 2, y - (down - high) / 2, across, down);
 }
 /**
  * However much smaller a picture gets, Firefox only looks at four of its pixels for each of the new ones, and what lies
@@ -100,7 +96,7 @@ export function paintInto(
 function halved({ image, wide, high }: Loaded, across: number, down: number): CanvasImageSource {
   let from: CanvasImageSource = image;
   let [w, h] = [wide, high];
-  while (w > across * 2 && h > down * 2) {
+  while (w > Math.max(1, across * 2) && h > Math.max(1, down * 2)) {
     [w, h] = [Math.ceil(w / 2), Math.ceil(h / 2)];
     const half = document.createElement("canvas");
     [half.width, half.height] = [w, h];

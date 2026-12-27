@@ -1,44 +1,13 @@
 // The engine draws a picture as the browser does: on the same pixels, with the same corners, and as sharp.
-import { expect, type Page, test } from "playwright/test";
-import { open, people, setPlain, settled, there } from "./faces";
+import { expect, test } from "playwright/test";
+import { expectOnPixels, open, people, setPlain, settled, there } from "./faces";
 import { Gallery } from "./gallery";
-import { expectSame, shifted } from "./pictures";
+import { expectSame } from "./pictures";
 
 const gallery = new Gallery();
 test.beforeAll(() => gallery.open());
 test.afterAll(() => gallery.close());
 test.use({ viewport: { width: 390, height: 700 } });
-
-/** How far a color may be off on average, because each of them makes a picture smaller in its own way. */
-const OFF = 2.5;
-/** The edge lies over the picture, and Firefox rounds that one in its own way. */
-const EDGE = 3;
-
-/** Every picture lies where it does in the HTML, and not a pixel beside that. */
-async function expectOnPixels(
-  page: Page,
-  pictures: { readonly html: Buffer; readonly engine: Buffer },
-  count: number,
-  isLeftOut: (src: string) => boolean = () => false,
-): Promise<void> {
-  const clips = await page.locator("[data-picture]").evaluateAll(
-    (found, by) =>
-      found.map((box) => {
-        const { x, y, width, height } = box.getBoundingClientRect();
-        const clip = { x: x + by, y: y + by, width: width - by * 2, height: height - by * 2 };
-        return { clip, src: box.querySelector("img")?.src ?? "" };
-      }),
-    EDGE,
-  );
-  expect(clips).toHaveLength(count);
-  for (const { clip, src } of clips) {
-    if (!isLeftOut(src)) {
-      const [best] = await shifted(page, pictures, clip);
-      expect.soft(best, src).toMatchObject({ across: 0, down: 0 });
-      expect.soft(best?.off, src).toBeLessThan(OFF);
-    }
-  }
-}
 
 for (const look of ["round", "lines"] as const) {
   test(`a picture lies on the pixels where the browser has it: ${look}`, async ({

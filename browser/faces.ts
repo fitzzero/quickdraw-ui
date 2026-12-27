@@ -3,7 +3,7 @@ import { build } from "esbuild";
 import { expect, type Page, test } from "playwright/test";
 import type { App, Look, Person, State } from "./faces-app";
 import type { Gallery } from "./gallery";
-import { expectSame } from "./pictures";
+import { expectSame, shifted } from "./pictures";
 
 export type Shown = Window & App;
 export interface Opened {
@@ -37,7 +37,7 @@ export async function open(
     }
   }
   await page.goto(`/box/index.html?${asked}`);
-  const app = '<div id="app" style="width:390px;height:700px"></div>';
+  const app = '<div id="app" style="width:100%;height:700px"></div>';
   await page.setContent(
     `<!doctype html><html lang="en"><title>Faces</title><style>body{margin:0}</style>${app}</html>`,
   );
@@ -119,6 +119,37 @@ export async function looksTheSame(page: Page, isPlain: boolean): Promise<Buffer
   await expectSame(page, test.info(), { html, engine });
   return own;
 }
+/** How far a color may be off on average, because each of them makes a picture smaller in its own way. */
+const OFF = 2.5;
+/** The edge lies over the picture, and Firefox rounds that one in its own way. */
+const EDGE = 3;
+
+/** Every picture lies where it does in the HTML, and not a pixel beside that. */
+export async function expectOnPixels(
+  page: Page,
+  pictures: { readonly html: Buffer; readonly engine: Buffer },
+  count: number,
+  isLeftOut: (src: string) => boolean = () => false,
+): Promise<void> {
+  const clips = await page.locator("[data-picture]").evaluateAll(
+    (found, by) =>
+      found.map((box) => {
+        const { x, y, width, height } = box.getBoundingClientRect();
+        const clip = { x: x + by, y: y + by, width: width - by * 2, height: height - by * 2 };
+        return { clip, src: box.querySelector("img")?.src ?? "" };
+      }),
+    EDGE,
+  );
+  expect(clips).toHaveLength(count);
+  for (const { clip, src } of clips) {
+    if (!isLeftOut(src)) {
+      const [best] = await shifted(page, pictures, clip);
+      expect.soft(best, src).toMatchObject({ across: 0, down: 0 });
+      expect.soft(best?.off, src).toBeLessThan(OFF);
+    }
+  }
+}
+
 /** Where every box is. */
 export const placesIn = (page: Page): Promise<readonly string[]> =>
   page.locator('#app [class^="b"]').evaluateAll((all) =>

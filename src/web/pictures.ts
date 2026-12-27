@@ -1,6 +1,7 @@
 // How letters become shapes: a picture of each line, drawn by the browser's own 2D canvas. It's the only
 // file that knows. Another way goes in here, and into how the painter takes pictures over. What code gives to a picture
 // goes the same way: one more piece, as large as on the screen.
+import { fitted } from "#engine/face";
 import { TIE } from "#engine/places";
 import type { Piece, Rect, Shapes } from "#engine/shape";
 import type { Color, Letters } from "#skin/skin";
@@ -63,6 +64,9 @@ export class Pictures {
   readonly fresh: Piece[] = [];
   /** The number of the oldest picture that was used since somebody set this. */
   oldest = 1;
+  /** How far from a whole pixel of the screen the page begins, or the row, to which the next ones belong. */
+  across = 0;
+  down = 0;
   store = document.createElement("canvas");
   private readonly host = document.createElement("div");
   private readonly home: ShadowRoot;
@@ -175,27 +179,31 @@ export class Pictures {
   /** Puts a picture on the list, on exactly the pixels that its box has. */
   show(shown: Shown, place: number, shapes: Shapes): void {
     const { scale } = this;
-    const { src, rect, round, isWhole } = shown;
-    const { x, y } = rect;
-    const from = (at: number): number => Math.floor(at * scale + 0.5 + TIE);
-    const [wide, high] = [from(x + rect.wide) - from(x), from(y + rect.high) - from(y)];
+    const { src, loaded, rect, round, isWhole } = shown;
+    const [x, y] = [this.across + rect.x * scale, this.down + rect.y * scale];
+    const [w, h] = [rect.wide * scale, rect.high * scale];
+    const [[left, wide], [top, high]] = [onPixels(x, w, HALF), onPixels(y, h, HALF)];
     if (wide < 1 || high < 1) {
       return;
     }
-    const key = `${wide}|${high}|${round}|${isWhole}|${src}`;
-    const { coarse } = this;
-    const size = { wide: Math.ceil(wide / coarse), high: Math.ceil(high / coarse) };
-    const { piece, number } = this.kept(key, () => this.paint(shown, size));
+    const all = fitted({ wide: w, high: h }, loaded, isWhole);
+    const [across, wideAll] = onPixels(x + all.x, all.wide, JUST);
+    const [down, highAll] = onPixels(y + all.y, all.high, JUST);
+    const goal = { x: across - left, y: down - top, wide: wideAll, high: highAll };
+    const key = [wide, high, round, ...Object.values(goal), src].join("|");
+    const { piece, number } = this.kept(key, () => this.paint(shown, { wide, high }, goal));
     this.oldest = Math.min(this.oldest, number);
-    shapes.picture({ x, y, wide: wide / scale, high: high / scale }, piece, place);
+    shapes.picture({ ...rect, wide: wide / scale, high: high / scale }, piece, place);
   }
-  private paint({ loaded, round, isWhole }: Shown, size: Size): Picture {
+  private paint({ loaded, round }: Shown, { wide, high }: Size, goal: Rect): Picture {
     const { context, scale, coarse } = this;
-    const { piece, number } = this.shelves.add(size.wide, size.high);
+    const { piece, number } = this.shelves.add(Math.ceil(wide / coarse), Math.ceil(high / coarse));
     context.save();
     context.setTransform(1, 0, 0, 1, piece.u, piece.v);
     context.clearRect(0, 0, piece.wide, piece.high);
-    paintInto(context, loaded, piece, { round: (round * scale) / coarse, isWhole });
+    const by = 1 / coarse;
+    const all = { x: goal.x * by, y: goal.y * by, wide: goal.wide * by, high: goal.high * by };
+    paintInto(context, loaded, piece, round * scale * by, all);
     context.restore();
     this.hand(piece);
     return { ...ALONE, piece, number };
@@ -309,6 +317,16 @@ export class Pictures {
   }
 }
 
+/**
+ * On which pixels something begins that goes from here on, and how many it has. A browser rounds each side by itself,
+ * wherever that is on the page. So all of a picture can begin a pixel further out than from the corner of its box.
+ */
+function onPixels(from: number, size: number, half: number): readonly [from: number, many: number] {
+  const [start, end] = [Math.floor(from + half), Math.floor(from + size + half)];
+  return [start, end - start];
+}
+/** Boxes are rounded as the painter does it. For what lies in one, a browser only cuts off less than a 64th before that. */
+const [HALF, JUST] = [0.5 + TIE, 0.5 + 1 / 128];
 /** What a picture has nothing to say about, because only letters need that. */
 const ALONE = { left: 0, up: 0, isColor: true, isOnWhite: false };
 /** No browser has more room than that in one canvas on every device. */
