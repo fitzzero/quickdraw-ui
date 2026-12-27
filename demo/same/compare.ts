@@ -61,8 +61,26 @@ export class Comparison {
     const ruler = newRuler(twin);
     layOut(twin.part, ruler, { wide, high });
     const texts = [...textsOf(twin, [ruler, this.board], twin.part)];
-    return { ...summed([...boxesOf(twin, twin.part)]), texts };
+    const all = [...boxesOf(twin, twin.part)];
+    if (writeIn(twin)) {
+      // It's the same ruler, so whatever it still knows from before has to be true.
+      layOut(twin.part, ruler, { wide, high });
+      all.push(...boxesOf(twin, twin.part));
+    }
+    return { ...summed(all), texts };
   }
+}
+/** Somebody writes two lines more into each field that grows. Says whether any of them is higher by that. */
+function writeIn(twin: Twin): boolean {
+  const { root, fields } = twin;
+  for (const field of root.querySelectorAll("textarea")) {
+    const spot = twin.boxAt(field.parentElement);
+    if (spot && fields.grows(spot)) {
+      field.value += "\nand\nmore";
+      fields.note(spot);
+    }
+  }
+  return fields.hasGrown();
 }
 export function summed(all: readonly Difference[]): Omit<Compared, "texts"> {
   const worst = all.reduce<Difference | undefined>(

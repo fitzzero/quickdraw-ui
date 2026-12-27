@@ -53,6 +53,10 @@ const talk = (lines: number) =>
         Save: button("Save"),
       }),
     }),
+    // Notes, and the one that somebody has written in last is the first one.
+    Notes: screen({
+      All: column.rest.scrolls({ Note: row.many({ Words: field("Note").rest.linesUpTo(4) }) }),
+    }),
     // Four at once, high enough for all that stands in them.
     Texts: screen.row({
       One: field("One").rest.high(676),
@@ -78,6 +82,12 @@ export interface State extends Values {
   readonly texts?: readonly string[];
   /** With this, it's the page with a list of so many lines, and a field at its end. */
   readonly form?: number;
+  /** With these, it's the page with notes. */
+  readonly notes?: readonly Note[];
+}
+export interface Note {
+  readonly id: number;
+  readonly words: string;
 }
 /** What the window has of it. */
 export interface App {
@@ -110,8 +120,23 @@ const own: Screen<State> = {
     return pageOf(now);
   },
 };
+/** Each of them goes to the top as soon as somebody writes in it. */
+const notesOf = (notes: readonly Note[]): Filled =>
+  fill(Talk, "Notes", {
+    Note: each(notes, ({ id, words }) => ({
+      Words: {
+        value: words,
+        onType: (now: string) =>
+          set({ notes: [{ id, words: now }, ...notesNow().filter((one) => one.id !== id)] }),
+      },
+    })),
+  });
+const notesNow = (): readonly Note[] => state.notes ?? [];
 function pageOf({ isPhone, said, sends, isHigher, isOff, texts, form, ...values }: State): Filled {
   const Now = isHigher ? Higher : Talk;
+  if (values.notes) {
+    return notesOf(values.notes);
+  }
   if (texts) {
     const at = (number: number) => ({ value: texts[number] ?? "", onType: () => undefined });
     return fill(Talk, "Texts", { One: at(0), Two: at(1), Three: at(2), Four: at(3) });

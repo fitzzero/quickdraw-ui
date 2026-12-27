@@ -29,7 +29,7 @@ export interface Part {
   readonly y: number[];
   readonly w: number[];
   readonly h: number[];
-  /** How often a box came, went, or got other words. */
+  /** How often a box came, went, or got other words, or a field another height by them. */
   changes: number;
   /** How often `layOut` found another place or size for a box. Whoever drew it before that does it again. */
   moves: number;

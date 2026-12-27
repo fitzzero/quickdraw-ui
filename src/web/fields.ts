@@ -81,6 +81,10 @@ export class Fields {
       const before = this.lines.get(this.elementAt(part, at));
       return part.isThere[at] && this.linesAt(part, at) !== before;
     });
+    for (const { part } of grown) {
+      // The engine keeps how high a row is until something in it has changed.
+      part.changes += 1;
+    }
     return grown.length > 0;
   }
   /** How many lines stand in a field that grows. */

@@ -1,7 +1,8 @@
-// A field that grows at the end of a list, such as a remark below many others. It gets higher at the edge of what one sees,
-// and one still sees what one types.
+// Fields that grow in a list. One at its end, such as a remark below many others, gets higher at the edge of what one sees,
+// and one still sees what one types. And with one in each row, whoever writes stays with theirs, wherever it goes.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { App, State } from "./lines-app";
+import { expectSame } from "./pictures";
 import { runApp } from "./run-app";
 
 const [LINE, ONE] = [22, 44];
@@ -54,5 +55,52 @@ for (const isPlain of [false, true]) {
     const to = await view.evaluate(({ scrollTop }) => scrollTop);
     expect(to - from).toBeGreaterThan(LINE * 3);
     expect(to - from).toBeLessThan(LINE * 5 + ONE);
+  });
+
+  test(`a note goes to the top, and one goes on writing there (drawn by the ${isPlain ? "browser" : "engine"})`, async ({
+    page,
+  }, info) => {
+    await runApp(page, "lines-app.ts", [390, 600], isPlain);
+    const long = Array.from({ length: 20 }, (_, k) => `Line ${k}`).join("\n");
+    const all = ["One", "Two", long, "Four", "Five"].map((words, id) => ({ id, words }));
+    await set(page, { notes: all });
+    const notes = page.getByRole("textbox", { name: "Note" });
+    const first = notes.first();
+    const highs = (): Promise<readonly number[]> =>
+      notes.evaluateAll((fields) => fields.map((one) => one.getBoundingClientRect().height));
+    expect(await highs()).toEqual([ONE, ONE, ONE + LINE * 3, ONE, ONE]);
+    // The second line comes while the note is still on its way.
+    for (const [nth, words] of [
+      [2, long],
+      [3, "Four"],
+    ] as const) {
+      await notes.nth(nth).focus();
+      await notes.nth(nth).evaluate((one) => {
+        const field = one as HTMLTextAreaElement;
+        field.setSelectionRange(field.value.length, field.value.length);
+      });
+      await page.keyboard.type(" and\nmore");
+      await expect(first).toBeFocused();
+      await expect(first).toHaveValue(`${words} and\nmore`);
+      // One sees the line that one types in, also when it's far down in a long text.
+      const rest = await first.evaluate(
+        ({ scrollTop, scrollHeight, clientHeight }) => scrollHeight - clientHeight - scrollTop,
+      );
+      expect(rest).toBeLessThan(LINE);
+    }
+    expect(await highs()).toEqual([ONE + LINE, ONE + LINE * 3, ONE, ONE, ONE]);
+    await page.waitForTimeout(400);
+    // It's the first one already. So the next line only pushes the others down, and they go at once.
+    await page.keyboard.press("Enter");
+    expect(await page.locator('[style*="translate"]').count()).toBe(0);
+    expect(await highs()).toEqual([ONE + LINE * 2, ONE + LINE * 3, ONE, ONE, ONE]);
+    if (!isPlain) {
+      // With the focus, the browser shows the words of a field, and without it the engine does.
+      await first.blur();
+      const engine = await page.screenshot();
+      await page.evaluate(() => (window as unknown as { app: App }).app.setPlain(true));
+      await expect(page.locator("canvas")).toBeHidden();
+      await expectSame(page, info, { html: await page.screenshot(), engine });
+    }
   });
 }
