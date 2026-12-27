@@ -5,7 +5,7 @@ import type { Follow } from "#board/strokes";
 import { onPane } from "#board/view";
 import type { Hand, Who } from "#board/wire";
 import type { Color } from "#skin/skin";
-import { css } from "#twin/css";
+import { css } from "#twin/color";
 import { seenRect } from "#web/board/aim";
 import { nameAgain } from "#web/board/mark-picked";
 import type { Over } from "#web/board/over";

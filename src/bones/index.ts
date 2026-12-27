@@ -1,6 +1,7 @@
 export type { Change, Did } from "#bones/act";
 export { find, insideOf, partOf, short } from "#bones/address";
-export { type Answer, change } from "#bones/change";
+export type { Answer } from "#bones/change";
+export { change } from "#bones/lines";
 export type { Where } from "#bones/edit";
 export { type Needed, needs, type Own } from "#bones/needs";
 export { PAGE } from "#bones/page";

@@ -182,6 +182,7 @@ export class Stage {
       isMoving = sheet.glide.step(passed) || isMoving;
       isMoving = (!act && goTo(sheet, passed)) || isMoving;
     }
+    this.surface.isMoving = isMoving || act !== undefined;
     return isMoving;
   }
 }

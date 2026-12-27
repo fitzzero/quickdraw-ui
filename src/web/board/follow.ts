@@ -180,10 +180,10 @@ export class Following {
   }
   /** Somebody has pushed the board or zoomed, has begun to draw, or has selected something. */
   private get isTaken(): boolean {
-    const { view, goal, act, picked, noted } = this.surface;
+    const { view, goal, act, selected } = this.surface;
     // Two fingers that only rest on a trackpad can say that they scroll, by nothing.
     const isMoved = goal !== undefined || !this.view || !isAlike(view, this.view);
-    return isMoved || act !== undefined || (picked ?? noted) !== undefined;
+    return isMoved || act !== undefined || selected !== undefined;
   }
   /** The view in which one sees where they are. Mostly it's this one. */
   private viewFrom(view: View): View {

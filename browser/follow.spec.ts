@@ -16,7 +16,10 @@ interface Bench {
     readonly hand: (hand: object) => void;
     readonly send: (sent: object) => Promise<unknown>;
   };
-  readonly seats: readonly { readonly handEars: ReadonlySet<(hand: object) => void> }[];
+  readonly seats: readonly {
+    readonly hand: (hand: object) => void;
+    readonly handEars: ReadonlySet<(hand: object) => void>;
+  }[];
 }
 const AGENT = "Ada's agent";
 const pagesOf = (count: number): readonly string[] =>
@@ -51,17 +54,48 @@ const draw = (
     ] as const,
   );
 
-/** Whether all of these pages are in Ben's window, below the head of the app and above the bar. */
+/** Whether all of these pages have come to Ben, and are in his window: below the head of the app, above the bar. */
 async function isInSight(ben: Board, names: readonly string[]): Promise<boolean> {
-  const rects = await Promise.all(names.map((name) => ben.where(name)));
-  return rects.every(
-    ({ x, y, wide, high }) => x > 801 && y > 44 && x + wide < 1600 && y + high < 700,
-  );
+  for (const name of names) {
+    if (!(await ben.isShown(name))) {
+      return false;
+    }
+    const { x, y, wide, high } = await ben.where(name);
+    if (x <= 801 || y <= 44 || x + wide >= 1600 || y + high >= 700) {
+      return false;
+    }
+  }
+  return true;
 }
 /** His view, by where a page is. */
 const viewOf = async (ben: Board, name = "Page 1"): Promise<string> => {
   const { x, y, wide } = await ben.where(name);
   return [x, y, wide].map(Math.round).join(" ");
+};
+/** How wide his first page is, in so many pictures one after another, and where it stands. */
+const viewsOf = async (page: Page, count: number): Promise<readonly string[]> => {
+  const his = page.frames().find((one) => one.url().endsWith("ben"));
+  const seen = await his?.evaluate(
+    (most) =>
+      new Promise<readonly string[]>((then) => {
+        const { board } = globalThis as unknown as {
+          readonly board: { where: (at: string) => { x: number; y: number; wide: number } };
+        };
+        const all: string[] = [];
+        const look = (): void => {
+          const { x, y, wide } = board.where("Page 1");
+          all.push([wide, x, y].map(Math.round).join(" "));
+          if (all.length < most) {
+            requestAnimationFrame(look);
+          } else {
+            then(all);
+          }
+        };
+        look();
+      }),
+    count,
+  );
+  return seen ?? [];
 };
 const isFollowed = (board: Board, name: string): Promise<void> =>
   expect(board.button(`You follow ${name}`)).toHaveAttribute("aria-pressed", "true");
@@ -135,16 +169,23 @@ test("the view goes along with somebody's mouse, but not with every move of it",
   await pointTo("Page 9", 0.1, 5);
   await page.waitForTimeout(500);
   expect(await viewOf(ben)).toBe(there);
-  // Her mouse passes three pages in less time than anybody would stay there.
-  const views = new Set<string>();
-  for (const name of ["Page 10", "Page 11", "Page 12", "Page 9"]) {
-    await pointTo(name);
-    await page.waitForTimeout(40);
-    views.add(await viewOf(ben));
-  }
-  await page.waitForTimeout(500);
-  views.add(await viewOf(ben));
-  expect([...views]).toEqual([there]);
+  // In 0.2 seconds she looks at three other pages, and then at this one again. His window says where its view is,
+  // picture by picture.
+  const views = viewsOf(page, 60);
+  await page.evaluate(
+    async (names) => {
+      const [her] = (window as unknown as Bench).seats;
+      for (const box of names) {
+        her?.hand({ box, does: "looks" });
+        await new Promise((then) => {
+          setTimeout(then, 50);
+        });
+      }
+    },
+    ["Page 10", "Page 11", "Page 12", "Page 9"],
+  );
+  expect(new Set(await views).size).toBe(1);
+  expect(await viewOf(ben)).toBe(there);
 });
 
 test("it ends with one's own move, whatever that is", async ({ page }) => {
@@ -261,32 +302,15 @@ test.describe("with movement", () => {
     await ben.button("Follow Ada").click();
     await expect.poll(() => isInSight(ben, ["Page 1"])).toBe(true);
     await page.waitForTimeout(700);
-    const his = page.frames().find((one) => one.url().endsWith("ben"));
-    const seen = his?.evaluate(
-      () =>
-        new Promise<readonly number[]>((then) => {
-          const { board } = globalThis as unknown as {
-            readonly board: { where: (at: string) => { x: number; wide: number } };
-          };
-          const all: number[] = [];
-          const look = (): void => {
-            all.push(board.where("Page 1").wide);
-            if (all.length < 120) {
-              requestAnimationFrame(look);
-            } else {
-              then(all);
-            }
-          };
-          look();
-        }),
-    );
+    const views = viewsOf(page, 120);
     await page.mouse.move(...(await ada.spot("Page 12")));
-    const wides = (await seen) ?? [];
+    const wides = (await views).map((view) => Number.parseInt(view, 10));
     await expect.poll(() => isInSight(ben, ["Page 12"])).toBe(true);
     // On its way it goes a bit away from the board, and near the end it's as near as before.
-    expect(new Set(wides.map(Math.round)).size).toBeGreaterThan(5);
+    expect(new Set(wides).size).toBeGreaterThan(5);
     expect(Math.min(...wides)).toBeLessThan((wides[0] ?? 0) * 0.9);
     await page.waitForTimeout(900);
+    const his = page.frames().find((one) => one.url().endsWith("ben"));
     const pictures = await his?.evaluate(
       () =>
         new Promise<number>((then) => {

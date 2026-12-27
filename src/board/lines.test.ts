@@ -9,7 +9,7 @@ import { type ActiveNote, Room } from "#board/room";
 import { clusterRows, laySpots, type Lies, rowsOf, sayRows, type Size } from "#board/rows";
 import { doneOf } from "#board/stroke";
 import type { Beside, Sent, Who } from "#board/wire";
-import { change } from "#bones/change";
+import { change } from "#bones/lines";
 import { PAGE } from "#bones/page";
 import { readText, writeText } from "#bones/text";
 import { type Box, equal, type Tree } from "#bones/tree";

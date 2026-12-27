@@ -2,7 +2,7 @@
 import { keyOf } from "#board/whereabouts";
 import type { Who } from "#board/wire";
 import type { Color } from "#skin/skin";
-import { css } from "#twin/css";
+import { css } from "#twin/color";
 import { STAR } from "#web/board/other";
 import { put } from "#web/board/put";
 import { isDarkInk } from "#web/letters/units";
