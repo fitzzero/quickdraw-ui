@@ -2,10 +2,10 @@
 
 ## What an app downloads
 
-[The small app](../README.md#use-it-in-an-app) is 50 KB, compressed and with everything in it. An app loads only the parts that it imports:
+[The small app](../README.md#use-it-in-an-app) is about 50 KB, compressed and with everything in it. An app loads only the parts that it imports:
 
-- **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds 12 KB.
-- **A board** is 228 KB. An app without one loads none of it.
+- **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds about 12 KB.
+- **A board** is about 230 KB. An app without one loads none of it.
 - **Trying a page** on a board comes with an `import()` of its own, as soon as the board is at rest.
 
 `bun run size` says how large each part is. Each has a budget, and CI refuses whatever goes beyond it.

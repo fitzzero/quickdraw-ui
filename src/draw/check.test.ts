@@ -252,8 +252,8 @@ const mistakes: readonly Mistake[] = [
     `Property '"Home.Hint: can't take the rest: in a box that scrolls, there is no end to the room"' is missing in type`,
   ],
   [
-    "rest in a list that scrolls",
-    `Home: screen({\n  List: column.rest.scrolls({ Hint: text.rest }),\n}),`,
+    "rest in a list that scrolls from the end",
+    `Home: screen({\n  List: column.rest.scrollsFromTheEnd({ Hint: text.rest }),\n}),`,
     1,
     `Property '"Home.List.Hint: can't take the rest: in a box that scrolls, there is no end to the room"' is missing in type`,
   ],
@@ -318,7 +318,7 @@ it("takes an address exactly when the tree finds it", () => {
 });
 
 const FACTS =
-  "above at behind below high inFrontOf leftOf many onlyIn over rest rightOf scrolls thick to turned wide";
+  "above at behind below high inFrontOf leftOf many onlyIn over rest rightOf scrolls scrollsFromTheEnd thick to turned wide";
 it.each([
   ["box.", `${FACTS} row column`],
   // Only what somebody can use can be disabled, and a field is never on.

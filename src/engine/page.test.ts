@@ -17,7 +17,15 @@ import {
   text,
   title,
 } from "#draw/index";
-import { type Cell, type Cells, isLifted, isScroller, type Page, prepare } from "#engine/page";
+import {
+  type Cell,
+  type Cells,
+  isInHanging,
+  isLifted,
+  isScroller,
+  type Page,
+  prepare,
+} from "#engine/page";
 import { bones } from "#skin/bones";
 import { larger, withoutNames } from "#skin/skin";
 
@@ -297,6 +305,19 @@ it("knows in which box that scrolls each box stands", () => {
   expect(places(page)).toEqual({ Home: 0, Strip: 1, Tag: 2, List: 1, Chat: 3, Ask: 0, Go: 0 });
   // A row counts for itself.
   expect(places(cell(page, "Chat").rows as Cells)).toEqual({ Chat: 0, Name: 1 });
+});
+
+it("knows which boxes stand in one that opens at its end", () => {
+  const home = drawing({
+    Home: screen({
+      Log: column.scrollsFromTheEnd({ Line: text.many, Tags: row.scrolls({ Tag: text.many }) }),
+      List: column.scrolls({ Chat: text.many }),
+    }),
+  });
+  const page = pageOf(home, "Home");
+  const last = page.cells.filter((one) => isInHanging(page, one)).map((one) => one.box.name);
+  // The tags open at their beginning, wherever they stand themselves.
+  expect(last).toEqual(["Line", "Tags"]);
 });
 
 it("makes a page of a drawing that no code gives anything", () => {

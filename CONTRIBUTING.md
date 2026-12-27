@@ -35,7 +35,7 @@
 | `src/web`       | The web player. It runs a page: the HTML, what a person does with it, and the picture.      |
 | `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.  |
 | `src/web/try`   | A drawn page that fills the window and works, although no code is behind it.                |
-| `demo`          | [The lab](docs/lab.md): a board, two at one board, the small app, and test pages.           |
+| `demo`          | [The lab](docs/lab.md): a board, two at one board, small apps, and test pages.              |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                      |
 | `scripts`       | What an app downloads, how fast boards, lists and looks are, pictures, checks, and the log. |
 | `changes`       | What the next release changes for an app, in one file for each pull request.                |

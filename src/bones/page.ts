@@ -22,7 +22,8 @@ const WORDS = `One line is one box.
              rest: all the room the others leave
  8 many      one is drawn, any number can be there
  9 state     only in empty: there only in the state "empty" of the box around it
-10 scrolls   it can hold more than fits
+10 scrolls   it can hold more than fits, and opens at its first entry.
+             scrolls from the end: it opens at its last one, such as the newest message of a chat
 11 over      over Home: lies on Home and takes no room. It covers all of it, unless it has a size or a place
 12 place     middle, left, right, top, bottom, top left, top middle, bottom middle, left middle, right middle:
              it sits there, only as big as what is inside. turned 30 left. 400 behind Home, in front of Home,

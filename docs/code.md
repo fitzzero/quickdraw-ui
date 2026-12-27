@@ -69,6 +69,7 @@ const chats: Screen<State> = {
 - **An item is known by its `id`.** So a row stays the same one when it moves, with its focus. A text or a number is its own `id`.
 - **A row runs again only when its item is another one,** or the third value of `each`, which all rows share. So an item gets replaced, never changed: `{ ...chat, name }`.
 - **Whatever a row shows comes from its item, or from that third value.** For today's date, it's `each(plants, (plant, today) => ({ ... }), today)`. `set` is always the same one, so a row may also take it from around itself. When all rows need several things, put them into an object, and hand on the same one as long as nothing in it has changed.
+- **In a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls),** what one sends oneself comes into sight wherever one was, as long as it's in the state when the press is over. So show it at once, and let the server confirm it later.
 - **A list of more than 200 rows** wants a height for them: [Speed](speed.md#long-lists).
 
 ## Pictures
@@ -99,7 +100,7 @@ const turn = (): void => set(({ open }) => ({ open: open === id ? null : id }));
 
 `page.show(next)` puts another page into the place of this one.
 
-- **Whoever goes on begins at the start of the next page,** with the focus on its title. What both pages have stays where it is, such as the list in a sidebar.
+- **Whoever goes on begins at the start of the next page,** with the focus on its title. In a list that scrolls from the end, that's its last entry. What both pages have stays where it is, such as the list in a sidebar.
 - **Whoever goes back is where they were,** at the same row and with the same thing in focus, when the app keeps `page.place()` with the address. That's plain data. The rows can come up to two seconds later, and others can have come above them.
 
 ```ts

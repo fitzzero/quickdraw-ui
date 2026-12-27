@@ -96,7 +96,7 @@ class Dice {
     const about = { name: `B${number}`, ...this.facts() };
     if (depth < DEEPEST && this.is(0.5)) {
       const row = this.is(0.45) && { row: true as const };
-      const scrolls = this.is(0.12) && { scrolls: true as const };
+      const scrolls = this.is(0.12) && scrollsBy(number);
       // Some only put others in order, and show nothing themselves.
       const name = number % 3 === 0 && { name: `${row ? "Row" : "Column"} ${number}` };
       const whole = { ...about, ...name, ...row, ...scrolls, ...this.size([60, 40], [300, 200]) };
@@ -126,13 +126,17 @@ class Dice {
   }
 }
 type Size = readonly [wide: number, high: number];
+/** Every other one opens at its end. */
+const scrollsBy = (number: number): Pick<Facts, "scrolls"> => ({
+  scrolls: number % 2 === 0 || "from the end",
+});
 
 export function randomTree(seed: number, hasLists = false): Tree {
   const dice = new Dice(seed, hasLists);
   const page = {
     ...({ name: "Page", kind: "screen" } as const),
     ...(dice.is(0.35) && { row: true as const }),
-    ...(dice.is(0.12) && { scrolls: true as const }),
+    ...(dice.is(0.12) && scrollsBy(seed)),
   };
   const flow = dice.list(1, 5, () => dice.boxIn(page, 1));
   const under = flow.filter(({ kind, many, onlyIn }) => !kind && !many && !onlyIn);
@@ -185,7 +189,7 @@ export function scrolling({ boxes, arrows }: Tree): Tree {
     const isLong = !box.row && box.inside && (isPage || (box.rest && !box.many));
     return {
       ...box,
-      ...(isLong && { scrolls: true as const }),
+      ...(isLong && { scrolls: box.scrolls ?? true }),
       ...(box.inside && { inside: box.inside.map((one) => change(one)) }),
     };
   };

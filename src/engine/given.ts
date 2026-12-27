@@ -21,6 +21,8 @@ export interface Part {
   readonly y: number[];
   readonly w: number[];
   readonly h: number[];
+  /** How often a box came, went, or got other words. */
+  changes: number;
   /** How often `layOut` found another place or size for a box. Whoever drew it before that does it again. */
   moves: number;
   /** Where a row stands in the box of all rows. */
@@ -43,7 +45,7 @@ export const newPart = (list: Cells): Part => ({
   values: undefined,
   ...{ given: [], isThere: [], words: [] },
   ...{ x: [], y: [], w: [], h: [] },
-  ...{ moves: 0, left: 0, top: 0, number: 0 },
+  ...{ changes: 0, moves: 0, left: 0, top: 0, number: 0 },
   ...{ away: new Set(), rowsFor: new Map(), open: new Set() },
 });
 
@@ -74,6 +76,7 @@ export function take(part: Part, values: unknown): readonly number[] {
       words[at] = says;
     }
   }
+  part.changes += Math.min(1, changed.length);
   return changed;
 }
 

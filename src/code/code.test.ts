@@ -151,7 +151,7 @@ function makeGenerator(seed: number): () => Tree {
     }
     for (const fact of ["row", "rest", "many", "scrolls"]) {
       if (chance(0.15)) {
-        out[fact] = true;
+        out[fact] = fact === "scrolls" && chance(0.5) ? "from the end" : true;
       }
     }
     for (const fact of ["wide", "high", "thick"]) {

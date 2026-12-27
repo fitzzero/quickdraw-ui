@@ -109,7 +109,8 @@ export default drawing({
 ## Lists, states, and what scrolls
 
 - **`.many`** draws one, and any number can be there. Code gives the items.
-- **`.scrolls`** says that a box can hold more than fits. A whole page can do it, too: `screen.scrolls({ ... })`. Whatever has to stay in sight, such as a bar at the top, stands beside the box that scrolls, and not in it.
+- **`.scrolls`** says that a box can hold more than fits. A whole page can do it, too: `screen.scrolls({ ... })`. Whatever has to stay in sight, such as a bar at the top, stands beside the box that scrolls, and not in it. Space, Page Down and their like move the largest one of a page.
+- **`.scrollsFromTheEnd`** opens at the last entry, such as the newest message of a chat. Whoever is at the end stays there, and whoever has scrolled up sees the same as before, whatever comes in at both ends.
 - **`.onlyIn("empty")`** is there only in that state of the box around it, and code says which one it is. A state has any name you like. Said twice, both have to hold: `.onlyIn("loading").onlyIn("slow")`.
 - **`.states({ ... })`** says the same for all boxes in there:
 

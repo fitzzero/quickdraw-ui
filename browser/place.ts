@@ -75,6 +75,14 @@ export const topOf = (page: Page): Promise<readonly [id: string, cut: number]> =
     }
     return ["", 0] as const;
   });
+/** The last chat that begins in sight. */
+export const lastOf = (page: Page): Promise<string> =>
+  list(page).evaluate((view) => {
+    const { bottom } = view.getBoundingClientRect();
+    const rows = [...view.querySelectorAll(".r")];
+    const seen = rows.filter((row) => row.getBoundingClientRect().top < bottom);
+    return /Chat \d+/.exec(seen.at(-1)?.textContent ?? "")?.[0] ?? "";
+  });
 /** How far below the upper edge of the list a chat begins. */
 export const standsAt = (page: Page, id: string): Promise<number> =>
   list(page).evaluate((view, name) => {

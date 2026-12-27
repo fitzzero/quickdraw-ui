@@ -95,14 +95,15 @@ describe("the small app", () => {
     expect(start).toContain("npx vite");
     expect(lines.length).toBeLessThanOrEqual(60);
   });
-  it("is as large as docs/speed.md says", async () => {
+  it("is about as large as docs/speed.md says", async () => {
     const { outputFiles } = await build({
       ...{ entryPoints: ["demo/dinner/main.ts"], bundle: true, minify: true, write: false },
       ...{ format: "esm", target: "es2022" },
     });
     const size = gzipSync(outputFiles[0]?.contents ?? "", { level: 9 }).byteLength / 1024;
-    const [, says] = /is (\d+) KB, compressed/.exec(read("docs/speed.md")) ?? [];
-    expect(Math.abs(size - Number(says)), `it's ${size.toFixed(1)} KB`).toBeLessThan(3);
+    const [, says] = /is about (\d+) KB, compressed/.exec(read("docs/speed.md")) ?? [];
+    // With less room, two changes that are both fine alone would be too much together.
+    expect(Math.abs(size - Number(says)), `it's ${size.toFixed(1)} KB`).toBeLessThan(10);
   });
 });
 

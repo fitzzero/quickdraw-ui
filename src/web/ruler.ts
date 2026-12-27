@@ -61,6 +61,7 @@ export function newRuler(twin: Twin): WebRuler {
   };
   return {
     linesOf,
+    known: new WeakMap(),
     wide: (part, at) => (knownOf(part, at).wide ??= wideOf(part, at)),
     lines: (part, at, room) => {
       const known = knownOf(part, at);
@@ -78,6 +79,25 @@ export function newRuler(twin: Twin): WebRuler {
     scrolled: (part, at) => twin.scrolledTo(part, at),
     stays: (part, at) => hasCursor(twin.root, twin.elementAt(part, at)),
   };
+}
+/**
+ * Where the browser has a box: left, top, width and height, from the corner of its page or row. What is scrolled away
+ * counts as if it weren't.
+ */
+export function placeAt(twin: Twin, part: Part, at: number): readonly number[] {
+  const { zoom } = twin;
+  const { cells, scrollers } = part.list;
+  const from = twin.elementAt(part, 0).getBoundingClientRect();
+  const rect = twin.elementAt(part, at).getBoundingClientRect();
+  const place = [rect.left - from.left, rect.top - from.top, rect.width, rect.height];
+  let [left = 0, top = 0, wide = 0, high = 0] = place.map((size) => size / zoom);
+  for (let inside = cells[at]?.place ?? 0; inside > 0; ) {
+    const scroller = scrollers[inside - 1] ?? 0;
+    const { scrollLeft, scrollTop } = twin.scrollerAt(part, scroller);
+    [left, top] = [left + scrollLeft, top + scrollTop];
+    inside = cells[scroller]?.place ?? 0;
+  }
+  return [left, top, wide, high];
 }
 const widest = (lines: readonly Line[]): number =>
   lines.reduce((most, { wide }) => Math.max(most, wide), 0);
@@ -99,13 +119,17 @@ function roundsUp(root: HTMLElement): boolean {
   probe.remove();
   return isWider;
 }
-/** Lets go of the twin's width for a moment, so that only the words themselves say where lines end. */
+/**
+ * Lets go of the twin's width for a moment, so that only the words themselves say where lines end. The box keeps its
+ * height. Or a list around it would get shorter meanwhile, and whoever is at the far end of that would be pushed.
+ */
 function inOnePiece(element: HTMLElement, zoom: number): readonly Line[] {
   const { style } = element;
-  const before = style.whiteSpace;
-  style.whiteSpace = "pre";
+  const { cssText: before } = style;
+  const { height } = element.getBoundingClientRect();
+  style.cssText = `${before};white-space:pre;min-height:${height / zoom}px`;
   const { lines } = readLines(element, zoom);
-  style.whiteSpace = before;
+  style.cssText = before;
   return lines;
 }
 /** Not always a whole number, and `clientWidth` would round it. */
