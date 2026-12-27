@@ -152,6 +152,48 @@ always("nobody follows a chat that goes to the top", async (page, isPlain) => {
   expect([top?.says, next?.says]).toEqual([third?.says, first?.says]);
 });
 
+/** The page looks at what one sees once it has been at rest for so long, in milliseconds. */
+const AT_REST = 100;
+always("nobody gets pushed after a scroll in the very moment of a look", async (page, isPlain) => {
+  // A test says here when that moment is.
+  await page.addInitScript((soon) => {
+    const later = window.setTimeout;
+    let next: (() => void) | undefined;
+    const wait = (run: () => void, time?: number): number => {
+      if (time !== soon) {
+        return later(run, time);
+      }
+      next = run;
+      return 0;
+    };
+    const looks = (): boolean => {
+      const run = next;
+      next = undefined;
+      run?.();
+      return run !== undefined;
+    };
+    Object.assign(window, { setTimeout: wait, looks });
+  }, AT_REST);
+  const looks = (to?: number): Promise<boolean> =>
+    list(page).evaluate((view, top = view.scrollTop) => {
+      view.scrollTop = top;
+      return (window as unknown as { looks: () => boolean }).looks();
+    }, to);
+  await openChats(page, isPlain);
+  await scrollTo(page, 3);
+  // The rows down there aren't there yet, and the browser hasn't told of this scroll either.
+  expect(await looks(41_037), "somebody waits for that").toBe(true);
+  await drawn(page);
+  await drawn(page);
+  expect(await looks(), "and looks once more after it").toBe(true);
+  const [first, second] = await seenIn(page);
+  await keeps(page, second?.says ?? "", async () => {
+    await page.getByText(first?.says ?? "", { exact: true }).click();
+    await page.mouse.move(1, 1);
+    await focused(page).blur();
+  });
+});
+
 always("nobody gets pushed in a short list, whatever its rows are like", async (page, isPlain) => {
   await page.goto(`/team/index.html${isPlain ? "?plain" : ""}`);
   if (!isPlain) {
