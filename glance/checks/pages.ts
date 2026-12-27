@@ -52,15 +52,15 @@ export function pages(): Found {
       ...[...new Set(missing)].map((word) => `${name} knows "${word}", and its page doesn't`),
     ];
   });
-  // Whoever only reads LANGUAGE.md has to find there what the code does. The prompts stay as they were.
-  const shown = readFileSync(join(import.meta.dirname, "../LANGUAGE.md"), "utf8");
+  // Whoever only reads the page in docs/ has to find there what the code does. The prompts stay as they were.
+  const shown = readFileSync(join(import.meta.dirname, "../../docs/short-text.md"), "utf8");
   const now = LINES.reduce((page, [then, since]) => page.replace(then, since), ours.PAGE);
   const old = [now, SMALL].filter((page) => !shown.includes(page));
   return {
     said: "3 pages with at most 14 lines, and no word that isn't on them",
     wrong: [
       ...wrong,
-      ...old.map((page) => `LANGUAGE.md lacks "${page.split("\n")[0]}" as it is now`),
+      ...old.map((page) => `docs/short-text.md lacks "${page.split("\n")[0]}" as it is now`),
     ],
   };
 }

@@ -6,6 +6,7 @@
       "name": "@fitzzero/quickdraw-ui",
       "devDependencies": {
         "@fitzzero/quickdraw-lint": "^5.3.0",
+        "@fontsource-variable/inter": "^5.3.1",
         "@rallycry/conveyor-skills": "^1.0.33",
         "@types/node": "^24.0.0",
         "@typescript/native-preview": "^7.0.0-dev",
@@ -73,6 +74,8 @@
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.27.7", "", { "os": "win32", "cpu": "x64" }, "sha512-56hiAJPhwQ1R4i+21FVF7V8kSD5zZTdHcVuRFMW0hn753vVfQN8xlx4uOPT4xoGH0Z/oVATuR82AiqSTDIpaHg=="],
 
     "@fitzzero/quickdraw-lint": ["@fitzzero/quickdraw-lint@5.3.0", "", { "peerDependencies": { "oxlint": "^1.52.0", "oxlint-tsgolint": ">=0.15.0" }, "optionalPeers": ["oxlint-tsgolint"], "bin": { "quickdraw-lint": "bin/quickdraw-lint.mjs" } }, "sha512-iFS1+e4Nq4z8KVKDJWatptHOTqHaSe5ID7lDKZI8PPOxz51d+U5mYpt86cwPUFrwK9+WK17VXI882vdbVOFZOg=="],
+
+    "@fontsource-variable/inter": ["@fontsource-variable/inter@5.3.1", "", {}, "sha512-McJ04rv2/XRd98ijTMKdCTKTDn3DLEiKQ3ZwZ2/DZ+SZPLDVyBkmECYEOV322SwIljiiUzis+IZ6NxZ7+bUPQQ=="],
 
     "@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.6.0", "", {}, "sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw=="],
 
