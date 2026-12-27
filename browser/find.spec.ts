@@ -86,8 +86,15 @@ for (const [hand, { width, height }] of HANDS) {
     await board.press(at);
     await isPicked(board, "High scores");
     expect(await board.where("High scores")).toEqual(before);
-    // A mouse has to be quick for that, and a finger needn't hurry.
-    await (hand === "mouse" ? page.mouse.dblclick(...at) : board.press(at));
+    // A mouse has to be quick for that, and a finger needn't hurry. One more that comes right after that still belongs
+    // to it, and takes nothing of what lies there by then.
+    if (hand === "mouse") {
+      await page.mouse.click(...at, { clickCount: 3 });
+    } else {
+      for (const type of ["touchStart", "touchEnd", "touchStart", "touchEnd"] as const) {
+        await board.fingers(type === "touchStart" ? [at] : [], type);
+      }
+    }
     const near = await board.where("High scores");
     expect(near.wide).toBeGreaterThan(width * 0.8);
     expect([near.x > 0, near.x + near.wide < width]).toEqual([true, true]);
@@ -128,6 +135,26 @@ for (const [hand, { width, height }] of HANDS) {
     expect(board.errors).toEqual([]);
   });
 }
+
+test.describe("with movement", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("one press too many doesn't stop the view on its way to a page", async ({ page }) => {
+    const board = await openApp(page);
+    const [x, y] = await board.spot("High scores", 0.55, 0.13);
+    await page.mouse.click(x, y, { clickCount: 3, delay: 20 });
+    const wide = async (): Promise<number> => (await board.where("High scores")).wide;
+    await expect.poll(wide).toBeGreaterThan(DESK.width * 0.8);
+    await isPicked(board, "High scores");
+    await expect(page.getByRole("textbox")).toHaveCount(0);
+    // A bit later, a press there is one for the board again.
+    await page.waitForTimeout(500);
+    await page.mouse.click(x, y);
+    await expect(board.part("bar").getByRole("button", { name: "Name: High scores" })).toHaveCount(
+      0,
+    );
+  });
+});
 
 test("typing finds a page, and Enter goes to it", async ({ page }) => {
   const board = await openApp(page);
