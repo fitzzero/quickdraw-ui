@@ -30,6 +30,12 @@ export const onPane = ({ x, y, zoom }: View, { wide, high }: Pane, at: Point): P
   (at[0] - x) * zoom + wide / 2,
   (at[1] - y) * zoom + high / 2,
 ];
+/** Where a rectangle is in the window. It counts from this point of the board, such as the corner of its page. */
+export function rectOnPane(view: View, pane: Pane, rect: Rect, from: Point = [0, 0]): Rect {
+  const { zoom } = view;
+  const [x, y] = onPane(view, pane, [rect.x + from[0], rect.y + from[1]]);
+  return { x, y, wide: rect.wide * zoom, high: rect.high * zoom };
+}
 /** The view in which this point of the board is at this one of the window, as below two fingers. */
 export function pinned({ wide, high }: Pane, zoom: number, point: Point, at: Point): View {
   const near = between(FARTHEST, zoom, NEAREST);
@@ -58,14 +64,14 @@ export const firstView = (pane: Pane): View => {
 const [LEAST, NOTICED] = [300, 1.25];
 /**
  * The view that is nearest to this one and shows all of a page, large enough to draw in it. Mostly it's
- * the same one.
+ * the same one. Something else needn't be so large, and `least` says how wide it has to be.
  */
-export function reveal(view: View, pane: Pane, page: Rect): View {
+export function reveal(view: View, pane: Pane, page: Rect, least = LEAST): View {
   const clear = clearIn(pane);
   const { zoom } = view;
   const [wide, high] = [page.wide * zoom, page.high * zoom];
   const best = lookAt(pane, page);
-  const isSmall = wide < LEAST && best.zoom > zoom * NOTICED;
+  const isSmall = wide < least && best.zoom > zoom * NOTICED;
   if (isSmall || wide > clear.wide + 1 || high > clear.high + 1) {
     return best;
   }

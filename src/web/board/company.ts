@@ -1,7 +1,7 @@
-// Whoever else is at this board, and the line to them: what they do, what they hear of me, and whom I follow.
+// Whoever else is at this board, and the line to them: what they do and say, what they hear of me, and whom I follow.
 import type { Follow } from "#board/strokes";
 import type { Wire } from "#board/wire";
-import type { Color } from "#skin/skin";
+import { Bubbles } from "#web/board/bubbles";
 import type { Field } from "#web/board/field";
 import { Following } from "#web/board/follow";
 import { Link } from "#web/board/link";
@@ -12,6 +12,7 @@ import { Teller } from "#web/board/teller";
 
 export class Company {
   readonly others: Others;
+  readonly bubbles: Bubbles;
   readonly following: Following;
   private readonly teller: Teller;
   private readonly link: Link;
@@ -50,7 +51,10 @@ export class Company {
     panel.board.addEventListener("pointerdown", () => this.others.films.finish(), {
       ...{ signal, capture: true },
     });
+    this.bubbles = new Bubbles(surface, field, panel, this.following.people.element);
+    // One can press what they say, so that lies above their names.
     panel.addBelow(this.others.element);
+    panel.addBelow(this.bubbles.element);
     panel.addAbove(this.following.people.element);
     // One press of this key ends one thing, and that's the first one.
     panel.board.addEventListener(
@@ -74,17 +78,19 @@ export class Company {
     });
   }
   /** The light is another one now. */
-  paint(colors: readonly Color[]): void {
+  paint(colors: Parameters<Others["paint"]>[0]): void {
     this.others.paint(colors);
     this.following.refresh();
   }
   /** Something is selected, or drawn, or the line is another one. */
   check(): void {
     this.link.check();
+    this.bubbles.check();
     this.teller.stir();
   }
   follow(to: Follow): void {
     this.others.follow(to);
+    this.bubbles.follow(to);
     this.following.follow(to);
   }
   /** Right before a picture. */
@@ -96,6 +102,7 @@ export class Company {
     this.following.stop();
     this.link.close();
     this.others.close();
+    this.bubbles.close();
     this.teller.close();
   }
 }

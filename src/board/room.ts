@@ -22,8 +22,9 @@ import {
 } from "#board/beside";
 import { wrongHand, wrongSent } from "#board/check";
 import { wrongTreeSize } from "#board/limits";
+import { signed } from "#board/signed";
 import { doneOf, type Moved, now } from "#board/stroke";
-import { takeRoomChanges } from "#board/transport";
+import { serverAddedPathsOf, takeRoomChanges } from "#board/transport";
 import type { Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
 import { isIn, nameIn } from "#bones/address";
 import { readText, writeText } from "#bones/text";
@@ -192,7 +193,7 @@ export class Room {
     }
     const before = this.tree;
     const missed = this.missedMoves(sent.at, sent.page);
-    const { answer, held, beside } = takeRoomChanges(
+    const { answer, held, ...taken } = takeRoomChanges(
       before,
       sent.changes,
       sent.beside,
@@ -212,12 +213,48 @@ export class Room {
     if (tooBig !== undefined) {
       return this.refuse(sent, { wrong: [...wrong, tooBig] });
     }
+    const beside = by.isAgent ? taken.beside : this.signed(taken.beside, sent, answer);
     const besideBack = snapshotBeside(beside, this.places, this.notes);
     const isOther = answer.tree !== before || this.hasBesideChange(beside, by);
     if (!isOther && sent.undoes === undefined) {
       return this.refuse(sent, { wrong });
     }
     return { stroke: this.commit(sent, by, before, answer, beside, besideBack), wrong };
+  }
+
+  /** What a person's page says beside the drawing, with nobody's name but their own. */
+  private signed(
+    beside: Beside | undefined,
+    { page, undoes = "" }: Sent,
+    { did, moved }: Pick<HistoryEntry, "did" | "moved">,
+  ): Beside | undefined {
+    if (!beside?.notes) {
+      return beside;
+    }
+    const timeline = this.timeline();
+    const at = timeline.findIndex((one) => one.id === undoes && one.page === page);
+    const undone = timeline[at];
+    const back = undone && planUndo(this.tree, this.places, this.notes, timeline, at).beside;
+    const there = new Map(this.notes);
+    moveBesideState(moved, new Map(), there);
+    const undoing = {
+      ...{ timeline, undone, isRefused: this.refusals.has(undoes), back },
+      ...{ added: serverAddedPathsOf(did), there },
+    };
+    return { ...beside, notes: signed(beside.notes, undoing) };
+  }
+
+  /** The strokes of this run, as an undo looks at them. */
+  private timeline(): HistoryEntry[] {
+    return this.kept.map((one) => ({
+      id: one.stroke.id,
+      page: one.stroke.page,
+      did: one.did,
+      moved: one.moved,
+      ...(one.stroke.beside && { beside: one.stroke.beside }),
+      ...(one.besideBack && { besideBack: one.besideBack }),
+      ...(one.stroke.undoes !== undefined && { undoes: one.stroke.undoes }),
+    }));
   }
 
   /** Why nobody can draw on the board as it was after this stroke. */
@@ -318,15 +355,7 @@ export class Room {
 
   /** What takes back this page's last stroke from this run that still stands, passing over no-ops. */
   undo(page: string): UndoPlan | undefined {
-    const timeline: HistoryEntry[] = this.kept.map((one) => ({
-      id: one.stroke.id,
-      page: one.stroke.page,
-      did: one.did,
-      moved: one.moved,
-      ...(one.stroke.beside && { beside: one.stroke.beside }),
-      ...(one.besideBack && { besideBack: one.besideBack }),
-      ...(one.stroke.undoes !== undefined && { undoes: one.stroke.undoes }),
-    }));
+    const timeline = this.timeline();
     const depth = new Map<string, number>();
     const gone = new Set<string>(this.passed);
     for (const one of timeline) {
