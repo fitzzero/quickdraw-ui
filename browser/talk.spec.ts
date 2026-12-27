@@ -16,7 +16,9 @@ import {
   messages,
   type Message,
   openTalk,
+  PULLED,
   rewrite,
+  roomIs,
   SAYS,
   scrollUp,
   seenIn,
@@ -151,26 +153,6 @@ always("the room gets another size, as when the keyboard of a phone comes up", a
   await drawn(page);
 });
 
-/** The room is so high from now on, one after another: with each of the next pictures, or after so many milliseconds. */
-const roomIs = (page: Page, highs: readonly number[], after?: number): Promise<void> =>
-  page.evaluate(
-    async ([all, wait]) => {
-      const room = document.getElementById("app");
-      for (const high of all) {
-        await new Promise<unknown>((then) => {
-          if (wait === undefined) {
-            requestAnimationFrame(then);
-          } else {
-            setTimeout(then, wait);
-          }
-        });
-        room?.style.setProperty("height", `${high}px`, "important");
-      }
-    },
-    [highs, after] as const,
-  );
-/** Somebody pulls the edge of the window up and down again. */
-const PULLED = Array.from({ length: 20 }, (_, k) => 844 - Math.min(k + 1, 19 - k) * 31);
 /** How high above the end one has scrolled: a bit, far, and up to the very first messages. */
 const HIGH = [300, 1234, 100_000];
 always("somebody pulls the edge of the window, with another size in each picture", async (page) => {

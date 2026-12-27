@@ -130,7 +130,7 @@ npx vite
 
 ## Where to go on
 
-These pages come along with the package, in `node_modules/@fitzzero/quickdraw-ui/docs`. So whoever builds your app always has the ones that fit it.
+These pages come along with the package, without their pictures, in `node_modules/@fitzzero/quickdraw-ui/docs`. So whoever builds your app always has the ones that fit it.
 
 - [The words of a drawing](docs/drawing.md): boxes, sizes, places, lists, states and menus.
 - [Code for it](docs/code.md): what each box gets, live data, pictures, and the way back to a page.

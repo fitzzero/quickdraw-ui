@@ -2,7 +2,7 @@
 
 ## What an app downloads
 
-[The small app](../README.md#use-it-in-an-app) is about 50 KB, compressed and with everything in it. An app loads only the parts that it imports:
+[The small app](../README.md#use-it-in-an-app) is about 60 KB, compressed and with everything in it. An app loads only the parts that it imports:
 
 - **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds about 12 KB.
 - **A board** is about 230 KB. An app without one loads none of it.
@@ -13,7 +13,7 @@
 ## What makes a page quick
 
 - **Nothing runs while nothing changes.** There is no timer and no frame in a page at rest.
-- **One change is one picture,** however much comes in at once.
+- **One change is one picture,** however much comes in at once. Only rows that glide take a few more, for a quarter of a second.
 - **Only what is different is worked out again.** For a list, that needs items that get replaced and never changed: [Lists](code.md#lists).
 - **HTML comes first.** The browser shows the page as plain HTML, and the engine takes over as soon as it can. Without a graphics card, on paper, and in somebody's own colors, the HTML is the page.
 
@@ -30,6 +30,7 @@ These scripts run by hand, while nothing else runs, and with `bun run dev` besid
 | Script                            | What it measures                                                     |
 | --------------------------------- | -------------------------------------------------------------------- |
 | `node scripts/speed-list.mjs`     | A list that somebody scrolls and presses, with 20 chats and 1,000    |
+| `node scripts/speed-rows.mjs`     | What a picture costs while rows of a list glide to their new places  |
 | `node scripts/speed-looks.mjs`    | What a picture of each look costs the graphics card                  |
 | `node scripts/speed-pictures.mjs` | A large board, while somebody zooms, pushes it and carries ten pages |
 | `node scripts/speed-land.ts`      | How long a board takes to find the place for a box                   |

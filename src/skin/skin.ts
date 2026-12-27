@@ -54,6 +54,11 @@ export interface Look extends Colors {
   /** The least it gets when the drawing gives it no size. */
   readonly wide?: number;
   readonly high?: number;
+  /**
+   * For one of many: in so many milliseconds it gets to its new place when its list changes, and comes or goes. With 0,
+   * all of that is at once.
+   */
+  readonly moves?: number;
   readonly words?: Partial<Letters>;
   /** Its words stand in the middle and not at the left. */
   readonly middle?: boolean;
@@ -223,6 +228,7 @@ export interface Full {
   readonly round: number;
   readonly wide: number;
   readonly high: number;
+  readonly moves: number;
   readonly words: Letters;
   readonly middle: boolean;
   readonly crossed: boolean;
@@ -319,7 +325,7 @@ type Open = "pressed" | "off" | "on" | "more";
 type Said = Required<Omit<Look, Open>> & Pick<Look, Open>;
 const PLAIN = {
   ...{ pad: 0, gap: 0, apart: 6, line: 0, round: 0, wide: 0, high: 0 },
-  ...{ middle: false, crossed: false, edge: 0 },
+  ...{ moves: 240, middle: false, crossed: false, edge: 0 },
 };
 
 const known = new WeakMap<Skin, Map<Kind | undefined, Full[]>>();

@@ -224,16 +224,17 @@ async function run(camera: Camera): Promise<void> {
   };
   const pancakes = page.getByRole("listitem").filter({ hasText: "Pancakes" });
   await camera.say("Give it a look.");
-  await camera.hold(17);
+  await camera.hold(15);
   await wear(1);
-  await camera.hold(18);
-  await wear(2);
   await camera.hold(16);
+  await wear(2);
+  await camera.hold(14);
   await camera.say("It runs.");
   await camera.press(...(await middleOf(page.getByRole("textbox"))), 8);
   await camera.type("Pancakes", 2);
-  await camera.hold(5);
-  for (const wait of [7, 26]) {
+  await camera.hold(4);
+  // With the last vote, the pancakes glide over the soup. That's the best moment of all, so it gets the most time.
+  for (const wait of [6, 41]) {
     await camera.press(...(await middleOf(pancakes.getByRole("button"))), 7);
     await camera.hold(wait);
   }

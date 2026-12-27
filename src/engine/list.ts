@@ -20,7 +20,7 @@ export const isLong = ({ pitch = 0 }: Pick<Cell, "pitch">, count: number): boole
 const SLACK = 16;
 
 export type Id = string | number;
-const idOf = (item: Item): Id => (typeof item === "object" ? item.id : item);
+export const idOf = (item: Item): Id => (typeof item === "object" ? item.id : item);
 const NOTHING: Rows<unknown> = { items: undefined, row: () => undefined, shared: undefined };
 
 export class List {
@@ -60,6 +60,10 @@ export class List {
     }
   }
 
+  /** All its items, also those whose rows don't exist. */
+  get all(): readonly Item[] {
+    return this.given.items ?? [];
+  }
   /** The id of the item that a row shows. */
   idOf(row: Part): Id | undefined {
     const item = this.items.get(row);
@@ -67,8 +71,7 @@ export class List {
   }
   /** The number of the item with this id, or -1. Its row needn't exist for that. */
   numberOf(id: Id): number {
-    const { items = [] } = this.given;
-    return items.findIndex((item) => idOf(item) === id);
+    return this.all.findIndex((item) => idOf(item) === id);
   }
 
   /** Takes what `each` gave. Says which rows have to run: new ones, and those that show something else. */
@@ -241,14 +244,18 @@ interface Run {
 }
 /**
  * Which of these rows went elsewhere. They stand here in their order from before, with their new numbers.
- * As many as possible stayed: those that still follow each other.
+ * As many as possible stayed: those that still follow each other. When two change places, either could have. Then it's the
+ * second one that stayed. For whoever asks from the end, with all numbers below zero, it's the first.
  */
-function elsewhere(rows: readonly Part[]): ReadonlySet<Part> {
+export function elsewhere(
+  rows: readonly Part[],
+  numberOf = ({ number }: Part): number => number,
+): ReadonlySet<Part> {
   // For each length the best run so far: the one that ends with the lowest number.
   const runs: Run[] = [];
   for (const row of rows) {
     let length = runs.length;
-    while (length > 0 && (runs[length - 1] as Run).row.number > row.number) {
+    while (length > 0 && numberOf((runs[length - 1] as Run).row) > numberOf(row)) {
       length--;
     }
     runs[length] = { row, before: runs[length - 1] };
