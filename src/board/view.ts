@@ -293,3 +293,35 @@ export const isFree = (page: Going, all: readonly Taken[]): boolean =>
     const gap = gapTo(page, one);
     return !gap || isApart(page, one, gap, 0) || isApart(page, one, gap, 1);
   });
+
+/** What is brought clear of the die gets no smaller than this for that. */
+const SMALLER = 0.8;
+/**
+ * `to` finds the view for a part of the window. What would lie below the die goes beside it or above it: to where it
+ * stays larger, or else to where it's nearer.
+ */
+export function avoidDie(
+  pane: Pane,
+  die: Rect | undefined,
+  gap: number,
+  to: (part: Pane) => View | undefined,
+  isClear: (view: View) => boolean,
+): View | undefined {
+  const next = to(pane);
+  if (!next || !die || die.wide <= 0 || die.high <= 0 || isClear(next)) {
+    return next;
+  }
+  const { wide, high, side } = pane;
+  const [beside, above] = [
+    to({ ...pane, right: Math.max(pane.right ?? 0, wide - side - die.x + gap) }),
+    to({ ...pane, bottom: Math.max(pane.bottom, high - die.y + gap) }),
+  ].filter(
+    (view): view is View => view !== undefined && view.zoom > next.zoom * SMALLER && isClear(view),
+  );
+  if (!beside || !above) {
+    return beside ?? next;
+  }
+  const far = ({ x, y }: View): number => Math.hypot(x - next.x, y - next.y);
+  const isAsLarge = Math.abs(beside.zoom / above.zoom - 1) < 0.001;
+  return (isAsLarge ? far(beside) <= far(above) : beside.zoom > above.zoom) ? beside : above;
+}

@@ -12,6 +12,8 @@ import { Trying } from "#web/board/trying";
 
 /** What an empty board says to whoever may draw, and to whoever may only look. */
 const [BEGIN, NOTHING] = ["Choose the page, and pull one here.", "Nothing here yet."];
+const GONE =
+  "The graphics card is gone, and the board can't draw without it. Open this page again.";
 
 export class Opened {
   readonly surface: Surface;
@@ -73,7 +75,13 @@ export class Opened {
       panel.bars.close();
     });
     surface.die = () => die.rect;
-    const parts = { field, company: this.company, signal, die };
+    const parts = {
+      field,
+      company: this.company,
+      signal,
+      die,
+      onGone: (isGone: boolean) => panel.keep(isGone ? GONE : ""),
+    };
     this.stage = new Stage(panel.canvas, surface, parts, this.paint, () => this.before());
     const { stage, company } = this;
     const finish = (): void => {

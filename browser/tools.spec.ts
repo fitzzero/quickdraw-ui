@@ -102,7 +102,7 @@ for (const [hand, by] of [
     for (const [tool, clicked, pulled] of [
       ["Page", "Page: screen, 200 x 300", "Page: screen, 1280 x 800"],
       ["Box", "Page: screen, 200 x 300", "Page: screen, 1280 x 800"],
-      ["Service", "Service: service", "Service: service, 120 wide"],
+      ["Service", "Service: service", "Service: service"],
     ] as const) {
       for (const wanted of [clicked, pulled]) {
         await choose(tool);

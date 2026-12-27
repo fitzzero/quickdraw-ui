@@ -2,9 +2,9 @@
 // first.
 import { statesOf, type Word } from "#board/labels";
 import { cellAt, numberOf } from "#board/lay";
-import { end, type Rect, spanOf } from "#board/rect";
+import { common, end, type Rect, spanOf } from "#board/rect";
 import { clusterRows, type RowCluster } from "#board/rows";
-import { lookAt, rectOnPane, type View } from "#board/view";
+import { avoidDie, lookAt, rectOnPane, type View } from "#board/view";
 import { around } from "#bones/address";
 import { measureOf } from "#web/board/paint";
 import { rectOn, seenRect } from "#web/board/sheets";
@@ -15,6 +15,7 @@ import { LINE, statesAmong, titlesOn } from "#web/board/titles";
 const LEAST = 60;
 /** A sentence that takes more of the window than this may go out of it. Everything would get tiny for it. */
 const LONG = 0.6;
+const DIE_GAP = 12;
 
 /** The rows in which the pages lie, from above to below, each of them with the sentence that is its heading. */
 export const rowsOn = ({ sheets, sentences }: Surface): readonly RowCluster[] =>
@@ -31,7 +32,7 @@ export const rowsOn = ({ sheets, sentences }: Surface): readonly RowCluster[] =>
  * on the board. So the view goes away until those fit as well.
  */
 function viewOf(
-  { pane, sentences }: Surface,
+  { pane, sentences }: Pick<Surface, "pane" | "sentences">,
   pages: readonly Rect[],
   ids: readonly string[],
 ): View | undefined {
@@ -55,15 +56,23 @@ function viewOf(
 }
 /** Everything that lies on the board. There is none on an empty one. */
 function wholeOf(surface: Surface): View | undefined {
-  const { sheets, sentences } = surface;
+  const { sheets, sentences, pane } = surface;
   const pages = sheets.all.map((sheet) => {
     const { x, y, wide, high } = rectOn(sheet);
     return { x, y: y - 30, wide, high: high + 30 };
   });
-  return viewOf(
-    surface,
-    pages,
-    sentences.all.map(({ id }) => id),
+  const ids = sentences.all.map(({ id }) => id);
+  const die = surface.die();
+  return avoidDie(
+    pane,
+    die,
+    DIE_GAP,
+    (part) => viewOf({ pane: part, sentences }, pages, ids),
+    (view) =>
+      !die ||
+      ![...sheets.all.map(rectOn), ...sentences.from(view.zoom).map(({ rect }) => rect)].some(
+        (rect) => common(rectOnPane(view, pane, rect), die) > 0,
+      ),
   );
 }
 /** Everything in sight, or one page or box of it. */

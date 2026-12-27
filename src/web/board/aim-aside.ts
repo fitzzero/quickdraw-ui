@@ -1,7 +1,7 @@
 // What a hand would take from the side. It hits the highest layer that one sees there, across all pages, and that's the
 // one that the painter draws last. A slab has sides as well, and whoever presses one of those means the slab.
 import { cornersOf } from "#board/keep";
-import { cellAt, isOnlyWords, numberOf } from "#board/lay";
+import { cellAt, isOnlyWords } from "#board/lay";
 import { end, holds, type Point, type Rect, spanOf, start } from "#board/rect";
 import { heightsOn, slabOf } from "#board/stands-out";
 import { takenAs } from "#board/under";
@@ -108,6 +108,6 @@ export function faceOf(surface: Surface, path = ""): number {
     return 0;
   }
   const { foot, thick } = heightsNow(sheet);
-  const at = numberOf(sheet.glide.goal.page, path);
+  const at = sheet.glide.numberOf(path);
   return (foot[at] ?? 0) + (thick[at] ?? 0);
 }

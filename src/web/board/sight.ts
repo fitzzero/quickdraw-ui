@@ -1,7 +1,16 @@
 // Brings into sight what somebody talks about.
 import { cornersOf, keepIn } from "#board/keep";
 import { area, common, end, holds, type Rect, spanOf } from "#board/rect";
-import { clearIn, lookAt, onPane, type Pane, rectOnPane, reveal, type View } from "#board/view";
+import {
+  avoidDie,
+  clearIn,
+  lookAt,
+  onPane,
+  type Pane,
+  rectOnPane,
+  reveal,
+  type View,
+} from "#board/view";
 import { seenRect } from "#web/board/aim";
 import { cornersAside, faceOf } from "#web/board/aim-aside";
 import type { Surface } from "#web/board/surface";
@@ -9,8 +18,6 @@ import { cornerSeen, whereSeen } from "#web/board/where-seen";
 
 /** Half of a pin with its ring and some room to the corners, and how much of its box has to lie clear. */
 const [PIN, MOST] = [18, 0.9];
-/** What is brought clear of the die gets no smaller than this for that. */
-const SMALLER = 0.8;
 
 const roomIn = (pane: Pane): Pane => ({
   ...pane,
@@ -62,24 +69,13 @@ function clearOfDie(
   pane: Pane,
   to: (pane: Pane) => View,
 ): View {
-  const [next, die] = [to(pane), surface.die()];
-  const isClear = (view: View): boolean => !paths.some((path) => isBelowDie(surface, path, view));
-  if (!die || isClear(next)) {
-    return next;
-  }
-  const { wide, high, side } = pane;
-  const others = [
-    to({ ...pane, right: wide - side - die.x + PIN }),
-    to({ ...pane, bottom: high - die.y + PIN }),
-  ].filter((view) => view.zoom > next.zoom * SMALLER && isClear(view));
-  const far = ({ x, y }: View): number => Math.hypot(x - next.x, y - next.y);
-  const [beside, above] = others;
-  if (!beside || !above) {
-    return beside ?? next;
-  }
-  const isAsLarge = Math.abs(beside.zoom / above.zoom - 1) < 0.001;
-  const isBeside = isAsLarge ? far(beside) <= far(above) : beside.zoom > above.zoom;
-  return isBeside ? beside : above;
+  return avoidDie(
+    pane,
+    surface.die(),
+    PIN,
+    to,
+    (view) => !paths.some((path) => isBelowDie(surface, path, view)),
+  ) as View;
 }
 /** The view nearest to this one that shows all of these boxes in this part of the window, and at least so wide. */
 function viewOn(

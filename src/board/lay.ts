@@ -2,7 +2,7 @@
 // says, or else its own name.
 import { entryAt } from "#bones/address";
 import { leastOf, type Sits, sitsAt } from "#bones/place";
-import type { Box, Tree } from "#bones/tree";
+import { type Box, isPart, type Tree } from "#bones/tree";
 import type { BoardRuler } from "#board/letters";
 import type { Rect } from "#board/rect";
 import { cellAt, insideOf, type Looking, pathOf, rectOf, shownOn } from "#board/shown";
@@ -12,7 +12,7 @@ import type { Cell, Page } from "#engine/page";
 import type { Skin } from "#skin/skin";
 
 export { cellAt, insideOf, numberOf, pathOf, rectOf, stateAt, statesAt } from "#board/shown";
-export { leastOf } from "#bones/place";
+export { leastOf, PART_WIDE } from "#bones/place";
 
 /** What it takes to show a page: how boxes look, how big words are, and what somebody looks at. */
 export interface Means extends Looking {
@@ -30,6 +30,8 @@ export interface Laid {
 /** Whether a page is only as high as what is in it. So it grows with every box, and there is no free room in it. */
 export const isShort = (box: Box): boolean => leastOf(box).high === 0;
 
+const TITLE = { size: 13, weight: 600, line: 18 } as const;
+
 /** Lays out one page. It's at least as big as its screen, and grows with what is in it. */
 export function layPage(tree: Tree, screen: string, means: Means): Laid {
   const top = tree.boxes.find(({ name }) => name === screen);
@@ -37,8 +39,21 @@ export function layPage(tree: Tree, screen: string, means: Means): Laid {
     throw new Error(`no page is called "${screen}"`);
   }
   const [page, part] = shownOn(tree, top, means);
+  const cell = cellAt(page, 0);
   // One that shows another page is as big as that one, unless it says something else.
-  layOut(part, means.ruler, { ...leastOf(cellAt(page, 0).box), isLeast: true });
+  const least = leastOf(cell.box);
+  const canWiden = isPart(cell.box.kind) && cell.size[0] < 0;
+  const nameWide = canWiden
+    ? Math.ceil(
+        means.ruler.wideOf(cell.box.name, { ...means.skin.words, ...TITLE }) + cell.look.padX * 2,
+      )
+    : 0;
+  layOut(part, means.ruler, {
+    wide: Math.max(least.wide, nameWide),
+    high: least.high,
+    isLeast: true,
+    canWiden,
+  });
   return { tree, page, part, means };
 }
 
