@@ -204,6 +204,14 @@ it("writes the picture that code gives, with its words for whoever can't see it"
     `<div><img alt ${image} data-fit="whole" src="/ada.png?a&amp;b"></div>`,
   );
   expect(boxesOf({ Face: { src: null, says: "" } })[0]).toBe("<div></div>");
+  // Its letter is only there for the eye, as beside a name. And one with words can also have none.
+  expect(boxesOf({ Face: { src, letter: "Ada" } })[0]).toBe(
+    `<div data-letter="A"><img alt ${image} src="/ada.png?a&amp;b"></div>`,
+  );
+  expect(boxesOf({ Face: { src: null, letter: "Ada" } })[0]).toBe('<div data-letter="A"></div>');
+  expect(boxesOf({ Face: { src, says: "Lamps", letter: "" } })[0]).toBe(
+    `<div><img alt="Lamps" ${image} src="/ada.png?a&amp;b"></div>`,
+  );
   // Without an address, the letter is the picture.
   expect(boxesOf({ Face: { src: null, says } })[0]).toBe(
     '<div data-letter="A" aria-label="Ada &quot;Countess&quot;" role="img"></div>',

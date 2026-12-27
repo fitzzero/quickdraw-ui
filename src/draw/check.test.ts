@@ -502,12 +502,12 @@ it.each<[what: string, code: string, says: string]>([
   [
     "a picture that says nothing",
     'export const one: Fill<typeof Team, "Logo"> = { src };',
-    "Property 'says' is missing in type '{ src: string; }' but required in type 'Picture'.",
+    "Type '{ src: string; }' is not assignable to type 'Picture'.\n  Property 'says' is missing in type",
   ],
   [
     "the same in a row",
     'export const one = (): Fill<typeof Team, "Member"> => ({ Who: "Ada", Face: { src } });',
-    "Property 'says' is missing in type '{ src: string; }' but required in type 'Picture'.",
+    "Type '{ src: string; }' is not assignable to type 'Picture'.\n  Property 'says' is missing in type",
   ],
   [
     "only an address",
@@ -534,6 +534,9 @@ it("takes a picture for one of many, with or without a press", () => {
     `(): Fill<typeof Team, "Door"> => ({ src, says: "Ada", onPress: go })`,
     `(): Fill<typeof Team, "Card"> => go`,
     `(): Fill<typeof Team, "Card"> => ({ onPress: go, Badge: { src, says: "Ada" } })`,
+    `(): Fill<typeof Team, "Photos"> => ({ src, letter: "Ada" })`,
+    `(): Fill<typeof Team, "Logo"> => ({ src, says: "Lamps", letter: "" })`,
+    `(): Fill<typeof Team, "Member"> => ({ Who: "Ada", Face: { src, letter: "Ada" } })`,
     `(user: { image?: string | null; name: string }): Fill<typeof Team, "Member"> => ({
       Who: user.name, Face: { src: user.image, says: user.name },
     })`,

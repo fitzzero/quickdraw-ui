@@ -176,11 +176,13 @@ always("a row that comes back into sight has its face at once", async (page, { i
 });
 
 always("whoever can't see it hears who that is", async (page, { isPlain }) => {
-  const [ada, ben, cleo] = people(gallery, 3);
+  const [ada, ben, cleo, dan] = people(gallery, 4);
   const all = [
     ada,
     { ...ben, face: { src: null, says: "Ben" } },
     { ...cleo, face: { ...cleo?.face, says: "" } },
+    // His letter is only there for the eye, because his name stands beside it.
+    { ...dan, face: { src: null, letter: "Dan" } },
   ];
   const pictures = {
     Logo: { ...logo, src: gallery.at("sized") },
@@ -209,7 +211,12 @@ always("whoever can't see it hears who that is", async (page, { isPlain }) => {
           - listitem:
             - text: Cleo
             - button "Go"
+          - listitem:
+            - text: Dan
+            - button "Go"
   `);
+  await expect(page.locator("[data-letter]")).toHaveCount(3 + 2);
+  await looksTheSame(page, isPlain);
 });
 
 always(

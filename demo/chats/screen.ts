@@ -59,7 +59,7 @@ const ChatRow = (chat: Chat, set: Setter<State>): Fill<typeof Drawing, "Chat"> =
     ...(chat.isOnline ? (["online"] as const) : []),
     ...(chat.face === undefined ? [] : (["with faces"] as const)),
   ],
-  Face: { src: chat.face, says: chat.name },
+  Face: { src: chat.face, letter: chat.name },
   Name: chat.name,
   onPress: () => set(({ chats }) => ({ chats: toTop(chats, chat.id) })),
 });

@@ -30,18 +30,28 @@ export interface Toggle {
   readonly onToggle: (on: boolean) => void;
   readonly says?: string;
 }
-/** What a picture of the drawing shows, such as somebody's face. Without this, it stays the cross that somebody drew. */
-export interface Picture {
+interface Shows {
   /**
-   * Its address. While it has none or it's on its way, and when it can't be loaded, one sees the first letter of `says`.
-   * A server on another address has to allow that a page draws it: `Access-Control-Allow-Origin`.
+   * Its address. While it has none or it's on its way, and when it can't be loaded, one sees a letter in its place. A
+   * server on another address has to allow that a page draws it: `Access-Control-Allow-Origin`.
    */
   readonly src: string | null | undefined;
-  /** What it shows, for whoever can't see it. With `""` it's only decoration, and nobody hears of it. */
-  readonly says: string;
   /** With `"whole"`, one sees all of it. Without that it fills its box, and what sticks out is cut off. */
   readonly fit?: "whole";
 }
+interface Said extends Shows {
+  /** What it shows, for whoever can't see it. With `""` it's only decoration, and nobody hears of it. */
+  readonly says: string;
+  /** Whose first letter one sees. Without this, that's the one of `says`. With `""` there's none. */
+  readonly letter?: string;
+}
+interface Lettered extends Shows {
+  readonly says?: string;
+  /** Whose first letter one sees. Nobody hears it, so that's for a face beside its name. */
+  readonly letter: string;
+}
+/** What a picture of the drawing shows, such as somebody's face. Without this, it stays the cross that somebody drew. */
+export type Picture = Lettered | Said;
 /** An item is known by its `id`. A text or a number is its own. */
 export type Item = string | number | { readonly id: string | number };
 /** A row for each item. The engine makes it again when its item or `shared` is another one. */
