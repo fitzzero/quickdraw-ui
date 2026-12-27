@@ -27,11 +27,11 @@ const MADE = [
   ["Words", '  "Ask": text, middle', '  "Ask": text, N wide, middle', true],
   ["Button", '  "Ask": button, middle', '  "Ask": button, N wide, middle', true],
   ["Field", '  "Ask": field, middle', '  "Ask": field, N wide, middle', true],
-  ["Picture", "  Picture: picture, N x N, middle", "  Picture: picture, N x N, middle", false],
+  ["Picture", "  Ask: picture, N x N, middle", "  Ask: picture, N x N, middle", true],
   ["Link", '  "Ask": link, middle', '  "Ask": link, N wide, middle', true],
   ["Switch", '  "Ask": switch, middle', '  "Ask": switch, N wide, middle', true],
   ["Title", '  "Ask": title, middle', '  "Ask": title, N wide, middle', true],
-  ["3D model", "  3D model: 3D model, N x N, middle", "  3D model: 3D model, N x N, middle", false],
+  ["3D model", "  Ask: 3D model, N x N, middle", "  Ask: 3D model, N x N, middle", true],
 ] as const;
 for (const [hand, by] of [
   ["mouse", "key"],

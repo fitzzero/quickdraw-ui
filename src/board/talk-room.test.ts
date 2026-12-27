@@ -1,6 +1,8 @@
 // The threads of a board without a server: numbers, order, and pins that go along with their boxes.
 import { expect, it } from "vitest";
 import type { Change } from "#bones/act";
+import * as boardExports from "#board/index";
+import { Room } from "#board/room";
 import { alone, type Thread, type Who, type Wire, type Word } from "#board/wire";
 
 const CLAUDE: Who = { id: "agent", name: "Claude", isAgent: true };
@@ -132,4 +134,66 @@ it("gets another name, and can be done", async () => {
   await board.talk?.change("a", { title: "  ", isDone: false });
   expect(now()[0]).toMatchObject({ title: "The dragon" });
   expect(now()[0]).not.toHaveProperty("isDone");
+});
+
+it("exports firstWords and pin following, and never takes a new same-named box for a deleted pin", async () => {
+  const { board, draw, undo, say, now } = open();
+  expect(typeof (boardExports as Record<string, unknown>)["firstWords"]).toBe("function");
+  expect(typeof (boardExports as Record<string, unknown>)["followStep"]).toBe("function");
+  expect(typeof (boardExports as Record<string, unknown>)["nowSince"]).toBe("function");
+
+  await say(board, "1", "a", "Look", "Hoard.Dragon", "Hoard.Dragon.Scale", "Magic");
+  await draw({ do: "remove", box: "Hoard.Dragon" });
+  expect(now()[0]?.pins).toEqual([{ n: 1 }, { n: 2 }, { n: 3, on: "Magic" }]);
+
+  // A brand-new box with the same name must NOT revive the old pin!
+  await draw({
+    do: "add",
+    into: "Hoard",
+    box: { name: "Dragon", high: 120, inside: [{ name: "Scale", high: 20 }] },
+  });
+  expect(now()[0]?.pins).toEqual([{ n: 1 }, { n: 2 }, { n: 3, on: "Magic" }]);
+
+  // Removing the imposter and undoing the original delete stroke DOES revive both pins.
+  await draw({ do: "remove", box: "Hoard.Dragon" });
+  await undo(1);
+  expect(now()[0]?.pins).toEqual([
+    { n: 1, on: "Hoard.Dragon" },
+    { n: 2, on: "Hoard.Dragon.Scale" },
+    { n: 3, on: "Magic" },
+  ]);
+
+  // Direct Room.follow tracks a pin across rename, delete, imposter, and undo (even when numbered).
+  const room = new Room({ n: 0, text: TEXT, beside: {} });
+  const who: Who = { id: "ada", name: "Ada" };
+  room.take({ id: "rm", page: "p1", at: 0, changes: [{ do: "remove", box: "Hoard.Dragon" }] }, who);
+  room.take(
+    {
+      id: "imposter",
+      page: "p2",
+      at: 1,
+      changes: [{ do: "add", into: "Hoard", box: { name: "Dragon", high: 50 } }],
+    },
+    who,
+  );
+  const dead = room.follow("Hoard.Dragon.Scale", 0);
+  expect(dead).toMatchObject({ by: "rm" });
+  room.take(
+    {
+      id: "back",
+      page: "p1",
+      at: 2,
+      changes: [
+        {
+          do: "add",
+          into: "Hoard",
+          box: { name: "Dragon 2", high: 300, inside: [{ name: "Scale", high: 40 }] },
+        },
+      ],
+      undoes: "rm",
+    },
+    who,
+  );
+  const revived = room.follow(dead, 2);
+  expect(revived).toEqual({ on: "Hoard.Dragon 2.Scale" });
 });

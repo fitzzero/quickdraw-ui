@@ -500,3 +500,61 @@ it("leaves each page where it lies, and brings the deleted one back there", () =
     }
   }
 });
+
+it("tells an agent of a deleted page in one sentence while still taking all of it back", () => {
+  const text = `Desk: screen, 390 x 844
+  Side: 200 high
+  Main: 300 high
+
+Phone: screen, 390 x 844
+  Side: same as Desk.Side
+
+Cart: screen, 390 x 844
+  Side: same as Desk.Side
+  Main: same as Desk.Main
+`;
+  const beside = { places: { Desk: [0, 0], Phone: [500, 0], Cart: [1000, 0] } } as const;
+  const room = new Room({ n: 0, text, beside });
+  const { changes } = away(room.tree, "Desk");
+  const { stroke, wrong } = room.take(
+    {
+      id: "del-desk",
+      page: "ada",
+      at: 0,
+      changes,
+      beside: { places: { Desk: null } },
+      whole: true,
+    },
+    { id: "ada", name: "Ada" },
+  );
+  expect(wrong).toEqual([]);
+  expect(stroke?.n).toBe(1);
+  const [kept] = room.since(0);
+  expect(kept?.says).toEqual([
+    'Desk is gone, and its Side stands on "Phone" now, and its Main on "Cart"',
+  ]);
+  expect(room.since(0).flatMap(({ says, did }) => says ?? did.map((one) => one.says))).toEqual([
+    'Desk is gone, and its Side stands on "Phone" now, and its Main on "Cart"',
+  ]);
+  // The full steps remain in `did`, so pins and history follow handed-over parts onto their new pages.
+  expect((kept?.did.length ?? 0) > 1).toBe(true);
+  expect(room.follow("Desk.Side", 0)).toEqual({ on: "Phone.Side" });
+  expect(room.follow("Desk.Main", 0)).toEqual({ on: "Cart.Main" });
+  const plan = room.undo("ada");
+  expect(plan).toBeDefined();
+  if (plan) {
+    room.take(
+      {
+        id: "undo-desk",
+        page: "ada",
+        at: room.n,
+        changes: plan.changes,
+        beside: plan.beside,
+        undoes: plan.undoes,
+      },
+      { id: "ada", name: "Ada" },
+    );
+  }
+  expect(writeText(room.tree)).toBe(text);
+  expect(room.places.get("Desk")).toEqual([0, 0]);
+});
