@@ -1,5 +1,5 @@
 // The keys of a board. Most of them are about what is selected. The others take back, find a page, or show the whole
-// board. Whoever may only look has those two, and Escape.
+// board. Whoever may only look has the last two of those, and Escape.
 import { around } from "#bones/address";
 import { duplicate, remove } from "#web/board/changes";
 import { look } from "#web/board/commands";

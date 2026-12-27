@@ -62,9 +62,8 @@ export class Over {
   patch({ x, y, wide, high }: Rect, look: Look): void {
     const { out = 0, edge = 0, fill = 0, line = 1.5, round = 8 } = look;
     const rect = { x: x - out, y: y - out, wide: wide + out * 2, high: high + out * 2 };
-    this.composer.shapes.box(rect, {
-      ...{ place: this.window, fill, edge, line: edge ? line : 0, round },
-    });
+    const { composer, window: place } = this;
+    composer.shapes.box(rect, { place, fill, edge, line: edge ? line : 0, round });
   }
   /** The edge of a box, or a cross in it, but only what lies in `seen`: the round corner of a line, or its head. */
   part(

@@ -67,6 +67,7 @@ svg {
 .list { grid-template-columns: 1fr 1fr; }
 .list button { flex-direction: row; justify-content: start; height: 34px; padding: 0 10px; font-size: 14px; }
 .list svg { display: none; }
+.list:has(input:focus) > button:first-of-type { background: color-mix(in srgb, var(--hand) 14%, transparent); }
 .list [role="heading"] {
   padding: 10px 10px 3px; overflow: hidden; color: var(--soft); font-size: 12px; font-weight: 600;
   line-height: 16px; text-overflow: ellipsis; white-space: nowrap;

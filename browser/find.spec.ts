@@ -249,6 +249,51 @@ test("a name goes on over the free room beside its page, and a hand takes the pa
 const rowGap = async (board: Board): Promise<number> =>
   (await board.where("Your chats")).y - (await board.where("Landing")).y;
 
+test("a heading changes right where one reads it from afar", async ({ page }) => {
+  const board = await openApp(page);
+  const [heading = "", [first = ""] = []] = ROWS[1] ?? [];
+  const { x, y } = await board.where(first);
+  // At its real size, it begins further to the right, and it would be too small to read.
+  const at = [x - 45, y + 9] as const;
+  await board.press(at);
+  await board.press(at);
+  const field = page.getByRole("textbox", { name: "Sentence" });
+  await expect(field).toHaveValue(heading);
+  const lies = await field.boundingBox();
+  expect(lies?.y ?? 0).toBeLessThan(at[1]);
+  expect(lies?.x ?? 0).toBeLessThan(at[0]);
+  expect(lies?.x ?? 0).toBeGreaterThan(at[0] - 90);
+  await field.fill("2 Talks");
+  await page.keyboard.press("Enter");
+  expect((await board.kept()).says).toContain("2 Talks");
+  await board.press([20, 20]);
+  await board.button("Pages").click();
+  expect(await listed(board)).toContain("2 Talks");
+  expect(board.errors).toEqual([]);
+});
+
+test("whoever may only look finds a page, too, and goes there from afar", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 760 });
+  const all = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `Page ${k}: screen, 1280 x 800\n`);
+  const [ada] = await Board.together(page, all.join("\n"));
+  await page.evaluate(() => {
+    const { seats } = window as unknown as { seats: { let: (canDraw: boolean) => void }[] };
+    seats[0]?.let(false);
+  });
+  await expect(ada.part("bar")).toHaveText("Whole boardPages");
+  const afar = await ada.where("Page 4");
+  await ada.button("Pages").click();
+  await page.keyboard.type("4");
+  await page.keyboard.press("Enter");
+  const near = await ada.where("Page 4");
+  expect(near.wide).toBeGreaterThan(afar.wide * 2);
+  await ada.button("Whole board").click();
+  await page.mouse.dblclick(...(await ada.spot("Page 2", 0.5, 0.5)));
+  expect((await ada.where("Page 2")).wide).toBeCloseTo(near.wide, 0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  expect(ada.errors).toEqual([]);
+});
+
 test("from very far away no name lies on the page above it", async ({ page, browserName }) => {
   const board = await openApp(page, "finger", browserName);
   await board.button("Whole board").click();
@@ -294,11 +339,12 @@ test("a phone begins with the first heading and its page, and a desk with everyt
 test("with one thumb to a page and back, and the list stays above the keyboard", async ({
   browser,
   browserName,
+  baseURL,
 }) => {
   test.skip(browserName === "firefox", "Playwright has no phone with Firefox");
   const context = await browser.newContext({
     ...{ viewport: PHONE, hasTouch: true, isMobile: true, reducedMotion: "reduce" },
-    baseURL: "http://127.0.0.1:3061",
+    ...(baseURL && { baseURL }),
   });
   const page = await context.newPage();
   // The keyboard of a phone only makes what one sees smaller, and says nothing else.

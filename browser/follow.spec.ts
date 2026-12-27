@@ -56,16 +56,15 @@ const draw = (
 
 /** Whether all of these pages have come to Ben, and are in his window: below the head of the app, above the bar. */
 async function isInSight(ben: Board, names: readonly string[]): Promise<boolean> {
-  for (const name of names) {
+  // All of them in the same few pictures. One after the other, twelve pages take as long as somebody waits for them.
+  const all = names.map(async (name) => {
     if (!(await ben.isShown(name))) {
       return false;
     }
     const { x, y, wide, high } = await ben.where(name);
-    if (x <= 801 || y <= 44 || x + wide >= 1600 || y + high >= 700) {
-      return false;
-    }
-  }
-  return true;
+    return x > 801 && y > 44 && x + wide < 1600 && y + high < 700;
+  });
+  return (await Promise.all(all)).every(Boolean);
 }
 /** His view, by where a page is. */
 const viewOf = async (ben: Board, name = "Page 1"): Promise<string> => {

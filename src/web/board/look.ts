@@ -25,7 +25,11 @@ export const rowsOn = ({ sheets, sentences }: Surface): readonly RowCluster[] =>
  * All of this in sight, with the sentences that have one of these numbers. From further away, a sentence is larger
  * on the board. So the view goes away until those fit as well.
  */
-function viewOf({ pane, sentences }: Surface, pages: readonly Rect[], ids: readonly string[]) {
+function viewOf(
+  { pane, sentences }: Surface,
+  pages: readonly Rect[],
+  ids: readonly string[],
+): View | undefined {
   let view: View = { x: 0, y: 0, zoom: 1 };
   for (;;) {
     const { zoom } = view;

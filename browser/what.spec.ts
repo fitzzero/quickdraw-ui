@@ -167,14 +167,17 @@ for (const width of [320, 390, 1280]) {
     await board.type(long);
     await expect(board.button("Somewhere else")).toBeVisible();
     await expectWhole();
-    // That one goes when somebody selects something else, and no other button moves then.
+    // That one goes when somebody selects the page. There, one gets back to everything, and no other button moves.
+    const comes = ["Somewhere else", "Whole board"];
     const others = async (): Promise<readonly number[]> =>
       (await buttonsOf(page))
-        .filter(({ name }) => name !== "Somewhere else")
+        .filter(({ name }) => !comes.includes(name))
         .flatMap(({ left, right }) => [left, right]);
     const before = await others();
     await board.press(await board.spot("Page", 0.5, 0.95));
     await expect(board.button("Somewhere else")).toHaveCount(0);
+    await expect(board.button("Whole board")).toBeVisible();
+    await expectWhole();
     const after = await others();
     expect(after).toHaveLength(before.length);
     const moved = after.map((at, k) => Math.abs(at - (before[k] ?? 0)));
