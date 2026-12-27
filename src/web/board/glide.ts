@@ -8,6 +8,8 @@ const PACE = 50;
 /** Nobody sees less than this, in pixels of the page. */
 const NOTHING = 0.25;
 const NUMBERS = ["x", "y", "w", "h"] as const;
+/** So much of a new box has to be open before its words come. Or they would hang out of it. */
+const OPEN = 0.8;
 
 export class Glide {
   /** The page as it will be. */
@@ -15,6 +17,8 @@ export class Glide {
   /** The same boxes, but where they are right now. */
   part: Part;
   private keys: readonly string[];
+  /** The numbers of those that one saw already before the last stroke. */
+  private known: ReadonlySet<number> = new Set();
   /** All of them have arrived. */
   private isThere = true;
   constructor(laid: Laid) {
@@ -25,7 +29,9 @@ export class Glide {
 
   /** From now on it goes there. A new box is simply there. */
   follow(laid: Laid): void {
-    if (laid === this.goal) {
+    if (laid.part === this.goal.part) {
+      // The rest of the drawing can be another one all the same.
+      this.goal = laid;
       return;
     }
     const before = this.part;
@@ -39,10 +45,12 @@ export class Glide {
     }
     const keys = keysOf(laid.page);
     const part = partOf(laid);
+    const known = new Set<number>();
     for (const { at, box, isBare } of laid.page.cells) {
       // Nobody sees a row that nobody drew, so that one is simply there.
       const was = isBare ? undefined : (places.get(keys[at] ?? "") ?? places.get(`=${box.name}`));
       if (was !== undefined && before.isThere[was]) {
+        known.add(at);
         for (const number of NUMBERS) {
           part[number][at] = before[number][was] ?? 0;
         }
@@ -51,6 +59,7 @@ export class Glide {
     // The same boxes in the same places can still say something else now.
     part.moves = before.moves + 1;
     [this.goal, this.keys, this.part, this.isThere] = [laid, keys, part, false];
+    this.known = known;
   }
   /** One moment later. Says whether anything has moved. */
   step(milliseconds: number): boolean {
@@ -64,15 +73,63 @@ export class Glide {
       const [now, then] = [part[number], goal.part[number]];
       for (let at = 0; at < then.length; at++) {
         const [is, will] = [now[at] ?? 0, then[at] ?? 0];
-        if (is !== will) {
+        if (is !== will && !this.isAwaited(at)) {
           now[at] = Math.abs(will - is) < NOTHING ? will : is + (will - is) * share;
           isMoving = true;
         }
       }
     }
+    if (isMoving) {
+      this.speak();
+    }
     part.moves += isMoving ? 1 : 0;
     this.isThere = !isMoving;
     return isMoving;
+  }
+
+  // --- new boxes that open one after another
+
+  /** Whether nobody had seen this box before the last stroke. */
+  isFresh(at: number): boolean {
+    return !this.known.has(at);
+  }
+  /** Nobody sees this box yet, but it's going to be there. */
+  isAwaited(at: number): boolean {
+    return this.goal.part.isThere[at] === true && this.part.isThere[at] !== true;
+  }
+  /** Whether there is any of them. */
+  get isWaiting(): boolean {
+    return this.goal.part.isThere.some((_, at) => this.isAwaited(at));
+  }
+  /** These wait until somebody opens them. */
+  hide(boxes: readonly number[]): void {
+    const { part } = this;
+    const [isThere, words] = [[...part.isThere], [...part.words]];
+    for (const at of boxes) {
+      [isThere[at], words[at], part.w[at], part.h[at]] = [false, "", 0, 0];
+    }
+    this.part = { ...part, isThere, words, moves: part.moves + 1 };
+  }
+  /** One that waits opens now, from its upper left corner. */
+  open(at: number): void {
+    if (this.isAwaited(at)) {
+      [this.part.isThere[at], this.isThere] = [true, false];
+    }
+  }
+  /** Everything is there at once, and where it belongs. */
+  finish(): void {
+    this.part = { ...partOf(this.goal), moves: this.part.moves + 1 };
+    this.isThere = true;
+  }
+  /** Whoever is open wide enough says something. */
+  private speak(): void {
+    const { part, goal } = this;
+    for (const [at, words] of goal.part.words.entries()) {
+      const isOpen = (part.w[at] ?? 0) >= (goal.part.w[at] ?? 0) * OPEN;
+      if (part.words[at] !== words && isOpen && !this.isAwaited(at)) {
+        part.words[at] = words;
+      }
+    }
   }
 }
 function partOf({ page, part }: Laid): Part {
