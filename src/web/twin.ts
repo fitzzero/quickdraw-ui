@@ -70,10 +70,10 @@ export class Twin {
   private readonly went = new Set<Element>();
   /** Boxes that are there since the last change and weren't before, and lists with a new row at their end. */
   private readonly came = new Set<Element>();
-  /** With which change a box or a row has come that wasn't there before. What has always been there has no number. */
+  /** Goes up with every change, and with every press. So it says which of two came first. */
+  step = 0;
+  /** With which step a box or a row has come that wasn't there before. What has always been there has none. */
   readonly since = new WeakMap<Element, number>();
-  /** How many changes there have been. */
-  changes = 0;
   /** Somebody may be able to use something now that wasn't there before, or nothing any more. */
   private isUsedAnew = true;
   /** How much room there is above a row, for others that aren't there. */
@@ -350,7 +350,7 @@ export class Twin {
    */
   follow(values: unknown, sight = new Sight(this)): Change {
     const change: Change = { parts: new Set(), isMoved: false };
-    this.changes += 1;
+    this.step += 1;
     this.sight = sight;
     this.followPart(this.part, values, change);
     return change;
@@ -452,7 +452,7 @@ export class Twin {
   private turn(cover: Element, isThere: boolean): void {
     if (isThere && cover.matches(GONE)) {
       this.came.add(cover);
-      this.since.set(cover, this.changes);
+      this.since.set(cover, this.step);
     }
     if (cover instanceof HTMLDialogElement) {
       cover.open = isThere;
@@ -556,7 +556,7 @@ export class Twin {
     made.innerHTML = bare.map((row) => rowHtml(row, this.rowsHtml, cell, count)).join("");
     for (const [k, outside] of [...made.children].entries()) {
       this.join(bare[k] as Part, outside.firstElementChild);
-      this.since.set(outside, this.changes);
+      this.since.set(outside, this.step);
     }
     return bare;
   }

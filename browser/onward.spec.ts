@@ -203,6 +203,13 @@ always(
     await button(page, "Cancel").click();
     await pass(page, 300);
     await expectNow(page, { on: "Edit", hasRing: false });
+    // Enter goes the same way back, although nothing that one can use has come where the field was.
+    await button(page, "Edit").click();
+    await pass(page, 300);
+    await expectNow(page, { on: "Chat title" });
+    await page.keyboard.press("Enter");
+    await pass(page, 300);
+    await expectNow(page, { on: "Edit", hasRing: true });
     // First there is only a button to stop it all, and then the field. This server only answers when the test says so.
     await slow(page, 1e9);
     await set(page, { canStop: true });
@@ -300,12 +307,53 @@ always("without anything to go on with, it waits right there", async (page) => {
     await press(button(page, "Dismiss"));
     await expectNow(page, { on: "a box", hasRing: false });
     // It's what stands behind it. A screen reader says what is in there, and Tab goes on from there.
-    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Night walk");
-    await set(page, { news: true });
+    const words = (): Promise<string | null | undefined> =>
+      page.evaluate(() => document.activeElement?.textContent);
+    expect(await words()).toBe("Night walk");
+    // It stays there when others change something. Some browsers only look with their next picture.
+    await set(page, { thanks: true, people: [{ id: "Ada" }] });
+    await page.waitForTimeout(100);
+    expect(await words()).toBe("Night walk");
+    await set(page, { thanks: false, news: true });
   }
   // Nothing of that stays behind.
   await button(page, "Mute").focus();
   expect(await page.locator('[tabindex="-1"]:not(.v,dialog),[style*="outline"]').count()).toBe(0);
+});
+
+always("whatever is there again has it again", async (page) => {
+  // Or the field would close as soon as somebody goes on to "Save".
+  await set(page, { listens: false });
+  await button(page, "Edit").click();
+  await slow(page, 1e9);
+  await HANDS["the keyboard"](button(page, "Save"));
+  await set(page, { is: "saving" });
+  await expectNow(page, { on: "a box", hasRing: false });
+  // The server has said no.
+  await set(page, { is: "changing" });
+  await expectNow(page, { on: "Save", hasRing: true });
+});
+
+always("another page keeps it at its beginning while the rest of it comes in", async (page) => {
+  await button(page, "Mute").focus();
+  await set(page, { step: 1 });
+  await expectNow(page, { on: "a box" });
+  await set(page, { draft: "me@example.com" });
+  await page.waitForTimeout(100);
+  await expectNow(page, { on: "a box" });
+});
+
+always("a menu stays with whoever is in it, wherever others have put its row", async (page) => {
+  await HANDS["the keyboard"](button(page, "More", "Cleo"));
+  await expectNow(page, { on: "Rename" });
+  const others = [..."ABCDEFGH"].map((id) => ({ id }));
+  await set(page, { people: [...others, { id: "Cleo" }] });
+  await page.waitForTimeout(100);
+  await expect(rowOf(page, "Cleo").locator(":scope>*")).not.toBeInViewport();
+  await expectNow(page, { on: "Rename" });
+  await page.keyboard.press("Enter");
+  await expectNow(page, { on: "Name", marked: "Cleo" });
+  await expect(field(page, "Name")).toBeInViewport({ ratio: 1 });
 });
 
 always("as in Safari, where a button that one presses has no focus", async (page) => {

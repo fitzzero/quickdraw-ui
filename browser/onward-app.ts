@@ -25,7 +25,7 @@ export interface Person {
 }
 export interface State {
   /** What the bar and the title are like: somebody only looks, or an answer is on its way, or they type. */
-  readonly is: "shown" | "asking" | "changing";
+  readonly is: "shown" | "asking" | "changing" | "saving";
   readonly draft: string;
   readonly people: readonly Person[];
   /** The one that the menu is open for, or that the dialog asks about. */
@@ -51,6 +51,8 @@ export interface App {
   readonly set: (change: Partial<State>) => void;
   /** So many milliseconds go by before anything that somebody presses has changed the page. */
   after: number;
+  /** Without an end to that, each answer waits here until a test gives it. */
+  readonly answers: (() => void)[];
   /** All that code has heard, one after another. */
   readonly heard: string[];
 }
@@ -63,6 +65,7 @@ const Desk = drawing({
         shown: { Share: link("Share"), Edit: button("Edit") },
         asking: { Stop: button("Stop") },
         changing: { Save: button("Save"), Cancel: button("Cancel") },
+        saving: { Wait: text("One moment") },
       }),
       Mute: button("Mute"),
     }),
@@ -132,7 +135,7 @@ let state: State = {
   people: "Ada Ben Cleo Dan Ella Finn Gia Hugo".split(" ").map((id) => ({ id })),
   ...{ canStop: false, closesLast: false, listens: true },
 };
-const app: App = { set, after: 0, heard: [] };
+export const app: App = { set, after: 0, answers: [], heard: [] };
 function set(change: Partial<State>): void {
   state = { ...state, ...change };
   playing.show(pageNow(state));
@@ -141,10 +144,13 @@ function set(change: Partial<State>): void {
 function ask(name: string, then: (now: State) => Partial<State>): () => void {
   return () => {
     app.heard.push(name);
-    if (app.after > 0) {
-      setTimeout(() => set(then(state)), app.after);
+    const answer = (): void => set(then(state));
+    if (app.after === Infinity) {
+      app.answers.push(answer);
+    } else if (app.after > 0) {
+      setTimeout(answer, app.after);
     } else {
-      set(then(state));
+      answer();
     }
   };
 }
@@ -167,6 +173,11 @@ const bare =
     people: now.people.map((one) => (one.id === id ? { id } : one)),
   });
 const back = { is: "shown", draft: "" } as const;
+const isIn = (people: State["people"], id: string): boolean => people.some((one) => one.id === id);
+const withOneMore = ({ people }: State): Partial<State> => {
+  const id = isIn(people, "Zoe") ? `Zoe ${app.heard.length}` : "Zoe";
+  return { people: [...people, { id, draft: id }] };
+};
 const shopWith = (things: readonly string[]): Filled =>
   fill(Desk, "Shop", {
     Thing: each(things, (thing) => ({
@@ -203,7 +214,7 @@ function deskWith(now: State): Filled {
     Cancel: ask("Cancel", () => back),
     Mute: hear("Mute"),
     Dismiss: ask("Dismiss", () => ({ news: false })),
-    Main: is === "changing" ? "changing" : "shown",
+    Main: is === "changing" || is === "saving" ? "changing" : "shown",
     Name: "Night walk",
     "New name": {
       value: draft,
@@ -227,7 +238,7 @@ function deskWith(now: State): Filled {
     })),
     Add: ask("Add", () => ({ people: [{ id: "Zoe", draft: "Zoe" }] })),
     Menu:
-      menu === null
+      menu === null || !isIn(people, menu)
         ? null
         : {
             Rename: () => {
@@ -236,7 +247,7 @@ function deskWith(now: State): Filled {
             },
             "Add one": () => {
               set({ menu: closesLast ? menu : null });
-              ask("Add one", (own) => ({ people: [...own.people, { id: "Zoe", draft: "Zoe" }] }))();
+              ask("Add one", withOneMore)();
               set({ menu: null });
             },
             "Turn around": hear("Turn around", { menu: null, people: [...people].reverse() }),
@@ -244,7 +255,7 @@ function deskWith(now: State): Filled {
             onClose: () => set({ menu: null }),
           },
     Sure:
-      sure === null
+      sure === null || !isIn(people, sure)
         ? null
         : {
             Why: {

@@ -48,7 +48,8 @@ export function lend(element: Element, hasRing: boolean): boolean {
   element.style.outline = hasRing ? "" : "none";
   const letGo = (): void => {
     element.style.outline = "";
-    if (!canHaveIt) {
+    // A row that somebody can press by now needs it.
+    if (!canHaveIt && !element.matches("[data-press]")) {
       element.removeAttribute("tabindex");
     }
   };

@@ -136,9 +136,10 @@ export function setAll(element: Element, attributes: Attributes): boolean {
   let isOther = false;
   for (const [name, value] of Object.entries(attributes)) {
     const before = element.getAttribute(name);
-    // Which row Tab goes to is nothing that code gives.
-    const isStop = name === "tabindex" && before !== null && value !== undefined;
-    if (before !== (value ?? null) && !isStop) {
+    // Which row Tab goes to is nothing that code gives. And without this, whatever has the focus right now would lose it.
+    const isOurs = value !== undefined || element.matches(":focus");
+    const stays = name === "tabindex" && before !== null && isOurs;
+    if (before !== (value ?? null) && !stays) {
       isOther = true;
       if (value === undefined) {
         element.removeAttribute(name);

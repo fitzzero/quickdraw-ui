@@ -35,13 +35,18 @@ interface Press {
   readonly before: Element | null;
   /** The way out from there, and then the one from whatever has opened the menu or the dialog that it stands in. */
   ways: readonly Way[];
-  /** The last change before that press, or before what was pressed went. Whatever has come after that one is new here. */
+  /** The step of that press, or the last one before what was pressed went. Whatever has come after it is new here. */
   known: number;
   /** The two of them that were still there before the change that is going on: what was pressed, and `given`. */
   there: readonly Element[];
   /** What has got the focus by it, and the words that a field had then. */
   given?: Element;
   words?: string;
+}
+/** Something that one can use and that has come since then, with the outermost thing that has come around it. */
+interface Came {
+  readonly one: Element;
+  readonly top: Element;
 }
 /** Where something has been. */
 interface Where {
@@ -66,9 +71,8 @@ export class Onward {
   private numbers: ReadonlyMap<Element, number> = new Map();
   /** Where the focus waits, because there was nothing better. */
   private resting: Element | undefined;
-  /** With which press somebody has used something last. */
+  /** With which step somebody has pressed something last. */
   private readonly turns = new WeakMap<Element, number>();
-  private count = 0;
 
   constructor(
     root: HTMLElement,
@@ -91,10 +95,11 @@ export class Onward {
 
   /** Somebody presses this, or a key in this field, and code is about to hear of it. */
   press(element: Element): void {
-    this.count += 1;
-    this.turns.set(element, this.count);
+    const { twin } = this.stage;
+    twin.step += 1;
+    this.turns.set(element, twin.step);
     const [until, before] = [performance.now() + LONG, focusedIn(this.root)];
-    this.last = { element, until, before, ways: [], known: this.stage.twin.changes, there: [] };
+    this.last = { element, until, before, ways: [], known: twin.step, there: [] };
   }
   /**
    * The page is about to change. After that, nobody could say any more what was around something. Whoever comes to another
@@ -115,7 +120,7 @@ export class Onward {
       if (last.there.includes(element)) {
         last.ways = this.waysFrom(element);
         // While the press goes on, an app can change its page several times. All of that is its answer.
-        last.known = this.own.isNow ? last.known : stage.twin.changes;
+        last.known = this.own.isNow ? last.known : stage.twin.step;
       }
     }
     const rows = [...this.had, ...(last?.ways ?? [])].flat().filter(isRow);
@@ -192,7 +197,8 @@ export class Onward {
       this.mark(last);
       return focused !== null;
     }
-    if (!isGone(last.element)) {
+    // It can also be there again, as "Save" is when the server has said no.
+    if (!isGone(last.element) && !this.topOf(last.element, last)) {
       return false;
     }
     const isElsewhere = focused !== null && !this.isFree(focused, last);
@@ -213,13 +219,14 @@ export class Onward {
       return false;
     }
     const { given } = last;
+    const came = this.cameSince(last, where);
     // What has come first stays, unless a field comes a moment later.
     const isStill = isElsewhere || (given !== undefined && !isGone(given));
-    const thing = isStill ? given : this.thingAt(where, last);
+    const thing = isStill ? given : this.thingOf(came, where, last);
     // Whatever takes that away, or brings something in its place, is the answer. Then so is everything that comes with it.
     const hasTurned = last.there.some(isGone) || (thing !== undefined && thing !== given);
     const isAnswer = this.own.isNow || hasTurned;
-    const next = this.fieldAt(where, last, isAnswer) ?? thing;
+    const next = this.fieldOf(came, where, isAnswer) ?? thing;
     if (!next) {
       return !isElsewhere && !given && this.goToRow(where);
     }
@@ -236,30 +243,38 @@ export class Onward {
    * below it turns into a field. So the nearest one counts. Unless it's certain that it comes with the answer, it has to stand
    * in something around what was pressed. Anywhere else, it can also be somebody else who has brought it.
    */
-  private fieldAt({ way, row }: Where, last: Press, isAnswer: boolean): Element | undefined {
-    const { root } = this;
-    const layer = way.at(-1)?.closest(".o") ?? null;
-    const isOurs = (field: Element): boolean => {
-      const came = [...outwards(field, root)].filter((one) => this.isNew(one, last)).at(-1);
-      if (!came || isGone(field) || field.closest(".o") !== layer) {
-        return false;
-      }
+  private fieldOf(
+    came: readonly Came[],
+    { way, row }: Where,
+    isAnswer: boolean,
+  ): Element | undefined {
+    const isOurs = ({ one, top }: Came): boolean => {
       if (row) {
-        return row.contains(field);
+        return row.contains(one);
       }
       // Anybody can bring a new row at any time. And in a long list, it may only be one that has come into sight.
-      return isRow(came)
-        ? isAnswer && this.hasNewItem(came)
-        : isAnswer || way.includes(came.parentElement as Element);
+      return isRow(top)
+        ? isAnswer && this.hasNewItem(top)
+        : isAnswer || way.includes(top.parentElement as Element);
     };
     const far = (field: Element): number => way.findIndex((one) => one.contains(field));
-    return [...root.querySelectorAll(FIELDS)]
-      .sort((one, other) => far(one) - far(other))
-      .find(isOurs);
+    return came
+      .filter(({ one }) => isField(one))
+      .sort(({ one }, { one: other }) => far(one) - far(other))
+      .find(isOurs)?.one;
   }
-  /** Whether something has come since that went. */
-  private isNew(one: Element, { known }: Press): boolean {
-    return (this.stage.twin.since.get(one) ?? 0) > known;
+  /** All that somebody can use and that wasn't there before. In a dialog, it's only what is in there. */
+  private cameSince(last: Press, { way }: Where): readonly Came[] {
+    const layer = way.at(-1)?.closest(".o") ?? null;
+    return [...this.root.querySelectorAll(USED)].flatMap((one) => {
+      const top = this.topOf(one, last);
+      return top && !isGone(one) && one.closest(".o") === layer ? [{ one, top }] : [];
+    });
+  }
+  /** The outermost thing around it that has come since then, or nothing if all of it was there. */
+  private topOf(one: Element, { known }: Press): Element | undefined {
+    const { since } = this.stage.twin;
+    return [...outwards(one, this.root)].filter((box) => (since.get(box) ?? 0) > known).at(-1);
   }
   private hasNewItem(row: Element): boolean {
     const { twin } = this.stage;
@@ -267,17 +282,23 @@ export class Onward {
     return home && own ? twin.listAt(home.part, home.at)?.isNew(own.part) === true : false;
   }
   /**
-   * The first thing that somebody can use, out of all that has come right there. When they have pressed one of them before, it's
-   * that one. So "Edit" has the focus again, whatever stands before it.
+   * On the way back, it's what has led there: somebody pressed "Edit" before "Save" came, and now it's there again, wherever it
+   * stands. Else it's the first thing out of all that has come right there.
    */
-  private thingAt({ home, gone, row }: Where, last: Press): Element | undefined {
-    const came = row ? [row] : gone ? [...home.children] : [];
-    const turnOf = (one: Element): number => this.turns.get(one) ?? 0;
-    return came
-      .filter((one) => this.isNew(one, last) && !one.matches(".o"))
-      .flatMap((one) => [one, ...one.querySelectorAll(USED)])
-      .filter((one) => one.matches(USED) && !isGone(one))
-      .sort((one, other) => turnOf(other) - turnOf(one))[0];
+  private thingOf(
+    came: readonly Came[],
+    { home, gone, row }: Where,
+    { ways: [own = []] }: Press,
+  ): Element | undefined {
+    const { since } = this.stage.twin;
+    const start = own.map((one) => since.get(one) ?? 0).find((step) => step > 0) ?? 0;
+    const turnOf = ({ one }: Came): number => this.turns.get(one) ?? 0;
+    const [back] = came
+      .filter((one) => turnOf(one) > 0 && turnOf(one) < start)
+      .sort((one, other) => turnOf(other) - turnOf(one));
+    const isHere = ({ top }: Came): boolean =>
+      row ? top === row : gone !== undefined && top.parentElement === home;
+    return (back ?? came.find(isHere))?.one;
   }
   /** Its row is gone. So it's the same thing in the next one, or without any other row, the list. */
   private goToRow({ way, home, row }: Where): boolean {
