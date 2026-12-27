@@ -8,6 +8,8 @@ import type { Box, Entry, Near, Side, Tree } from "#bones/tree";
 /** A box while the list is made. */
 export interface Node {
   readonly box: Box;
+  /** The same with all that it has from the part that it repeats. */
+  readonly whole: Box;
   readonly needed: Needed | undefined;
   readonly scope: number;
   /** The one it's written in. */
@@ -38,10 +40,10 @@ export interface Read {
 export function read(tree: Tree, first: Box, code: Needed | undefined): Read {
   const { nodes, objects } = written(tree, first, code);
   const [root, ...others] = nodes;
-  const tops = others.filter(({ box }) => box.over !== undefined);
+  const tops = others.filter((node) => node.whole.over !== undefined);
   for (const node of tops) {
-    const { node: under } = nodeAt(tree, nodes, node, node.box.over ?? "") ?? {};
-    // With parts used again, one can come to lie over something in itself. Then it lies on the page.
+    const { node: under } = nodeAt(tree, nodes, node, node.whole.over ?? "") ?? {};
+    // What it lies over can be on another page only. Or, with parts used again, in itself. Then the page carries it.
     node.carrier = under && canCarry(under) && !isIn(under, node) ? under : root;
     node.carrier.over.push(node);
   }
@@ -58,7 +60,7 @@ export function read(tree: Tree, first: Box, code: Needed | undefined): Read {
 }
 /** The boxes in the order in which they're written, and which of them have an object of their own. */
 function written(tree: Tree, first: Box, code: Needed | undefined): Omit<Read, "standing"> {
-  const root: Node = { ...fresh(first), needed: code, scope: 0 };
+  const root: Node = { ...fresh(tree, first), needed: code, scope: 0 };
   const nodes: [Node, ...Node[]] = [root];
   const objects = [{ up: -1, key: "", node: root }];
   const walk = (node: Node, known: readonly Needed[]): void => {
@@ -66,12 +68,12 @@ function written(tree: Tree, first: Box, code: Needed | undefined): Omit<Read, "
       const needed = known.find(({ entry }) => entry.box === box);
       const isOwn = needed?.group === "part" || needed?.group === "on top";
       const scope = isOwn ? objects.length : node.scope;
-      const kid: Node = { ...fresh(box), needed, scope, within: node };
+      const kid: Node = { ...fresh(tree, box), needed, scope, within: node };
       nodes.push(kid);
       if (isOwn) {
         objects.push({ up: node.scope, key: needed.key, node: kid });
       }
-      if (box.over === undefined) {
+      if (kid.whole.over === undefined) {
         node.inside.push(kid);
       }
       if (!isList(kid)) {
@@ -84,8 +86,11 @@ function written(tree: Tree, first: Box, code: Needed | undefined): Omit<Read, "
 }
 /** Whether code gives it rows. */
 export const isList = ({ needed }: Node): boolean => needed?.group === "rows";
-const fresh = (box: Box): Pick<Node, "box" | "inside" | "over" | "beside" | "at"> => ({
-  box,
+const fresh = (
+  tree: Tree,
+  box: Box,
+): Pick<Node, "box" | "whole" | "inside" | "over" | "beside" | "at"> => ({
+  ...{ box, whole: whole(tree, box) },
   inside: [],
   over: [],
   beside: [],
@@ -96,7 +101,7 @@ const fresh = (box: Box): Pick<Node, "box" | "inside" | "over" | "beside" | "at"
 
 /** Something can lie over a screen and over a plain box. A button has no place for it, and neither has a whole list. */
 const canCarry = (node: Node): boolean =>
-  (node.box.kind === undefined || node.box.kind === "screen") && !isList(node);
+  (node.whole.kind === undefined || node.whole.kind === "screen") && !isList(node);
 /** Whether a box is this other one, or is in it or on top of it, however deep. */
 export function isIn(node: Node, outer: Node): boolean {
   let at: Node | undefined = node;
@@ -161,16 +166,13 @@ const WAYS: Readonly<Partial<Record<Side, readonly [way: Way, isAfter: boolean]>
 };
 /** Which way it is from a box to its side, and whether that comes after the box. */
 export const wayTo = (side: Side): readonly [way: Way, isAfter: boolean] | undefined => WAYS[side];
-/**
- * Whether something on top stands at another box, and not in a corner of what it lies on. A part used again also says that,
- * but it only does so where it lies on top itself.
- */
-export const standsBeside = (tree: Tree, box: Box): boolean =>
-  box.over !== undefined && whole(tree, box).near?.some(({ side }) => wayTo(side)) === true;
+/** Whether something on top stands at another box, and not in a corner of what it lies on. */
+export const standsBeside = ({ over, near }: Box): boolean =>
+  over !== undefined && near?.some(({ side }) => wayTo(side)) === true;
 /** For each direction, the first one counts. One that isn't on this page can't say anything. */
 function besideOf(tree: Tree, nodes: readonly Node[], node: Node): Node["beside"] {
   const known = new Set<Way>();
-  return (whole(tree, node.box).near ?? []).flatMap((near) => {
+  return (node.whole.near ?? []).flatMap((near) => {
     const [way] = wayTo(near.side) ?? [];
     const to = way === undefined || known.has(way) ? undefined : nodeAt(tree, nodes, node, near.to);
     if (way === undefined || !to) {

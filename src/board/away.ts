@@ -100,14 +100,25 @@ function shorten(work: Work, gone: string): void {
     for (const { path, box } of all) {
       const same = endOf(box.same ?? "");
       if (same !== box.same) {
-        // One of those in between can say in which state it's there. Then this one says it itself.
-        const { onlyIn } = whole(work.tree, box);
-        const isLent = onlyIn === undefined || onlyIn === work.boxAt(same).onlyIn;
-        work.set(path, { same, ...(!isLent && path.includes(".") && { onlyIn }) });
+        // What those in between have said about themselves, this one says itself from now on.
+        const facts = saidBetween(whole(work.tree, box), work.boxAt(same), box, path);
+        work.set(path, { same });
+        say(work, path, facts, facts.rest);
       }
     }
     all = all.flatMap(({ path }) => usersOf(work.tree, path));
   }
+}
+function saidBetween(all: Box, part: Box, { over, ...own }: Box, path: string): Facts {
+  const lent = LENT.filter((fact) => own[fact] === undefined && all[fact] !== part[fact]);
+  const facts = Object.fromEntries(lent.map((fact) => [fact, all[fact]])) as Facts;
+  const { onlyIn: _state, ...others } = facts;
+  if (!path.includes(".")) {
+    // A page is always there, and it lies on nothing.
+    return others;
+  }
+  const isOver = over === undefined && all.over !== part.over;
+  return { ...facts, ...(isOver && { over: pageOf(path) }) };
 }
 /** A part of the box that goes, and all those who repeat it and stay. */
 interface Need {

@@ -151,17 +151,17 @@ function isFor(tree: Tree, address: string, path: string): boolean {
 export const partOf = (tree: Tree, box: Box): Box =>
   box.same === undefined ? box : partOf(tree, find(tree, box.same).box);
 
-/** A box with all that it has from the part that it repeats. What it says itself counts more. */
-export function whole(tree: Tree, box: Box): Box {
-  if (box.same === undefined) {
-    return box;
-  }
-  const onlyIn = stateOf(tree, box);
-  return { ...partOf(tree, box), ...box, ...(onlyIn !== undefined && { onlyIn }) };
-}
-/** The state in which a box is there. Without a word about that, it's there when the box that it repeats is there. */
-const stateOf = (tree: Tree, { onlyIn, same }: Box): string | undefined =>
-  onlyIn ?? (same === undefined ? undefined : stateOf(tree, find(tree, same).box));
+/**
+ * A box with all that is said about the part that it repeats, which can repeat another one. What it says itself counts
+ * more. So it's there in the same state, it lies on top where that does, and there are many of it where there are of that.
+ */
+export const whole = (tree: Tree, box: Box): Box =>
+  box.same === undefined ? box : { ...whole(tree, find(tree, box.same).box), ...box };
 
 /** What is inside a box, or inside the part it repeats. */
 export const insideOf = (tree: Tree, box: Box): readonly Box[] => partOf(tree, box).inside ?? [];
+/** Where the part stands that the box at this address repeats, or the box itself. */
+export function partAt(tree: Tree, path: string, { same }: Box): string {
+  const part = same === undefined ? undefined : find(tree, same);
+  return part ? partAt(tree, part.path, part.box) : path;
+}

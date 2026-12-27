@@ -43,7 +43,7 @@ export function changed({ name, laid }: Sheet, path: string, changes: readonly C
   // One still looks at the same states. Otherwise the page would jump back to the first of them.
   const means = lookingAfter(laid.means, changes);
   const after = layPage(tree, screen, { ...means, ...(means.over && { over: box }) });
-  return { page: name, laid: after };
+  return { page: name, laid: after, ...(moved.size > 0 && { moved }) };
 }
 /** The page while this box shows another state, or none of them. */
 export function turned({ name, laid }: Sheet, box: string, state: string | undefined): Ghost {

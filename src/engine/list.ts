@@ -19,7 +19,7 @@ export const isLong = ({ pitch = 0 }: Pick<Cell, "pitch">, count: number): boole
 /** A row goes for a nearer one only when it's so much farther away. Or two of them would take turns. */
 const SLACK = 16;
 
-type Id = string | number;
+export type Id = string | number;
 const idOf = (item: Item): Id => (typeof item === "object" ? item.id : item);
 const NOTHING: Rows<unknown> = { items: undefined, row: () => undefined, shared: undefined };
 
@@ -56,6 +56,17 @@ export class List {
     for (const row of this.isLong ? this.rows : []) {
       row.top = row.number * pitch;
     }
+  }
+
+  /** The id of the item that a row shows. */
+  idOf(row: Part): Id | undefined {
+    const item = this.items.get(row);
+    return item === undefined ? undefined : idOf(item);
+  }
+  /** The number of the item with this id, or -1. Its row needn't exist for that. */
+  numberOf(id: Id): number {
+    const { items = [] } = this.given;
+    return items.findIndex((item) => idOf(item) === id);
   }
 
   /** Takes what `each` gave. Says which rows have to run: new ones, and those that show something else. */

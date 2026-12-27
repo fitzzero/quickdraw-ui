@@ -254,10 +254,14 @@ function tellButtons(
 /** What an arrow does that takes something away. */
 const CLOSES = /clos|hid/;
 /** Such as pressing a button. And code can let somebody press each row of a list. */
-const hasSomethingToDo = (tree: Tree, box: Box): boolean =>
-  isUsed(box.kind) ||
-  (box.many === true && box.kind === undefined) ||
-  insideOf(tree, box).some((kid) => hasSomethingToDo(tree, kid));
+function hasSomethingToDo(tree: Tree, box: Box): boolean {
+  const { kind, many } = whole(tree, box);
+  return (
+    isUsed(kind) ||
+    (many === true && kind === undefined) ||
+    insideOf(tree, box).some((kid) => hasSomethingToDo(tree, kid))
+  );
+}
 
 /** Puts a box into the list, then what is inside of it, and last what lies over it. */
 function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?: Cell): void {
@@ -274,7 +278,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   const inner = {
     depth: around.depth + (cell.isBare ? 0 : 1),
     place: isScroller(cell) ? cells.filter(isScroller).length : around.place,
-    isInOver: around.isInOver || node.box.over !== undefined,
+    isInOver: around.isInOver || cell.box.over !== undefined,
     isInLow: (around.isInLow || isLow(cell, book.skin)) && !cell.box.scrolls,
     isShared: false,
     isWide: isWide || cell.size[0] >= 0,
@@ -301,14 +305,14 @@ const isLow = ({ along, size: [, high] }: Cell, { larger = 1 }: Skin): boolean =
 
 function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cell): Draft {
   const { tree, skin, paths } = book;
-  const [part, box] = [partOf(tree, node.box), whole(tree, node.box)];
+  const [part, box] = [partOf(tree, node.box), node.whole];
   const holds = node.inside.length + node.over.length > 0;
   const addresses = [part, node.box].map((one) => paths.get(one) ?? one.name);
   const isPage = !parent && box.kind === "screen";
   // The first box of a page is always to be seen.
   const isBare = holds && parent !== undefined && isUndrawn(box);
   const seen = { box, holds, isBare, addresses, ...around };
-  const isBeside = parent !== undefined && standsBeside(tree, node.box);
+  const isBeside = parent !== undefined && standsBeside(box);
   const sits = isBeside ? sitsBeside(box) : sitsOf(box, holds, around, parent !== undefined);
   const isWide = fillsAcross({ box, sits }, parent);
   return {

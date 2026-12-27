@@ -3,7 +3,7 @@
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { expect, it } from "vitest";
-import { seek } from "#bones/address";
+import { seek, whole as allThatIsSaid } from "#bones/address";
 import { type Needed, needs, type Own } from "#bones/needs";
 import { type Box, entries, type Tree } from "#bones/tree";
 import * as words from "#draw/index";
@@ -524,8 +524,8 @@ const EVERYTHING = `
     Small: column({ Ready: same("Lent.Ready"), Hint: same("Lent.Hint"), Drop: same("Lent.Drop") }),
     Own: column({ Ready: same("Lent.Ready").onlyIn("mine"), Hint: same("Lent.Hint").onlyIn("none") }),
     Third: column({ Again: same("Small.Ready"), More: same("Own.Ready"), Last: same("Third.More").onlyIn("last") }),
-    Plain: same("Lent.Plain"), Cards: same("Lent.Cards").many.onlyIn("there"),
-    Offline: same("Lent.Offline").over("Borrows"), Ask: same("Lent.Ask").over("Borrows"),
+    Plain: same("Lent.Plain"), Cards: same("Lent.Cards"), Few: same("Lent.Cards").onlyIn("there"),
+    Offline: same("Lent.Offline"), Ask: same("Lent.Ask"), Deep: same("Borrows.Ask"), Here: same("Lent.Ask").over("Borrows.Small"),
   }),
   Twins: screen({
     Save: button("Save"), One: row({ Save: button("Save"), Icon: link }),
@@ -588,6 +588,7 @@ function writePage(needed: Needed, change: Change): string {
 }
 /** Every other thing that can stand at a place, and whether it's right there. */
 function elseAt(
+  tree: Tree,
   place: string,
   needed: Needed,
 ): readonly (readonly [value: string, isRight: boolean])[] {
@@ -596,7 +597,7 @@ function elseAt(
     return [["go", false]];
   }
   if (name === "onClose") {
-    return [["go", needed.entry.box.over !== undefined]];
+    return [["go", allThatIsSaid(tree, needed.entry.box).over !== undefined]];
   }
   return name === needed.key
     ? [
@@ -620,7 +621,7 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
       }),
     );
     for (const [at, needed] of places) {
-      for (const [other, isRight] of elseAt(at, needed)) {
+      for (const [other, isRight] of elseAt(tree, at, needed)) {
         const text = page((place, value) => (place === at ? other : value));
         (isRight ? right : wrong).push(text);
       }
@@ -633,5 +634,5 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect([right.length, wrong.length]).toEqual([63, 510]);
+  expect([right.length, wrong.length]).toEqual([65, 529]);
 });

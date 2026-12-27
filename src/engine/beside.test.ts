@@ -311,17 +311,30 @@ it("goes along to a page that repeats its part, and means the button there", () 
   expect(closed.part.isThere[closed.find("User menu").at]).toBe(false);
 });
 
-it("doesn't look for a button where its part stands between others, and not on top", () => {
+it("stands at its button on a page that borrows both, without another word", () => {
+  const list = column.wide(160).high(90);
   const tree = drawing({
     Desk: screen({
-      User: button("User").high(40),
-      "User menu": column.high(80).over("Desk").above("Desk.User")({ Out: button("Out") }),
+      Head: row.high(40)({ Title: text("Desk").rest, User: button("User").wide(100).high(40) }),
+      Users: list.over("Desk").below("Head.User").at("right")({ Choice: row.many({ Name: text }) }),
     }),
-    Phone: screen({ User: same("Desk.User"), "User menu": same("Desk.User menu") }),
+    Phone: screen({ Above: box.high(100), Top: same("Desk.Head"), Users: same("Desk.Users") }),
+    Watch: screen({
+      User: same("Desk.Head.User"),
+      Users: list.over("Watch.User").below("Watch.User")({ Choice: same("Desk.Users.Choice") }),
+    }),
   });
-  const { find, place } = layPage(tree, "Phone", PHONE);
-  expect(find("User menu").stands).toBeUndefined();
-  expect(place("User menu")[2]).toBe(400);
+  const pageOf = (name: string): Fixture =>
+    layPage(tree, name, PHONE, { values: sample(tree, name, { Users: true }) });
+  const [phone, watch] = [pageOf("Phone"), pageOf("Watch")];
+  expect(phone.place("Users")).toEqual([400 - 160, 140 + GAP, 160, 90]);
+  // A borrowed button can't have anything in it, either.
+  expect(watch.find("Users").up).toBe(0);
+  expect(watch.place("Users")).toEqual([0, 40 + GAP, 160, 90]);
+  // And a borrowed list is something that one can choose from.
+  for (const { find } of [phone, watch]) {
+    expect(find("User").menus?.map(({ at: own }) => own)).toEqual([find("Users").at]);
+  }
 });
 
 it("means the button of its own part, where a part is on a page twice", () => {

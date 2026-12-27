@@ -50,15 +50,25 @@ export function addState(surface: Surface, path: string, words: string): void {
     surface.choose(path, news.state);
   }
 }
-/** A box that can be there any number of times. A page is always there once. */
-export function manyOfPicked(surface: Surface): Item {
+/**
+ * Whether this is so for the selected box, and whether nobody can change that: a page is always there once and lies on
+ * nothing, and what a part says about itself, nobody can take away where it's used again.
+ */
+export function isSoFor(
+  surface: Surface,
+  fact: "many" | "over",
+): { readonly isOn: boolean; readonly isOff: boolean } {
   const { picked = "", copy } = surface;
-  const isMany = pickedOn(surface)?.cell.box.many === true;
-  const isOwn = entryAt(copy.shown, picked)?.box.many === true;
+  const isOn = pickedOn(surface)?.cell.box[fact] !== undefined;
+  const isOwn = entryAt(copy.shown, picked)?.box[fact] !== undefined;
+  return { isOn, isOff: !picked.includes(".") || (isOn && !isOwn) };
+}
+/** A box that can be there any number of times. */
+export function manyOfPicked(surface: Surface): Item {
+  const { picked = "" } = surface;
+  const { isOn: isMany, isOff } = isSoFor(surface, "many");
   return {
-    ...{ icon: "many", says: "Many", isSlim: true, isOn: isMany },
-    // What a part says about itself, nobody can take away where it's used again.
-    isOff: !picked.includes(".") || (isMany && !isOwn),
+    ...{ icon: "many", says: "Many", isSlim: true, isOn: isMany, isOff },
     onPress: () => {
       const change = isMany
         ? { facts: {}, not: ["many" as const] }

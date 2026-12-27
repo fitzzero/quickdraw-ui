@@ -1,7 +1,7 @@
 // For tests only: what one sees of a page, so that two drawings can be compared.
 import { MEANS } from "#board/fixture";
 import { layPage } from "#board/lay";
-import { find } from "#bones/address";
+import { find, whole } from "#bones/address";
 import { type Box, entriesOf, type Tree } from "#bones/tree";
 
 interface Look {
@@ -18,7 +18,8 @@ export function lookOf(tree: Tree, page: Box): Look["seen"] {
   if (before && before.parts.every((one, k) => one === parts[k])) {
     return before.seen;
   }
-  const tops = entriesOf(page).filter(({ box, parent }) => parent && box.over !== undefined);
+  const isOnTop = (box: Box): boolean => whole(tree, box).over !== undefined;
+  const tops = entriesOf(page).filter(({ box, parent }) => parent && isOnTop(box));
   const all = [undefined, ...tops.map(({ path }) => path)].map((over) => {
     const laid = layPage(tree, page.name, { ...MEANS, over });
     const { isThere, x, y, w, h, words } = laid.part;

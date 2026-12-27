@@ -17,6 +17,7 @@ import {
 import {
   choose,
   followed,
+  isOnTop,
   nearestSeen,
   NO_STATES,
   seeing,
@@ -245,7 +246,7 @@ export class Surface {
   /** What lies on top of a page shows only while it, or something in it, is selected. */
   private get over(): string | undefined {
     let over = this.picked;
-    while (over && entryAt(this.copy.shown, over)?.box.over === undefined) {
+    while (over && !isOnTop(this.copy.shown, over)) {
       over = around(over);
     }
     return over || undefined;

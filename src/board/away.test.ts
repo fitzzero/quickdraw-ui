@@ -92,7 +92,7 @@ Desk.Side.Logo -> Desk: goes there
 Other: screen, 1280 x 800, row
   Side: 280 wide
     Logo: picture, 32 x 32
-  More: same as Other.Side, 200 wide
+  More: same as Other.Side, 200 wide, over Other, left
 
 Phone.Side -> Other: goes there
 Main -> Other.Side: slides in
