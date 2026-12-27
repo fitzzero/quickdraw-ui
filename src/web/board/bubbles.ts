@@ -13,7 +13,7 @@ import { nameOf, Talk } from "#web/board/talk";
 
 /** So long one can read a remark before it folds, in milliseconds. */
 const LONG = 4000;
-/** Whoever goes further than this with the hand down marks words, and doesn't press. */
+/** Whoever pulls the mouse further than this marks words, and doesn't press. */
 const STILL = 5;
 
 export class Bubbles {
@@ -123,7 +123,9 @@ export class Bubbles {
     if (all.size > 0) {
       const typed = field.saying && all.get(field.saying.on);
       const isLarger = typed?.type(field.element.value) === true;
-      stands.place([...all.values()], typed, panel.seen, isOther || isLarger);
+      // They only go up for a keyboard when somebody types in one of them. Otherwise they'd be in the way there.
+      const seen = typed ? panel.seen : Number.POSITIVE_INFINITY;
+      stands.place([...all.values()], typed, seen, isOther || isLarger);
       if (typed) {
         field.placeIn(typed.slot);
       }
@@ -155,7 +157,7 @@ export class Bubbles {
 
   private listen(): void {
     const { element, field, panel } = this;
-    let [downX, downY] = [0, 0];
+    let from: readonly [x: number, y: number] | undefined;
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
       then: (event: HTMLElementEventMap[K], one: Talk, target: Element) => void,
@@ -171,8 +173,8 @@ export class Bubbles {
         },
         { passive: false },
       );
-    on("pointerdown", ({ clientX, clientY }) => {
-      [downX, downY] = [clientX, clientY];
+    on("pointerdown", ({ pointerType, clientX, clientY }) => {
+      from = pointerType === "mouse" ? [clientX, clientY] : undefined;
     });
     on("mousedown", (event, _, target) => {
       // The focus stays where it is. But one can mark words, unless somebody types.
@@ -181,8 +183,9 @@ export class Bubbles {
       }
     });
     on("click", ({ clientX, clientY, detail }, one, target) => {
+      const far = from ? Math.hypot(clientX - from[0], clientY - from[1]) : 0;
       // A key presses as well, wherever the mouse is.
-      if (detail === 0 || Math.hypot(clientX - downX, clientY - downY) < STILL) {
+      if (far < STILL || detail === 0) {
         this.press(one, target);
       }
     });
@@ -206,20 +209,22 @@ export class Bubbles {
   }
   private press(one: Talk, target: Element): void {
     const { surface, field, stands } = this;
-    const away = target.closest(".away");
-    if (target.closest(".dots")) {
+    const { isTyped } = one.said;
+    const crosses = [...one.element.querySelectorAll(".away")];
+    const gone = one.notes[crosses.findIndex((cross) => cross.contains(target))];
+    // As everywhere on the board, a press ends what somebody types. But not in the same bubble, unless what
+    // they answer is gone.
+    if (!isTyped || gone) {
+      field.finish(!isTyped);
+    }
+    if (gone) {
+      takeAway(surface, gone.id);
+    } else if (target.closest(".dots")) {
       this.open(one, true);
       this.leave(one);
     } else if (target.closest(".at")) {
       bringIntoSight(surface, one.said.on, stands.low);
-    } else if (away) {
-      const id = one.notes[[...one.element.querySelectorAll(".away")].indexOf(away)]?.id;
-      // Whoever takes away a question doesn't answer it either.
-      field.finish(!one.said.isTyped);
-      takeAway(surface, id ?? "");
-    } else if (surface.canDraw && one.question && !one.said.isTyped) {
-      field.finish();
-      // With that, the box can have got another name.
+    } else if (surface.canDraw && one.question && !isTyped) {
       field.sayAt(one.said.on, one.question.id);
     }
   }

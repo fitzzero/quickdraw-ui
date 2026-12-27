@@ -65,12 +65,15 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .news { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .line { width: 1px; height: 1.5px; transform-origin: 0 50%; background: var(--own); }
 .bubble {
-  z-index: 1; box-sizing: border-box; width: max-content; min-width: 112px; max-width: 264px; padding: 7px 11px 10px;
+  z-index: 1; box-sizing: border-box; width: max-content; min-width: 112px; max-width: 264px; padding: 7px 14px 12px;
   border-radius: 12px; background: var(--raised); box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
   pointer-events: auto; touch-action: none;
 }
-.bubble.asks { background: var(--own); color: var(--raised); }
-.said { max-height: 212px; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; }
+.bubble.asks { --hand: var(--raised); background: var(--own); color: var(--raised); }
+.said {
+  max-height: 212px; margin-right: -14px; padding-right: 14px; overflow: hidden auto; overscroll-behavior: contain;
+  touch-action: pan-y;
+}
 .head { display: flex; align-items: center; min-height: 22px; font-size: 12px; }
 .head b, .bubble .at { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bubble p {
@@ -82,13 +85,14 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .bubble .away { flex: none; margin: 0 -5px 0 auto; padding: 5px; }
 .away svg { width: 12px; height: 12px; }
 .bubble .slot, textarea.words { padding: 7px 10px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.bubble .slot {
-  display: block; width: 100%; min-width: 242px; min-height: 36px; margin-top: 8px; font-size: 16px; line-height: 22px;
-  background: var(--raised); color: var(--soft); box-shadow: 0 0 0 1px var(--edge); cursor: text;
+.bubble .slot, .bubble .slot:hover {
+  --hand: var(--own); display: block; width: 100%; min-width: 236px; min-height: 36px; margin-top: 8px;
+  font-size: 16px; line-height: 22px; background: var(--raised); color: var(--soft);
+  box-shadow: 0 0 0 1px var(--edge); cursor: text;
 }
 .head > :empty, .head b:empty ~ .away, .slot:empty, .looks .away { display: none; }
 .dots { width: auto; height: auto; gap: 2px; padding: 0; margin: -9px 0 0 9px; pointer-events: auto; }
-.dots::before { content: ""; position: absolute; inset: -6px; }
+.dots::before { content: ""; position: absolute; inset: -7px; }
 .dots .pill { display: block; min-width: 20px; text-align: center; }
 [hidden] { display: none; }
 .hint {
@@ -117,11 +121,10 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   button.name svg { display: none; }
 }
 @container (max-width: ${NARROW - 1}px) {
-  .bubble { width: calc(100cqw - 16px); max-width: none; padding: 4px 14px 14px; }
+  .bubble { width: calc(100cqw - 16px); max-width: none; padding-top: 4px; }
   .bubble .at { padding: 12px 0; }
   .bubble .away { margin-right: -14px; padding: 16px; }
   .bubble .slot, textarea.words { min-height: 44px; padding: 11px 12px; }
-  .dots::before { inset: -13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .say { transition: none; }
