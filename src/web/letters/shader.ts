@@ -2,6 +2,7 @@
 // color emoji), and optional gray bars when zoomed far out, all in back-to-front order.
 import { TIE } from "#engine/places";
 import { AWAY, BOX, CLIP } from "#engine/shader";
+import { DOTS } from "#engine/shape";
 import { COLOR_HIGH, COLOR_WIDE, MASK_HIGH, MASK_WIDE, RUNGS } from "#web/letters/store";
 
 const HALF = 0.5 + TIE;
@@ -24,6 +25,8 @@ uniform ivec2 uFrom;
 uniform uint uTok;
 uniform vec2 uScreen;
 uniform float uBarPx;
+// From afar, an edge would fade away. So it never gets thinner than this.
+uniform float uLinePx;
 
 const float HALF = ${HALF};
 
@@ -86,9 +89,11 @@ void main() {
     seen = clip;
     inside = unpackPremul(paint.x);
     rim = unpackPremul(paint.y);
-    sizes = vec4(geom.z * scale, geom.w * scale, place.z, float(paint.z));
-    vClamp = vec4(0.0);
-    vMeta = ivec4(0, 0, 1, 0);
+    float line = geom.w > 0.0 ? max(geom.w * scale, uLinePx) : 0.0;
+    sizes = vec4(geom.z * scale, line, place.z, float(paint.z));
+    // For dots: where one of them stands, how far it is to the next one, and whether they are a light.
+    vClamp = vec4(pan, geom.w * scale, float(paint.y));
+    vMeta = ivec4(0, 0, paint.z == ${DOTS}u ? 2 : 1, 0);
     gl_Position = project(pt);
     return;
   }
@@ -229,6 +234,12 @@ void main() {
       float raw = textureLod(uMask, vec3(uv, float(vMeta.x)), 0.0).r;
       color = inside * (vMeta.y == 2 ? 1.0 - raw : raw);
     }
+  } else if (vMeta.z == 2) {
+    // From here to the nearest dot.
+    vec2 off = (fract((point - vClamp.xy) / vClamp.z + 0.5) - 0.5) * vClamp.z;
+    float far = distance(point, (box.xy + box.zw) * 0.5) / (box.z - box.x) * 2.0;
+    float light = vClamp.w > 0.0 ? max(1.0 - far, 0.0) : 1.0;
+    color = inside * light * clamp(0.5 + sizes.x * 0.5 - length(off), 0.0, 1.0);
   } else {
     vec2 size = box.zw - box.xy;
     vec2 here = point - box.xy;

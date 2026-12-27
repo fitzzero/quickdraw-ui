@@ -14,6 +14,8 @@ export const PICTURE = 1;
 export const CROSSED = 2;
 /** A box that ends softly, as a shadow does. */
 export const SOFT = 3;
+/** A box full of dots. Only a board has those. */
+export const DOTS = 4;
 /** With this on top of its kind, the edge of a box has gaps. All kinds stay below it. */
 export const DOTTED = 8;
 /** Corners and edges are kept in sixteenths of a pixel. */
@@ -50,6 +52,16 @@ export interface Paint {
   readonly isDotted?: boolean;
   /** It has no edge. Over so many pixels as `line` says, its color gets weaker until there is nothing left of it. */
   readonly isSoft?: boolean;
+}
+/** Round dots in rows. One of them stands where their place begins. */
+export interface Dotted {
+  readonly place: number;
+  readonly fill: Color;
+  /** How large each of them is, and how far it is from there to the next one. */
+  readonly size: number;
+  readonly step: number;
+  /** In the middle of the box they have all of their color, and none where it ends to the right. */
+  readonly isLight?: boolean;
 }
 /** A piece of the painter's store of pictures, such as a line of words. It counts in the store's own pixels. */
 export interface Piece {
@@ -97,6 +109,13 @@ export class Shapes {
       this.words[at + 7] = mask.ink;
       this.words[at + 8] = mask.isOnWhite ? 255 : 128;
     }
+  }
+  /** All dots that stand in this box, as one shape. */
+  dots({ x, y, wide, high }: Rect, { place, fill, size, step, isLight }: Dotted): void {
+    const at = this.next(x, y, wide, high, place, DOTS);
+    // A small mistake would add up from dot to dot. So both are kept as they are.
+    [this.floats[at + 4], this.floats[at + 6]] = [step, size];
+    [this.words[at + 7], this.words[at + 8]] = [fill, isLight ? 1 : 0];
   }
   /** Copies shapes that didn't change. Their places are counted from `place` on. */
   copy(from: Shapes, start: number, end: number, place: number): void {

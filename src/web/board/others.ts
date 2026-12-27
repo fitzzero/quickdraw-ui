@@ -88,22 +88,27 @@ export class Others {
     }
     surface.ears.wake();
   }
-  /** It comes from who they are, unless somebody else here has the same one already. */
+  /** It comes from who they are, unless somebody else here has the same one already, or one's own hand has. */
   colorOf({ id }: Who): Color {
     const { shades, colors } = this;
     let shade = shades.get(id);
     if (shade === undefined) {
       const taken = new Set(shades.values());
       const first = [...id].reduce((sum, one) => (sum * 31 + one.charCodeAt(0)) % 9973, 7);
-      const free = colors.findIndex((_, k) => !taken.has((first + k) % colors.length));
-      shade = (first + Math.max(0, free)) % colors.length;
+      const all = colors.map((_, k) => (first + k) % colors.length).filter((k) => colors[k]);
+      shade = all.find((k) => !taken.has(k)) ?? all[0] ?? 0;
       shades.set(id, shade);
     }
     return colors[shade] ?? 0;
   }
-  /** The light is another one now. */
+  /** The light is another one now, or one's own ink. Whoever had that color gets another one. */
   paint(colors: readonly Color[]): void {
     this.colors = colors;
+    for (const [id, shade] of this.shades) {
+      if (!colors[shade]) {
+        this.shades.delete(id);
+      }
+    }
   }
 
   /** Somebody has drawn, and it's on the board. */

@@ -194,7 +194,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   pointer-events: auto;
 }
 .remarks::before { content: ""; position: absolute; inset: -4px; }
-.remarks::after { content: ""; flex: 1; align-self: stretch; clip-path: polygon(0 0, 100% 100%, 0 100%); background: var(--edge); }
+.remarks::after { content: ""; flex: 1; align-self: stretch; clip-path: polygon(0 0, 100% 100%, 0 100%); background: var(--soft); }
 .remarks:hover:not([aria-disabled="true"]) { background: none; }
 .remarks:hover::after, .remarks[aria-expanded="true"]::after { background: var(--hand); }
 .people { display: flex; align-items: center; }

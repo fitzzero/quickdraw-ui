@@ -4,9 +4,10 @@
 // threads. With `?name=`, the board has a name, and that stands in its upper corner.
 import { readText, writeText } from "@fitzzero/quickdraw-ui/bones";
 import { alone, type Start, type Stroke, type Who } from "@fitzzero/quickdraw-ui/board";
-import { bones } from "@fitzzero/quickdraw-ui/skin";
+import { bones, type Ink } from "@fitzzero/quickdraw-ui/skin";
 import { type Corners, openBoard } from "@fitzzero/quickdraw-ui/web/board";
 import OneChat from "../../drawings/one-chat";
+import { dress, inkDots, keepInk, keptInk } from "../inks";
 
 const KEPT = "quickdraw-board";
 const asked = new URLSearchParams(location.search);
@@ -62,11 +63,17 @@ function cornersOf(name: string): Corners {
 const root = document.getElementById("board");
 if (root) {
   const { talk: _talk, ...mute } = wire;
-  const name = asked.get("name");
+  const [name, ink] = [asked.get("name"), keptInk()];
+  const onInk = (chosen: Ink): void => {
+    dress(chosen);
+    keepInk(chosen);
+  };
   const board = openBoard(root, {
-    ...{ wire: asked.has("mute") ? mute : wire, skin: bones },
+    ...{ wire: asked.has("mute") ? mute : wire, skin: bones, ink, onInk },
     ...(name && { corners: cornersOf(name) }),
   });
+  dress(ink);
+  inkDots(ink, board.setInk);
   // For the tests, and for whoever wants to try it in the console: `board.look("all")`. By `wire.seat(who)`, somebody
   // else can draw.
   Object.assign(window, { board, wire });

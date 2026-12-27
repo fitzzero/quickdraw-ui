@@ -30,6 +30,7 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **No dependencies at run time.** Tools go into `devDependencies`.
 - **The package is its source.** Nothing gets built, and apps compile these files themselves. So use nothing newer than TypeScript 5.9.
 - **Import `#engine/shape`,** never `../engine/shape` and never with an ending such as `.ts` or `.js`. Every other form breaks in some app's tools.
+- **Color means somebody.** Everything is drawn in one ink (`src/skin/ink.ts`), and only other people and agents have a color (`PEOPLE` in `src/web/board/tint.ts`). So a new part of a board takes its colors from `Tint`, and has none of its own. What somebody can press says so with a bright edge.
 - **A drawing file** holds its imports and `export default drawing({ ... })`, nothing else. No remarks either: the next tool that writes the file would drop them.
 - **A skin's dark side holds colors only,** and the twin keeps sizes and colors in style sheets of their own. So nothing moves when the light changes, or when the engine takes over.
 - **Two lay out a page, by one rule:** the browser with `src/twin/css.ts`, and the engine with `src/engine/layout.ts`. Whoever changes one changes the other, and `bun run test:browser` says whether they still agree.

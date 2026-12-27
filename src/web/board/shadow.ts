@@ -15,6 +15,9 @@ export function shade(
   place: number,
   { tint }: Paint,
 ): void {
+  if (tint.shadow % 256 === 0) {
+    return;
+  }
   // A small page has a small shadow.
   const far = Math.min(FAR, Math.max(6, wide * 0.08));
   const round = Math.min(ROUND, wide / 2, high / 2);

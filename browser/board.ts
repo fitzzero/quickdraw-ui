@@ -60,6 +60,35 @@ export type Tool = keyof typeof KEYS;
 /** The three bars of a board: its tools, what is about all of it, and what is about the selected box. */
 type Bar = "Tools" | "Board" | "Selected";
 
+/**
+ * Until a board has left its zoom-rest window and asks for no more frames to sharpen its letters. Before that, its edges
+ * can stand between two pixels, so whoever compares pictures waits for it.
+ */
+export const quiet = (page: Page): Promise<void> =>
+  page.evaluate(
+    () =>
+      new Promise<void>((then) => {
+        const ask = window.requestAnimationFrame;
+        let asked = 0;
+        window.requestAnimationFrame = (step) => {
+          asked++;
+          return ask.call(window, step);
+        };
+        const wait = (left: number): void => {
+          const before = asked;
+          ask.call(window, () => {
+            if (asked === before && left <= 0) {
+              window.requestAnimationFrame = ask;
+              then();
+            } else {
+              wait(asked === before ? left - 1 : 2);
+            }
+          });
+        };
+        setTimeout(() => wait(2), 160);
+      }),
+  );
+
 /** A board that isn't the whole page, and where it begins. */
 interface Part {
   readonly frame: Frame;

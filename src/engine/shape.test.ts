@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { BOX, CROSSED, DOTTED, PICTURE, SHAPE, Shapes, SOFT } from "#engine/shape";
+import { BOX, CROSSED, DOTS, DOTTED, PICTURE, SHAPE, Shapes, SOFT } from "#engine/shape";
 
 const rect = { x: 1.5, y: 2, wide: 3, high: 4 };
 /** The numbers of a shape, as the painter reads them. */
@@ -51,6 +51,15 @@ it("knows where a picture is in the store, and how big it is there", () => {
   shapes.picture(rect, { u: 12, v: 34, wide: 56, high: 18 }, 3, { ink: 0xe3def4ff });
   expect(read(shapes, 1)).toMatchObject({ kind: [2, PICTURE], colors: [0x1b2440ff, 255] });
   expect(read(shapes, 2)).toMatchObject({ kind: [3, PICTURE], colors: [0xe3def4ff, 128] });
+});
+
+it("keeps how far dots are from each other as it is, because a mistake would add up", () => {
+  const shapes = new Shapes();
+  shapes.dots(rect, { place: 3, fill: 0x2a2c32ff, size: 1.2, step: 17.3 });
+  shapes.dots(rect, { place: 3, fill: 0xeceae3e6, size: 1.2, step: 17.3, isLight: true });
+  expect(read(shapes, 0)).toMatchObject({ kind: [3, DOTS], colors: [0x2a2c32ff, 0] });
+  expect(read(shapes, 1)).toMatchObject({ kind: [3, DOTS], colors: [0xeceae3e6, 1] });
+  expect([shapes.floats[4], shapes.floats[6]]).toEqual([17.3, 1.2].map(Math.fround));
 });
 
 it("grows, copies, and gives the copies places of their own", () => {
