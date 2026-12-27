@@ -422,8 +422,9 @@ export const isRaised = (cell: Cell): boolean => {
 export const leastOf = ({ size, holds, look, least = 0 }: Cell, way: Way): number =>
   size[way] >= 0 ? 0 : holds ? least : way === 0 ? look.wide : look.high;
 
+/** Whether somebody can use a box, or something in it. A button can be a part from elsewhere. */
 const canBeUsed = (tree: Tree, box: Box): boolean =>
-  isUsed(box.kind) || insideOf(tree, box).some((kid) => canBeUsed(tree, kid));
+  isUsed(whole(tree, box).kind) || insideOf(tree, box).some((kid) => canBeUsed(tree, kid));
 const holdsUsed = (tree: Tree, { needed, inside }: Node): boolean =>
   needed !== undefined && inside.some(({ box }) => canBeUsed(tree, box));
 
