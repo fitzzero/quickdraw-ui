@@ -35,7 +35,7 @@ export function writeWith(tree: Tree, shorten: Shorten): string {
 export function sayBox({ name, inside: _inside, ...facts }: Box, shorten: Shorten): string {
   const { words, ...others } = facts;
   const about = sayFacts(words === name ? others : facts, shorten);
-  const said = words === name ? `"${name}"` : name;
+  const said = words === name ? JSON.stringify(name) : name;
   return about === "" ? said : `${said}: ${about}`;
 }
 /** An arrow as its line says it. */
