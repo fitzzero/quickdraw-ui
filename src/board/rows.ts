@@ -1,0 +1,150 @@
+// How the pages and sentences on a board lie, read from above to below: pages whose heights overlap
+// by half belong to one row, and a sentence at the left of a row or right above it is its heading.
+import { arrange } from "#board/arrange";
+import type { ActiveNote } from "#board/beside";
+import { linesOf } from "#board/letters";
+import { end, meet, type Point, type Rect, spanOf } from "#board/rect";
+import type { Tree } from "#bones/tree";
+
+export interface Size {
+  readonly wide: number;
+  readonly high: number;
+}
+export type Places = ReadonlyMap<string, Point>;
+export type Notes = ReadonlyMap<string, ActiveNote> | readonly ActiveNote[];
+
+export interface Lies {
+  readonly tree: Tree;
+  readonly places: Places;
+  readonly notes: Notes;
+  readonly sizeOf: (page: string) => Size;
+}
+export interface BoardRow {
+  readonly says?: string;
+  readonly pages: readonly string[];
+}
+
+export interface Spot extends Rect {
+  readonly key: string;
+  x: number;
+  y: number;
+  readonly note?: ActiveNote;
+}
+
+export function wordsSize(says: string): Size {
+  const ls = linesOf(
+    says,
+    (t) => [...t].reduce((s, c) => s + (c === " " ? 6.5 : c > "~" ? 22 : 13.5), 0),
+    680,
+  );
+  return {
+    wide: Math.ceil(Math.max(24, ...ls.map((l) => l.wide))),
+    high: Math.max(1, ls.length) * 30,
+  };
+}
+
+export function laySpots(lies: Lies): Spot[] {
+  const raw = Array.isArray(lies.notes)
+    ? lies.notes
+    : [...(lies.notes as ReadonlyMap<string, ActiveNote>).values()];
+  const ps = lies.tree.boxes.map((b) => {
+    const g = lies.sizeOf(b.name);
+    return {
+      name: b.name,
+      wide: g.wide > 0 ? g.wide : (b.wide ?? 1280),
+      high: g.high > 0 ? g.high : (b.high ?? 800),
+    };
+  });
+  const ws = raw
+    .filter((n) => n.at !== undefined)
+    .map((note) => ({ note, name: `"${note.id}`, ...wordsSize(note.says), isWords: true }));
+  const at = arrange(
+    [...ps, ...ws],
+    new Map([
+      ...lies.places,
+      ...ws.flatMap((w) => (w.note.at ? [[w.name, w.note.at] as const] : [])),
+    ]),
+  );
+  return [
+    ...ps.map((p): Spot => {
+      const [x, y] = at.get(p.name) ?? [0, 0];
+      return { key: p.name, x, y, wide: p.wide, high: p.high };
+    }),
+    ...ws.map((w): Spot => {
+      const [x, y] = at.get(w.name) ?? w.note.at ?? [0, 0];
+      return { key: w.name, x, y, wide: w.wide, high: w.high, note: w.note };
+    }),
+  ];
+}
+
+export const rowsOf = (lies: Lies): readonly BoardRow[] => rowsFromSpots(laySpots(lies));
+
+export function rowsFromSpots(spots: readonly Spot[]): readonly BoardRow[] {
+  const pages = spots.filter((s) => !s.note);
+  const words = spots.filter((s) => s.note !== undefined);
+  const rows: Spot[][] = [];
+  for (const p of [...pages].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const hit = rows.find((r) => r.every((m) => meet(p, m, 1) >= Math.min(p.high, m.high) * 0.5));
+    if (hit) {
+      hit.push(p);
+    } else {
+      rows.push([p]);
+    }
+  }
+  rows.sort((a, b) => spanOf(a).y - spanOf(b).y || spanOf(a).x - spanOf(b).x);
+  const used = new Set<string>();
+  return rows.map((row, i) => {
+    const prevY = i > 0 ? end(spanOf(rows[i - 1] ?? row), 1) : -Infinity;
+    const head = headingFor(spanOf(row), words, used, prevY);
+    if (head) {
+      used.add(head.key);
+    }
+    const ordered = [...row].sort((a, b) => a.x - b.x || a.y - b.y).map((p) => p.key);
+    return head?.note ? { says: head.note.says, pages: ordered } : { pages: ordered };
+  });
+}
+
+export const sayRows = (rows: readonly BoardRow[]): string =>
+  rows
+    .map(({ says, pages }) =>
+      says === undefined ? pages.join(", ") : `${JSON.stringify(says)}: ${pages.join(", ")}`,
+    )
+    .join("\n");
+
+function headingFor(
+  b: Rect,
+  words: readonly Spot[],
+  used: ReadonlySet<string>,
+  prevY: number,
+): Spot | undefined {
+  let left: [Spot, number] | undefined;
+  let above: [Spot, number] | undefined;
+  for (const w of words) {
+    if (used.has(w.key)) {
+      continue;
+    }
+    const dl = leftScore(w, b);
+    if (dl !== undefined && (!left || dl < left[1])) {
+      left = [w, dl];
+    }
+    const da = aboveScore(w, b, prevY);
+    if (da !== undefined && (!above || da < above[1])) {
+      above = [w, da];
+    }
+  }
+  return left?.[0] ?? above?.[0];
+}
+
+function leftScore(w: Rect, b: Rect): number | undefined {
+  const gx = b.x - end(w, 0);
+  return gx >= -8 && gx <= 420 && end(w, 1) >= b.y - 24 && w.y <= end(b, 1) - 8
+    ? Math.abs(gx) + Math.abs(w.y - b.y) * 2
+    : undefined;
+}
+
+function aboveScore(w: Rect, b: Rect, prevY: number): number | undefined {
+  const gy = b.y - end(w, 1);
+  return gy >= -8 && gy <= 140 && w.y >= prevY && end(w, 0) >= b.x - 40 && w.x <= end(b, 0) + 40
+    ? gy * 2 + Math.abs(w.x - b.x) * 0.25
+    : undefined;
+}
