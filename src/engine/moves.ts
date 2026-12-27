@@ -12,7 +12,7 @@
 // This file has no clock and no elements. The player says what time it is, and takes the elements along.
 import type { View } from "#engine/frame";
 import { HERE, type Part } from "#engine/given";
-import { elsewhere, type List } from "#engine/list";
+import type { List } from "#engine/list";
 import {
   type Before,
   hasStayed,
@@ -24,6 +24,7 @@ import {
   recognize,
   type Stands,
   type Stood,
+  whoWent,
 } from "#engine/same";
 import { isIn, type Lists, listsBeside, type Place, type Sight, sightsIn } from "#engine/sights";
 import { slipOf, type Thing, thingsIn } from "#engine/slip";
@@ -208,9 +209,10 @@ export class Moves {
     const [all, outside] = [known.flat(), pushed.get(first.part)];
     const by = pushIn(was, all, first, outside);
     const hasJumped = outside?.hasJumped === true || jumps(was, all, first, by);
+    const went = whoWent(all);
     for (const [k, now] of box.entries()) {
       const own = { stood: stood.get(now.list) ?? new Map(), known: known[k] ?? [] };
-      this.glide({ was, now, ...own, by, hasJumped, isOpen: isOpen(now.list) }, pushed);
+      this.glide({ was, now, ...own, went, by, hasJumped, isOpen: isOpen(now.list) }, pushed);
     }
   }
   /**
@@ -403,6 +405,8 @@ interface Known {
   readonly row: Part;
   readonly before: Stood;
   readonly place: Place;
+  /** Which one it is in its box now. */
+  readonly number: number;
   /** How much further into the row stands now what one saw in there, if anything of that is left. */
   readonly slip: number | undefined;
 }
@@ -420,7 +424,8 @@ function knownIn(was: Sight, now: Sight, stood: Stands, scale: number): readonly
       const isSeen = (one: Thing): boolean =>
         isIn(was, { at: at + one.at * scale, long: one.long * scale });
       const slip = slipOf(things, row, way, isSeen);
-      return [{ row, before, place, slip: slip && slip * scale }];
+      const number = numberIn(now, row.number);
+      return [{ row, before, place, number, slip: slip && slip * scale }];
     })
     .sort((one, other) => one.before.number - other.before.number);
 }
@@ -458,6 +463,8 @@ interface Change {
   readonly stood: ReadonlyMap<Part, Stood>;
   readonly now: Sight;
   readonly known: readonly Known[];
+  /** Those in its box that went elsewhere. All others only make room. */
+  readonly went: ReadonlySet<Part>;
   /** So far, all of its rows went along at once with something else. */
   readonly by: number;
   /** All of them are there at once. Only what is new comes in. */
@@ -467,7 +474,7 @@ interface Change {
 }
 /** Which way each row of a list has to go that one sees or saw. */
 function* goings(change: Change, scale: number): Generator<Goes> {
-  const { was, stood, now, by, hasJumped, isOpen } = change;
+  const { was, stood, now, went, by, hasJumped, isOpen } = change;
   const known = hasJumped ? [] : change.known;
   const { list, placeOf } = now;
   for (const row of isOpen ? list.rows.filter((one) => !stood.has(one)) : []) {
@@ -478,9 +485,6 @@ function* goings(change: Change, scale: number): Generator<Goes> {
       yield { row, before, from: at, to: at, level: STILL };
     }
   }
-  // When two change places, the one that rises goes over the other: it has more votes now, or a new message.
-  const fromTheEnd = known.map(({ row }) => row).reverse();
-  const went = elsewhere(fromTheEnd, ({ number }) => -number);
   const reach = list.cells.reach * scale;
   for (const one of known) {
     const { row, before, place, slip = 0 } = one;

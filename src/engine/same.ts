@@ -4,7 +4,7 @@
 // then it comes in the list of all others, with the same id. So it's still the same one, and nobody sees it go and come.
 import type { Item } from "#draw/needs";
 import type { Part } from "#engine/given";
-import { type Id, idOf, type List } from "#engine/list";
+import { elsewhere, type Id, idOf, type List } from "#engine/list";
 import type { Place, Sight } from "#engine/sights";
 import type { Thing } from "#engine/slip";
 
@@ -41,6 +41,34 @@ export const numberIn = ({ cell }: Sight, nth: number): number => cell.at * APAR
 export const isGone = ({ number }: Part): boolean => number < 0;
 export const hasStayed = (list: List, stood: Stands): boolean =>
   list.rows.some((row) => stood.get(list)?.has(row));
+
+/** A row that one knows, with its number in its box before and now. */
+interface Numbered {
+  readonly row: Part;
+  readonly before: Pick<Stood, "number">;
+  readonly number: number;
+}
+/** Two lists are so far apart that this is always right, also for one that stood before the very first one. */
+const isInOther = ({ before, number }: Numbered): boolean =>
+  Math.round(before.number / APART) !== Math.round(number / APART);
+/**
+ * Which rows of a box went elsewhere, and didn't only make room. When two change places, it's the one that rises: it has more
+ * votes now, or a new message. But when one of them has gone into another list, it's that one.
+ */
+export function whoWent(known: readonly Numbered[]): ReadonlySet<Part> {
+  const all = [...known].sort((one, other) => other.before.number - one.before.number);
+  const numbers = new Map(all.map(({ row, number }) => [row, -number]));
+  const stayed = all.filter((one) => !isInOther(one)).map(({ row }) => row);
+  const went = new Set(elsewhere(stayed, (row) => numbers.get(row) ?? 0));
+  for (const one of all.filter(isInOther)) {
+    const isPast = (other: Numbered): boolean =>
+      (one.before.number - other.before.number) * (one.number - other.number) < 0;
+    if (all.some((other) => !went.has(other.row) && isPast(other))) {
+      went.add(one.row);
+    }
+  }
+  return went;
+}
 
 /** Hears that a row goes on as another one, in this list. */
 type Heir = (row: Part, as: Part, list: List) => void;

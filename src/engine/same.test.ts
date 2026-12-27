@@ -68,6 +68,8 @@ it("keeps two messages on their way apart, whichever of them the server has firs
   other.show(talk("ABCDEFGHy", "x"));
   expect(placesOf(other.at(0))).toEqual(placesOf(before));
   expect(placesOf(other.at(120))).toMatchObject({ H: 250, x: 325, y: 325 });
+  // The one that rises goes over the other, as in a single list.
+  expect(namesIn(other.seen()).at(-1)).toBe("y");
   expect(placesOf(other.at(240))).toMatchObject({ H: 250, y: 300, x: 350 });
   expect(other.seen().every(({ much }) => much === 1)).toBe(true);
 });
@@ -175,9 +177,12 @@ it("brings a row from one list to the other one, also when it's the only one the
   expect(placesOf(page.at(0))).toEqual({ A: 0, B: 50, C: 100, D: 180 });
   // B goes 80 pixels down, and C makes room for it. Whoever looks sees all of both.
   const half = page.at(120);
+  const halfway = new Map([...page.moves.all()].map(([{ words }, level]) => [words[0], level]));
   expect(placesOf(half)).toEqual({ A: 0, B: 90, C: 75, D: 180 });
   expect(half.every(({ much }) => much === 1)).toBe(true);
   expect(placesOf(page.at(240))).toEqual({ A: 0, C: 50, B: 130, D: 180 });
+  // C has only made room, although it's the one that rises.
+  expect([halfway.get("B"), halfway.get("C")]).toEqual([2, 1]);
   // And D goes to the very top. Whichever way one goes, and into whichever list, it lies over all others.
   expect(namesIn(half)).toBe("ACDB");
   page.show(tasks("DAC", "B"));
