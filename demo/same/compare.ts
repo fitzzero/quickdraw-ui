@@ -70,7 +70,7 @@ export class Comparison {
     const ruler = newRuler(twin);
     layOut(twin.part, ruler, { wide, high });
     const texts = [...textsOf(twin, [ruler, this.board], twin.part)];
-    return { ...summed([...boxesOf(twin, twin.part, 0, 0)]), texts };
+    return { ...summed([...boxesOf(twin, twin.part)]), texts };
   }
 }
 export function summed(all: readonly Difference[]): Omit<Compared, "texts"> {
@@ -81,8 +81,25 @@ export function summed(all: readonly Difference[]): Omit<Compared, "texts"> {
   return { boxes: all.length, worst, differences: all.filter(({ by }) => by > CLOSE) };
 }
 
+/**
+ * Safari scrolls by whole pixels. When the sizes aren't whole ones, a list that opens at its end can stop one before that,
+ * and nobody gets any further. Then all in it stands a pixel off, although both have laid it out the same way.
+ */
+const stoppedIn = ({ root }: Twin): readonly Element[] =>
+  [...root.querySelectorAll(".v")].filter((view) => view.scrollLeft + view.scrollTop === -1);
+/** So far off that is for an element, across and down. */
+const offBy = (element: Element, stopped: readonly Element[]): readonly [number, number] =>
+  stopped
+    .filter((view) => view.contains(element))
+    .reduce(([x, y], view) => [x + view.scrollLeft, y + view.scrollTop], [0, 0]);
 /** Every box that's there, with both of its places. */
-function* boxesOf(twin: Twin, part: Part, left: number, top: number): Generator<Difference> {
+function* boxesOf(
+  twin: Twin,
+  part: Part,
+  left = 0,
+  top = 0,
+  stopped = stoppedIn(twin),
+): Generator<Difference> {
   const from = twin.root.getBoundingClientRect();
   for (const cell of part.list.cells) {
     if (!part.isThere[cell.at]) {
@@ -91,13 +108,16 @@ function* boxesOf(twin: Twin, part: Part, left: number, top: number): Generator<
     const [x, y, wide, high] = placeOf(part, cell);
     if (cell.rows) {
       for (const row of twin.rowsAt(part, cell.at)) {
-        yield* boxesOf(twin, row, left + x + row.left, top + y + row.top);
+        yield* boxesOf(twin, row, left + x + row.left, top + y + row.top, stopped);
       }
       continue;
     }
-    const rect = twin.elementAt(part, cell.at).getBoundingClientRect();
+    const element = twin.elementAt(part, cell.at);
+    const rect = element.getBoundingClientRect();
+    const [across, down] = offBy(element, stopped);
+    const [atX, atY] = [rect.left - from.left + across, rect.top - from.top + down];
     const ours: Place = [left + x, top + y, wide, high];
-    const browser: Place = [rect.left - from.left, rect.top - from.top, rect.width, rect.height];
+    const browser: Place = [atX, atY, rect.width, rect.height];
     const by = Math.max(...browser.map((size, k) => Math.abs(size - (ours[k] ?? 0))));
     yield { box: cell.box.name, by, browser, ours };
   }

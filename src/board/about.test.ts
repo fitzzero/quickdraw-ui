@@ -6,7 +6,15 @@ import { entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { writeText } from "#bones/text";
 import { entries, equal, type Tree } from "#bones/tree";
-import { type About, aboutBox, type By, saysBy, type There, thereIn } from "#board/about";
+import {
+  type About,
+  aboutBox,
+  type By,
+  type Flag,
+  saysBy,
+  type There,
+  thereIn,
+} from "#board/about";
 import { flagged, inRow } from "#board/adjust-how";
 import { canStandAt, filled, placed, type Spot } from "#board/adjust-place";
 import { sized } from "#board/adjust-size";
@@ -129,6 +137,25 @@ it("puts a box where one of the nine places is, and lets it fill its room again"
   expect(fills("end", "end")).toBe('"Buy all": button, bottom');
   expect(fills("start", "start")).toBe('"Buy all": button');
   expect(fills("start", "middle")).toBe('"Buy all": button');
+});
+
+it("lets a list open at its end, and it still scrolls without that", () => {
+  const laid = pageOf(`Page: screen, 390 x 844
+  Log: 300 high
+    Line: 200 high, many
+    Last: rest`);
+  const flagOf = (one: Laid, flag: Flag): boolean | undefined =>
+    about(one, "Page.Log").flags.find((is) => is.flag === flag)?.isOn;
+  const press = (one: Laid, flag: Flag): Laid => after(one, flagged(one, "Page.Log", flag));
+  // As long as it doesn't scroll, nobody has to think about where it opens.
+  expect(flagOf(laid, "from the end")).toBeUndefined();
+  const scrolling = press(laid, "scrolls");
+  expect(flagOf(scrolling, "from the end")).toBe(false);
+  const last = press(scrolling, "from the end");
+  expect(lineOf(last, "Log")).toBe("Log: 300 high, scrolls from the end");
+  expect([flagOf(last, "scrolls"), flagOf(last, "from the end")]).toEqual([true, true]);
+  expect(lineOf(press(last, "from the end"), "Log")).toBe("Log: 300 high, scrolls");
+  expect(lineOf(press(last, "scrolls"), "Log")).toBe("Log: 300 high");
 });
 
 it("turns a row into a column, and nothing in it is gone after that", () => {

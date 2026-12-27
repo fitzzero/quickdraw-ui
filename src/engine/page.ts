@@ -350,7 +350,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     isShared: around.isShared,
     isDialog: isDialogOf(tree, part, box, sits, parent),
     scrolls: scrollsOf(node, holds, parent !== undefined),
-    shrinks: box.scrolls === true && holds && !box.row,
+    shrinks: box.scrolls !== undefined && holds && !box.row,
     named: skin.names && namedAt({ ...seen, isWide, isBeside }, isPage),
     size: isPage ? NO_SIZE : sizeOf(box, skin),
     sits,
@@ -363,7 +363,7 @@ const isDialogOf = (tree: Tree, part: Box, box: Box, sits: Cell["sits"], parent?
   parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part);
 /** Without a box in it that scrolls, an overlay scrolls as a whole when the window gets too small. */
 const scrollsOf = (node: Node, holds: boolean, hasParent: boolean): boolean =>
-  (node.whole.scrolls === true && holds) ||
+  (node.whole.scrolls !== undefined && holds) ||
   (hasParent &&
     node.whole.over !== undefined &&
     !isList(node) &&
@@ -374,7 +374,9 @@ const hasDownScroller = ({ inside }: Node): boolean =>
   inside.some(
     (kid) =>
       !isList(kid) &&
-      ((kid.whole.scrolls === true && !kid.whole.row && kid.inside.length + kid.over.length > 0) ||
+      ((kid.whole.scrolls !== undefined &&
+        !kid.whole.row &&
+        kid.inside.length + kid.over.length > 0) ||
         hasDownScroller(kid)),
   );
 /** A text or title that stands in the middle of its box centers its lines, too. */
@@ -462,6 +464,12 @@ const NOTHING = {
 
 /** Whether what is inside of it can be longer than the box. */
 export const isScroller = ({ scrolls }: Cell): boolean => scrolls;
+/** Whether it opens at its end. It hangs there from then on, and whatever doesn't fit lies before its beginning. */
+export const isHanging = (cell: Cell): boolean =>
+  isScroller(cell) && cell.box.scrolls === "from the end";
+/** Whether a box stands in one of those. Then its last rows are the ones that one sees first. */
+export const isInHanging = ({ cells, scrollers }: Cells, { place }: Cell): boolean =>
+  place > 0 && isHanging(cells[scrollers[place - 1] ?? 0] as Cell);
 /**
  * Whether code can give it a picture to show. One that holds others only puts them in order. And without code, as on a
  * board, every picture is a cross.
@@ -477,6 +485,9 @@ export const canBePressed = ({ box, needed }: Cell): boolean =>
   (box.kind !== "picture" || needed.own.includes("onPress") || needed.group === "rows");
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
+/** Whether something in a list of boxes can lie on top of something. In most rows, nothing does. */
+export const canLift = ({ cells }: Cells): boolean =>
+  cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));
 /** Rows below each other, each as high as it wants. */
 export const isBlock = ({ rows, along, box }: Cell): boolean =>
   rows !== undefined && along === 1 && box.rest !== true;

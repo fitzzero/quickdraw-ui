@@ -1,56 +1,156 @@
 // A box that scrolls, across or down: how far, and what one sees at its beginning.
-import { thingsIn } from "#web/still";
+import { isHanging } from "#engine/page";
 import type { Twin } from "#web/twin";
 
-/** So many things count before and behind the first one. More than that hardly ever go at the same time. */
+/** Rows, and the boxes that stand among them in what scrolls. One that isn't there has no place. */
+const THINGS = ":scope>.in>:not([hidden],.s),.r>:not([hidden])";
+const isRow = (thing: Element): boolean => thing.parentElement?.className === "r";
+/** So many of them count in each direction. More than that hardly ever go at the same time. */
 const MANY = 20;
 /** Closer than this, two places are the same. */
 const SAME = 0.01;
+/** Safari scrolls by whole pixels. When the sizes aren't whole ones, it can stop one before the end, and nobody gets any further. */
+const LAST = 1.5;
+
+/** How far something is scrolled from where it opens, and how far its start is from where one begins to see it. */
+export interface Stand {
+  readonly by: number;
+  readonly start: number;
+}
+/** Something in there, and how far from where one begins to see it. */
+export type Seen = readonly [thing: Element, from: number];
+/**
+ * Some browsers only scroll by whole pixels. So this is where something is then, and which part of a pixel is missing
+ * there. Without that, a list would drift away bit by bit, with each row that comes in.
+ */
+const owed = new WeakMap<Element, { readonly at: number; readonly by: number }>();
 
 export class Scroller {
   readonly view: HTMLElement;
+  readonly isAcross: boolean;
+  /** It opens at its end. That's 0 there, and whatever comes before it is below zero. */
+  readonly isHanging: boolean;
   private readonly twin: Twin;
-  private readonly isAcross: boolean;
   constructor(twin: Twin, view: HTMLElement) {
     const { part, at = 0 } = twin.boxAt(view.parentElement) ?? {};
+    const cell = part?.list.cells[at];
     [this.twin, this.view] = [twin, view];
-    this.isAcross = part?.list.cells[at]?.along === 0;
+    this.isAcross = cell?.box.scrolls !== undefined && cell.along === 0;
+    this.isHanging = cell !== undefined && isHanging(cell);
   }
-  /** So many pixels of it one has passed. */
+  /** So many pixels one is away from where it opens. */
   get by(): number {
     return this.isAcross ? this.view.scrollLeft : this.view.scrollTop;
   }
-  /** Brings it there. Nobody takes that for a hand that scrolls. */
+  /** How much of it one sees. */
+  get long(): number {
+    return this.isAcross ? this.view.clientWidth : this.view.clientHeight;
+  }
+  /**
+   * Whether one is anywhere else than where it opens. On some phones, one can pull it a bit beyond that, and then it goes
+   * back by itself.
+   */
+  get isAway(): boolean {
+    return this.isHanging ? this.by < -LAST : this.by > 0;
+  }
+  /** Whether one sees something that begins there. */
+  shows(from: number): boolean {
+    return from > -LAST && from < this.long;
+  }
+  /** Where it is right now. */
+  get stand(): Stand {
+    const { by, view } = this;
+    const whole = this.isHanging ? view.firstElementChild : null;
+    return { by, start: whole ? this.from(whole) : -by };
+  }
+  /**
+   * How far somebody has scrolled it from there. When there is less to scroll by now, a browser itself goes back as far as
+   * it has to, and that was nobody.
+   *
+   * One that opens at its end can have two answers, when it has got another size in the same moment. Where a hand goes on,
+   * some browsers count from the start of what scrolls, and others from its end, as all of them do for a script. So it's
+   * the one closer to how far the hand went `last`, and at rest that's nothing.
+   */
+  wentFrom({ by, start }: Stand, last: number): number {
+    const { view, isAcross, stand: now } = this;
+    const { scrollWidth, clientWidth, scrollHeight, clientHeight } = view;
+    const most = isAcross ? scrollWidth - clientWidth : scrollHeight - clientHeight;
+    // These are whole pixels, and a place needn't be one.
+    const isLess = Math.abs(by) >= most + 1;
+    const went = now.by - (isLess ? Math.sign(by) * most : by);
+    const other = this.isHanging ? start - now.start : went;
+    if (Math.abs(other - went) > LAST && Math.abs(other - last) < Math.abs(went - last)) {
+      return other;
+    }
+    return isLess && Math.abs(went) < LAST ? 0 : went;
+  }
+  /** Scrolls it there. Nobody takes that for a hand that scrolls. */
   goTo(by: number): void {
     const { twin, view } = this;
-    if (Math.abs(by - this.by) > SAME) {
-      view[this.isAcross ? "scrollLeft" : "scrollTop"] = by;
+    const way = by - this.by;
+    if (Math.abs(way) > SAME) {
+      // Somebody may be scrolling right now, and a browser doesn't say all of that at once. This comes on top of it.
+      view.scrollBy({ [this.isAcross ? "left" : "top"]: way, behavior: "instant" });
+      const left = by - this.by;
+      // With more than that, it's at one of its ends.
+      owed.set(view, { at: this.by, by: Math.abs(left) < 1 ? left : 0 });
     }
     const { part, at } = twin.boxAt(view.parentElement) ?? {};
     if (part && at !== undefined) {
       twin.scrolledTo(part, at);
     }
   }
-  private readonly startOf = (element: Element): number =>
-    element.getBoundingClientRect()[this.isAcross ? "left" : "top"];
-  /** How far something in it begins from where one begins to see it. */
-  from(element: Element): number {
-    return (this.startOf(element) - this.startOf(this.view)) / this.twin.zoom;
+  private edgesOf(element: Element): readonly [start: number, end: number] {
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    return this.isAcross ? [left, right] : [top, bottom];
   }
-  /** What one sees there first, then what comes behind that, and then what comes before it, the nearest first. */
-  seen(): readonly Element[] {
-    const { view, startOf, isAcross } = this;
-    const { things, whole } = thingsIn(view, startOf);
-    const before = things[whole - 1]?.getBoundingClientRect();
+  /** How far something in it begins from where one begins to see it, in pixels of the page. */
+  from(element: Element, [start] = this.edgesOf(this.view)): number {
+    return (this.edgesOf(element)[0] - start) / this.twin.zoom;
+  }
+  /**
+   * What one sees in it, and then what is around that, the nearest first. Each of them comes with how far from where one
+   * begins to see it it should begin. The first one stands at the edge that nothing comes in at: that's the upper one, and
+   * for a list that opens at its end the lower one. `isWhole` is for a first one that isn't cut off there.
+   */
+  seen(isWhole = false): readonly Seen[] {
+    const { view } = this;
+    const things = [...view.querySelectorAll(THINGS)].filter(
+      (one) => one.closest(".v,.w") === view,
+    );
+    const edges = this.edgesOf(view);
+    const [start, end] = edges;
+    const { at: last, by: left = 0 } = owed.get(view) ?? {};
+    const missing = last === this.by ? left : 0;
+    const near = (at: number, isOn: boolean): readonly Seen[] =>
+      (isOn ? things.slice(at, at + MANY) : things.slice(Math.max(0, at - MANY), at).reverse()).map(
+        (thing) => [thing, this.from(thing, edges) - missing],
+      );
+    if (this.isHanging) {
+      const next = this.firstFrom(end, things);
+      const above = near(next, false);
+      // Rows come in after a button for older ones, and before a line that always stands at the end.
+      const rows = above.filter(([one]) => isRow(one) && this.edgesOf(one)[1] > start);
+      return [...rows, ...above.filter((one) => !rows.includes(one)), ...near(next, true)];
+    }
+    const whole = this.firstFrom(start, things);
+    const before = things[whole - 1];
     // It can be cut off there, or be out of sight as a whole.
-    const isCut = before && before[isAcross ? "right" : "bottom"] > startOf(view) + 1;
-    const first = isCut ? whole - 1 : whole;
-    return [
-      ...things.slice(first, first + MANY),
-      ...things.slice(Math.max(0, first - MANY), first).reverse(),
-    ];
+    const isCut = before !== undefined && this.edgesOf(before)[1] > start + 1;
+    const first = isCut && !isWhole ? whole - 1 : whole;
+    return [...near(first, true), ...near(first, false)];
+  }
+  /** The number of the first one that begins there, or after it. */
+  private firstFrom(place: number, things: readonly Element[]): number {
+    let [low, high] = [0, things.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      const [start] = this.edgesOf(things[middle] as Element);
+      [low, high] = start < place ? [middle + 1, high] : [low, middle];
+    }
+    return low;
   }
 }
 /** Every box that scrolls, from the outside in. */
 export const scrollersIn = (twin: Twin): readonly Scroller[] =>
-  [...twin.root.querySelectorAll<HTMLElement>(".v")].map((view) => new Scroller(twin, view));
+  [...twin.root.querySelectorAll<HTMLElement>(".v,.w")].map((view) => new Scroller(twin, view));

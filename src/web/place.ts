@@ -13,12 +13,12 @@ import type { Twin } from "#web/twin";
 export interface Place {
   /** What has the focus. */
   readonly focus?: Name;
-  /** Whatever is scrolled. All others are at their beginning. */
+  /** Whatever is scrolled. All others are where they open: at their beginning, or at their end. */
   readonly views: readonly View[];
 }
 export interface View {
   readonly box: Name;
-  /** So many pixels of it one has passed. */
+  /** So many pixels one is away from where it opens. For one that opens at its end, that's below zero. */
   readonly by: number;
   /**
    * What one sees at its beginning, and how far from there each of that begins. The first one can be cut off there, and
@@ -40,12 +40,12 @@ export function placeOn(twin: Twin, tree: Tree): Place {
   const focus = root.contains(focused) ? named(focused) : undefined;
   const views = scrollersIn(twin).flatMap((scroller): readonly View[] => {
     const box = named(scroller.view);
-    if (!box || scroller.by <= 0) {
+    if (!box || !scroller.isAway) {
       return [];
     }
-    const sees = scroller.seen().flatMap((element) => {
-      const name = named(element);
-      return name ? [[name, round(scroller.from(element))] as const] : [];
+    const sees = scroller.seen().flatMap(([thing, from]) => {
+      const name = named(thing);
+      return name ? [[name, round(from)] as const] : [];
     });
     return [{ box, by: round(scroller.by), sees }];
   });
@@ -71,7 +71,7 @@ export function soundPlace(place: unknown): Place {
     ...(isName(focus) && { focus }),
     views: listOf(views).flatMap((view): readonly View[] => {
       const { box, by, sees } = loose<View>(view);
-      return isName(box) && typeof by === "number" && by > 0
+      return isName(box) && typeof by === "number" && Number.isFinite(by) && by !== 0
         ? [{ box, by, sees: listOf(sees).filter(isThing) }]
         : [];
     }),

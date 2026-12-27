@@ -7,7 +7,8 @@ import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import { imageHtml, imageOf, namesOf } from "#twin/html";
 import { isThere, type Loaded, loadedFrom } from "#web/loaded";
-import { setAll, type Twin } from "#web/twin";
+import { setAll } from "#web/rows";
+import type { Twin } from "#web/twin";
 
 /** What is known about an address. Without anything else, its picture is on its way. */
 interface Known {

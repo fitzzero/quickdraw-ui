@@ -7,6 +7,8 @@ const PICTURES = 40;
 
 for (const [what, asked] of [
   ["random screens", "screens=700&menus=0"],
+  // Two of them have boxes that share the room in a list which opens at its end, and is as high as what is in it.
+  ["six more", "screens=6&from=2914&menus=0"],
   // Each in five windows, before somebody scrolls everything in it and after that.
   ["200 random screens with a menu at any of their boxes", "screens=0&menus=200"],
 ] as const) {

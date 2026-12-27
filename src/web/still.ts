@@ -1,63 +1,94 @@
-// Nobody gets pushed. Whoever has scrolled down goes on seeing the same things at the same place, whatever
-// comes, goes or gets another height above them. Browsers do that in their own ways, and not all of them
-// do. So the style sheets switch it off, and this is the one rule for all.
+// Nobody gets pushed. Whoever has scrolled goes on seeing the same things at the same place, whatever comes, goes or
+// gets another size around them. Browsers do that in their own ways, and not all of them do. So the style sheets switch
+// it off, and this is the one rule for all.
+//
+// Whoever is where a list opens sees what comes in there: at its top, or at the end of one that opens at its end. A
+// browser stays there by itself.
 import { outwards } from "#web/focus";
+import { isNewAtEnd } from "#web/own";
+import { type Scroller, scrollersIn, type Seen, type Stand } from "#web/scroller";
+import type { Twin } from "#web/twin";
 
-/** Rows, and the boxes that stand among them in what scrolls. One that isn't there has no place. */
-const THINGS = ":scope>.in>:not([hidden]),.r>:not([hidden])";
-/** More than any screen shows. When one of them goes, the next one counts. */
-const MANY = 30;
-/** Closer than this, two places are the same. */
-const SAME = 0.01;
-
-const topOf = (element: Element): number => element.getBoundingClientRect().top;
-/** Rows and other boxes, one after another, in a box that scrolls. */
-export interface Things {
-  readonly things: readonly Element[];
-  /** The number of the first one that isn't cut off at the beginning of what one sees. */
-  readonly whole: number;
+/** What has happened on a page since somebody looked. */
+export interface Moved {
+  /** Rows that somebody put elsewhere. Nobody follows those. */
+  readonly went: ReadonlySet<Element>;
+  /** Boxes that weren't there before, and lists with a new row at their end. */
+  readonly came: ReadonlySet<Element>;
+  /** One has pressed something oneself, so one wants to see what has come of it. */
+  readonly isOwn?: boolean;
 }
-/** `startOf` says where something begins, from the top or from the left. */
-export function thingsIn(view: Element, startOf: (element: Element) => number): Things {
-  const things = [...view.querySelectorAll(THINGS)].filter((one) => one.closest(".v,.w") === view);
-  const start = startOf(view);
-  let [low, high] = [0, things.length];
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    [low, high] = startOf(things[middle] as Element) < start ? [middle + 1, high] : [low, middle];
+const NOTHING: Moved = { went: new Set(), came: new Set() };
+
+interface View {
+  readonly scroller: Scroller;
+  /** Where it was when everything stood there. */
+  stand: Stand;
+  /** So far somebody has scrolled it since the picture before. */
+  went: number;
+  /** Where one is away from where it opens. One that is cut off can get higher where nobody sees it. */
+  seen: readonly Seen[] | undefined;
+}
+/** What one sees in every box that one has scrolled. */
+export class Sight {
+  /** Something that it has held on to is out of sight by now, as in a smaller window. */
+  isOut = false;
+  readonly twin: Twin;
+  private readonly views: readonly View[];
+  constructor(twin: Twin) {
+    this.twin = twin;
+    this.views = scrollersIn(twin).map((scroller) => ({
+      ...{ scroller, stand: scroller.stand, went: 0 },
+      seen: scroller.isAway ? scroller.seen(true) : undefined,
+    }));
   }
-  return { things, whole: low };
-}
-
-/**
- * Remembers what one sees in every box that is scrolled down. What comes back brings it to the same place
- * again. `went` has the rows that somebody put elsewhere in the meantime: nobody follows those.
- */
-export function holdStill(root: HTMLElement): (went: ReadonlySet<Element>, zoom: number) => void {
-  const views = [...root.querySelectorAll<HTMLElement>(".v,.w")]
-    // At the very top, one sees what comes in there.
-    .filter(({ scrollTop }) => scrollTop > 0)
-    .map((view) => ({ view, seen: seenIn(view) }));
-  return (went, zoom) => {
-    for (const { view, seen } of views) {
-      const isStill = (thing: Element): boolean =>
-        thing.isConnected && [...outwards(thing, view)].every((one) => !went.has(one));
-      const [thing, before = 0] = seen.find(([one]) => isStill(one)) ?? [];
-      const by = thing ? topOf(thing) - topOf(view) - before : 0;
-      if (Math.abs(by) > SAME) {
-        view.scrollTop += by / zoom;
-      }
+  /** Whether nobody has scrolled since then. */
+  get isStill(): boolean {
+    return this.views.every(({ scroller, stand }) => scroller.by === stand.by);
+  }
+  /**
+   * Somebody has scrolled this, and what they see has moved along. So when another size comes in the same moment, nobody is
+   * taken back or pushed. Says whether it's anywhere else than before.
+   */
+  follow(view: Element): boolean {
+    const one = this.views.find(({ scroller }) => scroller.view === view);
+    if (!one) {
+      return true;
     }
-  };
-}
-/**
- * What one sees in a box that scrolls, and how far each thing is from its top. The first that isn't cut off
- * there comes first. Last comes the one before it: it may be all that one sees.
- */
-function seenIn(view: HTMLElement): readonly (readonly [Element, number])[] {
-  const { things, whole } = thingsIn(view, topOf);
-  const top = topOf(view);
-  return [...things.slice(whole, whole + MANY), ...things.slice(0, whole).slice(-1)].map(
-    (thing) => [thing, topOf(thing) - top],
-  );
+    const { scroller, stand, seen } = one;
+    const went = scroller.wentFrom(stand, one.went);
+    const { long } = scroller;
+    /** How far out of sight something begins. */
+    const farOf = ([, from]: Seen): number => Math.max(-from, from - long, 0);
+    [one.stand, one.went] = [scroller.stand, went];
+    one.seen = scroller.isAway
+      ? seen
+          ?.map(([thing, from]): Seen => [thing, from - went])
+          .sort((first, second) => farOf(first) - farOf(second))
+      : undefined;
+    return went !== 0;
+  }
+  /** Brings what one saw to the same place again. */
+  hold({ went, came, isOwn }: Moved = NOTHING): void {
+    for (const one of this.views) {
+      const { scroller, seen } = one;
+      if (!seen) {
+        continue;
+      }
+      if (isOwn && isNewAtEnd(this.twin, came, scroller)) {
+        scroller.goTo(0);
+        // One is at the end from now on, whatever one saw before.
+        one.seen = undefined;
+        continue;
+      }
+      const isStill = (thing: Element): boolean =>
+        thing.isConnected && [...outwards(thing, scroller.view)].every((outer) => !went.has(outer));
+      const [thing, before = 0] = seen.find(([some]) => isStill(some)) ?? [];
+      if (thing) {
+        scroller.goTo(scroller.by + scroller.from(thing) - before);
+        this.isOut ||= !scroller.shows(before);
+      }
+      one.stand = scroller.stand;
+    }
+  }
 }

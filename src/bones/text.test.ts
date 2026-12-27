@@ -55,6 +55,7 @@ it.each<[line: string, facts: Facts]>([
   ["Hint: 280 wide, 12 thick", { wide: 280, thick: 12 }],
   ["Hint: 64 high, row", { high: 64, row: true }],
   ["Hint: rest, many, scrolls", { rest: true, many: true, scrolls: true }],
+  ["Hint: rest, scrolls from the end", { rest: true, scrolls: "from the end" }],
   ["Hint: switch, on, disabled", { kind: "toggle", on: true, disabled: true }],
   ['Hint: button "Go", 90 wide, on', { kind: "button", words: "Go", wide: 90, on: true }],
   ["Hint: field, rest, disabled", { kind: "field", rest: true, disabled: true }],
@@ -80,6 +81,13 @@ it.each<[line: string, facts: Facts]>([
 
 it.each<[line: string, left: string, wrong?: string]>([
   ["Wifi: switch, off", "Wifi: switch"],
+  ["Log: scrolls from end", "Log: scrolls from the end"],
+  ["Log: scrolls from the bottom, rest", "Log: rest, scrolls from the end"],
+  [
+    "Log: scrolls, scrolls from the end",
+    "Log: scrolls",
+    "`scrolls from the end` is left out: it contradicts what this line says before",
+  ],
   ["Wifi: switch, on, enabled", "Wifi: switch, on"],
   ["Wifi: disabled, on, switch", "Wifi: switch, on, disabled"],
   // Whoever says that a button is off means that nobody can press it.

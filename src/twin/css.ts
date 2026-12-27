@@ -15,6 +15,7 @@ import {
   type Cells,
   isBlock,
   isFace,
+  isHanging,
   isLifted,
   isScroller,
   leastOf,
@@ -115,7 +116,7 @@ const BASE = [
     ".qd>canvas{display:none!important}",
     ".qd>:not(canvas){position:relative!important;inset:auto!important;height:auto!important}",
     ".qd :has(>.v,>.w){flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important}",
-    ".qd .v,.qd .w{flex:1 1 auto!important;height:auto!important;max-height:none!important;overflow:visible!important;will-change:auto!important}",
+    ".qd .v,.qd .w{display:block!important;flex:1 1 auto!important;height:auto!important;max-height:none!important;overflow:visible!important;will-change:auto!important}",
     ".qd :is(.v,.w)>.in{height:auto!important;min-height:0!important}",
     ".qd [role=list]{padding-bottom:0!important}",
     ".qd .r{contain:none!important;break-inside:avoid}",
@@ -251,7 +252,12 @@ function scrollerRules(
   inside: readonly string[],
 ): string {
   const { along, look, box } = cell;
-  const isAcross = box.scrolls === true && along === 0;
+  const isAcross = box.scrolls !== undefined && along === 0;
+  // Backwards, a browser begins at the end and stays there, without any script. What is in it doesn't turn around,
+  // because all of it stands in one element. From there up, the browser counts below zero.
+  const [flow, own] = isHanging(cell)
+    ? [["display:flex", `flex-direction:${isAcross ? "row" : "column"}-reverse`], ["flex:none"]]
+    : [[], []];
   const view = isAcross
     ? ["overflow:auto hidden", "overscroll-behavior-x:contain", "scrollbar-width:none"]
     : [
@@ -288,8 +294,9 @@ function scrollerRules(
       // Whatever a browser brings into view gets as much room around it as everything else.
       ...[`border-radius:${px(look.round)}`, `scroll-padding:${px(look.padY)} ${px(look.padX)}`],
       ...view,
+      ...flow,
     ]),
-    rule(`${me}>.${tag}>.in`, [...whole, ...inside]),
+    rule(`${me}>.${tag}>.in`, [...own, ...whole, ...inside]),
   ].join("");
 }
 
