@@ -5,6 +5,8 @@ import type { Page } from "#engine/page";
 
 /** In so many milliseconds, a box does two thirds of its way. */
 const PACE = 50;
+/** And all of it, when only a hand has brought that about. */
+const QUICK = 80;
 /** Nobody sees less than this, in pixels of the page. */
 const NOTHING = 0.25;
 const NUMBERS = ["x", "y", "w", "h"] as const;
@@ -21,19 +23,32 @@ export class Glide {
   private known: ReadonlySet<number> = new Set();
   /** All of them have arrived. */
   private isThere = true;
+  /** Until now, all of it was only what a hand would do. */
+  private isGhost = false;
+  /** So many milliseconds are left for a way that a hand has brought about. Any other one takes its time. */
+  private left: number | undefined;
   constructor(laid: Laid) {
     this.goal = laid;
     this.keys = keysOf(laid.page);
     this.part = partOf(laid);
   }
 
-  /** From now on it goes there. A new box is simply there. */
-  follow(laid: Laid): void {
-    if (laid.part === this.goal.part) {
-      // The rest of the drawing can be another one all the same.
-      this.goal = laid;
-      return;
+  /**
+   * From now on it goes there. A new box is simply there. With a `ghost`, that's what a hand would do. Then the page that
+   * its box lands on is right at once. Otherwise the others would still lie over it while they make room.
+   */
+  follow(laid: Laid, ghost?: { readonly box?: string }): void {
+    if (laid.part !== this.goal.part) {
+      this.begin(laid);
+      this.left = ghost || this.isGhost ? QUICK : undefined;
     }
+    // The rest of the drawing can be another one all the same.
+    [this.goal, this.isGhost] = [laid, ghost !== undefined];
+    if (ghost?.box !== undefined && !this.isThere) {
+      this.finish();
+    }
+  }
+  private begin(laid: Laid): void {
     const before = this.part;
     const places = new Map<string, number>();
     for (const { at, box, isBare } of this.goal.page.cells) {
@@ -59,15 +74,14 @@ export class Glide {
     }
     // The same boxes in the same places can still say something else now.
     part.moves = before.moves + 1;
-    [this.goal, this.keys, this.part, this.isThere] = [laid, keys, part, false];
-    this.known = known;
+    [this.keys, this.part, this.isThere, this.known] = [keys, part, false, known];
   }
   /** One moment later. Says whether anything has moved. */
   step(milliseconds: number): boolean {
     if (this.isThere) {
       return false;
     }
-    const share = 1 - Math.exp(-milliseconds / PACE);
+    const share = this.shareIn(milliseconds);
     const { part, goal } = this;
     let isMoving = false;
     for (const number of NUMBERS) {
@@ -75,7 +89,8 @@ export class Glide {
       for (let at = 0; at < then.length; at++) {
         const [is, will] = [now[at] ?? 0, then[at] ?? 0];
         if (is !== will && !this.isAwaited(at)) {
-          now[at] = Math.abs(will - is) < NOTHING ? will : is + (will - is) * share;
+          const isLast = share === 1 || Math.abs(will - is) < NOTHING;
+          now[at] = isLast ? will : is + (will - is) * share;
           isMoving = true;
         }
       }
@@ -86,6 +101,16 @@ export class Glide {
     part.moves += isMoving ? 1 : 0;
     this.isThere = !isMoving;
     return isMoving;
+  }
+  /** So much of the way that is left it does in this time. */
+  private shareIn(milliseconds: number): number {
+    const { left } = this;
+    if (left === undefined) {
+      return 1 - Math.exp(-milliseconds / PACE);
+    }
+    this.left = Math.max(0, left - milliseconds);
+    // It begins fast and ends softly, but in time.
+    return milliseconds < left ? 1 - (1 - milliseconds / left) ** 2 : 1;
   }
 
   // --- new boxes that open one after another
@@ -114,7 +139,7 @@ export class Glide {
   /** One that waits opens now, from its upper left corner. */
   open(at: number): void {
     if (this.isAwaited(at)) {
-      [this.part.isThere[at], this.isThere] = [true, false];
+      [this.part.isThere[at], this.isThere, this.left] = [true, false, undefined];
     }
   }
   /** Everything is there at once, and where it belongs. */

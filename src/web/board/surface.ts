@@ -9,6 +9,7 @@ import {
   PAGE_GAP,
   type Pane,
   reveal,
+  type Taken,
   type View,
   WORDS_GAP,
 } from "#board/view";
@@ -101,6 +102,8 @@ export class Surface {
   plan: Act | undefined;
   /** What a hand does for as long as one of them is chosen. */
   readonly tools = new Tools(() => this.turn());
+  /** Somebody holds the key for that right now. So nothing that they pull clicks into anything. */
+  isLoose = false;
   /** In the last picture, boxes were on their way, or in somebody's hand. */
   isMoving = false;
   /** Where a box was drawn right before, where it landed, and when that was. */
@@ -295,13 +298,26 @@ export class Surface {
    * selected that isn't there then, it's the box around it from now on. So whatever lies on top closes.
    */
   choose(path: string, is: string | undefined): void {
+    this.useStates(choose(this.copy.shown, this.states, path, is));
+  }
+  /** Shows the states in which these boxes are there, the last one winning when two belong to the same box. */
+  see(paths: readonly string[]): void {
     const { shown } = this.copy;
-    const states = choose(shown, this.states, path, is);
+    const states = paths.reduce((now, path) => seeing(shown, now, path), this.states);
+    if (states !== this.states) {
+      this.useStates(states);
+    }
+  }
+  private useStates(states: States): void {
     this.looks = { ...this.looks, states };
     // With the same press, the word below the mouse has become the one that's shown.
     this.turning = undefined;
-    this.picked = this.picked && nearestSeen(shown, states, this.picked);
+    this.picked = this.picked && nearestSeen(this.copy.shown, states, this.picked);
     this.show();
+  }
+  /** This box, or the nearest one around it that one sees in the chosen states. */
+  seenPath(path: string): string {
+    return nearestSeen(this.copy.shown, this.states, path);
   }
 
   // --- finding things
@@ -365,12 +381,15 @@ export class Surface {
    * that page itself.
    */
   freePlace(rect: Rect, but?: string): Rect {
+    return freePlace(rect, this.takenBut(but), this.view, this.pane);
+  }
+  /** Whatever a page can't lie on. */
+  takenBut(but?: string): readonly Taken[] {
     const pages = this.sheets.all.filter(({ name }) => name !== but);
-    const taken = [
+    return [
       ...pages.map((sheet) => ({ ...rectOn(sheet), gap: PAGE_GAP })),
       ...this.sentences.all.map((one) => ({ ...one.rect, gap: WORDS_GAP })),
     ];
-    return freePlace(rect, taken, this.view, this.pane);
   }
   /** The nearest one beside a page, for another page that is as large. Beside a box, there is none. */
   placeBeside(page: string): Rect | undefined {

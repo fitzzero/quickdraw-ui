@@ -6,6 +6,7 @@ import { land } from "#board/land";
 import { type Laid, layPage, numberOf, pathOf, rectOf } from "#board/lay";
 import { Dice } from "#board/robot";
 import { entries } from "#bones/tree";
+import { MOUSE } from "#web/board/aim";
 import { surfaceWith } from "#web/board/fixture";
 import { lift } from "#web/board/take";
 import { addState } from "#web/board/state-items";
@@ -68,7 +69,7 @@ function step(surface: Surface, dice: Dice): string {
     carry: () => {
       const sheet = surface.sheetNamed(path.split(".")[0]);
       if (sheet && path.includes(".") && surface.has(path)) {
-        const act = lift(surface, { sheet, path, isThing: true }, [100, 100], 9);
+        const act = lift(surface, { sheet, path, isThing: true }, [100, 100], MOUSE);
         surface.act = act;
         act.move([dice.from(0, 900), dice.from(0, 800)]);
         surface.act = undefined;

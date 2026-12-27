@@ -27,19 +27,17 @@ export function addPage(surface: Surface, rect: Rect, thing: Thing): string | un
   surface.reveal(rect, thing === undefined ? undefined : 0);
   return page;
 }
-/** Where the next one would be around this point of the board, at the nearest place where it lies on nothing else. */
-export function placeOfNext(surface: Surface, [x, y]: Point, thing: Thing): Rect {
+/** What somebody means who presses at this point of the board: the next one, around that. */
+export function nextAround(surface: Surface, [x, y]: Point, thing: Thing): Rect {
   const { wide, high } = sizeOfNext(surface, thing);
-  return surface.freePlace({ x: x - wide / 2, y: y - high / 2, wide, high });
+  return { x: x - wide / 2, y: y - high / 2, wide, high };
 }
-/** What somebody means who pulls this, at such a place as well: a page for a phone or a desk, or a part so wide. */
-export function pageOfPull(surface: Surface, from: Point, to: Point, thing: Thing): Rect {
+/** The same for whoever pulls: a page for a phone or a desk, or a part so wide. */
+export function pageOfPull(from: Point, to: Point, thing: Thing): Rect {
   const { x, y, wide } = between(from, to);
-  return surface.freePlace(
-    thing === undefined
-      ? pageFrom(from, to)
-      : { x, y, wide: Math.round(Math.max(LEAST, wide)), high: EMPTY.high },
-  );
+  return thing === undefined
+    ? pageFrom(from, to)
+    : { x, y, wide: Math.max(LEAST, wide), high: EMPTY.high };
 }
 /** Its outline, before it's there. */
 export function showPage(over: Over, page: Rect): void {

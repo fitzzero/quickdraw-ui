@@ -6,12 +6,12 @@ import { ownMoveOf } from "#board/since";
 import type { Change } from "#bones/act";
 import { around, entryAt, find, insideOf, isIn, join, partOf } from "#bones/address";
 import { cleaned } from "#bones/names";
-import type { Box, Tree } from "#bones/tree";
+import { type Box, isUsed, speaks, type Tree } from "#bones/tree";
 
 /** What somebody looks at in one box. */
 export interface Shown {
-  /** The state that they have chosen. Without one, the box shows what is always there, or else its first state. */
-  readonly is?: string;
+  /** The state that they have chosen, or `null` for none of them. Without either, the box shows its usual one. */
+  readonly is?: string | null;
   /** States in which nobody has drawn anything yet. Only this window knows them. */
   readonly more?: readonly string[];
 }
@@ -59,16 +59,51 @@ const solidIn = (all: readonly Box[]): readonly Box[] =>
 /** Whether something in there is always to be seen. */
 const hasAlways = (all: readonly Box[]): boolean =>
   solidIn(all).some(({ onlyIn }) => onlyIn === undefined);
-/** As long as something is always in a box, that alone is there. Only when nothing is, it shows its first state. */
+/** What is in a box so far becomes this once the box can look another way. */
+const FIRST = "filled";
+/** Gray lines are `many` as well, but nothing is in them. They only keep the room for the rows that are on their way. */
+const isRow = ({ many, kind, inside }: Box): boolean =>
+  many === true && (kind !== undefined || inside !== undefined);
+/** It only says something, such as an error. */
+const isMessage = ({ kind, inside }: Box): boolean =>
+  speaks(kind) && !isUsed(kind) && inside === undefined;
+/**
+ * The state that a box shows as long as nobody has chosen one, or none. So whoever comes sees what the box is there for:
+ *
+ * 1. What was in it before it could look another way.
+ * 2. The first state with rows, also below the words for an empty list. Where rows are always there, they are all.
+ * 3. When nothing is always there, the first state.
+ * 4. Beside something that is always there, two states or more stand for each other, such as "signed in" and "signed
+ *    out". So it's the first one, but not one that only says something. That would show an error to everybody.
+ * 5. A single one is an addition, such as "That name is taken" in a form. That waits until somebody presses its word.
+ */
+function usualIn(all: readonly Box[]): string | undefined {
+  const solid = solidIn(all);
+  const [rows, states] = [solid.filter(isRow), statesIn(solid)];
+  if (states.includes(FIRST)) {
+    return FIRST;
+  }
+  if (rows.length > 0 && !hasAlways(rows)) {
+    return rows[0]?.onlyIn;
+  }
+  if (!hasAlways(solid)) {
+    return solid[0]?.onlyIn;
+  }
+  const isAddition = rows.length > 0 || states.length < 2;
+  return isAddition
+    ? undefined
+    : solid.find((one) => one.onlyIn !== undefined && !isMessage(one))?.onlyIn;
+}
+/** None of them is nothing that one can choose when nothing is always there. */
 const shownIn = (all: readonly Box[], { is }: Shown = {}): string | undefined =>
-  is ?? (hasAlways(all) ? undefined : solidIn(all)[0]?.onlyIn);
+  is === null && hasAlways(all) ? undefined : (is ?? usualIn(all));
 /** Which state this box shows to somebody who looks at these. */
 export const stateNow = (tree: Tree, states: States, path: string): string | undefined =>
   shownIn(allIn(tree, path), states.get(path));
 /** Nothing comes back for a box without states. `all` is what is written in it. */
 export function givenFor(all: readonly Box[], shown: Shown = {}): Given | undefined {
   const { is, more = [] } = shown;
-  const states = new Set([...statesIn(all), ...more, ...(is === undefined ? [] : [is])]);
+  const states = new Set([...statesIn(all), ...more, ...(is ? [is] : [])]);
   return states.size === 0
     ? undefined
     : { is: shownIn(all, shown), states: [...states], canBeNone: hasAlways(all) };
@@ -86,19 +121,16 @@ export function choose(tree: Tree, states: States, path: string, is: string | un
   const known = statesIn(all);
   const before = givenFor(all, states.get(path))?.states ?? [];
   const more = new Set([...before, ...(is === undefined ? [] : [is])]);
+  // Whoever wants none of them only has to say so where one shows by itself.
+  const isNone = is === undefined && hasAlways(all) && usualIn(all) !== undefined;
   return keep(
     states,
     path,
-    is,
+    isNone ? null : is,
     [...more].filter((one) => !known.includes(one)),
   );
 }
-function keep(
-  states: States,
-  path: string,
-  is: string | undefined,
-  more: readonly string[] = [],
-): States {
+function keep(states: States, path: string, is: Shown["is"], more: readonly string[] = []): States {
   const next = new Map(states);
   if (is === undefined && more.length === 0) {
     next.delete(path);
@@ -131,7 +163,7 @@ export function seeing(tree: Tree, states: States, path: string): States {
 /** Which box one would have to look at in another state to see this one, and in which. The outermost of them, if any. */
 export function hiddenBy(tree: Tree, states: States, path: string): Turned | undefined {
   const homes = [...seeing(tree, states, path)].flatMap(([home, shown]) =>
-    states.get(home) === shown || shown.is === undefined ? [] : [{ path: home, to: shown.is }],
+    states.get(home) === shown || !shown.is ? [] : [{ path: home, to: shown.is }],
   );
   return homes.sort((one, two) => one.path.length - two.path.length)[0];
 }
@@ -157,7 +189,7 @@ export function tidied(tree: Tree, states: States, near: Near): States {
   let next = states;
   for (const [path, { is, more }] of states) {
     const known = statesIn(allIn(tree, path));
-    const isKnown = is !== undefined && known.includes(is);
+    const isKnown = is === null ? known.length > 0 : is !== undefined && known.includes(is);
     const isNeeded = (more ?? !isKnown) ? isNear(tree, path, near) : true;
     if (!isNeeded || entryAt(tree, path) === undefined) {
       next = keep(next, path, isKnown ? is : undefined);
@@ -193,8 +225,6 @@ export function lookingAfter<Looking extends { readonly states?: States }>(
 
 // --- what it takes to have another one
 
-/** What is in a box so far becomes this once the box can look another way. */
-const FIRST = "filled";
 export interface NewState {
   /** How it's called. */
   readonly state: string;

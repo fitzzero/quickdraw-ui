@@ -3,6 +3,7 @@ import {
   MAX_CHANGES,
   MAX_COORD,
   MAX_DOES,
+  MAX_LINES,
   MAX_NAME,
   MAX_NOTES,
   MAX_PLACES,
@@ -379,9 +380,32 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
         box: "Home.Title",
         does: "types",
         draft: [10, 20, 100, 40],
+        lines: [
+          [0, 0.5, 0, 844],
+          [390, 20, 480, 20, "90"],
+          [0, 0, 88, 0, ""],
+        ],
         words: "Chats",
       }),
     ).toBeUndefined();
+    const line = [0, 0, 10, 0] as const;
+    expect(wrongHand({ lines: Array.from({ length: MAX_LINES }, () => line) })).toBeUndefined();
+    for (const lines of [
+      Array.from({ length: MAX_LINES + 1 }, () => line),
+      ...[
+        [0, 0, 10],
+        [0, 0, 10, Number.NaN],
+        [0, 0, 10, MAX_COORD + 1],
+        [0, 0, 10, 0, 90],
+      ],
+      ...[
+        [0, 0, 10, 0, "one\ntwo"],
+        [0, 0, 10, 0, "x".repeat(MAX_NAME + 1)],
+        [0, 0, 1, 0, "", 1],
+      ],
+    ].map((one, k) => (k === 0 ? one : [one]))) {
+      expect(wrongHand({ lines }), JSON.stringify(lines)).toBeDefined();
+    }
     expect(wrongHand({ does: "flies" })).toBeDefined();
     expect(wrongHand({ draft: [0, 0, -5, 10] })).toBeDefined();
     expect(wrongHand({ at: [10] })).toBeDefined();

@@ -53,15 +53,19 @@ export function tries<T>(one: HTMLElement, to: T, { onTry, onSet }: Wants<T>): v
       }, STAYS);
     }
   });
-  one.addEventListener("pointerleave", () => {
+  const begin = (): void => {
     end();
     isPressed = false;
-  });
+  };
+  one.addEventListener("pointerleave", begin);
+  // When a button goes away below the mouse, nobody says that the mouse has left it. But it comes in once more.
+  one.addEventListener("pointerenter", begin);
   one.addEventListener("click", ({ detail }) => {
-    end();
     isPressed = detail > 0;
     if (!isOff()) {
+      // One sees that already, and it only has to stay.
       onSet(to);
     }
+    end();
   });
 }

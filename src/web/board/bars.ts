@@ -9,7 +9,7 @@ import type { Icon } from "#web/board/icons";
 import { Popup } from "#web/board/popup";
 import { EDGE, PAD, WIDE } from "#web/board/style";
 import { LINE } from "#web/board/titles";
-import type { Tool } from "#web/board/tools";
+import type { Hint } from "#web/board/tools";
 
 /** So large is the button of a tool: for a mouse, and in a narrow window for a thumb. */
 const [BUTTON, THUMB] = [38, 44];
@@ -22,8 +22,8 @@ export interface Shown {
   /** These two aren't always there. */
   readonly foot: Groups | undefined;
   readonly about: Groups | undefined;
-  /** What the chosen tool does. */
-  readonly tool: Tool;
+  /** What the chosen tool does, and what else one can do right now. */
+  readonly hints: readonly Hint[];
 }
 export class Bars {
   readonly tools: Bar;
@@ -52,7 +52,7 @@ export class Bars {
     const { tip, keys, popup, all } = this;
     return [tip, ...all.map(({ element }) => element), keys.element, popup.element];
   }
-  show({ tools, foot, about, tool }: Shown): void {
+  show({ tools, foot, about, hints }: Shown): void {
     this.tools.show(tools);
     for (const [bar, groups] of [
       [this.foot, foot],
@@ -65,12 +65,13 @@ export class Bars {
         bar.close();
       }
     }
-    this.explain(tool);
+    this.explain(hints);
   }
-  private explain({ icon, hints }: Tool): void {
+  private explain(hints: readonly Hint[]): void {
     const { tip } = this;
-    if (tip.dataset["tool"] !== icon) {
-      tip.dataset["tool"] = icon;
+    const said = hints.join();
+    if (tip.dataset["said"] !== said) {
+      tip.dataset["said"] = said;
       tip.replaceChildren(
         ...hints.map(([does, comes]) => {
           const [hint, key] = [document.createElement("span"), document.createElement("kbd")];
@@ -87,9 +88,16 @@ export class Bars {
     const lines = 26;
     return Math.floor((wide - EDGE * 2 - PAD * 2 - lines) / (isNarrow ? THUMB : BUTTON));
   }
-  fit(wide: number): void {
-    const room = wide - EDGE * 2;
-    this.all.forEach((bar) => bar.fit(room));
+  /**
+   * `right` is how much of the window is covered there. What is about the selection stays beside that, also when it needs
+   * fewer buttons then, and so does every panel.
+   */
+  fit(wide: number, right: number): void {
+    const free = wide - right - EDGE;
+    for (const bar of [this.tools, this.foot]) {
+      bar.fit(wide - EDGE * 2, free);
+    }
+    this.about.fit(free - EDGE, free);
   }
   /**
    * Brings the bar of what is selected to that, before each picture. `rect` is where one sees it in the window. `lines`
@@ -111,14 +119,18 @@ export class Bars {
     const below = end(rect, 1) + OUT;
     const isAbove = above >= pane.top - LINE;
     const isBelow = below <= pane.high - pane.bottom - high;
-    // Where there is no room for it at the box, it stands beside the foot. No page is down there that one has gone to.
-    const [y, left] = isAbove
-      ? [above, EDGE]
+    const last = pane.wide - (pane.right ?? 0) - EDGE - wide;
+    const beside = offsetLeft + offsetWidth + EDGE;
+    // Where there is no room for it at the box, it stands beside the foot. No page is down there that one has gone to. And
+    // where something covers that place, it stands above the foot.
+    const [y, from, to] = isAbove
+      ? [above, EDGE, last]
       : isBelow
-        ? [below, EDGE]
-        : [offsetTop, offsetLeft + offsetWidth + EDGE];
-    const right = pane.wide - (pane.right ?? 0) - EDGE - wide;
-    const x = Math.max(left, Math.min(rect.x + rect.wide / 2 - wide / 2, right));
+        ? [below, EDGE, last]
+        : beside <= last
+          ? [offsetTop, beside, last]
+          : [offsetTop - EDGE - high, offsetLeft, offsetLeft];
+    const x = Math.max(from, Math.min(rect.x + rect.wide / 2 - wide / 2, to));
     // Its panel opens to where there is more room.
     const isDown = y < pane.high / 2;
     element.classList.toggle("down", isDown);

@@ -33,6 +33,8 @@ export interface Item {
    * itself, or the bar takes them. While nothing is in the list, the panel still stays open for it.
    */
   readonly head?: HTMLElement;
+  /** What stands below them in there, such as a row with several choices. It hears its presses itself, and nothing closes. */
+  readonly below?: HTMLElement;
   /** They stand in a list of words, and not each of them with its sign above it. */
   readonly isList?: boolean;
   /** Called once its panel is closed again. */
@@ -80,8 +82,9 @@ export class Bar {
   private readonly items = new Map<HTMLElement, Item>();
   /** How wide each of them is by itself. */
   private readonly widths = new Map<HTMLElement, number>();
-  /** How wide the bar may get. */
+  /** How wide the bar may get, and up to where in the window its panel has room. */
   private room = 0;
+  private end = 0;
   private groups: Groups | undefined;
   /** The button that the panel is open for, and what is in there. */
   private opened: HTMLElement | undefined;
@@ -147,13 +150,22 @@ export class Bar {
   tell(id: string, says: string): void {
     const button = this.buttons.get(id);
     const item = button && this.items.get(button);
+    const { groups } = this;
     if (item && item.says !== says) {
-      this.buttonFor({ ...item, says });
+      const now = { ...item, says };
+      this.buttonFor(now);
+      // Once a panel opens, all of it is shown again.
+      this.groups = groups && {
+        ...groups,
+        always: (groups.always ?? []).map((items) =>
+          items.map((one) => (one === item ? now : one)),
+        ),
+      };
     }
   }
   /** The panel closes when what it was open for is gone. */
   private fill(): void {
-    const { opened, items, choose, inside } = this;
+    const { opened, items, choose, inside, end } = this;
     const item = opened && items.get(opened);
     this.inside = item && hasPanel(item) ? item : undefined;
     this.opened = this.inside && opened;
@@ -164,17 +176,17 @@ export class Bar {
     }
     const { says = "", opens = [], ...how } = this.inside ?? {};
     const all = opens.map((one) => (one.isHeading ? this.headingFor(one) : this.buttonFor(one)));
-    choose.show(says, all, this.above, how);
+    choose.show(says, all, this.above, { ...how, end });
     const isStill = inside && this.inside && idOf(inside) === idOf(this.inside);
     if (!isStill) {
       inside?.onClose?.();
     }
   }
-  /** It can be so wide now. */
-  fit(room: number): void {
+  /** It can be so wide now, and its panel can go as far to the right as `end`. */
+  fit(room: number, end: number): void {
     const { groups } = this;
-    if (room !== this.room) {
-      this.room = room;
+    if (room !== this.room || end !== this.end) {
+      [this.room, this.end] = [room, end];
       this.widths.clear();
       if (groups) {
         this.show(groups);

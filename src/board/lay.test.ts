@@ -70,11 +70,11 @@ Part
   expect(numberOf(page, "Page.Foot")).toBe(-1);
 });
 
-it("shows what is always there, and else the first state", () => {
+it("shows the first state, also beside what is always there", () => {
   const states = `    Row: 60 high, only in full\n    Hint: text, only in empty`;
   expect(seen(pageOf(`Page: screen\n  List\n${states}`))).toEqual(["Page", "List", "Row"]);
   const both = pageOf(`Page: screen\n  List\n    Head: title\n${states}`);
-  expect(seen(both)).toEqual(["Page", "List", "Head"]);
+  expect(seen(both)).toEqual(["Page", "List", "Head", "Row"]);
 });
 
 it("shows what lies on top only when somebody has to do with it", () => {

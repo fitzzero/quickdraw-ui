@@ -41,6 +41,9 @@ export class Link {
   /** Whether something has changed about it. */
   check(): void {
     const { surface, panel } = this;
+    if (!surface.strokes.hasCome) {
+      return;
+    }
     const isDown = !this.isUp || surface.strokes.isWaiting;
     if (isDown === this.wasDown) {
       return;

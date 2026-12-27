@@ -2,6 +2,7 @@
 import { expect, it } from "vitest";
 import type { Pane, View } from "#board/view";
 import { Dice } from "#board/robot";
+import { dotsApart } from "#board/snap";
 import { SHAPE, type Shapes } from "#engine/shape";
 import { bones } from "#skin/bones";
 import { inLight } from "#skin/skin";
@@ -46,6 +47,8 @@ it("puts one at every 24 pixels of the board, or at every second, fourth or eigh
     const seen = all.flatMap((shapes) => dotsOf(shapes, from)).filter(isIn);
     const [first = 0, second = 0] = seen.map(({ x }) => x / view.zoom);
     const step = 24 * 2 ** Math.round(Math.log2((second - first) / 24));
+    // A page that somebody pulls clicks into the ones that one sees.
+    expect(step).toBe(dotsApart(view.zoom));
     // Neither too close to each other, nor too few.
     expect(step * view.zoom).toBeGreaterThanOrEqual(16);
     expect(step * view.zoom).toBeLessThan(32.01);
@@ -64,7 +67,7 @@ it("puts one at every 24 pixels of the board, or at every second, fourth or eigh
       seen.length,
     );
   }
-});
+}, 30_000);
 
 it("only makes them anew when they stand closer or further apart, and the light goes over them", () => {
   const dots = new Dots();

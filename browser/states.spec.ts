@@ -240,6 +240,76 @@ test("nobody else sees another state for it, and a word lights up for what one d
   expect([...ada.errors, ...ben.errors]).toEqual([]);
 });
 
+test("whoever comes sees the rows of a list below its title, and no error", async ({ page }) => {
+  const board = await Board.with(
+    page,
+    `Garden: screen, 390 x 700
+  Plants: rest
+    Head: title "Plants"
+    Plant: row, many, only in filled
+      Name: text "Fern"
+    Hint: text "No plants yet.", only in empty
+  Add: 120 high
+    Name: field "Name"
+    Taken: text "That name is taken.", only in taken
+    Wrong: text "That didn't work.", only in failed
+`,
+  );
+  const inPlants = (): Promise<string> => seen(board, "Garden.Plants", ["Head", "Plant", "Hint"]);
+  expect(await inPlants()).toBe("Head Plant");
+  expect(await seen(board, "Garden.Add", ["Name", "Taken", "Wrong"])).toBe("Name");
+  // One more press on the word that is chosen shows none of them, and that stays so.
+  await show(board, "Garden.Plants: filled");
+  expect(await inPlants()).toBe("Head");
+  await board.press(await board.spot("Garden.Add"));
+  expect(await inPlants()).toBe("Head");
+  await show(board, "Garden.Plants: empty");
+  expect(await inPlants()).toBe("Head Hint");
+  // It's only one's own view. Whoever opens the board sees the rows again.
+  await page.reload();
+  expect(await inPlants()).toBe("Head Plant");
+  expect(board.errors).toEqual([]);
+});
+
+test("others go on seeing the rows when somebody gives a list a second state and a title for both", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 760 });
+  const [ada, ben] = await Board.together(
+    page,
+    `Page: screen, 390 x 700
+  List: rest
+    Head: title "Plants"
+    One: 60 high
+    Two: 60 high
+`,
+  );
+  const names = ["Head", "One", "Two"];
+  const { x, y, wide } = await ada.where("Page.List");
+  await ada.press([x + wide / 2, y + 1]);
+  await expect(ada.button("Name: List")).toBeVisible();
+  await pressInBar(ada, "States");
+  await ada.button("New state").click();
+  await ada.type("Empty");
+  // Nothing is in the new one yet, so Ben only knows the other one.
+  await expect.poll(() => ben.isShown("Page.List: filled")).toBe(true);
+  expect([await seen(ada, "Page.List", names), await seen(ben, "Page.List", names)]).toEqual([
+    "",
+    "Head One Two",
+  ]);
+  await show(ada, "Page.List: filled");
+  // On its letters. Beside those, one would take the list.
+  await ada.press(await ada.spot("Page.List.Head", 0.05));
+  await expect(ada.button("Words: Plants")).toBeVisible();
+  await pressInBar(ada, "States");
+  await ada.button("Always there").click();
+  await expect.poll(async () => (await ben.kept()).text).toContain('Head: title "Plants"\n');
+  for (const one of [ada, ben]) {
+    expect(await seen(one, "Page.List", names)).toBe("Head One Two");
+  }
+  expect([...ada.errors, ...ben.errors]).toEqual([]);
+});
+
 test("a menu shows the state that it belongs to, and goes with it", async ({ page }) => {
   const board = await Board.with(
     page,

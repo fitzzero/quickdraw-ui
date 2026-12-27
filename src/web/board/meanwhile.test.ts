@@ -11,7 +11,7 @@ import { Dice, tidyPage, treeOf } from "#board/robot";
 import { Room } from "#board/room";
 import type { Start, Stroke, Wire } from "#board/wire";
 import type { Act } from "#web/board/act";
-import { seenRect } from "#web/board/aim";
+import { MOUSE, seenRect } from "#web/board/aim";
 import { Carry } from "#web/board/carry";
 import { tell, turnAround, writeIn } from "#web/board/changes";
 import { DrawArrow } from "#web/board/draw-arrow";
@@ -134,7 +134,7 @@ it.each(seeds)("draws a box where the hand meant it, as if they had drawn before
       const [wide = 0, high = 0] = [page.wide, page.high];
       const [x, y] = [100 + dice.from(5, wide - 100), 50 + dice.from(5, high - 120)];
       const to: Point = [x + dice.from(40, 300), y + dice.from(24, 160)];
-      const act = new DrawBox(surface, sheet, [x, y], 9);
+      const act = new DrawBox(surface, sheet, [x, y], MOUSE);
       pull(act, surface, [[(x + to[0]) / 2, (y + to[1]) / 2], to], () => {
         if (one === now) {
           two.theirs([change]);
@@ -168,7 +168,7 @@ it.each(seeds)(
       const by: Point = [dice.from(-150, 150), dice.from(-200, 200)];
       const isCarried = dice.next() < 0.5;
       const act = isCarried
-        ? new Carry(surface, two.page, path, from, 9)
+        ? new Carry(surface, two.page, path, from, MOUSE)
         : new Stretching(surface, two.page, gripsFor(surface).slice(0, 1), from);
       const to: Point = [from[0] + by[0], from[1] + by[1]];
       pull(act, surface, [to], () => two.theirs([change]));
@@ -202,13 +202,14 @@ it("types into a box while they rename what is around it, and moves a page that 
     two.theirs([{ do: "rename", box: "Home", name: "Start" }]),
   );
   expect(two.text).toContain("Start: screen");
-  expect(surface.copy.places.get("Start")).toEqual([700, 250]);
+  // On the nearest dot. From so far away, they stand 48 pixels apart.
+  expect(surface.copy.places.get("Start")).toEqual([720, 240]);
 });
 
 it("says so when the box that a hand had to do with is gone", () => {
   const acts: Record<string, (surface: Surface, page: Sheet) => Act> = {
-    Photo: (surface, page) => new Carry(surface, page, "Page.Card.Photo", [150, 100], 9),
-    Page: (surface, page) => new DrawBox(surface, page, [120, 400], 9),
+    Photo: (surface, page) => new Carry(surface, page, "Page.Card.Photo", [150, 100], MOUSE),
+    Page: (surface, page) => new DrawBox(surface, page, [120, 400], MOUSE),
   };
   for (const [name, newAct] of Object.entries(acts)) {
     const two = new Two(PAGE);

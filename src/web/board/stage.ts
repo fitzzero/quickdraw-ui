@@ -191,7 +191,7 @@ export class Stage {
     let isMoving = false;
     for (const sheet of sheets.all) {
       const ghost = showing?.ghosts.find(({ page }) => page === sheet.name);
-      sheet.glide.follow(ghost?.laid ?? sheet.laid);
+      sheet.glide.follow(ghost?.laid ?? sheet.laid, ghost);
       isMoving = sheet.glide.step(passed) || isMoving;
       isMoving = (!act && goTo(sheet, passed)) || isMoving;
     }
