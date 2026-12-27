@@ -87,6 +87,9 @@ always("almost at the end is at the end, unless a hand scrolls right then", asyn
         requestAnimationFrame(() => setTimeout(then));
       });
     }
+    // However long a busy machine takes until its next picture, it's still this moment.
+    const now = performance.now();
+    performance.now = () => now;
     set(({ messages: all }) => ({ messages: [...all, { id: 999, who: "Ben", says: "Hi" }] }));
   });
   await drawn(page);
