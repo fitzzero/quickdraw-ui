@@ -14,6 +14,17 @@ const isCi = process.env["CI"] !== undefined;
  */
 const MANY = 50;
 const [RUNS, ELSEWHERE] = isCi ? [2, 1] : [4, 2];
+const TEXT_ONLY = `Home: screen, 390 x 844
+  Head: 64 high
+  Go: button "Shop"
+Shop: screen, 390 x 844
+  Shelf: rest
+Cart: screen, 390 x 844
+  Total: text "$12"
+Pay: screen, 390 x 844
+  Send: button "Pay"
+Home.Go -> Shop: opens shop
+`;
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 
@@ -28,7 +39,10 @@ for (const { hand, run } of all) {
     test.setTimeout(150_000);
     const size = hand === "mouse" ? { width: 900, height: 660 } : { width: 390, height: 780 };
     await page.setViewportSize(size);
-    const board = await Board.open(page, hand === "finger");
+    const board =
+      run % 2 === 1
+        ? await Board.with(page, TEXT_ONLY, {}, hand === "finger")
+        : await Board.open(page, hand === "finger");
     const dice = new Dice(run + (hand === "mouse" ? 5 : 105));
     const somewhere = (): Point => [
       dice.from(10, size.width - 10),

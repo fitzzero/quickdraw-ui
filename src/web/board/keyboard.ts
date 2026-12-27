@@ -34,6 +34,12 @@ export class Keyboard {
   }
   private key(event: KeyboardEvent): void {
     const { surface, field, hand, panel } = this;
+    const isField =
+      event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+    if (event.key === "Backspace" && !isField) {
+      // Outside a field, WebKit would leave the page on Backspace.
+      event.preventDefault();
+    }
     if (event.key === "Escape" && (surface.act || panel.bar.isOpen)) {
       // One press ends one thing. What is selected stays that.
       hand.cancel();

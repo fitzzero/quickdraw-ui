@@ -32,7 +32,7 @@ export class Bubbles {
 
   constructor(surface: Surface, field: Field, panel: Panel, signs: readonly HTMLElement[]) {
     [this.surface, this.field, this.panel] = [surface, field, panel];
-    this.stands = new Stands(surface, signs);
+    this.stands = new Stands(surface, signs, () => this.place());
     const { element, news } = this;
     [element.className, news.className] = ["bubbles", "news"];
     news.setAttribute("role", "status");
@@ -229,6 +229,7 @@ export class Bubbles {
     }
   }
   close(): void {
+    this.stands.close();
     this.all.forEach((one) => one.remove());
   }
 }

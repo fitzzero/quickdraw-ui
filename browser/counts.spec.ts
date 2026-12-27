@@ -10,6 +10,8 @@ interface Counts {
   frames: number;
   /** Changes to the HTML. */
   writes: number;
+  /** How often open bubbles looked for a free place. */
+  spots: number;
 }
 type Counted = Window & { counts: Counts };
 type Hatch = Window & { set: Setter<State> };
@@ -17,7 +19,7 @@ type Hatch = Window & { set: Setter<State> };
 test.use({ viewport: { width: 390, height: 844 } });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    const counts: Counts = { pictures: 0, frames: 0, writes: 0 };
+    const counts: Counts = { pictures: 0, frames: 0, writes: 0, spots: 0 };
     Object.assign(window, { counts });
     // Each picture begins with that, however many calls it takes: a board paints one layer after the other.
     const { prototype } = WebGL2RenderingContext;
@@ -40,6 +42,16 @@ test.beforeEach(async ({ page }) => {
       const board = document.getElementById("board")?.firstElementChild?.shadowRoot;
       const seen = document.getElementById("app") ?? board?.querySelector(".bubbles");
       new MutationObserver(add).observe(seen as Element, what);
+      const people = board?.querySelector(".people");
+      const left = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetLeft")?.get;
+      if (people && left) {
+        Object.defineProperty(people, "offsetLeft", {
+          get(): number {
+            counts.spots++;
+            return left.call(this) as number;
+          },
+        });
+      }
     });
   });
 });
@@ -60,11 +72,12 @@ async function costs(
   );
   const before = await now(page);
   const since = async (): Promise<Counts> => {
-    const { pictures, frames, writes } = await now(page);
+    const { pictures, frames, writes, spots } = await now(page);
     return {
       pictures: pictures - before.pictures,
       frames: frames - before.frames,
       writes: writes - before.writes,
+      spots: spots - before.spots,
     };
   };
   await what();
@@ -181,6 +194,34 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
     await costs(page, () => page.mouse.wheel(x, y), moved);
   }
   expect(await layouts()).toBe(before);
+  // While somebody pushes the board, the bubble only rides along and stays in the window.
+  await page.waitForTimeout(200);
+  const startSpots = (await now(page)).spots;
+  await page.mouse.move(700, 400);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(100, 420, { steps: 8 });
+  await rests(page);
+  expect((await now(page)).spots).toBe(startSpots);
+  expect((await page.locator(".bubble.asks").boundingBox())?.x).toBeGreaterThanOrEqual(8);
+  await page.mouse.up({ button: "right" });
+  await expect.poll(async () => (await now(page)).spots - startSpots).toBe(1);
+  // The same when the wheel moves the board across several frames: it looks once after resting.
+  const wheelSpots = (await now(page)).spots;
+  await page.evaluate(async () => {
+    const canvas = document
+      .getElementById("board")
+      ?.firstElementChild?.shadowRoot?.querySelector("canvas");
+    for (let k = 0; k < 5; k++) {
+      canvas?.dispatchEvent(
+        new WheelEvent("wheel", { deltaX: -40, clientX: 400, clientY: 400, cancelable: true }),
+      );
+      await new Promise((then) => {
+        requestAnimationFrame(then);
+      });
+    }
+  });
+  expect((await now(page)).spots).toBe(wheelSpots);
+  await expect.poll(async () => (await now(page)).spots - wheelSpots).toBe(1);
 });
 
 test("a thread that is open costs nothing while nobody does anything, nor while somebody writes", async ({

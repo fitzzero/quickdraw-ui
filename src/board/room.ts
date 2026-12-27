@@ -214,7 +214,7 @@ export class Room {
       return this.refuse(sent, { wrong: [...wrong, tooBig] });
     }
     const beside = by.isAgent ? taken.beside : this.signed(taken.beside, sent, answer);
-    const besideBack = snapshotBeside(beside, this.places, this.notes);
+    const besideBack = snapshotBeside(beside, this.places, this.notes, before);
     const isOther = answer.tree !== before || this.hasBesideChange(beside, by);
     if (!isOther && sent.undoes === undefined) {
       return this.refuse(sent, { wrong });

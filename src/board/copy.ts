@@ -13,24 +13,30 @@ import {
   planUndo,
   snapshotBeside,
   type Undone,
+  withUnplaced,
 } from "#board/beside";
 import { wrongMake } from "#board/check";
 import { fit } from "#board/fit";
 import { refusedAnswer, wrongTreeSize } from "#board/limits";
-import { doneOf, followBeside, type Moved, now } from "#board/stroke";
+import { followBeside, type Moved, now } from "#board/stroke";
 import {
   type AppliedStep,
+  applyReplayedPending,
   AWAY_TOO_LONG,
   coveredSinceOf,
   didBoardGoBack,
   doneIdAt,
+  droppedOfMine,
   EMPTY_TREE,
   KEEP,
+  keepPending,
   lostBoxSentence,
+  makePendingEntry,
   missingAddNotice,
   type Pending,
   type PriorStep,
   planOpenReconcile,
+  pushDroppedPriors,
   readStartTree,
   rememberIds,
   replayPendingUnit,
@@ -38,7 +44,6 @@ import {
   sameAsShownHead,
   seedFromConfirmed,
   sentOf,
-  trackedOfDid,
   transportAt,
   tryFastForeignHear,
   WENT_BACK,
@@ -49,7 +54,9 @@ import { type Answer, change } from "#bones/change";
 
 type Tree = Answer["tree"];
 
-type MakeOptions = Pick<Pending, "undoes" | "kind" | "whole"> & { readonly isExact?: boolean };
+type MakeOptions = Pick<Pending, "undoes" | "kind" | "whole" | "seen"> & {
+  readonly isExact?: boolean;
+};
 
 const isStill = (path: string): string => path;
 
@@ -167,8 +174,11 @@ export class Copy {
       return refusedAnswer(before, [...answer.wrong, ...more]);
     }
     this.lastGave = gave;
-    const nextBeside = beside && besideAfter(followBeside(beside, gave), changes, answer.tree);
-    const besideBack = snapshotBeside(nextBeside, this.places, this.notes);
+    const filled = options.isExact
+      ? beside
+      : withUnplaced(before, this.places, beside, options.seen);
+    const nextBeside = filled && besideAfter(followBeside(filled, gave), changes, answer.tree);
+    const besideBack = snapshotBeside(nextBeside, this.places, this.notes, before, options.seen);
     this.shown = answer.tree;
     moveBesideState(answer.moved, this.places, this.notes);
     const changedBeside = applyBeside(nextBeside, this.places, this.notes);
@@ -273,31 +283,44 @@ export class Copy {
   /** Nothing of this stroke was done. When a name was taken, it goes again with the next free name. */
   refused(id: string, isTaken: boolean): string | undefined {
     const sentAt = this.inFlight?.id === id ? this.inFlight.at : undefined;
-    if (this.inFlight?.id === id) {
-      this.inFlight = undefined;
-      this.acknowledged = false;
-    }
     if (isTaken) {
-      const found = this.mine.find((one) => one.id === id);
-      if (found) {
-        const nextId = `${this.page}:${this.session}:${++this.count}`;
-        const kind = this.ownKinds.get(id);
-        if (kind) {
-          this.ownKinds.delete(id);
-          this.ownKinds.set(nextId, kind);
-        }
-        found.id = nextId;
-        if (sentAt !== undefined && this.n <= sentAt) {
-          this.waitAfterTaken = sentAt;
-        }
-      }
+      this.clearInFlight(id);
+      this.requeueTaken(id, sentAt);
       return this.reconcile([], [], []);
     }
-    this.ownKinds.delete(id);
-    const removed = this.popMineById(id);
-    const priors = removed ? removed.tracked.map((t) => t.prior) : [];
-    const applied: AppliedStep[] = priors.map(() => ({}));
-    return this.reconcile([], priors, applied);
+    const dropped = droppedOfMine(this.mine, id);
+    if (this.inFlight && dropped.has(this.inFlight.id)) {
+      this.clearInFlight(this.inFlight.id);
+    }
+    for (const gone of dropped) {
+      this.ownKinds.delete(gone);
+      this.passed.delete(gone);
+      this.retired.delete(gone);
+    }
+    return this.reconcile([], [], [], dropped, id);
+  }
+
+  private clearInFlight(id: string): void {
+    if (this.inFlight?.id === id) {
+      [this.inFlight, this.acknowledged] = [undefined, false];
+    }
+  }
+
+  private requeueTaken(id: string, sentAt: number | undefined): void {
+    const found = this.mine.find((one) => one.id === id);
+    if (!found) {
+      return;
+    }
+    const nextId = `${this.page}:${this.session}:${++this.count}`;
+    const kind = this.ownKinds.get(id);
+    if (kind) {
+      this.ownKinds.delete(id);
+      this.ownKinds.set(nextId, kind);
+    }
+    found.id = nextId;
+    if (sentAt !== undefined && this.n <= sentAt) {
+      this.waitAfterTaken = sentAt;
+    }
   }
 
   /** Whether there is something that this page could take back, or do again. */
@@ -330,7 +353,14 @@ export class Copy {
   }
 
   private applyConfirmedToSure(stroke: Stroke, answer: Answer): void {
-    const besideBack = snapshotBeside(stroke.beside, this.surePlaces, this.sureNotes);
+    const seen = this.mine.find((one) => one.id === stroke.id)?.seen;
+    const besideBack = snapshotBeside(
+      stroke.beside,
+      this.surePlaces,
+      this.sureNotes,
+      this.sure,
+      seen,
+    );
     this.sure = answer.tree;
     this.n = stroke.n;
     this.lastId = stroke.id;
@@ -420,30 +450,13 @@ export class Copy {
     besideBack: Beside | undefined,
     { isExact: _isExact, ...options }: MakeOptions,
   ): void {
-    const { undoes, kind } = options;
     const id = `${this.page}:${this.session}:${++this.count}`;
-    if (kind) {
-      this.ownKinds.set(id, kind);
+    if (options.kind) {
+      this.ownKinds.set(id, options.kind);
     } else {
       this.retireUndos();
     }
-    this.mine.push({
-      id,
-      changes: doneOf(answer),
-      tracked: trackedOfDid(answer.did),
-      ...(beside && { beside }),
-      ...options,
-      live: makeHistoryEntry(
-        id,
-        this.page,
-        answer.did,
-        answer.moved,
-        beside,
-        besideBack,
-        undoes,
-        kind,
-      ),
-    });
+    this.mine.push(makePendingEntry(id, this.page, answer, beside, besideBack, options));
   }
 
   private reconcileOpen(start: Start, oldN: number): string | undefined {
@@ -475,6 +488,8 @@ export class Copy {
     external: readonly Moved[],
     seedPriors: readonly (PriorStep | undefined)[],
     seedApplied: readonly AppliedStep[],
+    dropped?: ReadonlySet<string>,
+    refusedId?: string,
   ): string | undefined {
     const priors: (PriorStep | undefined)[] = [...seedPriors];
     const applied: AppliedStep[] = [...seedApplied];
@@ -493,6 +508,10 @@ export class Copy {
     copyBesideMaps(this.surePlaces, this.sureNotes, this.places, this.notes);
 
     for (const one of this.mine) {
+      if (dropped?.has(one.id)) {
+        pushDroppedPriors(one, one.id === refusedId, priors, applied);
+        continue;
+      }
       if (this.alreadyInSure.has(one.id)) {
         one.live = undefined;
         continue;
@@ -507,40 +526,21 @@ export class Copy {
         sureStepsCount,
         lostContainers,
       );
-      const { unit } = replayed;
-      const besideBack = snapshotBeside(unit.beside, this.places, this.notes);
-      tree = replayed.tree;
-      moveBesideState(unit.moved, this.places, this.notes);
-      const changedBeside = applyBeside(unit.beside, this.places, this.notes);
-      one.tracked = unit.tracked;
+      tree = applyReplayedPending(
+        this.page,
+        one,
+        replayed,
+        tree,
+        this.places,
+        this.notes,
+        this.inFlight?.id,
+      );
       if (this.inFlight?.id !== one.id) {
         why ??= replayed.whyNot;
-        one.changes = doneOf({ did: unit.did });
-        if (unit.beside) {
-          one.beside = unit.beside;
-        } else if (!changedBeside) {
-          delete one.beside;
-        }
       }
-      one.live = makeHistoryEntry(
-        one.id,
-        this.page,
-        unit.did,
-        unit.moved,
-        unit.beside,
-        besideBack,
-        one.undoes,
-        one.kind,
-      );
     }
 
-    this.mine = this.mine.filter(
-      (one) =>
-        one.changes.length > 0 ||
-        one.beside !== undefined ||
-        one.undoes !== undefined ||
-        this.inFlight?.id === one.id,
-    );
+    this.mine = keepPending(this.mine, this.inFlight?.id, dropped);
     this.shown = tree;
     return why ?? lostBoxSentence(lostContainers);
   }

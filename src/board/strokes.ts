@@ -1,6 +1,7 @@
 // What this open page does to the drawing, stroke by stroke, and what comes back from others. Its own strokes
 // show at once. The wire gets one after another. When the line breaks on the way, the same stroke goes again
 // once the whole board has come again, and the server knows it by its number. So it's never there twice.
+export { givesPlace } from "#board/beside";
 import type { Change } from "#bones/act";
 import { Copy } from "#board/copy";
 import { type Moved, now } from "#board/follow";
@@ -29,6 +30,8 @@ export class Strokes {
   hasCome = false;
   /** It has come since the last stroke got lost on its way, if one did. Only then another one may go. */
   private isOpen = false;
+  /** A stroke arrived out of turn, and the whole board has been asked for again. */
+  private isHealing = false;
   /** Counts what went out, and how often the whole board came. An answer from before that is too late. */
   private turn = 0;
   private isSending = false;
@@ -60,10 +63,22 @@ export class Strokes {
   private hear(item: Start | Stroke): void {
     const { copy } = this;
     if ("text" in item) {
+      this.isHealing = false;
       this.say(copy.open(item));
       // Whatever was on its way has either come along with the board, or it goes again.
       [this.hasCome, this.isOpen, this.isSending] = [true, true, false];
       this.turn += 1;
+    } else if (this.isHealing) {
+      return;
+    } else if (!this.hasCome || item.n > copy.n + 1) {
+      [this.isHealing, this.isOpen, this.isSending] = [true, false, false];
+      this.turn += 1;
+      this.leave?.();
+      this.leave = this.wire.follow((next) => this.hear(next));
+      if (this.isOver && copy.mine.length === 0) {
+        this.leave();
+      }
+      return;
     } else {
       this.say(copy.hear(item));
     }
@@ -76,8 +91,16 @@ export class Strokes {
    * Does something that can be taken back. Says whether all of it could be done. With `whole`, it's all or
    * nothing, also when somebody else draws in the same moment.
    */
-  make(changes: readonly Change[], beside?: Beside, whole?: true): boolean {
-    const { wrong, moved } = this.copy.make(changes, beside, { ...(whole && { whole }) });
+  make(
+    changes: readonly Change[],
+    beside?: Beside,
+    whole?: true,
+    seen?: ReadonlyMap<string, readonly [number, number]>,
+  ): boolean {
+    const { wrong, moved } = this.copy.make(changes, beside, {
+      ...(whole && { whole }),
+      ...(seen && { seen }),
+    });
     this.say(wrong[0]?.what);
     this.settleOwn(moved);
     return wrong.length === 0;

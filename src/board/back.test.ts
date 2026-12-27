@@ -72,6 +72,47 @@ it("knows two boxes apart that had the same name, one after the other", () => {
   expect(thereAndBack(pages, new Copy("a"), nothing)).toBeUndefined();
 });
 
+it("anchors unplaced pages where they stood on the first placed stroke, and undo takes only the one back", () => {
+  const text = ["A", "B", "C", "D"].map((name) => `${name}: screen, 390 x 844\n`).join("");
+  const seen = new Map<string, readonly [number, number]>([
+    ["A", [0, 0]],
+    ["B", [480, 0]],
+    ["C", [960, 0]],
+    ["D", [0, 974]],
+  ]);
+  // Moving one page anchors the others in their two rows, and undoing moves only that one back.
+  const room = new Room({ n: 0, text, beside: {} });
+  const ada = new Copy("ada", room.start());
+  ada.make([], { places: { A: [50, 20] } }, { seen });
+  expect(ada.places.get("A")).toEqual([50, 20]);
+  expect(ada.places.get("B")).toEqual([480, 0]);
+  expect(ada.places.get("C")).toEqual([960, 0]);
+  expect(ada.places.get("D")).toEqual([0, 974]);
+  send(ada, room);
+  // Somebody else moves B meanwhile; Ada's undo still moves only A back without warning about B.
+  const ben = room.take(
+    { id: "b1", page: "ben", at: room.n, changes: [], beside: { places: { B: [520, 10] } } },
+    { id: "ben", name: "Ben" },
+  ).stroke;
+  if (ben) {
+    ada.hear(ben);
+  }
+  const undone = ada.undo();
+  expect(undone.stays).toEqual([]);
+  expect(ada.places.get("A")).toEqual([0, 0]);
+  expect(ada.places.get("B")).toEqual([520, 10]);
+  expect(ada.places.get("D")).toEqual([0, 974]);
+
+  // Placing a sentence on a text-only board also anchors all pages, and undo removes only the sentence.
+  const wordsCopy = new Copy("ada", { n: 0, text, beside: {} });
+  wordsCopy.make([], { notes: [{ id: "n1", says: "Hello", at: [420, 10] }] }, { seen });
+  expect(wordsCopy.places.get("D")).toEqual([0, 974]);
+  wordsCopy.undo();
+  expect(wordsCopy.notes.size).toBe(0);
+  expect(wordsCopy.places.get("A")).toEqual([0, 0]);
+  expect(wordsCopy.places.get("D")).toEqual([0, 974]);
+});
+
 function* randomStrokes(copy: Copy, dice: Dice): Generator<Stroke> {
   for (let k = 1; k <= 14; k++) {
     yield randomStroke(copy, dice, k);
