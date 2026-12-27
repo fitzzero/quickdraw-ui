@@ -23,8 +23,8 @@ import {
 } from "./talk";
 import { expectSame } from "./pictures";
 
-/** So long it takes, in milliseconds, and so long it is from one picture to the next. */
-const [TAKES, FRAME] = [240, 16];
+/** So long it takes, in milliseconds, and so long it is from one picture to the next. And the server takes that long. */
+const [TAKES, FRAME, ANSWERS] = [240, 16, 700];
 /** Slow at both ends. */
 const ease = (part: number): number => part * part * (3 - 2 * part);
 const WORDS =
@@ -85,13 +85,14 @@ const placesIn = (page: Page): Promise<Readonly<Record<string, Place>>> =>
   messages(page).evaluate((view) => {
     const { top, bottom } = view.getBoundingClientRect();
     const all = [...view.querySelectorAll<HTMLElement>(".r")].flatMap((around) => {
-      const [y, goal] = [around.firstElementChild ?? around, around].map(
-        (one) => one.getBoundingClientRect().top - top,
-      ) as [number, number];
-      const { height: high } = around.getBoundingClientRect();
-      const isSeen = y + high > 1 && y < bottom - top - 1;
+      const room = around.getBoundingClientRect();
+      // The gap after a row belongs to its room, and nobody sees anything of the row there.
+      const row = around.firstElementChild?.getBoundingClientRect() ?? room;
+      const isSeen = row.bottom > top + 1 && row.top < bottom - 1;
+      const [y, goal, high] = [row.top - top, room.top - top, room.height];
       const words = [...around.querySelectorAll("p,span")].map(({ textContent }) => textContent);
-      return isSeen ? [[(words.at(-1) ?? "").slice(0, 12), { y, goal, high }] as const] : [];
+      // The last line says whether the server has it.
+      return isSeen ? [[(words.at(-2) ?? "").slice(0, 12), { y, goal, high }] as const] : [];
     });
     return Object.fromEntries(all);
   });
@@ -172,6 +173,77 @@ async function send(page: Page, says: string): Promise<void> {
   await page.clock.runFor(500);
   await page.keyboard.press("Enter");
 }
+
+/** The page of a chat from its upper edge down to the line below this message. */
+async function lookAbove(page: Page, says: string): Promise<() => Promise<Buffer>> {
+  const { y: top = 0 } = (await messages(page).boundingBox()) ?? {};
+  const words = await messages(page).getByText(says).boundingBox();
+  const height = (words?.y ?? 0) + (words?.height ?? 0) - top;
+  return () => page.screenshot({ clip: { x: 0, y: top, width: 390, height: Math.floor(height) } });
+}
+/** Whether it still waits for the server, by the line below it. */
+const isComing = (page: Page): Promise<boolean> => messages(page).getByText("Sending…").isVisible();
+
+test("the server has what somebody has sent, and one sees only its last line change", async ({
+  page,
+}) => {
+  await open(page);
+  await send(page, "I bring the lamps");
+  await page.clock.runFor(ANSWERS - 5 * FRAME);
+  await expectNone(page);
+  const [before, look] = [await placesIn(page), await lookAbove(page, "I bring the lamps")];
+  const looks = await look();
+  const waits: boolean[] = [];
+  for (let time = 0; time < TAKES + 10 * FRAME; time += FRAME) {
+    waits.push(await isComing(page));
+    expect(await placesIn(page), `after ${time}`).toEqual(before);
+    expect((await look()).equals(looks), `the picture after ${time}`).toBe(true);
+    await page.clock.runFor(FRAME);
+  }
+  expect([waits[0], waits.at(-1)]).toEqual([true, false]);
+  await expectNone(page);
+});
+
+test("the answer comes while all others still glide, and each picture is the one without it", async ({
+  page,
+}) => {
+  await open(page);
+  /** What one sees in each picture after somebody has sent something, when the server has it after so many of them. */
+  const film = async (answers: number): Promise<readonly (readonly [Buffer, object])[]> => {
+    // Each time, everything is as it was the first time.
+    await page.evaluate(() => {
+      const talk = window as unknown as Talk & { start?: State };
+      talk.set((now: State) => (talk.start ??= now));
+    });
+    await page.clock.runFor(1000);
+    await send(page, "I bring the lamps");
+    const look = await lookAbove(page, "I bring the lamps");
+    const all: (readonly [Buffer, object])[] = [];
+    for (let k = 0; k <= TAKES / FRAME; k++) {
+      if (k === answers) {
+        await page.evaluate(() =>
+          (window as unknown as Talk).set(({ messages: now, coming }: State) => ({
+            messages: [...now, ...coming],
+            coming: [],
+          })),
+        );
+      }
+      await page.clock.runFor(FRAME);
+      expect(await isComing(page)).toBe(k < answers);
+      all.push([await look(), await placesIn(page)]);
+    }
+    return all;
+  };
+  const alone = await film(Number.POSITIVE_INFINITY);
+  expect(new Set(alone.map(([look]) => look.toString("base64"))).size).toBeGreaterThan(10);
+  for (const answers of [1, 6]) {
+    for (const [k, [look, places]] of (await film(answers)).entries()) {
+      const [lookAlone, placesAlone] = alone[k] ?? [];
+      expect(places, `picture ${k}, with an answer after ${answers}`).toEqual(placesAlone);
+      expect(look.equals(lookAlone as Buffer), `picture ${k}`).toBe(true);
+    }
+  }
+});
 
 test("somebody sends one from far up, and is at the end at once, where only that one comes in", async ({
   page,

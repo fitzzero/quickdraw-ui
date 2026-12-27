@@ -211,16 +211,21 @@ test("whatever somebody has done stays as it is in another look", async ({ page 
   await openGarden(page, "bones");
   const [view, row] = [app(page).locator(".v").last(), chat(page, "Snake league")];
   await view.evaluate((one) => one.scrollTo(0, 700));
-  const topOf = async (): Promise<number> => (await row.boundingBox())?.y ?? Number.NaN;
-  const before = await topOf();
+  /** How far its words are from the upper edge of the list. Above that, and around the words, each look has room of its own. */
+  const placeOf = async (): Promise<number> => {
+    const { y = Number.NaN } = (await row.getByText("Snake league").boundingBox()) ?? {};
+    return y - ((await view.boundingBox())?.y ?? Number.NaN);
+  };
+  const before = await placeOf();
+  expect(before).toBeGreaterThan(0);
   await button(page, "New Chat").evaluate((one: HTMLElement) => one.click());
   await page.keyboard.type("Snake");
   for (const name of ["Office", "Quickdraw", "Bones"]) {
     await chosen(page, name).click();
     await expect(page).toHaveURL(new RegExp(`look=${name.toLowerCase()}`));
     await expect(app(page).getByRole("textbox")).toHaveValue("Snake");
-    // One still sees the same chats, although all of them are higher or lower now.
-    expect(Math.abs((await topOf()) - before), name).toBeLessThan(40);
+    // One still reads the same chats there. Those above this one can only be a bit higher or lower now.
+    expect(Math.abs((await placeOf()) - before), name).toBeLessThan(10);
   }
   await app(page).getByRole("textbox").press("End");
   await page.keyboard.type("s and ladders");

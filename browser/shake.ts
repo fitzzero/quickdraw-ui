@@ -26,6 +26,8 @@ class Shaker {
   private compared = 0;
   private atEnd = 0;
   private all: readonly Message[] = [];
+  /** Below all others, those that the server doesn't have yet. */
+  private coming: readonly Message[] = [];
   private state: number;
   constructor(seed: number) {
     this.state = seed;
@@ -37,9 +39,12 @@ class Shaker {
 
   // --- what happens
 
-  private put(messages: readonly Message[]): void {
-    this.all = messages;
-    this.page.set(() => ({ messages, older: 0 }));
+  private put(messages: readonly Message[], coming = this.coming): void {
+    [this.all, this.coming] = [messages, coming];
+    this.page.set(() => ({ messages, coming, older: 0 }));
+  }
+  private get next(): number {
+    return Math.max(0, ...[...this.all, ...this.coming].map(({ id }) => id)) + 1;
   }
   private words(id: number): string {
     return `#${id} ${"and so on ".repeat(this.upTo(24))}`;
@@ -69,8 +74,25 @@ class Shaker {
   /** Each does something, and says which messages are others now, or gone. */
   private readonly deeds: readonly (() => readonly (number | undefined)[])[] = [
     () => {
-      this.put([...this.all, ...this.fresh((this.all.at(-1)?.id ?? 0) + 1, 1 + this.upTo(2))]);
+      const { all, coming, next } = this;
+      this.put([...all, ...this.fresh(next, 1 + this.upTo(2))]);
+      // Between the last one and those that wait.
+      return coming.length > 0 ? [all.at(-1)?.id] : [];
+    },
+    // Somebody sends one, and the server has one of those that wait. When it isn't the first, it goes past the others.
+    () => {
+      const { all, coming, next } = this;
+      this.put(all, [...coming, { id: next, says: this.words(next) }]);
       return [];
+    },
+    () => {
+      const { all, coming } = this;
+      const at = this.upTo(coming.length);
+      this.put(
+        [...all, ...coming.slice(at, at + 1)],
+        coming.filter((_, k) => k !== at),
+      );
+      return at > 0 ? coming.map(({ id }) => id) : [];
     },
     () => {
       const count = 1 + this.upTo(3);
@@ -154,7 +176,7 @@ class Shaker {
     if (wasAtEnd) {
       this.atEnd++;
       const last = [...this.seen().keys()].at(-1);
-      if (now <= -1 || last !== this.all.at(-1)?.id) {
+      if (now <= -1 || last !== [...this.all, ...this.coming].at(-1)?.id) {
         say(`it's at ${now}, and one sees ${last} last`);
       }
       return;
