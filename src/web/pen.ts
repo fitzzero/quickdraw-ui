@@ -1,7 +1,7 @@
 // What stands where: the words of each box, and its name. The browser has laid the words out already, so
 // the lines, and where they begin, come from the twin.
 import { isOff, type Part } from "#engine/given";
-import { type Cell, isRolling } from "#engine/page";
+import { type Cell, hasOffInk, isRolling } from "#engine/page";
 import type { Pen } from "#engine/part";
 import type { Rect, Shapes } from "#engine/shape";
 import type { Color, Skin } from "#skin/skin";
@@ -39,8 +39,10 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     const { padX, padY, words: letters } = look;
     const { x, y, wide, high } = rectOf(part, cell);
     const isEmpty = field.value === "";
-    // It shows what it asks for. When nobody can use it, that's like all other words then.
-    const ink = isEmpty && !isOff(cell, part.given[cell.at]) ? skin.paper.hint : own;
+    // It shows what it asks for, in a color for that. No other color glides to this one, as in the style sheets.
+    const isDead = isOff(cell, part.given[cell.at]) && hasOffInk(cell);
+    const hint = isDead ? look.off.ink : skin.paper.hint;
+    const ink = isEmpty ? hint : own;
     if (isRolling(cell) && !(isEmpty && upTo !== undefined)) {
       const typed = readLong(part, cell);
       const spot = { x: x + padX + typed.inset, y: y + padY + typed.first * letters.line };

@@ -95,6 +95,11 @@ it("draws the edge of what scrolls over its rows", () => {
 it("has a color of its own for the hint of a field that nobody can use", () => {
   const rules = rulesOf("Name", { kinds: { field: { off: { ink: 0x777777ff } } } });
   expect(rules.at(-1)).toContain("::placeholder{color:#777777ff}");
+  // Code can turn it off without taking the focus away, and then it says so in another way.
+  expect(saysOf(rules, ":where(:is(:disabled,[aria-disabled=true]))")).toContain("color:#777777ff");
+  // In the color of all other words, it would look like something that somebody has written there.
+  const none = rulesOf("Name", { kinds: { field: { off: { fill: 0x777777ff } } } });
+  expect(none.join("")).not.toContain("::placeholder");
 });
 
 it("puts dots on what the page lies on", () => {

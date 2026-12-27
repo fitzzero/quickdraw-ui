@@ -64,6 +64,8 @@ export interface State extends Values {
   readonly sends: boolean;
   /** Somebody has drawn the field for a name higher meanwhile. */
   readonly isHigher: boolean;
+  /** Code has turned all fields off, as a chat does while there's no connection. */
+  readonly isOff: boolean;
   /** With these, it's the page with four fields and nothing else. */
   readonly texts?: readonly string[];
 }
@@ -83,7 +85,7 @@ export interface App {
 const FIRST: State = {
   ...{ About: "", Plan: "", Notes: "", Message: "", Name: "" },
   ...{ isPhone: document.getElementById("app")?.clientWidth === 390, said: [], sends: true },
-  isHigher: false,
+  ...{ isHigher: false, isOff: false },
 };
 let state = FIRST;
 let set: App["set"] = () => undefined;
@@ -98,7 +100,7 @@ const own: Screen<State> = {
     return pageOf(now);
   },
 };
-function pageOf({ isPhone, said, sends, isHigher, texts, ...values }: State): Filled {
+function pageOf({ isPhone, said, sends, isHigher, isOff, texts, ...values }: State): Filled {
   const Now = isHigher ? Higher : Talk;
   if (texts) {
     const at = (number: number) => ({ value: texts[number] ?? "", onType: () => undefined });
@@ -106,10 +108,12 @@ function pageOf({ isPhone, said, sends, isHigher, texts, ...values }: State): Fi
   }
   const typed = (name: keyof Values) => ({
     value: values[name],
-    onType: (words: string) => {
-      app.heard += 1;
-      set({ [name]: words });
-    },
+    onType: isOff
+      ? null
+      : (words: string) => {
+          app.heard += 1;
+          set({ [name]: words });
+        },
   });
   const send = (): void => set({ said: [...state.said, state.Message], Message: "" });
   const Main: Fill<typeof Talk, "Desk.Main"> = {

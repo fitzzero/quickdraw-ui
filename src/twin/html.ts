@@ -286,7 +286,7 @@ function menuOf({ isThere, open }: Part, { menus }: Cell): Attributes {
 /** What somebody can use says how it is right now, too. */
 function usedOf(part: Part, cell: Cell, name: string): Attributes {
   const given = part.given[cell.at];
-  const { onEnter, to = "" } = handsOf(given);
+  const { onEnter, onType, to = "" } = handsOf(given);
   const isTurned = isOn(cell, given);
   const disabled = mark(isOff(cell, given));
   switch (cell.box.kind) {
@@ -297,7 +297,7 @@ function usedOf(part: Part, cell: Cell, name: string): Attributes {
         "aria-label": name,
         // On a phone, some keyboards would only go on to the next field.
         enterkeyhint: onEnter && "go",
-        disabled,
+        ...(onType === null ? WAITING : { ...TYPING, disabled }),
       };
     case "toggle":
       return { role: "switch", "aria-checked": String(isTurned), disabled };
@@ -313,6 +313,12 @@ function usedOf(part: Part, cell: Cell, name: string): Attributes {
       return { "aria-pressed": isTurned ? "true" : undefined, ...menuOf(part, cell), disabled };
   }
 }
+/**
+ * Code has turned a field off, and somebody may be in it. A real `disabled` would take the focus and the cursor away, and
+ * close the keyboard of a phone.
+ */
+const WAITING: Attributes = { readonly: "", "aria-disabled": "true", disabled: undefined };
+const TYPING: Attributes = { readonly: undefined, "aria-disabled": undefined };
 const NO_MENU: Attributes = { "aria-expanded": undefined, "aria-controls": undefined };
 const DEAD_LINK: Attributes = { role: "link", "aria-disabled": "true" };
 const NO_LINK: Attributes = { role: undefined, "aria-disabled": undefined };

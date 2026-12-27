@@ -444,6 +444,11 @@ export const isRolling = ({ rolls }: Cell): boolean => rolls !== undefined;
 const hasPlace = (cell: Cell): boolean => isScroller(cell) || isRolling(cell);
 /** Whether its padding stands one step further in. No other box gets smaller than its padding. */
 export const isHollow = (cell: Cell): boolean => cell.isShared || hasPlace(cell);
+/**
+ * Whether its words have another color when nobody can use it. Where a skin has none for that, the hint of a field stays
+ * as light as it is. In the color of all other words, it would look like something that somebody has written there.
+ */
+export const hasOffInk = ({ look }: Cell): boolean => look.off.ink !== look.ink;
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
 /** Rows below each other, each as high as it wants. */

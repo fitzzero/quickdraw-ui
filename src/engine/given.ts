@@ -1,6 +1,6 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
-import type { Press, Rows } from "#draw/needs";
+import type { Field, Press, Rows } from "#draw/needs";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
 import { isUsed, statesOf } from "#bones/tree";
 
@@ -134,7 +134,7 @@ export interface Hands {
   readonly onPress?: Press;
   readonly to?: string;
   readonly value?: string;
-  readonly onType?: (text: string) => void;
+  readonly onType?: Field["onType"];
   readonly onEnter?: () => void;
   readonly on?: boolean;
   readonly onToggle?: (on: boolean) => void;
@@ -163,7 +163,8 @@ export function isOff({ box, needed }: Cell, given: unknown): boolean {
   // Alone, a text can also be the words that the drawing leaves out.
   const { onPress, to, onType, onToggle } =
     needed?.own[0] === "says" && !isObject(given) ? {} : handsOf(given);
-  return onPress === null || (box.disabled === true && !(onPress ?? to ?? onType ?? onToggle));
+  const isByCode = onPress === null || onType === null;
+  return isByCode || (box.disabled === true && !(onPress ?? to ?? onType ?? onToggle));
 }
 /** Whether a switch is on, or a button or a link the one that somebody has chosen. Code counts more than the drawing. */
 export const isOn = ({ box }: Cell, given: unknown): boolean =>

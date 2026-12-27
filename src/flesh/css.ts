@@ -2,10 +2,11 @@
 // whose colors run needs a picture for that: CSS has none that follows round corners and takes no room.
 import { isUsed } from "#bones/tree";
 import type { Css } from "#engine/flesh";
-import { type Cell, isScroller } from "#engine/page";
+import { type Cell, hasOffInk, isScroller } from "#engine/page";
 import { flatOf, seenOf } from "#flesh/numbers";
 import type { Color, Full, Paper, Run, Settled, Shine, States } from "#skin/skin";
 import { css } from "#twin/color";
+import { hintOf, offOf } from "#twin/off";
 
 const WAYS = {
   down: "bottom",
@@ -92,7 +93,8 @@ interface When {
   readonly needsMouse?: boolean;
 }
 /** The states of a box beside the one that it's in most of the time. Each counts more than those before it. */
-function statesOf({ box, holds, needed, holdsUsed }: Cell, states: States): readonly When[] {
+function statesOf(cell: Cell, states: States): readonly When[] {
+  const { box, holds, needed, holdsUsed } = cell;
   const isLive = isUsed(box.kind);
   if (!isLive && needed === undefined) {
     return [];
@@ -108,12 +110,10 @@ function statesOf({ box, holds, needed, holdsUsed }: Cell, states: States): read
     { is: held, state: isField ? undefined : press, ms },
     { is: `${held}:hover`, state: isField ? undefined : both, ms, needsMouse: true },
     { is: ON, state: isLive && !isField ? on : undefined },
-    { is: OFF, state: isLive ? off : undefined },
+    { is: offOf(cell), state: isLive ? off : undefined },
   ];
 }
 const ON = "[aria-current],[aria-pressed=true],[aria-checked=true]";
-/** A field that shares the rest stands one step inside of its box. */
-const OFF = ":disabled,:has(>:disabled),[aria-disabled=true]";
 
 function boxRules(me: string, cell: Cell): string {
   const { look, box, holds } = cell;
@@ -139,8 +139,8 @@ function boxRules(me: string, cell: Cell): string {
     rule(me, [...saysOf(rest, way), ...glides]),
     isApart ? rule(`${me}::after`, edgeOf(look, rest)) : "",
     ...others.map(when),
-    box.kind === "field" && !holds
-      ? rule(`${me}:disabled::placeholder,${me} :disabled::placeholder`, [`color:${css(off.ink)}`])
+    box.kind === "field" && !holds && hasOffInk(cell)
+      ? rule(hintOf(`${me}${offOf(cell)}`, cell), [`color:${css(off.ink)}`])
       : "",
   ].join("");
 }

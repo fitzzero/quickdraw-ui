@@ -228,9 +228,13 @@ export class Hands {
   }
   private enter(field: FieldElement): boolean {
     let isUsed = false;
-    this.use(field, ({ onEnter }) => {
-      isUsed = onEnter !== undefined;
-      onEnter?.();
+    this.use(field, ({ onType, onEnter }) => {
+      // While nobody can type in there, nobody sends anything either.
+      const isOff = onType === null;
+      isUsed = isOff || onEnter !== undefined;
+      if (!isOff) {
+        onEnter?.();
+      }
     });
     return isUsed;
   }

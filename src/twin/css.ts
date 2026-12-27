@@ -12,6 +12,7 @@ import { highWith } from "#engine/lines";
 import {
   type Cell,
   type Cells,
+  hasOffInk,
   isBlock,
   isHollow,
   isLifted,
@@ -23,6 +24,7 @@ import {
 import { type Color, type Letters, type Off, type Skin, SWITCH } from "#skin/skin";
 import { standRules } from "#twin/beside";
 import { css } from "#twin/color";
+import { hintOf, offOf } from "#twin/off";
 
 const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string =>
@@ -386,11 +388,17 @@ function handsOf(cell: Cell): string {
   if (isScroller(cell)) {
     return rule(`.b${id}>.v`, bar);
   }
-  // The field itself has the focus, or it stands one step further in.
-  return box.kind === "field" && !holds
-    ? rule(`.b${id}:focus-within`, [`color:${css(look.ink)}`, "text-shadow:none"]) +
-        (isRolling(cell) ? rule(`.b${id}>.in`, bar) : "")
-    : "";
+  if (box.kind !== "field" || holds) {
+    return "";
+  }
+  // The field itself has the focus, or it stands one step further in. Code can turn it off meanwhile.
+  const me = `.b${id}:focus-within`;
+  const off = `${me}${offOf(cell)}`;
+  return (
+    rule(me, [`color:${css(look.ink)}`, "text-shadow:none"]) +
+    (hasOffInk(cell) ? rule(`${off},${hintOf(off, cell)}`, [`color:${css(look.off.ink)}`]) : "") +
+    (isRolling(cell) ? rule(`.b${id}>.in`, bar) : "")
+  );
 }
 
 // --- colors
@@ -464,17 +472,15 @@ const turnedRules = (me: string, cell: Cell): string => {
     )
   );
 };
-/** Nobody can use it. Where a field shares the rest, it stands one step inside of its box. */
+/** Nobody can use it. */
 function offRules(me: string, cell: Cell): string {
   const { box, look } = cell;
-  const isField = box.kind === "field";
-  const all = isField ? [`${me}:disabled`, `${me}:has(>:disabled)`] : [`${me}:disabled`];
-  const hint = all.map((one) => `${one}::placeholder,${one} ::placeholder`).join(",");
+  const off = `${me}${offOf(cell)}`;
   return (
-    rule(
-      box.kind === "link" ? `${me}[aria-disabled=true]` : all.join(","),
-      inState(cell, look.off),
-    ) + (isField ? rule(hint, [`color:${css(look.off.ink)}`]) : "")
+    rule(off, inState(cell, look.off)) +
+    (box.kind === "field" && hasOffInk(cell)
+      ? rule(hintOf(off, cell), [`color:${css(look.off.ink)}`])
+      : "")
   );
 }
 const inState = ({ look: { line } }: Cell, { fill, edge, ink }: Off): string[] => [

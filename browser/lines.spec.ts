@@ -163,6 +163,32 @@ test("Enter only ends a word that somebody still puts together", async ({ page, 
   expect(await now(page)).toMatchObject({ Message: "", said: ["日本"] });
 });
 
+test("a word stays that somebody still puts together when code turns the field off", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chrome lets a test put a word together.");
+  await open(page);
+  const chrome = await page.context().newCDPSession(page);
+  for (const [name, one] of [
+    ["Message", message(page)],
+    ["Name", field(page, "Your name")],
+  ] as const) {
+    await one.click();
+    const text = "にほ";
+    await chrome.send("Input.imeSetComposition", { text, selectionStart: 2, selectionEnd: 2 });
+    await set(page, { isOff: true });
+    await chrome.send("Input.insertText", { text: "日本" });
+    expect((await now(page))[name]).toBe("にほ");
+    await set(page, { isOff: false });
+    await page.keyboard.type("!");
+    expect((await now(page))[name]).toBe("にほ!");
+    // The word is over, so code can write something else in there again.
+    await set(page, { [name]: "日本" });
+    await expect(one).toHaveValue("日本");
+  }
+});
+
 /** Twenty lines, some of them empty, and one that is longer than the field. */
 const LONG = Array.from({ length: 20 }, (_, k) =>
   k % 7 === 3 ? "" : k === 9 ? "A long one. ".repeat(12).trim() : `Line ${k}`,
@@ -210,6 +236,41 @@ always("code can set something else while somebody types, and the cursor stays",
   expect(await highOf(message(page))).toBe(ONE);
   await page.keyboard.type("Hi");
   expect((await now(page)).Message).toBe("Hi");
+});
+
+always("code can turn a field off, and whoever was writing goes on afterwards", async (page) => {
+  const heard = (): Promise<number> =>
+    page.evaluate(() => (window as unknown as { app: App }).app.heard);
+  for (const [name, one, words, after] of [
+    ["Message", message(page), ["Hello", "Ada"], "Hello\nA!da"],
+    ["Name", field(page, "Your name"), ["Ben"], "B!en"],
+  ] as const) {
+    await one.click();
+    for (const [k, word] of words.entries()) {
+      await page.keyboard.press(k > 0 ? "Shift+Enter" : "End");
+      await page.keyboard.type(word);
+    }
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    const before = [await now(page), await heard(), await highOf(one)];
+    await set(page, { isOff: true });
+    await expect(one).toBeFocused();
+    await expect(one).toHaveAttribute("aria-disabled", "true");
+    await expect(one).not.toBeEditable();
+    // Not even Enter does anything, and neither do words from the clipboard.
+    await page.keyboard.type("xyz");
+    for (const key of ["Backspace", "Delete", "Enter", "Shift+Enter"]) {
+      await page.keyboard.press(key);
+    }
+    await paste(one, LONG);
+    await expect(one).toHaveValue(words.join("\n"));
+    await set(page, { isOff: false });
+    expect([await now(page), await heard(), await highOf(one)]).toEqual(before);
+    // The cursor is where it was, without a press.
+    await expect(one).toBeFocused();
+    await page.keyboard.type("!");
+    expect((await now(page))[name]).toBe(after);
+  }
 });
 
 always("whoever types goes on when somebody else draws their field higher", async (page) => {
@@ -286,6 +347,13 @@ test("a screen reader hears a field for many lines, with its name and its hint",
     name,
   );
   await expect(field(page, "Nobody writes here")).toBeDisabled();
+  // Code can say that, too. Then somebody can still go there and read it.
+  await set(page, { isOff: true });
+  const off = page.locator("[readonly][aria-disabled=true]:enabled");
+  await expect(off).toHaveCount(5);
+  await expect(page.locator("textarea,input")).toHaveCount(6);
+  await set(page, { isOff: false });
+  await expect(off).toHaveCount(0);
   // No line in there stands in an element that somebody could get lost in.
   await expect(page.getByRole("textbox")).toHaveCount(6);
   await expect(page.locator("textarea[enterkeyhint=go]")).toHaveCount(1);
@@ -370,6 +438,50 @@ for (const look of ["office", "quickdraw"] as const) {
     const engine = await page.screenshot();
     await setPlain(page, true);
     await expectSame(page, test.info(), { html: await page.screenshot(), engine });
+  });
+}
+
+/** The colors of a field, of its words and of its hint. */
+const colorsOf = (one: Locator): Promise<readonly string[]> =>
+  one.evaluate((element) => {
+    // Where it has many lines, its box stands around it.
+    const box = element.matches(".in") ? (element.parentElement as Element) : element;
+    const { backgroundColor, boxShadow } = getComputedStyle(box);
+    const hint = getComputedStyle(element, "::placeholder").color;
+    return [backgroundColor, boxShadow, getComputedStyle(element).color, hint];
+  });
+for (const look of ["bones", "office", "quickdraw"] as const) {
+  test(`"${look}" shows a field that code has turned off as one that is drawn disabled`, async ({
+    page,
+  }) => {
+    await open(page);
+    await page.evaluate((to) => (window as unknown as { app: App }).app.wear(to), look);
+    await message(page).focus();
+    const [, , live] = await colorsOf(message(page));
+    await message(page).blur();
+    const fields = ["A few words", "Write a plan", "Notes", "Write a message", "Your name"];
+    await set(page, { About: LONG, Message: "One\nTwo", isOff: true });
+    const some = await page.screenshot();
+    await set(page, { Name: "Ada", Message: "" });
+    const others = await page.screenshot();
+    // Then the browser draws the words of this one, in the same color.
+    await message(page).focus();
+    const drawnOff = field(page, "Nobody writes here");
+    await setPlain(page, true);
+    const off = await colorsOf(drawnOff);
+    for (const name of fields) {
+      await expect.poll(() => colorsOf(field(page, name)), { message: name }).toEqual(off);
+    }
+    await setPlain(page, false);
+    const [, , ink, hint] = await colorsOf(message(page));
+    expect([ink, hint]).toEqual(off.slice(2));
+    // Nobody takes that for something that somebody has written.
+    expect(hint).not.toBe(live);
+    await message(page).blur();
+    await setPlain(page, true);
+    await expectSame(page, test.info(), { html: await page.screenshot(), engine: others });
+    await set(page, { About: LONG, Message: "One\nTwo", Name: "" });
+    await expectSame(page, test.info(), { html: await page.screenshot(), engine: some });
   });
 }
 

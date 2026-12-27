@@ -16,7 +16,7 @@ import {
   toggle,
 } from "#draw/index";
 import { newPart, take } from "#engine/given";
-import { prepare } from "#engine/page";
+import { type Cell, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { type Attributes, saidOf } from "#twin/html";
 import { write } from "#twin/write";
@@ -136,6 +136,46 @@ it("writes a field for many lines with its lines, and all that others say about 
       '<div class="b6"><textarea class="in" rows="1" placeholder="Two" aria-label="Two"></textarea></div>' +
       "</div></main>",
   );
+});
+
+it("lets a field keep the focus while code has turned it off", () => {
+  const Talk = drawing({
+    Talk: screen({
+      Name: field("Your name"),
+      Say: field("Say something").linesUpTo(5),
+      Bar: row({ Find: field("Find").rest, Hint: text("Hi").rest }),
+      Dead: field("Dead").disabled,
+    }),
+  });
+  const talk = (onType: (() => void) | null): Filled => {
+    const typed = (value: string) => ({ value, onType, onEnter: nothing });
+    return fill(Talk, "Talk", {
+      ...{ Name: typed("Ada"), Say: typed("Hi\nBen"), Find: typed(""), Dead: typed("") },
+    });
+  };
+  const saysOff = 'enterkeyhint="go" readonly aria-disabled="true"';
+  expect(write(talk(null), bones).body).toBe(
+    '<main class="b0">' +
+      `<input class="b1" size="1" autocomplete="off" value="Ada" placeholder="Your name" aria-label="Your name" ${saysOff}>` +
+      `<div class="b2"><textarea class="in" rows="1" placeholder="Say something" aria-label="Say something" ${saysOff}>Hi\nBen</textarea></div>` +
+      `<div class="b3" data-edge="Bar"><div class="b4"><input class="in" size="1" autocomplete="off" placeholder="Find" aria-label="Find" ${saysOff}></div><p class="b5"><span class="in">Hi</span></p></div>` +
+      // Whatever the drawing says about it, code speaks of it now. So somebody can be in this one, too.
+      `<input class="b6" size="1" autocomplete="off" placeholder="Dead" aria-label="Dead" ${saysOff}>` +
+      "</main>",
+  );
+  expect(write(talk(nothing), bones).body).not.toMatch(/readonly|disabled/);
+  // An open page hears of all three each time, so none of them stays behind.
+  const page = prepare(Talk, "Talk", bones);
+  const part = newPart(page);
+  const about = ({ values }: Filled): object => {
+    take(part, values);
+    const { disabled, readonly, "aria-disabled": aria } = saidOf(part, page.cells[1] as Cell);
+    return { disabled, readonly, aria };
+  };
+  expect(about(talk(null))).toEqual({ disabled: undefined, readonly: "", aria: "true" });
+  expect(about(talk(nothing))).toEqual({
+    ...{ disabled: undefined, readonly: undefined, aria: undefined },
+  });
 });
 
 it("gives <main> to the first box called Main outside of what lies on top, and borrowed ones too", () => {

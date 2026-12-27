@@ -30,10 +30,14 @@ export class Fields {
   }
   /** Brings what stands in a field in line with what code gives. Says whether the picture shows that. */
   write({ part, at }: Spot): boolean {
+    const field = this.elementAt(part, at);
+    if (field.readOnly && field === this.composing) {
+      // Code has turned it off in the middle of a word. That ends the word, and Chrome doesn't say so.
+      this.composing = undefined;
+    }
     if (!this.isTyped({ part, at })) {
       return false;
     }
-    const field = this.elementAt(part, at);
     const value = valueOf(part, at);
     const isTyping = field.matches(":focus");
     // The cursor stays where it is, counted from the end: what somebody typed stands before it.

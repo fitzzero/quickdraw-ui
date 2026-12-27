@@ -384,6 +384,15 @@ it("takes what the drawing asks for, short or as an object", () => {
     Ask: "null",
   };
   expect(fillChats(others)).toEqual([]);
+  // `null` says that nobody can use something now. For a field, that's what happens when somebody types.
+  const off = VALUES.Ask.replace("onType: go", "onType: null");
+  expect(fillChats({ Ask: off })).toEqual([]);
+  const Name = (type: string): string =>
+    `const go = (): void => undefined;
+const Off = drawing({ Off: screen({ Name: field("Name")${type}, Say: field("Say").linesUpTo(5) }) });
+fill(Off, "Off", { Name: { value: "", onType: null }, Say: { value: "", onType: null, onEnter: go } });\n`;
+  expect(check(Name(""))).toEqual([]);
+  expect(check(Name(".disabled"))).toEqual([]);
 });
 
 const TYPE = `'{ New: Button; `;
@@ -441,6 +450,12 @@ const wrongValues: readonly WrongValue[] = [
     { Ask: '{ Topic: { value: "", onType: go } }' },
     4,
     "Property 'says' is missing in type '{ value: string; onType: () => void; }' but required in type",
+  ],
+  [
+    "a field without a word about what happens when somebody types",
+    { Ask: '{ Topic: { value: "", says: "Chat title" } }' },
+    4,
+    "Property 'onType' is missing in type '{ value: string; says: string; }' but required in type",
   ],
 ];
 it.each(wrongValues)("refuses %s", (_, values, line, says) => {

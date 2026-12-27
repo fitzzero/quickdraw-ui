@@ -58,6 +58,38 @@ it("leaves to the browser what only a browser can draw, also without the colors"
   expect(always).not.toContain(`.b${id}{`);
 });
 
+it("shows a field that nobody can use wherever it says so, also with the focus", () => {
+  const form = drawing({
+    Home: screen({
+      Name: field("Name"),
+      Say: field("Say").lines(3),
+      // Where two share the rest, a field stands one step inside of its box.
+      Bar: row({ Find: field("Find").rest, Hint: text("Hi").rest }),
+    }),
+  });
+  const off = { fill: 0x111111ff, edge: 0x222222ff, ink: 0x333333ff };
+  const skin = { ...bones, kinds: { field: { ...bones.kinds.field, off } } };
+  const one = prepare(form, "Home", skin);
+  const idOf = (name: string): number | undefined =>
+    one.cells.find(({ box: { name: own } }) => own === name)?.id;
+  const is = ":is(:disabled,[aria-disabled=true])";
+  for (const [name, state, hint] of [
+    ["Name", is, `${is}::placeholder`],
+    ["Say", `:has(>${is})`, `:has(>${is}) ::placeholder`],
+    ["Find", `:has(>${is})`, `:has(>${is}) ::placeholder`],
+  ] as const) {
+    const me = `.b${idOf(name)}`;
+    const sheet = colors(one);
+    expect(sheet, name).toContain(
+      `${me}${state}{background:#111111ff;color:#333333ff;box-shadow:inset 0 0 0 1px #222222ff}`,
+    );
+    expect(sheet, name).toContain(`${me}${hint}{color:#333333ff}`);
+    // Then the browser draws the words by itself, also while the engine draws all others.
+    const typing = `${me}:focus-within`;
+    expect(hands(one), name).toContain(`${typing}${state},${typing}${hint}{color:#333333ff}`);
+  }
+});
+
 it("has no rule that makes a browser look at the whole page for each new row", () => {
   // `a ~ b` and `a + b` do that when both sides can be any element.
   expect(`${sizes(page)}${hands(page)}${colors(page)}`).not.toMatch(/[~+][^{}]*\{/);
