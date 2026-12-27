@@ -15,7 +15,7 @@ export interface Program {
   readonly fragment: string;
   /**
    * More that it reads for each shape, from the seventh input on: at which byte, and whether that's a color or two
-   * numbers. A shape has 36 bytes, so everything from there on belongs to the one behind it.
+   * numbers. A shape has 40 bytes, so everything from there on belongs to the one behind it.
    */
   readonly inputs?: readonly (readonly [byte: number, isColor: boolean])[];
 }

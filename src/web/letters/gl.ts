@@ -17,13 +17,12 @@ export const UNIT_PLACES = 5;
 export const UNIT_MASK = 6;
 export const UNIT_COLOR = 8;
 
-export interface Uniforms {
-  readonly uFrom: WebGLUniformLocation | null;
-  readonly uTok: WebGLUniformLocation | null;
-  readonly uScreen: WebGLUniformLocation | null;
-  readonly uBarPx: WebGLUniformLocation | null;
-  readonly uLinePx: WebGLUniformLocation | null;
-}
+/** The second half is only for whoever looks from the side. The program for the front has none of those. */
+const UNIFORMS = [
+  ...["uFrom", "uTok", "uScreen", "uBarPx", "uLinePx"],
+  ...["uTurn", "uMiddle", "uEye", "uRise", "uLabels", "uSoft", "uSide", "uShades"],
+] as const;
+export type Uniforms = Readonly<Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>>;
 
 export interface InspectedPlaces {
   readonly isMoving: boolean;
@@ -181,11 +180,15 @@ export function uploadPlaces(
   return rows;
 }
 
-export function compileProgram(gl: WebGL2RenderingContext): WebGLProgram {
+export function compileProgram(
+  gl: WebGL2RenderingContext,
+  vertex = BOARD_VERTEX,
+  fragment = BOARD_FRAGMENT,
+): WebGLProgram {
   const program = gl.createProgram();
   for (const [type, source] of [
-    [gl.VERTEX_SHADER, BOARD_VERTEX],
-    [gl.FRAGMENT_SHADER, BOARD_FRAGMENT],
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
   ] as const) {
     const shader = gl.createShader(type) as WebGLShader;
     gl.shaderSource(shader, source);
@@ -211,13 +214,9 @@ export function linkProgram(gl: WebGL2RenderingContext, program: WebGLProgram): 
   gl.uniform1i(gl.getUniformLocation(program, "uPlaces"), UNIT_PLACES);
   gl.uniform1i(gl.getUniformLocation(program, "uMask"), UNIT_MASK);
   gl.uniform1i(gl.getUniformLocation(program, "uColor"), UNIT_COLOR);
-  return {
-    uFrom: gl.getUniformLocation(program, "uFrom"),
-    uTok: gl.getUniformLocation(program, "uTok"),
-    uScreen: gl.getUniformLocation(program, "uScreen"),
-    uBarPx: gl.getUniformLocation(program, "uBarPx"),
-    uLinePx: gl.getUniformLocation(program, "uLinePx"),
-  };
+  return Object.fromEntries(
+    UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]),
+  ) as Uniforms;
 }
 
 export function bind2D(

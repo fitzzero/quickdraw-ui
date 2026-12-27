@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Places } from "#engine/places";
 import { AWAY, BOX, CLIP, FRAGMENT } from "#engine/shader";
-import { Shapes } from "#engine/shape";
+import { SHAPE, Shapes } from "#engine/shape";
 import type { Letters as FontLetters } from "#skin/skin";
 import { rungOf } from "#web/letters/atlas";
 import type { Chunk } from "#web/letters/compile";
@@ -141,15 +141,15 @@ describe("units and font probes", () => {
       ink: 0x1a1a22ff,
       isOnWhite: true,
     });
-    page.words[(page.count - 1) * 9 + 8] = LETTERS_TAG;
+    page.words[(page.count - 1) * SHAPE + 8] = LETTERS_TAG;
 
     const board = new Shapes();
     board.copy(page, 0, page.count, 4);
     expect(board.count).toBe(2);
     expect((board.words[5] ?? 0) & 0xffff).toBe(4);
-    expect((board.words[9 + 5] ?? 0) & 0xffff).toBe(4);
-    expect(board.words[9 + 4]).toBe(7);
-    expect(board.words[9 + 8]).toBe(LETTERS_TAG);
+    expect((board.words[SHAPE + 5] ?? 0) & 0xffff).toBe(4);
+    expect(board.words[SHAPE + 4]).toBe(7);
+    expect(board.words[SHAPE + 8]).toBe(LETTERS_TAG);
   });
 
   it("ignores box-only moving places for sharpness", () => {

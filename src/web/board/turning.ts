@@ -1,0 +1,147 @@
+// From where one looks at the board right now, and the way to another view. What was in sight stays in sight there.
+import type { Point } from "#board/rect";
+import {
+  type Camera,
+  cameraFor,
+  flatAt,
+  FRONT,
+  isFront,
+  isSameTurn,
+  onTheWay,
+  shareAfter,
+  type Turn,
+  turned,
+  TURNS,
+} from "#board/turn";
+import type { Pane, View } from "#board/view";
+import { Kept } from "#web/board/kept";
+import type { Surface } from "#web/board/surface";
+
+interface Way {
+  readonly from: Turn;
+  readonly to: Turn;
+  passed: number;
+}
+interface Known {
+  readonly turn: Turn;
+  readonly pane: Pane;
+  readonly camera: Camera;
+}
+export class Turning {
+  at: Turn = FRONT;
+  private way: Way | undefined;
+  /** From where somebody has looked last when it wasn't the front. */
+  private lastAside: Turn = TURNS[1] ?? FRONT;
+  private known: Known | undefined;
+  private readonly surface: Surface;
+  private readonly kept: Kept;
+  constructor(surface: Surface) {
+    [this.surface, this.kept] = [surface, new Kept(surface)];
+  }
+
+  /** Where it's going to end. */
+  get goal(): Turn {
+    return this.way?.to ?? this.at;
+  }
+  /** Whether somebody looks from the side, or is about to. */
+  get isAside(): boolean {
+    return !isFront(this.goal);
+  }
+  /** Whether they look from one of the faces, and don't turn right now. */
+  get isAtRest(): boolean {
+    return this.way === undefined && TURNS.includes(this.at);
+  }
+  /** `isAtOnce` is for a hand that pulls it. */
+  goTo(to: Turn, isAtOnce = false): void {
+    const { tools } = this.surface;
+    if (!isFront(to) && !tools.isLooking) {
+      // Nobody makes anything from the side.
+      tools.rest();
+    }
+    this.kept.begin(this.at);
+    if (isAtOnce || isSameTurn(this.at, to)) {
+      [this.at, this.way] = [to, undefined];
+    } else {
+      this.way = { from: this.at, to, passed: 0 };
+    }
+    this.lastAside = isAtOnce || isFront(to) ? this.lastAside : to;
+    this.kept.turnTo(to, isAtOnce);
+  }
+  /** Whoever draws or types does that from the front. Says whether there is anything to do. */
+  goToFront(): boolean {
+    const { isAside } = this;
+    if (isAside) {
+      this.goTo(FRONT);
+    }
+    return isAside;
+  }
+  /** It's there at once, wherever it was going to. */
+  arrive(): void {
+    if (this.way) {
+      this.goTo(this.way.to, true);
+    }
+  }
+  /** To the side from which somebody has looked last, or back to the front. */
+  turnOver(): void {
+    this.goTo(isFront(this.goal) ? this.lastAside : FRONT);
+  }
+  /** So many milliseconds later. Says whether that takes another picture. */
+  step(passed: number): boolean {
+    const { way, at } = this;
+    let share = 1;
+    if (way) {
+      way.passed += passed;
+      share = shareAfter(way.passed);
+      this.at = onTheWay(way.from, way.to, share);
+      this.way = share < 1 ? way : undefined;
+    }
+    this.kept.step(this.at, share);
+    // Right before the next picture, a mouse at rest finds out what is below it now that it's the front, or no longer.
+    return this.way !== undefined || isFront(at) !== isFront(this.at);
+  }
+
+  // --- the view from there
+
+  /** The view from here that shows the same as this one from the front. */
+  viewFor(view: View): View {
+    const isAside = !isFront(this.at) || !isFront(this.goal);
+    return isAside ? this.kept.viewFor(view, this.goal) : view;
+  }
+  /** Whatever the editor does to the view. From the side, that's no move of one's own. */
+  stay(then: () => void): void {
+    if (this.way === undefined && isFront(this.at)) {
+      then();
+    } else {
+      this.kept.stay(then);
+    }
+  }
+  /** Whether the view is still where the last turn has brought it, and nobody has moved it since. */
+  get isStill(): boolean {
+    return this.kept.isStill;
+  }
+  /** How much smaller everything is than from the front, only because more has to fit in from here. */
+  get share(): number {
+    return isFront(this.at) ? 1 : this.kept.share;
+  }
+  /** What it does to each point of this window. From the front, that's nothing. */
+  cameraIn(pane: Pane): Camera | undefined {
+    const { at, known } = this;
+    if (isFront(at)) {
+      return undefined;
+    }
+    if (known?.turn !== at || known.pane !== pane) {
+      this.known = { turn: at, pane, camera: cameraFor(at, pane) };
+    }
+    return this.known?.camera;
+  }
+  /** Where one sees this point of the flat window, so high above the board. */
+  seenIn(pane: Pane, at: Point, height: number): Point {
+    const camera = this.cameraIn(pane);
+    return camera ? turned(camera, pane, at, height * camera.rise) : at;
+  }
+  /** The way back: what of a layer at this height is there, as if one looked from the front. */
+  flatIn(pane: Pane, at: Point, height: number): Point {
+    const camera = this.cameraIn(pane);
+    return camera ? flatAt(camera, pane, at, height * camera.rise) : at;
+  }
+}

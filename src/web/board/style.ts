@@ -157,6 +157,16 @@ textarea {
 textarea.sentence { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .others, .bubbles { position: absolute; inset: 0; pointer-events: none; }
+.bubbles.aside { visibility: hidden; }
+.die {
+  position: absolute; right: calc(14px + var(--right, 0px) + env(safe-area-inset-right)); bottom: calc(14px + ${LOW});
+  display: grid; gap: 6px; justify-items: center; padding: 8px; border-radius: 14px; background: var(--raised);
+  box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
+}
+.die canvas { position: static; width: 96px; height: 92px; cursor: grab; }
+.both { display: flex; justify-self: stretch; padding: 2px; border-radius: 10px; background: var(--ground); }
+.both button { flex: 1; justify-content: center; height: 26px; padding: 0 6px; border-radius: 8px; color: var(--soft); }
+.both button[aria-pressed="true"] { background: var(--ink); color: var(--raised); }
 .pointer, .tag, .bubbles > div, .line, .remarks, .bubble { position: absolute; left: 0; top: 0; }
 .pointer, .pill { display: flex; }
 .pointer { transition: opacity 0.2s, display 0.2s allow-discrete; }
@@ -259,6 +269,10 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   }
   .tip span + span { display: none; }
   .about { top: auto; }
+  .die { right: calc(8px + env(safe-area-inset-right)); bottom: calc(68px + ${LOW}); padding: 3px 4px; }
+  .board:has(.about:not([hidden])) .die { bottom: calc(128px + ${LOW}); }
+  .die canvas { width: 48px; height: 46px; }
+  .both { display: none; }
   .choose .dots button { width: 44px; height: 44px; }
   button, .roster button, .corner a { height: 44px; }
   .part .slim { width: 44px; }

@@ -2,6 +2,7 @@
 // next frame copies them.
 import type { Dresser } from "#engine/flesh";
 import { isOff, isOn, type Part } from "#engine/given";
+import { type Heights, STEP } from "#engine/heights";
 import { type Cell, isLifted, isRaised, isScroller } from "#engine/page";
 import { type Paint, type Rect, Shapes } from "#engine/shape";
 import { type Color, type Paper, SWITCH } from "#skin/skin";
@@ -17,10 +18,12 @@ export interface Pen {
   readonly name: (part: Part, cell: Cell, shapes: Shapes) => void;
   /** Whether it also has something to put at the edge of a box that shows no name. */
   readonly hasMore?: (part: Part, cell: Cell) => boolean;
-  /** Puts something behind a box, right before that is drawn. */
-  readonly behind?: (part: Part, cell: Cell, shapes: Shapes) => void;
+  /** Puts something behind a box, right before that is drawn. From the side, that lies below the box. */
+  readonly behind?: (part: Part, cell: Cell, shapes: Shapes, heights: Heights) => void;
   /** Whether the edge of this box is a dotted line. */
   readonly isDotted?: (cell: Cell) => boolean;
+  /** What of a box stands out from the side when nobody sees more of it than words. Without this, it's all of it. */
+  readonly slab?: (part: Part, cell: Cell) => Rect;
   /** From here on, `oldest` watches which pictures of letters are used. */
   readonly begin: () => void;
   readonly oldest: () => number;
@@ -39,12 +42,17 @@ export interface Drawn {
   since: number;
   /** How often its boxes had moved by then. It's -1 when it has to be drawn anyway. */
   moves: number;
+  /** How high its boxes stood by then. */
+  heights: Heights;
 }
-export const newDrawn = (): Drawn => ({ shapes: new Shapes(), cuts: [], since: 0, moves: -1 });
+export const newDrawn = (): Drawn => ({
+  ...{ shapes: new Shapes(), cuts: [], since: 0, moves: -1, heights: NONE },
+});
 
 /**
  * `pressed` is the number of the box that somebody holds down, or -1. With `from`, it's only that box and what is in it,
- * where they stand on their page.
+ * where they stand on their page. Only where one can look at a page from the side, somebody has to know how high its
+ * boxes stand.
  */
 export function drawPart(
   part: Part,
@@ -53,16 +61,19 @@ export function drawPart(
   drawn: Drawn,
   pressed: number,
   from = 0,
+  heights: Heights = NONE,
 ): void {
   drawn.shapes.clear();
   drawn.cuts.length = 0;
   pen.begin();
   pen.dresser?.open(part);
-  const drawing = new Drawing(part, paper, pen, drawn, pressed);
+  const drawing = new Drawing(part, paper, pen, drawn, pressed, heights);
   drawing.draw(from, part.list.cells[from]?.end ?? 0);
   drawn.since = pen.oldest();
-  drawn.moves = part.moves;
+  [drawn.moves, drawn.heights] = [part.moves, heights];
 }
+
+const NONE: Heights = { foot: [], thick: [], top: 0 };
 
 /** What is drawn after all other boxes. */
 interface Later {
@@ -76,12 +87,14 @@ class Drawing {
   private readonly pen: Pen;
   private readonly drawn: Drawn;
   private readonly pressed: number;
-  constructor(part: Part, paper: Paper, pen: Pen, drawn: Drawn, pressed: number) {
+  private readonly heights: Heights;
+  constructor(part: Part, paper: Paper, pen: Pen, drawn: Drawn, pressed: number, heights: Heights) {
     this.part = part;
     this.paper = paper;
     this.pen = pen;
     this.drawn = drawn;
     this.pressed = pressed;
+    this.heights = heights;
   }
 
   /**
@@ -120,7 +133,8 @@ class Drawing {
       return;
     }
     this.tag(cell);
-    this.pen.behind?.(this.part, cell, shapes);
+    shapes.height = this.heights.foot[cell.at] ?? 0;
+    this.pen.behind?.(this.part, cell, shapes, this.heights);
     this.box(cell);
     if (isScroller(cell)) {
       edges.push(cell);
@@ -143,6 +157,7 @@ class Drawing {
       const { at, place, look } = cell;
       const { line, round, edge } = look;
       this.tag(cell);
+      this.stand(at);
       if (dresser) {
         dresser.edge(this.part, cell, this.rectOf(at), shapes);
       } else {
@@ -152,11 +167,19 @@ class Drawing {
     }
     for (const cell of names) {
       this.tag(cell);
+      this.stand(cell.at);
+      shapes.isLabel = true;
       this.pen.name(this.part, cell, shapes);
+      shapes.isLabel = false;
     }
     for (const cell of lifted) {
       this.draw(cell.at, cell.end);
     }
+  }
+  /** From here on, everything lies on this box. */
+  private stand(at: number): void {
+    const { foot, thick } = this.heights;
+    this.drawn.shapes.height = (foot[at] ?? 0) + (thick[at] ?? 0);
   }
   private rectOf(at: number): Rect {
     const { x, y, w, h } = this.part;
@@ -168,38 +191,52 @@ class Drawing {
     const { shapes } = this.drawn;
     const { at, look, box, holds, place } = cell;
     if (cell.isDialog) {
+      // It lies between the dialog and all that is on the page.
+      shapes.height = Math.max(0, (this.heights.foot[at] ?? 0) - STEP);
       shapes.box(this.rectOf(cell.up), { place, fill: paper.shade });
     }
-    const [isDead, isChosen] = [isOff(cell, part.given[at]), isOn(cell, part.given[at])];
-    const { fill: own, edge, ink: flat } = isDead ? look.off : isChosen ? look.on : look;
+    this.stand(at);
+    const { fill: own, edge, ink: flat } = colorsOf(part, cell);
     let ink = flat;
     if (box.kind === "toggle" && !holds) {
-      this.toggle(cell, isDead);
+      this.toggle(cell, isOff(cell, part.given[at]));
     } else if (pen.dresser && !look.crossed) {
       ink = pen.dresser.box(part, cell, this.rectOf(at), shapes);
     } else {
       const fill = at === this.pressed && own === look.fill ? look.pressed : own;
       // The edge of what scrolls comes later, over its rows.
       const line = isScroller(cell) ? 0 : look.line;
+      const { round, crossed: isCrossed } = look;
       const isDotted = pen.isDotted?.(cell) === true;
-      const paint = {
-        place,
-        fill,
-        edge,
-        line,
-        round: look.round,
-        isCrossed: look.crossed,
-        isDotted,
-      };
-      if (canSee(paint)) {
-        shapes.box(this.rectOf(at), paint);
-      }
+      this.slab(cell, this.rectOf(at), {
+        ...{ place, fill, edge, line, round, isCrossed, isDotted },
+      });
     }
     if (!holds) {
       pen.write(part, cell, ink, shapes);
     }
   }
-  /** Its switch. The words beside it are written like all others. */
+  private slab(cell: Cell, rect: Rect, paint: Paint): void {
+    const { shapes } = this.drawn;
+    const thick = this.heights.thick[cell.at] ?? 0;
+    const [isSeen, isSolid] = [canSee(paint), thick > 0 && paint.fill % 256 === 255];
+    if (thick > 0 && !isSolid) {
+      // Nobody looks into a slab. From the front, this one shows nothing at all, because its edge has no width.
+      const { place, round = 0 } = paint;
+      const body = isSeen ? rect : (this.pen.slab?.(this.part, cell) ?? rect);
+      shapes.box(body, { place, fill: 0, edge: this.below(cell), round, thick });
+    }
+    if (isSeen) {
+      shapes.box(rect, isSolid ? { ...paint, thick } : paint);
+    }
+  }
+  /** What one sees through a box that has no color of its own. */
+  private below({ up }: Cell): Color {
+    const around = this.part.list.cells[up];
+    const fill = around?.look.fill ?? this.paper.ground;
+    return around && fill % 256 < 255 ? this.below(around) : fill;
+  }
+  /** Its switch. The words beside it are written like all others, and lie on the box that it's in. */
   private toggle(cell: Cell, isDead: boolean): void {
     const { at, look, place } = cell;
     const { x, y, high } = this.rectOf(at);
@@ -209,15 +246,24 @@ class Drawing {
     const { fill: empty, edge } = isDead ? look.off : look;
     const fill = isTurned && !isDead ? look.pressed : empty;
     const whole = { x, y: top, wide: SWITCH.wide, high: SWITCH.high };
-    shapes.box(whole, { place, fill, edge, line: look.line, round: SWITCH.high / 2 });
+    this.slab(cell, whole, { place, fill, edge, line: look.line, round: SWITCH.high / 2 });
     const size = SWITCH.high - KNOB * 2;
     const left = isTurned ? SWITCH.wide - size - KNOB : KNOB;
     const knob = { x: x + left, y: top + KNOB, wide: size, high: size };
     shapes.box(knob, { place, fill: edge, round: size / 2 });
+    shapes.height = this.heights.foot[at] ?? 0;
   }
 }
 /** The room around the knob of a switch. */
 const KNOB = 3;
+/** When nobody can use it, or when it's on, it has other colors. */
+function colorsOf({ given }: Part, cell: Cell): Pick<Cell["look"], "fill" | "edge" | "ink"> {
+  const { at, look } = cell;
+  return isOff(cell, given[at]) ? look.off : isOn(cell, given[at]) ? look.on : look;
+}
+/** Whether one sees more of a box right now than what stands in it. */
+export const hasBox = (part: Part, cell: Cell): boolean =>
+  canSee({ ...colorsOf(part, cell), place: 0, line: cell.look.line });
 /** The last byte of a color says how much of it one sees. */
 const canSee = ({ fill, edge = 0, line = 0 }: Paint): boolean =>
   fill % 256 > 0 || (line > 0 && edge % 256 > 0);

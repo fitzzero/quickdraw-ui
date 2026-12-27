@@ -2,21 +2,10 @@
 // and zoom, and never leave anything behind.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
-import {
-  dotAt,
-  edgesAt,
-  endAt,
-  FINGER,
-  isFull,
-  leadAt,
-  MOUSE,
-  noteAt,
-  stateAt,
-  targetAt,
-} from "#web/board/aim";
+import { endAt, FINGER, isFull, MOUSE } from "#web/board/aim";
 import { Clicks } from "#web/board/clicks";
-import { cursorFor, hoveredBy, pulled } from "#web/board/does";
-import { Pan } from "#web/board/pan";
+import { cursorFor, hoveredBy, pulled, push } from "#web/board/does";
+import { find } from "#web/board/find";
 import type { Desk, Press } from "#web/board/press";
 import { type Plan, planFor } from "#web/board/make";
 import type { Surface } from "#web/board/surface";
@@ -49,6 +38,8 @@ export class Hand {
   private rests = 0;
   /** Somebody has read that two fingers push the board. */
   private isTold = false;
+  /** In the last picture, somebody looked from the side. */
+  private wasAside = false;
 
   constructor(canvas: HTMLElement, surface: Surface, desk: Desk, signal: AbortSignal) {
     [this.canvas, this.surface, this.desk] = [canvas, surface, desk];
@@ -113,7 +104,14 @@ export class Hand {
   }
   /** Once for each picture: whatever the hand does, it's here now. */
   step(): void {
-    const { surface, next } = this;
+    const { surface } = this;
+    const isAside = surface.camera !== undefined;
+    if (isAside !== this.wasAside) {
+      // The same spot is about something else now.
+      this.wasAside = isAside;
+      this.hover(this.mouse);
+    }
+    const { next } = this;
     const { showing } = surface;
     if (showing && (next || showing.isBusy)) {
       this.at = next ?? this.at;
@@ -124,11 +122,12 @@ export class Hand {
   }
   /** Nothing comes of what the hand was about to do. Says whether there was anything. */
   cancel(): boolean {
-    const wasBusy = this.surface.act !== undefined;
+    const { act } = this.surface;
+    act?.leave?.();
     [this.press, this.isHalf, this.paused, this.asked] = [undefined, false, undefined, undefined];
     clearTimeout(this.rests);
     this.begin(undefined);
-    return wasBusy;
+    return act !== undefined;
   }
   /** Another tool is chosen. What the mouse would do where it is can be something else now. */
   turn(): void {
@@ -142,9 +141,9 @@ export class Hand {
     const { surface, paused, fingers } = this;
     const { act } = surface;
     const at = this.next ?? this.at;
-    if (isDown && act && fingers.size === 1 && !(act instanceof Pan)) {
+    if (isDown && act && fingers.size === 1 && !act.isLooking) {
       this.paused = act;
-      surface.act = new Pan(surface, surface.pointAt(at));
+      surface.act = push(surface, at);
     } else if (!isDown && paused) {
       [surface.act, this.paused, this.next] = [paused, undefined, at];
     }
@@ -172,13 +171,17 @@ export class Hand {
       return;
     }
     surface.goal = undefined;
+    if (!surface.tools.isLooking) {
+      // Whoever makes something is at the front with that, also when they are quicker than the board.
+      surface.angle.arrive();
+    }
     if (fingers.size > 1) {
       this.cancel();
       this.zoom.start([...fingers.values()]);
     } else if (event.button > 0) {
       // Another button of the mouse pushes the board, whatever tool it is.
       this.cancel();
-      this.begin(new Pan(surface, surface.pointAt(at)));
+      this.begin(push(surface, at));
       this.asked = event.button === 2 ? at : undefined;
     } else {
       this.at = at;
@@ -240,7 +243,7 @@ export class Hand {
   /** On a phone, one page fills the window. Then nobody finds out alone how to push the board. */
   private tell({ reach, target }: Press, act: Act): void {
     const { surface, desk } = this;
-    const isFree = act instanceof Pan || !target || !isFull(surface, target.sheet);
+    const isFree = act.isLooking || !target || !isFull(surface, target.sheet);
     if (!this.isTold && reach === FINGER && !isFree) {
       this.isTold = true;
       desk.say("Two fingers push the board.");
@@ -253,25 +256,7 @@ export class Hand {
   }
   /** What a hand would take here. */
   private find(at: Point, reach: typeof MOUSE): Press {
-    const { surface, desk } = this;
-    const tool = surface.tools.now;
-    const isSelecting = tool.does === "select";
-    const dot = dotAt(surface);
-    const isDot = dot && Math.hypot(at[0] - dot[0], at[1] - dot[1]) < reach.dot / 2;
-    const press = { at, reach, tool, isDot, target: undefined, edges: [] };
-    const noted = isDot || !isSelecting ? undefined : noteAt(surface, at, reach);
-    if (isDot || noted !== undefined) {
-      return { ...press, noted };
-    }
-    const measure = desk.measure();
-    const target = targetAt(surface, at, reach, measure);
-    return isSelecting
-      ? {
-          ...{ ...press, target, led: leadAt(surface, at, reach, target) },
-          edges: surface.canTake ? edgesAt(surface, at, reach) : [],
-          state: stateAt(surface, at, reach, measure),
-        }
-      : { ...press, target };
+    return find(at, reach, this.surface, this.desk);
   }
   /** The mouse says what a press would do here. */
   private hover(at: Point | undefined): void {
@@ -291,6 +276,10 @@ export class Hand {
   }
   private plan(press: Press | undefined): void {
     const { surface, desk } = this;
+    if (surface.camera) {
+      // Nobody makes anything from there.
+      return;
+    }
     const { plan } = surface;
     const isStill = press && (plan as Plan | undefined)?.isOn(press.target?.sheet);
     if (!isStill) {

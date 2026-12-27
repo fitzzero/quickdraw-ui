@@ -1,7 +1,7 @@
 // Turns a list of boxes and single-letter runs into 16-byte GPU tables and contiguous single-place spatial
 // chunks.
 import { GAPS } from "#engine/shader";
-import { DOTS, DOTTED, PICTURE, SHAPE, type Shapes } from "#engine/shape";
+import { DOTS, DOTTED, LABEL, PICTURE, SHAPE, type Shapes } from "#engine/shape";
 import type { Color } from "#skin/skin";
 import { LETTERS_TAG, type Letters, type LineRun } from "#web/letters/letters";
 import type { Table } from "#web/letters/table";
@@ -57,6 +57,11 @@ export interface Block {
 
 export class BlockBuilder {
   styleCount = 0;
+  /**
+   * How high each entry stands above the board, in pixels of the page. The last bit says whether it's only a label. Only
+   * whoever looks from the side asks.
+   */
+  heights: Uint16Array;
 
   private readonly letters: Letters;
   private readonly instances: Table;
@@ -86,6 +91,7 @@ export class BlockBuilder {
     this.instances = instances;
     this.styles = styles;
     this.boxes = boxes;
+    this.heights = new Uint16Array(instances.size);
   }
 
   reset(): void {
@@ -98,13 +104,20 @@ export class BlockBuilder {
     if (this.letters.glyphs.length > this.chunkSeen.length) {
       this.chunkSeen = new Int32Array(this.letters.glyphs.length * 2);
     }
+    if (this.instances.size > this.heights.length) {
+      const before = this.heights;
+      this.heights = new Uint16Array(this.instances.size);
+      this.heights.set(before);
+    }
     [this.chunks, this.letterCount, this.chunkPlace] = [[], 0, -1];
     [this.instAt, this.chunkStart, this.boxAt] = [start, start, boxStart];
     for (let i = 0; i < count; i++) {
       const at = i * SHAPE;
       const placeAndKind = words[at + 5] ?? 0;
       const place = placeAndKind & 0xffff;
-      const kind = placeAndKind >>> 16;
+      const kind = (placeAndKind >>> 16) & 15;
+      const stands = words[at + 9] ?? 0;
+      const first = this.instAt;
       if (words[at + 8] === LETTERS_TAG) {
         const run = this.letters.runs[words[at + 4] ?? 0];
         if (run && run.units.length > 0) {
@@ -113,6 +126,7 @@ export class BlockBuilder {
       } else if (kind !== PICTURE) {
         this.addBox(floats, words, at, place, kind);
       }
+      this.heights.fill(((stands & 0xffff) << 1) | (stands >>> 31), first, this.instAt);
     }
     this.flushChunk();
     this.instances.touch(start, this.instAt - start);
@@ -247,12 +261,12 @@ export class BlockBuilder {
       floats[at + 2] ?? 0,
       floats[at + 3] ?? 0,
     ];
-    const [low, thick] = [(words[at + 6] ?? 0) & 0xffff, (words[at + 6] ?? 0) >>> 16];
+    const [low, high] = [(words[at + 6] ?? 0) & 0xffff, (words[at + 6] ?? 0) >>> 16];
     // For dots, all of it is one number. For any other box, the top bit says that its edge is dotted.
     const [round = 0, line = 0, gaps = 0] =
       kind === DOTS
         ? [floats[at + 6], floats[at + 4]]
-        : [low / 16, (thick & (DOTTED - 1)) / 16, thick < DOTTED ? 0 : GAPS];
+        : [low / 16, (high & (DOTTED - 1)) / 16, high < DOTTED ? 0 : GAPS];
     const bDst = this.boxAt * 8;
     this.boxes.f32[bDst] = bw;
     this.boxes.f32[bDst + 1] = bh;
@@ -261,7 +275,7 @@ export class BlockBuilder {
     this.boxes.u32[bDst + 4] = words[at + 7] ?? 0;
     this.boxes.u32[bDst + 5] = words[at + 8] ?? 0;
     this.boxes.u32[bDst + 6] = kind + gaps;
-    this.boxes.u32[bDst + 7] = 0;
+    this.boxes.u32[bDst + 7] = ((words[at + 9] ?? 0) >>> 16) & (LABEL - 1);
 
     const dst = this.instAt * 4;
     this.instances.f32[dst] = bx;

@@ -7,7 +7,7 @@ import { entryAt, find } from "#bones/address";
 import type { Cell } from "#engine/page";
 import type { Item } from "#web/board/bar";
 import type { Field } from "#web/board/field";
-import { bringIntoSight } from "#web/board/look";
+import { bringIntoSight } from "#web/board/sight";
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 
