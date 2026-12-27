@@ -30,10 +30,13 @@ export class Faces {
   private isOver = false;
   /** Boxes that no drawing says a size of, and whether they're too large, as soon as the browser has said so. */
   private readonly open = new WeakMap<Element, boolean | undefined>();
+  /** Those of them that have another size since somebody has looked. */
+  private readonly sized = new Set<Element>();
   private readonly watcher = new ResizeObserver((all) => {
     for (const { target, borderBoxSize } of all) {
       const [{ inlineSize = 0, blockSize = 0 } = {}] = borderBoxSize;
       this.open.set(target, isTooLarge(inlineSize, blockSize));
+      this.sized.add(target);
     }
     this.onCome();
   });
@@ -94,8 +97,12 @@ export class Faces {
       return;
     }
     const src = target.getAttribute("src") ?? "";
+    const known = this.known.get(src);
+    if (known && !known.isLost) {
+      return;
+    }
     const isHere = target.naturalWidth > 0;
-    if (isHere && this.known.get(src)?.isLost) {
+    if (isHere) {
       this.known.delete(src);
     }
     if (isHere || this.checks) {
@@ -125,33 +132,52 @@ export class Faces {
    * or doesn't come. Says whether that's something else now.
    */
   mark(twin: Twin, part: Part, cell: Cell): boolean {
-    const { at, size } = cell;
+    const { at } = cell;
     const box = twin.elementAt(part, at);
     const { src } = faceOf(part, cell) ?? {};
     if (src === undefined) {
       return setAll(box, { "data-picture": undefined });
     }
-    if (size.some((one) => one < 0) && !this.open.has(box)) {
-      this.open.set(box, undefined);
-      this.watcher.observe(box);
-    }
-    const image = box.querySelector("img");
-    if (image?.complete) {
-      // It came before anybody could hear of it, as in a page that a build wrote.
-      this.take({ target: image });
-    }
-    const { loaded, isClosed } = this.known.get(src) ?? {};
-    const isLarge = this.open.get(box);
+    const { loaded, isClosed } = this.knownAt(box, src);
+    const isLarge = this.isLargeAt(box, cell);
     if (isClosed || isLarge) {
       this.checks?.noPicture(part, at, isClosed ? "closed" : "large");
     }
-    const canShow = this.open.has(box) ? isLarge === false : true;
-    return setAll(box, { "data-picture": loaded && canShow ? "there" : "coming" });
+    return setAll(box, { "data-picture": loaded && isLarge === false ? "there" : "coming" });
+  }
+  /** A picture can have come before anybody heard of it, as in a page that a build wrote. */
+  private knownAt(box: Element, src: string): Known {
+    const image = this.known.get(src)?.loaded ? undefined : box.querySelector("img");
+    if (image?.complete) {
+      this.take({ target: image });
+    }
+    return this.known.get(src) ?? {};
+  }
+  /** Where no drawing says how large a box is, the browser does, and until then nobody knows. */
+  private isLargeAt(box: Element, { size }: Cell): boolean | undefined {
+    if (size.every((one) => one >= 0)) {
+      return false;
+    }
+    if (!this.open.has(box)) {
+      this.open.set(box, undefined);
+      this.watcher.observe(box);
+    }
+    return this.open.get(box);
   }
   /** Looks which of them are there by now, and gives back the parts of the page that show something else. */
   look(twin: Twin): ReadonlySet<Part> {
     const parts = new Set<Part>();
-    for (const box of this.root.querySelectorAll("[data-picture]")) {
+    const boxes = new Set(this.sized);
+    this.sized.clear();
+    // Hundreds can be waiting while one after the other comes. So this asks each of them only for its address.
+    for (const image of this.root.querySelectorAll("[data-picture=coming] img")) {
+      const { loaded, isClosed } = this.known.get(image.getAttribute("src") ?? "") ?? {};
+      const box = loaded || isClosed ? image.closest("[data-picture]") : null;
+      if (box) {
+        boxes.add(box);
+      }
+    }
+    for (const box of boxes) {
       const { part, at = 0 } = twin.boxAt(box) ?? {};
       const cell = part?.list.cells[at];
       if (part && cell && this.mark(twin, part, cell)) {
