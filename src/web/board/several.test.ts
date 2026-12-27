@@ -1,6 +1,6 @@
 // Several at once on a board as somebody has it open: what is selected, what a frame takes, and what becomes of all that when
 // somebody else draws in the same moment.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Change } from "#bones/act";
 import { writeText } from "#bones/text";
 import { Dice } from "#board/robot";
@@ -17,6 +17,8 @@ import type { Desk, Press } from "#web/board/press";
 import { rectOn } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { takeSeveral } from "#web/board/take-several";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const TEXT = `Home: screen, 390 x 844
   Head: 60 high

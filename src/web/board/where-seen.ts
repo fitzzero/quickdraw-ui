@@ -26,7 +26,10 @@ export function whereSelected(surface: Surface): Rect | undefined {
   if (led !== undefined) {
     return whereSeen(surface, led);
   }
-  const all = names.flatMap((name) => whereNamed(surface, name) ?? []);
+  const all = names.flatMap((name) => {
+    const words = isWords(name) ? from(surface, flatSeen(surface, name), 0) : undefined;
+    return words ?? whereSeen(surface, name) ?? [];
+  });
   if (all.length > 0) {
     return spanOf(all);
   }
@@ -34,13 +37,14 @@ export function whereSelected(surface: Surface): Rect | undefined {
   const isEmpty = isAdding && names.length === 0;
   return isEmpty ? { x: pane.wide / 2, y: pane.high - pane.bottom, wide: 0, high: 0 } : undefined;
 }
-function whereNamed(surface: Surface, name: string): Rect | undefined {
+/** Where a box or a sentence would be in the window if one looked from the front. */
+export function flatSeen(surface: Surface, name: string): Rect | undefined {
   const { view, pane, sentences } = surface;
   if (!isWords(name)) {
-    return whereSeen(surface, name);
+    return where(surface, name);
   }
   const words = sentences.from(view.zoom).find(({ id }) => id === idIn(name))?.rect;
-  return from(surface, words ? rectOnPane(view, pane, words) : undefined, 0);
+  return words && rectOnPane(view, pane, words);
 }
 /** And for whatever one can press right above that. */
 export const linesSeen = (surface: Surface): readonly Rect[] =>

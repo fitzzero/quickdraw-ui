@@ -101,11 +101,11 @@ export class Editor {
    * does the same again once one is there.
    */
   private makeRoom(): void {
-    const { selected, picked, isHeld, angle } = this.doing.surface;
+    const { selected, picked, several, isHeld, angle } = this.doing.surface;
     const isNew = selected !== this.seen || angle.at !== this.from;
     if (isNew && !isHeld && angle.isAtRest) {
       [this.seen, this.from] = [selected, angle.at];
-      this.aside.go(picked, this.panel.isNarrow);
+      this.aside.go(picked === undefined ? several : [picked], this.panel.isNarrow);
     }
   }
   /** Says whether there is anything to say about it. */
