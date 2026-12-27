@@ -7,6 +7,8 @@ export interface Said {
   readonly line: number;
   readonly says: string;
 }
+/** Files that somebody read once. All compilers share them. */
+const KNOWN = ts.createDocumentRegistry();
 export class Compiler {
   readonly editor: ts.LanguageService;
   readonly file: string;
@@ -23,7 +25,7 @@ export class Compiler {
       config: unknown;
     };
     const { options } = ts.parseJsonConfigFileContent(config, ts.sys, resolve("."));
-    this.editor = ts.createLanguageService({
+    const host: ts.LanguageServiceHost = {
       getCompilationSettings: () => ({
         ...options,
         noUnusedLocals: false,
@@ -36,7 +38,8 @@ export class Compiler {
       getDefaultLibFileName: ts.getDefaultLibFilePath,
       fileExists: (name) => name === this.file || ts.sys.fileExists(name),
       readFile: read,
-    });
+    };
+    this.editor = ts.createLanguageService(host, KNOWN);
   }
   /** Puts another text into the file. */
   open(code: string): void {

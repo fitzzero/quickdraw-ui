@@ -1,0 +1,82 @@
+// Says what is still wrong with a look in garden/, and takes pictures of it: bun run look office
+// First what the compiler says, and then what a browser sees. Without a name, it does that for all of them.
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { build } from "esbuild";
+import { type BrowserContext, chromium, type Page } from "playwright";
+import { checksOf, inWindows, momentsOf, openLook, wrongAt } from "../browser/looks";
+import { Compiler } from "./compiler";
+
+const PICTURES = "test-results/looks";
+/** The engine's painter in software, as in the tests. But shadows of the HTML are ten times quicker without it. */
+const CHROME = [
+  ...["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  "--disable-gpu-rasterization",
+];
+const files = readdirSync("garden").filter((file) => file.endsWith(".ts"));
+const asked = process.argv.slice(2).map((name) => name.replace(/^garden\/|\.ts$/g, ""));
+const names = asked.length > 0 ? asked : files.map((file) => file.slice(0, -".ts".length));
+
+/** A sentence of ours stands in quotes in what the compiler says. Of anything else, the first line is enough. */
+const plainly = (says: string): string =>
+  /Property '"(.+?)"' is missing in type/.exec(says)?.[1] ?? (says.split("\n")[0] as string);
+function compile(name: string): readonly string[] {
+  const file = `garden/${name}.ts`;
+  if (!files.includes(`${name}.ts`)) {
+    return [`${file}: there is no such file`];
+  }
+  const said = new Compiler(file).check(readFileSync(file, "utf8"));
+  return said.map(({ line, says }) => `${file}:${line}: ${plainly(says)}`);
+}
+
+/** The garden, built once and without any server. Gives the browser what it asks for. */
+async function newGarden(): Promise<(context: BrowserContext) => Promise<void>> {
+  const { outputFiles } = await build({
+    ...{ entryPoints: ["demo/garden/main.ts"], bundle: true, write: false, logLevel: "error" },
+  });
+  const page = readFileSync("demo/garden/index.html", "utf8");
+  const code = outputFiles[0]?.text ?? "";
+  return async (context) => {
+    await context.route("**/*", (route) => {
+      const isCode = route.request().url().endsWith(".js");
+      return route.fulfill({
+        body: isCode ? code : page,
+        contentType: isCode ? "text/javascript" : "text/html",
+      });
+    });
+  };
+}
+
+async function check(): Promise<readonly string[]> {
+  const [serve, browser] = await Promise.all([newGarden(), chromium.launch({ args: CHROME })]);
+  const open = async (): Promise<Page> => {
+    const context = await browser.newContext({ baseURL: "http://localhost", locale: "en-US" });
+    await serve(context);
+    return context.newPage();
+  };
+  const wrong: string[] = [];
+  for (const name of names) {
+    const found = await wrongAt(open, Object.values(checksOf(name)).flat());
+    wrong.push(...found.map((one) => `garden/${name}.ts: ${one}`));
+  }
+  mkdirSync(PICTURES, { recursive: true });
+  const all = names.flatMap((name) => [...momentsOf(name, "light"), ...momentsOf(name, "dark")]);
+  const shown = all.filter(({ moment }) => SHOWN.has(moment.name));
+  const pictures = await inWindows(open, shown, async (page, one) => {
+    const { look, light, moment } = one;
+    const path = `${PICTURES}/${[look, moment.on, light, moment.name].join("-").replaceAll(" ", "-")}.png`;
+    await openLook(page, one, false);
+    await page.screenshot({ path });
+    return path;
+  });
+  await browser.close();
+  console.log(`Pictures:\n${pictures.join("\n")}\n`);
+  return wrong;
+}
+/** These show most of it. */
+const SHOWN = new Set(["the page", "a name in the dialog"]);
+
+const refused = names.flatMap(compile);
+const wrong = refused.length > 0 ? refused : await check();
+const all = wrong.map((one) => `- ${one}`).join("\n");
+console.log(wrong.length === 0 ? "Everything holds." : `${wrong.length} to put right:\n${all}`);
+process.exitCode = wrong.length === 0 ? 0 : 1;

@@ -10,6 +10,10 @@ const NEXT = SHAPE * 4;
 /** Two numbers count in sixteenths of a pixel. They can be below zero. */
 const HALOS = 16;
 
+/**
+ * The colors of a fill run as in a CSS gradient: with less of a color one sees, less of it comes along. Those of an edge
+ * run as in an SVG, where a color and how much one sees of it go apart. That's how the twin draws them.
+ */
 const VERTEX = vertexWith({
   declares: `layout(location = 6) in vec4 fillVia;
 layout(location = 7) in vec4 fillTo;
@@ -32,8 +36,9 @@ flat out vec4 halos;`,
   } else if (what == ${RICH}u || what == ${GROUND}u) {
     insideVia = light(fillVia);
     insideTo = light(fillTo);
-    rimVia = light(edgeVia);
-    rimTo = light(edgeTo);
+    rim = edge.abgr;
+    rimVia = edgeVia.abgr;
+    rimTo = edgeTo.abgr;
     dark = light(shadow);
     bright = light(glow);
     halos = vec4(shadowSize, lightSize) / ${HALOS}.0 * scale;
@@ -123,7 +128,8 @@ ${SOFT}`,
       vec2 at = here / size - 0.5;
       color = run(inside, insideVia, insideTo, 0.5 + dot(at, piece.xy));
       if (sizes.y > 0.0 && outside > -1.0 - sizes.y) {
-        vec4 line = run(rim, rimVia, rimTo, 0.5 + dot(at, piece.zw)) * clamp(0.5 + outside + sizes.y, 0.0, 1.0);
+        vec4 line = run(rim, rimVia, rimTo, 0.5 + dot(at, piece.zw));
+        line = vec4(line.rgb, 1.0) * line.a * clamp(0.5 + outside + sizes.y, 0.0, 1.0);
         color = line + color * (1.0 - line.a);
       }
       color *= body;

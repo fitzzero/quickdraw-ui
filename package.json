@@ -38,6 +38,7 @@
     "test:browser": "playwright test --config browser/playwright.config.ts",
     "browsers": "playwright install",
     "size": "node scripts/size.ts",
+    "look": "bun scripts/look.ts",
     "changes": "node scripts/changes.ts",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run size",
     "prepare": "husky && conveyor-skills link"

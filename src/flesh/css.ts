@@ -164,10 +164,13 @@ function behindRule({ behind, ground }: Paper): string {
   return `background:${[...layers.slice(0, -1), [layers.at(-1), css(flatOf(fill))].filter(Boolean).join(" ")].join(",")}`;
 }
 
-/** A browser only lets a color of its own glide when it knows that it's one. */
-const KNOWN = RUNNING.map(
-  (name) => `@property ${name}{syntax:"<color>";inherits:false;initial-value:transparent}`,
-).join("\n");
+/** A browser only lets a color of its own glide when it knows that it's one. And at some moments, nothing should. */
+const KNOWN = [
+  ...RUNNING.map(
+    (name) => `@property ${name}{syntax:"<color>";inherits:false;initial-value:transparent}`,
+  ),
+  ".qd.still *{transition:none}",
+].join("\n");
 export const CSS: Css = {
   behind: (paper) => behindRule(paper),
   box: boxRules,

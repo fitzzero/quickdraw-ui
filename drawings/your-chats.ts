@@ -69,7 +69,7 @@ export default drawing({
             },
           }),
         Toast: row.over("Page.Main").at("bottom middle")({
-          "What happened": text,
+          "What happened": text.rest,
           Close: button("✕"),
         }),
       }),

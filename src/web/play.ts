@@ -250,7 +250,8 @@ class Player implements Stage {
       this.asked = requestAnimationFrame((time) => this.frame(time));
     }
   }
-  private frame(time = performance.now()): void {
+  /** `time` says that this is a frame of the screen, and when it began. */
+  private frame(time?: number): void {
     this.update();
     if (this.typed && this.twin.write(this.typed)) {
       this.change(this.typed);
@@ -259,10 +260,8 @@ class Player implements Stage {
     // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
-    const { size, painter, twin, options, canDraw } = this;
-    this.size = this.sizeNow();
-    if (this.isDrawn && this.size !== size) {
-      // The watcher comes right after this, in the same frame, and knows it exactly.
+    const { painter, twin, options, canDraw } = this;
+    if (this.hasOtherSize(time !== undefined)) {
       this.ask();
       return;
     }
@@ -274,7 +273,7 @@ class Player implements Stage {
     const isWaiting = twin.reach(isQuiet ? MORE : 0);
     if (painter && isDrawing) {
       const picture = this.pictureNow();
-      picture.draw(painter, this.now(time));
+      picture.draw(painter, this.now(time ?? performance.now()));
       this.isDue = picture.isMoving;
       options.checks?.picture(twin.part, (at) => twin.placeAt(twin.part, at));
     }
@@ -282,6 +281,18 @@ class Player implements Stage {
     if (isWaiting || this.isDue) {
       this.ask();
     }
+  }
+  /**
+   * Whether it's larger or smaller than in the last picture. The watcher comes right after a frame of the screen, and
+   * knows it exactly. At any other time, it may take a while.
+   */
+  private hasOtherSize(isFrame: boolean): boolean {
+    const size = this.sizeNow();
+    const isOther = this.isDrawn && this.size !== size;
+    if (isFrame || !isOther) {
+      this.size = size;
+    }
+    return isOther;
   }
   private now(time: number): Now {
     return { wide: this.wide, high: this.high, time };

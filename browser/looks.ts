@@ -1,0 +1,206 @@
+// What every look in garden/ has to hold, whoever made it. Whatever doesn't comes back as a sentence that says what to
+// change. `bun run look` prints them, and the browser tests want none.
+import type { Page, test, TestInfo } from "playwright/test";
+import type { Hatch } from "../demo/garden/main";
+import type { State } from "../demo/garden/screen";
+import { expectSame } from "./pictures";
+
+/** So much lighter or darker than what is behind them, words can be read. That's from WCAG. */
+const CONTRAST = 4.5;
+export const SIZES = { desk: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
+export type Size = keyof typeof SIZES;
+export type Light = "light" | "dark";
+
+/** What somebody has done so far, and what they see then. */
+export interface Moment {
+  readonly name: string;
+  readonly on: Size;
+  readonly state?: Partial<State>;
+  /** Some boxes are here for the first time. So this is where every hand is tried. */
+  readonly hasHands?: boolean;
+}
+const said = "“Book club” would open here.";
+export const MOMENTS: readonly Moment[] = [
+  { name: "the page", on: "desk" },
+  { name: "a note and the menu", on: "desk", hasHands: true, state: { said, isMenu: true } },
+  { name: "the dialog", on: "desk", state: { name: "" } },
+  { name: "a name in the dialog", on: "desk", hasHands: true, state: { name: "Snake league" } },
+  { name: "no chats", on: "desk", state: { chats: [] } },
+  { name: "the page", on: "phone", hasHands: true },
+  { name: "a note", on: "phone", state: { said } },
+  { name: "the menu in the drawer", on: "phone", state: { isDrawer: true, isMenu: true } },
+  { name: "the dialog", on: "phone", state: { name: "" } },
+  { name: "a name in the dialog", on: "phone", state: { name: "Snake league" } },
+  { name: "no chats", on: "phone", state: { chats: [] } },
+];
+
+export interface Asked {
+  readonly look: string;
+  readonly light: Light;
+  readonly moment: Moment;
+  /** How much larger somebody wants their words. */
+  readonly text?: number;
+}
+/** What `window` is in the lab's page. */
+export type Hatched = Window & Hatch;
+/** Shows the garden as somebody sees it at that moment. It's loaded only once for each window. */
+export async function openLook(page: Page, asked: Asked, isPlain: boolean): Promise<void> {
+  const { look, light, moment, text = 1 } = asked;
+  await page.setViewportSize(SIZES[moment.on]);
+  await page.emulateMedia({ colorScheme: light, reducedMotion: "reduce" });
+  if (!page.url().includes("/garden/")) {
+    await page.goto(`/garden/index.html?look=${look}${isPlain ? "&plain" : ""}`);
+    await page.waitForFunction(() => "setPlain" in window);
+    // Without the first, whatever glides would have to arrive before a picture. And the ring around the focus always is
+    // HTML, so it lies over everything that the engine draws.
+    const content =
+      "*,::before,::after{transition:none!important}#app :focus-visible{outline-color:transparent!important}";
+    await page.addStyleTag({ content });
+  }
+  await page.evaluate(
+    async ({ look: file, larger, plain, state }) => {
+      const { setPlain, dress, put } = window as unknown as Hatched;
+      setPlain(plain);
+      put(state);
+      await dress(file, larger);
+      // The size of the window comes in with the next frame, and the page with the one after that.
+      for (let frame = 0; frame < 3; frame++) {
+        await new Promise(requestAnimationFrame);
+      }
+    },
+    { look, larger: text, plain: isPlain, state: moment.state ?? {} },
+  );
+  if (!isPlain) {
+    await page.locator("#app canvas:not([hidden])").waitFor();
+  }
+}
+
+/** Waits until whatever takes so long is over and painted. It counts from frame to frame, however slow this machine is. */
+export const arrive = (page: Page, takes = 140): Promise<void> =>
+  page.evaluate(async (long) => {
+    const start = await new Promise(requestAnimationFrame);
+    for (let late = 0; late < 3; ) {
+      late += Number((await new Promise(requestAnimationFrame)) - start > long);
+    }
+  }, takes);
+
+/**
+ * How exactly two pictures of a look have to be the same. Each browser ends a blur in its own way. And on a screen with
+ * one pixel for each, Chrome draws the right edge of some buttons weaker, when it's a picture and their width has a
+ * fraction.
+ */
+export const LOOSE = { plain: 8, close: 90 };
+/** Fails when the engine's picture isn't the one that the browser draws of the same page. */
+export async function expectBoth(page: Page, info: TestInfo): Promise<void> {
+  const engine = await page.screenshot();
+  await page.evaluate(() => (window as unknown as Hatched).setPlain(true));
+  const html = await page.screenshot();
+  await page.evaluate(() => (window as unknown as Hatched).setPlain(false));
+  await expectSame(page, info, { html, engine }, LOOSE);
+}
+
+/** What somebody does with their hand. In CSS, a box asks for that, and here all of them say yes at once. */
+const HANDS = {
+  "": [],
+  ", under the mouse": [":hover"],
+  ", held down": [":active", ":not(:has(:active))"],
+  ", held down by the mouse": [":hover", ":active", ":not(:has(:active))"],
+} as const;
+
+/** Something that isn't right yet. Of all that is about the same, the one with the lowest number counts. */
+interface Wrong {
+  readonly about: string;
+  readonly says: string;
+  readonly by: number;
+  readonly where: string;
+}
+/** Everything that is wrong with a look at one moment. */
+async function lookAt(page: Page, asked: Asked): Promise<readonly Wrong[]> {
+  const { light, text = 1, moment } = asked;
+  await openLook(page, asked, true);
+  const size = text > 1 ? `, words ${text} times as large` : "";
+  const where = `${moment.on}, ${moment.name}${size}`;
+  const { names, room } = await page.evaluate(() => {
+    const hatch = window as unknown as Hatched;
+    return { names: hatch.names(), room: hatch.findRoom() };
+  });
+  const found = room.map((says): Wrong => ({ about: says, says, by: 0, where }));
+  // Larger words have the same colors.
+  const hands = Object.entries(HANDS).filter(([hand]) => hand === "" || moment.hasHands);
+  for (const [hand, asks] of text > 1 ? [] : hands) {
+    const words = await page.evaluate((all) => (window as unknown as Hatched).hideWords(all), asks);
+    const picture = (await page.screenshot()).toString("base64");
+    const contrasts = await page.evaluate(
+      ([png, all]) => {
+        const { showWords, contrastsIn } = window as unknown as Hatched;
+        showWords();
+        return contrastsIn(png, all);
+      },
+      [picture, words] as const,
+    );
+    for (const { id, by, ink, behind } of contrasts.filter((one) => one.by < CONTRAST)) {
+      const name = names[id] ?? id;
+      const says = `the words of "${name}" are ${by} to 1 against what is behind them, and they need ${CONTRAST}: ${ink} on ${behind}`;
+      found.push({ about: `${name} ${light}`, says, by, where: `${light}, ${where}${hand}` });
+    }
+  }
+  return found;
+}
+/** One sentence for each thing, with the worst place of all. */
+function gather(found: readonly Wrong[]): readonly string[] {
+  return [...new Set(found.map(({ about }) => about))].map((about) => {
+    const own = found.filter((one) => one.about === about);
+    const worst = own.reduce((least, one) => (one.by < least.by ? one : least));
+    const more = own.length > 1 ? `, and ${own.length - 1} more` : "";
+    return `${worst.says} (${worst.where}${more})`;
+  });
+}
+
+/** Does the same with everything in a list, some of it side by side in so many windows. */
+export async function inWindows<T, R>(
+  open: () => Promise<Page>,
+  all: readonly T[],
+  does: (page: Page, one: T) => Promise<R>,
+  windows = 6,
+): Promise<readonly R[]> {
+  const found: R[] = [];
+  let next = 0;
+  const work = async (): Promise<void> => {
+    const page = await open();
+    for (let at = next++; at < all.length; at = next++) {
+      found[at] = await does(page, all[at] as T);
+    }
+    await page.close();
+  };
+  await Promise.all(Array.from({ length: Math.min(windows, all.length) }, work));
+  return found;
+}
+
+/** Every moment on a desk and on a phone, by day or by night. */
+export const momentsOf = (look: string, light: Light): readonly Asked[] =>
+  MOMENTS.map((moment) => ({ look, light, moment }));
+/** All that a look is checked for, in parts that need nothing of each other. */
+export const checksOf = (look: string): Readonly<Record<string, readonly Asked[]>> => ({
+  "by day": momentsOf(look, "light"),
+  "by night": momentsOf(look, "dark"),
+  // The light changes no size.
+  "with larger words": momentsOf(look, "light").map((one) => ({ ...one, text: 1.5 })),
+});
+/** Everything that is wrong with a look at these moments, one sentence for each thing. */
+export async function wrongAt(
+  open: () => Promise<Page>,
+  asked: readonly Asked[],
+  windows?: number,
+): Promise<readonly string[]> {
+  return gather((await inWindows(open, asked, lookAt, windows)).flat());
+}
+/**
+ * For `test.use`: shadows of the HTML are ten times quicker on the processor than on a graphics card in software. Only
+ * Chrome has a choice there.
+ */
+export const QUICK: Parameters<typeof test.use>[0] = {
+  launchOptions: async ({ browserName, launchOptions }, give) => {
+    const args = [...(launchOptions.args ?? []), "--disable-gpu-rasterization"];
+    await give(browserName === "chromium" ? { ...launchOptions, args } : launchOptions);
+  },
+};

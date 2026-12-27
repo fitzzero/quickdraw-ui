@@ -8,6 +8,7 @@ export interface Chat {
   readonly id: number;
   readonly name: string;
   readonly members: number;
+  /** The day of the last message. */
   readonly last: string;
 }
 export interface State {
@@ -46,7 +47,7 @@ const chatOf = (id: number): Chat => {
     id,
     name: again > 0 ? `${name} ${again + 1}` : name,
     members: 2 + ((id * 5) % 9),
-    last: `12/${String(26 - (id % 24)).padStart(2, "0")}/2026`,
+    last: `Dec ${26 - (id % 24)}`,
   };
 };
 
@@ -57,7 +58,7 @@ const say =
 
 const ChatRow = (chat: Chat, set: Setter<State>): Fill<typeof YourChats, "Chat"> => ({
   "Chat title": chat.name,
-  About: `${chat.members} members · Last message ${chat.last}`,
+  About: `${chat.members} ${chat.members === 1 ? "member" : "members"} · ${chat.last}`,
   onPress: say(set, `“${chat.name}” would open here.`),
 });
 const RecentRow = ({ id, name }: Chat): Fill<typeof YourChats, "Recent chat"> => ({
@@ -113,12 +114,14 @@ const dialogOf = ({ name }: State, set: Setter<State>): Desk["Name the chat"] =>
 
 const GITHUB = "https://github.com/fitzzero/quickdraw-ui";
 type Follow = NonNullable<Screen<State>["follow"]>;
+/** How it begins, with so many chats. */
+export const startWith = (count: number): State => ({
+  chats: Array.from({ length: count }, (_, id) => chatOf(id)),
+  ...{ name: null, isMenu: false, isNarrow: false, isDrawer: false, said: null },
+});
 /** The page with so many chats. `follow` is where the size of the window comes in. */
 export const chatsWith = (count: number, follow: Follow): Screen<State> => ({
-  start: () => ({
-    chats: Array.from({ length: count }, (_, id) => chatOf(id)),
-    ...{ name: null, isMenu: false, isNarrow: false, isDrawer: false, said: null },
-  }),
+  start: () => startWith(count),
   follow,
   show: (now, set) => {
     const [main, dialog] = [mainOf(now, set), dialogOf(now, set)];
