@@ -216,6 +216,31 @@ test("one can push the small button along the edge when it lies over something",
   expect(await middle()).toEqual([x, top + 300]);
 });
 
+test("after a push with a finger, a key still presses that button", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chrome lets a test do that");
+  await open(page, CHAT, "Chat");
+  const back = button(page, "Back to the drawing");
+  const { x = 0, y = 0 } = (await back.boundingBox()) ?? {};
+  const hand = await page.context().newCDPSession(page);
+  const touch = async (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    ...all: readonly { readonly x: number; readonly y: number }[]
+  ): Promise<void> => {
+    await hand.send("Input.dispatchTouchEvent", { type, touchPoints: [...all] });
+  };
+  await touch("touchStart", { x: x + 17, y: y + 20 });
+  await touch("touchMove", { x: x + 17, y: y - 30 });
+  await touch("touchMove", { x: x + 17, y: y - 80 });
+  await touch("touchEnd");
+  expect((await back.boundingBox())?.y).toBe(y - 100);
+  await back.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toHaveCount(0);
+});
+
 test("where nobody can go back to, there is no button for that", async ({ page }) => {
   await open(page, CHAT, "Chat", true);
   await expect(button(page, "Send")).toBeVisible();

@@ -135,12 +135,13 @@ function slide(element: HTMLElement): void {
       element.style.setProperty("--by", `${by}px`);
     }
   });
-  const stop = (event: Event): void => {
-    if (isPushed) {
-      // That was no press.
+  const stop = (event: MouseEvent): void => {
+    // The click that ends a push was no press. A finger makes none, so the next one can also be that of a key: it has no
+    // detail, and it always is a press.
+    if (isPushed && event.detail > 0) {
       event.stopPropagation();
-      isPushed = false;
     }
+    isPushed = false;
   };
   element.addEventListener("click", stop, { capture: true });
   // When words of the page are selected, a browser would drag those instead. And the page keeps the focus.
