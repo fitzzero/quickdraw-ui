@@ -1,6 +1,7 @@
 // Keys that move a list, such as Page Down. With them, a browser moves what has the focus, or something around that, or
 // the whole document. But a page fills its window, so there the document can't move, and what can is a list somewhere in
 // it.
+import { isField } from "#web/focus";
 import { type Scroller, scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
@@ -36,11 +37,13 @@ export class Turning {
     const way = shiftKey ? (key === " " ? "back" : undefined) : WAYS.get(key);
     const element = target instanceof Element ? target : null;
     if (way && element && !needsIt(element, key)) {
+      const bringBack = cursorIn(element);
       setTimeout(() => {
         const isFree = !this.signal.aborted && !event.defaultPrevented;
         if (isFree && !movesByItself(element) && this.turn(twin, way)) {
           // There can be another page beside this one.
           event.preventDefault();
+          bringBack();
         }
       });
     }
@@ -76,12 +79,29 @@ export class Turning {
     return true;
   }
 }
+/**
+ * A browser goes to the first or the last letter of a field with such a key, also when nothing moves there. Whoever only
+ * reads on for a moment goes on writing where they were.
+ */
+function cursorIn(element: Element): () => void {
+  if (!isField(element)) {
+    return () => undefined;
+  }
+  const { value, selectionStart, selectionEnd, selectionDirection } = element;
+  return () => {
+    if (element.value === value) {
+      element.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
+    }
+  };
+}
 const sizeOf = ({ view }: Scroller): number => view.clientWidth * view.clientHeight;
 const isClose = (one: number, other: number): boolean => Math.abs(one - other) < CLOSE;
 
-/** Whether what has the focus uses this key itself. A field has only one line, so nobody turns a page in there. */
+/** Whether what has the focus uses this key itself. In a field, one only turns a page when it has more lines than one sees. */
 const needsIt = (element: Element, key: string): boolean =>
-  element.matches("input") ? !key.startsWith("Page") : key === " " && element.matches("button");
+  isField(element)
+    ? !key.startsWith("Page") || canMove(element)
+    : key === " " && element.matches("button");
 /** Whether a browser moves something for that: what has the focus, something around it, or the whole document. */
 function movesByItself(element: Element): boolean {
   const { documentElement: whole, body } = document;

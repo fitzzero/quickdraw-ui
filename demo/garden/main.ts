@@ -115,7 +115,8 @@ async function start(root: HTMLElement, bar: HTMLElement): Promise<void> {
     paint();
   });
   document.addEventListener("keydown", ({ key, target, altKey, ctrlKey, metaKey }) => {
-    if (!(target instanceof HTMLInputElement) && !altKey && !ctrlKey && !metaKey) {
+    const isTyping = target instanceof Element && target.matches("input,textarea");
+    if (!isTyping && !altKey && !ctrlKey && !metaKey) {
       pick(Number(key) - 1);
     }
   });

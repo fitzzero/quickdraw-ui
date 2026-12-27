@@ -1,38 +1,24 @@
 // Everything that a drawing says about one box, in the order in which one reads it: its name, what it is, what it says, how
 // large it is and why, where it stands, and how it is. The editor shows that, and what stands in `adjust-*.ts` changes it.
 import { entryAt } from "#bones/address";
-import { isPicture, type Sits, type Way } from "#bones/place";
-import { whyNoRest } from "#bones/resolve";
-import { type Box, isPart, type Kind, type Near, speaks } from "#bones/tree";
-import { isSmallCell } from "#board/again";
+import type { Sits, Way } from "#bones/place";
+import { type Box, type Near, speaks } from "#bones/tree";
+import {
+  canTakeRest,
+  linesIn,
+  type LinesNow,
+  type Sized,
+  sizedIn,
+  type There,
+} from "#board/about-size";
 import { type Could, couldBe, type State, statesOf } from "#board/become";
-import { canHold, type Home, homeAt } from "#board/home";
-import { cellAt, type Kid, type Laid, leastOf, numberOf, rectOf, statesAt } from "#board/lay";
-import { other, size } from "#board/rect";
-import { type Cell, isLifted } from "#engine/page";
+import { canHold, homeAt } from "#board/home";
+import { cellAt, type Laid, numberOf, statesAt } from "#board/lay";
+import { isLifted } from "#engine/page";
 
-/** What makes a box as large as it is in one direction. */
-export type By = "number" | "content" | "rest" | "fill";
-/** The words for that. Wherever people read why something is so large, it's one of these. */
-export function saysBy(by: By, kind?: Kind): string {
-  switch (by) {
-    case "content":
-      return speaks(kind) ? "as its words" : "as its content";
-    case "rest":
-      return "takes the rest";
-    case "fill":
-      return "fills";
-    default:
-      return "";
-  }
-}
-export interface Sized {
-  /** So many pixels it is right now, whatever makes it so large. */
-  readonly now: number;
-  readonly by: By;
-  /** Whatever could make it so large there. */
-  readonly could: readonly By[];
-}
+export { type By, byIn, canTakeRest, hasContent, type LinesNow } from "#board/about-size";
+export { saysBy, type Sized, type There } from "#board/about-size";
+
 /** Where a box stands in one direction. "fill" is all of the room there is. */
 export type Stands = readonly [across: Sits, down: Sits];
 /** What a box can look like, and how one sees it right now. Without a state, one sees what is always there. */
@@ -62,6 +48,8 @@ export interface About {
   /** Whether what is in it goes from left to right. Nothing can be in some of them. */
   readonly isRow: boolean | undefined;
   readonly sizes: readonly [wide: Sized, high: Sized];
+  /** For whoever writes in it. Only a field has any. */
+  readonly lines: LinesNow | undefined;
   /** A page lies on the board, and stands in nothing. */
   readonly stands: Stands | undefined;
   readonly flags: readonly Flagged[];
@@ -73,13 +61,6 @@ export interface About {
   readonly others: readonly string[];
 }
 
-/** A box, and the others that it stands among. A page has none, and neither has what lies on top. */
-export interface There {
-  readonly cell: Cell;
-  readonly box: Box;
-  readonly home?: Home;
-  readonly kid?: Kid;
-}
 /** Whatever isn't to be seen right now has no size and no place. */
 export function thereIn(laid: Laid, path: string): There | undefined {
   const [at, box] = [numberOf(laid.page, path), entryAt(laid.tree, path)?.box];
@@ -91,10 +72,6 @@ export function thereIn(laid: Laid, path: string): There | undefined {
   const kid = home?.kids.find((one) => one.cell.at === at);
   return { cell, box, ...(home && kid && { home, kid }) };
 }
-/** Whether it has a size by itself. An empty box and a picture have none. */
-export const hasContent = ({ box: { kind }, holds }: Cell): boolean =>
-  holds || speaks(kind) || isPart(kind);
-
 export function aboutBox(laid: Laid, path: string): About | undefined {
   const there = thereIn(laid, path);
   if (!there) {
@@ -108,6 +85,7 @@ export function aboutBox(laid: Laid, path: string): About | undefined {
     example: exampleOf(box),
     isRow: holds && box.same === undefined ? box.row === true : undefined,
     sizes: [sizedIn(laid, there, 0), sizedIn(laid, there, 1)],
+    lines: linesIn(laid, there),
     stands: isPage ? undefined : standsNow(there),
     flags: flagsOf(there, holds),
     looks: canHold(cell) ? (statesAt(laid.part, cell.at) ?? NO_LOOKS) : undefined,
@@ -122,58 +100,6 @@ export function statesAround({ page, part }: Laid, path: string): readonly strin
   const at = numberOf(page, path);
   return at < 0 ? [] : (statesAt(part, cellAt(page, at).within)?.states ?? []);
 }
-
-// --- how large it is
-
-function sizedIn(laid: Laid, there: There, way: Way): Sized {
-  const { cell } = there;
-  const now = Math.round(size(rectOf(laid.part, cell.at), way));
-  const by = byIn(there, way);
-  const could = (["number", "content", "fill", "rest"] as const).filter(
-    (one) => one === by || couldBy(there, way, one),
-  );
-  return { now, by, could };
-}
-export function byIn({ cell, box, home }: There, way: Way): By {
-  if (home?.along === way && cell.box.rest) {
-    return "rest";
-  }
-  if (cell.size[way] >= 0) {
-    return "number";
-  }
-  if (cell.up < 0) {
-    // A page without a size is that of a phone. A part of a back end grows with what is in it.
-    return (way === 0 ? !isPart(box.kind) : leastOf(box).high > 0) ? "number" : "content";
-  }
-  return home?.along !== way && cell.sits[way] === "fill" ? "fill" : "content";
-}
-function couldBy(there: There, way: Way, by: By): boolean {
-  const { cell, box, home } = there;
-  if (cell.up < 0) {
-    // Only a screen always has a height, and only a part of a back end grows wider by itself.
-    const grows = way === 0 ? isPart(box.kind) : box.kind !== "screen";
-    return by === "number" || (by === "content" && grows);
-  }
-  switch (by) {
-    case "number":
-      return true;
-    case "content":
-      return hasContent(cell);
-    case "rest":
-      return home?.along === way && canTakeRest(home);
-    default:
-      // What stands at another box is as large as its content, or as that box.
-      return home?.along !== way && !cell.stands && canFill(there, way);
-  }
-}
-/** In a row, only a number says that a small one is as high as that. And one word means the middle both ways. */
-const canFill = ({ cell, home }: There, way: Way): boolean =>
-  cell.sits[other(way)] !== "middle" &&
-  (home === undefined ||
-    (!home.canGrow && (!isSmallCell(cell, home.along) || isPicture(cell.box.kind))));
-/** Whether there is a rest of the room in there that somebody could take. */
-export const canTakeRest = ({ cell, isEndless }: Home): boolean =>
-  !isEndless && whyNoRest({ name: "" }, cell.box) === undefined;
 
 // --- where it stands, and how it is
 

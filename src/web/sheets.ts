@@ -55,7 +55,7 @@ export class Sheets {
    * of them there again.
    */
   keepScrolled(): () => void {
-    const views = [...this.root.querySelectorAll<HTMLElement>(".v")].map(
+    const views = [...this.root.querySelectorAll<HTMLElement>(".v,textarea")].map(
       (view) => [view, view.scrollLeft, view.scrollTop] as const,
     );
     return () => {

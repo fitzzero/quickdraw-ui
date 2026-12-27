@@ -17,8 +17,10 @@ export interface Moved {
   readonly came: ReadonlySet<Element>;
   /** One has pressed something oneself, so one wants to see what has come of it. */
   readonly isOwn?: boolean;
+  /** Somebody types in here. So whatever this stands in is up to the browser, which shows the cursor. */
+  readonly typed?: Element | undefined;
 }
-const NOTHING: Moved = { went: new Set(), came: new Set() };
+const NONE: ReadonlySet<Element> = new Set();
 
 interface View {
   readonly scroller: Scroller;
@@ -68,10 +70,10 @@ export class Sight {
       : undefined;
   }
   /** Brings what one saw to the same place again. */
-  hold({ went, came, isOwn }: Moved = NOTHING): void {
+  hold({ went = NONE, came = NONE, isOwn, typed }: Partial<Moved> = {}): void {
     for (const one of this.views) {
       const { scroller, seen } = one;
-      if (!seen) {
+      if (!seen || (typed && scroller.view.contains(typed))) {
         continue;
       }
       if (isOwn && isNewAtEnd(this.twin, came, scroller)) {

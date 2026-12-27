@@ -70,7 +70,6 @@ it("says what a page can't show yet", () => {
   expect(later(odd, "Home")).toEqual([
     "Gold and Coin: solid",
     "Ruby: solid and turned",
-    "Plan and Note: a field for many lines",
     "Dragon: in front of or behind another box",
     "Tag: placed beside another box",
   ]);

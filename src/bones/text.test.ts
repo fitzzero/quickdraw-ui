@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { NEEDS_WORDS, ONLY_SPOKEN, resolve as checkTree } from "#bones/resolve";
+import { NEEDS_WORDS, ONLY_FIELD, ONLY_SPOKEN, resolve as checkTree } from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
 import { type Box, entries, equal, type Facts, type Tree } from "#bones/tree";
 
@@ -59,6 +59,12 @@ it.each<[line: string, facts: Facts]>([
   ["Hint: switch, on, disabled", { kind: "toggle", on: true, disabled: true }],
   ['Hint: button "Go", 90 wide, on', { kind: "button", words: "Go", wide: 90, on: true }],
   ["Hint: field, rest, disabled", { kind: "field", rest: true, disabled: true }],
+  ["Hint: field, 6 lines", { kind: "field", lines: 6 }],
+  ["Hint: field, up to 5 lines", { kind: "field", lines: { upTo: 5 } }],
+  [
+    "Hint: field, 300 wide, 1 line, disabled",
+    { kind: "field", wide: 300, lines: 1, disabled: true },
+  ],
   ["Hint: over Save, top left", { over: "Save", at: "top left" }],
   ["Hint: 8 right of Save", LIST],
   [
@@ -142,6 +148,54 @@ it.each<[line: string, left: string, wrong?: string]>([
 ])("reads that words are only an example: %s", (line, left, wrong) => {
   expect(again(`Shop\n${line}`)).toEqual({
     text: `Shop\n${left.includes("screen") ? "\n" : ""}${left}\n`,
+    wrong: wrong ? [`line 2: ${wrong}`] : [],
+  });
+});
+
+it.each<[line: string, left: string, wrong?: string]>([
+  // Nobody counts letters to say it right.
+  ["Say: field, 1 lines", "Say: field, 1 line"],
+  ["Say: field, 5 line, rest", "Say: field, 5 lines, rest"],
+  ["Say: field, up to 1 lines", "Say: field, up to 1 line"],
+  [
+    "Say: field, up tp 5 lines",
+    "Say: field",
+    "I don't know `up tp 5 lines`, so it's left out. Did you mean `up to 5 lines`?",
+  ],
+  [
+    "Say: field, 6 lnes",
+    "Say: field",
+    "I don't know `6 lnes`, so it's left out. Did you mean `6 lines`?",
+  ],
+  [
+    "Say: field, 6 lines, up to 5 lines",
+    "Say: field, 6 lines",
+    "`up to 5 lines` is left out: it contradicts what this line says before",
+  ],
+  [
+    "Say: field, 0 lines",
+    "Say: field",
+    "`0 lines` is left out: lines wants a whole number above 0, not 0",
+  ],
+  [
+    "Say: field, up to 2.5 lines",
+    "Say: field",
+    "`up to 2.5 lines` is left out: lines wants a whole number above 0, not 2.5",
+  ],
+  ["Say: text, 3 lines", "Say: text", `\`3 lines\` is left out: ${ONLY_FIELD}`],
+  [
+    "Say: same as Shop, up to 3 lines",
+    "Say: same as Shop",
+    `\`up to 3 lines\` is left out: ${ONLY_FIELD}`,
+  ],
+  [
+    "Say: field, 200 high, 6 lines",
+    "Say: field, 200 high",
+    '`6 lines` is left out: "Say" can\'t be 200 high and 6 lines high',
+  ],
+])("reads how many lines a field has: %s", (line, left, wrong) => {
+  expect(again(`Shop\n${line}`)).toEqual({
+    text: `Shop\n${left}\n`,
     wrong: wrong ? [`line 2: ${wrong}`] : [],
   });
 });

@@ -1,6 +1,6 @@
 // An open menu, with the keyboard. It says nothing of `role="menu"`, because that promises more than a list of buttons and
 // links can do. The arrows go through it, and whoever leaves it with Tab goes on behind its button.
-import { focusedIn, focusFirst } from "#web/focus";
+import { focusedIn, focusFirst, isField } from "#web/focus";
 import { goFrom } from "#web/rows";
 import type { Twin } from "#web/twin";
 
@@ -18,7 +18,9 @@ const KEYS: ReadonlyMap<string, Way> = new Map([
 
 /** What the arrows go to: whatever somebody can use, and rows that they can press. What stands in such a row, Tab finds. */
 export function thingsIn(menu: Element): readonly HTMLElement[] {
-  const all = menu.querySelectorAll<HTMLElement>("button:enabled,a,input:enabled,[data-press]");
+  const all = menu.querySelectorAll<HTMLElement>(
+    "button:enabled,a,input:enabled,textarea:enabled,[data-press]",
+  );
   return [...all].filter((one) => {
     const row = one.parentElement?.closest("[data-press]");
     return !(row && menu.contains(row)) && !isHidden(one, menu);
@@ -61,15 +63,23 @@ function arrive(twin: Twin, from: Element, { isBack }: Way): void {
   focusedIn(twin.root)?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 const isRow = (one: Element | null): one is HTMLElement => one?.matches("[data-press]") === true;
-/** In a field, Home and End are for its words, and so is the way up, unless the field is in the menu. */
+/**
+ * In a field, Home and End are for its words, and so is the way up, unless the field is in the menu. With many lines, both
+ * ways are, until there are no more words on them.
+ */
 function isForWords(menu: Element, from: Element, { isBack, isEnd }: Way): boolean {
-  const [isField, isInside] = [from instanceof HTMLInputElement, menu.contains(from)];
-  return isInside ? isField && isEnd : isEnd || (isField && isBack);
+  const [isTyped, isInside] = [isField(from), menu.contains(from)];
+  const isOnWay =
+    from instanceof HTMLTextAreaElement &&
+    (isBack ? from.selectionStart > 0 : from.selectionEnd < from.value.length);
+  return isOnWay || (isInside ? isTyped && isEnd : isEnd || (isTyped && isBack));
 }
 
 /** Whether Tab leaves a menu from here. */
 export function isAtEnd(menu: Element, from: Element, isBack: boolean): boolean {
-  const all = menu.querySelectorAll<HTMLElement>("button:enabled,a[href],input:enabled,[tabindex]");
+  const all = menu.querySelectorAll<HTMLElement>(
+    "button:enabled,a[href],input:enabled,textarea:enabled,[tabindex]",
+  );
   const stops = [...all].filter((one) => one.tabIndex >= 0 && !isHidden(one, menu));
   return stops.at(isBack ? 0 : -1) === from;
 }

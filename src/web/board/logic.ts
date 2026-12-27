@@ -1,7 +1,7 @@
 // Where one sees how a row or a column works. Beside each box in it stands a line: below those of a row, and at the right of
 // those in a column. That's between the boxes and the ring of what is around them, so there's room for it at every zoom. The
 // pen and the hand ask the same functions.
-import { labelOf, type Lettering, linesOn } from "#board/labels";
+import { labelOf, type Lettering, readOn } from "#board/labels";
 import type { Laid } from "#board/lay";
 import { common, end, other, type Point, type Rect, size, start, type Way } from "#board/rect";
 import { onPane } from "#board/view";
@@ -117,7 +117,7 @@ function isFree({ page, part, means }: Laid, why: Why, one: One, zoom: number): 
   const { at, end: last } = one.kid.cell;
   return page.cells.slice(at, last).every((cell) => {
     const isWords = part.isThere[cell.at] === true && speaks(cell.box.kind) && !cell.holds;
-    const lines = isWords ? linesOn(part, cell, means.ruler.linesOf(part, cell.at)) : [];
+    const lines = isWords ? readOn(part, cell, means.ruler.linesOf(part, cell.at)) : [];
     return lines.every((line) => common(line, band) === 0);
   });
 }

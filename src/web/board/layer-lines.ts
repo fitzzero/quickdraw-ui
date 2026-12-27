@@ -5,7 +5,7 @@ import type { Screen } from "#board/screens";
 import { ChipsPart } from "#web/board/layer-chips";
 import { FieldPart } from "#web/board/layer-field";
 import { ListPart } from "#web/board/layer-list";
-import { NumberPart } from "#web/board/layer-number";
+import { CountPart, NumberPart } from "#web/board/layer-number";
 import { button, make, type Wants } from "#web/board/layer-parts";
 import { PlacesPart } from "#web/board/layer-places";
 import type { Popup } from "#web/board/popup";
@@ -43,6 +43,7 @@ export class Lines {
   readonly looks: ChipsPart<string>;
   readonly newLook: FieldPart;
   readonly sizes: readonly [wide: NumberPart, high: NumberPart];
+  readonly count: CountPart;
   readonly screens: ChipsPart<Screen>;
   readonly places: PlacesPart;
   readonly fills = button("Fills its room");
@@ -86,6 +87,7 @@ export class Lines {
         zoom,
       );
     this.sizes = [number("W", "Wide", 0), number("H", "High", 1)];
+    this.count = new CountPart(this.asks((to) => ({ do: "lines", to })));
     this.screens = new ChipsPart(
       "Screen",
       "chips",
@@ -113,8 +115,8 @@ export class Lines {
   }
   get fields(): readonly FieldPart[] {
     const [wide, high] = this.sizes;
-    const { name, words, newLook, state, remark } = this;
-    return [name, words, newLook, wide.field, high.field, state, remark];
+    const { name, words, newLook, count, state, remark } = this;
+    return [name, words, newLook, wide.field, high.field, count.field, state, remark];
   }
   /** By their names, in their order. An empty name is a line between those that don't belong together. */
   all(): readonly (readonly [name: string, line: HTMLElement])[] {
@@ -129,6 +131,7 @@ export class Lines {
       ["looks", line("States", make("div", "looks", this.looks.element, this.newLook.element))],
       ["", make("hr")],
       ["size", line("Size", make("div", "sizes", wide.element, high.element))],
+      ["lines", line("Lines", this.count.element)],
       ["screens", line("", this.screens.element)],
       ["places", line("Stands", stands)],
       ["flags", this.flags.element],

@@ -235,11 +235,12 @@ function pour(work: Work, part: string, { path: home, box: user }: Entry): void 
   connect(work, arrows, new Map([[part, home]]));
 }
 /** What a part says that nobody else can say who repeats it. In another box, it can't be a screen with words. */
-function ownOf({ kind, words, example, on, disabled, row }: Box, home: string): Facts {
+function ownOf({ kind, words, example, on, disabled, lines, row }: Box, home: string): Facts {
   const isBox = kind === "screen" && home.includes(".");
   const says = {
     ...{ ...(kind && { kind }), ...(words !== undefined && { words }) },
     ...{ ...(example && { example }), ...(on && { on }), ...(disabled && { disabled }) },
+    ...(lines !== undefined && { lines }),
   };
   return { ...(!isBox && says), ...(row && { row }) };
 }

@@ -196,6 +196,75 @@ test("somebody sends one from far up, and is at the end at once, where only that
   expect((await look(y, high)).equals(fresh)).toBe(false);
 });
 
+/** The field has so many pixels more with each line. */
+const LINE = 22;
+test("somebody types new lines while others glide, and those go on from where one sees them", async ({
+  page,
+}, info) => {
+  await open(page);
+  const others = async (): Promise<Readonly<Record<string, Place>>> =>
+    without(await placesIn(page), "New one. It ");
+  const [, says = ""] = Object.keys(await placesIn(page)).slice(-3);
+  const top = (await messages(page).boundingBox())?.y ?? 0;
+  const lookAt = ({ y, high }: Place): Promise<Buffer> =>
+    page.screenshot({ clip: { x: 36, y: top + y + 10, width: 300, height: high - 32 } });
+  const looks = await lookAt((await others())[says] as Place);
+  await draft(page).focus();
+  await change(page, -1, 0, { id: 2000, who: "Ada", says: `New one. ${WORDS}` });
+  const { high = 0 } = (await placesIn(page))["New one. It "] ?? {};
+  let time = 0;
+  for (const [key, by] of [
+    ["Shift+Enter", -LINE],
+    ["Shift+Enter", -LINE],
+    ["Backspace", LINE],
+    ["Shift+Enter", -LINE],
+  ] as const) {
+    const before = (await others())[says]?.y ?? 0;
+    await page.keyboard.press(key);
+    // They go along with the edge of the field at once, and what is left of their way is as long as it was.
+    expect((await others())[says]?.y).toBe(before + by);
+    for (let step = 0; step < 3; step++) {
+      time += FRAME;
+      await page.clock.runFor(FRAME);
+      const now = await others();
+      const [left = Number.NaN, ...more] = leftOf(now);
+      expect(more).toEqual([]);
+      expect(Math.abs(left - high * (1 - ease(time / TAKES))), `after ${time}`).toBeLessThan(1);
+      await expectSame(page, info, { html: looks, engine: await lookAt(now[says] as Place) });
+    }
+  }
+  await page.clock.runFor(TAKES);
+  await expectNone(page);
+});
+
+test("somebody sends three lines, and the others glide up from where one saw them", async ({
+  page,
+}) => {
+  await open(page);
+  await draft(page).fill("I bring\nthe lamps\nand cake");
+  await page.clock.runFor(500);
+  const before = ysOf(await placesIn(page));
+  await page.keyboard.press("Enter");
+  // The field has one line again, and by that alone all of them would be further down.
+  expect((await draft(page).boundingBox())?.height).toBe(LINE * 2);
+  const start = await placesIn(page);
+  const { y, goal, high = 0 } = start["I bring\nthe "] ?? {};
+  const others = without(start, "I bring\nthe ");
+  expect(y).toBe(goal);
+  expect(ysOf(others)).toMatchObject(before);
+  const [far = 0, ...more] = leftOf(others);
+  expect(more).toEqual([]);
+  expect(far).toBe(high - LINE * 2);
+  await page.clock.runFor(FRAME);
+  for (let time = 0; time <= TAKES; time += FRAME * 3) {
+    const [left = Number.NaN, ...rest] = leftOf(without(await placesIn(page), "I bring\nthe "));
+    expect(rest).toEqual([]);
+    expect(Math.abs(left - far * (1 - ease(time / TAKES))), `after ${time}`).toBeLessThan(1);
+    await page.clock.runFor(FRAME * 3);
+  }
+  await expectNone(page);
+});
+
 test("from only a bit further up, all of them glide to the end together", async ({ page }) => {
   await open(page, 150);
   const before = ysOf(await placesIn(page));
@@ -234,9 +303,21 @@ test("whoever has scrolled up stays there, whatever else happens while some stil
   const goals = await oneGoes();
   await change(page, -1, 0, { id: 2000, who: "Ada", says: `New one. ${WORDS}` });
   expect(goalsOf(await placesIn(page))).toMatchObject(goals);
+  /** A browser only says so with its next picture of the screen, and the clock that stands still here doesn't hold that up. */
+  const getsDark = async (): Promise<void> => {
+    const isDark = page.evaluate(
+      () =>
+        new Promise<void>((then) => {
+          const night = matchMedia("(prefers-color-scheme: dark)");
+          night.addEventListener("change", () => then(), { once: true });
+        }),
+    );
+    await page.emulateMedia({ colorScheme: "dark" });
+    await isDark;
+  };
   // The same when it gets dark, or when the page puts on another look.
   for (const does of [
-    () => page.emulateMedia({ colorScheme: "dark" }),
+    getsDark,
     () => page.evaluate((skin) => (window as unknown as Talk).playing.wear(skin), bones),
   ]) {
     const before = await oneGoes();

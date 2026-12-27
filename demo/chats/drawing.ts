@@ -24,7 +24,7 @@ export default drawing({
       }),
       Hint: text("No chats yet.").at("middle").onlyIn("empty"),
     }),
-    Draft: field("Write a message"),
+    Draft: field("Write a message").linesUpTo(5),
     Ask: column.wide(300).over("Chats").at("middle")({
       Topic: field("Chat title"),
       Create: button("Create").to("Ask", "closes"),

@@ -12,7 +12,7 @@
 | `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now                                                               |
 | `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                        |
 | `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                |
-| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`. `onEnter` can stay away                                    |
+| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                          |
 | `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`                                                                                 |
 | `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures)                                                    |
 | `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                      |
@@ -72,6 +72,12 @@ const chats: Screen<State> = {
 - **A row glides to its new place** when its list changes, and those that make room for it do so as well. One that comes fades in, and one that goes fades out. An app has nothing to do for that, because it's the `id` of an item that says which row is which. What one sees is what one presses, also on the way. And only what moves on the screen glides: older messages that come in above a chat move nobody. Whoever wants less motion gets everything at once. A look says how many milliseconds it takes: `many: { moves: 260 }` is for all lists, and `0` is at once. [`moves`](../garden/README.md#what-it-says-about-a-box) can also be for the rows of a single one.
 - **In a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls),** what one sends oneself comes into sight wherever one was, as long as it's in the state when the press is over. So show it at once, and let the server confirm it later.
 - **A list of more than 200 rows** wants a height for them: [Speed](speed.md#long-lists).
+
+## Fields
+
+- **`onEnter` can stay away.** With it, Enter does that. In a field [with many lines](drawing.md#fields-with-many-lines), Shift+Enter begins a new line then, and without it, Enter does.
+- **With `onType: null`, nobody can type there right now,** for instance while there is no connection. The field keeps its words, the focus and the cursor. So whoever was writing goes on as soon as there is a function again.
+- **Nobody gets pushed while a field grows.** Whoever is at the end of a chat above it stays there, and whoever has scrolled up sees the same as before.
 
 ## Pictures
 

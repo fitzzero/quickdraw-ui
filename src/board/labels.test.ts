@@ -2,9 +2,11 @@
 import { expect, it } from "vitest";
 import { pageOf, widths } from "#board/fixture";
 import {
+  canWrap,
   labelOf,
   type Lettering,
   patchOf,
+  readOn,
   signOf,
   statesOf,
   waysToSay,
@@ -130,4 +132,32 @@ Page: screen, 390 x 844
   const words = statesOf(part, cellAt(page, chats), lettering());
   expect(says(words)).toBe("[filled] empty");
   expect(words.some(({ turn }) => turn)).toBe(false);
+});
+
+it("shows the lines of a field for many from its first one on, and no more than fit", () => {
+  const words = "One two three four five six seven eight nine ten eleven twelve";
+  const laid = pageOf(`Page: screen, 390 x 844
+  Name: field "${words}", 120 wide
+  Grows: field "${words}", 120 wide, up to 5 lines
+  Long: field "${words}", 120 wide, 6 lines
+  Low: field "${words}", 120 wide, 2 lines
+  Text: text "${words}", 120 wide, 200 high
+`);
+  const { page, part, means } = laid;
+  const read = (name: string): readonly number[] => {
+    const cell = cellAt(page, numberOf(page, `Page.${name}`));
+    const { y } = rectOf(part, cell.at);
+    const lines = means.ruler.linesOf(part, cell.at);
+    return readOn(part, cell, lines).map((line) => line.y - y);
+  };
+  expect(read("Name")).toEqual([11]);
+  // It has one line until somebody writes more.
+  expect(read("Grows")).toEqual([11]);
+  // Below the last of its lines, one still sees a bit of the next one.
+  expect(read("Long")).toEqual([11, 33, 55, 77, 99, 121, 143]);
+  expect(read("Low")).toEqual([11, 33, 55]);
+  // Any other words stand in the middle of their box.
+  expect(read("Text")[0]).toBeGreaterThan(40);
+  const wraps = page.cells.slice(1).map((cell) => canWrap(cell));
+  expect(wraps).toEqual([false, false, true, true, true]);
 });

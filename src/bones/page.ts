@@ -20,6 +20,7 @@ const WORDS = `One line is one box.
              and across it fills the box around it. But in a row, a button, link, field or switch
              keeps its own height, in the middle, and so does a picture or 3D model with a height.
              rest: all the room the others leave
+             a field is one line high. 4 lines: always so high. up to 5 lines: one line at first, and it grows
  8 many      one is drawn, any number can be there
  9 state     only in empty: there only in the state "empty" of the box around it
 10 scrolls   it can hold more than fits, and opens at its first entry.

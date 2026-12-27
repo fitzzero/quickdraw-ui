@@ -36,7 +36,7 @@ Every box has a name, and then one of these words. All others follow with a dot,
 | `box`                                                      | A plain box that holds nothing.                                                                                                        |
 | `title("Letters")`, `text("Monday")`                       | Words to read.                                                                                                                         |
 | `button("Write")`, `link("Home")`                          | Something to press. A link leads to another page, and code says to which address.                                                      |
-| `field("Your name")`                                       | Something to type into, one line high. Its words stand there while it's empty.                                                         |
+| `field("Your name")`                                       | Something to type into, one line high, or [as many as you say](#fields-with-many-lines). Its words stand there while it's empty.       |
 | `toggle("Mute")`                                           | A switch. `toggle("Mute").on` is one that is on.                                                                                       |
 | `picture`                                                  | A photo, a face, an icon. Code says which one, and until then it's a cross.                                                            |
 | `same("Letters.Head")`                                     | The same part once more, by its address. Whoever changes the part changes it everywhere.                                               |
@@ -79,6 +79,14 @@ export default drawing({
 - **`.rest` only goes with the direction in which the boxes follow each other:** across in a row, and down in a column. There, the box can't have a size or a place as well. And in a box that scrolls nothing takes the rest, because there is no end to the room.
 - **A row with a height doesn't grow with its words.** With `.high(64)`, a long name that takes two lines runs over what is below it. So leave the height out, or make it large enough for the longest words. A list of more than 200 rows [needs one](speed.md#long-lists).
 - **The room in a box and between boxes is a matter of the look.** No drawing says it.
+
+### Fields with many lines
+
+- **`field("A few words about you").lines(6)`** is always six lines high.
+- **`field("Write a message").linesUpTo(5)`** has one line at first, and grows with what somebody writes, up to five lines. A button beside it stays at its lower edge with `.at("bottom")`.
+- **A field that is drawn higher than 64 pixels,** or takes the rest of a column, is for many lines as well. It needs no word for that.
+
+Whatever has no room any more scrolls in the field. [What Enter does](code.md#fields) there, code says.
 
 ## Where it stands
 

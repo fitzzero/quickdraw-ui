@@ -21,7 +21,8 @@ export type Button = Press | ({ readonly onPress: Press } & Chosen);
 export type Link = string | ({ readonly to: string } & Chosen);
 export interface Field {
   readonly value: string;
-  readonly onType: (text: string) => void;
+  /** `null` says that nobody can type now. It keeps its words, the focus and the cursor. */
+  readonly onType: ((text: string) => void) | null;
   readonly onEnter?: () => void;
   readonly says?: string;
 }

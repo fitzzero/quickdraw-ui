@@ -175,7 +175,7 @@ export class Measurer {
     cuts?: readonly Cut[],
   ): readonly PlacedUnit[] {
     if (cuts && cuts.length > 0) {
-      return this.placeCuts(text, style, isRtl, cuts);
+      return this.placeCuts(style, isRtl, cuts);
     }
     const isEasy = SIMPLE_LATIN.test(text);
     const units = this.prepareUnits(text, style, isRtl, isEasy);
@@ -217,16 +217,10 @@ export class Measurer {
     return units;
   }
 
-  private placeCuts(
-    text: string,
-    style: FontStyle,
-    isRtl: boolean,
-    cuts: readonly Cut[],
-  ): readonly PlacedUnit[] {
+  private placeCuts(style: FontStyle, isRtl: boolean, cuts: readonly Cut[]): readonly PlacedUnit[] {
     const out: PlacedUnit[] = [];
-    for (const [from, to, startX] of cuts) {
-      const slice = text.slice(from, to);
-      for (const unit of this.placeUnits(slice, style, isRtl)) {
+    for (const [says, startX] of cuts) {
+      for (const unit of this.placeUnits(says, style, isRtl)) {
         out.push({ ...unit, x: startX + unit.x });
       }
     }
