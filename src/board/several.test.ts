@@ -162,15 +162,17 @@ function spread(all: readonly Lying[], names: readonly string[]): readonly Point
 const seen = ({ copy }: Board): Pick<Copy, "shown" | "places" | "notes"> => ({
   ...{ shown: copy.shown, places: new Map(copy.places), notes: new Map(copy.notes) },
 });
-/** Does something with some of them. After that nothing lies on anything, and one step back all is as it was. */
+/** Making a board takes longer than whatever a hand does on it. So one that is as it was again is there for the next test. */
+const boards = new Map<number, Board>();
+/** Does something with some of them, on 1,000 boards. After that nothing lies on anything, and one step back all is as it was. */
 function each(
   what: string,
-  seeds: readonly [first: number, last: number],
   doIt: (board: Board, names: readonly string[], dice: Dice) => void,
 ): void {
-  for (let seed = seeds[0]; seed <= seeds[1]; seed++) {
-    const dice = new Dice(seed);
-    const board = boardFor(dice);
+  for (let seed = 1; seed <= 1000; seed++) {
+    const board = boards.get(seed) ?? boardFor(new Dice(seed));
+    boards.delete(seed);
+    const dice = new Dice(seed + 1e6);
     const all = dice.shuffle(board.lying.map(({ name }) => name));
     const names = all.slice(0, 2 + dice.below(all.length - 1));
     const [before, { strokes }] = [seen(board), board];
@@ -183,12 +185,12 @@ function each(
     // An arrow that comes back is the last one then.
     expect(equal(now.shown, before.shown), `${what} on board ${seed}, and taken back`).toBe(true);
     expect([now.places, now.notes]).toEqual([before.places, before.notes]);
+    boards.set(seed, board);
   }
 }
-const SEEDS = [1, 1000] as const;
 
 it("carries several, and they keep how they lie to each other", () => {
-  each("carried", SEEDS, (board, names, dice) => {
+  each("carried", (board, names, dice) => {
     const own = board.lying.filter(({ name }) => names.includes(name));
     const pages = own.filter((one) => !one.isWords);
     const whole = spanOf(pages.length > 0 ? pages : own);
@@ -212,7 +214,7 @@ it("carries several, and they keep how they lie to each other", () => {
 
 it("puts several in a row, in the order in which they lay from left to right", () => {
   let count = 0;
-  each("in a row", SEEDS, (board, names) => {
+  each("in a row", (board, names) => {
     const own = board.lying.filter(({ name }) => names.includes(name));
     const pages = own.filter((one) => !one.isWords).sort((a, b) => a.x - b.x || a.y - b.y);
     const beside = inRow(board.copy, board.lying, names);
@@ -257,7 +259,7 @@ it("puts several in a row, in the order in which they lay from left to right", (
 });
 
 it("copies several, and the copies lie to each other as the first ones do", () => {
-  each("copied", SEEDS, (board, names) => {
+  each("copied", (board, names) => {
     const own = board.lying.filter(({ name }) => names.includes(name));
     const { wide } = spanOf(own);
     const spots = freeNearFor(
@@ -280,7 +282,7 @@ const near = (all: readonly Point[]): readonly Point[] =>
   all.map(([x, y]) => [Math.round(x) + 0, Math.round(y) + 0]);
 
 it("pastes several as they lay to each other, on the same board and on another one", () => {
-  each("pasted", [1, 500], (board, names, dice) => {
+  each("pasted", (board, names, dice) => {
     const isCut = dice.next() < 0.2;
     const { plain, own } = clipAll(board.copy, board.lying, names, sizeOf, isCut);
     const other = dice.next() < 0.5 ? undefined : boardFor(dice);
@@ -307,7 +309,7 @@ it("pastes several as they lay to each other, on the same board and on another o
 });
 
 it("gives a chat the rows of these pages, and they come back in the same rows", () => {
-  each("from a chat", [1, 500], (board, names) => {
+  each("from a chat", (board, names) => {
     const { copy, lying } = board;
     const { plain } = clipAll(copy, lying, names, sizeOf);
     const [pages, words] = [
@@ -337,7 +339,7 @@ it("gives a chat the rows of these pages, and they come back in the same rows", 
 });
 
 it("deletes several, and takes the sentences and places along", () => {
-  each("deleted", SEEDS, (board, names) => {
+  each("deleted", (board, names) => {
     const { changes, beside, whole } = goneAll(board.copy, names);
     const others = board.lying.filter(({ name }) => !names.includes(name));
     board.does(changes, beside, whole);
