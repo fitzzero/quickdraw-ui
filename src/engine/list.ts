@@ -244,14 +244,18 @@ interface Run {
 }
 /**
  * Which of these rows went elsewhere. They stand here in their order from before, with their new numbers.
- * As many as possible stayed: those that still follow each other.
+ * As many as possible stayed: those that still follow each other. When two change places, either could have. Then it's the
+ * second one that stayed. For whoever asks from the end, with all numbers below zero, it's the first.
  */
-export function elsewhere(rows: readonly Part[]): ReadonlySet<Part> {
+export function elsewhere(
+  rows: readonly Part[],
+  numberOf = ({ number }: Part): number => number,
+): ReadonlySet<Part> {
   // For each length the best run so far: the one that ends with the lowest number.
   const runs: Run[] = [];
   for (const row of rows) {
     let length = runs.length;
-    while (length > 0 && (runs[length - 1] as Run).row.number > row.number) {
+    while (length > 0 && numberOf((runs[length - 1] as Run).row) > numberOf(row)) {
       length--;
     }
     runs[length] = { row, before: runs[length - 1] };

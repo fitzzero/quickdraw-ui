@@ -53,13 +53,13 @@ interface Words<K extends Start, F extends string, H extends boolean>
   /** One is drawn, any number can be there. */
   readonly many: Next<K, F | "many", H>;
   /** It can hold more than fits, and opens at its first entry. */
-  readonly scrolls: Next<K, F, H>;
+  readonly scrolls: Next<K, F | "scrolls", H>;
   /** The same, but it opens at its last entry, such as the newest message of a chat. */
-  readonly scrollsFromTheEnd: Next<K, F, H>;
+  readonly scrollsFromTheEnd: Next<K, F | "scrolls", H>;
   /** How wide it is. Without it, a box fills its column. In a row it's as wide as its content. */
-  wide(size: number): Next<K, F, H>;
+  wide(size: number): Next<K, F | "wide", H>;
   /** How high it is. Without it, a box fills its row. In a column it's as high as its content. */
-  high(size: number): Next<K, F, H>;
+  high(size: number): Next<K, F | "high", H>;
   /** It's a solid slab, this thick. */
   thick(size: number): Next<K, F, H>;
   /** It lies on another box, takes no room and covers it. A size or `at` makes it smaller. */
@@ -104,9 +104,9 @@ interface Turned<K extends Start, F extends string, H extends boolean> {
 /** What can also follow a field. A longer text needs more than one line. */
 interface Lined<F extends string, H extends boolean> {
   /** It's always so many lines high. Whatever doesn't fit rolls in it. */
-  lines(count: number): Next<"field", F, H>;
+  lines(count: number): Next<"field", F | "high", H>;
   /** It's one line high at first, and grows up to so many while somebody writes. */
-  linesUpTo(most: number): Next<"field", F, H>;
+  linesUpTo(most: number): Next<"field", F | "high", H>;
 }
 /** The chain after one more word. */
 type Next<K extends Start, F extends string, H extends boolean> = "says" extends F
