@@ -118,7 +118,20 @@ describe("an answer as agents write it", () => {
     ["with tabs", LINES.replaceAll("  ", "\t")],
     ["with curly quotes", LINES.replaceAll(/"([^"]*)"/g, "“$1”")],
     ["with German quotes", LINES.replaceAll(/"([^"]*)"/g, "„$1“")],
+    ["with single curly quotes", LINES.replaceAll(/"([^"]*)"/g, "‘$1’")],
     ["with real arrows", LINES.replace("->", "→")],
+    ["with long arrows", LINES.replace("->", "⟶")],
+    ["with fat arrows", LINES.replace("->", "=>")],
+    ["with connect before the arrow", LINES.replace("add Save ->", "connect Save →")],
+    [
+      "with create and change and height/width",
+      LINES.replace(
+        "add Settings: screen, 390 x 844",
+        "create Settings: screen, width 390, height 844",
+      )
+        .replace("add Save ->", "connect Save =>")
+        .replace("set Main:", "change Main:"),
+    ],
     ["with spaces that hold words together", LINES.replaceAll("  ", "\u00a0 ")],
     ["as a list", LINES.replaceAll(/^(?=\S)/gm, "- ")],
     ["as a list with numbers", LINES.replaceAll(/^(?=\S)/gm, "1. ")],
@@ -277,6 +290,10 @@ describe("any other words", () => {
     "Dear Ada,\n\nthank you for the map.\n\nBen",
     "a -> b",
     "“It never works”, said Ben",
+    "Delete the old one",
+    "Create a new page later",
+    "Change the color later",
+    "Swap ideas with Ben",
     "const a = { b: 1 };",
     "```\nconst a = 1;\n```",
   ])("become a sentence: %s", (text) => {
@@ -564,10 +581,22 @@ describe("the text for an agent", () => {
 
   it("understands bare, arrow, and connect lines alike when pasted", () => {
     for (const prefix of ["", "arrow ", "connect ", "add arrow "]) {
-      const { changes = [] } = paste(`${prefix}Home.Sidebar.Save -> Shop: opens`);
-      expect(changes, prefix).toEqual([
-        { do: "connect", arrow: { from: "Home.Sidebar.Save", to: "Shop", does: "opens" } },
-      ]);
+      for (const mark of ["->", "→", "⟶", "=>"]) {
+        const { changes = [] } = paste(`${prefix}Home.Sidebar.Save ${mark} Shop: opens`);
+        expect(changes, `${prefix}${mark}`).toEqual([
+          { do: "connect", arrow: { from: "Home.Sidebar.Save", to: "Shop", does: "opens" } },
+        ]);
+      }
     }
+  });
+
+  it("understands colon-free move, swap, and delete when pasted without fences", () => {
+    expect(after("move Home.Sidebar.Save before Home")).toContain(
+      '    Save: button\n    "Home": link',
+    );
+    expect(after("swap Home.Sidebar.Home and Save")).toContain(
+      '    Save: button\n    "Home": link',
+    );
+    expect(after("delete Home.Main.Cards")).not.toContain("Cards: row");
   });
 });

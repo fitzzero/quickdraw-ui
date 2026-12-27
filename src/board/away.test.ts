@@ -633,4 +633,38 @@ Cart: screen, 390 x 844
   }
   expect(writeText(room.tree)).toBe(text);
   expect(room.places.get("Desk")).toEqual([0, 0]);
+
+  const three = `Home: screen, 390 x 844
+  Side: 200 high
+  Main: 300 high
+  Foot: 80 high
+
+Cart: screen, 390 x 844
+  Side: same as Home.Side
+
+Help: screen, 390 x 844
+  Main: same as Home.Main
+
+Shop: screen, 390 x 844
+  Foot: same as Home.Foot
+`;
+  const multi = new Room({
+    n: 0,
+    text: three,
+    beside: { places: { Home: [0, 0], Cart: [500, 0], Help: [1000, 0], Shop: [1500, 0] } },
+  });
+  multi.take(
+    {
+      id: "del-home",
+      page: "ada",
+      at: 0,
+      changes: away(multi.tree, "Home").changes,
+      beside: { places: { Home: null } },
+      whole: true,
+    },
+    { id: "ada", name: "Ada" },
+  );
+  expect(multi.since(0)[0]?.says).toEqual([
+    'Home is gone, and its Side stands on "Cart" now, its Main on "Help", and its Foot on "Shop"',
+  ]);
 });

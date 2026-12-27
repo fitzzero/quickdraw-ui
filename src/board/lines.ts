@@ -184,8 +184,8 @@ function runLine(ctx: Ctx, text: string): readonly [string] | string {
   if (/^line\s+up(?:\s|:|$)/i.test(text)) {
     return runLineUp(ctx, text.replace(/^line\s+up/i, "").trim());
   }
-  if (/^remove\s+"/i.test(text)) {
-    return runRemove(ctx, text.replace(/^remove\s+/i, "").trim());
+  if (/^(?:remove|delete)\s+"/i.test(text)) {
+    return runRemove(ctx, text.replace(/^(?:remove|delete)\s+/i, "").trim());
   }
   if (/^rename\s+"/i.test(text)) {
     return runRename(ctx, text.replace(/^rename\s+/i, "").trim());

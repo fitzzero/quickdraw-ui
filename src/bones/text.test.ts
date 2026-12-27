@@ -240,6 +240,12 @@ const mistakes: readonly (readonly [text: string, left: string, ...wrong: readon
     `line 2: ${WORDS_NEED_A_NAME} "Mon–Fri 9:00–18:00"`,
   ],
   [
+    'Home\n  "Mon-Fri 9:00-18:00": text',
+    "Home",
+    `line 2: ${WORDS_NEED_A_NAME} "Mon-Fri 9:00-18:00"`,
+  ],
+  ['Home\n  "Mon-Fri 9:00-18:00"', "Home", `line 2: ${WORDS_NEED_A_NAME} "Mon-Fri 9:00-18:00"`],
+  [
     'Home\n  "Save: now": button',
     "Home",
     'line 2: words with . : , / or quotes need a name of their own, like Hint: button "Save: now"',
@@ -311,6 +317,21 @@ it.each([
     "Home: screen\n\nShop: screen\n",
   ],
   ["a backslash that isn't JSON", String.raw`Path: text "C:\dir"`, `Path: text "C:\\\\dir"\n`],
+  [
+    "arrows as chats write them",
+    "One\nTwo\nThree\nOne → Two: opens\nTwo ⟶ Three\nThree => One: goes back",
+    "One\nTwo\nThree\n\nOne -> Two: opens\nTwo -> Three\nThree -> One: goes back\n",
+  ],
+  [
+    "sizes with height, width and tall",
+    "Home: screen, width 390, height 844\n  Bar: 64 px tall, row\n  Save: button, 120px wide\n  Side: width: 240px, height: 400 px",
+    "Home: screen, 390 x 844\n  Bar: 64 high, row\n  Save: button, 120 wide\n  Side: 240 x 400\n",
+  ],
+  [
+    "curly quotes around words while keeping quotes inside them",
+    'One: text “Three”\nTwo: text „Three“\nSingle: text ‘Three’\nFour: text “Say ‘hi’ to Ada’s cat”\nFive: text ‘Say “hi” to Ben’s dog’\nSix: text “Say "hi"”\nSeven: text "Say “hi” and ‘bye’"',
+    'One: text "Three"\nTwo: text "Three"\nSingle: text "Three"\nFour: text "Say ‘hi’ to Ada’s cat"\nFive: text "Say “hi” to Ben’s dog"\nSix: text "Say \\"hi\\""\nSeven: text "Say “hi” and ‘bye’"\n',
+  ],
 ])("understands %s", (_, text, written) => {
   expect(again(text)).toEqual({ text: written, wrong: [] });
 });
