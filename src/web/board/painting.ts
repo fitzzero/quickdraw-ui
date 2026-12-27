@@ -38,9 +38,9 @@ export class Painting {
     }
     const { density, tint } = paint;
     composer.clear();
-    const { x, y, by, all } = dots.layOut(view, pane, tint);
+    const { x, y, all } = dots.layOut(view, pane, tint);
     const clip = clipOf(pane, density);
-    const place = composer.places.add(x * density, y * density, by * density, clip, true);
+    const place = composer.places.add(x * density, y * density, density, clip, true);
     const layers = [
       ...all.map((shapes) => ({ shapes, place })),
       ...spread.layOut(seen, paint, ink),

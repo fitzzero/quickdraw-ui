@@ -17,12 +17,19 @@ interface Dot {
   readonly size: number;
   readonly color: number;
 }
-/** The dots of a list, where they are in the window. */
-function dotsOf({ floats, words, count }: Shapes, place: { x: number; y: number; by: number }) {
-  return Array.from({ length: count }, (_, k): Dot => {
-    const [x = 0, y = 0, wide = 0] = floats.subarray(k * SHAPE, k * SHAPE + 3);
-    const [left, top] = [place.x + (x + wide / 2) * place.by, place.y + (y + wide / 2) * place.by];
-    return { x: left, y: top, size: wide * place.by, color: words[k * SHAPE + 7] ?? 0 };
+/** All dots of a list, where they are in the window. The painter finds them in the same way. */
+function dotsOf({ floats, words, count }: Shapes, from: { x: number; y: number }): readonly Dot[] {
+  return Array.from({ length: count }, (_, k) => k * SHAPE).flatMap((at) => {
+    const [x = 0, y = 0, wide = 0, high = 0, step = 1, , size = 0] = floats.subarray(at, at + 7);
+    const within = (start: number, long: number): readonly number[] => {
+      const [first, last] = [Math.ceil(start / step), Math.floor((start + long) / step)];
+      return Array.from({ length: last - first + 1 }, (_one, k) => (first + k) * step);
+    };
+    return within(y, high).flatMap((down) =>
+      within(x, wide).map((across) => ({
+        ...{ x: from.x + across, y: from.y + down, size, color: words[at + 7] ?? 0 },
+      })),
+    );
   });
 }
 const isIn = ({ x, y }: Dot): boolean => x >= 0 && y >= 0 && x <= PANE.wide && y <= PANE.high;
@@ -32,57 +39,55 @@ function anyView(dice: Dice): View {
 
 it("puts one at every 24 pixels of the board, or at every second, fourth or eighth of those", () => {
   const [dots, dice] = [new Dots(), new Dice(3)];
-  for (let k = 0; k < 60; k++) {
+  for (let k = 0; k < 100; k++) {
     const view = anyView(dice);
-    const { all, ...place } = dots.layOut(view, PANE, TINT);
+    const { all, ...from } = dots.layOut(view, PANE, TINT);
     expect(all.length).toBe(1);
-    const seen = all.flatMap((shapes) => dotsOf(shapes, place)).filter(isIn);
+    const seen = all.flatMap((shapes) => dotsOf(shapes, from)).filter(isIn);
     const [first = 0, second = 0] = seen.map(({ x }) => x / view.zoom);
     const step = 24 * 2 ** Math.round(Math.log2((second - first) / 24));
     // Neither too close to each other, nor too few.
     expect(step * view.zoom).toBeGreaterThanOrEqual(16);
     expect(step * view.zoom).toBeLessThan(32.01);
-    for (const { x, y, size, color } of seen.slice(0, 40)) {
-      const [left, top] = [
+    for (const { x, y, size, color } of seen) {
+      const [left = 9, top = 9] = [
         (x - PANE.wide / 2) / view.zoom + view.x,
         (y - PANE.high / 2) / view.zoom + view.y,
       ].map((at) => Math.abs(at / step - Math.round(at / step)) * step * view.zoom);
-      expect(Math.max(left ?? 9, top ?? 9)).toBeLessThan(0.05);
-      expect(size).toBeGreaterThan(1.1);
-      expect(size).toBeLessThan(1.35);
-      expect(color).toBe(TINT.dots);
+      expect(Math.max(left, top)).toBeLessThan(0.01);
+      expect([size, color]).toEqual([Math.fround(1.2), TINT.dots]);
     }
-    const [across, down] = [PANE.wide, PANE.high].map((size) => size / (step * view.zoom));
-    expect(seen.length).toBeGreaterThan(((across ?? 0) - 1) * ((down ?? 0) - 1));
+    // All of the window is full of them, and none is there twice.
+    const [across = 0, down = 0] = [PANE.wide, PANE.high].map((size) => size / (step * view.zoom));
+    expect(seen.length).toBeGreaterThan((across - 1) * (down - 1));
+    expect(new Set(seen.map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`)).size).toBe(
+      seen.length,
+    );
   }
 });
 
-it("makes those near a hand brighter, the closer the more", () => {
-  const [dots, dice] = [new Dots(), new Dice(4)];
-  for (let k = 0; k < 30; k++) {
-    const view = anyView(dice);
-    const hand = [dice.from(0, PANE.wide), dice.from(0, PANE.high)] as const;
-    dots.glow.step(hand, Number.POSITIVE_INFINITY);
-    const { all, ...place } = dots.layOut(view, PANE, TINT);
-    const [plain = [], bright = []] = all.map((shapes) => dotsOf(shapes, place));
-    const farOf = ({ x, y }: Dot): number => Math.hypot(x - hand[0], y - hand[1]);
-    const lit = bright.map((one) => [farOf(one), one.color & 255] as const);
-    lit.sort(([one], [other]) => one - other);
-    expect(lit.at(-1)?.[0]).toBeLessThanOrEqual(160.01);
-    expect(lit.map(([, share]) => share)).toEqual(
-      lit.map(([, share]) => share).sort((one, other) => other - one),
-    );
-    // Each lies on another one, and all others that are so near have one.
-    const near = plain.filter((one) => farOf(one) < 161);
-    const under = near.filter((one) => isIn(one) && farOf(one) < 159.9);
-    const over = bright.filter(isIn);
-    for (const { x, y, color } of over) {
-      expect(near.some((one) => Math.hypot(one.x - x, one.y - y) < 0.01)).toBe(true);
-      expect(color >>> 8).toBe(TINT.hand >>> 8);
-    }
-    expect(over.length).toBeGreaterThanOrEqual(under.length);
-    expect(under.length).toBeGreaterThan(10);
-    dots.glow.step(undefined, Number.POSITIVE_INFINITY);
-    expect(dots.layOut(view, PANE, TINT).all.length).toBe(1);
-  }
+it("only makes them anew when they stand closer or further apart, and the light goes over them", () => {
+  const dots = new Dots();
+  const lay = (view: View): readonly Shapes[] => dots.layOut(view, PANE, TINT).all;
+  const [plain] = lay({ x: 0, y: 0, zoom: 1 });
+  const { turn = 0, count = 0 } = plain ?? {};
+  // A shape for each row, and not for each dot.
+  expect(count).toBeLessThan(PANE.high / 24 + 3);
+  lay({ x: 50, y: -7, zoom: 1 });
+  // With a light, there is one shape more.
+  dots.glow.step([300, 200], Number.POSITIVE_INFINITY);
+  const [, light] = lay({ x: 50, y: -7, zoom: 1 });
+  expect(light?.count).toBe(1);
+  expect((light?.words[7] ?? 0) >>> 8).toBe(TINT.hand >>> 8);
+  dots.glow.step(undefined, Number.POSITIVE_INFINITY);
+  expect(lay({ x: 50, y: -7, zoom: 1 })).toEqual([plain]);
+  expect(plain?.turn).toBe(turn);
+  lay({ x: 0, y: 0, zoom: 1.1 });
+  expect(plain?.turn).toBe(turn + 1);
+});
+
+it("has none on paper, and no light there either", () => {
+  const dots = new Dots();
+  dots.glow.step([300, 200], Number.POSITIVE_INFINITY);
+  expect(dots.layOut({ x: 0, y: 0, zoom: 1 }, PANE, { ...TINT, dots: 0 }).all).toEqual([]);
 });

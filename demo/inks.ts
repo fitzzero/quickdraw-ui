@@ -76,5 +76,8 @@ export function inkDots(first: Ink, choose: (chosen: Ink) => void): void {
   const style = document.createElement("style");
   style.textContent = STYLE;
   document.head.prepend(style);
-  document.getElementById("inks")?.replaceChildren(...dots);
+  const element = document.getElementById("inks");
+  element?.replaceChildren(...dots);
+  // Whoever draws goes on with that, and their keys stay with the board.
+  element?.addEventListener("mousedown", (event) => event.preventDefault());
 }

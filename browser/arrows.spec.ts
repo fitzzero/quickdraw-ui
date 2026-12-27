@@ -26,24 +26,26 @@ async function twoPages(
   await tab.setViewportSize(hand === "finger" ? PHONE : DESK);
   return Board.with(tab, TWO, {}, hand === "finger");
 }
-/** For each of these parts of the window, whether anything in the color of the hand is in it. */
+/** For each of these parts of the window, whether an arrow or its words are in it, in their color or in the hand's. */
 async function drawnIn(
   board: Board,
   parts: readonly (readonly Point[])[],
 ): Promise<readonly boolean[]> {
-  const hand = await board
+  const inks = await board
     .part("bar")
-    .evaluate((bar) => getComputedStyle(bar).getPropertyValue("--hand").slice(0, 7));
+    .evaluate((bar) =>
+      ["--arrows", "--hand"].map((name) => getComputedStyle(bar).getPropertyValue(name)),
+    );
   await board.rest();
   const colors = await colorsAt(board.page, await board.page.screenshot(), parts.flat());
   const partsOf = (color: string): readonly number[] =>
     [1, 3, 5].map((from) => Number.parseInt(color.slice(from, from + 2), 16));
-  const [red = 0, green = 0, blue = 0] = partsOf(hand);
   // The thin letters of some browsers have no pixel that is all in this color.
-  const isInk = (color: string): boolean => {
-    const [r = 0, g = 0, b = 0] = partsOf(color);
-    return Math.max(Math.abs(r - red), Math.abs(g - green), Math.abs(b - blue)) < 40;
-  };
+  const isInk = (color: string): boolean =>
+    inks.some((ink) => {
+      const own = partsOf(ink);
+      return partsOf(color).every((part, k) => Math.abs(part - (own[k] ?? 0)) < 40);
+    });
   let at = 0;
   return parts.map(({ length }) => colors.slice(at, (at += length)).some(isInk));
 }
