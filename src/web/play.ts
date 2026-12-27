@@ -520,6 +520,7 @@ class Player implements Stage {
       const isField = target instanceof HTMLInputElement;
       if (target instanceof Element && !isField && this.twin.isScrolled(target)) {
         this.arrival.end();
+        this.picture?.gliding.scroll();
         this.draw();
       }
     };

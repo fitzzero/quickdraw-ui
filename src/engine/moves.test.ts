@@ -151,6 +151,22 @@ it("begins and ends just beyond the edge of what one sees, when it comes from fa
   expect(page.at(1240)).toEqual(still(many));
 });
 
+it("brings a row that has gone far away to its place at once, when somebody scrolls meanwhile", () => {
+  const page = new Page(Scores, scores(NAMES));
+  page.show(scores(moved(NAMES, 2, 15)));
+  page.at(0);
+  // C ends below what one sees, and that's not where it belongs.
+  expect(placesOf(page.at(120))).toMatchObject({ C: 250, D: 125, H: 325 });
+  page.scrolled = 600;
+  page.moves.scroll();
+  expect(placesOf(page.seen())).toMatchObject({ C: 150, Q: 200 });
+  // The others go on, and so does whatever fades in or out.
+  expect(page.moves.isAny).toBe(true);
+  page.scrolled = 0;
+  expect(placesOf(page.at(180))).toMatchObject({ D: 100 + Math.round(50 * (1 - 0.84375)) });
+  expect(page.at(240)).toEqual(still(moved(NAMES, 2, 15)));
+});
+
 it("lets those that make room go equally far, also when they leave together", () => {
   const page = new Page(Scores, scores(NAMES));
   const news = Array.from({ length: 30 }, (_, k) => `New ${k}`);

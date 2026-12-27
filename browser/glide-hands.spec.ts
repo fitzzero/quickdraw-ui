@@ -219,6 +219,35 @@ test("an open menu goes along with the button that it stands at", async ({ page 
   }
 });
 
+test("whoever scrolls to where a row has just gone finds it there", async ({ page }) => {
+  const rows = Array.from({ length: 1000 }, (_, k) => `Row ${k}`);
+  await open(page, { rows });
+  const top = await topOf(page, "Row 0");
+  const view = page.locator(".v");
+  const scrollTo = (to: number, all?: readonly string[]): Promise<void> =>
+    view.evaluate(
+      (one, [by, next]) =>
+        new Promise<void>((then) => {
+          one.addEventListener("scroll", () => then(), { once: true });
+          if (next) {
+            (window as unknown as Hatch).app.set({ rows: next });
+          }
+          one.scrollTo(0, by);
+        }),
+      [to, all] as const,
+    );
+  await scrollTo(30_000);
+  await page.clock.runFor(1000);
+  await pictures(page);
+  // An app can bring one to the top, and whoever has pressed it goes there with it.
+  await scrollTo(0, moved(rows, 505, 0));
+  await page.clock.runFor(16);
+  expect(await topOf(page, "Row 505")).toBe(top);
+  const [first] = await pictures(page);
+  expect(first?.drawn[0]).toEqual({ x: 24, y: top, much: 1 });
+  expectAgreed(first as Picture);
+});
+
 /** The list after somebody came, went or moved, or several of them. Mostly that's near the top, where one looks more often. */
 function changed(rows: readonly string[], dice: Dice, name: string): readonly string[] {
   const next = [...rows];

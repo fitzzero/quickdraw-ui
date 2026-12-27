@@ -99,7 +99,11 @@ async function keeps(page: Page, says: string, change: () => Promise<unknown>): 
   expect((await page.screenshot({ clip })).equals(before)).toBe(true);
 }
 
-test.use({ viewport: { width: 390, height: 844 } });
+// How rows glide to their places is what glide.spec.ts is about.
+test.use({
+  viewport: { width: 390, height: 844 },
+  contextOptions: { reducedMotion: "reduce" },
+});
 test.beforeEach(({ page }) => {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
   page.on("console", (message) => expect.soft(message.text()).not.toMatch(/^(Chats|Team)/));

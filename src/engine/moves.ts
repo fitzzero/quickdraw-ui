@@ -241,6 +241,13 @@ export class Moves {
     }
     this.drop(({ legs }) => legs.length === 0);
   }
+  /**
+   * Somebody has scrolled. A row that was about to end just beyond the edge of what they saw can belong right there where
+   * they look now, such as at the top. So it's at its place at once.
+   */
+  scroll(): void {
+    this.drop(({ level, end }) => level !== GONE && end !== 0);
+  }
   /** All of them are where they belong, right now. */
   end(): void {
     this.drop(() => true);

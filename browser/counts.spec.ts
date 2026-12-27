@@ -32,6 +32,8 @@ test("nothing runs while nothing changes", async ({ page }) => {
 });
 
 test("one change is one picture", async ({ page }) => {
+  // With more motion, the others make room for a new chat a bit longer: see below.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await openChats(page);
   await page.mouse.move(337, 40);
   await costs(page, () => page.mouse.down(), { ...PICTURE, writes: 0 });
@@ -520,6 +522,8 @@ test.describe("on a phone", () => {
       window.setTimeout = ((then: () => void, time = 0) =>
         wait(then, time > 0 && time < 100 ? time * 10 : time)) as typeof window.setTimeout;
     });
+    // The chat is at the top at once then, and nothing but the finger is counted.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await openChats(page);
     const hand = await page.context().newCDPSession(page);
     const touch = (type: string, y?: number): Promise<unknown> =>

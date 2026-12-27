@@ -60,6 +60,11 @@ export class Gliding {
     }
     return isAny;
   }
+  /** Somebody has scrolled, so they look at something else now. */
+  scroll(): void {
+    this.moves.scroll();
+    this.follow();
+  }
   /** All of them have arrived, right now. */
   rest(): void {
     this.moves.end();
