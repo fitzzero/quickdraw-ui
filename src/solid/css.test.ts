@@ -100,7 +100,10 @@ const saysOf = (skin: Skin, name: string, where = ""): string =>
 it("lets a browser draw the side itself, as hard shadows below the face", () => {
   const paint = { fill: 0x204060ff, edge: 0xffffff80, line: 1, round: 8 } as const;
   const own = (more: object): Skin =>
-    dress(Page, { ...LOOK, kinds: { button: { ...paint, ...more } }, boxes: {} } as WholeLook);
+    dress(Page, {
+      ...{ ...LOOK, paper: { ...LOOK.paper, shadow: 0x000000ff } },
+      ...{ kinds: { button: { ...paint, ...more } }, boxes: {} },
+    } as WholeLook);
   const thick = own({ thick: 6, press: { rises: -4 } });
   /** The bands of a side. They lie behind the edge, which is a shadow inside. */
   const shadows = (rule: string): readonly string[] =>
