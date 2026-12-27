@@ -7,6 +7,9 @@ import { boardSkin, colorsIn, type Tint, tintOf } from "#web/board/tint";
 import { titleLetters } from "#web/board/titles";
 import { newWidths } from "#web/widths";
 
+/** Smaller than this on the screen, nobody can read a line of words, and it becomes a gray bar. */
+export const READABLE = 5;
+
 export interface Paint {
   readonly skin: Skin;
   readonly tint: Tint;

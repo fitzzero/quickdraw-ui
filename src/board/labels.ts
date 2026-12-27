@@ -2,6 +2,7 @@
 // the pen and the hand ask the same function.
 import type { Box, Kind } from "#bones/tree";
 import { nameOf } from "#bones/words";
+import type { Line } from "#board/letters";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Rect } from "#engine/shape";
@@ -71,6 +72,16 @@ export function labelOf(part: Part, cell: Cell, lettering: Lettering): Label | u
     }
   }
   return undefined;
+}
+/** Where the lines stand in which a box says something. As with its name, the pen asks this as well. */
+export function linesOn(part: Part, { at, look }: Cell, lines: readonly Line[]): readonly Rect[] {
+  const { padX, padY, lead, middle, words } = look;
+  const { x, y, wide, high } = rectAt(part, at);
+  const top = y + padY + Math.max(0, high - padY * 2 - lines.length * words.line) / 2;
+  return lines.map((line, k) => ({
+    ...{ x: x + (middle ? (wide - line.wide) / 2 : padX + lead), y: top + k * words.line },
+    ...{ wide: line.wide, high: words.line },
+  }));
 }
 type Named = NonNullable<Cell["named"]>;
 type Size = Pick<Rect, "wide" | "high">;

@@ -2,11 +2,11 @@
 // the board, or in the bubble where somebody answers. The browser does everything about words, on a phone as well.
 import { isGiven } from "#board/labels";
 import type { Point, Rect } from "#board/rect";
-import { onPane, rectOnPane } from "#board/view";
+import { onPane } from "#board/view";
 import { arrowAt, arrowNow, entryAt } from "#bones/address";
 import { speaks } from "#bones/tree";
 import type { Follow, Tells } from "#web/board/act";
-import { seenAt } from "#web/board/arrows";
+import { seenAt } from "#web/board/arrow-words";
 import { say, sayAt, type Saying, tell, writeIn } from "#web/board/changes";
 import { WIDEST } from "#web/board/sentences";
 import type { Surface } from "#web/board/surface";
@@ -197,9 +197,8 @@ export class Field {
     if (!typed || "on" in typed) {
       return;
     }
-    const rect = seenAt(surface, "led" in typed ? typed.led : typed.path);
-    if (rect) {
-      const seen = rectOnPane(surface.view, surface.pane, rect);
+    const seen = seenAt(surface, "led" in typed ? typed.led : typed.path);
+    if (seen) {
       this.placeOver("led" in typed ? undefined : typed.path, seen);
     }
   }
@@ -225,7 +224,7 @@ export class Field {
   }
   /**
    * The name of a page stands above it, that of an empty box in its middle, and any other one at its edge. What an
-   * arrow does has no path. It stands in the middle of the longest piece, and one still sees both ends of that.
+   * arrow does has no path. It stands where the arrow has its words, and one still sees both ends of a long piece.
    */
   private placeOver(path: string | undefined, { x, y, wide, high }: Rect): void {
     const box = entryAt(this.surface.copy.shown, path ?? "")?.box;
