@@ -13,14 +13,17 @@ export interface Read {
   /** What boxes say about their place, by their address. Only where they go, one knows whether that can be. */
   readonly loose: ReadonlyMap<string, Facts>;
   readonly wrong: readonly WrongLine[];
+  /**
+   * An arrow has two addresses for one box. Nobody means that, but a link and the page that it leads to often have one
+   * name. Whoever writes the same address twice means an arrow from a box to itself.
+   */
+  readonly isTwisted: boolean;
 }
 
 /** A drawing that is whole in itself means only its own boxes. One for this board also means others. */
 export function readFor(tree: Tree, text: string): Read {
   const own = readWith(text, seek);
-  // Nobody writes an arrow from a box to itself, but a link and the page that it leads to often have one name.
-  const isWhole = own.wrong.length === 0 && !own.tree.arrows.some(({ from, to }) => from === to);
-  return isWhole ? own : readWith(text, lookOn(tree));
+  return own.wrong.length === 0 && !own.isTwisted ? own : readWith(text, lookOn(tree));
 }
 function readWith(text: string, look: Seek): Read {
   const wrong: WrongLine[] = [];
@@ -39,7 +42,13 @@ function readWith(text: string, look: Seek): Read {
       wrong.push({ line: lineOf(lost.of), what: sayLost(lost) });
     }
   };
-  return { raw: boxes, tree: inOrder(written, fail, look), loose, wrong };
+  const tree = inOrder(written, fail, look);
+  const at = (address: string): string => {
+    const found = look(tree, address);
+    return typeof found === "string" ? address : found.path;
+  };
+  const isTwisted = arrows.some(({ from, to }) => from !== to && at(from) === at(to));
+  return { raw: boxes, tree, loose, wrong, isTwisted };
 }
 /**
  * What can't be only because nobody knows yet where a box goes: the state in which a box at the top is there, and

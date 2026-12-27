@@ -269,6 +269,8 @@ describe("any other words", () => {
     "Rename it later: maybe",
     "Line up: Ada, Ben, Cleo",
     "Meeting: 10:30, room 2",
+    "Lights: on",
+    "Wifi: on\nBluetooth: off",
     "TODO: fix the button",
     "https://example.com/home?q=save#top",
     "Why is the list so long?",
@@ -351,6 +353,21 @@ Card -> Help: goes there`;
     const [page = "", arrow] = text.split(/\n(?=Card)/);
     expect(after(text)).toContain(`\n\n${page}\n\n`);
     expect(after(text)).toContain(`\n${arrow}\n`);
+  });
+
+  it("tells a link from the page that it leads to, and an arrow from a box to itself", () => {
+    const menu = `Menu: screen, 390 x 844\n  "Shop": link\n\nMenu.Shop -> Shop: goes there\n`;
+    expect(after(menu)).toContain("\nMenu.Shop -> Shop: goes there\n");
+    // There is a Home.Main on the board as well. But this drawing is whole in itself, and means its own.
+    const cart = `Cart: screen, 390 x 844
+  Home: 300 high
+    Main: 100 high
+  Again: same as Home.Main
+Main -> Main: goes on`;
+    expect(paste(cart).changes).toMatchObject([
+      { box: { name: "Cart", inside: [{ name: "Home" }, { same: "Cart.Home.Main" }] } },
+      { arrow: { from: "Cart.Home.Main", to: "Cart.Home.Main" } },
+    ]);
   });
 
   it("goes into the box that is selected, or else into the page below the mouse", () => {

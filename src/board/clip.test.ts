@@ -14,6 +14,7 @@ import { type Box, entries, equal, type Tree } from "#bones/tree";
 import Lair from "../../drawings/lair";
 import NightPost from "../../drawings/night-post";
 import OneChat from "../../drawings/one-chat";
+import Settings from "../../drawings/settings";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -23,6 +24,7 @@ const DEMOS: readonly (readonly [string, Tree])[] = [
   ["a lair", Lair],
   ["the night post", NightPost],
   ["one chat", OneChat],
+  ["the settings", Settings],
   ["an app", APP],
 ];
 
@@ -118,6 +120,19 @@ it.each(DEMOS)("each page of %s stands beside itself and looks the same", (_, tr
       expect(isSame, `${other} beside a second ${name}`).toBe(true);
     }
   }
+});
+
+it("knows what is outside of a box that is called like its page", () => {
+  const { tree } = readText(`Home: screen, 390 x 844
+  Home: 300 high
+    Hint: 100 wide, over Home.Box, left
+    Note: over Hint, right of Home.Box
+  Box: 100 high
+`);
+  expect(clipOf(tree, "Home.Home")).toBe(`Home: 300 high
+  Hint: 100 wide, over Home, left
+  Note: over Hint
+`);
 });
 
 it("any box of any drawing goes out and comes in, here and elsewhere", () => {

@@ -53,7 +53,8 @@ function alone(tree: Tree, path: string, box: Box): Tree {
     .filter(({ from, to }) => comes(from) && comes(to))
     .map((arrow) => ({ ...arrow, from: at(arrow.from), to: at(arrow.to) }));
   // Nothing is around it here, so there is no state that it could be there for.
-  const own = withFacts({ ...onItsOwn(mapBox(box, at), name), name }, { onlyIn: undefined });
+  // And what is outside of it can only be seen by the old addresses: a page can have a box with its own name.
+  const own = withFacts({ ...mapBox(onItsOwn(box, path), at), name }, { onlyIn: undefined });
   const all: Tree = { boxes: [own, ...pages.map((page) => repeating(page, at))], arrows };
   const last = pages.reduce((so, page) => change(so, away(so, page.name).changes).tree, all);
   const { boxes, arrows: left } = change(last, [{ do: "rename", box: name, name: box.name }]).tree;
