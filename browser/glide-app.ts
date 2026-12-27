@@ -176,8 +176,8 @@ function twinNow(): Picture["twin"] {
 }
 
 const root = document.getElementById("app") as HTMLElement;
-const asked = new URLSearchParams(location.search);
-const playing = play(root, pageOf(state), { skin: bones, isPlain: asked.has("plain") });
+const isPlain = root.hasAttribute("data-plain");
+const playing = play(root, pageOf(state), { skin: bones, isPlain });
 const app: App = {
   ...{ pressed, pictures },
   set: (change, how) => {
@@ -186,7 +186,7 @@ const app: App = {
   },
   wear: (skin) => playing.wear(SKINS[skin]),
   place: () => playing.place(),
-  plain: (isPlain) => playing.setPlain(isPlain),
+  plain: (isIt) => playing.setPlain(isIt),
   twin: () => twinNow(),
 };
 Object.assign(window, { app });
