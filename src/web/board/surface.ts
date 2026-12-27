@@ -136,14 +136,22 @@ export class Surface {
   sheetNamed(name: string | undefined): Sheet | undefined {
     return this.sheets.all.find((sheet) => sheet.name === name);
   }
-  /** The page at this point of the board, or one that is so near. */
+  /** The page at this point of the board, or the nearest one that is so near. */
   sheetAt([x, y]: Point, near = 0): Sheet | undefined {
-    return [...this.sheets.all].reverse().find((sheet) => {
+    let [least, nearest]: [number, Sheet | undefined] = [near, undefined];
+    for (const sheet of this.sheets.all) {
       const { wide, high } = rectOn(sheet);
       const [left, top] = sheet.at;
-      const isAcross = x >= left - near && x <= left + wide + near;
-      return isAcross && y >= top - near && y <= top + high + near;
-    });
+      const [across, down] = [
+        Math.max(left - x, 0, x - left - wide),
+        Math.max(top - y, 0, y - top - high),
+      ];
+      const far = Math.hypot(across, down);
+      if (far <= least) {
+        [least, nearest] = [far, sheet];
+      }
+    }
+    return nearest;
   }
   /** Which point of the board is below this one of the window. */
   pointAt(at: Point): Point {

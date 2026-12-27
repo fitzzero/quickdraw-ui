@@ -5,11 +5,10 @@ import {
   between,
   center,
   end,
-  holds,
-  meet,
   other,
   type Point,
   type Rect,
+  shareAcross,
   size,
   start,
   type Way,
@@ -103,23 +102,21 @@ function nextTo(surface: Surface, path: string, way: Way, isEnd: boolean): strin
  * across a page is no arrow. And one that isn't straight has to end in a page: beside it, it's a new page.
  */
 export function pagesOf(
-  { sheets, view }: Surface,
+  surface: Surface,
   from: Point,
   to: Point,
   isLine: boolean,
 ): readonly [string, string] | undefined {
+  const near = BESIDE / surface.view.zoom;
+  const [home, goal] = [surface.sheetAt(from, near), surface.sheetAt(to, isLine ? near : 0)];
   const drawn = between(from, to);
   const way = drawn.wide > drawn.high ? 0 : 1;
-  const isAcross = (rect: Rect): boolean =>
-    meet(drawn, rect, way) === size(rect, way) &&
-    Math.abs(center(drawn, other(way)) - center(rect, other(way))) < size(rect, other(way)) / 2;
-  const pages = sheets.all.map((sheet) => ({ name: sheet.name, rect: rectOn(sheet) }));
-  const near = BESIDE / view.zoom;
-  const goal =
-    pages.find(({ rect }) => holds(rect, to)) ??
-    (isLine ? pages.find(({ rect }) => holds(rect, to, near)) : undefined);
-  const home = pages.find((page) => page !== goal && holds(page.rect, from, near));
-  return home && goal && !pages.some(({ rect }) => isAcross(rect))
+  const across = other(way);
+  // Nobody hits both edges exactly.
+  const isCrossed = (rect: Rect): boolean =>
+    shareAcross(rect, drawn, way) > 0.9 &&
+    Math.abs(center(drawn, across) - center(rect, across)) < size(rect, across) / 2;
+  return home && goal && home !== goal && !surface.sheets.all.some((one) => isCrossed(rectOn(one)))
     ? [home.name, goal.name]
     : undefined;
 }

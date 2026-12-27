@@ -93,7 +93,8 @@ function* pathsOf(
     along > center(box, way) ? end(box, way) : start(box, way);
   /**
    * It has gone so far in this direction and arrives there: in the middle of the side, but at a page as near as
-   * it can to where it comes from. The name of a page stands above its left half.
+   * it can to where it comes from. The name of a page stands above its left half. To the box that it comes out
+   * of, it goes back a bit further down, because its words can stand above it.
    */
   const arrive = (way: Way, along: number, wanted: number): Path => {
     const across = other(way);
@@ -101,7 +102,7 @@ function* pathsOf(
     const least = way === 0 ? start(to, 1) + corner : middle;
     const nearest = Math.max(least, Math.min(wanted, end(to, across) - corner));
     const usual = home !== from && goal === to ? nearest : middle;
-    const last = isLoop ? Math.max(start(to, across) + 4, wanted - CORNER) : usual;
+    const last = isLoop ? Math.min(end(to, across) - 4, wanted + CORNER) : usual;
     const height = Math.abs(last - wanted) < 2 ? wanted : last;
     return [spot(way, along, height), spot(way, edge(to, way, along), height)];
   };

@@ -70,10 +70,10 @@ function standFor(
  */
 export function leadsSeen(surface: Surface): readonly Lead[] {
   const { sheets, led, picked, below, view } = surface;
-  let page = surface.sheetNamed((picked ?? below)?.split(".")[0])?.name;
-  for (let near = 1; !page && near < 1e6; near *= 2) {
-    page = surface.sheetAt([view.x, view.y], near)?.name;
-  }
+  const { name: page } =
+    surface.sheetNamed((picked ?? below)?.split(".")[0]) ??
+    surface.sheetAt([view.x, view.y], Number.POSITIVE_INFINITY) ??
+    {};
   return leadsOf(surface).filter(({ name, pages }) => {
     const isNear = view.zoom > (pages[0] === pages[1] ? WITHIN : BETWEEN);
     const isHere = sheets.all.length <= FEW || pages.some((sheet) => sheet?.name === page);

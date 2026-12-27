@@ -69,7 +69,6 @@ export function tell(surface: Surface, name: string, words: string, isNew: boole
       copy.undo();
     }
     surface.make([{ do: "connect", arrow: { ...arrow, does } }]);
-    surface.note(name);
   }
 }
 /** Lets the selected arrow go the other way. One that goes there already comes back in its place. */

@@ -161,6 +161,45 @@ for (const hand of HANDS) {
   });
 }
 
+/** Where a line begins and where it ends: 0 is the left edge of that page, and 1 the right one. */
+const LINES = [
+  [["One", 1.03], ["Two", 0.5], "an arrow"],
+  [["One", 1.01], ["Two", -0.03], "an arrow"],
+  [["Two", -0.02], ["One", 0.6], "an arrow"],
+  // This one begins at the page that it cuts, as before. Nobody hits both edges exactly.
+  [["Two", -0.03], ["Two", 0.85], "a cut"],
+  // And these go right across a page.
+  [["One", 1.02], ["Two", 0.99], "a cut"],
+  [["One", -0.04], ["Two", 0.2], "a cut"],
+  [["Two", 1.2], ["Two", 1.6], "a line to write on"],
+] as const;
+test("a line is an arrow only when it begins at one page and ends at another one", async ({
+  page: tab,
+}) => {
+  const board = await Board.openWith(tab, TWO);
+  const { text } = await board.kept();
+  for (const [[first, from], [second, to], is] of LINES) {
+    await board.pull(await board.spot(first, from, 0.7), await board.spot(second, to, 0.702));
+    const isAsked = await tab.getByRole("textbox", { name: "Sentence" }).isVisible();
+    const isDrawn = (await board.arrows()).length > 0;
+    const isCut = !isDrawn && (await board.kept()).text !== text;
+    const found = isAsked
+      ? "a line to write on"
+      : isDrawn
+        ? "an arrow"
+        : isCut
+          ? "a cut"
+          : "nothing";
+    expect(found, `from ${first} ${from} to ${second} ${to}`).toBe(is);
+    await tab.keyboard.press("Escape");
+    if (!isAsked) {
+      await tab.keyboard.press("Control+z");
+    }
+    expect((await board.kept()).text).toBe(text);
+  }
+  expect(board.errors).toEqual([]);
+});
+
 test("the keyboard draws an arrow, from box to box", async ({ page: tab }) => {
   const board = await Board.openWith(tab, TWO);
   const before = await board.kept();

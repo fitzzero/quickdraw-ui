@@ -4,7 +4,7 @@ import { between, type Point } from "#board/rect";
 import { type Path, partOf } from "#board/route";
 import { onPane } from "#board/view";
 import type { Letters } from "#skin/skin";
-import { leadsSeen, wordsOf } from "#web/board/arrows";
+import { type Lead, leadsSeen, wordsOf } from "#web/board/arrows";
 import type { Field } from "#web/board/field";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
@@ -13,8 +13,11 @@ import { titleLetters } from "#web/board/titles";
 export function markArrows(over: Over, surface: Surface, field: Field, words: Letters): void {
   const { hand, ground } = over.tint;
   const letters = titleLetters(words);
-  for (const lead of leadsSeen(surface)) {
-    const isOn = [surface.led, surface.hovered].includes(lead.name);
+  const isMeant = ({ name }: Lead): boolean => name === surface.led || name === surface.hovered;
+  const leads = leadsSeen(surface);
+  // What the hand means lies on top, so one can read it wherever words lie over each other.
+  for (const lead of [...leads.filter((one) => !isMeant(one)), ...leads.filter(isMeant)]) {
+    const isOn = isMeant(lead);
     drawArrow(over, lead.path, isOn ? 3 : 2);
     const rect = wordsOf(surface, lead, (text) => over.wideOf(text, letters));
     if (rect && !field.isAt(lead.name)) {
@@ -28,15 +31,16 @@ const [ROUND, HEAD, AWAY] = [6, 8, 20];
 /** `share` says how much of it is there, from its beginning: 0 is nothing, and 1 is all of it. */
 export function drawArrow(over: Over, path: Path, line = 2, share = 1): void {
   const way = partOf(path, share).map((point) => onPane(over.view, over.pane, point));
-  const [before, [x, y] = []] = way.slice(-2);
-  if (!before || x === undefined || y === undefined) {
+  const [before, tip] = way.slice(-2);
+  if (!before || !tip) {
     return;
   }
+  const [x, y] = tip;
   // A straight one has a corner as well, right where it begins.
   const corners = way.length > 2 ? way.slice(1, -1) : [before];
   // From a corner it goes halfway to the next one. So its two ends count as twice as far away.
   const twice = ([ax, ay]: Point, [bx, by] = before): Point => [ax * 2 - bx, ay * 2 - by];
-  const ends = [twice(way[0] ?? before, corners[0]), ...corners, twice([x, y])];
+  const ends = [twice(way[0] ?? before, corners[0]), ...corners, twice(tip)];
   for (const [k, corner] of corners.entries()) {
     const [one, two] = [ends[k], ends[k + 2]] as [Point, Point];
     drawCorner(over, corner, [(one[0] + two[0]) / 2, (one[1] + two[1]) / 2], line);
