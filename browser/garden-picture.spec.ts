@@ -149,7 +149,5 @@ test("nothing jumps in when the engine takes over a page that a build has writte
   hasCode = true;
   await page.goto(address);
   await expect(page.locator("#app canvas")).toBeVisible();
-  // The light around a thing goes around its side as well. In a browser, it's as high as the face, and lies a bit further
-  // down. Nobody sees those few steps of 255.
-  await expectSoon(page, info, written, () => page.screenshot(), 16);
+  await expectSoon(page, info, written);
 });

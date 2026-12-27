@@ -169,10 +169,9 @@ export async function expectSoon(
   info: TestInfo,
   { html, sides }: Drawn,
   take = (): Promise<Buffer> => page.screenshot(),
-  plain = LOOSE.plain,
 ): Promise<void> {
   const isThere = async (): Promise<void> =>
-    expectSame(page, info, { html, engine: await take() }, { ...LOOSE, plain, sides });
+    expectSame(page, info, { html, engine: await take() }, { ...LOOSE, sides });
   await expectPainted(page);
   await expect(isThere).toPass(PATIENT);
 }

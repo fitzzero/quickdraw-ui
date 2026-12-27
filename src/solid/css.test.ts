@@ -136,6 +136,15 @@ it("lets a browser draw the side itself, as hard shadows below the face", () => 
   expect(saysOf(thick, "Save")).toMatch(/transition:[^;]*box-shadow 1ms[^;]*transform 1ms/);
   expect(saysOf(thick, "Save")).not.toContain("transform:");
   expect(colors(pageOf(thick))).toMatch(/reduced-motion:reduce\)\{[^}]*property:(?!.*shadow)/);
+  // Its light and its shadow go around all of it, as well as a browser can.
+  const [glow, shadow] = [
+    { soft: 14, strong: 0.5 },
+    { far: 4, soft: 10, strong: 0.5 },
+  ];
+  expect(saysOf(own({ thick: 6, glow, shadow }), "Save")).toMatch(
+    /,0 3px 14px 1.5px #\w+,0 7px 10px 1.5px #/,
+  );
+  expect(saysOf(own({ glow, shadow }), "Save")).toMatch(/,0 0 14px 0 #\w+,0 4px 10px #/);
   // Where one sees through it, there's only one band, or they would add up.
   const clear = shadows(saysOf(own({ thick: 6, fill: 0x20406080 }), "Save"));
   expect(clear.map((one) => one.slice(0, 7))).toEqual(["0 6px 0"]);
