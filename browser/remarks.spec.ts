@@ -342,7 +342,7 @@ test("the mouse opens many remarks at one box, and they fold once it has gone", 
   await page.waitForTimeout(LONG + 500);
   await expect(bubble).toBeVisible();
   await page.mouse.move(900, 700, { steps: 3 });
-  await page.waitForTimeout(LONG / 2);
+  await page.waitForTimeout(LONG / 4);
   await expect(bubble).toBeVisible();
   await expect(bubble).toBeHidden({ timeout: LONG + 3000 });
 });

@@ -71,6 +71,17 @@ async function costs(
   await page.waitForTimeout(200);
   expect(await since()).toMatchObject(wanted);
 }
+/** Waits until no frame has come for a moment. On a slow machine, the first letters take their time. */
+async function quiet(page: Page): Promise<void> {
+  let last = -1;
+  const isQuiet = async (): Promise<boolean> => {
+    const { frames } = await now(page);
+    const isSame = frames === last;
+    last = frames;
+    return isSame;
+  };
+  await expect.poll(isQuiet, { intervals: [400] }).toBe(true);
+}
 const openChats = async (page: Page, every = 0): Promise<void> => {
   await page.goto(`/chats/index.html?shipped&every=${every}`);
   await expect(page.locator("canvas")).toBeVisible();
@@ -147,8 +158,7 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   await expect(page.locator(".dots")).toHaveCount(20);
   await expect(page.locator(".bubble.asks")).toBeVisible();
   await page.mouse.move(200, 400);
-  // The first pictures of the letters are there by then.
-  await page.waitForTimeout(500);
+  await quiet(page);
   await costs(page, () => page.waitForTimeout(1000), NOTHING);
   const isChrome = browserName === "chromium";
   const chrome = isChrome ? await page.context().newCDPSession(page) : undefined;
