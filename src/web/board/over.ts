@@ -7,8 +7,8 @@ import type { Cell } from "#engine/page";
 import type { Color, Letters } from "#skin/skin";
 import { faded, type Ink } from "#web/board/ink";
 import type { Paint } from "#web/board/paint";
+import { clipOf, type Seen } from "#web/board/seen";
 import type { Sheet } from "#web/board/sheets";
-import { clipOf, type Seen } from "#web/board/spread";
 import type { Letters as LetterStore } from "#web/letters/letters";
 
 export interface Look {
@@ -26,7 +26,8 @@ export class Over {
   private readonly composer: Composer;
   private readonly store: LetterStore;
   private readonly ink: Ink;
-  private readonly places: readonly [window: number, board: number];
+  /** Where the window begins. */
+  private readonly window: number;
   private readonly density: number;
   private readonly isZooming: boolean;
   private readonly clip: ReturnType<typeof clipOf>;
@@ -40,15 +41,16 @@ export class Over {
   ) {
     [this.view, this.pane, this.tint, this.isZooming] = [view, pane, tint, isZooming];
     [this.composer, this.store, this.ink, this.density] = [composer, store, ink, density];
-    const clip = clipOf(pane, density);
-    this.clip = clip;
-    const [ox, oy] = onPane(view, pane, [0, 0]).map((size) =>
+    this.clip = clipOf(pane, density);
+    this.window = composer.places.add(0, 0, density, this.clip);
+  }
+  /** Something begins at this point of the board, and is so many times as large as it is there. */
+  private placeAt(at: Point, by = 1): number {
+    const { composer, clip, density, view, pane, isZooming } = this;
+    const [x, y] = onPane(view, pane, at).map((size) =>
       isZooming ? size * density : Math.round(size * density),
     ) as [number, number];
-    this.places = [
-      composer.places.add(0, 0, density, clip),
-      composer.places.add(ox, oy, density * view.zoom, clip, isZooming),
-    ];
+    return composer.places.add(x, y, view.zoom * by * density, clip, isZooming);
   }
   /** A box around something on the board. */
   box({ x, y, wide, high }: Rect, look: Look): void {
@@ -60,8 +62,8 @@ export class Over {
   patch({ x, y, wide, high }: Rect, look: Look): void {
     const { out = 0, edge = 0, fill = 0, line = 1.5, round = 8 } = look;
     const rect = { x: x - out, y: y - out, wide: wide + out * 2, high: high + out * 2 };
-    const [place] = this.places;
-    this.composer.shapes.box(rect, { place, fill, edge, line: edge ? line : 0, round });
+    const { composer, window: place } = this;
+    composer.shapes.box(rect, { place, fill, edge, line: edge ? line : 0, round });
   }
   /** The edge of a box, or a cross in it, but only what lies in `seen`: the round corner of a line, or its head. */
   part(
@@ -96,7 +98,7 @@ export class Over {
     const rect = isAcross
       ? { x: a[0], y: middle - thick / 2, wide: b[0] - a[0], high: thick }
       : { x: middle - thick / 2, y: a[1], wide: thick, high: b[1] - a[1] };
-    this.composer.shapes.box(rect, { place: this.places[0], fill: color, round: thick / 2 });
+    this.composer.shapes.box(rect, { place: this.window, fill: color, round: thick / 2 });
   }
   /** A few words at the lower end of something, on a patch of their own. */
   says(words: string, { x, y, wide, high }: Rect): void {
@@ -108,26 +110,30 @@ export class Over {
       Math.min(bottom + 6, this.pane.high - 26),
     ];
     const rect = { x: at[0], y: at[1], wide: own, high: 20 };
-    this.composer.shapes.box(rect, { place: this.places[0], fill: this.tint.hand, round: 5 });
+    this.composer.shapes.box(rect, { place: this.window, fill: this.tint.hand, round: 5 });
     this.words(words, letters, [at[0] + 6, at[1]], this.tint.raised);
   }
   /** Words that begin at this point of the window, always in this size. */
   words(words: string, letters: Letters, at: Point, ink: Color): void {
-    const spot = { x: Math.round(at[0]), y: Math.round(at[1]), place: this.places[0] };
+    const spot = { x: Math.round(at[0]), y: Math.round(at[1]), place: this.window };
     this.store.put({ words, letters, ink }, spot, this.composer.shapes);
   }
-  /** Words that stand at this point on the board, and zoom with it. */
-  onBoard(words: string, letters: Letters, [x, y]: Point, ink: Color): void {
-    this.store.put({ words, letters, ink }, { x, y, place: this.places[1] }, this.composer.shapes);
+  /** Lines that stand at this point of the board, so many times as large as they are there. */
+  onBoard(
+    lines: readonly { readonly words: string }[],
+    letters: Letters,
+    at: Point,
+    by: number,
+  ): void {
+    const place = this.placeAt(at, by);
+    for (const [k, { words }] of lines.entries()) {
+      const line = { words, letters, ink: this.tint.ink };
+      this.store.put(line, { x: 0, y: k * letters.line, place }, this.composer.shapes);
+    }
   }
   /** The name of a box once more, where a ring lies over it. */
   name({ glide, at }: Sheet, cell: Cell): void {
-    const { composer, ink, clip, density, view, pane, isZooming } = this;
-    const [x, y] = onPane(view, pane, at).map((size) =>
-      isZooming ? size * density : Math.round(size * density),
-    ) as [number, number];
-    const place = composer.places.add(x, y, view.zoom * density, clip, isZooming);
-    ink.name(glide.part, { ...cell, place }, composer.shapes);
+    this.ink.name(glide.part, { ...cell, place: this.placeAt(at) }, this.composer.shapes);
   }
   wideOf(words: string, letters: Letters): number {
     return this.store.wideOf(words, letters);

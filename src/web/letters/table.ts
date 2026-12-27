@@ -22,8 +22,12 @@ export class Table {
     this.texture = this.allocate();
   }
 
+  /** How many entries there is room for. */
+  get size(): number {
+    return this.rows * ROW;
+  }
   get bytes(): number {
-    return this.rows * ROW * 16;
+    return this.size * 16;
   }
 
   room(entries: number): void {

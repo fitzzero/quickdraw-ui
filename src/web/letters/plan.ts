@@ -1,8 +1,8 @@
 // Chooses which letter pictures are needed for the visible part of a board (four quarter-pixel
 // exact phases at rest, unhinted size steps while moving, and small base pictures during idle time).
 import { PLACE, type Places, TIE } from "#engine/places";
-import type { Chunk, CompiledLine } from "#web/letters/compile";
-import { isLineVisible } from "#web/letters/gl";
+import type { CompiledLine } from "#web/letters/compile";
+import { isLineVisible, type SeenChunk } from "#web/letters/gl";
 import type { Letters } from "#web/letters/letters";
 import { type Glyph, type GlyphStore, RUNGS, rungOf } from "#web/letters/store";
 import type { Table } from "#web/letters/table";
@@ -25,7 +25,6 @@ export class GlyphPlanner {
   private readonly instances: Table;
   private readonly singleGlyph = new Uint32Array(1);
 
-  private lineSeen = new Float64Array(256);
   private glyphStamp = new Int32Array(4096);
   private exactStamp = new Int32Array(16_384);
   private knownGlyphs = 0;
@@ -37,15 +36,6 @@ export class GlyphPlanner {
     this.letters = letters;
     this.store = store;
     this.instances = instances;
-  }
-
-  resetForScene(lineCount: number): void {
-    this.ensureCapacity();
-    if (lineCount > this.lineSeen.length) {
-      this.lineSeen = new Float64Array(Math.max(lineCount, this.lineSeen.length * 2));
-    } else {
-      this.lineSeen.fill(0, 0, lineCount);
-    }
   }
 
   ensureCapacity(): void {
@@ -73,38 +63,27 @@ export class GlyphPlanner {
   }
 
   queueVisible(
-    visibleChunks: readonly Chunk[],
-    totalChunkCount: number,
-    allGlyphs: Uint32Array,
-    places: Places,
+    visibleChunks: readonly SeenChunk[],
+    { data }: Places,
     wide: number,
     high: number,
-    motion: MotionPlan,
+    { movingNow, dir }: MotionPlan,
     barThreshold: number,
   ): void {
-    if (!motion.movingNow) {
-      for (const chunk of visibleChunks) {
-        this.queueChunkExact(chunk, places.data, wide, high, barThreshold);
+    // Far away, most letters are only bars, and those need no pictures.
+    const lettered = visibleChunks.filter(({ chunk, row }) => {
+      const scale = Math.abs(data[row * PLACE + 3] ?? 1);
+      return chunk.lines.length > 0 && chunk.size * scale >= barThreshold;
+    });
+    for (const seen of lettered) {
+      if (!movingNow) {
+        this.queueChunkExact(seen, data, wide, high, barThreshold);
+      } else if (lettered.length <= 12) {
+        this.queueChunkMoving(seen, data, wide, high, dir, barThreshold);
+      } else {
+        const scale = Math.abs(data[seen.row * PLACE + 3] ?? 1);
+        this.queueSteps(seen.chunk.glyphs, scale, dir, barThreshold);
       }
-      return;
-    }
-    if (visibleChunks.length <= 12) {
-      for (const chunk of visibleChunks) {
-        this.queueChunkMoving(chunk, places.data, wide, high, motion.dir, barThreshold);
-      }
-      return;
-    }
-    if (
-      visibleChunks.length === totalChunkCount &&
-      allGlyphs.length > 0 &&
-      motion.primaryScale > 0
-    ) {
-      this.queueSteps(allGlyphs, motion.primaryScale, motion.dir, barThreshold);
-      return;
-    }
-    for (const chunk of visibleChunks) {
-      const scale = Math.abs(places.data[chunk.place * PLACE + 3] ?? 1);
-      this.queueSteps(chunk.glyphs, scale, motion.dir, barThreshold);
     }
   }
 
@@ -142,13 +121,13 @@ export class GlyphPlanner {
   }
 
   private queueChunkExact(
-    chunk: Chunk,
+    { chunk, row }: SeenChunk,
     data: Float32Array,
     wide: number,
     high: number,
     barThreshold: number,
   ): void {
-    const base = chunk.place * PLACE;
+    const base = row * PLACE;
     const scale = Math.abs(data[base + 3] ?? 1);
     const panX = Math.floor((data[base] ?? 0) + HALF);
     const clipLeft = Math.max(0, data[base + 4] ?? 0);
@@ -161,14 +140,14 @@ export class GlyphPlanner {
   }
 
   private queueChunkMoving(
-    chunk: Chunk,
+    { chunk, row }: SeenChunk,
     data: Float32Array,
     wide: number,
     high: number,
     dir: number,
     barThreshold: number,
   ): void {
-    const base = chunk.place * PLACE;
+    const base = row * PLACE;
     const scale = Math.abs(data[base + 3] ?? 1);
     const panX = data[base] ?? 0;
     const clipLeft = Math.max(0, data[base + 4] ?? 0);
@@ -277,10 +256,10 @@ export class GlyphPlanner {
     const isWideLine = line.wide * scale > (viewRight - viewLeft) * 0.8;
     const { atlas } = this.store;
     const stampKey = atlas.epoch * 1e5 + atlas.token + scale * 1e-3;
-    if (!isWideLine && this.lineSeen[line.id] === stampKey) {
+    if (!isWideLine && line.seen === stampKey) {
       return;
     }
-    this.lineSeen[line.id] = isWideLine ? 0 : stampKey;
+    line.seen = isWideLine ? 0 : stampKey;
 
     const { f32, u32 } = this.instances;
     const isNativeZoom = Math.abs(scale - this.letters.density) <= 0.001;
@@ -291,12 +270,12 @@ export class GlyphPlanner {
         continue;
       }
       const glyphId = (u32[at * 4 + 2] ?? 0) & 0xfffff;
-      this.queueExactGlyph(line.id, glyphId, x, scale, wantPx, isNativeZoom);
+      this.queueExactGlyph(line, glyphId, x, scale, wantPx, isNativeZoom);
     }
   }
 
   private queueExactGlyph(
-    lineId: number,
+    line: CompiledLine,
     glyphId: number,
     x: number,
     scale: number,
@@ -325,7 +304,7 @@ export class GlyphPlanner {
         return;
       }
     }
-    this.lineSeen[lineId] = 0;
+    line.seen = 0;
     if (this.exactStamp[exactAt] === frameId) {
       return;
     }

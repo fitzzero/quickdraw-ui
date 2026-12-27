@@ -53,21 +53,24 @@ jobs:
       - run: bun run size
 
   # The demo pages in Chrome, Firefox and Safari's engine: is a page the same page, whether the
-  # browser lays it out and draws it, or our engine? One job for each of them, side by side.
-  browsers:
-    name: browsers (${{ matrix.browser }})
+  # browser lays it out and draws it, or our engine? Several machines share each of them, side by side.
+  browser-shards:
+    name: browsers (${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.total }})
     runs-on: ubuntu-latest
-    # The tests take about five of them. But on a bad day, Ubuntu's packages alone took twelve.
+    # The tests take a few minutes. But on a bad day, Ubuntu's packages alone took twelve.
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - browser: chromium
+          - { browser: chromium, shard: 1, total: 3 }
+          - { browser: chromium, shard: 2, total: 3 }
+          - { browser: chromium, shard: 3, total: 3 }
           # Without a graphics card, it only draws in a window, and xvfb is a screen for that.
-          - browser: firefox
-            screen: xvfb-run --auto-servernum
-          - browser: webkit
+          - { browser: firefox, shard: 1, total: 2, screen: xvfb-run --auto-servernum }
+          - { browser: firefox, shard: 2, total: 2, screen: xvfb-run --auto-servernum }
+          - { browser: webkit, shard: 1, total: 2 }
+          - { browser: webkit, shard: 2, total: 2 }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,15 +89,26 @@ jobs:
       # Through the package's own script, or it would be the browser of another Playwright.
       - run: bun run browsers --with-deps ${{ matrix.browser }}
 
-      - run: ${{ matrix.screen }} bun run test:browser --project "${{ matrix.browser }}*"
+      - run: ${{ matrix.screen }} bun run test:browser --project "${{ matrix.browser }}*" --shard=${{ matrix.shard }}/${{ matrix.total }}
 
       # For each failed test both pictures, and a trace to step through.
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: browsers-${{ matrix.browser }}
+          name: browsers-${{ matrix.browser }}-${{ matrix.shard }}-of-${{ matrix.total }}
           path: test-results
           retention-days: 7
+
+  # One check for all of them, whose name stays the same however many machines there are.
+  browsers:
+    name: browsers
+    needs: browser-shards
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: needs.browser-shards.result != 'success'
+        run: exit 1
 
   secrets:
     runs-on: ubuntu-latest

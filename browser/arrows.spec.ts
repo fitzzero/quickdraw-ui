@@ -135,7 +135,7 @@ for (const hand of HANDS) {
     const draw = async (from: Point, to: Point): Promise<void> => {
       await board.down(from);
       if (board.isFinger) {
-        await tab.waitForTimeout(500);
+        await board.wait();
       }
       await board.move(from, to);
       await board.up();
