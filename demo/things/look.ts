@@ -16,8 +16,8 @@ const { kinds: own } = dress(Repairs, {
   kinds: {
     toggle: {
       ...{ pad: [12, 6], high: 44, line: 1, words: { weight: 500 } },
-      ...{ fill: 0x0c0d17ff, edge: 0x7aa2f7ff, on: { fill: 0x4b36a8ff } },
-      ...{ thick: 3, hover: { rises: 1 }, press: { fill: 0x4b36a8ff, rises: -2 } },
+      ...{ fill: 0x0c0d17ff, edge: 0x7aa2f7ff, on: { fill: 0x4b36a8ff, edge: 0xd5c9ffff } },
+      ...{ thick: 3, hover: { rises: 1 }, press: { fill: 0x1e2547ff, rises: -2 } },
     },
   },
 });

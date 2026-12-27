@@ -45,7 +45,7 @@ Every box has a name, and then one of these words. All others follow with a dot,
 
 - **Each word goes once with a box.** Only `.onlyIn` and `.to` can come more often.
 - **Words in the brackets are what the page says.** Without any, code gives them: `Name: text`.
-- **What only the app knows is an example:** `text("Ada").example`. So you can judge a list on a board, and the compiler asks code for the real names. In a page that runs, nobody ever sees the example.
+- **What only the app knows is an example,** and that word stands behind the others: `text("Ada").example`, and in the same way `title("Your trips").example` or `link("Lisbon").example`. So you can judge a list on a board, and the compiler asks code for the real names. In a page that runs, nobody ever sees the example.
 - **A button, a link, a field and a toggle always say something,** because not everybody can see them. If the drawing leaves that open, the compiler asks code for it.
 - **`button("Mine").on`** is the button or the link that somebody has chosen, such as the tab they are on. **`button("Send").disabled`** is there, but nobody can use it.
 - **A button can hold others:** `button.row({ Face: picture, Name: text })`.
@@ -78,6 +78,7 @@ export default drawing({
 
 - **`.rest` only goes with the direction in which the boxes follow each other:** across in a row, and down in a column. There, the box can't have a size or a place as well. And in a box that scrolls nothing takes the rest, because there is no end to the room.
 - **A row with a height doesn't grow with its words.** With `.high(64)`, a long name that takes two lines runs over what is below it. So leave the height out, or make it large enough for the longest words. A list of more than 200 rows [needs one](speed.md#long-lists).
+- **A text in a row is as high as the row,** with its words in the middle. One only sees that when a look gives it a `fill`, such as a small sign with a number on it. With a place across the row, it's only as high as its words: `Count: text("3").example.at("middle")`.
 - **The room in a box and between boxes is a matter of the look.** No drawing says it.
 
 ### Fields with many lines

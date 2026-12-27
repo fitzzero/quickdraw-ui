@@ -53,7 +53,123 @@ export default dress(Drawing, {
 - **The compiler holds it against the drawing.** It refuses a box that isn't there, and every word about what is there, in which order, and what's in what.
 - **What it adds to an app** stands in [Speed](speed.md#what-an-app-downloads).
 
-[garden/README.md](../garden/README.md) has all words of a look, and what each look in there has to hold: that one can read all words, for instance, and that a finger can hit everything.
+[All words of a look](#where-a-look-says-something) stand further down. And [garden/README.md](../garden/README.md#what-every-look-has-to-hold) has what every look of ours has to hold: that one can read all words, for instance, and that a finger can hit everything.
+
+## By day and by night
+
+`dark` is the other side of the same look. The device says which of the two it is, also while the page is open. This one begins with both sides of the bones:
+
+```ts
+import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
+import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "./drawing";
+
+const start = asLook(withoutNames(bones));
+
+export default dress(Drawing, {
+  ...start,
+  name: "Kitchen",
+  behind: { fill: { from: 0xfff8edff, to: 0xf6e3c8ff } },
+  paper: { ...start.paper, ink: 0x33220fff, shadow: 0x33220fff, depths: [0] },
+  kinds: {
+    ...start.kinds,
+    button: {
+      ...{ pad: [10, 16], high: 44, round: 22, fill: 0x9a3412ff, ink: 0xffffffff },
+      press: { fill: 0x7c2d12ff },
+    },
+    field: { ...start.kinds.field, round: 22, fill: 0xffffffff, edge: 0x8a6a48ff },
+  },
+  boxes: {
+    Dish: { pad: [10, 14], round: 16, fill: 0xffffffff, shadow: { far: 2, soft: 8, strong: 0.15 } },
+    Votes: { ink: 0x9a3412ff, words: { weight: 700 } },
+  },
+  dark: {
+    behind: { fill: { from: 0x3b2a4dff, to: 0x15101eff } },
+    paper: {
+      ...{ ink: 0xf5edffff, hint: 0xb9a9cbff, names: 0xb9a9cbff },
+      ...{ ring: 0xffb454ff, mark: 0xffb45440, shade: 0x000000a0, shadow: 0x000000ff },
+      depths: [0],
+    },
+    kinds: {
+      ...start.dark?.kinds,
+      button: { fill: 0xffb454ff, ink: 0x2a1a05ff, press: { fill: 0xe0922eff } },
+      field: { fill: 0xffffff14, edge: 0xffffff66 },
+    },
+    boxes: {
+      Dish: { fill: 0xffffff14 },
+      Votes: { ink: 0xffd9a0ff },
+    },
+  },
+});
+```
+
+- **`dark` has a `behind` and a `paper` of its own,** and both are whole.
+- **Of all others, it only has the colors that are other ones there:** `fill`, `edge`, `ink` and `light`, also inside of `hover`, `press`, `on` and `off`. So nothing moves when it gets dark. What `dark` doesn't name stays as it is by day.
+- **Without `dark`,** a page looks the same by day and by night.
+- **The page around it** gets its color from your HTML. In [the small app](../README.md#use-it-in-an-app), `light-dark(...)` says both.
+
+## Where a look says something
+
+- **`name`** is what a switch between looks can call it.
+- **`words`** are the letters of the whole page: `font`, `size`, `weight`, and in `line` how high a line is. If you like, `track` for more room between two letters, and `caps: true` for capitals only. Nothing loads a font, so name some that devices have, and end with `sans-serif` or `serif`.
+- **`names`** are the letters for the names of the boxes. Without it, none shows its name.
+- **`behind`** is what the page lies on: a `fill`, and if you like `dots: { every: 32, size: 1, ink: 0x14281f40 }`. In `dark`, `dots` is only their color.
+- **`paper`** has the colors that belong to no box: `ink` for words, `hint` in an empty field, `ring` around what has the focus, `mark` over words that somebody marks, `shade` between a dialog and the page below it, `shadow` for all shadows, and `names` for the names of boxes. `depths` is the `fill` of boxes that say none themselves: the first color is for those right on the page, the next one for those inside of them. `depths: [0]` says that no box has one of its own.
+- **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link`, `field`, `toggle`, and `box` for a plain one.
+- **`many`** is for one of many: each row of a list.
+- **`low`** is for what holds others inside of a low row, where there's little room.
+- **`inOver`** is for what is inside of something that lies on top.
+- **`over`** is for what lies on top: a dialog, a menu, a note.
+- **`boxes`** is for a single box, by its name. When two boxes have the same one, say a bit more: `"Dinner.Dish"`.
+- **`dark`** is [the look at night](#by-day-and-by-night).
+
+Where several of them fit a box, the one further down in this list counts, word by word. Three things are easy to miss:
+
+- **`over` and `inOver` leave alone what one can press.** So a button looks the same inside of a dialog.
+- **A button that holds others only takes the colors of `button`,** with its shadow and its light. Its room, its corners and how thick its edge is come from `row` or `column`, or from its own line in `boxes`.
+- **A `picture` with a `fill` needs an `ink` as well.** Until a picture has come, and for whoever has none, its box shows a letter in that color. Once the picture is there, the `fill` is gone, also where one sees through the picture. The edge lies on it.
+
+## What it says about a box
+
+All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much one sees of it, from `00` to `ff`, and `0` is no color.
+
+- **`pad`** is the room inside: `12`, or `[8, 16]` for above and below, and for the sides. **`gap`** is the room between the boxes in it.
+- **`apart`** is how far a menu stands from its button, when the drawing puts it there. Without it, that's `6`.
+- **`wide` and `high`** are the least it gets, where the drawing gives it no size.
+- **`round`** says how round its corners are, and **`line`** how thick its edge is. The edge lies inside, and takes no room.
+- **`words`** are its letters, where they are others than those of the page, such as `{ size: 13, line: 18, caps: true }`. With **`middle: true`** they stand in the middle.
+- **`fill` and `edge`** are a color, or two or three that run into each other: `{ from, via, to, goes }`. `via` can stay away, and `goes` is `"down"`, `"right"`, `"down right"` or `"up right"`. **`ink`** is the color of its words.
+- **`shadow`** is `{ far, soft, strong }`: how far down it falls, over how many pixels it ends, and how much one sees of it, from 0 to 1. Or `"none"`.
+- **`glow`** is the same for light around it, and **`light`** is the color of that.
+- **`moves`** is for one of many: in so many milliseconds it glides to its new place when its list changes, or fades in or out when it comes or goes. Without it, that's `240`, and with `0` all of it is at once. In `many` it's for all lists, and in `boxes` for those of one.
+- **`crossed: true`** draws a cross from corner to corner, for a picture that isn't there yet.
+- **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds.
+- **`on` and `off`** say the same for the one that somebody has chosen, such as the tab they are on, and for what nobody can use right now. Without `on`, that one looks as if somebody held it down.
+- **`thick`, `rises` and `leans`** make a thing of it: [Things that one can press](#things-that-one-can-press).
+
+No box gets another size or place below the mouse. Whatever `rises` only looks nearer.
+
+### A switch
+
+A `toggle` has no box around it. So what a look says about its colors is about its track and its knob:
+
+```ts
+import type { BoxLook } from "@fitzzero/quickdraw-ui/flesh";
+
+const toggle: BoxLook = {
+  high: 44,
+  line: 1,
+  fill: 0xffffffff,
+  edge: 0x5c6470ff,
+  press: { fill: 0xe3e6ebff },
+  on: { fill: 0x0b6b4bff, edge: 0xffffffff },
+  off: { edge: 0xb9bec7ff, ink: 0x6b7280ff },
+};
+```
+
+- **`fill`** is its track, and **`edge`** the line around that, and also its knob.
+- **`on`** says what the two look like while it's on. **`press`** is for holding it down, and **`off`** for one that nobody can use, as everywhere.
+- **`ink`** is for the words beside it. A `shadow` and a `glow` go around the track.
 
 ## Things that one can press
 

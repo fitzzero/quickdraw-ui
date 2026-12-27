@@ -69,7 +69,7 @@ const chats: Screen<State> = {
 - **An item is known by its `id`.** So a row stays the same one when it moves, with its focus. A text or a number is its own `id`.
 - **A row runs again only when its item is another one,** or the third value of `each`, which all rows share. So an item gets replaced, never changed: `{ ...chat, name }`.
 - **Whatever a row shows comes from its item, or from that third value.** For today's date, it's `each(plants, (plant, today) => ({ ... }), today)`. `set` is always the same one, so a row may also take it from around itself. When all rows need several things, put them into an object, and hand on the same one as long as nothing in it has changed.
-- **A row glides to its new place** when its list changes, and those that make room for it do so as well. One that comes fades in, and one that goes fades out. An app has nothing to do for that, because it's the `id` of an item that says which row is which. A row that goes from one list and comes in another one with the same change is still the same row when both lists stand directly in the same box. What one sees is what one presses, also on the way. And only what moves on the screen glides: older messages that come in above a chat move nobody, also when the one below them no longer has to say who wrote it. Whoever wants less motion gets everything at once. A look says how many milliseconds it takes: `many: { moves: 260 }` is for all lists, and `0` is at once. [`moves`](../garden/README.md#what-it-says-about-a-box) can also be for the rows of a single one.
+- **A row glides to its new place** when its list changes, and those that make room for it do so as well. One that comes fades in, and one that goes fades out. An app has nothing to do for that, because it's the `id` of an item that says which row is which. A row that goes from one list and comes in another one with the same change is still the same row when both lists stand directly in the same box. What one sees is what one presses, also on the way. And only what moves on the screen glides: older messages that come in above a chat move nobody, also when the one below them no longer has to say who wrote it. Whoever wants less motion gets everything at once. A look says how many milliseconds it takes: `many: { moves: 260 }` is for all lists, and `0` is at once. [`moves`](looks.md#what-it-says-about-a-box) can also be for the rows of a single one.
 - **In a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls),** what one sends oneself comes into sight wherever one was, as long as it's in the state when the press is over. So show it at once, and let the server confirm it later. Until then it can stand in a list of its own, right after all others, and nobody sees it go over from there. For that it keeps its `id`, so the app gives it one, and not only the server. [`demo/talk`](../demo/talk/screen.ts) does it like that.
 - **A list of more than 200 rows** wants a height for them: [Speed](speed.md#long-lists).
 
@@ -156,7 +156,19 @@ function go(address: string): void {
 addEventListener("popstate", ({ state }) => {
   page.show(pageAt(location.pathname), { at: state ?? "start" });
 });
+element.addEventListener("click", (event) => {
+  const { target, button, ctrlKey, metaKey, shiftKey, altKey } = event;
+  const link = target instanceof Element ? target.closest("a") : null;
+  const isPlain = button === 0 && !(ctrlKey || metaKey || shiftKey || altKey);
+  if (link?.href && isPlain && !link.hasAttribute("download") && link.origin === location.origin) {
+    event.preventDefault();
+    go(link.pathname);
+  }
+});
 ```
+
+- **The engine leaves a link to the browser,** so one that nobody takes loads the whole page anew. An app that has several pages takes the press itself, as the last lines do. `element` is the one that `play` got, also in a shadow root.
+- **Only a plain press is yours,** and so is Enter. With Ctrl, Shift or the middle button, somebody wants the page in another tab or window. That, a download and a link to another origin are the browser's.
 
 ## While you develop
 
