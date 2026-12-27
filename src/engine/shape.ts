@@ -14,8 +14,8 @@ export const PICTURE = 1;
 export const CROSSED = 2;
 /** A box that ends softly, as a shadow does. */
 export const SOFT = 3;
-/** With this on top of its kind, the edge of a box has gaps. */
-export const DOTTED = 4;
+/** With this on top of its kind, the edge of a box has gaps. All kinds stay below it. */
+export const DOTTED = 8;
 /** Corners and edges are kept in sixteenths of a pixel. */
 const PARTS = 16;
 

@@ -64,13 +64,13 @@ export const AWAY = `float away(vec4 area, float round) {
  * first quickly and then slowly.
  */
 export const BOX = `    float outside = away(box, sizes.x);
-    float sort = mod(sizes.w, 4.0);
+    float sort = mod(sizes.w, 8.0);
     if (sort == 3.0) {
       float far = pow(clamp(1.0 + outside / sizes.y, 0.0, 1.0), 0.625);
       color = inside * (1.0 - pow(1.0 - inside.a, 1.0 - far)) / inside.a;
     } else {
     float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
-    if (sizes.w > 3.5) {
+    if (sizes.w > 7.5) {
       float dot = max(1.0, sizes.y) * 2.0;
       vec2 straight = step(vec2(sizes.x), min(here, size - here));
       covered *= 1.0 - max(straight.x, straight.y) * step(dot, mod(here.x + here.y, dot * 2.0));
