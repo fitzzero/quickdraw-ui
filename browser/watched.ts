@@ -18,10 +18,19 @@ interface Bench {
   /** Another agent, once there is one. */
   other?: Seat;
 }
-interface Lab {
-  readonly board: { readonly where: (at: string) => { readonly wide: number } | undefined };
+interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly wide: number;
+  readonly high: number;
 }
-type Places = Readonly<Record<string, readonly [x: number, y: number]>>;
+interface Lab {
+  readonly board: { readonly where: (at: string) => Rect | undefined };
+}
+interface Beside {
+  readonly places?: Readonly<Record<string, readonly [x: number, y: number]>>;
+  readonly notes?: readonly object[];
+}
 /** Whoever draws: Ada's agent, another one, or she herself. */
 export type By = "agent" | "other" | "Ada";
 /** Whatever Ben sees, and the time that passes for both windows. */
@@ -36,15 +45,28 @@ export class Watched {
     this.frame = page.frames().find((one) => one.url().endsWith("ben")) as Frame;
   }
   /** Two windows, and their clocks stand still. */
-  static async open(page: Page, text = ""): Promise<Watched> {
+  static async open(page: Page, text = "", isFinger = false): Promise<Watched> {
     await page.clock.install({ time: new Date("2026-01-01T10:00:00") });
-    const both = await Board.together(page, text);
+    const both = await Board.together(page, text, isFinger);
     await page.clock.pauseAt(new Date("2026-01-01T11:00:00"));
     const watched = new Watched(page, both);
+    for (const one of both) {
+      one.pass = (milliseconds) => watched.pass(milliseconds);
+    }
     await watched.pass(1000);
-    await page.evaluate(() => (window as unknown as Bench).agent.hand({ does: "thinks" }));
+    await watched.hand({ does: "thinks" });
     await watched.pass(100);
     return watched;
+  }
+  /** The agent says what it does, or Ada's window does that. */
+  hand(does: object, by: "agent" | "Ada" = "agent"): Promise<void> {
+    return this.page.evaluate(
+      ([now, who]) => {
+        const { agent, seats } = window as unknown as Bench;
+        (who === "Ada" ? seats[0] : agent)?.hand(now);
+      },
+      [does, by] as const,
+    );
   }
   /** Ben has an agent, too. */
   addAgent(): Promise<void> {
@@ -64,14 +86,14 @@ export class Watched {
     return this.page.clock.fastForward(milliseconds);
   }
   /** The agent draws, or somebody else. Ben has seen one picture of that. */
-  async draw(changes: readonly object[], places: Places = {}, by: By = "agent"): Promise<void> {
-    await this.send(changes, places, by);
+  async draw(changes: readonly object[], beside: Beside = {}, by: By = "agent"): Promise<void> {
+    await this.send(changes, beside, by);
     // So long a stroke is on its way, there and back, and then comes the picture.
     await this.pass(60);
     await this.pass(20);
   }
-  send(changes: readonly object[], places: Places, by: By): Promise<void> {
-    const sent = { id: `stroke ${++this.strokes}`, changes, beside: { places } };
+  send(changes: readonly object[], beside: Beside, by: By): Promise<void> {
+    const sent = { id: `stroke ${++this.strokes}`, changes, beside };
     return this.page.evaluate(
       ([stroke, who]) => {
         const { agent, other = agent, seats } = window as unknown as Bench;
@@ -93,6 +115,10 @@ export class Watched {
       (all) => all.filter((path) => (window as unknown as Lab).board.where(path) !== undefined),
       paths,
     );
+  }
+  /** Where a box is in his window right now. */
+  where(path: string): Promise<Rect | undefined> {
+    return this.frame.evaluate((at) => (window as unknown as Lab).board.where(at), path);
   }
   /** How many pictures his window asks for in this time. */
   async pictures(milliseconds: number): Promise<number> {
