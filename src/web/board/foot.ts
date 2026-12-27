@@ -10,6 +10,8 @@ import type { Surface } from "#web/board/surface";
 /** One press makes everything so many times as large. */
 const STEP = 1.25;
 
+/** How near one is. */
+export const inPercent = (zoom: number): string => `${Math.round(zoom * 100)}%`;
 /** The middle of what one sees stays where it is. */
 export function zoomTo(surface: Surface, zoom: number): void {
   const { pane } = surface;
@@ -57,7 +59,7 @@ export function footOf(
   const zoom: readonly Item[] = [
     slim("further", "Further away", () => zoomBy(surface, false)),
     {
-      ...{ icon: "zoom", says: `${Math.round(view.zoom * 100)}%`, isBare: true },
+      ...{ icon: "zoom", says: inPercent(view.zoom), isBare: true },
       onPress: () => zoomTo(surface, 1),
     },
     slim("nearer", "Nearer", () => zoomBy(surface, true)),
@@ -71,15 +73,15 @@ export function footOf(
   const more: Item = { icon: "more", id: "others", says: "Menu", isSlim: true, opens: others };
   const [all, ...pages] = waysOf(surface).map((one) => ({ ...one, isSlim: true }));
   const back = canDraw ? backOf(surface) : [];
-  // Pages come and go, and in a narrow window the bar of the selection comes in the place of this one. Whoever takes back
-  // twice still presses the same button twice.
+  // Pages come and go, and in a narrow window the bar of the selection comes in the place of this one. Whoever takes
+  // back twice still presses the same button twice.
   return {
     always: isNarrow
       ? [back, [...(all ? [all] : []), ...pages, more]]
       : [zoom, all ? [all] : [], back, [...pages, more]],
   };
 }
-/** All of that and what is about the selection, for a narrow window. One can always take back, and the rest is behind "More". */
+/** All of that and what is about the selection, for a narrow window. What there is no room for goes behind "More". */
 export function inOne(
   { about, comes = [] }: Groups,
   surface: Surface,

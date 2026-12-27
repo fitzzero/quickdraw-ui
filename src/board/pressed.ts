@@ -1,5 +1,5 @@
-// What somebody means who only presses with a tool, and doesn't pull: the box at that point, or the gap between two others,
-// and something that is as large as it is by itself.
+// What somebody means who only presses with a tool, and doesn't pull: the box at that point, or the gap between two
+// others, and something that is as large as it is by itself.
 import { type Home, homesFor } from "#board/home";
 import type { Landing } from "#board/land";
 import type { Laid } from "#board/lay";

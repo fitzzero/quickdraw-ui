@@ -139,6 +139,14 @@ export class Bar {
     }
     return part;
   }
+  /** This button says something else, and nothing else in the bar changes for that. */
+  tell(id: string, says: string): void {
+    const button = this.buttons.get(id);
+    const item = button && this.items.get(button);
+    if (item && item.says !== says) {
+      this.buttonFor({ ...item, says });
+    }
+  }
   /** The panel closes when what it was open for is gone. */
   private fill(): void {
     const { opened, items, choose, inside } = this;

@@ -1,5 +1,5 @@
-// The three bars of a board, and where they stand: the tools at the top, or near the thumb where there is little room, what
-// is about the whole board at the lower left, and what is about the selection right beside that.
+// The three bars of a board, and where they stand: the tools at the top, or near the thumb where there is little room,
+// what is about the whole board at the lower left, and what is about the selection right beside that.
 import type { Rect } from "#board/rect";
 import { end } from "#board/rect";
 import type { Pane } from "#board/view";
@@ -87,7 +87,7 @@ export class Bars {
     const room = wide - EDGE * 2;
     this.all.forEach((bar) => bar.fit(room));
   }
-  /** Brings the bar of what is selected to that. `rect` is where one sees it in the window. It's called with each picture. */
+  /** Brings the bar of what is selected to that, before each picture. `rect` is where one sees it in the window. */
   place(rect: Rect | undefined, isPage: boolean, pane: Pane): void {
     const { element } = this.about;
     element.classList.toggle("away", rect === undefined);

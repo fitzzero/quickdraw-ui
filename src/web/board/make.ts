@@ -1,5 +1,5 @@
-// What a hand makes with a tool that is for one thing: by a pull it's as large as that, and by a click as large as it is by
-// itself. In a page, that's a box. Beside all pages, only a page can stand there, a part of a back end, or a sentence.
+// What a hand makes with a tool that is for one thing: by a pull it's as large as that, and by a click as large as it is
+// by itself. In a page, that's a box. Beside all pages, only a page can stand there, a part of a back end, or a sentence.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
 import { pageAhead } from "#web/board/aim";

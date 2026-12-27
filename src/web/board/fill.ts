@@ -5,7 +5,7 @@ import { Bars } from "#web/board/bars";
 import type { Clipboard } from "#web/board/clipboard";
 import { itemsOf, where } from "#web/board/commands";
 import type { Field } from "#web/board/field";
-import { footOf, inOne } from "#web/board/foot";
+import { footOf, inOne, inPercent } from "#web/board/foot";
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 import { toolsOf } from "#web/board/toolbar";
@@ -13,8 +13,8 @@ import { toolsOf } from "#web/board/toolbar";
 export function fill(bars: Bars, surface: Surface, field: Field, clipboard: Clipboard): void {
   const { pane, act, tools, talk } = surface;
   const isNarrow = pane.wide < WIDE;
-  // Whoever types, or pulls something, has no hand left for that. It would only be in the way of whoever is about to draw,
-  // or points at boxes for a thread.
+  // Whoever types, or pulls something, has no hand left for that. It would only be in the way of whoever is about to
+  // draw, or points at boxes for a thread.
   const isElsewhere = !tools.isSelecting || talk?.isWriting === true;
   const isBusy = field.isOpen || act !== undefined || isElsewhere;
   const about = isBusy ? undefined : itemsOf(surface, field, clipboard);
@@ -30,21 +30,21 @@ export function fill(bars: Bars, surface: Surface, field: Field, clipboard: Clip
     bars.close();
   }
 }
-/** Beside a box, a sentence, or the words of an arrow. */
-export function placeAbout(bars: Bars, surface: Surface): void {
-  const { picked, pane } = surface;
+/** Right before a picture: the bar of the selection goes along with that, and one reads how near one is now. */
+export function place(bars: Bars, surface: Surface): void {
+  const { picked, pane, view } = surface;
   bars.place(whereSelected(surface), picked?.includes(".") === false, pane);
+  bars.foot.tell("zoom", inPercent(view.zoom));
 }
-/** Where one sees what is selected, in the window. */
+/** Where one sees what is selected, in the window: a box, a sentence, or the words of an arrow. */
 function whereSelected(surface: Surface): ReturnType<typeof where> {
   const { picked, noted, led, view, pane, sentences } = surface;
   if (picked !== undefined) {
     return where(surface, picked);
   }
-  const words = sentences.from(view.zoom).find(({ id }) => id === noted)?.rect;
-  return words
-    ? rectOnPane(view, pane, words)
-    : led === undefined
-      ? undefined
-      : wordsSeen(surface).get(led);
+  if (led !== undefined) {
+    return wordsSeen(surface).get(led);
+  }
+  const words = noted && sentences.from(view.zoom).find(({ id }) => id === noted)?.rect;
+  return words ? rectOnPane(view, pane, words) : undefined;
 }

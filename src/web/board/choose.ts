@@ -1,6 +1,6 @@
-// The panel of a bar: what a box can be, what the bar has no room for, or a list of pages. It opens above the bar, near the
-// thumb, or below one that stands at the top. Something else can stand above all of that, such as a field to type in. The bar fills it, and
-// knows what a press on each of them does.
+// The panel of a bar: what a box can be, what the bar has no room for, or a list of pages. It opens above the bar, near
+// the thumb, or below one that stands at the top. Something else can stand above all of that, such as a field to type
+// in. The bar fills it, and knows what a press on each of them does.
 import { put } from "#web/board/put";
 import { EDGE, PAD } from "#web/board/style";
 

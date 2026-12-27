@@ -28,7 +28,7 @@ export function placeOfNext(surface: Surface, [x, y]: Point, thing: Thing): Rect
   const { wide, high } = sizeOfNext(surface, thing);
   return surface.freePlace({ x: x - wide / 2, y: y - high / 2, wide, high });
 }
-/** What somebody means who pulls this, at such a place as well: the page of a phone or of a desk, or a part as wide as that. */
+/** What somebody means who pulls this, at such a place as well: a page for a phone or a desk, or a part as wide as that. */
 export function pageOfPull(surface: Surface, from: Point, to: Point, thing: Thing): Rect {
   const { x, y, wide } = between(from, to);
   return surface.freePlace(

@@ -1,7 +1,7 @@
 // An open board: the surface with what it shows, and everything that listens to somebody.
 import { lookFirst } from "#web/board/commands";
 import { Company } from "#web/board/company";
-import { fill, placeAbout } from "#web/board/fill";
+import { fill, place } from "#web/board/fill";
 import { HandsOn } from "#web/board/hands-on";
 import type { Options } from "#web/board/open";
 import { measureOf, newPaint, type Paint } from "#web/board/paint";
@@ -26,8 +26,6 @@ export class Opened {
   private paint: Paint;
   /** What was on the board when it was opened has come into sight. */
   private hasLooked = false;
-  /** How near one was in the last picture, in percent. */
-  private zoom = 0;
 
   constructor(root: HTMLElement, options: Options) {
     const { signal } = this.over;
@@ -89,12 +87,7 @@ export class Opened {
     this.hasLooked ||= company.following.whom !== undefined || lookFirst(surface);
     hands.step();
     company.step();
-    placeAbout(panel.bars, surface);
-    const zoom = Math.round(surface.view.zoom * 100);
-    if (zoom !== this.zoom) {
-      this.zoom = zoom;
-      this.refresh();
-    }
+    place(panel.bars, surface);
     if (window.devicePixelRatio !== this.paint.density) {
       this.renew();
     }
