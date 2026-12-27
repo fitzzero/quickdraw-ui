@@ -68,7 +68,9 @@ for (const [hand, by] of [
         expect(await newIn(board, shape), `${tool}`).toBe(wanted);
         // It's selected, and the tool has done its work.
         await board.expectTool("Select");
-        await expect(board.button(isTyped ? "Words: Ask" : `Name: ${tool}`)).toBeVisible();
+        // Words stand in quotes, and a name doesn't.
+        const label = wanted.includes('"Ask"') ? "Words: Ask" : `Name: ${isTyped ? "Ask" : tool}`;
+        await expect(board.button(label)).toBeVisible();
         for (let k = 0; k < 2 && (await board.kept()).text !== before.text; k++) {
           await page.keyboard.press("Control+z");
         }
