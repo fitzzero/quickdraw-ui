@@ -40,7 +40,7 @@ export interface Press {
   /** The name of the arrow there. One can press it, but whoever pulls means what is below it. */
   readonly led?: string | undefined;
   /** It's on the dot that an arrow comes out of. */
-  readonly isDot?: boolean;
+  readonly isDot?: boolean | undefined;
   readonly edges: ConstructorParameters<typeof Stretching>[2];
   readonly timer: number;
   /** The hand has waited, so now a finger draws on the board and doesn't push it. */

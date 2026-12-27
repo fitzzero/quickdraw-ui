@@ -158,8 +158,9 @@ const OUT = 18;
  * a finger takes the edges in their middle, and begins the next box beside the upper one. It stays in sight.
  */
 export function dotAt(surface: Surface): Point | undefined {
-  const { picked, view, pane, dot, act } = surface;
-  const rect = dot > 0 && !act && picked !== undefined ? seenRect(surface, picked) : undefined;
+  const { picked, view, pane, dot, act, canDraw } = surface;
+  const isThere = dot > 0 && canDraw && !act && picked !== undefined;
+  const rect = isThere ? seenRect(surface, picked) : undefined;
   if (!rect) {
     return undefined;
   }

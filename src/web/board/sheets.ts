@@ -3,8 +3,9 @@
 import type { Sized } from "#board/arrange";
 import { type Laid, layPage, type Means, numberOf, rectOf } from "#board/lay";
 import type { Point, Rect } from "#board/rect";
+import type { Follow } from "#board/strokes";
 import { around, entryAt } from "#bones/address";
-import { type Box, entriesOf, type Tree } from "#bones/tree";
+import { type Box, entriesOf, isSame, type Tree } from "#bones/tree";
 import type { Cell } from "#engine/page";
 import { type Drawn, newDrawn } from "#engine/part";
 import { Glide } from "#web/board/glide";
@@ -42,9 +43,13 @@ export const seenOn = ({
       const rect = rectOf(part, cell.at);
       return { cell, rect: { ...rect, x: rect.x + x, y: rect.y + y } };
     });
-/** The same for one box. */
-export function seenRect({ sheets }: { readonly sheets: Sheets }, path: string): Rect | undefined {
-  const sheet = sheets.all.find(({ name }) => name === path.split(".")[0]);
+/** The same for one box. `page` is the name of its page. */
+export function seenRect(
+  { sheets }: { readonly sheets: Sheets },
+  path: string,
+  page = path.split(".")[0],
+): Rect | undefined {
+  const sheet = sheets.all.find(({ name }) => name === page);
   const at = sheet ? numberOf(sheet.glide.goal.page, path) : -1;
   if (!sheet?.glide.part.isThere[at]) {
     return undefined;
@@ -52,6 +57,8 @@ export function seenRect({ sheets }: { readonly sheets: Sheets }, path: string):
   const rect = rectOf(sheet.glide.part, at);
   return { ...rect, x: rect.x + sheet.at[0], y: rect.y + sheet.at[1] };
 }
+/** Whether a page still says the same. A stroke makes it another object, also when that changes nothing. */
+export const saysSame = (one: Box | undefined, two: Box | undefined): boolean => isSame(one, two);
 
 export class Sheets {
   all: readonly Sheet[] = [];
@@ -62,11 +69,11 @@ export class Sheets {
    * Brings the pages in line with the drawing. Only those that changed are laid out again. With other means,
    * all of them are: another skin, a font that has arrived, or something else on top.
    */
-  follow(tree: Tree, means: Means, moved: ReadonlyMap<string, string> = new Map()): void {
+  follow(tree: Tree, means: Means, to: Follow = (path) => path): void {
     const isNew = means !== this.means;
     if (tree !== this.tree || isNew) {
       // A page that got another name is still the same one.
-      const before = new Map(this.all.map((sheet) => [moved.get(sheet.name) ?? sheet.name, sheet]));
+      const before = new Map(this.all.map((sheet) => [to(sheet.name), sheet]));
       this.all = tree.boxes.map((box) => sheetOf(tree, box, means, isNew, before.get(box.name)));
       [this.tree, this.means] = [tree, means];
     }

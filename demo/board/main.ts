@@ -31,10 +31,9 @@ function keep(): void {
 }
 const root = document.getElementById("board");
 if (root) {
-  const board = openBoard(root, { wire, me: { id: "me", name: "Me" }, skin: bones });
-  // For the tests, and for whoever wants to try it in the console: `board.look("all")`. What goes into the wire
-  // comes from somebody else.
-  Object.assign(window, { board, wire });
+  const board = openBoard(root, { wire, skin: bones });
+  // For the tests, and for whoever wants to try it in the console: `board.look("all")`.
+  Object.assign(window, { board });
   if (isKept) {
     wire.follow(() => queueMicrotask(keep));
   }

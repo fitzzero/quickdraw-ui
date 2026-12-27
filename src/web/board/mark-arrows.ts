@@ -14,9 +14,9 @@ export function markArrows(over: Over, surface: Surface, field: Field, words: Le
   const { hand, ground } = over.tint;
   const letters = titleLetters(words);
   const isMeant = ({ name }: Lead): boolean => name === surface.led || name === surface.hovered;
-  const leads = leadsSeen(surface);
   // What the hand means lies on top, so one can read it wherever words lie over each other.
-  for (const lead of [...leads.filter((one) => !isMeant(one)), ...leads.filter(isMeant)]) {
+  const inOrder = [...leadsSeen(surface)].sort((one, two) => +isMeant(one) - +isMeant(two));
+  for (const lead of inOrder) {
     const isOn = isMeant(lead);
     drawArrow(over, lead.path, isOn ? 3 : 2);
     const rect = wordsOf(surface, lead, (text) => over.wideOf(text, letters));
@@ -58,11 +58,12 @@ export function drawArrow(over: Over, path: Path, line = 2, share = 1): void {
 function drawCorner(over: Over, [x, y]: Point, to: Point, line: number): void {
   const [wide, high] = [Math.abs(to[0] - x), Math.abs(to[1] - y)];
   const [right, down] = [Math.sign(to[0] - x) || 1, Math.sign(to[1] - y) || 1];
+  const half = line / 2;
   const at = (far: number): Point => [
-    x + right * Math.max(wide + far, line / 2),
-    y + down * Math.max(high + far, line / 2),
+    x + right * Math.max(wide + far, half),
+    y + down * Math.max(high + far, half),
   ];
-  const from: Point = [x - (right * line) / 2, y - (down * line) / 2];
-  const round = Math.min(ROUND, wide, high) + line / 2;
+  const from: Point = [x - right * half, y - down * half];
+  const round = Math.min(ROUND, wide, high) + half;
   over.part(between(from, at(0)), between(from, at(AWAY)), { line, round });
 }

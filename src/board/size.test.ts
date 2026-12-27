@@ -51,6 +51,19 @@ it("sits where it was drawn", () => {
   expect(facts(2, 370, 390, 60)).toEqual({ wide: 400, high: 60, at: "middle" });
 });
 
+it("lets a line of text follow the one before it, also when somebody leaves a bit of room", () => {
+  const before = { rect: { x: 0, y: 0, wide: 268, high: 24 }, side: "start" } as const;
+  const inner = { x: 0, y: 0, wide: 268, high: 104 };
+  const card: Slot = { ...EMPTY, inner, gap: 8, before };
+  // 26 pixels further down than the first line would have it. Without that line, it's the middle of the card.
+  expect(facts(1, 58, 266, 28, card)).toEqual({ high: 28 });
+  expect(facts(1, 38, 266, 28, { ...EMPTY, inner })).toEqual({ wide: 268, high: 28, at: "middle" });
+  // Right at the lower edge it stays there, and so does something that is no line.
+  expect(facts(1, 74, 266, 28, card)).toEqual({ high: 28, at: "bottom" });
+  const high = { ...card, inner: { ...inner, high: 200 } };
+  expect(facts(1, 78, 60, 60, high)).toEqual({ wide: 60, high: 60, at: "left middle" });
+});
+
 it("goes along with a neighbor in the middle, or with the one at the end", () => {
   const middle = { rect: { x: 150, y: 370, wide: 100, high: 60 }, side: "middle" } as const;
   // Between the top and the one in the middle.

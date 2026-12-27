@@ -15,7 +15,7 @@ import {
 } from "#board/rect";
 import { route } from "#board/route";
 import { arrowAt, arrowName } from "#bones/address";
-import type { Act } from "#web/board/act";
+import type { Act, Follow, Tells } from "#web/board/act";
 import { BESIDE } from "#web/board/aim";
 import { drawArrow } from "#web/board/mark-arrows";
 import type { Over } from "#web/board/over";
@@ -30,7 +30,7 @@ export class DrawArrow implements Act {
   readonly cursor = "crosshair";
   readonly ghosts = [];
   private readonly surface: Surface;
-  private readonly from: string;
+  private from: string;
   private readonly ask: Ask;
   /** The box below the hand. With the keyboard there is no hand. */
   private readonly find: (() => string | undefined) | undefined;
@@ -57,8 +57,15 @@ export class DrawArrow implements Act {
     surface.ears.wake();
     return k >= 0 || key === "Enter";
   }
+  follow(to: Follow): void {
+    [this.from, this.to] = [to(this.from), this.to && to(this.to)];
+  }
   end(): void {
     const { surface, from, to = from, ask } = this;
+    if (!surface.has(from)) {
+      surface.lose(from);
+      return;
+    }
     const arrow = { from, to, does: "" };
     const name = arrowName(arrow);
     const isNew = !arrowAt(surface.copy.shown, name);
@@ -69,14 +76,16 @@ export class DrawArrow implements Act {
       }
     }
   }
+  get tells(): Tells {
+    return { does: "draws", box: this.from };
+  }
   show(over: Over): void {
     const { surface, from, to = from, at } = this;
     const [first, last] = [seenRect(surface, from), seenRect(surface, to)];
     if (first && last) {
-      const goal = at ? { x: at[0], y: at[1], wide: 0, high: 0 } : last;
-      if (goal !== last || to !== from) {
-        drawArrow(over, route({ from: first, to: goal, others: surface.sheets.all.map(rectOn) }));
-      }
+      // With the keyboard it begins as one from the box to itself, so one sees that there is one.
+      const goal = at ? between(at, at) : last;
+      drawArrow(over, route({ from: first, to: goal, others: surface.sheets.all.map(rectOn) }));
       over.box(last, { edge: over.tint.hand, line: 2, out: 3 });
     }
   }
@@ -84,12 +93,16 @@ export class DrawArrow implements Act {
 /** The nearest box in this direction, whichever page it's on. What is in a box comes after the box itself. */
 function nextTo(surface: Surface, path: string, way: Way, isEnd: boolean): string {
   const here = seenRect(surface, path);
+  if (!here) {
+    return path;
+  }
+  const along = (rect: Rect): number => (isEnd ? start(rect, way) : -end(rect, way));
+  const beside = (rect: Rect): number => center(rect, other(way));
   let [best, least] = [path, Number.POSITIVE_INFINITY];
-  for (const sheet of here ? surface.sheets.all : []) {
+  for (const sheet of surface.sheets.all) {
     for (const { cell, rect } of seenOn(sheet)) {
-      const [one, two] = isEnd ? [here as Rect, rect] : [rect, here as Rect];
-      const far = isEnd ? start(two, way) - start(one, way) : end(two, way) - end(one, way);
-      const cost = far + 2 * Math.abs(center(one, other(way)) - center(two, other(way)));
+      const far = along(rect) - along(here);
+      const cost = far + 2 * Math.abs(beside(rect) - beside(here));
       if (far > 1 && cost < least) {
         [best, least] = [pathOf(sheet.glide.goal.page, cell.at), cost];
       }

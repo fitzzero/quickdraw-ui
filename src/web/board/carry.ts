@@ -4,7 +4,7 @@ import { drop } from "#board/drop";
 import { layPage, numberOf, rectOf } from "#board/lay";
 import type { Reading } from "#board/reading";
 import type { Point, Rect } from "#board/rect";
-import type { Act, Ghost } from "#web/board/act";
+import { type Act, draftOf, type Follow, type Ghost, type Tells } from "#web/board/act";
 import type { Over } from "#web/board/over";
 import { inHand, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
@@ -18,8 +18,8 @@ export class Carry implements Act {
   readonly held: Sheet | undefined;
   private at: Point;
   private readonly surface: Surface;
-  private readonly path: string;
-  private readonly home: string;
+  private path: string;
+  private home: string;
   /** Where the hand has taken it, and how big it was there. */
   private readonly grip: Point;
   private readonly size: Rect;
@@ -71,11 +71,19 @@ export class Carry implements Act {
     const own = { ...rect, x: rect.x - x, y: rect.y - y };
     return drop(laid, { box: path, at: [at[0] - x, at[1] - y], rect: own, slack });
   }
+  follow(to: Follow): void {
+    [this.path, this.home] = [to(this.path), to(this.home)];
+  }
   end(): void {
-    const { surface, reading } = this;
-    if (reading && reading.changes.length > 0 && surface.make(reading.changes)) {
+    const { surface, reading, path } = this;
+    if (!surface.has(path)) {
+      surface.lose(path);
+    } else if (reading && reading.changes.length > 0 && surface.make(reading.changes)) {
       surface.pick(surface.copy.whereIs(reading.box));
     }
+  }
+  get tells(): Tells {
+    return { does: "carries", box: this.path, draft: draftOf(this.rect) };
   }
   show(over: Over): void {
     over.box(this.rect, { edge: over.tint.hand, out: 2 });

@@ -76,12 +76,22 @@ export interface Hand {
 
 /** The board's only door to the outside. An app writes it once. */
 export interface Wire {
+  /** The name of this open page. Its strokes, its hand and its undo go by it. */
+  readonly page: string;
+  /** The whole board first, and again each time the line is back. After that every stroke, in order. */
   follow(heard: (item: Start | Stroke) => void): () => void;
+  /**
+   * What the server said. Without `n`, it's refused for good. It rejects when nobody knows whether the stroke
+   * has arrived. Then the whole board has to come once more through `follow`. After that the board sends the
+   * same stroke again, with the same `id`.
+   */
   send(sent: Sent): Promise<{ n?: number; isTaken?: true; wrong: readonly string[] }>;
   /** At most 20 a second. */
   hand(hand: Hand): void;
   /** Hears other hands, and `{ by, page }` with nothing else in it when a page has gone. */
   hands(heard: (hand: Hand & { by: Who; page: string }) => void): () => void;
+  /** Whether the line is up and whether one may draw, now and each time that changes. Without it, both are so. */
+  line?(heard: (line: { readonly isUp: boolean; readonly canDraw: boolean }) => void): () => void;
 }
 
 const ME: Who = { id: "alone", name: "You" };
@@ -94,7 +104,9 @@ export function alone(start: string | Start = ""): Wire {
   const room = new Room(typeof start === "string" ? { n: 0, text: start, beside: {} } : start);
   const ears = new Set<(item: Start | Stroke) => void>();
   const handEars = new Set<(hand: Hand & { by: Who; page: string }) => void>();
+  const page = `p${Math.random().toString(36).slice(2, 8)}`;
   return {
+    page,
     follow(heard) {
       ears.add(heard);
       heard(room.start());
@@ -117,8 +129,8 @@ export function alone(start: string | Start = ""): Wire {
       });
     },
     hand(current) {
-      room.hold(current, ME, "alone");
-      const shown = { ...current, by: ME, page: "alone" };
+      room.hold(current, ME, page);
+      const shown = { ...current, by: ME, page };
       for (const ear of [...handEars]) {
         ear(shown);
       }

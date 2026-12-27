@@ -5,7 +5,7 @@ import { type Path, piecesOf, routes } from "#board/route";
 import { onPane } from "#board/view";
 import { around, arrowName } from "#bones/address";
 import { isSame } from "#bones/tree";
-import { seenOn, seenRect, type Sheet } from "#web/board/sheets";
+import { seenOn, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
 /** An arrow with its way. */
@@ -16,8 +16,8 @@ export interface Lead {
   readonly pieces: readonly Rect[];
   /** The longest of them. Its words stand there. */
   readonly piece: Rect;
-  /** The pages where it begins and where it ends. */
-  readonly pages: readonly (Sheet | undefined)[];
+  /** The names of the pages where it begins and where it ends. */
+  readonly pages: readonly (string | undefined)[];
 }
 /** With no more pages than this, one sees all arrows. */
 const FEW = 3;
@@ -34,24 +34,25 @@ function leadsOf(surface: Surface): readonly Lead[] {
   if (leads && isSame(before, now)) {
     return leads;
   }
-  const pages = sheets.all.flatMap(({ name }) => seenRect(surface, name) ?? []);
+  const all = sheets.all.flatMap(({ name }) => seenRect(surface, name) ?? []);
   const found = arrows.flatMap((arrow) => {
     const [from, to] = [standFor(surface, arrow.from), standFor(surface, arrow.to)];
     // Of two that nobody sees, both can stand for the same box.
     if (!from || !to || (from.path === to.path && arrow.from !== arrow.to)) {
       return [];
     }
-    const [sheet, other] = [from, to].map(({ path }) => surface.sheetNamed(path.split(".")[0]));
-    const others = sheet && sheet === other ? seenOn(sheet).map(({ rect }) => rect) : pages;
-    return [{ arrow, pages: [sheet, other], from: from.rect, to: to.rect, others }];
+    const pages = [from, to].map(({ path }) => path.split(".")[0]);
+    const sheet = pages[0] === pages[1] ? surface.sheetNamed(pages[0]) : undefined;
+    const others = sheet ? seenOn(sheet).map(({ rect }) => rect) : all;
+    return [{ arrow, pages, from: from.rect, to: to.rect, others }];
   });
   const next = routes(found).map((path, k): Lead => {
-    const { arrow, pages: ends } = found[k] as (typeof found)[number];
+    const { arrow, pages } = found[k] as (typeof found)[number];
     const pieces = piecesOf(path);
     const piece = pieces.reduce((one, two) =>
       two.wide + two.high > one.wide + one.high ? two : one,
     );
-    return { name: arrowName(arrow), does: arrow.does, path, pieces, piece, pages: ends };
+    return { name: arrowName(arrow), does: arrow.does, path, pieces, piece, pages };
   });
   known.set(surface, [now, next]);
   return next;
@@ -76,10 +77,13 @@ export function leadsSeen(surface: Surface): readonly Lead[] {
     {};
   return leadsOf(surface).filter(({ name, pages }) => {
     const isNear = view.zoom > (pages[0] === pages[1] ? WITHIN : BETWEEN);
-    const isHere = sheets.all.length <= FEW || pages.some((sheet) => sheet?.name === page);
+    const isHere = sheets.all.length <= FEW || pages.includes(page);
     return name === led || (isNear && isHere);
   });
 }
+/** Where something stands on the board, by its name: a box, or an arrow with its longest piece. */
+export const seenAt = (surface: Surface, name: string): Rect | undefined =>
+  leadsSeen(surface).find((lead) => lead.name === name)?.piece ?? seenRect(surface, name);
 /** Where its words stand in the window: on its longest piece, or above that when they are longer. */
 export function wordsOf(
   { view, pane }: Surface,

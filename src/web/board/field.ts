@@ -4,11 +4,11 @@ import { isGiven } from "#board/labels";
 import type { Point, Rect } from "#board/rect";
 import { onPane } from "#board/view";
 import { speaks } from "#board/write";
-import { arrowAt, entryAt } from "#bones/address";
-import { leadsSeen } from "#web/board/arrows";
+import { arrowAt, arrowNow, entryAt } from "#bones/address";
+import type { Follow, Tells } from "#web/board/act";
+import { seenAt } from "#web/board/arrows";
 import { say, tell, writeIn } from "#web/board/changes";
 import { WIDEST } from "#web/board/sentences";
-import { seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
 /** What somebody is typing: the name of a box, a sentence on the board, or what an arrow does. */
@@ -50,6 +50,11 @@ export class Field {
   isAt(note: string): boolean {
     return Object.values(this.typed ?? {}).includes(note);
   }
+  /** What others see of it. Nobody can take a box away while somebody types in it. */
+  get tells(): Tells | undefined {
+    const { typed } = this;
+    return typed && { does: "types", ...("path" in typed && { box: typed.path }) };
+  }
   /** `first` is the letter that somebody has typed already. */
   write(path: string, first = ""): void {
     const box = entryAt(this.surface.copy.shown, path)?.box;
@@ -78,9 +83,19 @@ export class Field {
       }
     }
   }
-  /** A new sentence, on a line that somebody has drawn. */
+  /** A new sentence, on a line that somebody has drawn. No other page gives it the same number. */
   writeOn(at: Point): void {
-    this.open({ note: `n${Date.now().toString(36)}`, at }, "", "Write");
+    const { page } = this.surface.copy;
+    this.open({ note: `${page}:${Date.now().toString(36)}`, at }, "", "Write");
+  }
+  /** Somebody has given a box around this one another name, or moved it. */
+  follow(to: Follow): void {
+    const { typed } = this;
+    if (typed && "path" in typed) {
+      this.typed = { path: to(typed.path) };
+    } else if (typed && "led" in typed) {
+      this.typed = { ...typed, led: arrowNow(typed.led, to) };
+    }
   }
   private open(typed: Typed, says: string, hint: string): void {
     const { element, surface } = this;
@@ -98,11 +113,17 @@ export class Field {
     surface.ears.refresh();
     surface.ears.wake();
   }
-  /** Somebody has gone somewhere else with the focus. While that is another window, the field just waits. */
+  /**
+   * Somebody has gone somewhere else with the focus. While that is another window, the field just waits. The
+   * browser only knows a moment later which one it is.
+   */
   private leave(): void {
-    if (document.hasFocus()) {
-      this.finish(true, true);
-    }
+    setTimeout(() => {
+      const { activeElement } = this.element.getRootNode() as ShadowRoot;
+      if (document.hasFocus() && activeElement !== this.element) {
+        this.finish(true, true);
+      }
+    });
   }
   /** Takes the words over, or leaves everything as it was. */
   finish(isKept = true, isLeft = false): void {
@@ -149,10 +170,7 @@ export class Field {
       return;
     }
     const { view, pane } = surface;
-    const rect =
-      "led" in typed
-        ? leadsSeen(surface).find(({ name }) => name === typed.led)?.piece
-        : seenRect(surface, typed.path);
+    const rect = seenAt(surface, "led" in typed ? typed.led : typed.path);
     if (rect) {
       const [x, y] = onPane(view, pane, [rect.x, rect.y]);
       const seen = { x, y, wide: rect.wide * view.zoom, high: rect.high * view.zoom };

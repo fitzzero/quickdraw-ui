@@ -118,11 +118,10 @@ function* pathsOf(
     const [out, across] = [center(from, other(way)), other(way)];
     const [near, far] = start(goal, way) > start(home, way) ? [home, goal] : [goal, home];
     const room = start(far, way) - end(near, way);
-    const isFlat = Math.abs(out - center(to, across)) < 1;
     // Between two pages it turns in the middle, or near one of them.
     const by = Math.min(room / 2, ABOVE);
     const turns: (readonly [along: number, beside?: number])[] =
-      room >= BESIDE || (room > 0 && isFlat) ? [[start(far, way) - by], [end(near, way) + by]] : [];
+      room < BESIDE ? [] : [[start(far, way) - by], [end(near, way) + by]];
     const usual = turns.length;
     turns.push(...sides(spanOf([home, goal]), way).map((along) => [along] as const));
     for (const along of goal === to && !isLoop ? sides(home, way) : []) {

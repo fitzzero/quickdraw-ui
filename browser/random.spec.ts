@@ -3,30 +3,10 @@
 import { expect, type TestInfo, test } from "playwright/test";
 import { Dice } from "#board/robot";
 import { readText } from "#bones/text";
-import { entries } from "#bones/tree";
 import { Board } from "./board";
+import { anyHand, type Point } from "./hands";
 import { expectSame } from "./pictures";
 
-type Point = readonly [x: number, y: number];
-/** Some of them come more often, as with people. */
-const KINDS = [
-  ...(["pull", "pull", "pull", "pull", "pull", "line", "line", "press", "press"] as const),
-  ...(["type", "key", "back", "bar", "bar", "wait", "zoom", "dot", "dot", "arrow"] as const),
-];
-type Kind = (typeof KINDS)[number];
-const WORDS = [
-  "Save",
-  "Due today",
-  "x",
-  "7 days",
-  "a.b",
-  '"',
-  "One: two",
-  "Row",
-  "A long name for a box",
-];
-const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace"];
-const WAYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 const isCi = process.env["CI"] !== undefined;
 /**
  * So many hands for each test. Each test has a number of its own to begin with, so it does something else, and
@@ -55,84 +35,12 @@ for (const { hand, run } of all) {
       dice.from(10, size.height - 80),
     ];
     for (let k = 1; k <= MANY; k++) {
-      const kind = dice.pick(KINDS);
-      await move(board, kind, dice, somewhere);
+      const kind = await anyHand(board, dice, somewhere);
       expect(board.errors, `hand ${k}, a ${kind}`).toEqual([]);
     }
     await expectWhatIsSaid(board, info);
     expect((await board.kept()).text).toContain("screen");
   });
-}
-
-async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point): Promise<void> {
-  const { page } = board;
-  const [from, to] = [somewhere(), somewhere()];
-  switch (kind) {
-    case "pull":
-      return board.pull(from, to, 3);
-    case "line":
-      return board.pull(from, dice.next() < 0.5 ? [to[0], from[1] + 3] : [from[0] + 3, to[1]], 3);
-    case "press":
-      return board.press(from);
-    case "type":
-      await page.keyboard.type(dice.pick(WORDS));
-      return page.keyboard.press(dice.pick(["Enter", "Enter", "Escape"]));
-    case "key":
-      return page.keyboard.press(dice.pick(KEYS));
-    case "back":
-      return page.keyboard.press(dice.pick(["Control+z", "Control+z", "Control+Shift+z"]));
-    case "bar": {
-      const buttons = page.getByRole("toolbar").getByRole("button");
-      const button = buttons.nth(dice.below(await buttons.count()));
-      return button.dispatchEvent("click", { detail: 1 });
-    }
-    case "wait":
-      await board.down(from);
-      await page.waitForTimeout(500);
-      await board.move(from, to, 3);
-      return board.up();
-    case "dot":
-      return pullOut(board, dice, to);
-    case "arrow":
-      for (const key of [">", dice.pick(WAYS), dice.pick(WAYS), "Enter"]) {
-        await page.keyboard.press(key);
-      }
-      return page.keyboard.press(dice.pick(["x", "Enter", "Escape"]));
-    default:
-      return zoom(board, dice, from);
-  }
-}
-/** An arrow out of any box, if that one and its dot are in the window. */
-async function pullOut(board: Board, dice: Dice, to: Point): Promise<void> {
-  const { tree } = readText((await board.kept()).text);
-  const path = dice.pick(entries(tree))?.path ?? "";
-  const { width, height } = board.page.viewportSize() ?? { width: 0, height: 0 };
-  const isIn = ([x, y]: Point): boolean => x > 10 && x < width - 10 && y > 10 && y < height - 80;
-  if (await board.isShown(path)) {
-    const [box, dot] = [await board.spot(path), await board.dot(path)];
-    if (isIn(box) && isIn(dot)) {
-      await board.press(box);
-      await board.pull(dot, to, 3);
-    }
-  }
-}
-async function zoom(board: Board, dice: Dice, [x, y]: Point): Promise<void> {
-  const { page } = board;
-  if (board.isFinger) {
-    const far = dice.pick([0.5, 1.8]);
-    const both = (by: number): readonly Point[] => [
-      [x - 40 * by, y],
-      [x + 40 * by, y + 10],
-    ];
-    await board.fingers(both(1), "touchStart");
-    await board.fingers(both(far), "touchMove");
-    await board.fingers([], "touchEnd");
-    return;
-  }
-  await page.mouse.move(x, y);
-  await page.keyboard.down("Control");
-  await page.mouse.wheel(0, dice.pick([-120, 120]));
-  await page.keyboard.up("Control");
 }
 
 /**

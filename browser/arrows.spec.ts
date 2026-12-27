@@ -24,8 +24,8 @@ async function twoPages(
 }
 /** Whether a line in the color of the hand goes through this point of the window. */
 async function isDrawnAt(board: Board, [x, y]: Point): Promise<boolean> {
-  const hand = await board.page
-    .getByRole("toolbar")
+  const hand = await board
+    .part("bar")
     .evaluate((bar) => getComputedStyle(bar).getPropertyValue("--hand").slice(0, 7));
   const near = [-1, 0, 1].flatMap((down) =>
     [-1, 0, 1].map((right) => [Math.floor(x) + right, Math.floor(y) + down] as const),
@@ -43,17 +43,18 @@ async function behind(board: Board, first: string, second: string): Promise<Poin
 test("an arrow that an agent has drawn shows at once, from the button to the dialog", async ({
   page: tab,
 }) => {
-  const board = await Board.openWith(tab, `${ONE}Confirm: dialog, 340 x 200\n`);
+  await tab.setViewportSize({ width: 1600, height: 760 });
+  const [board] = await Board.together(tab, `${ONE}Confirm: dialog, 340 x 200\n`);
   const at = await behind(board, "One.Save", "Confirm");
   expect(await isDrawnAt(board, at)).toBe(false);
-  // What goes into the wire comes from somebody else.
+  // It comes over the line, as from anybody else.
   await tab.evaluate(() => {
-    const { wire } = window as unknown as { wire: { send: (sent: unknown) => void } };
+    const { seats } = window as unknown as { seats: { send: (sent: unknown) => void }[] };
     const arrow = { from: "One.Save", to: "Confirm", does: "opens" };
-    wire.send({ id: "agent-1", page: "agent", at: 0, changes: [{ do: "connect", arrow }] });
+    seats[1]?.send({ id: "agent-1", page: "agent", at: 0, changes: [{ do: "connect", arrow }] });
   });
+  await expect.poll(() => isDrawnAt(board, at)).toBe(true);
   expect(await board.arrows()).toEqual(["Save -> Confirm: opens"]);
-  expect(await isDrawnAt(board, at)).toBe(true);
   // It ends at the edge of the dialog.
   const { x } = await board.where("Confirm");
   expect(await isDrawnAt(board, [x - 4, at[1]])).toBe(true);

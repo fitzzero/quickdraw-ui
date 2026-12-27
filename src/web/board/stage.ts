@@ -2,6 +2,7 @@
 import type { View } from "#board/view";
 import type { Field } from "#web/board/field";
 import { mark } from "#web/board/marks";
+import type { Others } from "#web/board/others";
 import type { Paint } from "#web/board/paint";
 import { Painting } from "#web/board/painting";
 import type { Sheet } from "#web/board/sheets";
@@ -19,6 +20,7 @@ export class Stage {
   private readonly canvas: HTMLCanvasElement;
   private readonly surface: Surface;
   private readonly field: Field;
+  private readonly others: Others;
   /** Called before each picture. */
   private readonly before: () => void;
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -36,12 +38,12 @@ export class Stage {
   constructor(
     canvas: HTMLCanvasElement,
     surface: Surface,
-    field: Field,
+    { field, others }: { readonly field: Field; readonly others: Others },
     paint: Paint,
     before: () => void,
   ) {
-    [this.canvas, this.surface, this.field] = [canvas, surface, field];
-    [this.paint, this.before] = [paint, before];
+    [this.canvas, this.surface, this.before] = [canvas, surface, before];
+    [this.field, this.others, this.paint] = [field, others, paint];
     this.painting = new Painting(paint);
     this.painter = this.newPainter();
     canvas.addEventListener("webglcontextlost", (event) => {
@@ -112,21 +114,23 @@ export class Stage {
     this.before();
     const { surface, painter, canvas, paint } = this;
     const { pane } = surface;
-    const moves = [this.moveView(passed), this.glide(passed)];
+    const moves = [this.moveView(passed), this.glide(passed), this.others.step(passed)];
     if (surface.view.zoom !== this.zoom) {
       this.zoom = surface.view.zoom;
       this.restsAt = time + REST;
     }
     this.field.place();
+    this.others.place();
     const [wide, high] = [pane.wide, pane.high].map((size) => Math.round(size * paint.density));
     if (wide && high && (canvas.width !== wide || canvas.height !== high)) {
       [canvas.width, canvas.height] = [wide, high];
     }
     const isZooming = time < this.restsAt && this.hasDrawn;
     if (painter?.isReady()) {
-      this.painting.draw(painter, this.seen(isZooming), (over) =>
-        mark(over, surface, this.field, paint.skin.words),
-      );
+      this.painting.draw(painter, this.seen(isZooming), (over) => {
+        this.others.mark(over);
+        mark(over, surface, this.field, paint.skin.words);
+      });
       this.hasDrawn = true;
     }
     if (moves.includes(true) || isZooming || this.isWaiting) {

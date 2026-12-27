@@ -45,6 +45,12 @@ export const around = (path: string): string => path.slice(0, Math.max(0, path.l
 export const arrowName = ({ from, to }: Pick<Arrow, "from" | "to">): string => `${from} -> ${to}`;
 export const arrowAt = ({ arrows }: Tree, name: string | undefined): Arrow | undefined =>
   arrows.find((one) => arrowName(one) === name);
+/** Its name when the boxes have other addresses now. With the address of a single box, it's that one. */
+export const arrowNow = (name: string, to: (path: string) => string): string =>
+  name
+    .split(" -> ")
+    .map((path) => to(path))
+    .join(" -> ");
 
 /** Nobody draws this deep. But somebody can write it, and then nothing shall break. */
 const DEEPEST = 100;

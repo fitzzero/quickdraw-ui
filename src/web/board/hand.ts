@@ -129,9 +129,8 @@ export class Hand {
   }
   /** How far this hand reaches. The dot that an arrow comes out of is as large as it needs that. */
   private reachOf({ pointerType }: PointerEvent): typeof MOUSE {
-    const { surface, desk } = this;
     const reach = pointerType === "touch" ? FINGER : MOUSE;
-    surface.dot = desk.canDraw ? reach.dot : 0;
+    this.surface.dot = reach.dot;
     return reach;
   }
   /** Whether something comes of it when a hand waits here: it draws, or it lifts a box or a page. */
@@ -205,8 +204,8 @@ export class Hand {
   /** What a hand would take here. */
   private find(at: Point, reach: typeof MOUSE): Omit<Press, "at" | "reach" | "timer" | "isHeld"> {
     const { surface, desk } = this;
-    const [x, y] = dotAt(surface) ?? [Number.NaN, Number.NaN];
-    const isDot = Math.hypot(at[0] - x, at[1] - y) < reach.dot / 2;
+    const dot = dotAt(surface);
+    const isDot = dot && Math.hypot(at[0] - dot[0], at[1] - dot[1]) < reach.dot / 2;
     const noted = isDot ? undefined : noteAt(surface, at, reach);
     if (isDot || noted !== undefined) {
       return { isDot, noted, target: undefined, edges: [] };
@@ -266,7 +265,7 @@ export class Hand {
     const { surface, desk, clicked } = this;
     const words = noted ?? led;
     if (words !== undefined) {
-      const isAgain = words === (surface.noted ?? surface.led) && desk.canDraw;
+      const isAgain = words === surface.selected && desk.canDraw;
       (isAgain ? desk.change : surface.note.bind(surface))(words);
       return;
     }
