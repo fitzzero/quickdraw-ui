@@ -136,10 +136,27 @@ export function* wrongAmong(
 }
 const exactly: Look = (tree, address) => entryAt(tree, address) ?? `no box is called "${address}"`;
 
+export const ONLY_USED = "only a button, a link, a field or a switch can be disabled";
+export const ONLY_TURNED = "only a button, a link or a switch can be on";
+/** Whether a box can be disabled, and whether it can be on. That goes with its kind. */
+export const canBeOff = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind);
+export const canBeOn = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind) && kind !== "field";
+
+/** Only what somebody can use can be disabled, and only some of that can be on. */
+function* wrongStates(box: Box): Generator<Mistake> {
+  const { on, disabled } = box;
+  if (on && !canBeOn(box)) {
+    yield [ONLY_TURNED, { on }];
+  }
+  if (disabled && !canBeOff(box)) {
+    yield [ONLY_USED, { disabled }];
+  }
+}
 /** A box at the top has none around it. */
 function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   const { name, kind, words, row, inside = [], same } = box;
   yield* wrongSizes(box);
+  yield* wrongStates(box);
   yield* wrongRest(box, around);
   yield* wrongOnlyIn(box, around);
   if (kind === "screen" && around) {

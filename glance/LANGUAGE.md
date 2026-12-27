@@ -12,7 +12,7 @@ The drawing says what is there. Code decides which state shows, how many of a li
 | 2 inside               | indented below it. In an address a dot says so: `Home.Sidebar` | in the brackets of the box around it: `column({ … })`                                         |
 | 3 screen               | `Home: screen, 1280 x 800`                                     | `Home: screen.wide(1280).high(800)({ … })`                                                    |
 | 4 side by side         | `row`. Without it, from top to bottom                          | `row({ … })` or `column({ … })`, also `service.column({ … })`. Only a screen may leave it out |
-| 5 kind                 | `Save: button`                                                 | `Save: button`                                                                                |
+| 5 kind                 | `Save: button`, `Mute: switch, on`, `Send: button, disabled`   | `Save: button`, `Mute: toggle.on`, `Send: button.disabled`                                    |
 | 6 words                | `Save: button "Save changes"`                                  | `Save: button("Save changes")`                                                                |
 | 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`                      | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`                                              |
 | 8 many                 | `many`                                                         | `.many`                                                                                       |
@@ -42,7 +42,9 @@ One line is one box.
  4 row       what is inside goes from left to right. Without it, from top to bottom.
              A box called Row or Column only puts others in order and shows nothing itself
  5 kind      title, text, picture, button, link, field, switch, 3D model,
-             service, database, files, queue, job, external
+             service, database, files, queue, job, external.
+             on: a switch that is on, or the button or link of the page one is on, such as a tab.
+             disabled: a button, link, field or switch that is there but can't be used
  6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too.
              Links, fields and switches say something as well: "Mute": switch
  7 size      280 wide, 64 high, 12 thick (a solid slab). Without a size a box is as big as what is inside,
