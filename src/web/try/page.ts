@@ -244,6 +244,8 @@ export class TriedPage {
     if (field instanceof HTMLTextAreaElement && this.highs.get(field) !== field.offsetHeight) {
       this.highs.set(field, field.offsetHeight);
       this.settle();
+      // All of it stays in sight, and so does the button beside it. A browser only cares about the line with the cursor.
+      field.scrollIntoView({ block: "nearest" });
     }
   }
   /** Escape closes what is in front first. Without a board, unused keys still reach the page around this one. */
