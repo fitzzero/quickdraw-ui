@@ -61,6 +61,8 @@ const tried = {
   at: () => page?.at(),
   close: () => page?.close(),
 };
+/** What the tests find in the console. */
+export type TriedLab = typeof tried;
 Object.assign(window, { tried });
 if (!location.search.includes("empty")) {
   tried.open(SHOP, "Shop", { onLeave: () => page?.close() });

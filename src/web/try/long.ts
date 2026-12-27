@@ -66,8 +66,10 @@ export class Room {
     const { root } = this;
     return root.getBoundingClientRect().height / (root.offsetHeight || 1) || 1;
   }
-  private rectOf({ id }: Cell): DOMRect | undefined {
-    const element = this.root.querySelector(`.b${id}`);
+  private rectOf({ id, up }: Cell): DOMRect | undefined {
+    const { root } = this;
+    // The page itself never gets smaller than its padding. But that isn't the room that it has.
+    const element = up < 0 ? root : root.querySelector(`.b${id}`);
     return element?.getClientRects().length ? element.getBoundingClientRect() : undefined;
   }
   private lowestOf(cell: Cell): number {

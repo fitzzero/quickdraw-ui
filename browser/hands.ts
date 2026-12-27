@@ -1,5 +1,5 @@
 // Random hands on a board, as people have them: mostly they draw something, and sometimes they press anything at all.
-import type { Locator } from "playwright/test";
+import { expect, type Locator } from "playwright/test";
 import type { Dice } from "#board/robot";
 import type { Change } from "#bones/act";
 import { readText } from "#bones/text";
@@ -47,7 +47,7 @@ const WORDS = [
 const STATES = ["empty", "loading", "Not sent"];
 const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace", "?", "+", "-", "e", "F2"];
 /** Nobody chooses the hand as often as something to draw with. */
-const TOOLS = [..."bbbbpputufiaacchvr"];
+const TOOLS = [..."bbbbpputufiaacchvrgg"];
 /** Whatever one can press in the threads, or for them. */
 const TALKS = ".talks, .pins button, .threads button:not([hidden], [hidden] *)";
 const WAYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
@@ -60,7 +60,36 @@ const NUMBERS = ["0", "12", "120", "300", "9999", "empty", ""];
 export async function anyHand(board: Board, dice: Dice, somewhere: () => Point): Promise<Kind> {
   const kind = dice.pick(KINDS);
   await move(board, kind, dice, somewhere);
+  if ((await board.part("over").count()) > 0) {
+    await tryAny(board, dice);
+  }
   return kind;
+}
+/** The hand has opened a page. So it presses and types whatever is there, and then goes back to the board. */
+async function tryAny(board: Board, dice: Dice): Promise<void> {
+  const { page, isFinger } = board;
+  const over = board.part("over");
+  const fields = over.getByRole("textbox");
+  for (let k = dice.below(8); k > 0; k--) {
+    const count = await fields.count();
+    if (count > 0 && dice.next() < 0.3) {
+      await fields.nth(dice.below(count)).focus();
+      await page.keyboard.type(dice.pick(WORDS));
+      await page.keyboard.press(dice.pick(["Enter", "Tab"]));
+    } else {
+      // One of them is the small one that leads back.
+      await pressAny(over.locator("button:visible, a:visible, [data-press]:visible"), dice);
+    }
+  }
+  if (!isFinger && (await over.count()) > 0 && dice.next() < 0.3) {
+    await page.goBack();
+  }
+  // Escape closes one thing after the other: a dialog, the list of what else there is to see, and then the page.
+  for (let k = 0; k < 9 && (await over.count()) > 0; k++) {
+    await page.keyboard.press("Escape");
+    await board.rest();
+  }
+  await expect(over).toHaveCount(0);
 }
 async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point): Promise<void> {
   const { page } = board;

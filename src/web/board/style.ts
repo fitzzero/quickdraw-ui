@@ -76,7 +76,7 @@ kbd svg { width: 10px; height: 10px; stroke-width: 2.4; }
 }
 .corner:empty { display: none; }
 .corner:has([aria-expanded="true"]) { z-index: 2; }
-.start { left: calc(14px + env(safe-area-inset-left)); max-width: calc(50% - 246px); }
+.start { left: calc(14px + env(safe-area-inset-left)); max-width: calc(50% - 265px); }
 .corner.start * { flex-shrink: 1; min-width: 0; }
 .end { right: calc(14px + env(safe-area-inset-right)); }
 .all-keys {

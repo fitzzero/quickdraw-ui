@@ -1,6 +1,9 @@
 // What is around a page that somebody tries: its way from the board and back, what it leaves behind, what it lets the board
 // alone with, and a window that is too small for it.
 import { expect, type Page, test } from "playwright/test";
+import type { Ink } from "#skin/ink";
+import { ink } from "#skin/inks";
+import { colorsAt } from "./pictures";
 import { Trying, WINDOWS } from "./trying";
 
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: WINDOWS.desk });
@@ -208,6 +211,44 @@ test("beside a page, and on a part of the back end, one reads what to press", as
   await page.keyboard.press("Enter");
   await trying.isThere();
   await expect(trying.button("Bag")).toBeVisible();
+});
+
+test("the page is drawn in the ink of the board, also when that is another one by then", async ({
+  page,
+}) => {
+  const trying = await Trying.board(page);
+  const inks = page.getByRole("group", { name: "Ink" });
+  await trying.board.button("Menu").click();
+  await inks.getByRole("button", { name: "violet", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await trying.start();
+  await expect(page.locator(".over canvas")).toBeVisible();
+  /** Beside the page there is the same ground as on the board, but nothing on it. */
+  const beside = async (): Promise<string | undefined> =>
+    (await colorsAt(page, await page.screenshot(), [[60, 200]]))[0];
+  const groundOf = (side: Ink["day"]): string =>
+    `#${(side.board.fill >>> 8).toString(16).padStart(6, "0")}`;
+  expect(await beside()).toBe(groundOf(ink("violet").day));
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(beside).toBe(groundOf(ink("violet").night));
+  await page.evaluate((green) => {
+    (window as unknown as { board: { setInk: (one: Ink) => void } }).board.setInk(green);
+  }, ink("green"));
+  await expect.poll(beside).toBe(groundOf(ink("green").night));
+  await expect(trying.button("Bag")).toBeVisible();
+  await trying.back.click();
+  await trying.isBack();
+});
+
+test("when the app closes the board meanwhile, nothing stays either", async ({ page }) => {
+  const trying = await Trying.open(page);
+  expect(await page.evaluate(() => history.state !== null)).toBe(true);
+  await page.evaluate(() => {
+    (window as unknown as { board: { close: () => void } }).board.close();
+  });
+  await expect(page.locator("#board > *")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => history.state as unknown)).toBeNull();
+  expect(trying.board.errors).toEqual([]);
 });
 
 /** Counts who listens to the window, to the document, and to what the browser says about the screen. */

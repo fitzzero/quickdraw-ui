@@ -117,15 +117,16 @@ function slide(element: HTMLElement): void {
   const letGo = (): void => {
     down = Number.NaN;
   };
-  element.addEventListener("pointerdown", ({ clientY, button }) => {
+  element.addEventListener("pointerdown", ({ clientY, button, pointerId, target }) => {
     [down, before, isPushed] = [button === 0 ? clientY : Number.NaN, by, false];
-  });
-  element.addEventListener("pointermove", ({ clientY, pointerId }) => {
-    const way = clientY - down;
-    if (Math.abs(way) > SLACK && !isPushed) {
-      isPushed = true;
-      element.setPointerCapture(pointerId);
+    if (target instanceof Element) {
+      // A quick hand is somewhere else with its first step. But a press still has to arrive at the button.
+      target.closest("button")?.setPointerCapture(pointerId);
     }
+  });
+  element.addEventListener("pointermove", ({ clientY }) => {
+    const way = clientY - down;
+    isPushed ||= Math.abs(way) > SLACK;
     if (isPushed && !Number.isNaN(way)) {
       const most = ((element.offsetParent?.clientHeight ?? 0) - element.offsetHeight) / 2;
       by = Math.max(-most, Math.min(most, before + way));

@@ -84,7 +84,7 @@ export class TriedPage {
       );
     }
     this.take(next, to);
-    this.settle();
+    this.settle(true);
     if (isOther) {
       this.arrive();
     }
@@ -124,9 +124,12 @@ export class TriedPage {
       this.frame.hold(first.box);
     }
   }
-  /** Gives the page its room. Whatever still doesn't fit into the window scrolls from now on. */
-  private settle(): void {
-    const { frame, trial } = this;
+  /**
+   * Gives the page its room. Whatever still doesn't fit into the window scrolls from now on. `isNew` says that one sees
+   * something else than before.
+   */
+  private settle(isNew = false): void {
+    const { frame, trial, views, shell } = this;
     this.hold();
     const room = new Room(this.shown.drawing, this.page, frame.page);
     const { by, all } = room.below;
@@ -135,6 +138,14 @@ export class TriedPage {
     if (boxes.length > 0) {
       trial.lengthen(boxes);
       this.take(trial.filled());
+      for (const view of isNew ? this.views.filter((one) => !views.includes(one)) : []) {
+        // Chrome would begin at whatever has the focus.
+        view.scrollTop = 0;
+      }
+      if (!isNew) {
+        // The window has become lower, for instance for the keyboard of a phone. One still sees where one types.
+        shell.root.activeElement?.scrollIntoView({ block: "nearest" });
+      }
     }
   }
 
