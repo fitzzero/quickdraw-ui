@@ -78,11 +78,16 @@ export class PagePull {
     const calm = this.follow(raw, off);
     const free = freePlace(calm, taken, view, pane);
     const pulled = how === "drawn" ? CORNER : WHOLE;
-    let options = this.optionsAt(raw, calm, around, pulled, how === "moved" ? off : about(off));
+    const own = how === "moved" ? off : about(off);
+    let options = this.optionsAt(raw, calm, around, pulled, () => own);
     // One that would hang out of the window goes back into it. But not where it's in line with others.
     const isThere = isAt(free, calm) || (isFree(calm, taken) && options.some(isInLine));
     if (!isThere) {
-      options = this.optionsAt(free, free, around, pulled, about(off));
+      // Mostly it only gives way in one direction. In the other one, it's still where the hand has it.
+      const givesWay = (way: Way): boolean => start(free, way) !== start(calm, way);
+      const from = { ...raw, x: givesWay(0) ? free.x : raw.x, y: givesWay(1) ? free.y : raw.y };
+      const offIn = (way: Way): Off => (givesWay(way) ? about(off) : own);
+      options = this.optionsAt(from, free, around, pulled, offIn);
     }
     const { rect, guides, holds, best } = this.settle((isOut) => {
       const canBe = ([x, y]: Point): boolean => isFree({ ...raw, x, y }, taken);
@@ -106,7 +111,7 @@ export class PagePull {
     calm: Rect,
     { view, pane, ...around }: Around,
     pulled: Pulled,
-    off: Off,
+    offIn: (way: Way) => Off,
   ): Options {
     const pages = nearBy(around.pages, from, view, pane);
     return BOTH.map((way) => {
@@ -114,7 +119,7 @@ export class PagePull {
         ...linesTo(way, from, pages, pulled),
         ...gapsTo(way, from, calm, pages, pulled),
       ];
-      return optionsOf(this.holds[way], start(from, way), lines, dotsApart(view.zoom), off);
+      return optionsOf(this.holds[way], start(from, way), lines, dotsApart(view.zoom), offIn(way));
     });
   }
   /** The same for its right edge, its lower one, or both. `raw` is how large the hand has it. */

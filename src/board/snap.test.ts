@@ -111,6 +111,9 @@ describe("a page that somebody carries", () => {
     expect(putAt([1003, -40], around)[0]).toEqual([1008, 24]);
     expect(new PagePull().put(rawAt([1003, 3]), around, "moved").isThere).toBe(true);
     expect(new PagePull().put(rawAt([1003, -40]), around, "moved").isThere).toBe(false);
+    // Up and down it's still where the hand has it, so there nothing further away counts.
+    const narrow = aroundOf([HOME], { view: { x: 300, y: 400, zoom: 1 }, pane: PANE });
+    expect(putAt([900, 15], narrow)).toEqual([[672, 24], []]);
   });
 });
 
