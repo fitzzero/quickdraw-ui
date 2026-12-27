@@ -21,6 +21,7 @@ for (let seed = 1; seed <= PICTURES; seed++) {
   test(`both draw random screen ${seed} the same way`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openPage(page, `random/${seed}`);
+    await expect(page.locator("[data-picture=coming]")).toHaveCount(0);
     const engine = await page.screenshot();
     await flip(page);
     await drawnBy(page, "HTML");
