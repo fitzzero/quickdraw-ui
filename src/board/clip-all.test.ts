@@ -5,7 +5,7 @@ import { readText, writeText } from "#bones/text";
 import type { Tree } from "#bones/tree";
 import { clipAll, spreadIn } from "#board/clip-all";
 import type { ActiveNote } from "#board/beside";
-import { goneTogether } from "#board/gone";
+import { goneTogether } from "#board/gone-together";
 import { type Drawn, pasted, type Says, type Target } from "#board/paste";
 import type { Lies } from "#board/rows";
 import type { Lying } from "#board/several";

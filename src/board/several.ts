@@ -3,7 +3,8 @@
 import { idIn, isWords, wordsCalled } from "#board/at-once";
 import type { ActiveNote } from "#board/beside";
 import { copiesOf } from "#board/copy-of";
-import { type Gone, goneBy, goneTogether } from "#board/gone";
+import type { Gone } from "#board/gone";
+import { goneBy, goneTogether } from "#board/gone-together";
 import type { Point } from "#board/rect";
 import { type Going, PAGE_GAP, type Taken, WORDS_GAP } from "#board/view";
 import type { Beside } from "#board/wire";
