@@ -1,32 +1,26 @@
 // The board as this window has it: what is drawn, what is selected, and what one sees of it. Whatever hands,
 // keys and the bar do goes through here.
-import { end, type Point, type Rect } from "#board/rect";
-import {
-  firstView,
-  freePlace,
-  lookAt,
-  onBoard,
-  onPane,
-  PAGE_GAP,
-  type Pane,
-  reveal,
-  type Taken,
-  type View,
-  WORDS_GAP,
-} from "#board/view";
+import type { Point, Rect } from "#board/rect";
+import { firstView, lookAt, onBoard, onPane, type Pane, reveal, type View } from "#board/view";
 import {
   choose,
   followed,
-  isOnTop,
+  heldOf,
+  idIn,
+  isWords,
   nearestSeen,
   NO_STATES,
+  seenAtOnce,
   seeing,
   type States,
   tidied,
+  together,
+  toggled,
   type Turned,
-} from "#board/states";
+  wordsCalled,
+} from "#board/at-once";
 import { type Follow, Strokes } from "#board/strokes";
-import { around, arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
+import { arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
 import type { Act, Choice, Drawn, Rule } from "#web/board/act";
 import { type Looks, Sentences } from "#web/board/sentences";
 import { rectOn, saysSame, type Sheet, sheetIn, Sheets } from "#web/board/sheets";
@@ -92,6 +86,10 @@ export class Surface {
   picked: string | undefined;
   noted: string | undefined;
   led: string | undefined;
+  /** Or several at once: pages and sentences, or boxes of one page, by their names. There are none, or at least two. */
+  several: readonly string[] = [];
+  /** A finger has no Shift. So with this on, each press adds something to them, or takes it out again. */
+  isAdding = false;
   /** What is below the mouse, by the same names. Or a word for a state, and what a press on it shows. */
   hovered: string | undefined;
   turning: Turned | undefined;
@@ -173,6 +171,7 @@ export class Surface {
   /** Another tool. What the last one would have done here is over. Whoever makes something does that from the front. */
   private turn(): void {
     [this.plan, this.hovered, this.turning] = [undefined, undefined, undefined];
+    this.isAdding = false;
     if (!this.tools.isLooking) {
       this.angle.goToFront();
     }
@@ -219,15 +218,14 @@ export class Surface {
   }
   /** Brings what one sees in line with the drawing. What a hand has to do with can have another address now. */
   private settle(to: Follow): void {
-    const { shown, notes } = this.copy;
-    const { picked, hovered, turning, below, noted, led, act, ears } = this;
-    const now = picked && to(picked);
-    this.picked = now && entryAt(shown, now) ? now : undefined;
+    const { shown } = this.copy;
+    const { hovered, turning, below, led, act, ears } = this;
+    // Those that are gone aren't selected any more, and the others still are.
+    this.hold(this.names.map((name) => (isWords(name) ? name : to(name))));
     this.hovered = hovered && arrowNow(hovered, to);
     this.turning = turning && { ...turning, path: to(turning.path) };
     this.rule = undefined;
     this.below = below && to(below);
-    this.noted = noted && notes.has(noted) ? noted : undefined;
     const name = led && arrowNow(led, to);
     this.led = arrowAt(shown, name) && name;
     this.choice = this.choiceNow(to);
@@ -248,20 +246,14 @@ export class Surface {
   lose(path: string): void {
     this.ears.say(`"${nameIn(path)}" was deleted by someone else.`);
   }
-  /** What lies on top of a page shows only while it, or something in it, is selected. */
-  private get over(): string | undefined {
-    let over = this.picked;
-    while (over && !isOnTop(this.copy.shown, over)) {
-      over = around(over);
-    }
-    return over || undefined;
-  }
   private show(to: Follow = SAME, { isUndone = false, isTaken = false } = {}): void {
     const { shown, places, notes } = this.copy;
-    const { sheets, sentences, over, picked } = this;
+    const { sheets, sentences, picked } = this;
     const before = followed(this.states, to);
-    // One always sees what is selected, also when somebody else has put that into another state.
-    const now = picked === undefined ? before : seeing(shown, before, picked);
+    // One always sees what is selected, also when somebody else has put that into another state. And what lies on top of a
+    // page shows only while it, or something in it, is selected.
+    const { names, over, states: now } = seenAtOnce(shown, before, this.names);
+    this.hold(names);
     // Whatever a hand carries can still become the first box in a state.
     const states = this.act || isTaken ? now : tidied(shown, now, { picked, isUndone });
     if (over !== this.looks.over || states !== this.states) {
@@ -279,18 +271,57 @@ export class Surface {
   // --- what is selected
 
   get selected(): string | undefined {
-    return this.picked ?? this.noted ?? this.led;
+    const { several } = this;
+    return (
+      this.picked ?? this.noted ?? this.led ?? (several.length > 0 ? several.join() : undefined)
+    );
+  }
+  /** The names of all that is selected, whether that's one or several. An arrow never goes with others, and has none. */
+  get names(): readonly string[] {
+    const { picked, noted, several } = this;
+    return picked === undefined ? (noted === undefined ? several : [wordsCalled(noted)]) : [picked];
+  }
+  /** The same, or what is going to be selected once a hand lets go. That's what one sees. */
+  get marked(): readonly string[] {
+    return this.act?.takes ?? this.names;
+  }
+  /** Those of them that are there and go together. */
+  private hold(names: readonly string[]): void {
+    const { shown, notes } = this.copy;
+    const all = names.filter((name) =>
+      isWords(name) ? notes.has(idIn(name)) : entryAt(shown, name),
+    );
+    ({ picked: this.picked, noted: this.noted, several: this.several } = heldOf(together(all)));
   }
   /** Selects a box, or nothing. `isTaken` says that a hand takes it somewhere else right now. */
   pick(path: string | undefined, isTaken = false): void {
-    [this.picked, this.noted, this.led] = [path, undefined, undefined];
+    [this.picked, this.noted, this.led, this.several] = [path, undefined, undefined, []];
     this.show(undefined, { isTaken });
   }
   /** Selects a sentence, or an arrow by its name. */
   note(id: string): void {
-    this.picked = undefined;
+    [this.picked, this.several] = [undefined, []];
     [this.noted, this.led] = arrowAt(this.copy.shown, id) ? [undefined, id] : [id, undefined];
     this.show();
+  }
+  /** Selects all of these at once, as far as they go together. */
+  take(names: readonly string[]): void {
+    this.led = undefined;
+    this.hold(names);
+    this.show();
+  }
+  /** One more, or one less. What can't be selected along with the others begins anew. */
+  toggle(name: string): void {
+    const { names } = this;
+    this.take(toggled(names, name));
+    if (!names.includes(name) && !this.names.includes(name)) {
+      this.take([name]);
+    }
+  }
+  /** From now on each press is about one more, or one less, or that's over. Only whoever has no Shift needs that. */
+  adds(isAdding: boolean): void {
+    this.isAdding = isAdding;
+    this.ears.refresh();
   }
   /** What the mouse is over now, and the page there. */
   hover(hovered: string | undefined, below = this.below, turning?: Turned): void {
@@ -326,7 +357,7 @@ export class Surface {
     this.looks = { ...this.looks, states };
     // With the same press, the word below the mouse has become the one that's shown.
     this.turning = undefined;
-    this.picked = this.picked && nearestSeen(this.copy.shown, states, this.picked);
+    this.hold(this.names.map((name) => (isWords(name) ? name : this.seenPath(name))));
     this.show();
   }
   /** This box, or the nearest one around it that one sees in the chosen states. */
@@ -423,33 +454,6 @@ export class Surface {
   /** How an empty board begins. */
   begin(): void {
     this.view = firstView(this.pane);
-  }
-  /**
-   * The nearest place for a page where it lies on nothing else: on no other page, and on no sentence. `but` is
-   * that page itself.
-   */
-  freePlace(rect: Rect, but?: string): Rect {
-    return freePlace(rect, this.takenBut(but), this.view, this.pane);
-  }
-  /** Whatever a page can't lie on. */
-  takenBut(but?: string): readonly Taken[] {
-    const pages = this.sheets.all.filter(({ name }) => name !== but);
-    return [
-      ...pages.map((sheet) => ({ ...rectOn(sheet), gap: PAGE_GAP })),
-      ...this.sentences.all.map((one) => ({ ...one.rect, gap: WORDS_GAP })),
-    ];
-  }
-  /** The nearest one beside a page, for another page that is as large. Beside a box, there is none. */
-  placeBeside(page: string): Rect | undefined {
-    const sheet = this.sheetNamed(page);
-    const rect = sheet && rectOn(sheet);
-    return rect && this.freePlace({ ...rect, x: end(rect, 0) });
-  }
-  /** The same for a sentence. Another one may be as near as somebody likes. */
-  freeSpot(rect: Rect): Point {
-    const taken = this.sheets.all.map((sheet) => ({ ...rectOn(sheet), gap: WORDS_GAP }));
-    const { x, y } = freePlace(rect, taken, this.view, this.pane);
-    return [Math.round(x), Math.round(y)];
   }
 }
 const QUIET: Ears = {

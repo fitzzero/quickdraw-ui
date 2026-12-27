@@ -20,13 +20,26 @@ import {
 import { steady } from "#board/reading";
 import { type Point, type Rect, size, start, stretch, type Way } from "#board/rect";
 import { about, BESIDE, dotsApart, dotsNear, Hold, type Off, offBy } from "#board/snap";
-import { freePlace, isFree, type Pane, type Taken, type View } from "#board/view";
+import {
+  freePlace,
+  freePlaceFor,
+  type Going,
+  isFree,
+  type Pane,
+  type Taken,
+  type View,
+} from "#board/view";
 
 /** What is around that page right now. */
 export interface Around {
   readonly pages: readonly Other[];
   /** It can't lie on any of these. */
   readonly taken: readonly Taken[];
+  /**
+   * When somebody pulls several at once, these are all of them, each counted from the corner of what clicks into the lines.
+   * They stay together, and none of them can lie on anything.
+   */
+  readonly parts?: readonly Going[] | undefined;
   readonly view: View;
   readonly pane: Pane;
   /** How far off this hand may be, in pixels of the window. Without that, the page clicks into nothing. */
@@ -75,15 +88,15 @@ export class PagePull {
 
   /** `raw` is where the hand has it. Where there is no room for it, it goes to the nearest free place. */
   put(raw: Rect, around: Around, how: How): Placed {
-    const { taken, view, pane, reach } = around;
+    const { view, pane, reach } = around;
     if (reach === undefined) {
       const hand = rounded(raw, 1);
-      const rect = rounded(freePlace(hand, taken, view, pane), 1);
+      const rect = rounded(freeFor(hand, around), 1);
       return { rect, isThere: isAt(rect, hand), guides: [], holds: this.keep([]) };
     }
     const off = offBy(reach, view.zoom);
     const calm = this.follow(raw, off);
-    const free = freePlace(calm, taken, view, pane);
+    const free = freeFor(calm, around);
     const beside: Beside = {
       pages: nearBy(around.pages, raw, view, pane),
       pulled: how === "drawn" ? CORNER : WHOLE,
@@ -92,7 +105,7 @@ export class PagePull {
     const own = how === "moved" ? off : about(off);
     let options = this.optionsAt(raw, calm, beside, () => own);
     // One that would hang out of the window goes back into it. But not where it's in line with others.
-    const isThere = isAt(free, calm) || (isFree(calm, taken) && options.some(isInLine));
+    const isThere = isAt(free, calm) || (hasRoom(calm, around) && options.some(isInLine));
     if (!isThere) {
       // Mostly it only gives way in one direction. In the other one, it's still where the hand has it.
       const givesWay = (way: Way): boolean => start(free, way) !== start(calm, way);
@@ -101,7 +114,7 @@ export class PagePull {
       options = this.optionsAt(from, free, beside, offIn);
     }
     const { rect, guides, holds, best } = this.settle((isOut) => {
-      const canBe = ([x, y]: Point): boolean => isFree({ ...raw, x, y }, taken);
+      const canBe = ([x, y]: Point): boolean => hasRoom({ ...raw, x, y }, around);
       const found = bestOf(
         options.map((all) => all.filter(({ line }) => !line || !isOut(line))),
         canBe,
@@ -213,6 +226,21 @@ export class PagePull {
     BOTH.forEach((way) => this.holds[way].keep(lines[way]));
     return lines.flatMap((line, way) => (line && !line.isDot ? `${way} ${line.key}` : []));
   }
+}
+/** All that goes along when it's here. */
+const allAt = (at: Rect, { parts }: Around): readonly Going[] =>
+  parts?.map((one) => ({ ...one, x: at.x + one.x, y: at.y + one.y })) ?? [at];
+const hasRoom = (at: Rect, around: Around): boolean =>
+  allAt(at, around).every((one) => isFree(one, around.taken));
+/** The nearest place where nothing that goes along lies on anything. */
+function freeFor(at: Rect, around: Around): Rect {
+  const { taken, view, pane, parts } = around;
+  if (!parts) {
+    return freePlace(at, taken, view, pane);
+  }
+  const all = allAt(at, around);
+  const [was, is] = [all[0] ?? at, freePlaceFor(all, taken, view, pane)[0] ?? at];
+  return { ...at, x: at.x + (is.x - was.x), y: at.y + (is.y - was.y) };
 }
 /** A page has a whole number of pixels. So it can't always end where a line is. */
 const canBeLong = (long: number, least: number): boolean =>

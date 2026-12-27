@@ -34,7 +34,7 @@ A place is `middle`, one of the sides `left`, `right`, `top` and `bottom`, one o
 
 What lies on top can also stand at another box, as a menu does at its button. `Menu: over Home, below More` stands right below "More", as far away as the look says, and `20 below More` as far as that. Their left edges are in line. With `right` or `middle` it's their right edges or their middles, and beside a button, with `right of` or `left of`, it's `top`, `middle` or `bottom`. Where there's no room, it goes to the other side of its button, and it never leaves the page. It goes along when somebody scrolls. While nobody sees the button, nobody sees the menu.
 
-A box called `Row` or `Column`, also with a number behind it, only puts others in order and shows nothing itself. A board makes one when somebody draws beside a box. With any other name or with a kind it's a box like all others, and so is one of many.
+A box called `Row` or `Column`, also with a number behind it, only puts others in order and shows nothing itself. A board makes one when somebody draws beside a box. With any other name or with a kind it's a box like all others, and so is one of many. One called `Main` is what the page is about, without its menu and bar.
 
 ## The short text on one page
 
@@ -44,7 +44,8 @@ One line is one box.
  2 inside    lines indented below a box are inside it. In an address a dot says so: Home.Sidebar
  3 screen    Home: screen, 1280 x 800
  4 row       what is inside goes from left to right. Without it, from top to bottom.
-             A box called Row or Column only puts others in order and shows nothing itself
+             A box called Row or Column only puts others in order and shows nothing itself.
+             One called Main is what the page is about, without its menu and bar
  5 kind      title, text, picture, button, link, field, switch, 3D model,
              service, database, files, queue, job, external.
              on: a switch that is on, or the button or link of the page one is on, such as a tab.

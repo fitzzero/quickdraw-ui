@@ -68,6 +68,8 @@ export interface Named {
 const hasPanel = ({ opens = [], head, isOff }: Item): boolean =>
   !isOff && (head !== undefined || opens.length > 0);
 const idOf = ({ id, icon }: Item): string => id ?? icon;
+/** So much of the words about several stays. That's room enough for "12 pages". */
+const WORDS = 80;
 /** What there is no room for is in its panel. */
 const MORE: Item = { icon: "more", says: "More", isSlim: true };
 
@@ -197,7 +199,7 @@ export class Bar {
     if (!about) {
       return { count: 0, name: 0 };
     }
-    const [first, ...others] = about;
+    const [first, ...rest] = about;
     const widthOf = (item: Item): number => this.widthOf(item);
     const sum = (items: readonly Item[]): number =>
       items.reduce((all, item) => all + widthOf(item), 0);
@@ -205,12 +207,13 @@ export class Bar {
     const place = Math.max(0, ...comes.map(widthOf));
     const left = always.reduce((all, items) => all + sum(items) + APART, 0);
     const beside = left + (comes.length > 0 ? place + APART : 0);
-    const name = widthOf(first);
-    // With half of its room, one still reads how a name begins, and a thumb hits it. Any other word stays whole.
-    const least = first.icon === "name" ? name / 2 : name;
-    return share(this.room - PAD * 2 - beside, {
-      ...{ name, least, others: others.map(widthOf), more: widthOf(MORE) },
-    });
+    const room = this.room - PAD * 2 - beside;
+    const [name, more, others] = [widthOf(first), widthOf(MORE), rest.map(widthOf)];
+    // With half of its room, one still reads how a name begins, and a thumb hits it. Of several, one reads how many pages
+    // they are, unless the button beside that would have to go: with that one, a finger is done with them.
+    const least =
+      first.icon === "name" ? name / 2 : Math.min(name, WORDS, room - more - (others[0] ?? 0));
+    return share(room, { name, least, others, more });
   }
   private widthOf(item: Item): number {
     const button = this.buttonFor(item);

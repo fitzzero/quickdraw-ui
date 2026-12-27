@@ -102,7 +102,7 @@ for (const [hand, by] of [
     for (const [tool, clicked, pulled] of [
       ["Page", "Page: screen, 200 x 300", "Page: screen, 1280 x 800"],
       ["Box", "Page: screen, 200 x 300", "Page: screen, 1280 x 800"],
-      ["Service", "Service: service", "Service: service, 120 wide"],
+      ["Service", "Service: service", "Service: service"],
     ] as const) {
       for (const wanted of [clicked, pulled]) {
         await choose(tool);
@@ -306,12 +306,13 @@ for (const hand of ["mouse", "finger"] as const) {
       "Page: screen, 390 x 844\n  List: 200 high\n    First: 40 high\n  Head: 64 high\n",
     );
     await page.keyboard.press("Control+z");
-    // On free ground, it pushes the board.
+    // On free ground, a finger pushes the board. A mouse draws a frame around several there, and the board stays.
     const [x, y] = [isFinger ? 12 : 60, 300];
     const first = await board.where("Page");
     await board.pull([x, y], [x + 30, y + 40]);
     const second = await board.where("Page");
-    expect([second.x - first.x, second.y - first.y].map(Math.round)).toEqual([30, 40]);
+    const by = isFinger ? [30, 40] : [0, 0];
+    expect([second.x - first.x, second.y - first.y].map(Math.round)).toEqual(by);
     expect(await board.kept()).toEqual(before);
     // And on the free ground of a page it carries that, as long as there is room beside it.
     await board.pull(await board.spot("Page", 0.5, 0.8), await board.spot("Page", 0.6, 0.9));

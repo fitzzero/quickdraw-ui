@@ -7,10 +7,13 @@ import { bones } from "#skin/bones";
 import type { Act } from "#web/board/act";
 import { FINGER, MOUSE } from "#web/board/aim";
 import { surfaceWith } from "#web/board/fixture";
+import { find } from "#web/board/find";
 import { edgeOf, logicIn } from "#web/board/logic";
 import { markLogic } from "#web/board/mark-logic";
 import { Offer } from "#web/board/offer";
 import type { Over } from "#web/board/over";
+import { measureOf } from "#web/board/paint";
+import type { Desk } from "#web/board/press";
 import { type Rule, ruleAt } from "#web/board/rules";
 import type { Surface } from "#web/board/surface";
 
@@ -170,4 +173,17 @@ it("has no line where words hang out of a box", () => {
   expect(drawn(surface)).toEqual(["40"]);
   expect(rule(surface, "Shop.Bar.Says")).toBeUndefined();
   expect(rule(surface, "Shop.Bar.Go")?.to).toBe("rest");
+});
+
+it("means one more box with Shift, and isn't there with several", () => {
+  const surface = open();
+  const desk = { measure: () => measureOf(surface.looks, 1) } as Desk;
+  surface.pick("Shop.Bar.Name");
+  const at = lineOf(surface, "Shop.Bar.Go");
+  expect(find(at, MOUSE, surface, desk).rule?.path).toBe("Shop.Bar.Go");
+  const more = find(at, MOUSE, surface, desk, true);
+  expect([more.rule, more.isAdding]).toEqual([undefined, true]);
+  surface.take(["Shop.Bar.Name", "Shop.Bar.Go"]);
+  expect(drawn(surface)).toEqual([]);
+  expect(find(at, MOUSE, surface, desk).rule).toBeUndefined();
 });

@@ -37,6 +37,7 @@ export class HandsOn {
   }
   private desk(measure: () => Measure): Desk {
     const { field, panel, surface } = this;
+    const said = new Set<string>();
     return {
       measure,
       write: (path) => field.write(path),
@@ -62,6 +63,12 @@ export class HandsOn {
         panel.bars.close();
       },
       say: (what) => panel.say(what),
+      sayOnce: (what) => {
+        if (!said.has(what)) {
+          said.add(what);
+          panel.say(what);
+        }
+      },
       made: (box) => {
         surface.tools.done();
         if (box !== undefined) {

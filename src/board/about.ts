@@ -142,16 +142,17 @@ export function byIn({ cell, box, home }: There, way: Way): By {
     return "number";
   }
   if (cell.up < 0) {
-    // A page without a size is that of a phone. Only a part of a back end is as high as what is in it.
-    return way === 0 || leastOf(box).high > 0 ? "number" : "content";
+    // A page without a size is that of a phone. A part of a back end grows with what is in it.
+    return (way === 0 ? !isPart(box.kind) : leastOf(box).high > 0) ? "number" : "content";
   }
   return home?.along !== way && cell.sits[way] === "fill" ? "fill" : "content";
 }
 function couldBy(there: There, way: Way, by: By): boolean {
   const { cell, box, home } = there;
   if (cell.up < 0) {
-    // Only a screen always has a height.
-    return by === "number" || (by === "content" && way === 1 && box.kind !== "screen");
+    // Only a screen always has a height, and only a part of a back end grows wider by itself.
+    const grows = way === 0 ? isPart(box.kind) : box.kind !== "screen";
+    return by === "number" || (by === "content" && grows);
   }
   switch (by) {
     case "number":

@@ -4,7 +4,7 @@ import { type Turn, TURNS } from "#board/turn";
 import { Aside } from "#web/board/aside";
 import { surfaceWith } from "#web/board/fixture";
 import type { Surface } from "#web/board/surface";
-import { whereSeen } from "#web/board/where-seen";
+import { whereSeen, whereSelected } from "#web/board/where-seen";
 
 const TEXT = `Page: screen, 390 x 844
   Head: 64 high
@@ -33,15 +33,40 @@ it("brings a box out from below the editor, and no further, from each side", () 
       const surface = lookFrom(turn);
       const { view } = surface;
       expect(leftOf(surface, path), `${path} from ${turn.join()}`).toBeLessThan(COVERED);
-      new Aside(surface).go(path, false);
+      new Aside(surface).go([path], false);
       expect(surface.goal).toBeDefined();
       expect(leftOf(surface, path)).toBeCloseTo(CLEAR, 6);
       expect(surface.view.zoom).toBe(view.zoom);
       // Once it's clear, it stays where it is.
       const { view: there } = surface;
       surface.view = { ...there, x: there.x - 20 };
-      new Aside(surface).go(path, false);
+      new Aside(surface).go([path], false);
       expect(surface.goal).toBeUndefined();
     }
+  }
+});
+
+it("does the same for several, as long as there is room for all of them", () => {
+  for (const turn of TURNS) {
+    const surface = lookFrom(turn);
+    const names = ["Page", "Next"];
+    surface.make([{ do: "add", box: { name: "Next", kind: "screen", wide: 390, high: 844 } }], {
+      places: { Page: [0, 0], Next: [430, 0] },
+      notes: [{ id: "one", says: "1 Buy", at: [-120, 0] }],
+    });
+    surface.view = { x: 1100, y: 430, zoom: 0.5 };
+    const { view, pane } = surface;
+    new Aside(surface).go([...names, '"one'], false);
+    expect(surface.goal, turn.join()).toBeDefined();
+    // The sentence lies furthest to the left. From the side, what is nearer moves further, and that can be another one.
+    surface.take([...names, '"one']);
+    [surface.view, surface.goal] = [surface.goal ?? view, undefined];
+    const { x = 0 } = whereSelected(surface) ?? {};
+    expect(x, turn.join()).toBeGreaterThan(COVERED);
+    expect(x, turn.join()).toBeLessThan(CLEAR + 0.001);
+    // In a window where they have no room beside it, moving would only hide others of them.
+    [surface.view, surface.pane] = [view, { ...pane, wide: 600 }];
+    new Aside(surface).go(names, false);
+    expect(surface.goal).toBeUndefined();
   }
 });

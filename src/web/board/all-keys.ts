@@ -8,6 +8,8 @@ const OTHERS: readonly (readonly [keys: string, does: string])[] = [
   ["E", "Opens the editor, or closes it"],
   ["F2", "Goes into the name there"],
   ["Del", "Deletes it"],
+  ["Shift", "One more is selected, or one less"],
+  ["Ctrl A", "Selects all pages and sentences"],
   ["Space", "Pushes the board while you hold it"],
   ["Alt", "Nothing snaps while you hold it"],
   ["Ctrl C, X, V", "Copies, cuts and pastes"],

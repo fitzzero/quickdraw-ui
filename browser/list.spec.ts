@@ -439,7 +439,7 @@ test("the page takes over rows from the middle of a list, and puts them where th
   await expect(rows(page).first()).toHaveAttribute("aria-posinset", /^4\d\d$/, PATIENT);
   const [head, body] = await page.evaluate(() => [
     [...document.querySelectorAll("style[data-qd]")].map((sheet) => sheet.outerHTML).join(""),
-    document.querySelector("#app > main")?.outerHTML ?? "",
+    document.querySelector("#app > :not(canvas)")?.outerHTML ?? "",
   ]);
   await serve(page, head ?? "", body ?? "");
   await openChats(page);
