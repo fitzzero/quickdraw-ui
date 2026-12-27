@@ -113,7 +113,7 @@ export const THREAD_STYLE = `
 .typed { position: relative; display: flex; }
 .threads textarea {
   position: static; flex: 1; min-width: 0; min-height: 40px; max-height: 130px; padding: 10px 42px 10px 12px;
-  border-radius: 12px; outline: 1px solid var(--edge); outline-offset: -1px; background: none; font-size: inherit;
+  border-radius: 12px; outline: 1px solid var(--soft); outline-offset: -1px; background: none; font-size: inherit;
   line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; overscroll-behavior: contain;
 }
 .threads textarea:focus { outline: 2px solid var(--hand); }

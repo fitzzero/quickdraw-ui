@@ -7,22 +7,46 @@
     <title>A board</title>
     <link rel="icon" href="data:," />
     <style>
+      :root {
+        --raised: light-dark(#fcfbf8, #17181c);
+        --line: light-dark(#c6c2b8, #3b3e46);
+      }
       html,
       body {
         height: 100%;
         margin: 0;
         overflow: hidden;
         overscroll-behavior: none;
-        background: light-dark(#e3e7f1, #0c0b11);
+        background: light-dark(#ebe8e1, #0a0b0d);
       }
       #board {
         position: fixed;
         inset: 0;
       }
+      /* In a small window, a page needs all of it. There, one chooses it in the lab. */
+      #inks {
+        position: fixed;
+        left: 0;
+        bottom: calc(76px + env(safe-area-inset-bottom));
+        flex-direction: column;
+        padding: 3px 0;
+        border-radius: 0 12px 12px 0;
+        background: var(--raised);
+        box-shadow: 0 0 0 1px var(--line);
+      }
+      #inks button {
+        height: 26px;
+      }
+      @media (max-width: 1000px) {
+        #inks {
+          visibility: hidden;
+        }
+      }
     </style>
   </head>
   <body>
     <div id="board"></div>
+    <div id="inks" role="group" aria-label="Ink"></div>
     <script type="module" src="main.js"></script>
   </body>
 </html>

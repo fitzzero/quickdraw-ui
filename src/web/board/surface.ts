@@ -69,6 +69,8 @@ export class Surface {
   /** How large the dot has to be that an arrow comes out of, for the hand that was here last. */
   dot = 0;
   act: Act | undefined;
+  /** Where the hand is that does it, in the window. A keyboard has none. */
+  hand: Point | undefined;
   /** What a press would do where the mouse is, with a tool that makes something. */
   plan: Act | undefined;
   /** What a hand does for as long as one of them is chosen. */
