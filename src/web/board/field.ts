@@ -3,17 +3,17 @@
 import { isGiven } from "#board/labels";
 import type { Point, Rect } from "#board/rect";
 import { onPane } from "#board/view";
-import { speaks } from "#board/write";
 import { arrowAt, arrowNow, entryAt } from "#bones/address";
+import { speaks } from "#bones/tree";
 import type { Follow, Tells } from "#web/board/act";
 import { seenAt } from "#web/board/arrows";
 import { say, tell, writeIn } from "#web/board/changes";
 import { WIDEST } from "#web/board/sentences";
 import type { Surface } from "#web/board/surface";
 
-/** What somebody is typing: the name of a box, a sentence on the board, or what an arrow does. */
+/** What somebody is typing: what a box says, or only its name, a sentence on the board, or what an arrow does. */
 type Typed =
-  | { readonly path: string }
+  | { readonly path: string; readonly isName: boolean }
   | { readonly note: string; readonly at: Point }
   | { readonly led: string; readonly isNew: boolean };
 
@@ -55,16 +55,19 @@ export class Field {
     const { typed } = this;
     return typed && { does: "types", ...("path" in typed && { box: typed.path }) };
   }
-  /** `first` is the letter that somebody has typed already. */
-  write(path: string, first = ""): void {
+  /**
+   * What a box says, or its name, if that's all it has. `first` is the letter that somebody has typed already.
+   * With `isName`, it's the name in any case.
+   */
+  write(path: string, first = "", isName = false): void {
     const box = entryAt(this.surface.copy.shown, path)?.box;
     if (!box) {
       return;
     }
-    const isSpoken = speaks(box.kind);
+    const isSpoken = speaks(box.kind) && !isName;
     // Whoever names something for the first time begins with an empty field.
-    const says = isSpoken ? (box.words ?? "") : isGiven(box.name) ? "" : box.name;
-    this.open({ path }, first || says, isSpoken ? "What it says" : box.name);
+    const says = isSpoken ? (box.words ?? "") : isGiven(box) ? "" : box.name;
+    this.open({ path, isName }, first || says, isSpoken ? "What it says" : box.name);
     if (first === "") {
       this.element.select();
     }
@@ -92,7 +95,7 @@ export class Field {
   follow(to: Follow): void {
     const { typed } = this;
     if (typed && "path" in typed) {
-      this.typed = { path: to(typed.path) };
+      this.typed = { ...typed, path: to(typed.path) };
     } else if (typed && "led" in typed) {
       this.typed = { ...typed, led: arrowNow(typed.led, to) };
     }
@@ -135,7 +138,7 @@ export class Field {
     element.hidden = true;
     element.blur();
     if (isKept && "path" in typed) {
-      writeIn(surface, typed.path, element.value.trim());
+      writeIn(surface, typed.path, element.value.trim(), typed.isName);
     } else if (isKept && "note" in typed) {
       say(surface, typed.note, element.value, typed.at);
     } else if (isKept && "led" in typed) {

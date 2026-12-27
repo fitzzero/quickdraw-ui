@@ -4,8 +4,16 @@ import { type Rect, spanOf } from "#board/rect";
 import { lookAt, onPane, pageFrom } from "#board/view";
 import { arrowAt, entryAt } from "#bones/address";
 import { seenRect } from "#web/board/aim";
-import type { Item } from "#web/board/bar";
-import { elsewhere, onTop, othersOf, remove, turnAround } from "#web/board/changes";
+import type { Groups, Item } from "#web/board/bar";
+import {
+  duplicate,
+  elsewhere,
+  onTop,
+  othersOf,
+  remove,
+  turnAround,
+  whatItCouldBe,
+} from "#web/board/changes";
 import { addPage } from "#web/board/draw-page";
 import type { Field } from "#web/board/field";
 import { rectOn } from "#web/board/sheets";
@@ -68,28 +76,27 @@ export function lookFirst(surface: Surface): boolean {
   return true;
 }
 
-/** What is always there, then what is about the selection, and at the end what comes and goes. */
-export function itemsOf(surface: Surface, field: Field): readonly (readonly Item[])[] {
+/**
+ * What is always there, then what is about the selection, and at the end what comes and goes. What there is no
+ * room for goes behind "More", the last one first. So the most important ones stand in front.
+ */
+export function itemsOf(surface: Surface, field: Field): Groups {
   const { copy } = surface;
   if (!surface.canDraw) {
-    return [[wholeBoard(surface)]];
+    return [[], [wholeBoard(surface)], []];
   }
   const back: readonly Item[] = [
     { icon: "undo", says: "Undo", isOff: !copy.canUndo(), onPress: () => surface.undo() },
     { icon: "redo", says: "Redo", isOff: !copy.canUndo(true), onPress: () => surface.undo(true) },
   ];
   const others: Item = {
-    icon: "next",
-    says: "Somewhere else",
+    ...{ icon: "next", says: "Somewhere else", isAway: !othersOf(surface) },
     onPress: () => elsewhere(surface),
   };
-  return [
-    back,
-    aboutPicked(surface, field) ?? aboutAll(surface),
-    othersOf(surface) ? [others] : [],
-  ];
+  const about = aboutArrow(surface, field) ?? aboutPicked(surface, field) ?? aboutAll(surface);
+  return [back, about, [others]];
 }
-const aboutAll = (surface: Surface): readonly Item[] => [
+const aboutAll = (surface: Surface): Groups[1] => [
   { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
   wholeBoard(surface),
 ];
@@ -97,27 +104,50 @@ const wholeBoard = (surface: Surface): Item => ({
   ...{ icon: "all", says: "Whole board", isOff: wholeOf(surface) === undefined },
   onPress: () => look(surface, "all"),
 });
-/** Nothing comes back when nothing is selected. */
-function aboutPicked(surface: Surface, field: Field): readonly Item[] | undefined {
-  const { picked, noted, led, copy, sentences } = surface;
+const gone = (surface: Surface): Item => ({
+  ...{ icon: "gone", says: "Delete" },
+  onPress: () => remove(surface),
+});
+/** Nothing comes back when no arrow is selected. */
+function aboutArrow(surface: Surface, field: Field): Groups[1] | undefined {
+  const { led = "", copy } = surface;
+  const arrow = arrowAt(copy.shown, led);
+  const says = arrow?.does || "What does it do?";
+  return (
+    arrow && [
+      { icon: "name", says, isName: true, onPress: () => field.change(led) },
+      { icon: "turn", says: "Turn around", onPress: () => turnAround(surface) },
+      gone(surface),
+    ]
+  );
+}
+/** The same for a box and for a sentence. */
+function aboutPicked(surface: Surface, field: Field): Groups[1] | undefined {
+  const { picked, noted, copy, sentences } = surface;
   const box = picked === undefined ? undefined : entryAt(copy.shown, picked)?.box;
   const words = sentences.named(noted);
-  const arrow = arrowAt(copy.shown, led);
-  if (!box && !words && !arrow) {
+  if (!box && !words) {
     return undefined;
   }
   const change = (): void =>
-    picked === undefined ? field.change(surface.selected ?? "") : field.write(picked);
+    picked === undefined ? field.change(noted ?? "") : field.write(picked, "", true);
+  const what: Item = {
+    // Its sign is another one after each press in there, but the button stays.
+    ...{ id: "what", icon: box ? (box.kind ?? "box") : "text", says: "What it is" },
+    // A sentence is always one.
+    ...{ isOff: !box, opens: whatItCouldBe(surface) },
+  };
   const top: Item = {
     ...{ icon: "top", says: "On top", isOn: box?.over !== undefined },
     // Only a box can lie on top of its page.
     isOff: !picked?.includes("."),
     onPress: () => onTop(surface),
   };
-  const says = box?.name ?? words?.says ?? (arrow?.does || "What does it do?");
   return [
-    { icon: "name", says, isName: true, onPress: change },
-    arrow ? { icon: "turn", says: "Turn around", onPress: () => turnAround(surface) } : top,
-    { icon: "gone", says: "Delete", onPress: () => remove(surface) },
+    { icon: "name", says: box?.name ?? words?.says ?? "", isName: true, onPress: change },
+    what,
+    gone(surface),
+    { icon: "copy", says: "Copy", isOff: !box, onPress: () => duplicate(surface) },
+    top,
   ];
 }

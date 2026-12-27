@@ -1,8 +1,8 @@
 // The pages that lie on the board: how each of them is laid out, where it lies, and what one sees of it
 // while something in it is on its way.
 import type { Sized } from "#board/arrange";
-import { type Laid, layPage, type Means, numberOf, rectOf } from "#board/lay";
-import type { Point, Rect } from "#board/rect";
+import { isShort, type Laid, layPage, type Means, numberOf, rectOf } from "#board/lay";
+import { holds, type Point, type Rect } from "#board/rect";
 import type { Follow } from "#board/strokes";
 import { around, entryAt } from "#bones/address";
 import { type Box, entriesOf, isSame, type Tree } from "#bones/tree";
@@ -32,6 +32,12 @@ export const rectOn = ({ laid, place: [x, y] }: Pick<Sheet, "laid" | "place">): 
   ...{ x, y },
 });
 
+/** Whether a point is right below a page that is only as high as what is in it. There, its next box begins. */
+export function isBelow(sheet: Sheet, [x, y]: Point, reach: number): boolean {
+  const { wide, high } = rectOn(sheet);
+  const [left, top] = sheet.at;
+  return isShort(sheet.box) && holds({ x: left, y: top + high, wide, high: reach }, [x, y]);
+}
 /** All that one sees on a page, where it is on the board right now. The page itself comes first. */
 export const seenOn = ({
   glide: { goal, part },

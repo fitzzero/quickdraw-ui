@@ -1,7 +1,7 @@
 // The keys of a board. All of them are about what is selected, except for the ones that take back. Whoever may
 // only look has two of them.
 import { around } from "#bones/address";
-import { remove } from "#web/board/changes";
+import { duplicate, remove } from "#web/board/changes";
 import { look } from "#web/board/commands";
 import { DrawArrow } from "#web/board/draw-arrow";
 import type { Field } from "#web/board/field";
@@ -13,24 +13,33 @@ export function takeKey(event: KeyboardEvent, surface: Surface, field: Field): b
   if (act) {
     return act.key?.(event.key) === true;
   }
-  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (event.ctrlKey || event.metaKey) {
-    const isTaken = canDraw && (key === "z" || key === "y");
-    if (isTaken) {
-      surface.undo(event.shiftKey || key === "y");
-    }
-    return isTaken;
+    return takeWithCtrl(event, surface);
   }
-  if (key === "Home") {
+  if (event.key === "Home") {
     look(surface, "all");
     return true;
   }
-  if (key === ">" && picked !== undefined && canDraw) {
+  if (event.key === ">" && picked !== undefined && canDraw) {
     surface.act = new DrawArrow(surface, picked, (name) => field.change(name, "", true));
     ears.wake();
     return true;
   }
   return !event.altKey && takeForPicked(event.key, surface, field);
+}
+/** The same with Ctrl, or with Cmd on a Mac. */
+function takeWithCtrl(event: KeyboardEvent, surface: Surface): boolean {
+  const { canDraw, picked } = surface;
+  const key = event.key.toLowerCase();
+  const isBack = canDraw && (key === "z" || key === "y");
+  // With nothing selected, this key belongs to the browser.
+  const isCopy = canDraw && key === "d" && !event.shiftKey && picked !== undefined;
+  if (isBack) {
+    surface.undo(event.shiftKey || key === "y");
+  } else if (isCopy) {
+    duplicate(surface);
+  }
+  return isBack || isCopy;
 }
 function takeForPicked(key: string, surface: Surface, field: Field): boolean {
   const { picked, selected, canDraw } = surface;
