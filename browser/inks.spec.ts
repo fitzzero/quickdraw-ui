@@ -1,4 +1,4 @@
-// The ink that everything is drawn in. One chooses it at the edge of the window, and only other people have a color.
+// The ink that everything is drawn in. One chooses it in the menu of a board, and only other people have a color.
 import { expect, type FrameLocator, type Locator, type Page, test } from "playwright/test";
 import type { Ink } from "#skin/ink";
 import { ink, type InkName } from "#skin/inks";
@@ -32,6 +32,8 @@ test("one press, and all of the board is in another ink, also the next time", as
   const before = await board.kept();
   await board.press(await board.spot("Page.Save"));
   await expect(board.button("Words: Save")).toBeVisible();
+  // The menu stays open, so one can try the next one.
+  await board.button("Menu").click();
   const { x, y } = await board.where("Page.Save");
   // Beside the page, and in the button.
   const spots = [
@@ -52,14 +54,18 @@ test("one press, and all of the board is in another ink, also the next time", as
   // It's about how things look. So nothing is drawn or gone, and what was selected still is.
   expect(await board.kept()).toEqual(before);
   await expect(board.button("Words: Save")).toBeVisible();
-  // Out of the button, and out of the page.
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
+  // Out of the menu, out of the button, and out of the page.
+  for (let k = 0; k < 3; k++) {
+    await page.keyboard.press("Escape");
+  }
   await page.mouse.move(1, 1);
   await quiet(page);
   const drawn = await page.screenshot();
   await page.reload();
+  await board.button("Menu").click();
   await expect(dot(page, "violet")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await page.mouse.move(1, 1);
   await quiet(page);
   await expectSame(page, info, { html: await page.screenshot(), engine: drawn });
   expect(board.errors).toEqual([]);
@@ -72,15 +78,148 @@ test("the app hears each time that it's another ink, and not when it's the same"
   const kept = (): Promise<string | null> =>
     page.evaluate(() => localStorage.getItem("quickdraw-ink"));
   expect(await kept()).toBeNull();
+  await board.button("Menu").click();
+  await expect(dot(page, "bone")).toHaveAttribute("aria-pressed", "true");
   await dot(page, "amber").click();
   expect(await kept()).toBe("amber");
   await page.evaluate(() => localStorage.setItem("quickdraw-ink", "nothing heard"));
   await dot(page, "amber").click();
   expect(await kept()).toBe("nothing heard");
-  // The board can be gone when somebody presses.
-  await page.evaluate(() => (window as unknown as { board: { close(): void } }).board.close());
-  await dot(page, "blue").click();
-  expect(await kept()).toBe("nothing heard");
+  // The app can change it as well. Then the menu says so. And once the board is gone, nothing comes of that.
+  const set = (name: InkName, isGone = false): Promise<void> =>
+    page.evaluate(
+      ([chosen, isOver]) => {
+        const { board: own } = window as unknown as {
+          board: { close: () => void; setInk: (one: Ink) => void };
+        };
+        if (isOver) {
+          own.close();
+        }
+        own.setInk(chosen);
+      },
+      [ink(name), isGone] as const,
+    );
+  await set("green");
+  await expect(dot(page, "green")).toHaveAttribute("aria-pressed", "true");
+  await expect(dot(page, "amber")).toHaveAttribute("aria-pressed", "false");
+  expect(await kept()).toBe("green");
+  await set("blue", true);
+  expect(await kept()).toBe("green");
+  expect(board.errors).toEqual([]);
+});
+
+test("while the mouse stays over one of them, all of the board is in that ink already", async ({
+  page,
+}) => {
+  const board = await Board.with(page, PAGE);
+  const ground = async (): Promise<string> => (await seenAt(page, [60, 200]))[0] ?? "";
+  const groundIn = (name: InkName): string => css(ink(name).day.board.fill);
+  const heard = (): Promise<string | null> =>
+    page.evaluate(() => localStorage.getItem("quickdraw-ink"));
+  await board.button("Menu").click();
+  // Every ink that the board has been in since then, as its own parts say it.
+  await board.part("board").evaluate((one) => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    new MutationObserver(() => {
+      const now = one.style.getPropertyValue("--ground").slice(0, 7);
+      if (seen.at(-1) !== now) {
+        seen.push(now);
+      }
+    }).observe(one, { attributes: true, attributeFilter: ["style"] });
+  });
+  for (const name of ["blue", "green"] as const) {
+    await dot(page, name).hover();
+    await expect.poll(ground).toBe(groundIn(name));
+    // Nobody has chosen it yet, and the app hears nothing.
+    await expect(dot(page, "bone")).toHaveAttribute("aria-pressed", "true");
+    expect(await heard()).toBeNull();
+  }
+  await page.mouse.move(800, 200);
+  await expect.poll(ground).toBe(groundIn("bone"));
+  // On the way from one to the next, it doesn't go back in between.
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  expect(seen).toEqual([groundIn("blue"), groundIn("green"), groundIn("bone")]);
+  // The menu can also close below the mouse.
+  await dot(page, "amber").hover();
+  await expect.poll(ground).toBe(groundIn("amber"));
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("group", { name: "Ink" })).toBeHidden();
+  await expect.poll(ground).toBe(groundIn("bone"));
+  // What one sees is what one gets with a press, also once the mouse is gone.
+  await board.button("Menu").click();
+  await dot(page, "amber").hover();
+  await expect.poll(ground).toBe(groundIn("amber"));
+  await dot(page, "amber").click();
+  await expect(dot(page, "amber")).toHaveAttribute("aria-pressed", "true");
+  await page.mouse.move(800, 200);
+  await board.rest();
+  expect([await ground(), await heard()]).toEqual([groundIn("amber"), "amber"]);
+  expect(board.errors).toEqual([]);
+});
+
+test("with keys one gets to each of them, and at night they have the colors of the night", async ({
+  page,
+}) => {
+  const board = await Board.with(page, PAGE);
+  const menu = board.button("Menu");
+  await menu.focus();
+  await page.keyboard.press("Enter");
+  await expect(board.button("Copy for an agent")).toBeFocused();
+  // They stand below the others, and the arrows go from one to the next.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Home");
+  const names = ["bone", "violet", "blue", "amber", "green"] as const;
+  await dot(page, "bone").focus();
+  for (const name of names.slice(1)) {
+    await page.keyboard.press("ArrowRight");
+    await expect(dot(page, name)).toBeFocused();
+  }
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect(dot(page, "amber")).toHaveAttribute("aria-pressed", "true");
+  await expect(dot(page, "bone")).toHaveAttribute("aria-pressed", "false");
+  // Whoever has come with keys is still there, and the menu as well.
+  await expect(dot(page, "amber")).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(board.button("Copy for an agent")).toBeVisible();
+  const own = (name: InkName): Promise<string> =>
+    dot(page, name).evaluate((one) => getComputedStyle(one, "::before").backgroundColor);
+  const rgb = (color: number): string =>
+    `rgb(${[24, 16, 8].map((by) => (color >>> by) & 255).join(", ")})`;
+  for (const side of ["day", "night"] as const) {
+    await page.emulateMedia({ colorScheme: side === "night" ? "dark" : "light" });
+    for (const name of names) {
+      await expect.poll(() => own(name)).toBe(rgb(ink(name)[side].board.hand));
+    }
+  }
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  expect(board.errors).toEqual([]);
+});
+
+test("a thumb hits each of them, and an app that keeps none has nothing to choose", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chrome lets a test move a finger");
+  await page.setViewportSize({ width: 360, height: 700 });
+  const board = await Board.open(page, true);
+  await board.button("Menu").click();
+  const dots = page.getByRole("group", { name: "Ink" }).getByRole("button");
+  await expect(dots).toHaveCount(5);
+  for (const one of await dots.all()) {
+    const { x = 0, width = 0, height = 0 } = (await one.boundingBox()) ?? {};
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+    expect(x).toBeGreaterThanOrEqual(8);
+    expect(x + width).toBeLessThanOrEqual(352);
+  }
+  await dot(page, "green").click();
+  await expect(dot(page, "green")).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/board/index.html?new&mute");
+  await board.button("Menu").click();
+  await expect(board.button("Copy for an agent")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Ink" })).toHaveCount(0);
   expect(board.errors).toEqual([]);
 });
 
@@ -93,6 +232,7 @@ test("each of two people has an ink, and nobody else's color looks like that", a
   const before = [await own(bens, "--own"), await own(adas, "--own")];
   const others = page.frameLocator("iframe[title=Ben]");
   // Ada is nearly blue for him. So once that's what he draws in, she gets another color.
+  await ben.button("Menu").click();
   await dot(others, "blue").click();
   await expect
     .poll(() => own(ben.part("tools"), "--hand"))
@@ -136,6 +276,7 @@ test("in the lab, every page is in it, whoever draws the page, and so is the boa
     expect(seen, name).toEqual([css(ink(name).day.depths[0]), css(ink(name).day.board.fill)]);
   }
   await page.getByRole("link", { name: "A board to draw on" }).click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await expect(dot(page, "violet")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Choose the page, and pull one here.")).toBeVisible();
   expect(await seenAt(page, [60, 200])).toEqual([css(ink("violet").day.board.fill)]);
@@ -206,6 +347,7 @@ test("paper has the same ink by day, whatever the light is, on plain white and w
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   const board = await Board.with(page, PAGE);
+  await board.button("Menu").click();
   await dot(page, "violet").click();
   // Somebody can print while a hand draws. That one isn't on the paper either.
   await board.choose("Page");

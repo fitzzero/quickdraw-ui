@@ -1,7 +1,7 @@
 // The die in the corner. It has four faces, and each of them stands for a view: a press on one looks from there, and one on
 // its tip looks from the front again. Pulling it turns the board. It turns along, but only a part of the way, so one
 // always sees the other faces as well. It's drawn with a few lines, and only when it has turned.
-import type { Point } from "#board/rect";
+import type { Point, Rect } from "#board/rect";
 import { FRONT, isFront, isSameTurn, type Turn, TURNS } from "#board/turn";
 import type { Color } from "#skin/skin";
 import { css } from "#twin/color";
@@ -111,6 +111,11 @@ export class Die {
   }
   private measure(): void {
     this.by = (this.canvas.clientWidth / WIDE) * window.devicePixelRatio;
+  }
+  /** What it covers of the window right now. */
+  get rect(): Rect {
+    const { offsetLeft: x, offsetTop: y, offsetWidth: wide, offsetHeight: high } = this.element;
+    return { x, y, wide, high };
   }
 
   private press({ clientX, clientY }: PointerEvent): void {

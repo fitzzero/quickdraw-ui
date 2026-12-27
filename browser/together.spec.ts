@@ -299,3 +299,39 @@ test("40 random hands, two at one board, while their lines break", async ({ page
   }).toPass({ timeout: 40_000 });
   expect(boards[ADA].errors).toEqual([]);
 });
+
+test("two names at boxes of nearly the same size stand beside each other", async ({ page }) => {
+  const tall = `Hoard: screen, 390 x 844
+  Dragon: 820 high
+`;
+  const [ada, ben] = await Board.together(page, tall);
+  await ada.press(await ada.spot("Hoard.Dragon"));
+  // Move the mouse out and place another person at the surrounding page, whose upper right corner is 12 px away.
+  await page.mouse.move(1200, 700);
+  await page.evaluate(() => {
+    const { seats } = window as unknown as {
+      seats: readonly { readonly handEars: ReadonlySet<(hand: object) => void> }[];
+    };
+    for (const heard of seats[1]?.handEars ?? []) {
+      heard({
+        by: { id: "cleo", name: "Cleo" },
+        page: "cleo",
+        box: "Hoard",
+        does: "types",
+      });
+    }
+  });
+  const tags = ben.part("tag:not([hidden])");
+  await expect(tags).toHaveCount(2);
+  const [one, two] = await Promise.all([tags.nth(0).boundingBox(), tags.nth(1).boundingBox()]);
+  expect(Boolean(one && two && one.width > 0 && two.width > 0)).toBe(true);
+  if (one && two) {
+    const overlaps =
+      one.x < two.x + two.width &&
+      one.x + one.width > two.x &&
+      one.y < two.y + two.height &&
+      one.y + one.height > two.y;
+    expect(overlaps, `${JSON.stringify(one)} vs ${JSON.stringify(two)}`).toBe(false);
+  }
+  expect(ben.errors).toEqual([]);
+});

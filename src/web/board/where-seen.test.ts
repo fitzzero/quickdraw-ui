@@ -6,7 +6,7 @@ import { STEP } from "#engine/heights";
 import { spanAside } from "#web/board/aim-aside";
 import { surfaceWith } from "#web/board/fixture";
 import type { Surface } from "#web/board/surface";
-import { linesSeen, whereSeen } from "#web/board/where-seen";
+import { cornerSeen, linesSeen, whereSeen } from "#web/board/where-seen";
 
 const TEXT = `Page: screen, 390 x 844
   Head: 64 high
@@ -39,6 +39,21 @@ it("finds the word for a state on its box, and that of a page beside the name", 
     );
   }
   expect(whereSeen(surface, "Page.List: loading")).toBeUndefined();
+});
+
+it("finds the corner of a box, where its pins stand", () => {
+  const surface = surfaceWith(TEXT);
+  lookFrom(surface, [0, 0]);
+  const { x, y, wide } = whereSeen(surface, "Page.List") as Rect;
+  expect(cornerSeen(surface, "Page.List")).toEqual([x + wide, y]);
+  for (const turn of TURNS.slice(1)) {
+    lookFrom(surface, turn);
+    expect(cornerSeen(surface, "Page.List")).toEqual(
+      surface.angle.seenIn(surface.pane, [x + wide, y], LIST),
+    );
+  }
+  // Nobody sees that one now.
+  expect(cornerSeen(surface, "Page.List.Hint")).toBeUndefined();
 });
 
 it("knows what stands right above a selected box, so that its bar lies over none of that", () => {

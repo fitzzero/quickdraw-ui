@@ -8,6 +8,7 @@ import { boardSkin, colorsIn, type Sides, sidesOf, type Tint, tintOf } from "#we
 import { widthsAbove } from "#web/board/titles";
 import { newWidths } from "#web/widths";
 
+export { Inks } from "#web/board/inks";
 /** Smaller than this on the screen, nobody can read a line of words, and it becomes a gray bar. */
 export const READABLE = 5;
 

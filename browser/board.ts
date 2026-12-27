@@ -109,6 +109,22 @@ export const quiet = (page: Page): Promise<void> =>
       }),
   );
 
+/** A board on which this is drawn already, in a wide window. As whoever opens it finds it, so the editor is open. */
+export async function openDrawn(page: Page, text: string, beside: object = {}): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(
+    (kept) => localStorage.setItem("quickdraw-board", kept),
+    JSON.stringify({ n: 0, text, beside }),
+  );
+  await page.goto("/board/index.html");
+}
+/** The middle of a box in the window, or of the word for one of its states. */
+export const middleOf = (page: Page, at: string): Promise<Point> =>
+  page.evaluate((path) => {
+    const { x, y, wide, high } = (window as unknown as Lab).board.where(path) as Rect;
+    return [x + wide / 2, y + high / 2] as const;
+  }, at);
+
 /** A board that isn't the whole page, and where it begins. */
 interface Part {
   readonly frame: Frame;

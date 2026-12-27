@@ -3,70 +3,142 @@ import { cornersOf, keepIn } from "#board/keep";
 import { area, common, end, holds, type Rect, spanOf } from "#board/rect";
 import { clearIn, lookAt, onPane, type Pane, rectOnPane, reveal, type View } from "#board/view";
 import { seenRect } from "#web/board/aim";
-import { faceOf } from "#web/board/aim-aside";
+import { cornersAside, faceOf } from "#web/board/aim-aside";
 import type { Surface } from "#web/board/surface";
+import { cornerSeen, whereSeen } from "#web/board/where-seen";
+
+/** Half of a pin with its ring and some room to the corners, and how much of its box has to lie clear. */
+const [PIN, MOST] = [18, 0.9];
+/** What is brought clear of the die gets no smaller than this for that. */
+const SMALLER = 0.8;
+
+const roomIn = (pane: Pane): Pane => ({
+  ...pane,
+  top: pane.top + PIN,
+  bottom: pane.bottom + PIN,
+  side: pane.side + PIN,
+});
 
 /**
- * The view nearest to this one that shows all of a box in this part of the window, and at least so wide. From the side,
- * the box is somewhere else in the window.
+ * `flat` shows these boxes in this part of the window. From the side, they are somewhere else in it, and then this is the
+ * view that is nearest to the one before and shows them there.
  */
+function fromHere(
+  surface: Surface,
+  paths: readonly string[],
+  { flat, view, pane }: { readonly flat: View; readonly view: View; readonly pane: Pane },
+): View {
+  const camera = surface.angle.cameraIn(pane);
+  if (!camera) {
+    return flat;
+  }
+  const levels = paths.flatMap((path) => {
+    const rect = seenRect(surface, path);
+    return rect ? [{ height: faceOf(surface, path), up: 0, points: cornersOf(rect) }] : [];
+  });
+  const from = flat.zoom === view.zoom ? view : flat;
+  return keepIn([{ room: clearIn(pane), levels }], from, pane, camera);
+}
+/** Whether the die would lie over a box or its pin with this view. A small part of the box doesn't count. */
+function isBelowDie(surface: Surface, path: string, view: View): boolean {
+  const { angle, pane } = surface;
+  const [die, rect] = [surface.die(), seenRect(surface, path)];
+  if (!die || !rect) {
+    return false;
+  }
+  const flat = rectOnPane(view, pane, rect);
+  const corners = cornersAside({ angle, pane, view }, flat, faceOf(surface, path));
+  const box = spanOf(corners.map(([x, y]) => ({ x, y, wide: 0, high: 0 })));
+  const pin = corners[1] ?? [box.x, box.y];
+  return holds(die, pin, PIN - 1) || common(box, die) > (1 - MOST) * area(box);
+}
+/**
+ * `to` finds the view that shows these boxes in a part of the window. What would lie below the die goes beside it or above
+ * it: to where it stays larger, or else to where it's nearer.
+ */
+function clearOfDie(
+  surface: Surface,
+  paths: readonly string[],
+  pane: Pane,
+  to: (pane: Pane) => View,
+): View {
+  const [next, die] = [to(pane), surface.die()];
+  const isClear = (view: View): boolean => !paths.some((path) => isBelowDie(surface, path, view));
+  if (!die || isClear(next)) {
+    return next;
+  }
+  const { wide, high, side } = pane;
+  const others = [
+    to({ ...pane, right: wide - side - die.x + PIN }),
+    to({ ...pane, bottom: high - die.y + PIN }),
+  ].filter((view) => view.zoom > next.zoom * SMALLER && isClear(view));
+  const far = ({ x, y }: View): number => Math.hypot(x - next.x, y - next.y);
+  const [beside, above] = others;
+  if (!beside || !above) {
+    return beside ?? next;
+  }
+  const isAsLarge = Math.abs(beside.zoom / above.zoom - 1) < 0.001;
+  const isBeside = isAsLarge ? far(beside) <= far(above) : beside.zoom > above.zoom;
+  return isBeside ? beside : above;
+}
+/** The view nearest to this one that shows all of a box in this part of the window, and at least so wide. */
 function viewOn(
   surface: Surface,
   path: string,
   { view, pane, least }: { readonly view: View; readonly pane: Pane; readonly least?: number },
 ): View | undefined {
   const rect = seenRect(surface, path);
-  const flat = rect && reveal(view, pane, rect, least);
-  const camera = surface.angle.cameraIn(pane);
-  if (!flat || !camera) {
-    return flat;
-  }
-  const levels = [{ height: faceOf(surface, path), up: 0, points: cornersOf(rect) }];
-  const from = flat.zoom === view.zoom ? view : flat;
-  return keepIn([{ room: clearIn(pane), levels }], from, pane, camera);
+  return (
+    rect &&
+    clearOfDie(surface, [path], pane, (part) =>
+      fromHere(surface, [path], { flat: reveal(view, part, rect, least), view, pane: part }),
+    )
+  );
 }
 /**
  * Selects a box and shows it, also one that lies on top of its page and is hidden otherwise. Something can cover the
  * window from `low` down.
  */
 export function bringIntoSight(surface: Surface, path: string, low: number): void {
+  const { pane } = surface;
+  select(surface, path, { ...pane, bottom: Math.max(pane.bottom, pane.high - low) });
+}
+/** Selects this box, shows its state if needed, and brings it and its pin clear of the corners and the panel. */
+export const lookAtBox = (surface: Surface, path: string): void =>
+  select(surface, path, roomIn(surface.pane));
+
+function select(surface: Surface, path: string, pane: Pane): void {
   surface.pick(path);
-  const { view, pane } = surface;
-  const bottom = Math.max(pane.bottom, pane.high - low);
-  const to = viewOn(surface, path, { view, pane: { ...pane, bottom } });
+  const to = viewOn(surface, path, { view: surface.view, pane });
   if (to) {
     surface.goTo(to);
   }
 }
-/** Selects this box and shows it. */
-export const lookAtBox = (surface: Surface, path: string): void =>
-  bringIntoSight(surface, path, surface.pane.high);
-
-/** Half of a pin with its ring, and how much of its box has to lie clear of the panel. */
-const [PIN, MOST] = [14, 0.9];
 
 /** Whoever opens a thread sees all its pins, or the newest ones when the rest lie too far away. */
 export function lookAtAny(surface: Surface, paths: readonly string[]): void {
   const { view, pane } = surface;
-  const rects = paths.flatMap((path) => seenRect(surface, path) ?? []);
-  const room: Pane = {
-    ...pane,
-    top: pane.top + PIN,
-    bottom: pane.bottom + PIN,
-    side: pane.side + PIN,
-  };
+  const there = paths.filter((path) => seenRect(surface, path) !== undefined);
+  const room = roomIn(pane);
   const [bare, clear] = [clearIn(pane), clearIn(room)];
-  const isSeen = (rect: Rect): boolean => {
-    const box = rectOnPane(view, pane, rect);
+  const isSeen = (path: string): boolean => {
+    const [box, corner] = [whereSeen(surface, path), cornerSeen(surface, path)];
+    if (!box || !corner) {
+      return false;
+    }
     const hasBox = common(box, bare) > MOST * Math.min(area(box), area(bare));
-    return hasBox && holds(clear, [end(box, 0), box.y], 1);
+    return hasBox && holds(clear, corner, 1) && !isBelowDie(surface, path, view);
   };
-  if (rects.every(isSeen)) {
+  if (there.every(isSeen)) {
     return;
   }
-  for (let k = 0; k < rects.length; k++) {
-    const next = fitIn(view, room, spanOf(rects.slice(k)));
-    if (next.zoom >= view.zoom / 2 || k === rects.length - 1) {
+  for (let k = 0; k < there.length; k++) {
+    const newest = there.slice(k);
+    const all = spanOf(newest.flatMap((path) => seenRect(surface, path) ?? []));
+    const next = clearOfDie(surface, newest, room, (part) =>
+      fromHere(surface, newest, { flat: fitIn(view, part, all), view, pane: part }),
+    );
+    if (next.zoom >= view.zoom / 2 || k === there.length - 1) {
       surface.goTo(next);
       return;
     }
@@ -86,10 +158,10 @@ function fitIn(view: View, pane: Pane, all: Rect): View {
   return { zoom, x: view.x + across / zoom, y: view.y + down / zoom };
 }
 
-/** Moves the view only as far as it takes to see this box. */
+/** Moves the view only as far as it takes to see this box and its pin. */
 export function keepInSight(surface: Surface, path = ""): void {
   const { pane, goal, view } = surface;
-  const to = viewOn(surface, path, { view: goal ?? view, pane, least: 0 });
+  const to = viewOn(surface, path, { view: goal ?? view, pane: roomIn(pane), least: 0 });
   if (to) {
     surface.goTo(to);
   }

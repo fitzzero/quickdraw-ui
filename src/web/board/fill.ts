@@ -3,19 +3,23 @@ import { Bars } from "#web/board/bars";
 import type { Clipboard } from "#web/board/clipboard";
 import { itemsOf } from "#web/board/commands";
 import type { Field } from "#web/board/field";
-import { footOf, inOne, inPercent } from "#web/board/foot";
+import { type Below, footOf, inOne, inPercent } from "#web/board/foot";
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 import { toolsOf } from "#web/board/toolbar";
 import { linesSeen, whereSelected } from "#web/board/where-seen";
 
-/** `isEdited` says that the editor is open. Everything about the selection stands in there then. */
+interface With {
+  readonly field: Field;
+  readonly clipboard: Clipboard;
+  readonly inks: Below;
+  /** The editor is open. Everything about the selection stands in there then. */
+  readonly isEdited: boolean;
+}
 export function fill(
   bars: Bars,
   surface: Surface,
-  field: Field,
-  clipboard: Clipboard,
-  isEdited: boolean,
+  { field, clipboard, inks, isEdited }: With,
 ): void {
   const { pane, act, tools, talk } = surface;
   const isNarrow = pane.wide < WIDE;
@@ -24,11 +28,11 @@ export function fill(
   const isElsewhere = !tools.isSelecting || talk?.isWriting === true;
   const isBusy = isEdited || field.isOpen || act !== undefined || isElsewhere;
   const about = isBusy ? undefined : itemsOf(surface, field, clipboard);
+  const menu = { isNarrow, inks, onKeys: () => bars.keys.turn() };
   bars.show({
     tools: toolsOf(surface, Bars.countIn(pane.wide)),
     // There is only room for one of the two in a narrow window.
-    foot:
-      isNarrow && about ? undefined : footOf(surface, clipboard, isNarrow, () => bars.keys.turn()),
+    foot: isNarrow && about ? undefined : footOf(surface, clipboard, menu),
     about: isNarrow && about ? inOne(about, surface, clipboard) : about,
     tool: tools.now,
   });

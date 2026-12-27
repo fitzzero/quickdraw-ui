@@ -1,10 +1,9 @@
 // The pins of the open thread: a round sign at the corner of each box that it points at. Nothing on the board says that
 // there are other threads.
 import { nameIn } from "#bones/address";
-import { faceOf } from "#web/board/aim-aside";
 import { put } from "#web/board/put";
-import { seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import { cornerSeen } from "#web/board/where-seen";
 
 export interface Pinned {
   /** Its number in the thread, once the server has counted it. */
@@ -14,8 +13,8 @@ export interface Pinned {
   /** The word that somebody writes right now points at it. */
   readonly isNext: boolean;
 }
-/** So far a second pin at the same box stands beside the first one. */
-const STEP = 20;
+/** So far a second pin at the same or nearly the same corner stands beside the first one. */
+const STEP = 22;
 
 export class Pins {
   readonly element = document.createElement("div");
@@ -64,24 +63,44 @@ export class Pins {
     sign.setAttribute("aria-label", n === undefined ? nameIn(on) : `${n}: ${nameIn(on)}`);
     return sign;
   }
-  /** Brings them to their boxes. It's called with each picture. */
+  /** Brings them to their boxes, stepping aside whenever two would cover each other. */
   place(): void {
-    const { surface } = this;
-    const taken = new Map<string, number>();
+    const placed: (readonly [number, number])[] = [];
     for (const { pinned, sign } of this.all) {
-      const { on } = pinned;
-      const box = seenRect(surface, on);
-      const before = taken.get(on) ?? 0;
-      taken.set(on, before + 1);
-      const beside = (before * STEP) / surface.view.zoom;
-      // From the side, a box stands above the board, and its pins with it.
-      const at =
-        box &&
-        surface.seen([box.x + box.wide - beside, box.y], faceOf(surface, on)).map(Math.round);
-      const transform = at ? `translate(${at.join("px, ")}px)` : "scale(0)";
+      const corner = cornerSeen(this.surface, pinned.on);
+      const at = corner && freePin(placed, Math.round(corner[0]), Math.round(corner[1]));
+      const transform = at ? `translate(${at[0]}px, ${at[1]}px)` : "scale(0)";
       if (sign.style.transform !== transform) {
         sign.style.transform = transform;
       }
     }
   }
+}
+
+function freePin(
+  placed: (readonly [number, number])[],
+  startX: number,
+  y: number,
+): readonly [number, number] {
+  let x = startX;
+  for (;;) {
+    const hit = firstNear(placed, x, y);
+    if (!hit) {
+      placed.push([x, y]);
+      return [x, y];
+    }
+    x = hit[0] - STEP;
+  }
+}
+function firstNear(
+  placed: readonly (readonly [number, number])[],
+  x: number,
+  y: number,
+): readonly [number, number] | undefined {
+  for (const one of placed) {
+    if (Math.abs(one[1] - y) < STEP && Math.abs(one[0] - x) < STEP) {
+      return one;
+    }
+  }
+  return undefined;
 }

@@ -1,4 +1,4 @@
-// Some buttons beside each other in the editor, each of them on or not.
+// Some buttons beside each other, in the editor or in a menu, each of them on or not.
 import { button, make, tries, type Wants } from "#web/board/layer-parts";
 import { put } from "#web/board/put";
 
@@ -9,6 +9,8 @@ export interface Chip<T extends string> {
   readonly means?: string;
   readonly isOn: boolean;
   readonly isOff?: boolean;
+  /** It's about a color, as CSS writes that. The style shows it. */
+  readonly color?: string;
 }
 export class ChipsPart<T extends string> {
   readonly element: HTMLElement;
@@ -24,13 +26,16 @@ export class ChipsPart<T extends string> {
   show(all: readonly Chip<T>[]): void {
     put(
       this.element,
-      all.map(({ id, says, means = "", isOn, isOff = false }) => {
+      all.map(({ id, says, means = "", isOn, isOff = false, color }) => {
         const chip = this.chips.get(id) ?? button(says);
         if (!this.chips.has(id)) {
           this.chips.set(id, chip);
           tries(chip, id, this.wants);
         }
         chip.title = means;
+        if (color !== undefined) {
+          chip.style.setProperty("--own", color);
+        }
         chip.setAttribute("aria-pressed", String(isOn));
         chip.setAttribute("aria-disabled", String(isOff));
         return chip;

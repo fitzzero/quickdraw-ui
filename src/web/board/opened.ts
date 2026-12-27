@@ -4,7 +4,7 @@ import { Company } from "#web/board/company";
 import { fill, place } from "#web/board/fill";
 import { HandsOn } from "#web/board/hands-on";
 import type { Options } from "#web/board/open";
-import { measureOf, newPaint, type Paint } from "#web/board/paint";
+import { Inks, measureOf, newPaint, type Paint } from "#web/board/paint";
 import { Panel } from "#web/board/panel";
 import { Stage } from "#web/board/stage";
 import { NARROW, WIDE } from "#web/board/style";
@@ -23,14 +23,16 @@ export class Opened {
   private readonly hands: HandsOn;
   private readonly company: Company;
   private readonly watcher = new ResizeObserver(() => this.resize());
+  private readonly inks: Inks;
   private paint: Paint;
-  private ink: Options["ink"];
   /** What was on the board when it was opened has come into sight. */
   private hasLooked = false;
 
   constructor(root: HTMLElement, options: Options) {
     const { signal } = this.over;
-    [this.options, this.ink] = [options, options.ink];
+    this.options = options;
+    // The mouse can still be on its way when the board closes.
+    this.inks = new Inks(options, () => signal.aborted || this.renew());
     const gauge = document.createElement("div");
     this.paint = this.newPaint(gauge);
     this.surface = new Surface(options.wire, this.paint, {
@@ -64,6 +66,7 @@ export class Opened {
       field.finish();
       panel.bars.close();
     });
+    surface.die = () => die.rect;
     const parts = { field, company: this.company, signal, die };
     this.stage = new Stage(panel.canvas, surface, parts, this.paint, () => this.before());
     panel.paint(this.paint);
@@ -80,13 +83,11 @@ export class Opened {
     }
   }
   private newPaint(gauge: HTMLElement): Paint {
-    return newPaint(this.options.skin, this.night.matches, gauge, this.ink);
+    return newPaint(this.options.skin, this.night.matches, gauge, this.inks.shown);
   }
   setInk(ink: NonNullable<Options["ink"]>): void {
-    if (ink !== this.ink && !this.over.signal.aborted) {
-      this.ink = ink;
-      this.renew();
-      this.options.onInk?.(ink);
+    if (!this.over.signal.aborted) {
+      this.inks.set(ink);
     }
   }
 
@@ -123,7 +124,7 @@ export class Opened {
       surface.pane = { ...surface.pane, wide };
       this.refresh();
     }
-    panel.bars.fit(wide);
+    panel.bars.fit(wide, company.voices.covered.right);
     company.fit(wide);
     const { covered } = company.voices;
     panel.fitCorners(covered.right);
@@ -144,7 +145,7 @@ export class Opened {
   }
   /** What is HTML says what is selected now, and which tool is chosen. */
   private refresh(): void {
-    const { panel, surface, hands, company } = this;
+    const { panel, surface, hands, company, inks } = this;
     if (!hands) {
       return;
     }
@@ -152,7 +153,8 @@ export class Opened {
     const { element: about } = panel.bars.about;
     const wasHidden = about.hidden;
     surface.angle.stay(() => editor.refresh());
-    fill(panel.bars, surface, field, keyboard.clipboard, editor.isOpen);
+    const { clipboard } = keyboard;
+    fill(panel.bars, surface, { field, clipboard, inks: inks.inMenu, isEdited: editor.isOpen });
     if (wasHidden && !about.hidden) {
       // It only gets to its box with the next picture.
       this.stage?.wake();

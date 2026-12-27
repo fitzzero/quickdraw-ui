@@ -89,9 +89,12 @@ function titleHit(surface: Surface, at: Point, { titles }: Measure): Target | un
   }
   return undefined;
 }
-/** Where one sees the corners of this from here. It's a rectangle from the front, so high above the board. */
+/**
+ * Where one sees the corners of this from here, the upper right one second. It's a rectangle from the front, so high above
+ * the board.
+ */
 export const cornersAside = (
-  { angle, pane, view }: Surface,
+  { angle, pane, view }: Pick<Surface, "angle" | "pane" | "view">,
   rect: Rect,
   height: number,
 ): readonly Point[] => cornersOf(rect).map((at) => angle.seenIn(pane, at, height * view.zoom));

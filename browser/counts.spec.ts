@@ -2,7 +2,7 @@
 // changes, nothing of ours runs at all.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter, State } from "../demo/team/main";
-import { quiet } from "./board";
+import { middleOf, openDrawn, quiet } from "./board";
 
 interface Counts {
   /** Pictures that were drawn. */
@@ -15,6 +15,8 @@ interface Counts {
   spots: number;
   /** How often the graphics card was told to draw something. */
   draws: number;
+  /** Animation frames asked for that haven't run yet. */
+  pending?: number;
 }
 type Counted = Window & { counts: Counts };
 type Hatch = Window & { set: Setter<State> };
@@ -36,12 +38,22 @@ test.beforeEach(async ({ page }) => {
       counts.draws++;
       draw.apply(this, what);
     };
-    const ask = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (then) =>
-      ask((time) => {
-        counts.frames++;
+    const pending = new Set<number>();
+    const [ask, cancel] = [window.requestAnimationFrame, window.cancelAnimationFrame];
+    window.requestAnimationFrame = (then) => {
+      const id = ask.call(window, (time) => {
+        pending.delete(id);
+        [counts.frames, counts.pending] = [counts.frames + 1, pending.size];
         then(time);
       });
+      counts.pending = pending.add(id).size;
+      return id;
+    };
+    window.cancelAnimationFrame = (id) => {
+      pending.delete(id);
+      counts.pending = pending.size;
+      cancel.call(window, id);
+    };
     window.addEventListener("load", () => {
       const what = { subtree: true, childList: true, characterData: true, attributes: true };
       const add = (records: readonly MutationRecord[]): void => {
@@ -81,7 +93,7 @@ async function costs(
   const before = await now(page);
   const since = async (): Promise<Partial<Counts>> => {
     const all = Object.entries(await now(page)) as [keyof Counts, number][];
-    return Object.fromEntries(all.map(([name, count]) => [name, count - before[name]]));
+    return Object.fromEntries(all.map(([name, count]) => [name, count - (before[name] ?? 0)]));
   };
   await what();
   await expect.poll(since).toMatchObject(wanted);
@@ -98,9 +110,9 @@ const PATIENT = { timeout: 20_000 };
 async function rests(page: Page, what: keyof Counts = "frames"): Promise<void> {
   let before = -1;
   const isStill = async (): Promise<boolean> => {
-    const { [what]: count } = await now(page);
-    const isSame = count === before;
-    before = count;
+    const { [what]: count, pending = 0 } = await now(page);
+    const isSame = count === before && (what !== "frames" || pending === 0);
+    before = count ?? 0;
     return isSame;
   };
   await expect.poll(isStill, { ...PATIENT, intervals: [300] }).toBe(true);
@@ -117,24 +129,6 @@ async function layoutsOf(page: Page, browserName: string): Promise<() => Promise
 }
 const NOTHING = { pictures: 0, frames: 0, writes: 0 };
 const PICTURE = { pictures: 1, frames: 1 };
-
-/** A board on which this is drawn already, in a wide window. */
-async function openBoard(page: Page, text: string, beside: object = {}): Promise<void> {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.addInitScript(
-    (kept) => localStorage.setItem("quickdraw-board", kept),
-    JSON.stringify({ n: 0, text, beside }),
-  );
-  await page.goto("/board/index.html");
-}
-type Rect = Record<"x" | "y" | "wide" | "high", number>;
-type Lab = Window & { board: { where: (at: string) => Rect } };
-/** The middle of a box, or of the word for one of its states. */
-const middleOf = (page: Page, at: string): Promise<readonly [x: number, y: number]> =>
-  page.evaluate((path) => {
-    const { x, y, wide, high } = (window as unknown as Lab).board.where(path);
-    return [x + wide / 2, y + high / 2] as const;
-  }, at);
 
 test("nothing runs while nothing changes", async ({ page }) => {
   await openChats(page);
@@ -196,7 +190,7 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   }
   notes.push({ id: "asked", says: "What is this for?", on: "Page.Box 3", by: "Eva", asks: true });
   const text = `Page: screen, 390 x 844\n${boxes.map((name) => `  ${name}: 24 high\n`).join("")}`;
-  await openBoard(page, text, { notes });
+  await openDrawn(page, text, { notes });
   await expect(page.locator(".remarks")).toHaveCount(20);
   await expect(page.locator(".bubble.asks")).toBeVisible();
   await page.mouse.move(200, 400);
@@ -278,7 +272,7 @@ test("a mouse that only moves over a board draws nothing, and the light near a h
 test("with any tool, a mouse at rest costs nothing, also where it shows what a press would do", async ({
   page,
 }) => {
-  await openBoard(page, "Page: screen, 390 x 844\n  Dragon: 200 high\n");
+  await openDrawn(page, "Page: screen, 390 x 844\n  Dragon: 200 high\n");
   const { width: wide, height: high } = page.viewportSize() ?? { width: 0, height: 0 };
   for (const letter of "hpbtufiac") {
     await page.keyboard.press(letter);
@@ -294,7 +288,7 @@ test("with any tool, a mouse at rest costs nothing, also where it shows what a p
 test("a thread that is open costs nothing while nobody does anything, nor while somebody writes", async ({
   page,
 }) => {
-  await openBoard(page, "Page: screen, 390 x 844\n  Dragon: 200 high\n");
+  await openDrawn(page, "Page: screen, 390 x 844\n  Dragon: 200 high\n");
   // The first one is the board. The other one is only the die.
   await page.locator("canvas").first().click();
   await page.keyboard.press("/");
@@ -315,7 +309,7 @@ test("from the side, a board at rest draws nothing either, and each move of it i
 }) => {
   const openPages = async (count: number): Promise<void> => {
     const one = "screen, 390 x 844\n  Head: 64 high, row\n    Go: button\n  List: rest\n";
-    await openBoard(page, Array.from({ length: count }, (_, k) => `Page ${k}: ${one}`).join("\n"));
+    await openDrawn(page, Array.from({ length: count }, (_, k) => `Page ${k}: ${one}`).join("\n"));
     await quiet(page);
   };
   const move = async (): Promise<void> => {
@@ -351,7 +345,7 @@ test("the editor costs nothing while it's open, nor while somebody types in it, 
   page,
   browserName,
 }) => {
-  await openBoard(page, "Page: screen, 390 x 844\n  Dragon: 200 high\n");
+  await openDrawn(page, "Page: screen, 390 x 844\n  Dragon: 200 high\n");
   // The first one is the board. The other one is only the die.
   await page.locator("canvas").first().click();
   const editor = page.getByRole("form");
@@ -380,7 +374,7 @@ test.describe("on a board, every step at once", () => {
     Row: 60 high, only in filled, many
     Hint: text "None", only in empty
 `;
-    await openBoard(page, text);
+    await openDrawn(page, text);
     await rests(page);
     // The list shows three boxes, and stands still.
     await costs(page, () => page.waitForTimeout(1000), NOTHING);

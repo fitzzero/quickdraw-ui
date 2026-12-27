@@ -364,6 +364,7 @@ test("printing a board with many pages keeps every arrow on a pure white dot-fre
   const text = `${names.map((n) => `${n}: screen, 390 x 844`).join("\n\n")}\n\nA -> B\nC -> D\nE -> F\n`;
   const places = Object.fromEntries(names.map((n, k) => [n, [k * 640, 0] as const]));
   const board = await Board.with(page, text, places);
+  await board.button("Menu").click();
   await page
     .getByRole("group", { name: "Ink" })
     .getByRole("button", { name: "violet", exact: true })

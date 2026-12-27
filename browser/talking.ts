@@ -33,6 +33,7 @@ export interface Bench {
   };
   readonly seats: readonly {
     readonly who: Who;
+    readonly down: Promise<void>;
     readonly turn: (isUp: boolean) => void;
     readonly let: (canDraw: boolean) => void;
   }[];
@@ -50,10 +51,11 @@ export async function open(
 /** The agent says something, or Ben from another window of his. */
 export const tell = (page: Page, word: Said, by: "agent" | "Ben" = "agent"): Promise<void> =>
   page.evaluate(
-    ([said, who]) => {
+    async ([said, who]) => {
       const { agent, seats } = window as unknown as Bench;
       const [, ben] = seats;
       agent.table.talks.say(who === "Ben" && ben ? ben.who : agent.who, said);
+      await Promise.all(seats.map(({ down }) => down));
     },
     [word, by] as const,
   );

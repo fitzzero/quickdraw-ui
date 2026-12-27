@@ -1,10 +1,11 @@
 // Where in the window one sees something, from wherever one looks.
-import type { Rect } from "#board/rect";
+import type { Point, Rect } from "#board/rect";
 import { rectOnPane } from "#board/view";
 import { STEP } from "#engine/heights";
 import { faceOf, spanAside } from "#web/board/aim-aside";
 import { wordsSeen } from "#web/board/arrow-words";
 import { linesAbove, where } from "#web/board/look";
+import { seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
 /** A box by its address, one of its states, or the words of an arrow by its name. */
@@ -13,7 +14,12 @@ export function whereSeen(surface: Surface, at: string): Rect | undefined {
   // The words of an arrow are as high as the first layer of a page.
   return from(surface, box ?? wordsSeen(surface).get(at), box ? heightOf(surface, at) : STEP);
 }
-/** The same for whatever is selected, and that can also be a sentence. */
+/** The upper right corner of a box. Its pins stand there, and the names of others who have selected it. */
+export function cornerSeen(surface: Surface, path: string): Point | undefined {
+  const rect = seenRect(surface, path);
+  return rect && surface.seen([rect.x + rect.wide, rect.y], faceOf(surface, path));
+}
+/** The same as `whereSeen` for whatever is selected, and that can also be a sentence. */
 export function whereSelected(surface: Surface): Rect | undefined {
   const { picked, noted, led, view, pane, sentences } = surface;
   const name = picked ?? led;
