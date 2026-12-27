@@ -1,0 +1,112 @@
+// Rows that are on their way take their elements along. So the browser itself knows where each of them is: a press, the
+// mouse, the ring around the focus and marked words belong to the row that one sees there. Only those that one sees get
+// anything, and it's gone once they have arrived. One that is gone has no element any more: nobody hears it, and no key
+// gets there. Only the picture still has it.
+import type { View } from "#engine/frame";
+import { HERE, type Part } from "#engine/given";
+import type { List } from "#engine/list";
+import { Moves } from "#engine/moves";
+import { type Cell, isBlock } from "#engine/page";
+import type { Twin } from "#web/twin";
+
+/** What an element was told last. */
+interface Told {
+  readonly transform: string;
+  readonly level: number;
+  /** The one that lies over the other rows. */
+  readonly top: HTMLElement;
+}
+export class Gliding {
+  private readonly twin: Twin;
+  private readonly moves: Moves;
+  private told = new Map<HTMLElement, Told>();
+  /** `scale` says how many pixels of the screen one of the page has. */
+  constructor(twin: Twin, scale: number) {
+    this.twin = twin;
+    this.moves = new Moves(
+      {
+        listAt: (part, at) => twin.listAt(part, at),
+        // This only asks. When somebody has scrolled, the page still needs its picture after that.
+        scrolledTo: (part, at) => twin.scrollOf(part, at),
+      },
+      scale,
+    );
+  }
+  get isAny(): boolean {
+    return this.moves.isAny;
+  }
+  /**
+   * Keeps where one sees all rows, right before the page changes. What comes back is called after that, and lets them glide
+   * from there. It gets nothing to call when nothing can have moved. In between, all of them are at their places.
+   */
+  remember(view: View): (layOut?: () => void) => void {
+    const glide = this.moves.remember(this.twin.part, view);
+    this.lift();
+    return (layOut) => {
+      glide(layOut);
+      this.follow();
+    };
+  }
+  /** Another picture comes at this time. Says whether any row goes on with it. */
+  step(time: number): boolean {
+    const { isAny } = this;
+    if (isAny) {
+      this.moves.step(time);
+      this.follow();
+    }
+    return isAny;
+  }
+  /** All of them have arrived, right now. */
+  rest(): void {
+    this.moves.end();
+    this.follow();
+  }
+  /** Does something while the elements are at their places, such as asking the browser where those are. */
+  atRest<T>(then: () => T): T {
+    this.lift();
+    const result = then();
+    this.follow();
+    return result;
+  }
+  /** For the picture: the rows of a list as they lie over each other, with all that are on their way. */
+  inOrder(list: List, rows: readonly Part[]): readonly Part[] {
+    return this.moves.inOrder(list, rows);
+  }
+
+  private lift(): void {
+    for (const [element, told] of this.told) {
+      element.style.transform = "";
+      this.told.set(element, { ...told, transform: "" });
+    }
+  }
+  /** Brings the elements to where one sees their rows right now. */
+  private follow(): void {
+    const before = this.told;
+    this.told = new Map();
+    for (const [row, level] of this.moves.all()) {
+      const { x, y } = row.glide ?? HERE;
+      const element = this.twin.elementAt(row, 0);
+      const last = before.get(element);
+      const transform = x === 0 && y === 0 ? "" : `translate(${x}px,${y}px)`;
+      const top = last?.top ?? this.topOf(row, element);
+      if (transform !== (last?.transform ?? "")) {
+        element.style.transform = transform;
+      }
+      if (level !== (last?.level ?? 0)) {
+        top.style.zIndex = String(level);
+      }
+      before.delete(element);
+      this.told.set(element, { transform, level, top });
+    }
+    for (const [element, { top }] of before) {
+      element.style.transform = "";
+      top.style.zIndex = "";
+    }
+  }
+  /** Rows below each other stand one step inside of an element that has their room. That one lies over the others. */
+  private topOf(row: Part, element: HTMLElement): HTMLElement {
+    const { part, at = 0 } = this.twin.homeOf(row) ?? {};
+    const isInside = part !== undefined && isBlock(part.list.cells[at] as Cell);
+    return (isInside && element.parentElement) || element;
+  }
+}

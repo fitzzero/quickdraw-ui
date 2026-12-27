@@ -153,7 +153,10 @@ class Player implements Stage {
   }
   place(): Place {
     this.update();
-    return this.arrival.placeOn(this.twin, this.page.drawing);
+    return this.atRest(() => this.arrival.placeOn(this.twin, this.page.drawing));
+  }
+  atRest<T>(then: () => T): T {
+    return this.picture ? this.picture.gliding.atRest(then) : then();
   }
   /** Something came in. With the next frame, the page shows it, whatever else comes until then. */
   private readonly outdate = (): void => {
@@ -182,9 +185,12 @@ class Player implements Stage {
       arrival.end();
     }
     this.page = page;
+    const glide = this.remember(isSame && !at);
+    let isMoved = false;
     if (isSame) {
-      const { parts, isMoved } = this.twin.follow(page.values);
-      for (const part of parts) {
+      const change = this.twin.follow(page.values);
+      ({ isMoved } = change);
+      for (const part of change.parts) {
         this.change({ part });
       }
       if (isMoved) {
@@ -201,12 +207,28 @@ class Player implements Stage {
       this.ask();
     }
     this.arrive();
+    glide?.(isMoved);
     // Last of all, because everything else has its place by then.
     this.hands.tops.stand();
     if (!isSame) {
       // Only now, so nobody sees it anywhere else first.
       this.renew();
     }
+  }
+  /**
+   * Keeps where one sees each row, so that it can glide from there. Nothing does on a page that somebody has just come to,
+   * for whoever wants less motion, or when nobody looks. Nor does it when the window has another size by now.
+   */
+  private remember(canGlide: boolean): ((isMoved: boolean) => void) | undefined {
+    const { picture, arrival, calm } = this;
+    const isAtOnce = !canGlide || calm.matches || document.hidden || arrival.isOn;
+    // Asking for the size comes last: a browser may have to lay out the page for that.
+    const isReady = !isAtOnce && this.isDrawn && this.canDraw && this.size === this.sizeNow();
+    const glide = isReady ? picture?.remember(this.now(performance.now())) : undefined;
+    if (!glide) {
+      picture?.gliding.rest();
+    }
+    return glide;
   }
   /** Whoever has just come is where they belong, whatever has come in since. */
   private arrive(): void {
@@ -305,10 +327,12 @@ class Player implements Stage {
       this.change(this.typed);
     }
     this.typed = undefined;
+    const { painter, twin, options, canDraw } = this;
+    const now = this.now(time ?? performance.now());
+    this.glide(now);
     // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
-    const { painter, twin, options, canDraw } = this;
     if (this.hasOtherSize(time !== undefined)) {
       this.ask();
       return;
@@ -327,13 +351,19 @@ class Player implements Stage {
     this.hands.tops.stand(this.isPrinting);
     if (painter && isDrawing) {
       const picture = this.pictureNow();
-      picture.draw(painter, this.now(time ?? performance.now()));
+      picture.draw(painter, now);
       this.isDue = picture.isMoving;
       options.checks?.picture(twin.part, (at) => twin.placeAt(twin.part, at));
     }
     this.turn(canDraw);
     if (isWaiting || this.isDue) {
       this.ask();
+    }
+  }
+  /** Whatever is on its way goes on. By then, the mouse is on another row, and no browser says so. */
+  private glide({ time }: Now): void {
+    if (this.canDraw && this.picture?.gliding.step(time) && this.skin.flesh) {
+      this.hands.look();
     }
   }
   /**
@@ -399,6 +429,10 @@ class Player implements Stage {
       return;
     }
     this.isDrawn = isDrawn;
+    if (!isDrawn) {
+      // Where the browser draws, nothing is ever on its way.
+      this.picture?.gliding.rest();
+    }
     this.canvas.hidden = !isDrawn;
     this.sheets.color(!isDrawn);
     this.options.onDrawn?.(isDrawn);
@@ -417,6 +451,8 @@ class Player implements Stage {
     if (this.isDrawn && skin.flesh === this.skin.flesh && !this.calm.matches) {
       picture?.leave(this.now(performance.now()));
     }
+    // What one sees goes on from here to the other skin, and whatever was on its way is part of that.
+    picture?.gliding.rest();
     twin.wear(sheets.pageIn(page, skin), () => {
       sheets.close();
       sheets.open(page, skin);

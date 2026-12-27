@@ -4,6 +4,14 @@ import type { Press, Rows } from "#draw/needs";
 import { type Cell, type Cells, type Scope, wordsOf } from "#engine/page";
 import { isUsed } from "#bones/tree";
 
+/** How far something is from its place, in pixels of the page, and how much one sees of it, from 0 to 1. */
+export interface Glide {
+  readonly x: number;
+  readonly y: number;
+  readonly much: number;
+}
+/** It's at its place, and one sees all of it. */
+export const HERE: Glide = { x: 0, y: 0, much: 1 };
 /** A list of boxes with its values. Every array has a place for each box, by its number. */
 export interface Part {
   /** They're others when the page puts on another skin. */
@@ -27,6 +35,8 @@ export interface Part {
   top: number;
   /** Which row it is in its list. It's -1 once the row is gone. */
   number: number;
+  /** Where one sees a row that is on its way, counted from there. Without it, it has arrived. */
+  glide: Glide | undefined;
   /** What stands at a box that is scrolled away, such as a menu whose button nobody sees. So nobody sees it either. */
   readonly away: Set<number>;
   /**
@@ -42,7 +52,7 @@ export const newPart = (list: Cells): Part => ({
   values: undefined,
   ...{ given: [], isThere: [], words: [] },
   ...{ x: [], y: [], w: [], h: [] },
-  ...{ moves: 0, left: 0, top: 0, number: 0 },
+  ...{ moves: 0, left: 0, top: 0, number: 0, glide: undefined },
   ...{ away: new Set(), rowsFor: new Map(), open: new Set() },
 });
 

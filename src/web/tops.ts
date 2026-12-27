@@ -135,7 +135,8 @@ export class Tops {
     const isFrom = ([, [button]]: (typeof menus)[number]): boolean =>
       this.root.contains(button ?? null) && (button === target || isNowhere(target));
     const { twin } = this.stage;
-    return (own ? [own] : menus.filter(isFrom)).some(([top]) => stepIn(twin, top, target, key));
+    const step = ([top]: (typeof menus)[number]): boolean => stepIn(twin, top, target, key);
+    return this.stage.atRest(() => (own ? [own] : menus.filter(isFrom)).some(step));
   }
   /**
    * Tab goes on from the button of a menu, because the menu itself is written somewhere else on the page. One that code can't

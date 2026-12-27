@@ -74,6 +74,10 @@ export class Arrival {
     this.over.abort();
     this.place = undefined;
   }
+  /** Whether somebody is still on their way to where they were. */
+  get isOn(): boolean {
+    return this.place !== undefined;
+  }
   /** Where somebody is. Whoever is still on their way is where they go. */
   placeOn(twin: Twin, tree: Tree): Place {
     return { ...placeOn(twin, tree), ...this.place };

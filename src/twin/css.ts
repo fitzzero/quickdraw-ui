@@ -265,6 +265,8 @@ function listRules(me: string, cell: Cell, outside: readonly string[]): string {
   return (
     rule(me, [...outside, `margin-bottom:${px(-look.gap)}`]) +
     rule(`${me}>.r`, [
+      // A row that glides over the others can say so. Each of them is a layer of its own already, by `contain`.
+      "position:relative",
       "display:flex",
       "flex-direction:column",
       "contain:layout style",

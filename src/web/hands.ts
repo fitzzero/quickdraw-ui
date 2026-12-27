@@ -22,20 +22,29 @@ export interface Stage {
   readonly hover: (spots: readonly Spot[]) => void;
   /** Somebody typed into this field. It may show something else now than the state says. */
   readonly check: (spot: Spot) => void;
+  /** Does something while all rows are at their places, also those that one still sees on their way there. */
+  readonly atRest: <T>(then: () => T) => T;
 }
 const PRESSED = "button,a,[data-press]";
 /** What can look otherwise when the mouse is on it. */
 const HOVERED = "button:enabled,a,input,[data-press]";
 /** So long, a finger may be the beginning of a swipe. And so long, one sees a quick tap. */
 const SOON = 80;
+/** A hand that presses can tremble so many pixels. */
+const STILL = 10;
+/** A point of the window. */
+type Point = readonly [x: number, y: number];
 
 export class Hands {
   readonly tops: Tops;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
-  /** Where a finger or the mouse went down last. */
+  /** What a finger or the mouse went down on last, and where. */
   private down: Element | null = null;
+  private downAt: Point = [0, 0];
   private isDown = false;
+  /** Where the mouse is, while it's on the page. */
+  private mouse: Point | undefined;
   private soon = 0;
 
   constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
@@ -54,7 +63,13 @@ export class Hands {
     on("pointerover", ({ target, pointerType }) =>
       this.over(pointerType === "touch" ? null : target),
     );
-    on("pointerleave", () => this.over(null));
+    on("pointermove", ({ clientX, clientY, pointerType }) => {
+      this.mouse = pointerType === "touch" ? undefined : [clientX, clientY];
+    });
+    on("pointerleave", () => {
+      this.mouse = undefined;
+      this.over(null);
+    });
     this.look();
     on("focusin", ({ target }) => this.focus(target, true));
     on("focusout", ({ target }) => this.focus(target, false));
@@ -78,12 +93,14 @@ export class Hands {
   }
   /**
    * What the mouse is on, and what somebody holds down. It may have rested on a box since before this page was ours, or since
-   * before its boxes were these, and no browser says that again.
+   * before its boxes were these, and no browser says that again. Nor does it when rows glide away below a mouse that rests.
    */
   look(): void {
-    const { root, stage, isDown } = this;
+    const { root, stage, isDown, mouse } = this;
     if (matchMedia("(hover: hover)").matches) {
-      this.over([...root.querySelectorAll(":hover")].at(-1) ?? null);
+      const home = root.getRootNode() as Document | ShadowRoot;
+      const isOn = (): Element | undefined => [...root.querySelectorAll(":hover")].at(-1);
+      this.over((mouse ? home.elementFromPoint(...mouse) : isOn()) ?? null);
     }
     if (isDown) {
       stage.hold(this.held());
@@ -114,8 +131,10 @@ export class Hands {
 
   // --- pressing
 
-  private click({ target, detail }: MouseEvent): void {
+  private click(event: MouseEvent): void {
+    const { target, detail } = event;
     const { tops, down } = this;
+    const element = this.pressedBy(event);
     this.down = null;
     // Enter and Space press nowhere, and neither does a screen reader.
     tops.isByKey = detail === 0;
@@ -124,7 +143,6 @@ export class Hands {
     }
     const front = tops.front();
     const before = front && tops.openedBy(front);
-    const element = target.closest(PRESSED);
     // With the mouse, somebody can mark words in a row. That's no press.
     const isMarking = detail > 0 && element?.matches("[data-press]") && isMarked(element);
     if (element && !isMarking) {
@@ -137,6 +155,16 @@ export class Hands {
       tops.close(front);
     }
   }
+  /**
+   * What somebody has pressed can glide on before they let go. It's still that one, unless their hand has moved, too. A key
+   * has no place at all.
+   */
+  private pressedBy({ target, detail, clientX, clientY }: MouseEvent): Element | null | undefined {
+    const { down, downAt } = this;
+    const isStill = detail > 0 && Math.hypot(clientX - downAt[0], clientY - downAt[1]) < STILL;
+    const pressed = isStill && down?.isConnected ? down : target;
+    return pressed instanceof Element ? pressed.closest(PRESSED) : undefined;
+  }
   private press(element: Element): void {
     const heir = element.matches(":focus") ? heirOf(this.stage.twin, element) : undefined;
     this.tops.pressed = element;
@@ -148,9 +176,11 @@ export class Hands {
   }
 
   /** While a box is held down, it looks like it. */
-  private touch({ target, button, isPrimary, pointerType }: PointerEvent): void {
+  private touch(event: PointerEvent): void {
+    const { target, button, isPrimary, pointerType, clientX, clientY } = event;
     const { stage } = this;
     this.down = target instanceof Element ? target : null;
+    this.downAt = [clientX, clientY];
     if (!isPrimary || button !== 0) {
       return;
     }
@@ -239,7 +269,7 @@ export class Hands {
   /** The browser does this by itself for a button. */
   private keyOn(element: HTMLElement, { key, repeat }: KeyboardEvent): boolean {
     if (key !== "Enter" && key !== " ") {
-      return goFrom(this.stage.twin, element, key);
+      return this.stage.atRest(() => goFrom(this.stage.twin, element, key));
     }
     if (!repeat) {
       element.click();
