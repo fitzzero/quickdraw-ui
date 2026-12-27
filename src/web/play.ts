@@ -21,16 +21,20 @@ export interface Options {
   /** Says what is wrong while somebody develops: `watch(console.warn)`. Leave it out of what you ship. */
   readonly checks?: Checks | undefined;
 }
+/** What else there is to know about a page that comes now. */
+export interface Show {
+  /** Where a box is that had another address before somebody changed the drawing. */
+  readonly to?: Follow | undefined;
+}
 export interface Playing {
   /**
    * Shows the page with other values, or another page. When this comes back, the HTML is right: call it
    * inside of a press, and the keyboard of an iPhone opens for a field that comes with it.
    *
    * It can also be the same page after somebody has changed the drawing. Then every box that is still there stays as it
-   * is, with what somebody does with it right now. Only the rows of a list with more than 200 of them are made anew. `to`
-   * says where a box is that had another address before.
+   * is, with what somebody does with it right now. Only the rows of a list with more than 200 of them are made anew.
    */
-  readonly show: <S extends object>(page: Filled | Screen<S>, to?: Follow) => void;
+  readonly show: <S extends object>(page: Filled | Screen<S>, how?: Show) => void;
   /** Lets the browser draw it, or the engine again. Nothing moves then. */
   readonly setPlain: (isPlain: boolean) => void;
   /**
@@ -57,7 +61,7 @@ export function play<S extends object>(
 ): Playing {
   const player = new Player(root, begin(page), options);
   return {
-    show: (next, to) => player.show(begin(next), to),
+    show: (next, how) => player.show(begin(next), how),
     setPlain: (isPlain) => player.setPlain(isPlain),
     wear: (skin) => player.wear(skin),
     measure: () => player.measure(),
@@ -155,7 +159,7 @@ class Player implements Stage {
     twin.reach();
     return twin;
   }
-  show(start: Begin, to?: Follow): void {
+  show(start: Begin, { to }: Show = {}): void {
     this.opened.close();
     this.opened = start(this.outdate);
     this.isOld = false;

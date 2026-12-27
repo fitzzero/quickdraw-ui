@@ -133,7 +133,7 @@ export function redraw(seed: number, steps: number): Redrawn {
       continue;
     }
     done.push(JSON.stringify(one));
-    playing.show(trial.filled(), to);
+    playing.show(trial.filled(), { to });
     tree = next;
     const after = open.elements(tree, trial.at);
     for (const [path, element] of before) {

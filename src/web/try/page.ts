@@ -104,7 +104,7 @@ export class TriedPage {
     if (next.drawing !== shown.drawing || next.screen !== shown.screen) {
       this.page = this.pageOf(next);
     }
-    this.playing.show(next, to);
+    this.playing.show(next, { to });
   }
   private get views(): readonly Element[] {
     return [...this.frame.page.querySelectorAll(".v")];
