@@ -75,8 +75,8 @@ export interface Facts {
   readonly rest?: true;
   /** One is drawn, any number can be there. */
   readonly many?: true;
-  /** It can hold more than fits. */
-  readonly scrolls?: true;
+  /** It can hold more than fits, and opens at its first entry. Or at its last one, such as the newest message of a chat. */
+  readonly scrolls?: true | "from the end";
   /** A switch that is on. Or the button or the link that somebody has chosen, such as the tab one is on. */
   readonly on?: true;
   /** It's there, but nobody can use it: a button, a link, a field or a switch. */

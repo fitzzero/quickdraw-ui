@@ -70,6 +70,7 @@ const WORDS = Object.create(null, {
   rest: word((from) => add(from, { rest: true })),
   many: word((from) => add(from, { many: true })),
   scrolls: word((from) => add(from, { scrolls: true })),
+  scrollsFromTheEnd: word((from) => add(from, { scrolls: "from the end" })),
   example: word((from) => only(from, canBeExample, ONLY_SPOKEN, { example: true })),
   on: word((from) => only(from, canBeOn, ONLY_TURNED, { on: true })),
   disabled: word((from) => only(from, canBeOff, ONLY_USED, { disabled: true })),

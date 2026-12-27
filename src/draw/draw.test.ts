@@ -35,6 +35,7 @@ it("turns every word into its fact", () => {
       Dragon: model.over("Save").inFrontOf("Row").rightOf("Hint", 8).leftOf("Again"),
       Bell: title.above("Ask").below("Menu", 4),
       Who: text("Ada").example.rest,
+      Log: column.scrollsFromTheEnd({ Line: text.many }),
     }),
     Map: screen.behind("Home", 400).turned(30, "left"),
     Back: screen.turned(45, "right"),
@@ -82,6 +83,10 @@ it("turns every word into its fact", () => {
           ],
         },
         { name: "Who", kind: "text", words: "Ada", example: true, rest: true },
+        {
+          ...{ name: "Log", scrolls: "from the end" },
+          inside: [{ name: "Line", kind: "text", many: true }],
+        },
       ],
     },
     { name: "Map", kind: "screen", near: [{ side: "behind", to: "Home", by: 400 }], turned: 30 },

@@ -116,10 +116,8 @@ it("uses the elements that a browser and a screen reader know", () => {
   );
   expect(tagOf(body, 'role="list"')).toContain('aria-label="Chat"');
   expect(tagOf(body, 'class="r"')).toContain('role="listitem"');
-  // What scrolls can take the focus, or a keyboard could never move it. With a button in it, that one does.
-  expect(tagOf(body, 'class="v"')).toContain('tabindex="0" role="group" aria-label="List"');
-  const Chat = each([1], () => ({ is: null, Name: "Ada", onPress: nothing }));
-  expect(tagOf(bodyOf(said({ Chat })), 'class="v"')).toContain('tabindex="-1" role="group"');
+  // Whether it can take the focus depends on what one can use in it right now, so the player says that.
+  expect(tagOf(body, 'class="v"')).toBe('div class="v" role="group" aria-label="List">');
   expect(tagOf(body, "Online")).toMatch(/hidden .*role="img"/);
 });
 
@@ -313,6 +311,29 @@ it("writes no more rows than a screen can show", () => {
   );
   expect(short.match(/role="listitem"/g)).toHaveLength(24);
   expect(short).not.toMatch(/aria-(posinset|setsize)|style=/);
+});
+
+it("writes the last rows where a page opens at the end of its list", () => {
+  const log = drawing({
+    Log: screen.high(400)({
+      Even: column.rest.scrollsFromTheEnd({ Line: row.many.high(20)({ Says: text }) }),
+      Odd: column.rest.scrollsFromTheEnd({ Note: text.many }),
+    }),
+  });
+  const pageWith = (count: number): string => {
+    const items = Array.from({ length: count }, (_, id) => id);
+    const Line = each(items, (id: number) => ({ Says: `Line ${id}` }));
+    return bodyOf(fill(log, "Log", { Line, Note: each(items, (id: number) => `Note ${id}`) }));
+  };
+  const all = pageWith(500);
+  expect(all.match(/(Line|Note) \d+/g)).toEqual(
+    ["Line", "Note"].flatMap((name) => Array.from({ length: 24 }, (_, k) => `${name} ${476 + k}`)),
+  );
+  // Where all are equally high, the others are room before those. All the player has to know is which ones they are.
+  expect(tagOf(all, 'aria-posinset="477"')).toContain(`style="margin-top:${476 * 30}px"`);
+  expect(all).not.toContain("padding-bottom");
+  // A few are all there.
+  expect(pageWith(3).match(/Note \d/g)).toEqual(["Note 0", "Note 1", "Note 2"]);
 });
 
 it("follows the device when the skin knows the dark", () => {

@@ -6,10 +6,21 @@ import { isUsed, type Kind } from "#bones/tree";
 import { faceOf, letterIn } from "#engine/face";
 import { isLong } from "#engine/list";
 import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf } from "#engine/given";
-import { type Cell, type Cells, isLifted, isScroller, nameOf, type Page } from "#engine/page";
+import {
+  type Cell,
+  type Cells,
+  isInHanging,
+  isLifted,
+  isScroller,
+  nameOf,
+  type Page,
+} from "#engine/page";
 
 /** So many rows of a long list are in a page as text: more than most screens show at once. */
 export const FIRST = 24;
+/** The number of the first of those. What opens at its end has the last ones. */
+export const firstOf = (list: Cells, cell: Cell, count: number): number =>
+  isInHanging(list, cell) ? Math.max(0, count - FIRST) : 0;
 /** Writes the rows of a list. */
 export type RowsOf = (list: Cell, part: Part) => string;
 interface Writing {
@@ -29,13 +40,17 @@ export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf): string {
   const title = cells.find(isTitle)?.id ?? -1;
   return boxHtml({ part, rowsOf, title, places: placesOf(cells), isRow: false }, first(part.list));
 }
-/** One row of a list that has so many. */
-export function rowHtml(part: Part, rowsOf: RowsOf, list: Cell, count: number): string {
+/** One row of a list that has so many. `room` is for others above it that aren't there, in pixels. */
+export function rowHtml(part: Part, rowsOf: RowsOf, list: Cell, count: number, room = 0): string {
   const inside = boxHtml(
     { part, rowsOf, title: -1, places: NO_PLACES, isRow: true },
     first(part.list),
   );
-  return `<div class="r" role="listitem"${written(placeOf(part, list, count))}>${inside}</div>`;
+  const about = {
+    ...placeOf(part, list, count),
+    style: room > 0 ? `margin-top:${room}px` : undefined,
+  };
+  return `<div class="r" role="listitem"${written(about)}>${inside}</div>`;
 }
 /** Which row it is, and of how many. A browser counts only those that exist. */
 export const placeOf = ({ number }: Part, list: Cell, count: number): Attributes => {
@@ -185,9 +200,7 @@ export function imageOf(part: Part, cell: Cell): Attributes | undefined {
 /** Where boxes share the rest or scroll, what is inside of them stands a step further in. */
 function wrap(cell: Cell, inside: string): string {
   if (isScroller(cell)) {
-    // Unless something in it does, it takes the focus, or a keyboard could never move it.
-    const tabindex = /<(button|a|input) | data-press/.test(inside) ? "-1" : "0";
-    const about = written({ tabindex, role: "group", "aria-label": cell.box.name });
+    const about = written({ role: "group", "aria-label": cell.box.name });
     return `<div class="v"${about}><div class="in">${inside}</div></div>`;
   }
   if (!cell.isShared || (!cell.holds && cell.box.kind === "field")) {
@@ -278,7 +291,8 @@ const idOf = (id: number): string => `qd-${id}`;
 /** A long list begins with its first rows, and with room for all others. So its scroll bar is right at once. */
 function listOf(part: Part, cell: Cell): Attributes {
   const count = itemsOf(part, cell)?.items?.length ?? 0;
-  const room = isLong(cell, count) ? (count - FIRST) * (cell.pitch ?? 0) : 0;
+  const below = isLong(cell, count) ? count - firstOf(part.list, cell, count) - FIRST : 0;
+  const room = below * (cell.pitch ?? 0);
   return {
     ...{ role: "list", "aria-label": cell.box.name },
     style: room > 0 ? `padding-bottom:${room}px` : undefined,

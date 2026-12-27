@@ -52,8 +52,10 @@ interface Words<K extends Start, F extends string, H extends boolean>
   readonly rest: Next<K, F | "rest", H>;
   /** One is drawn, any number can be there. */
   readonly many: Next<K, F | "many", H>;
-  /** It can hold more than fits. */
+  /** It can hold more than fits, and opens at its first entry. */
   readonly scrolls: Next<K, F, H>;
+  /** The same, but it opens at its last entry, such as the newest message of a chat. */
+  readonly scrollsFromTheEnd: Next<K, F, H>;
   /** How wide it is. Without it, a box fills its column. In a row it's as wide as its content. */
   wide(size: number): Next<K, F, H>;
   /** How high it is. Without it, a box fills its row. In a column it's as high as its content. */

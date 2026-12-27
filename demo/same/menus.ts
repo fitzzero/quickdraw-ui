@@ -3,7 +3,7 @@
 import type { Tree } from "#bones/tree";
 import { layOut, layOutStanding } from "#engine/layout";
 import type { Cell } from "#engine/page";
-import { newRuler } from "#web/ruler";
+import { newRuler, placeAt } from "#web/ruler";
 import { standing, Stands } from "#web/stands";
 import type { Twin } from "#web/twin";
 import {
@@ -70,7 +70,7 @@ function* menusIn(twin: Twin, when: string): Generator<Difference> {
     }
     for (const cell of isAway ? [] : list.cells.slice(at, menu.end)) {
       if (isThere[cell.at] && !cell.rows) {
-        const [ours, browser] = [placeOf(part, cell), twin.placeAt(part, cell.at) as Place];
+        const [ours, browser] = [placeOf(part, cell), placeAt(twin, part, cell.at) as Place];
         const by = Math.max(...browser.map((one, k) => Math.abs(one - (ours[k] ?? 0))));
         yield { box: `${menu.box.name}/${cell.box.name}, ${when}`, by, browser, ours };
       }

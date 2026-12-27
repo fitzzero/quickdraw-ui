@@ -36,6 +36,8 @@ export class List {
   count = 0;
   /** Rows that went elsewhere with the last items. All others still follow each other as before. */
   went: ReadonlySet<Part> = new Set();
+  /** The last of the last items is a new one. */
+  hasNewEnd = false;
   /** Some are still missing around what one sees. They come a few at a time, while nothing else happens. */
   isWaiting = false;
   /** The rows that one sees, as `see` was told. */
@@ -74,6 +76,8 @@ export class List {
     const { given: before, rows, count } = this;
     const { items = [], shared } = given;
     const isShared = shared === before.shared;
+    const last = items === before.items ? undefined : items.at(-1);
+    this.hasNewEnd = last !== undefined && this.numberOf(idOf(last)) < 0;
     this.given = given;
     if (isShared && given.items === before.items) {
       return [];
