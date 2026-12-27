@@ -271,17 +271,13 @@ export function takeRoomChanges(
   heldWhy: (box: string) => string | undefined,
 ): {
   readonly answer: Answer;
-  readonly wrong: readonly string[];
+  /** Who has a box in hand that this would take away. The answer comes without these changes. */
+  readonly held: readonly string[];
   readonly beside: Beside | undefined;
 } {
   if (changes.length <= 1 && missed.length === 0 && !beside) {
-    const fast = singleRoomChange(tree, changes[0], heldWhy);
-    const answer = change(tree, fast.wanted);
-    return {
-      answer,
-      wrong: [...fast.held, ...answer.wrong.map(({ what }) => what)],
-      beside: undefined,
-    };
+    const { wanted, ...fast } = singleRoomChange(tree, changes[0], heldWhy);
+    return { answer: change(tree, wanted), ...fast };
   }
   const priors = changes.map(priorOfDone);
   const applied: AppliedStep[] = [];
@@ -295,8 +291,7 @@ export function takeRoomChanges(
     current = stepRoomChange(current, mapped, needStepTree, heldWhy, wanted, held, applied);
   }
   const nextBeside = beside && transportBesideAt(changes.length, beside, priors, missed, applied);
-  const answer = change(tree, wanted);
-  return { answer, wrong: [...held, ...answer.wrong.map(({ what }) => what)], beside: nextBeside };
+  return { answer: change(tree, wanted), held, beside: nextBeside };
 }
 
 /** Final server addresses (in current `sure`) of `add` steps from a newly confirmed own stroke. */
@@ -345,6 +340,8 @@ interface ReplayAccumulator {
   readonly allDid: Did[];
   readonly unitMoved: Map<string, string>;
   readonly lostContainers: string[];
+  /** Why some of it can't be done any more. */
+  readonly wrong: string[];
 }
 
 function addedPathOfFit(mapped: Change, did: readonly Did[]): string | undefined {
@@ -364,15 +361,18 @@ function replayOneItem(acc: ReplayAccumulator, item: TrackedChange): void {
     if (item.change.do === "add") {
       acc.lostContainers.push(nameIn(item.change.into ?? "") || "box");
     }
+    acc.wrong.push("no box is called that any more");
     acc.applied.push({});
     return;
   }
   if (mapped.do === "add" && mapped.into && !entryAt(acc.here, mapped.into)) {
     acc.lostContainers.push(nameIn(mapped.into));
+    acc.wrong.push(`no box is called "${mapped.into}"`);
     acc.applied.push({});
     return;
   }
   const fitted = fit(acc.here, [mapped]);
+  acc.wrong.push(...fitted.wrong.map(({ what }) => what));
   if (fitted.did.length === 0) {
     acc.applied.push({});
     return;
@@ -388,17 +388,25 @@ function replayOneItem(acc: ReplayAccumulator, item: TrackedChange): void {
   });
 }
 
-/** Replays one waiting stroke's tracked changes onto `tree`, updating `priors` and `applied`. */
+/** A waiting stroke. */
+interface Unit {
+  readonly tracked: TrackedChange[];
+  readonly beside?: Beside;
+  readonly whole?: true;
+}
+/**
+ * Replays one waiting stroke's tracked changes onto `tree`, updating `priors` and `applied`. `whyNot` says why
+ * nothing of it was done, when it's all or nothing.
+ */
 export function replayPendingUnit(
   tree: Tree,
-  items: readonly TrackedChange[],
-  beside: Beside | undefined,
+  { tracked, beside, whole }: Unit,
   priors: (PriorStep | undefined)[],
   applied: AppliedStep[],
   external: readonly Moved[],
   sureStepsCount: number,
   lostContainers: string[],
-): { readonly tree: Tree; readonly unit: ReconciledUnit } {
+): { readonly tree: Tree; readonly unit: ReconciledUnit; readonly whyNot?: string | undefined } {
   const acc: ReplayAccumulator = {
     here: tree,
     priors,
@@ -409,9 +417,15 @@ export function replayPendingUnit(
     allDid: [],
     unitMoved: new Map(),
     lostContainers,
+    wrong: [],
   };
-  for (const item of items) {
+  const first = applied.length;
+  for (const item of tracked) {
     replayOneItem(acc, item);
+  }
+  if (whole && acc.wrong.length > 0) {
+    applied.fill({}, first);
+    return { tree, unit: { tracked, did: [], moved: EMPTY_MOVED }, whyNot: acc.wrong[0] };
   }
   const nextBeside =
     beside &&

@@ -95,9 +95,31 @@ export function normalizeNote(note: Note, by?: Who): ActiveNote | undefined {
   };
 }
 
-/** Applies `beside` to `places` and `notes`, and reports whether anything actually changed. */
+/** A page that is still in the drawing keeps its place, even when somebody wanted to delete it. */
+function applyPlaces(
+  changed: NonNullable<Beside["places"]>,
+  tree: Tree,
+  places: Map<string, readonly [number, number]>,
+): boolean {
+  let isOther = false;
+  for (const [path, place] of Object.entries(changed)) {
+    const clean = place === null ? null : ([place[0] || 0, place[1] || 0] as const);
+    if (clean === null && tree.boxes.some(({ name }) => name === path)) {
+      continue;
+    }
+    isOther ||= !isSame(places.get(path) ?? null, clean);
+    if (clean === null) {
+      places.delete(path);
+    } else {
+      places.set(path, clean);
+    }
+  }
+  return isOther;
+}
+/** Applies `beside` to `places` and `notes` of this drawing, and reports whether anything actually changed. */
 export function applyBeside(
   beside: Beside | undefined,
+  tree: Tree,
   places: Map<string, readonly [number, number]>,
   notes: Map<string, ActiveNote>,
   by?: Who,
@@ -105,19 +127,7 @@ export function applyBeside(
   if (!beside) {
     return false;
   }
-  let changed = false;
-  for (const [path, place] of Object.entries(beside.places ?? {})) {
-    const prev = places.get(path) ?? null;
-    const clean = place === null ? null : ([place[0] || 0, place[1] || 0] as const);
-    if (!isSame(prev, clean)) {
-      changed = true;
-    }
-    if (clean === null) {
-      places.delete(path);
-    } else {
-      places.set(path, clean);
-    }
-  }
+  let changed = applyPlaces(beside.places ?? {}, tree, places);
   for (const raw of beside.notes ?? []) {
     const prev = notes.get(raw.id);
     const next = normalizeNote(raw, by);

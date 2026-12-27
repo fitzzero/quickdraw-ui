@@ -1,0 +1,1 @@
+Whatever a pull request changes for an app stands in a file of its own here, `<short-name>.md`, with the lines for the changelog, and `bun run changes` puts them all into [CHANGELOG.md](../CHANGELOG.md) when somebody cuts a release.

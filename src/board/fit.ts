@@ -5,6 +5,7 @@ import type { Change, Did } from "#bones/act";
 import { around, entryAt, join, nameIn } from "#bones/address";
 import { change } from "#bones/change";
 import { listIn } from "#bones/edit";
+import type { WrongLine } from "#bones/text";
 import type { Box, Tree } from "#bones/tree";
 
 const isTaken = (list: readonly Box[], name: string, own?: Box): boolean =>
@@ -26,11 +27,15 @@ interface FitState {
   readonly did: Did[];
   readonly moved: Map<string, string>;
   readonly gave: Map<string, string>;
+  readonly wrong: WrongLine[];
+  /** Which change of the list this is about, from 1 on. */
+  line: number;
 }
 
 function runFit(state: FitState, candidate: Change): boolean {
   const answer = change(state.here, [candidate]);
   if (answer.wrong.length > 0) {
+    state.wrong.push(...answer.wrong.map(({ what }) => ({ line: state.line, what })));
     return false;
   }
   state.here = answer.tree;
@@ -63,17 +68,31 @@ export function fit(
   readonly changes: Change[];
   readonly did: readonly Did[];
   readonly moved: Moved;
+  /** Why some of it couldn't be done. */
+  readonly wrong: readonly WrongLine[];
 } {
-  const state: FitState = { here: tree, changes: [], did: [], moved: new Map(), gave };
+  const state: FitState = {
+    ...{ here: tree, changes: [], did: [], moved: new Map(), gave, wrong: [], line: 0 },
+  };
   for (const raw of list) {
+    state.line += 1;
     fitOne(state, raw);
   }
-  return { tree: state.here, changes: state.changes, did: state.did, moved: state.moved };
+  const { here, changes, did, moved, wrong } = state;
+  return { tree: here, changes, did, moved, wrong };
+}
+/** Whether this box is there. Without it, a change that needs it can't be done. */
+function isThere(state: FitState, path: string): boolean {
+  const isFound = path === "" || entryAt(state.here, path) !== undefined;
+  if (!isFound) {
+    state.wrong.push({ line: state.line, what: `no box is called "${path}"` });
+  }
+  return isFound;
 }
 
 function fitAdd(state: FitState, one: Extract<Change, { readonly do: "add" }>): void {
   const into = one.into ?? "";
-  if (into !== "" && !entryAt(state.here, into)) {
+  if (!isThere(state, into)) {
     return;
   }
   const siblings = listIn(state.here, into);
@@ -112,7 +131,7 @@ function fitOne(state: FitState, raw: Change): void {
     runFit(state, one);
     return;
   }
-  const spot = entryAt(state.here, one.box);
+  const spot = isThere(state, one.box) ? entryAt(state.here, one.box) : undefined;
   if (!spot) {
     return;
   }
@@ -138,7 +157,7 @@ function fitMove(
   others: readonly Box[],
 ): void {
   const into = one.into ?? home;
-  if (into !== "" && !entryAt(state.here, into)) {
+  if (!isThere(state, into)) {
     return;
   }
   const rawLeaf = raw.do === "move" ? nameIn(raw.box) : box.name;

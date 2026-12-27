@@ -11,6 +11,7 @@ import {
   rectOf,
 } from "#board/lay";
 import type { Rect } from "#board/rect";
+import { readText } from "#bones/text";
 
 const rectAt = ({ page, part }: Laid, path: string): Rect => rectOf(part, numberOf(page, path));
 /** The names of all that is to be seen. */
@@ -26,6 +27,24 @@ it("is as big as its screen, and grows with what is in it", () => {
   });
   // A part of a back end has no screen, so it's as high as what is in it.
   expect(rectAt(pageOf("API: service, 300 wide\n  Who: 60 high"), "API").high).toBe(88);
+});
+
+it("is as big as the page that it shows", () => {
+  const { tree } = readText(`Desk: screen, 640 x 400
+  Head: 40 high
+Again: same as Desk
+Narrow: same as Desk, 200 wide
+Head only: same as Desk.Head
+`);
+  const sizeOf = (name: string): readonly number[] => {
+    const { wide, high } = rectAt(layPage(tree, name, MEANS), name);
+    return [wide, high];
+  };
+  expect(["Again", "Narrow", "Head only"].map(sizeOf)).toEqual([
+    [640, 400],
+    [200, 400],
+    [390, 40],
+  ]);
 });
 
 it("shows its own name in a box for which nobody has written any words", () => {
