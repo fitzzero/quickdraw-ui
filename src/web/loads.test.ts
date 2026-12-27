@@ -26,6 +26,8 @@ it("does nothing with a browser before somebody calls it, because a server loads
     import("@fitzzero/quickdraw-ui/web/board"),
     import("@fitzzero/quickdraw-ui/web/letters"),
     import("@fitzzero/quickdraw-ui/web/try"),
+    import("@fitzzero/quickdraw-ui/web/lab"),
+    import("@fitzzero/quickdraw-ui/lab"),
   ]);
   expect(parts.map((part) => Object.keys(part).length > 0)).not.toContain(false);
 });

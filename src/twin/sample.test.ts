@@ -113,3 +113,26 @@ it("lets somebody type into a field, although no code is behind it", () => {
   Rename.onType("Bakery");
   expect(Rename.value).toBe("Bakery");
 });
+
+it("is in the states that somebody says, also in each row of a list", () => {
+  interface Rows {
+    readonly row: (item: number) => { readonly Below: Values };
+  }
+  const chats = drawing({
+    Chats: screen({
+      Chat: column.many({
+        Below: column.states({ quiet: { Said: text }, typing: { Writes: text } }),
+      }),
+      List: column.states({ filled: { All: text }, empty: { None: text } }),
+    }),
+  });
+  const given = (picked: Picked): Values =>
+    sample(chats, "Chats", picked, {
+      inState: ({ entry }) => (entry.box.name === "Below" ? ["typing"] : undefined),
+    }) as Values;
+  const { Chat, List } = given({});
+  expect((Chat as unknown as Rows).row(0).Below).toMatchObject({ is: ["typing"] });
+  // About all others, the drawing says it. And what somebody has picked counts more.
+  expect(List).toMatchObject({ is: ["filled"] });
+  expect(given({ "List/is": ["empty"] })["List"]).toMatchObject({ is: ["empty"] });
+});

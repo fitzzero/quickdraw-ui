@@ -294,3 +294,46 @@ Other: screen, 390 x 844
   expect(other["Wait"]).not.toHaveProperty("onClose");
   expect(open("Other").looks).toMatchObject([{ name: "Other", all: [{ says: "waiting" }] }]);
 });
+
+it("begins with what somebody says is open, also in a part that is written on another page", () => {
+  const { tree } = readText(`Home: screen
+  Side
+    Name: button
+    Menu: over Home.Side, below Name
+      Out: button
+Home phone: screen
+  Drawer: over Home phone, left
+    Side: same as Home.Side
+`);
+  const open = ["Home phone.Drawer", "Home.Side.Menu", "Home.Side.Nothing"];
+  const how = { tree, page: "Home phone", onChange: vi.fn(), onSay: vi.fn() };
+  const values = (trial: Trial): unknown => trial.filled().values;
+  expect(values(new Trial(how))).toMatchObject({ Drawer: null });
+  const trial = new Trial({ ...how, open });
+  expect(trial.at).toBe("Home phone");
+  expect(values(trial)).toMatchObject({ Drawer: { Side: { Menu: { Out: { says: "Out" } } } } });
+});
+
+it("begins with words in its fields and a picture where one is, if somebody wants to see them so", () => {
+  const { tree } = readText(`Home: screen
+  Name: field "Ada"
+  Face: picture
+  Rows: many
+    Note: field "Hi"
+`);
+  const trial = new Trial({
+    ...{ tree, page: "Home", isFilled: true, onChange: vi.fn(), onSay: vi.fn() },
+  });
+  interface Home {
+    readonly Name: Values & { readonly onType: (text: string) => void };
+    readonly Face: Values;
+    readonly Rows: { readonly row: (item: number) => { readonly Note: Values } };
+  }
+  const home = (): Home => trial.filled().values as Home;
+  expect(home().Face["src"]).toMatch(/^data:image/);
+  expect(home().Rows.row(1).Note["value"]).toBe("Hi");
+  expect(home().Name["value"]).toBe("Ada");
+  // From then on, it holds what somebody types, also when that's nothing.
+  home().Name.onType("");
+  expect(home().Name["value"]).toBe("");
+});

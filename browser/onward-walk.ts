@@ -51,6 +51,10 @@ const isBegun = (one: Element): boolean =>
   isField(one) &&
   one.selectionStart === (one instanceof HTMLInputElement ? 0 : one.value.length) &&
   one.selectionEnd === one.value.length;
+/** The button above a talk. It's off until earlier lines have come. */
+const earlier = (): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll("button")].find((one) => one.textContent === "Earlier");
+const topOf = (one: Element): number => one.getBoundingClientRect().top;
 /** What it is, and in which row. */
 function nameOf(one: Element): string {
   if (one === document.body) {
@@ -79,6 +83,8 @@ class Walk {
   private hasLetGo = false;
   /** What went wrong while they did it. */
   private wrong = "";
+  /** What one reads in the talk, and where it stands. */
+  private read: ReadonlyMap<Element, number> | undefined;
   constructor(seed: number) {
     this.random = seed * 7919;
     app.answers.splice(0);
@@ -87,6 +93,7 @@ class Walk {
       ...{ is: "shown", draft: "", why: "", people: this.people, menu: null, sure: null },
       ...{ news: false, thanks: false, step: 0, isWriting: false, canStop: false },
       ...{ find: "", say: "", isSending: false, things: ["Tea"].slice(this.below(2)) },
+      ...{ lines: 9, isAsking: false },
       ...{ closesLast: this.below(2) === 0, listens: this.below(2) === 0, isOff: false },
     });
   }
@@ -102,7 +109,7 @@ class Walk {
 
   /** Says what is wrong after it. */
   async step(): Promise<string> {
-    [this.pressed, this.hasLetGo] = [undefined, false];
+    [this.pressed, this.hasLetGo, this.read] = [undefined, false, undefined];
     const what = this.below(12);
     // Nobody presses anything that they haven't seen yet. What others do comes at any moment.
     await (what < 9 ? picture() : undefined);
@@ -120,6 +127,7 @@ class Walk {
       this.goInto();
     } else if (isAnswer) {
       this.story.push(`one of ${app.answers.length} answers`);
+      this.look();
       app.answers.shift()?.();
     } else {
       this.other();
@@ -128,8 +136,11 @@ class Walk {
     const now = active();
     this.story.push(`${this.story.pop()} → ${nameOf(now)}`);
     const had = was !== document.body && !this.hasLetGo;
-    const wrong = this.wrong || this.wrongAt(now, had) || this.wrongAfter(now);
-    return wrong || this.wrongBehind(now, wasOpen);
+    const all = [
+      ...[this.wrong, this.wrongAt(now, had), this.wrongAfter(now)],
+      ...[this.wrongBehind(now, wasOpen), this.wrongAbove()],
+    ];
+    return all.find((one) => one !== "") ?? "";
   }
   /** Whoever was typing when a dialog has opened goes on there when it has closed. */
   private wrongBehind(now: Element, wasOpen: boolean): string {
@@ -156,6 +167,24 @@ class Walk {
     return brings && !this.isNew(now) ? "nobody can type" : "";
   }
 
+  /** Somebody presses the button for earlier lines, or their answer comes. */
+  private look(pressed?: Element): void {
+    const button = earlier();
+    const view = button?.closest(".v");
+    if (view && (pressed ? pressed === button : button?.disabled)) {
+      const { top, bottom } = view.getBoundingClientRect();
+      const all = [...view.querySelectorAll(".r")].map((one) => [one, topOf(one)] as const);
+      this.read = new Map(all.filter(([, at]) => at > top && at < bottom));
+    }
+  }
+  /** That button is on again, and one goes on reading right where one was. */
+  private wrongAbove(): string {
+    const ways = [...(this.read ?? [])].flatMap(([one, at]) =>
+      isThere(one) ? [Math.round(topOf(one) - at)] : [],
+    );
+    const by = earlier()?.disabled === false ? ways.find((way) => way !== 0) : undefined;
+    return by === undefined ? "" : `a button that is on again has moved all by ${by}`;
+  }
   /** Whether somebody begins to type there. The field that they have come from can be empty by now, but it isn't new. */
   private isNew(now: Element): boolean {
     return isBegun(now) && now !== this.last?.from;
@@ -181,6 +210,7 @@ class Walk {
     // Whoever uses a screen reader is at the button, whatever has the focus.
     [this.pressed, this.from, this.kept] = [one, undefined, detail > 0 ? active() : undefined];
     this.last = { name, time, from, words: from?.value ?? "" };
+    this.look(one);
     one.dispatchEvent(new MouseEvent("click", { ...INIT, detail }));
   }
   private press(): void {
@@ -220,7 +250,8 @@ class Walk {
       was.blur();
       this.hasLetGo = one.disabled;
     } else if (isLeft) {
-      one.focus();
+      // It's in sight already. Safari would still scroll there, and only once the press has changed the page.
+      one.focus({ preventScroll: true });
     }
     if (!one.disabled) {
       one.dispatchEvent(new MouseEvent("mouseup", INIT));

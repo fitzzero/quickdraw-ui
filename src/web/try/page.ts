@@ -48,7 +48,7 @@ export class TriedPage {
 
   constructor(
     home: HTMLElement,
-    { tree, page, skin, stateOf, leastOf, from, cover, onThere, onLeave }: Try,
+    { tree, page, open, skin, stateOf, isFilled, leastOf, from, cover, onThere, onLeave }: Try,
   ) {
     const { signal } = this.over;
     [this.skin, this.onLeave, this.leastOf] = [skin, onLeave, leastOf];
@@ -56,7 +56,7 @@ export class TriedPage {
     const { edge, frame, root } = this.shell;
     const onSay = (what: string): void => edge.say(what);
     const onChange = (): void => this.draw(this.trial.filled());
-    this.trial = new Trial({ tree, page, stateOf, onSay, onChange });
+    this.trial = new Trial({ tree, page, open, stateOf, isFilled, onSay, onChange });
     this.shown = this.trial.filled();
     this.depth = this.trial.depth;
     this.page = this.pageOf(this.shown);
