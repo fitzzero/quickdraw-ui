@@ -15,6 +15,8 @@ export interface Desk {
   readonly writeOn: (at: Point) => void;
   /** Somebody wants to say something at a box, or without one. */
   readonly sayAt: (box: string | undefined) => void;
+  /** Somebody asks what one can do with whatever is there: with the right button, or a finger that rests. */
+  readonly menu: (press: Press) => void;
   /** Whoever typed is done. */
   readonly finish: () => void;
   readonly say: (what: string) => void;

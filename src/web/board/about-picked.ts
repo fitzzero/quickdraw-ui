@@ -1,0 +1,22 @@
+// Everything there is to say about the selected box right now: what the drawing says about it, and what the board knows besides.
+import { aboutBox, thereIn } from "#board/about";
+import { canStandAt } from "#board/adjust-place";
+import { othersOf } from "#web/board/changes";
+import type { AboutBox } from "#web/board/layer";
+import { remarkOf } from "#web/board/remark";
+import { partOfPicked } from "#web/board/state-items";
+import type { Surface } from "#web/board/surface";
+
+/** Nothing comes back when no box is selected, or when one doesn't see it. */
+export function aboutPicked(surface: Surface): AboutBox | undefined {
+  const { picked = "" } = surface;
+  const laid = surface.sheetNamed(picked.split(".")[0])?.laid;
+  const [about, there] = laid ? [aboutBox(laid, picked), thereIn(laid, picked)] : [];
+  return about && there
+    ? {
+        ...{ about, remark: remarkOf(surface, picked)?.says ?? "", part: partOfPicked(surface) },
+        canStand: (spots) => canStandAt(there, spots),
+        hasOthers: othersOf(surface) !== undefined,
+      }
+    : undefined;
+}
