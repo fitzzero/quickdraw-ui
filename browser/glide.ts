@@ -51,9 +51,11 @@ export function goneIn({ drawn, twin }: Picture): Picture["drawn"] {
   const rest = [...drawn].sort((one, other) => other.much - one.much);
   const missing: string[] = [];
   for (const [name, [x, y, isSeen]] of Object.entries(twin)) {
-    const at = rest.findIndex((one) => Math.abs(one.x - x) < 0.6 && Math.abs(one.y - y) < 0.6);
-    if (at >= 0) {
-      rest.splice(at, 1);
+    // The nearest one. A browser can also scroll by half a pixel, and the engine only draws on whole ones.
+    const far = (one: Picture["drawn"][number]): number => Math.hypot(one.x - x, one.y - y);
+    const [near] = [...rest].sort((one, other) => far(one) - far(other));
+    if (near && far(near) < 0.75) {
+      rest.splice(rest.indexOf(near), 1);
     } else if (isSeen) {
       missing.push(`${name} at ${x}, ${y}`);
     }

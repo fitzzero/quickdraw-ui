@@ -54,7 +54,7 @@ export interface Picture {
   readonly time: number;
   /** What the engine has drawn, from the back to the front. */
   readonly drawn: readonly Row[];
-  /** Where the browser has the elements of all rows, by their first words, and whether one sees anything of them. */
+  /** Where the browser has the elements of all rows, by their first words, and whether one sees any of them. */
   readonly twin: Readonly<Record<string, readonly [x: number, y: number, isSeen: boolean]>>;
 }
 
@@ -168,7 +168,10 @@ function twinNow(): Picture["twin"] {
   const { left, top, right, bottom } = (view ?? root).getBoundingClientRect();
   const all = [...root.querySelectorAll(".r>*")].map((element) => {
     const rect = element.getBoundingClientRect();
-    const isSeen = rect.bottom > top && rect.top < bottom && rect.right > left && rect.left < right;
+    // More than a pixel of it, because a browser can also scroll by half of one.
+    const isSeen =
+      Math.min(rect.bottom - top, bottom - rect.top) > 1 &&
+      Math.min(rect.right - left, right - rect.left) > 1;
     const [words = element] = element.querySelectorAll("h1,h2,h3,p,span");
     return [words.textContent ?? "", [rect.x, rect.y, isSeen]] as const;
   });
