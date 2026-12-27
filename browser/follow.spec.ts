@@ -164,12 +164,13 @@ test("it ends with one's own move, whatever that is", async ({ page }) => {
   await isFree(ben, "Ada");
   // He turns the board, with a key or with the die.
   await page.keyboard.press("Escape");
-  const { x = 0, y = 0, width = 0 } = (await ben.part("die canvas").boundingBox()) ?? {};
-  const middle = [x + width / 2, y + width / 2] as const;
-  for (const turn of [
-    () => page.keyboard.press("4"),
-    () => ben.pull(middle, [middle[0] - 40, middle[1] - 30]),
-  ]) {
+  const pullDie = async (): Promise<void> => {
+    // It stands somewhere else while something is selected.
+    const { x = 0, y = 0, width = 0 } = (await ben.part("die canvas").boundingBox()) ?? {};
+    const middle = [x + width / 2, y + width / 2] as const;
+    await ben.pull(middle, [middle[0] - 40, middle[1] - 30]);
+  };
+  for (const turn of [() => page.keyboard.press("4"), pullDie]) {
     // From the side he wouldn't see what she has selected. So it begins at the front.
     await follow();
     expect(await isFront(watched)).toBe(true);
