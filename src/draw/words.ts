@@ -101,6 +101,13 @@ interface Turned<K extends Start, F extends string, H extends boolean> {
    */
   readonly on: Next<K, F, H>;
 }
+/** What can also follow a field. A longer text needs more than one line. */
+interface Lined<F extends string, H extends boolean> {
+  /** It's always so many lines high. Whatever doesn't fit rolls in it. */
+  lines(count: number): Next<"field", F | "high", H>;
+  /** It's one line high at first, and grows up to so many while somebody writes. */
+  linesUpTo(most: number): Next<"field", F | "high", H>;
+}
 /** The chain after one more word. */
 type Next<K extends Start, F extends string, H extends boolean> = "says" extends F
   ? K extends Speaking
@@ -172,10 +179,11 @@ export interface Control<K extends Turning, F extends string>
   extends Plain<K, F>, Usable<K, F, false>, Turned<K, F, false> {}
 export interface ControlWith<K extends Turning, F extends string>
   extends Holder<K, F>, Usable<K, F, true>, Turned<K, F, true> {}
-/** The same for a field. That's never on. */
+/** The same for a field. That's never on, and it can have many lines. */
 export interface PlainField<F extends string>
-  extends Plain<"field", F>, Usable<"field", F, false> {}
-export interface FieldWith<F extends string> extends Holder<"field", F>, Usable<"field", F, true> {}
+  extends Plain<"field", F>, Usable<"field", F, false>, Lined<F, false> {}
+export interface FieldWith<F extends string>
+  extends Holder<"field", F>, Usable<"field", F, true>, Lined<F, true> {}
 
 /** A kind, which can show words. */
 export interface Says<K extends Start> extends Words<K, never, false>, Turns<K, never> {
@@ -187,6 +195,7 @@ export interface Says<K extends Start> extends Words<K, never, false>, Turns<K, 
 /** The same for what somebody can use. */
 export interface SaysUsed<K extends Start> extends Says<K>, Usable<K, never, false> {}
 export interface SaysTurned<K extends Start> extends SaysUsed<K>, Turned<K, never, false> {}
+export interface SaysField extends SaysUsed<"field">, Lined<never, false> {}
 /** A part used again. */
 export interface Part<F extends string> extends Words<"part", F, false> {
   (nothing: typeof NOTHING_OWN): Part<F>;

@@ -68,7 +68,7 @@ export function filled(laid: Laid, path: string): readonly Change[] {
     const stand = { along, across: "fill", isFull: true } as const;
     draft.settle(path, kid.box, again(kid, home.along, stand, kid.box.rest === true));
   } else if (box) {
-    draft.set(path, {}, saidIn(box, ["at", "wide", "high"]));
+    draft.set(path, {}, saidIn(box, ["at", "wide", "high", "lines"]));
   }
   return draft.changes;
 }

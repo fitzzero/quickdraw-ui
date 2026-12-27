@@ -9,7 +9,8 @@ import { type Box, entries, entriesOf, equal, type Tree } from "#bones/tree";
 import { away } from "#board/away";
 import { Copy } from "#board/copy";
 import { gone } from "#board/gone";
-import { lookOf, partsIn } from "#board/looks";
+import { partsOn } from "#board/as-shown";
+import { lookOf } from "#board/looks";
 import { oddTree, withSame } from "#board/drawings";
 import { Dice } from "#board/robot";
 import { Room } from "#board/room";
@@ -19,7 +20,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 /** Whether a page shows a box: its own, or one in a part that it repeats. */
 const shows = (tree: Tree, page: Box, box: Box): boolean =>
-  [page, ...partsIn(tree, page)].some((one) => entriesOf(one).some((entry) => entry.box === box));
+  [page, ...partsOn(tree, page)].some((one) => entriesOf(one).some((entry) => entry.box === box));
 
 /** Deletes this box, and looks whether all is well after that. In an odd drawing, not all looks can stay. */
 function deleted(tree: Tree, path: string, isOdd = false): Tree {

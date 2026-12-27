@@ -11,11 +11,14 @@ import {
   entries,
   type Entry,
   type Facts,
+  isForPages,
   isSame,
   type Tree,
 } from "#bones/tree";
+import { pagesWith } from "#board/as-shown";
 import { freeName } from "#board/fit";
 import { now } from "#board/follow";
+import { Work } from "#board/work";
 
 /** What a box gets from the part that it repeats, unless it says something else itself. */
 const LENT = [
@@ -60,44 +63,6 @@ export function away(tree: Tree, path: string): Away {
   return { changes: work.changes, given: new Map(given) };
 }
 
-/** The drawing, one change after another. */
-class Work {
-  tree: Tree;
-  readonly changes: Change[] = [];
-  readonly given = new Map<string, string>();
-  /** Something couldn't be done, and all that comes after it needs that. */
-  isStuck = false;
-
-  constructor(tree: Tree) {
-    this.tree = tree;
-  }
-  /** Does it if it can be done, and says whether it was. */
-  try(one: Change): boolean {
-    const answer = this.isStuck ? undefined : change(this.tree, [one]);
-    if (!answer || answer.wrong.length > 0) {
-      return false;
-    }
-    this.tree = answer.tree;
-    this.changes.push(one);
-    return true;
-  }
-  do(one: Change): void {
-    this.isStuck = !this.try(one) || this.isStuck;
-  }
-  set(box: string, facts: Facts, not: readonly (keyof Facts)[] = []): void {
-    if (Object.keys(facts).length + not.length > 0) {
-      this.do({ do: "set", box, facts, ...(not.length > 0 && { not }) });
-    }
-  }
-  boxAt(path: string): Box {
-    return entryAt(this.tree, path)?.box ?? { name: nameIn(path) };
-  }
-  /** Where a box is by now. One that went into another part can have gone on together with that one. */
-  nowAt(path: string): string {
-    const to = now(path, this.given);
-    return to === path ? path : this.nowAt(to);
-  }
-}
 const pageOf = (path: string): string => path.split(".")[0] ?? path;
 /**
  * Whoever repeats a box that only repeats another one itself does that without it from now on. So each part in
@@ -235,11 +200,12 @@ function pour(work: Work, part: string, { path: home, box: user }: Entry): void 
   connect(work, arrows, new Map([[part, home]]));
 }
 /** What a part says that nobody else can say who repeats it. In another box, it can't be a screen with words. */
-function ownOf({ kind, words, example, on, disabled, row }: Box, home: string): Facts {
+function ownOf({ kind, words, example, on, disabled, lines, row }: Box, home: string): Facts {
   const isBox = kind === "screen" && home.includes(".");
   const says = {
     ...{ ...(kind && { kind }), ...(words !== undefined && { words }) },
     ...{ ...(example && { example }), ...(on && { on }), ...(disabled && { disabled }) },
+    ...(lines !== undefined && { lines }),
   };
   return { ...(!isBox && says), ...(row && { row }) };
 }
@@ -353,9 +319,20 @@ function loosen(work: Work, part: string): readonly string[] {
 function letGo(work: Work, gone: string): void {
   for (const { path } of pointingInto(work.tree, gone)) {
     if (!isIn(path, gone)) {
-      forget(work, path, (to) => isIn(to, gone), around(gone));
+      const under = around(gone) || (path.includes(".") ? pageUnder(work.tree, path, gone) : "");
+      forget(work, path, (to) => isIn(to, gone), under);
     }
   }
+}
+/** What stands in a part can lie over a page that shows it. When that one goes, it lies over the next one, or over the part. */
+function pageUnder(tree: Tree, path: string, gone: string): string {
+  const part = entryAt(tree, pageOf(path))?.box;
+  const pages = part && isForPages(part) ? pagesWith(tree, part) : [];
+  const next = pages.find(({ name: over }) => {
+    const { wrong } = change(tree, [{ do: "set", box: path, facts: { over } }]);
+    return over !== gone && wrong.length === 0;
+  });
+  return next?.name ?? pageOf(path);
 }
 /** What a box says about those that are gone for it isn't true any more. Says whether it lay over one of them. */
 function forget(work: Work, path: string, isGone: (to: string) => boolean, over = ""): boolean {

@@ -14,7 +14,17 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { expect, it } from "vitest";
 import { resolve } from "#bones/resolve";
-import { type Arrow, type Box, entries, equal, KINDS, PLACES, SIDES, type Tree } from "#bones/tree";
+import {
+  type Arrow,
+  type Box,
+  entries,
+  equal,
+  KINDS,
+  type Lines,
+  PLACES,
+  SIDES,
+  type Tree,
+} from "#bones/tree";
 import { readCode, writeCode } from "#code/index";
 import * as drawWords from "#draw/index";
 
@@ -137,6 +147,9 @@ function makeGenerator(seed: number): () => Tree {
   const chance = (part: number): boolean => next() < part;
   const upTo = (count: number): number => 1 + Math.floor(next() * count);
 
+  const randomLines = (): Lines => (chance(0.5) ? upTo(9) : { upTo: upTo(9) });
+  const randomWay = (fact: string): true | "from the end" =>
+    fact === "scrolls" && chance(0.5) ? "from the end" : true;
   const randomFacts = (depth: number): Omit<Box, "name"> => {
     const out: Record<string, unknown> = {};
     if (chance(0.6)) {
@@ -151,13 +164,16 @@ function makeGenerator(seed: number): () => Tree {
     }
     for (const fact of ["row", "rest", "many", "scrolls"]) {
       if (chance(0.15)) {
-        out[fact] = fact === "scrolls" && chance(0.5) ? "from the end" : true;
+        out[fact] = randomWay(fact);
       }
     }
     for (const fact of ["wide", "high", "thick"]) {
       if (chance(0.15)) {
         out[fact] = upTo(2000);
       }
+    }
+    if (out["kind"] === "field" && chance(0.6)) {
+      out["lines"] = randomLines();
     }
     if (chance(0.15)) {
       out["at"] = pick(PLACES);

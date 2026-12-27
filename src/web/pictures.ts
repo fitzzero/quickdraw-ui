@@ -6,8 +6,9 @@ import { TIE } from "#engine/places";
 import type { Piece, Rect, Shapes } from "#engine/shape";
 import type { Color, Letters } from "#skin/skin";
 import { css } from "#twin/color";
+import { inContext } from "#web/context";
 import { type Loaded, paintInto, type Size } from "#web/loaded";
-import type { Cut } from "#web/ruler";
+import type { Cut, Lines } from "#web/ruler";
 import { Shelves } from "#web/shelves";
 
 /** A line of words, with everything that its picture depends on. */
@@ -176,6 +177,19 @@ export class Pictures {
     shapes.picture(rect, { ...piece, wide }, place, mask);
   }
 
+  /** Puts lines below each other, the first one in this spot. */
+  putLines(
+    { words, lines, isRtl }: Lines,
+    { letters, ink }: Pick<Words, "letters" | "ink">,
+    { x, y, place }: Spot,
+    shapes: Shapes,
+  ): void {
+    for (const [k, { from, to, cuts, x: left }] of lines.entries()) {
+      const said = cuts ? words.slice(from, to) : inContext(words, from, to, isRtl);
+      const spot = { x: x + left, y: y + k * letters.line, place };
+      this.put({ words: said, letters, ink, isRtl, cuts }, spot, shapes);
+    }
+  }
   /** Puts a picture on the list, on exactly the pixels that its box has. */
   show(shown: Shown, place: number, shapes: Shapes): void {
     const { scale } = this;
@@ -249,7 +263,7 @@ export class Pictures {
     const edge = Math.ceil(scale) + 1;
     const left = Math.ceil(Math.max(0, size.actualBoundingBoxLeft) * scale) + edge;
     const up = Math.ceil(size.actualBoundingBoxAscent * scale) + edge;
-    const right = Math.max(size.actualBoundingBoxRight, size.width);
+    const right = Math.max(size.actualBoundingBoxRight, size.width, this.endOf(cuts));
     const { piece, number } = this.shelves.add(
       left + Math.ceil(right * scale) + edge + 1,
       up + Math.ceil(size.actualBoundingBoxDescent * scale) + edge,
@@ -270,12 +284,20 @@ export class Pictures {
     // Letters have the size that they have on the page, and the canvas is scaled. Apple's font has
     // other gaps at three times the size.
     context.setTransform(scale, 0, 0, scale, u + left + part, v + up);
-    for (const [from, to, x] of cuts ?? [[0, words.length, 0] as const]) {
-      context.fillText(this.said(words.slice(from, to), letters), x, 0);
+    for (const [says, x] of cuts ?? [[words, 0] as const]) {
+      context.fillText(this.said(says, letters), x, 0);
     }
     context.restore();
     this.hand(piece);
     return { piece, left, up, number, isColor, isOnWhite };
+  }
+  /** How far a line reaches whose pieces stand where the page has them. With a tab in it, that's further than in a canvas. */
+  private endOf([first, ...others]: readonly Cut[] = []): number {
+    if (!first) {
+      return 0;
+    }
+    const [says, x] = others.reduce((far, cut) => (cut[1] > far[1] ? cut : far), first);
+    return x + this.context.measureText(says).width;
   }
   /** A canvas outside the page smooths letters more boldly on a Mac than `.qd` itself does. */
   private mount(): void {

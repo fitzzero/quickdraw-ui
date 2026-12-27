@@ -3,6 +3,7 @@
 import { expect, it, vi } from "vitest";
 import { entryAt } from "#bones/address";
 import { change } from "#bones/change";
+import { readText } from "#bones/text";
 import { entries, equal, type Tree } from "#bones/tree";
 import { isWords, wordsCalled } from "#board/at-once";
 import { clipAll } from "#board/clip-all";
@@ -346,6 +347,23 @@ it("deletes several, and takes the sentences and places along", () => {
     expect(board.lying).toEqual(others);
     expect(board.copy.places.size).toBe(others.filter((one) => !one.isWords).length);
   });
+});
+
+it("deletes several, also when what is left of a row meets its own name outside", () => {
+  const { tree } = readText(`Page: screen
+  Row: row
+    "Save": button
+    Note: 40 high
+  Note: 60 high
+    "Later": button
+    "Never": button
+`);
+  const copy = new Copy("a", tree);
+  const { changes, whole } = goneAll(copy, ["Page.Row.Save", "Page.Note.Later"]);
+  expect(copy.make(changes, undefined, whole && { whole }).wrong).toEqual([]);
+  expect(entries(copy.shown).map(({ path }) => path)).toEqual([
+    ...["Page", "Page.Note 2", "Page.Note", "Page.Note.Never"],
+  ]);
 });
 
 it("deletes and copies any boxes of any drawing at once", () => {

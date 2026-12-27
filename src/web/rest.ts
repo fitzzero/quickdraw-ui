@@ -12,6 +12,8 @@ export class Rest {
   private sight: Sight | undefined;
   /** Nothing has changed since somebody looked. */
   private isFresh = false;
+  /** Somebody has looked for what is being typed right now. */
+  private isTyping = false;
   private soon: ReturnType<typeof setTimeout> | undefined;
   private readonly size: Pick<PageSize, "isNews">;
   constructor(size: Pick<PageSize, "isNews">) {
@@ -50,11 +52,37 @@ export class Rest {
     const isKnown = this.size.isNews || (this.isFresh && sight?.isStill);
     return sight?.twin === stage.twin && isKnown ? sight : this.see(stage);
   }
-  hold(stage: Looking): void {
-    this.sight?.hold();
+  /** `typed` is the field that somebody has just made higher. */
+  hold(stage: Looking, typed?: Element): void {
+    this.sight?.hold({ typed });
     if (this.sight?.isOut) {
       // From now on, it's something that one still sees. Lines can break elsewhere in between.
       this.see(stage);
+    }
+  }
+  /**
+   * Somebody is about to type something, and that can make a field higher. For one thing with several lines, Safari says so
+   * several times, and after the first one the field is higher already.
+   */
+  before(stage: Looking): void {
+    if (!this.isTyping) {
+      this.isTyping = true;
+      this.look(stage);
+      // An app can still say that nothing gets typed.
+      setTimeout(() => {
+        this.isTyping = false;
+      });
+    }
+  }
+  /**
+   * Somebody has typed into a field that grows. When they replace all that stands there, it's empty for a moment. By that,
+   * a browser can move the list above it, also when the field is as high as before.
+   */
+  typed(stage: Looking, field: Element, hasGrown: boolean): void {
+    this.isTyping = false;
+    if (hasGrown || this.sight?.isStill === false) {
+      stage.atRest(() => this.hold(stage, field));
+      this.wait(stage);
     }
   }
   /** Some rows can still be on their way. But where they go is certain, and that's what counts. */

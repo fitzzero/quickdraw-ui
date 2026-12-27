@@ -135,6 +135,24 @@ it("knows what is outside of a box that is called like its page", () => {
 `);
 });
 
+it("brings a part along in which something stands at a box of the copy", () => {
+  const { tree, wrong } = readText(`Home: screen, 390 x 844
+  Card
+    Who: text "Ada"
+    Bar: same as Bar
+Bar: row
+  More: button
+  Menu: over More, below Home.Card.Who
+`);
+  expect(wrong).toEqual([]);
+  expect(clipOf(tree, "Home.Card")).toBe(`Card
+  Who: text "Ada"
+  Bar: row
+    More: button
+    Menu: over More, below Who
+`);
+});
+
 it("any box of any drawing goes out and comes in, here and elsewhere", () => {
   for (let seed = 1; seed <= 2000; seed++) {
     const dice = new Dice(seed);

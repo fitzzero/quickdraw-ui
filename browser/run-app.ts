@@ -20,8 +20,9 @@ export async function runApp(
   const code = codes.get(file) ?? codeOf(file);
   codes.set(file, code);
   await page.goto("/tried/index.html?empty");
+  // Without its first words, a browser counts the height of a line in the way of the nineties.
   await page.setContent(
-    `<div id="app"${isPlain ? " data-plain" : ""} style="width:${wide}px;height:${high}px"></div>`,
+    `<!doctype html><div id="app"${isPlain ? " data-plain" : ""} style="width:${wide}px;height:${high}px"></div>`,
   );
   await page.addStyleTag({ content: "body{margin:0}" });
   await page.addScriptTag({ content: await code });

@@ -210,6 +210,10 @@ export class Over {
     const own = { ...cell, place: this.placeAt(at) };
     this.ink.light(glide.part, own, light, this.composer.shapes);
   }
+  /** The small sign of a box that shows a part, darker than it is by itself. */
+  sign({ glide, at }: Sheet, cell: Cell): void {
+    this.ink.sign(glide.part, { ...cell, place: this.placeAt(at) }, this.composer.shapes);
+  }
   wideOf(words: string, letters: Letters): number {
     return this.store.wideOf(words, letters);
   }

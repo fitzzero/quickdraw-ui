@@ -7,6 +7,7 @@ import {
   leadAt,
   type MOUSE,
   noteAt,
+  signAt,
   stateAt,
   type Target,
   targetAt,
@@ -63,9 +64,10 @@ function pressAt(
     return { ...press, target };
   }
   const state = stateAt(surface, at, reach, measure);
+  const sign = state ? undefined : signAt(surface, at, reach, measure);
   return {
     ...{ ...press, target, led: leadAt(surface, at, reach, target) },
     edges: surface.canTake ? edgesAt(surface, at, reach) : [],
-    ...{ state, rule: state ? undefined : ruleAt(surface, at, reach) },
+    ...{ state, sign, rule: (state ?? sign) ? undefined : ruleAt(surface, at, reach) },
   };
 }

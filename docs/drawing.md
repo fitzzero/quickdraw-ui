@@ -36,7 +36,7 @@ Every box has a name, and then one of these words. All others follow with a dot,
 | `box`                                                      | A plain box that holds nothing.                                                                                                        |
 | `title("Letters")`, `text("Monday")`                       | Words to read.                                                                                                                         |
 | `button("Write")`, `link("Home")`                          | Something to press. A link leads to another page, and code says to which address.                                                      |
-| `field("Your name")`                                       | Something to type into, one line high. Its words stand there while it's empty.                                                         |
+| `field("Your name")`                                       | Something to type into, one line high, or [as many as you say](#fields-with-many-lines). Its words stand there while it's empty.       |
 | `toggle("Mute")`                                           | A switch. `toggle("Mute").on` is one that is on.                                                                                       |
 | `picture`                                                  | A photo, a face, an icon. Code says which one, and until then it's a cross.                                                            |
 | `same("Letters.Head")`                                     | The same part once more, by its address. Whoever changes the part changes it everywhere.                                               |
@@ -79,6 +79,14 @@ export default drawing({
 - **`.rest` only goes with the direction in which the boxes follow each other:** across in a row, and down in a column. There, the box can't have a size or a place as well. And in a box that scrolls nothing takes the rest, because there is no end to the room.
 - **A row with a height doesn't grow with its words.** With `.high(64)`, a long name that takes two lines runs over what is below it. So leave the height out, or make it large enough for the longest words. A list of more than 200 rows [needs one](speed.md#long-lists).
 - **The room in a box and between boxes is a matter of the look.** No drawing says it.
+
+### Fields with many lines
+
+- **`field("A few words about you").lines(6)`** is always six lines high.
+- **`field("Write a message").linesUpTo(5)`** has one line at first, and grows with what somebody writes, up to five lines. A button beside it stays at its lower edge with `.at("bottom")`.
+- **A field that is drawn higher than 64 pixels,** or takes the rest of a column, is for many lines as well. It needs no word for that.
+
+Whatever has no room any more scrolls in the field. [What Enter does](code.md#fields) there, code says.
 
 ## Where it stands
 
@@ -142,7 +150,7 @@ export default drawing({
 **`.over("Letters")`** lifts a box out of the row or the column. It lies on that one, takes no room there, and covers it, unless it has a size or a place.
 
 - **In the middle of a page, or along its left or right side, it's a dialog.** The page below it gets darker, nobody can use that meanwhile, and Escape closes it.
-- **At a button, it's a menu:** `column.over("Letters").below("More")`. `above`, `rightOf` and `leftOf` work the same. It's as far away as the look says, or as a number behind the name does: `.below("More", 20)`. Their left edges are in line, and with `.at("right")` or `.at("middle")` it's their right edges or their middles. Beside a button, it's `"top"`, `"middle"` or `"bottom"`. Without a width it's as wide as its content, and at least as wide as its button. Where there is no room, it goes to the other side, and it never leaves the page. It goes along when somebody scrolls, and nobody sees it while nobody sees its button.
+- **At a button, it's a menu:** `column.over("Letters").below("More")`. `above`, `rightOf` and `leftOf` work the same. It's as far away as the look says, or as a number behind the name does: `.below("More", 20)`. Their left edges are in line, and with `.at("right")` or `.at("middle")` it's their right edges or their middles. Beside a button, it's `"top"`, `"middle"` or `"bottom"`. Without a width it's as wide as its content, and at least as wide as its button. Where there is no room, it goes to the other side, and it never leaves the page. It goes along when somebody scrolls, and nobody sees it while nobody sees its button. The button can also stand in a part that lies on its own and that the page shows, such as `Bar: row({ ... })` beside the screens: then it's `.below("Bar.More")`.
 - **Anywhere else it's only a box on top,** such as a note at the lower edge: `row.over("Letters").at("bottom middle")`.
 
 <img src="pictures/on-top.webp" width="824" alt="The same page twice: with a menu open below its button, and with a dialog in the middle, below which the page is darker." />
@@ -175,6 +183,8 @@ export default drawing({
 `.to("Sure", "opens")` is an arrow from this box to another one. The second word is free: "opens", "closes", "goes there", "writes to". It's for whoever reads the drawing, and for whoever [tries it](by-hand.md#try-it) without any code. In an app, code says what a press does.
 
 From one box to another there is only one arrow, because two couldn't be told apart. An arrow also makes a box something that one can press. A row with an arrow needs an `onPress` from code, as a button does.
+
+An arrow in a part counts on every page that shows it, and each page means its own. In a bar that all pages show, `More: button("More").to("Home.Menu", "opens")` opens `Shop.Menu` on the page `Shop`, if there is one.
 
 ## Names and addresses
 

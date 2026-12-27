@@ -1,5 +1,5 @@
-// Runs in the page of a chat: anything at all happens there, again and again, while somebody scrolls. After each time, it
-// looks whether what they saw is still where it was.
+// Runs in the page of a chat: anything at all happens there, again and again, while somebody scrolls and writes. After each
+// time, it looks whether what they saw is still where it was.
 import type { Message, Talk } from "./talk";
 
 export interface Shaken {
@@ -54,6 +54,18 @@ class Shaker {
     this.put(this.all.filter(({ id }) => !gone.includes(id)));
     return gone;
   }
+  /** Somebody writes a bit more, or something else. With that, the field below the list gets higher or lower. */
+  private write(): void {
+    const field = this.app.querySelector("textarea") as HTMLTextAreaElement;
+    field.focus({ preventScroll: true });
+    if (this.upTo(3) === 0) {
+      field.select();
+    }
+    const words = "\n".repeat(this.upTo(4)) + "and so on ".repeat(this.upTo(9));
+    // For a key, a browser says so before.
+    field.dispatchEvent(new InputEvent("beforeinput", { bubbles: true }));
+    document.execCommand(words === "" ? "delete" : "insertText", false, words);
+  }
   /** Each does something, and says which messages are others now, or gone. */
   private readonly deeds: readonly (() => readonly (number | undefined)[])[] = [
     () => {
@@ -79,12 +91,23 @@ class Shaker {
       );
       return ids;
     },
+    () => {
+      this.write();
+      return [];
+    },
     // The keyboard of a phone comes up, or goes.
     () => {
       this.app.style.height = `${400 + this.upTo(440)}px`;
       return [];
     },
   ];
+  /** Two things can happen before the next picture. */
+  private act(deed: number): readonly (number | undefined)[] {
+    if (this.upTo(4) === 0) {
+      this.write();
+    }
+    return this.deeds[deed]?.() ?? [];
+  }
   private async scroll(): Promise<void> {
     const { view, long } = this;
     const now = view.scrollTop;
@@ -124,7 +147,7 @@ class Shaker {
       });
     }
     const [wasAtEnd, before] = [this.view.scrollTop > -1, this.seen()];
-    const others = this.deeds[deed]?.() ?? [];
+    const others = this.act(deed);
     await wait(2);
     const [now, after] = [this.view.scrollTop, this.seen(true)];
     const say = (what: string): number => this.wrong.push(`${time}, deed ${deed}: ${what}`);
@@ -159,6 +182,8 @@ class Shaker {
     }
     this.app.style.height = "";
     this.view.scrollTop = -777;
+    // The browser lays the name of a box over the ring around the focus, and in the engine's picture it can't.
+    (document.activeElement as HTMLElement).blur();
     await wait(3);
     const { wrong, compared, atEnd } = this;
     return { wrong, compared, atEnd };

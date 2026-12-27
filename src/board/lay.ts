@@ -18,6 +18,15 @@ export { leastOf, PART_WIDE } from "#bones/place";
 export interface Means extends Looking {
   readonly skin: Skin;
   readonly ruler: BoardRuler;
+  /** How large a page is at least. Without this, it's only what the box says itself. */
+  readonly least?: (box: Box) => Least;
+}
+/** How large a page is at least. It can still grow with what is in it. */
+export interface Least {
+  readonly wide: number;
+  readonly high: number;
+  /** For a part, the page that says how wide it is, and the one that says how high. A number of its own counts more. */
+  readonly page?: readonly [wide: string, high: string | undefined];
 }
 /** A page with the place and the size of every box. */
 export interface Laid {
@@ -25,10 +34,11 @@ export interface Laid {
   readonly page: Page;
   readonly part: Part;
   readonly means: Means;
+  readonly least: Least;
 }
 
 /** Whether a page is only as high as what is in it. So it grows with every box, and there is no free room in it. */
-export const isShort = (box: Box): boolean => leastOf(box).high === 0;
+export const isShort = ({ least }: Pick<Laid, "least">): boolean => least.high === 0;
 
 const TITLE = { size: 13, weight: 600, line: 18 } as const;
 
@@ -41,7 +51,7 @@ export function layPage(tree: Tree, screen: string, means: Means): Laid {
   const [page, part] = shownOn(tree, top, means);
   const cell = cellAt(page, 0);
   // One that shows another page is as big as that one, unless it says something else.
-  const least = leastOf(cell.box);
+  const least = means.least?.(cell.box) ?? leastOf(cell.box);
   const canWiden = isPart(cell.box.kind) && cell.size[0] < 0;
   const nameWide = canWiden
     ? Math.ceil(
@@ -54,7 +64,7 @@ export function layPage(tree: Tree, screen: string, means: Means): Laid {
     isLeast: true,
     canWiden,
   });
-  return { tree, page, part, means };
+  return { tree, page, part, means, least };
 }
 
 /** One of several boxes that follow each other. */

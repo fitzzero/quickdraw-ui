@@ -128,6 +128,40 @@ test("whoever types still sees the field when somebody else puts something large
   await expect(field).toHaveValue("Main Street");
 });
 
+test("a field that grows gets its room, and one still sees where one types", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 440 });
+  const talk = `Talk: screen, 390 x 844
+  Who: title "Ada", 160 high
+  Said: 140 high
+  Write: row
+    Say: field "Write a message", rest, up to 5 lines
+    Send: button "Send", bottom
+`;
+  // Without a board around it, some keys are for the page that it's in, but none of those that one types.
+  await open(page, talk, "Talk", true);
+  await page.evaluate(() => {
+    window.addEventListener("keydown", ({ key }) => {
+      document.title = `Heard ${key}`;
+    });
+  });
+  // With one line, everything has its room.
+  await expect(page.locator(".frame .v")).toHaveCount(0);
+  const [field, send] = [page.getByRole("textbox"), button(page, "Send")];
+  await field.click();
+  for (const line of ["One", "Two", "Three", "Four", "Five", "Six"]) {
+    await page.keyboard.type(line);
+    await expect(send).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Enter");
+  }
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("One\nTwo\nThree\nFour\nFive\nSix\n");
+  await expect(page).not.toHaveTitle(/Heard/);
+  // And one still gets to the beginning of the page.
+  await page.mouse.move(200, 100);
+  await page.mouse.wheel(0, -900);
+  await expect(page.getByRole("heading", { name: "Ada" })).toBeInViewport({ ratio: 1 });
+});
+
 test("a page gets as high as what is in it, as long as the window has room for that", async ({
   page,
 }) => {

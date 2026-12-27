@@ -14,7 +14,7 @@ One drawing, two notations. [Typed code](drawing.md) is what a repository keeps,
 | 4 side by side         | `row`. Without it, from top to bottom                          | `row({ … })` or `column({ … })`, also `service.column({ … })`. Only a screen may leave it out |
 | 5 kind                 | `Save: button`, `Mute: switch, on`, `Send: button, disabled`   | `Save: button`, `Mute: toggle.on`, `Send: button.disabled`                                    |
 | 6 words                | `Save: button "Save changes"`, `Who: text "Ada", example`      | `Save: button("Save changes")`, `Who: text("Ada").example`                                    |
-| 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`                      | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`                                              |
+| 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`, `up to 5 lines`     | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`, `.linesUpTo(5)`                             |
 | 8 many                 | `many`                                                         | `.many`                                                                                       |
 | 9 state                | `only in empty`                                                | `.onlyIn("empty")`, or `.states({ empty: { … } })` when all inside have one                   |
 | 10 scrolls             | `scrolls`, `scrolls from the end`                              | `.scrolls`, `.scrollsFromTheEnd`                                                              |
@@ -47,6 +47,7 @@ One line is one box.
              and across it fills the box around it. But in a row, a button, link, field or switch
              keeps its own height, in the middle, and so does a picture or 3D model with a height.
              rest: all the room the others leave
+             a field is one line high. 4 lines: always so high. up to 5 lines: one line at first, and it grows
  8 many      one is drawn, any number can be there
  9 state     only in empty: there only in the state "empty" of the box around it
 10 scrolls   it can hold more than fits, and opens at its first entry.
@@ -55,8 +56,9 @@ One line is one box.
 12 place     middle, left, right, top, bottom, top left, top middle, bottom middle, left middle, right middle:
              it sits there, only as big as what is inside. turned 30 left. 400 behind Home, in front of Home,
              right of Home, left of Home, above Home, below Home.
-             A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line
-13 same as   same as Home.Sidebar: the same part once more
+             A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line.
+             That can be a button in a part that Home shows, too: below Bar.More
+13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
 If one of the two is inside the other, the name alone means the outer one.
@@ -79,7 +81,8 @@ add Shop.Totals: row                              with everything that is indent
   Sum: text "Sum", rest
   Amount: text "$12"
 add Print: button, after Question                 a neighbor says where, so it needs no address
-move Confirm: to the top level                    out of the box it's in
+move Confirm: to the top level                    out of the box it's in. There, it's a part for all pages
+add Panel.Confirm: same as Confirm                so its old place still shows it
 add Save -> Confirm: closes                       if it's there already, it says this now
 ```
 

@@ -1,10 +1,12 @@
 // The parts of a board that are HTML: the canvas, its bars, the upper corners, a hint, and a line for what somebody has
 // to read. They stand in a shadow root of their own.
+import { Question } from "#web/board/asked";
 import { Bars } from "#web/board/bars";
 import { Die } from "#web/board/die";
 import { LAYER_STYLE } from "#web/board/layer-style";
 import type { Paint } from "#web/board/paint";
 import { EDGE, NARROW, STYLE, WIDE } from "#web/board/style";
+import type { Asked } from "#web/board/surface";
 import { writeTint } from "#web/board/tint";
 
 /** So long one can read what the board says, and so long for each letter when it says more than that. */
@@ -39,6 +41,12 @@ export class Panel {
   private below: HTMLElement = this.hint;
   /** What stands there for as long as it's true, once the rest has been read. */
   private lasting = "";
+  /** The same, but one can answer it with a press. */
+  readonly question = new Question((asked) => this.ask(asked));
+  private asked: Asked | undefined;
+  private readonly answer = document.createElement("button");
+  /** Whether somebody uses keys right now, and no hand. */
+  private isByKeys = false;
   private isSaying = false;
   private timer = 0;
 
@@ -59,10 +67,20 @@ export class Panel {
     // A key goes to whatever has the focus, so the board has to be able to have it.
     board.tabIndex = -1;
     board.style.setProperty("--cover", `${cover.top ?? 0}px`);
+    for (const name of ["keydown", "pointerdown"] as const) {
+      board.addEventListener(name, () => (this.isByKeys = name === "keydown"), { capture: true });
+    }
     canvas.setAttribute("aria-hidden", "true");
     hint.className = "hint";
     saying.className = "say";
     saying.setAttribute("role", "status");
+    this.answer.type = "button";
+    this.answer.addEventListener("click", ({ detail }) => {
+      this.asked?.onPress();
+      if (detail > 0 || this.focused !== this.answer) {
+        board.focus({ preventScroll: true });
+      }
+    });
     [corner.className, start.className] = ["corner end", "corner start"];
     for (const [place, own] of [
       [corner, corners.end],
@@ -203,20 +221,48 @@ export class Panel {
   hush(): void {
     clearTimeout(this.timer);
     this.isSaying = false;
-    this.show(this.lasting);
+    this.rest();
+  }
+  private rest(): void {
+    const { lasting, asked } = this;
+    this.show(lasting === "" ? (asked?.says ?? "") : lasting, lasting === "" ? asked : undefined);
   }
   /** Says something until it isn't true any more. Then nothing comes with it. */
   keep(what = ""): void {
     this.lasting = what;
     if (!this.isSaying) {
-      this.show(what);
+      this.rest();
     }
   }
-  private show(what: string): void {
-    const { saying } = this;
-    // It fades with its words.
-    saying.textContent = what || saying.textContent;
+  /**
+   * Asks something that one press answers, for as long as it's worth asking. It comes with a press, so whatever the board has
+   * said before that is old by now. With keys, one can answer right away.
+   */
+  private ask(asked: Asked | undefined): void {
+    const { says, does } = this.asked ?? {};
+    this.asked = asked;
+    if (asked && says === undefined) {
+      this.hush();
+      if (this.isByKeys) {
+        this.answer.focus({ preventScroll: true });
+      }
+    } else if (!this.isSaying && (asked?.says !== says || asked?.does !== does)) {
+      this.rest();
+    }
+  }
+  private show(what: string, asked?: Asked): void {
+    const { saying, answer } = this;
+    const hadFocus = this.focused === answer;
+    if (what !== "") {
+      // It fades with its words, and as wide as it was.
+      answer.textContent = asked?.does ?? "";
+      saying.replaceChildren(what, ...(asked ? [answer] : []));
+      saying.classList.toggle("asks", asked !== undefined);
+    }
     saying.classList.toggle("on", what !== "");
+    if (hadFocus && !asked) {
+      this.board.focus({ preventScroll: true });
+    }
   }
   close(): void {
     clearTimeout(this.timer);

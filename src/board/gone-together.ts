@@ -1,10 +1,10 @@
 // Several boxes or pages that a hand deletes at once. What one of them has given to another one goes along with that.
+import { fit } from "#board/fit";
 import { now } from "#board/follow";
 import { type Given, goes, gone, type Gone, whereTo } from "#board/gone";
-import { tiedAgain } from "#board/ties";
+import { loosened, tiedAgain } from "#board/ties";
 import type { Change } from "#bones/act";
-import { entryAt, isIn } from "#bones/address";
-import { change } from "#bones/change";
+import { entryAt, isIn, nameIn } from "#bones/address";
 import { pointingInto } from "#bones/edit";
 import type { Tree } from "#bones/tree";
 
@@ -12,7 +12,19 @@ import type { Tree } from "#bones/tree";
 export function goneTogether(tree: Tree, paths: readonly string[]): Gone {
   const [only, ...more] = paths;
   const all = only !== undefined && more.length === 0 ? gone(tree, only) : inTurn(tree, paths);
-  return { ...all, changes: [...all.changes, ...tiedAgain(tree, all.changes, paths)] };
+  const changes = [...all.changes, ...tiedAgain(tree, all.changes, paths)];
+  const says = [all.says, sayLoose(loosened(tree, changes))].filter((one) => one !== undefined);
+  return { ...all, changes, says: says.length > 0 ? says.join(" ") : undefined };
+}
+/** A menu whose button came from a part that is gone. Its page still shows the button, so nobody would know why. */
+function sayLoose([first, ...more]: readonly string[]): string | undefined {
+  if (first === undefined) {
+    return undefined;
+  }
+  const what = `"${nameIn(first)}" on "${first.split(".")[0]}"`;
+  return more.length > 0
+    ? `${what} and ${more.length} more stand at nothing any more.`
+    : `${what} stands at nothing any more.`;
 }
 /** One after another. What only they need of each other goes along with them. */
 function inTurn(tree: Tree, paths: readonly string[]): Gone {
@@ -22,7 +34,8 @@ function inTurn(tree: Tree, paths: readonly string[]): Gone {
   let all: readonly { readonly path: string; readonly given: Given }[] = [];
   for (let [path] = left; path !== undefined; [path] = left) {
     const one = goes(here, path);
-    const { tree: next, moved } = change(here, one.changes);
+    // What is left of a row that nobody drew comes out of it, and another box out there can have its name already.
+    const { tree: next, moved, changes: fitted } = fit(here, one.changes);
     // What had gone into this one from another one of them has gone on from there.
     const further = (to: string): string =>
       one.given.has(to) ? now(to, one.given) : now(to, moved);
@@ -30,7 +43,7 @@ function inTurn(tree: Tree, paths: readonly string[]): Gone {
       ...own,
       given: new Map([...given].map(([part, to]) => [part, further(to)])),
     }));
-    changes.push(...one.changes);
+    changes.push(...fitted);
     whole = one.whole ?? whole;
     [here, left] = [next, left.slice(1).map((other) => now(other, moved))];
   }
@@ -76,6 +89,6 @@ function whereAll(
 
 /** Says which boxes these changes take away, by where they were before. */
 export function goneBy(tree: Tree, changes: readonly Change[]): (path: string) => boolean {
-  const { tree: after, moved } = change(tree, changes);
+  const { tree: after, moved } = fit(tree, changes);
   return (path) => entryAt(tree, path) !== undefined && !entryAt(after, now(path, moved));
 }

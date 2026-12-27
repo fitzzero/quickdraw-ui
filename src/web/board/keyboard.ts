@@ -88,6 +88,10 @@ export class Keyboard {
       }
       return true;
     }
+    if (surface.asked().length > 0 && !isTyping) {
+      surface.ears.ask?.();
+      return true;
+    }
     if (isTyping || tools.isSelecting) {
       return false;
     }

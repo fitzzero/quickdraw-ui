@@ -7,7 +7,7 @@ import type { Line } from "#board/letters";
 import { statesAt } from "#board/shown";
 import type { Given, Turned } from "#board/states";
 import type { Part } from "#engine/given";
-import { type Cell, isLifted } from "#engine/page";
+import { type Cell, isLifted, isRolling } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import type { Letters } from "#skin/skin";
 
@@ -214,15 +214,30 @@ export function signOf(
 
 // --- where all of that stands
 
+/** Whether what a box says goes on in the next line. In a field, it only does where there are always several. */
+export const canWrap = (cell: Cell): boolean =>
+  cell.box.kind !== "field" || (isRolling(cell) && cell.upTo === undefined);
+/** So far below its upper edge the words of a box begin. In a field for many lines, that's where the first one always is. */
+export function topOf(cell: Cell, high: number, lines: number): number {
+  const { padY, words } = cell.look;
+  const spare = isRolling(cell) ? 0 : Math.max(0, high - padY * 2 - lines * words.line);
+  return padY + spare / 2;
+}
 /** Where the lines stand in which a box says something. As with its name, the pen asks this as well. */
-export function linesOn(part: Part, { at, look }: Cell, lines: readonly Line[]): readonly Rect[] {
-  const { padX, padY, lead, middle, words } = look;
-  const { x, y, wide, high } = rectAt(part, at);
-  const top = y + padY + Math.max(0, high - padY * 2 - lines.length * words.line) / 2;
+export function linesOn(part: Part, cell: Cell, lines: readonly Line[]): readonly Rect[] {
+  const { padX, lead, middle, words } = cell.look;
+  const { x, y, wide, high } = rectAt(part, cell.at);
+  const top = y + topOf(cell, high, lines.length);
   return lines.map((line, k) => ({
     ...{ x: x + (middle ? (wide - line.wide) / 2 : padX + lead), y: top + k * words.line },
     ...{ wide: line.wide, high: words.line },
   }));
+}
+/** Those that one can read. A field shows no more of them than it has room for. */
+export function readOn(part: Part, cell: Cell, lines: readonly Line[]): readonly Rect[] {
+  const all = linesOn(part, cell, canWrap(cell) ? lines : lines.slice(0, 1));
+  const { y, high } = rectAt(part, cell.at);
+  return isRolling(cell) ? all.filter((line) => line.y < y + high) : all;
 }
 type Named = NonNullable<Cell["named"]>;
 type Size = Pick<Rect, "wide" | "high">;

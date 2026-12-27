@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Dice } from "#board/robot";
 import { entries, equal, KINDS, PLACES, SIDES, type Arrow, type Box, type Tree } from "#bones/tree";
 import { change } from "#bones/lines";
-import { NEEDS_WORDS, ONLY_SPOKEN, resolve } from "#bones/resolve";
+import { NEEDS_WORDS, ONLY_FIELD, ONLY_SPOKEN, resolve } from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
 
 const { tree: chat } = readText(`Chat: screen, 1280 x 800, row
@@ -332,7 +332,14 @@ it.each<[line: string, ...says: readonly string[]]>([
   ["move Send before Bar", "Send is now in Main, first"],
   ["move Chat.Main.Send before Bar", "Send is now in Main, first"],
   ["move Path into Members, last", "Path is now in Members, after Member, no longer rest"],
-  ["move Confirm to the top level", "Confirm is now at the top level, after Chat"],
+  [
+    "move Confirm to the top level",
+    "Confirm is now at the top level, after Chat. Its old place shows it with: add Chat.Confirm: same as Confirm",
+  ],
+  [
+    "move Send to the top level",
+    "Send is now at the top level, after Chat. Its old place shows it with: add Chat.Main.Send: same as Send, after Messages",
+  ],
 ])("answers %s", (line, ...says) => {
   expect(answerTo(line)).toEqual(says);
 });
@@ -647,6 +654,9 @@ describe("what somebody can use", () => {
     ["set Go now: text", '"Go now": text'],
     ["set Wifi: field", '"Wifi": field'],
     ["set Go now: link", '"Go now": link, disabled'],
+    ["set Name: 6 lines", '"Name": field, 6 lines'],
+    ["set Name: up to 5 lines", '"Name": field, up to 5 lines'],
+    ["set Magic: 6 lines", "", `\`6 lines\` is left out: ${ONLY_FIELD}`],
     [
       "set Magic: off",
       "",
@@ -742,6 +752,9 @@ function randomBoxSizesAndFlags(dice: Dice, out: Record<string, unknown>, depth:
     if (dice.next() < 0.25) {
       out[fact] = min + dice.below(span);
     }
+  }
+  if (out["kind"] === "field" && dice.next() < 0.6) {
+    out["lines"] = dice.next() < 0.5 ? 1 + dice.below(9) : { upTo: 1 + dice.below(9) };
   }
   for (const flag of RANDOM_FLAGS) {
     if (dice.next() < 0.15) {

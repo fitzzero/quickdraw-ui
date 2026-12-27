@@ -239,6 +239,34 @@ it("takes the rest from a box where it can't have it, and gives it back", () => 
   expect(equal(takeBack(answer), tree)).toBe(true);
 });
 
+it("lets one fact say how high a field is, the last one, and takes all of it back", () => {
+  const tree = read(`Page
+  About: field, 200 high
+  Say: field, up to 5 lines
+  Note: field, rest
+  Bar: row
+    Ask: field, 3 lines, rest
+`);
+  const steps: readonly (readonly [line: string, says: string])[] = [
+    ["set About: 6 lines", "About: 6 lines, no longer 200 high"],
+    ["set About: not lines", "About: no longer 6 lines"],
+    ["set Say: 90 high", "Say: 90 high, no longer up to 5 lines"],
+    ["set Note: up to 3 lines", "Note: up to 3 lines, no longer rest"],
+    ["set Note: rest", "Note: rest, no longer up to 3 lines"],
+    // In a row, that says how wide it is.
+    ["set Ask: up to 4 lines", "Ask: up to 4 lines (was 3 lines)"],
+    ["set Ask: rest", "Ask stays as it is"],
+    ["move Ask: into Page, last", "Ask is now in Page, after Bar, no longer rest"],
+    ["set Ask: button", "Ask: button (was field), no longer up to 4 lines"],
+    ["set Say: field, 2 lines", "Say: 2 lines, no longer 90 high"],
+    ["set Say: same as Note", "Say: same as Page.Note, no longer field, 2 lines"],
+  ];
+  const answer = change(tree, steps.map(([line]) => line).join("\n"));
+  expect(wrongOf(answer)).toEqual([]);
+  expect(saysOf(answer)).toEqual(steps.map(([, says]) => says));
+  expect(equal(takeBack(answer), tree)).toBe(true);
+});
+
 it("lets a box go that was only there in a state, and gives that back, too", () => {
   const tree = read("Page\n  List\n    Hint: rest, only in empty\n");
   const answer = change(tree, [{ do: "move", box: "Page.List.Hint", into: "" }]);
@@ -280,6 +308,18 @@ it.each<[change: Change, what: string]>([
   [
     { do: "set", box: "Chats.List", facts: { rest: true, high: 40 } },
     `"List" can't take the rest and be 40 high`,
+  ],
+  [
+    { do: "set", box: "Chats.Ask.Topic", facts: { lines: 3, high: 40 } },
+    `"Topic" can't be 40 high and 3 lines high`,
+  ],
+  [
+    { do: "set", box: "Chats.Ask.Topic", facts: { lines: { upTo: 3 }, rest: true } },
+    `"Topic" can't take the rest and be up to 3 lines high`,
+  ],
+  [
+    { do: "set", box: "Chats.List", facts: { lines: 3 } },
+    "only a field can say how many lines it has",
   ],
   [
     { do: "set", box: "Chats.Head", facts: { words: "Hi" } },

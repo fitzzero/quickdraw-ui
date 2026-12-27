@@ -30,7 +30,8 @@ test("the same lines in the same order for every kind, and what doesn't fit one 
       "Fills its room",
       "Somewhere else",
     ],
-    ...["Many", "Takes the rest", "On top", "On", "Disabled", "Only in this state", "Remark"],
+    ...["Many", "Takes the rest", "On top", "On", "Disabled"],
+    ...["Make a part", "Only in this state", "Remark"],
     ...["Copy", "Paste", "One more", "Say something", "Delete", "More"],
   ]);
   const lines = (): Promise<readonly string[]> =>
@@ -39,13 +40,14 @@ test("the same lines in the same order for every kind, and what doesn't fit one 
         line.offsetHeight > 0 ? (line.firstElementChild?.textContent ?? "") : [],
       ),
     );
-  const all = ["What it is", "Size", "Stands", "Only in", "Remark"];
+  const all = ["What it is", "Size", "Stands", "Part", "Only in", "Remark"];
   await board.press(await board.spot("Hoard.Dragon.Picture"));
   expect(await lines()).toEqual(all);
   await board.press(await board.spot("Hoard.Coins", 0.5, 0.8));
   expect(await lines()).toEqual(["What it is", "Its boxes", "States", ...all.slice(1)]);
   await board.press(await board.spot("Magic.Side"));
-  expect(await lines()).toEqual(["Same as", ...all]);
+  // It shows a part already.
+  expect(await lines()).toEqual(["Same as", ...all.filter((name) => name !== "Part")]);
   await named(board, "Go to Hoard.Bar").click();
   await expect(field(board, "Name")).toHaveValue("Bar");
   // A page has the screens that people draw for. It stands in nothing.
@@ -279,10 +281,15 @@ test("one finds every line with keys alone, and gets back to the board", async (
   await expect(field(board, "What it says")).toHaveValue("Buy");
   await page.keyboard.press("Tab");
   await expect(named(board, "Only an example")).toBeFocused();
-  // The nine places are one stop, and the arrows go through them.
-  for (let k = 0; k < 5; k++) {
+  // Its size has four stops, and only a field has the two after them. The nine places are one, and the arrows go through them.
+  for (let k = 0; k < 4; k++) {
     await page.keyboard.press("Tab");
   }
+  await page.keyboard.press("Tab");
+  await expect(named(board, "Up to")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field(board, "Lines")).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(named(board, "Middle left")).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(named(board, "Top left")).toBeFocused();

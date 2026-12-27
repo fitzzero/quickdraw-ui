@@ -41,4 +41,4 @@ const { tree } = readText(text);
 const page = tryPage(element, { tree, page: "Shop", skin: bones, onLeave: () => page.close() });
 ```
 
-`page.show(tree)` is for a drawing that has changed, and `page.at()` says which page one is on by now.
+`page.show(tree)` is for a drawing that has changed, and `page.at()` says which page one is on by now. `leastOf: (name) => ({ wide: 616, high: 400 })` says how large a page is at least. That's for a part, which often says nothing about it itself.

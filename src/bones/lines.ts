@@ -1,6 +1,6 @@
 // Small changes as somebody writes them: one a line, with short addresses. Whatever is meant
 // without a doubt gets done. What nobody understands is left out, and the answer names it.
-import { act, attempt, type Change, inWhich, pick, Refused, type Step } from "#bones/act";
+import { act, attempt, type Change, type Did, inWhich, pick, Refused, type Step } from "#bones/act";
 import { around, entryAt, fits, isIn, join, nameIn, outerOf, seek, short } from "#bones/address";
 import { none, withAddresses, withFacts, withInside } from "#bones/anew";
 import { type Answer, change as changeByData, inTurn } from "#bones/change";
@@ -35,6 +35,7 @@ import {
   entries,
   type Entry,
   type Facts,
+  isForPages,
   isSame,
   type Near,
   type Tree,
@@ -81,8 +82,31 @@ export function change(tree: Tree, changes: readonly Change[] | string): Answer 
   const turns = asksIn(changes).map(
     (ask) => [ask.line, (now: Tree) => answerTo(now, ask, failAt)] as const,
   );
-  return inTurn(tree, turns, wrong);
+  const answer = inTurn(tree, turns, wrong);
+  return { ...answer, did: answer.did.map((one) => ({ ...one, ...sayHole(answer, one) })) };
 }
+/**
+ * Whoever takes a box out of its page makes a part, and mostly the page shall go on showing it. Without another line, there
+ * is a hole.
+ */
+function sayHole({ tree, moved }: Answer, { says, done, back }: Did): Partial<Did> {
+  const [old] = back;
+  if (done.do !== "move" || done.into !== "" || old?.do !== "move" || old.into === "") {
+    return {};
+  }
+  const [was, part] = [done.box, now(moved, done.box)];
+  const box = entryAt(tree, part)?.box;
+  const isHole = entryAt(tree, was) === undefined && entryAt(tree, around(was)) !== undefined;
+  if (!box || !isHole || !isForPages(box)) {
+    return {};
+  }
+  const { place } = old;
+  const isAfter = typeof place === "object" && "after" in place;
+  const where =
+    box.over === undefined ? (isAfter ? `, after ${nameIn(place.after)}` : ", first") : "";
+  return { says: `${says}. Its old place shows it with: add ${was}: same as ${part}${where}` };
+}
+const now = (moved: Answer["moved"], path: string): string => moved.get(path) ?? path;
 
 /** A line that asks for something, and the rows below an "add": the boxes in the new one. */
 export interface Ask {

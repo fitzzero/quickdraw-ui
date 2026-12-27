@@ -5,12 +5,14 @@ import type { Sits } from "#bones/place";
 import { isUsed, type Kind } from "#bones/tree";
 import { faceOf, letterIn } from "#engine/face";
 import { isLong } from "#engine/list";
-import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf } from "#engine/given";
+import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf, typedIn } from "#engine/given";
 import {
   type Cell,
   type Cells,
+  isHollow,
   isInHanging,
   isLifted,
+  isRolling,
   isScroller,
   nameOf,
   type Page,
@@ -138,7 +140,8 @@ const SIMPLE_TAGS: Partial<Record<Kind, string>> = {
   toggle: "button",
   link: "a",
 };
-function tagOf({ id, up, box, holds, isShared }: Cell, { title, places, isRow }: Writing): string {
+function tagOf(cell: Cell, { title, places, isRow }: Writing): string {
+  const { id, up, box, holds } = cell;
   const place = places.get(id);
   if (place) {
     return place;
@@ -159,8 +162,9 @@ function tagOf({ id, up, box, holds, isShared }: Cell, { title, places, isRow }:
       // Whoever copies two rows gets two lines. Between two paragraphs, there would be an empty one.
       return holds ? "div" : isRow ? "span" : "p";
     case "field":
-      // Where it shares the rest, its room stands one step further in, as for every other box.
-      return isShared || holds ? "div" : "input";
+      // Where it shares the rest, its room stands one step further in, as for every other box. So does a field for
+      // many lines: a browser makes that as wide as the words in it, and its box doesn't care.
+      return holds || isHollow(cell) ? "div" : "input";
     default:
       return "div";
   }
@@ -168,6 +172,12 @@ function tagOf({ id, up, box, holds, isShared }: Cell, { title, places, isRow }:
 /** What stands in a box that holds no others. */
 function wordsIn({ part }: Writing, cell: Cell): string {
   const { kind } = cell.box;
+  if (isRolling(cell)) {
+    const text = typedIn(cell, part.given[cell.at]);
+    // A browser leaves out a first line that is empty, unless there is one more.
+    const start = text.startsWith("\n") ? "\n" : "";
+    return `<textarea class="in" rows="1"${written(saidOf(part, cell))}>${start}${clean(text)}</textarea>`;
+  }
   if (kind === "field") {
     return `<input class="in"${written({ ...FIELD, ...saidOf(part, cell), ...valueOf(part, cell) })}>`;
   }
@@ -314,8 +324,8 @@ export function namesOf(part: Part, cell: Cell): Attributes {
 }
 const FIELD: Attributes = { size: "1", autocomplete: "off" };
 /** Only for the beginning. From then on a browser takes what stands in a field from somewhere else. */
-const valueOf = ({ given }: Part, { at }: Cell): Attributes => ({
-  value: handsOf(given[at]).value || undefined,
+const valueOf = ({ given }: Part, cell: Cell): Attributes => ({
+  value: typedIn(cell, given[cell.at]) || undefined,
 });
 
 /**
@@ -354,13 +364,19 @@ function menuOf({ isThere, open }: Part, { menus }: Cell): Attributes {
 /** What somebody can use says how it is right now, too. */
 function usedOf(part: Part, cell: Cell, name: string): Attributes {
   const given = part.given[cell.at];
-  const { onEnter, to = "" } = handsOf(given);
+  const { onEnter, onType, to = "" } = handsOf(given);
   const isTurned = isOn(cell, given);
   const disabled = mark(isOff(cell, given));
   switch (cell.box.kind) {
     case "field":
-      // On a phone, some keyboards would only go on to the next field.
-      return { placeholder: name, "aria-label": name, enterkeyhint: onEnter && "go", disabled };
+      return {
+        // One that grows is one line high while it's empty, and Safari would end a line where the words do.
+        placeholder: cell.upTo === undefined ? name : name.replaceAll(/\s+/g, " "),
+        "aria-label": name,
+        // On a phone, some keyboards would only go on to the next field.
+        enterkeyhint: onEnter && "go",
+        ...(onType === null ? WAITING : { ...TYPING, disabled }),
+      };
     case "toggle":
       return { role: "switch", "aria-checked": String(isTurned), disabled };
     case "link":
@@ -375,6 +391,12 @@ function usedOf(part: Part, cell: Cell, name: string): Attributes {
       return { "aria-pressed": isTurned ? "true" : undefined, ...menuOf(part, cell), disabled };
   }
 }
+/**
+ * Code has turned a field off, and somebody may be in it. A real `disabled` would take the focus and the cursor away, and
+ * close the keyboard of a phone.
+ */
+const WAITING: Attributes = { readonly: "", "aria-disabled": "true", disabled: undefined };
+const TYPING: Attributes = { readonly: undefined, "aria-disabled": undefined };
 const NO_MENU: Attributes = { "aria-expanded": undefined, "aria-controls": undefined };
 const DEAD_LINK: Attributes = { role: "link", "aria-disabled": "true" };
 const NO_LINK: Attributes = { role: undefined, "aria-disabled": undefined };

@@ -20,15 +20,24 @@ Whatever you select has all of it at the left: what it is, what it says and whet
 
 - **"States" draws what a box looks like when it's empty, loading or refused.** The small words at its corner switch between them. Until you press one, you see the first that has something in it, such as the rows of a list, and no errors. Which one you look at is only in your own window, and no server hears of it. When somebody else, or an agent, draws in a state that you don't see, its word lights up for a moment.
 - **"Many" says that it can be there any number of times.**
+- **"Lines" is for a field:** a number says how many lines high it is. With "Up to", it has one line at first, and grows up to so many while somebody writes.
 - **A selected row or column shows how it works:** a plain line beside a box that is as large as its content, a number beside one that has one, and a spring beside whatever takes the rest. The mouse on such a line says what a press makes of it, and the page shows it.
 
 ## Several at once
 
 With Shift you take several pages, sentences or boxes one after another, or you pull a frame around them. Once a page is selected, a press anywhere on another one takes that page. Then all of them go along with one pull, and you copy, delete and change them together, or put them in a row. For a finger, "Several" in the bar beside the selected page does that.
 
+## Parts
+
+"Make a part", in the menu of a right click and at the left, takes a box out of its page. From then on it lies on the board itself, in a row "Parts" below all pages, and its page shows it from there. Nothing looks any different, and what you change in the part, every page shows.
+
+- **When other pages have the same box, the board says so.** One more press lets them show the part, too. The same means the same content, and a press in there leads to the same. Each page keeps its own name, size and place for it.
+- **A small sign at its corner says that a box shows a part.** A press on that leads there. At the left, the part says on how many pages it is, and each press shows the next one.
+- **A part is as large as on the first page that shows it,** until you pull its edge. Then all pages have that size, unless they say another one.
+
 ## Arrows
 
-An arrow has a tool of its own (`A`), and also comes out of the dot beside a selected box.
+An arrow has a tool of its own (`A`), and also comes out of the dot beside a selected box. In a part, one is enough for all pages that show it: drawn to the menu of one page, it opens the menu of each.
 
 ## Try it
 
