@@ -90,6 +90,7 @@ export class Following {
   stop(): void {
     clearTimeout(this.timer);
     [this.at, this.next, this.flight, this.timer] = [undefined, undefined, undefined, 0];
+    this.surface.ahead = undefined;
     if (this.whom) {
       this.whom = undefined;
       this.refresh();
@@ -173,6 +174,7 @@ export class Following {
       surface.view = flight.at(passed);
       this.view = surface.view;
       this.flight = passed < flight.long ? flight : undefined;
+      surface.ahead = this.flight?.to;
       surface.ears.wake();
     }
   }

@@ -23,8 +23,8 @@ export class Painting {
   draw(painter: BoardPainter, seen: Seen, over: (over: Over) => void): void {
     const { spread, dots, paint, letters, ink } = this;
     const { composer } = spread;
-    const { view, pane, sheets, isZooming } = seen;
-    if ((!isZooming || !ink.hasZoom) && ink.setZoom(view.zoom)) {
+    const { view, pane, sheets, isZooming, goal } = seen;
+    if (ink.setZoom(view.zoom, isZooming, goal)) {
       for (const { drawn } of sheets) {
         drawn.moves = -1;
       }
