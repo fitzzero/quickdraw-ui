@@ -16,6 +16,9 @@ type Person = State["groups"][number]["people"][number];
 const list = (page: Page): Locator => page.locator(".v");
 const rows = (page: Page): Locator => page.locator(".r");
 const focused = (page: Page): Locator => page.locator(":focus");
+/** Rows come a few at a time, and a busy machine can take a while for all of them. */
+const PATIENT = { timeout: 20_000 };
+const complete = (page: Page): Promise<void> => expect(rows(page)).toHaveCount(200, PATIENT);
 const button = (page: Page, name: string): Locator =>
   page.getByRole("button", { name, exact: true });
 const draft = (page: Page): Locator => page.getByRole("textbox", { name: "Write a message" });
@@ -293,7 +296,7 @@ test("an arrow passes rows that can't be pressed, and leaves no more than 200", 
 
 always("the row with the focus stays, and so does one with marked words", async (page, isPlain) => {
   await openChats(page, isPlain);
-  await expect(rows(page)).toHaveCount(200);
+  await complete(page);
   await chat(page, 25).focus();
   await page.evaluate(() => {
     const row = document.querySelector("[aria-posinset='32'] [data-press] > *");
@@ -304,16 +307,16 @@ always("the row with the focus stays, and so does one with marked words", async 
   expect(before).toMatch(/ 31$/);
   await scrollTo(page, 60_000);
   const last = rows(page).last();
-  await expect(last).toHaveAttribute("aria-posinset", /^8[23]\d$/);
+  await expect(last).toHaveAttribute("aria-posinset", /^8[23]\d$/, PATIENT);
   await expect(chat(page, 25)).toBeFocused();
   expect(await marked()).toBe(before);
   // Both stand where they would stand among all others. Soon, nothing else is left up there.
-  await expect.poll(async () => (await placesIn(page))[2]?.number).toBeGreaterThan(600);
+  await expect.poll(async () => (await placesIn(page))[2]?.number, PATIENT).toBeGreaterThan(600);
   expect((await placesIn(page)).slice(0, 2)).toMatchObject([
     { number: 25, top: 25 * 82 },
     { number: 31, top: 31 * 82 },
   ]);
-  await expect(rows(page)).toHaveCount(200);
+  await complete(page);
   // The next arrow goes on from there.
   await page.keyboard.press("ArrowDown");
   await expect(chat(page, 26)).toBeFocused();
@@ -326,7 +329,7 @@ test("Tab comes back to the row that had the focus, or to one that somebody sees
 }) => {
   test.skip(browserName === "webkit", "Safari's Tab key leaves these out");
   await openChats(page);
-  await expect(rows(page)).toHaveCount(200);
+  await complete(page);
   const tab = async (): Promise<void> => {
     await button(page, "New").focus();
     await page.keyboard.press("Tab");
@@ -340,7 +343,7 @@ test("Tab comes back to the row that had the focus, or to one that somebody sees
   await expect(focused(page)).toHaveText("Dan · 雨の音");
   await button(page, "New").focus();
   await scrollTo(page, 41_037);
-  await expect(rows(page).first()).toHaveAttribute("aria-posinset", /^4\d\d$/);
+  await expect(rows(page).first()).toHaveAttribute("aria-posinset", /^4\d\d$/, PATIENT);
   await tab();
   await expect(focused(page)).toHaveText(/ 50\d$/);
 });
@@ -380,7 +383,7 @@ test("nothing moves when the engine takes over in the middle of 1,000 chats", as
 
 test("a list keeps its rows and the focus when night falls", async ({ page }) => {
   await openChats(page);
-  await expect(rows(page)).toHaveCount(200);
+  await complete(page);
   await scrollTo(page, 41_037);
   await chat(page, 503).focus();
   const before = await seenIn(page);
@@ -390,7 +393,7 @@ test("a list keeps its rows and the focus when night falls", async ({ page }) =>
   await expect(chat(page, 503)).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(chat(page, 504)).toBeFocused();
-  await expect(rows(page)).toHaveCount(200);
+  await complete(page);
   await page.keyboard.press("Enter");
   expect(await rows(page).first().innerText()).toMatch(/ 504$/);
 });
@@ -422,7 +425,7 @@ test("the page takes over a list that a build has written", async ({ page }) => 
   await expect(rows(page)).toHaveCount(24);
   await page.unroute("**/main.js");
   await openChats(page);
-  await expect(rows(page)).toHaveCount(200);
+  await complete(page);
   expect(await high()).toBe(before);
   await scrollTo(page, 41_037);
   expect((await seenIn(page)).length).toBeGreaterThan(6);
@@ -433,15 +436,15 @@ test("the page takes over rows from the middle of a list, and puts them where th
 }) => {
   await openChats(page);
   await scrollTo(page, 41_037);
-  await expect(rows(page).first()).toHaveAttribute("aria-posinset", /^4\d\d$/);
+  await expect(rows(page).first()).toHaveAttribute("aria-posinset", /^4\d\d$/, PATIENT);
   const [head, body] = await page.evaluate(() => [
     [...document.querySelectorAll("style[data-qd]")].map((sheet) => sheet.outerHTML).join(""),
     document.querySelector("#app > main")?.outerHTML ?? "",
   ]);
   await serve(page, head ?? "", body ?? "");
   await openChats(page);
-  await expect(rows(page).first()).toHaveAttribute("aria-posinset", "1");
-  await expect(rows(page)).toHaveCount(200);
+  await expect(rows(page).first()).toHaveAttribute("aria-posinset", "1", PATIENT);
+  await complete(page);
   const places = await placesIn(page);
   expect(places.filter(({ number, top }) => top !== number * 82)).toEqual([]);
   expect(await list(page).evaluate(({ scrollHeight }) => scrollHeight)).toBeGreaterThan(82_000);

@@ -11,14 +11,14 @@ const counts = asked.map(Number).filter((count) => count > 0);
 const PAINTER = asked.includes("--card")
   ? ["--enable-gpu", "--use-angle=vulkan", "--ignore-gpu-blocklist"]
   : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
-const MEMORY = ["--enable-precise-memory-info", "--js-flags=--max-semi-space-size=64"];
+const MEMORY = ["--enable-precise-memory-info"];
 
 const sleep = (time) =>
   new Promise((then) => {
     setTimeout(then, time);
   });
 
-/** Runs in the page before anything else: takes the time of every frame, and of every press. */
+/** Runs in the page before anything else: how long every frame and every press takes, and what garbage it makes. */
 function watchFrames() {
   const seen = { pictures: [], quiet: [], presses: [], drawn: 0 };
   Object.assign(window, { seen });
@@ -28,16 +28,28 @@ function watchFrames() {
     seen.drawn++;
     paint.apply(this, shapes);
   };
+  const used = () => performance.memory.usedJSHeapSize;
+  /** Asking for the memory takes time as well. So it comes before the clock starts, and after it stops. */
+  const begin = () => {
+    const before = used();
+    const start = performance.now();
+    return () => {
+      const took = performance.now() - start;
+      return { took, made: (used() - before) / 1024 };
+    };
+  };
   const ask = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (then) =>
     ask((time) => {
-      const [start, before] = [performance.now(), seen.drawn];
+      const { drawn } = seen;
+      const end = begin();
       then(time);
-      (seen.drawn > before ? seen.pictures : seen.quiet).push(performance.now() - start);
+      const cost = end();
+      (seen.drawn > drawn ? seen.pictures : seen.quiet).push(cost);
     });
-  let start = 0;
-  window.addEventListener("click", () => (start = performance.now()), { capture: true });
-  window.addEventListener("click", () => seen.presses.push(performance.now() - start));
+  let end = begin();
+  window.addEventListener("click", () => (end = begin()), { capture: true });
+  window.addEventListener("click", () => seen.presses.push(end()));
 }
 
 /** Pulls the page up by so many pixels, as a thumb does. A quick one lets it run on. */
@@ -90,9 +102,15 @@ const SCENES = {
   },
 };
 
-const at = (list, part) =>
-  [...list].sort((a, b) => a - b)[Math.floor((list.length - 1) * part)] ?? 0;
-const ms = (time) => `${time.toFixed(1)}`.padStart(6);
+/** So many of them are below that, such as half of them, or all. */
+const below = (part, costs, key) =>
+  costs.map((cost) => cost[key]).sort((a, b) => a - b)[Math.floor((costs.length - 1) * part)] ?? 0;
+const cells = (parts, costs, key) =>
+  parts.map((part) => below(part, costs, key).toFixed(1).padStart(7)).join("");
+const both = (one, other = { took: 0, made: 0 }) => ({
+  took: one.took + other.took,
+  made: one.made + other.made,
+});
 
 const browser = await chromium.launch({
   args: [...PAINTER, ...MEMORY, "--force-device-scale-factor=3"],
@@ -112,8 +130,7 @@ async function measure(count) {
   const now = () =>
     page.evaluate(() => {
       const { pictures, quiet, presses } = window.seen;
-      const heap = performance.memory.usedJSHeapSize;
-      return { pictures, quiet, presses, heap, rows: document.querySelectorAll(".r").length };
+      return { pictures, quiet, presses, rows: document.querySelectorAll(".r").length };
     });
   /** Rows may still come, a few at a time. The page is at rest when no frame runs anymore. */
   const rest = async () => {
@@ -134,12 +151,10 @@ async function measure(count) {
     await sleep(100);
     const after = await now();
     const key = `${name}|${count}`;
-    const sum = all.get(key) ?? { pictures: [], quiet: [], presses: [], garbage: [], rows: 0 };
-    const pictures = after.pictures.slice(before.pictures.length);
-    sum.pictures.push(...pictures);
-    sum.quiet.push(...after.quiet.slice(before.quiet.length));
-    sum.presses.push(...after.presses.slice(before.presses.length));
-    sum.garbage.push((after.heap - before.heap) / 1024 / Math.max(1, pictures.length));
+    const sum = all.get(key) ?? { pictures: [], quiet: [], presses: [], rows: 0 };
+    for (const what of ["pictures", "quiet", "presses"]) {
+      sum[what].push(...after[what].slice(before[what].length));
+    }
     sum.rows = Math.max(sum.rows, after.rows);
     all.set(key, sum);
   }
@@ -157,19 +172,21 @@ const card = await page.evaluate(() => {
   return about ? gl.getParameter(about.UNMASKED_RENDERER_WEBGL) : "nothing";
 });
 console.log(`Chrome ${browser.version()}, ${SLOWER} times slower, drawn by ${card}`);
+console.log("Our work for a picture: half are below the first number, 95% below the second.\n");
 console.log(
-  "scene              chats  pictures   our work: half below, 95% below, most   KB each   rows",
+  `${"scene".padEnd(18)}${"chats".padStart(6)}${"rows".padStart(6)}${"pictures".padStart(10)}` +
+    `${"ms, and the most".padStart(23)}${"KB of garbage".padStart(16)}   between two pictures`,
 );
-for (const [key, { pictures, quiet, presses, garbage, rows }] of all) {
+for (const [key, { pictures, quiet, presses, rows }] of all) {
   const [name = "", count = ""] = key.split("|");
-  const isPress = presses.length > 0;
-  // Every second picture is the one of the dialog that closes again.
-  const work = isPress ? presses.map((time, press) => time + (pictures[press * 2] ?? 0)) : pictures;
-  const line = [ms(at(work, 0.5)), ms(at(work, 0.95)), ms(Math.max(0, ...work))].join("  ");
+  // A press opens the dialog, and every second picture is the one of it that closes again.
+  const work =
+    presses.length > 0 ? presses.map((press, k) => both(press, pictures[k * 2])) : pictures;
+  const between = `${quiet.length} frames,${cells([0.5], quiet, "took")} ms,${cells([0.5], quiet, "made")} KB`;
   console.log(
-    `${name.padEnd(18)}${count.padStart(6)}${String(pictures.length).padStart(10)}` +
-      `   ${line} ms   ${at(garbage, 0.5).toFixed(1).padStart(16)}   ${String(rows).padStart(4)}` +
-      `   between pictures: ${quiet.length} frames, half below ${at(quiet, 0.5).toFixed(1)}`,
+    `${name.padEnd(18)}${count.padStart(6)}${String(rows).padStart(6)}${String(work.length).padStart(10)}` +
+      `  ${cells([0.5, 0.95, 1], work, "took")}  ${cells([0.5, 0.95], work, "made")}   ` +
+      (quiet.length > 0 ? between : "nothing"),
   );
 }
 await browser.close();

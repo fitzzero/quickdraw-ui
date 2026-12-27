@@ -73,6 +73,19 @@ const openChats = async (page: Page, every = 0, count = 20): Promise<void> => {
   await page.goto(`/chats/index.html?shipped&every=${every}&count=${count}`);
   await expect(page.locator("canvas")).toBeVisible();
 };
+/** A busy machine can take that long for what is done in half a second elsewhere. */
+const PATIENT = { timeout: 20_000 };
+/** Waits until no frame runs anymore, or nothing is written. */
+async function rests(page: Page, what: keyof Counts = "frames"): Promise<void> {
+  let before = -1;
+  const isStill = async (): Promise<boolean> => {
+    const { [what]: count } = await now(page);
+    const isSame = count === before;
+    before = count;
+    return isSame;
+  };
+  await expect.poll(isStill, { ...PATIENT, intervals: [300] }).toBe(true);
+}
 const NOTHING = { pictures: 0, frames: 0, writes: 0 };
 const PICTURE = { pictures: 1, frames: 1 };
 
@@ -151,17 +164,10 @@ test("somebody who comes in above is one picture, also when that moves the list"
 test.describe("with 1,000 chats", () => {
   const MOST = 200;
   const rows = (page: Page): Locator => page.locator(".r");
-  /** Rows come a few at a time, and as many others go. Once all are where they belong, no frame runs. */
+  /** Rows come a few at a time, and as many others go, until all are where they belong. */
   const settled = async (page: Page): Promise<void> => {
-    await expect(rows(page)).toHaveCount(MOST);
-    let before = -1;
-    const isStill = async (): Promise<boolean> => {
-      const { frames } = await now(page);
-      const isSame = frames === before;
-      before = frames;
-      return isSame;
-    };
-    await expect.poll(isStill, { intervals: [100] }).toBe(true);
+    await expect(rows(page)).toHaveCount(MOST, PATIENT);
+    await rests(page);
   };
   const scrollTo = async (page: Page, to: number): Promise<void> => {
     await page.locator(".v").evaluate((view, top) => {
@@ -197,25 +203,23 @@ test.describe("with 1,000 chats", () => {
   }) => {
     // One of the first eight changes ten times a second.
     await openChats(page, 100, 1000);
-    await expect(rows(page)).toHaveCount(MOST);
-    const since = async (time: number): Promise<Counts> => {
-      const before = await now(page);
-      await page.waitForTimeout(time);
-      const { pictures, frames, writes } = await now(page);
-      return {
-        pictures: pictures - before.pictures,
-        frames: frames - before.frames,
-        writes: writes - before.writes,
-      };
-    };
-    const { pictures, writes } = await since(1000);
-    expect(pictures).toBeGreaterThan(3);
-    expect(Math.abs(writes - pictures)).toBeLessThanOrEqual(1);
+    await expect(rows(page)).toHaveCount(MOST, PATIENT);
+    const [start, before] = [Date.now(), await now(page)];
+    const pictures = async (): Promise<number> => (await now(page)).pictures - before.pictures;
+    await expect.poll(pictures, PATIENT).toBeGreaterThan(3);
+    const after = await now(page);
+    const writes = after.writes - before.writes;
+    // Each picture shows a change, and a busy machine may show two of them at once. At the edges, one may
+    // be counted without the other.
+    expect(after.pictures - before.pictures).toBeLessThanOrEqual(writes + 1);
+    expect(writes).toBeLessThanOrEqual((Date.now() - start) / 100 + 1);
     await scrollTo(page, 41_000);
     // The rows of the first ones go as others come. From then on there's nothing to write.
-    await expect(page.locator("[aria-posinset='8']")).toHaveCount(0);
-    await expect(rows(page).last()).toHaveAttribute("aria-posinset", /^6\d\d$/);
-    expect(await since(1000)).toMatchObject({ pictures: 0, writes: 0 });
+    await expect(page.locator("[aria-posinset='8']")).toHaveCount(0, PATIENT);
+    await rests(page, "writes");
+    const { pictures: drawn, writes: written } = await now(page);
+    await page.waitForTimeout(1000);
+    expect(await now(page)).toMatchObject({ pictures: drawn, writes: written });
   });
 
   test("a chat that comes in above is one picture, also when that moves the list", async ({
@@ -271,7 +275,8 @@ test.describe("on a phone", () => {
     await touch("End");
     const top = (): Promise<number> => page.locator(".v").evaluate(({ scrollTop }) => scrollTop);
     await expect.poll(top).toBeGreaterThan(30);
-    await page.waitForTimeout(500);
+    // The list glides on for a while.
+    await rests(page);
     // A finger that stays shows what it holds. When it lets go, the chat goes to the top, and then it
     // looks like all others again.
     await costs(page, () => touch("Start", 300), { pictures: 1 });

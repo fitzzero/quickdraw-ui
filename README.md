@@ -39,7 +39,7 @@ http://localhost:3061/same/ shows how well the two agree on whatever device open
 | `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn. |
 | `demo`          | The lab, a board, the working chat page, browser and engine compared, and test pages.      |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                     |
-| `scripts`       | What an app downloads, against `size-limits.json`, and how fast a board finds a place.     |
+| `scripts`       | What an app downloads, against `size-limits.json`, and how fast boards and long lists are. |
 | `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                   |
 
 ## How an app gets it
