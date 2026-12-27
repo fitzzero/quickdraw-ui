@@ -20,7 +20,7 @@ const SHOP = treeOf(`Shop: screen, 390 x 844
       Buy: button
   Save: button
   Refresh: button
-  Rename: button
+  Rename: button "Give new names"
   Places: over Shop, left
     Home: link
     Out: button
@@ -80,10 +80,10 @@ it("closes what somebody presses in when the arrow leads to that, in any languag
   expect(press("Shop", "Shop.Refresh")).toEqual([]);
 });
 
-it("says what a drawing can't do alone", () => {
+it("says what a drawing can't do alone, with the words that one has pressed", () => {
   expect(press("Shop", "Shop.Save")).toEqual([{ does: "say", says: "Save writes to Orders" }]);
   expect(press("Shop", "Shop.Rename")).toEqual([
-    { does: "say", says: "Rename turns them into fields" },
+    { does: "say", says: '"Give new names" turns them into fields' },
   ]);
 });
 

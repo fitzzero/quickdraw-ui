@@ -1,5 +1,5 @@
 // What an arrow means on a page that no code fills: whoever presses a box follows it. This is the only place that knows.
-import { entryAt, find, isIn, nameIn, partAt } from "#bones/address";
+import { entryAt, find, isIn, nameIn, partAt, partOf } from "#bones/address";
 import { isPair } from "#bones/names";
 import { type Arrow, type Entry, isPart, type Tree } from "#bones/tree";
 import { type Choice, choices } from "#twin/sample";
@@ -48,7 +48,7 @@ function stepAlong(press: Press, { from, to, does }: Arrow): Step | undefined {
   const { tree, screen } = press;
   const target = find(tree, to);
   const says = (what: string): Step | undefined =>
-    what === "" ? undefined : { does: "say", says: `${nameIn(from)} ${what}` };
+    what === "" ? undefined : { does: "say", says: `${readOn(tree, from)} ${what}` };
   if (isBehind(tree, target)) {
     return says(`${does || "leads to"} ${nameIn(target.path)}`);
   }
@@ -76,6 +76,11 @@ function stepAlong(press: Press, { from, to, does }: Arrow): Step | undefined {
   return around && { does: "hide", key: around.key };
 }
 
+/** What one has just pressed, as one reads it there: its words, or else its name. */
+function readOn(tree: Tree, path: string): string {
+  const { words } = partOf(tree, find(tree, path).box);
+  return words === undefined ? nameIn(path) : `"${words}"`;
+}
 /** Whether it's a part of a back end, or stands in one. */
 const isBehind = (tree: Tree, { path, box, parent }: Entry): boolean =>
   isPart((entryAt(tree, partAt(tree, path, box))?.box ?? box).kind) ||

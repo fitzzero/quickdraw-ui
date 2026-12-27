@@ -48,7 +48,7 @@ onBoth(
     await expect(trying.button("Bag")).toHaveCount(0);
     // A drawing has no back end. So one reads what would happen.
     await trying.button("Pay").click();
-    await expect(page.getByText("Pay writes to Orders")).toBeVisible();
+    await expect(page.getByText('"Pay" writes to Orders')).toBeVisible();
     await trying.button("Back to the shop").click();
     await expect(trying.button("Bag")).toBeVisible();
   },
