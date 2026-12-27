@@ -5,7 +5,7 @@ import { type Path, piecesOf, routes } from "#board/route";
 import { onPane } from "#board/view";
 import { around, arrowName } from "#bones/address";
 import { type Arrow, isSame } from "#bones/tree";
-import { seenOn, seenRect } from "#web/board/sheets";
+import { isAwaited, seenOn, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
 /** An arrow with its way. */
@@ -62,7 +62,7 @@ function leadsOf(surface: Surface, arrows: readonly Arrow[]): readonly Lead[] {
   const all = surface.sheets.all.flatMap(({ name }) => seenRect(surface, name) ?? []);
   const ends = arrows.flatMap((arrow) => {
     const [from, to] = [standFor(surface, arrow.from), standFor(surface, arrow.to)];
-    // Of two that nobody sees, both can stand for the same box.
+    // One that waits until it opens has no arrows yet. Of two that nobody sees, both can stand for the same box.
     if (!from || !to || (from.path === to.path && arrow.from !== arrow.to)) {
       return [];
     }
@@ -86,7 +86,11 @@ function standFor(
   path: string,
 ): { readonly path: string; readonly rect: Rect } | undefined {
   const rect = seenRect(surface, path);
-  return rect ? { path, rect } : path ? standFor(surface, around(path)) : undefined;
+  if (rect) {
+    return { path, rect };
+  }
+  const isNone = path === "" || isAwaited(surface, path);
+  return isNone ? undefined : standFor(surface, around(path));
 }
 /** Where something stands on the board, by its name: a box, or an arrow with its longest piece. */
 export const seenAt = (surface: Surface, name: string): Rect | undefined =>
