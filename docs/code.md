@@ -12,7 +12,7 @@
 | `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now                                                               |
 | `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                        |
 | `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                |
-| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`. `onEnter` can stay away                                    |
+| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`. `onEnter` can stay away. [More](#where-the-focus-goes)     |
 | `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`                                                                                 |
 | `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures)                                                    |
 | `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                      |
@@ -96,6 +96,41 @@ const turn = (): void => set(({ open }) => ({ open: open === id ? null : id }));
 
 - **Give it an `onClose`,** and the page does the rest. A menu finds room for itself, closes with Escape and with a press beside it, and the arrow keys go through it. A dialog keeps the focus and gives it back. A screen reader hears at the button whether its menu is open.
 - **One menu is enough for all rows of a list.** It opens at the row that somebody has pressed, and `show` fills it for that one. [`demo/menus`](../demo/menus/screen.ts) has three kinds of them.
+
+## Where the focus goes
+
+One changes a title right where it stands when a field takes its place. Both are in the same box, each in a [state](drawing.md#lists-states-and-what-scrolls) of its own. Code only says which state it is, and what the field does:
+
+```ts
+interface Named {
+  readonly title: string;
+  /** What somebody types in place of the title, or null while it only stands there. */
+  readonly draft: string | null;
+}
+const headOf = ({ title, draft }: Named, set: Setter<Named>) => {
+  const save = (): void => set((now) => ({ title: now.draft || now.title, draft: null }));
+  return {
+    Head: draft === null ? "shown" : "changing",
+    Title: title,
+    Edit: () => set((now) => ({ draft: now.title })),
+    "New title": {
+      value: draft ?? "",
+      onType: (text: string) => set(() => ({ draft: text })),
+      onEnter: save,
+      onEscape: () => set(() => ({ draft: null })),
+      onLeave: save,
+    },
+  };
+};
+```
+
+[`demo/members`](../demo/members/screen.ts) is a page with such a title, and with a list of names that work the same.
+
+- **The focus goes where one goes on,** and no app writes a line for that. Whoever presses "Edit" can type: the field has the focus, all of its words are marked, and a phone opens its keys. After Enter, the focus is on "Edit" again. It's the same whenever something goes with a press: the first field that has come in its place gets the focus, or without one the first thing that one can use.
+- **It can also come a moment later,** when the app asks its server first: for two seconds at most, or until somebody presses, types or scrolls. But an iPhone only opens its keys for a field that is there when the press is over. So show it at once.
+- **What others change takes the focus from nobody.** When the box goes that has it, it waits at the nearest one that is still there. No key does anything by mistake there, and Tab goes on from there.
+- **With `onEscape`, that key is for the field,** and doesn't close the dialog around it.
+- **`onLeave` comes when somebody has gone elsewhere,** once their press is over. When that press takes the field away, as "Save" does, it stays quiet, also when "Save" has to wait for the server. A menu that opens from the field, a dialog above it and another window only borrow the focus.
 
 ## From one page to the next, and back
 
