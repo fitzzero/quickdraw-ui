@@ -56,8 +56,12 @@ function partsOf(line: Line): Parts | undefined {
   if (Math.min(...sizesOf(line)) < 12 || home.cell.box.scrolls) {
     return undefined;
   }
-  if (insideOf(laid.page, home.cell.at).length === 0) {
-    return isPartOfRow(line) ? twoOfIt(line) : twoInIt(line);
+  const isEmpty = insideOf(laid.page, home.cell.at).length === 0;
+  if (isEmpty && isPartOfRow(line)) {
+    return twoOfIt(line);
+  }
+  if (isEmpty || home.kids.length === 0) {
+    return twoInIt(line, isEmpty);
   }
   return home.along === way ? betweenThem(line) : besideThem(line);
 }
@@ -79,16 +83,26 @@ const newPart = ({ laid, home, names, way }: Line, side: Side, facts: Facts): Bo
 });
 const REST: Facts = { rest: true };
 
-/** An empty box gets two boxes. */
-function twoInIt(line: Line): Parts {
-  const { home, way } = line;
+/**
+ * An empty box gets two boxes. In one that only shows nothing in this state, the others go on as they do. So there the
+ * two get a row, when they follow each other in another way.
+ */
+function twoInIt(line: Line, isEmpty: boolean): Parts {
+  const { laid, home, way, names } = line;
   const [first, last] = sizesOf(line);
   const small = sizeIn(way, inSteps(Math.min(first, last)));
   const isFirst = first <= last;
   const draft = new Draft();
-  goTheWay(draft, home, way);
-  const one = draft.add(home.path, newPart(line, 0, isFirst ? small : REST));
-  const two = draft.add(home.path, newPart(line, 1, isFirst ? REST : small));
+  if (isEmpty) {
+    goTheWay(draft, home, way);
+  }
+  const hasRow = !isEmpty && home.along !== way;
+  const row = { ...emptyRow(names, way), ...REST, ...stateIn(laid, home) };
+  const into = hasRow ? draft.add(home.path, row) : home.path;
+  const [one = "", two = ""] = ([0, 1] as const).map((side) => {
+    const { onlyIn, ...box } = newPart(line, side, isFirst === (side === 0) ? small : REST);
+    return draft.add(into, hasRow || onlyIn === undefined ? box : { ...box, onlyIn });
+  });
   return { draft, part: isFirst ? one : two };
 }
 

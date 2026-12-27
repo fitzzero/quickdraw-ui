@@ -3,6 +3,7 @@
 import type { Sized } from "#board/arrange";
 import { isShort, type Laid, layPage, type Means, numberOf, rectOf } from "#board/lay";
 import { holds, type Point, type Rect } from "#board/rect";
+import { lookingAfter } from "#board/states";
 import type { Follow } from "#board/strokes";
 import { around, entryAt, find } from "#bones/address";
 import { type Box, entriesOf, isSame, type Tree } from "#bones/tree";
@@ -182,7 +183,9 @@ export function inHand(
   const { rest: _rest, at: _at, over: _over, ...own } = before;
   const box = { ...own, wide: Math.ceil(wide), high: Math.floor(high) };
   const others = tree.boxes.filter(({ name }) => name !== box.name);
-  const laid = layPage({ boxes: [box, ...others], arrows: [] }, box.name, means);
+  // It shows the same state there, and so do those in it.
+  const after = lookingAfter(means, [{ do: "move", box: path, into: "" }]);
+  const laid = layPage({ boxes: [box, ...others], arrows: [] }, box.name, after);
   const sheet = { name: box.name, box, laid, tops: [], parts: [], glide: new Glide(laid) };
   return { ...sheet, drawn: newDrawn(), place: NOWHERE, at: NOWHERE, isHeld: true };
 }

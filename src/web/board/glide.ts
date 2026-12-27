@@ -133,9 +133,9 @@ export class Glide {
   }
 }
 function partOf({ page, part }: Laid): Part {
-  const { isThere, words, x, y, w, h } = part;
+  const { given, isThere, words, x, y, w, h } = part;
   const copies = { x: [...x], y: [...y], w: [...w], h: [...h] };
-  return { ...newPart(page), isThere, words, ...copies };
+  return { ...newPart(page), given, isThere, words, ...copies };
 }
 /** What one knows a box by: the names of those around it, without the rows that nobody drew. */
 function keysOf({ cells }: Page): readonly string[] {

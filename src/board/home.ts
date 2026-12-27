@@ -13,7 +13,7 @@ import {
   leastOf,
   pathOf,
   rectOf,
-  stateOf,
+  stateAt,
 } from "#board/lay";
 import type { Carry } from "#board/reading";
 import {
@@ -128,9 +128,17 @@ export function slotIn(
   return { inner, along, gap, before, after, isTaken, isEndless, over, canGrow };
 }
 
-/** In a box that shows a state, whatever a hand does is meant for that state. */
-export function stateIn({ page }: Laid, { cell }: Pick<Home, "cell">): Facts {
-  const onlyIn = stateOf(page, cell.at);
+/**
+ * In a box that shows a state, whatever a hand does is meant for that state. `from` is where a box was before. One that
+ * only gets another place in there keeps its own.
+ */
+export function stateIn(
+  { tree, part }: Laid,
+  { cell, path }: Pick<Home, "cell" | "path">,
+  from = "",
+): Facts {
+  const was = entryAt(tree, from);
+  const onlyIn = was?.parent?.path === path ? was.box.onlyIn : stateAt(part, cell.at);
   return onlyIn === undefined ? {} : { onlyIn };
 }
 

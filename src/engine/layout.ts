@@ -152,7 +152,8 @@ class Layout {
       return Math.max(least, words + padsOf(cell, 0));
     }
     const sizes = kids.map((kid) => this.natural(kid));
-    return this.sidesOf(cell) + (cell.along === 0 ? sum(sizes) + gapsOf(node) : most(sizes));
+    const inside = cell.along === 0 ? sum(sizes) + gapsOf(node) : most(sizes);
+    return Math.max(cell.least ?? 0, this.sidesOf(cell) + inside);
   }
   widthAcross(node: Node, room: number): number {
     const { cell } = node;

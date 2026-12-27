@@ -1,0 +1,198 @@
+// What a box can look like: one of several states, such as "filled", "loading" and "empty". The drawing says of each
+// box in there whether it's only there in one of them. Which state somebody looks at is their own view, and stands in
+// no drawing. These functions change nothing by themselves: they say what one looks at then, and which changes it takes.
+import { now } from "#board/follow";
+import { ownMoveOf } from "#board/since";
+import { cleaned } from "#board/write";
+import type { Change } from "#bones/act";
+import { around, entryAt, find, insideOf, isIn, join, partOf } from "#bones/address";
+import type { Box, Tree } from "#bones/tree";
+
+/** What somebody looks at in one box. */
+export interface Shown {
+  /** The state that they have chosen. Without one, the box shows what is always there, or else its first state. */
+  readonly is?: string;
+  /** States in which nobody has drawn anything yet. Only this window knows them. */
+  readonly more?: readonly string[];
+}
+/** The same for all boxes, by their addresses. What stands in a part used again has the address that it has in that part. */
+export type States = ReadonlyMap<string, Shown>;
+export const NO_STATES: States = new Map();
+
+/** What the board gives to a box that has states, as code does on a page that runs. */
+export interface Given {
+  /** The one that it shows. */
+  readonly is: string | undefined;
+  readonly states: readonly string[];
+}
+
+// --- what a box shows
+
+/** A box with the facts of the part that it repeats. So that one can say in which state it's there, too. */
+const whole = (tree: Tree, box: Box): Box =>
+  box.same === undefined ? box : { ...partOf(tree, box), ...box };
+const boxAt = (tree: Tree, path: string): Box =>
+  whole(tree, entryAt(tree, path)?.box ?? { name: "" });
+/** What is written in the box at this address. */
+const allIn = (tree: Tree, path: string): readonly Box[] =>
+  insideOf(tree, boxAt(tree, path)).map((one) => whole(tree, one));
+
+/** The states that the drawing knows, out of what is written in a box. What lies on top can be one, too. */
+export const statesIn = (all: readonly Box[]): readonly string[] => [
+  ...new Set(all.flatMap(({ onlyIn }) => onlyIn ?? [])),
+];
+/** What takes room in there, and doesn't lie on top. */
+const solidIn = (all: readonly Box[]): readonly Box[] =>
+  all.filter(({ over }) => over === undefined);
+/** Whether something in there is always to be seen. Then the box can also show none of its states. */
+const hasAlways = (all: readonly Box[]): boolean =>
+  solidIn(all).some(({ onlyIn }) => onlyIn === undefined);
+/** As long as something is always in a box, that alone is there. Only when nothing is, it shows its first state. */
+const shownIn = (all: readonly Box[], { is }: Shown = {}): string | undefined =>
+  is ?? (hasAlways(all) ? undefined : solidIn(all)[0]?.onlyIn);
+/** Nothing comes back for a box without states. `all` is what is written in it. */
+export function givenFor(all: readonly Box[], shown: Shown = {}): Given | undefined {
+  const { is, more = [] } = shown;
+  const states = new Set([...statesIn(all), ...more, ...(is === undefined ? [] : [is])]);
+  return states.size === 0 ? undefined : { is: shownIn(all, shown), states: [...states] };
+}
+
+// --- what somebody looks at
+
+/** Another state of this box, or none of them. One that no box has yet isn't forgotten for that. */
+export function choose(tree: Tree, states: States, path: string, is: string | undefined): States {
+  const all = allIn(tree, path);
+  const known = statesIn(all);
+  const before = givenFor(all, states.get(path))?.states ?? [];
+  const more = new Set([...before, ...(is === undefined ? [] : [is])]);
+  return keep(
+    states,
+    path,
+    is,
+    [...more].filter((one) => !known.includes(one)),
+  );
+}
+function keep(
+  states: States,
+  path: string,
+  is: string | undefined,
+  more: readonly string[] = [],
+): States {
+  const next = new Map(states);
+  if (is === undefined && more.length === 0) {
+    next.delete(path);
+  } else {
+    next.set(path, { ...(is !== undefined && { is }), ...(more.length > 0 && { more }) });
+  }
+  return next;
+}
+/**
+ * What one has to look at to see this box: the state that it belongs to, and those of all boxes around it and below it.
+ * When one sees it already, the same comes back.
+ */
+export function seeing(tree: Tree, states: States, path: string): States {
+  let next = states;
+  const paths = [path];
+  for (const at of paths) {
+    const { onlyIn, over } = boxAt(tree, at);
+    const home = around(at);
+    if (home === "") {
+      continue;
+    }
+    if (onlyIn !== undefined && shownIn(allIn(tree, home), next.get(home)) !== onlyIn) {
+      next = choose(tree, next, home, onlyIn);
+    }
+    const others = [home, ...(over === undefined ? [] : [find(tree, over).path])];
+    paths.push(...others.filter((one) => !paths.includes(one)));
+  }
+  return next;
+}
+/** This box, or the nearest one around it that one sees. */
+export function nearestSeen(tree: Tree, states: States, path: string): string {
+  let at = path;
+  while (around(at) !== "" && seeing(tree, states, at) !== states) {
+    at = around(at);
+  }
+  return at;
+}
+/** What somebody has to do with a box right now, for whoever asks what they still need to know about its states. */
+interface Near {
+  readonly picked: string | undefined;
+  /** They have just gone a step back. */
+  readonly isUndone?: boolean;
+}
+/**
+ * Without what nobody needs any more. While somebody has to do with a box, a state in which nothing is stays as well, or
+ * they couldn't draw the first box there. It goes once they have selected something else.
+ */
+export function tidied(tree: Tree, states: States, near: Near): States {
+  let next = states;
+  for (const [path, { is, more }] of states) {
+    const known = statesIn(allIn(tree, path));
+    const isKnown = is !== undefined && known.includes(is);
+    const isNeeded = (more ?? !isKnown) ? isNear(tree, path, near) : true;
+    if (!isNeeded || entryAt(tree, path) === undefined) {
+      next = keep(next, path, isKnown ? is : undefined);
+    }
+  }
+  return next;
+}
+function isNear(tree: Tree, path: string, { picked, isUndone = false }: Near): boolean {
+  const all = allIn(tree, path);
+  // Its first state has gone with that step, and everything in it is always there again.
+  const isBack = isUndone && statesIn(all).length === 0 && hasAlways(all);
+  return !isBack && (picked === undefined || isIn(picked, path));
+}
+/** The same after boxes have got other addresses. */
+export function followed(states: States, to: (path: string) => string): States {
+  const isStill = [...states.keys()].every((path) => to(path) === path);
+  return isStill ? states : new Map([...states].map(([path, shown]) => [to(path), shown]));
+}
+/** The same on a page after these changes, which somebody only thinks about. */
+export function lookingAfter<Looking extends { readonly states?: States }>(
+  looking: Looking,
+  changes: readonly Change[],
+): Looking {
+  if (!looking.states?.size) {
+    return looking;
+  }
+  const states = changes.reduce((all, done) => {
+    const moved = ownMoveOf({ says: "", done, back: [] });
+    return followed(all, (path) => now(path, moved));
+  }, looking.states);
+  return { ...looking, states };
+}
+
+// --- what it takes to have another one
+
+/** What is in a box so far becomes this once the box can look another way. */
+const FIRST = "filled";
+export interface NewState {
+  /** How it's called. */
+  readonly state: string;
+  readonly changes: readonly Change[];
+}
+/**
+ * Whatever is in a box that had no states until now belongs to the first one from here on. So the new one is empty. It's
+ * called what somebody has typed, but small. Nothing comes back when no name can be made of that.
+ */
+export function newState(tree: Tree, path: string, words: string): NewState | undefined {
+  const all = allIn(tree, path);
+  const state = cleaned(words).toLowerCase();
+  const known = statesIn(all);
+  const first = known.length > 0 ? [] : solidIn(all);
+  return state === ""
+    ? undefined
+    : {
+        // Whoever types one that is there already means that one.
+        state: known.find((one) => one.toLowerCase() === state) ?? state,
+        changes: first.map(({ name }) => ({
+          ...{ do: "set", box: join(path, name) },
+          facts: { onlyIn: FIRST },
+        })),
+      };
+}
+/** From now on one sees this box in every state of the one around it. */
+export const alwaysThere = (box: string): readonly Change[] => [
+  { do: "set", box, facts: {}, not: ["onlyIn"] },
+];

@@ -9,14 +9,17 @@ import { isGiven, withoutNumber, wordFor } from "#board/labels";
 
 /** Nobody reads a longer one. */
 const MOST = 60;
-/** The name that comes nearest to these words. Nothing comes back when nothing of them can stay. */
-export function nameFor(words: string): string | undefined {
-  const clean = words
+/** Without the letters that no name can have. */
+export const cleaned = (words: string): string =>
+  words
     .replaceAll(/->|[.:,/"`\\\p{Cc}\u2028\u2029]/gu, " ")
     .replaceAll(/\s+/g, " ")
     .trim()
     .slice(0, MOST)
     .trim();
+/** The name that comes nearest to these words. Nothing comes back when nothing of them can stay. */
+export function nameFor(words: string): string | undefined {
+  const clean = cleaned(words);
   if (clean === "") {
     return undefined;
   }
