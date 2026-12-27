@@ -20,7 +20,7 @@ interface Told {
 export class Gliding {
   /** What has come toward the hand takes its element along as well. */
   readonly leaning: Leaning;
-  private readonly twin: Twin;
+  readonly twin: Twin;
   private readonly moves: Moves;
   private told = new Map<HTMLElement, Told>();
   /** All elements are at their places right now, because somebody wants to know where those are. */
@@ -62,12 +62,14 @@ export class Gliding {
       stand();
     };
   }
-  /** Another picture comes at this time. */
-  step(time: number): void {
-    if (this.isAny) {
+  /** Another picture comes at this time. Says whether anything was on its way until now. */
+  step(time: number): boolean {
+    const { isAny } = this;
+    if (isAny) {
       this.moves.step(time);
       this.follow();
     }
+    return isAny;
   }
   /** Somebody has scrolled, so they look at something else now. */
   scroll(): void {

@@ -118,7 +118,12 @@ export class Tops {
    * glides, but not when it only leans toward the mouse. On paper, the browser does that.
    */
   stand(isPrinting = false): void {
-    this.stage.flat(() => this.stands[isPrinting ? "rest" : "settle"](this.stage.twin));
+    const { stage, stands } = this;
+    if (isPrinting) {
+      stands.rest(stage.twin);
+    } else if (stage.twin.part.list.hasStanding || stands.isAny) {
+      stage.flat(() => stands.settle(stage.twin));
+    }
   }
   /** Whether something has to go along when a box moves. */
   get isStanding(): boolean {

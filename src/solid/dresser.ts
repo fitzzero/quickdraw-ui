@@ -1,6 +1,6 @@
 // Draws the boxes of a page of which some have a thickness, and knows how far each of them has come toward the hand. That
 // glides from one state of a box to the next, as its colors do.
-import type { Mouse, Raised, Shot, Spot } from "#engine/flesh";
+import type { Hand, Mouse, Raised, Shot, Spot } from "#engine/flesh";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Rect, Shapes } from "#engine/shape";
@@ -8,6 +8,7 @@ import { Tailor } from "#flesh/dresser";
 import { mixColor, type Numbers, put, THICK } from "#flesh/numbers";
 import type { Color, Settled } from "#skin/skin";
 import { type Come, raise } from "#solid/raise";
+import { inSteps } from "#solid/steps";
 
 /** Behind the numbers of a flat box: how far it has come, and by how much it leans. They glide as well. */
 const RISES = THICK + 1;
@@ -24,6 +25,8 @@ export class Carpenter extends Tailor {
   private isCalm = false;
   /** Where the mouse was when it was last on the page. */
   private mouse: Mouse | undefined;
+  /** What had come in the last picture. */
+  private raised: readonly Raised[] = [];
 
   override begin(time: number, isWhole: boolean, isCalm = false): void {
     super.begin(time, isWhole);
@@ -96,9 +99,11 @@ export class Carpenter extends Tailor {
       (this.stateOf(part, part.list.cells[at] as Cell)?.leans ?? 0) > 0;
     return !this.isCalm && this.hovered.some(goes);
   }
-  raise(shot: Shot, mouse = this.mouse, much = 1): readonly Raised[] {
+  raise(shot: Shot, { mouse = this.mouse, much, isMoving }: Hand): readonly Raised[] {
     this.mouse = mouse;
-    return raise(shot, { comeOf: (part) => this.come.get(part), mouse, much });
+    const raised = raise(shot, { comeOf: (part) => this.come.get(part), mouse, much });
+    this.raised = inSteps(raised, this.raised, isMoving);
+    return this.raised;
   }
 }
 /** Its shadow stays where the page is, however far it comes. And when it goes in, one sees less of its side. */

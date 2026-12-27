@@ -14,6 +14,7 @@ import {
   pressed,
   raised,
   said,
+  see,
   set,
   TAKES,
   thingOf,
@@ -29,14 +30,14 @@ test("a row comes toward the mouse with everything on it, and goes back to where
   page,
 }) => {
   await open(page);
-  const before = await page.screenshot();
+  const before = await see(page);
   const [left, top, right, bottom] = await boxOf(thingOf(page, "Ben"));
   await page.mouse.move(right - 100, top + 20);
   await page.clock.runFor(1000);
   const all = await pictures(page);
   // One for each frame, the last of them for the end. After that, nothing runs.
   expect(all.length).toBeLessThanOrEqual(Math.ceil(TAKES / 16) + 1);
-  all.forEach((one) => expectAlong(one));
+  expectAlong(all);
   const last = all.at(-1);
   expect(last?.raised).toEqual(["Ben"]);
   // Itself, its picture and its button. They're all higher now, and wider on the side of the mouse.
@@ -51,15 +52,15 @@ test("a row comes toward the mouse with everything on it, and goes back to where
   // It leans with each move of the mouse, and each of them is one picture.
   await page.mouse.move(left + 100, top + 20);
   await page.clock.runFor(1000);
-  const [next, ...more] = await pictures(page);
-  expect(more).toEqual([]);
-  expectAlong(next as NonNullable<typeof next>);
+  const next = await pictures(page);
+  expect(next).toHaveLength(1);
+  expectAlong(next);
   expect((await boxOf(thingOf(page, "Ben")))[0]).toBeLessThan(left - 1);
 
   await goTo(page, 5, 300);
-  (await pictures(page)).forEach((one) => expectAlong(one));
+  expectAlong(await pictures(page));
   expect(await raised(page)).toEqual([]);
-  expect((await page.screenshot()).equals(before)).toBe(true);
+  expect((await see(page)).equals(before)).toBe(true);
 });
 
 test("what one sees is what one presses, all around a row that leans", async ({
@@ -73,7 +74,7 @@ test("what one sees is what one presses, all around a row that leans", async ({
     [0.7, 0.9],
   ] as const) {
     await goTo(page, left + (right - left) * across, top + (bottom - top) * down);
-    const picture = (await page.screenshot()).toString("base64");
+    const picture = (await see(page)).toString("base64");
     const wrong = await page.evaluate(
       ([png, around]) => (window as unknown as Hatch).app.scan(png, "Ben", around),
       [picture, [left, top, right, bottom]] as const,
@@ -176,8 +177,7 @@ test("it gives way below a press, comes up again, and has been pressed", async (
   await goTo(page, left + 90, top + 30);
   await page.mouse.down();
   await page.clock.runFor(300);
-  const all = await pictures(page);
-  all.forEach((one) => expectAlong(one));
+  expectAlong(await pictures(page));
   // It goes in where the mouse is, so all of it a bit more or less than three pixels.
   const [, y] = await boxOf(thingOf(page, "Ben"));
   expect(y - top).toBeGreaterThan(1.5);
@@ -201,18 +201,17 @@ test("whoever wants less motion sees nothing come or lean, but a press goes in, 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
   const [left, top, , bottom] = await boxOf(thingOf(page, "Ben"));
-  const before = await page.screenshot();
+  const before = await see(page);
   await goTo(page, left + 90, top + 30);
   await page.mouse.move(left + 200, top + 40);
   await page.clock.runFor(300);
   await pictures(page);
   expect(await raised(page)).toEqual([]);
-  expect((await page.screenshot()).equals(before)).toBe(true);
+  expect((await see(page)).equals(before)).toBe(true);
   await page.mouse.down();
   await page.clock.runFor(17);
   // One picture, and it's all the way in. Its colors have nothing to do here, so nothing else comes.
-  const all = await pictures(page);
-  all.forEach((one) => expectAlong(one));
+  expectAlong(await pictures(page));
   const [, y, , end] = await boxOf(thingOf(page, "Ben"));
   expect([y - top, end - bottom].map(Math.round)).toEqual([3, 3]);
   await page.mouse.up();
@@ -223,17 +222,20 @@ test("whoever wants less motion sees nothing come or lean, but a press goes in, 
   await page.mouse.click(left + 90, bottom + 8);
   expect(await pressed(page)).toEqual([]);
 
-  // Somebody can change their mind while the mouse is on it.
-  await goTo(page, left + 90, top + 30);
+  // Somebody can change their mind while a row is up. The next picture knows about that.
+  await goTo(page, 5, 300);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  /** A browser can say that a moment later. */
-  const later = async (): Promise<readonly string[]> => {
-    await page.clock.runFor(200);
-    return raised(page);
-  };
-  await expect.poll(later).toEqual(["Ben"]);
+  await goTo(page, left + 90, top + 30);
+  expect(await raised(page)).toEqual(["Ben"]);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect.poll(later).toEqual([]);
+  let by = 0;
+  await expect
+    .poll(async () => {
+      by += 1;
+      await goTo(page, left + 90 + by, top + 30);
+      return raised(page);
+    })
+    .toEqual([]);
 });
 
 test("the ring around the focus goes around all of a thing, and along with it", async ({
@@ -258,7 +260,9 @@ test("the ring around the focus goes around all of a thing, and along with it", 
     [row[2] - 110, row[1] + 10],
     [row[0] + 40, row[3] - 8],
   ] as const) {
+    await pictures(page);
     await goTo(page, x, y);
+    expectAlong(await pictures(page), { isSeen: true });
     expect(await raised(page)).toEqual(["Ada"]);
     const [now, thing] = await ring();
     expect(thing[1]).toBeLessThan(row[1] - 4);
@@ -282,12 +286,12 @@ test("the lines of a field go along by whole pixels, and so do marked words and 
   await set(page, { things: ["Ada"] });
   await page.clock.runFor(500);
   const before = await find(page, "red");
-  const rest = await page.screenshot();
+  const rest = await see(page);
   await goTo(page, right - 30, top + 20);
-  const [picture] = (await pictures(page)).slice(-1);
-  expectAlong(picture as NonNullable<typeof picture>);
+  const all = await pictures(page);
+  expectAlong(all);
   // The card, its field and its buttons: all that one sees of those.
-  expect(picture?.drawn.length).toBeGreaterThan(5);
+  expect(all.at(-1)?.drawn.length).toBeGreaterThan(5);
   const lines = await find(page, "red");
   const by = lines.map((side, k) => side - (before[k] ?? 0));
   // Both lines went equally far, so what they are together is as large as at rest.
@@ -310,7 +314,7 @@ test("the lines of a field go along by whole pixels, and so do marked words and 
   await field.blur();
   await goTo(page, 2, WINDOW.height - 2);
   expect(await raised(page)).toEqual([]);
-  expect((await page.screenshot()).equals(rest)).toBe(true);
+  expect((await see(page)).equals(rest)).toBe(true);
 
   // And words that somebody has marked.
   const name = thingOf(page, "Ada").getByText("Ada", { exact: true });
@@ -364,7 +368,7 @@ test.describe("with a finger", () => {
     expect(says).toMatch(/^matrix3d\(1, 0, 0, 0, 0, 1, 0, 0, /);
     expect((await boxOf(thingOf(page, "Ben")))[1]).toBeGreaterThan(top + 1);
     await page.clock.runFor(500);
-    (await pictures(page)).forEach((one) => expectAlong(one));
+    expectAlong(await pictures(page));
     expect([await raised(page), await pressed(page)]).toEqual([[], ["Ben"]]);
     // A browser goes on saying that this finger is there. But it isn't, also when something else comes in.
     await set(page, { things: ["Zoe", ...NAMES] });
@@ -395,19 +399,19 @@ test("a row that glides away below the mouse goes back, and the one that comes t
   await page.clock.runFor(1500);
   const all = await pictures(page);
   // On their way, all of them are where the browser has them, too.
-  all.forEach((one) => expectAlong(one));
+  expectAlong(all);
   expect(all.some(({ raised: names }) => names.length > 1)).toBe(true);
   expect(await raised(page)).toEqual(["Yan"]);
   await set(page, { things: NAMES });
   await page.clock.runFor(1500);
-  (await pictures(page)).forEach((one) => expectAlong(one, 1));
+  expectAlong(await pictures(page), { gone: 1 });
   expect(await raised(page)).toEqual(["Ben"]);
   // It goes altogether, and so it can't stay in the air.
   await set(page, { things: NAMES.filter((name) => name !== "Ben") });
   await page.clock.runFor(1500);
   const last = await pictures(page);
-  last.forEach((one) => expectAlong(one, 1));
-  expectAlong(last.at(-1) as NonNullable<(typeof last)[number]>);
+  expectAlong(last, { gone: 1 });
+  expectAlong(last.slice(-1));
   expect(await raised(page)).toEqual(["Cleo"]);
 });
 
@@ -434,8 +438,8 @@ test("when a list scrolls below a mouse that rests, only what is there is up", a
         return raised(page);
       })
       .toEqual(name === undefined ? [] : [name]);
+    expectAlong(await pictures(page));
   }
-  (await pictures(page)).forEach((one) => expectAlong(one));
 });
 
 test("a dialog that opens over a row lets it go back, and so does another page", async ({

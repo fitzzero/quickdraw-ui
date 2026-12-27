@@ -3,9 +3,9 @@
 import type { Dresser, Spot } from "#engine/flesh";
 import type { Pen } from "#engine/part";
 import { newPen } from "#web/pen";
+import type { Gliding } from "#web/gliding";
 import type { Pictures } from "#web/pictures";
 import { newRuler, type WebRuler } from "#web/ruler";
-import type { Twin } from "#web/twin";
 
 /** A point of the window. */
 export type Point = readonly [x: number, y: number];
@@ -23,9 +23,14 @@ export interface Dressed {
   readonly pen: Pen;
   readonly dresser: Dresser | undefined;
 }
-export function dressed(twin: Twin, pictures: Pictures, { hovered, held }: Touched): Dressed {
+export function dressed(
+  { twin, leaning }: Pick<Gliding, "twin" | "leaning">,
+  pictures: Pictures,
+  { hovered, held }: Touched,
+): Dressed {
   const { skin } = twin.page;
-  const [ruler, dresser] = [newRuler(twin), skin.flesh?.newDresser(skin.paper)];
+  const ruler = newRuler(twin, (then) => leaning.flat(then));
+  const dresser = skin.flesh?.newDresser(skin.paper);
   dresser?.touch(hovered, held);
   return { ruler, dresser, pen: { ...newPen(twin, ruler, pictures, skin), dresser } };
 }

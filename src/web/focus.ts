@@ -41,6 +41,9 @@ export function isMarked(element: Element): boolean {
   const marked = "getSelection" in home ? home.getSelection() : document.getSelection();
   return marked?.isCollapsed === false && marked.containsNode(element, true);
 }
+/** Whether a browser shows something in an element, or around it, that it always draws itself: the focus, or marked words. */
+export const hasMarks = (element: Element): boolean =>
+  element.matches(":focus-within") || isMarked(element);
 /** Puts an element before another one, or at the end. Newer browsers can do that without taking the focus away. */
 export function moveBefore(home: Element, element: Element, next: Element | null): void {
   if ("moveBefore" in home && element.isConnected && home.isConnected) {

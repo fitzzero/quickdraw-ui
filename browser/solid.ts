@@ -47,9 +47,25 @@ export async function boxOf(one: Locator): Promise<Box> {
  * where that element is, but it paints it without the perspective, on any page (measured with a bare `translateZ`).
  */
 export const paintsDepth = (browserName: string): boolean => browserName !== "webkit";
+/** A picture of the window. A browser's own frames don't go by our clock, so this waits until it has shown the last one. */
+export async function see(page: Page): Promise<Buffer> {
+  await page.evaluate(async () => {
+    for (let frames = 0; frames < 2; frames++) {
+      await new Promise<void>((then) => {
+        // It hears of that with the next frame, whatever stands there.
+        const watcher = new IntersectionObserver(() => {
+          watcher.disconnect();
+          then();
+        });
+        watcher.observe(document.documentElement);
+      });
+    }
+  });
+  return page.screenshot();
+}
 /** Where one sees something in this color, such as the ring around the focus or marked words. */
 export async function find(page: Page, ink: Ink): Promise<Box> {
-  const picture = (await page.screenshot()).toString("base64");
+  const picture = (await see(page)).toString("base64");
   return page.evaluate(([png, color]) => (window as unknown as Hatch).app.find(png, color), [
     picture,
     ink,
@@ -66,13 +82,29 @@ const far = (one: Box, other: Box): number =>
 /** On each row are a picture and a button. */
 const BOXES = 3;
 /**
- * Everything on a thing is drawn where the browser has its element. Both round, so they can be a part of a pixel apart. A row
- * that somebody has taken away while it was up has no element any more, and one still sees it go.
+ * So far is an element from its thing at most, in pixels. Both round, so it's never nothing. On the way, one that nobody sees
+ * goes along in steps, and so does the one that it stands on.
  */
-export function expectAlong({ drawn, twin, raised: names }: Picture, gone = 0): void {
-  const lost = drawn.filter((box) => twin.every((one) => far(box, one) > 0.8));
-  const says = `drawn, but no element is there: ${JSON.stringify(lost)}. Up are: ${names.join(", ")}`;
-  expect([0, gone * BOXES], says).toContain(lost.length);
-  // Whatever isn't at rest is a box that one sees.
-  expect(drawn.length).toBeGreaterThanOrEqual(names.length);
+const [THERE, ON_ITS_WAY] = [1, 4.5];
+/** What a test knows about these pictures. */
+interface About {
+  /** So many rows that somebody has taken away have no element any more, and one still sees them go. */
+  readonly gone?: number;
+  /** One sees the focus on it, or marked words. So it's right there in every picture. */
+  readonly isSeen?: boolean;
+}
+/** Everything on a thing is drawn where the browser has its element. The last of these pictures shows how it ends. */
+export function expectAlong(
+  all: readonly Picture[],
+  { gone = 0, isSeen = false }: About = {},
+): void {
+  expect(all.length).toBeGreaterThan(0);
+  for (const [k, { drawn, twin, raised: names }] of all.entries()) {
+    const most = isSeen || k === all.length - 1 ? THERE : ON_ITS_WAY;
+    const lost = drawn.filter((box) => twin.every((one) => far(box, one) > most));
+    const says = `drawn, but no element is there: ${JSON.stringify(lost)}. Up are: ${names.join(", ")}`;
+    expect([0, gone * BOXES], says).toContain(lost.length);
+    // Whatever isn't at rest is a box that one sees.
+    expect(drawn.length).toBeGreaterThanOrEqual(names.length);
+  }
 }

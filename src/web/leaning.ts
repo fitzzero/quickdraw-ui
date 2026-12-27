@@ -3,30 +3,34 @@
 // go along. As soon as a thing is at rest, its element says nothing about all that any more.
 //
 // Whoever asks where a box is wants to know where it is at rest. So they ask while everything lies flat.
-import type { Raised } from "#engine/flesh";
+import type { Pose, Raised } from "#engine/flesh";
+import { hasMarks } from "#web/focus";
 import type { Twin } from "#web/twin";
 
 export class Leaning {
   private readonly twin: Twin;
-  private raised: readonly Raised[] = [];
+  /** Where each element is that isn't at rest. */
+  private told: ReadonlyMap<HTMLElement, Pose> = new Map();
   constructor(twin: Twin) {
     this.twin = twin;
   }
-  /** Brings the elements of these things to where one sees them. Until then, everything lies flat. */
+  /** Brings the elements of these things to where one sees them, and lays all others flat. */
   stand(raised: readonly Raised[]): void {
-    this.raised = raised;
-    for (const { part, at, pose } of raised) {
-      this.twin.elementAt(part, at).style.transform = matrixOf(pose);
+    const next = new Map<HTMLElement, Pose>();
+    for (const { part, at, pose, step } of raised) {
+      const element = this.twin.elementAt(part, at);
+      const now = hasMarks(element) ? pose : step;
+      if (now) {
+        next.set(element, now);
+      }
     }
+    this.tell(next);
   }
   /** Lays everything flat. When somebody calls what comes back, it's as before. */
   lie(): () => void {
-    const { raised } = this;
-    for (const { part, at } of raised) {
-      this.twin.elementAt(part, at).style.transform = "";
-    }
-    this.raised = [];
-    return () => this.stand(raised);
+    const { told } = this;
+    this.tell(new Map());
+    return () => this.tell(told);
   }
   /** Does something while everything lies flat, such as asking the browser where boxes are. */
   flat<T>(then: () => T): T {
@@ -35,7 +39,21 @@ export class Leaning {
     stand();
     return result;
   }
+  /** An element goes straight from one place to the next. Flat in between, a browser would begin anew with it each time. */
+  private tell(next: ReadonlyMap<HTMLElement, Pose>): void {
+    for (const element of this.told.keys()) {
+      if (!next.has(element)) {
+        element.style.transform = "";
+      }
+    }
+    for (const [element, pose] of next) {
+      if (this.told.get(element) !== pose) {
+        element.style.transform = matrixOf(pose);
+      }
+    }
+    this.told = next;
+  }
 }
 /** The same nine numbers for a browser, which has one row and one column more, and counts from the middle as well. */
-const matrixOf = ([a, b, c, d, e, f, g, h, i]: Raised["pose"]): string =>
+const matrixOf = ([a, b, c, d, e, f, g, h, i]: Pose): string =>
   `matrix3d(${[a, d, 0, g, b, e, 0, h, 0, 0, 1, 0, c, f, 0, i].join()})`;

@@ -75,7 +75,7 @@ function draw(
     places.add(0, 0, 1, { left: 0, top: 0, right: 400, bottom: 800, round: 0 });
   }
   const shot: Shot = { shapes, places, parts: [{ part, first: 0 }] };
-  const [raised] = carpenter.raise(shot, [300, 5], 1);
+  const [raised] = carpenter.raise(shot, { mouse: [300, 5], much: 1, isMoving: false });
   return { all: read(shapes, 0), count: shapes.count, raised };
 }
 /** How many pixels it is above its place, and how much one side of it is nearer than the other one. */
@@ -192,7 +192,7 @@ it("lets the knob of a switch stand on its track, and go in while somebody press
   expect(see(2000)).toEqual([11, 1]);
   // Only its knob does that. The switch and its words stay where they are.
   const shot = { shapes: new Shapes(), places: new Places(), parts: [{ part, first: 0 }] };
-  expect(carpenter.raise(shot)).toEqual([]);
+  expect(carpenter.raise(shot, { mouse: undefined, much: 1, isMoving: true })).toEqual([]);
 });
 
 it("puts a row that comes over all others", () => {

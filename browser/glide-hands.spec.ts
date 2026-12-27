@@ -333,6 +333,6 @@ for (const [what, name, count] of CASES) {
     await page.clock.runFor(1000);
     expectAgreed((await pictures(page)).at(-1) as Picture);
     expect(await page.locator(".r").count()).toBeLessThanOrEqual(200);
-    expect(await page.locator('.r[style*="z-index"],.r>[style*="transform"]').count()).toBe(0);
+    expect(await page.locator('.r[style*="z-index"],.r>[style*="translate"]').count()).toBe(0);
   });
 }

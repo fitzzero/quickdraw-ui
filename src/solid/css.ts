@@ -30,12 +30,17 @@ export const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => 
     `${own}:focus-visible::after{outline:inherit;outline-color:${css(paper.ring)};outline-offset:inherit}`,
   ];
   // As it comes, it leaves the place where its lower end was. A mouse that rests there would lose it, and it would go back
-  // and come again without end. So for a while, that place belongs to it as well. A name would need the same room.
+  // and come again without end. So for a while, that place belongs to it as well. It's always there, or a browser would lay
+  // out and paint the page anew for each thing that the mouse goes over. A name would need the same room.
   const canStay = rises > 0 && (!names || cell.named === undefined);
-  const below = `${own}:hover::before{${BEHIND};inset:0 0 ${-thick - rises}px}`;
+  const below = [
+    `${own}::before{${BEHIND};inset:0 0 ${-thick - rises}px;pointer-events:none}`,
+    `${own}:hover::before{pointer-events:auto}`,
+  ].join("");
   return [
-    // With this, what sticks out of it is only to be seen. No list gets longer by that.
-    `${own}{contain:layout}`,
+    // With `contain`, what sticks out of it is only to be seen, so no list gets longer by that. And with a `transform` at
+    // rest, a browser has nothing to lay out when it comes.
+    `${own}{contain:layout;transform:translate(0)}`,
     ...(thick > 0 ? side : []),
     canStay ? `@media(hover:hover) and (prefers-reduced-motion:no-preference){${below}}` : "",
   ].join("");

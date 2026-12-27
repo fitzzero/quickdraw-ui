@@ -1,22 +1,22 @@
 // A picture is put together, and some things in it have come toward the hand. Each of them gets a place of its own there,
 // and so does everything on it: words, faces and buttons. So all of that goes along, and while a thing only leans, no
 // shape on the page is made anew.
-import type { Mouse, Raised, Shot } from "#engine/flesh";
+import type { Hand, Pose, Raised, Shot } from "#engine/flesh";
 import { type Part, rectOf } from "#engine/given";
 import type { Cell } from "#engine/page";
 import { PLACE, type Places } from "#engine/places";
 import { SHAPE, type Shapes } from "#engine/shape";
-import { onto, placed, type Pose, stanceOf } from "#solid/lean";
+import { onto, placed, stanceOf } from "#solid/lean";
 
 /** How far a box has come, in pixels of the page, and by how many degrees it leans at most. */
 export type Come = readonly [rises: number, leans: number];
-/** What a hand does right now. `much` says how much of all this one sees, from 0 to 1. */
-export interface Hand {
-  /** The boxes of a part that aren't at rest, by their numbers. */
+/** What a hand does right now, and what isn't at rest by that. */
+export interface Doing extends Pick<Hand, "mouse" | "much"> {
+  /** Those boxes of a part, by their numbers. */
   readonly comeOf: (part: Part) => ReadonlyMap<number, Come> | undefined;
-  readonly mouse: Mouse | undefined;
-  readonly much: number;
 }
+/** A box that has come, and where one sees it. */
+export type Posed = Omit<Raised, "step">;
 /** A thing that has come, where one sees it in the window. */
 interface Up {
   /** Counted from the corner of the window. */
@@ -38,8 +38,8 @@ const FAR = 100_000;
 const EVERYWHERE = { left: -FAR, top: -FAR, right: FAR, bottom: FAR, round: 0 };
 
 /** Lets everything in a picture stand out that has come toward the hand, and says what that is. */
-export function raise({ shapes, places, parts }: Shot, hand: Hand): readonly Raised[] {
-  const raised: Raised[] = [];
+export function raise({ shapes, places, parts }: Shot, hand: Doing): readonly Posed[] {
+  const raised: Posed[] = [];
   const known = new Map<Part, Things>();
   /** The same by the places that a part has in the table. */
   const homes: Things[] = [];
@@ -82,7 +82,7 @@ interface Thing {
 function stand(
   { part, at, from, around }: Thing,
   [rises, leans]: Come,
-  { mouse, much }: Hand,
+  { mouse, much }: Doing,
 ): readonly [Up, Pose] {
   const [left = 0, top = 0, , size = 1] = from;
   const [{ wide, high, ...own }, scale] = [rectOf(part, at), Math.abs(size)];

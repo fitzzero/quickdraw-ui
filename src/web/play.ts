@@ -82,6 +82,8 @@ class Player implements Stage {
   private touched = NOBODY;
   /** The page looks different than in the last picture. */
   private isDue = true;
+  /** And not only by what a hand does. So the mouse can be on something else now, and not every browser says so. */
+  private isOther = true;
   private isPlain: boolean;
   private isDrawn = false;
   private readonly faces: Faces;
@@ -94,9 +96,7 @@ class Player implements Stage {
   private retry = 0;
 
   constructor(root: HTMLElement, start: Begin, options: Options) {
-    this.root = root;
-    this.options = options;
-    this.skin = options.skin;
+    [this.root, this.options, this.skin] = [root, options, options.skin];
     this.isPlain = options.isPlain ?? false;
     this.sheets = new Sheets(root);
     this.size = new PageSize(root);
@@ -342,7 +342,7 @@ class Player implements Stage {
   touch(now: Partial<Touched>): void {
     this.touched = { ...this.touched, ...now };
     if (this.picture?.touch(this.touched)) {
-      this.draw();
+      this.draw(false);
     }
   }
   before(): void {
@@ -359,8 +359,8 @@ class Player implements Stage {
    * Draws with the next frame of the screen. When the browser does that, rows may be missing all the same, or a menu has to
    * go along with its button.
    */
-  private draw(): void {
-    this.isDue = true;
+  private draw(isOther = true): void {
+    [this.isDue, this.isOther] = [true, this.isOther || isOther];
     if (this.isDrawn || this.twin.isLong || this.hands.tops.isStanding) {
       this.ask();
     }
@@ -372,7 +372,7 @@ class Player implements Stage {
   }
   /** Not only with the next frame. */
   private drawNow(): void {
-    this.isDue = true;
+    [this.isDue, this.isOther] = [true, true];
     this.frame();
   }
   /** `time` says that this is a frame of the screen, and when it began. */
@@ -387,8 +387,8 @@ class Player implements Stage {
     }
     this.look();
     const { painter, twin, options, canDraw } = this;
-    const now = this.now(time ?? performance.now());
-    this.glide(now);
+    const at = time ?? performance.now();
+    this.glide(at);
     // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
@@ -410,7 +410,7 @@ class Player implements Stage {
     this.hands.tops.stand(this.paper.isNow);
     if (painter && isDrawing) {
       const picture = this.pictureNow();
-      this.isDue = picture.draw(painter, now);
+      this.isDue = picture.draw(painter, this.now(at));
       options.checks?.picture(twin.part, picture.placeOf);
     }
     this.turn(canDraw);
@@ -418,16 +418,14 @@ class Player implements Stage {
       this.ask();
     }
   }
-  /**
-   * Whatever is on its way goes on. By then, the mouse can be on something else. Nor does every browser say so when a list
-   * scrolls below it, or a dialog opens there. So each picture looks for itself.
-   */
-  private glide({ time }: Now): void {
+  /** Whatever is on its way goes on, and then the mouse is on another row. Nothing gets stuck where it was. */
+  private glide(time: number): void {
     if (this.canDraw) {
-      this.picture?.gliding.step(time);
-    }
-    if (this.skin.flesh) {
-      this.hands.look();
+      const isOther = this.picture?.gliding.step(time) || this.isOther;
+      this.isOther = false;
+      if (isOther && this.skin.flesh) {
+        this.hands.look();
+      }
     }
   }
   /** Shows the pictures that have come. One that nobody sees right now is no reason to draw. */
@@ -441,7 +439,8 @@ class Player implements Stage {
     }
   }
   private now(time: number): Now {
-    return { wide: this.size.wide, high: this.size.high, time, isCalm: this.calm.matches };
+    const { wide, high, corner } = this.size;
+    return { wide, high, corner, time, isCalm: this.calm.matches };
   }
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
@@ -468,7 +467,7 @@ class Player implements Stage {
     if (this.isDrawn === isDrawn) {
       return;
     }
-    this.isDrawn = isDrawn;
+    [this.isDrawn, this.isOther] = [isDrawn, true];
     if (!isDrawn) {
       // Where the browser draws, nothing is ever on its way.
       this.picture?.gliding.rest();
@@ -505,10 +504,9 @@ class Player implements Stage {
   }
   /** Whatever comes from now on wears this skin. `goesOn` says that the page glides there from the one before. */
   private use(skin: Skin, goesOn = false): void {
-    const { painter } = this;
     this.skin = skin;
-    painter?.use(skin.flesh?.program, goesOn);
-    if (painter?.isReady() === false) {
+    this.painter?.use(skin.flesh?.program, goesOn);
+    if (this.painter?.isReady() === false) {
       // Until its program is, the browser draws.
       this.turn(false);
       requestAnimationFrame(() => this.wait());
@@ -529,7 +527,7 @@ class Player implements Stage {
   // --- what happens around a page
 
   private listen(): void {
-    const { root, sheets, faces, forced, calm } = this;
+    const { root, sheets, faces, forced } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
       const isBox = target instanceof Element && !target.matches("input,textarea");
@@ -547,7 +545,6 @@ class Player implements Stage {
     }
     sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
-    calm.addEventListener("change", () => this.renew(), { signal });
     const lettered = (): void => {
       // Lines can break elsewhere now, so whatever is below them stands elsewhere, too.
       this.keep();

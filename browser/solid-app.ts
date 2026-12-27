@@ -57,7 +57,7 @@ export interface Picture {
   readonly time: number;
   /** Every box that the engine has drawn on a thing that isn't at rest. */
   readonly drawn: readonly Box[];
-  /** Every element on such a thing, and first that thing itself. */
+  /** Every element of a thing, or on one, whether that is at rest or not. */
   readonly twin: readonly Box[];
   /** The first words of each thing that isn't at rest, as the browser knows it. */
   readonly raised: readonly string[];
@@ -195,10 +195,10 @@ prototype.drawArraysInstanced = function draw(...all): void {
 };
 const now = (): Picture => {
   const things = [...root.querySelectorAll<HTMLElement>("[style*=matrix3d]")];
-  const inside = things.flatMap((one) => [one, ...one.querySelectorAll("[class^=b]")]);
+  const all = root.querySelectorAll("[data-press],[data-press] [class^=b],button");
   return {
     ...{ time: performance.now(), drawn: drawnNow() },
-    twin: [...new Set(inside)].map((one) => {
+    twin: [...all].map((one) => {
       const { left, top, right, bottom } = one.getBoundingClientRect();
       return [left, top, right, bottom];
     }),

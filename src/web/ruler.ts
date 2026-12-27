@@ -42,8 +42,13 @@ export interface WebRuler extends Ruler {
   /** Where the browser has a box of the page, for whoever compares the two. */
   readonly placeOf: (at: number) => readonly number[];
 }
-/** It asks once and keeps the answer, until a box says something else or gets another width. */
-export function newRuler(twin: Twin): WebRuler {
+/** Does something while nothing on the page leans. */
+type Flat = <T>(then: () => T) => T;
+/**
+ * It asks once and keeps the answer, until a box says something else or gets another width. What it asks about can stand on
+ * something that leans right now. Then `flat` lays that down first.
+ */
+export function newRuler(twin: Twin, flat: Flat = (then) => then()): WebRuler {
   const all = new WeakMap<Part, Known[]>();
   let bar: number | undefined;
   let isRoundedUp: boolean | undefined;
@@ -53,18 +58,20 @@ export function newRuler(twin: Twin): WebRuler {
     const [before, words = ""] = [list[at], part.words[at]];
     return before?.words === words ? before : (list[at] = { words });
   };
-  const read = (part: Part, at: number): Lines => readLines(twin.elementAt(part, at), twin.zoom);
+  const read = (part: Part, at: number): Lines =>
+    flat(() => readLines(twin.elementAt(part, at), twin.zoom));
   const linesOf = (part: Part, at: number): Lines => (knownOf(part, at).lines ??= read(part, at));
   const wideOf = (part: Part, at: number): number => {
     const { lines, isBroken } = linesOf(part, at);
     // They are in several lines right now, because there isn't enough room.
-    const wide = widest(isBroken ? inOnePiece(twin.elementAt(part, at), twin.zoom) : lines);
+    const whole = (): readonly Line[] => inOnePiece(twin.elementAt(part, at), twin.zoom);
+    const wide = widest(isBroken ? flat(whole) : lines);
     isRoundedUp ??= roundsUp(twin.root);
     return isRoundedUp ? Math.ceil(wide * 64 - 0.01) / 64 : wide;
   };
   return {
     linesOf,
-    placeOf: (at) => placeAt(twin, twin.part, at),
+    placeOf: (at) => flat(() => placeAt(twin, twin.part, at)),
     known: new WeakMap(),
     wide: (part, at) => (knownOf(part, at).wide ??= wideOf(part, at)),
     lines: (part, at, room) => {

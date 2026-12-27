@@ -1,11 +1,7 @@
 // How a thing comes toward the hand, and leans toward the mouse. It's as if one looked at it from right above its middle:
 // whatever comes nearer gets larger, and goes outward from there. So at rest, nothing on the page is anywhere else than
 // without this.
-/**
- * Three rows of three numbers: how far across a point goes, how far down, and what both are divided by. That one gets
- * smaller the nearer the point is.
- */
-export type Pose = readonly number[];
+import type { Pose } from "#engine/flesh";
 
 /** So far away from the page is whoever looks at it, in pixels of the page. */
 const EYE = 900;

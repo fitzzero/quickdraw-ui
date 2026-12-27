@@ -70,20 +70,34 @@ export interface Dresser {
   readonly isLeaning?: () => boolean;
   /**
    * All of a picture is on the list. Whatever has come toward the hand gets places of its own in it, with everything that is
-   * on it, and leans toward the mouse. When that is gone, it goes back from where it leans. `much` says how much of all that
-   * one sees, from 0 to 1. Gives back what has come.
+   * on it, and leans toward the mouse. Gives back what has come.
    */
-  readonly raise?: (shot: Shot, mouse: Mouse | undefined, much: number) => readonly Raised[];
+  readonly raise?: (shot: Shot, hand: Hand) => readonly Raised[];
 }
 /** Where the mouse is, in pixels of the screen, from the corner of the page. */
 export type Mouse = readonly [x: number, y: number];
+/** What a hand does in a picture, for all that can come toward it. */
+export interface Hand {
+  /** When it's gone, a thing goes back from where it leans. */
+  readonly mouse: Mouse | undefined;
+  /** How much one sees of all that, from 0 to 1. */
+  readonly much: number;
+  /** Another picture comes after this one by itself. */
+  readonly isMoving: boolean;
+}
+/**
+ * Three rows of three numbers. They say where a point of a box is now: how far across, how far down, and what both are divided
+ * by, because whatever is nearer looks larger. All of it counts from the middle of the box, in pixels of the page.
+ */
+export type Pose = readonly number[];
 /** A box that has come toward the hand. */
 export interface Raised extends Spot {
+  readonly pose: Pose;
   /**
-   * Three rows of three numbers. They say where a point of the box is now: how far across, how far down, and what both are
-   * divided by, because whatever is nearer looks larger. All of it counts from the middle of the box, in pixels of the page.
+   * The same for its element, while nobody sees that. For a browser, each step of an element is more work than all of the
+   * picture. So this one stays the same until that is too far away. Without it, the element is still at rest.
    */
-  readonly pose: readonly number[];
+  readonly step: Pose | undefined;
 }
 
 /** All shapes of a picture, and which part of the page each of them belongs to. */

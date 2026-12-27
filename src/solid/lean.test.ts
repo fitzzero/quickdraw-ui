@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { onto, placed, type Pose, stanceOf, type Thing } from "#solid/lean";
+import type { Pose } from "#engine/flesh";
+import { onto, placed, stanceOf, type Thing } from "#solid/lean";
 
 const ROW: Thing = { wide: 360, high: 68, thick: 6, rises: 5, leans: 3 };
 const BUTTON: Thing = { wide: 80, high: 44, thick: 5, rises: 4, leans: 3 };
