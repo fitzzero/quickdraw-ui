@@ -315,6 +315,41 @@ test("the whole board is in sight from each side, and on paper it's always the f
   expect(board.errors).toEqual([]);
 });
 
+/** Neither the die nor a bar lies over the other one, and all of the die is in the window. */
+async function expectFree(board: Board): Promise<void> {
+  const { width: wide = 0, height: high = 0 } = board.page.viewportSize() ?? {};
+  const { x = 0, y = 0, width = 0, height = 0 } = (await board.part("die").boundingBox()) ?? {};
+  expect(Math.min(x, wide - x - width, y, high - y - height)).toBeGreaterThan(0);
+  for (const name of ["Tools", "Board", "Selected"] as const) {
+    const bar = (await board.bar(name).isVisible()) && (await board.bar(name).boundingBox());
+    const isApart =
+      !bar ||
+      bar.x >= x + width ||
+      bar.x + bar.width <= x ||
+      bar.y >= y + height ||
+      bar.y + bar.height <= y;
+    expect(isApart, `beside the bar "${name}" in a window of ${wide}`).toBe(true);
+  }
+}
+test("the die stands clear of the bars in every window", async ({ page }) => {
+  const board = await Board.with(page, PAGE);
+  for (const width of [390, 520, 639, 640, 700, 760, 820, 899, 900, 1100]) {
+    await page.setViewportSize({ width, height: 780 });
+    await page.keyboard.press("Home");
+    await board.rest();
+    await expectFree(board);
+    // Right after somebody has drawn a box, its bar is as wide as it gets.
+    const [x, y] = await board.spot("Page.Halves.Right");
+    await board.choose("Box");
+    await board.pull([x - 30, y - 40], [x + 30, y + 40]);
+    await expect(board.bar("Selected")).toBeVisible();
+    await expectFree(board);
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Escape");
+  }
+  expect(board.errors).toEqual([]);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: PHONE, hasTouch: true });
 
@@ -322,22 +357,7 @@ test.describe("on a phone", () => {
     test.skip(browserName !== "chromium", "Only Chrome lets a test move a finger");
     const board = await Board.with(page, PAGE, {}, true);
     const before = await board.where("Page");
-    /** Neither the die nor a bar lies over the other one. */
-    const expectFree = async (): Promise<void> => {
-      const { x = 0, y = 0, width = 0, height = 0 } = (await board.part("die").boundingBox()) ?? {};
-      expect(Math.min(x, PHONE.width - x - width, y, PHONE.height - y - height)).toBeGreaterThan(0);
-      for (const name of ["Tools", "Board", "Selected"] as const) {
-        const bar = (await board.bar(name).isVisible()) && (await board.bar(name).boundingBox());
-        const isApart =
-          !bar ||
-          bar.x >= x + width ||
-          bar.x + bar.width <= x ||
-          bar.y >= y + height ||
-          bar.y + bar.height <= y;
-        expect(isApart, `beside the bar "${name}"`).toBe(true);
-      }
-    };
-    await expectFree();
+    await expectFree(board);
     for (const face of FACES) {
       await press(board, face);
       expect(await sideOf(board)).toBe(SIDES[face]);
@@ -349,7 +369,7 @@ test.describe("on a phone", () => {
     expect(await sideOf(board)).toBe("right");
     await board.press(await board.spot("Page.Foot.Save"));
     await expect(board.button("Name: Save")).toBeVisible();
-    await expectFree();
+    await expectFree(board);
     // One finger turns the board from there, and two push it.
     const middle: Point = [PHONE.width / 2, 300];
     await board.pull(middle, [middle[0] + 280, middle[1]]);

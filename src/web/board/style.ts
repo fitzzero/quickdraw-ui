@@ -248,6 +248,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   .tip span + span { display: none; }
   .about { top: auto; }
   .die { right: calc(8px + env(safe-area-inset-right)); bottom: calc(68px + ${LOW}); padding: 3px 4px; }
+  .board:has(.about:not([hidden])) .die { bottom: calc(128px + ${LOW}); }
   .die canvas { width: 48px; height: 46px; }
   .both { display: none; }
   button, .corner a { height: 44px; }
@@ -256,7 +257,6 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   button.name svg { display: none; }
 }
 @container (max-width: ${NARROW - 1}px) {
-  .board:has(.about:not([hidden])) .die { bottom: calc(128px + ${LOW}); }
   .bubble { width: calc(100cqw - 16px); max-width: none; padding-top: 4px; }
   .bubble .at { padding: 12px 0; }
   .bubble .away { margin-right: -14px; padding: 16px; }
