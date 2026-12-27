@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { defineConfig } from "playwright/test";
 
 const isCi = process.env["CI"] !== undefined;
@@ -21,7 +22,7 @@ export default defineConfig({
   testDir: ".",
   outputDir: "../test-results",
   fullyParallel: true,
-  ...(isCi && { workers: "100%" }),
+  ...(isCi && { workers: Math.max(1, availableParallelism() - 1) }),
   forbidOnly: isCi,
   timeout: 60_000,
   reporter: isCi ? [["list"], ["github"]] : [["list"]],
