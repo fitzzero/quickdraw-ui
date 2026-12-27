@@ -8,7 +8,7 @@ import { isIn, join, nameIn } from "#bones/address";
 import { none, withFacts, withInside } from "#bones/anew";
 import { listIn } from "#bones/edit";
 import { pointsOf, type Seek, whyNoRest } from "#bones/resolve";
-import type { Box, Near, Tree } from "#bones/tree";
+import { type Box, type Near, statesOf, type Tree } from "#bones/tree";
 
 /** Knows where each box of the text is on the board after this, and what it can say about its place there. */
 export class Settler {
@@ -27,11 +27,15 @@ export class Settler {
    * A box at the top of the text, as it can stand in this other one, and with the name that it has there. `state` is the
    * one that it's meant for. An agent can have written another one, and `isOwn` says that a hand has copied it here.
    */
-  settle(top: Box, home: Box | undefined, state: string | undefined, isOwn: boolean): Box {
+  settle(top: Box, home: Box | undefined, state: Box["onlyIn"], isOwn: boolean): Box {
     const box = eachIn(top, top.name, (one, path) => this.pointed(one, path));
     const { onlyIn: said } = this.text.loose.get(top.name) ?? {};
     // A state is one of the box around it. In one that doesn't know it, nobody would see the new box.
-    const written = home?.inside?.some((one) => one.onlyIn === said) === true ? said : undefined;
+    const known = new Set((home?.inside ?? []).flatMap(statesOf));
+    const written =
+      said !== undefined && statesOf({ onlyIn: said }).every((one) => known.has(one))
+        ? said
+        : undefined;
     const onlyIn = isOwn ? (state ?? written) : (written ?? state);
     const canRest = !box.rest || !home || whyNoRest(box, home) === undefined;
     const own = withFacts(box, {

@@ -12,7 +12,9 @@ import {
   entries,
   isUsed,
   type Near,
+  packedStates,
   speaks,
+  statesOf,
   type Tree,
 } from "#bones/tree";
 
@@ -103,8 +105,9 @@ function sound(boxes: readonly Box[], into: string, notes: Notes, around?: Box):
     }
     names.set(box.name.toLowerCase(), box.name);
     notes.written.set(path, box);
-    let own = box;
-    for (const [why, gone] of wrongFacts(box, around)) {
+    let own =
+      box.onlyIn === undefined ? box : withFacts(box, { onlyIn: packedStates(statesOf(box)) });
+    for (const [why, gone] of wrongFacts(own, around)) {
       notes.fail({ box: path, what: why, of: box, gone });
       own = withFacts(own, none(Object.keys(gone)));
     }
@@ -197,8 +200,10 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
 }
 /** A state is one of the box around it. A box at the top has none around it, so it's always there. */
 function* wrongOnlyIn({ name, onlyIn }: Box, around: Box | undefined): Generator<Mistake> {
+  const states = statesOf({ onlyIn });
   const always = `"${name}" isn't in any box, so it can't be there only sometimes`;
-  const why = onlyIn === undefined ? undefined : around ? wrongState(onlyIn) : always;
+  const why =
+    states.length === 0 ? undefined : around ? states.map(wrongState).find(Boolean) : always;
   if (why !== undefined) {
     yield [why, { onlyIn }];
   }

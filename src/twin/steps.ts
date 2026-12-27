@@ -41,6 +41,11 @@ export function stepsFrom(
     ? [{ does: "show", key: menu.key }]
     : arrows.flatMap((arrow) => stepAlong({ tree, screen, at }, arrow) ?? []);
 }
+/** Whether any arrow begins at this box, or at the part that it repeats. */
+export function hasArrowFrom(tree: Tree, from: Entry): boolean {
+  const starts = startsOf(tree, from);
+  return tree.arrows.some((arrow) => starts.includes(arrow.from));
+}
 /** What stands at one of these boxes, such as a menu at its button. That says enough, and nobody has to draw an arrow. */
 const menuAt = (tree: Tree, screen: string, boxes: readonly string[]): Choice | undefined =>
   topsOn(tree, screen).find(({ path }) =>
@@ -87,8 +92,9 @@ function stepAlong(press: Press, { from, to, does }: Arrow): Step | undefined {
 }
 
 /** What one has just pressed, as one reads it there: its words, or else its name. */
-function readOn(tree: Tree, path: string): string {
-  const { words } = partOf(tree, find(tree, path).box);
+export function readOn(tree: Tree, path: string): string {
+  const found = entryAt(tree, path);
+  const { words } = found ? partOf(tree, found.box) : { words: undefined };
   return words === undefined ? nameIn(path) : `"${words}"`;
 }
 /** Whether it's a part of a back end, or stands in one. */
