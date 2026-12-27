@@ -1,0 +1,90 @@
+// What comes out of `dress` is a skin like any other, and the engine reads it like one.
+import { expect, it } from "vitest";
+import { button, column, drawing, row, same, screen, text } from "#draw/index";
+import { type Cell, prepare } from "#engine/page";
+import { asLook, dress } from "#flesh/dress";
+import { bones } from "#skin/bones";
+import { type Full, inDark, inLight, type Off, type Skin, type WholeLook } from "#skin/skin";
+import Settings from "../../drawings/settings";
+import Office from "../../garden/office";
+
+const Page = drawing({
+  Home: screen({
+    Head: row({ Save: button("Save") }),
+    Card: column.many({ Name: text }),
+  }),
+  Phone: screen({ Again: same("Home.Head") }),
+});
+const { paper, words } = asLook(bones);
+const PLAIN = { name: "x", words, paper: { ...paper, depths: [0] }, behind: { fill: 0x111111ff } };
+
+/** Flat colors and sizes, as the engine asks for them. */
+const flatOf = ({ states: _states, reach: _reach, off, on, ...flat }: Full): object => ({
+  ...{ ...flat, off: colorsOf(off), on: colorsOf(on) },
+});
+const colorsOf = ({ fill, edge, ink }: Off): Off => ({ fill, edge, ink });
+const looksOf = (skin: Skin): readonly object[] =>
+  prepare(Settings, "Settings", skin).cells.map(({ look }) => flatOf(look));
+/** The boxes of a page, those in its rows too. */
+const allOf = (skin: Skin, address = "Home"): readonly Cell[] =>
+  prepare(Page, address, skin).cells.flatMap((cell) => [cell, ...(cell.rows?.cells ?? [])]);
+const find = (cells: readonly Cell[], name: string): Full =>
+  (cells.filter(({ box, rows }) => box.name === name && !rows)[0] as Cell).look;
+
+it("keeps the bones as they are when somebody makes a look of them", () => {
+  const again = dress(Settings, asLook(bones));
+  for (const side of [inLight, inDark]) {
+    const [before, after] = [side(bones), side(again)];
+    // Only the page itself is another one: it's see-through, because something lies behind it.
+    expect(looksOf(after).slice(1)).toEqual(looksOf(before).slice(1));
+    expect(after.paper).toMatchObject({ ground: before.paper.ground, ink: before.paper.ink });
+  }
+});
+it("finds a box by as much of its address as it takes, wherever it's used again", () => {
+  const boxes = { Save: { round: 9 }, "Home.Card": { gap: 3 } };
+  const skin = dress(Page, { ...PLAIN, kinds: {}, boxes });
+  expect(find(allOf(skin), "Save").round).toBe(9);
+  expect(find(allOf(skin, "Phone"), "Save").round).toBe(9);
+  expect(find(allOf(skin), "Card").gap).toBe(3);
+});
+
+it("says where a box isn't, also for whoever has no compiler", () => {
+  const boxes: Readonly<Record<string, object>> = { Basket: {} };
+  const look: WholeLook = { ...PLAIN, kinds: {}, boxes };
+  expect(() => dress(Page, look)).toThrow(/Basket/);
+});
+
+it("adds only colors in the dark, and keeps the shadow and the time of the light", () => {
+  const skin = dress(Page, {
+    ...PLAIN,
+    kinds: {
+      button: {
+        ...{ pad: 7, fill: 0x222222ff, shadow: { far: 2, soft: 6, strong: 1 } },
+        hover: { fill: 0x333333ff, glow: { soft: 8, strong: 1 }, ms: 90 },
+      },
+    },
+    boxes: { Card: { fill: 0x444444ff } },
+    dark: {
+      paper: { ...PLAIN.paper, shadow: 0x0a0a0aff },
+      behind: { fill: 0x000001ff },
+      kinds: { button: { fill: 0x555555ff, hover: { fill: 0x666666ff } } },
+      boxes: { Card: { fill: { from: 0x000000ff, to: 0xffffffff } } },
+    },
+  });
+  const cells = allOf(inDark(skin));
+  const [save, card] = [find(cells, "Save"), find(cells, "Card")];
+  expect([save.padX, save.fill, card.fill]).toEqual([7, 0x555555ff, 0x808080ff]);
+  expect(save.states?.rest.shadow).toEqual({ far: 2, soft: 6, ink: 0x0a0a0aff });
+  expect(save.states?.hover).toMatchObject({ fill: 0x666666ff, glow: { soft: 8 } });
+  expect(save.states?.ms[0]).toBe(90);
+  expect(inDark(skin).paper.ground).toBe(0x000001ff);
+});
+
+it("is the same by day and by night when a look says nothing about the dark", () => {
+  const skin = dress(Page, { ...PLAIN, kinds: {} });
+  expect(inDark(skin)).toBe(skin);
+});
+
+it("fits any other drawing, too: only the boxes that it names are from its own", () => {
+  expect(find(allOf(inLight(Office)), "Save").states?.hover).toBeDefined();
+});

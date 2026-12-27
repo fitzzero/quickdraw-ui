@@ -1,6 +1,6 @@
 // From the side, everything has to be drawn from the board up, across all pages. Otherwise one would see through them.
 import { expect, it } from "vitest";
-import { Shapes } from "#engine/shape";
+import { SHAPE, Shapes } from "#engine/shape";
 import { Blocks } from "#web/letters/blocks";
 import { type Letters, LETTERS_TAG } from "#web/letters/letters";
 import { below, Stack } from "#web/letters/stack";
@@ -60,7 +60,7 @@ function newPage(): Shapes {
   }
   shapes.height = 30;
   shapes.picture(RECT, { u: 0, v: 0, wide: 0, high: 0 }, 0, { ink: 0x445566ff });
-  shapes.words[(shapes.count - 1) * 9 + 8] = LETTERS_TAG;
+  shapes.words[(shapes.count - 1) * SHAPE + 8] = LETTERS_TAG;
   return shapes;
 }
 

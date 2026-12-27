@@ -19,6 +19,8 @@ The first page, "Chats", has code behind it and works: make a chat, send a messa
 
 The engine draws the page in the middle, with WebGL2. "Drawn by" gives it to the browser, which lays out the same page as plain HTML, and nothing moves.
 
+http://localhost:3061/garden/ is one page with three looks, and the keys 1, 2 and 3 change them. Nothing moves away and nothing stops working, because a look can't say what is there. Each is one file in `garden`, [garden/README.md](garden/README.md) is all one needs to add another, and `bun run look` says what is still wrong with it.
+
 http://localhost:3061/board/ is a board to draw on, with a mouse or with fingers. Its tools stand at the top, and on a phone near the thumb. Choose the page and pull one, and then boxes, words and buttons in it: a click puts one there, and a pull makes it as large as that. Before you press, the page shows where it goes. With the tool for a box, a line right across another one cuts it in two. After one thing it's "Select" again, which takes whatever is there, and a second press on a tool keeps it. `?` lists all keys. Whatever you select has all of it at the left: what it is and what it says, how large it is and where it stands, and a remark for whoever builds it. "States" there draws what a box looks like when it's empty, loading or refused, and the small words at its corner switch between them. "Many" says that it can be there any number of times. `E` closes all that and opens it again, `F2` goes into the name, and a right click asks what you can do with a box. An arrow has a tool of its own, and also comes out of the dot beside a selected box. The die in the lower right corner turns the board: press one of its four faces, pull it, or use the keys `1` to `4`. From the side, the layers of a page come apart, so one sees what lies in what. With more than three pages, "Pages" at the lower left or Ctrl+K finds one by its name. The browser keeps what you draw. Ctrl+C and Ctrl+V take a page or a box to another board, or into a chat and back. "Copy for an agent", behind the three dots at the lower left, copies the whole board along with its language. So any agent can draw here without a connection: paste that into its chat, say what you want, and press Ctrl+V on the board with its answer. http://localhost:3061/board/?new begins with an empty board, and http://localhost:3061/board/?demo with a drawing that has arrows, lists, states and parts used again. At http://localhost:3061/board/?ask a question comes to the first box after five seconds, as if there were an agent, and a press on it answers. With `?name=My game`, that stands in the upper corner, as an app puts it there.
 
 http://localhost:3061/together/ has two people at one board, each in a window of their own. There you can cut a line, go on drawing, and put it back. With `?walk`, an agent draws one row of pages after another, and a press on its star follows it.
@@ -29,19 +31,21 @@ http://localhost:3061/same/ shows how well the two agree on whatever device open
 
 | Folder          | What is in it                                                                               |
 | --------------- | ------------------------------------------------------------------------------------------- |
-| `drawings`      | Three drawings: a chat with its pages, a back end, and one with solid things.               |
+| `drawings`      | Some drawings: a chat with its pages, a back end, solid things, and the garden's page.      |
+| `garden`        | Looks for one and the same page, each in a file of its own, and how to add another.         |
 | `src/draw`      | The words of a drawing as typed code, and `fill`, with which code gives it its data.        |
 | `src/bones`     | A drawing as plain data: one tree, its short text, and changes that can be taken back.      |
 | `src/code`      | Reads a drawing file and writes one, without running it, for the board and other tools.     |
 | `src/board`     | One board, many hands: where a box lands, whose stroke comes first, and a line that breaks. |
 | `src/skin`      | How things look: one typed object, in the light and in the dark. `bones` come in five inks. |
+| `src/flesh`     | What goes beyond flat colors: runs, shadows, light, and the way from one look to another.   |
 | `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.         |
 | `src/twin`      | A page as HTML and CSS: there first, and later see-through on top. It only writes text.     |
 | `src/web`       | The web player. It runs a page: the HTML, what a person does with it, and the picture.      |
 | `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.  |
 | `demo`          | The lab, a board, two at one board, the working chat page, and test pages.                  |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                      |
-| `scripts`       | What an app downloads, how fast boards and long lists are, and the changelog of a release.  |
+| `scripts`       | What an app downloads, how fast boards, lists and looks are, checks, and the changelog.     |
 | `changes`       | What the next release changes for an app, in one file for each pull request.                |
 | `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                    |
 
@@ -81,6 +85,26 @@ play(element, chats, { skin: bones });
 - **Give the rows of a long list a height,** such as `row.many.high(72)`. From 200 rows on, only those around what one sees exist then, so a list of 1,000 costs no more than one of 200. That works for rows below each other. The browser's own search only finds words in rows that exist.
 - **While you develop, let the page say what is wrong with it:** `play(element, chats, { skin: bones, checks: watch(console.warn) })`, with `watch` from `/checks`. It names rows that run for nothing, a button without words, and a style sheet that reaches in. Leave it out of what you ship.
 - **An app that keeps its state somewhere else** hands over a page instead of a screen: `const page = play(element, fill(...), { skin: bones })`, and then `page.show(fill(...))` for every change.
+
+`bones` is the first skin. A look says more: colors that run into each other, shadows, light, and what happens below the mouse. It's one object for one drawing:
+
+```ts
+import { dress } from "@fitzzero/quickdraw-ui/flesh";
+
+const office = dress(Chats, {
+  name: "Office",
+  behind: { fill: 0xfaf9f6ff },
+  kinds: { button: { round: 8, shadow: { far: 1, soft: 3, strong: 0.1 } } },
+  boxes: { "New chat": { fill: 0x2155c4ff, ink: 0xffffffff } },
+  // ...
+});
+page.wear(office);
+```
+
+- **The compiler holds it against the drawing.** It refuses a box that isn't there, and every word about what is there, in which order, and what's in what.
+- **`wear` puts another skin on an open page.** From one look to another, that takes 300 ms, and nothing jumps. What somebody has typed and opened stays, and so does the place they have scrolled to. Whoever wants less motion gets it at once.
+- **An app that stays in `bones` loads nothing of it.**
+- **`larger(skin, 1.5)`** from `/skin` is for whoever has told their device that they want larger words. What holds words grows with them.
 
 A board in an app is one call. It brings its own tools and keys, and it needs an element with a size:
 

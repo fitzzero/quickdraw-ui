@@ -18,17 +18,18 @@ const CLOSE = 64;
 /**
  * Fails when anything is more than one pixel of the screen away from where it is in the other picture,
  * or has another color. Then both pictures are kept beside the test's trace. `reach` is for more
- * pixels than one.
+ * pixels than one, and `plain` for how far a color may be off where nothing is soft.
  */
 export async function expectSame(
   page: Page,
   info: TestInfo,
   pictures: { readonly html: Buffer; readonly engine: Buffer },
-  { reach = 1, close = CLOSE, allow = 0 } = {},
+  { reach = 1, close = CLOSE, allow = 0, plain = 4 } = {},
 ): Promise<void> {
   const html = await read(page, pictures.html);
   const engine = await read(page, pictures.engine);
-  const { pixels, total, first } = await page.evaluate(findMoved, { html, engine, reach, close });
+  const asked = { html, engine, reach, close, plain };
+  const { pixels, total, first } = await page.evaluate(findMoved, asked);
   const limit = Math.floor(total * allow);
   if (pixels > limit) {
     await writeFile(info.outputPath("html.png"), pictures.html);
@@ -94,11 +95,13 @@ function findMoved({
   engine: other,
   reach,
   close,
+  plain,
 }: {
   html: ImageData;
   engine: ImageData;
   reach: number;
   close: number;
+  plain: number;
 }): Moved {
   const { width, height } = one;
   /** The darkest and the lightest of a color around a pixel. */
@@ -116,7 +119,7 @@ function findMoved({
   const isSame = (x: number, y: number, color: number): boolean => {
     const at = (y * width + x) * 4 + color;
     const [a = 0, b = 0] = [one.data[at], other.data[at]];
-    if (Math.abs(a - b) <= 4) {
+    if (Math.abs(a - b) <= plain) {
       return true;
     }
     const [[leastA, mostA], [leastB, mostB]] = [

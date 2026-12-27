@@ -3,12 +3,12 @@
 // it goes away, the HTML is the page.
 import type { Filled } from "#draw/fill";
 import type { Checks } from "#engine/checks";
-import { prepare } from "#engine/page";
+import { type Page, prepare } from "#engine/page";
 import { open, type Opened, type Screen } from "#engine/screen";
 import { inDark, inLight, type Skin } from "#skin/skin";
 import { Hands, type Stage } from "#web/hands";
 import { newPainter, type WebPainter } from "#web/painter";
-import { Picture } from "#web/picture";
+import { type Now, Picture, type Touched } from "#web/picture";
 import { Sheets } from "#web/sheets";
 import { type Spot, Twin } from "#web/twin";
 
@@ -29,6 +29,11 @@ export interface Playing {
   readonly show: <S extends object>(page: Filled | Screen<S>) => void;
   /** Lets the browser draw it, or the engine again. Nothing moves then. */
   readonly setPlain: (isPlain: boolean) => void;
+  /**
+   * Puts another skin on the page. It stays as it is, with all that somebody has typed, opened or scrolled. When both
+   * skins are dressed and the engine draws, everything glides to where it belongs now.
+   */
+  readonly wear: (skin: Skin) => void;
   /** For whoever makes the page bigger or smaller from outside. A browser tells nobody about that. */
   readonly measure: () => void;
   /** Ends it, and the state of its screen. The page stays in its element, as HTML that nobody looks after. */
@@ -50,6 +55,7 @@ export function play<S extends object>(
   return {
     show: (next) => player.show(begin(next)),
     setPlain: (isPlain) => player.setPlain(isPlain),
+    wear: (skin) => player.wear(skin),
     measure: () => player.measure(),
     close: () => player.close(),
   };
@@ -65,15 +71,18 @@ const begin =
 /** So many rows of a long list come with each frame in which nothing else happens. */
 const MORE = 6;
 
+const NOBODY: Touched = { hovered: [], held: undefined };
 class Player implements Stage {
   twin: Twin;
   private readonly root: HTMLElement;
   private readonly options: Options;
+  private skin: Skin;
   private readonly canvas = document.createElement("canvas");
   private readonly sheets: Sheets;
   private readonly hands: Hands;
   private readonly over = new AbortController();
   private readonly night = matchMedia("(prefers-color-scheme: dark)");
+  private readonly calm = matchMedia("(prefers-reduced-motion: reduce)");
   /** Somebody gives everything colors of their own, so that they can read it. */
   private readonly forced = matchMedia("(forced-colors: active)");
   private isPrinting = false;
@@ -93,6 +102,8 @@ class Player implements Stage {
   private typed: Spot | undefined;
   private painter: WebPainter | undefined;
   private picture: Picture | undefined;
+  /** What a hand does. Every new picture hears of it from here, because a browser says it only once. */
+  private touched = NOBODY;
   /** The page looks different than in the last picture. */
   private isDue = true;
   private isPlain: boolean;
@@ -110,6 +121,7 @@ class Player implements Stage {
   constructor(root: HTMLElement, start: Begin, options: Options) {
     this.root = root;
     this.options = options;
+    this.skin = options.skin;
     this.isPlain = options.isPlain ?? false;
     this.sheets = new Sheets(root);
     root.classList.add("qd");
@@ -130,20 +142,18 @@ class Player implements Stage {
   // --- the page
 
   private open(page: Filled): Twin {
-    const { skin, checks } = this.options;
-    this.sheets.open(page, skin);
+    this.sheets.open(page, this.skin);
     // Whatever somebody typed there, it isn't this page.
     this.typed = undefined;
-    const now = prepare(
-      page.drawing,
-      page.screen,
-      this.night.matches ? inDark(skin) : inLight(skin),
-    );
-    const twin = new Twin(this.root, now, page.values, checks);
+    const twin = new Twin(this.root, this.prepared(page), page.values, this.options.checks);
     twin.zoom = this.zoomNow();
     // It begins with the first rows of a long list. One may see others, or more of them.
     twin.reach();
     return twin;
+  }
+  private prepared({ drawing, screen }: Filled): Page {
+    const { skin, night } = this;
+    return prepare(drawing, screen, night.matches ? inDark(skin) : inLight(skin));
   }
   show(start: Begin): void {
     this.opened.close();
@@ -192,6 +202,8 @@ class Player implements Stage {
     this.sheets.close();
     this.root.replaceChildren(this.canvas);
     this.twin = this.open(page);
+    // Its boxes are others, and a browser says anew what the mouse is on.
+    this.touched = NOBODY;
     this.sheets.color(!this.isDrawn);
     this.renew();
   }
@@ -203,6 +215,7 @@ class Player implements Stage {
       return;
     }
     this.painter = newPainter(this.canvas, {
+      program: this.skin.flesh?.program,
       onScreen: () => {
         this.isDue = true;
         this.frame();
@@ -218,11 +231,18 @@ class Player implements Stage {
     this.frame();
   }
   change({ part }: Pick<Spot, "part">): void {
-    this.picture?.change(part);
+    this.picture?.redraw(part);
     this.draw();
   }
-  hold(spot: Spot | undefined): void {
-    if (this.picture?.hold(spot)) {
+  hold(held: Spot | undefined): void {
+    this.touch({ ...this.touched, held });
+  }
+  hover(hovered: readonly Spot[]): void {
+    this.touch({ ...this.touched, hovered });
+  }
+  private touch(touched: Touched): void {
+    this.touched = touched;
+    if (this.picture?.touch(touched)) {
       this.draw();
     }
   }
@@ -241,10 +261,11 @@ class Player implements Stage {
   }
   private ask(): void {
     if (this.asked === 0) {
-      this.asked = requestAnimationFrame(() => this.frame());
+      this.asked = requestAnimationFrame((time) => this.frame(time));
     }
   }
-  private frame(): void {
+  /** `time` says that this is a frame of the screen, and when it began. */
+  private frame(time?: number): void {
     this.update();
     if (this.typed && this.twin.write(this.typed)) {
       this.change(this.typed);
@@ -253,10 +274,8 @@ class Player implements Stage {
     // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
-    const { size, painter, twin, options, canDraw } = this;
-    this.size = this.sizeNow();
-    if (this.isDrawn && this.size !== size) {
-      // The watcher comes right after this, in the same frame, and knows it exactly.
+    const { painter, twin, options, canDraw } = this;
+    if (this.hasOtherSize(time !== undefined)) {
       this.ask();
       return;
     }
@@ -272,13 +291,30 @@ class Player implements Stage {
       isWaiting = twin.reach(isQuiet ? MORE : 0);
     }
     if (painter && isDrawing) {
-      this.pictureNow().draw(painter, this.wide, this.high);
+      const picture = this.pictureNow();
+      picture.draw(painter, this.now(time ?? performance.now()));
+      this.isDue = picture.isMoving;
       options.checks?.picture(twin.part, (at) => twin.placeAt(twin.part, at));
     }
     this.turn(canDraw);
-    if (isWaiting) {
+    if (isWaiting || this.isDue) {
       this.ask();
     }
+  }
+  /**
+   * Whether it's larger or smaller than in the last picture. The watcher comes right after a frame of the screen, and
+   * knows it exactly. At any other time, it may take a while.
+   */
+  private hasOtherSize(isFrame: boolean): boolean {
+    const size = this.sizeNow();
+    const isOther = this.isDrawn && this.size !== size;
+    if (isFrame || !isOther) {
+      this.size = size;
+    }
+    return isOther;
+  }
+  private now(time: number): Now {
+    return { wide: this.wide, high: this.high, time };
   }
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
@@ -305,7 +341,7 @@ class Player implements Stage {
     const made = `${density} ${zoom}`;
     if (!this.picture || this.made !== made) {
       this.picture?.close();
-      this.picture = new Picture(twin, twin.page.skin, density);
+      this.picture = new Picture(twin, density, this.touched);
       this.made = made;
     }
     this.fit(density * zoom);
@@ -339,6 +375,28 @@ class Player implements Stage {
     this.picture = undefined;
     this.isDue = true;
     this.frame();
+  }
+  wear(skin: Skin): void {
+    this.update();
+    const { twin, sheets, picture, page, painter } = this;
+    const isOther = skin.flesh !== this.skin.flesh;
+    if (this.isDrawn && !isOther && !this.calm.matches) {
+      picture?.leave(this.now(performance.now()));
+    }
+    this.skin = skin;
+    twin.wear(this.prepared(page), () => {
+      sheets.close();
+      sheets.open(page, skin);
+      sheets.color(!this.isDrawn);
+    });
+    picture?.wear();
+    if (isOther && painter) {
+      // Until that one is ready, the browser draws.
+      painter.use(skin.flesh?.program);
+      this.turn(false);
+      this.wait();
+    }
+    this.draw();
   }
   setPlain(isPlain: boolean): void {
     this.isPlain = isPlain;

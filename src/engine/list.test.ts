@@ -201,6 +201,27 @@ it("has only the rows near the ones that one sees", () => {
   expect(list.rows).toBe(rows);
 });
 
+it("knows the rows around those that one sees, as far as they exist", () => {
+  const reader = new Reader(1000);
+  const { list } = reader;
+  const numbers = (more: number): readonly number[] =>
+    list.around(more).map(({ number }) => number);
+  expect(list.around(0)).toBe(list.seen);
+  // Those below come later.
+  expect(numbers(2)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  reader.rest();
+  expect(numbers(2)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+});
+
+it("puts its rows elsewhere in another skin, and keeps them", () => {
+  const { list } = new Reader(1000);
+  const { rows } = list;
+  const others = { ...cells };
+  list.wear(others, PITCH + 10);
+  expect([list.rows, list.cells, list.pitch]).toEqual([rows, others, PITCH + 10]);
+  expect(list.rows.map(({ top }) => top)).toEqual(rows.map(({ number }) => number * (PITCH + 10)));
+});
+
 it("makes what one sees at once, and lets go of as many that are far away", () => {
   const reader = new Reader(1000);
   reader.rest();

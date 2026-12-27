@@ -34,6 +34,9 @@ interface Picture {
   readonly isOnWhite: boolean;
 }
 export const fontOf = ({ font, size, weight }: Letters): string => `${weight} ${size}px ${font}`;
+/** Everything that says how letters look. */
+const typeOf = (letters: Letters): string =>
+  `${fontOf(letters)}|${letters.track ?? 0}|${letters.caps ?? false}`;
 /** Signs that bring colors of their own, and can't be drawn as a mask. */
 const COLOR = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3\ufe0f]/u;
 /** Whether an ink is dark enough that a browser thins its letters on light ground. */
@@ -59,11 +62,13 @@ export class Pictures {
   private readonly context: CanvasRenderingContext2D;
   private readonly known = new Map<string, Picture>();
   private readonly bases = new Map<string, number>();
+  private readonly lang: string;
   private isMounted = false;
 
   /** `zoom` is how much a page around this one makes it bigger or smaller. */
   constructor(root: HTMLElement, density: number, zoom: number) {
     this.root = root;
+    this.lang = root.closest("[lang]")?.getAttribute("lang") ?? "";
     this.density = density;
     this.scale = density * zoom;
     this.shelves = new Shelves(WIDE, storeHigh(root, this.scale));
@@ -86,9 +91,26 @@ export class Pictures {
   }
 
   wideOf(words: string, letters: Letters): number {
-    this.context.setTransform(1, 0, 0, 1, 0, 0);
-    this.context.font = fontOf(letters);
-    return this.context.measureText(words).width;
+    this.set(letters);
+    return this.context.measureText(this.said(words, letters)).width;
+  }
+  private set(letters: Letters): void {
+    const { context } = this;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.font = fontOf(letters);
+    context.letterSpacing = `${letters.track ?? 0}px`;
+  }
+  /** Capitals follow the language of the page, as in CSS: a Turkish i keeps its dot. */
+  private said(words: string, { caps = false }: Letters): string {
+    if (!caps) {
+      return words;
+    }
+    try {
+      return words.toLocaleUpperCase(this.lang || undefined);
+    } catch {
+      // Whoever wrote that page gave it a language that there isn't.
+      return words.toUpperCase();
+    }
   }
   put(line: Words, { x, y, place, room }: Spot, shapes: Shapes): void {
     if (line.words === "" || (line.ink & 255) === 0) {
@@ -118,7 +140,7 @@ export class Pictures {
     const isColor = COLOR.test(words);
     const isOnWhite = isDarkInk(ink);
     const kind = isColor ? `c:${ink}` : isOnWhite ? "w" : "b";
-    const key = `${fontOf(letters)}|${kind}|${part}|${isRtl}|${words}`;
+    const key = `${typeOf(letters)}|${kind}|${part}|${isRtl}|${words}`;
     const before = this.known.get(key);
     if (before) {
       return before;
@@ -141,11 +163,10 @@ export class Pictures {
   ): Picture {
     const { context, scale } = this;
     this.mount();
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.font = fontOf(letters);
+    this.set(letters);
     context.textAlign = "left";
     context.direction = isRtl ? "rtl" : "ltr";
-    const size = context.measureText(words);
+    const size = context.measureText(this.said(words, letters));
     // Letters can be a pixel bigger than a browser says, and nothing of the next picture may shine in.
     const edge = Math.ceil(scale) + 1;
     const left = Math.ceil(Math.max(0, size.actualBoundingBoxLeft) * scale) + edge;
@@ -172,7 +193,7 @@ export class Pictures {
     // other gaps at three times the size.
     context.setTransform(scale, 0, 0, scale, u + left + part, v + up);
     for (const [from, to, x] of cuts ?? [[0, words.length, 0] as const]) {
-      context.fillText(words.slice(from, to), x, 0);
+      context.fillText(this.said(words.slice(from, to), letters), x, 0);
     }
     context.restore();
     this.hand(piece);
@@ -188,7 +209,7 @@ export class Pictures {
     const smooth = getComputedStyle(root).getPropertyValue("-webkit-font-smoothing");
     const value = smooth === "" ? "antialiased" : smooth;
     store.style.cssText = `-webkit-font-smoothing:${value};-moz-osx-font-smoothing:grayscale`;
-    store.lang = root.closest("[lang]")?.getAttribute("lang") ?? "";
+    store.lang = this.lang;
     root.ownerDocument.head?.append(host);
   }
   /** Neighbors go to the painter together. */

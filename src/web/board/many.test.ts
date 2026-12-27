@@ -8,7 +8,7 @@ import { readText } from "#bones/text";
 import { Composer } from "#engine/frame";
 import { STEP } from "#engine/heights";
 import { drawPart, newDrawn } from "#engine/part";
-import { KIND_BITS, SHAPE, type Shapes } from "#engine/shape";
+import { SHAPE, type Shapes } from "#engine/shape";
 import { bones } from "#skin/bones";
 import { withoutNames } from "#skin/skin";
 import { Glide } from "#web/board/glide";
@@ -62,9 +62,10 @@ function draw(
 }
 /** How high the shapes of one place stand above the board, in their order. */
 function heightsIn({ words, count }: Shapes, place: number): readonly number[] {
-  return Array.from({ length: count }, (_, k) => words[k * SHAPE + 5] ?? 0)
-    .filter((both) => (both & 0xffff) === place)
-    .map((both) => both >>> (17 + KIND_BITS));
+  const lower = (at: number): number => (words[at] ?? 0) & 0xffff;
+  return Array.from({ length: count }, (_, k) => k * SHAPE)
+    .filter((at) => lower(at + 5) === place)
+    .map((at) => lower(at + 9));
 }
 
 it("costs the shapes of two more boxes and a place for each, and no layout", () => {

@@ -66,7 +66,7 @@ jobs:
           - { browser: chromium, shard: 1, total: 3 }
           - { browser: chromium, shard: 2, total: 3 }
           - { browser: chromium, shard: 3, total: 3 }
-          # Without a graphics card, it only draws in a window, and xvfb is a screen for that.
+          # Without a graphics card, it only has WebGL where there is a screen to ask, and xvfb is one.
           - { browser: firefox, shard: 1, total: 2, screen: xvfb-run --auto-servernum }
           - { browser: firefox, shard: 2, total: 2, screen: xvfb-run --auto-servernum }
           - { browser: webkit, shard: 1, total: 2 }

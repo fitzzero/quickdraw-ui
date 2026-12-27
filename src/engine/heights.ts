@@ -11,7 +11,7 @@ import { type Cell, type Cells, isLifted } from "#engine/page";
 export const STEP = 18;
 /** How thick a layer is, and also a field, a switch and a link. A button stands out further. */
 const [THICK, BUTTON] = [8, 14];
-/** A shape has room for no more than that. */
+/** Nothing gets higher than that, however thick a drawing says that a box is. */
 const MOST = 4095;
 
 /** Both have a number for each box, in whole pixels of the page. */

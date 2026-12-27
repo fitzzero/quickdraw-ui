@@ -1,0 +1,127 @@
+// What is too small, cut off, broken or sticks out on the page right now, as sentences that say where. It asks the
+// HTML, which lies exactly where the engine draws. `bun run look` prints them.
+
+/** So many pixels each way, a finger hits. */
+const FINGER = 44;
+/** Browsers count in parts of a pixel. */
+const [LEAST, SLACK] = [FINGER - 0.1, 1];
+const px = (size: number): string => `${Math.round(size * 10) / 10}`;
+
+/** Knows the name of each box, by the class of its element. */
+export type Names = Readonly<Record<string, string>>;
+class Room {
+  private readonly root: HTMLElement;
+  private readonly names: Names;
+  constructor(root: HTMLElement, names: Names) {
+    [this.root, this.names] = [root, names];
+  }
+  private all(what: string): readonly HTMLElement[] {
+    const found = [...this.root.querySelectorAll<HTMLElement>(what)];
+    return found.filter((element) => element.checkVisibility());
+  }
+  /** A whole list isn't one: it's higher than its rows, by the room between them. */
+  private isBox(element: Element): boolean {
+    return element.className in this.names;
+  }
+  private nameOf(element: Element | null): string {
+    const own = element?.closest("[class^=b]");
+    return own && this.isBox(own) ? `"${this.names[own.className]}"` : "the page";
+  }
+
+  *fingers(): Generator<string> {
+    for (const element of this.all("button,a,input,[data-press]")) {
+      const { width, height } = element.getBoundingClientRect();
+      if (width < LEAST || height < LEAST) {
+        const size = `${px(width)} x ${px(height)}`;
+        yield `${this.nameOf(element)} is ${size}, and a finger needs ${FINGER} x ${FINGER}`;
+      }
+    }
+  }
+  /** Words that are larger than their box, and those that go on in the next line because they're too long. */
+  *words(): Generator<string> {
+    const walker = document.createTreeWalker(this.root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const [text, own] = [node as Text, node.parentElement?.closest("[class^=b]")];
+      if (own?.checkVisibility()) {
+        const [box, lines] = [own.getBoundingClientRect(), linesOf(text, 0, text.length)];
+        if (
+          lines.some((line) => line.right > box.right + SLACK || line.bottom > box.bottom + SLACK)
+        ) {
+          yield `the words of ${this.nameOf(own)} are larger than their box, "${text.data}"`;
+        }
+        for (const word of brokenIn(text)) {
+          yield `there's no room for the word "${word}" in ${this.nameOf(own)}, so it goes on in the next line`;
+        }
+      }
+    }
+  }
+  *hints(): Generator<string> {
+    const pen = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+    for (const field of this.all("input") as readonly HTMLInputElement[]) {
+      const { font, paddingLeft, paddingRight } = getComputedStyle(field);
+      pen.font = font;
+      const wide = pen.measureText(field.placeholder).width;
+      const room =
+        field.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
+      if (wide > room) {
+        yield `the hint of ${this.nameOf(field)} needs ${px(wide)}, and there are ${px(room)}`;
+      }
+    }
+  }
+  /** Nothing sticks out of the box around it, unless that scrolls or it lies on top of something. */
+  *edges(): Generator<string> {
+    for (const element of this.all("[class^=b]")) {
+      const around = this.aroundOf(element);
+      const isFree = element.closest(".v,.o") !== around.closest(".v,.o");
+      if (this.isBox(element) && !isFree) {
+        const [one, other] = [element.getBoundingClientRect(), around.getBoundingClientRect()];
+        const [wide, high] = [one.right - other.right, one.bottom - other.bottom];
+        const says = `${this.nameOf(element)} sticks out of ${this.nameOf(around)}`;
+        if (wide > SLACK) {
+          yield `${says} by ${px(wide)} pixels on the right`;
+        }
+        if (high > SLACK) {
+          yield `${says} by ${px(high)} pixels at the lower end${this.longIn(around)}`;
+        }
+      }
+    }
+  }
+  /** What is too high mostly is because some words have no room beside each other. */
+  private longIn(box: Element): string {
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node as Text;
+      const lines = new Set(linesOf(text, 0, text.length).map(({ top }) => Math.round(top))).size;
+      if (lines > 1) {
+        return `, because "${text.data}" takes ${lines} lines there`;
+      }
+    }
+    return "";
+  }
+  private aroundOf(element: Element): Element {
+    let around = element.parentElement;
+    while (around && around !== this.root && !this.isBox(around)) {
+      around = around.parentElement;
+    }
+    return around ?? this.root;
+  }
+}
+/** Where the lines of a text stand, or of a part of it. */
+function linesOf(text: Text, from: number, to: number): readonly DOMRect[] {
+  const range = document.createRange();
+  range.setStart(text, from);
+  range.setEnd(text, to);
+  return [...range.getClientRects()].filter(({ width }) => width > 0);
+}
+/** An address can go on in the next line anywhere, and so can what is written without gaps. */
+const isWord = (word: string): boolean => /^[\p{Script=Latin}\d]+$/u.test(word);
+const brokenIn = (text: Text): readonly string[] =>
+  [...text.data.matchAll(/\S+/g)].flatMap(({ 0: word, index }) => {
+    const lines = isWord(word) ? linesOf(text, index, index + word.length) : [];
+    return new Set(lines.map(({ top }) => Math.round(top))).size > 1 ? [word] : [];
+  });
+
+export function findRoom(root: HTMLElement, names: Names): readonly string[] {
+  const room = new Room(root, names);
+  return [...new Set([...room.fingers(), ...room.words(), ...room.hints(), ...room.edges()])];
+}

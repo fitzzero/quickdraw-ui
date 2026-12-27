@@ -18,10 +18,14 @@ export interface Stage {
   readonly change: (spot: Spot) => void;
   /** Somebody holds down this box, or none. */
   readonly hold: (spot: Spot | undefined) => void;
+  /** The mouse is on these boxes, from the inside out. */
+  readonly hover: (spots: readonly Spot[]) => void;
   /** Somebody typed into this field. It may show something else now than the state says. */
   readonly check: (spot: Spot) => void;
 }
 const PRESSED = "button,a,[data-press]";
+/** What can look otherwise when the mouse is on it. */
+const HOVERED = "button:enabled,a,input,[data-press]";
 /** So long, a finger may be the beginning of a swipe. And so long, one sees a quick tap. */
 const SOON = 80;
 
@@ -46,6 +50,15 @@ export class Hands {
     on("input", ({ target }) => this.type(target));
     on("keydown", (event) => this.key(event));
     on("pointerdown", (event) => this.touch(event));
+    // A finger is on nothing before it presses.
+    on("pointerover", ({ target, pointerType }) =>
+      this.over(pointerType === "touch" ? null : target),
+    );
+    on("pointerleave", () => this.over(null));
+    if (matchMedia("(hover: hover)").matches) {
+      // The mouse may have rested on a box since before this page was ours, and no browser says that again.
+      this.over([...root.querySelectorAll(":hover")].at(-1) ?? null);
+    }
     on("focusin", ({ target }) => this.focus(target, true));
     on("focusout", ({ target }) => this.focus(target, false));
     on("compositionstart", ({ target }) => {
@@ -134,6 +147,11 @@ export class Hands {
     } else {
       stage.hold(this.held());
     }
+  }
+  private over(target: EventTarget | null): void {
+    const inside = target instanceof Element ? [...outwards(target, this.root)] : [];
+    const found = inside.filter((element) => element.matches(HOVERED));
+    this.stage.hover(found.flatMap((element) => this.spotOf(element) ?? []));
   }
   private held(): Spot | undefined {
     return this.stage.twin.boxAt(this.down?.closest(PRESSED));
