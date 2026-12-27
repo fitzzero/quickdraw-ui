@@ -19,8 +19,10 @@ export async function open(page: Page, isPlain: boolean): Promise<void> {
     });
     code = outputFiles[0]?.text ?? "";
   }
-  await page.goto(`/box/index.html${isPlain ? "?plain" : ""}`);
-  await page.setContent('<div id="app" style="width:900px;height:600px"></div>');
+  await page.goto("/tried/index.html?empty");
+  await page.setContent(
+    `<div id="app"${isPlain ? " data-plain" : ""} style="width:900px;height:600px"></div>`,
+  );
   await page.addStyleTag({ content: "body{margin:0}" });
   await page.addScriptTag({ content: code });
   if (!isPlain) {

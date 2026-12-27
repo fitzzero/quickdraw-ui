@@ -39,14 +39,7 @@ export function newPainter(
   if (!gl || gl.isContextLost()) {
     return undefined;
   }
-  const over = new AbortController();
-  if (onScreen) {
-    onDensity(onScreen, over.signal);
-    canvas.addEventListener("webglcontextlost", () => over.abort(), {
-      once: true,
-      signal: over.signal,
-    });
-  }
+  const lose = watchContext(gl, canvas, onScreen);
   let program = newProgram(gl, first);
   const parallel = gl.getExtension("KHR_parallel_shader_compile");
   let screen: WebGLUniformLocation | null = null;
@@ -103,11 +96,31 @@ export function newPainter(
       gl.uniform2f(screen, wide, high);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, shapes.count);
     },
-    close: () => {
-      over.abort();
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
-    },
+    close: lose,
   };
+}
+
+function watchContext(
+  gl: WebGL2RenderingContext,
+  canvas: HTMLCanvasElement,
+  onScreen: (() => void) | undefined,
+): () => void {
+  const over = new AbortController();
+  const lose = (): void => {
+    over.abort();
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+  };
+  window.addEventListener("pagehide", (event) => !event.persisted && lose(), {
+    signal: over.signal,
+  });
+  if (onScreen) {
+    onDensity(onScreen, over.signal);
+    canvas.addEventListener("webglcontextlost", () => over.abort(), {
+      once: true,
+      signal: over.signal,
+    });
+  }
+  return lose;
 }
 
 function newProgram(gl: WebGL2RenderingContext, { vertex, fragment }: Program): WebGLProgram {

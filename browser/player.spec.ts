@@ -58,7 +58,7 @@ test("a screen reader hears the new words when a nameless control gets some, and
       `,
     },
   });
-  await page.goto("/box/index.html");
+  await page.goto("/tried/index.html?empty");
   await page.setContent('<div id="app" style="width:390px;height:400px"></div>');
   await page.addScriptTag({ content: outputFiles[0]?.text ?? "" });
   const root = page.locator("#app");
@@ -91,4 +91,29 @@ test("a screen reader hears the new words when a nameless control gets some, and
   );
   await page.getByRole("button", { name: "Copied" }).click();
   await expect(root).toMatchAriaSnapshot(bare);
+});
+
+test("play tries again on a fresh canvas when the browser refuses WebGL2 at first", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const { getContext } = HTMLCanvasElement.prototype;
+    const refused = new WeakSet<HTMLCanvasElement>();
+    let first = true;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      ...how: unknown[]
+    ) {
+      if (type === "webgl2" && (first || refused.has(this))) {
+        first = false;
+        refused.add(this);
+        return null;
+      }
+      return Reflect.apply(getContext, this, [type, ...how]);
+    } as typeof getContext;
+  });
+  await page.goto("/team/index.html");
+  await expect(page.getByText("Cleo", { exact: true })).toBeVisible();
+  await expect(page.locator("canvas")).toBeVisible();
 });

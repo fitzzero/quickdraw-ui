@@ -162,11 +162,15 @@ export class Board {
     isFinger = false,
     { notes = [] }: Beside = {},
   ): Promise<Board> {
-    await page.goto("/board/index.html");
+    if (!page.url().startsWith("http")) {
+      await page.goto("/tried/index.html?empty");
+    }
     const kept = JSON.stringify({ n: 0, text, beside: { places, notes } });
     await page.evaluate((start) => localStorage.setItem("quickdraw-board", start), kept);
     const board = new Board(page, isFinger ? await page.context().newCDPSession(page) : undefined);
-    await board.reload();
+    await page.goto("/board/index.html");
+    await board.rest();
+    await closeEditor(page);
     return board;
   }
   /** The same board, but from now on with a finger. */

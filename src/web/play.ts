@@ -46,6 +46,9 @@ const begin =
 /** So many rows of a long list come with each frame in which nothing else happens. */
 const MORE = 6;
 
+/** So many times `play` tries a fresh canvas when a busy browser refuses WebGL2 at first. */
+const [TRIES, PAUSE] = [4, 250];
+
 const NOBODY: Touched = { hovered: [], held: undefined };
 /** No box has another address than before. */
 const SAME: Follow = (path) => path;
@@ -54,7 +57,7 @@ class Player implements Stage {
   private readonly root: HTMLElement;
   private readonly options: Options;
   private skin: Skin;
-  private readonly canvas = document.createElement("canvas");
+  private canvas: HTMLCanvasElement;
   private readonly sheets: Sheets;
   private readonly hands: Hands;
   private readonly over = new AbortController();
@@ -94,6 +97,8 @@ class Player implements Stage {
   /** For which size of the screen the canvas is made. */
   private fitted = "";
   private asked = 0;
+  private tries = 0;
+  private retry = 0;
 
   constructor(root: HTMLElement, start: Begin, options: Options) {
     this.root = root;
@@ -106,8 +111,7 @@ class Player implements Stage {
     this.opened = start(this.outdate);
     this.page = this.opened.show();
     this.twin = this.open(this.page);
-    this.canvas.setAttribute("aria-hidden", "true");
-    this.canvas.hidden = true;
+    this.canvas = this.newCanvas();
     root.prepend(this.canvas);
     this.hands = new Hands(root, this, this.over.signal);
     this.hands.tops.settle(true);
@@ -237,10 +241,26 @@ class Player implements Stage {
 
   // --- the picture
 
+  private newCanvas(): HTMLCanvasElement {
+    const canvas = document.createElement("canvas");
+    const { signal } = this.over;
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.hidden = !this.isDrawn;
+    canvas.addEventListener("webglcontextlost", (event) => this.lose(event), { signal });
+    canvas.addEventListener("webglcontextrestored", () => this.start(), { signal });
+    return canvas;
+  }
   private start(): void {
     // Phones have room for only a few of them. Where the browser draws, nobody needs one.
+    clearTimeout(this.retry);
+    this.retry = 0;
     if (this.over.signal.aborted || this.painter || this.isPlain) {
       return;
+    }
+    if (this.tries > 0) {
+      const fresh = this.newCanvas();
+      this.canvas.replaceWith(fresh);
+      [this.canvas, this.fitted] = [fresh, ""];
     }
     this.painter = newPainter(this.canvas, {
       program: this.skin.flesh?.program,
@@ -249,6 +269,12 @@ class Player implements Stage {
         this.frame();
       },
     });
+    if (this.painter) {
+      this.tries = 0;
+    } else if (this.tries < TRIES) {
+      this.tries += 1;
+      this.retry = window.setTimeout(() => this.start(), PAUSE * this.tries);
+    }
     this.wait();
   }
   private wait(): void {
@@ -433,6 +459,7 @@ class Player implements Stage {
   }
   setPlain(isPlain: boolean): void {
     this.isPlain = isPlain;
+    this.tries = this.tries > 0 ? 1 : 0;
     this.start();
     this.frame();
   }
@@ -446,7 +473,7 @@ class Player implements Stage {
   // --- what happens around a page
 
   private listen(): void {
-    const { root, canvas, sheets, forced } = this;
+    const { root, sheets, forced } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
       // A long text in a field scrolls as well, and the field shows that by itself. And when we scrolled
@@ -468,8 +495,6 @@ class Player implements Stage {
     document.fonts.addEventListener("loadingdone", lettered, { signal });
     window.addEventListener("beforeprint", () => this.print(true), { signal });
     window.addEventListener("afterprint", () => this.print(false), { signal });
-    canvas.addEventListener("webglcontextlost", (event) => this.lose(event), { signal });
-    canvas.addEventListener("webglcontextrestored", () => this.start(), { signal });
   }
   private lose(event: Event): void {
     // Without this, it wouldn't come back.
@@ -514,6 +539,7 @@ class Player implements Stage {
     this.hands.tops.end();
     this.watcher.disconnect();
     cancelAnimationFrame(this.asked);
+    clearTimeout(this.retry);
     this.picture?.close();
     this.picture = undefined;
     this.painter?.close();
