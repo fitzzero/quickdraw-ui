@@ -3,10 +3,10 @@ import type { Rect } from "#board/rect";
 import type { Wire } from "#board/wire";
 import type { Ink } from "#skin/ink";
 import type { Skin } from "#skin/skin";
-import { wordsSeen } from "#web/board/arrow-words";
-import { look, where } from "#web/board/commands";
+import { look } from "#web/board/commands";
 import { Opened } from "#web/board/opened";
 import type { Corners } from "#web/board/panel";
+import { whereSeen } from "#web/board/where-seen";
 
 export interface Options {
   /** Where the strokes go, and where they come from. `alone()` is a board without a server. */
@@ -29,7 +29,8 @@ export interface Board {
   readonly look: (at: string) => void;
   /**
    * Where one sees it right now, in pixels of the element that the board is in: a page or a box, by its address. With
-   * the name of an arrow, such as "Home.Save -> Done", it's where the words of that one stand, if they have room.
+   * the name of an arrow, such as "Home.Save -> Done", it's where the words of that one stand, if they have room. From
+   * the side, a box is no rectangle there, and this is the one around it.
    */
   readonly where: (at: string) => Rect | undefined;
   /** From now on, all of it is drawn in this ink. */
@@ -41,7 +42,7 @@ export function openBoard(root: HTMLElement, options: Options): Board {
   const { surface } = opened;
   return {
     look: (at) => look(surface, at),
-    where: (at) => where(surface, at) ?? wordsSeen(surface).get(at),
+    where: (at) => whereSeen(surface, at),
     setInk: (ink) => opened.setInk(ink),
     close: () => opened.close(),
   };

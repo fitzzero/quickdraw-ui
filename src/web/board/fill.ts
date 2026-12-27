@@ -7,7 +7,7 @@ import { footOf, inOne, inPercent } from "#web/board/foot";
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 import { toolsOf } from "#web/board/toolbar";
-import { whereSelected } from "#web/board/where-selected";
+import { whereSelected } from "#web/board/where-seen";
 
 export function fill(bars: Bars, surface: Surface, field: Field, clipboard: Clipboard): void {
   const { pane, act, tools, talk } = surface;

@@ -1,4 +1,4 @@
-// Where in the window one sees what is selected, from wherever one looks.
+// Where in the window one sees something, from wherever one looks.
 import type { Rect } from "#board/rect";
 import { rectOnPane } from "#board/view";
 import { STEP } from "#engine/heights";
@@ -7,24 +7,22 @@ import { wordsSeen } from "#web/board/arrow-words";
 import { where } from "#web/board/look";
 import type { Surface } from "#web/board/surface";
 
-export function whereSelected(surface: Surface): Rect | undefined {
-  const { picked, led, camera } = surface;
-  const rect = fromFront(surface);
-  if (!rect || !camera) {
-    return rect;
-  }
+/** A box by its address, or the words of an arrow by its name. */
+export function whereSeen(surface: Surface, at: string): Rect | undefined {
+  const box = where(surface, at);
   // The words of an arrow are as high as the first layer of a page.
-  return spanAside(surface, rect, led === undefined ? faceOf(surface, picked) : STEP);
+  return from(surface, box ?? wordsSeen(surface).get(at), box ? faceOf(surface, at) : STEP);
 }
-/** A box, a sentence, or the words of an arrow. */
-function fromFront(surface: Surface): Rect | undefined {
+/** The same for whatever is selected, and that can also be a sentence. */
+export function whereSelected(surface: Surface): Rect | undefined {
   const { picked, noted, led, view, pane, sentences } = surface;
-  if (picked !== undefined) {
-    return where(surface, picked);
-  }
-  if (led !== undefined) {
-    return wordsSeen(surface).get(led);
+  const name = picked ?? led;
+  if (name !== undefined) {
+    return whereSeen(surface, name);
   }
   const words = noted && sentences.from(view.zoom).find(({ id }) => id === noted)?.rect;
-  return words ? rectOnPane(view, pane, words) : undefined;
+  return from(surface, words ? rectOnPane(view, pane, words) : undefined, 0);
 }
+/** `rect` is where it would be from the front, and `height` is how high above the board it lies. */
+const from = (surface: Surface, rect: Rect | undefined, height: number): Rect | undefined =>
+  rect && surface.camera ? spanAside(surface, rect, height) : rect;
