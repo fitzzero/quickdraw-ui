@@ -122,6 +122,30 @@ it("keeps it while a hand carries the first box there", () => {
   expect(writeText(surface.copy.shown)).toContain("    Foot: 40 high, only in empty\n");
   expect(statesOf(surface, "Page.List")).toEqual(["empty", "filled", "empty"]);
 });
+it("shows a list with its title to whoever comes, and as one likes it on paper", async () => {
+  const wire = alone(LIST);
+  const mine = surfaceOn(wire);
+  mine.pick("Page.List");
+  addState(mine, "Page.List", "empty");
+  mine.make([{ do: "set", box: "Page.List.One", facts: {}, not: ["onlyIn"] }]);
+  mine.make([
+    { do: "add", into: "Page.List", box: { name: "Hint", kind: "text", onlyIn: "empty" } },
+  ]);
+  await new Promise((then) => {
+    setTimeout(then);
+  });
+  expect(seen(mine)).toEqual(["Page", "List", "One", "Hint", "Foot"]);
+  const hers = surfaceOn(wire.seat({ id: "ada", name: "Ada" }));
+  expect(seen(hers)).toEqual(["Page", "List", "One", "Two", "Foot"]);
+  // One more press on the word shows none of them.
+  hers.choose("Page.List", undefined);
+  expect(statesOf(hers, "Page.List")).toEqual([undefined, "filled", "empty"]);
+  for (const one of [hers, hers.forPaper(hers.looks)]) {
+    expect(seen(one)).toEqual(["Page", "List", "One", "Foot"]);
+  }
+  hers.pick("Page.Foot");
+  expect(seen(hers)).toEqual(["Page", "List", "One", "Foot"]);
+});
 it("goes along with a box that gets another name or another place", () => {
   const surface = surfaceWith(LIST);
   surface.pick("Page.List");
