@@ -158,6 +158,69 @@ test("an agent's answer is drawn as one step, and with a wrong line it isn't", a
   expect(board.errors).toEqual([]);
 });
 
+test("several come back as they lay, and over a chat in their rows, and all of them are selected", async ({
+  page,
+}) => {
+  const text = `Shop: screen, 390 x 844
+  Pay: 120 high
+
+Cart: screen, 390 x 844
+
+Me: screen, 390 x 844
+
+Pay -> Cart: goes there
+`;
+  const places = { Shop: [0, 0], Cart: [550, -100], Me: [0, 1200] } as const;
+  const notes = [{ id: "buy", says: "1 Buy", at: [-300, 0] }] as const;
+  const board = await Board.with(page, text, places, false, { notes });
+  const chat = await Chat.open(page);
+  await page.bringToFront();
+  const [shop, cart] = [await board.where("Shop"), await board.where("Cart")];
+  const zoom = shop.wide / 390;
+  await board.press([shop.x + 12, shop.y - 14]);
+  await page.keyboard.down("Shift");
+  await board.press([cart.x + 12, cart.y - 14]);
+  await board.press([shop.x - 280 * zoom, shop.y + 14 * zoom]);
+  await page.keyboard.up("Shift");
+  await press(board, COPY);
+  const words = await chat.pasted();
+  expect(words).toContain("Shop: screen, 390 x 844\n  Pay: 120 high\n\nCart: screen, 390 x 844\n");
+  expect(words).toContain('Its rows, from top to bottom:\n\n"1 Buy": Shop, Cart\n');
+  expect(words).not.toContain("Me: screen");
+  // Where the mouse is.
+  await page.bringToFront();
+  await press(board, "Escape");
+  await page.mouse.move(cart.x, shop.y + 1500 * zoom);
+  await press(board, PASTE);
+  await expect(board.button("2 pages and a sentence")).toBeVisible();
+  const now = await board.kept();
+  expect(now.text).toContain("Shop 2.Pay -> Cart 2: goes there");
+  const [x = 0, y = 0] = now.places["Shop 2"] ?? [];
+  expect([now.places["Cart 2"], now.spots[1]]).toEqual([
+    [x + 550, y - 100],
+    [x - 300, y],
+  ]);
+  await press(board, "Control+z");
+  expect((await board.kept()).text).toBe(text);
+  // An agent only reads and writes words. So on another board, they stand in a row.
+  await chat.copy(words);
+  const [empty] = await Board.together(await page.context().newPage());
+  await empty.press([600, 300]);
+  await press(empty, PASTE);
+  await expect(empty.button("2 pages and a sentence")).toBeVisible();
+  const there = await empty.kept();
+  expect([there.text, there.says]).toEqual([
+    text.replace("Me: screen, 390 x 844\n\n", ""),
+    ["1 Buy"],
+  ]);
+  const [[left, top] = [NaN, NaN], [right, high] = [NaN, NaN]] = [
+    there.places["Shop"],
+    there.places["Cart"],
+  ];
+  expect([right - left > 390, high - top]).toEqual([true, 0]);
+  expect([...board.errors, ...empty.errors]).toEqual([]);
+});
+
 test("in a field, all of these keys are for the words there", async ({ page }) => {
   const board = await Board.with(page, SHOP, PLACES);
   const chat = await Chat.open(page);

@@ -5,7 +5,6 @@ import { Board, type Beside, quiet } from "./board";
 import { FACES, press } from "./die";
 
 type Point = readonly [x: number, y: number];
-const [COPY, PASTE] = ["ControlOrMeta+c", "ControlOrMeta+v"];
 const [DESK, PHONE] = [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },
@@ -224,7 +223,7 @@ test("whoever may only look moves the board with a pull, and can still copy seve
   await isNothing(ada);
   if (browserName === "chromium") {
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.keyboard.press(COPY as string);
+    await page.keyboard.press("ControlOrMeta+c");
     const text = await page.evaluate(() => navigator.clipboard.readText());
     expect(text).toContain("Its rows, from top to bottom:");
     expect(text).toContain("Shop: screen, 390 x 844");
@@ -484,32 +483,6 @@ test("the editor says how many they are, and a change there changes all of them"
   await expect(button("Scrolls")).toHaveAttribute("aria-pressed", "mixed");
   await button("Scrolls").click();
   expect((await board.kept()).text.match(/70 high, scrolls/g)).toHaveLength(2);
-  expect(board.errors).toEqual([]);
-});
-
-test("several pages come back from the clipboard as they lay, and all of them are selected", async ({
-  page,
-  browserName,
-}) => {
-  test.skip(browserName === "webkit", "Only a real press lets a page copy there");
-  const board = await open(page);
-  await board.press(await nameOf(board, "Shop"));
-  await add(board, await nameOf(board, "Cart"));
-  await add(board, await onBoard(board, [-270, 15]));
-  await page.keyboard.press(COPY as string);
-  await page.keyboard.press("Escape");
-  await page.mouse.move(...(await onBoard(board, [900, 1600])));
-  await page.keyboard.press(PASTE as string);
-  await isAbout(board, "2 pages and a sentence");
-  const { text, places, says, spots } = await board.kept();
-  expect(text).toContain("Shop 2: screen, 390 x 844\n  Pay: 120 high\n\nCart 2: screen");
-  expect(text).toContain("Shop 2.Pay -> Cart 2: goes there");
-  expect(apart(places, "Shop 2", "Cart 2")).toEqual([550, -100]);
-  expect(says).toEqual(["1 Buy", "An idea", "1 Buy"]);
-  const [x = 0, y = 0] = places["Shop 2"] ?? [];
-  expect(spots[2]).toEqual([x - 850, y - 40]);
-  await page.keyboard.press("Control+z");
-  expect((await board.kept()).text).toBe(TEXT);
   expect(board.errors).toEqual([]);
 });
 
