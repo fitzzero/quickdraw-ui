@@ -64,6 +64,34 @@ const scrollAndSize = (
     [by, side, size, between, isSizeFirst] as const,
   );
 
+type Noted = Element & { isEarly?: boolean };
+/** Notes from now on whether a script scrolls the list of this row while the browser still has it where it is. */
+const noteScripts = (row: Locator): Promise<void> =>
+  row.evaluate((element) => {
+    const view = element.closest(".v") as Noted;
+    const { scrollTop } = view;
+    view.isEarly = false;
+    view.scrollBy = (...how: unknown[]): void => {
+      view.isEarly = view.scrollTop === scrollTop;
+      Reflect.apply(Element.prototype.scrollBy, view, how);
+    };
+  });
+/**
+ * Now and then, Firefox forgets a wheel when a script scrolls the list before Firefox has done that. It does so on a page
+ * without any of our code, too. Then the row is still where it was `before`, a second later. When Firefox itself had scrolled
+ * by then, whoever takes that back is us.
+ */
+async function isForgotten(
+  row: Locator,
+  topOf: () => Promise<number>,
+  before: number,
+): Promise<boolean> {
+  for (let left = 20; left > 0 && (await topOf()) === before; left--) {
+    await row.page().waitForTimeout(50);
+  }
+  const isEarly = await row.evaluate((one) => (one.closest(".v") as Noted).isEarly === true);
+  return isEarly && (await topOf()) === before;
+}
 /** Lets both happen. In each picture, this row stands where it was, or where the hand has brought it. */
 async function goesBy(
   page: Page,
@@ -75,13 +103,17 @@ async function goesBy(
   const topOf = (): Promise<number> =>
     row.evaluate((element) => Math.round(element.getBoundingClientRect().top * 10) / 10);
   const before = await topOf();
-  const isGliding = what.includes("wheel") && test.info().project.name.startsWith("webkit");
+  const wheelIn = (browser: string): boolean =>
+    what.includes("wheel") && test.info().project.name.startsWith(browser);
+  if (wheelIn("firefox")) {
+    await noteScripts(row);
+  }
   const pictures = await inPictures(page, [row], async () => {
     await does();
-    if (isGliding) {
+    if (wheelIn("webkit")) {
       // In Safari's engine, a list glides for a moment after that. Whatever scrolls it meanwhile ends that on its way.
       await page.waitForTimeout(300);
-    } else {
+    } else if (!(wheelIn("firefox") && (await isForgotten(row, topOf, before)))) {
       await expect.poll(topOf, what).toBe(before - by);
     }
   });
@@ -155,10 +187,7 @@ for (const sizes of [
       await everyMoment(page, both, sizes, () => putAt(page, both));
     },
   );
-  test(`that's also so for the ${sizes[0]} while messages are on their way`, async ({
-    page,
-    browserName,
-  }) => {
+  test(`that's also so for the ${sizes[0]} while messages are on their way`, async ({ page }) => {
     await openTalk(page);
     await rewrite(page, WORDS);
     const [view, row] = [messages(page), messages(page).locator(".r").nth(25)];
@@ -184,10 +213,8 @@ for (const sizes of [
       );
       expect(Math.abs(now - goal), "it's on its way").toBeGreaterThan(10);
     };
-    // Now and then, Firefox forgets a wheel when a script scrolls right after it, also where nothing glides.
-    const waits = browserName === "firefox" ? [] : [16];
     // The row around it is where it goes. So that's what nobody may push.
-    await everyMoment(page, [view, row], sizes, begin, { pictures: [0], waits });
+    await everyMoment(page, [view, row], sizes, begin, { pictures: [0], waits: [16] });
   });
 }
 always(

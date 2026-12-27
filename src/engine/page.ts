@@ -500,6 +500,9 @@ export const canBePressed = ({ box, needed }: Cell): boolean =>
   (box.kind !== "picture" || needed.own.includes("onPress") || needed.group === "rows");
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
+/** Whether two boxes stand in the same one. What lies on top of that stands in none. */
+export const sharesBox = (one: Cell, other: Cell): boolean =>
+  one === other || (one.up === other.up && !isLifted(one) && !isLifted(other));
 /** Whether something on top is to stand at that side of a box which isn't on this page. Then nobody knows where it opens. */
 export function lacks({ box, stands = [] }: Cell, side: Side): boolean {
   const [way] = wayTo(side) ?? [];

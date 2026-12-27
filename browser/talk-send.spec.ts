@@ -3,6 +3,8 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import { button, draft, messages } from "./talk";
 
 const WINDOW = { width: 390, height: 700 };
+/** From one picture to the next, in milliseconds. */
+const FRAME = 16;
 test.use({ viewport: WINDOW, hasTouch: true });
 
 /** The page, with a server that takes so many milliseconds for each message. */
@@ -14,15 +16,24 @@ async function openWith(page: Page, after: number): Promise<void> {
   // From here on, time only goes by when a test says so. On a busy machine, 300 milliseconds can be more than two seconds.
   await page.clock.pauseAt(Date.now() + 60_000);
 }
-/** The server has kept this one. */
+/** It's there at once, and later the server has kept it. */
 async function expectSent(page: Page, says: string, after: number): Promise<void> {
-  await page.clock.runFor(after + 50);
   const last = messages(page).getByRole("listitem").last();
-  await expect(last).toHaveText(says, { useInnerText: true });
+  await expect(last).toHaveText(`${says}\nSending…`, { useInnerText: true });
+  await page.clock.runFor(after + 50);
+  await expect(last).toHaveText(`${says}\nSent`, { useInnerText: true });
   // They can write the next one, and nobody has pressed anything to get back there.
   await expect(draft(page)).toHaveValue("");
   await expect(draft(page)).toBeFocused();
 }
+/** Writes that at the end of the field, with a new line for each of its own. */
+async function type(page: Page, says: string): Promise<void> {
+  for (const [k, line] of says.split("\n").entries()) {
+    await page.keyboard.press(k > 0 ? "Shift+Enter" : "End");
+    await page.keyboard.type(line);
+  }
+}
+const SAYS = ["One", "Two\nin two lines", "Three"];
 /** Counts how often the field loses the focus from now on. A phone would close its keys each time. */
 const watch = (page: Page): Promise<void> =>
   draft(page).evaluate((field) => {
@@ -49,11 +60,8 @@ for (const [hand, press] of Object.entries(SENDS)) {
       await openWith(page, after);
       await draft(page).click();
       await watch(page);
-      for (const says of ["One", "Two\nin two lines", "Three"]) {
-        for (const [k, line] of says.split("\n").entries()) {
-          await page.keyboard.press(k > 0 ? "Shift+Enter" : "End");
-          await page.keyboard.type(line);
-        }
+      for (const says of SAYS) {
+        await type(page, says);
         await press(page, button(page, "Send"));
         await expectSent(page, says, after);
       }
@@ -63,6 +71,61 @@ for (const [hand, press] of Object.entries(SENDS)) {
     });
   }
 }
+
+test("three messages with a finger, one right after the other, and an answer only changes the sign below", async ({
+  page,
+}) => {
+  await openWith(page, 300);
+  await draft(page).tap();
+  await watch(page);
+  for (const says of SAYS) {
+    await type(page, says);
+    await button(page, "Send").tap();
+    await page.clock.runFor(FRAME);
+  }
+  // All of them have come in, and the server has none of them so far.
+  await page.clock.runFor(250);
+  const rows = messages(page).getByRole("listitem");
+  /** What the last three say below their words, and where each of them stands. */
+  const signs = async (): Promise<readonly string[]> =>
+    (await rows.allInnerTexts()).slice(-3).map((says) => says.split("\n").at(-1) ?? "");
+  const places = (): Promise<readonly DOMRect[]> =>
+    rows.evaluateAll((all) =>
+      all.slice(-3).map((one) => one.getBoundingClientRect().toJSON() as DOMRect),
+    );
+  expect(await signs()).toEqual(["Sending…", "Sending…", "Sending…"]);
+  // All that isn't one of these lines, from the top of the window to its end: also the field, and the button.
+  const lines = await messages(page)
+    .getByText("Sending…")
+    .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON() as DOMRect));
+  const edges = [0, ...lines.flatMap(({ top, bottom }) => [top, bottom]), WINDOW.height];
+  const look = async (): Promise<readonly string[]> => {
+    const all: string[] = [];
+    for (let k = 0; k < edges.length; k += 2) {
+      const [y, end] = [Math.ceil(edges[k] ?? 0), Math.floor(edges[k + 1] ?? 0)];
+      const clip = { x: 0, y, width: WINDOW.width, height: end - y };
+      all.push((await page.screenshot({ clip })).toString("base64"));
+    }
+    return all;
+  };
+  const [before, looks] = [await places(), await look()];
+  expect(looks).toHaveLength(4);
+  const seen: string[] = [];
+  // Its three answers come with one of these pictures each. Whatever glides after that would take 240 milliseconds.
+  for (const time of [FRAME, FRAME, FRAME, FRAME, 60, 120, 120]) {
+    await page.clock.runFor(time);
+    seen.push((await signs()).join(" "));
+    expect(await places()).toEqual(before);
+    expect(await look()).toEqual(looks);
+    await expect(draft(page)).toBeFocused();
+  }
+  expect([...new Set(seen)]).toEqual([
+    "Sent Sending… Sending…",
+    "Sent Sent Sending…",
+    "Sent Sent Sent",
+  ]);
+  expect(await losses(page)).toBe(0);
+});
 
 for (const after of [0, 300]) {
   test(`a word that isn't finished yet goes along, kept after ${after} ms`, async ({
