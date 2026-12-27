@@ -1,5 +1,5 @@
 // What an agent reads below `PAGE` when it works on a board: how to put pages in rows and write
-// sentences and remarks, without ever counting in pixels.
+// sentences and remarks, without ever counting in pixels, and which state people see first.
 
 export const BOARD_PAGE = `On a board, put pages in rows and write remarks (never in pixels):
 
@@ -11,6 +11,9 @@ write "Everyone starts here": above Sign in              writes or moves a sente
 write "Never works": at Account.Danger Zone              leaves a remark at a box
 rename "1 Start": "1 Welcome"                            changes a sentence's words in place
 remove "Everyone starts here"                            takes a sentence or remark away (without quotes, deletes a box)
+
+Whoever opens the board sees the first state of a box that has something in it, such as the rows of a list. A state that
+only says something, such as an error, waits until somebody presses its word. So draw the usual state first.
 
 Example — add a page, put rows in order, and leave a remark:
 add Reset link: screen, 390 x 844, below Sign in phone

@@ -1,6 +1,6 @@
 // What lies over the pages: what is selected, and what a hand is doing. It says where on the board, and
 // all lines and letters are as large as on a board that nobody has zoomed.
-import type { Point, Rect } from "#board/rect";
+import type { Point, Rect, Span } from "#board/rect";
 import { onPane, type Pane, type View } from "#board/view";
 import type { Composer } from "#engine/frame";
 import type { Cell } from "#engine/page";
@@ -12,6 +12,11 @@ import type { Sheet } from "#web/board/sheets";
 import type { Letters as LetterStore } from "#web/letters/letters";
 
 type Clip = ReturnType<typeof clipOf>;
+/** How far a thin line goes on beyond what it's about, and how long the two ends of a length are. */
+const [BEYOND, END] = [14, 9];
+/** What stands beside such a line: so much room it has on its patch, and so much there is up to the ends of the line. */
+const [PAD, FREE] = [5, 6];
+
 export interface Look {
   readonly edge?: Color;
   readonly fill?: Color;
@@ -130,18 +135,53 @@ export class Over {
       : { x: middle - thick / 2, y: a[1], wide: thick, high: b[1] - a[1] };
     this.composer.shapes.box(rect, { place: this.window, fill: color, round: thick / 2 });
   }
-  /** A few words at the lower end of something, on a patch of their own. */
-  says(words: string, { x, y, wide, high }: Rect): void {
-    const [right, bottom] = onPane(this.view, this.pane, [x + wide, y + high]);
-    const letters = { ...this.ink.lettering.letters, size: 12, weight: 600, line: 20 };
-    const own = this.wideOf(words, letters) + 12;
-    const at: Point = [
-      Math.min(right + 6, this.pane.wide - own - 6),
-      Math.min(bottom + 6, this.pane.high - 26),
+  /** Thin lines that say why something stands where it does, how far away the next one is, or how large it is. */
+  spans(all: readonly Span[], color: Color): void {
+    for (const [x, y, toX, toY, says] of all) {
+      const from = onPane(this.view, this.pane, [x, y]);
+      const to = onPane(this.view, this.pane, [toX, toY]);
+      const isAcross = Math.abs(to[0] - from[0]) >= Math.abs(to[1] - from[1]);
+      this.thin(from, to, isAcross, says === undefined ? BEYOND : 0, color);
+      if (says !== undefined) {
+        this.thin(from, from, !isAcross, END / 2, color);
+        this.thin(to, to, !isAcross, END / 2, color);
+      }
+      if (says) {
+        this.beside(says, from, to, isAcross, color);
+      }
+    }
+  }
+  /** One pixel thick, and so much longer at both ends. On whole pixels of the screen, it's as sharp as the edge of a page. */
+  private thin(one: Point, two: Point, isAcross: boolean, more: number, fill: Color): void {
+    const sharp = (at: number): number => Math.round(at * this.density) / this.density;
+    const [across, down] = isAcross ? [more, 0] : [0, more];
+    const [x, y] = [
+      sharp(Math.min(one[0], two[0]) - across),
+      sharp(Math.min(one[1], two[1]) - down),
     ];
-    const rect = { x: at[0], y: at[1], wide: own, high: 20 };
-    this.composer.shapes.box(rect, { place: this.window, fill: this.tint.hand, round: 5 });
-    this.words(words, letters, [at[0] + 6, at[1]], this.tint.raised);
+    const wide = Math.max(1, sharp(Math.max(one[0], two[0]) + across - x));
+    const high = Math.max(1, sharp(Math.max(one[1], two[1]) + down - y));
+    this.patch({ x, y, wide, high }, { fill, round: 0 });
+  }
+  /** In the middle of such a line, or beside it where that is too short for the words. They stay in sight. */
+  private beside(words: string, from: Point, to: Point, isAcross: boolean, fill: Color): void {
+    const { ink, pane } = this;
+    const letters = { ...ink.lettering.letters, size: 11, weight: 600, line: 16 };
+    const [wide, high] = [this.wideOf(words, letters) + PAD * 2, letters.line];
+    const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const isShort = long < (isAcross ? wide : high) + FREE * 2;
+    const [x, y] = [(from[0] + to[0] - wide) / 2, (from[1] + to[1] - high) / 2];
+    const [left, top] = [
+      isShort && !isAcross ? from[0] + END : x,
+      isShort && isAcross ? from[1] + END : y,
+    ];
+    const [first, last] = [(pane.left ?? 0) + FREE, pane.wide - (pane.right ?? 0) - FREE];
+    const rect = {
+      ...{ x: Math.max(first, Math.min(left, last - wide)), wide },
+      ...{ y: Math.max(FREE, Math.min(top, pane.high - pane.bottom - high)), high },
+    };
+    this.patch(rect, { fill, round: 4 });
+    this.words(words, letters, [rect.x + PAD, rect.y], this.tint.raised);
   }
   /** Words that begin at this point of the window, always in this size. */
   words(words: string, letters: Letters, at: Point, ink: Color): void {

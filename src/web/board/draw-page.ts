@@ -5,11 +5,11 @@ import { cut } from "#board/cut";
 import type { Reading } from "#board/reading";
 import { between, type Point, type Rect } from "#board/rect";
 import type { Thing } from "#board/thing";
-import { type Act, draftOf, type Ghost, type Tells } from "#web/board/act";
+import { type Act, draftOf, type Ghost, type Over, type Tells } from "#web/board/act";
 import { addPage, pageOfPull, showPage } from "#web/board/add-page";
 import { isLine } from "#web/board/draw-box";
-import type { Over } from "#web/board/over";
 import type { Sheet } from "#web/board/sheets";
+import { PageSnapping, type Reach } from "#web/board/snap-page";
 import type { Surface } from "#web/board/surface";
 
 /** Nobody means a page who pulls less than this, in pixels of the window. */
@@ -31,13 +31,18 @@ export class DrawPage implements Act {
   private readonly from: Point;
   private readonly slack: number;
   private readonly alone: Alone;
+  private readonly snapping: PageSnapping;
   private to: Point;
   private page: Rect | undefined;
   private reading: Reading | undefined;
 
-  constructor(surface: Surface, from: Point, alone: Alone) {
+  constructor(surface: Surface, from: Point, alone: Alone, reach?: Reach) {
     [this.surface, this.from, this.to, this.alone] = [surface, from, from, alone];
     this.slack = alone.slack / surface.view.zoom;
+    this.snapping = new PageSnapping(surface, reach, []);
+  }
+  get isBusy(): boolean {
+    return this.snapping.isStale;
   }
   private get isLine(): boolean {
     const { from, to, slack, surface } = this;
@@ -46,9 +51,10 @@ export class DrawPage implements Act {
   move(at: Point): void {
     const { surface, from, alone } = this;
     this.to = at;
+    this.snapping.listen();
     const { wide, high } = between(from, at);
     const isBig = Math.min(wide, high) * surface.view.zoom > LEAST;
-    this.page = isBig && !this.isLine ? pageOfPull(surface, from, at, alone.thing) : undefined;
+    this.page = isBig && !this.isLine ? this.placed(pageOfPull(from, at, alone.thing)) : undefined;
     const crossed = this.isLine
       ? surface.sheetAt([(from[0] + at[0]) / 2, (from[1] + at[1]) / 2])
       : undefined;
@@ -56,6 +62,11 @@ export class DrawPage implements Act {
     const { reading } = this;
     this.ghosts =
       reading && crossed ? [{ page: crossed.name, laid: reading.after, box: reading.box }] : [];
+  }
+  /** A page has the size of a screen, so only its corner is where the hand has pulled it. A part is also as wide. */
+  private placed(raw: Rect): Rect {
+    const { snapping, alone } = this;
+    return alone.thing === undefined ? snapping.put(raw, "drawn").rect : snapping.draw(raw);
   }
   private cut({ laid, at }: Sheet): Reading | undefined {
     const on = ([x, y]: Point): Point => [x - at[0], y - at[1]];
@@ -74,11 +85,16 @@ export class DrawPage implements Act {
       alone.onMade(made);
     }
   }
+  get hints(): PageSnapping["hints"] {
+    return this.snapping.hints;
+  }
   get tells(): Tells {
-    return { does: "draws", draft: draftOf(between(this.from, this.to)) };
+    const { page, snapping, from, to } = this;
+    const draft = draftOf(page ?? between(from, to));
+    return { does: "draws", draft, ...(page && { lines: snapping.lines }) };
   }
   show(over: Over): void {
-    const { from, to, page } = this;
+    const { from, to, page, snapping } = this;
     const { hand } = over.tint;
     const drawn = between(from, to);
     if (this.isLine) {
@@ -87,6 +103,7 @@ export class DrawPage implements Act {
     }
     if (page) {
       showPage(over, page);
+      snapping.show(over);
     }
     over.box(drawn, { edge: over.tint.soft, line: 1, round: 4 });
   }

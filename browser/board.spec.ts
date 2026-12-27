@@ -215,9 +215,11 @@ test("from afar a hand takes a whole page, and one finger pushes the board", asy
   // Its box is there, but nobody could mean that.
   await board.pull(photo, [photo[0] - 200, photo[1] + 60]);
   const [x] = await board.spot("Page.Photo");
-  expect(Math.round(x - photo[0])).toBe(-200);
+  // It snaps to a line or a dot around there.
+  expect(Math.abs(x - photo[0] + 200)).toBeLessThan(17);
   expect((await board.kept()).text).toBe(text);
   test.skip(browserName !== "chromium", "Only Chrome lets a test move a finger");
+  await page.keyboard.press("Escape");
   await page.setViewportSize(PHONE);
   const phone = await Board.join(page);
   const [from, before] = [await phone.spot("Page 2"), await phone.kept()];
@@ -230,7 +232,8 @@ test("from afar a hand takes a whole page, and one finger pushes the board", asy
   await page.keyboard.press("Home");
   const { places } = await phone.kept();
   const near = await phone.spot("Page 2", 0.5, 0.8);
-  await phone.pull(near, [near[0] + 20, near[1] - 150]);
+  // Not up, because one that hangs out of the window goes back into it.
+  await phone.pull(near, [near[0] + 20, near[1] + 150]);
   const after = await phone.kept();
   expect(after.text).toBe(text);
   expect(after.places["Page"]).toEqual(places["Page"]);
@@ -349,8 +352,8 @@ test("the view stays where the hand left it, and a new page comes into sight", a
   const board = await Board.open(page);
   await board.draw("Page", [300, 100], [500, 640]);
   const first = await board.where("Page");
-  // It begins where the hand did, and only goes up as far as it has to.
-  expect(first.x).toBeCloseTo(300, 0);
+  // It begins on the dot beside the one where the hand did, and only goes up as far as it has to.
+  expect(Math.abs(first.x - 300)).toBeLessThan(17);
   expect(first.y + first.high).toBeLessThan(DESK.height - 40);
   await board.draw("Page", [820, 100], [1020, 640]);
   expect(await board.where("Page")).toEqual(first);

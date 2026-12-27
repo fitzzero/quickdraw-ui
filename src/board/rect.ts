@@ -4,6 +4,8 @@ import type { Rect } from "#engine/shape";
 
 export type { Rect, Way };
 export type Point = readonly [x: number, y: number];
+/** A thin line from one point to another, and what stands beside it. */
+export type Span = readonly [x: number, y: number, toX: number, toY: number, says?: string];
 const BOTH = [0, 1] as const;
 
 export const other = (way: Way): Way => (way === 0 ? 1 : 0);

@@ -10,6 +10,7 @@ import {
   PAGE_GAP,
   type Pane,
   reveal,
+  type Taken,
   type View,
   WORDS_GAP,
 } from "#board/view";
@@ -104,6 +105,8 @@ export class Surface {
   plan: Act | undefined;
   /** What a hand does for as long as one of them is chosen. */
   readonly tools = new Tools(() => this.turn());
+  /** Somebody holds the key for that right now. So nothing that they pull clicks into anything. */
+  isLoose = false;
   /** In the last picture, boxes were on their way, or in somebody's hand. */
   isMoving = false;
   /** Where a box was drawn right before, where it landed, and when that was. */
@@ -420,12 +423,15 @@ export class Surface {
    * that page itself.
    */
   freePlace(rect: Rect, but?: string): Rect {
+    return freePlace(rect, this.takenBut(but), this.view, this.pane);
+  }
+  /** Whatever a page can't lie on. */
+  takenBut(but?: string): readonly Taken[] {
     const pages = this.sheets.all.filter(({ name }) => name !== but);
-    const taken = [
+    return [
       ...pages.map((sheet) => ({ ...rectOn(sheet), gap: PAGE_GAP })),
       ...this.sentences.all.map((one) => ({ ...one.rect, gap: WORDS_GAP })),
     ];
-    return freePlace(rect, taken, this.view, this.pane);
   }
   /** The nearest one beside a page, for another page that is as large. Beside a box, there is none. */
   placeBeside(page: string): Rect | undefined {

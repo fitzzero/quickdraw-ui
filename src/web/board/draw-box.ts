@@ -5,10 +5,10 @@ import type { Laid } from "#board/lay";
 import { type Pull, type Reading, steady } from "#board/reading";
 import { between, type Point, type Rect } from "#board/rect";
 import { leastHighOf, type Thing } from "#board/thing";
-import { type Act, draftOf, type Follow, type Ghost, type Tells } from "#web/board/act";
+import { type Act, draftOf, type Follow, type Ghost, type Over, type Tells } from "#web/board/act";
 import { Finder } from "#web/board/finder";
-import type { Over } from "#web/board/over";
 import { saysSame, type Sheet } from "#web/board/sheets";
+import { BoxSnapping, type Reach } from "#web/board/snap-box";
 import type { Surface } from "#web/board/surface";
 
 /** Whoever draws the next box within so many milliseconds hasn't seen where the last one went. */
@@ -43,8 +43,11 @@ export class DrawBox implements Act {
   /** How far off this hand may be, in pixels of the page. */
   private readonly slack: number;
   private readonly last: Surface["last"];
+  /** Where the hand is, but it doesn't tremble along. That decides where the box lands. */
   private to: Point;
+  private hand: Point;
   private readonly making: Making;
+  private readonly snapping: BoxSnapping;
   /** What looks for a place, and up to where the hand had pulled for that. */
   private finder: Finder;
   private searched: Point | undefined;
@@ -54,14 +57,15 @@ export class DrawBox implements Act {
     surface: Surface,
     { name, box, laid, at }: Sheet,
     from: Point,
-    slack: number,
+    reach: Reach,
     making: Making = {},
   ) {
     [this.surface, this.page, this.box, this.making] = [surface, name, box, making];
     [this.laid, this.corner] = [laid, at];
-    this.slack = slack / surface.view.zoom;
+    this.slack = reach.slack / surface.view.zoom;
+    this.snapping = new BoxSnapping(surface, reach, []);
     this.from = [from[0] - at[0], from[1] - at[1]];
-    this.to = this.from;
+    [this.to, this.hand] = [this.from, this.from];
     const { last } = surface;
     const isQuick = last?.page === name && performance.now() - last.when < QUICK;
     this.last = isQuick ? last : undefined;
@@ -89,17 +93,20 @@ export class DrawBox implements Act {
     return !this.isLine && Math.min(drawn.wide, drawn.high) * surface.view.zoom > LEAST;
   }
   get isBusy(): boolean {
-    return this.isBox && this.searched !== this.to;
+    return this.isBox && (this.searched !== this.to || this.snapping.isStale);
   }
   move([x, y]: Point): void {
-    const { corner, slack } = this;
-    const to = steady(this.to, [x - corner[0], y - corner[1]], slack);
+    const { corner, slack, snapping } = this;
+    const isOther = snapping.isStale;
+    snapping.listen();
+    this.hand = [x - corner[0], y - corner[1]];
+    const to = steady(this.to, this.hand, slack);
     if (to[0] !== this.to[0] || to[1] !== this.to[1]) {
       this.to = to;
     }
     if (!this.isBox) {
       this.cut();
-    } else if (this.isBusy || this.finder.isBusy) {
+    } else if (isOther || this.isBusy || this.finder.isBusy) {
       this.look(performance.now() + LONG);
     }
   }
@@ -124,7 +131,8 @@ export class DrawBox implements Act {
       this.found(landing === "none" ? undefined : landing);
     }
   }
-  private found(reading: Reading | undefined): void {
+  private found(landing: Reading | undefined): void {
+    const reading = this.snapping.fit(landing, this.finder.pulled, this.corner);
     this.reading = reading;
     this.ghosts = reading ? [{ page: this.page, laid: reading.after, box: reading.box }] : [];
   }
@@ -145,6 +153,7 @@ export class DrawBox implements Act {
     const sheet = this.surface.sheetNamed(this.page);
     if (sheet && !saysSame(sheet.box, this.box)) {
       this.laid = sheet.laid;
+      this.snapping.forget();
       this.anew();
       if (!this.isBox) {
         this.cut();
@@ -166,21 +175,26 @@ export class DrawBox implements Act {
     const box = surface.copy.whereIs(reading.box);
     if (reading.how !== "cut") {
       surface.last = { page, drawn, rect: reading.rect, when: performance.now() };
-      surface.choice = finder.choiceFor(box);
+      surface.choice = finder.choiceFor(box, reading);
     }
     surface.pick(box);
     making.onMade?.(box);
   }
-  /** On the board, and not on the page. */
+  /** What the hand has pulled right now, on the board. */
   private get pulled(): Rect {
-    const { drawn, corner } = this;
-    return { ...drawn, x: drawn.x + corner[0], y: drawn.y + corner[1] };
+    const { from, hand, corner } = this;
+    const rect = between(from, hand);
+    return { ...rect, x: rect.x + corner[0], y: rect.y + corner[1] };
+  }
+  get hints(): BoxSnapping["hints"] {
+    return this.snapping.hints;
   }
   get tells(): Tells {
-    return { does: "draws", draft: draftOf(this.pulled) };
+    return { does: "draws", draft: draftOf(this.pulled), lines: this.snapping.lines };
   }
   show(over: Over): void {
-    const { pulled: rect } = this;
+    const { pulled: rect, snapping } = this;
+    snapping.show(over);
     if (this.isLine) {
       over.line(rect, over.tint.hand);
     } else {

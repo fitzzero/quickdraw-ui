@@ -98,7 +98,7 @@ export class Other {
   }
   /** Paints what they have selected, and what they are pulling. */
   mark(over: Over, color: Color): void {
-    const { rect, draft, shownBox, surface } = this;
+    const { rect, draft, hand, shownBox, surface } = this;
     if (rect) {
       // Around one's own ring, in case both have selected the same box.
       over.box(rect, { edge: color, line: 2, out: 6, round: 8 * over.view.zoom + 6 });
@@ -109,6 +109,7 @@ export class Other {
       const look = { edge: color, fill: (color & 0xffffff00) | 0x1a, line: 1.5, round: 6 };
       over.box({ x, y, wide, high }, look);
     }
+    over.spans(hand.lines ?? [], color);
   }
   remove(): void {
     this.pointer.remove();

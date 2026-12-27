@@ -25,7 +25,7 @@ const BAR = pageOf(`Page: screen, 390 x 844
 
 const pressed = (laid: Laid, at: Point, thing: Thing): ReturnType<typeof asThing> | undefined => {
   const best = bestAt(laid, at, land(laid, pullAround(laid, at, thing, 9)));
-  return best && asThing(laid, best, thing, true);
+  return best && asThing(laid, best, thing, at);
 };
 /** The lines that weren't there before, without the room in front of them. */
 function news(laid: Laid, at: Point, thing: Thing): string {
@@ -35,6 +35,23 @@ function news(laid: Laid, at: Point, thing: Thing): string {
   return lines.filter((line) => !before.includes(line)).join("\n");
 }
 
+it("goes to the side where somebody presses, also when it's as wide as its column at first", () => {
+  const card = pageOf(`Page: screen, 390 x 844
+  Card: 300 high`);
+  for (const [laid, y] of [
+    [EMPTY, 420],
+    [card, 160],
+  ] as const) {
+    for (const thing of ["text", "title", "field", "toggle", "button", "link"] as const) {
+      const at = [20, 195, 370].map((x) => news(laid, [x, y], thing).split(", ").slice(1).join());
+      expect(at, thing).toEqual(["left middle", "middle", "right middle"]);
+    }
+  }
+  // At the top it begins at the left edge anyway, wherever that is.
+  expect([20, 195, 370].map((x) => news(EMPTY, [x, 20], "text"))).toEqual(
+    Array.from({ length: 3 }, () => "  Text: text"),
+  );
+});
 it("is as large as itself, at the place where somebody presses", () => {
   const [top, middle, low]: readonly Point[] = [
     [40, 20],
@@ -134,7 +151,7 @@ it("keeps the width that somebody pulls, and words are as high as they need", ()
   const pull = { from: [40, 100], to: [200, 190], slack: 9 } as const;
   const lineOf = (thing: Thing): string => {
     const [best] = land(EMPTY, pull);
-    const { after } = (best && asThing(EMPTY, best, thing, false)) ?? {};
+    const { after } = (best && asThing(EMPTY, best, thing)) ?? {};
     return after ? (writeText(after.tree).split("\n")[1]?.trim() ?? "") : "";
   };
   expect(lineOf(undefined)).toBe("Box: 160 x 92");
