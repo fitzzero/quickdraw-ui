@@ -259,7 +259,7 @@ test("40 random hands, two at one board, while their lines break", async ({ page
     await page.waitForTimeout(250);
     return page.screenshot({
       clip: { x, y: 44, width: 699, height: 616 },
-      style: ".bar, .say, .hint, .others { visibility: hidden }",
+      style: ".bar, .say, .hint, .others, .people { visibility: hidden }",
     });
   };
   // Whatever has happened, both see the same board once everything has arrived.

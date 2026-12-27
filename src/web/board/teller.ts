@@ -59,6 +59,11 @@ export class Teller {
       this.soon = window.setTimeout(() => this.tell(), wait);
     }
   }
+  /** The board goes past below a mouse that nobody moves. So that one doesn't point at anything. */
+  rest(): void {
+    this.at = undefined;
+    this.stir();
+  }
   /** Somebody hasn't heard it yet, or can have forgotten it. */
   repeat(): void {
     this.said = "";
