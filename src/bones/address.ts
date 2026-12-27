@@ -160,3 +160,8 @@ export const whole = (tree: Tree, box: Box): Box =>
 
 /** What is inside a box, or inside the part it repeats. */
 export const insideOf = (tree: Tree, box: Box): readonly Box[] => partOf(tree, box).inside ?? [];
+/** Where the part stands that the box at this address repeats, or the box itself. */
+export function partAt(tree: Tree, path: string, { same }: Box): string {
+  const part = same === undefined ? undefined : find(tree, same);
+  return part ? partAt(tree, part.path, part.box) : path;
+}

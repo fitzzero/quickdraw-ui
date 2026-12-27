@@ -3,9 +3,9 @@
 // it goes away, the HTML is the page.
 import type { Filled } from "#draw/fill";
 import type { Checks } from "#engine/checks";
-import { type Page, prepare } from "#engine/page";
 import { open, type Opened, type Screen } from "#engine/screen";
-import { inDark, inLight, type Skin } from "#skin/skin";
+import type { Skin } from "#skin/skin";
+import { Arrival, type Place } from "#web/arrive";
 import { Hands, type Stage } from "#web/hands";
 import { newPainter, type WebPainter } from "#web/painter";
 import { type Now, Picture, type Touched } from "#web/picture";
@@ -26,7 +26,9 @@ export interface Playing {
    * Shows the page with other values, or another page. When this comes back, the HTML is right: call it
    * inside of a press, and the keyboard of an iPhone opens for a field that comes with it.
    */
-  readonly show: <S extends object>(page: Filled | Screen<S>) => void;
+  readonly show: <S extends object>(page: Filled | Screen<S>, how?: How) => void;
+  /** Where somebody is on the page right now. An app keeps that with the address, such as in `history.state`. */
+  readonly place: () => Place;
   /** Lets the browser draw it, or the engine again. Nothing moves then. */
   readonly setPlain: (isPlain: boolean) => void;
   /**
@@ -38,6 +40,22 @@ export interface Playing {
   readonly measure: () => void;
   /** Ends it, and the state of its screen. The page stays in its element, as HTML that nobody looks after. */
   readonly close: () => void;
+}
+
+/** How a page is shown. */
+export interface How {
+  /**
+   * Where somebody was on it before. It begins there, and whatever comes in the next two seconds is put right for that, as
+   * long as they do nothing themselves.
+   *
+   * Without that, another page begins at its start, and its title has the focus. What both pages have stays where it is,
+   * such as the sidebar. The same page with other values stays as it is altogether. So say `"start"` when it's about
+   * something else now, such as the next chat. A screen with a state of its own begins anew, so there it goes without
+   * saying.
+   */
+  readonly at?: Place | "start" | undefined;
+  /** Another skin that comes with it, in the same picture. */
+  readonly skin?: Skin | undefined;
 }
 
 /**
@@ -53,7 +71,8 @@ export function play<S extends object>(
 ): Playing {
   const player = new Player(root, begin(page), options);
   return {
-    show: (next) => player.show(begin(next)),
+    show: (next, how = {}) => player.show(begin(next), how, "start" in next),
+    place: () => player.place(),
     setPlain: (isPlain) => player.setPlain(isPlain),
     wear: (skin) => player.wear(skin),
     measure: () => player.measure(),
@@ -81,7 +100,6 @@ class Player implements Stage {
   private readonly sheets: Sheets;
   private readonly hands: Hands;
   private readonly over = new AbortController();
-  private readonly night = matchMedia("(prefers-color-scheme: dark)");
   private readonly calm = matchMedia("(prefers-reduced-motion: reduce)");
   /** Somebody gives everything colors of their own, so that they can read it. */
   private readonly forced = matchMedia("(forced-colors: active)");
@@ -98,6 +116,7 @@ class Player implements Stage {
   private page: Filled;
   /** The state has changed, and the page doesn't show that yet. */
   private isOld = false;
+  private readonly arrival: Arrival;
   /** A field that shows what somebody typed. By the next frame, it's what the state says. */
   private typed: Spot | undefined;
   private painter: WebPainter | undefined;
@@ -124,6 +143,7 @@ class Player implements Stage {
     this.skin = options.skin;
     this.isPlain = options.isPlain ?? false;
     this.sheets = new Sheets(root);
+    this.arrival = new Arrival(root);
     root.classList.add("qd");
     this.opened = start(this.outdate);
     this.page = this.opened.show();
@@ -145,21 +165,32 @@ class Player implements Stage {
     this.sheets.open(page, this.skin);
     // Whatever somebody typed there, it isn't this page.
     this.typed = undefined;
-    const twin = new Twin(this.root, this.prepared(page), page.values, this.options.checks);
+    const shown = this.sheets.pageIn(page, this.skin);
+    const twin = new Twin(this.root, shown, page.values, this.options.checks);
     twin.zoom = this.zoomNow();
     // It begins with the first rows of a long list. One may see others, or more of them.
     twin.reach();
     return twin;
   }
-  private prepared({ drawing, screen }: Filled): Page {
-    const { skin, night } = this;
-    return prepare(drawing, screen, night.matches ? inDark(skin) : inLight(skin));
-  }
-  show(start: Begin): void {
+  /** `isAnew` says that its state begins anew. */
+  show(start: Begin, { at, skin = this.skin }: How, isAnew: boolean): void {
     this.opened.close();
     this.opened = start(this.outdate);
     this.isOld = false;
-    this.follow(this.opened.show());
+    const page = this.opened.show();
+    const isSame = this.isOn(page);
+    if (isSame && skin !== this.skin) {
+      this.wear(skin);
+    }
+    this.use(skin);
+    this.follow(page, at ?? (isAnew || !isSame ? "start" : undefined));
+  }
+  private isOn({ drawing, screen }: Filled): boolean {
+    return drawing === this.page.drawing && screen === this.page.screen;
+  }
+  place(): Place {
+    this.update();
+    return this.arrival.placeOn(this.twin, this.page.drawing);
   }
   /** Something came in. With the next frame, the page shows it, whatever else comes until then. */
   private readonly outdate = (): void => {
@@ -177,10 +208,14 @@ class Player implements Stage {
       this.follow(this.opened.show());
     }
   }
-  private follow(page: Filled): void {
-    const { drawing, screen } = this.page;
+  /** `at` says that somebody comes to this page. Without it, only what it shows has changed. */
+  private follow(page: Filled, at?: How["at"]): void {
+    const isSame = this.isOn(page);
+    if (at || !isSame) {
+      this.arrival.begin(at, { twin: this.twin, tree: this.page.drawing, isSame });
+    }
     this.page = page;
-    if (page.drawing === drawing && page.screen === screen) {
+    if (isSame) {
       const { parts, isMoved } = this.twin.follow(page.values);
       for (const part of parts) {
         this.change({ part });
@@ -196,16 +231,29 @@ class Player implements Stage {
     if (this.twin.settle()) {
       this.ask();
     }
+    this.arrive();
+    if (!isSame) {
+      // Only now, so nobody sees it anywhere else first.
+      this.renew();
+    }
+  }
+  /** Whoever has just come is where they belong, whatever has come in since. */
+  private arrive(): void {
+    if (this.arrival.arrive(this.twin, this.page.drawing)) {
+      this.twin.reach();
+      this.draw();
+    }
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
     this.sheets.close();
+    this.picture?.close();
+    this.picture = undefined;
     this.root.replaceChildren(this.canvas);
     this.twin = this.open(page);
     // Its boxes are others, and a browser says anew what the mouse is on.
     this.touched = NOBODY;
     this.sheets.color(!this.isDrawn);
-    this.renew();
   }
 
   // --- the picture
@@ -378,31 +426,37 @@ class Player implements Stage {
   }
   wear(skin: Skin): void {
     this.update();
-    const { twin, sheets, picture, page, painter } = this;
-    const isOther = skin.flesh !== this.skin.flesh;
-    if (this.isDrawn && !isOther && !this.calm.matches) {
+    const { twin, sheets, picture, page } = this;
+    if (this.isDrawn && skin.flesh === this.skin.flesh && !this.calm.matches) {
       picture?.leave(this.now(performance.now()));
     }
-    this.skin = skin;
-    twin.wear(this.prepared(page), () => {
+    twin.wear(sheets.pageIn(page, skin), () => {
       sheets.close();
       sheets.open(page, skin);
       sheets.color(!this.isDrawn);
     });
     picture?.wear();
+    this.use(skin);
+    this.draw();
+  }
+  /** Whatever comes from now on wears this skin. */
+  private use(skin: Skin): void {
+    const { painter } = this;
+    const isOther = skin.flesh !== this.skin.flesh;
+    this.skin = skin;
     if (isOther && painter) {
-      // Until that one is ready, the browser draws.
+      // It needs another program. Until that one is ready, the browser draws.
       painter.use(skin.flesh?.program);
       this.turn(false);
-      this.wait();
+      requestAnimationFrame(() => this.wait());
     }
-    this.draw();
   }
   setPlain(isPlain: boolean): void {
     this.isPlain = isPlain;
     this.frame();
   }
   measure(): void {
+    this.arrive();
     this.picture?.move();
     this.isDue = true;
     this.frame();
@@ -411,20 +465,26 @@ class Player implements Stage {
   // --- what happens around a page
 
   private listen(): void {
-    const { root, canvas, night, forced } = this;
+    const { root, canvas, sheets, forced } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
       // A long text in a field scrolls as well, and the field shows that by itself. And when we scrolled
       // to keep something in its place, the picture shows that already.
       const isField = target instanceof HTMLInputElement;
       if (target instanceof Element && !isField && this.twin.isScrolled(target)) {
+        this.arrival.end();
         this.draw();
       }
     };
     root.addEventListener("scroll", scrolled, { signal, capture: true, passive: true });
-    night.addEventListener("change", () => this.changeSkin(), { signal });
+    sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
-    document.fonts.addEventListener("loadingdone", () => this.renew(), { signal });
+    const lettered = (): void => {
+      // Lines can break elsewhere now, so whatever is below them stands elsewhere, too.
+      this.arrive();
+      this.renew();
+    };
+    document.fonts.addEventListener("loadingdone", lettered, { signal });
     window.addEventListener("beforeprint", () => this.print(true), { signal });
     window.addEventListener("afterprint", () => this.print(false), { signal });
     canvas.addEventListener("webglcontextlost", (event) => this.lose(event), { signal });
@@ -441,7 +501,7 @@ class Player implements Stage {
   /** The HTML stays, and its style sheets know both sides already. */
   private changeSkin(): void {
     this.update();
-    this.twin.wear(this.prepared(this.page), () => undefined);
+    this.twin.wear(this.sheets.pageIn(this.page, this.skin), () => undefined);
     this.renew();
   }
   /** On paper, words are better than a picture of them, and scrolling boxes open to their full height. */
@@ -468,6 +528,7 @@ class Player implements Stage {
 
   close(): void {
     this.opened.close();
+    this.arrival.end();
     this.over.abort();
     this.hands.tops.end();
     this.watcher.disconnect();
