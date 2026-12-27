@@ -19,7 +19,7 @@ import {
 } from "#draw/index";
 import { type Cell, type Cells, isLifted, isScroller, type Page, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
-import { withoutNames } from "#skin/skin";
+import { larger, withoutNames } from "#skin/skin";
 
 const pageOf = (tree: Tree, address: string): Page => prepare(tree, address, bones);
 const names = ({ cells }: Cells): readonly string[] => cells.map(({ box: { name } }) => name);
@@ -272,4 +272,24 @@ it("makes a page of a drawing that no code gives anything", () => {
   // It looks as it does in the app.
   const inApp = cell(pageOf(chats, "Chats"), "Chat").rows?.cells[0];
   expect(cell(page, "Chat").look).toEqual(inApp?.look);
+});
+
+it("lets boxes grow with larger words, also where the drawing says how high they are", () => {
+  const tree = drawing({
+    Home: screen({
+      Bar: row.high(64)({ Logo: picture.wide(40).high(40), Save: button.wide(90) }),
+      Chat: row.many.high(80)({ Side: column({ Name: text }) }),
+    }),
+  });
+  const sizes = (by: number): unknown => {
+    const page = prepare(tree, "Home", larger(bones, by));
+    const { rows, pitch } = cell(page, "Chat");
+    const side = rows?.cells.find(({ box: { name } }) => name === "Side");
+    // Whatever holds others in a low row has little room. It's as low as before, for its words.
+    const isLow = side?.look.padY === bones.low?.pad?.[0 as never];
+    return [cell(page, "Bar").size, cell(page, "Logo").size, cell(page, "Save").size, pitch, isLow];
+  };
+  const gap = (bones.kinds.screen?.gap ?? 0) as number;
+  expect(sizes(1)).toEqual([[-1, 64], [40, 40], [90, -1], 80 + gap, sizes.length === 1]);
+  expect(sizes(1.5)).toEqual([[-1, 96], [40, 40], [90, -1], 120 + gap, sizes.length === 1]);
 });

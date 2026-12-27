@@ -20,7 +20,7 @@ const [HOVER, PRESS] = [140, 70];
 const shineOf = (halo: Halo | "none" | undefined, color: Color): Shine => {
   const { far = 0, soft, strong } = halo === undefined || halo === "none" ? NONE : halo;
   const seen = Math.round(seenOf(color) * Math.min(1, Math.max(0, strong)));
-  return { far, soft, ink: ((color & 0xffffff00) | seen) >>> 0 };
+  return { far, soft, ink: seen === 0 ? 0 : ((color & 0xffffff00) | seen) >>> 0 };
 };
 const NONE: Halo = { soft: 0, strong: 0 };
 

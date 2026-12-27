@@ -1,0 +1,104 @@
+import { expect, it } from "vitest";
+import { Shapes } from "#engine/shape";
+import {
+  canSee,
+  flatOf,
+  GROUND,
+  groundOf,
+  kindOf,
+  mix,
+  mixColor,
+  MORE,
+  type Numbers,
+  numbersOf,
+  put,
+  read,
+  RICH,
+} from "#flesh/numbers";
+import type { Settled } from "#skin/skin";
+
+const NOTHING = { far: 0, soft: 0, ink: 0 };
+const PLAIN: Settled = { fill: 0, edge: 0, ink: 0xff, shadow: NOTHING, glow: NOTHING };
+const GLASS: Settled = {
+  ...PLAIN,
+  fill: { from: 0x20304050, to: 0x40506070, goes: "right" },
+  edge: { from: 0xff0000ff, via: 0x00ff00ff, to: 0x0000ffff, goes: "up right" },
+  shadow: { far: -6, soft: 14.5, ink: 0x00000080 },
+  glow: { far: 2, soft: 30, ink: 0x7c4dff99 },
+};
+const LINE = { line: 1.5, round: 14 };
+const RECT = { x: 10, y: 20.5, wide: 300, high: 72 };
+
+it("keeps everything that a box has in two shapes, and finds it there again", () => {
+  const shapes = new Shapes(1);
+  shapes.tag = 4095;
+  put(shapes, RECT, 7, numbersOf(GLASS, LINE));
+  put(
+    shapes,
+    RECT,
+    7,
+    groundOf({ fill: 0x111111ff, dots: { every: 28, size: 1.5, ink: 0xff } }),
+    GROUND,
+  );
+  expect(shapes.count).toBe(4);
+  expect([0, 1, 2, 3].map((shape) => kindOf(shapes, shape))).toEqual([RICH, MORE, GROUND, MORE]);
+  expect(read(shapes, 0)).toEqual(numbersOf(GLASS, LINE));
+  expect(read(shapes, 2).slice(0, 3)).toEqual([0x111111ff, 0x111111ff, 0x111111ff]);
+  // The number of the box stands beside its kind, and its place is as before.
+  expect([(shapes.words[5] ?? 0) & 0xffff, (shapes.words[5] ?? 0) >>> 20]).toEqual([7, 4095]);
+});
+
+it("reads a flat box as one with flesh", () => {
+  const shapes = new Shapes();
+  shapes.box(RECT, { place: 0, fill: 0x123456ff, edge: 0x654321ff, line: 1, round: 7 });
+  const flat = numbersOf({ ...PLAIN, fill: 0x123456ff, edge: 0x654321ff }, { line: 1, round: 7 });
+  expect(read(shapes, 0)).toEqual(flat);
+});
+
+it("knows whether there is anything to see", () => {
+  const seen = (state: Partial<Settled>, line = 1): boolean =>
+    canSee(numbersOf({ ...PLAIN, ...state }, { line, round: 0 }));
+  expect(seen({})).toBe(false);
+  expect(seen({ fill: 0xffffff00 })).toBe(false);
+  expect(seen({ fill: { from: 0, to: 0x01 } })).toBe(true);
+  expect([seen({ edge: 0xff }), seen({ edge: 0xff }, 0)]).toEqual([true, false]);
+  expect(seen({ glow: { far: 0, soft: 9, ink: 0x01 } })).toBe(true);
+});
+
+it("has one color for a run, where nobody can draw more", () => {
+  expect(flatOf(0x123456ff)).toBe(0x123456ff);
+  expect(flatOf({ from: 0x000000ff, to: 0xffffffff })).toBe(0x808080ff);
+  expect(flatOf({ from: 0x000000ff, via: 0xff0000ff, to: 0xffffffff })).toBe(0xff0000ff);
+});
+
+it("mixes colors as a browser does: of what one sees less, less comes through", () => {
+  expect(mixColor(0x000000ff, 0xffffffff, 0.5)).toBe(0x808080ff);
+  // White that nobody sees doesn't make red any lighter.
+  expect(mixColor(0xffffff00, 0xff0000ff, 0.5)).toBe(0xff000080);
+  expect(mixColor(0xffffff80, 0xff0000ff, 0.5)).toBe(0xff5555c0);
+  expect(mixColor(0xffffff00, 0x00000000, 0.5)).toBe(0);
+});
+
+const at = (all: Numbers, ...places: readonly number[]): readonly number[] =>
+  places.map((place) => all[place] ?? Number.NaN);
+it("starts as the one and ends as the other", () => {
+  const [from, to] = [numbersOf(PLAIN, { line: 0, round: 0 }), numbersOf(GLASS, LINE)];
+  expect(mix(from, to, 1)).toBe(to);
+  // Nothing is to see of it at first. But its shadow doesn't grow: it has its own size from the start.
+  const start = mix(from, to, 0);
+  expect(canSee(start)).toBe(false);
+  expect(at(start, 12, 13, 14, 15)).toEqual([-6, 14.5, 2, 30]);
+  const half = mix(from, to, 0.5);
+  expect(at(half, 6, 7)).toEqual([0x00000040, 0x7c4dff4d]);
+  expect(at(half, 17)).toEqual([7]);
+});
+
+it("lets colors that only one of them has come and go in turn", () => {
+  const box = (fill: number): Numbers => numbersOf({ ...PLAIN, fill }, { line: 0, round: 0 });
+  const seen = (from: number, to: number, part: number): number =>
+    (mix(box(from), box(to), part, true)[0] ?? 0) & 255;
+  const PARTS = [0, 0.25, 0.5, 0.75];
+  expect(PARTS.map((part) => seen(0xffffffff, 0, part))).toEqual([255, 128, 0, 0]);
+  expect(PARTS.map((part) => seen(0, 0xffffffff, part))).toEqual([0, 0, 0, 128]);
+  expect(PARTS.map((part) => seen(0xff, 0xffffffff, part))).toEqual([255, 255, 255, 255]);
+});

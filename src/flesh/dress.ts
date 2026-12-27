@@ -34,18 +34,22 @@ const flesh: Flesh = {
 
 type Text<T> = T extends string | number ? `${T}` : never;
 type Missing<S extends string> = { readonly [M in S]: true };
-type Lists = readonly unknown[] | string | number | boolean | undefined;
+type Alone = readonly unknown[] | string | number | boolean | undefined;
 /** Words that a look says somewhere, although no look knows them. A variable would bring them in unseen. */
-type Foreign<L, W> = {
+type Foreign<L, W> = Strange<Exclude<keyof L, keyof W>> & {
   readonly [K in keyof L]: K extends keyof W
-    ? L[K] extends Lists
+    ? L[K] extends Alone
       ? unknown
-      : Strange<L[K], Extract<W[K], object>> & Foreign<L[K], Extract<W[K], object>>
+      : Foreign<L[K], Extract<W[K], object>>
     : unknown;
 };
-type Strange<L, W> = [Exclude<keyof L, keyof W>] extends [never]
+type Strange<K> = [K] extends [never]
   ? unknown
-  : Missing<`${Text<Exclude<keyof L, keyof W>>}: a look has no such word, because it can't touch the bones`>;
+  : Missing<
+      K extends keyof BoxLook
+        ? `${K}: only colors can be others here, or something would move`
+        : `${Text<K>}: a look has no such word, because it can't touch the bones`
+    >;
 /** Addresses that fit no box of the drawing, or two of them. */
 type Lost<L, D> = L extends { readonly boxes: infer B }
   ? {
@@ -56,9 +60,12 @@ type Lost<L, D> = L extends { readonly boxes: infer B }
       };
     }
   : unknown;
-type Refused<L, D> = Foreign<L, WholeLook> &
-  Lost<L, D> &
-  (L extends { readonly dark: infer N } ? { readonly dark: Lost<N, D> } : unknown);
+/** Where the compiler finds a word by itself that nobody knows, it falls back to `WholeLook`, and says so. */
+type Refused<L, D> = WholeLook extends L
+  ? unknown
+  : Foreign<L, WholeLook> &
+      Lost<L, D> &
+      (L extends { readonly dark: infer N } ? { readonly dark: Lost<N, D> } : unknown);
 
 /**
  * A look for this drawing: `export default dress(YourChats, { ... })`. A box in `boxes` is named as an arrow names it,

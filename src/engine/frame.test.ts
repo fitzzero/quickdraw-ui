@@ -81,6 +81,21 @@ it("gives what scrolls a place of its own, and draws only rows that can be seen"
   expect(Math.max(...places)).toBeLessThan(composer.places.count);
 });
 
+it("draws a row that is out of sight for as long as its shadow isn't", () => {
+  const { part, rowsAt, ...home } = page();
+  const [first] = rowsAt(part, home.find("Chat").at);
+  const count = (reach: number, by: number): number => {
+    for (const one of rowsAt(part, home.find("Chat").at)) {
+      one.list = { ...one.list, reach };
+    }
+    return compose({ part, rowsAt, ...home }, (one) => (one === part ? by : 0), [view(1)]).drawn
+      .length;
+  };
+  expect(first?.list.reach).toBe(0);
+  // One sees 100 pixels from there on, and each row has 50. The page itself counts, too.
+  expect([count(0, 155), count(20, 155), count(60, 155)]).toEqual([1 + 3, 1 + 4, 1 + 6]);
+});
+
 it("moves everything that scrolls by whole pixels of the screen", () => {
   const home = page();
   const by = (part: Part): number => (part === home.part ? 60.3 : 10.4);

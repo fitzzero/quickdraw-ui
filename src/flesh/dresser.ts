@@ -109,8 +109,13 @@ export class Tailor implements Dresser {
     }
     const isIt = (spot: Spot | undefined): boolean => spot?.part === part && spot.at === at;
     const [isOver, isHeld] = [this.hovered.some(isIt), isIt(this.held)];
-    const { rest, hover = rest, press = rest, both = isHeld ? press : hover } = states;
-    return isOver && isHeld ? both : isHeld ? press : isOver ? hover : rest;
+    const { rest, hover, press, both } = states;
+    return (
+      (isOver && isHeld ? both : undefined) ??
+      (isHeld ? press : undefined) ??
+      (isOver ? hover : undefined) ??
+      rest
+    );
   }
   /** What a box looks like at this moment, and its words. */
   private now(part: Part, { at, look }: Cell, to: Settled): readonly [Numbers, Color] {
