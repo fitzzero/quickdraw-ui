@@ -37,7 +37,7 @@
 | `src/web/try`   | A drawn page that fills the window and works, although no code is behind it.                |
 | `demo`          | [The lab](docs/lab.md): a board, two at one board, the small app, and test pages.           |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                      |
-| `scripts`       | What an app downloads, how fast boards, lists and looks are, checks, and the changelog.     |
+| `scripts`       | What an app downloads, how fast boards, lists and looks are, pictures, checks, and the log. |
 | `changes`       | What the next release changes for an app, in one file for each pull request.                |
 | `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                    |
 | `docs`          | The pages for whoever uses the package, each about one thing, and their pictures.           |

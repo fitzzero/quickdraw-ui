@@ -2,7 +2,7 @@
 
 One language for drawing an interface, and one engine that runs the drawing on the web and on iOS. [VISION.md](VISION.md) has the idea, the words and the road. [CONTRIBUTING.md](CONTRIBUTING.md) has the folders, and the way a change gets in.
 
-**All of this is for whoever changes this repository.** Whoever builds something with the package needs only [README.md](README.md), and a folder of their own.
+**You build an app or a page with this package?** Then none of this is for you, and nothing of yours goes in here, not into `demo` either. Begin in an empty folder outside of this repository: [README.md](README.md) has the three files and the two commands for it. All of the following is for whoever changes the package itself.
 
 ## Commands
 

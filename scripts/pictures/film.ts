@@ -19,7 +19,7 @@ const ARROW = `<svg id="arrow" viewBox="0 0 24 24" style="position:fixed;left:0;
   pointer-events:none;filter:drop-shadow(0 1px 2px #0006)"><path d="M4 2l15 11.5-6.6.9-3.4 6.1z" fill="#111"
   stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 const WORDS = `<p id="says" style="position:fixed;z-index:98;left:36px;top:210px;width:210px;margin:0;pointer-events:none;
-  user-select:none;font:600 27px/34px system-ui,sans-serif;color:#17181b"></p>`;
+  user-select:none;font:600 27px/34px Inter,sans-serif;color:#17181b"></p>`;
 const withArrow = (html: string): string => html.replace("</body>", `${ARROW}${WORDS}</body>`);
 /** Runs in the page. */
 function follow(): void {
@@ -133,8 +133,9 @@ async function draw(camera: Camera): Promise<Rect> {
   await camera.begin(300, 330);
   await camera.say("Draw a page.");
   await camera.hold(4);
-  await page.keyboard.press("p");
   await camera.move(390, 105, 7);
+  // Only now, because the tool shows a page wherever the hand is, and that would lie over the words.
+  await page.keyboard.press("p");
   await camera.pull(560, 440, 10);
   await camera.hold(2);
   await camera.type("Dinner", 2);

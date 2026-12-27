@@ -33,8 +33,9 @@ const HTML = `<!doctype html><html lang="en"><meta charset="utf-8" /><style>
   body > div { border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px #8888, 0 2px 10px #0003 }
 </style><body><script type="module" src="main.js"></script></body></html>`;
 const SHOW = `
-import { type Filled, play } from "../../scripts/pictures/parts";
+import type { Filled } from "@fitzzero/quickdraw-ui/draw";
 import type { Skin } from "@fitzzero/quickdraw-ui/skin";
+import { play } from "@fitzzero/quickdraw-ui/web";
 const show = (page: Filled, skin: Skin, wide: number, high: number): void => {
   const [home, root] = [document.createElement("div"), document.createElement("div")];
   home.style.cssText = \`width:\${wide}px;height:\${high}px\`;

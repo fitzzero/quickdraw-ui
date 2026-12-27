@@ -35,7 +35,7 @@ export default dress(Drawing, {
   paper: { ...start.paper, depths: [0] },
   kinds: {
     ...start.kinds,
-    title: { words: { size: 24, weight: 700, line: 32 } },
+    title: { words: { size: 20, weight: 800, line: 30 } },
     button: { pad: [10, 16], high: 44, round: 22, fill: 0xffb454ff, ink: 0x2a1a05ff },
     field: { ...start.kinds.field, round: 22, fill: 0xffffff14, edge: 0xffffff66 },
   },
@@ -48,6 +48,8 @@ export default dress(Drawing, {
 
 - **A color is `0xRRGGBBAA`,** and all sizes are pixels.
 - **`kinds`** says how all buttons look, and **`boxes`** is for a single box, by its name.
+- **In the bones, a box in a box has a darker ground.** `depths: [0]` takes that away from all of them.
+- **A look can't ask for a state.** So what looks different in one is a box of its own, such as `Late: text("Water it today").onlyIn("late")`, and gets its own line in `boxes`.
 - **The compiler holds it against the drawing.** It refuses a box that isn't there, and every word about what is there, in which order, and what's in what.
 - **What it adds to an app** stands in [Speed](speed.md#what-an-app-downloads).
 

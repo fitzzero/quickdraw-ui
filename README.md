@@ -28,7 +28,7 @@ bun run dev
 
 ## Use it in an app
 
-**An app needs nothing of the above, only the package.** That one isn't on npm: npm takes it from GitHub, and your lockfile keeps the commit. It's TypeScript as we write it, without a build, and your bundler compiles it like your own files. esbuild and Vite do that without any settings.
+**Your app doesn't go into this repository.** It needs nothing of the above, only the package. That one isn't on npm: npm takes it from GitHub, and your lockfile keeps the commit. It's TypeScript as we write it, without a build, and your bundler compiles it like your own files. esbuild and Vite do that without any settings.
 
 This is a whole app. Put these three files into an empty folder.
 
@@ -114,7 +114,7 @@ npx vite
 ```
 
 - **Change a word in `drawing.ts`,** and the compiler says what `main.ts` has to give now: in your editor, or with `npx -p typescript tsc --noEmit main.ts`. [The words of a drawing](docs/drawing.md) and [code for it](docs/code.md) have everything that can stand in the two.
-- **`bones` is the plain look,** by day and by night. [Looks](docs/looks.md) says how to write one.
+- **`bones` is the plain look,** by day and by night. It draws an edge around a box, but not around one that is [called `Row` or `Column`](docs/drawing.md#names-and-addresses). [Looks](docs/looks.md) says how to write one of your own.
 - **npm 12** takes nothing from GitHub without `--allow-git=root`. pnpm and bun take the same address, and need no flag.
 - **With esbuild,** the second line is `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
 - **In a `tsconfig.json`,** TypeScript 6 and 7 need nothing but `"strict": true`. 5.9 also wants `"module": "esnext"`, `"moduleResolution": "bundler"` and `"target": "es2022"`. If you set `lib`, it has to hold `"ES2022"`, `"DOM"` and `"DOM.Iterable"`.
@@ -129,6 +129,8 @@ npx vite
 - **A page is empty until its script has come,** unless [a build writes it before](docs/code.md#a-page-that-is-there-before-its-script).
 
 ## Where to go on
+
+These pages come along with the package, in `node_modules/@fitzzero/quickdraw-ui/docs`. So whoever builds your app always has the ones that fit it.
 
 - [The words of a drawing](docs/drawing.md): boxes, sizes, places, lists, states and menus.
 - [Code for it](docs/code.md): what each box gets, live data, pictures, and the way back to a page.
