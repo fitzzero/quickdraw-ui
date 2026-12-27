@@ -1,38 +1,76 @@
 // When the engine can't draw, the HTML is the page. And when a board loses its card, its pointer or its window,
 // nothing stays half-done.
-import { expect, type Page, test } from "playwright/test";
+import { expect, type JSHandle, type Page, test } from "playwright/test";
 import { Board, quiet } from "./board";
 import { drawnBy, flip, openPage } from "./pages";
 import { expectSame } from "./pictures";
 
 const KEY = "chats/Chats";
 
-/** Takes the graphics card away from the page. What comes back gives it back. */
-async function loseCard(page: Page): Promise<() => Promise<void>> {
-  const card = await page.evaluateHandle(() => {
-    const board = document.getElementById("board")?.firstElementChild?.shadowRoot;
-    const canvas = (board ?? document).querySelector("canvas");
-    const lose = canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context");
-    lose?.loseContext();
-    return lose;
-  });
-  return () => card.evaluate((lose) => lose?.restoreContext());
+type Card = JSHandle<WEBGL_lose_context | null | undefined>;
+/** Takes the graphics card away from the page, and waits until it has heard of that. */
+const loseCard = (page: Page): Promise<Card> =>
+  page.evaluateHandle(
+    () =>
+      new Promise<WEBGL_lose_context | null | undefined>((then) => {
+        const board = document.getElementById("board")?.firstElementChild?.shadowRoot;
+        const canvas = (board ?? document).querySelector("canvas");
+        const lose = canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+        canvas?.addEventListener("webglcontextlost", () => then(lose), { once: true });
+        lose?.loseContext();
+      }),
+  );
+/** Gives it back, and waits until the page has heard of that. Says no when the browser can't make a new context. */
+const giveBack = (card: Card): Promise<boolean> =>
+  card.evaluate(
+    (lose) =>
+      new Promise<boolean>((then) => {
+        const board = document.getElementById("board")?.firstElementChild?.shadowRoot;
+        const canvas = (board ?? document).querySelector("canvas");
+        canvas?.addEventListener("webglcontextrestored", () => then(true), { once: true });
+        canvas?.addEventListener("webglcontextcreationerror", () => then(false), { once: true });
+        lose?.restoreContext();
+      }),
+  );
+/**
+ * Does this, and once more on a fresh page when the browser said no. On a busy machine, Firefox does that now and then, and
+ * it has nothing to do with the page. Whenever the card does come back, there's only one try.
+ */
+async function untilBack(
+  page: Page,
+  open: () => Promise<unknown>,
+  attempt: () => Promise<boolean>,
+): Promise<void> {
+  let left = 5;
+  while (!(await attempt())) {
+    left--;
+    expect(left, "This browser can't make a new context").toBeGreaterThan(0);
+    // Some of our pages have their address behind a `#`. From one of those to the same one, nothing would be fresh.
+    await page.goto("about:blank");
+    await open();
+  }
 }
 
 test("the HTML is the page again when the graphics card goes away", async ({ page }, info) => {
-  await openPage(page, KEY);
-  await flip(page);
-  await drawnBy(page, "HTML");
-  const html = await page.screenshot();
-  await flip(page);
-  await drawnBy(page, "Engine");
+  const open = (): Promise<unknown> => openPage(page, KEY);
+  await open();
+  await untilBack(page, open, async () => {
+    await flip(page);
+    await drawnBy(page, "HTML");
+    const html = await page.screenshot();
+    await flip(page);
+    await drawnBy(page, "Engine");
 
-  const giveBack = await loseCard(page);
-  await drawnBy(page, "HTML");
-  await expectSame(page, info, { html, engine: await page.screenshot() });
-  await giveBack();
-  await drawnBy(page, "Engine");
-  await expectSame(page, info, { html, engine: await page.screenshot() });
+    const card = await loseCard(page);
+    await drawnBy(page, "HTML");
+    await expectSame(page, info, { html, engine: await page.screenshot() });
+    if (!(await giveBack(card))) {
+      return false;
+    }
+    await drawnBy(page, "Engine");
+    await expectSame(page, info, { html, engine: await page.screenshot() });
+    return true;
+  });
 });
 
 test("a board is as before once the graphics card is back, from each side", async ({
@@ -40,15 +78,20 @@ test("a board is as before once the graphics card is back, from each side", asyn
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1000, height: 700 });
-  await page.goto("/board/index.html?demo");
+  const open = (): Promise<unknown> => page.goto("/board/index.html?demo");
+  await open();
   for (const face of ["1", "2", "4"]) {
-    await page.keyboard.press(face);
-    await quiet(page);
-    const before = await page.screenshot();
-    const giveBack = await loseCard(page);
-    await giveBack();
-    await quiet(page);
-    await expectSame(page, info, { html: before, engine: await page.screenshot() });
+    await untilBack(page, open, async () => {
+      await page.keyboard.press(face);
+      await quiet(page);
+      const before = await page.screenshot();
+      if (!(await giveBack(await loseCard(page)))) {
+        return false;
+      }
+      await quiet(page);
+      await expectSame(page, info, { html: before, engine: await page.screenshot() });
+      return true;
+    });
   }
 });
 
@@ -133,23 +176,7 @@ test("stops warming letters when a board loses its graphics card", async ({ page
   );
   expect(stats.cancelled).toBeGreaterThan(0);
   expect(stats.ranWhileLost).toBe(0);
-  await card.evaluate(
-    (lose) =>
-      new Promise<void>((done) => {
-        const canvas = document
-          .getElementById("board")
-          ?.firstElementChild?.shadowRoot?.querySelector("canvas");
-        canvas?.addEventListener(
-          "webglcontextrestored",
-          () => {
-            (window as unknown as { idleSeen: { isLost: boolean } }).idleSeen.isLost = false;
-            done();
-          },
-          { once: true },
-        );
-        lose?.restoreContext();
-      }),
-  );
+  await giveBack(card);
   await board.where("Home");
   expect(board.errors).toEqual([]);
 });
