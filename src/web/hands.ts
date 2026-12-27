@@ -71,15 +71,21 @@ export class Hands {
     const { twin } = this.stage;
     return twin.boxAt(element) ?? twin.boxAt(element.parentElement);
   }
-  /** Calls something that code gave to the box of an element, as things are right now. */
+  /** What code gave to the box of an element, as one sees it on the page. */
+  private givenTo(element: Element): Given | undefined {
+    const spot = element.isConnected ? this.spotOf(element) : undefined;
+    return spot && handsOf(this.stage.twin.givenTo(spot));
+  }
+  /**
+   * Calls something of that, as things are right now. Something may have come in since the last picture, and taken the
+   * box away. What somebody has typed or seen there is read before this: afterwards, it can be something else.
+   */
   private use(element: Element, then: (given: Given) => void): void {
-    const { stage } = this;
-    // Something may have come in since the last picture, and taken the box away.
-    stage.update();
-    const spot = this.spotOf(element);
-    if (spot && element.isConnected) {
-      then(handsOf(stage.twin.givenTo(spot)));
-      stage.update();
+    this.stage.update();
+    const given = this.givenTo(element);
+    if (given) {
+      then(given);
+      this.stage.update();
     }
   }
 
@@ -107,9 +113,8 @@ export class Hands {
   private press(element: Element): void {
     const heir = element.matches(":focus") ? heirOf(this.stage.twin, element) : undefined;
     this.tops.pressed = element;
-    this.use(element, ({ onPress, onToggle, on }) =>
-      onToggle ? onToggle(on !== true) : onPress?.(),
-    );
+    const { on } = this.givenTo(element) ?? {};
+    this.use(element, ({ onPress, onToggle }) => (onToggle ? onToggle(on !== true) : onPress?.()));
     if (heir && !element.isConnected) {
       focusFirst(outwards(heir(), this.root));
     }
@@ -152,7 +157,8 @@ export class Hands {
 
   private type(target: EventTarget | null): void {
     if (target instanceof HTMLInputElement) {
-      this.use(target, ({ onType }) => onType?.(target.value));
+      const { value } = target;
+      this.use(target, ({ onType }) => onType?.(value));
       const spot = this.spotOf(target);
       if (spot) {
         this.stage.check(spot);
