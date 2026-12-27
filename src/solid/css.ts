@@ -6,11 +6,14 @@ import type { Css } from "#engine/flesh";
 import { canBePressed, type Cell, isFace, isScroller } from "#engine/page";
 import { css } from "#twin/color";
 
-/** What can be pressed as a whole, and has nothing else to show behind what is in it. */
+/** What can be pressed as a whole, and has nothing else to show behind what is in it. A list is as many as it has rows. */
 function isThing(cell: Cell): boolean {
-  const { kind } = cell.box;
-  const isOther = kind === "toggle" || kind === "field" || isFace(cell) || isScroller(cell);
-  return !isOther && (isUsed(kind) || canBePressed(cell));
+  const { rows, box } = cell;
+  const isOther = rows !== undefined || isFace(cell) || isScroller(cell);
+  return (
+    !isOther &&
+    (box.kind === "button" || box.kind === "link" || (!isUsed(box.kind) && canBePressed(cell)))
+  );
 }
 const BEHIND = 'content:"";position:absolute;z-index:-1;border-radius:inherit';
 
@@ -21,16 +24,19 @@ export const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => 
     return "";
   }
   const own = isUsed(cell.box.kind) ? me : `${me}[data-press]`;
-  // As it comes, it leaves the place where its lower end was. A mouse that rests there would lose it, and it would go back
-  // and come again without end. So for a while, that place belongs to it as well. A name would need the same room.
-  const isFree = !names || cell.named === undefined;
-  const below = `${own}:hover::before{${BEHIND};inset:0 -1px ${-thick - rises}px}`;
-  return [
-    // With this, what sticks out of it is only to be seen. No list gets longer by that.
-    `${own}{contain:layout}`,
+  const side = [
     `${own}::after{${BEHIND};inset:0 0 ${-thick}px}`,
     `${own}:focus-visible{outline-color:transparent}`,
     `${own}:focus-visible::after{outline:inherit;outline-color:${css(paper.ring)};outline-offset:inherit}`,
-    isFree ? `@media(hover:hover) and (prefers-reduced-motion:no-preference){${below}}` : "",
+  ];
+  // As it comes, it leaves the place where its lower end was. A mouse that rests there would lose it, and it would go back
+  // and come again without end. So for a while, that place belongs to it as well. A name would need the same room.
+  const canStay = rises > 0 && (!names || cell.named === undefined);
+  const below = `${own}:hover::before{${BEHIND};inset:0 0 ${-thick - rises}px}`;
+  return [
+    // With this, what sticks out of it is only to be seen. No list gets longer by that.
+    `${own}{contain:layout}`,
+    ...(thick > 0 ? side : []),
+    canStay ? `@media(hover:hover) and (prefers-reduced-motion:no-preference){${below}}` : "",
   ].join("");
 };

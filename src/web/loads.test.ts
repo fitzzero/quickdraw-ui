@@ -43,6 +43,14 @@ it("a board only asks for what runs a page once somebody wants to try one", asyn
 it("loads nothing of a look with more than flat colors, while a page only has the bones", async () => {
   const files = await loadedBy("demo/chats/main.ts");
   expect(files).toEqual(expect.arrayContaining(["src/skin/bones.ts", "src/web/play.ts"]));
-  expect(files.filter((path) => path.startsWith("src/flesh"))).toEqual([]);
+  expect(files.filter((path) => /^src\/(flesh|solid)/.test(path))).toEqual([]);
   expect(await loadedBy("garden/office.ts")).toContain("src/flesh/shader.ts");
+});
+it("loads nothing for things with a thickness, while its look has none", async () => {
+  const [flat, solid] = await Promise.all([
+    loadedBy("garden/office.ts"),
+    loadedBy("garden/quickdraw.ts"),
+  ]);
+  expect(flat.filter((path) => path.startsWith("src/solid"))).toEqual([]);
+  expect(solid).toContain("src/solid/shader.ts");
 });

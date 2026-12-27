@@ -1,0 +1,322 @@
+// The app for solid.spec.ts and the specs beside it: things that come toward the hand, in plain colors, so that a test finds
+// each of them in a picture. It says there what a test can do with it, and it keeps for each picture where the engine has
+// drawn everything that stands on such a thing, and where the browser had the elements of that right then.
+import { watch } from "@fitzzero/quickdraw-ui/checks";
+import {
+  button,
+  column,
+  drawing,
+  each,
+  field,
+  fill,
+  type Filled,
+  picture,
+  row,
+  screen,
+  text,
+  title,
+} from "@fitzzero/quickdraw-ui/draw";
+import { asLook, dress as dressFlat } from "@fitzzero/quickdraw-ui/flesh";
+import { bones, type Skin } from "@fitzzero/quickdraw-ui/skin";
+import { dress } from "@fitzzero/quickdraw-ui/solid";
+import { type How, play } from "@fitzzero/quickdraw-ui/web";
+
+/** Rows of 60 with a gap of 20. In `Notes`, each card has a field for many lines, and a list that goes to the side. */
+export type Name = "Shop" | "Notes";
+export interface State {
+  readonly page: Name;
+  readonly things: readonly string[];
+  /** A dialog lies over the page. */
+  readonly isAsking: boolean;
+  /** The name of the thing that the menu is open for. */
+  readonly menu: string | null;
+  /** What stands in all fields. */
+  readonly note: string;
+}
+/** What the window has of it. */
+export interface App {
+  readonly set: (change: Partial<State>, how?: How) => void;
+  readonly wear: (skin: keyof typeof SKINS) => void;
+  readonly plain: (isPlain: boolean) => void;
+  /** The names of all things that somebody has pressed. */
+  readonly pressed: string[];
+  /** What the page says while somebody develops it, such as that the browser has a box elsewhere. */
+  readonly said: string[];
+  /** One for each picture since somebody has emptied it. */
+  readonly pictures: Picture[];
+  /** Where everything is right now. */
+  readonly now: () => Picture;
+  /** Where somebody sees something in this picture of the window that they can't press, or the other way round. */
+  readonly scan: (png: string, name: string, around: Box) => Promise<readonly string[]>;
+  /** The box around everything in this picture that has more of one color than of the others. */
+  readonly find: (png: string, ink: Ink) => Promise<Box>;
+}
+/** From where to where something goes, in pixels of the window. */
+export type Box = readonly [left: number, top: number, right: number, bottom: number];
+export interface Picture {
+  readonly time: number;
+  /** Every box that the engine has drawn on a thing that isn't at rest. */
+  readonly drawn: readonly Box[];
+  /** Every element on such a thing, and first that thing itself. */
+  readonly twin: readonly Box[];
+  /** The first words of each thing that isn't at rest, as the browser knows it. */
+  readonly raised: readonly string[];
+}
+
+const Shop = drawing({
+  Shop: screen({
+    Head: row({ Heading: title("Shop").rest, New: button("New").wide(80) }),
+    Things: column.rest.scrolls({
+      Thing: row.many.high(60)({
+        Face: picture.wide(40).high(40),
+        Who: text.rest,
+        Done: button("Done").wide(80),
+      }),
+    }),
+    Menu: column.wide(120).over("Shop").below("Done").at("right")({ Share: button("Share") }),
+    Ask: column.wide(240).over("Shop").at("middle")({
+      Question: title("Sure?"),
+      Yes: button("Yes"),
+    }),
+  }),
+  Notes: screen({
+    Cards: column.rest.scrolls({
+      Card: column.many.high(230)({
+        Name: text,
+        Note: field("A note").high(90),
+        Tags: row.scrolls({ Tag: button.many.wide(110) }),
+      }),
+    }),
+  }),
+});
+/** What has one of these colors stands out from everything else. */
+export type Ink = "green" | "yellow" | "red";
+const { paper, words } = asLook(bones);
+const LOOK = {
+  words,
+  behind: { fill: 0xffffffff },
+  paper: { ...paper, ...{ ring: 0x00ff00ff, mark: 0xffff00ff, ink: 0x000000ff, depths: [0] } },
+} as const;
+const THING = { fill: 0x8899aaff, round: 10, pad: [8, 12], gap: 12 } as const;
+const BUTTON = { fill: 0x336699ff, ink: 0xffffffff, round: 8, high: 40, middle: true } as const;
+const OTHERS = {
+  screen: { pad: 12, gap: 12 },
+  row: { gap: 12 },
+  field: { fill: 0xffffffff, ink: 0xff0000ff, pad: [8, 10], round: 6 },
+  picture: { fill: 0xccccccff, round: 8 },
+} as const;
+const [GAPS, SCROLLS] = [
+  { "Shop.Things": { gap: 20, pad: 12 }, "Notes.Cards": { gap: 20, pad: 12 } },
+  { "Notes.Cards.Card.Tags": { gap: 12, pad: [6, 6] } },
+] as const;
+const SKINS = {
+  solid: dress(Shop, {
+    ...{ ...LOOK, name: "Solid", boxes: { ...GAPS, ...SCROLLS } },
+    kinds: {
+      ...OTHERS,
+      button: { ...BUTTON, thick: 4, hover: { rises: 4, leans: 3 }, press: { rises: -3 } },
+    },
+    many: { ...THING, thick: 6, hover: { rises: 5, leans: 3 }, press: { rises: -3 } },
+    over: { fill: 0xddddddff, pad: 16, gap: 12 },
+  }),
+  /** The same without any thickness, and with all that a thing does by that. */
+  flat: dressFlat(Shop, {
+    ...{ ...LOOK, name: "Flat", boxes: { ...GAPS, ...SCROLLS } },
+    kinds: { ...OTHERS, button: BUTTON },
+    many: THING,
+    over: { fill: 0xddddddff, pad: 16, gap: 12 },
+  }),
+} satisfies Readonly<Record<string, Skin>>;
+
+let state: State = {
+  ...{ page: "Shop", things: [], isAsking: false, menu: null },
+  note: "one\ntwo",
+};
+const [pressed, said]: [string[], string[]] = [[], []];
+const press = (name: string) => (): void => {
+  pressed.push(name);
+};
+function pageOf({ page, things, isAsking, menu, note }: State): Filled {
+  return page === "Shop"
+    ? fill(Shop, page, {
+        New: press("New"),
+        Thing: each(things, (name) => ({
+          ...{ Face: { src: null, says: name }, Who: name, onPress: press(name) },
+          Done: () => {
+            press(`${name} done`)();
+            app.set({ menu: name });
+          },
+        })),
+        Menu:
+          menu === null ? null : { Share: press("Share"), onClose: () => app.set({ menu: null }) },
+        Ask: isAsking ? { Yes: press("Yes"), onClose: () => app.set({ isAsking: false }) } : null,
+      })
+    : fill(Shop, page, {
+        Card: each(
+          things,
+          (name, value) => ({
+            ...{ Name: name, onPress: press(name) },
+            Note: { value, onType: (next: string) => app.set({ note: next }) },
+            Tag: each(["red", "green", "blue", "pink"], (says) => ({
+              says: `${name} ${says}`,
+              onPress: press(`${name} ${says}`),
+            })),
+          }),
+          note,
+        ),
+      });
+}
+
+// --- what the graphics card gets, and what the browser has
+
+const pictures: Picture[] = [];
+/** The table of places: twelve numbers for each. And all shapes: ten numbers for each. */
+let table = new Float32Array();
+let shapes = new Uint32Array();
+const { prototype } = WebGL2RenderingContext;
+const { texSubImage2D, bufferSubData, drawArraysInstanced } = prototype;
+prototype.texSubImage2D = function take(this: WebGL2RenderingContext, ...all: unknown[]): void {
+  const [, , , , wide, high, , type, data] = all;
+  if (type === this.FLOAT && data instanceof Float32Array) {
+    table = data.slice(0, (wide as number) * (high as number) * 4);
+  }
+  Reflect.apply(texSubImage2D, this, all);
+} as typeof prototype.texSubImage2D;
+prototype.bufferSubData = function take(this: WebGL2RenderingContext, ...all: unknown[]): void {
+  const [, , data, , count] = all;
+  if (data instanceof Uint32Array) {
+    shapes = data.slice(0, count as number);
+  }
+  Reflect.apply(bufferSubData, this, all);
+} as typeof prototype.bufferSubData;
+prototype.drawArraysInstanced = function draw(...all): void {
+  Reflect.apply(drawArraysInstanced, this, all);
+  pictures.push(now());
+};
+const now = (): Picture => {
+  const things = [...root.querySelectorAll<HTMLElement>("[style*=matrix3d]")];
+  const inside = things.flatMap((one) => [one, ...one.querySelectorAll("[class^=b]")]);
+  return {
+    ...{ time: performance.now(), drawn: drawnNow() },
+    twin: [...new Set(inside)].map((one) => {
+      const { left, top, right, bottom } = one.getBoundingClientRect();
+      return [left, top, right, bottom];
+    }),
+    raised: things.map((one) => (one.querySelector("span,p") ?? one).textContent ?? ""),
+  };
+};
+/** The boxes with a row in the table that says how they stand there. */
+function drawnNow(): readonly Box[] {
+  const floats = new Float32Array(shapes.buffer);
+  const all: Box[] = [];
+  for (let at = 0; at < shapes.length; at += 10) {
+    const word = shapes[at + 5] ?? 0;
+    const place = (word & 0xffff) * 12;
+    const [much = 0, pose = 0] = table.subarray(place + 8);
+    if (((word >>> 16) & 15) === 5 && pose > 0 && much === 1) {
+      all.push(
+        boxOf(floats.subarray(at, at + 4), table.subarray(place), table.subarray(pose * 12)),
+      );
+    }
+  }
+  return all;
+}
+/** Its corners go along with the thing. What comes back is the box around all four of them, as a browser gives it. */
+function boxOf(shape: Float32Array, place: Float32Array, pose: Float32Array): Box {
+  const [x, y, wide, high] = shape as unknown as readonly [number, number, number, number];
+  const [left, top, , size] = place as unknown as readonly [number, number, number, number];
+  // At rest, everything stands on whole pixels, and from there it goes along.
+  const whole = (one: number): number => (size > 0 ? Math.floor(one + 0.52) : one);
+  const turned = (k: number, u: number, v: number): number =>
+    u * (pose[k] ?? 0) + v * (pose[k + 1] ?? 0) + (pose[k + 2] ?? 0);
+  const corners = [0, wide].flatMap((right) =>
+    [0, high].map((below) => {
+      const u = whole(left + (x + right) * Math.abs(size));
+      const v = whole(top + (y + below) * Math.abs(size));
+      const by = turned(8, u, v) * devicePixelRatio;
+      return [turned(0, u, v) / by, turned(4, u, v) / by] as const;
+    }),
+  );
+  const [xs, ys] = [corners.map(([one]) => one), corners.map(([, one]) => one)];
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+async function read(png: string): Promise<ImageData> {
+  const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+  const context = new OffscreenCanvas(image.width, image.height).getContext(
+    "2d",
+  ) as OffscreenCanvasRenderingContext2D;
+  context.drawImage(image, 0, 0);
+  return context.getImageData(0, 0, image.width, image.height);
+}
+/** How much a pixel has of each of them. White, gray and blue have nothing of any. */
+const MUCH: Readonly<Record<Ink, (red: number, green: number, blue: number) => number>> = {
+  green: (red, green, blue) => green - Math.max(red, blue),
+  yellow: (red, green, blue) => Math.min(red, green) - blue,
+  red: (red, green, blue) => red - Math.max(green, blue),
+};
+async function find(png: string, ink: Ink): Promise<Box> {
+  const { data, width } = await read(png);
+  const by = width / innerWidth;
+  const [xs, ys]: [number[], number[]] = [[], []];
+  for (let at = 0; at < data.length; at += 4) {
+    // An edge can lie between two pixels, and then each of them has half of it.
+    if (MUCH[ink](data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0) > 90) {
+      xs.push((at / 4) % width);
+      ys.push(Math.floor(at / 4 / width));
+    }
+  }
+  const least = (all: readonly number[]): number =>
+    all.reduce((one, other) => Math.min(one, other), Number.POSITIVE_INFINITY);
+  const most = (all: readonly number[]): number =>
+    all.reduce((one, other) => Math.max(one, other), 0) + 1;
+  return [least(xs) / by, least(ys) / by, most(xs) / by, most(ys) / by];
+}
+/** The thing with this name has nothing but the white page around it. */
+async function scan(png: string, name: string, around: Box): Promise<readonly string[]> {
+  const { data, width } = await read(png);
+  const by = width / innerWidth;
+  const isSeen = (x: number, y: number): boolean => {
+    const at = (Math.floor(y * by) * width + Math.floor(x * by)) * 4;
+    return Math.min(...data.subarray(at, at + 3)) < 250;
+  };
+  const isPressed = (x: number, y: number): boolean => {
+    const thing = document.elementFromPoint(x, y)?.closest("[data-press]");
+    return thing?.textContent?.includes(name) === true;
+  };
+  const near = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => [dx, dy] as const));
+  const [left, top, right, bottom] = around;
+  const wrongAt = (x: number, y: number): readonly string[] => {
+    const [sees, hits] = [isSeen(x, y), isPressed(x, y)];
+    // Within a pixel, an edge is soft. And where its lower end was at rest, a mouse still holds it. That begins beside its
+    // round corners.
+    const isHeld = hits && y > bottom - 10;
+    const isClose = near.some(([dx, dy]) => isSeen(x + dx, y + dy) === hits);
+    return sees === hits || isHeld || isClose
+      ? []
+      : [`${x}, ${y}: ${sees ? "seen, but not pressed" : "pressed, but not seen"}`];
+  };
+  const found: string[] = [];
+  for (let y = top - 12.5; y < bottom + 12; y++) {
+    for (let x = left - 11.5; x < right + 12; x += 1.5) {
+      const isInside = x > left + 14 && x < right - 14 && y > top + 14 && y < bottom - 14;
+      found.push(...(isInside ? [] : wrongAt(x, y)));
+    }
+  }
+  return found;
+}
+
+const root = document.getElementById("app") as HTMLElement;
+const isPlain = root.hasAttribute("data-plain");
+const checks = watch((what) => said.push(what));
+const playing = play(root, pageOf(state), { skin: SKINS.solid, isPlain, checks });
+const app: App = {
+  ...{ pressed, said, pictures, now, scan, find },
+  set: (change, how) => {
+    state = { ...state, ...change };
+    playing.show(pageOf(state), how);
+  },
+  wear: (skin) => playing.wear(SKINS[skin]),
+  plain: (isIt) => playing.setPlain(isIt),
+};
+Object.assign(window, { app });
