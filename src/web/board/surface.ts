@@ -41,12 +41,23 @@ export interface Ears {
   readonly hush?: () => void;
   /** Another tool is chosen. */
   readonly turn?: () => void;
+  /** Asks something, or nothing any more, because somebody goes on with something else. */
+  readonly ask?: (find?: () => Asked | undefined) => void;
   /** Opens the list of all pages, or closes it. Only whoever has a bar has that. */
   readonly turnPages?: () => void;
   /** Opens or closes the editor, or goes into the name of what is selected. */
   readonly edit?: (what: "turn" | "name") => void;
   /** Somebody wants to try the page at this address, or hasn't said which one. */
   readonly tryPage?: (path: string | undefined) => void;
+}
+/** A question that one answers with one press, for as long as it's true. */
+export interface Asked {
+  readonly says: string;
+  /** What the press does. */
+  readonly does: string;
+  readonly onPress: () => void;
+  /** The boxes that it's about. */
+  readonly paths: readonly string[];
 }
 /** The threads beside the drawing, as far as the board has to do with them. */
 export interface Talking {
@@ -93,6 +104,8 @@ export class Surface {
   /** What is below the mouse, by the same names. Or a word for a state, and what a press on it shows. */
   hovered: string | undefined;
   turning: Turned | undefined;
+  /** The box whose small sign is below the mouse. */
+  sign: string | undefined;
   /** The line beside a box that is below the mouse. */
   rule: Rule | undefined;
   /** The page below the mouse, or the last one that was. */
@@ -128,6 +141,12 @@ export class Surface {
   showsAll = false;
   /** The states in which somebody else has just drawn something that one doesn't see. */
   news: () => readonly News[] = () => [];
+  /** The boxes that the board asks something about. */
+  asked: () => readonly string[] = () => [];
+  /** A box that shows the part which is selected. Somebody goes from one of them to the next. */
+  visited: string | undefined;
+  /** Why nobody can change this box right now: somebody else is at work in it. */
+  whyHeld: (path: string) => string | undefined = () => undefined;
   /** What the die covers of the window. Whatever comes into sight stands clear of that. */
   die: () => Rect | undefined = () => undefined;
 
@@ -199,6 +218,7 @@ export class Surface {
     whole?: true,
   ): boolean {
     [this.last, this.choice] = [undefined, undefined];
+    this.ears.ask?.();
     const seen =
       beside &&
       new Map(
@@ -210,6 +230,7 @@ export class Surface {
   }
   undo(isRedo = false): void {
     [this.last, this.choice] = [undefined, undefined];
+    this.ears.ask?.();
     if (this.canDraw) {
       this.ears.hush?.();
       this.strokes.undo(isRedo);
@@ -226,6 +247,7 @@ export class Surface {
     this.turning = turning && { ...turning, path: to(turning.path) };
     this.rule = undefined;
     this.below = below && to(below);
+    this.visited = this.visited && to(this.visited);
     const name = led && arrowNow(led, to);
     this.led = arrowAt(shown, name) && name;
     this.choice = this.choiceNow(to);
@@ -252,8 +274,10 @@ export class Surface {
     const before = followed(this.states, to);
     // One always sees what is selected, also when somebody else has put that into another state. And what lies on top of a
     // page shows only while it, or something in it, is selected.
-    const { names, over, states: now } = seenAtOnce(shown, before, this.names);
-    this.hold(names);
+    // Whoever goes from a part to a page sees it there, also in a dialog.
+    const visited = [this.visited ?? ""].filter((path) => entryAt(shown, path));
+    const { names, over, states: now } = seenAtOnce(shown, before, [...this.names, ...visited]);
+    this.hold(names.filter((name) => !visited.includes(name)));
     // Whatever a hand carries can still become the first box in a state.
     const states = this.act || isTaken ? now : tidied(shown, now, { picked, isUndone });
     if (over !== this.looks.over || states !== this.states) {
@@ -296,17 +320,23 @@ export class Surface {
   /** Selects a box, or nothing. `isTaken` says that a hand takes it somewhere else right now. */
   pick(path: string | undefined, isTaken = false): void {
     [this.picked, this.noted, this.led, this.several] = [path, undefined, undefined, []];
+    this.visited = undefined;
     this.show(undefined, { isTaken });
+  }
+  /** Shows this box, also when it's only there in another state, or lies on top. What is selected stays that. */
+  lookFor(path: string): void {
+    this.visited = path;
+    this.show();
   }
   /** Selects a sentence, or an arrow by its name. */
   note(id: string): void {
-    [this.picked, this.several] = [undefined, []];
+    [this.picked, this.several, this.visited] = [undefined, [], undefined];
     [this.noted, this.led] = arrowAt(this.copy.shown, id) ? [undefined, id] : [id, undefined];
     this.show();
   }
   /** Selects all of these at once, as far as they go together. */
   take(names: readonly string[]): void {
-    this.led = undefined;
+    [this.led, this.visited] = [undefined, undefined];
     this.hold(names);
     this.show();
   }
@@ -324,11 +354,11 @@ export class Surface {
     this.ears.refresh();
   }
   /** What the mouse is over now, and the page there. */
-  hover(hovered: string | undefined, below = this.below, turning?: Turned): void {
+  hover(hovered: string | undefined, below = this.below, turning?: Turned, sign?: string): void {
     const { path, to } = this.turning ?? {};
-    const isOther = turning?.path !== path || turning?.to !== to;
+    const isOther = turning?.path !== path || turning?.to !== to || sign !== this.sign;
     if (hovered !== this.hovered || below !== this.below || isOther) {
-      [this.hovered, this.below, this.turning] = [hovered, below, turning];
+      [this.hovered, this.below, this.turning, this.sign] = [hovered, below, turning, sign];
       this.ears.wake();
     }
   }

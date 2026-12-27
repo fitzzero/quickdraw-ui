@@ -38,6 +38,7 @@ Shop: screen
     "new Totals: row, with 2 boxes in it, in Shop",
     "new Print: button, in Confirm, after Question",
     "Confirm is now at the top level, after Shop",
+    "new Confirm: same as Confirm, in Panel",
     "new arrow Save -> Confirm: closes",
   ]);
 });

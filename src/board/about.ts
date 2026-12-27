@@ -7,15 +7,26 @@ import { type Box, isPart, type Kind, type Near, speaks } from "#bones/tree";
 import { isSmallCell } from "#board/again";
 import { type Could, couldBe, type State, statesOf } from "#board/become";
 import { canHold, type Home, homeAt } from "#board/home";
-import { cellAt, type Kid, type Laid, leastOf, numberOf, rectOf, statesAt } from "#board/lay";
+import {
+  cellAt,
+  type Kid,
+  type Laid,
+  type Least,
+  leastOf,
+  numberOf,
+  rectOf,
+  statesAt,
+} from "#board/lay";
 import { other, size } from "#board/rect";
-import { type Cell, isLifted } from "#engine/page";
+import { type Cell, isLifted, lacks } from "#engine/page";
 
-/** What makes a box as large as it is in one direction. */
-export type By = "number" | "content" | "rest" | "fill";
+/** What makes a box as large as it is in one direction. A part can have that from the first page that shows it. */
+export type By = "number" | "content" | "rest" | "fill" | "page";
 /** The words for that. Wherever people read why something is so large, it's one of these. */
-export function saysBy(by: By, kind?: Kind): string {
+export function saysBy(by: By, kind?: Kind, page = ""): string {
   switch (by) {
+    case "page":
+      return `as on ${page}`;
     case "content":
       return speaks(kind) ? "as its words" : "as its content";
     case "rest":
@@ -32,6 +43,8 @@ export interface Sized {
   readonly by: By;
   /** Whatever could make it so large there. */
   readonly could: readonly By[];
+  /** The first page that shows it. */
+  readonly page?: string;
 }
 /** Where a box stands in one direction. "fill" is all of the room there is. */
 export type Stands = readonly [across: Sits, down: Sits];
@@ -77,6 +90,8 @@ export interface About {
 export interface There {
   readonly cell: Cell;
   readonly box: Box;
+  /** Only for what lies on the board itself. */
+  readonly least?: Least;
   readonly home?: Home;
   readonly kid?: Kid;
 }
@@ -89,7 +104,12 @@ export function thereIn(laid: Laid, path: string): There | undefined {
   const cell = cellAt(laid.page, at);
   const home = cell.up < 0 || isLifted(cell) ? undefined : homeAt(laid, cell.up);
   const kid = home?.kids.find((one) => one.cell.at === at);
-  return { cell, box, ...(home && kid && { home, kid }) };
+  return {
+    cell,
+    box,
+    ...(home && kid && { home, kid }),
+    ...(cell.up < 0 && { least: laid.least }),
+  };
 }
 /** Whether it has a size by itself. An empty box and a picture have none. */
 export const hasContent = ({ box: { kind }, holds }: Cell): boolean =>
@@ -112,7 +132,7 @@ export function aboutBox(laid: Laid, path: string): About | undefined {
     flags: flagsOf(there, holds),
     looks: canHold(cell) ? (statesAt(laid.part, cell.at) ?? NO_LOOKS) : undefined,
     states: isPage ? undefined : statesAround(laid, path),
-    others: othersOf(box),
+    others: othersOf(box, cell),
   };
 }
 
@@ -129,12 +149,13 @@ function sizedIn(laid: Laid, there: There, way: Way): Sized {
   const { cell } = there;
   const now = Math.round(size(rectOf(laid.part, cell.at), way));
   const by = byIn(there, way);
-  const could = (["number", "content", "fill", "rest"] as const).filter(
+  const could = (["number", "page", "content", "fill", "rest"] as const).filter(
     (one) => one === by || couldBy(there, way, one),
   );
-  return { now, by, could };
+  const page = there.least?.page?.[way];
+  return { now, by, could, ...(page !== undefined && { page }) };
 }
-export function byIn({ cell, box, home }: There, way: Way): By {
+export function byIn({ cell, box, home, least }: There, way: Way): By {
   if (home?.along === way && cell.box.rest) {
     return "rest";
   }
@@ -142,21 +163,31 @@ export function byIn({ cell, box, home }: There, way: Way): By {
     return "number";
   }
   if (cell.up < 0) {
+    if (least?.page?.[way] !== undefined) {
+      return "page";
+    }
     // A page without a size is that of a phone. A part of a back end grows with what is in it.
     return (way === 0 ? !isPart(box.kind) : leastOf(box).high > 0) ? "number" : "content";
   }
   return home?.along !== way && cell.sits[way] === "fill" ? "fill" : "content";
 }
+/** The same for what lies on the board itself. */
+function couldOnBoard({ box, least }: There, way: Way, by: By): boolean {
+  const isShown = least?.page?.[way] !== undefined;
+  // Only a screen always has a height, and only a part of a back end grows wider by itself.
+  const grows = !isShown && (way === 0 ? isPart(box.kind) : box.kind !== "screen");
+  return by === "number" || (by === "page" ? isShown : by === "content" && grows);
+}
 function couldBy(there: There, way: Way, by: By): boolean {
-  const { cell, box, home } = there;
+  const { cell, home } = there;
   if (cell.up < 0) {
-    // Only a screen always has a height, and only a part of a back end grows wider by itself.
-    const grows = way === 0 ? isPart(box.kind) : box.kind !== "screen";
-    return by === "number" || (by === "content" && grows);
+    return couldOnBoard(there, way, by);
   }
   switch (by) {
     case "number":
       return true;
+    case "page":
+      return false;
     case "content":
       return hasContent(cell);
     case "rest":
@@ -226,9 +257,9 @@ const exampleOf = ({ words, example }: Box): Flagged => ({
   ...{ isOn: example === true, isOff: words === undefined },
 });
 /** What only a drawing in depth says, and which part this one repeats. */
-function othersOf({ thick, turned, near = [], over }: Box): readonly string[] {
+function othersOf({ thick, turned, near = [], over }: Box, cell: Cell): readonly string[] {
   const side = ({ side: where, to, by }: Near): string =>
-    `${by === undefined ? "" : `${by} `}${where} ${to}`;
+    `${by === undefined ? "" : `${by} `}${where} ${to}${lacks(cell, where) ? ", which isn't on this page" : ""}`;
   return [
     ...(thick === undefined ? [] : [`${thick} thick`]),
     ...(turned === undefined

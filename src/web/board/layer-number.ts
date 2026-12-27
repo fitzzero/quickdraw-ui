@@ -1,6 +1,6 @@
 // How large a box is in one direction, as one reads and changes it in the editor. One types the number, goes up and down with
 // the arrows, or pulls the letter before it to the side. And the words behind it say what makes the box so large.
-import { type By, saysBy } from "#board/about";
+import { type By, saysBy, type Sized } from "#board/about";
 import type { AllSized } from "#board/about-all";
 import type { Kind } from "#bones/tree";
 import { FieldPart } from "#web/board/layer-field";
@@ -11,7 +11,7 @@ import { type Option, type Popup, rectOf } from "#web/board/popup";
 const [STEP, FINE] = [4, 1];
 export type Size = number | Exclude<By, "number">;
 /** How large one is, or several. */
-type Shown = Omit<AllSized, "from"> & Partial<AllSized>;
+type Shown = Omit<AllSized, "from"> & Partial<AllSized> & Pick<Sized, "page">;
 /** What it says when several aren't equally large, or not for the same reason. */
 const DIFFERENT = "different";
 const wordOf = (by: By | undefined): string => (by === "number" ? "each its own" : DIFFERENT);
@@ -57,12 +57,12 @@ export class NumberPart {
     });
     this.listen(zoom);
   }
-  show({ now, by, could, from = now ?? 0 }: Shown, kind: Kind | undefined): void {
+  show({ now, by, could, page, from = now ?? 0 }: Shown, kind: Kind | undefined): void {
     const { field, says, wants } = this;
     [this.now, this.from] = [now, from];
     field.show(this.words, DIFFERENT);
     // Each of them can have a number of its own.
-    const word = by === undefined || now === undefined ? wordOf(by) : saysBy(by, kind);
+    const word = by === undefined || now === undefined ? wordOf(by) : saysBy(by, kind, page);
     if (this.by.textContent !== word) {
       this.by.textContent = word;
     }
@@ -72,7 +72,7 @@ export class NumberPart {
     this.options = could.map((one): Option => {
       const to = one === "number" ? this.from : one;
       return {
-        ...{ says: one === "number" ? `${to}` : saysBy(one, kind), isOn: one === by },
+        ...{ says: one === "number" ? `${to}` : saysBy(one, kind, page), isOn: one === by },
         onTry: (isThere) => wants.onTry(isThere ? to : undefined),
         onChoose: () => wants.onSet(to),
       };

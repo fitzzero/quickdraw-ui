@@ -168,7 +168,7 @@ export class Hand {
     const { surface, canvas } = this;
     this.clicks.offer.forget();
     [surface.act, surface.plan, surface.hand] = [act, undefined, undefined];
-    [surface.hovered, surface.turning] = [undefined, undefined];
+    [surface.hovered, surface.turning, surface.sign] = [undefined, undefined, undefined];
     this.next = undefined;
     canvas.style.cursor = act?.cursor ?? "";
     surface.ears.refresh();
@@ -289,7 +289,7 @@ export class Hand {
     this.plan(press);
     // Beside the pages one still looks at the last one: its arrows go through there, and a hand can take them.
     const hovered = press && hoveredBy(press, surface);
-    surface.hover(hovered, press?.target?.sheet.name, press?.state);
+    surface.hover(hovered, press?.target?.sheet.name, press?.state, press?.sign);
   }
   private plan(press: Press | undefined): void {
     const { surface, desk } = this;

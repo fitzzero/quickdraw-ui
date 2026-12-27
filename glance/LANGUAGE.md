@@ -32,7 +32,7 @@ From one box to another there is one arrow, because two couldn't be told apart. 
 
 A place is `middle`, one of the sides `left`, `right`, `top` and `bottom`, one of the four corners such as `top left`, or the middle of a side: `top middle`, `bottom middle`, `left middle` and `right middle`. `middle` alone means both directions.
 
-What lies on top can also stand at another box, as a menu does at its button. `Menu: over Home, below More` stands right below "More", as far away as the look says, and `20 below More` as far as that. Their left edges are in line. With `right` or `middle` it's their right edges or their middles, and beside a button, with `right of` or `left of`, it's `top`, `middle` or `bottom`. Where there's no room, it goes to the other side of its button, and it never leaves the page. It goes along when somebody scrolls. While nobody sees the button, nobody sees the menu.
+What lies on top can also stand at another box, as a menu does at its button. `Menu: over Home, below More` stands right below "More", as far away as the look says, and `20 below More` as far as that. Their left edges are in line. With `right` or `middle` it's their right edges or their middles, and beside a button, with `right of` or `left of`, it's `top`, `middle` or `bottom`. Where there's no room, it goes to the other side of its button, and it never leaves the page. It goes along when somebody scrolls. While nobody sees the button, nobody sees the menu. The button can also stand in a part that lies on the board itself, such as `above Sidebar.User` on any page that shows the sidebar. And what stands in such a part can lie over a page: `over Home` means whichever page shows it. Between two screens, nothing stands at anything.
 
 A box called `Row` or `Column`, also with a number behind it, only puts others in order and shows nothing itself. A board makes one when somebody draws beside a box. With any other name or with a kind it's a box like all others, and so is one of many. One called `Main` is what the page is about, without its menu and bar.
 
@@ -66,8 +66,9 @@ One line is one box.
 12 place     middle, left, right, top, bottom, top left, top middle, bottom middle, left middle, right middle:
              it sits there, only as big as what is inside. turned 30 left. 400 behind Home, in front of Home,
              right of Home, left of Home, above Home, below Home.
-             A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line
-13 same as   same as Home.Sidebar: the same part once more
+             A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line.
+             That can be a button in a part that Home shows, too: below Bar.More
+13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
 If one of the two is inside the other, the name alone means the outer one.
@@ -90,7 +91,8 @@ add Shop.Totals: row                              with everything that is indent
   Sum: text "Sum", rest
   Amount: text "$12"
 add Print: button, after Question                 a neighbor says where, so it needs no address
-move Confirm: to the top level                    out of the box it's in
+move Confirm: to the top level                    out of the box it's in. There, it's a part for all pages
+add Panel.Confirm: same as Confirm                so its old place still shows it
 add Save -> Confirm: closes                       if it's there already, it says this now
 ```
 

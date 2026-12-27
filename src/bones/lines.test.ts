@@ -332,7 +332,14 @@ it.each<[line: string, ...says: readonly string[]]>([
   ["move Send before Bar", "Send is now in Main, first"],
   ["move Chat.Main.Send before Bar", "Send is now in Main, first"],
   ["move Path into Members, last", "Path is now in Members, after Member, no longer rest"],
-  ["move Confirm to the top level", "Confirm is now at the top level, after Chat"],
+  [
+    "move Confirm to the top level",
+    "Confirm is now at the top level, after Chat. Its old place shows it with: add Chat.Confirm: same as Confirm",
+  ],
+  [
+    "move Send to the top level",
+    "Send is now at the top level, after Chat. Its old place shows it with: add Chat.Main.Send: same as Send, after Messages",
+  ],
 ])("answers %s", (line, ...says) => {
   expect(answerTo(line)).toEqual(says);
 });

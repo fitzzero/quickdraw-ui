@@ -21,13 +21,13 @@ import {
   type UndoPlan,
 } from "#board/beside";
 import { wrongHand, wrongSent } from "#board/check";
+import { whyHeld } from "#board/held";
 import { wrongTreeSize } from "#board/limits";
 import { followInRoom, keptOf, type Tree } from "#board/room-follow";
 import { signed } from "#board/signed";
 import { doneOf, type Moved, now, type Spot } from "#board/stroke";
 import { serverAddedPathsOf, takeRoomChanges } from "#board/transport";
 import type { Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
-import { isIn, nameIn } from "#bones/address";
 import { readText, writeText } from "#bones/text";
 
 export interface Kept {
@@ -475,9 +475,9 @@ export class Room {
         this.busy.delete(heldPage);
         continue;
       }
-      if (heldPage !== senderPage && (isIn(one.box, path) || isIn(path, one.box))) {
-        const action = one.does === "types" ? "is typing in" : "is carrying";
-        return `${one.by.name} ${action} ${nameIn(one.box)} right now`;
+      const why = heldPage === senderPage ? undefined : whyHeld(one.by, one, path);
+      if (why !== undefined) {
+        return why;
       }
     }
     return undefined;

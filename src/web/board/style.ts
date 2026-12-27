@@ -250,6 +250,15 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   background: var(--ink); color: var(--raised); pointer-events: none; opacity: 0; transition: opacity 0.18s;
 }
 .say.on { opacity: 1; }
+.say.asks {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; box-sizing: border-box;
+  max-width: min(720px, 92%); padding: 6px 7px 6px 14px; pointer-events: auto;
+}
+.say:not(.on) { visibility: hidden; transition: opacity 0.18s, visibility 0.18s; }
+.say button {
+  width: auto; height: 32px; padding: 0 11px; border-radius: 7px;
+  background: var(--raised); color: var(--ink); font-weight: 600; white-space: nowrap;
+}
 @media (pointer: coarse) {
   .choose .dots button { width: 44px; height: 44px; }
   .remarks::before { inset: -12px; }

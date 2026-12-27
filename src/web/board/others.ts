@@ -48,6 +48,8 @@ export class Others {
     this.fresh = new Fresh(surface.ears.wake);
     surface.shareOfNew = (name) => this.fresh.shareOf(name);
     this.unseen = new Unseen(surface, (by) => this.colorOf(by));
+    surface.whyHeld = (path) =>
+      [...this.all.values()].flatMap((one) => one.whyHeld(path) ?? []).at(0);
     this.films = new Films(surface, {
       draw: (page, at) => this.all.get(page)?.draw(at),
       isComing: heard.isComing,

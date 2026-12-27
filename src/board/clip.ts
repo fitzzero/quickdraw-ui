@@ -72,7 +72,9 @@ export function alone(tree: Tree, paths: readonly string[]): Tree {
       { onlyIn: undefined },
     ),
   );
-  const all: Tree = { boxes: [...boxes, ...pages.map((page) => repeating(page, at))], arrows };
+  // Something in there can stand at a box of a part that doesn't come along, because nobody shows it here.
+  const others = pages.map((page) => repeating(onItsOwn(page, page.name, comes), at));
+  const all: Tree = { boxes: [...boxes, ...others], arrows };
   const last = pages.reduce((so, page) => change(so, away(so, page.name).changes).tree, all);
   const { boxes: named, arrows: left } = change(
     last,

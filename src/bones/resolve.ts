@@ -10,6 +10,7 @@ import {
   type Box,
   type Entry,
   entries,
+  isForPages,
   isUsed,
   type Near,
   packedStates,
@@ -370,10 +371,24 @@ function whyNot(
   }
   // A box at the top stands on a page of its own, or on the board. The others stay on their page.
   const [screen = path] = path.split(".", 1);
-  if (as !== "same" && parent && !isIn(other.path, screen)) {
+  const isElsewhere = parent !== undefined && !isIn(other.path, screen);
+  if (as !== "same" && isElsewhere && !isInPart(entry) && !isInPart(other)) {
     return `"${box.name}" can't ${near ? "stand beside" : ITSELF[as]} a box of another screen`;
   }
   return isInCircle ? `"${box.name}" can't ${ITSELF[as]} itself` : undefined;
+}
+
+/**
+ * Whether a box stands in a part that lies on the board itself, and is no page. Any page can show that part. So a menu of
+ * the page can stand at a button in there, and a dialog in there can lie over the page. Where only one of them is to be
+ * seen, that says nothing.
+ */
+function isInPart(entry: Entry): boolean {
+  let top = entry;
+  while (top.parent) {
+    top = top.parent;
+  }
+  return isForPages(top.box);
 }
 
 /** The arrows with whole addresses, without those that can't be. */

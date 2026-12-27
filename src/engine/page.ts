@@ -5,7 +5,16 @@ import { entryAt, find, insideOf, partOf, whole } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
 import { isSmall, type Sits, sitsAt, type Way } from "#bones/place";
-import { BACK_END, type Box, entries, isPart, isUsed, type Kind, type Tree } from "#bones/tree";
+import {
+  BACK_END,
+  type Box,
+  entries,
+  isPart,
+  isUsed,
+  type Kind,
+  type Side,
+  type Tree,
+} from "#bones/tree";
 import { isIn, isList, type Node, nodeAt, read, standsBeside, wayTo } from "#engine/nodes";
 import { type Full, lookOf, type Seen, type Skin } from "#skin/skin";
 
@@ -279,7 +288,8 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
     return;
   }
   cells.push(cell);
-  const rests = node.inside.filter(({ box }) => box.rest).length;
+  // A part used again takes the rest when that part says so.
+  const rests = node.inside.filter((kid) => kid.whole.rest).length;
   const inner = {
     depth: around.depth + (cell.isBare ? 0 : 1),
     place: isScroller(cell) ? cells.filter(isScroller).length : around.place,
@@ -290,7 +300,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
     isInRow: cell.along === 0,
   };
   for (const kid of node.inside) {
-    lineUp(book, cells, kid, { ...inner, isShared: rests > 1 && kid.box.rest === true }, cell);
+    lineUp(book, cells, kid, { ...inner, isShared: rests > 1 && kid.whole.rest === true }, cell);
   }
   for (const kid of node.over) {
     // What lies over a box that scrolls stays where it is.
@@ -447,6 +457,11 @@ export const canBePressed = ({ box, needed }: Cell): boolean =>
   (box.kind !== "picture" || needed.own.includes("onPress") || needed.group === "rows");
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
+/** Whether something on top is to stand at that side of a box which isn't on this page. Then nobody knows where it opens. */
+export function lacks({ box, stands = [] }: Cell, side: Side): boolean {
+  const [way] = wayTo(side) ?? [];
+  return box.over !== undefined && way !== undefined && !stands.some((one) => one.way === way);
+}
 /** Whether something in a list of boxes can lie on top of something. In most rows, nothing does. */
 export const canLift = ({ cells }: Cells): boolean =>
   cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));

@@ -3,13 +3,13 @@
 import { canHold } from "#board/home";
 import { cellAt, numberOf, statesAt } from "#board/lay";
 import { alwaysThere, type Given, newState, turnsTo } from "#board/states";
-import { entryAt, find } from "#bones/address";
+import { entryAt } from "#bones/address";
 import type { Cell } from "#engine/page";
 import type { Item } from "#web/board/bar";
 import type { Field } from "#web/board/field";
-import { bringIntoSight } from "#web/board/sight";
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
+import { goToPart, partOfPicked } from "#web/board/uses";
 
 /** The selected box on its page, with the facts of the part that it repeats, and what one knows about its states. */
 function pickedOn(surface: Surface): { readonly cell: Cell; readonly given?: Given } | undefined {
@@ -80,24 +80,12 @@ export function manyOfPicked(surface: Surface): Item {
 
 // --- a part used again
 
-/** The part that the selected box repeats, by its address. */
-export function partOfPicked({ picked = "", copy }: Surface): string | undefined {
-  const { same } = entryAt(copy.shown, picked)?.box ?? {};
-  return same === undefined ? undefined : find(copy.shown, same).path;
-}
 /** The name of the selected box, and where the same one stands. */
 export function nameOfPicked(surface: Surface, says: string): Pick<Item, "says" | "also"> {
   const part = partOfPicked(surface);
   const [page = "", ...inside] = part?.split(".") ?? [];
   const how = inside.length > 0 ? "as on" : "as";
   return { says, ...(part !== undefined && { also: ["same", how, page] }) };
-}
-/** Selects the part itself and shows it. There, one can change it. */
-export function goToPart(surface: Surface): void {
-  const part = partOfPicked(surface);
-  if (part !== undefined) {
-    bringIntoSight(surface, part, surface.pane.high);
-  }
 }
 /** A narrow window only has room for the sign. */
 export function goThere(surface: Surface): Item {

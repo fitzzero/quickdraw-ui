@@ -233,6 +233,25 @@ it.each(mistakes)("leaves out %s", (_, boxes, at, what, left) => {
   expect(resolve(tree)).toEqual({ tree, wrong: [] });
 });
 
+it("lets a page and a part that any page can show belong together, and never two screens", () => {
+  const bar: Box = { name: "Bar", inside: [{ name: "More", kind: "button" }] };
+  const at = (to: string): Box => ({ name: "Menu", over: "Home", near: [{ side: "below", to }] });
+  const wrongOf = (part: Box, ...inside: readonly Box[]): readonly string[] => {
+    const page: Box = { name: "Home", kind: "screen", inside };
+    const other: Box = { name: "Shop", kind: "screen", inside: [bar] };
+    return resolve({ boxes: [page, other, part], arrows: [] }).wrong.map(({ what }) => what);
+  };
+  // A menu at a button in there, and a dialog in there over the page.
+  expect(wrongOf(bar, { name: "Bar", same: "Bar" }, at("Bar.More"))).toEqual([]);
+  expect(wrongOf({ ...bar, inside: [{ name: "Sure", over: "Home" }] })).toEqual([]);
+  // The same between two screens, or with a part of a back end.
+  const wrong = [`"Menu" can't stand beside a box of another screen`];
+  expect(wrongOf(bar, at("Shop.Bar.More"))).toEqual(wrong);
+  expect(wrongOf({ ...bar, kind: "service", inside: [{ name: "Job" }] }, at("Bar.Job"))).toEqual(
+    wrong,
+  );
+});
+
 it("finds boxes that lie over, stand beside or repeat each other", () => {
   const over = resolve(
     home(
