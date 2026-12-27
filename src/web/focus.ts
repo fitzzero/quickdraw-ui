@@ -82,6 +82,8 @@ export const GONE = "[hidden],dialog:not([open])";
 /** Whether an element isn't on the page any more, or hidden there. */
 export const isGone = (element: Element): boolean =>
   !element.isConnected || element.closest(GONE) !== null;
+/** Whether nobody can use it right now: it's gone, or a button that is off. A browser takes the focus away from both. */
+export const isOut = (element: Element): boolean => isGone(element) || element.matches(":disabled");
 /** Whether somebody has marked words in an element, or a part of them. */
 export function isMarked(element: Element): boolean {
   const home = element.getRootNode() as Document;

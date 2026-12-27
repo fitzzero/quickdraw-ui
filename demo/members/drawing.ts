@@ -35,6 +35,6 @@ export default drawing({
       }),
       Alone: text("Nobody is left in here.").onlyIn("empty"),
     }),
-    Note: field("Write a message"),
+    Note: field("Write a message").linesUpTo(5),
   }),
 });

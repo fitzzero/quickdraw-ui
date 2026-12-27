@@ -41,6 +41,8 @@ export interface State {
   readonly things: readonly string[];
   /** Above it, there is a field for many lines. */
   readonly isWriting: boolean;
+  /** Below it, there is one to add something. */
+  readonly say: string;
   /** While an answer is on its way, one can stop it. */
   readonly canStop: boolean;
   /** A menu closes only when all else has changed the page. */
@@ -127,6 +129,11 @@ const Desk = drawing({
     Things: column.rest.scrolls({
       Thing: row.many({ Count: field("Count").rest, Less: button("Less") }),
     }),
+    // As in a chat: it grows with the words, and there is nothing to send while it's empty.
+    Talk: row({
+      Say: field("One more").rest.linesUpTo(5),
+      Send: button("Send").at("bottom"),
+    }),
   }),
 });
 
@@ -142,6 +149,7 @@ let state: State = {
     step: 0,
     things: [],
     isWriting: false,
+    say: "",
   },
   people: "Ada Ben Cleo Dan Ella Finn Gia Hugo".split(" ").map((id) => ({ id })),
   ...{ canStop: false, closesLast: false, listens: true, isOff: false },
@@ -189,8 +197,11 @@ const withOneMore = ({ people }: State): Partial<State> => {
   const id = isIn(people, "Zoe") ? `Zoe ${app.heard.length}` : "Zoe";
   return { people: [...people, { id, draft: id }] };
 };
-const shopWith = ({ things, isWriting, draft }: State): Filled =>
+const sent = ({ things, say }: State): Partial<State> => ({ things: [...things, say], say: "" });
+const shopWith = ({ things, isWriting, draft, say }: State): Filled =>
   fill(Desk, "Shop", {
+    Say: { value: say, onType: (words) => set({ say: words }), onEnter: ask("Enter", sent) },
+    Send: say === "" ? null : ask("Send", sent),
     About: isWriting ? "changing" : "shown",
     Write: hear("Write", { isWriting: true, draft: "Tea is out.\nMilk as well." }),
     Note: {

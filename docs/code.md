@@ -137,6 +137,7 @@ const headOf = ({ title, draft }: Named, set: Setter<Named>) => {
 - **The focus goes where one goes on,** and no app writes a line for that. Whoever presses "Edit" can type: the field has the focus, all of its words are marked, and a phone opens its keys. After Enter, the focus is on "Edit" again. It's the same whenever something goes with a press: the first field that has come in its place gets the focus, or without one the first thing that one can use.
 - **It can also come a moment later,** when the app asks its server first: for two seconds at most, or until somebody presses, types or scrolls. But an iPhone only opens its keys for a field that is there when the press is over. So show it at once.
 - **What others change takes the focus from nobody.** When the box goes that has it, it waits at the nearest one that is still there. No key does anything by mistake there, and Tab goes on from there.
+- **A button that is off can't have the focus,** in any browser. So after "Send" in an empty chat field, it waits right beside that button, and Tab leads into the field. When the button is on again within two seconds, as "Save" is after an error, it has the focus again.
 
 ## From one page to the next, and back
 

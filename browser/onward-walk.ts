@@ -62,6 +62,7 @@ class Walk {
     app.set({
       ...{ is: "shown", draft: "", why: "", people: this.people, menu: null, sure: null },
       ...{ news: false, thanks: false, step: 0, things: [], isWriting: false, canStop: false },
+      say: "",
       ...{ closesLast: this.below(2) === 0, listens: this.below(2) === 0, isOff: false },
     });
   }
@@ -98,7 +99,8 @@ class Walk {
   }
   private wrongAt(now: Element, had: boolean): string {
     const { pressed } = this;
-    const isPressedGone = pressed !== undefined && !isThere(pressed);
+    const isPressedGone =
+      pressed !== undefined && (!isThere(pressed) || pressed.matches(":disabled"));
     if (now === document.body) {
       return (had && !pressed) || isPressedGone ? "nothing has it any more" : "";
     }
@@ -146,7 +148,8 @@ class Walk {
       this.pressed = now;
       now.click();
     } else if (key === "x" && isField(now) && !now.readOnly) {
-      now.value = this.pick(["", "x", "Night"]) as string;
+      const many = now instanceof HTMLTextAreaElement ? ["One\nmore", "One\ntwo\nthree\nfour"] : [];
+      now.value = this.pick(["", "x", "Night", ...many]) as string;
       now.dispatchEvent(new InputEvent("input", { bubbles: true }));
     }
   }

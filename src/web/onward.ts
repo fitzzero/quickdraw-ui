@@ -7,6 +7,7 @@ import {
   isField,
   isGone,
   isNowhere,
+  isOut,
   lend,
   markAll,
   outwards,
@@ -39,6 +40,10 @@ interface Press {
   known: number;
   /** The two of them that were still there before the change that is going on: what was pressed, and `given`. */
   there: readonly Element[];
+  /** It has been gone since then. It can be there again. */
+  hasGone?: boolean;
+  /** It was only off before the change that is going on. */
+  wasOff?: boolean;
   /** What has got the focus by it, and the words that a field had then. */
   given?: Element;
   words?: string;
@@ -135,11 +140,11 @@ export class Onward {
   settle(): void {
     const { last, had, root } = this;
     const focused = focusedIn(root);
-    const isLost = isNowhere(focused) || isGone(focused as Element);
+    const isLost = isNowhere(focused) || isOut(focused as Element);
     if (!(last && this.isLed(last, isLost ? null : focused)) && isLost) {
       // Safari gives no focus to a button that somebody presses. It's gone all the same. But whoever is somewhere else, such as
       // in the app around this page, stays there.
-      const ways = had.length > 0 ? had : last && isGone(last.element) ? last.ways : [];
+      const ways = had.length > 0 ? had : last && isOut(last.element) ? last.ways : [];
       if (ways.length > 0) {
         this.rest(ways);
       }
@@ -180,7 +185,7 @@ export class Onward {
   /** When all of a way is gone, as with a menu, the next one counts. */
   private placeOf(ways: readonly Way[]): Where | undefined {
     for (const way of ways) {
-      const at = way.findIndex((one) => !isGone(one));
+      const at = way.findIndex((one) => !isOut(one));
       const [home, gone] = [way[at], way[at - 1]];
       if (home) {
         const number = gone && this.numbers.get(gone);
@@ -204,11 +209,11 @@ export class Onward {
       }
       return focused !== null;
     }
-    // It can also be there again, as "Save" is when the server has said no.
-    if (!isGone(last.element) && !this.topOf(last.element, last)) {
-      return false;
-    }
+    last.hasGone ||= isGone(last.element);
     const isElsewhere = focused !== null && !this.isFree(focused, last);
+    if (!last.hasGone) {
+      return !isElsewhere && this.isOnAgain(last);
+    }
     if (isElsewhere && focused !== last.before) {
       // It has gone there since then, such as into a dialog.
       this.last = undefined;
@@ -238,12 +243,28 @@ export class Onward {
       return !isElsewhere && !given && this.goToRow(where);
     }
     if (next !== given) {
-      last.given = next;
-      focusFirst([next], isField(next) ? undefined : this.tops.isByKey);
-      this.mark(last);
-      this.show(next);
+      this.give(last, next);
     }
     return true;
+  }
+  /**
+   * A button that is only off for a while isn't gone, and whatever comes meanwhile is no reason to go there: whoever adds one
+   * thing after another would type into the last one. So the focus waits beside it, and has it again when it's on.
+   */
+  private isOnAgain(last: Press): boolean {
+    const { element, wasOff } = last;
+    last.wasOff = isOut(element);
+    const isIt = wasOff === true && !last.wasOff;
+    if (isIt) {
+      this.give(last, element);
+    }
+    return isIt;
+  }
+  private give(last: Press, next: Element): void {
+    last.given = next;
+    focusFirst([next], isField(next) ? undefined : this.tops.isByKey);
+    this.mark(last);
+    this.show(next);
   }
   /**
    * The field that has come with the press. Mostly, it's right where that was. But "Edit" can also stand in a bar, and a title
@@ -294,14 +315,18 @@ export class Onward {
     return home && own ? twin.listAt(home.part, home.at)?.isNew(own.part) === true : false;
   }
   /**
-   * On the way back, it's what has led there: somebody pressed "Edit" before "Save" came, and now it's there again, wherever it
-   * stands. Else it's the first thing out of all that has come right there.
+   * What was pressed can be there again itself, as "Save" is when the server has said no. On the way back, it's what has led
+   * there: somebody pressed "Edit" before "Save" came, and now it's there again, wherever it stands. Else it's the first thing
+   * out of all that has come right there.
    */
   private thingOf(
     came: readonly Came[],
     { home, gone, row }: Where,
-    { ways: [own = []] }: Press,
+    { element, ways: [own = []] }: Press,
   ): Element | undefined {
+    if (!isGone(element)) {
+      return element;
+    }
     const { since } = this.stage.twin;
     const start = own.map((one) => since.get(one) ?? 0).find((step) => step > 0) ?? 0;
     const turnOf = ({ one }: Came): number => this.turns.get(one) ?? 0;
