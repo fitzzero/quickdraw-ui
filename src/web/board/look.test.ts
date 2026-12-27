@@ -168,13 +168,16 @@ it("doesn't move the view of somebody who has just drawn", () => {
 });
 
 it("knows the rows from above to below, each with its heading", () => {
-  const found = rowsOn(surfaceWith(rows(20), DESK)).map(({ head, pages }) => [
-    head?.note?.says,
-    pages.map(({ key }) => key).join(" "),
-  ]);
-  expect(found).toEqual([
-    ["1 Plants", "P0 P1 P2 P3 P4 P5 P6 P7"],
-    ["2 Plants", "P8 P9 P10 P11 P12 P13 P14 P15"],
-    ["3 Plants", "P16 P17 P18 P19"],
-  ]);
+  // With wide letters, the second one has less room at the left than it needs.
+  for (const heading of ["Plants", "Plants\nWhat each of them needs, and who waters them today"]) {
+    const found = rowsOn(surfaceWith(rows(20, heading), DESK)).map(({ head, pages }) => [
+      head?.note?.says,
+      pages.map(({ key }) => key).join(" "),
+    ]);
+    expect(found).toEqual([
+      [`1 ${heading}`, "P0 P1 P2 P3 P4 P5 P6 P7"],
+      [`2 ${heading}`, "P8 P9 P10 P11 P12 P13 P14 P15"],
+      [`3 ${heading}`, "P16 P17 P18 P19"],
+    ]);
+  }
 });

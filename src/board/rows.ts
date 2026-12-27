@@ -190,7 +190,10 @@ function matchHeadings(
 
 function leftScore(w: Rect, b: Rect, pages: readonly Spot[]): number | undefined {
   const gx = b.x - end(w, 0);
-  if (gx < -8 || end(w, 1) < b.y - 24 || w.y > end(b, 1) - 8) {
+  // Letters aren't as wide everywhere. So a heading can need more room than whoever put it there has left it, and
+  // reach over the first page. It still begins beside the row then, at its upper end.
+  const isWider = w.x < b.x - 24 && Math.abs(w.y - b.y) <= 24;
+  if ((gx < -8 && !isWider) || end(w, 1) < b.y - 24 || w.y > end(b, 1) - 8) {
     return undefined;
   }
   const [top, bot] = [Math.min(w.y, b.y), Math.max(end(w, 1), end(b, 1))];

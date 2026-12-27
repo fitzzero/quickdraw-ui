@@ -1,12 +1,13 @@
 // The drawing of a whole app, as somebody lays it out on a board: thirty pages in six rows, those for a desk and
-// for a phone beside each other, and at the left of each row what it's about.
+// for a phone beside each other, and at the left of each row what it's about. Those words have room there with the
+// widest letters that a machine has. Otherwise the first page of a row would lie further down on that one.
 import { readFileSync } from "node:fs";
 import type { Beside } from "./board";
 
 const TEXT = readFileSync(new URL("../src/board/app.txt", import.meta.url), "utf8");
 export const ROWS: readonly (readonly [says: string, pages: readonly string[]])[] = [
   [
-    "1 The way in\nLanding, signing in, and what can go wrong",
+    "1 The way in\nLanding, and signing in",
     [
       ...["Landing", "Landing phone", "Sign in", "Sign in phone", "Signing in", "Signing in phone"],
       ...["Sign in required", "Sign in required phone", "Not found", "Not found phone"],
