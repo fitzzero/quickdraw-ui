@@ -17,29 +17,29 @@ const settled = (page: Page): Promise<void> =>
       }),
   );
 
-/** Until a board stops asking for another frame to sharpen its letters. */
+/** Until a board has left its zoom-rest window and asks for no more frames to sharpen its letters. */
 const quiet = (page: Page): Promise<void> =>
   page.evaluate(
     () =>
       new Promise<void>((then) => {
         const ask = window.requestAnimationFrame;
-        let count = 0;
+        let asked = 0;
         window.requestAnimationFrame = (step) => {
-          count++;
+          asked++;
           return ask.call(window, step);
         };
-        const check = (): void => {
-          const before = count;
-          setTimeout(() => {
-            if (count === before) {
+        const wait = (left: number): void => {
+          const before = asked;
+          ask.call(window, () => {
+            if (asked === before && left <= 0) {
               window.requestAnimationFrame = ask;
               then();
             } else {
-              check();
+              wait(asked === before ? left - 1 : 2);
             }
-          }, 60);
+          });
         };
-        ask.call(window, () => check());
+        setTimeout(() => wait(2), 160);
       }),
   );
 
@@ -348,7 +348,7 @@ test("printing a board puts the whole board on one light sheet without the bar, 
   await page.emulateMedia({ media: null });
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await quiet(page);
-  expect(await paper.evaluate((canvas: HTMLCanvasElement) => canvas.width)).toBe(0);
+  await expect(paper).toHaveCount(0);
   await expect(page.locator("#board .bar")).toBeVisible();
   await expectSame(page, info, { html: screenBefore, engine: await page.screenshot() });
 

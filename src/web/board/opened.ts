@@ -72,7 +72,7 @@ export class Opened {
     this.stage = new Stage(
       panel.canvas,
       surface,
-      { field, company: this.company, paper: panel.paper, signal },
+      { field, company: this.company, signal },
       this.paint,
       () => this.before(),
     );

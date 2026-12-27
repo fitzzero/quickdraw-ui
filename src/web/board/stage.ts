@@ -40,7 +40,6 @@ export class Stage {
     parts: {
       readonly field: Field;
       readonly company: Company;
-      readonly paper: HTMLCanvasElement;
       readonly signal: AbortSignal;
     },
     paint: Paint,
@@ -56,7 +55,7 @@ export class Stage {
     this.painting = new Painting(paint);
     this.painter = this.newPainter();
     onDensity(() => this.wake(), parts.signal);
-    onPaper(parts.paper, surface, () => this.paint, parts.signal);
+    onPaper(canvas, surface, () => this.paint, parts.signal);
     canvas.addEventListener("webglcontextlost", (event) => {
       event.preventDefault();
       this.painter = undefined;

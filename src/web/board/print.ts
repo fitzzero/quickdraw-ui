@@ -14,15 +14,26 @@ const [PANE_WIDE, DENSITY, MARGIN] = [1000, 2.5, 24];
 const NO_FIELD = { isAt: () => false };
 
 export function onPaper(
-  paper: HTMLCanvasElement,
+  canvas: HTMLCanvasElement,
   live: Surface,
   paint: () => Paint,
   signal: AbortSignal,
 ): void {
-  window.addEventListener("beforeprint", () => drawOnPaper(paper, live, paint()), { signal });
+  const paper = document.createElement("canvas");
+  paper.className = "paper";
+  paper.setAttribute("aria-hidden", "true");
+  window.addEventListener(
+    "beforeprint",
+    () => {
+      drawOnPaper(paper, live, paint());
+      canvas.after(paper);
+    },
+    { signal },
+  );
   window.addEventListener(
     "afterprint",
     () => {
+      paper.remove();
       [paper.width, paper.height] = [0, 0];
     },
     { signal },
