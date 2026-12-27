@@ -3,7 +3,7 @@
 import { isGiven } from "#board/labels";
 import type { Point, Rect } from "#board/rect";
 import { onPane } from "#board/view";
-import { arrowAt, arrowNow, entryAt } from "#bones/address";
+import { arrowAt, arrowNow, entryAt, find } from "#bones/address";
 import { speaks } from "#bones/tree";
 import type { Follow, Tells } from "#web/board/act";
 import { seenAt } from "#web/board/arrow-words";
@@ -12,11 +12,12 @@ import { WIDEST } from "#web/board/sentences";
 import type { Surface } from "#web/board/surface";
 
 /**
- * What somebody is typing: what a box says or only its name, a sentence on the board, what an arrow does, or something
- * at a box.
+ * What somebody is typing: what a box says or only its name, a word at its corner, a sentence on the board, what an arrow
+ * does, or something at a box.
  */
 type Typed =
   | { readonly path: string; readonly isName: boolean }
+  | { readonly path: string; readonly then: (path: string, words: string) => void }
   | { readonly note: string; readonly at: Point }
   | { readonly led: string; readonly isNew: boolean }
   | Saying;
@@ -71,11 +72,21 @@ export class Field {
     if (!box) {
       return;
     }
+    if (box.same !== undefined && !isName) {
+      // Whatever somebody presses on in there belongs to the part itself. So they don't mean the name of this one.
+      const [page] = find(this.surface.copy.shown, box.same).path.split(".");
+      this.surface.ears.say(`That is drawn on ${page}. "Go there" shows it.`);
+      return;
+    }
     const isSpoken = speaks(box.kind) && !isName;
     // Whoever names something for the first time begins with an empty field.
     const says = isSpoken ? (box.words ?? "") : isGiven(box) ? "" : box.name;
     this.open({ path, isName }, says, isSpoken ? "What it says" : box.name);
     this.element.select();
+  }
+  /** Asks for a word at the corner of this box, such as the name of a new state. */
+  ask(path: string, hint: string, then: (path: string, words: string) => void): void {
+    this.open({ path, then }, "", hint);
   }
   /** A sentence that is there already goes on at its end. What an arrow does is short, so that begins anew. */
   change(note: string, isNew = false): void {
@@ -152,7 +163,9 @@ export class Field {
     [this.typed, this.placed] = [undefined, undefined];
     element.hidden = true;
     element.blur();
-    if (isKept && "path" in typed) {
+    if (isKept && "then" in typed) {
+      typed.then(typed.path, element.value);
+    } else if (isKept && "isName" in typed) {
       writeIn(surface, typed.path, element.value.trim(), typed.isName);
     } else if (isKept && "note" in typed) {
       say(surface, typed.note, element.value, typed.at);
@@ -191,9 +204,18 @@ export class Field {
       return;
     }
     const seen = seenAt(surface, "led" in typed ? typed.led : typed.path);
-    if (seen) {
+    if (seen && "then" in typed) {
+      this.placeAtCorner(typed.path, seen);
+    } else if (seen) {
       this.placeOver("led" in typed ? undefined : typed.path, seen);
     }
+  }
+  /** Where the states of a box stand. For a page, that's above it. */
+  private placeAtCorner(path: string, { x, y, wide }: Rect): void {
+    const [own, line] = [130, LEAST * 1.75];
+    const isPage = !path.includes(".");
+    const rect = { x: x + wide - own - 4, y: isPage ? y - line - 4 : y - line / 2, wide: own };
+    this.style({ ...rect, high: line }, { size: LEAST, line, align: "left" });
   }
   /** A bubble has room for it here, and goes up for a phone's keyboard by itself. So the view needn't. */
   placeIn(slot: Rect): void {

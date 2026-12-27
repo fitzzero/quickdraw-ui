@@ -428,6 +428,39 @@ describe("what somebody has copied on this board", () => {
     expect(clipHere(SHOP, "Shop", true)).toContain("/Home.Main.Cards.Card -> Shop: goes there");
   });
 
+  it("is meant for the state that one looks at", () => {
+    const LIST = readAll(`Home: screen, 390 x 844
+  List: rest
+    Name: title
+    Row: button, only in filled
+    Hint: text "None", only in empty
+`);
+    const into = "Home.List";
+    const looking = (is: string): Target => ({
+      ...{ at: [0, 0], into },
+      states: new Map([[into, { is }]]),
+    });
+    /** Copies a box of it, and pastes it while the list shows this state. */
+    const copied = (path: string, target: Target): string =>
+      news(clipOf(LIST, path), target, LIST, clipHere(LIST, path));
+    expect(copied("Home.List.Row", looking("empty"))).toBe("    Row 2: button, only in empty");
+    expect(copied("Home.List.Row", looking("filled"))).toBe("    Row 2: button, only in filled");
+    // Without a chosen state, one sees what is always there. So the state that it had is all that anybody knows.
+    expect(copied("Home.List.Row", { at: [0, 0], into })).toBe("    Row 2: button, only in filled");
+    // One more of the same is in the same state, and always there when that one is.
+    const more = { ...looking("filled"), into: "Home.List.Name" };
+    expect(copied("Home.List.Name", more)).toBe("    Name 2: title");
+    // An agent can say the state. Otherwise, it's the one that somebody looks at.
+    expect(news(`Tip: text "Hi", only in empty`, looking("filled"), LIST)).toBe(
+      `    Tip: text "Hi", only in empty`,
+    );
+    expect(news(`Tip: text "Hi"`, looking("empty"), LIST)).toBe(
+      `    Tip: text "Hi", only in empty`,
+    );
+    const behind = { ...looking("empty"), into: "Home.List.Hint" };
+    expect(news(`Tip: text "Hi"`, behind, LIST)).toBe(`    Tip: text "Hi", only in empty`);
+  });
+
   it("stands behind what is selected when that's the same one", () => {
     const path = "Home.Main.Cards";
     const { changes, picks } = paste(

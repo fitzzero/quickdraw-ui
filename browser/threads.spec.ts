@@ -277,4 +277,140 @@ for (const hand of HANDS) {
     expect((await ada.kept()).says).toEqual([]);
     expect(errorsOf(ada, ben)).toEqual([]);
   });
+
+  test(`whoever opens a thread sees all its pins, or the newest ones when the rest lie far away: ${hand}`, async ({
+    page,
+    browserName,
+  }) => {
+    const [ada] = await open(page, browserName, hand);
+    await agentSend(page, "raid-low", [
+      { do: "add", into: "Hoard.Dragon", box: { name: "Eye", high: 40 } },
+      { do: "add", into: "Raid", box: { name: "Gate", high: 180 } },
+      { do: "add", into: "Raid", box: { name: "Book", high: 80 } },
+      { do: "add", into: "Raid", box: { name: "Cast", high: 56 } },
+      { do: "add", into: "Raid", box: { name: "Throw", high: 56 } },
+    ]);
+    await expect.poll(() => ada.isShown("Raid.Throw")).toBe(true);
+
+    // 1. Three pins under the panel: the view shifts at the same zoom until all three are clear.
+    const beforeCovered = await ada.where("Hoard");
+    await tell(page, {
+      id: "c1",
+      thread: "covered",
+      says: "[1], [2] and [3] hide under the panel.",
+      on: ["Raid.Book", "Raid.Cast", "Raid.Throw"],
+    });
+    await expect(threads(ada)).toHaveAccessibleName("Threads, 1 new");
+    await press(ada, threads(ada));
+    await expect(pins(ada)).toHaveText(["1", "2", "3"]);
+    expect(await clearPins(ada, 3)).toEqual([true, true, true]);
+    const afterCovered = await ada.where("Hoard");
+    expect(afterCovered.wide).toBeCloseTo(beforeCovered.wide, 1);
+    // A word arriving while open, or closing the thread, leaves the view where it is.
+    await tell(page, {
+      id: "c2",
+      thread: "covered",
+      says: "And [4] is elsewhere.",
+      on: ["Hoard.Dragon"],
+    });
+    await expect(words(ada)).toHaveCount(2);
+    expect(await ada.where("Hoard")).toEqual(afterCovered);
+    await press(ada, ada.button("Close"));
+    expect(await ada.where("Hoard")).toEqual(afterCovered);
+
+    // 2. All pins already in sight: nothing moves.
+    await press(ada, ada.button("Whole board"));
+    const beforeSeen = await ada.where("Hoard");
+    await tell(page, {
+      id: "s1",
+      thread: "seen",
+      says: "[1] and [2] are already in sight.",
+      on: ["Hoard.Dragon", "Hoard.Dragon.Eye"],
+    });
+    await expect(threads(ada)).toHaveAccessibleName("Threads, 1 new");
+    await press(ada, threads(ada));
+    await expect(pins(ada)).toHaveText(["1", "2"]);
+    expect(await clearPins(ada, 2)).toEqual([true, true]);
+    expect(await ada.where("Hoard")).toEqual(beforeSeen);
+    await press(ada, ada.button("Close"));
+
+    // 3. Pins on two pages far apart: keep zoom above half and show the newest pins.
+    await agentSend(
+      page,
+      "far-page",
+      [
+        { do: "add", box: { name: "Far", kind: "screen", wide: 390, high: 844 } },
+        { do: "add", into: "Far", box: { name: "Chest", high: 120 } },
+        { do: "add", into: "Far", box: { name: "Gem", high: 100 } },
+      ],
+      { places: { Far: [4000, 0] } },
+    );
+    await expect.poll(() => ada.isShown("Far.Gem")).toBe(true);
+    const beforeFar = await ada.where("Hoard");
+    await tell(page, {
+      id: "f1",
+      thread: "apart",
+      says: "[1] was first, then [2] and [3] far away.",
+      on: ["Hoard.Dragon", "Far.Chest", "Far.Gem"],
+    });
+    await expect(threads(ada)).toHaveAccessibleName("Threads, 1 new");
+    await press(ada, threads(ada));
+    await expect(pins(ada)).toHaveText(["1", "2", "3"]);
+    expect((await clearPins(ada, 3)).slice(1)).toEqual([true, true]);
+    expect((await ada.where("Far")).wide).toBeGreaterThanOrEqual(beforeFar.wide / 2);
+    expect(ada.errors).toEqual([]);
+  });
+}
+
+async function agentSend(
+  page: Parameters<typeof open>[0],
+  id: string,
+  changes: readonly object[],
+  beside?: object,
+): Promise<void> {
+  await page.evaluate(
+    async ([strokeId, list, side]) => {
+      const { agent } = window as unknown as {
+        agent: { page: string; at: number; send: (sent: object) => Promise<unknown> };
+      };
+      await agent.send({
+        id: strokeId,
+        page: agent.page,
+        at: agent.at,
+        changes: list,
+        ...(side && { beside: side }),
+      });
+    },
+    [id, changes, beside] as const,
+  );
+}
+
+async function clearPins(
+  board: Awaited<ReturnType<typeof open>>[0],
+  count: number,
+): Promise<boolean[]> {
+  const [boardBox, panelBox] = await Promise.all([
+    board.part("board").boundingBox(),
+    board.part("threads").boundingBox(),
+  ]);
+  const out: boolean[] = [];
+  for (let at = 0; at < count; at++) {
+    const pinBox = await pins(board).nth(at).boundingBox();
+    if (!boardBox || !panelBox || !pinBox || pinBox.width === 0) {
+      out.push(false);
+      continue;
+    }
+    const inBoard =
+      pinBox.x >= boardBox.x &&
+      pinBox.y >= boardBox.y &&
+      pinBox.x + pinBox.width <= boardBox.x + boardBox.width &&
+      pinBox.y + pinBox.height <= boardBox.y + boardBox.height;
+    const underPanel =
+      pinBox.x + pinBox.width > panelBox.x &&
+      pinBox.x < panelBox.x + panelBox.width &&
+      pinBox.y + pinBox.height > panelBox.y &&
+      pinBox.y < panelBox.y + panelBox.height;
+    out.push(inBoard && !underPanel);
+  }
+  return out;
 }

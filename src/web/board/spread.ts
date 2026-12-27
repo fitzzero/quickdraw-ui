@@ -4,6 +4,7 @@ import { Composer } from "#engine/frame";
 import { drawPart, newDrawn } from "#engine/part";
 import { Shapes } from "#engine/shape";
 import type { Ink } from "#web/board/ink";
+import { placeCopies } from "#web/board/many";
 import type { Paint } from "#web/board/paint";
 import { clipOf, inPane, type Seen } from "#web/board/seen";
 import { shade } from "#web/board/shadow";
@@ -46,13 +47,10 @@ export class Spread {
       // At rest, a page begins on a whole pixel, and so do all lines and letters in it.
       const [x, y] = isZooming ? [left, top] : [Math.round(left), Math.round(top)];
       layers.push({ shapes: drawn(sheet, paint, ink), place: places.count });
-      composer.place(sheet.glide.part, {
-        x,
-        y,
-        scale: view.zoom * density,
-        clip,
-        isMoving: isZooming,
+      const views = composer.place(sheet.glide.part, {
+        ...{ x, y, scale: view.zoom * density, clip, isMoving: isZooming },
       });
+      placeCopies(composer, sheet.glide, views);
     }
     return layers;
   }

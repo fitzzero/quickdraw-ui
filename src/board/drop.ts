@@ -34,7 +34,7 @@ export function drop(laid: Laid, carry: Carry): Reading | undefined {
     { ...partOf(laid.tree, box), ...box },
     was.row ? 0 : 1,
   );
-  const now = { ...placed, ...(spot.path === home.path && stateIn(laid, home)) };
+  const now = { ...placed, ...(spot.path === home.path && stateIn(laid, home, from)) };
   draft.settle(to, box, { now });
   return leaving(laid, word ? "beside" : "inside", draft, from, to);
 }

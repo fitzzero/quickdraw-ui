@@ -41,8 +41,9 @@ export class Choose {
     // Right above its button, but never out of the window.
     const room = bar.parentElement?.clientWidth ?? 0;
     const first = leftOf(bar) - leftOf(bar.parentElement ?? bar);
-    // While somebody types in its head, it stays as wide, however many buttons there are.
-    const across = head ? ACROSS : Math.min(ACROSS, all.length);
+    // While somebody types in its head, it stays as wide, however many buttons there are. In a list, words stand beside
+    // each other in twos, and need twice as much room.
+    const across = head ? ACROSS : Math.min(ACROSS, all.length * (isList ? 2 : 1));
     const wide = Math.min(across * WIDE + PAD * 2, room - EDGE * 2);
     const middle = first + above.offsetLeft + above.offsetWidth / 2;
     const left = Math.max(EDGE, Math.min(middle - wide / 2, room - EDGE - wide));

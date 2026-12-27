@@ -181,6 +181,32 @@ test("a dialog on top of another one gives the focus back to that", async ({ pag
   await expect(button(page, "Rules")).toBeFocused();
 });
 
+test("a toast leaves the page as it is, and one can press it over a dialog", async ({
+  page,
+}, info) => {
+  const upper = (): Promise<Buffer> =>
+    page.screenshot({ caret: "hide", clip: { x: 0, y: 0, width: 390, height: 300 } });
+  await code(page).focus();
+  const before = await upper();
+  await page.evaluate(() => (window as unknown as Hatch).set(() => ({ isToast: true })));
+  await expect(button(page, "Undo")).toBeVisible();
+  // It takes neither the focus nor the light away.
+  await expect(code(page)).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expectSame(page, info, { html: before, engine: await upper() });
+  await row(page, "Ella").click({ position: { x: 20, y: 20 } });
+  await says(page, "Hello Ella ");
+  // It's written after the dialog, so it lies over it. A press on it isn't one beside the dialog.
+  await button(page, "Rules").press("Enter");
+  await expect(button(page, "More")).toBeFocused();
+  await button(page, "Undo").click();
+  await expect(button(page, "Undo")).toBeHidden();
+  await expect(page.getByRole("dialog", { name: "The rules" })).toBeVisible();
+  await page.mouse.click(200, 60);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await says(page, "Undone");
+});
+
 test("an item that nobody expected costs its own row, and not the page", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", ({ message }) => errors.push(message));

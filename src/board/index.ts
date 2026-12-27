@@ -42,6 +42,7 @@ export {
   takeBack,
   type TakenBack,
 } from "#board/stroke";
+export type { States } from "#board/states";
 export { TalkRoom } from "#board/talk-room";
 export {
   alone,

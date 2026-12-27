@@ -39,6 +39,7 @@ flat out vec4 rim;
 flat out vec4 sizes;
 flat out vec4 vClamp;
 flat out ivec4 vMeta;
+flat out float much;
 
 vec4 unpackPremul(uint c) {
   vec4 v = vec4((c >> 24) & 255u, (c >> 16) & 255u, (c >> 8) & 255u, c & 255u) / 255.0;
@@ -57,6 +58,7 @@ void main() {
 
   vec4 place = texelFetch(uPlaces, ivec2(0, placeId), 0);
   vec4 clip = texelFetch(uPlaces, ivec2(1, placeId), 0);
+  much = texelFetch(uPlaces, ivec2(2, placeId), 0).x;
   float scale = abs(place.w);
   float still = step(0.0, place.w);
   vec2 pan = still > 0.5 ? floor(place.xy + HALF) : place.xy;
@@ -218,6 +220,7 @@ flat in vec4 rim;
 flat in vec4 sizes;
 flat in vec4 vClamp;
 flat in ivec4 vMeta;
+flat in float much;
 
 out vec4 color;
 ${AWAY}

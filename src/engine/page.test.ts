@@ -104,6 +104,29 @@ it("knows where a box sits, how it runs, and what it can do", () => {
   expect([cell(page, "Ask").isDialog, cell(page, "Saved").isDialog]).toEqual([true, false]);
 });
 
+it("is a dialog in the middle and along a side, and not at an edge or beside its button", () => {
+  const all = drawing({
+    Home: screen({
+      Go: button("Go"),
+      List: column.rest,
+      Middle: column.over("Home").at("middle")({ A: button("A") }),
+      Whole: column.over("Home")({ B: button("B") }),
+      Left: column.over("Home").at("left")({ C: button("C") }),
+      Right: column.over("Home").at("right")({ D: button("D") }),
+      Top: row.over("Home").at("top")({ E: button("E") }),
+      Bottom: row.over("Home").at("bottom")({ F: button("F") }),
+      Corner: column.over("Home").at("top right")({ G: button("G") }),
+      Under: column.over("Home").at("top middle")({ H: button("H") }),
+      Beside: column.over("Home").at("left middle")({ I: button("I") }),
+      Menu: column.over("Home").below("Go")({ J: button("J") }),
+      Inner: column.over("List").at("middle")({ K: button("K") }),
+    }),
+  });
+  const { cells } = pageOf(all, "Home");
+  const dialogs = cells.filter(({ isDialog }) => isDialog).map(({ box: { name } }) => name);
+  expect(dialogs).toEqual(["Middle", "Whole", "Left", "Right"]);
+});
+
 const shop = drawing({
   Shop: screen({
     Menu: column.over("World").at("top right")({ Buy: button("Buy") }),

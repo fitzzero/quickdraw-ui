@@ -1,10 +1,12 @@
 // What the boxes of a pasted drawing can say about their place on the board: what they lie over, what they stand
 // beside, and in which state they are there.
+import { freeName } from "#board/fit";
 import { now } from "#board/follow";
 import { lookOn, type Read } from "#board/paste-read";
 import type { Change } from "#bones/act";
 import { isIn, join, nameIn } from "#bones/address";
 import { none, withFacts, withInside } from "#bones/anew";
+import { listIn } from "#bones/edit";
 import { pointsOf, type Seek, whyNoRest } from "#bones/resolve";
 import type { Box, Near, Tree } from "#bones/tree";
 
@@ -21,15 +23,19 @@ export class Settler {
   at(address: string): string {
     return address.startsWith("/") ? address.slice(1) : now(address, this.moved);
   }
-  /** A box at the top of the text, as it can stand in this other one, and with the name that it has there. */
-  settle(top: Box, home: Box | undefined): Box {
+  /**
+   * A box at the top of the text, as it can stand in this other one, and with the name that it has there. `state` is the
+   * one that it's meant for. An agent can have written another one, and `isOwn` says that a hand has copied it here.
+   */
+  settle(top: Box, home: Box | undefined, state: string | undefined, isOwn: boolean): Box {
     const box = eachIn(top, top.name, (one, path) => this.pointed(one, path));
-    const { onlyIn } = this.text.loose.get(top.name) ?? {};
+    const { onlyIn: said } = this.text.loose.get(top.name) ?? {};
     // A state is one of the box around it. In one that doesn't know it, nobody would see the new box.
-    const isKnown = home?.inside?.some((one) => one.onlyIn === onlyIn) === true;
+    const written = home?.inside?.some((one) => one.onlyIn === said) === true ? said : undefined;
+    const onlyIn = isOwn ? (state ?? written) : (written ?? state);
     const canRest = !box.rest || !home || whyNoRest(box, home) === undefined;
     const own = withFacts(box, {
-      ...(onlyIn !== undefined && isKnown && { onlyIn }),
+      ...(onlyIn !== undefined && { onlyIn }),
       ...(!canRest && { rest: undefined }),
     });
     return { ...own, name: nameIn(this.at(top.name)) };
@@ -71,6 +77,20 @@ export class Settler {
   }
 }
 const pageOf = (path: string): string => path.split(".")[0] ?? path;
+
+/** The addresses that they get, with names that are free there. Those that go to the same place need two as well. */
+export function pathsFor(
+  tree: Tree,
+  boxes: readonly Box[],
+  homes: readonly { readonly into: string }[],
+): readonly string[] {
+  const names = boxes.map(({ name }) => name);
+  return homes.map(({ into }, k) => {
+    const others = names.flatMap((name, j) => (j !== k && homes[j]?.into === into ? { name } : []));
+    names[k] = freeName(names[k] ?? "", listIn(tree, into), others);
+    return join(into, names[k] ?? "");
+  });
+}
 
 /** A box can only point to one that is there. So whatever points to one that comes later is said in the end. */
 export function withoutLater(

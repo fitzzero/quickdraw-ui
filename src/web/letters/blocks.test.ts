@@ -1,6 +1,7 @@
 // What stays on the graphics card has to be the same as if all of it were written anew.
 import { describe, expect, it } from "vitest";
-import { Shapes } from "#engine/shape";
+import { GAPS } from "#engine/shader";
+import { CROSSED, DOTS, Shapes } from "#engine/shape";
 import { Blocks, type Layer } from "#web/letters/blocks";
 import type { Block } from "#web/letters/compile";
 import { chunksOf, mergeSpans } from "#web/letters/gl";
@@ -72,6 +73,22 @@ describe("what stays on the graphics card", () => {
     expect(changed.boxCount).toBe(1);
     expect(instances.u32.slice(0, other.room.start * 4).every((word) => word === 0)).toBe(true);
     expect(instances.f32[other.room.start * 4]).toBe(9);
+  });
+
+  it("says with the kind of a box that its edge is dotted, and leaves its line as thick as it is", () => {
+    const { boxes, blocks } = newTables(4);
+    const shapes = new Shapes();
+    const paint = { place: 0, fill: 1, edge: 2, line: 1.5, round: 7 };
+    shapes.box(rect(0), { ...paint, isCrossed: true });
+    shapes.box(rect(0), { ...paint, isCrossed: true, isDotted: true });
+    shapes.dots(rect(0), { place: 0, fill: 1, size: 1.2, step: 17.3 });
+    blocks.of(layersOf(shapes));
+    const read = [0, 8, 16].map((at) => [...boxes.f32.slice(at + 2, at + 4), boxes.u32[at + 6]]);
+    expect(read).toEqual([
+      [7, 1.5, CROSSED],
+      [7, 1.5, CROSSED + GAPS],
+      [Math.fround(1.2), Math.fround(17.3), DOTS],
+    ]);
   });
 
   it("takes more room for a list that no longer fits in its own", () => {

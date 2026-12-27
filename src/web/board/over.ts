@@ -5,7 +5,7 @@ import { onPane, type Pane, type View } from "#board/view";
 import type { Composer } from "#engine/frame";
 import type { Cell } from "#engine/page";
 import type { Color, Letters } from "#skin/skin";
-import { faded, type Ink } from "#web/board/ink";
+import { faded, type Ink, type Light } from "#web/board/ink";
 import type { Paint } from "#web/board/paint";
 import { clipOf, type Seen } from "#web/board/seen";
 import type { Sheet } from "#web/board/sheets";
@@ -134,6 +134,11 @@ export class Over {
   /** The name of a box once more, where a ring lies over it. */
   name({ glide, at }: Sheet, cell: Cell): void {
     this.ink.name(glide.part, { ...cell, place: this.placeAt(at) }, this.composer.shapes);
+  }
+  /** The word for one of the states of a box once more, in other colors. */
+  light({ glide, at }: Sheet, cell: Cell, light: Light): void {
+    const own = { ...cell, place: this.placeAt(at) };
+    this.ink.light(glide.part, own, light, this.composer.shapes);
   }
   wideOf(words: string, letters: Letters): number {
     return this.store.wideOf(words, letters);

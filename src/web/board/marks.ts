@@ -31,7 +31,7 @@ export function mark(
   if (under) {
     over.ring(under, 2);
   }
-  markPicked(over, surface);
+  markPicked(over, surface, words);
   const dot = dotAt(surface);
   if (dot) {
     const size = surface.dot / 2;
