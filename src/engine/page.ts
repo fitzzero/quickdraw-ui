@@ -353,6 +353,13 @@ export const isScroller = ({ box, holds }: Cell): boolean => box.scrolls === tru
  */
 export const isFace = ({ box, holds, needed }: Cell): boolean =>
   box.kind === "picture" && !holds && needed !== undefined;
+/**
+ * Whether code may let somebody press it. It doesn't for a box that it gives nothing, and for most pictures: those need an
+ * arrow, or are one of many.
+ */
+export const canBePressed = ({ box, needed }: Cell): boolean =>
+  needed !== undefined &&
+  (box.kind !== "picture" || needed.own.includes("onPress") || needed.group === "rows");
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
 /** Rows below each other, each as high as it wants. */

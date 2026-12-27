@@ -18,6 +18,7 @@ import {
 import { watch } from "@fitzzero/quickdraw-ui/checks";
 import { dress } from "@fitzzero/quickdraw-ui/flesh";
 import { bones, type Skin } from "@fitzzero/quickdraw-ui/skin";
+import { write } from "@fitzzero/quickdraw-ui/twin";
 import { play } from "@fitzzero/quickdraw-ui/web";
 
 export interface Person {
@@ -39,6 +40,8 @@ export interface App {
   readonly close: () => void;
   /** What was said to somebody who develops this app. */
   readonly said: string[];
+  /** What somebody has pressed. */
+  readonly pressed: string[];
 }
 /** `lines` has names and crosses, `round` is dressed, and `other` as well, with other corners and colors. */
 export type Look = "lines" | "round" | "other";
@@ -82,7 +85,7 @@ const paper = {
   ...{ ring: 0x2155c4ff, mark: 0x2155c440, names: 0x5c6470ff, depths: [0] },
 };
 const words = { font: "sans-serif", size: 15, weight: 400, line: 20 };
-const shadow = { far: 2, soft: 6, strong: 0.35 };
+const shadow = { far: 2, soft: 6, strong: 0.2 };
 const LOOKS: Readonly<Record<Look, Skin>> = {
   lines: bones,
   round: dress(Shop, {
@@ -113,8 +116,9 @@ const LOOKS: Readonly<Record<Look, Skin>> = {
 };
 
 const nothing = (): void => undefined;
+const pressed: string[] = [];
 const PersonRow = ({ name, face }: Person): Fill<typeof Shop, "Person"> => ({
-  ...{ Name: name, Go: nothing, onPress: nothing },
+  ...{ Name: name, Go: nothing, onPress: () => pressed.push(name) },
   ...(face && { Face: face }),
 });
 const FaceRow = ({ face }: Person): Fill<typeof Shop, "Line.Face"> => face ?? {};
@@ -130,7 +134,7 @@ function pageOf({ page, pictures, people }: State): Filled {
       const { Me, ...others } = pictures;
       return fill(Shop, page, {
         ...others,
-        Me: Me ? { ...Me, onPress: nothing } : nothing,
+        Me: Me ? { ...Me, onPress: () => pressed.push("Me") } : nothing,
         Person: each(people, PersonRow),
       });
     }
@@ -155,13 +159,27 @@ let state: State = {
   people: [],
   ...JSON.parse(asked.get("state") ?? "{}"),
 };
+const skin = LOOKS[(asked.get("look") ?? "round") as Look];
+if (asked.has("written")) {
+  // A build wrote the page, and all of it has come before this code did.
+  const { head, body } = write(pageOf(state), skin);
+  document.head.insertAdjacentHTML("beforeend", head);
+  root.className = "qd";
+  root.innerHTML = body;
+  const images = [...root.querySelectorAll("img")];
+  while (images.some(({ complete }) => !complete)) {
+    await new Promise((then) => {
+      setTimeout(then, 20);
+    });
+  }
+}
 const playing = play(root, pageOf(state), {
-  skin: LOOKS[(asked.get("look") ?? "round") as Look],
+  skin,
   isPlain: asked.has("plain"),
   checks: asked.has("shipped") ? undefined : watch((what) => said.push(what)),
 });
 const app: App = {
-  said,
+  ...{ said, pressed },
   set: (more) => {
     state = { ...state, ...more };
     playing.show(pageOf(state));
@@ -171,3 +189,4 @@ const app: App = {
   close: () => playing.close(),
 };
 Object.assign(window, app);
+document.body.dataset["isOpen"] = "";

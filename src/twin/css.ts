@@ -10,6 +10,7 @@ import type { Sits, Way } from "#bones/place";
 import { isUsed } from "#bones/tree";
 import { letteringOf } from "#engine/face";
 import {
+  canBePressed,
   type Cell,
   type Cells,
   isBlock,
@@ -190,7 +191,11 @@ function sizesOf(cell: Cell, around: Cell | undefined): string {
   if (cell.isShared) {
     // The padding stands one step further in. A browser gives a box at least its padding, and
     // several boxes that share the rest would get unequal shares then.
-    const inner = ["flex:1 1 0%", cell.box.kind === "field" ? "width:0" : "", "min-width:0"];
+    const inner = [
+      ...["flex:1 1 0%", cell.box.kind === "field" ? "width:0" : "", "min-width:0"],
+      // Its picture stands in there, and has the corners of the box.
+      isFace(cell) ? "border-radius:inherit" : "",
+    ];
     return (
       rule(me, [...outside, "display:flex"]) +
       rule(insideOf(me, cell), [...inner.filter(Boolean), ...inside]) +
@@ -489,12 +494,13 @@ const inState = ({ look: { line } }: Cell, { fill, edge, ink }: Off): string[] =
   ...(line > 0 && edge % 256 > 0 ? [`box-shadow:${edgeOf(line, edge)}`] : []),
 ];
 /** Another box that somebody can press. While they press something in it, only that one looks like it. */
-const pressRule = (me: string, { needed, holdsUsed, look: { fill, pressed } }: Cell): string =>
-  needed && pressed !== fill
-    ? rule(`${me}[data-press]:active${holdsUsed ? ":not(:has(:active))" : ""}`, [
-        `background:${css(pressed)}`,
-      ])
+const pressRule = (me: string, cell: Cell): string => {
+  const { fill, pressed } = cell.look;
+  const others = cell.holdsUsed ? ":not(:has(:active))" : "";
+  return canBePressed(cell) && pressed !== fill
+    ? rule(`${me}[data-press]:active${others}`, [`background:${css(pressed)}`])
     : "";
+};
 /** A toggle has no box around it, only its switch and its words. */
 const toggleRules = (me: string, { look: { line, fill, edge, ink, pressed, off } }: Cell): string =>
   rule(me, [`color:${css(ink)}`]) +

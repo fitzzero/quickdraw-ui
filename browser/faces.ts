@@ -1,64 +1,113 @@
 // What a test does with the pages of faces-app.ts, and what it finds there.
 import { build } from "esbuild";
-import { expect, type Locator, type Page } from "playwright/test";
+import { expect, type Page, test } from "playwright/test";
 import type { App, Look, Person, State } from "./faces-app";
-import { Gallery } from "./gallery";
+import type { Gallery } from "./gallery";
+import { expectSame } from "./pictures";
 
 export type Shown = Window & App;
-let code = "";
 export interface Opened {
   readonly look?: Look;
   /** The browser draws it. */
   readonly isPlain?: boolean;
   /** Nobody wants to know what is wrong, as in an app that people use. */
   readonly isShipped?: boolean;
+  /** The page is there before the app is, because a build wrote it. */
+  readonly isWritten?: boolean;
 }
+let code = "";
 /** Opens the app. */
 export async function open(
   page: Page,
   state: Partial<State>,
-  { look = "round", isPlain = false, isShipped = false }: Opened = {},
+  { look = "round", isPlain, isShipped, isWritten }: Opened = {},
 ): Promise<void> {
   if (!code) {
     const { outputFiles } = await build({
-      ...{ bundle: true, format: "iife", target: "es2022", write: false },
+      ...{ bundle: true, format: "esm", target: "es2022", write: false },
       entryPoints: ["browser/faces-app.ts"],
     });
     code = outputFiles[0]?.text ?? "";
   }
   const asked = new URLSearchParams({ look, state: JSON.stringify(state) });
-  await page.goto(
-    `/box/index.html?${asked}${isPlain ? "&plain" : ""}${isShipped ? "&shipped" : ""}`,
-  );
+  const marks = { plain: isPlain, shipped: isShipped, written: isWritten };
+  for (const [name, is] of Object.entries(marks)) {
+    if (is) {
+      asked.set(name, "");
+    }
+  }
+  await page.goto(`/box/index.html?${asked}`);
   const app = '<div id="app" style="width:390px;height:700px"></div>';
-  await page.setContent(`<!doctype html><html lang="en"><title>Faces</title>${app}</html>`);
-  await page.addStyleTag({ content: "body{margin:0}" });
-  await page.addScriptTag({ content: code });
-  if (!isPlain) {
-    await expect(page.locator("canvas")).toBeVisible();
+  await page.setContent(
+    `<!doctype html><html lang="en"><title>Faces</title><style>body{margin:0}</style>${app}</html>`,
+  );
+  await page.addScriptTag({ content: code, type: "module" });
+  await expect(page.locator("body[data-is-open]")).toHaveCount(1);
+  await expect(page.locator("canvas")).toBeVisible({ visible: !isPlain });
+}
+/** Whoever draws the page, one sees and hears the same. */
+export function always(
+  name: string,
+  use: (page: Page, how: { readonly isPlain: boolean }) => Promise<void>,
+): void {
+  for (const isPlain of [false, true]) {
+    test(`${name} (drawn by the ${isPlain ? "browser" : "engine"})`, async ({ page }) => {
+      await use(page, { isPlain });
+    });
   }
 }
 export const set = (page: Page, more: Partial<State>): Promise<void> =>
   page.evaluate((state) => (window as unknown as Shown).set(state), more);
-export const setPlain = (page: Page, isPlain: boolean): Promise<void> =>
-  page.evaluate((is) => (window as unknown as Shown).setPlain(is), isPlain);
+export const wear = (page: Page, look: Look): Promise<void> =>
+  page.evaluate((name) => (window as unknown as Shown).wear(name), look);
+export const saidIn = (page: Page): Promise<readonly string[]> =>
+  page.evaluate(() => (window as unknown as Shown).said);
+export async function setPlain(page: Page, isPlain: boolean): Promise<void> {
+  await page.evaluate((is) => (window as unknown as Shown).setPlain(is), isPlain);
+  await expect(page.locator("canvas")).toBeVisible({ visible: !isPlain });
+}
 
-/** The box with this name in the drawing, by how many of them stand before it. */
-export const boxes = (page: Page): Locator => page.locator("[data-picture],[data-letter]");
-/** Waits until so many pictures are there. */
-export async function there(page: Page, count: number): Promise<void> {
-  await expect(page.locator("[data-picture=there]")).toHaveCount(count);
-  // And until they are drawn.
-  await page.evaluate(
+/** Waits for the next two pictures of the screen. */
+export const settled = (page: Page): Promise<void> =>
+  page.evaluate(
     () =>
-      new Promise((then) => {
-        requestAnimationFrame(() => requestAnimationFrame(then));
+      new Promise<void>((then) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => then()));
       }),
   );
+/** Waits until so many pictures are there, and one sees them. */
+export async function there(page: Page, count: number): Promise<void> {
+  await expect(page.locator("[data-picture=there]")).toHaveCount(count);
+  await settled(page);
 }
-export const NAMES = "Ada Ben Cleo Dan Ella Finn Gia Hugo Iris Jon Kira Leo".split(" ");
-export const people = (gallery: Gallery, count: number, name = "drawn"): readonly Person[] =>
+/** Whoever draws the page, one sees the same. After that, it's drawn as before. */
+export async function looksTheSame(page: Page, isPlain: boolean): Promise<Buffer> {
+  await settled(page);
+  const own = await page.screenshot();
+  await setPlain(page, !isPlain);
+  await settled(page);
+  const other = await page.screenshot();
+  await setPlain(page, isPlain);
+  const [html, engine] = isPlain ? [own, other] : [other, own];
+  await expectSame(page, test.info(), { html, engine });
+  return own;
+}
+/** Where every box is. */
+export const placesIn = (page: Page): Promise<readonly string[]> =>
+  page.locator('#app [class^="b"]').evaluateAll((all) =>
+    all.map((box) => {
+      const { x, y, width, height } = box.getBoundingClientRect();
+      return [x, y, width, height].join(" ");
+    }),
+  );
+
+const NAMES = "Ada Ben Cleo Dan Ella Finn Gia Hugo Iris Jon Kira Leo".split(" ");
+/** So many people. Each of them has a picture of their own. */
+export const people = (gallery: Gallery, count: number, name = "sized"): readonly Person[] =>
   Array.from({ length: count }, (_, id) => {
     const says = NAMES[id % NAMES.length] ?? "";
     return { id, name: says, face: { src: gallery.at(name, id), says } };
   });
+/** The same without any picture, so one sees their letters. */
+export const letters = (all: readonly Person[]): readonly Person[] =>
+  all.map((one) => ({ ...one, face: one.face && { ...one.face, src: null } }));

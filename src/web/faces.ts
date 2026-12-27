@@ -85,13 +85,20 @@ export class Faces {
     // The page may need all that is left. Then the next one doesn't have to look for that again.
     this.most = Math.max(MOST, this.pixels * 2);
   }
-  /** The browser has one of them, so it's soon here as well. That can be one that didn't come before. */
+  /**
+   * The browser has one of them, so it's soon here as well. That can be one that didn't come before. And when it gets none,
+   * somebody may want to know why.
+   */
   readonly take = ({ target }: Pick<Event, "target">): void => {
-    if (target instanceof HTMLImageElement && target.naturalWidth > 0) {
-      const src = target.getAttribute("src") ?? "";
-      if (this.known.get(src)?.isLost) {
-        this.known.delete(src);
-      }
+    if (!(target instanceof HTMLImageElement)) {
+      return;
+    }
+    const src = target.getAttribute("src") ?? "";
+    const isHere = target.naturalWidth > 0;
+    if (isHere && this.known.get(src)?.isLost) {
+      this.known.delete(src);
+    }
+    if (isHere || this.checks) {
       this.ask(src);
     }
   };
@@ -101,15 +108,14 @@ export class Faces {
   /** Brings a box in line with what code gives. Says whether it looks different. */
   follow(twin: Twin, part: Part, cell: Cell): boolean {
     const box = twin.elementAt(part, cell.at);
-    const isRow = twin.homeOf(part) !== undefined;
-    const [before, now] = [box.querySelector("img"), imageOf(part, cell, isRow)];
+    const [before, now] = [box.querySelector("img"), imageOf(part, cell)];
     let isOther = setAll(box, namesOf(part, cell));
     if (before && now) {
       isOther = setAll(before, now) || isOther;
     } else if (before || now) {
       before?.remove();
       // Where a box shares the rest, what it shows stands one step further in.
-      (box.firstElementChild ?? box).insertAdjacentHTML("beforeend", imageHtml(part, cell, isRow));
+      (box.firstElementChild ?? box).insertAdjacentHTML("beforeend", imageHtml(part, cell));
       isOther = true;
     }
     return this.mark(twin, part, cell) || isOther;

@@ -95,25 +95,26 @@ function tagOf({ id, up, box, holds, isShared }: Cell, { title, isRow }: Writing
   }
 }
 /** What stands in a box that holds no others. */
-function wordsIn({ part, isRow }: Writing, cell: Cell): string {
+function wordsIn({ part }: Writing, cell: Cell): string {
   const { kind } = cell.box;
   if (kind === "field") {
     return `<input class="in"${written({ ...FIELD, ...saidOf(part, cell), ...valueOf(part, cell) })}>`;
   }
   if (kind === "picture" || kind === "model") {
-    return imageHtml(part, cell, isRow);
+    return imageHtml(part, cell);
   }
   return clean(part.words[cell.at] ?? "");
 }
-export function imageHtml(part: Part, cell: Cell, isRow: boolean): string {
-  const image = imageOf(part, cell, isRow);
+export function imageHtml(part: Part, cell: Cell): string {
+  const image = imageOf(part, cell);
   return image ? `<img${written(image)}>` : "";
 }
 /**
  * The picture that code gives to a box, if it has an address. Only this way a screen reader says that it's one, and whoever
- * presses it for long or with the other button gets what they always get. In a row, it comes once somebody is near.
+ * presses it for long or with the other button gets what they always get. It isn't a lazy one: Safari would load those once
+ * more while the engine waits for the same picture. And a long list only has the rows around what one sees.
  */
-export function imageOf(part: Part, cell: Cell, isRow: boolean): Attributes | undefined {
+export function imageOf(part: Part, cell: Cell): Attributes | undefined {
   const { src, says = "", isWhole = false } = faceOf(part, cell) ?? {};
   return src === undefined
     ? undefined
@@ -121,7 +122,6 @@ export function imageOf(part: Part, cell: Cell, isRow: boolean): Attributes | un
         alt: says,
         // The engine can only draw what its server lets it read. And with this, both ask for the same.
         crossorigin: "anonymous",
-        loading: isRow ? "lazy" : undefined,
         "data-fit": isWhole ? "whole" : undefined,
         src,
       };

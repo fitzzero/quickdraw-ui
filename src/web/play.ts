@@ -478,7 +478,9 @@ class Player implements Stage {
       }
     };
     root.addEventListener("scroll", scrolled, { signal, capture: true, passive: true });
-    root.addEventListener("load", faces.take, { signal, capture: true });
+    for (const name of ["load", "error"]) {
+      root.addEventListener(name, faces.take, { signal, capture: true });
+    }
     sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
     const lettered = (): void => {
