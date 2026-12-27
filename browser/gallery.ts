@@ -64,7 +64,7 @@ const PICTURES: Readonly<Record<string, readonly [type: string, body: Buffer | s
 export class Gallery {
   /** How often somebody has asked for each address. */
   readonly asked = new Map<string, number>();
-  private readonly waiting: (() => void)[] = [];
+  private waiting: { readonly url: string; readonly go: () => void }[] = [];
   private readonly server: Server;
   private isHeld = false;
 
@@ -86,10 +86,13 @@ export class Gallery {
   hold(): void {
     this.isHeld = true;
   }
-  /** Everybody who waits gets one now, at the same moment. */
-  letGo(): void {
-    this.isHeld = false;
-    for (const go of this.waiting.splice(0)) {
+  /** Everybody who waits gets one now, at the same moment. With an address, only those who wait for that one. */
+  letGo(address?: string): void {
+    this.isHeld &&= address !== undefined;
+    const isIt = ({ url }: { readonly url: string }): boolean => address?.endsWith(url) ?? true;
+    const [now, later] = [this.waiting.filter(isIt), this.waiting.filter((one) => !isIt(one))];
+    this.waiting = later;
+    for (const { go } of now) {
       go();
     }
   }
@@ -111,7 +114,7 @@ export class Gallery {
       answer.end(body);
     };
     if (this.isHeld) {
-      this.waiting.push(go);
+      this.waiting.push({ url, go });
     } else {
       go();
     }

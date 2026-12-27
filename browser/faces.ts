@@ -67,6 +67,33 @@ export async function setPlain(page: Page, isPlain: boolean): Promise<void> {
   await expect(page.locator("canvas")).toBeVisible({ visible: !isPlain });
 }
 
+interface Counts {
+  /** How often the engine has drawn the page. */
+  readonly pictures: number;
+  /** In how many frames of the screen something of ours ran. */
+  readonly frames: number;
+}
+/** Counts from the beginning on, so somebody has to call it before the app opens. */
+export async function counting(page: Page): Promise<() => Promise<Counts>> {
+  await page.addInitScript(() => {
+    const counts = { pictures: 0, frames: 0 };
+    Object.assign(window, { counts });
+    const { prototype } = WebGL2RenderingContext;
+    // Each picture begins with that.
+    const [begin, ask] = [prototype.viewport, window.requestAnimationFrame];
+    prototype.viewport = function first(...sizes): void {
+      counts.pictures++;
+      begin.apply(this, sizes);
+    };
+    window.requestAnimationFrame = (then) =>
+      ask.call(window, (time) => {
+        counts.frames++;
+        then(time);
+      });
+  });
+  return () => page.evaluate(() => ({ ...(window as unknown as { counts: Counts }).counts }));
+}
+
 /** Waits for the next two pictures of the screen. */
 export const settled = (page: Page): Promise<void> =>
   page.evaluate(

@@ -3,6 +3,7 @@
 import { expect, type Page, test } from "playwright/test";
 import {
   always,
+  counting,
   letters,
   looksTheSame,
   open,
@@ -16,6 +17,7 @@ import {
   wear,
 } from "./faces";
 import { Gallery } from "./gallery";
+import type { State } from "./faces-app";
 import { colorsAt } from "./pictures";
 
 // Every worker has a server of its own, and in there one test runs after the other.
@@ -360,3 +362,50 @@ always(
     await expect(page.locator("[data-picture]")).toHaveCount(0);
   },
 );
+
+test("one that comes costs one picture of the page, and none for a row out of sight", async ({
+  page,
+}) => {
+  const now = await counting(page);
+  // A browser asks a server for no more than six things at once.
+  const [near, far] = [
+    people(gallery, 3),
+    { ...people(gallery, 1, "photo")[0], id: 50, name: "Uma" },
+  ];
+  const others = letters(people(gallery, 30).slice(3));
+  gallery.hold();
+  await open(page, { people: [...near, ...others, far] as State["people"] }, { isShipped: true });
+  await expect.poll(() => gallery.asked.size).toBe(4);
+  await page.waitForTimeout(300);
+  const start = await now();
+  // While they are on their way, nothing runs.
+  await page.waitForTimeout(500);
+  expect(await now()).toEqual(start);
+  gallery.letGo(near[1]?.face?.src ?? "");
+  await there(page, 1);
+  await page.waitForTimeout(300);
+  expect((await now()).pictures).toBe(start.pictures + 1);
+  gallery.letGo(far.face?.src ?? "");
+  await there(page, 2);
+  await page.waitForTimeout(300);
+  expect((await now()).pictures).toBe(start.pictures + 1);
+  // It has come all the same, so the row has it once it's in sight.
+  await page.locator(".v").evaluate((list) => list.scrollTo(0, list.scrollHeight));
+  await looksTheSame(page, false);
+});
+
+test("a hundred at the same moment cost only a few", async ({ page }) => {
+  const now = await counting(page);
+  const all = people(gallery, 100);
+  await open(page, { page: "Many", people: letters(all) }, { isShipped: true });
+  await settled(page);
+  const { pictures } = await now();
+  const svg = (id: number): string =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><circle cx="24" cy="24" r="${id / 5}"/></svg>`;
+  const src = (id: number): string => `data:image/svg+xml,${encodeURIComponent(svg(id))}`;
+  await set(page, { people: all.map((one) => ({ ...one, face: { src: src(one.id), says: "" } })) });
+  await there(page, 100);
+  await page.waitForTimeout(300);
+  // One shows the new addresses, and the others whatever has come by then.
+  expect((await now()).pictures - pictures).toBeLessThan(6);
+});
