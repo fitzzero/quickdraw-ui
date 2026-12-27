@@ -1,5 +1,7 @@
 // Everything with which somebody does something at a board: hands, keys, and the field where they type. And who has the
 // focus after that.
+import { asks } from "#board/thing";
+import { entryAt } from "#bones/address";
 import type { Measure } from "#web/board/aim";
 import { Field } from "#web/board/field";
 import { Hand } from "#web/board/hand";
@@ -49,9 +51,9 @@ export class HandsOn {
         panel.bars.close();
       },
       say: (what) => panel.say(what),
-      made: (tool, box) => {
+      made: (box) => {
         surface.tools.done();
-        if (tool.isTyped && box !== undefined) {
+        if (box !== undefined && asks(entryAt(surface.copy.shown, box)?.box.kind)) {
           // Before the press is over, or a phone opens no keyboard.
           field.write(box);
         }

@@ -2,7 +2,7 @@
 // them. The bar shows it, the keys come from it, and a hand asks which one it is right now.
 import { wordFor } from "#board/labels";
 import type { Thing } from "#board/thing";
-import { BACK_END, isPart, type Kind } from "#bones/tree";
+import { BACK_END, isPart, type Kind, speaks } from "#bones/tree";
 import type { Icon } from "#web/board/icons";
 
 /** What a click and a pull do: they push the board, select and carry, make something, or say something. */
@@ -18,8 +18,6 @@ export interface Tool {
   readonly does: Does;
   /** What it makes. Without that, it's a plain box. */
   readonly thing?: Thing;
-  /** Whoever has made it goes on with typing what it says. */
-  readonly isTyped?: true;
   readonly hints: readonly Hint[];
 }
 const SELECT: Tool = { icon: "pick", says: "Select", keys: "v", does: "select", hints: [] };
@@ -31,11 +29,10 @@ const HAND: Tool = {
   ],
 };
 /** One that makes something is called by that. */
-const makes = (thing: Kind, keys: string, isTyped = false): Tool => ({
+const makes = (thing: Kind, keys: string): Tool => ({
   ...{ icon: thing, says: wordFor(thing), keys, does: "make", thing },
-  ...(isTyped && { isTyped }),
   hints: [
-    isTyped ? ["Click", "and write"] : ["Click", "puts one there"],
+    ["Click", speaks(thing) ? "and write" : "puts one there"],
     ["Pull", "one as large as you want it"],
   ],
 });
@@ -62,15 +59,15 @@ export const GROUPS: readonly (readonly Tool[])[] = [
       ],
     },
     {
-      ...makes("text", "t", true),
+      ...makes("text", "t"),
       says: "Words",
       hints: [
         ["Click", "and write"],
         ["Beside the pages", "they stand on the board"],
       ],
     },
-    makes("button", "u", true),
-    makes("field", "f", true),
+    makes("button", "u"),
+    makes("field", "f"),
     makes("picture", "i"),
     {
       ...{ icon: "arrow", says: "Arrow", keys: "a", does: "arrow" },
@@ -89,7 +86,7 @@ export const GROUPS: readonly (readonly Tool[])[] = [
 ];
 /** What always stands behind "More": the rest of what can be on a screen, and the parts of a back end. */
 export const MORE: readonly Tool[] = [
-  ...(["link", "toggle", "title"] as const).map((kind) => makes(kind, "", true)),
+  ...(["link", "toggle", "title"] as const).map((kind) => makes(kind, "")),
   makes("model", ""),
   ...BACK_END.map((kind) => makes(kind, "")),
 ];
