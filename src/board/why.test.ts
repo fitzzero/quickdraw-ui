@@ -146,13 +146,13 @@ it("leaves nothing out, in all of our drawings and in random ones", () => {
   const own = [Lair, Post, Chat, Settings, Chats].map((tree) => each(tree, covers));
   expect(own.reduce((sum, one) => sum + one, 0)).toBeGreaterThan(30);
   let menus = 0;
+  const coversMenu = (why: Why, path: string): void => {
+    covers(why, path);
+    menus += path === "Page.Menu" ? 1 : 0;
+  };
   for (let seed = 0; seed < 150; seed++) {
     each(randomTree(seed), covers);
     // The same with a menu open that stands at one of the boxes.
-    const coversMenu = (why: Why, path: string): void => {
-      covers(why, path);
-      menus += path === "Page.Menu" ? 1 : 0;
-    };
     each(randomMenu(seed), coversMenu, { ...MEANS, over: "Page.Menu" });
   }
   // The others hold nothing.
