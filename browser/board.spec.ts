@@ -191,7 +191,7 @@ test("two fingers push the board and zoom, and never draw", async ({ page, brows
   expect([pushed.x - after.x, pushed.y - after.y].map(Math.round)).toEqual([-20, -60]);
   expect(await board.kept()).toEqual(before);
   await board.down([330, 600]);
-  await page.waitForTimeout(500);
+  await board.wait();
   await board.move([330, 600], [370, 690]);
   await board.up();
   expect((await board.kept()).text).toContain("Page 2: screen, 390 x 844");
@@ -231,7 +231,7 @@ test("from afar a hand takes a whole page, and one finger pushes the board", asy
   expect(await phone.kept()).toEqual(before);
   // One that waits on a page takes it along.
   await phone.down([toX, toY]);
-  await page.waitForTimeout(500);
+  await phone.wait();
   await phone.move([toX, toY], [toX + 20, toY + 150]);
   await phone.up();
   const after = await phone.kept();
@@ -320,6 +320,8 @@ test("a finger sees that it can draw after a moment, and hears once how to push 
   await page.keyboard.press("Home");
   // Beside the page. A swipe only pushes the board, and nobody sees a ring any more.
   await board.down([6, 400]);
+  await expect(ring).toBeHidden();
+  await board.wait();
   await expect(ring).toBeVisible();
   await expect(ring).toHaveClass(/done/);
   await board.move([6, 400], [6, 420]);
