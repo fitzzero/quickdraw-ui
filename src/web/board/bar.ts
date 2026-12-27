@@ -36,12 +36,15 @@ export interface Item {
   readonly isOff?: boolean;
   /** It isn't there right now. But it can come any moment, so the others leave it its room. */
   readonly isAway?: boolean;
+  /** It stands behind "More", however much room there is. */
+  readonly isMore?: boolean;
 }
 /** What is always there, what is about the selection, and what comes and goes. */
 export type Groups = readonly [
   always: readonly Item[],
   /** First a name, and then the most important ones first. */
   about: readonly [Item, ...Item[]],
+  /** At most one of them is there at a time. The others are away. */
   comes: readonly Item[],
 ];
 /** Whether a press on it opens the panel. With something above the list, it does so even when that is empty. */
@@ -98,13 +101,10 @@ export class Bar {
     this.items.clear();
     const [always, about, comes] = groups;
     const { count, name } = this.share(groups);
-    const opens = about.slice(count);
+    const stay = about.filter(({ isMore }) => !isMore);
+    const opens = [...stay.slice(count), ...about.filter(({ isMore }) => isMore)];
     const more = opens.length > 0 ? [{ ...MORE, opens }] : [];
-    const all = [
-      always,
-      [...about.slice(0, count), ...more],
-      comes.filter(({ isAway }) => !isAway),
-    ];
+    const all = [always, [...stay.slice(0, count), ...more], comes.filter(({ isAway }) => !isAway)];
     for (const [k, part] of this.parts.entries()) {
       put(
         part,
@@ -147,13 +147,17 @@ export class Bar {
     const widthOf = (item: Item): number => this.widthOf(item);
     const sum = (items: readonly Item[]): number =>
       items.reduce((all, item) => all + widthOf(item), 0);
-    const beside = sum(always) + APART + (comes.length > 0 ? sum(comes) + APART : 0);
+    // They come in the same place, one after the other. So it's as wide as the widest of them, and nothing moves.
+    const place = Math.max(0, ...comes.map(widthOf));
+    const beside = sum(always) + APART + (comes.length > 0 ? place + APART : 0);
     const name = widthOf(first);
     // With half of its room, one still reads how a name begins, and a thumb hits it. Any other word stays whole.
     const least = first.icon === "name" ? name / 2 : name;
+    const stay = others.filter(({ isMore }) => !isMore);
     return share(this.room - PAD * 2 - beside, {
       ...{ name, least },
-      ...{ others: others.map(widthOf), more: widthOf(MORE) },
+      ...{ others: stay.map(widthOf), more: widthOf(MORE) },
+      hasMore: stay.length < others.length,
     });
   }
   private widthOf(item: Item): number {

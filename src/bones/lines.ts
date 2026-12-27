@@ -82,8 +82,7 @@ export function asksIn(text: string): readonly Ask[] {
   const asks: Ask[] = [];
   const open: { readonly indent: number; readonly below: Row[] }[] = [];
   for (const { line, indent, text: raw } of rowsIn(text)) {
-    // Whoever gets a list with numbers often answers with one, and whoever writes code with its marks.
-    const said = raw.replace(/^(?:[-*•]|\d+[.):]) +/, "").replace(/^`(.+)`$/, "$1");
+    const said = unlisted(raw);
     while ((open.at(-1)?.indent ?? -1) >= indent) {
       open.pop();
     }
@@ -106,7 +105,10 @@ export function asksIn(text: string): readonly Ask[] {
   }
   return asks;
 }
-const IS_CHANGE = /^(?:add|set|move|rename|remove) /;
+/** Whoever gets a list with numbers often answers with one, and whoever writes code with its marks. */
+export const unlisted = (said: string): string =>
+  said.replace(/^(?:[-*•]|\d+[.):]) +/, "").replace(/^`(.+)`$/, "$1");
+export const IS_CHANGE = /^(?:add|set|move|rename|remove) /;
 /** Whether a row in a block is a change of its own. A box is called "Add item", but not "add Item". */
 const isOwn = (said: string): boolean =>
   IS_CHANGE.test(said) && !/^add [^.:,>]*(?:[:,]|$)/.test(said);
@@ -346,7 +348,7 @@ const INTO = /^(?:into|in|to) (?!front of )(.+)$/;
 const BESIDE = /^(after|before) (.+)$/;
 const isInto = (part: string): boolean => TOP.test(part) || INTO.test(part);
 /** Whether a part of a line says where a box goes. */
-const isPlace = (part: string): boolean =>
+export const isPlace = (part: string): boolean =>
   part === "first" || part === "last" || BESIDE.test(part) || isInto(part);
 
 /** Where a box goes, and what else the line says. */

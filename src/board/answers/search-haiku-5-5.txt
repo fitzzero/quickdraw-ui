@@ -1,0 +1,8 @@
+I'm narrowing the sidebar to 240 wide, which also narrows the copies on the Chat page and the phone drawer since they reuse it. I'm adding a search field at the top of the sidebar, with a scrolling results area under it.
+
+```
+set Chats page.Sidebar: 240 wide
+add Chats page.Sidebar.Search: field "Search chats", first
+add Chats page.Sidebar.Found: rest, scrolls, after Search
+  Result: link "Found chat"
+```

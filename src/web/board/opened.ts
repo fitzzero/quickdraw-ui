@@ -182,11 +182,11 @@ export class Opened {
   }
   /** What is HTML says what is selected now. */
   private refresh(): void {
-    const { panel, surface, field, company } = this;
-    if (!panel) {
+    const { panel, surface, field, company, keyboard } = this;
+    if (!keyboard) {
       return;
     }
-    panel.bar.show(itemsOf(surface, field));
+    panel.bar.show(itemsOf(surface, field, keyboard.clipboard));
     if (field.isOpen) {
       // Whoever types doesn't need the panel any more.
       panel.bar.close();

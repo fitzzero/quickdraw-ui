@@ -3,7 +3,7 @@ import type { Way } from "#bones/place";
 import type { Box, Facts } from "#bones/tree";
 import type { Draft } from "#board/draft";
 import type { Home } from "#board/home";
-import type { Kid } from "#board/lay";
+import { type Kid, saidBy } from "#board/lay";
 import type { Names } from "#board/names";
 import type { Run } from "#board/pair";
 import { placeFor } from "#board/size";
@@ -48,7 +48,7 @@ export function handedOver(run: Run, along: Way): Facts {
   };
 }
 /** What stands in the middle has its place in both directions at once. */
-const isInMiddle = ({ cell }: Kid): boolean => cell.sits.includes("middle");
+const isInMiddle = ({ cell }: Kid): boolean => saidBy(cell).includes("middle");
 /** What its place says in this direction alone. */
 export const placeOn = ({ cell: { sits } }: Kid, way: Way): Facts["at"] =>
   way === 0 ? placeFor(sits[0], "fill") : placeFor("fill", sits[1]);

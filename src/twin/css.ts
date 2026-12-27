@@ -3,7 +3,8 @@
 // lies on top of the picture unseen.
 //
 // The first one is the rule for sizes of a drawing: across, a box fills the box around it. Along,
-// it's as big as what is inside. A size, `rest` or a place says otherwise. The browser follows it
+// it's as big as what is inside. In a row, a button and its like stand in the middle instead, which
+// `sits` says already. A size, `rest` or a place says otherwise. The browser follows it
 // here, and the engine follows the same rule by itself.
 import type { Sits, Way } from "#bones/place";
 import { isUsed } from "#bones/tree";

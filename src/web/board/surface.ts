@@ -38,6 +38,8 @@ export interface Ears {
 export interface Talking {
   /** Begins a thread at this box. */
   readonly begin: (on: string) => void;
+  /** Its panel has the focus. So all keys are for that. */
+  readonly hasFocus: boolean;
   /** Somebody writes a word there right now. So a press on a box means that box, and the focus stays where it is. */
   readonly isWriting: boolean;
   /** A press on a box, or beside all of them. Says whether it was for the word that somebody writes. */

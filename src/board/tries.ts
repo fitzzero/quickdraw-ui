@@ -1,6 +1,6 @@
 // Every place that a drawn box could take, and the changes that lead there: in one of the boxes around
 // it, or on top of the page. Which one is the best isn't decided here.
-import { betweenTwo, goesUp, lost } from "#board/between";
+import { betweenTwo, goesUp, lost, sticksOut } from "#board/between";
 import { Draft } from "#board/draft";
 import type { Drawn, Try } from "#board/drawn";
 import { aroundSome, isCovered, onTop } from "#board/frame";
@@ -71,13 +71,15 @@ function beside(drawn: Drawn, home: Home, run: Run): Try {
   const { along } = pair.slot;
   const draft = new Draft();
   const { path, place } = makeRow(draft, pair, names);
-  const facts = factsFor(rect, pair.slot, slack);
+  const facts = factsFor(rect, pair.slot, slack, what);
   const state = pair.isAll ? stateIn(laid, home) : {};
   const box = draft.add(path, { ...what, ...state, ...facts }, place);
   // In free room, or in line with them, that's what one means.
   const isMeant = isFree || isInLine(rect, home.along, run);
   const news = pair.isAll ? (along === 0 ? 4 : 14) : slack * (isMeant ? 0.5 : 1.5);
-  const extra = news + lost(drawn, pair.slot);
+  // Below a button in a low row there is no room, although nothing would have to move for it.
+  const out = along === 1 ? sticksOut(drawn, home) : 0;
+  const extra = news + lost(drawn, pair.slot) + out;
   const isLoose = goesUp(facts, rect, pair.slot);
   return { how: "beside", changes: draft.changes, box, along, extra, isLoose };
 }

@@ -8,7 +8,7 @@ import { type Sits, sitsAt, type Way } from "#bones/place";
 import { pointsOf } from "#bones/resolve";
 import type { Box, Facts, Tree } from "#bones/tree";
 import { Draft } from "#board/draft";
-import { placeFor } from "#board/size";
+import { isSmallIn, placeFor, placeOfSmall } from "#board/size";
 
 /** What it takes to clear a row away, or nothing as long as somebody needs it. */
 export function clear(tree: Tree, path: string): readonly Change[] {
@@ -67,10 +67,11 @@ function standsAgain(row: Box, kid: Box, along: Way): Facts {
     const own = sitsAt(row.at, way);
     return own === "fill" && way !== along ? sitsAt(kid.at, way) : own;
   };
-  if (row.rest && sitsIn(along === 0 ? 1 : 0) === "middle") {
+  const isSmallOne = isSmallIn(along, kid);
+  if (!isSmallOne && row.rest && sitsIn(along === 0 ? 1 : 0) === "middle") {
     // Nothing takes the rest and sits in the middle across. It was in the middle of both before the row came.
     return { at: "middle" };
   }
-  const at = placeFor(sitsIn(0), sitsIn(1));
+  const at = (isSmallOne ? placeOfSmall : placeFor)(sitsIn(0), sitsIn(1));
   return { ...(row.rest && { rest: true }), ...(at && { at }) };
 }

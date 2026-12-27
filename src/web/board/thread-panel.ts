@@ -48,7 +48,7 @@ export class ThreadPanel {
       }
       if (event.key === "Escape" && !event.isComposing) {
         ways.leave();
-      } else if (isLetter(event)) {
+      } else if (isLetter(event) || isPaste(event)) {
         // Wherever one is in here, letters are for the field.
         field.focus();
       }
@@ -115,3 +115,6 @@ const isLetter = ({ key, ctrlKey, metaKey, altKey, target }: KeyboardEvent): boo
   key !== " " &&
   !(ctrlKey || metaKey || altKey) &&
   !isIn(target, "input, textarea");
+/** What somebody pastes goes there as well. */
+const isPaste = ({ key, ctrlKey, metaKey, target }: KeyboardEvent): boolean =>
+  (ctrlKey || metaKey) && key.toLowerCase() === "v" && !isIn(target, "input, textarea");
