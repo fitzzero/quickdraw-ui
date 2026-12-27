@@ -122,7 +122,8 @@ const SIDE = `    color.rgb += lighter * color.a * (0.35 + color.rgb);
     float rest = 1.0 - body;
     if (thick != 0.0 && rest > 0.0) {
       float inner = -away(vec4(box.xy, box.z, box.w + abs(thick)), sizes.x);
-      float covers = clamp(0.5 + inner, 0.0, 1.0) * rest;
+      // At its upper corners, both end at the same line, so there's nothing of it to see beside the soft edge of the face.
+      float covers = max(0.0, clamp(0.5 + inner, 0.0, 1.0) - body);
       vec4 lit = run(rim, rimVia, rimTo, clamp(0.5 + at.x, 0.0, 1.0));
       vec3 own = insideTo.rgb / max(insideTo.a, 0.001);
       own = (own + lit.rgb * lit.a * (0.8 - 0.55 * lit.a)) * (0.5 + 0.35 * clamp(inner / abs(thick), 0.0, 1.0));

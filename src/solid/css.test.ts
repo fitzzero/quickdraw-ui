@@ -27,6 +27,7 @@ const Page = drawing({
     Find: field("Find"),
     Face: picture.wide(40).high(40).to("Home"),
     Card: column({ Name: text("Ada") }),
+    Shelf: row.to("Home").scrolls({ Book: text("A book") }),
     List: column.scrolls({ Chat: row.many({ About: text }) }),
   }),
 });
@@ -40,7 +41,7 @@ const LOOK = {
     picture: THICK,
   },
   many: { thick: 6 },
-  boxes: { Card: THICK, List: THICK },
+  boxes: { Card: THICK, List: THICK, Shelf: THICK },
 } as const satisfies WholeLook;
 const pageOf = (skin: Skin): ReturnType<typeof prepare> => prepare(Page, "Home", skin);
 const page = pageOf(dress(Page, LOOK));
@@ -76,8 +77,16 @@ it("makes the side a part of whatever can be pressed, and lets the ring go aroun
   expect(always).not.toContain(` .b${list}[`);
 });
 
+it("takes the place of what a picture or a box that scrolls has there, because one doesn't see that now", () => {
+  for (const name of ["Face", "Shelf"]) {
+    const its = sidesOf(hands(page), name).join("\n");
+    expect(its, name).toMatch(/\[data-press\]::after\{content:"";[^}]*pointer-events:inherit/);
+    expect(its, name).toMatch(/\[data-press\]::before\{content:"";[^}]*align-self:auto/);
+  }
+});
+
 it("says nothing about what can't be pressed as a whole", () => {
-  for (const name of ["Loud", "Find", "Face", "Card", "List", "Home"]) {
+  for (const name of ["Loud", "Find", "Card", "List", "Home"]) {
     expect(sidesOf(hands(page), name), name).toEqual([]);
   }
 });

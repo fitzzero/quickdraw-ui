@@ -161,7 +161,10 @@ test("below a mouse that rests, nothing trembles, wherever that is", async ({ pa
       [side - 11, side + 11].map((from) => [from, y, side + by, y] as const),
     ),
   ];
-  for (const [fromX, fromY, toX, toY] of ways) {
+  // A picture that can be pressed as well, at its lower end.
+  const [x0, , , end] = await boxOf(page.getByRole("button", { name: "Logo" }));
+  const picture = [-4, -1, 0, 3, 4, 7].map((by) => [x0 + 60, end + 8, x0 + 30, end + by] as const);
+  for (const [fromX, fromY, toX, toY] of [...ways, ...picture]) {
     await goTo(page, fromX, fromY);
     await goTo(page, toX, toY);
     await pictures(page);
@@ -248,10 +251,13 @@ test("the ring around the focus goes around all of a thing, and along with it", 
     await find(page, "green"),
     await boxOf(page.locator(":focus")),
   ];
-  await page.keyboard.press("Tab");
-  // Outside of a list, it's two pixels thick, and two away.
-  const [around, button] = await ring();
-  expect(around).toEqual([button[0] - 4, button[1] - 4, button[2] + 4, button[3] + 4 + 4]);
+  // First a picture, and then a button. Outside of a list, it's two pixels thick, and two away.
+  for (const name of ["Logo", "New"]) {
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name })).toBeFocused();
+    const [around, thing] = await ring();
+    expect(around, name).toEqual([thing[0] - 4, thing[1] - 4, thing[2] + 4, thing[3] + 4 + 4]);
+  }
   await page.keyboard.press("Tab");
   // In a list, it's drawn inside.
   const [inside, row] = await ring();

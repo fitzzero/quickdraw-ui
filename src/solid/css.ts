@@ -3,19 +3,20 @@
 // thing at its side as well, and the ring around the focus goes around all of it.
 import { isUsed } from "#bones/tree";
 import type { Css } from "#engine/flesh";
-import { canBePressed, type Cell, isFace, isScroller } from "#engine/page";
+import { canBePressed, type Cell } from "#engine/page";
 import { css } from "#twin/color";
 
-/** What can be pressed as a whole, and has nothing else to show behind what is in it. A list is as many as it has rows. */
+/** What can be pressed as a whole. A list is as many as it has rows. */
 function isThing(cell: Cell): boolean {
-  const { rows, box } = cell;
-  const isOther = rows !== undefined || isFace(cell) || isScroller(cell);
-  return (
-    !isOther &&
-    (box.kind === "button" || box.kind === "link" || (!isUsed(box.kind) && canBePressed(cell)))
-  );
+  const { kind } = cell.box;
+  const isOne = kind === "button" || kind === "link" || (!isUsed(kind) && canBePressed(cell));
+  return isOne && cell.rows === undefined;
 }
-const BEHIND = 'content:"";position:absolute;z-index:-1;border-radius:inherit';
+/**
+ * It lies behind everything that is in the box. A picture has its letter and its edge there, and one sees neither of them
+ * while the engine draws.
+ */
+const BEHIND = 'content:"";position:absolute;z-index:-1;align-self:auto;border-radius:inherit';
 
 export const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => {
   const { thick = 0, states } = cell.look;
@@ -25,7 +26,7 @@ export const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => 
   }
   const own = isUsed(cell.box.kind) ? me : `${me}[data-press]`;
   const side = [
-    `${own}::after{${BEHIND};inset:0 0 ${-thick}px}`,
+    `${own}::after{${BEHIND};inset:0 0 ${-thick}px;pointer-events:inherit}`,
     `${own}:focus-visible{outline-color:transparent}`,
     `${own}:focus-visible::after{outline:inherit;outline-color:${css(paper.ring)};outline-offset:inherit}`,
   ];

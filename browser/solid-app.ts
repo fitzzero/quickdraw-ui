@@ -32,6 +32,8 @@ export interface State {
   readonly menu: string | null;
   /** What stands in all fields. */
   readonly note: string;
+  /** Where the picture is that all things have on them. Without one, it's their letter. */
+  readonly photo: string | null;
 }
 /** What the window has of it. */
 export interface App {
@@ -50,6 +52,18 @@ export interface App {
   readonly scan: (png: string, name: string, around: Box) => Promise<readonly string[]>;
   /** The box around everything in this picture that has more of one color than of the others. */
   readonly find: (png: string, ink: Ink) => Promise<Box>;
+  /** Where these two pictures aren't the same, other than in one of these boxes. */
+  readonly differ: (one: string, other: string, but: readonly Box[]) => Promise<Differ>;
+  /**
+   * How much the words in this box are still the same after they have gone about so far down, by whole pixels of the screen.
+   * It's 1 when each pixel is as dark as it was, for its surroundings.
+   */
+  readonly follow: (before: string, after: string, around: Box, down: number) => Promise<number>;
+}
+export interface Differ {
+  readonly pixels: number;
+  /** Where the first ones of them are, and what color each one has in both. */
+  readonly first: readonly string[];
 }
 /** From where to where something goes, in pixels of the window. */
 export type Box = readonly [left: number, top: number, right: number, bottom: number];
@@ -65,7 +79,11 @@ export interface Picture {
 
 const Shop = drawing({
   Shop: screen({
-    Head: row({ Heading: title("Shop").rest, New: button("New").wide(80) }),
+    Head: row({
+      Logo: picture.wide(40).high(40).to("Notes"),
+      Heading: title("Shop").rest,
+      New: button("New").wide(80),
+    }),
     Things: column.rest.scrolls({
       Thing: row.many.high(60)({
         Face: picture.wide(40).high(40),
@@ -105,13 +123,15 @@ const OTHERS = {
   field: { fill: 0xffffffff, ink: 0xff0000ff, pad: [8, 10], round: 6 },
   picture: { fill: 0xccccccff, round: 8 },
 } as const;
-const [GAPS, SCROLLS] = [
-  { "Shop.Things": { gap: 20, pad: 12 }, "Notes.Cards": { gap: 20, pad: 12 } },
-  { "Notes.Cards.Card.Tags": { gap: 12, pad: [6, 6] } },
-] as const;
+const BOXES = {
+  ...{ "Shop.Things": { gap: 20, pad: 12 }, "Notes.Cards": { gap: 20, pad: 12 } },
+  "Notes.Cards.Card.Tags": { gap: 12, pad: [6, 6] },
+} as const;
 const SKINS = {
   solid: dress(Shop, {
-    ...{ ...LOOK, name: "Solid", boxes: { ...GAPS, ...SCROLLS } },
+    ...{ ...LOOK, name: "Solid" },
+    // Its picture covers all of it.
+    boxes: { ...BOXES, "Shop.Head.Logo": { thick: 4, hover: { rises: 4, leans: 3 } } },
     kinds: {
       ...OTHERS,
       button: { ...BUTTON, thick: 4, hover: { rises: 4, leans: 3 }, press: { rises: -3 } },
@@ -121,7 +141,7 @@ const SKINS = {
   }),
   /** The same without any thickness, and with all that a thing does by that. */
   flat: dressFlat(Shop, {
-    ...{ ...LOOK, name: "Flat", boxes: { ...GAPS, ...SCROLLS } },
+    ...{ ...LOOK, name: "Flat", boxes: BOXES },
     kinds: { ...OTHERS, button: BUTTON },
     many: THING,
     over: { fill: 0xddddddff, pad: 16, gap: 12 },
@@ -130,23 +150,27 @@ const SKINS = {
 
 let state: State = {
   ...{ page: "Shop", things: [], isAsking: false, menu: null },
-  note: "one\ntwo",
+  ...{ note: "one\ntwo", photo: null },
 };
 const [pressed, said]: [string[], string[]] = [[], []];
 const press = (name: string) => (): void => {
   pressed.push(name);
 };
-function pageOf({ page, things, isAsking, menu, note }: State): Filled {
+function pageOf({ page, things, isAsking, menu, note, photo }: State): Filled {
   return page === "Shop"
     ? fill(Shop, page, {
-        New: press("New"),
-        Thing: each(things, (name) => ({
-          ...{ Face: { src: null, says: name }, Who: name, onPress: press(name) },
-          Done: () => {
-            press(`${name} done`)();
-            app.set({ menu: name });
-          },
-        })),
+        ...{ New: press("New"), Logo: { src: photo, says: "Logo", onPress: press("Logo") } },
+        Thing: each(
+          things,
+          (name, src) => ({
+            ...{ Face: { src, says: name }, Who: name, onPress: press(name) },
+            Done: () => {
+              press(`${name} done`)();
+              app.set({ menu: name });
+            },
+          }),
+          photo,
+        ),
         Menu:
           menu === null ? null : { Share: press("Share"), onClose: () => app.set({ menu: null }) },
         Ask: isAsking ? { Yes: press("Yes"), onClose: () => app.set({ isAsking: false }) } : null,
@@ -272,6 +296,61 @@ async function find(png: string, ink: Ink): Promise<Box> {
     all.reduce((one, other) => Math.max(one, other), 0) + 1;
   return [least(xs) / by, least(ys) / by, most(xs) / by, most(ys) / by];
 }
+async function differ(one: string, other: string, but: readonly Box[]): Promise<Differ> {
+  const [{ data, width }, { data: next }] = [await read(one), await read(other)];
+  const by = width / innerWidth;
+  let pixels = 0;
+  const first: string[] = [];
+  for (let at = 0; at < data.length; at += 4) {
+    // Of 255 steps, one is nothing that anybody could see. By so much, two programs can round apart.
+    const isSame = [0, 1, 2].every((k) => Math.abs((data[at + k] ?? 0) - (next[at + k] ?? 0)) < 2);
+    if (!isSame) {
+      // The middle of this pixel, in pixels of the page.
+      const [x, y] = [((at / 4) % width) + 0.5, Math.floor(at / 4 / width) + 0.5].map(
+        (place) => place / by,
+      ) as [number, number];
+      const isIn = ([left, top, right, bottom]: Box): boolean =>
+        x > left && x < right && y > top && y < bottom;
+      if (!but.some(isIn)) {
+        pixels++;
+        if (first.length < 9) {
+          first.push(`${x}, ${y}: ${data.slice(at, at + 3)} and ${next.slice(at, at + 3)}`);
+        }
+      }
+    }
+  }
+  return { pixels, first };
+}
+/** So many pixels of the page can words be away from where their thing says that they are. */
+const NEAR = 2.5;
+async function follow(before: string, after: string, around: Box, far: number): Promise<number> {
+  const [one, other] = [await read(before), await read(after)];
+  const by = one.width / innerWidth;
+  const [left = 0, top = 0, right = 0, bottom = 0] = around.map((side) => Math.round(side * by));
+  /** How dark each pixel is in this box, so far from there, and against the middle of all of them. */
+  const darkIn = ({ data, width }: ImageData, x: number, y: number): readonly number[] => {
+    const all: number[] = [];
+    for (let down = top + y; down < bottom + y; down++) {
+      for (let across = left + x; across < right + x; across++) {
+        all.push(data[(down * width + across) * 4 + 1] ?? 0);
+      }
+    }
+    const middle = all.reduce((sum, dark) => sum + dark, 0) / all.length;
+    return all.map((dark) => dark - middle);
+  };
+  const times = (some: readonly number[], others: readonly number[]): number =>
+    some.reduce((sum, dark, k) => sum + dark * (others[k] ?? 0), 0);
+  const first = darkIn(one, 0, 0);
+  let best = 0;
+  for (let y = Math.ceil((far - NEAR) * by); y <= (far + NEAR) * by; y++) {
+    for (let x = Math.ceil(-NEAR * by); x <= NEAR * by; x++) {
+      const there = darkIn(other, x, y);
+      const same = times(first, there) / Math.sqrt(times(first, first) * times(there, there));
+      best = Math.max(best, same);
+    }
+  }
+  return best;
+}
 /** The thing with this name has nothing but the white page around it. */
 async function scan(png: string, name: string, around: Box): Promise<readonly string[]> {
   const { data, width } = await read(png);
@@ -311,7 +390,7 @@ const isPlain = root.hasAttribute("data-plain");
 const checks = watch((what) => said.push(what));
 const playing = play(root, pageOf(state), { skin: SKINS.solid, isPlain, checks });
 const app: App = {
-  ...{ pressed, said, pictures, now, scan, find },
+  ...{ pressed, said, pictures, now, scan, find, differ, follow },
   set: (change, how) => {
     state = { ...state, ...change };
     playing.show(pageOf(state), how);

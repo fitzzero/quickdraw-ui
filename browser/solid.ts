@@ -2,7 +2,7 @@
 // after the other, and each of them is there to be looked at.
 import { expect, type Locator, type Page } from "playwright/test";
 import { runApp } from "./run-app";
-import type { App, Box, Ink, Picture, State } from "./solid-app";
+import type { App, Box, Differ, Ink, Picture, State } from "./solid-app";
 
 export type Hatch = Window & { app: App };
 export const WINDOW = { width: 480, height: 600 };
@@ -50,6 +50,11 @@ export const paintsDepth = (browserName: string): boolean => browserName !== "we
 /** A picture of the window. A browser's own frames don't go by our clock, so this waits until it has shown the last one. */
 export async function see(page: Page): Promise<Buffer> {
   await page.evaluate(async () => {
+    // Without a graphics card, all that is to be drawn can take longer than a frame. Asking for a pixel waits for that.
+    const gl = document
+      .querySelector<HTMLCanvasElement>("canvas:not([hidden])")
+      ?.getContext("webgl2");
+    gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     for (let frames = 0; frames < 2; frames++) {
       await new Promise<void>((then) => {
         // It hears of that with the next frame, whatever stands there.
@@ -63,13 +68,51 @@ export async function see(page: Page): Promise<Buffer> {
   });
   return page.screenshot();
 }
+const lettersOf = (picture: Buffer): string => picture.toString("base64");
 /** Where one sees something in this color, such as the ring around the focus or marked words. */
 export async function find(page: Page, ink: Ink): Promise<Box> {
-  const picture = (await see(page)).toString("base64");
+  const picture = lettersOf(await see(page));
   return page.evaluate(([png, color]) => (window as unknown as Hatch).app.find(png, color), [
     picture,
     ink,
   ] as const);
+}
+/** These two pictures are the same to the pixel. */
+export const SAME: Differ = { pixels: 0, first: [] };
+/** Where these two pictures aren't the same to the pixel, other than in one of these boxes. */
+export const differ = (
+  page: Page,
+  one: Buffer,
+  other: Buffer,
+  but: readonly Box[] = [],
+): Promise<Differ> =>
+  page.evaluate((all) => (window as unknown as Hatch).app.differ(...all), [
+    lettersOf(one),
+    lettersOf(other),
+    but,
+  ] as const);
+/** How much the words in this box are still the same after they have gone about so far down. */
+export const follow = (
+  page: Page,
+  before: Buffer,
+  after: Buffer,
+  around: Box,
+  down: number,
+): Promise<number> =>
+  page.evaluate((all) => (window as unknown as Hatch).app.follow(...all), [
+    lettersOf(before),
+    lettersOf(after),
+    around,
+    down,
+  ] as const);
+/**
+ * Lets everything arrive that is on its way, in as few pictures as possible. Without a graphics card, a large one takes so long
+ * that a second full of them would keep a browser busy for minutes.
+ */
+export async function arrive(page: Page): Promise<void> {
+  await page.clock.runFor(20);
+  await page.clock.fastForward(1000);
+  await page.clock.runFor(40);
 }
 /** Puts the mouse there, and waits until everything has come that comes by that. */
 export async function goTo(page: Page, x: number, y: number): Promise<void> {
