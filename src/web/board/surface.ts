@@ -1,6 +1,5 @@
 // The board as this window has it: what is drawn, what is selected, and what one sees of it. Whatever hands,
 // keys and the bar do goes through here.
-import { arrange } from "#board/arrange";
 import { end, type Point, type Rect } from "#board/rect";
 import {
   firstView,
@@ -13,6 +12,16 @@ import {
   type View,
   WORDS_GAP,
 } from "#board/view";
+import {
+  choose,
+  followed,
+  nearestSeen,
+  NO_STATES,
+  seeing,
+  type States,
+  tidied,
+  type Turned,
+} from "#board/states";
 import { type Follow, Strokes } from "#board/strokes";
 import { around, arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
 import type { Act } from "#web/board/act";
@@ -31,6 +40,8 @@ export interface Ears {
   readonly follow: (to: Follow) => void;
   /** Somebody has to read this. */
   readonly say: (what: string) => void;
+  /** What was said for a moment isn't true any more. */
+  readonly hush?: () => void;
   /** Another tool is chosen. */
   readonly turn?: () => void;
   /** Opens the list of all pages, or closes it. Only whoever has a bar has that. */
@@ -47,6 +58,12 @@ export interface Talking {
   /** A press on a box, or beside all of them. Says whether it was for the word that somebody writes. */
   readonly point: (on: string | undefined) => boolean;
 }
+/** One of those, in the color of whoever it was, and how much one sees of that, from 0 to 1. */
+export interface News extends Turned {
+  readonly color: number;
+  readonly share: number;
+}
+const SAME: Follow = (path) => path;
 export class Surface {
   readonly strokes: Strokes;
   readonly sheets = new Sheets();
@@ -57,13 +74,16 @@ export class Surface {
   goal: View | undefined;
   /** The same while it flies there, along with somebody. Then the flight moves it, picture by picture. */
   ahead: View | undefined;
+  /** A hand or the wheel has just moved the view, and it hasn't rested yet. */
+  isPushed = false;
   pane: Pane = { wide: 1, high: 1, top: 0, bottom: 0, side: 0 };
   /** What is selected: the address of a box, the number of a sentence, or the name of an arrow. Never two of them. */
   picked: string | undefined;
   noted: string | undefined;
   led: string | undefined;
-  /** What is below the mouse, by the same names. */
+  /** What is below the mouse, by the same names. Or a word for a state, and what a press on it shows. */
   hovered: string | undefined;
+  turning: Turned | undefined;
   /** The page below the mouse, or the last one that was. */
   below: string | undefined;
   /** How large the dot has to be that an arrow comes out of, for the hand that was here last. */
@@ -89,6 +109,8 @@ export class Surface {
   looks: Looks;
   /** How much one sees of an arrow only because somebody else has just drawn it, from 0 to 1. */
   shareOfNew: (name: string) => number = () => 0;
+  /** The states in which somebody else has just drawn something that one doesn't see. */
+  news: () => readonly News[] = () => [];
 
   constructor(wire: ConstructorParameters<typeof Strokes>[0] | Strokes, looks: Looks, ears: Ears) {
     this.looks = looks;
@@ -99,7 +121,7 @@ export class Surface {
   }
   /** The same drawing in these colors, with nothing selected and no hand on it. */
   forPaper(looks: Looks): Surface {
-    const own = { ...looks, over: this.looks.over };
+    const own = this.inView(looks);
     const paper = new Surface(this.strokes, own, QUIET);
     paper.sheets.follow(this.copy.shown, own);
     paper.sheets.put(new Map(this.sheets.all.map(({ name, place }) => [name, place])));
@@ -128,37 +150,56 @@ export class Surface {
   }
   /** Another tool. What the last one would have done here is over. */
   private turn(): void {
-    [this.plan, this.hovered] = [undefined, undefined];
+    [this.plan, this.hovered, this.turning] = [undefined, undefined, undefined];
     this.ears.turn?.();
     this.ears.refresh();
     this.ears.wake();
   }
   /** The light, the screen or a font is another one now. */
   renew(looks: Looks): void {
-    this.looks = { ...looks, over: this.looks.over };
+    this.looks = this.inView(looks);
     this.show();
+  }
+  /** What one looks at stays the same in other colors, and on paper. */
+  private inView(looks: Looks): Looks {
+    const { over, states } = this.looks;
+    return { ...looks, over, ...(states && { states }) };
   }
 
   // --- strokes
 
   /** Does something that can be taken back. Says whether all of it could be done. */
-  make(...stroke: Parameters<Strokes["make"]>): boolean {
+  make(
+    changes: Parameters<Strokes["make"]>[0],
+    beside?: Parameters<Strokes["make"]>[1],
+    whole?: true,
+  ): boolean {
     [this.last, this.choice] = [undefined, undefined];
-    return this.canDraw && this.strokes.make(...stroke);
+    const seen =
+      beside &&
+      new Map(
+        this.sheets.all.map(
+          ({ name, place: [x, y] }) => [name, [Math.round(x), Math.round(y)]] as const,
+        ),
+      );
+    return this.canDraw && this.strokes.make(changes, beside, whole, seen);
   }
   undo(isRedo = false): void {
     [this.last, this.choice] = [undefined, undefined];
     if (this.canDraw) {
+      this.ears.hush?.();
       this.strokes.undo(isRedo);
+      this.show(undefined, { isUndone: true });
     }
   }
   /** Brings what one sees in line with the drawing. What a hand has to do with can have another address now. */
   private settle(to: Follow): void {
     const { shown, notes } = this.copy;
-    const { picked, hovered, below, noted, led, act, ears } = this;
+    const { picked, hovered, turning, below, noted, led, act, ears } = this;
     const now = picked && to(picked);
     this.picked = now && entryAt(shown, now) ? now : undefined;
     this.hovered = hovered && arrowNow(hovered, to);
+    this.turning = turning && { ...turning, path: to(turning.path) };
     this.below = below && to(below);
     this.noted = noted && notes.has(noted) ? noted : undefined;
     const name = led && arrowNow(led, to);
@@ -182,22 +223,27 @@ export class Surface {
     this.ears.say(`"${nameIn(path)}" was deleted by someone else.`);
   }
   /** What lies on top of a page shows only while it, or something in it, is selected. */
-  private show(to?: Follow): void {
-    const { shown, places, notes } = this.copy;
-    const { sheets, sentences } = this;
+  private get over(): string | undefined {
     let over = this.picked;
-    while (over && entryAt(shown, over)?.box.over === undefined) {
+    while (over && entryAt(this.copy.shown, over)?.box.over === undefined) {
       over = around(over);
     }
-    if ((over || undefined) !== this.looks.over) {
-      this.looks = { ...this.looks, over: over || undefined };
+    return over || undefined;
+  }
+  private show(to: Follow = SAME, { isUndone = false, isTaken = false } = {}): void {
+    const { shown, places, notes } = this.copy;
+    const { sheets, sentences, over, picked } = this;
+    const before = followed(this.states, to);
+    // One always sees what is selected, also when somebody else has put that into another state.
+    const now = picked === undefined ? before : seeing(shown, before, picked);
+    // Whatever a hand carries can still become the first box in a state.
+    const states = this.act || isTaken ? now : tidied(shown, now, { picked, isUndone });
+    if (over !== this.looks.over || states !== this.states) {
+      this.looks = { ...this.looks, over, states };
     }
     sheets.follow(shown, this.looks, to);
     sentences.follow(notes.values(), this.looks);
-    const found = arrange(
-      [...sheets.sizes, ...sentences.sizes],
-      new Map([...places, ...sentences.places]),
-    );
+    const found = sentences.arrangeWith(sheets.sizes, places);
     sheets.put(found);
     sentences.put(found, sheets.all.map(rectOn));
     this.ears.refresh();
@@ -209,10 +255,10 @@ export class Surface {
   get selected(): string | undefined {
     return this.picked ?? this.noted ?? this.led;
   }
-  /** Selects a box, or nothing. */
-  pick(path: string | undefined): void {
+  /** Selects a box, or nothing. `isTaken` says that a hand takes it somewhere else right now. */
+  pick(path: string | undefined, isTaken = false): void {
     [this.picked, this.noted, this.led] = [path, undefined, undefined];
-    this.show();
+    this.show(undefined, { isTaken });
   }
   /** Selects a sentence, or an arrow by its name. */
   note(id: string): void {
@@ -221,11 +267,32 @@ export class Surface {
     this.show();
   }
   /** What the mouse is over now, and the page there. */
-  hover(hovered: string | undefined, below = this.below): void {
-    if (hovered !== this.hovered || below !== this.below) {
-      [this.hovered, this.below] = [hovered, below];
+  hover(hovered: string | undefined, below = this.below, turning?: Turned): void {
+    const { path, to } = this.turning ?? {};
+    const isOther = turning?.path !== path || turning?.to !== to;
+    if (hovered !== this.hovered || below !== this.below || isOther) {
+      [this.hovered, this.below, this.turning] = [hovered, below, turning];
       this.ears.wake();
     }
+  }
+
+  // --- which states one looks at
+
+  get states(): States {
+    return this.looks.states ?? NO_STATES;
+  }
+  /**
+   * Looks at this state of a box from now on, or at none. That's one's own view, so nobody else sees it. When something is
+   * selected that isn't there then, it's the box around it from now on. So whatever lies on top closes.
+   */
+  choose(path: string, is: string | undefined): void {
+    const { shown } = this.copy;
+    const states = choose(shown, this.states, path, is);
+    this.looks = { ...this.looks, states };
+    // With the same press, the word below the mouse has become the one that's shown.
+    this.turning = undefined;
+    this.picked = this.picked && nearestSeen(shown, states, this.picked);
+    this.show();
   }
 
   // --- finding things
@@ -260,7 +327,13 @@ export class Surface {
   // --- the view
 
   goTo(view: View): void {
+    this.isPushed = false;
     this.goal = view;
+    this.ears.wake();
+  }
+  /** Moves the view right away, as a hand or the wheel does. */
+  push(view: View): void {
+    [this.goal, this.view, this.isPushed] = [undefined, view, true];
     this.ears.wake();
   }
   /** Goes to a page, as near as all of it fits in. */

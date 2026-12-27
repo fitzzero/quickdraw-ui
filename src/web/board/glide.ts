@@ -51,7 +51,8 @@ export class Glide {
       const was = isBare ? undefined : (places.get(keys[at] ?? "") ?? places.get(`=${box.name}`));
       if (was !== undefined && before.isThere[was]) {
         known.add(at);
-        for (const number of NUMBERS) {
+        // One that isn't there any more goes nowhere. Nobody would see it, and every step would be a picture.
+        for (const number of part.isThere[at] ? NUMBERS : []) {
           part[number][at] = before[number][was] ?? 0;
         }
       }
@@ -133,9 +134,9 @@ export class Glide {
   }
 }
 function partOf({ page, part }: Laid): Part {
-  const { isThere, words, x, y, w, h } = part;
+  const { given, isThere, words, x, y, w, h } = part;
   const copies = { x: [...x], y: [...y], w: [...w], h: [...h] };
-  return { ...newPart(page), isThere, words, ...copies };
+  return { ...newPart(page), given, isThere, words, ...copies };
 }
 /** What one knows a box by: the names of those around it, without the rows that nobody drew. */
 function keysOf({ cells }: Page): readonly string[] {

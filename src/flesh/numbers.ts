@@ -1,6 +1,6 @@
 // A box with flesh as a row of numbers. Halfway between two of them is one as well, so everything glides by the
 // same few lines: a button under the mouse, and a whole page on its way to another skin.
-import { BOX, CROSSED, pair, type Rect, SHAPE, type Shapes } from "#engine/shape";
+import { BOX, CROSSED, DOTTED, pair, type Rect, SHAPE, type Shapes } from "#engine/shape";
 import type { Behind, Color, Full, Run, Settled } from "#skin/skin";
 
 /** Kinds of shapes, beside those of the engine. */
@@ -168,7 +168,8 @@ const onlyShadow = (all: Numbers): Numbers => all.map((one, k) => (k < SHADOW ? 
 const signed = (half: number): number => (half << 16) >> 16;
 const halves = (word = 0): readonly [number, number] => [
   signed(word & 0xffff) / PARTS,
-  (word >>> 16) / PARTS,
+  // The top bit isn't part of the number: it says that an edge is dotted.
+  ((word >>> 16) & (DOTTED - 1)) / PARTS,
 ];
 /** What kind of a shape it is, without the number of its box. */
 export const kindOf = ({ words }: Shapes, shape: number): number =>

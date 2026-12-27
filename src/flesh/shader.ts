@@ -1,8 +1,8 @@
-// The program for a page with flesh. It knows everything that the one of the bones does, and beside that boxes whose
+// The program for a page with flesh. It knows all that a page in the bones needs, and beside that boxes whose
 // colors run, with a shadow or light around them, and what a page lies on. A box is one shape with all of that, so a
 // graphics card goes over each pixel once. A painter in software goes through the whole program for every pixel,
 // whatever it is. So this says each thing once, for all kinds.
-import { CLIP, CROSS, HEAD, type Program, vertexWith } from "#engine/shader";
+import { CLIP, CROSS, GAPS, HEAD, type Program, vertexWith } from "#engine/shader";
 import { PICTURE, SHAPE } from "#engine/shape";
 import { ENDS, FADED, GROUND, MORE, RICH, SHADE } from "#flesh/numbers";
 
@@ -119,8 +119,9 @@ float blurred() {
 void main() {
   vec2 size = box.zw - box.xy;
   vec2 here = point - box.xy;
-  bool isWhole = sizes.w == ${PICTURE}.0;
-  bool isPicture = isWhole || sizes.w == ${FADED}.0;
+  float sort = mod(sizes.w, ${GAPS}.0);
+  bool isWhole = sort == ${PICTURE}.0;
+  bool isPicture = isWhole || sort == ${FADED}.0;
   float outside = away(box, isPicture ? 0.0 : sizes.x);
   float body = clamp(0.5 - outside, 0.0, 1.0);
   if (isPicture) {
@@ -141,7 +142,7 @@ void main() {
   } else {
     vec2 at = here / size - 0.5;
     color = run(inside, insideVia, insideTo, 0.5 + dot(at, piece.xy));
-    if (sizes.w == ${GROUND}.0) {
+    if (sort == ${GROUND}.0) {
       vec2 off = mod(here, soft.x) - soft.x * 0.5;
       vec4 spot = halo * clamp(0.5 + (soft.y - length(off)) / soft.z, 0.0, 1.0);
       color = spot + color * (1.0 - spot.a);

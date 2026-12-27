@@ -8,12 +8,13 @@ import type { Part } from "#engine/given";
 import { layOut } from "#engine/layout";
 import { prepare } from "#engine/page";
 import { drawPart, newDrawn, type Pen } from "#engine/part";
+import { PLACE } from "#engine/places";
 import { type Rect, SHAPE } from "#engine/shape";
 import { WAY, Way } from "#flesh/change";
 import { asLook, dress } from "#flesh/dress";
 import { Tailor } from "#flesh/dresser";
 import { Index, numberOf } from "#flesh/index-of";
-import { kindOf, MORE, type Numbers, read } from "#flesh/numbers";
+import { isBeside, kindOf, type Numbers, read } from "#flesh/numbers";
 import { bones } from "#skin/bones";
 import { inLight, type Skin } from "#skin/skin";
 
@@ -111,7 +112,7 @@ function look({ shapes, places, parts }: Shot): readonly Seen[] {
   const index = new Index({ shapes, places, parts });
   const count = new Map<string, number>();
   return Array.from({ length: shapes.count }, (_, shape) => shape)
-    .filter((shape) => kindOf(shapes, shape) !== MORE)
+    .filter((shape) => !isBeside(kindOf(shapes, shape)))
     .map((shape) => {
       const at = shape * SHAPE;
       const [place = 0, , ink = 0] = shapes.words.subarray(at + 5, at + 8);
@@ -121,7 +122,7 @@ function look({ shapes, places, parts }: Shot): readonly Seen[] {
       const name = `${parts.indexOf(home)} ${numberOf(shapes, shape)} ${isWords}`;
       const k = count.get(name) ?? 0;
       count.set(name, k + 1);
-      const [x = 0, y = 0] = places.data.subarray((place & 0xffff) * 8);
+      const [x = 0, y = 0] = places.data.subarray((place & 0xffff) * PLACE);
       const rect = index.rectOf(shape);
       return {
         ...{ ...rect, x: rect.x + x, y: rect.y + y, key: `${name} ${k}`, isWords },
@@ -162,6 +163,16 @@ it("starts as what one saw, and ends as what one is going to see", () => {
     expect(isThere, goal.key).toBe(true);
   }
   expect(way.on(to, 5000 + WAY)).toBeUndefined();
+});
+
+it("lets places glide as well, also how much one sees of them", () => {
+  const page = newPage();
+  const way = new Way(shoot(page, PAPER_SKIN));
+  const to = shoot(page, GLASS);
+  to.places.data[PLACE - 4] = 0.5;
+  const muchAt = (time: number): number =>
+    (way.on(to, time) as Shot).places.data[PLACE - 4] ?? Number.NaN;
+  expect([0, WAY / 2].map(muchAt)).toEqual([1, 0.75]);
 });
 
 it("never lets anything jump", () => {

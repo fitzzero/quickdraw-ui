@@ -1,7 +1,8 @@
 // What a hand takes that has chosen "Select": a box, a page, a sentence, an edge of what is selected, or the dot beside
 // it. It takes that at once, and never draws.
+import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
-import { FINGER, isFull } from "#web/board/aim";
+import { FINGER, isFull, type Target } from "#web/board/aim";
 import { Carry } from "#web/board/carry";
 import { CarryWords } from "#web/board/carry-words";
 import { DrawArrow } from "#web/board/draw-arrow";
@@ -44,10 +45,16 @@ export function take(press: Press, surface: Surface, desk: Desk, find: Find): Ac
     return undefined;
   }
   const { sheet, path, isName } = target;
-  surface.pick(path);
-  return isName || path === sheet.name
-    ? new PlacePage(surface, sheet, from)
-    : new Carry(surface, sheet, path, from, reach.slack);
+  if (isName || path === sheet.name) {
+    surface.pick(path);
+    return new PlacePage(surface, sheet, from);
+  }
+  return lift(surface, target, from, reach.slack);
+}
+/** Takes a box, whatever is in it. */
+export function lift(surface: Surface, { sheet, path }: Target, from: Point, slack: number): Act {
+  surface.pick(path, true);
+  return new Carry(surface, sheet, path, from, slack);
 }
 /**
  * For a finger, a page from afar is as good as free ground, and so is one that fills the window. Otherwise there would

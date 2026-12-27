@@ -98,6 +98,11 @@ button.slim { width: 36px; padding: 0; justify-content: center; }
 button.slim span, button.bare svg { display: none; }
 button.bare { min-width: 52px; justify-content: center; padding: 0 4px; font-variant-numeric: tabular-nums; }
 button.name span { font-weight: 600; }
+button small {
+  display: flex; flex-flow: row-reverse wrap; justify-content: flex-end; gap: 0 3px; height: 13px;
+  overflow: hidden; color: var(--soft); font-size: 11px; line-height: 13px;
+}
+button.name small span { flex: none; max-width: 100%; font-weight: 400; }
 button[aria-disabled="true"] { color: color-mix(in srgb, var(--ink) 35%, transparent); cursor: default; }
 button[aria-pressed="true"] { background: color-mix(in srgb, var(--hand) 22%, transparent); color: var(--hand); }
 button:focus-visible, .corner a:focus-visible { outline: 2px solid var(--hand); outline-offset: -2px; }
@@ -121,7 +126,7 @@ svg {
   user-select: text; -webkit-user-select: text;
 }
 .choose input::placeholder { color: var(--soft); opacity: 0.8; }
-.choose > :not(button) { grid-column: 1 / -1; }
+.choose > :not(button), .list > :only-child { grid-column: 1 / -1; }
 .list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .list button { flex-direction: row; justify-content: start; height: 34px; padding: 0 10px; font-size: 14px; }
 .list button span { overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }

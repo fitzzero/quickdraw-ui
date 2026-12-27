@@ -15,6 +15,12 @@ export interface Pen {
   readonly write: (part: Part, cell: Cell, ink: Color, shapes: Shapes) => void;
   /** Puts the name of a box where it belongs. */
   readonly name: (part: Part, cell: Cell, shapes: Shapes) => void;
+  /** Whether it also has something to put at the edge of a box that shows no name. */
+  readonly hasMore?: (part: Part, cell: Cell) => boolean;
+  /** Puts something behind a box, right before that is drawn. */
+  readonly behind?: (part: Part, cell: Cell, shapes: Shapes) => void;
+  /** Whether the edge of this box is a dotted line. */
+  readonly isDotted?: (cell: Cell) => boolean;
   /** From here on, `oldest` watches which pictures of letters are used. */
   readonly begin: () => void;
   readonly oldest: () => number;
@@ -36,14 +42,24 @@ export interface Drawn {
 }
 export const newDrawn = (): Drawn => ({ shapes: new Shapes(), cuts: [], since: 0, moves: -1 });
 
-/** `pressed` is the number of the box that somebody holds down, or -1. */
-export function drawPart(part: Part, paper: Paper, pen: Pen, drawn: Drawn, pressed: number): void {
+/**
+ * `pressed` is the number of the box that somebody holds down, or -1. With `from`, it's only that box and what is in it,
+ * where they stand on their page.
+ */
+export function drawPart(
+  part: Part,
+  paper: Paper,
+  pen: Pen,
+  drawn: Drawn,
+  pressed: number,
+  from = 0,
+): void {
   drawn.shapes.clear();
   drawn.cuts.length = 0;
   pen.begin();
   pen.dresser?.open(part);
   const drawing = new Drawing(part, paper, pen, drawn, pressed);
-  drawing.draw(0, part.list.cells.length);
+  drawing.draw(from, part.list.cells[from]?.end ?? 0);
   drawn.since = pen.oldest();
   drawn.moves = part.moves;
 }
@@ -104,11 +120,12 @@ class Drawing {
       return;
     }
     this.tag(cell);
+    this.pen.behind?.(this.part, cell, shapes);
     this.box(cell);
     if (isScroller(cell)) {
       edges.push(cell);
     }
-    if (cell.named) {
+    if (cell.named || this.pen.hasMore?.(this.part, cell)) {
       names.push(cell);
     }
   }
@@ -129,7 +146,8 @@ class Drawing {
       if (dresser) {
         dresser.edge(this.part, cell, this.rectOf(at), shapes);
       } else {
-        shapes.box(this.rectOf(at), { place, fill: 0, edge, line, round });
+        const isDotted = this.pen.isDotted?.(cell) === true;
+        shapes.box(this.rectOf(at), { place, fill: 0, edge, line, round, isDotted });
       }
     }
     for (const cell of names) {
@@ -163,7 +181,16 @@ class Drawing {
       const fill = at === this.pressed && own === look.fill ? look.pressed : own;
       // The edge of what scrolls comes later, over its rows.
       const line = isScroller(cell) ? 0 : look.line;
-      const paint = { place, fill, edge, line, round: look.round, isCrossed: look.crossed };
+      const isDotted = pen.isDotted?.(cell) === true;
+      const paint = {
+        place,
+        fill,
+        edge,
+        line,
+        round: look.round,
+        isCrossed: look.crossed,
+        isDotted,
+      };
       if (canSee(paint)) {
         shapes.box(this.rectOf(at), paint);
       }

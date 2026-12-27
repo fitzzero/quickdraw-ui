@@ -40,6 +40,8 @@ export interface View {
   readonly isMoving?: boolean;
   /** Rows that are so far out of sight come along as well. */
   readonly more?: number;
+  /** How much one sees of it, from 0 to 1. */
+  readonly much?: number;
 }
 
 export class Composer {
@@ -95,8 +97,8 @@ export class Composer {
     }
     return views;
   }
-  private keep({ x, y, scale, clip, isMoving }: View): void {
-    this.places.add(x, y, scale, clip, isMoving);
+  private keep({ x, y, scale, clip, isMoving, much }: View): void {
+    this.places.add(x, y, scale, clip, isMoving, much);
   }
   /** What is inside of a box that scrolls: where it lies now, and what can be seen of it. */
   private scrolled(part: Part, at: number, around: View): View {

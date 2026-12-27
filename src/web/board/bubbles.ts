@@ -27,12 +27,13 @@ export class Bubbles {
   private readonly news = document.createElement("div");
   /** By the address of the box. */
   private all: ReadonlyMap<string, Bubble> = new Map();
+  private layout: readonly unknown[] = [];
   /** What was on the board when it was opened is there. Only what comes after that opens by itself. */
   private hasCome = false;
 
   constructor(surface: Surface, field: Field, panel: Panel, signs: readonly HTMLElement[]) {
     [this.surface, this.field, this.panel] = [surface, field, panel];
-    this.stands = new Stands(surface, signs);
+    this.stands = new Stands(surface, signs, () => this.place());
     const { element, news } = this;
     [element.className, news.className] = ["bubbles", "news"];
     news.setAttribute("role", "status");
@@ -52,7 +53,13 @@ export class Bubbles {
     this.all = new Map(
       [...turns].filter((on) => said.has(on)).map((on) => [on, before.get(on) ?? new Bubble()]),
     );
-    const heard = [...this.all].flatMap(([on, one]) => this.fill(one, on, said.get(on) ?? []));
+    const heard: ActiveNote[] = [];
+    let isChanged = before.size !== this.all.size;
+    for (const [on, one] of this.all) {
+      const result = this.fill(one, on, said.get(on) ?? []);
+      isChanged ||= result.isChanged;
+      heard.push(...result.heard);
+    }
     if (heard.length > 0) {
       news.textContent = heard
         .map((one) => `${nameOf(one)} at ${nameIn(one.on ?? "")}: ${one.says}`)
@@ -60,12 +67,22 @@ export class Bubbles {
     }
     for (const [on, one] of before) {
       if (!said.has(on)) {
+        isChanged = true;
         one.remove();
       }
     }
     this.hasCome ||= surface.strokes.hasCome;
     element.classList.toggle("looks", !surface.canDraw);
-    this.place(true);
+    const layout = [
+      surface.copy.shown,
+      surface.looks,
+      ...surface.sheets.all.map((s) => s.place),
+      ...surface.sentences.all.map((s) => s.rect),
+    ];
+    const isBoardOther =
+      layout.length !== this.layout.length || layout.some((one, k) => one !== this.layout[k]);
+    this.layout = layout;
+    this.place(isChanged || isBoardOther);
     if (isInside && !panel.focused) {
       // The button that had the focus is gone, and the keys belong to the board again.
       panel.board.focus({ preventScroll: true });
@@ -91,7 +108,11 @@ export class Bubbles {
     return said;
   }
   /** Says in this talk what there is now. Comes back with what is new, unless it's one's own. */
-  private fill(one: Bubble, on: string, all: readonly ActiveNote[]): readonly ActiveNote[] {
+  private fill(
+    one: Bubble,
+    on: string,
+    all: readonly ActiveNote[],
+  ): { readonly heard: readonly ActiveNote[]; readonly isChanged: boolean } {
     const { hasCome, element } = this;
     const { canDraw } = this.surface;
     const { saying } = this.field;
@@ -107,7 +128,7 @@ export class Bubbles {
     if (!one.element.isConnected) {
       element.append(one.element);
     }
-    one.show({
+    const isChanged = one.show({
       ...{ on, all, isOpen, isTyped },
       hint: isAnswer ? "Answer" : isTyped ? "Say something" : "",
     });
@@ -115,7 +136,7 @@ export class Bubbles {
       this.leave(one);
     }
     // Only the server says who it was. Without a name, it's one's own words.
-    return fresh.filter(({ asks, by }) => asks && by !== undefined);
+    return { heard: fresh.filter(({ asks, by }) => asks && by !== undefined), isChanged };
   }
   /** Somebody has given a box another name, or moved it. Its talk goes along. */
   follow(to: Follow): void {
@@ -229,6 +250,7 @@ export class Bubbles {
     }
   }
   close(): void {
+    this.stands.close();
     this.all.forEach((one) => one.remove());
   }
 }

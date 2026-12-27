@@ -6,6 +6,7 @@ import { withoutProse } from "#board/paste-verbs";
 import type { Point } from "#board/rect";
 import { laySpots, type Lies, wordsSize } from "#board/rows";
 import { unquote } from "#board/split-lines";
+import type { States } from "#board/states";
 import { freeNear, WORDS_GAP } from "#board/view";
 import type { Beside } from "#board/wire";
 import type { Change } from "#bones/act";
@@ -16,6 +17,8 @@ export interface Target {
   readonly at: Point;
   /** The address of the box that is selected. Whatever is no page goes in there instead. */
   readonly into?: string | undefined;
+  /** Which states somebody looks at. Whatever goes into a box is meant for the one that it shows. */
+  readonly states?: States;
 }
 /** What it does. All of it is one step. */
 export interface Drawn {

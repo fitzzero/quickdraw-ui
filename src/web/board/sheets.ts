@@ -3,8 +3,9 @@
 import type { Sized } from "#board/arrange";
 import { isShort, type Laid, layPage, type Means, numberOf, rectOf } from "#board/lay";
 import { holds, type Point, type Rect } from "#board/rect";
+import { lookingAfter, NO_STATES } from "#board/states";
 import type { Follow } from "#board/strokes";
-import { around, entryAt, find } from "#bones/address";
+import { around, entryAt, find, isIn } from "#bones/address";
 import { type Box, entriesOf, isSame, type Tree } from "#bones/tree";
 import type { Cell } from "#engine/page";
 import { type Drawn, newDrawn } from "#engine/part";
@@ -94,17 +95,20 @@ export class Sheets {
   private means: Means | undefined;
 
   /**
-   * Brings the pages in line with the drawing. Only those that changed are laid out again. With other means,
-   * all of them are: another skin, a font that has arrived, or something else on top.
+   * Brings the pages in line with the drawing. Only those that changed are laid out again, and those on which somebody
+   * looks at something else now. With another skin, or a font that has arrived, all of them are.
    */
   follow(tree: Tree, means: Means, to: Follow = (path) => path): void {
-    const isNew = means !== this.means;
-    if (tree !== this.tree || isNew) {
-      // A page that got another name is still the same one.
-      const before = new Map(this.all.map((sheet) => [to(sheet.name), sheet]));
-      this.all = tree.boxes.map((box) => sheetOf(tree, box, means, isNew, before.get(box.name)));
-      [this.tree, this.means] = [tree, means];
+    if (tree === this.tree && means === this.means) {
+      return;
     }
+    const isOther = isNewOn(this.means, means);
+    // A page that got another name is still the same one.
+    const before = new Map(this.all.map((sheet) => [to(sheet.name), sheet]));
+    this.all = tree.boxes.map((box) =>
+      sheetOf(tree, box, means, { isOther, was: before.get(box.name) }),
+    );
+    [this.tree, this.means] = [tree, means];
   }
   get sizes(): readonly Sized[] {
     return this.all.map(({ name, laid }) => {
@@ -133,14 +137,36 @@ export class Sheets {
     }
   }
 }
-function sheetOf(tree: Tree, box: Box, means: Means, isNew: boolean, was?: Sheet): Sheet {
+/** Whether a page looks different with these other means, although nobody has drawn on it. */
+type IsOther = (sheet: Pick<Sheet, "name" | "parts">) => boolean;
+function isNewOn(was: Means | undefined, now: Means): IsOther {
+  if (was?.skin !== now.skin || was.ruler !== now.ruler) {
+    return () => true;
+  }
+  const both = [was.states ?? NO_STATES, now.states ?? NO_STATES] as const;
+  const boxes = both.flatMap((states) =>
+    [...states.keys()].filter((path) => both[0].get(path) !== both[1].get(path)),
+  );
+  const tops = was.over === now.over ? [] : [was.over, now.over];
+  // A page that shows a part of another one shows the state that the part has there.
+  return ({ name, parts }) =>
+    (boxes.length > 0 && parts.length > 0) ||
+    [...boxes, ...tops].some((path) => path !== undefined && isIn(path, name));
+}
+function sheetOf(
+  tree: Tree,
+  box: Box,
+  means: Means,
+  { isOther, was }: { readonly isOther: IsOther; readonly was: Sheet | undefined },
+): Sheet {
+  const { name } = box;
   const parts = partsIn(tree, box);
-  if (was && was.box === box && !isNew && areStill(parts, was.parts)) {
+  if (was && was.box === box && !isOther({ name, parts }) && areStill(parts, was.parts)) {
     // The rest of the drawing can be another one all the same.
-    return { ...was, laid: { ...was.laid, tree } };
+    return { ...was, laid: { ...was.laid, tree, means } };
   }
   const laid = layPage(tree, box.name, means);
-  const own = { name: box.name, box, laid, tops: topsOf(box), parts };
+  const own = { name, box, laid, tops: topsOf(box), parts };
   if (was) {
     was.glide.follow(laid);
     return { ...was, ...own };
@@ -182,7 +208,9 @@ export function inHand(
   const { rest: _rest, at: _at, over: _over, ...own } = before;
   const box = { ...own, wide: Math.ceil(wide), high: Math.floor(high) };
   const others = tree.boxes.filter(({ name }) => name !== box.name);
-  const laid = layPage({ boxes: [box, ...others], arrows: [] }, box.name, means);
+  // It shows the same state there, and so do those in it.
+  const after = lookingAfter(means, [{ do: "move", box: path, into: "" }]);
+  const laid = layPage({ boxes: [box, ...others], arrows: [] }, box.name, after);
   const sheet = { name: box.name, box, laid, tops: [], parts: [], glide: new Glide(laid) };
   return { ...sheet, drawn: newDrawn(), place: NOWHERE, at: NOWHERE, isHeld: true };
 }

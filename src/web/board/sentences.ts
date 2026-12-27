@@ -1,6 +1,6 @@
 // The sentences that stand on the board itself, beside the pages. Nobody draws how wide one is, so a long one
 // goes on in the next line by itself.
-import type { Sized } from "#board/arrange";
+import { arrange, type Sized } from "#board/arrange";
 import type { ActiveNote } from "#board/beside";
 import { type Heading, Headings, WORDS } from "#board/heading";
 import type { Means } from "#board/lay";
@@ -70,6 +70,13 @@ export class Sentences {
   /** Where somebody has put them. */
   get places(): readonly (readonly [name: string, at: Point])[] {
     return [...this.known.keys()].flatMap(({ id, at }) => (at ? [[nameOf(id), at] as const] : []));
+  }
+  /** Where these and the pages go. Nobody has put some of them anywhere, and those find a place beside the others. */
+  arrangeWith(
+    pages: readonly Sized[],
+    places: ReadonlyMap<string, Point>,
+  ): ReadonlyMap<string, Point> {
+    return arrange([...pages, ...this.sizes], new Map([...places, ...this.places]));
   }
   /** A page that has grown can push a sentence down. And from afar, a sentence stays clear of all `pages`. */
   put(found: ReadonlyMap<string, Point>, pages: readonly Rect[]): void {

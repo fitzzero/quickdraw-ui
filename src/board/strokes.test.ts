@@ -212,6 +212,72 @@ it("says who holds what somebody wants to take away, and gives it back", async (
   expect(writeText(page.copy.shown)).toBe(writeText(room.tree));
 });
 
+it("brings a held box back once when its deletion is undone before refusal", async () => {
+  const room = new Room({
+    n: 0,
+    text: BEGIN,
+    beside: { notes: [{ id: "r1", says: "Keep this", on: "Home.Head", by: "Ben" }] },
+  });
+  const { way, page, said } = await oneAt(room);
+  room.hold({ box: "Home.Head", does: "types" }, { id: "b", name: "Ben" }, "page Ben");
+  page.make([{ do: "remove", box: "Home.Head" }], { notes: [{ id: "r1", says: null }] });
+  page.undo(false);
+  page.make([{ do: "add", into: "Home.Head", box: { name: "Child" } }]);
+  await goOn(room, way);
+  expect(said).toEqual(["Ben is typing in Head right now"]);
+  expect(writeText(page.copy.shown)).not.toContain("Head 2");
+  expect(writeText(page.copy.shown)).toContain("Child");
+  expect(writeText(page.copy.shown)).toBe(writeText(room.tree));
+  expect([...page.copy.notes.values()]).toEqual([...room.notes.values()]);
+  expect(room.notes.get("r1")?.on).toBe("Home.Head");
+});
+
+it("heals itself without error when two strokes arrive swapped or one is lost", async () => {
+  for (const mode of ["swapped", "lost"] as const) {
+    const room = begin();
+    let follows = 0;
+    const [way, said] = [new Way("Ada"), [] as string[]];
+    const baseFollow = way.follow.bind(way);
+    way.follow = (heard) => {
+      follows += 1;
+      return baseFollow(heard);
+    };
+    const page = new Strokes(way, { say: (what) => said.push(what), settle: () => {} });
+    page.open();
+    way.join(room.start());
+    way.back.shift()?.();
+    // eslint-disable-next-line no-await-in-loop -- One case after the other.
+    await rest();
+    expect(follows).toBe(1);
+
+    const ben = { id: "ben", name: "Ben" };
+    const s1 = room.take({ id: "b1", page: "pB", at: 0, changes: add("First") }, ben).stroke;
+    const s2 = room.take({ id: "b2", page: "pB", at: 1, changes: add("Second") }, ben).stroke;
+    const s3 = room.take({ id: "b3", page: "pB", at: 2, changes: add("Third") }, ben).stroke;
+    expect(s1 && s2 && s3).toBeDefined();
+
+    way.heard(clone(s2 as NonNullable<typeof s2>));
+    expect(follows).toBe(2);
+    page.make(add("Mine"));
+    if (mode === "swapped") {
+      way.heard(clone(s1 as NonNullable<typeof s1>));
+    }
+    way.heard(clone(s3 as NonNullable<typeof s3>));
+    expect(follows).toBe(2);
+
+    way.heard(clone(room.start()));
+    // eslint-disable-next-line no-await-in-loop -- Wait for queued send after healing.
+    await rest();
+    // eslint-disable-next-line no-await-in-loop -- Let the server take what was drawn meanwhile.
+    await goOn(room, way);
+    expect(said, mode).toEqual([]);
+    expect(writeText(page.copy.shown), mode).toBe(writeText(room.tree));
+    for (const name of ["First", "Second", "Third", "Mine"]) {
+      expect(writeText(room.tree), `${mode}: ${name}`).toContain(`  ${name}\n`);
+    }
+  }
+});
+
 it("goes on until everything has arrived, also when nobody looks at the board any more", async () => {
   const room = begin();
   const { way, page } = await oneAt(room);

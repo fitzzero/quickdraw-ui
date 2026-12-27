@@ -5,20 +5,38 @@ import { faded } from "#web/board/ink";
 import type { Over } from "#web/board/over";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import { TAB, type Title, titleLetters, titlesOn } from "#web/board/titles";
+import {
+  ROUND,
+  stateLetters,
+  tabOf,
+  type Title,
+  titleLetters,
+  titlesOn,
+  widthsAbove,
+} from "#web/board/titles";
 
 export function markPages(over: Over, surface: Surface, words: Letters): void {
   const { tint } = over;
   const letters = titleLetters(words);
-  const titles = titlesOn(surface, (says) => over.wideOf(says, letters));
+  const wideOf = widthsAbove(words, (says, own) => over.wideOf(says, own));
+  const titles = titlesOn(surface, wideOf);
   for (const [k, sheet] of surface.sheets.all.entries()) {
-    const [page, ...tops] = titles[k] ?? [];
+    const [page, ...others] = titles[k] ?? [];
     if (page) {
       const isOn = [surface.picked, surface.hovered].includes(page.path);
       over.words(page.words, letters, [page.rect.x, page.rect.y], isOn ? tint.hand : tint.soft);
     }
-    for (const top of tops) {
-      markTop(over, surface, top, letters);
+    for (const other of others) {
+      const { state, rect } = other;
+      if (state) {
+        if (state.isOn) {
+          over.patch(tabOf(rect), { fill: tint.hand, round: ROUND });
+        }
+        const ink = state.isOn ? tint.raised : tint.soft;
+        over.words(state.words, stateLetters(words), [rect.x, rect.y], ink);
+      } else {
+        markTop(over, surface, other, letters);
+      }
     }
     markEnd(over, sheet);
   }
@@ -32,10 +50,8 @@ function markTop(
 ): void {
   const isOn = path === hovered || isIn(picked, path);
   const { rim, top, ink } = over.tint;
-  const { x, y, wide, high } = rect;
-  const tab = { x: x - TAB, y: y - 1, wide: wide + TAB * 2, high: high + 2 };
   const look = { edge: faded(rim, isOn ? 1 : 0.55), fill: faded(top, isOn ? 1 : 0.5) };
-  over.patch(tab, { ...look, line: 1, round: 6 });
+  over.patch(tabOf(rect), { ...look, line: 1, round: ROUND });
   over.words(words, letters, [rect.x, rect.y], faded(ink, isOn ? 1 : 0.75));
 }
 /** Somebody drew more than fits on the screen. It ends here. */

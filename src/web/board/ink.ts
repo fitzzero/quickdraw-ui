@@ -7,12 +7,12 @@ import type { Cell } from "#engine/page";
 import type { Pen } from "#engine/part";
 import type { Shapes } from "#engine/shape";
 import type { Color, Skin } from "#skin/skin";
+import { hasSides, type Light, putLight, putSides } from "#web/board/sides";
 import { inContext } from "#web/context";
 import type { Letters } from "#web/letters/letters";
 
-/** The same color, but one sees only so much of it. */
-export const faded = (color: Color, part: number): Color =>
-  ((color & 0xffffff00) | Math.round((color & 255) * part)) >>> 0;
+export { faded } from "#web/board/tint";
+export type { Light };
 
 /** So much too large or too small a name may get on the way to another zoom, and then it's about to be noticed. */
 const OFF = Math.log(1.2);
@@ -32,8 +32,8 @@ export class Ink implements Pen {
   goal: Part | undefined;
   isHeld = false;
   private readonly ruler: BoardRuler;
-  private readonly store: Letters;
-  private readonly skin: Skin;
+  readonly store: Letters;
+  readonly skin: Skin;
   private zoom = 0;
 
   constructor(ruler: BoardRuler, store: Letters, skin: Skin) {
@@ -66,6 +66,12 @@ export class Ink implements Pen {
     return 0;
   }
 
+  /** Set by whoever draws the pages: what stands behind a box that can be there any number of times. */
+  behind: Pen["behind"];
+  /** A part used again says so with its edge. */
+  isDotted({ box }: Cell): boolean {
+    return box.same !== undefined;
+  }
   write(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {
     const { at, look, box, place } = cell;
     const { kind } = box;
@@ -85,17 +91,25 @@ export class Ink implements Pen {
       this.store.put({ words: said, letters, ink: color }, { x, y, place }, shapes);
     }
   }
+  /** Whatever stands at the edge of a box: its name, and its states or the sign of a part that is used again. */
   name(part: Part, cell: Cell, shapes: Shapes): void {
-    const label = labelOf(part, cell, { ...this.lettering, isHeld: this.isHeld });
-    if (!label) {
-      return;
+    const lettering = { ...this.lettering, isHeld: this.isHeld };
+    const label = labelOf(part, cell, lettering);
+    const { place } = cell;
+    if (label) {
+      const { words, letters, rect } = label;
+      const { x, y } = rect;
+      // The line of the box ends beside it.
+      shapes.box(rect, { place, fill: cell.look.fill, round: 3 });
+      const line = { words, letters, ink: this.skin.paper.names };
+      this.store.put(line, { x: x + ROOM, y, place }, shapes);
     }
-    const { words, letters, rect } = label;
-    const { place, look } = cell;
-    const { x, y } = rect;
-    // The line of the box ends beside it.
-    shapes.box(rect, { place, fill: look.fill, round: 3 });
-    const line = { words, letters, ink: this.skin.paper.names };
-    this.store.put(line, { x: x + ROOM, y, place }, shapes);
+    putSides(part, cell, shapes, { ...this, lettering });
+  }
+  light(part: Part, cell: Cell, light: Light, shapes: Shapes): void {
+    putLight(part, cell, shapes, light, this);
+  }
+  hasMore(part: Part, cell: Cell): boolean {
+    return hasSides(part, cell);
   }
 }

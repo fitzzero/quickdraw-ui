@@ -54,8 +54,11 @@ it("keeps everything that a box has in a few shapes, and finds it there again", 
 it("reads a flat box as one with flesh", () => {
   const shapes = new Shapes();
   shapes.box(RECT, { place: 0, fill: 0x123456ff, edge: 0x654321ff, line: 1, round: 7 });
+  // A dotted edge is as thick as any other.
+  const dotted = { line: 1, round: 7, isDotted: true };
+  shapes.box(RECT, { place: 0, fill: 0x123456ff, edge: 0x654321ff, ...dotted });
   const flat = numbersOf({ ...PLAIN, fill: 0x123456ff, edge: 0x654321ff }, { line: 1, round: 7 });
-  expect(read(shapes, 0)).toEqual(flat);
+  expect([read(shapes, 0), read(shapes, 1)]).toEqual([flat, flat]);
 });
 
 it("knows whether there is anything to see", () => {

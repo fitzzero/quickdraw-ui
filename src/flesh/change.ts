@@ -107,8 +107,9 @@ export class Way implements Change {
     const goal = rowIn(to.places, place);
     const from = before === undefined ? goal : rowIn(this.from.places, before + place - first);
     const all = [...goal].map((one, k) => between(from[k] ?? one, one, this.part));
-    const [x = 0, y = 0, round = 0, , left = 0, top = 0, right = 0, bottom = 0] = all;
-    this.places.add(x, y, Math.abs(goal[3] ?? 1), { left, top, right, bottom, round }, true);
+    const [x = 0, y = 0, round = 0, , left = 0, top = 0, right = 0, bottom = 0, much] = all;
+    const clip = { left, top, right, bottom, round };
+    this.places.add(x, y, Math.abs(goal[3] ?? 1), clip, true, much);
   }
   private tripOf(to: Index, shape: number): Trip {
     const place = placeOf(to.shapes, shape);

@@ -52,10 +52,10 @@ const view = (scale: number, more: Partial<View> = {}): View => ({
   clip: { left: 0, top: 0, right: 300 * scale, bottom: 200 * scale, round: 0 },
   ...more,
 });
-/** The rows of the table of places. */
+/** The rows of the table of places. The painter gets four numbers at a time, so there's nothing in the last three. */
 const tableOf = ({ places }: Composer): readonly (readonly number[])[] =>
   Array.from({ length: places.count }, (_, k) => [
-    ...places.data.subarray(k * PLACE, (k + 1) * PLACE),
+    ...places.data.subarray(k * PLACE, (k + 1) * PLACE - 3),
   ]);
 
 it("gives what scrolls a place of its own, and draws only rows that can be seen", () => {
@@ -63,16 +63,19 @@ it("gives what scrolls a place of its own, and draws only rows that can be seen"
   const { composer, drawn } = compose(home, () => 0, [view(2)]);
   expect(drawn).toHaveLength(3);
   expect(tableOf(composer)).toEqual([
-    // x, y, how round, scale | what can be seen of it
-    [0, 0, 0, 2, 0, 0, 600, 400],
+    // x, y, how round, scale | what can be seen of it | how much of that
+    [0, 0, 0, 2, 0, 0, 600, 400, 1],
     // The list, and what is in it. Its corners are round, so they cut off its rows.
-    [0, 0, 14, 2, 0, 0, 600, 200],
+    [0, 0, 14, 2, 0, 0, 600, 200, 1],
     // Each row, and its strip.
     ...[0, 100].flatMap((top) => [
-      [0, top, 14, 2, 0, 0, 600, 200],
-      [0, top, 0, 2, 0, top, 580, top + 100],
+      [0, top, 14, 2, 0, 0, 600, 200, 1],
+      [0, top, 0, 2, 0, top, 580, top + 100, 1],
     ]),
   ]);
+  // When one sees less of a page, one sees less of all that is in it.
+  const faint = compose(home, () => 0, [view(2, { much: 0.25 })]).composer;
+  expect(tableOf(faint).map((one) => one[8])).toEqual([0.25, 0.25, 0.25, 0.25, 0.25, 0.25]);
   // The page, the list, and two shapes for each row. The last one is the list's edge.
   const places = Array.from(
     { length: composer.shapes.count },

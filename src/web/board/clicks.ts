@@ -30,7 +30,13 @@ export class Clicks {
   /** `when` is in milliseconds. What comes back goes on with the hand until its next click: an arrow with one end. */
   click(press: Press, when: number, find: Find): Act | undefined {
     const { surface, desk } = this;
-    const { tool, target, noted, led } = press;
+    const { tool, target, noted, led, state } = press;
+    if (state) {
+      if (!state.isShown) {
+        surface.choose(state.path, state.to);
+      }
+      return undefined;
+    }
     const isBox = noted === undefined && led === undefined;
     // While somebody writes in a thread, a press on a box is for that.
     if (surface.talk?.point(isBox ? target?.path : undefined)) {

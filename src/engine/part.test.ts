@@ -14,7 +14,7 @@ import {
 import { BARE, layPage } from "#engine/fixture";
 import type { Part } from "#engine/given";
 import { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";
-import { CROSSED, SHAPE } from "#engine/shape";
+import { BOX, CROSSED, DOTTED, SHAPE } from "#engine/shape";
 import type { Skin } from "#skin/skin";
 
 const PHONE = { wide: 400, high: 800 };
@@ -57,9 +57,9 @@ const pen: Pen = {
 };
 const [WORDS, NAME] = [color(30), color(31)];
 
-function draw(part: Part, pressed = -1): Drawn {
+function draw(part: Part, pressed = -1, own: Pen = pen, from = 0): Drawn {
   const drawn = newDrawn();
-  drawPart(part, SKIN.paper, pen, drawn, pressed);
+  drawPart(part, SKIN.paper, own, drawn, pressed, from);
   return drawn;
 }
 /** What each shape is, by its colors. An edge counts when it's thicker than nothing. */
@@ -101,6 +101,54 @@ it("draws from back to front, in the order of a browser", () => {
   ]);
   // The rows go between the fill of the list and its edge.
   expect(drawn.cuts).toEqual([{ before: 7, at: part.list.cells.find(({ rows }) => rows)?.at }]);
+});
+
+it("draws one box by itself, with what is in it", () => {
+  const { part } = layPage(home, "Home", PHONE, {
+    skin: SKIN,
+    values: { New: () => undefined, Chat: chat, Ask: ask },
+  });
+  const numberOf = (name: string): number =>
+    part.list.cells.findIndex(({ box }) => box.name === name);
+  expect(said(draw(part, -1, pen, numberOf("Head")))).toEqual([
+    ...["row", "words", "button", "words", "name"],
+  ]);
+  // Without a dialog around them, those in it have no shade.
+  expect(said(draw(part, -1, pen, numberOf("Create")))).toEqual(["button", "words"]);
+  // They stand where they stand on their page.
+  const [alone, whole] = [draw(part, -1, pen, numberOf("New")), draw(part)];
+  expect(alone.shapes.floats[1]).toBe(whole.shapes.floats[3 * SHAPE + 1]);
+});
+
+it("lets a pen put something behind a box, and at one without a name, and choose its edge", () => {
+  const tree = drawing({
+    Home: screen({
+      Low: row.high(50)({ In: row({ Go: button("Go") }), Out: picture.wide(40).high(40) }),
+    }),
+  });
+  const { part } = layPage(tree, "Home", PHONE, { skin: SKIN, values: { Go: ask.Create } });
+  const own: Pen = {
+    ...pen,
+    behind: (_part, { box, place }, shapes) => {
+      if (box.name === "Go") {
+        shapes.box({ x: 0, y: 0, wide: 1, high: 1 }, { place, fill: WORDS });
+      }
+    },
+    // Boxes in a low row show no name.
+    hasMore: (_part, { box }) => box.name === "In",
+    isDotted: ({ box }) => box.name === "Out",
+  };
+  const [plain, drawn] = [draw(part), draw(part, -1, own)];
+  expect(said(plain)).toEqual([
+    ...["screen", "row", "row", "button", "words", "edge", "name", "name"],
+  ]);
+  expect(said(drawn)).toEqual([
+    ...["screen", "row", "row", "words", "button", "words", "edge", "name", "name", "name"],
+  ]);
+  const halves = (k: number): readonly number[] =>
+    [5, 6].map((shape) => (drawn.shapes.words[shape * SHAPE + k] ?? 0) >>> 16);
+  expect(halves(5)).toEqual([BOX, CROSSED]);
+  expect(halves(6).map((line) => line >= DOTTED)).toEqual([false, true]);
 });
 
 it("leaves out what isn't there, with everything in it", () => {

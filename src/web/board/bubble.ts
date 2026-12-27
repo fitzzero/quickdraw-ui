@@ -60,10 +60,10 @@ export class Bubble {
     return !this.bubble.hidden;
   }
 
-  show(said: Said): void {
+  show(said: Said): boolean {
     const shown = JSON.stringify(said);
     if (shown === this.shown) {
-      return;
+      return false;
     }
     [this.said, this.shown] = [said, shown];
     const { line, corner, bubble, notes } = this;
@@ -89,6 +89,7 @@ export class Bubble {
     bubble.setAttribute("role", "group");
     bubble.setAttribute("aria-label", notes.map((one) => `${nameOf(one)}: ${one.says}`).join(" "));
     this.measure();
+    return true;
   }
   /** Makes as much room as these words need, while somebody types. Says whether that changes anything. */
   type(words: string): boolean {
