@@ -163,7 +163,7 @@ it("says where a page and all that scrolls in it are, for whoever keeps the shap
   expect(table).toEqual([...whole.slice(0, 2), ...whole.slice(half, half + 2)]);
 });
 
-it("draws a row on its way below or over the rows of all lists in its box", () => {
+it("draws the list with the highest row over all others in its box", () => {
   const Two = drawing({
     Home: screen({
       Message: text.many.high(20),
@@ -186,15 +186,17 @@ it("draws a row on its way below or over the rows of all lists in its box", () =
   expect(order()).toBe("ABCDEF");
   const rowOf = (name: string, nth: number): Part =>
     home.rowsAt(home.part, home.find(name).at)[nth] as Part;
-  const still = { x: 0, y: 0, much: 0.5 };
-  // Whoever moves lies where their list has them. That one knows who of its own lies over whom.
-  rowOf("Message", 1).glide = still;
+  const on = (level: number): Part["glide"] => ({ x: 0, y: 0, much: 0.5, level });
+  // Its rows come in the order of their levels already. Here, the last one of the first list makes room.
+  rowOf("Message", 1).glide = on(2);
+  expect(order()).toBe("CDABEF");
+  rowOf("Coming", 1).glide = on(1);
+  expect(order()).toBe("CDABEF");
+  // With the same level, the later list lies over the other one, as at rest.
+  rowOf("Coming", 1).glide = on(2);
   expect(order()).toBe("ABCDEF");
-  rowOf("Coming", 1).glide = { ...still, over: -1 };
-  expect(order()).toBe("DABCEF");
-  rowOf("Message", 0).glide = { ...still, over: 1 };
-  expect(order()).toBe("DBCAEF");
-  // What lies on top of the box has an order of its own.
-  rowOf("Menu", 0).glide = { ...still, over: 1 };
-  expect(order()).toBe("DBCAEF");
+  // What lies on top of the box has nothing to do with that.
+  rowOf("Message", 1).glide = on(3);
+  rowOf("Menu", 1).glide = on(-1);
+  expect(order()).toBe("CDABEF");
 });

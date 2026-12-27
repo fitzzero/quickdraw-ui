@@ -10,11 +10,8 @@ export interface Glide {
   readonly x: number;
   readonly y: number;
   readonly much: number;
-  /**
-   * When it lies over all others in its box, also over those of another list, that's above zero. Below zero, it lies below
-   * them, because it's only just coming, or gone.
-   */
-  readonly over?: number;
+  /** It lies over all that have a lower one. At rest, that's 0. */
+  readonly level?: number;
 }
 /** It's at its place, and one sees all of it. */
 export const HERE: Glide = { x: 0, y: 0, much: 1 };

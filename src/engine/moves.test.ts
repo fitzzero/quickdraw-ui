@@ -143,13 +143,13 @@ it("doesn't bring a row over the others when it comes back to where it was", () 
   page.at(100);
   page.show(scores(NAMES));
   const levels = new Map([...page.moves.all()].map(([{ words }, level]) => [words[0], level]));
-  // As long as it's only just coming, it even lies below those that make room for it.
-  expect([levels.get("C"), levels.get("D"), levels.get("H")]).toEqual([0, 1, 1]);
+  // As long as one sees through it, it even lies below those that make room for it.
+  expect([levels.get("C"), levels.get("D"), levels.get("H")]).toEqual([1, 2, 2]);
   // Anywhere else, it's the one that everybody looks at.
   page.show(scores(NAMES.filter((name) => name !== "C")));
   page.at(150);
   page.show(scores(moved(NAMES, 2, 6)));
-  expect([...page.moves.all()].find(([{ words }]) => words[0] === "C")?.[1]).toBe(2);
+  expect([...page.moves.all()].find(([{ words }]) => words[0] === "C")?.[1]).toBe(3);
 });
 
 it("moves nobody who is still where one saw them, however many come above", () => {

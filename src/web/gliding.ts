@@ -6,8 +6,8 @@ import type { View } from "#engine/frame";
 import { HERE, type Part } from "#engine/given";
 import type { List } from "#engine/list";
 import { Moves } from "#engine/moves";
-import { type Cell, isBlock } from "#engine/page";
-import type { Twin } from "#web/twin";
+import { type Cell, isBlock, sharesBox } from "#engine/page";
+import type { Spot, Twin } from "#web/twin";
 
 /** What an element was told last. */
 interface Told {
@@ -15,11 +15,15 @@ interface Told {
   readonly level: number;
   /** The one that lies over the other rows. */
   readonly top: HTMLElement;
+  /** Its list, when there are others in the same box. */
+  readonly list: HTMLElement | undefined;
 }
 export class Gliding {
   private readonly twin: Twin;
   private readonly moves: Moves;
   private told = new Map<HTMLElement, Told>();
+  /** The lists that have another one beside them, and how high the highest row in each lies. */
+  private raised = new Map<HTMLElement, number>();
   /** An element stands somewhere else than in the last picture. */
   private hasMoved = false;
   /** All elements are at their places right now, because somebody wants to know where those are. */
@@ -113,7 +117,7 @@ export class Gliding {
       const element = this.twin.elementAt(row, 0);
       const last = before.get(element);
       const transform = x === 0 && y === 0 ? "" : `translate(${x}px,${y}px)`;
-      const top = last?.top ?? this.topOf(row, element);
+      const { top, list } = last ?? this.around(row, element);
       if (transform !== (last?.transform ?? "")) {
         element.style.transform = transform;
         this.hasMoved = true;
@@ -122,19 +126,41 @@ export class Gliding {
         raise(element, top, level);
       }
       before.delete(element);
-      this.told.set(element, { transform, level, top });
+      this.told.set(element, { transform, level, top, list });
     }
     for (const [element, { top }] of before) {
       element.style.transform = "";
       raise(element, top, 0);
       this.hasMoved = true;
     }
+    this.raiseLists();
+  }
+  /** Of several lists in a box, the one with the highest row lies over the others. The picture does the same. */
+  private raiseLists(): void {
+    const before = this.raised;
+    this.raised = new Map();
+    for (const { list, level } of this.told.values()) {
+      if (list) {
+        this.raised.set(list, Math.max(level, this.raised.get(list) ?? 0));
+      }
+    }
+    for (const list of new Set([...before.keys(), ...this.raised.keys()])) {
+      const level = this.raised.get(list) ?? 0;
+      if (level !== (before.get(list) ?? 0)) {
+        list.style.zIndex = level > 0 ? String(level) : "";
+      }
+    }
   }
   /** Rows below each other stand one step inside of an element that has their room. That one lies over the others. */
-  private topOf(row: Part, element: HTMLElement): HTMLElement {
-    const { part, at = 0 } = this.twin.homeOf(row) ?? {};
-    const isInside = part !== undefined && isBlock(part.list.cells[at] as Cell);
-    return (isInside && element.parentElement) || element;
+  private around(row: Part, element: HTMLElement): Pick<Told, "top" | "list"> {
+    const { part, at } = this.twin.homeOf(row) as Spot;
+    const { cells } = part.list;
+    const cell = cells[at] as Cell;
+    const isAmong = cells.some((one) => one !== cell && one.rows && sharesBox(one, cell));
+    return {
+      top: (isBlock(cell) && element.parentElement) || element,
+      list: isAmong ? this.twin.elementAt(part, at) : undefined,
+    };
   }
 }
 /**

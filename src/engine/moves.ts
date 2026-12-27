@@ -48,8 +48,8 @@ interface Trip extends Pick<Sight, "list" | "way" | "isInRow"> {
   /** Which row it was in its box before that. */
   readonly number: number;
 }
-/** It's gone. It comes, or hasn't moved. It makes room for others. It went elsewhere. */
-const [GONE, STILL, MOVES, WENT] = [-1, 0, 1, 2];
+/** It's gone. It comes, or hasn't moved. It makes room for others: while one still sees through it, or later. It went elsewhere. */
+const [GONE, STILL, PALE, MOVES, WENT] = [-1, 0, 1, 2, 3];
 /** Closer than this, in pixels of the page, a row is still where it was. Safari only scrolls by whole ones. */
 const CLOSE = 1.5;
 /** How far a row went along at once with something that isn't one, before it glides. When its list has jumped, it doesn't. */
@@ -338,8 +338,7 @@ export class Moves {
     const off = Math.round(end + by) / this.scale;
     const seen = Math.min(1, Math.max(0, (level === GONE ? 0 : 1) + much));
     this.trips.set(row, trip);
-    const over = level - MOVES;
-    row.glide = { x: way === 0 ? off : 0, y: way === 1 ? off : 0, much: seen, over };
+    row.glide = { x: way === 0 ? off : 0, y: way === 1 ? off : 0, much: seen, level };
   }
   private drop(isOver: (trip: Trip) => boolean): void {
     for (const [row, trip] of this.trips) {
@@ -498,8 +497,7 @@ function* goings(change: Change, scale: number): Generator<Goes> {
       : isAway
         ? toEdges(from, place.at, edges)
         : inStep(from, place.at, edges, isIn(now, place));
-    // One that is only just coming still lies below the others when it makes room for the next one.
-    yield { row, before, ...way, level: isAway ? WENT : before.much < 1 ? STILL : MOVES };
+    yield { row, before, ...way, level: isAway ? WENT : before.much < 1 ? PALE : MOVES };
   }
   for (const [row, before] of stood) {
     if (isGone(row) && before.much > 0 && before.isSeen) {

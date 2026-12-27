@@ -82,12 +82,16 @@ it("lets a message come in as usual, below all that glide away, although its lis
   expect(find(half, "x")).toEqual([{ says: "x", at: 350, much: 0.5 }]);
   // Its list comes after the other one, and still nothing in there is covered by it.
   expect(namesIn(half)).toBe("xCDEFGHIJ");
-  // The next one comes while it's still pale. It makes room for that, and doesn't come to lie over the others by it.
+  // The next one comes while it's still pale. It makes room for that and lies over it, but not over any of the others.
   page.show(talk("ABCDEFGHIJ", "xy"));
   page.at(130);
-  expect(namesIn(page.at(170))).toBe("xyCDEFGHIJ");
-  page.at(410);
-  expect(namesIn(page.inSight())).toBe("EFGHIJxy");
+  expect(namesIn(page.at(170))).toBe("yxCDEFGHIJ");
+  // And another one comes in the first list, where all others make room for it.
+  page.show(talk("ABCDEFGHIJK", "xy"));
+  page.at(180);
+  expect(namesIn(page.at(200))).toBe("xyKCDEFGHIJ");
+  page.at(420);
+  expect(namesIn(page.inSight())).toBe("FGHIJKxy");
   expect(page.moves.isAny).toBe(false);
 });
 
@@ -182,12 +186,12 @@ it("brings a row from one list to the other one, also when it's the only one the
   expect(half.every(({ much }) => much === 1)).toBe(true);
   expect(placesOf(page.at(240))).toEqual({ A: 0, C: 50, B: 130, D: 180 });
   // C has only made room, although it's the one that rises.
-  expect([halfway.get("B"), halfway.get("C")]).toEqual([2, 1]);
+  expect([halfway.get("B"), halfway.get("C")]).toEqual([3, 2]);
   // And D goes to the very top. Whichever way one goes, and into whichever list, it lies over all others.
   expect(namesIn(half)).toBe("ACDB");
   page.show(tasks("DAC", "B"));
   page.at(1000);
-  expect(namesIn(page.at(1120))).toBe("ACBD");
+  expect(namesIn(page.at(1120))).toBe("BACD");
 
   const alone = new Page(Tasks, tasks("A", ""));
   alone.show(tasks("", "A"));

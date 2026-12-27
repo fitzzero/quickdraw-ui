@@ -70,14 +70,13 @@ export class Composer {
     for (const [k, { before }] of drawn.cuts.entries()) {
       shapes.copy(drawn.shapes, from, before, first);
       from = before;
-      for (const [cell, rows] of inTurn(lists, k)) {
-        const around = views[cell.place] ?? view;
-        for (const row of rows) {
-          const [left, top] = standsIn(row, part, cell, around);
-          if (canBeSeen(row, left, top, around)) {
-            const much = (around.much ?? 1) * (row.glide ?? HERE).much;
-            this.add(row, { ...around, x: left, y: top, much });
-          }
+      const [cell, rows] = inTurn(lists, k);
+      const around = views[cell.place] ?? view;
+      for (const row of rows) {
+        const [left, top] = standsIn(row, part, cell, around);
+        if (canBeSeen(row, left, top, around)) {
+          const much = (around.much ?? 1) * (row.glide ?? HERE).much;
+          this.add(row, { ...around, x: left, y: top, much });
         }
       }
     }
@@ -98,26 +97,15 @@ export class Composer {
 /** A list, and its rows from the back to the front. */
 type Rows = readonly [list: Cell, rows: readonly Part[]];
 /**
- * Which rows come next when it's the turn of this list. Several lists can stand in one box, and on their way, the rows of one
- * can lie over those of another. So with the first of them comes whatever has to be below all others, and with the last one
- * whatever lies over them.
+ * Which list comes next when it's the turn of this one. Several can stand in one box, and on their way, the rows of one can
+ * lie over those of another. There, the list with the highest row comes last. A page does the same with its elements.
  */
-function inTurn(lists: readonly Rows[], nth: number): readonly Rows[] {
+function inTurn(lists: readonly Rows[], nth: number): Rows {
   const own = lists[nth] as Rows;
   const box = lists.filter(([one]) => sharesBox(own[0], one));
-  if (box.length < 2) {
-    return [own];
-  }
-  const those = (all: readonly Rows[], side: number): readonly Rows[] =>
-    all.map(([cell, rows]) => [
-      cell,
-      rows.filter(({ glide }) => Math.sign(glide?.over ?? 0) === side),
-    ]);
-  return [
-    ...those(own === box[0] ? box : [], -1),
-    ...those([own], 0),
-    ...those(own === box.at(-1) ? box : [], 1),
-  ];
+  const levelOf = ([, rows]: Rows): number => rows.at(-1)?.glide?.level ?? 0;
+  const order = [...box].sort((one, other) => levelOf(one) - levelOf(other));
+  return order[box.indexOf(own)] ?? own;
 }
 /** Where a page or a row is on the screen, and after it the inside of each box in it that scrolls. */
 export function viewsIn(part: Part, view: View, scene: Pick<Scene, "scrolledTo">): readonly View[] {
