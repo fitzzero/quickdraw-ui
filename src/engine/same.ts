@@ -88,15 +88,13 @@ export function recognize(
   const own = had.map(({ list }) => list);
   const [stayed, left] = [new Set(own.filter((one) => hasStayed(one, stood))), new Set<List>()];
   for (const isHidden of [false, true]) {
-    for (const was of had) {
-      if (passOn(was, [was.list], isHidden, stood, goOn)) {
-        stayed.add(was.list);
-      }
-    }
-    for (const was of had) {
-      const others = lists.filter((list) => list !== was.list);
-      if (passOn(was, others, isHidden, stood, goOn)) {
-        left.add(was.list);
+    // Its own list first, and then the others.
+    for (const found of [stayed, left]) {
+      for (const was of had) {
+        const to = lists.filter((list) => (list === was.list) === (found === stayed));
+        if (passOn(was, to, isHidden, stood, goOn)) {
+          found.add(was.list);
+        }
       }
     }
   }

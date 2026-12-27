@@ -4,7 +4,7 @@ import type { Way } from "#bones/place";
 import { type Scene, standsIn, startsIn, type View, viewsIn } from "#engine/frame";
 import type { Part } from "#engine/given";
 import type { List } from "#engine/list";
-import { type Cell, isInHanging, isLifted } from "#engine/page";
+import { type Cell, sharesBox, isInHanging } from "#engine/page";
 
 /** What one has to know about a page for that. */
 export interface Lists extends Pick<Scene, "scrolledTo"> {
@@ -38,13 +38,10 @@ export interface Sight {
 export const isIn = ({ from, to }: Pick<Sight, "from" | "to">, { at, long }: Place): boolean =>
   Math.max(at, from) < Math.min(at + long, to);
 
-/** Whether two lists stand in the same box. What lies on top of it stands in none. */
-const isBeside = (one: Cell, other: Cell): boolean =>
-  one === other || (one.up === other.up && !isLifted(one) && !isLifted(other));
 /** All lists that stand in the same box as this one, in their order, also those that are empty. */
 export const listsBeside = ({ listAt }: Lists, { part, cell }: Sight): readonly List[] =>
   part.list.cells
-    .filter((one) => one.rows && isBeside(one, cell))
+    .filter((one) => one.rows && sharesBox(one, cell))
     .flatMap(({ at }) => listAt(part, at) ?? []);
 
 /**
@@ -63,7 +60,7 @@ export function* sightsIn(
     return list ? [{ ...sightOf(list, part, cell, views), isInRow }] : [];
   });
   for (const one of all) {
-    const box = all.filter(({ cell }) => isBeside(one.cell, cell));
+    const box = all.filter(({ cell }) => sharesBox(one.cell, cell));
     if (box[0] === one) {
       yield box;
     }

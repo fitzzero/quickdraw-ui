@@ -490,6 +490,9 @@ export const canBePressed = ({ box, needed }: Cell): boolean =>
   (box.kind !== "picture" || needed.own.includes("onPress") || needed.group === "rows");
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
+/** Whether two boxes stand in the same one. What lies on top of that stands in none. */
+export const sharesBox = (one: Cell, other: Cell): boolean =>
+  one === other || (one.up === other.up && !isLifted(one) && !isLifted(other));
 /** Whether something in a list of boxes can lie on top of something. In most rows, nothing does. */
 export const canLift = ({ cells }: Cells): boolean =>
   cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));

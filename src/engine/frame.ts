@@ -1,6 +1,6 @@
 // Puts a frame together: the shapes of a page, and between them those of the rows that can be seen.
 import { HERE, type Part } from "#engine/given";
-import { type Cell, isBlock, isLifted } from "#engine/page";
+import { type Cell, sharesBox, isBlock } from "#engine/page";
 import type { Drawn } from "#engine/part";
 import { type Clip, Places, TIE } from "#engine/places";
 import { Shapes } from "#engine/shape";
@@ -104,8 +104,7 @@ type Rows = readonly [list: Cell, rows: readonly Part[]];
  */
 function inTurn(lists: readonly Rows[], nth: number): readonly Rows[] {
   const own = lists[nth] as Rows;
-  const [{ up }] = own;
-  const box = isLifted(own[0]) ? [] : lists.filter(([one]) => one.up === up && !isLifted(one));
+  const box = lists.filter(([one]) => sharesBox(own[0], one));
   if (box.length < 2) {
     return [own];
   }
