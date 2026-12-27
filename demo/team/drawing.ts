@@ -20,15 +20,15 @@ export default drawing({
     }),
     Groups: column.rest.scrolls({
       Group: column.many({
-        Name: title,
+        Name: title("Attic").example,
         Member: row.many({
-          Who: text.rest,
+          Who: text("Zora").example.rest,
           Remove: button("Remove"),
         }),
       }),
     }),
     Foot: row({
-      Said: text.rest,
+      Said: text("Hello Zora").example.rest,
       Help: link("Help"),
       Rules: button("Rules").to("Paper", "opens"),
     }),

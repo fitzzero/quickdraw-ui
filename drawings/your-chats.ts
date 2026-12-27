@@ -23,7 +23,7 @@ export default drawing({
         Home: link("Home"),
         Chats: link("Chats").on,
         Recent: text("Recent"),
-        "Recent chat": link.many,
+        "Recent chat": link("Weekend").example.many,
         Game: link("Game"),
         "High Scores": link("High Scores"),
       }),
@@ -33,8 +33,8 @@ export default drawing({
       )({
         Face: picture.wide(36).high(36),
         Who: column.rest({
-          "My name": text,
-          "My email": text,
+          "My name": text("Ben").example,
+          "My email": text("ben@example.com").example,
         }),
       }),
       "User menu": column.wide(200).over("Places").at("bottom left")({
@@ -59,8 +59,8 @@ export default drawing({
           .states({
             filled: {
               Chat: column.many.high(72)({
-                "Chat title": text,
-                About: text,
+                "Chat title": text("Weekend").example,
+                About: text("5 members · Dec 26").example,
               }),
             },
             empty: {
@@ -69,7 +69,7 @@ export default drawing({
             },
           }),
         Toast: row.over("Page.Main").at("bottom middle")({
-          "What happened": text.rest,
+          "What happened": text("“Weekend” would open here.").example.rest,
           Close: button("✕"),
         }),
       }),
