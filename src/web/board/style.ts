@@ -254,11 +254,13 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; box-sizing: border-box;
   max-width: min(720px, 92%); padding: 6px 7px 6px 14px; pointer-events: auto;
 }
-.say:not(.on) { visibility: hidden; transition: opacity 0.18s, visibility 0.18s; }
+.say:not(.on) { visibility: hidden; pointer-events: none; transition: opacity 0.18s, visibility 0.18s; }
 .say button {
   width: auto; height: 32px; padding: 0 11px; border-radius: 7px;
   background: var(--raised); color: var(--ink); font-weight: 600; white-space: nowrap;
 }
+.say button:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--raised) 84%, var(--ink)); }
+.say button:focus-visible { outline: 2px solid var(--raised); outline-offset: 2px; }
 @media (pointer: coarse) {
   .choose .dots button { width: 44px; height: 44px; }
   .remarks::before { inset: -12px; }

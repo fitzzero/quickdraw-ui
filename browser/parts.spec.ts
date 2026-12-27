@@ -28,7 +28,7 @@ const PLACES = { Home: [0, 0], Shop: [550, 0], Cart: [1100, 0] } as const;
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: DESK });
 
 /** What the board asks at the upper edge, and the button that answers it. */
-const question = (board: Board): Locator => board.part("say.asks");
+const question = (board: Board): Locator => board.part("say.on.asks");
 const answer = (board: Board): Locator => question(board).getByRole("button");
 const says = async (board: Board, words: string): Promise<void> => {
   await expect(question(board)).toBeVisible();
@@ -85,6 +85,10 @@ test("one press makes a part, one more lets the others show it, and nothing look
   // The view stays where it is.
   expect((await board.where("Home")).x).toBeGreaterThan(0);
   await expect(answer(board)).toHaveText("Show the part there, too");
+  // One can read it below a mouse as well: nothing shines through from the black line that it stands on.
+  await answer(board).hover();
+  const ground = await answer(board).evaluate((one) => getComputedStyle(one).backgroundColor);
+  expect(ground).not.toMatch(/(?:rgba\(.*,|\/) *0?\.\d+\)$/);
   await answer(board).click();
   await isSilent(board);
   const last = await board.kept();

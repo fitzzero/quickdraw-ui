@@ -254,12 +254,12 @@ export class Panel {
     const { saying, answer } = this;
     const hadFocus = this.focused === answer;
     if (what !== "") {
-      // It fades with its words.
+      // It fades with its words, and as wide as it was.
       answer.textContent = asked?.does ?? "";
       saying.replaceChildren(what, ...(asked ? [answer] : []));
+      saying.classList.toggle("asks", asked !== undefined);
     }
     saying.classList.toggle("on", what !== "");
-    saying.classList.toggle("asks", what !== "" && asked !== undefined);
     if (hadFocus && !asked) {
       this.board.focus({ preventScroll: true });
     }
