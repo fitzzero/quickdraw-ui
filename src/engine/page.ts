@@ -347,6 +347,12 @@ const NOTHING = {
 
 /** Whether what is inside of it can be longer than the box. It scrolls the way its boxes follow each other. */
 export const isScroller = ({ box, holds }: Cell): boolean => box.scrolls === true && holds;
+/**
+ * Whether code can give it a picture to show. One that holds others only puts them in order. And without code, as on a
+ * board, every picture is a cross.
+ */
+export const isFace = ({ box, holds, needed }: Cell): boolean =>
+  box.kind === "picture" && !holds && needed !== undefined;
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
 /** Rows below each other, each as high as it wants. */
@@ -358,7 +364,7 @@ export const isBlock = ({ rows, along, box }: Cell): boolean =>
  */
 export const isRaised = (cell: Cell): boolean => {
   const isSwitch = cell.box.kind === "toggle" && !cell.holds;
-  return cell.carries || cell.rows !== undefined || isScroller(cell) || isSwitch;
+  return cell.carries || cell.rows !== undefined || isScroller(cell) || isSwitch || isFace(cell);
 };
 /** The least a box gets in one direction, when the drawing gives it no size there. */
 export const leastOf = ({ size, holds, look, least = 0 }: Cell, way: Way): number =>

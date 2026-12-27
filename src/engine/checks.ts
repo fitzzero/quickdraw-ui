@@ -2,6 +2,7 @@
 // it ships. It says what is wrong, where, and what to do instead: each thing once. It never throws,
 // because a fault in the data may cost a word, but never the page.
 import { wrongWords } from "#bones/resolve";
+import { faceOf } from "#engine/face";
 import { handsOf, type Part } from "#engine/given";
 import type { List } from "#engine/list";
 import type { Cell, Cells } from "#engine/page";
@@ -13,7 +14,11 @@ export interface Checks {
   readonly list: (list: List) => void;
   /** The page was drawn. `placeOf` says where the browser has a box: left, top, width and height. */
   readonly picture: (page: Part, placeOf: (at: number) => readonly number[]) => void;
+  /** A picture that code gave isn't to be seen, and this is why. */
+  readonly noPicture: (part: Part, at: number, why: NoPicture) => void;
 }
+/** Its box is too large for one. Or the server of the picture doesn't let a page draw it. */
+export type NoPicture = "large" | "closed";
 /** What a list showed the last time. */
 interface Seen {
   readonly values: ReadonlyMap<Part, unknown>;
@@ -34,7 +39,8 @@ export function watch(say: (what: string) => void): Checks {
   const lists = new WeakMap<List, Seen>();
   let turn = 0;
   return {
-    part: ({ list, given, isThere, words }) => {
+    part: (part) => {
+      const { list, given, isThere, words } = part;
       for (const cell of list.cells) {
         const { at, box, isDialog, rows } = cell;
         const why = isThere[at] ? wrongWords(box, words[at]) : undefined;
@@ -43,6 +49,9 @@ export function watch(say: (what: string) => void): Checks {
         }
         if (isThere[at] && isDialog && !rows && handsOf(given[at]).onClose === undefined) {
           once(list, cell, NO_CLOSE);
+        }
+        if (isThere[at] && faceOf(part, cell)?.isLarge) {
+          once(list, cell, NO_PICTURE.large);
         }
       }
     },
@@ -89,8 +98,15 @@ export function watch(say: (what: string) => void): Checks {
         );
       }
     },
+    noPicture: ({ list }, at, why) => once(list, list.cells[at] as Cell, NO_PICTURE[why]),
   };
 }
+const NO_PICTURE: Readonly<Record<NoPicture, string>> = {
+  large:
+    "one only sees the letter of this picture, because its box is more than 256 pixels wide or high",
+  closed:
+    "one only sees the letter of this picture, because its server doesn't let another page draw it. It has to send `Access-Control-Allow-Origin`",
+};
 const NO_CLOSE = "without `onClose`, neither Escape nor a press beside it closes this dialog";
 const AS_IT_IS =
   "Hand each() the items as they are. What the rows share with the page is its third value.";

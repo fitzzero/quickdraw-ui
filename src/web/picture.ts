@@ -69,6 +69,10 @@ export class Picture implements Scene {
   get isMoving(): boolean {
     return this.moving.size > 0 || this.change !== undefined;
   }
+  /** Whether this part was in the last picture. */
+  shows(part: Part): boolean {
+    return this.parts.some((one) => one.part === part);
+  }
   /** Something in this part looks different now. */
   redraw(part: Part): void {
     const drawn = this.drawn.get(part);

@@ -1,17 +1,19 @@
 // What stands where: the words of each box, and its name. The browser has laid the words out already, so
 // the lines, and where they begin, come from the twin.
-import type { Part } from "#engine/given";
+import { type Part, rectOf } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Pen } from "#engine/part";
-import type { Rect, Shapes } from "#engine/shape";
+import type { Shapes } from "#engine/shape";
 import type { Color, Skin } from "#skin/skin";
 import { inContext } from "#web/context";
+import { facePen } from "#web/face-pen";
 import type { Pictures } from "#web/pictures";
 import type { WebRuler } from "#web/ruler";
 import type { Twin } from "#web/twin";
 
 export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Skin): Pen {
   const names = { ...skin.words, ...skin.names };
+  const face = facePen(twin, pictures);
 
   const writeField = (part: Part, cell: Cell, ink: Color, shapes: Shapes): void => {
     const field = twin.fieldAt(part, cell.at);
@@ -20,7 +22,7 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
       return;
     }
     const { padX, words: letters } = cell.look;
-    const { x, y, wide, high } = rectOf(part, cell);
+    const { x, y, wide, high } = rectOf(part, cell.at);
     const isEmpty = field.value === "";
     // A field is one line, whatever stands in the drawing.
     const words = (isEmpty ? field.placeholder : field.value).replaceAll(/[\r\n]/g, "");
@@ -32,7 +34,7 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
   const writeWords = (part: Part, cell: Cell, ink: Color, shapes: Shapes): void => {
     const { padX, padY, lead, words: letters } = cell.look;
     const { words, lines, isRtl } = ruler.linesOf(part, cell.at);
-    const { x, y, high } = rectOf(part, cell);
+    const { x, y, high } = rectOf(part, cell.at);
     const spare = high - padY * 2 - lines.length * letters.line;
     const top = y + padY + Math.max(0, spare) / 2;
     for (const [k, line] of lines.entries()) {
@@ -52,14 +54,17 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
       const { kind } = cell.box;
       if (kind === "field") {
         writeField(part, cell, ink, shapes);
-      } else if (kind !== "picture" && kind !== "model" && part.words[cell.at] !== "") {
+      } else if (kind === "picture") {
+        face.write(part, cell, ink, shapes);
+      } else if (kind !== "model" && part.words[cell.at] !== "") {
         writeWords(part, cell, ink, shapes);
       }
     },
+    picture: face.picture,
     // The numbers are the same as in the twin's CSS.
     name: (part, cell, shapes) => {
       const { place, look, named, box } = cell;
-      const rect = rectOf(part, cell);
+      const rect = rectOf(part, cell.at);
       const wide = pictures.wideOf(box.name, names) + 6;
       const left = named === "middle" ? (rect.wide - wide) / 2 : 8;
       const top = { edge: -names.line / 2, top: 2, middle: (rect.high - names.line) / 2 };
@@ -70,9 +75,3 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     },
   };
 }
-const rectOf = ({ x, y, w, h }: Part, { at }: Cell): Rect => ({
-  x: x[at] ?? 0,
-  y: y[at] ?? 0,
-  wide: w[at] ?? 0,
-  high: h[at] ?? 0,
-});

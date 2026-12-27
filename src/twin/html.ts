@@ -3,6 +3,7 @@
 // browser, so a build or a server can use it too.
 import type { Sits } from "#bones/place";
 import { isUsed } from "#bones/tree";
+import { type Face, faceOf, letterIn } from "#engine/face";
 import { isLong } from "#engine/list";
 import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf } from "#engine/given";
 import { type Cell, type Cells, isLifted, isScroller, nameOf, type Page } from "#engine/page";
@@ -94,12 +95,36 @@ function tagOf({ id, up, box, holds, isShared }: Cell, { title, isRow }: Writing
   }
 }
 /** What stands in a box that holds no others. */
-function wordsIn({ part }: Writing, cell: Cell): string {
+function wordsIn({ part, isRow }: Writing, cell: Cell): string {
   const { kind } = cell.box;
   if (kind === "field") {
     return `<input class="in"${written({ ...FIELD, ...saidOf(part, cell), ...valueOf(part, cell) })}>`;
   }
-  return kind === "picture" || kind === "model" ? "" : clean(part.words[cell.at] ?? "");
+  if (kind === "picture" || kind === "model") {
+    return imageHtml(part, cell, isRow);
+  }
+  return clean(part.words[cell.at] ?? "");
+}
+export function imageHtml(part: Part, cell: Cell, isRow: boolean): string {
+  const image = imageOf(part, cell, isRow);
+  return image ? `<img${written(image)}>` : "";
+}
+/**
+ * The picture that code gives to a box, if it has an address. Only this way a screen reader says that it's one, and whoever
+ * presses it for long or with the other button gets what they always get. In a row, it comes once somebody is near.
+ */
+export function imageOf(part: Part, cell: Cell, isRow: boolean): Attributes | undefined {
+  const { src, says = "", isWhole = false } = faceOf(part, cell) ?? {};
+  return src === undefined
+    ? undefined
+    : {
+        alt: says,
+        // The engine can only draw what its server lets it read. And with this, both ask for the same.
+        crossorigin: "anonymous",
+        loading: isRow ? "lazy" : undefined,
+        "data-fit": isWhole ? "whole" : undefined,
+        src,
+      };
 }
 /** Where boxes share the rest or scroll, what is inside of them stands a step further in. */
 function wrap(cell: Cell, inside: string): string {
@@ -178,12 +203,12 @@ function written(attributes: Attributes): string {
 const mark = (is: boolean): string | undefined => (is ? "" : undefined);
 
 function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
-  const { id, at, box, named, rows } = cell;
+  const { id, at, box, rows } = cell;
   // Where a field shares the rest, the input in it says all of that.
   const isAround = box.kind === "field" && tag !== "input";
   return {
     class: `b${id}`,
-    ...(named && { [`data-${named}`]: nameOf(box) }),
+    ...namesOf(part, cell),
     hidden: mark(part.isThere[at] !== true && !isLifted(cell)),
     ...(tag === "button" && { type: "button" }),
     ...(tag === "input" && { ...FIELD, ...valueOf(part, cell) }),
@@ -199,6 +224,20 @@ function listOf(part: Part, cell: Cell): Attributes {
     style: room > 0 ? `padding-bottom:${room}px` : undefined,
   };
 }
+/**
+ * What a style sheet writes into a box: its name, if the skin shows those, or the letter that stands there until its
+ * picture has come.
+ */
+export function namesOf(part: Part, cell: Cell): Attributes {
+  const { box, named } = cell;
+  const face = faceOf(part, cell);
+  const nameAt = (place: Cell["named"]): string | undefined =>
+    named === place && !face ? nameOf(box) : undefined;
+  return {
+    ...{ "data-edge": nameAt("edge"), "data-top": nameAt("top"), "data-middle": nameAt("middle") },
+    "data-letter": (face && letterIn(face.says)) || undefined,
+  };
+}
 const FIELD: Attributes = { size: "1", autocomplete: "off" };
 /** Only for the beginning. From then on a browser takes what stands in a field from somewhere else. */
 const valueOf = ({ given }: Part, { at }: Cell): Attributes => ({
@@ -209,7 +248,8 @@ const valueOf = ({ given }: Part, { at }: Cell): Attributes => ({
  * What an element says about its box beside the words, as far as code can change it. For a field
  * that's the input, wherever it stands.
  */
-export function saidOf({ given, words }: Part, cell: Cell): Attributes {
+export function saidOf(part: Part, cell: Cell): Attributes {
+  const { given, words } = part;
   const { at, box, holds } = cell;
   const says = words[at] ?? "";
   // Without words, the name of the box is better than nothing for whoever can't see it.
@@ -223,6 +263,7 @@ export function saidOf({ given, words }: Part, cell: Cell): Attributes {
         cell,
         typeof handsOf(given[at]).onPress === "function",
         says === "" ? undefined : says,
+        faceOf(part, cell),
       );
 }
 /** What somebody can use says how it is right now, too. */
@@ -253,11 +294,17 @@ const NO_LINK: Attributes = { role: undefined, "aria-disabled": undefined };
 const labelIf = (is: boolean, name: string): Attributes => ({
   "aria-label": is ? name : undefined,
 });
-/** Whether a box can be pressed that is no button. */
-function pressOf(cell: Cell, canPress: boolean, says: string | undefined): Attributes {
+/** Whether a box can be pressed that is no button. A picture that code gives says what it is by itself. */
+function pressOf(
+  cell: Cell,
+  canPress: boolean,
+  says: string | undefined,
+  face: Face | undefined,
+): Attributes {
   const { box, holds, holdsUsed, up } = cell;
-  const isPicture = !holds && (box.kind === "picture" || box.kind === "model");
-  const isNameless = !holds && says === undefined;
+  const isDrawn = !holds && (box.kind === "picture" || box.kind === "model");
+  const isPicture = face ? face.src === undefined && says !== undefined : isDrawn;
+  const isNameless = !holds && (says === undefined || isDrawn);
   return {
     ...labelIf(isPicture || (canPress && isNameless), says ?? box.name),
     // Nobody would find a button inside of a button.

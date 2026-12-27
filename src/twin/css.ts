@@ -8,10 +8,12 @@
 // here, and the engine follows the same rule by itself.
 import type { Sits, Way } from "#bones/place";
 import { isUsed } from "#bones/tree";
+import { letteringOf } from "#engine/face";
 import {
   type Cell,
   type Cells,
   isBlock,
+  isFace,
   isLifted,
   isScroller,
   leastOf,
@@ -42,11 +44,15 @@ function* cellsOf({ cells }: Cells, outer?: Cell): Generator<readonly [Cell, Cel
 
 // --- sizes and places
 
+/** Whether code can give a picture to one of its boxes. */
+const hasFaces = (page: Page): boolean => [...cellsOf(page)].some(([cell]) => isFace(cell));
+
 /** The rules for sizes and places. They always hold. */
 export const sizes = (page: Page): string =>
   [
     ...BASE,
     ...namesOf(page.skin),
+    ...(hasFaces(page) ? FACES : []),
     ...[...cellsOf(page)].map(
       ([cell, around]) => sizesOf(cell, around) + nameRule(`.b${cell.id}`, cell, page.skin),
     ),
@@ -105,6 +111,29 @@ const BASE = [
 ];
 
 /**
+ * A picture that code gives lies on all of its box, and has its corners. Below it stands a letter, until the player says
+ * that the picture is there. As long as it's still coming, or never does, nobody sees what a browser would show for that.
+ */
+const FACES = [
+  ".qd [data-letter]{display:flex;justify-content:center}",
+  '.qd [data-letter]::before{content:attr(data-letter) / "";position:absolute;align-self:center;letter-spacing:normal;white-space:nowrap;pointer-events:none}',
+  ".qd [data-picture=there]::before{content:none}",
+  ".qd img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:inherit;object-fit:cover;opacity:0}",
+  ".qd img[data-fit]{object-fit:contain}",
+];
+/** The letter of a box, and its edge, which lies on the picture. Where there's a cross behind the letter, it ends beside it. */
+function faceRules(me: string, cell: Cell): string {
+  const patch = cell.look.crossed ? ["padding:0 3px", "border-radius:3px"] : [];
+  return (
+    rule(`${me}[data-letter]::before`, [fontOf(letteringOf(cell)), ...patch]) +
+    rule(`${me}::after`, [
+      ...['content:""', "position:absolute", "inset:0"],
+      ...["border-radius:inherit", "pointer-events:none"],
+    ])
+  );
+}
+
+/**
  * The names. They take no room, and nothing around them has to be positioned for them, or it would
  * come to lie over things that it stands beside. The two quotes keep them from a screen reader,
  * which hears the real thing.
@@ -141,8 +170,9 @@ function nameRule(me: string, cell: Cell, { words, names }: Skin): string {
 function sizesOf(cell: Cell, around: Cell | undefined): string {
   const { id, look, rows } = cell;
   const me = `.b${id}`;
+  const isPlaced = cell.carries || isFace(cell);
   const place = around
-    ? [...(cell.carries ? ["position:relative"] : []), ...placeIn(cell, around)]
+    ? [...(isPlaced ? ["position:relative"] : []), ...placeIn(cell, around)]
     : ["position:absolute", "inset:0"];
   // The corners stand here and not among the colors, because the ring around the focus follows them.
   const outside = [...place, ...(look.round > 0 ? [`border-radius:${px(look.round)}`] : [])];
@@ -153,6 +183,7 @@ function sizesOf(cell: Cell, around: Cell | undefined): string {
     ? [...flowOf(cell), ...roomOf(cell)]
     : [...wordsOf(cell), ...roomOf(cell)];
   const gaps = cell.holds && look.gap > 0 ? spacerRule(insideOf(me, cell), cell) : "";
+  const face = isFace(cell) ? faceRules(me, cell) : "";
   if (isScroller(cell)) {
     return scrollerRules(me, cell, outside, inside) + gaps;
   }
@@ -163,10 +194,11 @@ function sizesOf(cell: Cell, around: Cell | undefined): string {
     return (
       rule(me, [...outside, "display:flex"]) +
       rule(insideOf(me, cell), [...inner.filter(Boolean), ...inside]) +
-      gaps
+      gaps +
+      face
     );
   }
-  return rule(me, [...outside, ...inside]) + gaps;
+  return rule(me, [...outside, ...inside]) + gaps + face;
 }
 /** The element that the boxes or the words of a box stand in. */
 const insideOf = (me: string, cell: Cell): string =>
@@ -367,38 +399,49 @@ export function colors(page: Page): string {
     rule(".qd", [ground, `color:${css(paper.ink)}`, "text-shadow:none"]),
     rule(".qd input::placeholder", [`color:${css(paper.hint)}`]),
     rule(".qd dialog.o", [`background:${css(paper.shade)}`]),
+    ...(hasFaces(page) ? SEEN : []),
     ...[...cellsOf(page)].map(([cell]) => (cell.rows ? "" : colorsOf(cell, page.skin))),
   ]
     .filter(Boolean)
     .join("\n");
 }
+/** Where its picture is, one sees nothing of a box but its edge, its shadow and its light. */
+const SEEN = [
+  ".qd img{opacity:1}",
+  ".qd [data-picture=coming] img{opacity:0}",
+  ".qd [data-picture=there]{background:none!important}",
+];
 function colorsOf(cell: Cell, { paper: { names }, flesh }: Skin): string {
-  const { id, look, box, holds, named } = cell;
+  const { id, look, box, holds } = cell;
   const me = `.b${id}`;
   if (box.kind === "toggle" && !holds) {
     return toggleRules(me, cell);
   }
-  // A name has the color of its own box behind it, so it reads as a part of it.
-  const name = named
-    ? rule(`${me}::before`, [`color:${css(names)}`, `background:${css(look.fill)}`])
-    : "";
+  const name = nameColors(me, cell, names);
   if (flesh && !look.crossed) {
     return flesh.css.box(me, cell) + name;
   }
   const edge =
     look.line > 0 && look.edge % 256 > 0 ? [`box-shadow:${edgeOf(look.line, look.edge)}`] : [];
   const fill = fillOf(cell);
+  const isApart = isScroller(cell) || isFace(cell);
   return [
-    rule(me, [
-      ...fill,
-      ...(isScroller(cell) ? [] : edge),
-      ...(holds ? [] : [`color:${css(look.ink)}`]),
-    ]),
-    isScroller(cell) ? rule(`${me}::after`, edge) : "",
+    rule(me, [...fill, ...(isApart ? [] : edge), ...(holds ? [] : [`color:${css(look.ink)}`])]),
+    isApart ? rule(`${me}::after`, edge) : "",
     name,
     box.kind === "button" || box.kind === "link" ? turnedRules(me, cell) : pressRule(me, cell),
     isUsed(box.kind) ? offRules(me, cell) : "",
   ].join("");
+}
+/** A name has the color of its own box behind it, so it reads as a part of it. And so has a letter on a cross. */
+function nameColors(me: string, cell: Cell, names: Color): string {
+  const { named, look } = cell;
+  const [canShow, behind] = [isFace(cell), `background:${css(look.fill)}`];
+  const name = `${me}${canShow ? "[data-middle]" : ""}::before`;
+  return (
+    (named ? rule(name, [`color:${css(names)}`, behind]) : "") +
+    (canShow && look.crossed ? rule(`${me}[data-letter]::before`, [behind]) : "")
+  );
 }
 function fillOf({ look: { fill, edge, line, crossed } }: Cell): string[] {
   if (crossed) {

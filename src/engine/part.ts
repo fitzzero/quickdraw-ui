@@ -1,5 +1,6 @@
 // A page or a row becomes shapes. That happens again only when something in it changed. Otherwise the
 // next frame copies them.
+import { faceOf } from "#engine/face";
 import type { Dresser } from "#engine/flesh";
 import { isOff, isOn, type Part } from "#engine/given";
 import { type Heights, STEP } from "#engine/heights";
@@ -12,8 +13,10 @@ import { type Color, type Paper, SWITCH } from "#skin/skin";
  * way needs another pen, and nothing else.
  */
 export interface Pen {
-  /** Puts the words of a box on the list. */
+  /** Puts the words of a box on the list. For a picture that code gives, that's the letter in its place. */
   readonly write: (part: Part, cell: Cell, ink: Color, shapes: Shapes) => void;
+  /** What puts the picture that code gives on the list, once it's there. It has the size and the corners of its box. */
+  readonly picture?: (part: Part, cell: Cell) => ((shapes: Shapes) => void) | undefined;
   /** Puts the name of a box where it belongs. */
   readonly name: (part: Part, cell: Cell, shapes: Shapes) => void;
   /** Whether it also has something to put at the edge of a box that shows no name. */
@@ -139,7 +142,8 @@ class Drawing {
     if (isScroller(cell)) {
       edges.push(cell);
     }
-    if (cell.named || this.pen.hasMore?.(this.part, cell)) {
+    const isNamed = cell.named && !faceOf(this.part, cell);
+    if (isNamed || this.pen.hasMore?.(this.part, cell)) {
       names.push(cell);
     }
   }
@@ -196,6 +200,11 @@ class Drawing {
       shapes.box(this.rectOf(cell.up), { place, fill: paper.shade });
     }
     this.stand(at);
+    const picture = pen.picture?.(part, cell);
+    if (picture) {
+      this.covered(cell, picture);
+      return;
+    }
     const { fill: own, edge, ink: flat } = colorsOf(part, cell);
     let ink = flat;
     if (box.kind === "toggle" && !holds) {
@@ -214,6 +223,22 @@ class Drawing {
     }
     if (!holds) {
       pen.write(part, cell, ink, shapes);
+    }
+  }
+  /** A picture lies on all of its box, and only the edge of that lies on the picture. */
+  private covered(cell: Cell, draw: (shapes: Shapes) => void): void {
+    const { part, pen } = this;
+    const { shapes } = this.drawn;
+    const { at, look, place } = cell;
+    const rect = this.rectOf(at);
+    const dresser = look.crossed ? undefined : pen.dresser;
+    dresser?.box(part, cell, rect, shapes, true);
+    draw(shapes);
+    if (dresser) {
+      dresser.edge(part, cell, rect, shapes);
+    } else {
+      const { edge, line, round } = look;
+      this.slab(cell, rect, { place, fill: 0, edge, line, round });
     }
   }
   private slab(cell: Cell, rect: Rect, paint: Paint): void {

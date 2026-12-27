@@ -173,14 +173,14 @@ it("shows how a button and a switch stand", () => {
   const page = (canGo: boolean, on: boolean): Part =>
     layPage(tree, "Home", PHONE, { skin: SKIN, values: values(canGo, on) }).part;
   const [on, off] = [draw(page(true, true)), draw(page(false, false))];
-  // The photo, then the switch with its knob and its words, and last the photo's name.
-  const rest = ["edge", "words", "name"];
-  expect(said(on)).toEqual(["screen", "button", "words", "edge", "pressed edge", ...rest]);
-  expect(said(off)).toEqual(["screen", "off", "words", "edge", "toggle edge", ...rest]);
+  // The switch with its knob and its words, then the photo, and last the photo's name.
+  const rest = ["edge", "words", "edge", "name"];
+  expect(said(on)).toEqual(["screen", "button", "words", "pressed edge", ...rest]);
+  expect(said(off)).toEqual(["screen", "off", "words", "toggle edge", ...rest]);
   // The knob goes from one side to the other.
-  const knob = ({ shapes }: Drawn): number => shapes.floats[5 * SHAPE] ?? 0;
+  const knob = ({ shapes }: Drawn): number => shapes.floats[4 * SHAPE] ?? 0;
   expect([knob(off), knob(on)]).toEqual([3, 19]);
-  expect((on.shapes.words[3 * SHAPE + 5] ?? 0) >>> 16).toBe(CROSSED);
+  expect((on.shapes.words[6 * SHAPE + 5] ?? 0) >>> 16).toBe(CROSSED);
   // Number 1 is the button, and somebody holds it down.
   expect(said(draw(page(true, true), 1))[1]).toBe("pressed");
 });

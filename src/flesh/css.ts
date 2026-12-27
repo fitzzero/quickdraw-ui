@@ -2,7 +2,7 @@
 // whose colors run needs a picture for that: CSS has none that follows round corners and takes no room.
 import { isUsed } from "#bones/tree";
 import type { Css } from "#engine/flesh";
-import { type Cell, isScroller } from "#engine/page";
+import { type Cell, isFace, isScroller } from "#engine/page";
 import { flatOf, seenOf } from "#flesh/numbers";
 import type { Color, Full, Paper, Run, Settled, Shine, States } from "#skin/skin";
 import { css } from "#twin/color";
@@ -60,7 +60,7 @@ interface Way {
   readonly look: Full;
   /** Its fill runs in one of its states. Then each of its three colors is a value that can glide. */
   readonly isRunning: boolean;
-  /** Its edge lies over what scrolls in it, so another rule draws that. */
+  /** Its edge lies over what scrolls in it, or over its picture. So another rule draws that. */
   readonly isApart: boolean;
   readonly hasWords: boolean;
 }
@@ -126,18 +126,23 @@ function boxRules(me: string, cell: Cell): string {
   const isRunning = [rest, ...others.map(({ state }) => state)].some(
     (state) => state && isRun(state.fill),
   );
-  const isApart = isScroller(cell);
+  const canShow = isFace(cell);
+  const isApart = isScroller(cell) || canShow;
   const way: Way = { look, isRunning, isApart, hasWords: !holds };
   const glides = others.length > 0 && (hover ?? press) ? [GLIDES, taking(times[0])] : [];
   const when = ({ is, state = rest, ms, needsMouse }: When): string => {
     const time = ms === undefined ? [] : [taking(ms)];
     // All of them ask for the same, so the last one counts.
-    const says = rule(`${me}:where(${is})`, [...saysOf(state, way), ...time]);
+    const says =
+      rule(`${me}:where(${is})`, [...saysOf(state, way), ...time]) +
+      (canShow ? rule(`${me}:where(${is})::after`, edgeOf(look, state)) : "");
     return needsMouse ? `@media(hover:hover){${says}}` : says;
   };
+  // The edge of a picture glides along with its box.
+  const along = canShow && glides.length > 0 ? ["transition:inherit"] : [];
   return [
     rule(me, [...saysOf(rest, way), ...glides]),
-    isApart ? rule(`${me}::after`, edgeOf(look, rest)) : "",
+    isApart ? rule(`${me}::after`, [...edgeOf(look, rest), ...along]) : "",
     ...others.map(when),
     box.kind === "field" && !holds
       ? rule(`${me}:disabled::placeholder,${me} :disabled::placeholder`, [`color:${css(off.ink)}`])

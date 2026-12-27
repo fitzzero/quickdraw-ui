@@ -3,7 +3,7 @@
 // instead (`isSmall` in place.ts, for both layouts). A size, `rest` or a place says otherwise. The twin's CSS
 // says the same, and a test holds the two together. This file knows no browser. How big words are,
 // it asks.
-import type { Sits, Way } from "#bones/place";
+import { isPicture, type Sits, type Way } from "#bones/place";
 import type { Part } from "#engine/given";
 import { type Cell, type Cells, isBlock, isLifted, isScroller, leastOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
@@ -84,9 +84,9 @@ const gapsOf = ({ cell, kids }: Node): number => cell.look.gap * Math.max(0, kid
 const isRest = ({ cell: { box } }: Node): boolean => box.rest === true;
 const takesRest = ({ cell, around }: Node, way: Way): boolean =>
   cell.box.rest === true && !isLifted(cell) && around?.along === way;
-/** Whether it shows words of its own. A field is always one line high, whatever it says. */
-const says = ({ part, cell }: Node): boolean =>
-  !cell.rows && !cell.holds && cell.box.kind !== "field" && part.words[cell.at] !== "";
+/** Whether it shows words of its own. A field is always one line high, whatever it says. And a picture's are only heard. */
+const says = ({ part, cell: { at, box, holds, rows } }: Node): boolean =>
+  !rows && !holds && box.kind !== "field" && !isPicture(box.kind) && part.words[at] !== "";
 
 /** Whether its height comes from outside, whatever is inside of it. A list never has one of its own. */
 const isHeld = ({ cell }: Node): boolean => (cell.isShared && !cell.rows) || cell.size[1] >= 0;

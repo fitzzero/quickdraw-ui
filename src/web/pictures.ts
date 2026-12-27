@@ -1,8 +1,12 @@
 // How letters become shapes: a picture of each line, drawn by the browser's own 2D canvas. It's the only
-// file that knows. Another way goes in here, and into how the painter takes pictures over.
-import type { Piece, Shapes } from "#engine/shape";
+// file that knows. Another way goes in here, and into how the painter takes pictures over. What code gives to a picture
+// goes the same way: one more piece, as large as on the screen.
+import { fitted } from "#engine/face";
+import { TIE } from "#engine/places";
+import type { Piece, Rect, Shapes } from "#engine/shape";
 import type { Color, Letters } from "#skin/skin";
 import { css } from "#twin/color";
+import type { Loaded, Size } from "#web/loaded";
 import type { Cut } from "#web/ruler";
 import { Shelves } from "#web/shelves";
 
@@ -23,6 +27,14 @@ export interface Spot {
   readonly place: number;
   /** What doesn't fit in here is cut off. */
   readonly room?: number;
+}
+/** A picture, with everything that its piece depends on. */
+export interface Shown {
+  readonly src: string;
+  readonly loaded: Loaded;
+  readonly rect: Rect;
+  readonly round: number;
+  readonly isWhole: boolean;
 }
 interface Picture {
   readonly piece: Piece;
@@ -135,17 +147,50 @@ export class Pictures {
     shapes.picture(rect, { ...piece, wide }, place, mask);
   }
 
+  /** Puts a picture on the list, on exactly the pixels that its box has. */
+  show(shown: Shown, place: number, shapes: Shapes): void {
+    const { scale } = this;
+    const { src, rect, round, isWhole } = shown;
+    const { x, y } = rect;
+    const from = (at: number): number => Math.floor(at * scale + 0.5 + TIE);
+    const [wide, high] = [from(x + rect.wide) - from(x), from(y + rect.high) - from(y)];
+    if (wide < 1 || high < 1) {
+      return;
+    }
+    const key = `${wide}|${high}|${round}|${isWhole}|${src}`;
+    const { piece, number } = this.kept(key, () => this.paint(shown, { wide, high }));
+    this.oldest = Math.min(this.oldest, number);
+    shapes.picture({ x, y, wide: wide / scale, high: high / scale }, piece, place);
+  }
+  private paint({ loaded, round, isWhole }: Shown, size: Size): Picture {
+    const { context, scale } = this;
+    const { piece, number } = this.shelves.add(size.wide, size.high);
+    const { u, v, wide, high } = piece;
+    const goal = fitted(size, loaded, isWhole);
+    context.save();
+    context.setTransform(1, 0, 0, 1, u, v);
+    context.clearRect(0, 0, wide, high);
+    clipTo(context, piece, round * scale);
+    drawInto(context, loaded, goal);
+    context.restore();
+    this.hand(piece);
+    return { ...ALONE, piece, number };
+  }
+
   private pictureOf(line: Words, part: number): Picture {
     const { words, letters, ink, isRtl = false } = line;
     const isColor = COLOR.test(words);
     const isOnWhite = isDarkInk(ink);
     const kind = isColor ? `c:${ink}` : isOnWhite ? "w" : "b";
     const key = `${typeOf(letters)}|${kind}|${part}|${isRtl}|${words}`;
+    return this.kept(key, () => this.draw(line, part, isColor, isOnWhite));
+  }
+  private kept(key: string, make: () => Picture): Picture {
     const before = this.known.get(key);
     if (before) {
       return before;
     }
-    const now = this.draw(line, part, isColor, isOnWhite);
+    const now = make();
     for (const [other, { number }] of this.known) {
       if (number >= this.gone) {
         break;
@@ -238,6 +283,51 @@ export class Pictures {
     bases.set(key, scale === density ? Math.round(base) : base);
     return this.baseOf(letters);
   }
+}
+
+/** What a picture has nothing to say about, because only letters need that. */
+const ALONE = { left: 0, up: 0, isColor: true, isOnWhite: false };
+/** Whatever is drawn from here on ends at these round corners. */
+function clipTo(context: CanvasRenderingContext2D, { wide, high }: Piece, round: number): void {
+  const corner = Math.min(round, wide / 2, high / 2);
+  context.beginPath();
+  context.moveTo(corner, 0);
+  context.arcTo(wide, 0, wide, high, corner);
+  context.arcTo(wide, high, 0, high, corner);
+  context.arcTo(0, high, 0, 0, corner);
+  context.arcTo(0, 0, wide, 0, corner);
+  context.clip();
+}
+/** All four sides on whole pixels, as browsers do it. */
+function drawInto(context: CanvasRenderingContext2D, loaded: Loaded, goal: Rect): void {
+  const { image, by } = loaded;
+  const [left, top] = [Math.round(goal.x), Math.round(goal.y)];
+  const right = Math.round(goal.x + goal.wide);
+  const bottom = Math.round(goal.y + goal.high);
+  const [wide, high] = [Math.max(1, right - left), Math.max(1, bottom - top)];
+  context.beginPath();
+  context.rect(left, top, wide, high);
+  context.clip();
+  const [across, down] = [wide * by.wide, high * by.high];
+  const from = "imageSmoothingQuality" in context ? image : halved(loaded, across, down);
+  context.imageSmoothingQuality = "high";
+  context.drawImage(from, left - (across - wide) / 2, top - (down - high) / 2, across, down);
+}
+/**
+ * However much smaller a picture gets, Firefox only looks at four of its pixels for each of the new ones, and what lies
+ * between those is lost. So there it goes by halves, until that is enough.
+ */
+function halved({ image, wide, high }: Loaded, across: number, down: number): CanvasImageSource {
+  let from: CanvasImageSource = image;
+  let [w, h] = [wide, high];
+  while (w > across * 2 && h > down * 2) {
+    [w, h] = [Math.ceil(w / 2), Math.ceil(h / 2)];
+    const half = document.createElement("canvas");
+    [half.width, half.height] = [w, h];
+    half.getContext("2d", { willReadFrequently: true })?.drawImage(from, 0, 0, w, h);
+    from = half;
+  }
+  return from;
 }
 
 const WIDE = 4096;
