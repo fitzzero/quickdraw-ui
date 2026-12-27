@@ -41,7 +41,7 @@ export interface Looks {
   readonly states: readonly string[];
 }
 /** Something that is so or not. */
-export type Flag = "many" | "rest" | "scrolls" | "over" | "example" | State;
+export type Flag = "many" | "rest" | "scrolls" | "from the end" | "over" | "example" | State;
 export interface Flagged {
   readonly flag: Flag;
   /** The word that people read for it, and what that means where the word alone doesn't say so. */
@@ -188,12 +188,14 @@ function standsNow({ cell, box, home }: There): Stands {
   };
   return [spot(0), spot(1)];
 }
+export const isFlagged = (box: Box, flag: Flag): boolean =>
+  flag === "from the end" ? box.scrolls === flag : box[flag] !== undefined;
 function flagsOf({ cell, box, home }: There, holds: boolean): readonly Flagged[] {
   const isPage = cell.up < 0;
   const flag = (name: Flag, says: string, isOff = false): Flagged => {
-    const isOn = cell.box[name] !== undefined;
+    const isOn = isFlagged(cell.box, name);
     // What a part says about itself, nobody can take away where it's used again.
-    return { flag: name, says, isOn, isOff: isOff || (isOn && box[name] === undefined) };
+    return { flag: name, says, isOn, isOff: isOff || (isOn && !isFlagged(box, name)) };
   };
   const hasRest = home !== undefined && canTakeRest(home);
   return [
@@ -204,6 +206,14 @@ function flagsOf({ cell, box, home }: There, holds: boolean): readonly Flagged[]
           flag("rest", "Takes the rest", !box.rest && !hasRest),
         ]),
     ...(holds && !isPage ? [flag("scrolls", "Scrolls")] : []),
+    ...(holds && !isPage && cell.box.scrolls
+      ? [
+          {
+            ...flag("from the end", "From the end"),
+            means: "It opens at its last entry, as a chat does",
+          },
+        ]
+      : []),
     ...(isPage ? [] : [flag("over", "On top")]),
     ...statesOf(box).map(({ state, says }) => flag(state, says)),
   ];

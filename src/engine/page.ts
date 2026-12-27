@@ -346,7 +346,13 @@ const NOTHING = {
 };
 
 /** Whether what is inside of it can be longer than the box. It scrolls the way its boxes follow each other. */
-export const isScroller = ({ box, holds }: Cell): boolean => box.scrolls === true && holds;
+export const isScroller = ({ box, holds }: Cell): boolean => box.scrolls !== undefined && holds;
+/** Whether it opens at its end. It hangs there from then on, and whatever doesn't fit lies before its beginning. */
+export const isHanging = (cell: Cell): boolean =>
+  isScroller(cell) && cell.box.scrolls === "from the end";
+/** Whether a box stands in one of those. Then its last rows are the ones that one sees first. */
+export const isInHanging = ({ cells, scrollers }: Cells, { place }: Cell): boolean =>
+  place > 0 && isHanging(cells[scrollers[place - 1] ?? 0] as Cell);
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
 /** Rows below each other, each as high as it wants. */

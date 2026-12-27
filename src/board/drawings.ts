@@ -20,7 +20,7 @@ function oddBox(dice: Dice, name: string, deep: number): Box {
     [0.3, () => ({ high: dice.pick([1, 40, 844, 5000]) })],
     [0.1, () => ({ many: true })],
     [0.25, () => ({ rest: true })],
-    [0.15, () => ({ scrolls: true })],
+    [0.15, () => ({ scrolls: deep % 2 === 0 || "from the end" })],
     [0.15, () => ({ on: true })],
     [0.15, () => ({ disabled: true })],
     [0.2, () => ({ at: dice.pick(PLACES) })],
