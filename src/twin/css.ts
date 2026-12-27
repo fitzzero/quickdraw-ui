@@ -108,7 +108,7 @@ const BASE = [
     ".qd>canvas{display:none!important}",
     ".qd>:not(canvas){position:relative!important;inset:auto!important;height:auto!important}",
     ".qd :has(>.v){flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important}",
-    ".qd .v{flex:1 1 auto!important;height:auto!important;max-height:none!important;overflow:visible!important;will-change:auto!important}",
+    ".qd .v{display:block!important;flex:1 1 auto!important;height:auto!important;max-height:none!important;overflow:visible!important;will-change:auto!important}",
     ".qd .v>.in{height:auto!important;min-height:0!important}",
     ".qd [role=list]{padding-bottom:0!important}",
     ".qd .r{contain:none!important;break-inside:avoid}",

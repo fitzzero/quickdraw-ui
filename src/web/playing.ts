@@ -49,7 +49,7 @@ export interface How {
    * Without that, another page begins at its start, and its title has the focus. What both pages have stays where it is,
    * such as the sidebar. The same page with other values stays as it is altogether. So say `"start"` when it's about
    * something else now, such as the next chat. A screen with a state of its own begins anew, so there it goes without
-   * saying.
+   * saying. A list that opens at its end begins there.
    */
   readonly at?: Place | "start" | undefined;
   /** Another skin that comes with it, in the same picture. */

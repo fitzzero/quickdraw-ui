@@ -135,13 +135,19 @@ export async function keeps(page: Page, does: () => Promise<unknown>, nth = 1): 
     const look = (): void => {
       // After the picture, when everybody has done what they do before it.
       setTimeout(() => places.push(element?.getBoundingClientRect().y ?? Number.NaN));
-      requestAnimationFrame(look);
+      if ((window as unknown as { places: number[] }).places === places) {
+        requestAnimationFrame(look);
+      }
     };
     look();
   }, row);
   await does();
   await drawn(page, 3);
-  const places = await page.evaluate(() => (window as unknown as { places: number[] }).places);
+  const places = await page.evaluate(() => {
+    const { places: all } = window as unknown as { places: number[] };
+    Object.assign(window, { places: undefined });
+    return all;
+  });
   expect(places.length).toBeGreaterThan(2);
   for (const y of places) {
     expect(y).toBeCloseTo(clip.y, 1);
