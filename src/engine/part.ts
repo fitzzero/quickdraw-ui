@@ -72,6 +72,7 @@ export function drawPart(
   pen.dresser?.open(part);
   const drawing = new Drawing(part, paper, pen, drawn, pressed, heights);
   drawing.draw(from, part.list.cells[from]?.end ?? 0);
+  pen.dresser?.close?.(part, drawn.shapes);
   drawn.since = pen.oldest();
   [drawn.moves, drawn.heights] = [part.moves, heights];
 }
@@ -276,7 +277,12 @@ class Drawing {
     const size = SWITCH.high - KNOB * 2;
     const left = isTurned ? SWITCH.wide - size - KNOB : KNOB;
     const knob = { x: x + left, y: top + KNOB, wide: size, high: size };
-    shapes.box(knob, { place, fill: edge, round: size / 2 });
+    const { dresser } = this.pen;
+    if (dresser?.knob && !isDead) {
+      dresser.knob(this.part, cell, knob, shapes);
+    } else {
+      shapes.box(knob, { place, fill: edge, round: size / 2 });
+    }
     shapes.height = this.heights.foot[at] ?? 0;
   }
 }

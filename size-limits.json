@@ -5,6 +5,7 @@
   "board": 75,
   "skin": 3.5,
   "flesh": 13,
+  "solid": 15,
   "engine": 16,
   "checks": 2,
   "twin": 15,

@@ -3,6 +3,7 @@
 // code gave for it. Before the event is over, the page is right: an iPhone opens its keyboard only
 // then, and a screen reader says what it finds there.
 import { type Hands as Given, handsOf } from "#engine/given";
+import type { Point, Touched } from "#web/dressed";
 import { focusFirst, isMarked, outwards } from "#web/focus";
 import { Own } from "#web/own";
 import { goFrom, heirOf, stopAt } from "#web/rows";
@@ -18,10 +19,8 @@ export interface Stage {
   readonly update: () => void;
   /** Something in the part of this box looks different now. */
   readonly change: (spot: Spot) => void;
-  /** Somebody holds down this box, or none. */
-  readonly hold: (spot: Spot | undefined) => void;
-  /** The mouse is on these boxes, from the inside out. */
-  readonly hover: (spots: readonly Spot[]) => void;
+  /** A hand does something else now. What it doesn't say is as before. */
+  readonly touch: (now: Partial<Touched>) => void;
   /** Somebody typed into this field. It may show something else now than the state says. */
   readonly check: (spot: Spot) => void;
   /** Does something while all rows are at their places, also those that one still sees on their way there. */
@@ -34,8 +33,6 @@ const HOVERED = "button:enabled,a,input,[data-press]";
 const SOON = 80;
 /** A hand that presses can tremble so many pixels. */
 const STILL = 10;
-/** A point of the window. */
-type Point = readonly [x: number, y: number];
 /** A press that has begun: on what, where that was, and where the hand was. */
 interface Down {
   readonly element: Element;
@@ -82,6 +79,7 @@ export class Hands {
     );
     on("pointermove", ({ clientX, clientY, pointerType }) => {
       this.mouse = pointerType === "touch" ? undefined : [clientX, clientY];
+      stage.touch({ mouse: this.mouse });
     });
     on("pointerleave", () => {
       this.mouse = undefined;
@@ -120,7 +118,7 @@ export class Hands {
       this.over((mouse ? home.elementFromPoint(...mouse) : isOn()) ?? null);
     }
     if (isDown) {
-      stage.hold(this.held());
+      stage.touch({ held: this.held() });
     }
   }
   /** The box of an element. Where a field shares the rest, it stands one step inside of that. */
@@ -206,15 +204,15 @@ export class Hands {
     this.isDown = true;
     clearTimeout(this.soon);
     if (pointerType === "touch") {
-      this.soon = window.setTimeout(() => stage.hold(this.held()), SOON);
+      this.soon = window.setTimeout(() => stage.touch({ held: this.held() }), SOON);
     } else {
-      stage.hold(this.held());
+      stage.touch({ held: this.held() });
     }
   }
   private over(target: EventTarget | null): void {
     const inside = target instanceof Element ? [...outwards(target, this.root)] : [];
     const found = inside.filter((element) => element.matches(HOVERED));
-    this.stage.hover(found.flatMap((element) => this.spotOf(element) ?? []));
+    this.stage.touch({ hovered: found.flatMap((element) => this.spotOf(element) ?? []) });
   }
   private held(): Spot | undefined {
     return this.stage.twin.boxAt(this.down?.element.closest(PRESSED));
@@ -227,10 +225,10 @@ export class Hands {
     this.isDown = false;
     clearTimeout(this.soon);
     if (pointerType === "touch" && type === "pointerup") {
-      stage.hold(this.held());
-      this.soon = window.setTimeout(() => stage.hold(undefined), SOON);
+      stage.touch({ held: this.held() });
+      this.soon = window.setTimeout(() => stage.touch({ held: undefined }), SOON);
     } else {
-      stage.hold(undefined);
+      stage.touch({ held: undefined });
     }
   }
 

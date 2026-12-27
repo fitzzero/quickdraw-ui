@@ -38,6 +38,7 @@ export class Picture implements Scene {
   /** The rows that are on their way. */
   readonly gliding: Gliding;
   private readonly twin: Twin;
+  private readonly density: number;
   private readonly scale: number;
   private readonly pictures: Pictures;
   private readonly composer = new Composer(this);
@@ -59,7 +60,7 @@ export class Picture implements Scene {
   private isWhole = false;
 
   constructor(twin: Twin, density: number, touched: Touched) {
-    [this.twin, this.touched] = [twin, touched];
+    [this.twin, this.density, this.touched] = [twin, density, touched];
     this.scale = density * twin.zoom;
     this.gliding = new Gliding(twin, this.scale);
     this.pictures = new Pictures(twin.root, density, twin.zoom);
@@ -108,7 +109,17 @@ export class Picture implements Scene {
     for (const part of parts) {
       this.redraw(part);
     }
-    return parts.size > 0;
+    return this.point() || parts.size > 0;
+  }
+  /** Says where the mouse is, in pixels of the picture. For most looks, that's all the same. */
+  private point(): boolean {
+    const { dresser } = this.own;
+    const { mouse } = this.touched;
+    if (!dresser?.point || !mouse) {
+      return false;
+    }
+    const { left, top } = this.twin.root.getBoundingClientRect();
+    return dresser.point((mouse[0] - left) * this.density, (mouse[1] - top) * this.density);
   }
 
   draw(painter: WebPainter, now: Now): void {
@@ -238,6 +249,13 @@ export class Picture implements Scene {
     return now;
   }
   rowsOf(part: Part, at: number): readonly Part[] {
+    const rows = this.rowsIn(part, at);
+    return this.own.dresser?.inOrder?.(rows) ?? rows;
+  }
+  lift(...how: Parameters<NonNullable<Scene["lift"]>>): ReturnType<NonNullable<Scene["lift"]>> {
+    return this.own.dresser?.lift?.(...how);
+  }
+  private rowsIn(part: Part, at: number): readonly Part[] {
     const list = this.twin.listAt(part, at);
     if (!list?.isLong) {
       return list ? this.gliding.inOrder(list, list.rows) : [];

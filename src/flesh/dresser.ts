@@ -34,7 +34,7 @@ export class Tailor implements Dresser {
   private readonly glides = new WeakMap<Part, Map<number, Glide>>();
   /** The same from before, while a part is drawn anew. */
   private before: ReadonlyMap<number, Glide> = new Map();
-  private hovered: readonly Spot[] = [];
+  protected hovered: readonly Spot[] = [];
   private held: Spot | undefined;
   private time = 0;
   private isWhole = false;
@@ -82,7 +82,7 @@ export class Tailor implements Dresser {
     const isBare = isScroller(cell) && line > 0;
     const own = isCovered ? onlyAround(now) : isBare ? withoutEdge(now) : now;
     if (this.isWhole || canSee(own)) {
-      put(shapes, rect, place, own);
+      this.put(part, cell, rect, shapes, own);
     }
     return ink;
   }
@@ -99,13 +99,20 @@ export class Tailor implements Dresser {
       put(shapes, rect, place, own);
     }
   }
+  protected put(_part: Part, { place }: Cell, rect: Rect, shapes: Shapes, all: Numbers): void {
+    put(shapes, rect, place, all);
+  }
+  /** What a state looks like, as numbers. */
+  protected numbersOf(state: Settled, look: Cell["look"]): Numbers {
+    return numbersOf(state, look);
+  }
 
   private numbersFor(state: Settled, look: Cell["look"]): Numbers {
-    const known = this.known.get(state) ?? numbersOf(state, look);
+    const known = this.known.get(state) ?? this.numbersOf(state, look);
     this.known.set(state, known);
     return known;
   }
-  private stateOf(part: Part, cell: Cell): Settled | undefined {
+  protected stateOf(part: Part, cell: Cell): Settled | undefined {
     const { at, look } = cell;
     const { states } = look;
     if (!states || isOff(cell, part.given[at])) {
@@ -126,7 +133,7 @@ export class Tailor implements Dresser {
     );
   }
   /** What a box looks like at this moment, and its words. */
-  private now(part: Part, { at, look }: Cell, to: Settled): readonly [Numbers, Color] {
+  protected now(part: Part, { at, look }: Cell, to: Settled): readonly [Numbers, Color] {
     const { states } = look;
     const goal = this.numbersFor(to, look);
     if (!states || (!states.hover && !states.press)) {

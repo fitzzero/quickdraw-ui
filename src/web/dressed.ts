@@ -7,12 +7,16 @@ import type { Pictures } from "#web/pictures";
 import { newRuler, type WebRuler } from "#web/ruler";
 import type { Twin } from "#web/twin";
 
+/** A point of the window. */
+export type Point = readonly [x: number, y: number];
 /** What a hand does right now. */
 export interface Touched {
   /** The mouse is on these boxes, from the inside out. */
   readonly hovered: readonly Spot[];
   /** Somebody holds down this one. */
   readonly held: Spot | undefined;
+  /** Where the mouse is. A finger is nowhere. */
+  readonly mouse?: Point | undefined;
 }
 export interface Dressed {
   readonly ruler: WebRuler;

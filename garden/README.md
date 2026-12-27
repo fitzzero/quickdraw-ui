@@ -139,6 +139,7 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`moves`** is for one of many: in so many milliseconds it glides to its new place when its list changes, or fades in or out when it comes or goes. Without it, that's `240`, and with `0` all of it is at once. In `many` it's for all lists, and in `boxes` for those of one.
 - **`crossed: true`** draws a cross from corner to corner, for a picture that isn't there yet.
 - **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds.
+- **`thick`** makes a thing of a box: one sees so many pixels of its side, below its lower edge. Leave that much room there. In `hover` and `press`, **`rises`** says how many pixels it comes toward the hand, or goes into the page with a number below zero, and **`leans`** by how many degrees at most it leans toward the mouse. All that is in it goes along. For these three words, take `dress` from `@fitzzero/quickdraw-ui/solid`.
 - **`on` and `off`** say the same for the place one is at, such as the link "Chats", and for what nobody can use right now, such as "Create" without a name.
 
 In `dark`, only `fill`, `edge`, `ink` and `light` can be others, also inside of `hover`, `press`, `on` and `off`. So nothing moves when it gets dark, and nothing moves below the mouse.

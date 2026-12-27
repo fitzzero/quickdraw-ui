@@ -322,15 +322,9 @@ class Player implements Stage {
     this.picture?.redraw(part);
     this.draw();
   }
-  hold(held: Spot | undefined): void {
-    this.touch({ ...this.touched, held });
-  }
-  hover(hovered: readonly Spot[]): void {
-    this.touch({ ...this.touched, hovered });
-  }
-  private touch(touched: Touched): void {
-    this.touched = touched;
-    if (this.picture?.touch(touched)) {
+  touch(now: Partial<Touched>): void {
+    this.touched = { ...this.touched, ...now };
+    if (this.picture?.touch(this.touched)) {
       this.draw();
     }
   }

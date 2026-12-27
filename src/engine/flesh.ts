@@ -1,6 +1,7 @@
 // What a dressed skin brings along: somebody who draws more than flat colors. The engine, the twin and the
 // player only know these words. So an app that has nothing but the bones loads nothing of src/flesh.
 import type { Part } from "#engine/given";
+import type { View } from "#engine/frame";
 import type { Cell } from "#engine/page";
 import type { Places } from "#engine/places";
 import type { Program } from "#engine/shader";
@@ -39,6 +40,8 @@ export interface Dresser {
    * its shadow and its light, because a picture lies on it.
    */
   readonly box: (part: Part, cell: Cell, rect: Rect, shapes: Shapes, isCovered?: boolean) => Color;
+  /** The knob of a switch, if it has another look than a flat one. */
+  readonly knob?: (part: Part, cell: Cell, rect: Rect, shapes: Shapes) => void;
   /** Only its edge. That of what scrolls lies over its rows, and that of a picture over the picture. */
   readonly edge: (part: Part, cell: Cell, rect: Rect, shapes: Shapes) => void;
   /**
@@ -49,6 +52,21 @@ export interface Dresser {
   readonly begin: (time: number, isWhole: boolean) => void;
   /** All boxes of this part come now. */
   readonly open: (part: Part) => void;
+  /** And that was the last one. Whatever stands out of the page gets places of its own. */
+  readonly close?: (part: Part, shapes: Shapes) => void;
+  /**
+   * Adds those places, right behind the others of that part. What comes back says where a list lies, when it's in something
+   * that stands out.
+   */
+  readonly lift?: (
+    part: Part,
+    views: readonly View[],
+    places: Places,
+  ) => ((list: Cell) => View | undefined) | undefined;
+  /** The mouse is here now, in pixels of the screen, or on nothing. Says whether anything looks otherwise by that. */
+  readonly point?: (x: number, y: number) => boolean;
+  /** The rows of a list as they lie over each other. */
+  readonly inOrder?: (rows: readonly Part[]) => readonly Part[];
   /** Whether something in this part is still on its way. */
   readonly isMoving: (part: Part) => boolean;
 }

@@ -31,10 +31,13 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper): Full {
     const said: StateLook = Object.assign({}, ...all);
     const { fill = 0, edge = 0 } = said;
     const own = flatOf(line > 0 && seenOf(flatOf(edge)) > 0 ? edge : fill);
+    const { rises, leans } = said as TouchLook;
     return {
       ...{ fill, edge, ink: said.ink ?? ink },
       shadow: shineOf(said.shadow, paper.shadow ?? 0),
       glow: shineOf(said.glow, said.light ?? own),
+      ...(rises !== undefined && { rises }),
+      ...(leans !== undefined && { leans }),
     };
   };
   const rest: StateLook = Object.assign(
