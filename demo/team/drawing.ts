@@ -40,8 +40,11 @@ export default drawing({
       Head: title("The rules"),
       More: button("More").to("Fine print", "opens"),
     }),
-    "Fine print": column.over("Team").at("bottom")({
+    "Fine print": column.over("Team").at("right")({
       Agree: button("Agree"),
+    }),
+    Toast: row.over("Team").at("bottom")({
+      Undo: button("Undo"),
     }),
   }),
 });

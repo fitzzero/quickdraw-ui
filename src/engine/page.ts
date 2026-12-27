@@ -33,7 +33,7 @@ export interface Cell {
   readonly carries: boolean;
   /** Another box beside it takes the rest as well, so they share. */
   readonly isShared: boolean;
-  /** It lies over the whole screen, and somebody can use what is in it. */
+  /** It lies over the screen and wants all of somebody's attention. So the page below it is darker, and can't be used. */
   readonly isDialog: boolean;
   /**
    * Where its name stands: on its edge, below its edge when that lies at the edge of what is
@@ -271,7 +271,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     holdsUsed: holdsUsed(tree, node),
     carries: node.over.length > 0,
     isShared: around.isShared,
-    isDialog: box.over !== undefined && parent?.box.kind === "screen" && canBeUsed(tree, part),
+    isDialog: parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part),
     named: skin.names && namedAt({ ...seen, isWide }, isPage),
     size: isPage ? NO_SIZE : sizeOf(box),
     sits,
@@ -280,6 +280,14 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     scope: node.scope,
   };
 }
+/**
+ * Whether something on top stands in the middle, or all along a side as a drawer does. A toast at an edge, and a
+ * menu in a corner or beside its button, leave the page as it is.
+ */
+const takesOver = ({ over, near }: Box, [across, down]: Cell["sits"]): boolean =>
+  over !== undefined &&
+  near === undefined &&
+  (down === "fill" || (down === "middle" && across === "middle"));
 /** What one presses isn't stretched to the height of a row. It stands in the middle of that. */
 const sitsDown = (box: Box, says: Sits, holds: boolean, { isInRow }: Around): Sits =>
   says === "fill" && isInRow && isSmall(box, holds) ? "middle" : says;
