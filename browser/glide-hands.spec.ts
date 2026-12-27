@@ -329,7 +329,7 @@ for (const [what, name, count, waits] of CASES) {
           app.set(next);
           return [was, app.twin()] as const;
         },
-        { rows: all.slice(0, has), coming: all.slice(has) },
+        { rows: all.slice(0, has), others: all.slice(has) },
       );
       expectSamePlaces(before, after, `right after change ${k}`);
       expectSamePlaces(after, before, `right before change ${k}`);

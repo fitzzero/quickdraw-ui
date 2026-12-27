@@ -21,16 +21,17 @@ import { type How, type Place, play } from "@fitzzero/quickdraw-ui/web";
 
 /**
  * Rows of 50 with a gap of 10. In `List`, a menu stands at the button of a row, and in `Bag`, a switch comes after the last.
- * `Talk` opens at its end, and each of its rows is as high as its words are. In `Named` and in `Feed`, only the first of
- * several rows from the same person says who that is, and `Feed` opens at its beginning.
+ * `Both` has two lists in one box. So has `Talk`, which opens at its end, and each of its rows is as high as its words are.
+ * In `Named` and in `Feed`, only the first of several rows from the same person says who that is, and `Feed` opens at its
+ * beginning.
  */
-export type Name = "List" | "Bag" | "Groups" | "Tabs" | "Talk" | "Named" | "Feed";
+export type Name = "List" | "Bag" | "Groups" | "Tabs" | "Both" | "Talk" | "Named" | "Feed";
 export interface State {
   readonly page: Name;
   /** In groups, each of them is called as it begins, up to a colon. That's also who has written it. */
   readonly rows: readonly string[];
-  /** Below all others in `Talk`, there are some in a list of their own. */
-  readonly coming: readonly string[];
+  /** Where there are two lists, that's what is in the second one. */
+  readonly others: readonly string[];
   /** While they're on their way, there are gray ones. */
   readonly isLoading: boolean;
   /** Something above the list. */
@@ -88,6 +89,13 @@ const Shop = drawing({
     }),
   }),
   Tabs: screen({ Bar: row.scrolls({ Tab: button.many }), Rest: text.rest }),
+  Both: screen({
+    All: column.rest.scrolls({
+      Open: row.many.high(50)({ Who: text.rest }),
+      Heading: title("Done"),
+      Done: row.many.high(50)({ Who: text.rest }),
+    }),
+  }),
   Talk: screen({
     All: column.rest.scrollsFromTheEnd({
       Older: button("Older"),
@@ -121,7 +129,7 @@ const SKINS = {
 } satisfies Readonly<Record<string, Skin>>;
 
 let state: State = {
-  ...{ page: "List", rows: [], coming: [], isLoading: false, notice: null, menu: null },
+  ...{ page: "List", rows: [], others: [], isLoading: false, notice: null, menu: null },
 };
 const pressed: string[] = [];
 const press = (name: string) => (): void => {
@@ -142,7 +150,7 @@ const notesOf = (rows: readonly string[]) => {
     }),
   );
 };
-function pageOf({ page, rows, coming, isLoading, notice, menu }: State): Filled {
+function pageOf({ page, rows, others, isLoading, notice, menu }: State): Filled {
   switch (page) {
     case "List":
       return fill(Shop, page, {
@@ -172,8 +180,12 @@ function pageOf({ page, rows, coming, isLoading, notice, menu }: State): Filled 
     case "Talk":
       return fill(Shop, page, {
         ...{ Older: press("Older"), Said: each(rows, (says) => says) },
-        Coming: each(coming, (says) => says),
+        Coming: each(others, (says) => says),
       });
+    case "Both": {
+      const Thing = (name: string) => ({ Who: name, onPress: press(name) });
+      return fill(Shop, page, { Open: each(rows, Thing), Done: each(others, Thing) });
+    }
     case "Named":
       return fill(Shop, page, { Older: press("Older"), Note: notesOf(rows) });
     case "Feed":
