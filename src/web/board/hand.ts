@@ -210,9 +210,10 @@ export class Hand {
     if (isDot || noted !== undefined) {
       return { isDot, noted, target: undefined, edges: [] };
     }
-    const target = targetAt(surface, at, reach, desk.measure());
+    const measure = desk.measure();
+    const target = targetAt(surface, at, reach, measure);
     return {
-      ...{ noted, target, led: leadAt(surface, at, reach, desk.measure(), target) },
+      ...{ noted, target, led: leadAt(surface, at, reach, measure, target) },
       edges: desk.canDraw ? edgesAt(surface, at, reach) : [],
     };
   }

@@ -51,6 +51,8 @@ export class Surface {
   /** How large the dot has to be that an arrow comes out of, for the hand that was here last. */
   dot = 0;
   act: Act | undefined;
+  /** In the last picture, boxes were on their way, or in somebody's hand. */
+  isMoving = false;
   /** Where a box was drawn right before, where it landed, and when that was. */
   last: (Last & { readonly page: string; readonly when: number }) | undefined;
   /** The other places for a box that somebody has just drawn. */
@@ -149,10 +151,8 @@ export class Surface {
   }
   /** Selects a sentence, or an arrow by its name. */
   note(id: string): void {
-    const isLed = arrowAt(this.copy.shown, id) !== undefined;
-    [this.picked, this.noted, this.led] = isLed
-      ? [undefined, undefined, id]
-      : [undefined, id, undefined];
+    this.picked = undefined;
+    [this.noted, this.led] = arrowAt(this.copy.shown, id) ? [undefined, id] : [id, undefined];
     this.show();
   }
   /** What the mouse is over now, and the page there. */
@@ -177,11 +177,10 @@ export class Surface {
     for (const sheet of this.sheets.all) {
       const { wide, high } = rectOn(sheet);
       const [left, top] = sheet.at;
-      const [across, down] = [
+      const far = Math.hypot(
         Math.max(left - x, 0, x - left - wide),
         Math.max(top - y, 0, y - top - high),
-      ];
-      const far = Math.hypot(across, down);
+      );
       if (far <= least) {
         [least, nearest] = [far, sheet];
       }

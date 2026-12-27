@@ -6,7 +6,7 @@ import type { Reading } from "#board/reading";
 import { between, type Point, type Rect } from "#board/rect";
 import { pageFrom } from "#board/view";
 import { type Act, draftOf, type Follow, type Ghost, type Tells } from "#web/board/act";
-import { type Ask, DrawArrow, pagesOf } from "#web/board/draw-arrow";
+import { type Ask, arrowOf, type DrawArrow } from "#web/board/draw-arrow";
 import { isLine } from "#web/board/draw-box";
 import type { Over } from "#web/board/over";
 import type { Sheet } from "#web/board/sheets";
@@ -47,9 +47,7 @@ export class DrawPage implements Act {
     this.to = at;
     const { wide, high } = between(from, at);
     const isBig = Math.min(wide, high) * surface.view.zoom > LEAST;
-    const [home, goal] = pagesOf(surface, from, at, this.isLine) ?? [];
-    this.arrow = home && goal ? new DrawArrow(surface, home, this.ask, () => goal) : undefined;
-    this.arrow?.move(at);
+    this.arrow = arrowOf(surface, from, at, this.isLine, this.ask);
     const isPage = isBig && !this.isLine && !this.arrow;
     this.page = isPage ? surface.freePlace(pageFrom(from, at)) : undefined;
     const crossed =

@@ -24,7 +24,7 @@ import type { Surface } from "#web/board/surface";
 
 /** Asks what a new arrow does. */
 export type Ask = (name: string, isNew: boolean) => void;
-const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter"];
 
 export class DrawArrow implements Act {
   readonly cursor = "crosshair";
@@ -47,18 +47,18 @@ export class DrawArrow implements Act {
   key(key: string): boolean {
     const { surface, to = this.from } = this;
     const k = KEYS.indexOf(key);
-    if (k >= 0) {
+    if (key === "Enter") {
+      surface.act = undefined;
+      this.end();
+    } else if (k >= 0) {
       this.to = nextTo(surface, to, k < 2 ? 0 : 1, k % 2 === 1);
       const page = surface.sheetNamed(this.to.split(".")[0]);
       if (page) {
         surface.reveal(rectOn(page));
       }
-    } else if (key === "Enter") {
-      surface.act = undefined;
-      this.end();
     }
     surface.ears.wake();
-    return k >= 0 || key === "Enter";
+    return k >= 0;
   }
   follow(to: Follow): void {
     [this.from, this.to] = [to(this.from), this.to && to(this.to)];
@@ -115,15 +115,16 @@ function nextTo(surface: Surface, path: string, way: Way, isEnd: boolean): strin
   return best;
 }
 /**
- * The pages where somebody begins and ends who pulls on the empty board, if those are two. A line that goes right
+ * What comes of a pull on the empty board that begins at one page and ends at another one. A line that goes right
  * across a page is no arrow. And one that isn't straight has to end in a page: beside it, it's a new page.
  */
-export function pagesOf(
+export function arrowOf(
   surface: Surface,
   from: Point,
   to: Point,
   isLine: boolean,
-): readonly [string, string] | undefined {
+  ask: Ask,
+): DrawArrow | undefined {
   const near = BESIDE / surface.view.zoom;
   const [home, goal] = [surface.sheetAt(from, near), surface.sheetAt(to, isLine ? near : 0)];
   const drawn = between(from, to);
@@ -133,7 +134,10 @@ export function pagesOf(
   const isCrossed = (rect: Rect): boolean =>
     shareAcross(rect, drawn, way) > 0.9 &&
     Math.abs(center(drawn, across) - center(rect, across)) < size(rect, across) / 2;
-  return home && goal && home !== goal && !surface.sheets.all.some((one) => isCrossed(rectOn(one)))
-    ? [home.name, goal.name]
-    : undefined;
+  if (!home || !goal || home === goal || surface.sheets.all.map(rectOn).some(isCrossed)) {
+    return undefined;
+  }
+  const arrow = new DrawArrow(surface, home.name, ask, () => goal.name);
+  arrow.move(to);
+  return arrow;
 }

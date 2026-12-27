@@ -282,13 +282,14 @@ test("moving the view looks for no way again, and at rest nothing runs", async (
       return ask(then);
     };
   });
-  const board = await Board.openWith(tab, fullBoard());
-  expect((await board.arrows()).length).toBe(57);
+  // Before the page comes, or it misses the calls of whatever Chrome has made faster since.
   const chrome = await tab.context().newCDPSession(tab);
   await chrome.send("Profiler.enable");
   await chrome.send("Profiler.startPreciseCoverage", { callCount: true, detailed: true });
+  const board = await Board.openWith(tab, fullBoard());
+  expect((await board.arrows()).length).toBe(57);
   await tab.mouse.move(450, 300);
-  await waysSince(chrome);
+  expect(await waysSince(chrome)).toBeGreaterThanOrEqual(57);
   for (let k = 0; k < 6; k++) {
     await tab.mouse.wheel(30, 20);
     await board.rest();
@@ -300,13 +301,25 @@ test("moving the view looks for no way again, and at rest nothing runs", async (
   }
   await tab.keyboard.up("Control");
   expect(await waysSince(chrome)).toBe(0);
-  // That's no mistake of the counter: once a page has gone, the others get new ways.
   await board.button("Whole board").click();
-  await board.press(await board.spot("P0"));
+  const at = await board.spot("P20");
+  await tab.mouse.move(...at);
   expect(await waysSince(chrome)).toBe(0);
+  // While a hand carries a page, only the arrows around it get new ways, and not all of them in each picture.
+  await board.down(at);
+  await board.move(at, [at[0] + 20, at[1] + 10]);
+  await board.rest();
+  const around = await waysSince(chrome);
+  expect(around).toBeGreaterThan(0);
+  expect(around).toBeLessThan(57);
+  await tab.keyboard.press("Escape");
+  await board.up();
+  await board.press(await board.spot("P0"));
+  // Once a page has gone, they all do.
+  await waysSince(chrome);
   await tab.keyboard.press("Delete");
   await board.rest();
-  expect(await waysSince(chrome)).toBeGreaterThan(0);
+  expect(await waysSince(chrome)).toBeGreaterThanOrEqual(55);
   const frames = (): Promise<number> =>
     tab.evaluate(() => (window as unknown as { counts: { frames: number } }).counts.frames);
   // Letters get sharp a moment after the last step of zooming.

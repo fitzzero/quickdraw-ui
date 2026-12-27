@@ -15,6 +15,8 @@ import {
 } from "#board/rect";
 
 export type Path = readonly Point[];
+/** A way that is still being made. Whoever has it may move its points. */
+type Loose = [x: number, y: number];
 /** What an arrow connects, and what it had better not go through. */
 export interface Ends {
   readonly from: Rect;
@@ -46,17 +48,17 @@ const isAcross = (piece: Rect, box: Rect, deep: number): boolean =>
   piece.y < box.y + box.high - deep;
 
 /** The way from one box to another. It goes through something only when it can't get around it with three corners. */
-export function route({ from, to, others }: Ends): Path {
+export function route({ from, to, others }: Ends): Loose[] {
   /** The page that only this one is on, or else the box itself. */
   const pageOf = (box: Rect, but: Rect): Rect =>
     others.find((one) => isIn(box, one) && !isIn(one, box) && !isIn(but, one)) ?? box;
   const [home, goal] = [pageOf(from, to), pageOf(to, from)];
   if (home === from && goal !== to) {
     // Out of a page it's the same way as into that page.
-    return [...route({ from: to, to: from, others })].reverse();
+    return route({ from: to, to: from, others }).reverse();
   }
   const inTheWay = [from, to, ...others.filter((one) => !isIn(from, one) && !isIn(to, one))];
-  let [best, least]: [Path, number] = [[], Number.POSITIVE_INFINITY];
+  let [best, least]: [Loose[], number] = [[], Number.POSITIVE_INFINITY];
   for (const [extra, path] of pathsOf(from, to, home, goal)) {
     if (least < extra) {
       break;
@@ -85,9 +87,9 @@ function* pathsOf(
   to: Rect,
   home: Rect,
   goal: Rect,
-): Generator<readonly [extra: number, path: Path]> {
+): Generator<readonly [extra: number, path: Loose[]]> {
   const isLoop = isIn(from, to);
-  const spot = (way: Way, along: number, across: number): Point =>
+  const spot = (way: Way, along: number, across: number): Loose =>
     way === 0 ? [along, across] : [across, along];
   const edge = (box: Rect, way: Way, along: number): number =>
     along > center(box, way) ? end(box, way) : start(box, way);
@@ -96,7 +98,7 @@ function* pathsOf(
    * it can to where it comes from. The name of a page stands above its left half. To the box that it comes out
    * of, it goes back a bit further down, because its words can stand above it.
    */
-  const arrive = (way: Way, along: number, wanted: number): Path => {
+  const arrive = (way: Way, along: number, wanted: number): readonly Loose[] => {
     const across = other(way);
     const [middle, corner] = [center(to, across), Math.min(CORNER, size(to, across) / 2)];
     const least = way === 0 ? start(to, 1) + corner : middle;
@@ -139,10 +141,10 @@ function* pathsOf(
   }
 }
 
-type Loose = [x: number, y: number];
 /** One piece of an arrow that still finds its place beside others. */
 interface Piece {
   readonly path: readonly Loose[];
+  readonly pages: readonly unknown[];
   readonly ends: readonly [Loose, Loose];
   /** Where it runs before all this. */
   readonly was: Rect;
@@ -150,12 +152,16 @@ interface Piece {
   /** So much room it has, to both sides together: at the side of a box, or between two of them. */
   readonly room: number;
 }
+/** An arrow among others, with the names of the pages where it begins and ends. */
+interface Among extends Ends {
+  readonly pages: readonly unknown[];
+}
 /** The same for all arrows of a board. Those that would lie on each other stand beside each other. */
-export function routes(all: readonly Ends[]): readonly Path[] {
-  const paths = all.map((ends) => route(ends).map(([x, y]): Loose => [x, y]));
+export function routes(all: readonly Among[]): readonly Path[] {
+  const paths = all.map(route);
   for (const across of [0, 1] as const) {
     let groups: (readonly Piece[])[] = [];
-    for (const piece of paths.flatMap((path, k) => looseIn(path, all[k] as Ends, across))) {
+    for (const piece of paths.flatMap((path, k) => looseIn(path, all[k] as Among, across))) {
       const near = groups.filter((group) => group.some((one) => isBeside(one, piece, across)));
       groups = [...groups.filter((group) => !near.includes(group)), [...near.flat(), piece]];
     }
@@ -175,7 +181,11 @@ export function routes(all: readonly Ends[]): readonly Path[] {
   return paths;
 }
 /** The pieces that run in the other direction. */
-const looseIn = (path: readonly Loose[], { from, to }: Ends, across: Way): readonly Piece[] =>
+const looseIn = (
+  path: readonly Loose[],
+  { from, to, pages }: Among,
+  across: Way,
+): readonly Piece[] =>
   piecesOf(path).flatMap((was, k) => {
     const ends = [path[k], path[k + 1]] as [Loose, Loose];
     const [at, before, after] = [ends[0][across], path[k - 1], path[k + 2]];
@@ -183,11 +193,16 @@ const looseIn = (path: readonly Loose[], { from, to }: Ends, across: Way): reado
       before ? Math.abs(before[across] - at) * 2 : size(from, across),
       after ? Math.abs(after[across] - at) * 2 : size(to, across),
     );
-    return at === ends[1][across] ? [{ path, ends, was, at, room }] : [];
+    return at === ends[1][across] ? [{ path, pages, ends, was, at, room }] : [];
   });
-/** Whether two of them run beside each other for a while, and nearer than they should. */
+/**
+ * Whether two of them run beside each other for a while, and nearer than they should. On a board with many pages
+ * nobody sees two arrows together that have no page in common, so those needn't make room for each other.
+ */
 const isBeside = (one: Piece, two: Piece, across: Way): boolean =>
-  Math.abs(one.at - two.at) < APART && meet(one.was, two.was, other(across)) > 0;
+  Math.abs(one.at - two.at) < APART &&
+  meet(one.was, two.was, other(across)) > 0 &&
+  one.pages.some((page) => two.pages.includes(page));
 /** How often two arrows cross when the second one goes to the right of the first one, or below it. */
 function crossings({ path, at }: Piece, second: Piece, across: Way): number {
   const [one, two] = second.ends;

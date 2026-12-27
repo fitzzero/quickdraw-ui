@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { arrange } from "#board/arrange";
 import { end, holds, isDeepIn, type Point, type Rect } from "#board/rect";
 import { Dice } from "#board/robot";
-import { type Ends, partOf, type Path, piecesOf, route, routes } from "#board/route";
+import { partOf, type Path, piecesOf, route, routes } from "#board/route";
 
 const rect = (x: number, y: number, wide: number, high: number): Rect => ({ x, y, wide, high });
 const phone = (column: number, row = 0): Rect => rect(column * 480, row * 974, 390, 844);
@@ -172,7 +172,7 @@ it("lets several arrows at one side stand beside each other, in the order of whe
   const page = phone(0);
   const others = [220, 440, 0].map((y) => rect(480, y, 390, 200));
   const pages = [page, ...others];
-  const all = others.map((to): Ends => ({ from: page, to, others: pages }));
+  const all = others.map((to) => ({ from: page, to, others: pages, pages: ["Page"] }));
   const paths = routes(all);
   // The middle of the page is at 422. To the highest page goes the highest one.
   expect(paths.map((path) => path[0])).toEqual([
@@ -190,14 +190,28 @@ it("lets several arrows at one side stand beside each other, in the order of whe
     }
   }
   // One alone stays in the middle, whoever else is on the board.
-  const far = { from: phone(5), to: phone(6), others: pages };
+  const far = { from: phone(5), to: phone(6), others: pages, pages: ["Page"] };
   expect(routes([...all, far]).at(-1)).toEqual(route(far));
   // Where the side has too little room for that, they are nearer together, and none is beside it.
   const low = rect(0, 0, 100, 30);
   const crowd = [0, 1, 2, 3, 4].map((k) => rect(400, k * 100 - 200, 100, 60));
-  for (const [first] of routes(crowd.map((to) => ({ from: low, to, others: [] })))) {
+  for (const [first] of routes(crowd.map((to) => ({ from: low, to, others, pages: ["Page"] })))) {
     expect(isAtEdge(low, first as Point)).toBe(true);
   }
+});
+
+it("makes no room for an arrow that nobody sees together with it", () => {
+  const others = [phone(0), phone(1), phone(0, 1), phone(1, 1)] as const;
+  const [a, b, c, d] = others;
+  // Both run through between the two rows, at the same height.
+  const down = { from: a, to: d, others, pages: ["A", "D"] };
+  const up = { from: c, to: b, others, pages: ["C", "B"] };
+  const [first, second] = [route(down), route(up)];
+  expect(first[1]?.[1]).toBe(second[1]?.[1]);
+  expect(routes([down, up])).toEqual([first, second]);
+  // With a page in common, they stand beside each other there.
+  const [one, two] = routes([down, { ...up, pages: ["C", "A"] }]);
+  expect(Math.abs((one?.[1]?.[1] ?? 0) - (two?.[1]?.[1] ?? 0))).toBe(14);
 });
 
 it("draws only a part of an arrow, from its beginning", () => {
