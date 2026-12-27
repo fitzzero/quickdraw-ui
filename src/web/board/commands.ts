@@ -1,7 +1,7 @@
 // What the bar shows: what is selected, and what one can do with it. And the two things that are about the
 // whole board.
 import { type Rect, spanOf } from "#board/rect";
-import { lookAt, onPane, pageFrom } from "#board/view";
+import { lookAt, pageFrom, rectOnPane, reveal } from "#board/view";
 import { entryAt } from "#bones/address";
 import { seenRect } from "#web/board/aim";
 import type { Item } from "#web/board/bar";
@@ -47,11 +47,22 @@ export function look(surface: Surface, at: string, isAtOnce = false): void {
   }
 }
 
+/**
+ * Selects a box and shows it, also one that lies on top of its page and is hidden otherwise. Something can cover the
+ * window from `low` down.
+ */
+export function bringIntoSight(surface: Surface, at: string, low: number): void {
+  surface.pick(at);
+  const { view, pane } = surface;
+  const rect = seenRect(surface, at);
+  if (rect) {
+    const bottom = Math.max(pane.bottom, pane.high - low);
+    surface.goTo(reveal(view, { ...pane, bottom }, rect));
+  }
+}
 export function where(surface: Surface, at: string): Rect | undefined {
   const rect = seenRect(surface, at);
-  const { view, pane } = surface;
-  const [x, y] = rect ? onPane(view, pane, [rect.x, rect.y]) : [0, 0];
-  return rect && { x, y, wide: rect.wide * view.zoom, high: rect.high * view.zoom };
+  return rect && rectOnPane(surface.view, surface.pane, rect);
 }
 /**
  * Brings into sight what is on the board at first. That can come a bit later than the board itself. Says
@@ -85,14 +96,35 @@ export function itemsOf(surface: Surface, field: Field): readonly (readonly Item
   };
   return [
     back,
-    aboutPicked(surface, field) ?? aboutAll(surface),
+    aboutPicked(surface, field) ?? aboutAll(surface, field),
     othersOf(surface) ? [others] : [],
   ];
 }
-const aboutAll = (surface: Surface): readonly Item[] => [
+const aboutAll = (surface: Surface, field: Field): readonly Item[] => [
   { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
+  saySomething(surface, field),
   wholeBoard(surface),
 ];
+/** At the selected box. Without one, it's a sentence on the board. */
+const saySomething = (surface: Surface, field: Field): Item => ({
+  ...{ icon: "say", says: "Say something" },
+  onPress: () => {
+    const { picked } = surface;
+    if (picked === undefined) {
+      writeInTheMiddle(surface, field);
+    } else {
+      field.sayAt(picked);
+    }
+  },
+});
+/** With a page there, it's the nearest place beside that. */
+function writeInTheMiddle(surface: Surface, field: Field): void {
+  const { view, pane } = surface;
+  const [wide, high] = [200, surface.sentences.letters.line];
+  const [x, y] = surface.freeSpot({ x: view.x - wide / 2, y: view.y - high / 2, wide, high });
+  surface.goTo(reveal(view, pane, { x, y, wide, high }, 0));
+  field.writeOn([x, y]);
+}
 const wholeBoard = (surface: Surface): Item => ({
   ...{ icon: "all", says: "Whole board", isOff: wholeOf(surface) === undefined },
   onPress: () => look(surface, "all"),
@@ -115,6 +147,7 @@ function aboutPicked(surface: Surface, field: Field): readonly Item[] | undefine
   };
   return [
     { icon: "name", says: box?.name ?? words?.says ?? "", isName: true, onPress: change },
+    saySomething(surface, field),
     top,
     { icon: "gone", says: "Delete", onPress: () => remove(surface) },
   ];

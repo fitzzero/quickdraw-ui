@@ -44,17 +44,11 @@ export class Keyboard {
   step(): void {
     const { surface, field } = this;
     const { view } = surface;
-    const by = field.placed ? end(field.placed, 1) + ROOM - this.high : 0;
+    const by = field.placed ? end(field.placed, 1) + ROOM - this.panel.seen : 0;
     if (by > 1) {
       this.before ??= view;
       surface.goTo({ ...view, y: view.y + by / view.zoom });
     }
-  }
-  /** Down to where one sees something of the board, in its own pixels. */
-  private get high(): number {
-    const { top, height } = this.panel.board.getBoundingClientRect();
-    const { visualViewport: seen } = window;
-    return seen ? Math.min(height, seen.offsetTop + seen.height - top) : height;
   }
   /** Somebody has typed. Whoever pushes the board right now keeps it where it is. */
   goBack(): void {

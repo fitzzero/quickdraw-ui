@@ -1,5 +1,8 @@
 // How the parts of a board look that are HTML: the bar, the field and a few words. They stand in a shadow root,
 // so no style sheet of an app gets in, and none of these gets out.
+
+/** In a window that is less wide, bubbles stand right above the bar. */
+export const NARROW = 640;
 export const STYLE = `
 :host { display: block; }
 .board {
@@ -46,8 +49,8 @@ textarea {
 }
 textarea.sentence { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 textarea::placeholder { color: var(--soft); opacity: 0.8; }
-.others { position: absolute; inset: 0; pointer-events: none; }
-.pointer, .tag { position: absolute; left: 0; top: 0; }
+.others, .bubbles { position: absolute; inset: 0; pointer-events: none; }
+.pointer, .tag, .bubbles > div, .line, .dots, .bubble { position: absolute; left: 0; top: 0; }
 .pointer, .pill { display: flex; }
 .pointer > svg { width: 16px; height: 18px; fill: var(--own); stroke: var(--raised); stroke-width: 1.4; }
 .pill {
@@ -58,6 +61,35 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .pill svg { width: 10px; height: 10px; fill: currentcolor; stroke: none; }
 .pointer .pill { margin: 13px 0 0 -4px; }
 .tag { transform: translate(-100%, calc(-100% - 5px)); }
+.bubbles { --own: var(--hand); overflow: clip; isolation: isolate; }
+.news { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.line { width: 1px; height: 1.5px; transform-origin: 0 50%; background: var(--own); }
+.bubble {
+  z-index: 1; box-sizing: border-box; width: max-content; min-width: 112px; max-width: 264px; padding: 7px 11px 10px;
+  border-radius: 12px; background: var(--raised); box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
+  pointer-events: auto; touch-action: none;
+}
+.bubble.asks { background: var(--own); color: var(--raised); }
+.said { max-height: 212px; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; }
+.head { display: flex; align-items: center; min-height: 22px; font-size: 12px; }
+.head b, .bubble .at { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bubble p {
+  margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
+}
+.bubble button { width: auto; height: auto; padding: 0; border-radius: 5px; }
+.head b { margin-right: 6px; }
+.bubble .at { display: block; text-decoration: underline; text-underline-offset: 2px; }
+.bubble .away { flex: none; margin: 0 -5px 0 auto; padding: 5px; }
+.away svg { width: 12px; height: 12px; }
+.bubble .slot, textarea.words { padding: 7px 10px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble .slot {
+  display: block; width: 100%; min-width: 242px; min-height: 36px; margin-top: 8px; font-size: 16px; line-height: 22px;
+  background: var(--raised); color: var(--soft); box-shadow: 0 0 0 1px var(--edge); cursor: text;
+}
+.head > :empty, .head b:empty ~ .away, .slot:empty, .looks .away { display: none; }
+.dots { width: auto; height: auto; gap: 2px; padding: 0; margin: -9px 0 0 9px; pointer-events: auto; }
+.dots::before { content: ""; position: absolute; inset: -6px; }
+.dots .pill { display: block; min-width: 20px; text-align: center; }
 [hidden] { display: none; }
 .hint {
   position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: max-content;
@@ -83,6 +115,13 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   button.name { flex: 0 1 92px; width: 92px; padding: 0 6px; }
   button.name span { display: block; }
   button.name svg { display: none; }
+}
+@container (max-width: ${NARROW - 1}px) {
+  .bubble { width: calc(100cqw - 16px); max-width: none; padding: 4px 14px 14px; }
+  .bubble .at { padding: 12px 0; }
+  .bubble .away { margin-right: -14px; padding: 16px; }
+  .bubble .slot, textarea.words { min-height: 44px; padding: 11px 12px; }
+  .dots::before { inset: -13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .say { transition: none; }

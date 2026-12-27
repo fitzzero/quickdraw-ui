@@ -60,9 +60,9 @@ export class Opened {
     this.hand = new Hand(panel.canvas, surface, this.desk(), signal);
     this.keyboard = new Keyboard(surface, field, this.hand, panel, signal);
     this.company = new Company(options.wire, { surface, field, panel }, signal, () => this.stop());
-    const { others } = this.company;
+    const { others, bubbles } = this.company;
     others.paint(this.paint.colors);
-    this.stage = new Stage(panel.canvas, surface, { field, others }, this.paint, () =>
+    this.stage = new Stage(panel.canvas, surface, { field, others, bubbles }, this.paint, () =>
       this.before(),
     );
     panel.paint(this.paint.tint);

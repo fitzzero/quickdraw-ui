@@ -2,6 +2,7 @@
 const DRAWN = {
   page: '<rect x="5" y="3" width="12" height="16" rx="2.5"/><path d="M11 8v6M8 11h6"/>',
   name: '<path d="M4 17.5h14M6 14l1-3.4L14.6 3a1.4 1.4 0 012 0l.6.6a1.4 1.4 0 010 2L9.6 13.2z"/>',
+  say: '<path d="M4 4.5h14v10h-8l-4 3.5v-3.5H4z"/>',
   next: '<path d="M4 8h10l-3-3M18 14H8l3 3"/>',
   top: '<path d="M3 12l8 4 8-4M3 15.5l8 4 8-4" opacity=".45"/><path d="M11 3l8 4-8 4-8-4z"/>',
   gone: '<path d="M4 6.5h14M9 6V4h4v2M6 6.5l.8 11h8.4l.8-11M9.4 10v4.5M12.6 10v4.5"/>',
