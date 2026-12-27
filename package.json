@@ -26,6 +26,7 @@
     "./web": "./src/web/index.ts",
     "./web/board": "./src/web/board/index.ts",
     "./web/letters": "./src/web/letters/index.ts",
+    "./web/try": "./src/web/try.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

@@ -8,7 +8,7 @@ import Chats from "../chats/drawing";
 import { DRAWINGS } from "../lab/drawings";
 import { pagesOf } from "../lab/pages";
 import { type Compared, Comparison } from "./compare";
-import { randomTree, randomValues } from "./random";
+import { randomTree, randomValues, scrolling } from "./random";
 
 function find(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -80,6 +80,9 @@ function* work(comparison: Comparison): Generator<void> {
     const [wide, high] = seed % 3 === 0 ? [900, 600] : [390, 844];
     const values = randomValues(tree, "Page", seed);
     add(`seed ${seed}`, comparison.of(tree, "Page", values, wide, high));
+    if (seed % 4 === 0) {
+      add(`seed ${seed}, scrolling`, comparison.of(scrolling(tree), "Page", values, wide, high));
+    }
     yield;
   }
 }

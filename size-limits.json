@@ -9,7 +9,8 @@
   "checks": 2,
   "twin": 12,
   "web": 36,
-  "web/board": 208,
+  "web/board": 211,
   "web/letters": 22,
-  "all": 55
+  "web/try": 45,
+  "all": 57
 }

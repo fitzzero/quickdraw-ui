@@ -1,0 +1,142 @@
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import { find } from "#bones/address";
+import { type Needed, needs } from "#bones/needs";
+import { readText } from "#bones/text";
+import type { Tree } from "#bones/tree";
+import { type Step, stepsFrom } from "#twin/steps";
+
+const treeOf = (text: string): Tree => {
+  const { tree, wrong } = readText(text);
+  expect(wrong).toEqual([]);
+  return tree;
+};
+const SHOP = treeOf(`Shop: screen, 390 x 844
+  Head: row
+    Menu: button
+    Cart: button
+  Goods: rest, scrolls
+    Item: 72 high, many
+      Buy: button
+  Save: button
+  Refresh: button
+  Rename: button "Give new names"
+  Places: over Shop, left
+    Home: link
+    Out: button
+  Sure: over Shop, middle
+    Question: title
+    Yes: button
+    No: button
+
+Shop phone: screen, 390 x 844
+  Goods: same as Shop.Goods, rest
+  Again: same as Shop.Sure, over Shop phone, middle
+  Direct: button
+
+Cart page: screen, 390 x 844
+  Back: button
+  Paid: over Cart page, bottom
+
+Cart page phone: screen, 390 x 844
+
+Store: service
+  Orders: database
+
+Menu -> Shop.Places: opens
+Shop.Cart -> Cart page: goes there
+Item -> Cart page: goes there
+Buy -> Shop.Sure: asks
+Save -> Orders: writes to
+Refresh -> Shop: loads it afresh
+Rename -> Shop.Goods: turns them into fields
+Shop.Places.Home -> Shop: goes there
+Out -> Shop.Places: closes
+Shop.Sure.Yes -> Cart page.Paid: goes there and says it
+Shop.Sure.No -> Shop.Sure: macht das wieder zu
+Direct -> Cart page: goes there
+Shop -> Cart page: by itself, after a while
+`);
+/** `at` is where it stands, when that's something used again. */
+const press = (screen: string, path: string, at?: string): readonly Step[] => {
+  const from = find(SHOP, path);
+  return stepsFrom(SHOP, screen, from, at ?? from.path);
+};
+
+it("goes to a page, and opens what lies on top", () => {
+  expect(press("Shop", "Shop.Head.Menu")).toEqual([{ does: "show", key: "Places" }]);
+  expect(press("Shop", "Shop.Head.Cart")).toEqual([{ does: "go", screen: "Cart page" }]);
+  // What lies on top of another page comes along with that.
+  expect(press("Shop", "Shop.Sure.Yes")).toEqual([
+    { does: "go", screen: "Cart page", key: "Paid" },
+  ]);
+});
+
+it("closes what somebody presses in when the arrow leads to that, in any language, or to its own page", () => {
+  expect(press("Shop", "Shop.Places.Out")).toEqual([{ does: "hide", key: "Places" }]);
+  expect(press("Shop", "Shop.Sure.No")).toEqual([{ does: "hide", key: "Sure" }]);
+  expect(press("Shop", "Shop.Places.Home")).toEqual([{ does: "hide", key: "Places" }]);
+  // Whoever is on that page already stays there.
+  expect(press("Shop", "Shop.Refresh")).toEqual([]);
+});
+
+it("says what a drawing can't do alone, with the words that one has pressed", () => {
+  expect(press("Shop", "Shop.Save")).toEqual([{ does: "say", says: "Save writes to Orders" }]);
+  expect(press("Shop", "Shop.Rename")).toEqual([
+    { does: "say", says: '"Give new names" turns them into fields' },
+  ]);
+});
+
+it("does nothing without an arrow, or when the arrow is about a whole page", () => {
+  expect(press("Shop", "Cart page.Back")).toEqual([]);
+  expect(press("Shop", "Shop")).toEqual([]);
+});
+
+it("finds what a part means on the page for a phone, although its arrows are written for a desk", () => {
+  const goods = "Shop phone.Goods";
+  // This page has the same question itself, so nobody has to go to the other one for it.
+  expect(
+    press("Shop phone", "Shop.Goods.Item.Buy", `${goods}/Shop.Goods.Item/0/Shop.Goods.Item.Buy`),
+  ).toEqual([{ does: "show", key: "Again" }]);
+  expect(press("Shop phone", "Shop.Sure.No", "Shop phone.Again/Shop.Sure.No")).toEqual([
+    { does: "hide", key: "Again" },
+  ]);
+  // There are two of that page as well.
+  expect(press("Shop phone", "Shop.Goods.Item", `${goods}/Shop.Goods.Item/0`)).toEqual([
+    { does: "go", screen: "Cart page phone" },
+  ]);
+  // But an arrow that somebody has drawn on this very page leads to where it leads.
+  expect(press("Shop phone", "Shop phone.Direct")).toEqual([{ does: "go", screen: "Cart page" }]);
+});
+
+it("follows every arrow of a whole app, and leads nowhere that isn't there", () => {
+  const app = treeOf(readFileSync(new URL("../board/app.txt", import.meta.url), "utf8"));
+  const seen = new Map<string, number>();
+  for (const { name, kind } of app.boxes) {
+    const walk = (list: readonly Needed[], home: string): void => {
+      for (const { entry, inside, group } of list) {
+        for (const step of stepsFrom(app, name, entry, home + entry.path)) {
+          seen.set(step.does, (seen.get(step.does) ?? 0) + 1);
+          if (step.does === "go") {
+            expect(app.boxes.map((box) => box.name)).toContain(step.screen);
+            // Whoever is on a phone stays on one, as far as there is a page for that.
+            const isPhone = name.endsWith(" phone");
+            const hasPhone = app.boxes.some((box) => box.name === `${step.screen} phone`);
+            const isOwn = entry.path.startsWith(`${name}.`);
+            expect(isPhone && hasPhone && !isOwn, `${entry.path} on ${name}`).toBe(false);
+          }
+        }
+        walk(inside, group === undefined ? home : `${home}${entry.path}/`);
+      }
+    };
+    if (kind === "screen") {
+      walk(needs(app, name).inside, "");
+    }
+  }
+  expect(Object.fromEntries(seen)).toMatchObject({
+    go: expect.any(Number),
+    show: expect.any(Number),
+  });
+  expect(seen.get("go")).toBeGreaterThan(50);
+  expect(seen.get("show")).toBeGreaterThan(10);
+});
