@@ -12,6 +12,10 @@ const MANY = 20;
 const SAME = 0.01;
 /** Safari scrolls by whole pixels. When the sizes aren't whole ones, it can stop one before the end, and nobody gets any further. */
 const LAST = 1.5;
+/** Whoever is so close to the end of what opens there is at its end: a finger has rested, or a trackpad. */
+const NEAR = 24;
+/** So long after its last step, a hand still scrolls, in milliseconds. One that swings out makes a step for each picture. */
+const STEP = 200;
 
 /** How far something is scrolled from where it opens, and how far its start is from where one begins to see it. */
 export interface Stand {
@@ -25,6 +29,12 @@ export type Seen = readonly [thing: Element, from: number];
  * there. Without that, a list would drift away bit by bit, with each row that comes in.
  */
 const owed = new WeakMap<Element, { readonly at: number; readonly by: number }>();
+
+/** When a hand has scrolled something last. */
+const pulled = new WeakMap<Element, number>();
+export const pull = (view: Element): void => {
+  pulled.set(view, performance.now());
+};
 
 export class Scroller {
   readonly view: HTMLElement;
@@ -53,6 +63,14 @@ export class Scroller {
    */
   get isAway(): boolean {
     return this.isHanging ? this.by < -LAST : this.by > 0;
+  }
+  /** Whether a hand scrolls it right now. */
+  get isPulled(): boolean {
+    return performance.now() - (pulled.get(this.view) ?? Number.NEGATIVE_INFINITY) < STEP;
+  }
+  /** Whether one was at the end of what opens there, or so close to it that nobody means anything by that. */
+  isNearEnd({ by }: Pick<Stand, "by"> = this): boolean {
+    return this.isHanging && by >= -NEAR;
   }
   /** Whether one sees something that begins there. */
   shows(from: number): boolean {

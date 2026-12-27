@@ -93,11 +93,35 @@ export function isMarked(element: Element): boolean {
   const marked = "getSelection" in home ? home.getSelection() : document.getSelection();
   return marked?.isCollapsed === false && marked.containsNode(element, true);
 }
-/** Puts an element before another one, or at the end. Newer browsers can do that without taking the focus away. */
+/**
+ * Puts an element before another one, or at the end. Newer browsers can do that without taking the focus away. But Chrome
+ * then scrolls to where the focus is now, and nobody has asked for that. So everything around it goes back at once.
+ */
 export function moveBefore(home: Element, element: Element, next: Element | null): void {
   if ("moveBefore" in home && element.isConnected && home.isConnected) {
+    const goBack = element.matches(":focus-within") ? keepScrolled(home) : undefined;
     (home.moveBefore as (element: Element, next: Element | null) => void)(element, next);
+    goBack?.();
   } else {
     home.insertBefore(element, next);
   }
+}
+/** Says how to get back to where everything around this is scrolled right now, up to the whole window. */
+function keepScrolled(element: Element): () => void {
+  const all: (readonly [one: Element, left: number, top: number])[] = [];
+  for (let one: Element | null = element; one; one = aroundOf(one)) {
+    all.push([one, one.scrollLeft, one.scrollTop]);
+  }
+  return () => {
+    for (const [one, left, top] of all) {
+      if (one.scrollLeft !== left || one.scrollTop !== top) {
+        one.scrollTo({ left, top, behavior: "instant" });
+      }
+    }
+  };
+}
+/** What is around an element. The page can stand in a shadow root. */
+function aroundOf(one: Element): Element | null {
+  const root = one.parentElement ? undefined : one.getRootNode();
+  return root instanceof ShadowRoot ? root.host : one.parentElement;
 }

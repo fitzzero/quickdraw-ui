@@ -113,7 +113,10 @@ class Player implements Stage {
     root.prepend(this.canvas);
     this.hands = new Hands(root, this, this.over.signal);
     this.hands.tops.settle(true);
+    this.arrival.start(options.at, this.twin, this.page.drawing);
+    this.arrive(false);
     this.hands.tops.stand();
+    this.hands.catchUp(this.over.signal);
     const turn = (): void => {
       this.hasCome = true;
       this.drawNow();
@@ -441,9 +444,10 @@ class Player implements Stage {
   }
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
-    const { painter, size } = this;
     const isAsked = !this.isPlain && !this.paper.isNow && !this.forced.matches;
-    return isAsked && size.wide > 0 && size.high > 0 && painter?.isReady() === true;
+    const isReady = isAsked && this.size.isSeen && this.painter?.isReady() === true;
+    // What the browser shows already stays until the engine shows it, too.
+    return isReady && (this.isDrawn || !this.faces.isAhead);
   }
   /** The picture for what the screen is like right now. */
   private pictureNow(): Picture {

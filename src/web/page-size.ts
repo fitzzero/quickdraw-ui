@@ -13,6 +13,10 @@ export class PageSize {
   constructor(root: HTMLElement) {
     this.root = root;
   }
+  /** Whether there is anything to see at all. */
+  get isSeen(): boolean {
+    return this.wide > 0 && this.high > 0;
+  }
   private get now(): string {
     const { clientWidth, clientHeight } = this.root;
     return `${clientWidth} ${clientHeight}`;

@@ -298,6 +298,27 @@ export class Hands {
 
   // --- the keyboard
 
+  /**
+   * Somebody can have typed into a page that a build wrote before anybody listened. Code hears of that now, but not before it
+   * has got back what `play` gives it.
+   */
+  catchUp(signal: AbortSignal): void {
+    const isTyped = (field: FieldElement): boolean => {
+      const spot = field.value === field.defaultValue ? undefined : this.spotOf(field);
+      return spot !== undefined && this.stage.twin.fields.isTyped(spot);
+    };
+    const { root, stage } = this;
+    const fields = stage.twin.isTaken
+      ? [...root.querySelectorAll<FieldElement>("input,textarea")].filter(isTyped)
+      : [];
+    if (fields.length > 0) {
+      queueMicrotask(() => {
+        for (const field of signal.aborted ? [] : fields) {
+          this.type(field);
+        }
+      });
+    }
+  }
   private type(target: EventTarget | null): void {
     if (isField(target)) {
       const { value } = target;

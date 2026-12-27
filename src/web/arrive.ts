@@ -7,7 +7,7 @@ import { hasBox, type Name, spotOf } from "#web/names";
 import type { PageSize } from "#web/page-size";
 import { type Place, placeOn, soundPlace, type View } from "#web/place";
 import { type Looking, Rest } from "#web/rest";
-import { scrollersIn } from "#web/scroller";
+import { pull, scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
 export { PageSize } from "#web/page-size";
@@ -21,6 +21,8 @@ export interface From {
   readonly isSame: boolean;
 }
 
+/** Closer than this, something is scrolled to the same place. Some browsers only know whole pixels. */
+const SAME = 1.5;
 /** So long a page waits for what isn't there yet, in milliseconds. */
 const LONG = 2000;
 /** Whoever does any of this is there already. From then on, nothing moves by itself any more. */
@@ -63,6 +65,22 @@ export class Arrival {
       this.place = at ? soundPlace(at) : here;
     }
     this.needsTitle = at !== undefined || root.contains(focused);
+    this.wait(focused);
+  }
+  /**
+   * The app begins, and somebody was on its page before. A build may have written that page, and then they can have done
+   * something there before this code came. In that case, they stay where they are.
+   */
+  start(at: Place | undefined, twin: Twin, tree: Tree): void {
+    const place = soundPlace(at);
+    const isUsed = twin.isTaken && hasBeenUsed(place, twin, tree);
+    if (at && !isUsed) {
+      this.place = place;
+      this.wait(focusedIn(this.root));
+    }
+  }
+  private wait(focused: Element | null): void {
+    const { root } = this;
     this.hasRing = focused !== null && getComputedStyle(focused).outlineStyle !== "none";
     this.heard = new Set(titlesIn(root).map(({ textContent }) => textContent ?? ""));
     this.over = new AbortController();
@@ -100,6 +118,7 @@ export class Arrival {
     this.rest.follow(stage, view);
     const isHand = stage.twin.isScrolled(view) && !this.size.isNews;
     if (isHand) {
+      pull(view);
       this.end();
     }
     return isHand;
@@ -193,6 +212,20 @@ const titlesIn = (root: HTMLElement): readonly HTMLElement[] =>
   [...root.querySelectorAll<HTMLElement>("h1,h2")].filter(
     (one) => isSeen(one) && one.textContent?.trim(),
   );
+/** Whether somebody has scrolled, pressed or typed on a page before its code came. */
+function hasBeenUsed({ views }: Place, twin: Twin, tree: Tree): boolean {
+  const { root } = twin;
+  if (root.contains(focusedIn(root)) || navigator.userActivation?.hasBeenActive === true) {
+    return true;
+  }
+  const kept = new Map(views.map(({ box, by }) => [elementOf(twin, tree, box), by]));
+  return scrollersIn(twin).some(({ view, by }) => {
+    // When the HTML says how far it has scrolled this, anything else was a hand, also all the way back.
+    const { scrolled } = view.dataset;
+    const own = scrolled ? [Number(scrolled)] : [0, kept.get(view.parentElement as HTMLElement)];
+    return own.every((one = 0) => Math.abs(by - one) > SAME);
+  });
+}
 function elementOf(twin: Twin, tree: Tree, name: Name): HTMLElement | undefined {
   const { part, at } = spotOf(twin, tree, name) ?? {};
   return part && at !== undefined ? twin.elementAt(part, at) : undefined;

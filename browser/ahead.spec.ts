@@ -1,0 +1,245 @@
+// A page that a build wrote is there before its code. Whatever somebody sees on it stays when that comes, and so does all
+// that they have done there meanwhile.
+import { build } from "esbuild";
+import { expect, type Locator, type Page, test } from "playwright/test";
+import type { Place } from "#web/place";
+import type { App } from "./ahead-app";
+import { expectSame } from "./pictures";
+
+type Shown = Window & { app: App; letGo: () => void; seen: string[] };
+type How = Parameters<App["play"]>[0];
+type State = Parameters<App["set"]>[0];
+
+let code = "";
+test.beforeAll(async () => {
+  const { outputFiles } = await build({
+    ...{ bundle: true, format: "iife", target: "es2022", write: false },
+    entryPoints: ["browser/ahead-app.ts"],
+  });
+  code = outputFiles[0]?.text ?? "";
+});
+test.use({ viewport: { width: 390, height: 600 } });
+test.beforeEach(({ page }) => {
+  page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
+});
+
+/** The page of a build, with its pictures, and none of our code runs yet. */
+async function open(page: Page, state: State = {}): Promise<void> {
+  await page.goto("/tried/index.html?empty");
+  await page.setContent(
+    `<!doctype html><style>body{margin:0}</style><div id="app" style="width:390px;height:600px"></div>`,
+  );
+  await page.addScriptTag({ content: code });
+  await page.evaluate(() => {
+    // Whatever a test runs in a page counts as a press there. So here, only real ones do.
+    const activation = { hasBeenActive: false, isActive: false };
+    Object.defineProperty(navigator, "userActivation", { value: activation, configurable: true });
+    for (const name of ["pointerdown", "keydown"]) {
+      window.addEventListener(name, () => (activation.hasBeenActive = true), { capture: true });
+    }
+  });
+  await page.evaluate((more) => (window as unknown as Shown).app.write(more), state);
+  await expect
+    .poll(() => page.locator("img").evaluate((one) => (one as HTMLImageElement).naturalWidth))
+    .toBe(48);
+}
+const play = (page: Page, how: How): Promise<void> =>
+  page.evaluate((all) => (window as unknown as Shown).app.play(all), how);
+const set = (page: Page, more: State): Promise<void> =>
+  page.evaluate((to) => (window as unknown as Shown).app.set(to), more);
+const now = (page: Page): ReturnType<Page["evaluate"]> =>
+  page.evaluate(() => (window as unknown as Shown).app.now());
+const frames = (page: Page, count = 5): Promise<void> =>
+  page.evaluate(async (all) => {
+    for (let left = all; left > 0; left--) {
+      await new Promise((then) => {
+        requestAnimationFrame(() => setTimeout(then));
+      });
+    }
+  }, count);
+const lamps = (page: Page): Locator => page.getByRole("group", { name: "Lamps", exact: true });
+const scrolled = (page: Page): Promise<number> => lamps(page).evaluate((view) => view.scrollTop);
+const find = (page: Page): Locator => page.getByRole("textbox", { name: "Find a lamp" });
+/** The logo, and a bit of what is around it. */
+const HEAD = { x: 0, y: 0, width: 100, height: 80 };
+const head = (page: Page): Promise<Buffer> => page.screenshot({ clip: HEAD });
+
+for (const isPlain of [false, true]) {
+  const who = isPlain ? "browser" : "engine";
+  test(`a picture that is there already never goes (drawn by the ${who})`, async ({
+    page,
+  }, info) => {
+    await open(page);
+    const before = await head(page);
+    const same = async (): Promise<void> =>
+      expectSame(page, info, { html: before, engine: await head(page) });
+    await page.evaluate(() => {
+      // A slow phone needs a while to unpack it once more.
+      const { prototype } = HTMLImageElement;
+      const { decode } = prototype;
+      const gate = new Promise<void>((letGo) => {
+        Object.assign(window, { letGo });
+      });
+      prototype.decode = function later(this: HTMLImageElement) {
+        return gate.then(() => decode.call(this));
+      };
+      // Who shows it in each picture of the screen.
+      const seen: string[] = [];
+      Object.assign(window, { seen });
+      const look = (): void => {
+        const image = document.querySelector("img") as HTMLElement;
+        const canvas = document.querySelector("canvas");
+        const isOurs = canvas !== null && !canvas.hidden;
+        const isThere = image.closest("[data-picture=there]") !== null;
+        const isShown = isOurs ? isThere : getComputedStyle(image).opacity === "1";
+        seen.push(`${isOurs ? "engine" : "browser"}: ${isShown}`);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await play(page, { isPlain });
+    await same();
+    await frames(page, 20);
+    await same();
+    // The next page has the same one.
+    await set(page, { page: "Other" });
+    await frames(page, 1);
+    await same();
+    await frames(page);
+    await same();
+    await page.evaluate(() => (window as unknown as Shown).letGo());
+    await expect(page.locator("[data-picture=there]")).toHaveCount(1);
+    await expect(page.locator("canvas")).toBeVisible({ visible: !isPlain });
+    await same();
+    await set(page, { page: "Home" });
+    await frames(page, 1);
+    await same();
+    await frames(page);
+    const seen = await page.evaluate(() => (window as unknown as Shown).seen);
+    expect([...new Set(seen)]).toEqual(["browser: true", ...(isPlain ? [] : ["engine: true"])]);
+  });
+}
+
+/** Somebody was a thousand pixels down. */
+const PLACE: Place = {
+  views: [{ box: ["Home.Lamps"], by: 1000, sees: [] }],
+};
+async function placeAt(page: Page, by: number): Promise<Place> {
+  await lamps(page).evaluate((view, top) => {
+    view.scrollTop = top;
+  }, by);
+  await frames(page);
+  return page.evaluate(() => (window as unknown as Shown).app.place());
+}
+
+test("a page begins where somebody was, and its state begins once", async ({ page }) => {
+  await open(page);
+  await play(page, {});
+  const at = await placeAt(page, 1234);
+  await open(page);
+  await play(page, { at });
+  expect(await scrolled(page)).toBe(1234);
+  await frames(page);
+  expect(await scrolled(page)).toBe(1234);
+  expect(await page.evaluate(() => (window as unknown as Shown).app.begun)).toBe(1);
+});
+
+test("one also gets there when the rows come later", async ({ page }) => {
+  await open(page);
+  await play(page, {});
+  const at = await placeAt(page, 1234);
+  await open(page, { lamps: undefined });
+  await play(page, { at });
+  await frames(page);
+  await set(page, { lamps: Array.from({ length: 100 }, (_, id) => id) });
+  await frames(page);
+  expect(await scrolled(page)).toBe(1234);
+});
+
+test("what the page has scrolled by itself is no hand", async ({ page }) => {
+  await open(page);
+  await play(page, {});
+  const at = await placeAt(page, 1234);
+  for (const [says, wanted] of [
+    [true, 1234],
+    [false, 700],
+  ] as const) {
+    await open(page);
+    await lamps(page).evaluate((view, isSaid) => {
+      view.scrollTop = 700;
+      if (isSaid) {
+        view.dataset["scrolled"] = `${view.scrollTop}`;
+      }
+    }, says);
+    await frames(page);
+    await play(page, { at });
+    await frames(page);
+    expect(await scrolled(page)).toBe(wanted);
+  }
+});
+
+test("whoever goes back to the very top before the code came stays there", async ({ page }) => {
+  await open(page);
+  await lamps(page).evaluate((view) => {
+    view.scrollTop = 300;
+    view.dataset["scrolled"] = `${view.scrollTop}`;
+  });
+  await frames(page);
+  await lamps(page).hover();
+  await page.mouse.wheel(0, -1000);
+  await expect.poll(() => scrolled(page)).toBe(0);
+  await play(page, { at: PLACE });
+  await frames(page, 10);
+  expect(await scrolled(page)).toBe(0);
+});
+
+for (const [name, kept] of [
+  ["with a kept place", PLACE],
+  ["without one", undefined],
+] as const) {
+  test(`whoever has done something before the code came stays where they are, ${name}`, async ({
+    page,
+  }) => {
+    const isKept = kept !== undefined;
+    const begin = async (does: () => Promise<unknown>): Promise<void> => {
+      await open(page);
+      await does();
+      await frames(page);
+      const before = await scrolled(page);
+      await play(page, { at: kept });
+      await frames(page, 10);
+      expect(await scrolled(page)).toBe(before);
+    };
+    await begin(async () => {
+      await lamps(page).hover();
+      await page.mouse.wheel(0, 300);
+      await expect.poll(() => scrolled(page)).toBeGreaterThan(200);
+      // Safari glides there.
+      await page.waitForTimeout(300);
+    });
+    await begin(() => find(page).pressSequentially("Red"));
+    await expect(find(page)).toBeFocused();
+    await expect(find(page)).toHaveValue("Red");
+    // Code has heard of it. Otherwise the next change would take it back.
+    expect(await now(page)).toMatchObject({ draft: "Red" });
+    await page.keyboard.type(" lamp");
+    await set(page, { isAsking: false });
+    await frames(page);
+    await expect(find(page)).toHaveValue("Red lamp");
+    await begin(() => page.getByRole("heading", { name: "The lamp shop" }).click());
+    // And whoever has done nothing gets there, or stays at the beginning.
+    await page.goto("about:blank");
+    await open(page);
+    await play(page, { at: kept });
+    expect(await scrolled(page)).toBe(isKept ? 1000 : 0);
+  });
+}
+
+test("a dialog that somebody opens right after the code came stays open", async ({ page }) => {
+  await open(page);
+  await play(page, { at: PLACE });
+  await page.getByRole("button", { name: "Ask us" }).click();
+  await frames(page, 10);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Yes" })).toBeFocused();
+});
