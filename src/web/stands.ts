@@ -1,10 +1,19 @@
 // A menu stands at its button, also as HTML. A browser could find that place by itself, but it stays on the side that it
 // chose last, and not every one looks again while something scrolls. So a page that runs says it in numbers, and they come
 // from the same rule as those of the engine.
-import { isInSight, leastBeside, placeBeside, type Spans } from "#engine/beside";
+import {
+  homesOf,
+  isInSight,
+  leastBeside,
+  placeBeside,
+  roomIn,
+  setAway,
+  type Spans,
+} from "#engine/beside";
 import type { Part } from "#engine/given";
 import { type Cell, isBlock, leastOf } from "#engine/page";
-import { outwards } from "#web/focus";
+import { anchorOf } from "#twin/beside";
+import { hasCursor, outwards } from "#web/focus";
 import type { Spot, Twin } from "#web/twin";
 
 /** The page, and every row in which something can stand at another box. */
@@ -33,19 +42,27 @@ export function isButtonOf(twin: Twin, menu: Spot, element: Element | undefined)
   return spots.some((spot) => cellOf(spot).menus?.some((one) => one.id === id));
 }
 
+/** The boxes that something stands at, as far as they are there. In a list, that's the one in the right row. */
+const homesFor = ({ part, at }: Spot): readonly Spot[] =>
+  (cellOf({ part, at }).stands ?? []).flatMap((stand) => {
+    const [own, number = 0] = homesOf(part, at, stand.at).at(-1) ?? [];
+    return own ? [{ part: own, at: number }] : [];
+  });
+
 /** What a script has said about where something stands. */
 interface Placed {
   readonly minWidth: string;
+  readonly maxHeight: string;
   readonly inset: string;
   readonly visibility: string;
 }
 /** Before it has a place. Between two edges, Safari would say something else about how high it is. */
-const NOWHERE = { inset: "0px auto auto 0px", visibility: "" };
+const NOWHERE = { minWidth: "", maxHeight: "", inset: "0px auto auto 0px", visibility: "" };
 /** What the style sheet says for a page on which nothing runs doesn't count any more. */
 const BY_HAND = { placeSelf: "start", positionTryFallbacks: "none", positionVisibility: "always" };
 const NAMES = [
   ...["place-self", "position-try-fallbacks", "position-visibility"],
-  ...["min-width", "inset", "visibility"],
+  ...["min-width", "max-height", "inset", "visibility"],
 ];
 
 export class Stands {
@@ -53,6 +70,8 @@ export class Stands {
   private readonly placed = new Map<HTMLElement, Placed>();
   /** For whatever stands at a box in a list: what somebody has pressed to open it. */
   private readonly opened = new Map<HTMLElement, Element | undefined>();
+  /** While nothing runs, a browser finds these by their names. */
+  private readonly named = new Set<HTMLElement>();
 
   /** Whether there is anything that has to go along with a box. */
   get isAny(): boolean {
@@ -86,6 +105,7 @@ export class Stands {
     if (!twin.part.list.hasStanding && !this.isAny) {
       return;
     }
+    this.forget();
     // With other colors, the page begins anew. So it may have forgotten the rows.
     this.choose(twin);
     const now = new Set<HTMLElement>();
@@ -96,8 +116,27 @@ export class Stands {
     }
     this.letGo((element) => !now.has(element));
   }
-  /** These get rid of their numbers. The browser finds a place for them by itself, as on a page on which nothing runs. */
-  letGo(isGone: (element: HTMLElement) => boolean = () => true): void {
+  /**
+   * Nothing runs from now on, or all of it goes onto paper. So a browser finds each place by itself, as the style sheet
+   * says. That one only knows the first row of a list, and here is the right one.
+   */
+  rest(twin: Twin): void {
+    this.forget();
+    for (const home of [...standing(twin)].flatMap(homesFor)) {
+      const element = twin.elementAt(home.part, home.at);
+      element.style.setProperty("anchor-name", anchorOf(cellOf(home)));
+      this.named.add(element);
+    }
+    this.letGo(() => true);
+  }
+  private forget(): void {
+    for (const element of this.named) {
+      element.style.removeProperty("anchor-name");
+    }
+    this.named.clear();
+  }
+  /** These get rid of their numbers. */
+  private letGo(isGone: (element: HTMLElement) => boolean): void {
     for (const element of [...this.placed.keys()].filter(isGone)) {
       this.placed.delete(element);
       for (const name of NAMES) {
@@ -107,29 +146,35 @@ export class Stands {
   }
   private place(twin: Twin, spot: Spot, element: HTMLElement): void {
     const cell = cellOf(spot);
-    const { zoom } = twin;
+    const { root, zoom } = twin;
+    const homes = homesFor(spot).map((home) => twin.elementAt(home.part, home.at));
+    const boxes = homes.map((home) => spansOf(home, zoom));
+    const isSeen = homes.every((home, k) => isInSight(boxes[k] as Spans, viewsAround(home, zoom)));
+    const isWhole = isSeen && homes.length === cell.stands?.length;
+    const before = this.placed.get(element) ?? NOWHERE;
+    setAway(spot.part, spot.at, !isWhole && !hasCursor(root, element));
+    if (spot.part.away.has(spot.at)) {
+      this.write(element, { ...before, visibility: "hidden" });
+      return;
+    }
     const below = spansOf(twin.elementAt(spot.part, cell.up), zoom);
-    const homes = (cell.stands ?? []).map(({ at }) => homeOf(spot, at));
-    const buttons = homes.map((home) => twin.elementAt(home.part, home.at));
-    const boxes = buttons.map((one) => spansOf(one, zoom));
     const least = leastBeside(cell, boxes, below[0][1] - below[0][0]);
-    // First how wide it is, because how high it is depends on that.
-    const minWidth = least > 0 ? `${Math.max(least, leastOf(cell, 0))}px` : "";
-    this.write(element, { ...NOWHERE, ...this.placed.get(element), minWidth });
+    // First how wide it is, because how high it is depends on that. In percent, Safari keeps old heights in there.
+    const size = {
+      minWidth: least > 0 ? `${Math.max(least, leastOf(cell, 0))}px` : "",
+      maxHeight: `${roomIn(below[1][1] - below[1][0])}px`,
+    };
+    this.write(element, { ...before, ...size });
     const [[left, right], [top, bottom]] = spansOf(element, zoom);
     // Behind the last row of a list there is still a gap, which nobody sees.
     const own = [right - left, bottom - top - (isBlock(cell) ? cell.look.gap : 0)] as const;
     const [x, y] = placeBeside(cell, boxes, own, below);
-    const isSeen = (one: Element, k: number): boolean =>
-      one.isConnected && isInSight(boxes[k] as Spans, viewsAround(one, zoom));
-    const isThere = homes.every((home) => home.part.isThere[home.at]);
-    const visibility = isThere && buttons.every(isSeen) ? "" : "hidden";
-    this.write(element, { minWidth, inset: `${y}px auto auto ${x}px`, visibility });
+    this.write(element, { ...size, inset: `${y}px auto auto ${x}px`, visibility: "" });
   }
   /** A browser says these numbers a bit differently when one asks it. So this knows by itself what is new. */
   private write(element: HTMLElement, next: Placed): void {
     const before = this.placed.get(element);
-    const isOther = (["minWidth", "inset", "visibility"] as const).some(
+    const isOther = (Object.keys(next) as (keyof Placed)[]).some(
       (name) => before?.[name] !== next[name],
     );
     if (isOther) {
@@ -146,9 +191,10 @@ function settleRows(twin: Twin, { part, at }: Spot, pressed: Element | undefined
   if (!numbers) {
     return;
   }
-  const isThere = part.isThere[at] === true;
-  const rows = rowsWith(twin, part, numbers, pressed) ?? firstRows(twin, part, numbers);
-  const [before, now] = [part.rowsFor.get(at) ?? [], isThere ? rows : []];
+  const before = part.rowsFor.get(at) ?? [];
+  const now = part.isThere[at]
+    ? (rowsWith(twin, part, numbers, pressed) ?? firstRows(twin, part, numbers))
+    : [];
   part.rowsFor.set(at, now);
   for (const row of new Set([...before, ...now])) {
     const isOpen = now.includes(row);
@@ -189,11 +235,6 @@ function firstRows(twin: Twin, part: Part, numbers: readonly number[]): readonly
   return rows;
 }
 
-/** The box that something stands at. */
-function homeOf({ part, at }: Spot, numbers: readonly number[]): Spot {
-  const row = numbers.length > 1 ? part.rowsFor.get(at)?.at(-1) : undefined;
-  return { part: row ?? part, at: (row ? numbers.at(-1) : numbers[0]) ?? 0 };
-}
 function spansOf(element: Element, zoom: number): Spans {
   const { left, right, top, bottom } = element.getBoundingClientRect();
   return [

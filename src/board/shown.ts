@@ -138,6 +138,7 @@ function withRoom(page: Page, given: readonly (Given | undefined)[]): Page {
 
 function show(page: Page, part: Part, over: string | undefined): void {
   const { isThere, words } = part;
+  const tops = topsFor(page, over);
   const isShown = (at: number): boolean => (isThere[at] ??= isNow(cellAt(page, at)));
   const isNow = (cell: Cell): boolean => {
     const { at, up, within, box } = cell;
@@ -148,13 +149,25 @@ function show(page: Page, part: Part, over: string | undefined): void {
     if (!isLifted(cell)) {
       return box.onlyIn === undefined || box.onlyIn === stateAt(part, up);
     }
-    const isOver = over !== undefined && isIn(over, pathOf(page, at));
+    const path = pathOf(page, at);
+    const isOver = tops.some((one) => isIn(one, path));
     return isOver || (isShown(within) && isAllOfState(page, part, cell));
   };
   for (const { at, box, holds } of page.cells) {
     isThere[at] = isShown(at);
     words[at] = holds ? "" : saysOf(box);
   }
+}
+/** What somebody looks at on top, and the boxes that it stands at. A button can be in a dialog, and one sees that, too. */
+function topsFor(page: Page, over: string | undefined): readonly string[] {
+  const paths = over === undefined ? [] : [over];
+  for (const path of paths) {
+    for (let at = numberOf(page, path); at >= 0; at = cellAt(page, at).up) {
+      const homes = cellAt(page, at).stands?.map((one) => pathOf(page, one.at[0])) ?? [];
+      paths.push(...homes.filter((one) => !paths.includes(one)));
+    }
+  }
+  return paths;
 }
 /** A state can be nothing but something on top, such as "Connection lost". Then that's what one sees of it. */
 const isAllOfState = (page: Page, part: Part, { within, box: { onlyIn } }: Cell): boolean =>

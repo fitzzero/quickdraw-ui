@@ -158,7 +158,8 @@ function couldBy(there: There, way: Way, by: By): boolean {
     case "rest":
       return home?.along === way && canTakeRest(home);
     default:
-      return home?.along !== way && canFill(there, way);
+      // What stands at another box is as large as its content, or as that box.
+      return home?.along !== way && !cell.stands && canFill(there, way);
   }
 }
 /** In a row, only a number says that a small one is as high as that. And one word means the middle both ways. */

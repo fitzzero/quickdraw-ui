@@ -113,11 +113,7 @@ export class Tops {
   }
   /** Brings everything to its place that stands at a box, such as an open menu. On paper, the browser does that. */
   stand(isPrinting = false): void {
-    if (isPrinting) {
-      this.stands.letGo();
-    } else {
-      this.stands.settle(this.stage.twin);
-    }
+    this.stands[isPrinting ? "rest" : "settle"](this.stage.twin);
   }
   /** Whether something has to go along when a box moves. */
   get isStanding(): boolean {
@@ -165,7 +161,7 @@ export class Tops {
   }
   end(): void {
     this.back?.destroy();
-    this.stands.letGo();
+    this.stands.rest(this.stage.twin);
   }
 }
 const isDialog = (top: Element | null): top is HTMLDialogElement =>

@@ -5,6 +5,11 @@ export function focusedIn(root: HTMLElement): Element | null {
   const { activeElement } = root.getRootNode() as Document | ShadowRoot;
   return activeElement ?? document.activeElement;
 }
+/** Whether somebody types in this element right now, or in a field in it. */
+export function hasCursor(root: HTMLElement, element: Element): boolean {
+  const focused = focusedIn(root);
+  return focused instanceof HTMLInputElement && element.contains(focused);
+}
 /** Gives it to the first of these that takes it. */
 export function focusFirst(elements: Iterable<Element>): void {
   for (const element of elements) {

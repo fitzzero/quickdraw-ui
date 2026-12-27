@@ -81,6 +81,31 @@ export const shift = (sits: Sits, spare: number): number =>
 
 /** A box by its number, in the part that it's in. */
 export type Home = readonly [part: Part, at: number];
+/**
+ * The way to a box that something stands at, from the outside in: a list, and then the box in the row that it's open for.
+ * There is none while that box isn't there.
+ */
+export function homesOf(part: Part, at: number, numbers: readonly number[]): readonly Home[] {
+  const parts = [part, ...(part.rowsFor.get(at) ?? [])];
+  const homes = numbers.flatMap((number, k): readonly Home[] => {
+    const own = parts[k];
+    const isThere = own?.isThere[number] && own.number >= 0 && !isAway(own, number);
+    return isThere ? [[own, number]] : [];
+  });
+  return homes.length === numbers.length ? homes : [];
+}
+/** Whether a box is in something that nobody sees right now, such as a menu whose own button is scrolled away. */
+function isAway(part: Part, at: number): boolean {
+  const cell = part.list.cells[at];
+  return cell !== undefined && (part.away.has(at) || isAway(part, cell.up));
+}
+/** Says whether nobody sees something that stands at a box. */
+export function setAway(part: Part, at: number, isNow: boolean): void {
+  if (part.away.has(at) !== isNow) {
+    part.away[isNow ? "add" : "delete"](at);
+    part.moves++;
+  }
+}
 export interface Seen {
   /** Where one sees a box right now, counted from the corner of the page. */
   readonly box: Spans;
@@ -88,7 +113,6 @@ export interface Seen {
   readonly isSeen: boolean;
 }
 
-/** `homes` lead to the box from the outside in: a list, then the box in a row of it. */
 export function seenAt(
   homes: readonly Home[],
   scrolledTo: (part: Part, at: number) => number,

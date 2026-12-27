@@ -2,6 +2,7 @@
 // the engine and once without, because nobody should notice who draws.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Playing } from "#web/play";
+import { Board } from "./board";
 import { expectSame } from "./pictures";
 
 const PHONE = { width: 390, height: 844 };
@@ -306,4 +307,39 @@ test.describe("on a phone", () => {
     await page.touchscreen.tap(100, 30);
     await expect(menu(page)).toHaveCount(0);
   });
+});
+
+test("on a board it stands at its button, and goes along when somebody else pulls that elsewhere", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const text = `Home: screen, 390 x 700
+  Bar: row, 60 high
+    Title: title "Plans", rest
+    More: button "More"
+  List: rest
+  Foot: row, 60 high
+  Menu: 160 x 120, over Home, below More, right, only in open
+`;
+  const [ada, ben] = await Board.together(page, text);
+  const { x, y, wide, high } = await ada.where("Home: open");
+  await ada.press([x + wide / 2, y + high / 2]);
+  /** How far the menu is below the button, how far above it, and how far its right edge is from that of the button. */
+  const from = async (path: string): Promise<readonly number[]> => {
+    const [at, own] = [await ada.where(path), await ada.where("Home.Menu")];
+    const zoom = (await ada.where("Home")).wide / 390;
+    const [below, above] = [own.y - at.y - at.high, at.y - own.y - own.high];
+    // There is a zero below zero, and it's another one for a test.
+    return [below, above, at.x + at.wide - own.x - own.wide].map(
+      (far) => Math.round(far / zoom) + 0,
+    );
+  };
+  expect(await from("Home.Bar.More")).toEqual([APART, expect.any(Number), 0]);
+  const start = await ben.spot("Home.Bar.More");
+  await ben.press(start);
+  await ben.pull(start, await ben.spot("Home.Foot", 0.9));
+  await expect.poll(async () => (await ada.kept()).text).toMatch(/Foot: .*\n +"More"/);
+  // Below it there is no room any more. The page of whoever only looks takes a moment to get there.
+  await expect.poll(() => from("Home.Foot.More")).toEqual([expect.any(Number), APART, 0]);
+  expect([...ada.errors, ...ben.errors]).toEqual([]);
 });

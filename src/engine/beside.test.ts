@@ -6,6 +6,7 @@ import { EDGE } from "#engine/beside";
 import { BARE, type Fixture, layPage } from "#engine/fixture";
 import type { Part } from "#engine/given";
 import { layOutStanding } from "#engine/layout";
+import type { Box, Side, Tree } from "#bones/tree";
 import type { Skin } from "#skin/skin";
 import { sample } from "#twin/sample";
 
@@ -248,7 +249,7 @@ it("stands between two boxes, with one for each direction", () => {
   expect(place("Menu")).toEqual([206, 146, 60, 30]);
 });
 
-it("stands at the button in the row that somebody has pressed, or else in the first one", () => {
+it("stands at the button in the row that it's open for, and nobody sees it without that", () => {
   const tree = drawing({
     Home: screen({
       Head: box.high(50),
@@ -259,25 +260,33 @@ it("stands at the button in the row that somebody has pressed, or else in the fi
       Hint: text("Hint").over("Home").below("Chat"),
     }),
   });
-  const scrolled: Record<string, number> = {};
+  const [scrolled, cursors] = [{} as Record<string, number>, new Set<string>()];
   const values = sample(tree, "Home", { Menu: true, Hint: true });
-  const { place, part, find, rowsAt, ruler } = layPage(tree, "Home", PHONE, { scrolled, values });
-  const rows = rowsAt(part, find("Chat").at);
-  const press = (name: string, one?: Part): readonly number[] => {
-    part.rowsFor.set(find(name).at, one ? [one] : []);
+  const page = layPage(tree, "Home", PHONE, { scrolled, cursors, values });
+  const { place, part, find, rowsAt, ruler } = page;
+  const press = (name: string, one: Part): readonly number[] | "away" => {
+    const { at: own } = find(name);
+    part.rowsFor.set(own, [one]);
     layOutStanding(part, ruler);
-    return place(name).slice(0, 2);
+    return part.away.has(own) ? "away" : place(name).slice(0, 2);
   };
-  expect(rows.length).toBe(3);
+  expect(part.away).toEqual(new Set([find("Menu").at, find("Hint").at]));
+  const [first, second, third] = rowsAt(part, find("Chat").at) as [Part, Part, Part];
   // A scroll bar takes 10 at the right.
-  expect(press("Menu")).toEqual([390 - 120, 50 + 70 + GAP]);
-  expect(press("Menu", rows[2])).toEqual([390 - 120, 50 + 3 * 70 + GAP]);
-  expect(press("Hint", rows[1])).toEqual([0, 50 + 2 * 70 + GAP]);
+  expect(press("Menu", first)).toEqual([390 - 120, 50 + 70 + GAP]);
+  expect(press("Menu", third)).toEqual([390 - 120, 50 + 3 * 70 + GAP]);
+  expect(press("Hint", second)).toEqual([0, 50 + 2 * 70 + GAP]);
   scrolled["List"] = 100;
-  expect(press("Menu", rows[2])).toEqual([390 - 120, 160 + GAP]);
-  expect(part.away.has(find("Menu").at)).toBe(false);
-  expect(press("Menu", rows[0])[1]).toBeLessThan(50);
-  expect(part.away.has(find("Menu").at)).toBe(true);
+  expect(press("Menu", third)).toEqual([390 - 120, 160 + GAP]);
+  expect(press("Menu", first)).toBe("away");
+  // Whoever types in it isn't disturbed. It stays, as near to its button as the page goes.
+  cursors.add("Menu");
+  expect(press("Menu", first)).toEqual([390 - 120, 50 + 70 - 100 + GAP]);
+  cursors.clear();
+  // And with its row, it goes for good.
+  scrolled["List"] = 0;
+  first.number = -1;
+  expect(press("Menu", first)).toBe("away");
 });
 
 it("goes along to a page that repeats its part, and means the button there", () => {
@@ -320,6 +329,45 @@ it("means the button of its own part, where a part is on a page twice", () => {
   const { part } = layPage(tree, "Home", PHONE, { values });
   const hints = part.list.cells.filter(({ box: { name } }) => name === "Hint");
   expect(hints.map(({ at: hint }) => part.y[hint])).toEqual([36, 236]);
+});
+
+it("never goes round in a circle, whatever a page repeats", () => {
+  // The drawing itself has no circle, so nobody refuses it. Only on the second page and on the third, there is one.
+  const near = (side: Side, to: string): Pick<Box, "near"> => ({ near: [{ side, to }] });
+  const inside = [{ name: "Places" }, { name: "User", high: 40 }];
+  const menuOf = { name: "Menu", wide: 150, high: 80, inside: [{ name: "Out" }] };
+  const tree: Tree = {
+    boxes: [
+      {
+        ...{ name: "Desk", kind: "screen" },
+        inside: [
+          { name: "Side", inside },
+          { ...menuOf, over: "Desk", ...near("below", "Desk.Side.User") },
+        ],
+      },
+      {
+        ...{ name: "Phone", kind: "screen" },
+        // The menu stands at a button in the drawer, and the drawer at one in the menu.
+        inside: [
+          { name: "Menu", same: "Desk.Menu", over: "Phone" },
+          { name: "Drawer", same: "Desk.Side", over: "Phone", ...near("below", "Desk.Menu.Out") },
+        ],
+      },
+      {
+        ...{ name: "Card", kind: "screen" },
+        // It lies over something in itself.
+        inside: [{ name: "Copy", same: "Desk.Side", over: "Desk.Side.Places" }],
+      },
+    ],
+    arrows: [],
+  };
+  const values = { Menu: true, Drawer: true, Copy: true };
+  const phone = layPage(tree, "Phone", PHONE, { values });
+  const [, top = 0, , high = 0] = phone.place("User");
+  expect(phone.place("Menu")[1]).toBe(top + high + GAP);
+  expect(phone.find("Drawer").stands).toBeUndefined();
+  const card = layPage(tree, "Card", PHONE, { values });
+  expect(card.find("Copy").up).toBe(0);
 });
 
 it("lies in its corner when its box isn't on this page", () => {

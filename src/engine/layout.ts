@@ -6,11 +6,13 @@
 import type { Sits, Way } from "#bones/place";
 import {
   type Home,
+  homesOf,
   leastBeside,
   placeBeside,
   roomIn,
   type Seen,
   seenAt,
+  setAway,
   shift,
 } from "#engine/beside";
 import type { Part } from "#engine/given";
@@ -29,6 +31,11 @@ export interface Ruler {
   readonly bar: () => number;
   /** How far a box is scrolled. Without it, nothing is. */
   readonly scrolled?: (part: Part, at: number) => number;
+  /**
+   * Whether something is to be seen, also when nobody sees the box that it stands at. Somebody types in it, for instance: a
+   * phone makes the page smaller for its keyboard, and without the field, that would go again.
+   */
+  readonly stays?: (part: Part, at: number) => boolean;
 }
 /** The room for a page. */
 export interface Room {
@@ -325,46 +332,28 @@ class Layout {
   }
   private placeOne(part: Part, cell: Cell): void {
     const { at, up, stands = [] } = cell;
-    const seen = stands.flatMap((one) => this.seen(this.homesOf(part, at, one.at)) ?? []);
-    const { box: below } = this.seen([[part, up]]) as Seen;
-    const isAway = seen.length < stands.length || seen.some(({ isSeen }) => !isSeen);
-    if (part.away.has(at) !== isAway) {
-      part.away[isAway ? "add" : "delete"](at);
-      part.moves++;
+    const seen = stands.flatMap((one) => this.seen(homesOf(part, at, one.at)));
+    const isSeen = seen.length === stands.length && seen.every((one) => one.isSeen);
+    setAway(part, at, !isSeen && !this.ruler.stays?.(part, at));
+    const [below] = this.seen([[part, up]]);
+    if (part.away.has(at) || !below) {
+      return;
     }
     const boxes = seen.map(({ box }) => box);
     const [wide, high] = [part.w[up] ?? 0, part.h[up] ?? 0];
     const node = this.read(part, cell);
-    const least = leastBeside(cell, boxes, wide);
-    this.widen(node, Math.max(least, this.widthAcross(node, roomIn(wide))));
+    this.widen(
+      node,
+      Math.max(leastBeside(cell, boxes, wide), this.widthAcross(node, roomIn(wide))),
+    );
     const lowest = Math.max(leastOf(cell, 1), slimmest(cell, 1));
     const size = Math.max(lowest, Math.min(roomIn(high), this.need(node)));
-    const [left, top] = placeBeside(cell, boxes, [node.wide, size], below);
+    const [left, top] = placeBeside(cell, boxes, [node.wide, size], below.box);
     this.place(node, (part.x[up] ?? 0) + left, (part.y[up] ?? 0) + top, size, cell.size[1] >= 0);
   }
-  private seen(homes: readonly Home[] | undefined): Seen | undefined {
+  private seen(homes: readonly Home[]): readonly Seen[] {
     const { ruler } = this;
-    return homes && seenAt(homes, (part, at) => ruler.scrolled?.(part, at) ?? 0);
-  }
-  /** The way to a box that something stands at. In a list, that's the row that somebody has pressed, or else the first one. */
-  private homesOf(part: Part, at: number, numbers: readonly number[]): readonly Home[] | undefined {
-    const rows = part.rowsFor.get(at) ?? [];
-    const homes: Home[] = [];
-    let own = part;
-    for (const [k, number] of numbers.entries()) {
-      homes.push([own, number]);
-      const row = k + 1 < numbers.length ? (rows[k] ?? this.firstRow(own, number)) : own;
-      if (!row) {
-        return undefined;
-      }
-      own = row;
-    }
-    return own.isThere[numbers.at(-1) ?? 0] ? homes : undefined;
-  }
-  /** Of a long list, nobody knows it here. */
-  private firstRow(part: Part, at: number): Part | undefined {
-    const rows = this.ruler.rows(part, at);
-    return typeof rows === "number" ? undefined : rows[0];
+    return homes.length === 0 ? [] : [seenAt(homes, (part, at) => ruler.scrolled?.(part, at) ?? 0)];
   }
 }
 

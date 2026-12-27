@@ -2,6 +2,7 @@
 // again would only be a second opinion.
 import type { Part } from "#engine/given";
 import type { Ruler } from "#engine/layout";
+import { hasCursor } from "#web/focus";
 import type { Twin } from "#web/twin";
 
 /** A piece of a line that is drawn on its own: from which letter to which, and where it begins. */
@@ -75,6 +76,7 @@ export function newRuler(twin: Twin): WebRuler {
     },
     bar: () => (bar ??= barOf(twin)),
     scrolled: (part, at) => twin.scrolledTo(part, at),
+    stays: (part, at) => hasCursor(twin.root, twin.elementAt(part, at)),
   };
 }
 const widest = (lines: readonly Line[]): number =>

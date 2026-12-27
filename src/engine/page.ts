@@ -191,12 +191,15 @@ type Draft = { -readonly [K in keyof Cell]: Cell[K] };
 /** Now that every box has its number, what stands at another one can say at which. */
 function stand(cells: readonly Draft[], { at, beside }: Node): void {
   const cell = cells[at] as Draft;
-  cell.stands = beside.flatMap(({ near: { side, by }, to: { node, names } }) => {
+  const all = beside.map(({ near: { side, by }, to: { node, names } }): Stand => {
     const [way = 1, isAfter = true] = wayTo(side) ?? [];
     const { rows } = cells[node.at] as Draft;
     const numbers = [node.at, ...(rows ? numbersIn(rows, names) : [])] as const;
-    return [{ way, isAfter, by: by ?? cell.look.apart, at: numbers }];
+    return { way, isAfter, by: by ?? cell.look.apart, at: numbers };
   });
+  // It's open for one row only. So a second box counts when it's in the same one, or in none.
+  const [row = []] = all.map((one) => one.at).sort((one, other) => other.length - one.length);
+  cell.stands = all.filter((one) => one.at.slice(0, -1).every((number, k) => number === row[k]));
 }
 /** The numbers of a box in the rows of a list. */
 function numbersIn({ cells }: Cells, [...names]: readonly string[]): readonly number[] {

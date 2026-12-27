@@ -38,18 +38,19 @@ export interface Read {
 export function read(tree: Tree, first: Box, code: Needed | undefined): Read {
   const { nodes, objects } = written(tree, first, code);
   const [root, ...others] = nodes;
-  const standing: Node[] = [];
-  for (const node of others) {
-    if (node.box.over !== undefined) {
-      const { node: under } = nodeAt(tree, nodes, node, node.box.over) ?? {};
-      node.carrier = under && canCarry(under) ? under : root;
-      node.carrier.over.push(node);
-    }
-    if (standsBeside(factsOf(tree, node.box))) {
-      node.beside.push(...besideOf(tree, nodes, node));
-      standing.push(...(node.beside.length > 0 ? [node] : []));
-    }
+  const tops = others.filter(({ box }) => box.over !== undefined);
+  for (const node of tops) {
+    const { node: under } = nodeAt(tree, nodes, node, node.box.over ?? "") ?? {};
+    // With parts used again, one can come to lie over something in itself. Then it lies on the page.
+    node.carrier = under && canCarry(under) && !isIn(under, node) ? under : root;
+    node.carrier.over.push(node);
   }
+  for (const node of tops) {
+    // When two of them would each get their place from the other, only the first one does.
+    const beside = besideOf(tree, nodes, node).filter(({ to }) => !needs(to.node, node));
+    node.beside.push(...beside);
+  }
+  const standing = tops.filter(({ beside }) => beside.length > 0);
   for (const { over } of standing.length > 0 ? nodes : []) {
     over.splice(0, over.length, ...inTurn(over));
   }
@@ -100,8 +101,25 @@ const factsOf = (tree: Tree, box: Box): Box =>
 const canCarry = (node: Node): boolean =>
   (node.box.kind === undefined || node.box.kind === "screen") && !isList(node);
 /** Whether a box is this other one, or is in it or on top of it, however deep. */
-export const isIn = (node: Node | undefined, outer: Node): boolean =>
-  node !== undefined && (node === outer || isIn(node.carrier ?? node.within, outer));
+export function isIn(node: Node, outer: Node): boolean {
+  let at: Node | undefined = node;
+  while (at && at !== outer) {
+    at = at.carrier ?? at.within;
+  }
+  return at === outer;
+}
+/** Whether a box gets its place from this other one, over however many others. */
+function needs(node: Node, other: Node): boolean {
+  const all = new Set([node]);
+  for (const { within, carrier, beside } of all) {
+    for (const next of [within, carrier, ...beside.map(({ to }) => to.node)]) {
+      if (next) {
+        all.add(next);
+      }
+    }
+  }
+  return all.has(other);
+}
 
 /** The box at an address, as it is on this page. On another screen, that can be a part which is used again here. */
 export function nodeAt(
@@ -170,7 +188,7 @@ function inTurn(all: readonly Node[]): readonly Node[] {
       return;
     }
     seen.add(node);
-    const under = [...node.beside.map(({ to }) => to.node), node.carrier];
+    const under = node.beside.map(({ to }) => to.node);
     for (const other of all.filter((one) => under.some((box) => isIn(box, one)))) {
       add(other);
     }

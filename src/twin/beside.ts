@@ -65,11 +65,13 @@ function sizeOf(cell: Cell): readonly string[] {
   ];
 }
 
+/** By this name, a browser finds the box that something stands at. When several have the same, it takes the last one. */
+export const anchorOf = ({ id }: Cell): string => `--b${id}`;
 const cellAt = ({ cells }: Cells, at = 0): Cell => cells[at] as Cell;
 /** A box in the rows of a list has the number that it has in there. */
 function nameOf(list: Cells, [at, ...inner]: readonly number[]): string {
-  const { id, rows } = cellAt(list, at);
-  return rows ? nameOf(rows, inner) : `--b${id}`;
+  const cell = cellAt(list, at);
+  return cell.rows ? nameOf(cell.rows, inner) : anchorOf(cell);
 }
 /** Nobody has pressed any row yet, so it's the first one. */
 function whereIs(list: Cells, [at, ...inner]: readonly number[]): string {
