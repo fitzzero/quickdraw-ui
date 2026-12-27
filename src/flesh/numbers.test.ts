@@ -14,6 +14,7 @@ import {
   put,
   read,
   RICH,
+  SHADE,
 } from "#flesh/numbers";
 import type { Settled } from "#skin/skin";
 
@@ -29,21 +30,23 @@ const GLASS: Settled = {
 const LINE = { line: 1.5, round: 14 };
 const RECT = { x: 10, y: 20.5, wide: 300, high: 72 };
 
-it("keeps everything that a box has in two shapes, and finds it there again", () => {
+it("keeps everything that a box has in a few shapes, and finds it there again", () => {
   const shapes = new Shapes(1);
   shapes.tag = 4095;
-  put(shapes, RECT, 7, numbersOf(GLASS, LINE));
-  put(
-    shapes,
-    RECT,
-    7,
-    groundOf({ fill: 0x111111ff, dots: { every: 28, size: 1.5, ink: 0xff } }),
-    GROUND,
-  );
-  expect(shapes.count).toBe(4);
-  expect([0, 1, 2, 3].map((shape) => kindOf(shapes, shape))).toEqual([RICH, MORE, GROUND, MORE]);
-  expect(read(shapes, 0)).toEqual(numbersOf(GLASS, LINE));
-  expect(read(shapes, 2).slice(0, 3)).toEqual([0x111111ff, 0x111111ff, 0x111111ff]);
+  const [all, isLit, isShaded] = [
+    GLASS,
+    { ...GLASS, shadow: NOTHING },
+    { ...GLASS, glow: NOTHING },
+  ].map((state) => numbersOf(state, LINE)) as [Numbers, Numbers, Numbers];
+  // A shape has room for a shadow or for light. With both, the shadow comes first.
+  for (const one of [all, isLit, isShaded]) {
+    put(shapes, RECT, 7, one);
+  }
+  const ground = groundOf({ fill: 0x111111ff, dots: { every: 28, size: 1.5, ink: 0xff } });
+  put(shapes, RECT, 7, ground, GROUND);
+  const kinds = Array.from({ length: shapes.count }, (_, shape) => kindOf(shapes, shape));
+  expect(kinds).toEqual([SHADE, MORE, RICH, MORE, RICH, MORE, RICH, MORE, GROUND, MORE]);
+  expect([2, 4, 6, 8].map((shape) => read(shapes, shape))).toEqual([all, isLit, isShaded, ground]);
   // The number of the box stands beside its kind, and its place is as before.
   expect([(shapes.words[5] ?? 0) & 0xffff, (shapes.words[5] ?? 0) >>> 20]).toEqual([7, 4095]);
 });

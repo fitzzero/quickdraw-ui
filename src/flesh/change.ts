@@ -13,10 +13,10 @@ import {
   FADED,
   fadedBox,
   GROUND,
+  isBeside,
   isBox,
   kindOf,
   mix,
-  MORE,
   put,
   read,
   RICH,
@@ -86,7 +86,7 @@ export class Way implements Change {
     }
     for (let shape = 0; shape < shot.shapes.count; shape++) {
       const kind = kindOf(shot.shapes, shape);
-      if (kind !== MORE) {
+      if (!isBeside(kind)) {
         const trip = this.tripOf(to, shape);
         shapes.tag = numberOf(shot.shapes, shape);
         if (isBox(kind)) {

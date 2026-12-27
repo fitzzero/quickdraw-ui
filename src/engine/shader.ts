@@ -81,6 +81,13 @@ export const AWAY = `float away(vec4 area, float round) {
   return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - corner;
 }`;
 
+/** A cross from corner to corner, as thick as the edge. */
+export const CROSS = `    if (sizes.w == 2.0) {
+      vec2 slope = vec2(size.y, size.x) / length(size);
+      float down = abs(dot(here, vec2(slope.x, -slope.y)));
+      float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y)));
+      covered = max(covered, clamp(sizes.y * 0.5 + 0.5 - min(down, up), 0.0, 1.0));
+    }`;
 /**
  * Colors a filled box, its inside edge, and an optional cross from corner to corner. A soft one has all of its color
  * so far inside of its edge as its line says. Toward the edge it gets weaker, first quickly and then slowly.
@@ -91,12 +98,7 @@ export const BOX = `    float outside = away(box, sizes.x);
       color = inside * (1.0 - pow(1.0 - inside.a, 1.0 - far)) / inside.a;
     } else {
     float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
-    if (sizes.w == 2.0) {
-      vec2 slope = vec2(size.y, size.x) / length(size);
-      float down = abs(dot(here, vec2(slope.x, -slope.y)));
-      float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y)));
-      covered = max(covered, clamp(sizes.y * 0.5 + 0.5 - min(down, up), 0.0, 1.0));
-    }
+${CROSS}
     color = mix(inside, rim, covered) * clamp(0.5 - outside, 0.0, 1.0);
     }`;
 
@@ -105,11 +107,8 @@ export const CLIP = `  if (sizes.z > 0.0) {
     color *= clamp(0.5 - away(seen, sizes.z), 0.0, 1.0);
   }`;
 
-/**
- * Colors a pixel by how much of it the shape covers. `away` is the distance to the edge of a box
- * with round corners, below zero inside of it. What another program adds stands between a picture and a box.
- */
-export const fragmentWith = ({ declares, does }: More): string => `#version 300 es
+/** What a pixel knows of its shape. */
+export const HEAD = `#version 300 es
 precision highp float;
 in vec2 point;
 flat in vec4 box;
@@ -120,8 +119,13 @@ flat in vec4 rim;
 flat in vec4 sizes;
 uniform highp sampler2D store;
 out vec4 color;
-${AWAY}
-${declares}
+${AWAY}`;
+
+/**
+ * Colors a pixel by how much of it the shape covers. `away` is the distance to the edge of a box
+ * with round corners, below zero inside of it.
+ */
+export const FRAGMENT = `${HEAD}
 void main() {
   vec2 size = box.zw - box.xy;
   vec2 here = point - box.xy;
@@ -135,11 +139,10 @@ void main() {
     if (rim.a > 0.0) {
       color = inside * (rim.a > 0.75 ? 1.0 - color.r : color.r);
     }
-  }${does} else {
+  } else {
 ${BOX}
   }
 ${CLIP}
 }`;
-export const FRAGMENT = fragmentWith({ declares: "", does: "" });
 /** All that the bones need. */
 export const PLAIN: Program = { vertex: VERTEX, fragment: FRAGMENT };

@@ -4,7 +4,7 @@ import type { Shot } from "#engine/flesh";
 import type { Part } from "#engine/given";
 import type { Places } from "#engine/places";
 import { CROSSED, type Rect, SHAPE, type Shapes } from "#engine/shape";
-import { isBox, kindOf, MORE, RICH } from "#flesh/numbers";
+import { isBeside, isBox, kindOf, RICH } from "#flesh/numbers";
 
 /** The shapes of one box, in the order in which they're drawn. */
 export interface Own {
@@ -32,7 +32,7 @@ export class Index {
     }
     for (let shape = 0; shape < shapes.count; shape++) {
       const kind = kindOf(shapes, shape);
-      if (kind !== MORE) {
+      if (!isBeside(kind)) {
         const own = this.ownOf(shape);
         (isBox(kind) ? own.boxes : own.words).push(shape);
       }

@@ -11,6 +11,8 @@ export const MORE = 5;
 export const GROUND = 6;
 /** A picture with colors of its own, on its way in or out. */
 export const FADED = 7;
+/** Only the shadow of the box behind it, which has light around it as well. A shape has room for one of the two. */
+export const SHADE = 8;
 
 /**
  * First the colors: three for the fill, three for the edge, the shadow, the light. Then which way fill and edge run,
@@ -141,23 +143,27 @@ const sizes = (one = 0, other = 0): number =>
 const bytes = (all: Numbers): number =>
   all.reduce((word, way, k) => word | ((Math.round(way * STEPS) & 255) << (k * 8)), 0) >>> 0;
 
-/** Puts a box on the list, or the ground. It takes two shapes. */
+/** Puts a box on the list, or the ground. It takes two shapes, and four with both a shadow and light. */
 export function put(shapes: Shapes, rect: Rect, place: number, all: Numbers, kind = RICH): void {
-  const { x, y, wide, high } = rect;
-  const at = shapes.next(x, y, wide, high, place, kind);
+  // The ground keeps its dots where others have their light.
+  const isLit = kind === GROUND || (kind !== SHADE && seenOf(all[LIGHT]) > 0);
+  if (isLit && seenOf(all[SHADOW]) > 0) {
+    put(shapes, rect, place, onlyShadow(all), SHADE);
+  }
+  const at = shapes.next(rect.x, rect.y, rect.wide, rect.high, place, kind);
   const more = shapes.next(0, 0, 0, 0, place, MORE);
   // The list may have moved to a larger memory by now.
   const { words } = shapes;
-  const [from = 0, via = 0, to = 0, edgeFrom = 0, edgeVia = 0, edgeTo = 0] = all;
-  words[at + 4] = bytes(all.slice(8, 12));
+  const take = (from: number, end = from + 1): Numbers => all.slice(from, end);
+  words[at + 4] = bytes(take(8, 12));
   words[at + 6] = sizes(all[ROUND], all[LINE]);
-  words[at + 7] = from;
-  words[at + 8] = edgeFrom;
-  words.set([via, to, edgeVia, edgeTo, sizes(all[12], all[13])], more);
-  words[more + 6] = sizes(all[14], all[15]);
-  words[more + 7] = all[SHADOW] ?? 0;
-  words[more + 8] = all[LIGHT] ?? 0;
+  words.set([...take(0), ...take(3)], at + 7);
+  words.set([...take(1, 3), ...take(4, 6)], more);
+  words[more + 4] = isLit ? sizes(0, all[15]) : sizes(all[12], all[13]);
+  words[more + 6] = isLit ? sizes(all[14], 1) : 0;
+  words.set(take(isLit ? LIGHT : SHADOW), more + 7);
 }
+const onlyShadow = (all: Numbers): Numbers => all.map((one, k) => (k < SHADOW ? 0 : one));
 
 const signed = (half: number): number => (half << 16) >> 16;
 const halves = (word = 0): readonly [number, number] => [
@@ -169,21 +175,37 @@ export const kindOf = ({ words }: Shapes, shape: number): number =>
   ((words[shape * SHAPE + 5] ?? 0) >>> 16) & 15;
 export const isBox = (kind: number): boolean =>
   kind === RICH || kind === GROUND || kind === BOX || kind === CROSSED;
+/** It belongs to the shape beside it, and says nothing by itself. */
+export const isBeside = (kind: number): boolean => kind === MORE || kind === SHADE;
+/** A shadow or light. */
+type Around = readonly [far: number, soft: number, ink: Color];
+const NOTHING: Around = [0, 0, 0];
+/** What lies around the box, as this shape says it. */
+function aroundOf({ words }: Shapes, shape: number): { shadow: Around; light: Around } {
+  const more = (shape + 1) * SHAPE;
+  const [[falls, soft], [grows, isLit]] = [halves(words[more + 4]), halves(words[more + 6])];
+  const ink = words[more + 7] ?? 0;
+  return isLit > 0
+    ? { shadow: NOTHING, light: [grows, soft, ink] }
+    : { shadow: [falls, soft, ink], light: NOTHING };
+}
 /** The numbers of a box that is on a list already, also of a flat one. */
-export function read({ words }: Shapes, shape: number): Numbers {
+export function read(shapes: Shapes, shape: number): Numbers {
+  const { words } = shapes;
   const at = shape * SHAPE;
   const [round, line] = halves(words[at + 6]);
   const [fill = 0, edge = 0] = words.subarray(at + 7, at + 9);
-  const kind = ((words[at + 5] ?? 0) >>> 16) & 15;
+  const kind = kindOf(shapes, shape);
   if (kind === BOX || kind === CROSSED) {
     return [fill, fill, fill, edge, edge, edge, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, line, round];
   }
-  const more = at + SHAPE;
-  const [via = 0, to = 0, edgeVia = 0, edgeTo = 0] = words.subarray(more, more + 4);
+  const [via = 0, to = 0, edgeVia = 0, edgeTo = 0] = words.subarray(at + SHAPE, at + SHAPE + 4);
   const ways = [0, 8, 16, 24].map((by) => (((words[at + 4] ?? 0) << (24 - by)) >> 24) / STEPS);
+  const { shadow: own, light } = aroundOf(shapes, shape);
+  const hasShade = shape > 1 && kindOf(shapes, shape - 2) === SHADE;
+  const shadow = hasShade ? aroundOf(shapes, shape - 2).shadow : own;
   return [
-    ...[fill, via, to, edge, edgeVia, edgeTo, words[more + 7] ?? 0, words[more + 8] ?? 0],
-    ...ways,
-    ...[...halves(words[more + 4]), ...halves(words[more + 6]), line, round],
+    ...[fill, via, to, edge, edgeVia, edgeTo, shadow[2], light[2]],
+    ...[...ways, shadow[0], shadow[1], light[0], light[1], line, round],
   ];
 }
