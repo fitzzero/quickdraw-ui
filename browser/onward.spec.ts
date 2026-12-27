@@ -181,6 +181,20 @@ always("nobody is called back who has gone on in the meantime", async (page) => 
   }
 });
 
+always("whoever presses a button that stays is still there, whatever it brings", async (page) => {
+  // A press on this one also brings the field.
+  await button(page, "Mute").evaluate((one) => {
+    const { app } = window as unknown as Desk;
+    one.addEventListener("click", () => app.set({ is: "changing", draft: "Night walk" }));
+  });
+  for (const press of Object.values(HANDS)) {
+    await press(button(page, "Mute"));
+    await expect(field(page, "Chat title")).toBeVisible();
+    await expectNow(page, { on: "Mute" });
+    await set(page, { is: "shown" });
+  }
+});
+
 always("a field that somebody else brings takes the focus from nobody", async (page) => {
   await set(page, { is: "changing", draft: "Night walk" });
   await expectNow(page, { on: "nothing" });
