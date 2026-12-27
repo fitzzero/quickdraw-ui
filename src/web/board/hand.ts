@@ -54,6 +54,7 @@ export class Hand {
     on("pointermove", (event) => this.move(event));
     on("pointerup", (event) => this.up(event));
     on("pointercancel", (event) => this.leave(event));
+    on("lostpointercapture", (event) => this.fingers.has(event.pointerId) && this.leave(event));
     on("pointerleave", () => this.hover(undefined));
     on(
       "contextmenu",
@@ -82,6 +83,15 @@ export class Hand {
     );
     for (const name of ["gesturestart", "gesturechange", "gestureend"]) {
       canvas.addEventListener(name, (event) => this.gesture(event), { signal });
+    }
+    window.addEventListener("blur", () => this.blur(), { signal });
+  }
+  private blur(): void {
+    if (this.fingers.size > 0) {
+      this.fingers.clear();
+      this.surface.isHeld = false;
+      this.zoom.end();
+      this.cancel();
     }
   }
   /** Only Safari knows these. On a phone they come along with the fingers, and those are enough. */

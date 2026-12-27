@@ -59,13 +59,22 @@ export class Stage {
     this.painter = this.newPainter();
     onDensity(() => this.wake(), parts.signal);
     onPaper(canvas, surface, () => this.paint, parts.signal);
-    canvas.addEventListener("webglcontextlost", (event) => {
-      event.preventDefault();
-      this.painter = undefined;
-    });
-    canvas.addEventListener("webglcontextrestored", () => {
-      this.renew(this.paint);
-    });
+    canvas.addEventListener(
+      "webglcontextlost",
+      (event) => {
+        event.preventDefault();
+        this.stopWarm();
+        this.painter = undefined;
+      },
+      { signal: parts.signal },
+    );
+    canvas.addEventListener(
+      "webglcontextrestored",
+      () => {
+        this.renew(this.paint);
+      },
+      { signal: parts.signal },
+    );
   }
   /** Whether this browser can draw it at all. */
   get canDraw(): boolean {

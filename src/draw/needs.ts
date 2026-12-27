@@ -42,7 +42,6 @@ export interface Rows<V> {
 type Text<T> = T extends string ? T : never;
 type Nothing = Readonly<Record<never, never>>;
 type Has<F, Fact extends string> = [Extract<F, Fact>] extends [never] ? false : true;
-type FactsOf<B> = B extends Drawn<unknown, infer F, unknown> ? F : never;
 type Inside<B> = B extends Drawn<unknown, unknown, infer In> ? In : never;
 /** Several objects as one, so that a message shows what is in it. */
 type Flat<T> = T extends infer U ? { -readonly [N in keyof U]: U[N] } : never;
@@ -81,9 +80,9 @@ type Alone<K, F> = K extends keyof Used
     : never;
 
 /** The states that the boxes inside know. It's a property, or a message would show the helper's name. */
-interface States<In> {
+interface States<D, In> {
   readonly of: {
-    [N in keyof In]: FactsOf<In[N]> extends infer F
+    [N in keyof In]: Seen<D, In[N]> extends [unknown, infer F, unknown]
       ? F extends `only in ${infer S}`
         ? S
         : never
@@ -119,11 +118,15 @@ type Seen<D, B> =
   B extends Drawn<infer K, infer F, infer In>
     ? Has<F, `same as ${string}`> extends true
       ? Seen<D, Find<D, Repeated<F>>> extends [infer OfPart, infer FactsOfPart, infer InPart]
-        ? [OfPart, F | Extract<FactsOfPart, "says" | "disabled" | `to ${string}`>, InPart]
+        ? [OfPart, F | Lent<F, FactsOfPart>, InPart]
         : never
       : [K, F, In]
     : never;
 type Repeated<F> = F extends `same as ${infer A}` ? A : never;
+/** What counts here as well when the part says it. Its state only does as long as the box says none itself. */
+type Lent<F, P> =
+  | Extract<P, "says" | "disabled" | `to ${string}`>
+  | (Has<F, `only in ${string}`> extends true ? never : Extract<P, `only in ${string}`>);
 
 /**
  * `[address, value]` for each box inside. A third word says that code can leave it out. M is
@@ -143,7 +146,7 @@ type Need<D, K, F, In, P extends string, M> =
       ? OnTop<Together<D, K, F, In, Closing>, F, P, M>
       : Has<F, `same as ${string}`> extends true
         ? Lasting<Pair<P, Together<D, K, F, In, Nothing>, M>, F>
-        : Lasting<Among<K, F, States<In>["of"], P, M>, F> | Needs<D, In, `${P}.`, M>;
+        : Lasting<Among<K, F, States<D, In>["of"], P, M>, F> | Needs<D, In, `${P}.`, M>;
 /** Code may leave out what the drawing says nobody can use. But its words are needed, when it has none. */
 type Lasting<E, F> =
   Has<F, "disabled"> extends true
@@ -207,7 +210,7 @@ type Key<P, Names> =
 /** What everything inside a box needs, by name. `is` says its state: one, several, or none. */
 type Values<D, In> =
   Needs<D, In, "", never> extends infer E
-    ? [ByName<E>, States<In>["of"]] extends [infer Names, infer S]
+    ? [ByName<E>, States<D, In>["of"]] extends [infer Names, infer S]
       ? WithOptional<
           {
             [T in E | ([S] extends [never] ? never : ["is", S | readonly S[] | null]) as T extends [

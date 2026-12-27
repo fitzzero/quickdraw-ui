@@ -16,9 +16,12 @@ import { format, Store } from "./store";
 export function writeResults(home: string): Map<Round, Collected> {
   const rounds = new Map(ROUNDS.map((round) => [round, collect(home, round)]));
   const path = join(home, "RESULTS.md");
-  const summary = join(home, "results", "summary.md");
+  const written = (name: string): string | undefined => {
+    const file = join(home, "results", name);
+    return existsSync(file) ? readFileSync(file, "utf8").trim() : undefined;
+  };
   const page = report(rounds, {
-    summary: existsSync(summary) ? readFileSync(summary, "utf8").trim() : undefined,
+    ...{ summary: written("summary.md"), later: written("later.md") },
     notesOf: (round) => new Store(home, round).notes(),
   });
   writeFileSync(path, page);

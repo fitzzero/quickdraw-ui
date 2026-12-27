@@ -97,6 +97,8 @@ export class Die {
       }
     });
     on("cancel", () => this.around.end());
+    canvas.addEventListener("lostpointercapture", () => this.around.end(), { signal });
+    window.addEventListener("blur", () => this.around.end(), { signal });
     const watcher = new ResizeObserver(() => {
       this.measure();
       surface.ears.wake();

@@ -79,6 +79,19 @@ it("shows the first state, also beside what is always there", () => {
   expect(seen(both)).toEqual(["Page", "List", "Head", "Row"]);
 });
 
+it("shows an example like any other words, and it takes as much room", () => {
+  const page = (words: string): Laid =>
+    pageOf(`Page: screen, 390 x 844
+  Row: row
+    Who: text ${words}
+    Role: text "Warden"
+  Save: button ${words}`);
+  const [example, fixed] = [page('"Ada", example'), page('"Ada"')];
+  expect(example.part.words).toEqual(["", "", "Ada", "Warden", "Ada"]);
+  const { words, x, y, w, h } = fixed.part;
+  expect(example.part).toMatchObject({ words, x, y, w, h });
+});
+
 it("shows what lies on top only when somebody has to do with it", () => {
   const laid = pageOf(`Page: screen
   Ask: 200 high, over Page

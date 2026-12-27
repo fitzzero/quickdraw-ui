@@ -60,6 +60,11 @@ export interface Facts {
   readonly kind?: Kind;
   /** What the screen says. Without them, code gives the words. */
   readonly words?: string;
+  /**
+   * Those words are only an example, such as a name in a list. One sees them where somebody draws. In a page that runs
+   * nobody does, because code gives the real ones.
+   */
+  readonly example?: true;
   /** What is inside goes from left to right. Without it, from top to bottom. */
   readonly row?: true;
   readonly wide?: number;

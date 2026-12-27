@@ -13,7 +13,7 @@ The drawing says what is there. Code decides which state shows, how many of a li
 | 3 screen               | `Home: screen, 1280 x 800`                                     | `Home: screen.wide(1280).high(800)({ … })`                                                    |
 | 4 side by side         | `row`. Without it, from top to bottom                          | `row({ … })` or `column({ … })`, also `service.column({ … })`. Only a screen may leave it out |
 | 5 kind                 | `Save: button`, `Mute: switch, on`, `Send: button, disabled`   | `Save: button`, `Mute: toggle.on`, `Send: button.disabled`                                    |
-| 6 words                | `Save: button "Save changes"`                                  | `Save: button("Save changes")`                                                                |
+| 6 words                | `Save: button "Save changes"`, `Who: text "Ada", example`      | `Save: button("Save changes")`, `Who: text("Ada").example`                                    |
 | 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`                      | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`                                              |
 | 8 many                 | `many`                                                         | `.many`                                                                                       |
 | 9 state                | `only in empty`                                                | `.onlyIn("empty")`, or `.states({ empty: { … } })` when all inside have one                   |
@@ -25,6 +25,8 @@ The drawing says what is there. Code decides which state shows, how many of a li
 | 15 step                | `step "The phone first": show Phone, look at Phone`            | It belongs to presentations, and this test hasn't asked about it                              |
 
 A kind is one of title, text, picture, button, link, field, switch and 3D model on a screen, and one of service, database, files, queue, job and external in a back end. In typed code a switch is a `toggle` and a 3D model a `model`, because `switch` is taken and a name can't start with a number.
+
+Words can be an example, such as "Ada" for a name in a list. One sees them where somebody draws, and on a page without code. In a page that runs nobody ever does, because code has to give the real ones, exactly as for a box without any words. That goes with whatever shows words: a title, a text, a button, a link, a field or a switch.
 
 From one box to another there is one arrow, because two couldn't be told apart. And on each side a box stands beside one other box, so `right of` is said once, like every other fact.
 
@@ -46,7 +48,9 @@ One line is one box.
              on: a switch that is on, or the button or link of the page one is on, such as a tab.
              disabled: a button, link, field or switch that is there but can't be used
  6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too.
-             Links, fields and switches say something as well: "Mute": switch
+             Links, fields and switches say something as well: "Mute": switch.
+             example: whatever only the app knows, such as a name, a number or a time. Who: text "Ada", example.
+             Count: text "12 people", example. In a list each row says its own. Without `example`, all of them say "Ada"
  7 size      280 wide, 64 high, 12 thick (a solid slab). Without a size a box is as big as what is inside,
              and across it fills the box around it. But in a row, a button, link, field or switch
              keeps its own height, in the middle, and so does a picture or 3D model with a height.
@@ -93,6 +97,7 @@ add Save -> Confirm: closes                       if it's there already, it says
 
 - **Marks won against Blocks,** the other wording, with all of its words. Only one choice was clear: states. In Blocks they have a line of their own, `state empty`, and Claude's small model took it for a box. The other three models read both wordings equally well. So apart from states, the words of Blocks would do as well.
 - **`row` and `column` in typed code** came out of the first round. Nothing said that a plain box stacks its insides, and in back ends Claude's models mostly put them side by side. Gemini's never needed the word. Now nobody has to guess. The short text shows it by its lines.
+- **`example` is a word like `on`,** because it comes and goes without touching the words. Said as `example "Ada"`, it read a bit worse, and models drew less with `such as "Ada"`.
 - **Both read equally well.** The short text is the shortest, and typed code takes a quarter more tokens. HTML takes twice as many, and JSON four times.
 
 ## What a reader needs to be told

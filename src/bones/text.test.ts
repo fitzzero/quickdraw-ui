@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { resolve as checkTree } from "#bones/resolve";
+import { NEEDS_WORDS, ONLY_SPOKEN, resolve as checkTree } from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
 import { type Box, entries, equal, type Facts, type Tree } from "#bones/tree";
 
@@ -48,6 +48,8 @@ it.each<[line: string, facts: Facts]>([
   ['Hint: text "No chats yet."', { kind: "text", words: "No chats yet." }],
   ['Hint: text "Say \\"hi\\", or\\nnot"', { kind: "text", words: 'Say "hi", or\nnot' }],
   ['"Hint": link', { kind: "link", words: "Hint" }],
+  ['Hint: text "Ada", example, 90 wide', { kind: "text", words: "Ada", example: true, wide: 90 }],
+  ['"Hint": button, example', { kind: "button", words: "Hint", example: true }],
   ["Hint: switch", { kind: "toggle" }],
   ["Hint: 3D model, 200 x 160", { kind: "model", wide: 200, high: 160 }],
   ["Hint: 280 wide, 12 thick", { wide: 280, thick: 12 }],
@@ -98,6 +100,42 @@ it.each<[line: string, left: string, wrong?: string]>([
   ],
 ])("reads how something is that one can use: %s", (line, left, wrong) => {
   expect(again(line)).toEqual({ text: `${left}\n`, wrong: wrong ? [`line 1: ${wrong}`] : [] });
+});
+
+it.each<[line: string, left: string, wrong?: string]>([
+  ['Who: text, example "Ada"', 'Who: text "Ada", example'],
+  ['Who: example, "Ada", text', 'Who: text "Ada", example'],
+  ["Who: text, example", "Who: text", `\`example\` is left out: ${NEEDS_WORDS}`],
+  ["Who: same as Shop, example", "Who: same as Shop", `\`example\` is left out: ${NEEDS_WORDS}`],
+  ['Who: picture "Ada", example', 'Who: picture "Ada"', `\`example\` is left out: ${ONLY_SPOKEN}`],
+  // The title of a page is never one, because nobody asks code for it.
+  ['Who: screen "Ada", example', 'Who: screen "Ada"', `\`example\` is left out: ${ONLY_SPOKEN}`],
+  // Whatever takes the words away takes that along, and says one thing about one mistake.
+  [
+    'Who: "Ada", example',
+    "Who",
+    '`"Ada", example` is left out: "Who" says something, so it needs a kind, such as text or button',
+  ],
+  [
+    'Who: button "", example',
+    "Who: button",
+    '`"", example` is left out: a button needs words, because not everybody can see it',
+  ],
+  [
+    'Who: text "Ada", exampel',
+    'Who: text "Ada"',
+    "I don't know `exampel`, so it's left out. Did you mean `example`?",
+  ],
+  [
+    'Who: text "Ada", example "Ben"',
+    'Who: text "Ada"',
+    '`example "Ben"` is left out: it contradicts what this line says before',
+  ],
+])("reads that words are only an example: %s", (line, left, wrong) => {
+  expect(again(`Shop\n${line}`)).toEqual({
+    text: `Shop\n${left.includes("screen") ? "\n" : ""}${left}\n`,
+    wrong: wrong ? [`line 2: ${wrong}`] : [],
+  });
 });
 
 it("knows in which state of the box around it a box is there", () => {
@@ -332,4 +370,16 @@ it("refuses the four names and sizes that short text could not bring back", () =
   });
   expect(huge.tree.boxes[0]).toEqual({ name: "Home" });
   expect(huge.wrong).toHaveLength(3);
+});
+
+it("keeps backslashes in a box's name when its words are the same", () => {
+  const { tree, wrong } = checkTree({
+    boxes: [
+      { name: String.raw`Yes\no`, kind: "button", words: String.raw`Yes\no` },
+      { name: String.raw`A\u0042`, kind: "text", words: String.raw`A\u0042` },
+    ],
+    arrows: [],
+  });
+  expect(wrong).toEqual([]);
+  expect(readText(writeText(tree))).toEqual({ tree, wrong: [] });
 });

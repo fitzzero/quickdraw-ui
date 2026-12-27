@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { change } from "#bones/lines";
+import { NEEDS_WORDS, ONLY_SPOKEN } from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
 import { equal } from "#bones/tree";
 
@@ -528,6 +529,42 @@ add Chat.Confirm.Buttons.Cancel -> Chat.Details.Members.Member.Name`,
   expect(short.wrong).toEqual([]);
   expect(equal(short.tree, whole.tree)).toBe(true);
   expect(writeText(short.tree)).toContain("        Send: button, 64 wide\n");
+});
+
+describe("words that are only an example", () => {
+  const { tree } = readText(`Hoard: screen, 390 x 844
+  Dragon: row, many
+    Who: text "Ada"
+    Role: text "Warden", example
+    Age: text
+    Face: picture`);
+  it.each<[line: string, says: string]>([
+    ["set Who: example", "Who: example"],
+    // The words of an example can change, and it's still one.
+    ['set Role: text "Smith"', 'Role: text "Smith" (was text "Warden")'],
+    ['set Who: example "Ben"', 'Who: text "Ben" (was text "Ada"), example'],
+    ["set Role: not example", "Role: no longer example"],
+    ["set Role: button", 'Role: button "Warden" (was text "Warden")'],
+    // It goes with the words, and with whatever shows them. Nobody has to say so.
+    ["set Role: picture", 'Role: picture "Warden" (was text "Warden"), no longer example'],
+    ["set Role: same as Face", 'Role: same as Hoard.Face, no longer text "Warden", example'],
+    ["set Who: not example", "Who stays as it is"],
+    [
+      'add Dragon.Lair: text "Under the hill", example',
+      'new Lair: text "Under the hill", example, in Dragon',
+    ],
+    ["set Age: example", `\`example\` is left out: ${NEEDS_WORDS}`],
+    ["set Face: example", `\`example\` is left out: ${NEEDS_WORDS}`],
+    [
+      'set Face: "Me", example',
+      `Face: picture "Me" (was picture) / \`example\` is left out: ${ONLY_SPOKEN}`,
+    ],
+  ])("%s", (line, says) => {
+    const { did, wrong } = change(tree, line);
+    expect([...did.map((one) => one.says), ...wrong.map(({ what }) => what)].join(" / ")).toBe(
+      says,
+    );
+  });
 });
 
 describe("what somebody can use", () => {

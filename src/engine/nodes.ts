@@ -1,6 +1,6 @@
 // The boxes of a screen, or of one row, before they stand in line: which of them is in which one, what lies over what, and
 // what stands at another box. page.ts makes its list of them.
-import { find, insideOf, partOf } from "#bones/address";
+import { find, insideOf, partOf, whole } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import type { Way } from "#bones/place";
 import type { Box, Entry, Near, Side, Tree } from "#bones/tree";
@@ -91,9 +91,6 @@ const fresh = (box: Box): Pick<Node, "box" | "inside" | "over" | "beside" | "at"
   beside: [],
   at: -1,
 });
-/** What is known about a box, with all that it has from the part that it repeats. */
-const factsOf = (tree: Tree, box: Box): Box =>
-  box.same === undefined ? box : { ...partOf(tree, box), ...box };
 
 // --- which box an address means here
 
@@ -164,13 +161,16 @@ const WAYS: Readonly<Partial<Record<Side, readonly [way: Way, isAfter: boolean]>
 };
 /** Which way it is from a box to its side, and whether that comes after the box. */
 export const wayTo = (side: Side): readonly [way: Way, isAfter: boolean] | undefined => WAYS[side];
-/** Whether something on top stands at another box, and not in a corner of what it lies on. */
-export const standsBeside = ({ over, near = [] }: Box): boolean =>
-  over !== undefined && near.some(({ side }) => wayTo(side));
+/**
+ * Whether something on top stands at another box, and not in a corner of what it lies on. A part used again also says that,
+ * but it only does so where it lies on top itself.
+ */
+export const standsBeside = (tree: Tree, box: Box): boolean =>
+  box.over !== undefined && whole(tree, box).near?.some(({ side }) => wayTo(side)) === true;
 /** For each direction, the first one counts. One that isn't on this page can't say anything. */
 function besideOf(tree: Tree, nodes: readonly Node[], node: Node): Node["beside"] {
   const known = new Set<Way>();
-  return (factsOf(tree, node.box).near ?? []).flatMap((near) => {
+  return (whole(tree, node.box).near ?? []).flatMap((near) => {
     const [way] = wayTo(near.side) ?? [];
     const to = way === undefined || known.has(way) ? undefined : nodeAt(tree, nodes, node, near.to);
     if (way === undefined || !to) {

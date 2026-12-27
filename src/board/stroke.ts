@@ -140,8 +140,7 @@ interface DeadBox {
 }
 
 function reviveDead({ box, suffix, strokeId }: DeadBox, later: StepSince): string | undefined {
-  const again = rebornIn(box, strokeId, later);
-  return again && again + suffix;
+  return rebornIn(box, strokeId, later, suffix);
 }
 
 function stepLaterStroke(

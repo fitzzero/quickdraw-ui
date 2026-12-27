@@ -219,16 +219,17 @@ function openCalls(rounds: ReadonlyMap<Round, Collected>): string {
   return each.length === 0 ? all : `${all} These are open: ${each.join(", ")}.`;
 }
 
-/** What somebody wrote by hand: what a builder has to know, and notes about a round. */
+/** What somebody wrote by hand: what a builder has to know, notes about a round, and what was asked after both. */
 export interface Written {
   readonly summary: string | undefined;
+  readonly later: string | undefined;
   readonly notesOf: (round: Round) => string | undefined;
 }
 
 /** The whole page, from the marked answers of every round and what somebody wrote about them. */
 export function report(
   rounds: ReadonlyMap<Round, Collected>,
-  { summary, notesOf }: Written,
+  { summary, later, notesOf }: Written,
 ): string {
   const [first, mixed, full] = ROUNDS.map((round) => rounds.get(round)) as [
     Collected,
@@ -262,6 +263,7 @@ export function report(
         ]
       : []),
     ...(hasFull ? [...fullRound(full, limits), ...noted("2")] : []),
+    ...(later === undefined ? [] : ["## Words that came later", later]),
     "## What it took",
     openCalls(rounds),
     countTable(rounds),

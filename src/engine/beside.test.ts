@@ -311,6 +311,19 @@ it("goes along to a page that repeats its part, and means the button there", () 
   expect(closed.part.isThere[closed.find("User menu").at]).toBe(false);
 });
 
+it("doesn't look for a button where its part stands between others, and not on top", () => {
+  const tree = drawing({
+    Desk: screen({
+      User: button("User").high(40),
+      "User menu": column.high(80).over("Desk").above("Desk.User")({ Out: button("Out") }),
+    }),
+    Phone: screen({ User: same("Desk.User"), "User menu": same("Desk.User menu") }),
+  });
+  const { find, place } = layPage(tree, "Phone", PHONE);
+  expect(find("User menu").stands).toBeUndefined();
+  expect(place("User menu")[2]).toBe(400);
+});
+
 it("means the button of its own part, where a part is on a page twice", () => {
   const tree = drawing({
     Card: column({

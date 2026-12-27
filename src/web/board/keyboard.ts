@@ -104,8 +104,14 @@ export class Keyboard {
       return true;
     }
     if (isBoard || ctrlKey || metaKey) {
+      const hadAct = surface.act !== undefined;
       // Outside a field, WebKit would leave the page on Backspace.
-      return takeKey(event, surface, field) || (isBoard && key === "Backspace");
+      const isTaken = takeKey(event, surface, field) || (isBoard && key === "Backspace");
+      if (hadAct && !surface.act) {
+        this.hand.cancel();
+        this.hand.turn();
+      }
+      return isTaken;
     }
     // With a button of a bar in the focus, Enter presses that one. But a letter is still that of a tool.
     return (

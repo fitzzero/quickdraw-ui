@@ -20,7 +20,8 @@ test("the same lines in the same order for every kind, and what doesn't fit one 
     ),
   );
   expect(await names).toEqual([
-    ...["Name", "Close", "Copy its address", "What it is: Button", "What it says"],
+    ...["Name", "Close", "Copy its address", "What it is: Button"],
+    ...["What it says", "Only an example"],
     ...[
       "Wide",
       "Wide: as its words",
@@ -276,6 +277,8 @@ test("one finds every line with keys alone, and gets back to the board", async (
   await page.keyboard.up("Tab");
   await expect(field(board, "What it says")).toBeFocused();
   await expect(field(board, "What it says")).toHaveValue("Buy");
+  await page.keyboard.press("Tab");
+  await expect(named(board, "Only an example")).toBeFocused();
   // The nine places are one stop, and the arrows go through them.
   for (let k = 0; k < 5; k++) {
     await page.keyboard.press("Tab");
@@ -318,6 +321,32 @@ test("a name that is taken gets a number, and one hears that", async ({ page }) 
   await expect(field(board, "Name")).toHaveValue("Coins 2");
   await named(board, "Copy its address").click();
   await expect(board.part("say")).toHaveText("Copied.");
+  expect(board.errors).toEqual([]);
+});
+
+test("what it says can be only an example, and then its name isn't made of that", async ({
+  page,
+}) => {
+  const board = await edit(page, "Hoard.Coins.Crown.Sell");
+  const example = named(board, "Only an example");
+  await expect(example).toHaveAttribute("aria-pressed", "false");
+  await example.click();
+  await expect(example).toHaveAttribute("aria-pressed", "true");
+  expect(await lineOf(board, "Button")).toBe('Button: button "Sell", example');
+  await expect(field(board, "Name")).toHaveValue("Button");
+  // It can say something else, and that's an example again.
+  await expect(field(board, "What it says")).toHaveValue("Sell");
+  await field(board, "What it says").fill("Sell for 40");
+  await page.keyboard.press("Enter");
+  expect(await lineOf(board, "Button")).toBe('Button: button "Sell for 40", example');
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  expect(await lineOf(board, "Sell")).toBe('"Sell": button');
+  await expect(example).toHaveAttribute("aria-pressed", "false");
+  // What says nothing yet gets its words from the app anyway.
+  await field(board, "What it says").fill("");
+  await page.keyboard.press("Enter");
+  await expect(example).toHaveAttribute("aria-disabled", "true");
   expect(board.errors).toEqual([]);
 });
 

@@ -41,7 +41,7 @@ export interface Looks {
   readonly states: readonly string[];
 }
 /** Something that is so or not. */
-export type Flag = "many" | "rest" | "scrolls" | "over" | State;
+export type Flag = "many" | "rest" | "scrolls" | "over" | "example" | State;
 export interface Flagged {
   readonly flag: Flag;
   /** The word that people read for it, and what that means where the word alone doesn't say so. */
@@ -57,6 +57,8 @@ export interface About {
   readonly kinds: readonly Could[];
   /** Whether it says something, and not only its name. */
   readonly isSpoken: boolean;
+  /** Whether that is only an example. */
+  readonly example: Flagged;
   /** Whether what is in it goes from left to right. Nothing can be in some of them. */
   readonly isRow: boolean | undefined;
   readonly sizes: readonly [wide: Sized, high: Sized];
@@ -103,6 +105,7 @@ export function aboutBox(laid: Laid, path: string): About | undefined {
   const holds = cell.holds || canHold(cell);
   return {
     ...{ path, box, kinds: couldBe(laid.tree, path), isSpoken: speaks(box.kind) },
+    example: exampleOf(box),
     isRow: holds && box.same === undefined ? box.row === true : undefined,
     sizes: [sizedIn(laid, there, 0), sizedIn(laid, there, 1)],
     stands: isPage ? undefined : standsNow(there),
@@ -206,6 +209,11 @@ function flagsOf({ cell, box, home }: There, holds: boolean): readonly Flagged[]
     ...statesOf(box).map(({ state, says }) => flag(state, says)),
   ];
 }
+/** Whatever says nothing yet gets its words from the app anyway. */
+const exampleOf = ({ words, example }: Box): Flagged => ({
+  ...{ flag: "example", says: "Only an example", means: "In the app, the real words stand here" },
+  ...{ isOn: example === true, isOff: words === undefined },
+});
 /** What only a drawing in depth says, and which part this one repeats. */
 function othersOf({ thick, turned, near = [], over }: Box): readonly string[] {
   const side = ({ side: where, to, by }: Near): string =>

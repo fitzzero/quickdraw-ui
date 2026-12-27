@@ -50,6 +50,7 @@ function chainOf(box: Box, shorten: Shorten): Word[] {
   const over = box.over === undefined ? undefined : shorten(box.over);
   return [
     startWord(box, way, shorten),
+    ...flag(box.example, "example"),
     ...wayWord(box, way),
     ...flag(box.rest, "rest"),
     ...flag(box.many, "many"),

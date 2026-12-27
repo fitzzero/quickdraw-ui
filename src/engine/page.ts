@@ -1,7 +1,7 @@
 // A screen in a skin, made ready to run: one flat list of its boxes, with everything about each
 // that never changes. It's worked out once. The twin, the layout and the painter walk this list
 // and read nothing else.
-import { entryAt, find, insideOf, partOf } from "#bones/address";
+import { entryAt, find, insideOf, partOf, whole } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
 import { isSmall, type Sits, sitsAt, type Way } from "#bones/place";
@@ -296,15 +296,15 @@ const isLow = ({ along, size: [, high] }: Cell, { larger = 1 }: Skin): boolean =
 
 function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cell): Draft {
   const { tree, skin, paths } = book;
-  const part = partOf(tree, node.box);
-  const box = node.box === part ? part : { ...part, ...node.box };
+  const [part, box] = [partOf(tree, node.box), whole(tree, node.box)];
   const holds = node.inside.length + node.over.length > 0;
   const addresses = [part, node.box].map((one) => paths.get(one) ?? one.name);
   const isPage = !parent && box.kind === "screen";
   // The first box of a page is always to be seen.
   const isBare = holds && parent !== undefined && isUndrawn(box);
   const seen = { box, holds, isBare, addresses, ...around };
-  const sits = sitsOf(box, holds, around, parent !== undefined);
+  const isBeside = parent !== undefined && standsBeside(tree, node.box);
+  const sits = isBeside ? sitsBeside(box) : sitsOf(box, holds, around, parent !== undefined);
   const isWide = fillsAcross({ box, sits }, parent);
   return {
     id: book.next(),
@@ -321,7 +321,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     carries: node.over.length > 0,
     isShared: around.isShared,
     isDialog: parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part),
-    named: skin.names && namedAt({ ...seen, isWide }, isPage),
+    named: skin.names && namedAt({ ...seen, isWide, isBeside }, isPage),
     size: isPage ? NO_SIZE : sizeOf(box, skin),
     sits,
     place: around.place,
@@ -340,12 +340,10 @@ const takesOver = ({ over, near }: Box, [across, down]: Cell["sits"]): boolean =
 /** Where many things lie on top, the whole list has the place, and each of them fills it. */
 function sitsOf(box: Box, holds: boolean, around: Around, hasParent: boolean): Cell["sits"] {
   const place = !hasParent && box.over !== undefined ? undefined : box.at;
-  const [across, down] = [sitsAt(place, 0), sitsAt(place, 1)];
-  return hasParent && standsBeside(box)
-    ? [atStart(across), atStart(down)]
-    : [across, sitsDown(box, down, holds, around)];
+  return [sitsAt(place, 0), sitsDown(box, sitsAt(place, 1), holds, around)];
 }
 /** What stands at another box never fills anything. Without a word, their left or upper edges are in line. */
+const sitsBeside = ({ at }: Box): Cell["sits"] => [atStart(sitsAt(at, 0)), atStart(sitsAt(at, 1))];
 const atStart = (says: Sits): Sits => (says === "fill" ? "start" : says);
 /** What one presses isn't stretched to the height of a row. It stands in the middle of that. */
 const sitsDown = (box: Box, says: Sits, holds: boolean, { isInRow }: Around): Sits =>
@@ -422,8 +420,12 @@ const holdsUsed = (tree: Tree, { needed, inside }: Node): boolean =>
 
 /** What a box shows as its name. A part of a back end also says what it is. */
 export const nameOf = ({ name, kind }: Box): string => (isPart(kind) ? `${name} · ${kind}` : name);
-/** What a box says when code gives it no words. A part of a back end has nothing but its name. */
-export const wordsOf = (box: Box): string => box.words ?? (isPart(box.kind) ? nameOf(box) : "");
+/**
+ * What a box says when code gives it no words. A part of a back end has nothing but its name. And nobody ever takes an
+ * example for the real thing.
+ */
+export const wordsOf = (box: Box): string =>
+  box.example ? "" : (box.words ?? (isPart(box.kind) ? nameOf(box) : ""));
 
 /** Kinds that show words of their own, or that somebody can use. */
 const SPEAKS = new Set<Kind | undefined>([
@@ -445,14 +447,13 @@ const isIcon = ({ box: { kind, rest, high = 0, over, at }, isWide }: Named): boo
   const isHigh = rest || high >= TINY || (over !== undefined && sitsAt(at, 1) === "fill");
   return kind === "picture" && !(isWide && isHigh);
 };
-/** `isWide`: it's as wide as the one around it leaves room for. */
-type Named = Seen & { readonly isWide: boolean };
+/** `isWide`: it's as wide as the one around it leaves room for. `isBeside`: it lies on top and stands at another box. */
+type Named = Seen & { readonly isWide: boolean; readonly isBeside: boolean };
 function namedAt(seen: Named, isPage: boolean): Cell["named"] {
-  const { box, holds, isBare, isInLow } = seen;
+  const { box, holds, isBare, isInLow, isBeside } = seen;
   const { kind, words, many, over, at, wide } = box;
   if (holds) {
-    const isAtTop =
-      over !== undefined && !standsBeside(box) && ["fill", "start"].includes(sitsAt(at, 1));
+    const isAtTop = over !== undefined && !isBeside && ["fill", "start"].includes(sitsAt(at, 1));
     return many || isInLow || isBare || isPage ? undefined : isAtTop ? "top" : "edge";
   }
   if (words !== undefined || SPEAKS.has(kind)) {
