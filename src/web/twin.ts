@@ -66,7 +66,9 @@ export class Twin {
   /** The lists that have only some of their rows, and where they are. */
   private readonly longs = new Map<List, Spot>();
   /** Rows that somebody put elsewhere with the last change. */
-  private readonly went = new Set<Element>();
+  private went = new Set<Element>();
+  /** The same for the last change that has been settled. */
+  moved: ReadonlySet<Element> = new Set();
   /** Boxes that are there since the last change and weren't before, and lists with a new row at their end. */
   private readonly came = new Set<Element>();
   /** Goes up with every change, and with every press. So it says which of two came first. */
@@ -368,7 +370,7 @@ export class Twin {
     this.fields.fit();
     this.sight?.hold({ went, came, isOwn });
     this.sight = undefined;
-    went.clear();
+    [this.moved, this.went] = [went, new Set()];
     came.clear();
     return this.reach();
   }

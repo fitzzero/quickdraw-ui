@@ -21,6 +21,8 @@ interface Known {
 const MOST = 1000 * 256 * 256;
 /** The pictures that the browser shows already, while ours are still on their way. */
 const SHOWN = "[data-picture=shown] img";
+/** The boxes of all pictures that we don't have yet. */
+const WAITING = "[data-picture=coming],[data-picture=shown]";
 
 export class Faces {
   /** Whoever wants to know why one of them doesn't come. */
@@ -209,7 +211,7 @@ export class Faces {
 
   /** Paper waits for nobody. So this asks how large all those boxes are of which the browser hasn't said it yet. */
   measure(): void {
-    for (const box of this.root.querySelectorAll<HTMLElement>("[data-picture=coming]")) {
+    for (const box of this.root.querySelectorAll<HTMLElement>(WAITING)) {
       if (this.open.has(box) && this.open.get(box) === undefined) {
         this.open.set(box, isTooLarge(box.offsetWidth, box.offsetHeight));
         this.sized.add(box);
@@ -222,7 +224,7 @@ export class Faces {
     this.isOver = true;
     this.watcher.disconnect();
     this.known.clear();
-    for (const box of this.root.querySelectorAll("[data-picture=coming],[data-picture=shown]")) {
+    for (const box of this.root.querySelectorAll(WAITING)) {
       box.removeAttribute("data-picture");
     }
   }

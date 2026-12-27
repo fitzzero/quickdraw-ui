@@ -3,3 +3,4 @@
 - **What somebody types before the script comes isn't lost.** Code hears of it with `onType`. Before, the next change of the state took it away.
 - **Almost at the end of a chat counts as at its end.** Whoever is up to 24 pixels above it sees what comes in, unless they scroll right then.
 - **An edge with a width takes nothing away from its box** when it has no color, or when one sees through it. With `edge: 0`, a button got smaller as soon as the engine drew it.
+- **Whoever ticks something off stays where they are,** also when it moves to the end of its list. Chrome scrolled along to wherever the pressed thing went. Only whoever is typing in that row still goes along, and whoever has pressed it with a key, in all browsers now.

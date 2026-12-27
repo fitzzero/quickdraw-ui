@@ -169,6 +169,22 @@ export class Onward {
         this.rest(ways);
       }
     }
+    this.goAlong();
+  }
+  /**
+   * Nobody follows a row that goes elsewhere, not even their own: whoever ticks something off goes on with the next one. But
+   * whoever is typing in that row goes along with it. So does whoever has pressed it with a key, or they wouldn't see where the
+   * focus is.
+   */
+  private goAlong(): void {
+    const { last, root, stage, tops } = this;
+    const { twin } = stage;
+    const focused = twin.moved.size > 0 ? focusedIn(root) : null;
+    const row = [...outwards(focused, root)].find((one) => twin.moved.has(one));
+    if (focused && row && (isField(focused) || (tops.isByKey && last?.element === focused))) {
+      bringIntoSight(twin, row);
+      bringIntoSight(twin, focused);
+    }
   }
   /** Whether somebody is still at this element, because they are in something that has been opened from there. */
   isFrom(element: Element): boolean {
