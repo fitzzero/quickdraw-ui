@@ -1,7 +1,7 @@
 // The board of the lab, used by hand. Nobody chooses anything first: pulling draws, and whatever one can see
 // can be taken.
 import { expect, type Page, test } from "playwright/test";
-import { Board } from "./board";
+import { Board, keyboardOf } from "./board";
 
 const DESK = { width: 1240, height: 800 };
 const PHONE = { width: 390, height: 780 };
@@ -265,7 +265,7 @@ test("a finger sees that it can draw after a moment, and hears once how to push 
   test.skip(browserName !== "chromium", "Only Chrome lets a test move a finger");
   await page.setViewportSize(PHONE);
   const board = await Board.open(page, true);
-  const [ring, said] = [page.locator(".ring"), page.getByRole("status")];
+  const [ring, said] = [page.locator(".ring"), page.locator(".say")];
   await board.pull([20, 45], [370, 640]);
   // Beside this page there is room for a thumb. Closer, there is none any more.
   await board.fingers(
@@ -436,22 +436,10 @@ test("what lies on top comes back by its name beside the page's name", async ({ 
 
 test("the view goes up for the keyboard of a phone, and back after it", async ({ page }) => {
   await page.setViewportSize(PHONE);
-  await page.addInitScript(() => {
-    const seen = Object.assign(new EventTarget(), { offsetTop: 0, height: 780 });
-    Object.defineProperty(window, "visualViewport", { value: seen });
-    Object.assign(window, {
-      cover: (high: number) => {
-        seen.height = 780 - high;
-        seen.dispatchEvent(new Event("resize"));
-      },
-    });
-  });
+  const keyboard = await keyboardOf(page);
   const board = await Board.open(page);
   const cover = async (high: number): Promise<void> => {
-    await page.evaluate(
-      (by) => (window as unknown as { cover: (by: number) => void }).cover(by),
-      high,
-    );
+    await keyboard(high);
     await board.rest();
   };
   await board.pull([30, 60], [310, 560]);

@@ -52,7 +52,8 @@ async function expectWhatIsSaid(board: Board, info: TestInfo): Promise<void> {
     // Letters get new pictures a moment after the last step of zooming.
     await page.waitForTimeout(250);
     await board.rest();
-    return page.screenshot({ style: ".bar, .say, .hint { visibility: hidden }" });
+    // A remark is open for a moment, and after that it's only a dot. Both see that one.
+    return page.screenshot({ style: ".bar, .say, .hint, .bubble, .line { visibility: hidden }" });
   };
   for (let k = 0; k < 8; k++) {
     await page.keyboard.press("Escape");
