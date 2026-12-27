@@ -8,6 +8,8 @@ export interface Chat {
   readonly id: number;
   readonly name: string;
   readonly isOnline: boolean;
+  /** Where the picture of somebody is, or null for whoever has none. A list without faces says nothing about that. */
+  readonly face?: string | null;
 }
 export interface State {
   readonly chats: readonly Chat[];
@@ -29,18 +31,23 @@ const ABOUT = [
   " · Lost and found 🧦",
 ];
 /** Chats with so many people. After the first twenty, a number tells them apart. */
-export const people = (count: number): readonly Chat[] =>
+export const people = (count: number, hasFaces = false): readonly Chat[] =>
   Array.from({ length: count }, (_, id) => {
     const names = FIRST.split(" ");
-    const name = `${names[id % names.length]}${ABOUT[(id * 7) % ABOUT.length]}`;
-    return { id, name: id < names.length ? name : `${name} ${id}`, isOnline: id % 3 === 0 };
+    const first = names[id % names.length] ?? "";
+    const name = `${first}${ABOUT[(id * 7) % ABOUT.length]}`;
+    const [again, isOnline] = [id >= names.length, id % 3 === 0];
+    // Some have none. And each address is another one, as it would be for so many people.
+    const face = id % 6 === 4 ? null : `/faces/${first.toLowerCase()}.svg${again ? `?${id}` : ""}`;
+    return { id, name: again ? `${name} ${id}` : name, isOnline, ...(hasFaces && { face }) };
   });
 
 /** The list with one more at the top, unless somebody only typed spaces. */
 function withNew(chats: readonly Chat[], words: string): readonly Chat[] {
   const name = words.trim();
   const id = 1 + Math.max(-1, ...chats.map((chat) => chat.id));
-  return name === "" ? chats : [{ id, name, isOnline: true }, ...chats];
+  const face = chats[0]?.face === undefined ? {} : { face: null };
+  return name === "" ? chats : [{ id, name, isOnline: true, ...face }, ...chats];
 }
 function toTop(chats: readonly Chat[], id: number): readonly Chat[] {
   const isIt = (chat: Chat): boolean => chat.id === id;
@@ -48,7 +55,11 @@ function toTop(chats: readonly Chat[], id: number): readonly Chat[] {
 }
 
 const ChatRow = (chat: Chat, set: Setter<State>): Fill<typeof Drawing, "Chat"> => ({
-  is: chat.isOnline ? "online" : null,
+  is: [
+    ...(chat.isOnline ? (["online"] as const) : []),
+    ...(chat.face === undefined ? [] : (["with faces"] as const)),
+  ],
+  Face: { src: chat.face, says: chat.name },
   Name: chat.name,
   onPress: () => set(({ chats }) => ({ chats: toTop(chats, chat.id) })),
 });
@@ -70,8 +81,8 @@ export const comeAndGo =
   };
 
 /** The page with so many chats. `follow` is where live data comes in, and it says how to stop that. */
-export const chatsWith = (count: number, follow?: Follow): Screen<State> => ({
-  start: () => ({ chats: people(count), draft: "", topic: null }),
+export const chatsWith = (count: number, follow?: Follow, hasFaces = false): Screen<State> => ({
+  start: () => ({ chats: people(count, hasFaces), draft: "", topic: null }),
   ...(follow && { follow }),
   show: ({ chats, draft, topic }, set) => {
     const create = (): void =>

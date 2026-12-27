@@ -172,6 +172,72 @@ it("gives a name to whatever has no words, because not everybody can see it", ()
   expect(tagOf(body, 'role="switch"')).not.toContain("aria-label");
 });
 
+it("writes the picture that code gives, with its words for whoever can't see it", () => {
+  const Team = drawing({
+    Team: screen({
+      Face: picture.wide(40).high(40),
+      Way: picture.wide(40).high(40).to("Team"),
+      Hall: picture.wide(400).high(40),
+      Person: row.many({ Photo: picture }),
+    }),
+  });
+  const Person = each([1], () => ({ onPress: nothing, Photo: { src: "/ben.png", says: "Ben" } }));
+  const boxesOf = (values: object): readonly string[] =>
+    [
+      ...bodyOf({
+        drawing: Team,
+        screen: "Team",
+        values: { Way: nothing, Person, ...values },
+      }).matchAll(/<div class="b\d+"[^>]*>(?:<img[^>]*>)?(?:<\/div>)?/g),
+    ].map(([box]) => box.replace(/ class="b\d+"/, ""));
+  const src = "/ada.png?a&b";
+  const says = 'Ada "Countess"';
+  const image = 'crossorigin="anonymous"';
+  expect(boxesOf({ Face: { src, says } }).slice(0, 2)).toEqual([
+    `<div data-letter="A"><img alt="Ada &quot;Countess&quot;" ${image} src="/ada.png?a&amp;b"></div>`,
+    '<div data-middle="Way" aria-label="Way" role="button" tabindex="0" data-press></div>',
+  ]);
+  // Nobody hears of one that says nothing.
+  expect(boxesOf({ Face: { src, says: "", fit: "whole" } })[0]).toBe(
+    `<div><img alt ${image} data-fit="whole" src="/ada.png?a&amp;b"></div>`,
+  );
+  expect(boxesOf({ Face: { src: null, says: "" } })[0]).toBe("<div></div>");
+  // Without an address, the letter is the picture.
+  expect(boxesOf({ Face: { src: null, says } })[0]).toBe(
+    '<div data-letter="A" aria-label="Ada &quot;Countess&quot;" role="img"></div>',
+  );
+  expect(boxesOf({})[0]).toBe('<div data-middle="Face" aria-label="Face" role="img"></div>');
+  // One that can be pressed is a button, and that always has a name.
+  const press = { onPress: nothing, src };
+  expect(boxesOf({ Way: { ...press, says } })[1]).toMatch(
+    /^<div data-letter="A" aria-label="Ada &quot;Countess&quot;" role="button" tabindex="0" data-press><img /,
+  );
+  expect(boxesOf({ Way: { ...press, says: "" } })[1]).toMatch(
+    /^<div aria-label="Way" role="button" /,
+  );
+  // This one is too large, so it's its letter.
+  expect(boxesOf({ Hall: { src, says: "Hall" } })[2]).toBe(
+    '<div data-letter="H" aria-label="Hall" role="img"></div>',
+  );
+  expect(boxesOf({}).at(-1)).toBe(
+    `<div data-letter="B"><img alt="Ben" ${image} src="/ben.png"></div>`,
+  );
+});
+
+it("says at a face whether the menu that it opens is open, as at any other button", () => {
+  const Home = drawing({
+    Home: screen({
+      Me: picture.wide(36).high(36).to("Menu", "opens"),
+      Menu: column.over("Home").below("Me")({ Out: button("Sign out") }),
+    }),
+  });
+  const Me = { onPress: nothing, src: "/ada.png", says: "Ada" };
+  const tagWith = (Menu: object | null): string =>
+    tagOf(bodyOf({ drawing: Home, screen: "Home", values: { Me, Menu } }), "data-letter");
+  expect(tagWith(null)).toMatch(/aria-label="Ada" role="button" aria-expanded="false"/);
+  expect(tagWith({ Out: nothing })).toMatch(/aria-expanded="true" aria-controls="qd-\d+"/);
+});
+
 it("tells the keyboard of a phone when Enter does something", () => {
   const Draft = { value: "", onType: nothing };
   expect(tagOf(bodyOf(said({ Draft })), "Write")).not.toContain("enterkeyhint");

@@ -48,15 +48,17 @@ async function newGarden(): Promise<(context: BrowserContext) => Promise<void>> 
   const { outputFiles } = await build({
     ...{ entryPoints: ["demo/garden/main.ts"], bundle: true, write: false, logLevel: "error" },
   });
-  const page = readFileSync("demo/garden/index.html", "utf8");
-  const code = outputFiles[0]?.text ?? "";
+  const fileOf = (name: string): string => readFileSync(`demo/garden/${name}`, "utf8");
+  const page = { body: fileOf("index.html"), contentType: "text/html" };
+  const files = [
+    { end: ".js", body: outputFiles[0]?.text ?? "", contentType: "text/javascript" },
+    { end: "/logo.svg", body: fileOf("logo.svg"), contentType: "image/svg+xml" },
+  ];
   return async (context) => {
     await context.route("**/*", (route) => {
-      const isCode = route.request().url().endsWith(".js");
-      return route.fulfill({
-        body: isCode ? code : page,
-        contentType: isCode ? "text/javascript" : "text/html",
-      });
+      const { body, contentType } =
+        files.find(({ end }) => route.request().url().endsWith(end)) ?? page;
+      return route.fulfill({ body, contentType });
     });
   };
 }

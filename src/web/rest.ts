@@ -1,5 +1,6 @@
 // What one sees on a page while everything is at rest. Nobody says before that the window is going to get another size, or
 // that the keyboard of a phone comes up. So somebody has to have looked already, or one would be pushed by that.
+import type { PageSize } from "#web/page-size";
 import { Sight } from "#web/still";
 import type { Twin } from "#web/twin";
 
@@ -10,10 +11,9 @@ export class Rest {
   /** Nothing has changed since somebody looked. */
   private isFresh = false;
   private soon: ReturnType<typeof setTimeout> | undefined;
-  /** Whether the page has another size already, and only hears of that with the next picture. */
-  private readonly isResized: () => boolean;
-  constructor(isResized: () => boolean) {
-    this.isResized = isResized;
+  private readonly size: Pick<PageSize, "isNews">;
+  constructor(size: Pick<PageSize, "isNews">) {
+    this.size = size;
   }
   /** Something has changed. When somebody has scrolled, what they saw before that is of no use any more. */
   wait(twin: Twin, hasScrolled = false): void {
@@ -23,8 +23,8 @@ export class Rest {
     }
     clearTimeout(this.soon);
     this.soon = setTimeout(() => {
-      if (this.isResized()) {
-        // Everything has been pushed by that, and nobody has seen it there. So what one saw before still counts.
+      if (this.size.isNews) {
+        // Its new size has pushed everything, and nobody has seen it there yet. So what one saw before still counts.
         this.wait(twin);
         return;
       }

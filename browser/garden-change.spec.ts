@@ -13,6 +13,7 @@ import {
   setPlain,
   SIZES,
 } from "./looks";
+import { expectFaces } from "./pictures";
 
 // Both pictures are kept when they differ, and a trace would take longer than the test.
 test.use({ ...QUICK, trace: "off" });
@@ -25,6 +26,7 @@ async function openGarden(page: Page, look: string): Promise<Locator> {
   await page.goto(`/garden/index.html?look=${look}`);
   const app = page.locator("#app");
   await expect(app.locator("canvas")).toBeVisible(PATIENT);
+  await expectFaces(page);
   return app;
 }
 

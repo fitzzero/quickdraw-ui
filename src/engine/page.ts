@@ -411,8 +411,24 @@ export const isHanging = (cell: Cell): boolean =>
 /** Whether a box stands in one of those. Then its last rows are the ones that one sees first. */
 export const isInHanging = ({ cells, scrollers }: Cells, { place }: Cell): boolean =>
   place > 0 && isHanging(cells[scrollers[place - 1] ?? 0] as Cell);
+/**
+ * Whether code can give it a picture to show. One that holds others only puts them in order. And without code, as on a
+ * board, every picture is a cross.
+ */
+export const isFace = ({ box, holds, needed }: Cell): boolean =>
+  box.kind === "picture" && !holds && needed !== undefined;
+/**
+ * Whether code may let somebody press it. It doesn't for a box that it gives nothing, and for most pictures: those need an
+ * arrow, or are one of many.
+ */
+export const canBePressed = ({ box, needed }: Cell): boolean =>
+  needed !== undefined &&
+  (box.kind !== "picture" || needed.own.includes("onPress") || needed.group === "rows");
 /** Whether it lies over another box. Where many do, that's the whole list and not each row. */
 export const isLifted = ({ box, up }: Cell): boolean => box.over !== undefined && up >= 0;
+/** Whether something in a list of boxes can lie on top of something. In most rows, nothing does. */
+export const canLift = ({ cells }: Cells): boolean =>
+  cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));
 /** Rows below each other, each as high as it wants. */
 export const isBlock = ({ rows, along, box }: Cell): boolean =>
   rows !== undefined && along === 1 && box.rest !== true;
@@ -422,7 +438,7 @@ export const isBlock = ({ rows, along, box }: Cell): boolean =>
  */
 export const isRaised = (cell: Cell): boolean => {
   const isSwitch = cell.box.kind === "toggle" && !cell.holds;
-  return cell.carries || cell.rows !== undefined || isScroller(cell) || isSwitch;
+  return cell.carries || cell.rows !== undefined || isScroller(cell) || isSwitch || isFace(cell);
 };
 /** The least a box gets in one direction, when the drawing gives it no size there. */
 export const leastOf = ({ size, holds, look, least = 0 }: Cell, way: Way): number =>

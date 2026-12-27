@@ -25,7 +25,8 @@ export interface Needed {
   readonly isMaybe: boolean;
   /**
    * Code can leave it out, because it needs nothing: it lies over something and a state shows it, or nobody can use
-   * it. When code gives something to that one all the same, somebody can.
+   * it. When code gives something to that one all the same, somebody can. A picture shows a cross until code gives it
+   * another one, so that can be left out as well.
    */
   readonly isOptional: boolean;
   /** Why it has an object of its own. The other boxes share the one around them. */
@@ -49,20 +50,29 @@ export function needs(tree: Tree, address: string): Needed {
 /** What a box needs together with everything inside it. */
 function inObject(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
   const part = parts(tree, entry).at(-1) ?? entry;
-  const found = shared(tree, part, false).filter(isNeeded);
-  const names = found.map(({ key }) => key);
-  const inside = found.map((one) =>
-    names.indexOf(one.key) === names.lastIndexOf(one.key)
-      ? one
-      : { ...one, key: one.entry.path.slice(part.path.length + 1) },
-  );
+  const inside = named(shared(tree, part, false).filter(isNeeded), part);
   const needed = { ...alone(tree, entry, isMaybe), inside };
   const { group, box } = needed;
   const isMine =
     group === "on top"
       ? whole(tree, entry.box).onlyIn !== undefined
-      : group === "part" && box.disabled === true;
+      : group === "part" && (box.disabled === true || isPictures(needed));
   return { ...needed, isOptional: isMine && isEmpty(needed) };
+}
+/**
+ * Two boxes with one name have their addresses instead. Pictures take no name away from the others: code that knows
+ * nothing about them goes on as before.
+ */
+function named(found: readonly Needed[], { path }: Entry): readonly Needed[] {
+  const count = (all: readonly Needed[], name: string): number =>
+    all.filter(({ key }) => key === name).length;
+  const others = found.filter((one) => !isPictures(one));
+  const all = found.map((one) =>
+    count(isPictures(one) ? found : others, one.key) === 1
+      ? one
+      : { ...one, key: one.entry.path.slice(path.length + 1) },
+  );
+  return all.filter((one) => !isPictures(one) || count(others, one.key) === 0);
 }
 /** What the boxes inside another one put into the object around them, however deep they are. */
 function shared(tree: Tree, { box, path }: Entry, isMaybe: boolean): readonly Needed[] {
@@ -93,7 +103,7 @@ function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
     ...(group && { group }),
     inside: [],
   };
-  return { ...needed, isOptional: box.disabled === true && isEmpty(needed) };
+  return { ...needed, isOptional: (box.disabled === true || isPicture(box)) && isEmpty(needed) };
 }
 
 /** The box, and the part it repeats, which can repeat another one. The last one is drawn. */
@@ -125,8 +135,17 @@ function ownOf({ kind, words, example, disabled }: Box, isStart: boolean): reado
   return speaks(kind) && (words === undefined || example) ? [...own, "says"] : own;
 }
 
+/** One that holds other boxes only puts them in order. */
+const isPicture = ({ kind, inside = [] }: Box): boolean =>
+  kind === "picture" && inside.length === 0;
+/** Whether it's a picture, or a part with nothing but pictures in it. Code doesn't have to know about those. */
+const isPictures = ({ own, states, group = "part", box, inside }: Needed): boolean =>
+  group === "part" &&
+  own.length + states.length === 0 &&
+  (inside.length === 0 ? isPicture(box) : inside.every(isPictures));
+/** Whether there is nothing that code has to give. */
 const isEmpty = ({ own, states, inside }: Pick<Needed, "own" | "states" | "inside">): boolean =>
-  own.length + states.length + inside.length === 0;
+  own.length + states.length === 0 && inside.every(isPictures);
 /** Rows always have something to say, and so has what lies on top: whether it's there, or how it closes. */
 const isNeeded = (needed: Needed): boolean =>
   !isEmpty(needed) || needed.isOptional || needed.group === "rows" || needed.group === "on top";

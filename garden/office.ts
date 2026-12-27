@@ -53,7 +53,7 @@ export default dress(YourChats, {
     row: { gap: 12 },
     column: { gap: 4 },
     title: { words: { size: 18, weight: 600, line: 26 } },
-    picture: { wide: 32, high: 32, round: 8, fill: 0x2155c4ff },
+    picture: { wide: 32, high: 32, round: 8, fill: 0x2155c4ff, ink: 0xffffffff },
     button: {
       pad: [8, 16],
       high: 44,
@@ -163,7 +163,7 @@ export default dress(YourChats, {
       depths: [NONE],
     },
     kinds: {
-      picture: { fill: 0x5b8bf4ff },
+      picture: { fill: 0x3a6fe0ff },
       button: {
         fill: 0x2d2f35ff,
         edge: 0x4b4e57ff,

@@ -1,7 +1,7 @@
 // What the engine draws of a page. It lays the page out by itself, makes shapes of it, and puts those that
 // can be seen into a frame. What stayed the same is copied.
 import type { Change, Dresser, Shot, Spot } from "#engine/flesh";
-import { Composer, type Scene } from "#engine/frame";
+import { Composer, type Scene, type View } from "#engine/frame";
 import type { Part } from "#engine/given";
 import { layOut, layOutRow, layOutStanding } from "#engine/layout";
 import { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";
@@ -30,13 +30,23 @@ interface Dressed {
   readonly pen: Pen;
   readonly dresser: Dresser | undefined;
 }
+/** What a part looks like, and how far from a whole pixel it began when it was drawn. */
+interface Kept extends Drawn {
+  across: number;
+  down: number;
+}
+/** Only a row that stands beside another one begins between two pixels. While a page moves, nothing is rounded. */
+const between = (at: number, { isMoving }: View): number =>
+  isMoving ? 0 : Math.round((at % 1) * 1024) / 1024;
+/** So often a picture begins anew at most. */
+const MOST = 9;
 export class Picture implements Scene {
   private readonly twin: Twin;
   private readonly scale: number;
   private readonly pictures: Pictures;
   private readonly composer = new Composer(this);
   private own: Dressed;
-  private drawn = new WeakMap<Part, Drawn>();
+  private drawn = new WeakMap<Part, Kept>();
   private touched: Touched;
   private isLaidOut = false;
   /** The rows of long lists that were laid out since then. */
@@ -68,6 +78,10 @@ export class Picture implements Scene {
   /** Something still moves by itself, so there has to be another picture. */
   get isMoving(): boolean {
     return this.moving.size > 0 || this.change !== undefined;
+  }
+  /** Whether this part was in the last picture. */
+  shows(part: Part): boolean {
+    return this.parts.some((one) => one.part === part);
   }
   /** Something in this part looks different now. */
   redraw(part: Part): void {
@@ -134,8 +148,12 @@ export class Picture implements Scene {
     for (const part of before) {
       this.redraw(part);
     }
-    // New letters can push out older ones that this frame has used already. Then it starts again.
-    for (let round = 0; round < 3; round++) {
+    // New letters can push out older ones that this frame has used already. Then it starts again. When that doesn't end,
+    // there isn't enough room for all of it, as on a page full of photos.
+    for (let round = 0; round < MOST; round++) {
+      if (round > 2) {
+        pictures.grow();
+      }
       composer.clear();
       this.parts = [];
       this.oldest = Number.POSITIVE_INFINITY;
@@ -180,12 +198,15 @@ export class Picture implements Scene {
 
   // --- what the composer asks
 
-  drawnOf(part: Part): Drawn {
-    const { drawn, twin } = this;
+  drawnOf(part: Part, view: View): Drawn {
+    const { drawn, twin, pictures } = this;
     const [{ pen, dresser }, { held }] = [this.own, this.touched];
-    const now = drawn.get(part) ?? newDrawn();
+    const now = drawn.get(part) ?? { ...newDrawn(), across: 0, down: 0 };
     drawn.set(part, now);
-    if (now.moves !== part.moves || now.since < pen.gone()) {
+    const [across, down] = [between(view.x, view), between(view.y, view)];
+    const isElsewhere = now.across !== across || now.down !== down;
+    if (now.moves !== part.moves || now.since < pen.gone() || isElsewhere) {
+      [now.across, now.down] = [pictures.across, pictures.down] = [across, down];
       drawPart(part, twin.page.skin.paper, pen, now, held?.part === part ? held.at : -1);
     }
     if (dresser?.isMoving(part)) {

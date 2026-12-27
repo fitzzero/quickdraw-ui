@@ -67,7 +67,7 @@ export class Tailor implements Dresser {
     return spots.filter((_, k) => before[k] !== after[k]).map(({ part }) => part);
   }
 
-  box(part: Part, cell: Cell, rect: Rect, shapes: Shapes): Color {
+  box(part: Part, cell: Cell, rect: Rect, shapes: Shapes, isCovered = false): Color {
     const { look, place, up, box } = cell;
     if (up < 0 && box.kind === "screen" && this.ground) {
       put(shapes, rect, place, this.ground, GROUND);
@@ -79,16 +79,24 @@ export class Tailor implements Dresser {
     const [now, ink] = this.now(part, cell, to);
     const { line } = look;
     // The edge of what scrolls comes later, over its rows.
-    const own = isScroller(cell) && line > 0 ? withoutEdge(now) : now;
+    const isBare = isScroller(cell) && line > 0;
+    const own = isCovered ? onlyAround(now) : isBare ? withoutEdge(now) : now;
     if (this.isWhole || canSee(own)) {
       put(shapes, rect, place, own);
     }
     return ink;
   }
-  edge(_part: Part, { look, place }: Cell, rect: Rect, shapes: Shapes): void {
-    const all = look.states && onlyEdge(this.numbersFor(look.states.rest, look));
-    if (all && (this.isWhole || canSee(all))) {
-      put(shapes, rect, place, all);
+  edge(part: Part, cell: Cell, rect: Rect, shapes: Shapes): void {
+    const { look, place } = cell;
+    const state = this.stateOf(part, cell);
+    if (!look.states || !state) {
+      return;
+    }
+    const { rest } = look.states;
+    const now = isScroller(cell) ? this.numbersFor(rest, look) : this.now(part, cell, state)[0];
+    const own = onlyEdge(now);
+    if (this.isWhole || canSee(own)) {
+      put(shapes, rect, place, own);
     }
   }
 
@@ -144,6 +152,8 @@ export class Tailor implements Dresser {
   }
 }
 const withoutEdge = (all: Numbers): Numbers => all.map((one, k) => (k > 2 && k < 6 ? 0 : one));
+/** Only its shadow and its light. */
+const onlyAround = (all: Numbers): Numbers => all.map((one, k) => (k < 6 ? 0 : one));
 /** Only its edge: no fill, no shadow and no light. */
 const onlyEdge = (all: Numbers): Numbers =>
   all.map((one, k) => (k < 3 || k === 6 || k === 7 ? 0 : one));

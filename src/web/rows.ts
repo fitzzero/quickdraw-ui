@@ -5,7 +5,7 @@ import { handsOf, type Part } from "#engine/given";
 import { MOST } from "#engine/list";
 import { type Cell, isLifted } from "#engine/page";
 import { isUsed } from "#bones/tree";
-import { saidOf } from "#twin/html";
+import { type Attributes, saidOf } from "#twin/html";
 import type { Twin } from "#web/twin";
 
 /** The list that a row stands in, if it's a row. */
@@ -136,4 +136,23 @@ export function sightOf(list: Element, { root, zoom }: Twin): readonly [from: nu
     [top, bottom] = [Math.max(top, rect.top), Math.min(bottom, rect.bottom)];
   }
   return [(top - start) / zoom - 1, (bottom - start) / zoom + 1];
+}
+
+/** Gives an element what it says about itself. Says whether any of that is different now. */
+export function setAll(element: Element, attributes: Attributes): boolean {
+  let isOther = false;
+  for (const [name, value] of Object.entries(attributes)) {
+    const before = element.getAttribute(name);
+    // Which row Tab goes to is nothing that code gives.
+    const isStop = name === "tabindex" && before !== null && value !== undefined;
+    if (before !== (value ?? null) && !isStop) {
+      isOther = true;
+      if (value === undefined) {
+        element.removeAttribute(name);
+      } else {
+        element.setAttribute(name, value);
+      }
+    }
+  }
+  return isOther;
 }

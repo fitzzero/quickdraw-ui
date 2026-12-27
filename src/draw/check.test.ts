@@ -489,6 +489,59 @@ it.each<[forgotten: string, code: string, says: string]>([
   expect(all[0]?.says ?? "").toContain(says);
 });
 
+const TEAM_PAGE = `const Team = drawing({
+  Team: screen({
+    Logo: picture, Photos: picture.many, Door: picture.many.to("Team"),
+    Member: row.many({ Face: picture, Who: text }), Card: button("Card").row.many({ Badge: picture }),
+  }),
+});
+const go = (): void => undefined;
+const src = "/ada.png";
+`;
+it.each<[what: string, code: string, says: string]>([
+  [
+    "a picture that says nothing",
+    'export const one: Fill<typeof Team, "Logo"> = { src };',
+    "Property 'says' is missing in type '{ src: string; }' but required in type 'Picture'.",
+  ],
+  [
+    "the same in a row",
+    'export const one = (): Fill<typeof Team, "Member"> => ({ Who: "Ada", Face: { src } });',
+    "Property 'says' is missing in type '{ src: string; }' but required in type 'Picture'.",
+  ],
+  [
+    "only an address",
+    'export const one: Fill<typeof Team, "Logo"> = src;',
+    "Type 'string' is not assignable to type 'Picture'.",
+  ],
+  [
+    "the same for one of many",
+    'export const one = (): Fill<typeof Team, "Photos"> => ({ src });',
+    "Type '{ src: string; }' is not assignable to type '{ onPress?: Press; } | ",
+  ],
+])("refuses %s", (_, code, says) => {
+  const [first, ...others] = check(TEAM_PAGE + code);
+  expect(first?.says.slice(0, says.length)).toBe(says);
+  expect(others).toEqual([]);
+});
+it("takes a picture for one of many, with or without a press", () => {
+  const all = [
+    `(): Fill<typeof Team, "Photos"> => ({})`,
+    `(): Fill<typeof Team, "Photos"> => ({ onPress: go })`,
+    `(): Fill<typeof Team, "Photos"> => ({ src, says: "Ada" })`,
+    `(): Fill<typeof Team, "Photos"> => ({ src, says: "Ada", onPress: go, fit: "whole" })`,
+    `(): Fill<typeof Team, "Door"> => go`,
+    `(): Fill<typeof Team, "Door"> => ({ src, says: "Ada", onPress: go })`,
+    `(): Fill<typeof Team, "Card"> => go`,
+    `(): Fill<typeof Team, "Card"> => ({ onPress: go, Badge: { src, says: "Ada" } })`,
+    `(user: { image?: string | null; name: string }): Fill<typeof Team, "Member"> => ({
+      Who: user.name, Face: { src: user.image, says: user.name },
+    })`,
+  ];
+  const lines = all.map((one, at) => `export const row${at} = ${one};`);
+  expect(check(TEAM_PAGE + lines.join("\n"))).toEqual([]);
+});
+
 /** Every way in which a box can need something from code. */
 const EVERYTHING = `
   Kinds: screen({
@@ -559,13 +612,41 @@ const EVERYTHING = `
     Why: text.over("Top").onlyIn("offline"), Toast: text.many.over("Top"),
     Menu: same("Kinds").over("Top"),
   }),
+  Faces: screen({
+    One: picture, Late: picture.onlyIn("late"), Again: same("Kinds.Photo"), Go: same("Kinds.Photo").to("Kinds"),
+    Away: same("Arrows.Logo"), Large: picture.column({ Play: button("Play") }), Many: picture.many,
+    Links: picture.many.to("Kinds"), Over: picture.over("Faces"), Offline: picture.over("Faces").onlyIn("offline"),
+    Overs: picture.many.over("Faces"), Doors: picture.many.over("Faces").to("Kinds"),
+    Pair: row({ Left: picture, Right: picture }), Stamp: button("Stamp").row({ Cover: picture }),
+    Dead: button("Dead").row.disabled({ Seal: picture }), Row: row.many({ Thumb: picture }),
+    Tab: button.row.many({ Badge: picture }), Toast: row.over("Faces")({ Mark: picture }),
+    Hint: row.over("Faces").onlyIn("hint")({ Sign: picture }), Door: button.row.over("Faces")({ Handle: picture }),
+  }),
+  Lends: screen({
+    Pair: same("Faces.Pair"), Stamp: same("Faces.Stamp"), Dead: same("Faces.Dead"), Deep: column({ Twice: same("Lends.Pair") }),
+    Late: same("Faces.Pair").onlyIn("late"), Hint: same("Faces.Hint"), Toast: same("Faces.Toast"), Row: same("Faces.Row"),
+    Wide: column.over("Lends")({ Inner: same("Faces.Pair") }), Rows: row.many({ Both: same("Faces.Pair") }),
+  }),
+  Named: screen({
+    Left: row({ Face: picture, Save: picture }), Right: row({ Face: picture, Save: button("Save") }),
+    Face: button("Face"), End: picture, Last: row({ End: button("End") }),
+  }),
 `;
 const OWN: Readonly<Record<Own, string>> = {
   ...{ says: '"words"', onPress: "go", to: '"/there"', value: '"words"' },
   ...{ onType: "go", on: "true", onToggle: "go" },
 };
+const PICTURE = '"src": "/ada.png", "says": "Ada"';
 /** Hears of every place in a page, and can write something else there. Nothing leaves it out. */
 type Change = (place: string, value: string, needed: Needed) => string;
+/** Whether it only takes a picture. Whatever else can be left out lies on top, or nobody can use it. */
+const isPicture = ({ isOptional, group, box }: Needed): boolean =>
+  isOptional && group !== "on top" && !box.disabled;
+/** What code had to give before it could give a picture. */
+const withoutPictures = (needed: Needed): Needed => ({
+  ...needed,
+  inside: needed.inside.filter((one) => !isPicture(one)).map(withoutPictures),
+});
 
 /** Writes what code gives to a box, from what running code says that it needs. */
 function writeValue(needed: Needed, place: string, change: Change): string {
@@ -577,6 +658,13 @@ function writeValue(needed: Needed, place: string, change: Change): string {
   const isClosing = change(`${place} / onClose`, "", needed) !== "";
   if (all.length + inside.length === 0 && group === "on top" && !isClosing) {
     return "true";
+  }
+  if (isPicture(needed) && inside.length === 0) {
+    const [closes, nobody] = ["onClose", "Nobody"].map((name) => {
+      const value = change(`${place} / ${name}`, "", needed);
+      return value === "" ? "" : `, ${name}: ${value}`;
+    });
+    return `{ ${PICTURE}${closes}${nobody} }`;
   }
   // What stands alone needs no object: a single value, or the state of a box among others.
   const [single] = all.length + inside.length === 1 && (own.length > 0 || !group) ? all : [];
@@ -621,13 +709,31 @@ function elseAt(
   if (name === "onClose") {
     return [["go", allThatIsSaid(tree, needed.entry.box).over !== undefined]];
   }
-  return name === needed.key
-    ? [
-        ["", needed.isOptional],
-        ["undefined", needed.isMaybe],
-      ]
-    : [["", false]];
+  if (name !== needed.key) {
+    return [["", false]];
+  }
+  const { box, own, group } = needed;
+  const canShow = box.kind === "picture" && !box.inside && group !== "rows";
+  return [
+    ["", needed.isOptional],
+    ["undefined", needed.isMaybe],
+    ...(canShow && place.startsWith("Faces") ? pictures(own.includes("onPress")) : []),
+  ];
 }
+/** What a picture can get. With an arrow, it needs its press all the same. */
+const pictures = (isPressed: boolean): readonly (readonly [value: string, isRight: boolean])[] => {
+  const press = isPressed ? "onPress: go, " : "";
+  return [
+    [`{ ${press}${PICTURE}, fit: "whole" }`, true],
+    [`{ ${press}src: null, says: "" }`, true],
+    [`{ ${press}src: undefined, says: "Ada" }`, true],
+    [`{ ${press}src: "/ada.png" }`, false],
+    [`{ ${press}says: "Ada" }`, false],
+    [`{ ${press}${PICTURE}, fit: "all" }`, false],
+    ["go", isPressed],
+    [`{ ${PICTURE} }`, !isPressed],
+  ];
+};
 
 it("asks for the same as running code, no more and no less", { timeout: 30_000 }, () => {
   const tree = runInNewContext(`drawing({${EVERYTHING}})`, { ...words }) as Tree;
@@ -635,6 +741,8 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   const wrong: string[] = [];
   for (const { name } of tree.boxes) {
     const page = (change: Change): string => writePage(needs(tree, name), change);
+    // Whatever code gave before still goes.
+    right.push(writePage(withoutPictures(needs(tree, name)), (_, value) => value));
     const places = new Map<string, Needed>();
     right.push(
       page((place, value, needed) => {
@@ -656,5 +764,5 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect([right.length, wrong.length]).toEqual([65, 529]);
+  expect([right.length, wrong.length]).toEqual([234, 833]);
 });

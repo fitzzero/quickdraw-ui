@@ -4,11 +4,13 @@
 import type { Tree } from "#bones/tree";
 import { focusedIn, focusFirst } from "#web/focus";
 import { hasBox, type Name, spotOf } from "#web/names";
+import type { PageSize } from "#web/page-size";
 import { type Place, placeOn, soundPlace, type View } from "#web/place";
 import { Rest } from "#web/rest";
 import { scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
+export { PageSize } from "#web/page-size";
 export type { Place } from "#web/place";
 /** The page that they come from, as it still stands there. */
 export interface From {
@@ -39,9 +41,9 @@ export class Arrival {
   /** The titles of the page before. */
   private heard: ReadonlySet<string> = new Set();
   private over = new AbortController();
-  constructor(root: HTMLElement, isResized: () => boolean) {
+  constructor(root: HTMLElement, size: PageSize) {
     this.root = root;
-    this.rest = new Rest(isResized);
+    this.rest = new Rest(size);
   }
   /**
    * Somebody comes to another page, to where they were on it, or to its start. When neither is said, the page has only
