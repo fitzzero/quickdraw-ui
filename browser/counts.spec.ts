@@ -153,6 +153,8 @@ test("somebody who comes in above is one picture, also when that moves the list"
     }, from);
   const view = page.locator(".v");
   await show(1);
+  // Before that, there isn't enough in the list to scroll it.
+  await expect(page.getByText("Guest 59", { exact: true })).toBeAttached();
   await view.evaluate((element) => {
     element.scrollTop = 600;
   });

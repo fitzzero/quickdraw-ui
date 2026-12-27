@@ -189,6 +189,9 @@ function scrollerRules(
           "overscroll-behavior-y:contain",
           // The player keeps what one sees in its place, and in every browser the same way.
           "overflow-anchor:none",
+          // Otherwise Chrome paints it into the page around it, where a pixel of the page is one of the screen.
+          // When the player scrolls and rows come at once, it can then show the old ones at the new place.
+          "will-change:scroll-position",
           "scrollbar-width:thin",
           "scrollbar-gutter:stable",
         ];

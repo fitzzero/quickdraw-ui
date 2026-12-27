@@ -79,6 +79,8 @@ it("scrolls the way the boxes follow each other", () => {
   expect(rules.match(/overflow:auto hidden/g)).toHaveLength(1);
   // The player keeps what one sees in its place. A browser with a way of its own stays out of that.
   expect(rules).toMatch(/overflow:hidden auto;[^}]*overflow-anchor:none/);
+  // And Chrome gives it a layer of its own, so it never shows old rows at a new place.
+  expect(rules).toMatch(/overflow:hidden auto;[^}]*will-change:scroll-position/);
 });
 
 it("lets a whole page scroll", () => {
