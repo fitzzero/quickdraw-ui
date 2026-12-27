@@ -37,8 +37,6 @@ interface Reach {
   readonly rim: number;
   /** So far it goes before a press becomes something else. */
   readonly still: number;
-  /** After so many milliseconds without moving, it lifts a box. */
-  readonly patience: number;
   /** How large the dot is for it that an arrow comes out of. */
   readonly dot: number;
 }
@@ -46,13 +44,13 @@ type Size = Pick<Rect, "wide" | "high">;
 export const MOUSE: Reach = {
   ...{ slack: 9, near: 3, least: { wide: 44, high: 24 }, room: { wide: 90, high: 36 }, bar: 28 },
   ...{ below: 12, into: 4, grip: [7, 12], rim: 2 },
-  ...{ still: 4, patience: 450, dot: 20 },
+  ...{ still: 4, dot: 20 },
 };
 /** A finger takes an edge only by its grip. */
 export const FINGER: Reach = {
   ...{ slack: 15, near: 10, least: { wide: 64, high: 44 }, room: { wide: 80, high: 48 }, bar: 35 },
   ...{ below: 28, into: 10, grip: [16, 24], rim: Number.NEGATIVE_INFINITY },
-  ...{ still: 8, patience: 380, dot: 44 },
+  ...{ still: 8, dot: 44 },
 };
 export interface Target {
   readonly sheet: Sheet;
@@ -139,7 +137,14 @@ export const leadAt = (
   { near }: Reach,
   target: Target | undefined,
 ): string | undefined => arrowNear(surface, at, target?.isThing ? 0 : near + 2);
-/** The page that a finger is about to pull into, from right beside it. */
+/** Where an arrow begins or ends: at the box there, or at the page right beside it. Nobody hits an edge exactly. */
+export const endAt = (
+  surface: Surface,
+  at: Point,
+  target: Target | undefined,
+): string | undefined =>
+  target?.path ?? surface.sheetAt(surface.pointAt(at), BESIDE / surface.view.zoom)?.name;
+/** The page that a hand is about to pull into, from right beside it. */
 export function pageAhead(surface: Surface, [x, y]: Point, [toX, toY]: Point): Sheet | undefined {
   const near = BESIDE / surface.view.zoom;
   const far = (near * 1.5) / Math.max(1e-6, Math.hypot(toX - x, toY - y));
@@ -167,8 +172,8 @@ const OUT = 18;
  * a finger takes the edges in their middle, and begins the next box beside the upper one. It stays in sight.
  */
 export function dotAt(surface: Surface): Point | undefined {
-  const { picked, view, pane, dot, act, canDraw } = surface;
-  const isThere = dot > 0 && canDraw && !act && picked !== undefined;
+  const { picked, view, pane, dot, act, canTake } = surface;
+  const isThere = dot > 0 && canTake && !act && picked !== undefined;
   const rect = isThere ? seenRect(surface, picked) : undefined;
   if (!rect) {
     return undefined;

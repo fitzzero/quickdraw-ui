@@ -10,8 +10,8 @@ import type { Over } from "#web/board/over";
 import { rectOn, seenOn, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
-/** Asks what a new arrow does. */
-export type Ask = (name: string, isNew: boolean) => void;
+/** Hears which arrow it is now. When there was one like it already, it's that one. */
+export type Drawn = (name: string, isNew: boolean) => void;
 const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter"];
 
 export class DrawArrow implements Act {
@@ -19,14 +19,14 @@ export class DrawArrow implements Act {
   readonly ghosts = [];
   private readonly surface: Surface;
   private from: string;
-  private readonly ask: Ask;
+  private readonly onDrawn: Drawn;
   /** The box below the hand. With the keyboard there is no hand. */
   private readonly find: (() => string | undefined) | undefined;
   private to: string | undefined;
   private at: Point | undefined;
 
-  constructor(surface: Surface, from: string, ask: Ask, find?: DrawArrow["find"]) {
-    [this.surface, this.from, this.ask, this.find] = [surface, from, ask, find];
+  constructor(surface: Surface, from: string, onDrawn: Drawn, find?: DrawArrow["find"]) {
+    [this.surface, this.from, this.onDrawn, this.find] = [surface, from, onDrawn, find];
   }
   move(at: Point): void {
     [this.at, this.to] = [at, this.find?.()];
@@ -52,7 +52,7 @@ export class DrawArrow implements Act {
     [this.from, this.to] = [to(this.from), this.to && to(this.to)];
   }
   end(): void {
-    const { surface, from, to = from, ask } = this;
+    const { surface, from, to = from, onDrawn } = this;
     const gone = [from, to].find((path) => !surface.has(path));
     if (gone !== undefined) {
       surface.lose(gone);
@@ -63,9 +63,7 @@ export class DrawArrow implements Act {
     const isNew = !arrowAt(surface.copy.shown, name);
     if (to !== from && (!isNew || surface.make([{ do: "connect", arrow }]))) {
       surface.note(name);
-      if (isNew) {
-        ask(name, true);
-      }
+      onDrawn(name, isNew);
     }
   }
   get tells(): Tells {

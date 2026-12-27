@@ -1,40 +1,47 @@
-// The parts of a board that are HTML: the canvas, the bar, a hint, and a line for what somebody has to read.
-// They stand in a shadow root of their own.
-import type { Point } from "#board/rect";
-import { Bar } from "#web/board/bar";
-import { STYLE } from "#web/board/style";
+// The parts of a board that are HTML: the canvas, its bars, the upper corners, a hint, and a line for what somebody has
+// to read. They stand in a shadow root of their own.
+import { Bars } from "#web/board/bars";
+import { STYLE, WIDE } from "#web/board/style";
 import { type Tint, writeTint } from "#web/board/tint";
 
 /** So long one can read what the board says, and so long for each letter when it says more than that. */
 const [LONG, EACH] = [3200, 60];
 
+/** What an app puts into the upper corners. It stands there with the board's own things, and looks like those. */
+export interface Corners {
+  readonly start?: HTMLElement;
+  readonly end?: HTMLElement;
+}
 export class Panel {
   readonly board = document.createElement("div");
   readonly canvas = document.createElement("canvas");
   /** Pictures of letters measure themselves in here. */
   readonly gauge: HTMLElement;
-  readonly bar: Bar;
+  readonly bars: Bars;
+  /** The upper corner at the right: who is here, and the way to the threads. */
+  readonly corner = document.createElement("div");
   /** It begins where nothing covers the board any more. */
   private readonly room = document.createElement("div");
   private readonly host = document.createElement("div");
   private readonly hint = document.createElement("div");
   private readonly saying = document.createElement("div");
+  /** The upper corner at the left. It's the app's. */
+  private readonly start = document.createElement("div");
+  /** What lies the highest of all that nobody types in. */
+  private below: HTMLElement = this.hint;
   /** What stands there for as long as it's true, once the rest has been read. */
   private lasting = "";
   private isSaying = false;
-  /** It closes around a finger that waits. */
-  private readonly ring = document.createElement("div");
   private timer = 0;
 
   constructor(
     root: HTMLElement,
-    field: HTMLElement,
     gauge: HTMLElement,
-    cover: number,
-    onPress: ConstructorParameters<typeof Bar>[0],
+    { cover = {}, corners = {} }: { readonly cover?: { top?: number }; readonly corners?: Corners },
+    onPress: ConstructorParameters<typeof Bars>[0],
   ) {
-    [this.gauge, this.bar] = [gauge, new Bar(onPress)];
-    const { host, board, canvas, bar, hint, saying, ring, room } = this;
+    [this.gauge, this.bars] = [gauge, new Bars(onPress)];
+    const { host, board, canvas, bars, hint, saying, room, corner, start } = this;
     host.style.cssText = "display:block;width:100%;height:100%";
     const style = document.createElement("style");
     style.textContent = STYLE;
@@ -43,14 +50,25 @@ export class Panel {
     board.className = "board";
     // A key goes to whatever has the focus, so the board has to be able to have it.
     board.tabIndex = -1;
-    board.style.setProperty("--cover", `${cover}px`);
+    board.style.setProperty("--cover", `${cover.top ?? 0}px`);
     canvas.setAttribute("aria-hidden", "true");
     hint.className = "hint";
-    ring.className = "ring";
-    ring.hidden = true;
     saying.className = "say";
     saying.setAttribute("role", "status");
-    board.append(canvas, room, hint, ring, field, bar.element, saying);
+    [corner.className, start.className] = ["corner end", "corner start"];
+    for (const [place, own] of [
+      [corner, corners.end],
+      [start, corners.start],
+    ] as const) {
+      place.append(...(own ? [own] : []));
+      own?.addEventListener("keydown", (event) => {
+        // What somebody types in the app's own fields isn't for the board.
+        if (event.target instanceof Element && event.target.matches("input, textarea, select")) {
+          event.stopPropagation();
+        }
+      });
+    }
+    board.append(canvas, room, hint, start, corner, ...bars.elements, saying);
     host.attachShadow({ mode: "open" }).append(style, board);
     root.append(host);
   }
@@ -59,14 +77,18 @@ export class Panel {
     return this.host.shadowRoot?.activeElement ?? null;
   }
   /**
-   * How much of the board the bar covers, and how much the app does at the upper end, or the phone. All that
-   * stands there keeps clear of both.
+   * How much of the board its bars cover above and below, along with the app at the upper end, or the phone. All that
+   * stands there keeps clear of both. In a narrow window, `tools` is how much of that the tools take at the lower end.
    */
-  get covered(): { readonly top: number; readonly bottom: number } {
-    const { board, bar, room } = this;
-    const { offsetHeight, offsetTop } = bar.element;
-    const bottom = offsetHeight === 0 ? 0 : board.clientHeight - offsetTop;
-    return { top: room.offsetTop, bottom };
+  get covered(): { readonly top: number; readonly bottom: number; readonly tools: number } {
+    const { board, bars, room } = this;
+    const { clientWidth, clientHeight } = board;
+    const [tools, foot, about] = [bars.tools.element, bars.foot.element, bars.about.element];
+    // There, one of these two comes in the place of the other one.
+    const bottom = clientHeight - (foot.hidden ? about : foot).offsetTop;
+    return clientWidth < WIDE
+      ? { top: room.offsetTop, bottom, tools: clientHeight - tools.offsetTop }
+      : { top: tools.offsetTop + tools.offsetHeight, bottom, tools: 0 };
   }
   /** Down to where one sees something of the board, in its own pixels. A phone's keyboard lies over the rest. */
   get seen(): number {
@@ -74,7 +96,11 @@ export class Panel {
     const { visualViewport: seen } = window;
     return seen ? Math.min(height, seen.offsetTop + seen.height - top) : height;
   }
-  /** So many pixels further up the bar stands, along with its panel. */
+  /** The left corner takes only as much of a narrow window as the right one leaves. */
+  fitCorners(): void {
+    this.board.style.setProperty("--end", `${this.corner.offsetWidth}px`);
+  }
+  /** So many pixels further up the lower bars stand, along with their panels. */
   lift(by: number): void {
     const { style } = this.board;
     const keys = `${Math.round(by)}px`;
@@ -82,9 +108,14 @@ export class Panel {
       style.setProperty("--keys", keys);
     }
   }
-  /** This lies over the board, but below everything that somebody can press. */
+  /** This lies over the board, but below the corners and the bars. The next one lies above it. */
   addBelow(element: HTMLElement): void {
-    this.board.insertBefore(element, this.ring);
+    this.below.after(element);
+    this.below = element;
+  }
+  /** Where somebody types on the board. That lies over all of the others. */
+  addField(element: HTMLElement): void {
+    this.start.before(element);
   }
   /** Somebody can press this. Only what the board says lies above it. */
   addAbove(element: HTMLElement): void {
@@ -105,15 +136,6 @@ export class Panel {
           return element;
         }),
       );
-    }
-  }
-  /** A finger waits here, and `isDone` says that it has waited long enough. */
-  wait(at?: Point, isDone = false): void {
-    const { ring } = this;
-    ring.hidden = at === undefined;
-    ring.classList.toggle("done", isDone);
-    if (at) {
-      ring.style.translate = `${at[0]}px ${at[1]}px`;
     }
   }
   /** Says something for a moment. */

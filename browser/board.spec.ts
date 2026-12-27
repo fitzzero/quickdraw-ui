@@ -1,5 +1,4 @@
-// The board of the lab, used by hand. Nobody chooses anything first: pulling draws, and whatever one can see
-// can be taken.
+// The board of the lab, used by hand: what becomes of whatever somebody draws there, and what one can take.
 import { expect, type Page, test } from "playwright/test";
 import { Board, keyboardOf } from "./board";
 
@@ -11,29 +10,27 @@ test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: DESK });
 /** Two pages for phones side by side, with a box in the first one. */
 async function twoPages(page: Page): Promise<Board> {
   const board = await Board.open(page);
-  await board.pull([300, 100], [500, 640]);
-  await board.pull(await board.spot("Page", 0.1, 0.1), await board.spot("Page", 0.9, 0.3));
+  await board.draw("Page", [300, 100], [500, 640]);
+  await board.draw("Box", await board.spot("Page", 0.1, 0.1), await board.spot("Page", 0.9, 0.3));
   await board.type("Photo");
-  await board.pull([720, 100], [920, 640]);
+  await board.draw("Page", [720, 100], [920, 640]);
   return board;
 }
 
 for (const hand of ["mouse", "finger"] as const) {
-  test(`a page, its head and a named box, without choosing anything: ${hand}`, async ({
-    page,
-    browserName,
-  }) => {
+  test(`a page, its head and a named box: ${hand}`, async ({ page, browserName }) => {
     test.skip(hand === "finger" && browserName !== "chromium", "Only Chrome lets a test do that");
     await page.setViewportSize(hand === "finger" ? PHONE : DESK);
     const board = await Board.open(page, hand === "finger");
-    await board.pull([30, 60], [310, 560]);
+    await board.draw("Page", [30, 60], [310, 560]);
     // The line begins a bit beside the page. That's how a hand draws one.
     const [left, y] = await board.spot("Page", -0.05, 0.12);
     const [right] = await board.spot("Page", 1.02);
-    await board.pull([left, y], [right, y + 5]);
+    await board.draw("Box", [left, y], [right, y + 5]);
     await board.type("Head");
     const [from, to] = [[0.06, 0.05] as const, [0.95, 0.3] as const];
-    await board.pull(
+    await board.draw(
+      "Box",
       await board.spot("Page.Bottom", ...from),
       await board.spot("Page.Bottom", ...to),
     );
@@ -69,13 +66,13 @@ for (const order of [
   test(`a frame stays where it was drawn, in any order: ${order.join(", ")}`, async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 660 });
     const board = await Board.open(page);
-    await board.pull([200, 80], [800, 460]);
+    await board.draw("Page", [200, 80], [800, 460]);
     const { x, y, wide, high } = await board.where("Page");
     const on = (name: keyof typeof FRAME): readonly number[] =>
       FRAME[name].map((part, k) => (k % 2 === 0 ? x + part * wide : y + part * high));
     for (const name of order) {
       const [left = 0, top = 0, right = 0, bottom = 0] = on(name);
-      await board.pull([left, top], [right, bottom], 4);
+      await board.draw("Box", [left, top], [right, bottom], 4);
       await board.type(name);
     }
     for (const name of order) {
@@ -99,17 +96,18 @@ for (const [hand, window, beside, below] of [
     test.skip(hand === "finger" && browserName !== "chromium", "Only Chrome lets a test do that");
     await page.setViewportSize(window);
     const board = await Board.open(page, hand === "finger");
-    await board.pull([30, 60], [310, 640]);
-    await board.pull(await board.spot("Page", 0.04, 0.04), await board.spot("Page", 0.96, 0.18));
+    await board.draw("Page", [30, 60], [310, 640]);
+    const [from, to] = [await board.spot("Page", 0.04, 0.04), await board.spot("Page", 0.96, 0.18)];
+    await board.draw("Box", from, to);
     await board.type("Card");
     const card = await board.where("Page.Card");
-    await board.pull([card.x + 10, card.y + 12], [card.x + 57, card.y + 76]);
+    await board.draw("Box", [card.x + 10, card.y + 12], [card.x + 57, card.y + 76]);
     await board.type("Photo");
     const photo = await board.where("Page.Card.Photo");
     expect(Math.abs(photo.high - 64)).toBeLessThan(10);
-    // It's still selected, and one can pull its edge.
+    // It's still selected, and one could pull its edge there. But this tool only draws.
     const [x, y] = [photo.x + photo.wide + beside, photo.y + below];
-    await board.pull([x, y], [x + 140, y + 31]);
+    await board.draw("Box", [x, y], [x + 140, y + 31]);
     await board.type("Name");
     expect(await board.shape()).toMatch(/Card: .*row\n {4}Photo: .*\n {4}Name: /);
     const after = await board.where("Page.Card.Photo");
@@ -158,7 +156,8 @@ test("two fingers push the board and zoom, and never draw", async ({ page, brows
   test.skip(browserName !== "chromium", "Only Chrome lets a test move two fingers");
   await page.setViewportSize(PHONE);
   const board = await Board.open(page, true);
-  await board.pull([30, 60], [310, 560]);
+  await board.draw("Page", [30, 60], [310, 560]);
+  await board.choose("Box");
   const [before, rect] = [await board.kept(), await board.where("Page")];
   // One of them is there a bit earlier and has moved already, and goes a bit later.
   await board.fingers([[120, 300]], "touchStart");
@@ -185,15 +184,13 @@ test("two fingers push the board and zoom, and never draw", async ({ page, brows
   const after = await board.where("Page");
   expect(after.wide).toBeLessThan(rect.wide * 0.8);
   expect(await board.kept()).toEqual(before);
-  // Beside the page, one finger pushes the board as well. One that has waited there draws.
-  await board.pull([360, 700], [340, 640]);
+  // Beside the page, one finger pushes the board as well, as long as it has no tool to draw with.
+  await board.choose("Select");
+  await board.pull([360, 640], [340, 580]);
   const pushed = await board.where("Page");
   expect([pushed.x - after.x, pushed.y - after.y].map(Math.round)).toEqual([-20, -60]);
   expect(await board.kept()).toEqual(before);
-  await board.down([330, 600]);
-  await board.wait();
-  await board.move([330, 600], [370, 690]);
-  await board.up();
+  await board.draw("Page", [330, 560], [370, 650]);
   expect((await board.kept()).text).toContain("Page 2: screen, 390 x 844");
   expect(board.errors).toEqual([]);
 });
@@ -229,25 +226,28 @@ test("from afar a hand takes a whole page, and one finger pushes the board", asy
   const [toX, toY] = await phone.spot("Page 2");
   expect([toX - from[0], toY - from[1]].map(Math.round)).toEqual([-60, 80]);
   expect(await phone.kept()).toEqual(before);
-  // One that waits on a page takes it along.
-  await phone.down([toX, toY]);
-  await phone.wait();
-  await phone.move([toX, toY], [toX + 20, toY + 150]);
-  await phone.up();
+  // Nearer, it takes the page along. For that, the first one comes back from where the mouse has brought it.
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Home");
+  const { places } = await phone.kept();
+  const near = await phone.spot("Page 2", 0.5, 0.8);
+  await phone.pull(near, [near[0] + 20, near[1] - 150]);
   const after = await phone.kept();
   expect(after.text).toBe(text);
-  expect(after.places).not.toEqual(before.places);
+  expect(after.places["Page"]).toEqual(places["Page"]);
+  expect(after.places["Page 2"]).not.toEqual(places["Page 2"]);
 });
 
 test("deleting one of two that stand beside each other leaves nothing behind", async ({ page }) => {
   const board = await Board.open(page);
-  await board.pull([300, 100], [500, 640]);
-  await board.pull(await board.spot("Page", 0.05, 0.1), await board.spot("Page", 0.95, 0.2));
+  await board.draw("Page", [300, 100], [500, 640]);
+  await board.draw("Box", await board.spot("Page", 0.05, 0.1), await board.spot("Page", 0.95, 0.2));
   await board.type("Head");
-  await board.pull(await board.spot("Page", 0.05, 0.3), await board.spot("Page", 0.45, 0.45));
+  const [from, to] = [await board.spot("Page", 0.05, 0.3), await board.spot("Page", 0.45, 0.45)];
+  await board.draw("Box", from, to);
   await board.type("Card");
   const { x, y, wide, high } = await board.where("Page.Card");
-  await board.pull([x + wide + 20, y + 2], [x + wide * 2 + 16, y + high]);
+  await board.draw("Box", [x + wide + 20, y + 2], [x + wide * 2 + 16, y + high]);
   // Nobody has to hear that there is one already. The second one gets a number.
   await board.type("Card");
   const before = await board.kept();
@@ -288,15 +288,12 @@ Phone: screen, 390 x 844
   expect(await board.kept()).toMatchObject({ text, places: { Desk: [0, 0], Phone: [500, 0] } });
 });
 
-test("a finger sees that it can draw after a moment, and hears once how to push a full page", async ({
-  page,
-  browserName,
-}) => {
+test("a finger hears once how to push a full page", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Only Chrome lets a test move a finger");
   await page.setViewportSize(PHONE);
   const board = await Board.open(page, true);
-  const [ring, said] = [page.locator(".ring"), page.locator(".say")];
-  await board.pull([20, 45], [370, 640]);
+  const said = page.locator(".say");
+  await board.draw("Page", [20, 45], [370, 640]);
   // Beside this page there is room for a thumb. Closer, there is none any more.
   await board.fingers(
     [
@@ -314,28 +311,19 @@ test("a finger sees that it can draw after a moment, and hears once how to push 
   );
   await board.up();
   await expect(said).toHaveText("");
-  await board.pull([100, 200], [300, 340]);
+  await board.draw("Box", [100, 200], [300, 340]);
   await expect(said).toHaveText("Two fingers push the board.");
   await expect(said).not.toHaveClass(/on/);
-  await board.pull([100, 420], [300, 560]);
+  await board.draw("Box", [100, 420], [300, 560]);
   await expect(said).not.toHaveClass(/on/);
-  await page.keyboard.press("Home");
-  // Beside the page. A swipe only pushes the board, and nobody sees a ring any more.
-  await board.down([6, 400]);
-  await expect(ring).toBeHidden();
-  await board.wait();
-  await expect(ring).toBeVisible();
-  await expect(ring).toHaveClass(/done/);
-  await board.move([6, 400], [6, 420]);
-  await expect(ring).toBeHidden();
-  await board.up();
 });
 
 test("everything can be taken back, and done again", async ({ page }) => {
   const board = await twoPages(page);
-  await board.pull([80, 40], [280, 44]);
+  await board.choose("Words");
+  await board.press([80, 40]);
   await board.type("An app for my plants");
-  await board.pull(await board.spot("Page", 0.1, 0.5), await board.spot("Page", 0.9, 0.7));
+  await board.draw("Box", await board.spot("Page", 0.1, 0.5), await board.spot("Page", 0.9, 0.7));
   await board.button("On top").click();
   await page.keyboard.press("Delete");
   const [x, y] = await board.spot("Page 2", 0, 0);
@@ -348,7 +336,7 @@ test("everything can be taken back, and done again", async ({ page }) => {
     count += 1;
   }
   expect(await board.kept()).toEqual({ text: "", says: [], spots: [], places: {} });
-  await expect(page.getByText("A box, to begin a page.")).toBeVisible();
+  await expect(page.getByText("Choose the page, and pull one here.")).toBeVisible();
   for (let k = 0; k < count; k++) {
     await expect(board.button("Redo")).toHaveAttribute("aria-disabled", "false");
     await page.keyboard.press("Control+Shift+z");
@@ -360,15 +348,15 @@ test("everything can be taken back, and done again", async ({ page }) => {
 
 test("the view stays where the hand left it, and a new page comes into sight", async ({ page }) => {
   const board = await Board.open(page);
-  await board.pull([300, 100], [500, 640]);
+  await board.draw("Page", [300, 100], [500, 640]);
   const first = await board.where("Page");
   // It begins where the hand did, and only goes up as far as it has to.
   expect(first.x).toBeCloseTo(300, 0);
   expect(first.y + first.high).toBeLessThan(DESK.height - 40);
-  await board.pull([820, 100], [1020, 640]);
+  await board.draw("Page", [820, 100], [1020, 640]);
   expect(await board.where("Page")).toEqual(first);
   // This one doesn't fit there. No page lies on another one, and all of it can be seen.
-  await board.pull([DESK.width - 110, 300], [DESK.width - 10, 600]);
+  await board.draw("Page", [DESK.width - 110, 300], [DESK.width - 10, 600]);
   const last = await board.where("Page 3");
   expect(last.x).toBeGreaterThanOrEqual(20);
   expect(last.x + last.wide).toBeLessThanOrEqual(DESK.width - 20);
@@ -380,22 +368,25 @@ test("the view stays where the hand left it, and a new page comes into sight", a
   }
 });
 
-test("the bar keeps still, and the keys belong to the board", async ({ page }) => {
+test("the bars keep still, and the keys belong to the board", async ({ page }) => {
   const board = await Board.open(page);
-  const always = ["Undo", "Redo"];
   const places = (names: readonly string[]): Promise<readonly unknown[]> =>
     Promise.all(names.map(async (name) => (await board.button(name).boundingBox())?.x));
-  const empty = await places(always);
-  await board.pull([300, 100], [500, 640]);
-  const all = [...always, "On top", "Delete"];
-  const before = await places(all);
-  expect(before.slice(0, 2)).toEqual(empty);
-  await board.pull(await board.spot("Page", 0.1, 0.1), await board.spot("Page", 0.6, 0.3));
-  expect(await places(all)).toEqual(before);
+  const always = ["Whole board", "Undo", "Redo", "Menu"];
+  const before = await places(always);
+  await board.draw("Page", [300, 100], [500, 640]);
+  await board.draw("Box", await board.spot("Page", 0.1, 0.1), await board.spot("Page", 0.6, 0.3));
+  expect(await places(always)).toEqual(before);
+  // The small one goes along with its box, and each button in it stands where it did.
+  const own = async (): Promise<readonly number[]> => {
+    const all = (await places(["What it is", "On top", "Delete"])) as readonly number[];
+    return all.map((x) => x - (all[0] ?? 0));
+  };
+  const there = await own();
   await expect(board.button("Somewhere else")).toBeVisible();
   await board.button("On top").click();
   await expect(board.button("Somewhere else")).toBeHidden();
-  expect(await places(all)).toEqual(before);
+  expect(await own()).toEqual(there);
   // After a press and after typing, the next key is for the board again.
   await board.type("Ask");
   expect((await board.kept()).text).toContain("Ask: ");
@@ -409,7 +400,7 @@ test("the bar keeps still, and the keys belong to the board", async ({ page }) =
   await page.keyboard.press("Enter");
   await expect(board.button("Undo")).toBeFocused();
   // The other places are only for the box that somebody has just drawn, and only while it's selected.
-  await board.pull(await board.spot("Page", 0.1, 0.5), await board.spot("Page", 0.6, 0.6));
+  await board.draw("Box", await board.spot("Page", 0.1, 0.5), await board.spot("Page", 0.6, 0.6));
   await expect(board.button("Somewhere else")).toBeVisible();
   await board.press(await board.spot("Page", 0.5, 0.95));
   await expect(board.button("Somewhere else")).toBeHidden();
@@ -419,7 +410,8 @@ test("a sentence can be taken, moved, changed and deleted, and no page lies on i
   page,
 }) => {
   const board = await Board.open(page);
-  await board.pull([200, 290], [500, 294]);
+  await board.choose("Words");
+  await board.press([200, 292]);
   const long =
     "An app for my plants, so that none of them dries out while I'm away in the mountains, or when I just forget";
   await board.type(long);
@@ -432,13 +424,13 @@ test("a sentence can be taken, moved, changed and deleted, and no page lies on i
   expect((await board.kept()).says).toEqual([`${long} about them`]);
   await board.pull([230, 305], [630, 405]);
   await board.press([230, 305]);
-  await expect(board.button("New page")).toBeVisible();
+  await expect(board.bar("Selected")).toBeHidden();
   await board.press([630, 405]);
   await page.keyboard.press("Delete");
   expect((await board.kept()).says).toEqual([]);
   await page.keyboard.press("Control+z");
   // Drawn right over it, a page steps aside. And a sentence that is carried onto the page does so, too.
-  await board.pull([620, 300], [900, 800]);
+  await board.draw("Page", [620, 300], [900, 800]);
   const { places, spots } = await board.kept();
   const [[left, top] = [0, 0]] = Object.values(places);
   const [[x, y] = [0, 0]] = spots;
@@ -448,8 +440,8 @@ test("a sentence can be taken, moved, changed and deleted, and no page lies on i
 
 test("what lies on top comes back by its name beside the page's name", async ({ page }) => {
   const board = await Board.open(page);
-  await board.pull([300, 160], [500, 700]);
-  await board.pull(await board.spot("Page", 0.1, 0.1), await board.spot("Page", 0.8, 0.3));
+  await board.draw("Page", [300, 160], [500, 700]);
+  await board.draw("Box", await board.spot("Page", 0.1, 0.1), await board.spot("Page", 0.8, 0.3));
   await board.button("On top").click();
   await board.type("Ask");
   const shown = await board.where("Page.Ask");
@@ -474,14 +466,14 @@ test("the view goes up for the keyboard of a phone, and back after it", async ({
     await keyboard(high);
     await board.rest();
   };
-  await board.pull([30, 60], [310, 560]);
-  await board.pull(await board.spot("Page", 0.1, 0.88), await board.spot("Page", 0.9, 0.96));
+  await board.draw("Page", [30, 60], [310, 560]);
+  await board.draw("Box", await board.spot("Page", 0.1, 0.88), await board.spot("Page", 0.9, 0.96));
   const before = await board.where("Page.Box");
-  await page.keyboard.type("T");
+  await page.keyboard.press("Enter");
   await cover(330);
   const field = await page.getByRole("textbox").boundingBox();
   expect((field?.y ?? 0) + (field?.height ?? 0)).toBeLessThan(450);
-  await page.keyboard.type("abs");
+  await page.keyboard.type("Tabs");
   await page.keyboard.press("Enter");
   await cover(0);
   expect(await board.where("Page.Tabs")).toEqual(before);
@@ -502,7 +494,8 @@ test("pages on a board that began as a text stay where one saw them, and undo ta
     ["One", "Two", "Three", "Four"].map((name) => board.where(name)),
   );
   // Drawing a sentence gives every page its place, so none of the four jumps out of its row.
-  await board.pull([40, 80], [220, 82]);
+  await board.choose("Words");
+  await board.press([40, 80]);
   await board.type("A note");
   const withNote = await Promise.all(
     ["One", "Two", "Three", "Four"].map((name) => board.where(name)),

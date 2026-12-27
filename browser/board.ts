@@ -48,58 +48,14 @@ export async function keyboardOf(page: Page): Promise<(high: number) => Promise<
     page.evaluate((by) => (window as unknown as { cover: (by: number) => void }).cover(by), high);
 }
 
-/**
- * After a moment without moving, a press on the board lifts a box. While a test only moves its hand from `down` to
- * `move` or `up`, that clock stands still, however slow the machine is.
- */
-function holdTimers(isOn: boolean): void {
-  interface Held {
-    readonly hold: (now: boolean) => void;
-    readonly run: () => void;
-  }
-  const host = window as unknown as { held?: Held };
-  if (!host.held) {
-    const [set, clear] = [window.setTimeout.bind(window), window.clearTimeout.bind(window)];
-    const waiting = new Map<number, readonly [() => void, number]>();
-    /** What those are called that have waited, once they are the browser's own. */
-    const own = new Map<number, number>();
-    let [isHolding, next] = [false, 0];
-    window.setTimeout = ((then: TimerHandler, time = 0, ...rest: readonly unknown[]) => {
-      if (isHolding && time >= 200 && typeof then === "function") {
-        waiting.set(--next, [() => (then as (...of: readonly unknown[]) => void)(...rest), time]);
-        return next;
-      }
-      return set(then, time, ...rest);
-    }) as typeof window.setTimeout;
-    window.clearTimeout = ((id?: number) => {
-      if (id !== undefined && id < 0) {
-        waiting.delete(id);
-        clear(own.get(id));
-      } else {
-        clear(id);
-      }
-    }) as typeof window.clearTimeout;
-    host.held = {
-      hold: (now) => {
-        isHolding = now;
-        if (!now) {
-          for (const [id, [then, time]] of waiting) {
-            own.set(id, set(then, time));
-          }
-          waiting.clear();
-        }
-      },
-      run: () => {
-        const all = [...waiting.values()];
-        waiting.clear();
-        for (const [then] of all) {
-          then();
-        }
-      },
-    };
-  }
-  host.held.hold(isOn);
-}
+/** The tools by their names, and the key of each. */
+export const KEYS = {
+  ...{ Hand: "h", Select: "v", Page: "p", Box: "b", Words: "t", Button: "u", Field: "f" },
+  ...{ Picture: "i", Arrow: "a", "Say something": "c" },
+} as const;
+export type Tool = keyof typeof KEYS;
+/** The three bars of a board: its tools, what is about all of it, and what is about the selected box. */
+type Bar = "Tools" | "Board" | "Selected";
 
 /** A board that isn't the whole page, and where it begins. */
 interface Part {
@@ -126,7 +82,7 @@ export class Board {
     const touch = isFinger ? await page.context().newCDPSession(page) : undefined;
     const board = new Board(page, touch);
     await page.goto(`/board/index.html${query}`);
-    await expect(page.getByText("Draw. A line, to write on.")).toBeVisible();
+    await expect(page.getByText("Choose the page, and pull one here.")).toBeVisible();
     return board;
   }
   /** Opens a board on which somebody has already drawn this. */
@@ -160,9 +116,9 @@ export class Board {
       const window = page.locator(`iframe[title=${name}]`);
       const { x = 0, y = 0 } = (await window.boundingBox()) ?? {};
       const inside = window.contentFrame();
-      await inside.getByRole("toolbar").waitFor();
+      await inside.getByRole("toolbar", { name: "Tools" }).waitFor();
       await (text.trim() === ""
-        ? expect(inside.getByText("Draw. A line, to write on.")).toBeVisible()
+        ? expect(inside.getByText("Choose the page, and pull one here.")).toBeVisible()
         : expect(inside.getByRole("button", { name: "Whole board" })).toHaveAttribute(
             "aria-disabled",
             "false",
@@ -281,13 +237,40 @@ export class Board {
 
   // --- one hand
 
-  private async holdClock(isOn: boolean): Promise<void> {
-    if (!this.pass) {
-      await this.frame.evaluate(holdTimers, isOn);
+  /** What a hand does from now on. With a mouse, somebody has a keyboard for that as well. */
+  async choose(tool: Tool): Promise<void> {
+    const button = this.bar("Tools").getByRole("button", { name: tool, exact: true });
+    if ((await button.count()) > 0 && (await button.getAttribute("aria-pressed")) === "true") {
+      // Once more would keep it.
+      return;
+    }
+    if (this.isFinger || this.frame !== this.page) {
+      await this.pressTool(tool);
+    } else {
+      await this.page.keyboard.press(KEYS[tool]);
+      await this.rest();
+    }
+  }
+  /** Presses the button of this tool, wherever that is. */
+  async pressTool(name: string): Promise<void> {
+    const isIt = new RegExp(`^${name}(, kept)?$`);
+    const button = this.bar("Tools").getByRole("button", { name: isIt });
+    if (!(await button.isVisible())) {
+      // It stands at the end, whatever it's called right now.
+      await this.tap(this.bar("Tools").locator(".part button").last());
+    }
+    await this.tap(button);
+    await this.rest();
+  }
+  private async tap(button: Locator): Promise<void> {
+    if (this.isFinger) {
+      const { x = 0, y = 0, width = 0, height = 0 } = (await button.boundingBox()) ?? {};
+      await this.press([x + width / 2, y + height / 2]);
+    } else {
+      await button.click();
     }
   }
   async down([x, y]: Point): Promise<void> {
-    await this.holdClock(true);
     if (this.touch) {
       await this.fingers([[x, y]], "touchStart");
     } else {
@@ -295,45 +278,52 @@ export class Board {
       await this.page.mouse.down();
     }
   }
-  /** The hand waits where it is, until the board lifts what is under it or lets a finger draw. */
-  async wait(): Promise<void> {
-    if (this.pass) {
-      await this.pass(500);
-      return;
-    }
-    await this.frame.evaluate(() => {
-      (window as unknown as { held?: { run: () => void } }).held?.run();
-    });
-  }
   async move([fromX, fromY]: Point, [x, y]: Point, steps = 5): Promise<void> {
     for (let k = 1; k <= steps; k++) {
       const at: Point = [fromX + ((x - fromX) * k) / steps, fromY + ((y - fromY) * k) / steps];
       await (this.touch ? this.fingers([at], "touchMove") : this.page.mouse.move(...at));
     }
-    await this.holdClock(false);
   }
   async up(): Promise<void> {
     await (this.touch ? this.fingers([], "touchEnd") : this.page.mouse.up());
-    await this.holdClock(false);
     await this.rest();
   }
+  /** Whatever the chosen tool does with that. With Select, it takes what is there. */
   async pull(from: Point, to: Point, steps?: number): Promise<void> {
     await this.down(from);
     await this.move(from, to, steps);
     await this.up();
   }
+  /** Chooses this tool first. A page asks for its name, and here it keeps the one that it has. */
+  async draw(tool: Tool, from: Point, to: Point, steps?: number): Promise<void> {
+    await this.choose(tool);
+    await this.pull(from, to, steps);
+    if (tool === "Page" && (await this.isTyping())) {
+      await this.page.keyboard.press("Enter");
+      await this.rest();
+    }
+  }
   async press(at: Point): Promise<void> {
     await this.down(at);
     await this.up();
   }
-  /** Types a name or a sentence. */
+  private isTyping(): Promise<boolean> {
+    return this.frame.evaluate(() => {
+      const inside = document.activeElement?.shadowRoot?.activeElement;
+      return inside?.matches("textarea, input") === true;
+    });
+  }
+  /** Types a name or a sentence. Where nothing is open for that yet, it's about what is selected. */
   async type(words: string): Promise<void> {
+    if (!(await this.isTyping())) {
+      await this.page.keyboard.press("Enter");
+    }
     await this.page.keyboard.type(words);
     await this.page.keyboard.press("Enter");
     await this.rest();
   }
 
-  // --- several fingers, and the bar
+  // --- several fingers, and the bars
 
   async fingers(
     points: readonly Point[],
@@ -342,8 +332,26 @@ export class Board {
     const touchPoints = points.map(([x, y], id) => ({ x, y, id }));
     await this.touch?.send("Input.dispatchTouchEvent", { type, touchPoints });
   }
+  bar(name: Bar): Locator {
+    return this.frame.getByRole("toolbar", { name });
+  }
+  /** Any button but those of the tools. A tool is called the same as what it makes. */
   button(name: string | RegExp): Locator {
-    return this.frame.getByRole("button", { name, exact: true });
+    return this.frame.locator(".board > :not(.tools)").getByRole("button", { name, exact: true });
+  }
+  /** The tool that is chosen right now. */
+  async expectTool(name: string): Promise<void> {
+    const chosen = this.bar("Tools").locator("[aria-pressed=true]");
+    await expect(chosen).toHaveAccessibleName(name);
+  }
+  /** What stands in this bar, by its names. */
+  async names(name: Bar): Promise<readonly (string | null)[]> {
+    const all = await this.bar(name).getByRole("button").all();
+    return Promise.all(all.map((button) => button.getAttribute("aria-label")));
+  }
+  /** What a button of a bar has opened. */
+  get panel(): Locator {
+    return this.part("choose:not([hidden])");
   }
   /** Something that one sees over the board. */
   part(name: string): Locator {

@@ -1,4 +1,4 @@
-// Random hands on a board, as people have them: mostly they pull, and sometimes they press anything at all.
+// Random hands on a board, as people have them: mostly they draw something, and sometimes they press anything at all.
 import type { Locator } from "playwright/test";
 import type { Dice } from "#board/robot";
 import { readText } from "#bones/text";
@@ -9,7 +9,7 @@ export type Point = readonly [x: number, y: number];
 /** Some of them come more often, as with people. */
 const KINDS = [
   ...(["pull", "pull", "pull", "pull", "pull", "line", "line", "press", "press"] as const),
-  ...(["type", "key", "back", "bar", "bar", "wait", "zoom", "dot", "dot", "arrow"] as const),
+  ...(["type", "key", "back", "bar", "bar", "space", "zoom", "dot", "dot", "arrow"] as const),
   ...(["word", "word", "talk", "talk"] as const),
 ];
 type Kind = (typeof KINDS)[number];
@@ -24,7 +24,9 @@ const WORDS = [
   "Row",
   "A long name for a box",
 ];
-const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace"];
+const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace", "?", "+", "-"];
+/** Nobody chooses the hand as often as something to draw with. */
+const TOOLS = [..."bbbbpputufiaacchvr"];
 /** Whatever one can press in the threads, or for them. */
 const TALKS = ".talks, .pins button, .threads button:not([hidden], [hidden] *)";
 const WAYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
@@ -39,12 +41,16 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
   const [from, to] = [somewhere(), somewhere()];
   switch (kind) {
     case "pull":
+      await chooseAny(board, dice);
       return board.pull(from, to, 3);
     case "line":
+      await chooseAny(board, dice);
       return board.pull(from, dice.next() < 0.5 ? [to[0], from[1] + 3] : [from[0] + 3, to[1]], 3);
     case "press":
+      await chooseAny(board, dice);
       return board.press(from);
     case "type":
+      await page.keyboard.press("Enter");
       await page.keyboard.type(dice.pick(WORDS));
       return page.keyboard.press(dice.pick(["Enter", "Enter", "Escape"]));
     case "key":
@@ -58,11 +64,9 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
       return say(board, dice, from);
     case "talk":
       return pressAny(board.part("board").locator(TALKS), dice);
-    case "wait":
-      await board.down(from);
-      await board.wait();
-      await board.move(from, to, 3);
-      return board.up();
+    case "space":
+      await chooseAny(board, dice);
+      return pushMidway(board, from, to, somewhere());
     case "dot":
       return pullOut(board, dice, to);
     case "arrow":
@@ -73,6 +77,26 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
     default:
       return zoom(board, dice, from);
   }
+}
+/** Any tool, but as often as not it stays the one that it is. */
+async function chooseAny(board: Board, dice: Dice): Promise<void> {
+  if (dice.next() < 0.5) {
+    return;
+  }
+  await (board.isFinger
+    ? pressAny(board.part("tools").getByRole("button"), dice)
+    : board.page.keyboard.press(dice.pick(TOOLS)));
+}
+/** Holds the space in the middle of whatever it is, and lets it go again. */
+async function pushMidway(board: Board, from: Point, by: Point, to: Point): Promise<void> {
+  const { keyboard } = board.page;
+  await board.down(from);
+  await board.move(from, by, 2);
+  await keyboard.down(" ");
+  await board.move(by, to, 2);
+  await keyboard.up(" ");
+  await board.move(to, by, 2);
+  await board.up();
 }
 async function pressAny(buttons: Locator, dice: Dice): Promise<void> {
   const count = await buttons.count();
@@ -90,7 +114,7 @@ async function say(board: Board, dice: Dice, at: Point): Promise<void> {
 }
 /** Tests run side by side, and all windows share one clipboard. So a random hand has one that nobody else sees. */
 const ownClipboard = (board: Board): Promise<void> =>
-  board.part("bar").evaluate(() => {
+  board.part("board").evaluate(() => {
     if (!("isOwn" in navigator.clipboard)) {
       let text = "";
       const value = {

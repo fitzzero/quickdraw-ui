@@ -39,6 +39,15 @@ const DRAWN = {
   undo: '<path d="M8 4L4 8l4 4M4 8h9a5 5 0 010 10h-3"/>',
   redo: '<path d="M14 4l4 4-4 4M18 8H9a5 5 0 000 10h3"/>',
   all: '<path d="M4 8V5a1 1 0 011-1h3M14 4h3a1 1 0 011 1v3M18 14v3a1 1 0 01-1 1h-3M8 18H5a1 1 0 01-1-1v-3"/>',
+  hand: '<path d="M7 11V5.5a1.4 1.4 0 012.8 0V10M9.8 9.5V4a1.4 1.4 0 012.8 0v5.5M12.6 10V5.2a1.4 1.4 0 012.8 0V13c0 3.4-2 6-5.2 6-2.6 0-4-1.2-5.2-3.4L3.4 12.7c-.7-1.3 1-2.4 2-1.3L7 13"/>',
+  pick: '<path d="M5 3.5l12 6.2-5.2 1.6L9.5 17z"/>',
+  arrow: '<path d="M3 11h15M13 6l5 5-5 5"/>',
+  lock: '<rect x="5" y="10" width="12" height="8" rx="2"/><path d="M8 10V7a3 3 0 016 0v3"/>',
+  nearer: '<path d="M5 11h12M11 5v12"/>',
+  further: '<path d="M5 11h12"/>',
+  /** That one is a number. */
+  zoom: "",
+  keys: '<rect x="2.5" y="6" width="17" height="10.5" rx="2"/><path d="M6 9.5h.01M9.3 9.5h.01M12.700 9.5h.01M16 9.5h.01M7.500 13h7"/>',
   more: '<path d="M5 11h.01M11 11h.01M17 11h.01" stroke-width="3"/>',
 } as const satisfies Signs & Readonly<Record<string, string>>;
 export type Icon = keyof typeof DRAWN;

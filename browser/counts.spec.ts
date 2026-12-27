@@ -42,7 +42,7 @@ test.beforeEach(async ({ page }) => {
       const board = document.getElementById("board")?.firstElementChild?.shadowRoot;
       const seen = document.getElementById("app") ?? board?.querySelector(".bubbles");
       new MutationObserver(add).observe(seen as Element, what);
-      const people = board?.querySelector(".people");
+      const people = board?.querySelector(".corner.end");
       const left = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetLeft")?.get;
       if (people && left) {
         Object.defineProperty(people, "offsetLeft", {
@@ -222,6 +222,27 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   });
   expect((await now(page)).spots).toBe(wheelSpots);
   await expect.poll(async () => (await now(page)).spots - wheelSpots).toBe(1);
+});
+
+test("with any tool, a mouse at rest costs nothing, also where it shows what a press would do", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(
+    (kept) => localStorage.setItem("quickdraw-board", kept),
+    JSON.stringify({ n: 0, text: "Page: screen, 390 x 844\n  Dragon: 200 high\n", beside: {} }),
+  );
+  await page.goto("/board/index.html");
+  const { width: wide, height: high } = page.viewportSize() ?? { width: 0, height: 0 };
+  for (const letter of "hpbtufiac") {
+    await page.keyboard.press(letter);
+    // In the page, and beside it.
+    for (const across of [0.5, 0.1]) {
+      await page.mouse.move(wide * across, high * 0.6, { steps: 3 });
+      await rests(page);
+      await costs(page, () => page.waitForTimeout(300), NOTHING);
+    }
+  }
 });
 
 test("a thread that is open costs nothing while nobody does anything, nor while somebody writes", async ({

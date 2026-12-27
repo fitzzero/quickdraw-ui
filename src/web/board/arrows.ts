@@ -103,9 +103,9 @@ interface Known {
 const [rested, last] = [new WeakMap<Surface, Known>(), new WeakMap<Surface, Known>()];
 
 function leadsNow(surface: Surface, isSeen: (arrow: Arrow) => boolean): readonly Lead[] {
-  const { act, copy, sheets, isMoving } = surface;
+  const { showing, copy, sheets, isMoving } = surface;
   // What a hand is about to do counts already, as it does with the boxes.
-  const { arrows } = act?.ghosts[0]?.laid.tree ?? copy.shown;
+  const { arrows } = showing?.ghosts[0]?.laid.tree ?? copy.shown;
   const pages: Pages = new Map(
     sheets.all.map(({ name, at, glide }) => [name, [at, glide.part.moves]]),
   );
