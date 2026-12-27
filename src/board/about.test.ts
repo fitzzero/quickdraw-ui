@@ -15,7 +15,7 @@ import { become } from "#board/become";
 import { MEANS, pageOf } from "#board/fixture";
 import { type Laid, layPage } from "#board/lay";
 import { write } from "#board/write";
-import { randomTree } from "../../demo/same/random";
+import { randomMenu, randomTree } from "../../demo/same/random";
 
 const PAGE = `Page: screen, 390 x 844
   Bar: row
@@ -33,6 +33,8 @@ const PAGE = `Page: screen, 390 x 844
     Hint: text "Nothing here yet.", only in empty
   "Buy all": button
   Ask: 120 high, over Page, middle, 300 wide
+  More: over Page, below Menu, right
+    Settings: link
 `;
 const about = (laid: Laid, path: string): About => aboutBox(laid, path) as About;
 /** The page as one sees it with this box selected. What lies on top is only there then. */
@@ -262,7 +264,8 @@ it("does whatever one can choose, for each box of a page", () => {
 it("does it on any page", () => {
   let count = 0;
   for (let seed = 1; seed <= 50; seed++) {
-    const tree = randomTree(seed);
+    // Some of them have a menu that stands at one of their boxes.
+    const tree = (seed % 5 === 0 ? randomMenu : randomTree)(seed);
     for (const { path } of entries(tree)) {
       count += tryAll(selecting(tree, path), path);
     }

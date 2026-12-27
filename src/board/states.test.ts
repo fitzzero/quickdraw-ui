@@ -210,6 +210,16 @@ it("shows whatever it takes to see a box", () => {
   ]);
   // Something on top belongs to a state, too.
   expect([...seeing(MENU, NO_STATES, "Page.Menu.Leave")]).toEqual([["Page", { is: "signed in" }]]);
+  // And a menu to its button.
+  const tree = treeOf(`Page: screen
+  List
+    Row: 60 high, only in filled
+    Hint: only in empty
+      More: button
+  Menu: over Page, below More
+    Leave: link
+`);
+  expect([...seeing(tree, NO_STATES, "Page.Menu.Leave")]).toEqual([["Page.List", { is: "empty" }]]);
 });
 it("knows what one still sees when something is in another state", () => {
   const states = choose(MENU, NO_STATES, "Page.List", "empty");

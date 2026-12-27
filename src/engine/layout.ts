@@ -2,8 +2,19 @@
 // it's as big as what is inside of it. In a row, what one presses stands in the middle
 // instead (`isSmall` in place.ts, for both layouts). A size, `rest` or a place says otherwise. The twin's CSS
 // says the same, and a test holds the two together. This file knows no browser. How big words are,
-// it asks.
+// it asks. Where a menu stands that belongs to a button, beside.ts says.
 import type { Sits, Way } from "#bones/place";
+import {
+  type Home,
+  homesOf,
+  leastBeside,
+  placeBeside,
+  roomIn,
+  type Seen,
+  seenAt,
+  setAway,
+  shift,
+} from "#engine/beside";
 import type { Part } from "#engine/given";
 import { type Cell, type Cells, isBlock, isLifted, isScroller, leastOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
@@ -18,6 +29,13 @@ export interface Ruler {
   readonly rows: (part: Part, at: number) => readonly Part[] | number;
   /** How wide a scroll bar is. It takes no room on phones and Macs, and some on Windows and Linux. */
   readonly bar: () => number;
+  /** How far a box is scrolled. Without it, nothing is. */
+  readonly scrolled?: (part: Part, at: number) => number;
+  /**
+   * Whether something is to be seen, also when nobody sees the box that it stands at. Somebody types in it, for instance: a
+   * phone makes the page smaller for its keyboard, and without the field, that would go again.
+   */
+  readonly stays?: (part: Part, at: number) => boolean;
 }
 /** The room for a page. */
 export interface Room {
@@ -53,6 +71,13 @@ export function layOutRow(row: Part, ruler: Ruler, { list, w }: Part, at: number
   row.left = shift(node.cell.sits[0], wide - node.wide);
   layout.place(node, 0, 0, layout.need(node), true);
 }
+/**
+ * The same only for what stands at another box, such as an open menu. When its button is scrolled, it goes along, and
+ * nothing else on the page is somewhere else.
+ */
+export function layOutStanding(part: Part, ruler: Ruler): void {
+  new Layout(ruler).placeStanding(part);
+}
 
 /** A box that is there right now, with those in it. Rows are boxes like any other. */
 interface Node {
@@ -77,7 +102,6 @@ const sum = (list: readonly number[]): number => list.reduce((all, one) => all +
 const most = (list: readonly number[]): number => list.reduce((all, one) => Math.max(all, one), 0);
 /** Browsers count in 64ths of a pixel, and so does this. Then sums are the same to the last digit. */
 const fine = (size: number): number => Math.floor(size * 64 + 0.001) / 64;
-const half = (size: number): number => Math.trunc(size * 32) / 64;
 
 const padsOf = ({ look }: Cell, way: Way): number =>
   way === 0 ? look.padX * 2 + look.lead : look.padY * 2;
@@ -97,8 +121,6 @@ const says = ({ part, cell }: Node): boolean =>
 /** Whether its height comes from outside, whatever is inside of it. A list never has one of its own. */
 const isHeld = ({ cell }: Node): boolean => (cell.isShared && !cell.rows) || cell.size[1] >= 0;
 
-const shift = (sits: Sits, spare: number): number =>
-  sits === "middle" ? half(spare) : sits === "end" ? spare : 0;
 export const further = (one: Sits, other: Sits): Sits =>
   [one, other].includes("end") ? "end" : [one, other].includes("middle") ? "middle" : "start";
 
@@ -227,6 +249,10 @@ class Layout {
     if (cell.holds) {
       this.placeOver(node);
     }
+    if (cell.at === 0) {
+      // By now, everything else in this part has its place.
+      this.placeStanding(part);
+    }
   }
   /** The boxes of a row. */
   private placeAcross(node: Node, isSet: boolean): void {
@@ -288,7 +314,7 @@ class Layout {
   private placeOver({ part, cell, wide, high }: Node): void {
     for (let at = cell.at + 1; at < cell.end; at = cellAt(part.list, at).end) {
       const over = cellAt(part.list, at);
-      if (!isLifted(over) || !part.isThere[at]) {
+      if (!isLifted(over) || over.stands || !part.isThere[at]) {
         continue;
       }
       const node = this.read(part, over);
@@ -301,6 +327,39 @@ class Layout {
       const top = (part.y[cell.at] ?? 0) + shift(over.sits[1], Math.max(0, high - size));
       this.place(node, left, top, size, true);
     }
+  }
+  /** What stands at another box, such as a menu at its button. It's wherever one sees that box right now. */
+  placeStanding(part: Part): void {
+    for (const at of part.list.standing) {
+      if (part.isThere[at]) {
+        this.placeOne(part, cellAt(part.list, at));
+      }
+    }
+  }
+  private placeOne(part: Part, cell: Cell): void {
+    const { at, up, stands = [] } = cell;
+    const seen = stands.flatMap((one) => this.seen(homesOf(part, at, one.at)));
+    const isSeen = seen.length === stands.length && seen.every((one) => one.isSeen);
+    setAway(part, at, !isSeen && !this.ruler.stays?.(part, at));
+    const [below] = this.seen([[part, up]]);
+    if (part.away.has(at) || !below) {
+      return;
+    }
+    const boxes = seen.map(({ box }) => box);
+    const [wide, high] = [part.w[up] ?? 0, part.h[up] ?? 0];
+    const node = this.read(part, cell);
+    this.widen(
+      node,
+      Math.max(leastBeside(cell, boxes, wide), this.widthAcross(node, roomIn(wide))),
+    );
+    const lowest = Math.max(leastOf(cell, 1), slimmest(cell, 1));
+    const size = Math.max(lowest, Math.min(roomIn(high), this.need(node)));
+    const [left, top] = placeBeside(cell, boxes, [node.wide, size], below.box);
+    this.place(node, (part.x[up] ?? 0) + left, (part.y[up] ?? 0) + top, size, cell.size[1] >= 0);
+  }
+  private seen(homes: readonly Home[]): readonly Seen[] {
+    const { ruler } = this;
+    return homes.length === 0 ? [] : [seenAt(homes, (part, at) => ruler.scrolled?.(part, at) ?? 0)];
   }
 }
 
