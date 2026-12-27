@@ -66,7 +66,9 @@ test("in a field that grows, only a letter that begins a new line costs a pictur
   await costs(page, () => page.keyboard.press("Backspace"), NOTHING);
   await costs(page, () => page.keyboard.press("Backspace"), { ...PICTURE, writes: 0 });
   await page.keyboard.press("Shift+Enter");
-  // Once it's sent, the words go, and so does the room that they had.
+  // Once it's sent, the words go, and so does the room that they had. The others would glide away for the new chat: see below.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await rests(page);
   await costs(page, () => page.keyboard.press("Enter"), PICTURE);
   await expect(field).toHaveValue("");
 });

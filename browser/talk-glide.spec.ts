@@ -303,9 +303,21 @@ test("whoever has scrolled up stays there, whatever else happens while some stil
   const goals = await oneGoes();
   await change(page, -1, 0, { id: 2000, who: "Ada", says: `New one. ${WORDS}` });
   expect(goalsOf(await placesIn(page))).toMatchObject(goals);
+  /** A browser only says so with its next picture of the screen, and the clock that stands still here doesn't hold that up. */
+  const getsDark = async (): Promise<void> => {
+    const isDark = page.evaluate(
+      () =>
+        new Promise<void>((then) => {
+          const night = matchMedia("(prefers-color-scheme: dark)");
+          night.addEventListener("change", () => then(), { once: true });
+        }),
+    );
+    await page.emulateMedia({ colorScheme: "dark" });
+    await isDark;
+  };
   // The same when it gets dark, or when the page puts on another look.
   for (const does of [
-    () => page.emulateMedia({ colorScheme: "dark" }),
+    getsDark,
     () => page.evaluate((skin) => (window as unknown as Talk).playing.wear(skin), bones),
   ]) {
     const before = await oneGoes();
