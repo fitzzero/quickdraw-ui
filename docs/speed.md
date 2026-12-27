@@ -23,7 +23,7 @@
 
 ## Measure it
 
-http://localhost:3061/chats/?count=1000&costs is a list of 1,000 chats in [the lab](lab.md), and a corner of it says what a picture costs on your device.
+http://localhost:3061/chats/?count=1000&costs is a list of 1,000 chats [beside the lab](lab.md#the-lab-of-this-repository), and a corner of it says what a picture costs on your device.
 
 These scripts run by hand, while nothing else runs, and with `bun run dev` beside them. Each says at its top what it can do:
 

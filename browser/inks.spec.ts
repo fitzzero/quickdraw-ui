@@ -252,34 +252,31 @@ test("each of two people has an ink, and nobody else's color looks like that", a
   expect([...ada.errors, ...ben.errors]).toEqual([]);
 });
 
-test("in the lab, every page is in it, whoever draws the page, and so is the board", async ({
-  page,
-}, info) => {
-  const middle = page.locator(".slide:not([inert])");
-  const picture = (): Promise<Buffer> => middle.locator(".frame").screenshot();
-  const press = (name: string): Promise<void> =>
-    page.getByRole("button", { name, exact: true }).first().click();
+test("in the lab, a page is in it, whoever draws the page", async ({ page }, info) => {
   await page.setViewportSize({ width: 1700, height: 1100 });
-  await page.goto("/?still");
-  await press("example");
-  for (const name of ["amber", "violet"] as const) {
-    await dot(page, name).click();
-    await expect(middle.locator("canvas")).toBeVisible();
-    const engine = await picture();
-    await press("browser");
-    await expect(middle.locator("canvas")).toBeHidden();
-    await expectSame(page, info, { html: await picture(), engine });
-    await press("engine");
-    const { x = 0, y = 0 } = (await middle.locator(".frame").boundingBox()) ?? {};
+  for (const [name, says] of [
+    ["amber", "Amber"],
+    ["violet", "Violet"],
+  ] as const) {
+    await page.goto(`/#chats/Chats?on=phone&skin=${says}`);
+    // Without its round corners, because behind those one sees whatever is around it.
+    const picture = async (frame: Locator): Promise<Buffer> => {
+      const { x = 0, y = 0, width = 0, height = 0 } = (await frame.boundingBox()) ?? {};
+      const clip = { x: x + 8, y: y + 8, width: width - 16, height: height - 16 };
+      return page.screenshot({ clip });
+    };
+    const look = page.getByRole("figure", { name: "empty", exact: true });
+    await expect(look.getByText("No chats yet.")).toBeVisible();
+    const html = await picture(look.locator(".frame"));
+    await page.getByRole("link", { name: "empty", exact: true }).click();
+    await expect(page.locator("canvas:visible")).toHaveCount(1);
+    const frame = page.locator(".alone .frame");
+    await expectSame(page, info, { html, engine: await picture(frame) });
+    const { x = 0, y = 0 } = (await frame.boundingBox()) ?? {};
     // In the page, and around it.
     const seen = await seenAt(page, [x + 5, y + 200], [x - 60, y + 200]);
     expect(seen, name).toEqual([css(ink(name).day.depths[0]), css(ink(name).day.board.fill)]);
   }
-  await page.getByRole("link", { name: "A board to draw on" }).click();
-  await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await expect(dot(page, "violet")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Choose the page, and pull one here.")).toBeVisible();
-  expect(await seenAt(page, [60, 200])).toEqual([css(ink("violet").day.board.fill)]);
 });
 
 test("the dots near a hand are brighter while it draws, and as before once it lets go", async ({

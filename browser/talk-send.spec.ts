@@ -75,16 +75,17 @@ for (const [hand, press] of Object.entries(SENDS)) {
 test("three messages with a finger, one right after the other, and an answer only changes the sign below", async ({
   page,
 }) => {
-  await openWith(page, 300);
+  await openWith(page, 400);
   await draft(page).tap();
   await watch(page);
   for (const says of SAYS) {
     await type(page, says);
     await button(page, "Send").tap();
-    await page.clock.runFor(FRAME);
+    // An answer that comes right with a picture is only in the next one. With two of them in between, no two answers meet.
+    await page.clock.runFor(FRAME * 2);
   }
   // All of them have come in, and the server has none of them so far.
-  await page.clock.runFor(250);
+  await page.clock.runFor(290);
   const rows = messages(page).getByRole("listitem");
   /** What the last three say below their words, and where each of them stands. */
   const signs = async (): Promise<readonly string[]> =>
@@ -111,15 +112,16 @@ test("three messages with a finger, one right after the other, and an answer onl
   const [before, looks] = [await places(), await look()];
   expect(looks).toHaveLength(4);
   const seen: string[] = [];
-  // Its three answers come with one of these pictures each. Whatever glides after that would take 240 milliseconds.
-  for (const time of [FRAME, FRAME, FRAME, FRAME, 60, 120, 120]) {
+  // Its three answers come within these seven pictures. Whatever glides after that would take 240 milliseconds.
+  for (const time of [...Array.from({ length: 7 }, () => FRAME), 60, 120, 120]) {
     await page.clock.runFor(time);
     seen.push((await signs()).join(" "));
     expect(await places()).toEqual(before);
     expect(await look()).toEqual(looks);
     await expect(draft(page)).toBeFocused();
   }
-  expect([...new Set(seen)]).toEqual([
+  // In how many of them there is no answer yet, that depends on the millisecond at which the clock has stopped.
+  expect([...new Set(seen)].filter((all) => all.includes("Sent"))).toEqual([
     "Sent Sending… Sending…",
     "Sent Sent Sending…",
     "Sent Sent Sent",

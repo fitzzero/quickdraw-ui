@@ -14,6 +14,7 @@ import {
   isLifted,
   isRolling,
   isScroller,
+  nameAt,
   nameOf,
   type Page,
 } from "#engine/page";
@@ -313,12 +314,11 @@ function listOf(part: Part, cell: Cell): Attributes {
  * picture has come.
  */
 export function namesOf(part: Part, cell: Cell): Attributes {
-  const { box, named } = cell;
   const face = faceOf(part, cell);
-  const nameAt = (place: Cell["named"]): string | undefined =>
-    named === place && !face ? nameOf(box) : undefined;
+  const nameIf = (place: Cell["named"]): string | undefined =>
+    nameAt(cell) === place && !face ? nameOf(cell.box) : undefined;
   return {
-    ...{ "data-edge": nameAt("edge"), "data-top": nameAt("top"), "data-middle": nameAt("middle") },
+    ...{ "data-edge": nameIf("edge"), "data-top": nameIf("top"), "data-middle": nameIf("middle") },
     "data-letter": (face && letterIn(face.letter)) || undefined,
   };
 }

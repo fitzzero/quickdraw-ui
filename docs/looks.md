@@ -52,6 +52,7 @@ export default dress(Drawing, {
 - **A look can't ask for a state.** So what looks different in one is a box of its own, such as `Late: text("Water it today").onlyIn("late")`, and gets its own line in `boxes`.
 - **The compiler holds it against the drawing.** It refuses a box that isn't there, and every word about what is there, in which order, and what's in what.
 - **What it adds to an app** stands in [Speed](speed.md#what-an-app-downloads).
+- **[The lab](lab.md) shows it on all of your app at once:** every part and page, by day and by night, with long words, and with buttons that nobody can press.
 
 [All words of a look](#where-a-look-says-something) stand further down. And [garden/README.md](../garden/README.md#what-every-look-has-to-hold) has what every look of ours has to hold: that one can read all words, for instance, and that a finger can hit everything.
 

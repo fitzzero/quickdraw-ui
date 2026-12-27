@@ -1,7 +1,15 @@
 // What README.md and the pages in docs/ tell somebody who knows nothing else. So all of it has to be true: every link leads
 // somewhere, the compiler takes all code, and the small app is the one in demo/dinner that a browser test opens.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -53,7 +61,7 @@ describe("links", () => {
   it.each(PAGES)("in %s all lead somewhere", (path) => {
     const lost = linksIn(read(path)).filter((to) => {
       const [file = "", heading] = to.split("#");
-      const isElsewhere = /^\w+:/.test(to) || to === "main.js";
+      const isElsewhere = /^\w+:/.test(to) || ["main.js", "lab.js"].includes(to);
       const target = file === "" ? path : join(dirname(path), file);
       const isThere =
         existsSync(target) && (heading === undefined || headingsIn(target).includes(heading));
@@ -206,31 +214,37 @@ describe("pictures", () => {
 
 describe("an app outside of this repository", () => {
   const home = mkdtempSync(join(tmpdir(), "an-app-"));
-  const main = join(home, "main.ts");
+  // The small app, and what docs/lab.md has for it: its lab, and all its looks as text.
+  const LAB = blocksIn(read("docs/lab.md")).filter(([language]) => language === "ts");
+  const files = ["main.ts", ...LAB.map((_, at) => `lab-${at}.ts`)].map((name) => join(home, name));
   let packed: readonly string[] = [];
   beforeAll(() => {
     // Exactly the files that npm takes out of a repository on GitHub.
     const said = execFileSync("npm", ["pack", "--dry-run", "--json"], { encoding: "utf8" });
     // Up to npm 11 it's a list, and from then on an object with names.
-    const [files] = Object.values(
+    const [taken] = Object.values(
       JSON.parse(said) as Record<string, { files: readonly { path: string }[] }>,
     ).map((one) => one.files);
     const inside = join(home, "node_modules/@fitzzero/quickdraw-ui");
-    packed = files?.map(({ path }) => path) ?? [];
+    packed = taken?.map(({ path }) => path) ?? [];
     packed.forEach((path) => cpSync(path, join(inside, path)));
     ["drawing.ts", "main.ts"].forEach((name) => cpSync(`demo/dinner/${name}`, join(home, name)));
+    LAB.forEach(([, code], at) => writeFileSync(join(home, `lab-${at}.ts`), code));
   });
   afterAll(() => rmSync(home, { recursive: true }));
 
-  it("bundles the small app without any settings", async () => {
-    const { warnings } = await build({ entryPoints: [main], bundle: true, write: false });
+  it("bundles the small app and its lab without any settings", async () => {
+    const { warnings, outputFiles } = await build({
+      ...{ entryPoints: files, bundle: true, write: false, outdir: home },
+    });
     expect(warnings).toEqual([]);
+    expect(outputFiles).toHaveLength(3);
   });
-  it("compiles it with TypeScript 5.9 and the settings in the README", () => {
+  it("compiles them with TypeScript 5.9 and the settings in the README", () => {
     const [, says = ""] = /5\.9 also wants (.+?)\. If you set/.exec(README) ?? [];
     const own = JSON.parse(`{ ${says.replaceAll("`", "").replace(" and ", ", ")} }`) as object;
     const { options, errors } = ts.convertCompilerOptionsFromJson({ ...own, strict: true }, home);
-    const program = ts.createProgram([main], { ...options, noEmit: true, types: [] });
+    const program = ts.createProgram(files, { ...options, noEmit: true, types: [] });
     const said = ts.getPreEmitDiagnostics(program).map(({ messageText }) => messageText);
     expect(Object.keys(own)).toEqual(["module", "moduleResolution", "target"]);
     expect([...errors, ...said]).toEqual([]);
@@ -238,17 +252,17 @@ describe("an app outside of this repository", () => {
   it("gets the same files from bun and pnpm, which take the whole archive that GitHub makes", () => {
     const git = (input: string, ...asked: readonly string[]): readonly string[] =>
       execFileSync("git", asked, { encoding: "utf8", input }).split("\0").filter(Boolean);
-    const files = git("", "ls-files", "-z", "-co", "--exclude-standard").filter((path) =>
+    const known = git("", "ls-files", "-z", "-co", "--exclude-standard").filter((path) =>
       existsSync(path),
     );
     /** The file and all folders around it. When one of these stays away, so does the file. */
     const wayTo = (path: string): readonly string[] =>
       path.split("/").map((_, k, all) => all.slice(0, k + 1).join("/"));
-    const paths = [...new Set(files.flatMap(wayTo))].join("\0");
+    const paths = [...new Set(known.flatMap(wayTo))].join("\0");
     const said = git(paths, "check-attr", "-z", "--stdin", "export-ignore");
     // Each answer is three words: the path, the attribute, and its value.
     const away = new Set(said.filter((_, k) => k % 3 === 0 && said[k + 2] === "set"));
-    const kept = files.filter((path) => !wayTo(path).some((one) => away.has(one)));
+    const kept = known.filter((path) => !wayTo(path).some((one) => away.has(one)));
     expect([...kept].sort()).toEqual([...packed].sort());
   });
   it("takes the package from GitHub as it is", () => {

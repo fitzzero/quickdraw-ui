@@ -8,7 +8,7 @@ One language for drawing an interface, and one engine that runs the drawing on t
 
 ```bash
 bun install
-bun run dev            # the lab on http://localhost:3061: every drawing as a page
+bun run dev            # the lab on http://localhost:3061: all that is drawn here, in all its looks
 bun run check          # the five below, as CI runs them
 bun run format:check   # `bun run format` puts it right
 bun run lint
@@ -60,7 +60,9 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **Somebody else can draw at any moment,** also while a hand is down. So whatever keeps an address over time has a `follow` (`Act`, `Field`, `Others`, `Following`), and `Surface.settle` calls it.
 - **Where the focus goes when something goes, only `src/web/onward.ts` says,** for a press of one's own and for what others change. So no other file gives it to a field that has just come. With which step a box has come, `Twin.since` knows, and `src/web/leaving.ts` needs that as well: it says when somebody has left a field. A new way to lose the focus belongs into `browser/onward-walk.ts`, which goes through a page at random.
 - **Which state of a box somebody looks at is only their own view** (`src/board/states.ts`). No stroke and no drawing says it. Whoever lays out a page of a board hands it on in `Means.states`, also for changes that a hand only thinks about (`layAfter`), and for paper.
-- **What an arrow does on a page without code, only `stepsFrom` says** (`src/twin/steps.ts`), for the lab and for whoever tries a page. `Trial` beside it keeps what they do there, and knows no browser.
+- **What an arrow does on a page without code, only `stepsFrom` says** (`src/twin/steps.ts`), for whoever tries a page on a board or in the lab. `Trial` beside it keeps what they do there, and knows no browser.
+- **What a part can look like, only `looksOf` says** (`src/lab/looks.ts`), and which boxes are parts, only `appOf` (`src/lab/pieces.ts`). The lab, its addresses and the text for an agent all ask there.
+- **The lab is a page like any other** (`src/web/lab/drawing.ts` with a look and a `fill`), and all that somebody chooses there stands in its address. So the same address is always the same picture: nothing in there comes from the clock, from chance or from what was there before.
 - **While somebody tries a page, the board is away** (`src/web/board/trying.ts`): one can't see or press it, it asks for no frame, and lets go of the graphics card. So whatever is new on a board stands inside of `.board`, or it would lie over that page.
 - **A page that somebody tries looks as it does in an app.** What stands around it (`src/web/try/style.ts`) is in the same shadow root, so each rule there names a class of its own, and never a bare `button`. `browser/try-same.spec.ts` compares every computed style.
 - **A page whose drawing changes keeps the element of every box that is still there** (`src/web/stay.ts`), with the focus, the cursor and the scrolling. `browser/redrawn.spec.ts` says whether it's still what a new one would be.
