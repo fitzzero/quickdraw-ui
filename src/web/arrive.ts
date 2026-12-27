@@ -2,7 +2,7 @@
 // because an app has to ask for them first. For everybody else, what both pages have stays where it is, and the rest
 // begins at its start, with the focus on the title.
 import type { Tree } from "#bones/tree";
-import { focusedIn, focusFirst, isField } from "#web/focus";
+import { focusedIn, focusFirst, isField, lend } from "#web/focus";
 import { hasBox, type Name, spotOf } from "#web/names";
 import type { PageSize } from "#web/page-size";
 import { type Place, placeOn, soundPlace, type View } from "#web/place";
@@ -175,21 +175,7 @@ export class Arrival {
       const { words, name = "" } = page.cells[0]?.box ?? {};
       title.setAttribute("aria-label", words ?? name);
     }
-    const canPress = title.hasAttribute("tabindex");
-    if (!canPress) {
-      // It only takes the focus for this. Nobody gets there with Tab, or with a press.
-      title.tabIndex = -1;
-    }
-    // As long as nobody has pressed anything, a browser would draw a ring around it for everybody.
-    title.style.outline = this.hasRing ? "" : "none";
-    const letGo = (): void => {
-      title.style.outline = "";
-      if (!canPress) {
-        title.removeAttribute("tabindex");
-      }
-    };
-    title.addEventListener("blur", letGo, { once: true });
-    focusFirst([title]);
+    lend(title, this.hasRing);
   }
 }
 

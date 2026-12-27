@@ -20,7 +20,7 @@ import {
 import { labelOf, namesOf, pageHtml, placeOf, rowHtml, saidOf } from "#twin/html";
 import type { Faces } from "#web/faces";
 import { Fields } from "#web/fields";
-import { focusedIn, focusFirst, isMarked, moveBefore } from "#web/focus";
+import { focusedIn, focusFirst, GONE, isMarked, moveBefore } from "#web/focus";
 import { setAll, setStop, setStops, sightOf } from "#web/rows";
 import { Sight } from "#web/still";
 
@@ -69,6 +69,10 @@ export class Twin {
   private readonly went = new Set<Element>();
   /** Boxes that are there since the last change and weren't before, and lists with a new row at their end. */
   private readonly came = new Set<Element>();
+  /** Goes up with every change, and with every press. So it says which of two came first. */
+  step = 0;
+  /** With which step a box or a row has come that wasn't there before. What has always been there has none. */
+  readonly since = new WeakMap<Element, number>();
   /** Somebody may be able to use something now that wasn't there before, or nothing any more. */
   private isUsedAnew = true;
   /** How much room there is above a row, for others that aren't there. */
@@ -341,6 +345,7 @@ export class Twin {
    */
   follow(values: unknown, sight = new Sight(this)): Change {
     const change: Change = { parts: new Set(), isMoved: false };
+    this.step += 1;
     this.sight = sight;
     this.followPart(this.part, values, change);
     // Code can write into a field that grows.
@@ -427,17 +432,7 @@ export class Twin {
   }
   /** Whether a box is there, and its words. */
   private tell(part: Part, cell: Cell): void {
-    const isThere = part.isThere[cell.at] === true;
-    const cover = this.coverOf(part, cell);
-    if (cover instanceof HTMLDialogElement) {
-      cover.open = isThere;
-    } else if (cover instanceof HTMLElement && cover.hidden === isThere) {
-      cover.hidden = !isThere;
-      this.isUsedAnew = true;
-      if (isThere) {
-        this.came.add(cover);
-      }
-    }
+    this.turn(this.coverOf(part, cell), part.isThere[cell.at] === true);
     const { kind } = cell.box;
     if (cell.rows || cell.holds || kind === "field" || kind === "picture" || kind === "model") {
       return;
@@ -449,6 +444,19 @@ export class Twin {
       (element.firstElementChild ?? element).textContent = words;
     } else if (firstChild.data !== words) {
       firstChild.data = words;
+    }
+  }
+  /** Lets a box come or go. */
+  private turn(cover: Element, isThere: boolean): void {
+    if (isThere && cover.matches(GONE)) {
+      this.came.add(cover);
+      this.since.set(cover, this.step);
+    }
+    if (cover instanceof HTMLDialogElement) {
+      cover.open = isThere;
+    } else if (cover instanceof HTMLElement && cover.hidden === isThere) {
+      cover.hidden = !isThere;
+      this.isUsedAnew = true;
     }
   }
   /** The buttons in a row say again whether the menu that they open is open for this row. */
@@ -523,6 +531,7 @@ export class Twin {
     made.innerHTML = bare.map((row) => rowHtml(row, this.rowsHtml, cell, count)).join("");
     for (const [k, outside] of [...made.children].entries()) {
       this.join(bare[k] as Part, outside.firstElementChild);
+      this.since.set(outside, this.step);
     }
     return bare;
   }
