@@ -1,0 +1,189 @@
+// Runs in the page of a chat: anything at all happens there, again and again, while somebody scrolls and writes. After each
+// time, it looks whether what they saw is still where it was.
+import type { Message, Talk } from "./talk";
+
+export interface Shaken {
+  /** What went wrong, in words. */
+  readonly wrong: readonly string[];
+  /** How often a message was compared, and how often one was at the end. */
+  readonly compared: number;
+  readonly atEnd: number;
+}
+export type Shaking = Window & { shake: (times: number, seed: number) => Promise<Shaken> };
+
+const wait = async (frames: number): Promise<void> => {
+  for (let left = frames; left > 0; left--) {
+    await new Promise((then) => {
+      requestAnimationFrame(() => setTimeout(then));
+    });
+  }
+};
+class Shaker {
+  private readonly page = window as unknown as Talk;
+  private readonly app = document.getElementById("app") as HTMLElement;
+  private readonly view = this.app.querySelector(".v") as HTMLElement;
+  private readonly wrong: string[] = [];
+  private compared = 0;
+  private atEnd = 0;
+  private all: readonly Message[] = [];
+  private state: number;
+  constructor(seed: number) {
+    this.state = seed;
+  }
+  private upTo(most: number): number {
+    this.state = (Math.imul(this.state, 1_103_515_245) + 12_345) & 0x7f_ff_ff_ff;
+    return Math.floor((this.state / 0x80_00_00_00) * most);
+  }
+
+  // --- what happens
+
+  private put(messages: readonly Message[]): void {
+    this.all = messages;
+    this.page.set(() => ({ messages, older: 0 }));
+  }
+  private words(id: number): string {
+    return `#${id} ${"and so on ".repeat(this.upTo(24))}`;
+  }
+  private fresh(from: number, count: number): readonly Message[] {
+    return Array.from({ length: count }, (_, k) => {
+      const id = from + k;
+      return { id, says: this.words(id), ...(this.upTo(3) > 0 && { who: "Ben" }) };
+    });
+  }
+  private remove(gone: readonly (number | undefined)[]): readonly (number | undefined)[] {
+    this.put(this.all.filter(({ id }) => !gone.includes(id)));
+    return gone;
+  }
+  /** Somebody writes a bit more, or something else. With that, the field below the list gets higher or lower. */
+  private write(): void {
+    const field = this.app.querySelector("textarea") as HTMLTextAreaElement;
+    field.focus({ preventScroll: true });
+    if (this.upTo(3) === 0) {
+      field.select();
+    }
+    const words = "\n".repeat(this.upTo(4)) + "and so on ".repeat(this.upTo(9));
+    // For a key, a browser says so before.
+    field.dispatchEvent(new InputEvent("beforeinput", { bubbles: true }));
+    document.execCommand(words === "" ? "delete" : "insertText", false, words);
+  }
+  /** Each does something, and says which messages are others now, or gone. */
+  private readonly deeds: readonly (() => readonly (number | undefined)[])[] = [
+    () => {
+      this.put([...this.all, ...this.fresh((this.all.at(-1)?.id ?? 0) + 1, 1 + this.upTo(2))]);
+      return [];
+    },
+    () => {
+      const count = 1 + this.upTo(3);
+      this.put([...this.fresh((this.all[0]?.id ?? 0) - count, count), ...this.all]);
+      return [];
+    },
+    () => {
+      const count = this.all.length > 40 ? 1 + this.upTo(3) : 0;
+      return this.remove(this.all.slice(0, count).map(({ id }) => id));
+    },
+    () => this.remove([this.all.at(-1)?.id]),
+    () => this.remove([this.all[this.upTo(this.all.length)]?.id]),
+    () => {
+      const some = [this.all[this.upTo(this.all.length)], this.all.at(-1 - this.upTo(3))];
+      const ids = some.map((one) => one?.id);
+      this.put(
+        this.all.map((one) => (ids.includes(one.id) ? { ...one, says: this.words(one.id) } : one)),
+      );
+      return ids;
+    },
+    () => {
+      this.write();
+      return [];
+    },
+    // The keyboard of a phone comes up, or goes.
+    () => {
+      this.app.style.height = `${400 + this.upTo(440)}px`;
+      return [];
+    },
+  ];
+  /** Two things can happen before the next picture. */
+  private act(deed: number): readonly (number | undefined)[] {
+    if (this.upTo(4) === 0) {
+      this.write();
+    }
+    return this.deeds[deed]?.() ?? [];
+  }
+  private async scroll(): Promise<void> {
+    const { view, long } = this;
+    const now = view.scrollTop;
+    const to = [0, 0, -long, -this.upTo(long), now - 90, now + 60];
+    view.scrollTop = to[this.upTo(to.length)] ?? 0;
+    await wait(2);
+  }
+
+  // --- what one sees
+
+  private get long(): number {
+    return this.view.scrollHeight - this.view.clientHeight;
+  }
+  /** The messages of which one sees at least a part, by their numbers, and where each begins. */
+  private seen(isAll = false): ReadonlyMap<number, number> {
+    const { top, bottom } = this.view.getBoundingClientRect();
+    const rows = [...this.view.querySelectorAll(".r>*")].flatMap((row) => {
+      const rect = row.getBoundingClientRect();
+      const id = Number(/#(-?\d+)/.exec(row.textContent ?? "")?.[1]);
+      const isSeen = rect.bottom > top + 1 && rect.top < bottom - 1;
+      return isSeen || isAll ? [[id, rect.top - top] as const] : [];
+    });
+    return new Map(rows);
+  }
+  private async once(time: number): Promise<void> {
+    if (this.upTo(3) === 0) {
+      await this.scroll();
+    }
+    const deed = this.upTo(this.deeds.length);
+    if (deed === this.deeds.length - 1) {
+      // Nobody says before that this is going to happen. So the page has to have come to rest.
+      await new Promise((then) => {
+        setTimeout(then, 180);
+      });
+    }
+    const [wasAtEnd, before] = [this.view.scrollTop > -1, this.seen()];
+    const others = this.act(deed);
+    await wait(2);
+    const [now, after] = [this.view.scrollTop, this.seen(true)];
+    const say = (what: string): number => this.wrong.push(`${time}, deed ${deed}: ${what}`);
+    if (wasAtEnd) {
+      this.atEnd++;
+      const last = [...this.seen().keys()].at(-1);
+      if (now <= -1 || last !== this.all.at(-1)?.id) {
+        say(`it's at ${now}, and one sees ${last} last`);
+      }
+      return;
+    }
+    if (now > -1 || now < 1 - this.long) {
+      // There isn't enough left, so it can't go any further.
+      return;
+    }
+    // All that stands below the last one of the others is where it was.
+    const ids = [...before.keys()];
+    const last = Math.max(-1, ...others.map((id) => ids.indexOf(id ?? Number.NaN)));
+    for (const id of ids.slice(last + 1)) {
+      const [was = 0, is = Number.NaN] = [before.get(id), after.get(id)];
+      this.compared++;
+      if (!(Math.abs(is - was) < 0.6)) {
+        say(`${id} was at ${was}, and is at ${is}`);
+      }
+    }
+  }
+  async run(times: number): Promise<Shaken> {
+    this.put(this.fresh(1, 60));
+    await wait(3);
+    for (let time = 0; time < times; time++) {
+      await this.once(time);
+    }
+    this.app.style.height = "";
+    this.view.scrollTop = -777;
+    // The browser lays the name of a box over the ring around the focus, and in the engine's picture it can't.
+    (document.activeElement as HTMLElement).blur();
+    await wait(3);
+    const { wrong, compared, atEnd } = this;
+    return { wrong, compared, atEnd };
+  }
+}
+Object.assign(window, { shake: (times: number, seed: number) => new Shaker(seed).run(times) });

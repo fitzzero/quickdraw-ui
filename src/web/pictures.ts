@@ -1,9 +1,14 @@
 // How letters become shapes: a picture of each line, drawn by the browser's own 2D canvas. It's the only
-// file that knows. Another way goes in here, and into how the painter takes pictures over.
-import type { Piece, Shapes } from "#engine/shape";
+// file that knows. Another way goes in here, and into how the painter takes pictures over. What code gives to a picture
+// goes the same way: one more piece, as large as on the screen.
+import { fitted } from "#engine/face";
+import { TIE } from "#engine/places";
+import type { Piece, Rect, Shapes } from "#engine/shape";
 import type { Color, Letters } from "#skin/skin";
 import { css } from "#twin/color";
-import type { Cut } from "#web/ruler";
+import { inContext } from "#web/context";
+import { type Loaded, paintInto, type Size } from "#web/loaded";
+import type { Cut, Lines } from "#web/ruler";
 import { Shelves } from "#web/shelves";
 
 /** A line of words, with everything that its picture depends on. */
@@ -23,6 +28,14 @@ export interface Spot {
   readonly place: number;
   /** What doesn't fit in here is cut off. */
   readonly room?: number;
+}
+/** A picture, with everything that its piece depends on. */
+export interface Shown {
+  readonly src: string;
+  readonly loaded: Loaded;
+  readonly rect: Rect;
+  readonly round: number;
+  readonly isWhole: boolean;
 }
 interface Picture {
   readonly piece: Piece;
@@ -52,14 +65,20 @@ export class Pictures {
   readonly fresh: Piece[] = [];
   /** The number of the oldest picture that was used since somebody set this. */
   oldest = 1;
-  readonly store = document.createElement("canvas");
+  /** How far from a whole pixel of the screen the page begins, or the row, to which the next ones belong. */
+  across = 0;
+  down = 0;
+  store = document.createElement("canvas");
   private readonly host = document.createElement("div");
+  private readonly home: ShadowRoot;
   private readonly root: HTMLElement;
   private readonly density: number;
   /** How many pixels of the screen one of the page has. */
   private readonly scale: number;
-  private readonly shelves: Shelves;
-  private readonly context: CanvasRenderingContext2D;
+  private shelves: Shelves;
+  private context: CanvasRenderingContext2D;
+  /** So much smaller than on the screen a picture is kept. That's 1 for as long as there is room for all that one sees. */
+  private coarse = 1;
   private readonly known = new Map<string, Picture>();
   private readonly bases = new Map<string, number>();
   private readonly lang: string;
@@ -72,12 +91,35 @@ export class Pictures {
     this.density = density;
     this.scale = density * zoom;
     this.shelves = new Shelves(WIDE, storeHigh(root, this.scale));
-    [this.store.width, this.store.height] = [this.shelves.wide, this.shelves.high];
     this.host.hidden = true;
-    this.host.attachShadow({ mode: "closed" }).append(this.store);
+    this.home = this.host.attachShadow({ mode: "closed" });
+    this.context = this.open();
+  }
+  /** A new canvas for the shelves. The painter notices that it's another one, and begins anew as well. */
+  private open(): CanvasRenderingContext2D {
+    const { shelves, home } = this;
+    this.store = document.createElement("canvas");
+    [this.store.width, this.store.height] = [shelves.wide, shelves.high];
+    home.replaceChildren(this.store);
     // Where a browser draws letters on a graphics card, reading them back is slow.
     const options = { willReadFrequently: true };
-    this.context = this.store.getContext("2d", options) as CanvasRenderingContext2D;
+    return this.store.getContext("2d", options) as CanvasRenderingContext2D;
+  }
+  /**
+   * All that one sees right now doesn't fit in here. So everything goes, and comes again with more room. When there is no
+   * more to have, pictures are kept smaller than they are.
+   */
+  grow(): void {
+    const { high, next } = this.shelves;
+    this.shelves = new Shelves(WIDE, Math.min(HIGH, high * 2), next);
+    this.known.clear();
+    this.fresh.length = 0;
+    if (high === HIGH) {
+      this.coarse *= 2;
+    } else {
+      this.context = this.open();
+      this.isMounted = false;
+    }
   }
   get next(): number {
     return this.shelves.next;
@@ -135,17 +177,67 @@ export class Pictures {
     shapes.picture(rect, { ...piece, wide }, place, mask);
   }
 
+  /** Puts lines below each other, the first one in this spot. */
+  putLines(
+    { words, lines, isRtl }: Lines,
+    { letters, ink }: Pick<Words, "letters" | "ink">,
+    { x, y, place }: Spot,
+    shapes: Shapes,
+  ): void {
+    for (const [k, { from, to, cuts, x: left }] of lines.entries()) {
+      const said = cuts ? words.slice(from, to) : inContext(words, from, to, isRtl);
+      const spot = { x: x + left, y: y + k * letters.line, place };
+      this.put({ words: said, letters, ink, isRtl, cuts }, spot, shapes);
+    }
+  }
+  /** Puts a picture on the list, on exactly the pixels that its box has. */
+  show(shown: Shown, place: number, shapes: Shapes): void {
+    const { scale } = this;
+    const { src, loaded, rect, round, isWhole } = shown;
+    const [x, y] = [this.across + rect.x * scale, this.down + rect.y * scale];
+    const [w, h] = [rect.wide * scale, rect.high * scale];
+    const [[left, wide], [top, high]] = [onPixels(x, w, HALF), onPixels(y, h, HALF)];
+    if (wide < 1 || high < 1) {
+      return;
+    }
+    const all = fitted({ wide: w, high: h }, loaded, isWhole);
+    const [across, wideAll] = onPixels(x + all.x, all.wide, JUST);
+    const [down, highAll] = onPixels(y + all.y, all.high, JUST);
+    const goal = { x: across - left, y: down - top, wide: wideAll, high: highAll };
+    const key = [wide, high, round, ...Object.values(goal), src].join("|");
+    const { piece, number } = this.kept(key, () => this.paint(shown, { wide, high }, goal));
+    this.oldest = Math.min(this.oldest, number);
+    shapes.picture({ ...rect, wide: wide / scale, high: high / scale }, piece, place);
+  }
+  private paint({ loaded, round }: Shown, { wide, high }: Size, goal: Rect): Picture {
+    const { context, scale, coarse } = this;
+    const size = [Math.ceil(wide / coarse), Math.ceil(high / coarse)] as const;
+    const { piece, number } = this.shelves.add(...size, "faces");
+    context.save();
+    context.setTransform(1, 0, 0, 1, piece.u, piece.v);
+    context.clearRect(0, 0, piece.wide, piece.high);
+    const by = 1 / coarse;
+    const all = { x: goal.x * by, y: goal.y * by, wide: goal.wide * by, high: goal.high * by };
+    paintInto(context, loaded, piece, round * scale * by, all);
+    context.restore();
+    this.hand(piece);
+    return { ...ALONE, piece, number };
+  }
+
   private pictureOf(line: Words, part: number): Picture {
     const { words, letters, ink, isRtl = false } = line;
     const isColor = COLOR.test(words);
     const isOnWhite = isDarkInk(ink);
     const kind = isColor ? `c:${ink}` : isOnWhite ? "w" : "b";
     const key = `${typeOf(letters)}|${kind}|${part}|${isRtl}|${words}`;
+    return this.kept(key, () => this.draw(line, part, isColor, isOnWhite));
+  }
+  private kept(key: string, make: () => Picture): Picture {
     const before = this.known.get(key);
     if (before) {
       return before;
     }
-    const now = this.draw(line, part, isColor, isOnWhite);
+    const now = make();
     for (const [other, { number }] of this.known) {
       if (number >= this.gone) {
         break;
@@ -222,12 +314,14 @@ export class Pictures {
   }
   /** Neighbors go to the painter together. */
   private hand(piece: Piece): void {
-    const last = this.fresh.at(-1);
-    if (last && last.v === piece.v && last.u + last.wide === piece.u) {
-      const high = Math.max(last.high, piece.high);
-      this.fresh[this.fresh.length - 1] = { ...last, wide: last.wide + piece.wide, high };
+    const { fresh } = this;
+    const at = fresh.findIndex(({ u, v, wide }) => v === piece.v && u + wide === piece.u);
+    const before = fresh[at];
+    if (before) {
+      const high = Math.max(before.high, piece.high);
+      fresh[at] = { ...before, wide: before.wide + piece.wide, high };
     } else {
-      this.fresh.push(piece);
+      fresh.push(piece);
     }
   }
 
@@ -248,11 +342,24 @@ export class Pictures {
   }
 }
 
-const WIDE = 4096;
+/**
+ * On which pixels something begins that goes from here on, and how many it has. A browser rounds each side by itself,
+ * wherever that is on the page. So all of a picture can begin a pixel further out than from the corner of its box.
+ */
+function onPixels(from: number, size: number, half: number): readonly [from: number, many: number] {
+  const [start, end] = [Math.floor(from + half), Math.floor(from + size + half)];
+  return [start, end - start];
+}
+/** Boxes are rounded as the painter does it. For what lies in one, a browser only cuts off less than a 64th before that. */
+const [HALF, JUST] = [0.5 + TIE, 0.5 + 1 / 128];
+/** What a picture has nothing to say about, because only letters need that. */
+const ALONE = { left: 0, up: 0, isColor: true, isOnWhite: false };
+/** No browser has more room than that in one canvas on every device. */
+const [WIDE, HIGH] = [4096, 4096];
 /** Enough for every line of a screen full of words, and some more. */
 function storeHigh({ clientWidth, clientHeight }: HTMLElement, scale: number): number {
   const pixels = clientWidth * clientHeight * scale * scale;
-  return Math.min(4096, Math.max(1024, Math.ceil((pixels * 1.25) / WIDE)));
+  return Math.min(HIGH, Math.max(1024, Math.ceil((pixels * 1.25) / WIDE)));
 }
 function measureBase(root: HTMLElement, letters: Letters): number {
   const probe = document.createElement("div");

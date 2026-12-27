@@ -4,10 +4,14 @@
 import type { Tree } from "#bones/tree";
 import { focusedIn, focusFirst, isField } from "#web/focus";
 import { hasBox, type Name, spotOf } from "#web/names";
+import type { PageSize } from "#web/page-size";
 import { type Place, placeOn, soundPlace, type View } from "#web/place";
+import { Rest } from "#web/rest";
 import { scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
+export { PageSize } from "#web/page-size";
+export { Paper } from "#web/paper";
 export type { Place } from "#web/place";
 /** The page that they come from, as it still stands there. */
 export interface From {
@@ -26,7 +30,10 @@ const isSwipe = (event: Event): boolean =>
   event instanceof WheelEvent && Math.abs(event.deltaX) > Math.abs(event.deltaY);
 
 export class Arrival {
+  /** What somebody sees who is there. */
+  readonly rest: Rest;
   private readonly root: HTMLElement;
+  private readonly size: PageSize;
   /** Where somebody is on their way to, as long as something of that can still come. */
   private place: Place | undefined;
   /** The page has just begun, and its title gets the focus, unless something else has it. */
@@ -36,8 +43,9 @@ export class Arrival {
   /** The titles of the page before. */
   private heard: ReadonlySet<string> = new Set();
   private over = new AbortController();
-  constructor(root: HTMLElement) {
-    this.root = root;
+  constructor(root: HTMLElement, size: PageSize) {
+    [this.root, this.size] = [root, size];
+    this.rest = new Rest(size);
   }
   /**
    * Somebody comes to another page, to where they were on it, or to its start. When neither is said, the page has only
@@ -73,6 +81,19 @@ export class Arrival {
   end(): void {
     this.over.abort();
     this.place = undefined;
+  }
+  /**
+   * This is scrolled elsewhere now. Says whether somebody did that, and the picture doesn't show it yet. When we do it
+   * ourselves, to keep something in its place, it does. And a browser does it when there is less room, or more: right after
+   * that, the page is measured.
+   */
+  scrolled(twin: Twin, view: Element): boolean {
+    this.rest.follow(twin, view);
+    const isHand = twin.isScrolled(view) && !this.size.isNews;
+    if (isHand) {
+      this.end();
+    }
+    return isHand;
   }
   /** Where somebody is. Whoever is still on their way is where they go. */
   placeOn(twin: Twin, tree: Tree): Place {

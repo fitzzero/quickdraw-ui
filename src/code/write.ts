@@ -21,7 +21,7 @@ const say = (word: string, ...values: readonly (string | number | undefined)[]):
   word,
   values: values.filter((one): one is string | number => one !== undefined),
 });
-const flag = (is: true | undefined, word: string): Word[] => (is ? [say(word)] : []);
+const flag = (is: string | true | undefined, word: string): Word[] => (is ? [say(word)] : []);
 const fact = (value: string | number | undefined, word: string): Word[] =>
   value === undefined ? [] : [say(word, value)];
 const linesWord = (lines: Lines | undefined): Word[] =>
@@ -56,7 +56,7 @@ function chainOf(box: Box, shorten: Shorten): Word[] {
     ...wayWord(box, way),
     ...flag(box.rest, "rest"),
     ...flag(box.many, "many"),
-    ...flag(box.scrolls, "scrolls"),
+    ...flag(box.scrolls, box.scrolls === true ? "scrolls" : "scrollsFromTheEnd"),
     ...flag(box.on, "on"),
     ...flag(box.disabled, "disabled"),
     ...fact(box.wide, "wide"),

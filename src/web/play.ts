@@ -2,12 +2,12 @@
 // the same page below, and the HTML stays on top of it, see-through. Without a graphics card, or when
 // it goes away, the HTML is the page.
 import { open, type Opened, type Screen } from "#engine/screen";
-import type { Skin } from "#skin/skin";
-import { Arrival, type Place } from "#web/arrive";
+import { Arrival, PageSize, Paper, type Place } from "#web/arrive";
+import { Faces } from "#web/faces";
 import { Hands, type Stage } from "#web/hands";
-import { newPainter, type WebPainter } from "#web/painter";
+import { isHidden, newPainter, type WebPainter } from "#web/painter";
 import { type Now, Picture, type Touched } from "#web/picture";
-import type { Filled, How, Options, Playing } from "#web/playing";
+import type { Filled, How, Options, Playing, Skin } from "#web/playing";
 import { Sheets } from "#web/sheets";
 import { type Follow, stay } from "#web/stay";
 import { type Spot, Twin } from "#web/twin";
@@ -64,12 +64,10 @@ class Player implements Stage {
   private readonly calm = matchMedia("(prefers-reduced-motion: reduce)");
   /** Somebody gives everything colors of their own, so that they can read it. */
   private readonly forced = matchMedia("(forced-colors: active)");
-  private isPrinting = false;
-  private scrolls: readonly (readonly [HTMLElement, number, number])[] = [];
+  private readonly paper: Paper;
+  private readonly size: PageSize;
   private readonly watcher = new ResizeObserver(([entry]) => {
-    const { width = 0, height = 0 } = entry?.contentRect ?? {};
-    [this.wide, this.high] = [width, height];
-    this.size = this.sizeNow();
+    this.size.hear(entry?.contentRect ?? { width: 0, height: 0 });
     // Right now and not with the next frame, so the picture never has another size than the page.
     this.measure();
   });
@@ -78,8 +76,6 @@ class Player implements Stage {
   /** The state has changed, and the page doesn't show that yet. */
   private isOld = false;
   private readonly arrival: Arrival;
-  /** A field that shows what somebody typed. By the next frame, it's what the state says. */
-  private typed: Spot | undefined;
   private painter: WebPainter | undefined;
   private picture: Picture | undefined;
   /** What a hand does. Every new picture hears of it from here, because a browser says it only once. */
@@ -88,10 +84,9 @@ class Player implements Stage {
   private isDue = true;
   private isPlain: boolean;
   private isDrawn = false;
-  private wide = 0;
-  private high = 0;
-  /** The size that the page had in the last frame. */
-  private size = "";
+  private readonly faces: Faces;
+  /** A picture that code gives has come, and the page doesn't show it yet. */
+  private hasCome = false;
   /** For which density, and for which zoom, the picture is made. */
   private made = "";
   /** For which size of the screen the canvas is made. */
@@ -106,7 +101,14 @@ class Player implements Stage {
     this.skin = options.skin;
     this.isPlain = options.isPlain ?? false;
     this.sheets = new Sheets(root);
-    this.arrival = new Arrival(root);
+    this.size = new PageSize(root);
+    this.arrival = new Arrival(root, this.size);
+    const come = (): void => {
+      // Many can come at the same moment. All of them are there with the next frame.
+      this.hasCome = true;
+      this.ask();
+    };
+    this.faces = new Faces(root, come, options.checks);
     root.classList.add("qd");
     this.opened = start(this.outdate);
     this.page = this.opened.show();
@@ -116,6 +118,11 @@ class Player implements Stage {
     this.hands = new Hands(root, this, this.over.signal);
     this.hands.tops.settle(true);
     this.hands.tops.stand();
+    const turn = (): void => {
+      this.hasCome = true;
+      this.redo();
+    };
+    this.paper = new Paper(root, this.faces, turn, this.over.signal);
     this.listen();
     this.watcher.observe(root);
     // The browser shows the HTML first, so nobody waits for the engine to see words.
@@ -126,11 +133,9 @@ class Player implements Stage {
 
   private open(page: Filled): Twin {
     this.sheets.open(page, this.skin);
-    // Whatever somebody typed there, it isn't this page.
-    this.typed = undefined;
     const shown = this.sheets.pageIn(page, this.skin);
-    const twin = new Twin(this.root, shown, page.values, this.options.checks);
-    twin.zoom = this.zoomNow();
+    const twin = new Twin(this.root, shown, page.values, this.faces);
+    twin.zoom = this.size.zoom;
     // It begins with the first rows of a long list. One may see others, or more of them.
     twin.reach();
     twin.fields.fit();
@@ -168,7 +173,7 @@ class Player implements Stage {
   update(): void {
     if (this.isOld) {
       this.isOld = false;
-      if (!this.typed && !(this.isDue && this.isDrawn)) {
+      if (!this.twin.fields.typed && !(this.isDue && this.isDrawn)) {
         // Nothing is left to do for the next frame, unless there is after this.
         cancelAnimationFrame(this.asked);
         this.asked = 0;
@@ -187,23 +192,26 @@ class Player implements Stage {
       arrival.end();
     }
     this.page = page;
+    const { rest } = arrival;
+    let isOther = true;
     if (isSame) {
-      const { parts, isMoved } = this.twin.follow(page.values);
-      this.twin.fields.fit();
+      const { parts, isMoved } = this.twin.follow(page.values, rest.look(twin));
+      isOther = this.makeRoom(isMoved) || parts.size > 0;
       for (const part of parts) {
         this.change({ part });
       }
-      this.makeRoom(isMoved);
     } else if (isHere) {
       this.redraw(page, to);
     } else {
       this.write(page);
     }
     this.hands.tops.settle();
-    if (this.twin.settle()) {
+    if (this.twin.settle(this.hands.own.isNow)) {
       this.ask();
     }
-    this.arrive();
+    if (this.arrive() || isOther) {
+      rest.wait(this.twin);
+    }
     // Last of all, because everything else has its place by then.
     this.hands.tops.stand();
     if (!isSame) {
@@ -212,18 +220,41 @@ class Player implements Stage {
     }
   }
   /** Boxes have another size, or stand elsewhere. A field that has grown is one of them. */
-  private makeRoom(isMoved = false): void {
-    if (this.twin.fields.hasGrown() || isMoved) {
+  private makeRoom(isMoved = false): boolean {
+    const isOther = this.twin.fields.hasGrown() || isMoved;
+    if (isOther) {
       this.picture?.move();
       this.draw();
     }
+    return isOther;
   }
-  /** Whoever has just come is where they belong, whatever has come in since. */
-  private arrive(): void {
-    if (this.arrival.arrive(this.twin, this.page.drawing)) {
+  grow(spot: Spot): void {
+    const { part, at } = spot;
+    const { fields } = this.twin;
+    fields.note(spot);
+    const isOther = this.makeRoom();
+    if (part.list.cells[at]?.upTo !== undefined) {
+      this.arrival.rest.typed(this.twin, fields.elementAt(part, at), isOther);
+    }
+  }
+  /** Whoever has just come is where they belong, whatever has come in since. Says whether somebody is on their way. */
+  private arrive(): boolean {
+    const isComing = this.arrival.arrive(this.twin, this.page.drawing);
+    if (isComing) {
       this.twin.reach();
       this.draw();
     }
+    return isComing;
+  }
+  /** Something around the page has given it another shape. One still sees the same. */
+  private keep(): void {
+    const { rest } = this.arrival;
+    this.twin.zoom = this.size.zoom;
+    this.twin.fields.fit();
+    if (!this.arrive()) {
+      rest.hold(this.twin);
+    }
+    rest.wait(this.twin);
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
@@ -263,7 +294,7 @@ class Player implements Stage {
     // Phones have room for only a few of them. Where the browser draws, nobody needs one.
     clearTimeout(this.retry);
     this.retry = 0;
-    if (this.over.signal.aborted || this.painter || this.isPlain) {
+    if (this.over.signal.aborted || this.painter || this.isPlain || isHidden()) {
       return;
     }
     if (this.tries > 0) {
@@ -273,10 +304,7 @@ class Player implements Stage {
     }
     this.painter = newPainter(this.canvas, {
       program: this.skin.flesh?.program,
-      onScreen: () => {
-        this.isDue = true;
-        this.frame();
-      },
+      onScreen: this.redo,
     });
     if (this.painter) {
       this.tries = 0;
@@ -309,12 +337,13 @@ class Player implements Stage {
       this.draw();
     }
   }
+  before(): void {
+    this.arrival.rest.before(this.twin);
+  }
   check(spot: Spot): void {
     const { fields } = this.twin;
-    fields.note(spot);
-    this.makeRoom();
     if (fields.isTyped(spot)) {
-      this.typed = spot;
+      fields.typed = spot;
       this.ask();
     }
   }
@@ -333,76 +362,71 @@ class Player implements Stage {
       this.asked = requestAnimationFrame((time) => this.frame(time));
     }
   }
+  /** Draws right now. */
+  private readonly redo = (): void => {
+    this.isDue = true;
+    this.frame();
+  };
   /** `time` says that this is a frame of the screen, and when it began. */
   private frame(time?: number): void {
     this.update();
-    if (this.typed && this.twin.fields.write(this.typed)) {
-      this.change(this.typed);
+    const { typed } = this.twin.fields;
+    if (typed) {
+      if (this.twin.fields.write(typed)) {
+        this.change(typed);
+      }
+      this.grow(typed);
     }
-    this.typed = undefined;
-    this.makeRoom();
+    this.look();
     // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
     const { painter, twin, options, canDraw } = this;
-    if (this.hasOtherSize(time !== undefined)) {
+    if (this.size.isOther(time !== undefined, this.isDrawn)) {
       this.ask();
       return;
     }
     const isDrawing = canDraw && (this.isDue || !this.isDrawn);
     const isQuiet = !this.isDue && !isDrawing;
     this.isDue = false;
-    twin.zoom = this.zoomNow();
+    twin.zoom = this.size.zoom;
     // The rows that a picture needs are there before it's drawn. On paper, all of them are.
     let isWaiting = false;
-    if (this.isPrinting) {
+    if (this.paper.isNow) {
       twin.showAll();
     } else {
       isWaiting = twin.reach(isQuiet ? MORE : 0);
     }
-    this.hands.tops.stand(this.isPrinting);
+    this.hands.tops.stand(this.paper.isNow);
     if (painter && isDrawing) {
       const picture = this.pictureNow();
       picture.draw(painter, this.now(time ?? performance.now()));
       this.isDue = picture.isMoving;
-      options.checks?.picture(twin.part, (at) => twin.placeAt(twin.part, at));
+      options.checks?.picture(twin.part, picture.placeOf);
     }
     this.turn(canDraw);
     if (isWaiting || this.isDue) {
       this.ask();
     }
   }
-  /**
-   * Whether it's larger or smaller than in the last picture. The watcher comes right after a frame of the screen, and
-   * knows it exactly. At any other time, it may take a while.
-   */
-  private hasOtherSize(isFrame: boolean): boolean {
-    const size = this.sizeNow();
-    const isOther = this.isDrawn && this.size !== size;
-    if (isFrame || !isOther) {
-      this.size = size;
+  /** Shows the pictures that have come. One that nobody sees right now is no reason to draw. */
+  private look(): void {
+    if (this.hasCome) {
+      this.hasCome = false;
+      for (const part of this.faces.look(this.twin)) {
+        this.picture?.redraw(part);
+        this.isDue ||= this.picture?.shows(part) === true;
+      }
     }
-    return isOther;
   }
   private now(time: number): Now {
-    return { wide: this.wide, high: this.high, time };
+    return { wide: this.size.wide, high: this.size.high, time };
   }
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
-    const { painter, wide, high } = this;
-    const isAsked = !this.isPlain && !this.isPrinting && !this.forced.matches;
-    return isAsked && wide > 0 && high > 0 && painter?.isReady() === true;
-  }
-  private sizeNow(): string {
-    const { clientWidth, clientHeight } = this.root;
-    return `${clientWidth} ${clientHeight}`;
-  }
-  /** Only a page around this one can make it bigger or smaller. */
-  private zoomNow(): number {
-    const { root } = this;
-    const zoom = root.getBoundingClientRect().width / (this.wide || root.clientWidth || 1);
-    // Everything closer is how browsers round.
-    return Math.abs(zoom - 1) < 0.001 ? 1 : zoom;
+    const { painter, size } = this;
+    const isAsked = !this.isPlain && !this.paper.isNow && !this.forced.matches;
+    return isAsked && size.wide > 0 && size.high > 0 && painter?.isReady() === true;
   }
   /** The picture for what the screen is like right now. */
   private pictureNow(): Picture {
@@ -420,7 +444,8 @@ class Player implements Stage {
   }
   /** One pixel of the canvas for each of the screen, whatever the page is zoomed to. */
   private fit(scale: number): void {
-    const { canvas, wide, high } = this;
+    const { canvas } = this;
+    const { wide, high } = this.size;
     const [across, down] = [Math.round(wide * scale), Math.round(high * scale)];
     const fitted = `${across} ${down} ${scale}`;
     if (this.fitted !== fitted) {
@@ -444,23 +469,24 @@ class Player implements Stage {
   private renew(): void {
     this.picture?.close();
     this.picture = undefined;
-    this.isDue = true;
-    this.frame();
+    this.redo();
   }
   wear(skin: Skin): void {
     this.update();
     const { twin, sheets, picture, page } = this;
+    const { rest } = this.arrival;
     if (this.isDrawn && skin.flesh === this.skin.flesh && !this.calm.matches) {
       picture?.leave(this.now(performance.now()));
     }
-    twin.wear(sheets.pageIn(page, skin), () => {
+    const dye = (): void => {
       sheets.close();
       sheets.open(page, skin);
       sheets.color(!this.isDrawn);
-    });
-    twin.fields.fit();
+    };
+    twin.wear(sheets.pageIn(page, skin), dye, rest.look(twin));
     picture?.wear();
     this.use(skin);
+    rest.wait(twin);
     this.draw();
   }
   /** Whatever comes from now on wears this skin. */
@@ -482,46 +508,37 @@ class Player implements Stage {
     this.frame();
   }
   measure(): void {
-    this.twin.fields.fit();
-    this.arrive();
+    this.keep();
     this.picture?.move();
-    this.isDue = true;
-    this.frame();
+    this.redo();
   }
 
   // --- what happens around a page
 
   private listen(): void {
-    const { root, sheets, forced } = this;
+    const { root, sheets, faces, forced } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
-      // When we scrolled to keep something in its place, the picture shows that already.
-      if (!(target instanceof Element) || !this.twin.isScrolled(target)) {
-        return;
-      }
-      if (!target.matches("input,textarea")) {
-        this.arrival.end();
-        this.draw();
-        return;
-      }
-      // A long text in a field scrolls as well. With the focus, the field shows that by itself.
-      const spot = target.matches("textarea:not(:focus)") && this.twin.boxAt(target.parentElement);
+      const isBox = target instanceof Element && !target.matches("input,textarea");
+      const spot = this.twin.fields.rolled(target);
       if (spot) {
         this.change(spot);
+      } else if (isBox && this.arrival.scrolled(this.twin, target)) {
+        this.draw();
       }
     };
     root.addEventListener("scroll", scrolled, { signal, capture: true, passive: true });
+    for (const name of ["load", "error"]) {
+      root.addEventListener(name, faces.take, { signal, capture: true });
+    }
     sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
     const lettered = (): void => {
       // Lines can break elsewhere now, so whatever is below them stands elsewhere, too.
-      this.twin.fields.fit();
-      this.arrive();
+      this.keep();
       this.renew();
     };
     document.fonts.addEventListener("loadingdone", lettered, { signal });
-    window.addEventListener("beforeprint", () => this.print(true), { signal });
-    window.addEventListener("afterprint", () => this.print(false), { signal });
   }
   private lose(event: Event): void {
     // Without this, it wouldn't come back.
@@ -534,34 +551,15 @@ class Player implements Stage {
   /** The HTML stays, and its style sheets know both sides already. */
   private changeSkin(): void {
     this.update();
-    this.twin.wear(this.sheets.pageIn(this.page, this.skin), () => undefined);
+    const { twin, arrival } = this;
+    twin.wear(this.sheets.pageIn(this.page, this.skin), () => undefined, arrival.rest.look(twin));
     this.renew();
-  }
-  /** On paper, words are better than a picture of them, and scrolling boxes open to their full height. */
-  private print(isPrinting: boolean): void {
-    if (isPrinting && !this.isPrinting) {
-      this.scrolls = [...this.root.querySelectorAll<HTMLElement>(".v,textarea")].map((view) => [
-        view,
-        view.scrollLeft,
-        view.scrollTop,
-      ]);
-    }
-    this.isPrinting = isPrinting;
-    this.isDue = true;
-    this.frame();
-    if (!isPrinting && this.scrolls.length > 0) {
-      for (const [view, left, top] of this.scrolls) {
-        [view.scrollLeft, view.scrollTop] = [left, top];
-      }
-      this.scrolls = [];
-      this.isDue = true;
-      this.frame();
-    }
   }
 
   close(): void {
     this.opened.close();
     this.arrival.end();
+    this.arrival.rest.end();
     this.over.abort();
     this.hands.tops.end();
     this.watcher.disconnect();
@@ -573,6 +571,7 @@ class Player implements Stage {
     // It may not have been ready yet, and nobody waits for it now.
     this.painter = undefined;
     this.canvas.remove();
+    this.faces.close();
     this.sheets.color(true);
   }
 }

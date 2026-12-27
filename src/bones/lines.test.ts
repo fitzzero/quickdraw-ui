@@ -151,6 +151,22 @@ it("changes only what a line names, also among several places beside other boxes
   ]);
 });
 
+it("lets a box scroll from its end, or from its beginning again, or not at all", () => {
+  const says = (line: string, before = "scrolls from the end"): string | undefined => {
+    const { did, wrong } = change(readText(`Log: ${before}`).tree, line);
+    return did[0]?.says ?? wrong[0]?.what;
+  };
+  expect(says("set Log: scrolls from the end", "scrolls")).toBe(
+    "Log: scrolls from the end (was scrolls)",
+  );
+  expect(says("set Log: scrolls")).toBe("Log: scrolls (was scrolls from the end)");
+  expect(says("set Log: not scrolls from the end")).toBe("Log: scrolls (was scrolls from the end)");
+  expect(says("set Log: not scrolls")).toBe("Log: no longer scrolls from the end");
+  expect(says("set Log: not scrolls from the end", "scrolls")).toBe(
+    "`not scrolls from the end` is left out: Log isn't that",
+  );
+});
+
 it.each<[line: string, ...says: readonly string[]]>([
   ["set Lst: rest", 'line 1: no box is called "Lst"'],
   ["set Memb: 40 high", 'line 1: no box is called "Memb"'],
@@ -286,6 +302,10 @@ it.each<[line: string, ...says: readonly string[]]>([
   ["connect Send → Confirm: opens it", "new arrow Send -> Confirm: opens it"],
   ["connect Send => Confirm: opens it", "new arrow Send -> Confirm: opens it"],
   ["add arrow Send -> Confirm: opens it", "new arrow Send -> Confirm: opens it"],
+  ["remove arrow Cancel -> Confirm", "the arrow Cancel -> Confirm is gone"],
+  ["remove arrow: Cancel → Confirm", "the arrow Cancel -> Confirm is gone"],
+  ["delete arrow Cancel => Confirm", "the arrow Cancel -> Confirm is gone"],
+  ["disconnect Cancel -> Confirm", "the arrow Cancel -> Confirm is gone"],
   ["delete Cancel → Confirm", "the arrow Cancel -> Confirm is gone"],
   ["add Send -> Nowhere", 'line 1: no box is called "Nowhere"'],
   [

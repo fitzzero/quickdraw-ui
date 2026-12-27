@@ -2,6 +2,7 @@
 // there right now, and what they say.
 import type { Field, Press, Rows } from "#draw/needs";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
+import type { Rect } from "#engine/shape";
 import { isUsed, statesOf } from "#bones/tree";
 
 /** A list of boxes with its values. Every array has a place for each box, by its number. */
@@ -20,6 +21,8 @@ export interface Part {
   readonly y: number[];
   readonly w: number[];
   readonly h: number[];
+  /** How often a box came, went, or got other words. */
+  changes: number;
   /** How often `layOut` found another place or size for a box. Whoever drew it before that does it again. */
   moves: number;
   /** Where a row stands in the box of all rows. */
@@ -42,8 +45,14 @@ export const newPart = (list: Cells): Part => ({
   values: undefined,
   ...{ given: [], isThere: [], words: [] },
   ...{ x: [], y: [], w: [], h: [] },
-  ...{ moves: 0, left: 0, top: 0, number: 0 },
+  ...{ changes: 0, moves: 0, left: 0, top: 0, number: 0 },
   ...{ away: new Set(), rowsFor: new Map(), open: new Set() },
+});
+
+/** Where a box stands in its part, once that is laid out. */
+export const rectOf = ({ x, y, w, h }: Part, at: number): Rect => ({
+  ...{ x: x[at] ?? 0, y: y[at] ?? 0 },
+  ...{ wide: w[at] ?? 0, high: h[at] ?? 0 },
 });
 
 /**
@@ -67,11 +76,12 @@ export function take(part: Part, values: unknown): readonly number[] {
       words[at] = says;
     }
   }
+  part.changes += Math.min(1, changed.length);
   return changed;
 }
 
 type Values = Readonly<Record<string, unknown>>;
-const isObject = (value: unknown): value is Values =>
+export const isObject = (value: unknown): value is Values =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const valueAt = (object: unknown, key: string): unknown =>
   isObject(object) ? object[key] : undefined;

@@ -34,9 +34,12 @@ export interface Spot {
 }
 /** Draws the boxes of a page. Some of them can be on their way from one state to another. */
 export interface Dresser {
-  /** Puts a box on the list as it looks right now, and says in which color its words are. */
-  readonly box: (part: Part, cell: Cell, rect: Rect, shapes: Shapes) => Color;
-  /** Only its edge. That of what scrolls lies over its rows. */
+  /**
+   * Puts a box on the list as it looks right now, and says in which color its words are. With `isCovered`, that's only
+   * its shadow and its light, because a picture lies on it.
+   */
+  readonly box: (part: Part, cell: Cell, rect: Rect, shapes: Shapes, isCovered?: boolean) => Color;
+  /** Only its edge. That of what scrolls lies over its rows, and that of a picture over the picture. */
   readonly edge: (part: Part, cell: Cell, rect: Rect, shapes: Shapes) => void;
   /**
    * The mouse is on these boxes now, and somebody holds one down. Gives back the parts that look different after that.

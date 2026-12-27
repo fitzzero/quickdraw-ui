@@ -45,6 +45,14 @@ const talk = (lines: number) =>
       }),
     }),
     Phone: screen({ Main: same("Desk.Main").rest, About: same("Desk.Side.About") }),
+    // A long list, and at its end a field that grows.
+    Form: screen({
+      List: column.rest.scrolls({
+        Line: text.many,
+        Message: field("Write a message").linesUpTo(5),
+        Save: button("Save"),
+      }),
+    }),
     // Four at once, high enough for all that stands in them.
     Texts: screen.row({
       One: field("One").rest.high(676),
@@ -68,6 +76,8 @@ export interface State extends Values {
   readonly isOff: boolean;
   /** With these, it's the page with four fields and nothing else. */
   readonly texts?: readonly string[];
+  /** With this, it's the page with a list of so many lines, and a field at its end. */
+  readonly form?: number;
 }
 /** What the window has of it. */
 export interface App {
@@ -100,7 +110,7 @@ const own: Screen<State> = {
     return pageOf(now);
   },
 };
-function pageOf({ isPhone, said, sends, isHigher, isOff, texts, ...values }: State): Filled {
+function pageOf({ isPhone, said, sends, isHigher, isOff, texts, form, ...values }: State): Filled {
   const Now = isHigher ? Higher : Talk;
   if (texts) {
     const at = (number: number) => ({ value: texts[number] ?? "", onType: () => undefined });
@@ -115,6 +125,13 @@ function pageOf({ isPhone, said, sends, isHigher, isOff, texts, ...values }: Sta
           set({ [name]: words });
         },
   });
+  if (form !== undefined) {
+    const Line = each(
+      Array.from({ length: form }, (_, id) => id),
+      (id) => `Line ${id}`,
+    );
+    return fill(Talk, "Form", { Line, Message: typed("Message"), Save: null });
+  }
   const send = (): void => set({ said: [...state.said, state.Message], Message: "" });
   const Main: Fill<typeof Talk, "Desk.Main"> = {
     Word: each(

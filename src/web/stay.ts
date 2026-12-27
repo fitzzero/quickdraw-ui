@@ -2,7 +2,7 @@
 // types, scrolls or holds down a button in that moment goes on with it, and nobody has to put anything back.
 import type { Cells, Page } from "#engine/page";
 import { focusedIn, focusFirst, isField, moveBefore } from "#web/focus";
-import { holdStill } from "#web/still";
+import { Sight } from "#web/still";
 import { Twin } from "#web/twin";
 
 /** Where a box is now that had this address before. */
@@ -15,7 +15,7 @@ export type Follow = (path: string) => string;
  */
 export function stay(twin: Twin, page: Page, values: unknown, to: Follow): (now: Twin) => void {
   const { root, fields } = twin;
-  const [letGo, focused] = [holdStill(root), focusedIn(root)];
+  const [sight, focused] = [new Sight(twin), focusedIn(root)];
   const next = new Twin(document.createElement("div"), page, values);
   const [before, after] = [
     keysOf(twin.elementAt(twin.part, 0), namesOf(twin.page, to)),
@@ -26,7 +26,7 @@ export function stay(twin: Twin, page: Page, values: unknown, to: Follow): (now:
   ];
   match(before, after, () => goOnIn(focused, before, after));
   return (now) => {
-    letGo(NOWHERE, now.zoom);
+    sight.hold();
     if (focused && focusedIn(root) !== focused && root.contains(focused)) {
       focusFirst([focused]);
     }
@@ -35,7 +35,6 @@ export function stay(twin: Twin, page: Page, values: unknown, to: Follow): (now:
     now.follow(values);
   };
 }
-const NOWHERE: ReadonlySet<Element> = new Set();
 /** A field for one line is another element than one for many. Whoever types in there goes on in the new one. */
 function goOnIn(focused: Element | null, before: Keys, after: Keys): void {
   if (!isField(focused)) {

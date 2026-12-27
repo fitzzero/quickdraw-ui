@@ -38,7 +38,8 @@ export function hideWords(root: HTMLElement, asks: readonly string[]): readonly 
     // One of them is only for the dark.
     sheet.after(newSheet(rules, sheet.media));
   }
-  const words = [...textsIn(root), ...fieldsIn(root)].flatMap(({ element, color, lines }) => {
+  const all = [...textsIn(root), ...fieldsIn(root), ...lettersIn(root)];
+  const words = all.flatMap(({ element, color, lines }) => {
     const at = lines.flatMap((line) => seenOf(element, line));
     const id = element.closest("[class^=b]")?.className ?? "";
     return at.length > 0 ? [{ id, ink: colorOf(color), at }] : [];
@@ -53,7 +54,7 @@ export function showWords(): void {
 }
 const CLEAR = "transparent!important";
 const HIDDEN =
-  `#app *,#app ::placeholder{color:${CLEAR};-webkit-text-fill-color:${CLEAR};text-shadow:none!important;caret-color:${CLEAR}}` +
+  `#app *,#app ::before,#app ::placeholder{color:${CLEAR};-webkit-text-fill-color:${CLEAR};text-shadow:none!important;caret-color:${CLEAR}}` +
   `#app :focus-visible{outline-color:${CLEAR}}`;
 function newSheet(rules: string, media = ""): HTMLStyleElement {
   const sheet = document.createElement("style");
@@ -95,6 +96,20 @@ function* fieldsIn(root: HTMLElement): Generator<Text> {
       const middle = top + (isLong ? above + high / 2 : height / 2);
       const line = { left: left + pad, right: right - pad, top: middle - 8, bottom: middle + 8 };
       yield { element: field, color, lines: [line] };
+    }
+  }
+}
+
+/** The letter of somebody who has no picture. No element holds it, but it stands in the middle of its box. */
+function* lettersIn(root: HTMLElement): Generator<Text> {
+  for (const element of root.querySelectorAll("[data-letter]:not([data-picture=there])")) {
+    if (element.checkVisibility()) {
+      const { left, top, right, bottom } = element.getBoundingClientRect();
+      const { color, fontSize } = getComputedStyle(element, "::before");
+      const half = Number.parseFloat(fontSize) / 2;
+      const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+      const line = { left: x - half, right: x + half, top: y - half, bottom: y + half };
+      yield { element, color, lines: [line] };
     }
   }
 }

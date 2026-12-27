@@ -9,6 +9,8 @@ import type { Spot, Twin } from "#web/twin";
 export class Fields {
   /** The one in which somebody is putting a word together out of several keys, as in Japanese. */
   composing: Element | undefined;
+  /** One that shows what somebody typed. By the next picture, it's what the state says. */
+  typed: Spot | undefined;
   private readonly twin: Twin;
   /** How many lines stood in each field that grows when the page was laid out last. */
   private readonly lines = new WeakMap<Element, number>();
@@ -31,6 +33,9 @@ export class Fields {
   /** Brings what stands in a field in line with what code gives. Says whether the picture shows that. */
   write({ part, at }: Spot): boolean {
     const field = this.elementAt(part, at);
+    if (this.typed?.part === part && this.typed.at === at) {
+      this.typed = undefined;
+    }
     if (field.readOnly && field === this.composing) {
       // Code has turned it off in the middle of a word. That ends the word, and Chrome doesn't say so.
       this.composing = undefined;
@@ -49,6 +54,11 @@ export class Fields {
       field.setSelectionRange(cursor, cursor);
     }
     return !isTyping;
+  }
+  /** Where somebody has scrolled a long text. With the focus, the field shows that by itself. */
+  rolled(target: EventTarget | null): Spot | undefined {
+    const isSeen = target instanceof HTMLTextAreaElement && !target.matches(":focus");
+    return isSeen ? this.twin.boxAt(target.parentElement) : undefined;
   }
 
   // --- those that grow

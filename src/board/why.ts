@@ -51,15 +51,25 @@ export function whyIn(laid: Laid, path: string): Why | undefined {
   }
   return cell.up < 0 || isLifted(cell) ? undefined : whyOf(homeAt(laid, cell.up));
 }
-function whyOf(home: Home): Why {
+function whyOf(home: Home): Why | undefined {
   const { along, inner, kids } = home;
-  const ones = kids.map((kid) => ({
-    ...{ kid, by: byIn({ cell: kid.cell, box: kid.box, home, kid }, along) },
-    ...{ from: start(kid.rect, along), to: end(kid.rect, along) },
-  }));
+  const ones = kids
+    .map((kid) => ({
+      ...{ kid, by: byIn({ cell: kid.cell, box: kid.box, home, kid }, along) },
+      ...seenIn(home, { from: start(kid.rect, along), to: end(kid.rect, along) }),
+    }))
+    .filter((one) => isSeen(one) || home.cell.box.scrolls === undefined);
+  if (ones.length === 0) {
+    return undefined;
+  }
   const whole = { from: start(inner, along), to: end(inner, along) };
   return { home, ones, rooms: roomsIn(home, ones, whole).filter(isSeen), out: outOf(home, whole) };
 }
+/** What scrolls shows only some of them, and a part of the one that is cut off there. Nothing stands outside of it. */
+const seenIn = ({ along, cell, rect }: Home, { from, to }: Span): Span =>
+  cell.box.scrolls === undefined
+    ? { from, to }
+    : { from: Math.max(from, start(rect, along)), to: Math.min(to, end(rect, along)) };
 /** All the room before the boxes, between them and behind them. */
 function roomsIn({ gap }: Home, ones: readonly One[], whole: Span): readonly Room[] {
   const [first, last] = [ones[0], ones.at(-1)];

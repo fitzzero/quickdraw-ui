@@ -153,7 +153,8 @@ const FACT_CHECKS: {
   thick: (v) => checkPositiveSize("thick", v),
   rest: (v) => checkTrue("rest", v),
   many: (v) => checkTrue("many", v),
-  scrolls: (v) => checkTrue("scrolls", v),
+  scrolls: (v) =>
+    v === "from the end" || v === true ? undefined : 'scrolls can only be true or "from the end"',
   on: (v) => checkTrue("on", v),
   disabled: (v) => checkTrue("disabled", v),
   over: (v) => checkAddress("over", v),

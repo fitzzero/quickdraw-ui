@@ -50,7 +50,7 @@ it("knows what code has to give to each box of a screen", () => {
   expect(needs(chats, "Chats").inside.map(say)).toEqual([
     "New(onPress)",
     "List(is failed)",
-    "Chat(rows onPress is online, Name(says))",
+    "Chat(rows onPress is online, Name(says), Online(maybe optional))",
     "Why(says maybe)",
     "List.Failed.New(onPress says maybe)",
     "Ask(on top, Topic(value onType))",
@@ -59,7 +59,7 @@ it("knows what code has to give to each box of a screen", () => {
   ]);
   expect(needs(chats, "Phone").inside.map(say)).toEqual([
     "Top(part onPress)",
-    "Rows(part is failed, Chat(rows onPress is online, Name(says)), Why(says maybe), New(onPress says maybe))",
+    "Rows(part is failed, Chat(rows onPress is online, Name(says), Online(maybe optional)), Why(says maybe), New(onPress says maybe))",
     "Path(to says)",
     "Small(part onPress)",
   ]);
@@ -164,6 +164,58 @@ it("asks whether a borrowed dialog is there, and for the rows of a borrowed list
   );
 });
 
+it("knows what can show a picture that code gives, and asks nobody for one", () => {
+  const team = drawing({
+    Team: screen({
+      Logo: picture,
+      Way: picture.to("Team"),
+      Frame: picture.column({ Play: button("Play") }),
+      Member: row.many({ Face: picture, Who: text }),
+      Pair: row({ Left: picture, Right: picture }),
+      Stamp: button("Stamp").row({ Seal: picture }),
+      Photo: picture.many,
+      Hint: row.over("Team").onlyIn("new")({ Sign: picture }),
+      Toast: row.over("Team")({ Mark: picture }),
+    }),
+    Phone: screen({ Again: same("Team.Logo"), Two: same("Team.Pair"), Three: same("Team.Stamp") }),
+  });
+  expect(needs(team, "Team").inside.map(say)).toEqual([
+    "Logo(optional)",
+    "Way(onPress)",
+    "Play(onPress)",
+    "Member(rows, Face(optional), Who(says))",
+    "Left(optional)",
+    "Right(optional)",
+    "Stamp(onPress)",
+    "Seal(optional)",
+    "Photo(rows)",
+    "Hint(on top maybe optional, Sign(optional))",
+    "Toast(on top, Mark(optional))",
+  ]);
+  expect(needs(team, "Phone").inside.map(say)).toEqual([
+    "Again(part optional)",
+    "Two(part optional, Left(optional), Right(optional))",
+    "Three(part onPress, Seal(optional))",
+  ]);
+});
+
+it("lets no picture take a name away from a box that needs something", () => {
+  const team = drawing({
+    Team: screen({
+      Head: row({ Face: picture, Save: picture }),
+      Body: row({ Face: picture, Save: button("Save") }),
+      Menu: button("Menu"),
+      End: picture,
+      Foot: row({ Menu: button("Menu"), End: button("End") }),
+    }),
+  });
+  // Two boxes are called "End", and code has always given the button its press by that name. The picture stays a cross.
+  expect(needs(team, "Team").inside.map(say)).toEqual([
+    ...["Head.Face(optional)", "Head.Save(optional)", "Body.Face(optional)", "Save(onPress)"],
+    ...["Menu(onPress)", "Foot.Menu(onPress)", "End(onPress)"],
+  ]);
+});
+
 it("tells where a box is and what it is, also when it repeats another one", () => {
   const [top] = needs(chats, "Phone").inside;
   expect(top?.entry.path).toBe("Phone.Top");
@@ -172,7 +224,9 @@ it("tells where a box is and what it is, also when it repeats another one", () =
 
 it("works it out once a tree, for a screen, a row or a part", () => {
   expect(needs(chats, "Phone")).toBe(needs(chats, "Phone"));
-  expect(say(needs(chats, "Chat"))).toBe("Chat(rows onPress is online, Name(says))");
+  expect(say(needs(chats, "Chat"))).toBe(
+    "Chat(rows onPress is online, Name(says), Online(maybe optional))",
+  );
   expect(say(needs(chats, "Chats"))).toMatch(/^Chats\(is offline, /);
   // Nobody presses a whole page.
   expect(say(needs(chats, "Splash"))).toBe("Splash()");

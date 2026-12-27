@@ -148,6 +148,8 @@ function makeGenerator(seed: number): () => Tree {
   const upTo = (count: number): number => 1 + Math.floor(next() * count);
 
   const randomLines = (): Lines => (chance(0.5) ? upTo(9) : { upTo: upTo(9) });
+  const randomWay = (fact: string): true | "from the end" =>
+    fact === "scrolls" && chance(0.5) ? "from the end" : true;
   const randomFacts = (depth: number): Omit<Box, "name"> => {
     const out: Record<string, unknown> = {};
     if (chance(0.6)) {
@@ -162,7 +164,7 @@ function makeGenerator(seed: number): () => Tree {
     }
     for (const fact of ["row", "rest", "many", "scrolls"]) {
       if (chance(0.15)) {
-        out[fact] = true;
+        out[fact] = randomWay(fact);
       }
     }
     for (const fact of ["wide", "high", "thick"]) {

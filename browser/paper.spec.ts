@@ -5,6 +5,7 @@ import { Board, quiet } from "./board";
 import { openPage } from "./pages";
 import { expectSame } from "./pictures";
 import { runApp } from "./run-app";
+import { expectEnd, openTalk, rewrite, SAYS } from "./talk";
 
 const PHONE = { width: 390, height: 844 };
 const DESK = { width: 900, height: 620 };
@@ -432,4 +433,19 @@ test("printing a board with many pages keeps every arrow on a pure white dot-fre
   expect(printed.groundNonWhite).toBe(0);
   expect(printed.gapArrows).toEqual([true, true, true]);
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+});
+
+test("a chat that opens at its end is on paper from its first message on", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chrome writes a PDF for a test");
+  await page.setViewportSize(PHONE);
+  await openTalk(page);
+  await rewrite(page, SAYS);
+  const { sheets, text } = readPdf(await page.pdf({ width: "390px", height: "844px" }));
+  expect(sheets).toBeGreaterThan(4);
+  const found = [...text.matchAll(/(\d+)\. One/g)].map(([, id]) => Number(id));
+  expect(found).toEqual(Array.from({ length: 60 }, (_, at) => at + 1));
+  await expectEnd(page);
 });

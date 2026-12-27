@@ -29,9 +29,9 @@ export interface Chat {
 }
 /**
  * `Asking` is the page of a chat with a dialog that is open. `Own` shows the same as `Chats`, but has a state of its own, and
- * another shape for a narrow window.
+ * another shape for a narrow window. `Log` opens at its last chat, and so does the strip below that.
  */
-export type Name = "Chats" | "Long" | "Chat" | "Asking" | "Own";
+export type Name = "Chats" | "Long" | "Log" | "Chat" | "Asking" | "Own";
 export interface Going {
   readonly at?: unknown;
   /** Other chats come with it. */
@@ -83,6 +83,18 @@ const Shop = drawing({
       List: column.rest.scrolls({
         Row: row.many.high(60).to("Chat")({ Who: text.rest, More: button("More") }),
       }),
+    }),
+  }),
+  Log: screen.row({
+    Sidebar: same("Frame.Sidebar"),
+    Main: column.rest({
+      Heading: title("The log"),
+      List: column.rest.scrollsFromTheEnd({
+        Older: button("Older ones").at("top middle"),
+        Row: row.many({ Who: text.rest, More: button("More") }),
+        Seen: text("Everybody has seen that"),
+      }),
+      Strip: row.scrollsFromTheEnd({ Tag: text.many }),
     }),
   }),
   Chat: screen.row({
@@ -154,6 +166,11 @@ function pageOf(name: Name): Filled | typeof own {
       return fill(Shop, name, { Sidebar, ...mainOf() });
     case "Long":
       return fill(Shop, name, { Sidebar, Row: each(chats, Row) });
+    case "Log":
+      return fill(Shop, name, {
+        ...{ Sidebar, Older: nothing, Row: each(chats, Row) },
+        Tag: each(chats, ({ id }) => id),
+      });
     default: {
       const Sure = name === "Asking" ? { Yes: nothing, onClose: nothing } : null;
       return fill(Shop, "Chat", { Sidebar, Heading: nothing, Back: nothing, Sure });

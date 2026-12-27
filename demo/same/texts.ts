@@ -21,7 +21,10 @@ export const newBoard = (): BoardRuler => newRuler(newWidths());
 /** In less room than this, hardly a word fits, and every browser does something else then. */
 const LEAST = 60;
 
-/** All words that are there, but for those in a field for one line, and what somebody has typed. */
+/**
+ * All words that are there and stand in lines. Those in a field for one line and what somebody has typed don't, and those of
+ * a picture are only heard, because one sees no more than their first letter.
+ */
 export function* textsOf(
   twin: Twin,
   [page, board]: readonly [WebRuler, BoardRuler],
@@ -34,7 +37,8 @@ export function* textsOf(
     for (const row of part.isThere[at] ? twin.rowsAt(part, at) : []) {
       yield* textsOf(twin, [page, board], row);
     }
-    if (!part.isThere[at] || words === "" || holds || room < LEAST || !canWrap(cell)) {
+    const hasLines = !holds && box.kind !== "picture" && canWrap(cell);
+    if (!part.isThere[at] || words === "" || !hasLines || room < LEAST) {
       continue;
     }
     if (box.kind !== "field") {

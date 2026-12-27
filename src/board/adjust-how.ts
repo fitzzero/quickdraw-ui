@@ -4,7 +4,7 @@ import type { Change } from "#bones/act";
 import type { Way } from "#bones/place";
 import { whyNoRest } from "#bones/resolve";
 import { type Box, isSame, type Lines, mostOf } from "#bones/tree";
-import { aboutBox, type Flag, hasContent, type There, thereIn } from "#board/about";
+import { aboutBox, type Flag, hasContent, isFlagged, type There, thereIn } from "#board/about";
 import { saidIn, sized, SIZES } from "#board/adjust-size";
 import { Draft } from "#board/draft";
 import { hasNoEnd, type Home, homeAt } from "#board/home";
@@ -84,18 +84,21 @@ export function flagged(laid: Laid, path: string, flag: Flag): readonly Change[]
     return [];
   }
   const { box } = there;
-  const isOn = box[flag] !== undefined;
+  const isOn = isFlagged(box, flag);
+  const draft = new Draft();
   switch (flag) {
     case "rest":
       return isOn ? noRest(there.home, there.kid) : takeRest(laid, path, there);
     case "over":
       return isOn ? backDown(path, box) : onTop(laid, path, box);
-    default: {
-      const draft = new Draft();
+    case "from the end":
+      // Without that, it still scrolls.
+      draft.set(path, { scrolls: isOn || "from the end" });
+      return draft.changes;
+    default:
       draft.changes.push(...(flag === "scrolls" && !isOn ? noRestIn(laid, path, there) : []));
       draft.set(path, isOn ? {} : { [flag]: true }, isOn ? [flag] : []);
       return draft.changes;
-    }
   }
 }
 const takeRest = (laid: Laid, path: string, { home }: There): readonly Change[] =>

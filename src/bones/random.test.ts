@@ -72,7 +72,8 @@ function randomFacts(dice: Dice, part: number, paths: readonly string[] = []): F
   const all: readonly (() => Facts)[] = [
     ...[(): Facts => ({ row: true }), (): Facts => ({ rest: true }), (): Facts => ({ many: true })],
     ...[(): Facts => ({ wide: size() }), (): Facts => ({ high: size() })],
-    ...[(): Facts => ({ scrolls: true }), (): Facts => ({ at: dice.pick(PLACES) })],
+    ...[(): Facts => ({ scrolls: true }), (): Facts => ({ scrolls: "from the end" })],
+    ...[(): Facts => ({ at: dice.pick(PLACES) })],
     ...[(): Facts => ({ kind: "field", lines: dice.pick([1, dice.upTo(9), size()]) })],
     ...[(): Facts => ({ kind: "field", lines: { upTo: dice.upTo(9) } })],
     ...[(): Facts => ({ kind: dice.pick(["button", "link", "toggle"]), on: true })],

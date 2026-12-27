@@ -4,8 +4,10 @@
 // then, and a screen reader says what it finds there.
 import { type Hands as Given, handsOf } from "#engine/given";
 import { type FieldElement, focusFirst, isField, isMarked, outwards } from "#web/focus";
+import { Own } from "#web/own";
 import { goFrom, heirOf, stopAt } from "#web/rows";
 import { Tops } from "#web/tops";
+import { Turning } from "#web/turning";
 import type { Spot, Twin } from "#web/twin";
 
 /** What the hands need of the player. */
@@ -20,7 +22,11 @@ export interface Stage {
   readonly hold: (spot: Spot | undefined) => void;
   /** The mouse is on these boxes, from the inside out. */
   readonly hover: (spots: readonly Spot[]) => void;
-  /** Somebody typed into this field. It may show something else now than the state says. */
+  /** Somebody is about to type something, and that can make a field higher. */
+  readonly before: () => void;
+  /** Somebody has typed into this field, so it can be higher now. One still sees the same in what gives up the room. */
+  readonly grow: (spot: Spot) => void;
+  /** And by now, code has heard of that. The field may show something else than the state says. */
   readonly check: (spot: Spot) => void;
 }
 /** Whether a key is for the page. It may only help to put a word together, and Safari says so by a number. */
@@ -34,8 +40,10 @@ const SOON = 80;
 
 export class Hands {
   readonly tops: Tops;
+  readonly own: Own;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
+  private readonly turning: Turning;
   /** Where a finger or the mouse went down last. */
   private down: Element | null = null;
   private isDown = false;
@@ -44,12 +52,19 @@ export class Hands {
   constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
     this.root = root;
     this.stage = stage;
+    this.own = new Own(() => stage.update(), signal);
+    this.turning = new Turning(signal);
     this.tops = new Tops(root, stage);
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
       then: (event: HTMLElementEventMap[K]) => void,
     ): void => root.addEventListener(name, then, { signal });
     on("click", (event) => this.click(event));
+    on("beforeinput", ({ target }) => {
+      if (target instanceof HTMLTextAreaElement) {
+        stage.before();
+      }
+    });
     on("input", ({ target }) => this.type(target));
     on("keydown", (event) => this.key(event));
     on("pointerdown", (event) => this.touch(event));
@@ -97,6 +112,12 @@ export class Hands {
     const { twin } = this.stage;
     return twin.boxAt(element) ?? twin.boxAt(element.parentElement);
   }
+  private about(element: Element, then: (spot: Spot) => void): void {
+    const spot = this.spotOf(element);
+    if (spot) {
+      then(spot);
+    }
+  }
   /** What code gave to the box of an element, as one sees it on the page. */
   private givenTo(element: Element): Given | undefined {
     const spot = element.isConnected ? this.spotOf(element) : undefined;
@@ -106,12 +127,11 @@ export class Hands {
    * Calls something of that, as things are right now. Something may have come in since the last picture, and taken the
    * box away. What somebody has typed or seen there is read before this: afterwards, it can be something else.
    */
-  private use(element: Element, then: (given: Given) => void): void {
+  private use(element: Element, press: (given: Given) => void): void {
     this.stage.update();
     const given = this.givenTo(element);
     if (given) {
-      then(given);
-      this.stage.update();
+      this.own.press(() => press(given));
     }
   }
 
@@ -193,15 +213,19 @@ export class Hands {
   private type(target: EventTarget | null): void {
     if (isField(target)) {
       const { value } = target;
-      this.use(target, ({ onType }) => onType?.(value));
-      const spot = this.spotOf(target);
-      if (spot) {
+      // First whatever the browser has moved for it, and then what code changes.
+      this.about(target, (spot) => this.stage.grow(spot));
+      this.stage.update();
+      // That's no press. Somebody can write an answer to an old message, and still sees that one.
+      this.givenTo(target)?.onType?.(value);
+      this.stage.update();
+      this.about(target, (spot) => {
         this.stage.check(spot);
         if (!target.matches(":focus")) {
           // The browser fills in several fields at once, and the picture shows those.
           this.stage.change(spot);
         }
-      }
+      });
     }
   }
   private key(event: KeyboardEvent): void {
@@ -224,6 +248,8 @@ export class Hands {
     }
     if (isDone) {
       event.preventDefault();
+    } else {
+      this.turning.hear(this.stage.twin, event);
     }
   }
   private enter(field: FieldElement): boolean {
