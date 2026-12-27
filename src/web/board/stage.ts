@@ -1,13 +1,12 @@
 // Draws the board, one picture for each frame in which something has changed. In between it does nothing.
-import type { View } from "#board/view";
+import type { Company } from "#web/board/company";
 import type { Field } from "#web/board/field";
 import { mark } from "#web/board/marks";
-import type { Others } from "#web/board/others";
 import { type Paint, READABLE } from "#web/board/paint";
 import { Painting } from "#web/board/painting";
-import type { Sheet } from "#web/board/sheets";
+import { onPaper } from "#web/board/print";
 import type { Surface } from "#web/board/surface";
-import type { Voices } from "#web/board/voices";
+import { onDensity } from "#web/density";
 import { type BoardPainter, newBoardPainter } from "#web/letters/painter";
 
 /** In so many milliseconds, the view or a page does two thirds of its way. */
@@ -19,8 +18,8 @@ export class Stage {
   private readonly canvas: HTMLCanvasElement;
   private readonly surface: Surface;
   private readonly field: Field;
-  private readonly others: Others;
-  private readonly voices: Voices;
+  private readonly others: Company["others"];
+  private readonly voices: Company["voices"];
   /** Called before each picture. */
   private readonly before: () => void;
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -38,15 +37,25 @@ export class Stage {
   constructor(
     canvas: HTMLCanvasElement,
     surface: Surface,
-    parts: { readonly field: Field; readonly others: Others; readonly voices: Voices },
+    parts: {
+      readonly field: Field;
+      readonly company: Company;
+      readonly signal: AbortSignal;
+    },
     paint: Paint,
     before: () => void,
   ) {
     [this.canvas, this.surface, this.before] = [canvas, surface, before];
-    [this.field, this.others, this.voices] = [parts.field, parts.others, parts.voices];
+    [this.field, this.others, this.voices] = [
+      parts.field,
+      parts.company.others,
+      parts.company.voices,
+    ];
     this.paint = paint;
     this.painting = new Painting(paint);
     this.painter = this.newPainter();
+    onDensity(() => this.wake(), parts.signal);
+    onPaper(canvas, surface, () => this.paint, parts.signal);
     canvas.addEventListener("webglcontextlost", (event) => {
       event.preventDefault();
       this.painter = undefined;
@@ -164,7 +173,7 @@ export class Stage {
       return false;
     }
     const share = shareOf(passed);
-    const next: View = {
+    const next: Surface["view"] = {
       x: view.x + (goal.x - view.x) * share,
       y: view.y + (goal.y - view.y) * share,
       zoom: view.zoom * (goal.zoom / view.zoom) ** share,
@@ -202,7 +211,7 @@ const cancelLater = (id: number): void => {
   }
 };
 /** A page goes to its place. Says whether it had to move. */
-function goTo(sheet: Sheet, passed: number): boolean {
+function goTo(sheet: Surface["sheets"]["all"][number], passed: number): boolean {
   const [dx, dy] = [sheet.place[0] - sheet.at[0], sheet.place[1] - sheet.at[1]];
   if (dx === 0 && dy === 0) {
     return false;

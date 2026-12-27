@@ -77,6 +77,7 @@ class Player implements Stage {
   /** Somebody gives everything colors of their own, so that they can read it. */
   private readonly forced = matchMedia("(forced-colors: active)");
   private isPrinting = false;
+  private scrolls: readonly (readonly [HTMLElement, number, number])[] = [];
   private readonly watcher = new ResizeObserver(([entry]) => {
     const { width = 0, height = 0 } = entry?.contentRect ?? {};
     [this.wide, this.high] = [width, height];
@@ -201,7 +202,12 @@ class Player implements Stage {
     if (this.over.signal.aborted || this.painter) {
       return;
     }
-    this.painter = newPainter(this.canvas);
+    this.painter = newPainter(this.canvas, {
+      onScreen: () => {
+        this.isDue = true;
+        this.frame();
+      },
+    });
     this.wait();
   }
   private wait(): void {
@@ -258,8 +264,13 @@ class Player implements Stage {
     const isQuiet = !this.isDue && !isDrawing;
     this.isDue = false;
     twin.zoom = this.zoomNow();
-    // The rows that a picture needs are there before it's drawn. All others come when there is none.
-    const isWaiting = twin.reach(isQuiet ? MORE : 0);
+    // The rows that a picture needs are there before it's drawn. On paper, all of them are.
+    let isWaiting = false;
+    if (this.isPrinting) {
+      twin.showAll();
+    } else {
+      isWaiting = twin.reach(isQuiet ? MORE : 0);
+    }
     if (painter && isDrawing) {
       this.pictureNow().draw(painter, this.wide, this.high);
       options.checks?.picture(twin.part, (at) => twin.placeAt(twin.part, at));
@@ -353,7 +364,6 @@ class Player implements Stage {
       }
     };
     root.addEventListener("scroll", scrolled, { signal, capture: true, passive: true });
-    this.followDensity();
     night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
     document.fonts.addEventListener("loadingdone", () => this.renew(), { signal });
@@ -361,16 +371,6 @@ class Player implements Stage {
     window.addEventListener("afterprint", () => this.print(false), { signal });
     canvas.addEventListener("webglcontextlost", (event) => this.lose(event), { signal });
     canvas.addEventListener("webglcontextrestored", () => this.start(), { signal });
-  }
-  /** When a window goes to another screen, nothing says so but this. It has to be asked anew each time. */
-  private followDensity(): void {
-    const now = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
-    const change = (): void => {
-      this.isDue = true;
-      this.frame();
-      this.followDensity();
-    };
-    now.addEventListener("change", change, { once: true, signal: this.over.signal });
   }
   private lose(event: Event): void {
     // Without this, it wouldn't come back.
@@ -385,10 +385,26 @@ class Player implements Stage {
     this.twin = this.open(this.page);
     this.renew();
   }
-  /** On paper, words are better than a picture of them. */
+  /** On paper, words are better than a picture of them, and scrolling boxes open to their full height. */
   private print(isPrinting: boolean): void {
+    if (isPrinting && !this.isPrinting) {
+      this.scrolls = [...this.root.querySelectorAll<HTMLElement>(".v")].map((view) => [
+        view,
+        view.scrollLeft,
+        view.scrollTop,
+      ]);
+    }
     this.isPrinting = isPrinting;
+    this.isDue = true;
     this.frame();
+    if (!isPrinting && this.scrolls.length > 0) {
+      for (const [view, left, top] of this.scrolls) {
+        [view.scrollLeft, view.scrollTop] = [left, top];
+      }
+      this.scrolls = [];
+      this.isDue = true;
+      this.frame();
+    }
   }
 
   close(): void {
