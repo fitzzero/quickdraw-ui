@@ -1,7 +1,8 @@
 // Several pages, sentences or boxes at once: with Shift, with a frame around them, or with a finger that taps one after
 // another. And then all of them do what one could do.
 import { expect, type Page, test } from "playwright/test";
-import { Board, type Beside } from "./board";
+import { Board, type Beside, quiet } from "./board";
+import { FACES, press } from "./die";
 
 type Point = readonly [x: number, y: number];
 const [COPY, PASTE] = ["ControlOrMeta+c", "ControlOrMeta+v"];
@@ -314,6 +315,64 @@ test('with "Several" on, a finger taps one after another, and a pull draws the f
   await board.press(await board.spot("Cart"));
   await isAbout(board, "Name: Cart");
   expect(await board.kept()).toEqual(before);
+  expect(board.errors).toEqual([]);
+});
+
+test("on a small phone, one reads how many they are, and gets out of there again", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chrome lets a test move a finger");
+  await page.setViewportSize({ width: 360, height: 780 });
+  const board = await open(page, true);
+  const isWhole = (name: string): Promise<boolean> =>
+    board
+      .bar("Selected")
+      .getByRole("button", { name, exact: true })
+      .locator("span")
+      .evaluate((words) => words.scrollWidth <= words.clientWidth);
+  await board.press(await board.spot("Home"));
+  expect(await isWhole("Name: Home")).toBe(true);
+  await board.press(await middleOf(board, "Several"));
+  await board.press(await board.spot("Shop"));
+  await board.press(await board.spot("Cart"));
+  expect(await isWhole("3 pages")).toBe(true);
+  // With so many words, the last ones go, and not the button.
+  await board.press(await onBoard(board, [-270, 15]));
+  await isAbout(board, "3 pages and a sentence");
+  await board.press(await middleOf(board, "Done"));
+  await expect(board.button("Several")).toBeVisible();
+  await isAbout(board, "3 pages and a sentence");
+  expect(board.errors).toEqual([]);
+});
+
+test("from the side, a frame lies on the board, and the board stays as it is", async ({ page }) => {
+  const board = await open(page);
+  const kept = await board.kept();
+  for (const face of FACES) {
+    await press(board, face);
+    await quiet(page);
+    const before = await board.where("Home");
+    const shop = await board.where("Shop");
+    const from: Point = [before.x - 20, before.y - 30];
+    const to: Point = [shop.x + shop.wide / 2, shop.y + shop.high / 3];
+    await withShift(board, async () => {
+      await board.down(from);
+      await board.move(from, to);
+      await board.rest();
+      await board.up();
+    });
+    await isAbout(board, "2 pages");
+    await expect(board.button("3D")).toHaveAttribute("aria-pressed", "true");
+    expect(await board.where("Home")).toEqual(before);
+    // The bar about them doesn't lie over the line below the tools.
+    const line = await board.part("tip").boundingBox();
+    const bar = await board.bar("Selected").boundingBox();
+    expect(bar?.y).toBeGreaterThanOrEqual((line?.y ?? NaN) + (line?.height ?? NaN));
+    await page.keyboard.press("Escape");
+    await isNothing(board);
+  }
+  expect(await board.kept()).toEqual(kept);
   expect(board.errors).toEqual([]);
 });
 

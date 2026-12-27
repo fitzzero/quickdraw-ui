@@ -95,8 +95,8 @@ export class Opened {
   private before(): void {
     const { surface, company, hands, panel } = this;
     const { act } = surface;
-    if (hands.field.isOpen || (act && !act.isLooking)) {
-      // Whoever types or draws does that from the front.
+    if (hands.field.isOpen || (act && !act.isLooking && !act.takes)) {
+      // Whoever types or draws does that from the front. Whoever only selects can do so from each side.
       surface.angle.goToFront();
     }
     // Whoever follows somebody sees what those do, from the first page on.

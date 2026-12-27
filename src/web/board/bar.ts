@@ -68,6 +68,8 @@ export interface Named {
 const hasPanel = ({ opens = [], head, isOff }: Item): boolean =>
   !isOff && (head !== undefined || opens.length > 0);
 const idOf = ({ id, icon }: Item): string => id ?? icon;
+/** Of the words about several, at least so much stays. With that, one reads how many pages they are. */
+const WORDS = 64;
 /** What there is no room for is in its panel. */
 const MORE: Item = { icon: "more", says: "More", isSlim: true };
 
@@ -206,8 +208,8 @@ export class Bar {
     const left = always.reduce((all, items) => all + sum(items) + APART, 0);
     const beside = left + (comes.length > 0 ? place + APART : 0);
     const name = widthOf(first);
-    // With half of its room, one still reads how a name begins, and a thumb hits it. Any other word stays whole.
-    const least = first.icon === "name" || first.icon === "several" ? name / 2 : name;
+    // With half of its room, one still reads how a name begins, and a thumb hits it.
+    const least = first.icon === "name" ? name / 2 : Math.min(name, WORDS);
     return share(this.room - PAD * 2 - beside, {
       ...{ name, least, others: others.map(widthOf), more: widthOf(MORE) },
     });
