@@ -34,17 +34,28 @@ const SOON = 80;
 const STILL = 10;
 /** A point of the window. */
 type Point = readonly [x: number, y: number];
+/** A press that has begun: on what, where that was, and where the hand was. */
+interface Down {
+  readonly element: Element;
+  readonly place: Point;
+  readonly hand: Point;
+}
+const placeOf = (element: Element): Point => {
+  const { left, top } = element.getBoundingClientRect();
+  return [left, top];
+};
+const far = ([x, y]: Point, [left, top]: Point): number => Math.hypot(x - left, y - top);
 
 export class Hands {
   readonly tops: Tops;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
-  /** What a finger or the mouse went down on last, and where. */
-  private down: Element | null = null;
-  private downAt: Point = [0, 0];
+  /** What a finger or the mouse went down on last. */
+  private down: Down | undefined;
   private isDown = false;
   /** Where the mouse is, while it's on the page. */
   private mouse: Point | undefined;
+  private readonly hovers = matchMedia("(hover: hover)");
   private soon = 0;
 
   constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
@@ -97,7 +108,7 @@ export class Hands {
    */
   look(): void {
     const { root, stage, isDown, mouse } = this;
-    if (matchMedia("(hover: hover)").matches) {
+    if (this.hovers.matches) {
       const home = root.getRootNode() as Document | ShadowRoot;
       const isOn = (): Element | undefined => [...root.querySelectorAll(":hover")].at(-1);
       this.over((mouse ? home.elementFromPoint(...mouse) : isOn()) ?? null);
@@ -135,7 +146,7 @@ export class Hands {
     const { target, detail } = event;
     const { tops, down } = this;
     const element = this.pressedBy(event);
-    this.down = null;
+    this.down = undefined;
     // Enter and Space press nowhere, and neither does a screen reader.
     tops.isByKey = detail === 0;
     if (!(target instanceof Element)) {
@@ -151,18 +162,19 @@ export class Hands {
     // It may be gone by now, for instance when the same button opens and closes it, or open for another row. And the
     // first press of a double one may have opened it. Then the second lands beside it, and that doesn't count.
     const isSame = front && tops.openedBy(front) === before;
-    if (isSame && detail < 2 && tops.isBeside(front, [target, down])) {
+    if (isSame && detail < 2 && tops.isBeside(front, [target, down?.element ?? null])) {
       tops.close(front);
     }
   }
   /**
-   * What somebody has pressed can glide on before they let go. It's still that one, unless their hand has moved, too. A key
-   * has no place at all.
+   * What somebody has pressed can glide on before they let go. It's still that one, unless their hand has moved as well.
+   * Whenever nothing glides, the browser knows best what it was. A key has no place at all.
    */
   private pressedBy({ target, detail, clientX, clientY }: MouseEvent): Element | null | undefined {
-    const { down, downAt } = this;
-    const isStill = detail > 0 && Math.hypot(clientX - downAt[0], clientY - downAt[1]) < STILL;
-    const pressed = isStill && down?.isConnected ? down : target;
+    const { element, place, hand } = this.down ?? {};
+    const isStill = detail > 0 && hand && far(hand, [clientX, clientY]) < STILL;
+    const hasGone = element?.isConnected && place && far(place, placeOf(element)) >= 1;
+    const pressed = isStill && hasGone ? element : target;
     return pressed instanceof Element ? pressed.closest(PRESSED) : undefined;
   }
   private press(element: Element): void {
@@ -179,8 +191,10 @@ export class Hands {
   private touch(event: PointerEvent): void {
     const { target, button, isPrimary, pointerType, clientX, clientY } = event;
     const { stage } = this;
-    this.down = target instanceof Element ? target : null;
-    this.downAt = [clientX, clientY];
+    this.down =
+      target instanceof Element
+        ? { element: target, place: placeOf(target), hand: [clientX, clientY] }
+        : undefined;
     if (!isPrimary || button !== 0) {
       return;
     }
@@ -198,7 +212,7 @@ export class Hands {
     this.stage.hover(found.flatMap((element) => this.spotOf(element) ?? []));
   }
   private held(): Spot | undefined {
-    return this.stage.twin.boxAt(this.down?.closest(PRESSED));
+    return this.stage.twin.boxAt(this.down?.element.closest(PRESSED));
   }
   private letGo({ type, pointerType }: PointerEvent): void {
     const { stage } = this;

@@ -37,6 +37,8 @@ export interface App {
   readonly wear: (skin: keyof typeof SKINS) => void;
   readonly place: () => Place;
   readonly plain: (isPlain: boolean) => void;
+  /** Where the browser has all rows right now. */
+  readonly twin: () => Picture["twin"];
   /** The names of all rows that somebody has pressed. */
   readonly pressed: string[];
   /** One for each picture since somebody has emptied it. */
@@ -185,5 +187,6 @@ const app: App = {
   wear: (skin) => playing.wear(SKINS[skin]),
   place: () => playing.place(),
   plain: (isPlain) => playing.setPlain(isPlain),
+  twin: () => twinNow(),
 };
 Object.assign(window, { app });

@@ -62,6 +62,28 @@ test("a new size of the window is one picture as well", async ({ page }) => {
   await costs(page, both, { pictures: 1 });
 });
 
+test("rows on their way are 240 ms of pictures and then none, and with less motion it's one", async ({
+  page,
+}) => {
+  await page.goto("/scores/index.html?shipped&every=0");
+  await expect(page.locator("canvas")).toBeVisible();
+  // With the keyboard, because a button that the mouse holds down is a picture as well.
+  await page.locator("[data-press]").nth(6).focus();
+  await rests(page);
+  const before = await now(page);
+  await page.keyboard.press("Enter");
+  await rests(page);
+  const { pictures, frames } = await now(page);
+  // One for each frame of the screen, and one more for the end. A slow machine has fewer of them.
+  expect(pictures - before.pictures).toBeGreaterThan(2);
+  expect(pictures - before.pictures).toBeLessThanOrEqual(Math.ceil((240 * 60) / 1000) + 2);
+  expect(frames - before.frames).toBe(pictures - before.pictures);
+  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await rests(page);
+  await costs(page, () => page.keyboard.press("Enter"), PICTURE);
+});
+
 test("a chat that changes writes only its own row", async ({ page }) => {
   await openChats(page, 300);
   const before = await now(page);
