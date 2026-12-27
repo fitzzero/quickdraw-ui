@@ -17,6 +17,11 @@ export interface Item {
   readonly onPress?: () => void;
   /** Or what a press opens: a panel with these. */
   readonly opens?: readonly Item[];
+  /**
+   * What stands above them in there, such as a field to type in. It stops the presses and the keys that are for
+   * itself, or the bar takes them. While nothing is in the list, the panel still stays open for it.
+   */
+  readonly head?: HTMLElement;
   /** It's a switch, and this says whether it's on. */
   readonly isOn?: boolean;
   /** It shows its words on a phone, too, and it's always as wide, whatever it says. */
@@ -33,11 +38,9 @@ export type Groups = readonly [
   about: readonly [Item, ...Item[]],
   comes: readonly Item[],
 ];
-/** How wide a button is by itself, and how narrow it can get. Only a name can get narrower. */
-interface Size {
-  readonly wide: number;
-  readonly least: number;
-}
+/** Whether a press on it opens the panel. With something above the list, it does so even when that is empty. */
+const hasPanel = ({ opens = [], head, isOff }: Item): boolean =>
+  !isOff && (head !== undefined || opens.length > 0);
 /** What there is no room for is in its panel. */
 const MORE: Item = { icon: "more", says: "More" };
 
@@ -49,9 +52,10 @@ export class Bar {
   private readonly buttons = new Map<string, HTMLButtonElement>();
   /** What each of them is for right now. */
   private readonly items = new Map<HTMLElement, Item>();
-  private readonly sizes = new Map<HTMLElement, Size>();
+  /** How wide each of them is by itself. */
+  private readonly widths = new Map<HTMLElement, number>();
   /** How wide the bar may get. */
-  private room = Number.POSITIVE_INFINITY;
+  private room = 0;
   private groups: Groups | undefined;
   /** The button that the panel is open for. */
   private opened: HTMLElement | undefined;
@@ -102,21 +106,18 @@ export class Bar {
   /** The panel closes when what it was open for is gone. */
   private fill(): void {
     const { opened, items, choose } = this;
-    const { says = "", opens = [], isOff } = (opened && items.get(opened)) ?? {};
-    const inside = isOff ? [] : opens;
-    if (inside.length === 0) {
+    const item = opened && items.get(opened);
+    const open = item && hasPanel(item) ? item : undefined;
+    if (!open) {
       this.opened = undefined;
     }
-    for (const [button, item] of items) {
-      if (item.opens) {
+    for (const [button, { opens }] of items) {
+      if (opens) {
         button.setAttribute("aria-expanded", String(button === this.opened));
       }
     }
-    choose.show(
-      says,
-      inside.map((item) => this.buttonFor(item)),
-      this.above,
-    );
+    const buttons = open?.opens?.map((one) => this.buttonFor(one)) ?? [];
+    choose.show(open?.says ?? "", buttons, this.above, open?.head);
   }
   /** The window has another size. Only how wide it is counts here. */
   fit(): void {
@@ -124,36 +125,35 @@ export class Bar {
     const room = (element.parentElement?.clientWidth ?? 0) - element.offsetLeft - EDGE;
     if (room !== this.room && groups) {
       this.room = room;
-      this.sizes.clear();
+      this.widths.clear();
       this.show(groups);
     }
   }
-  private share([always, [name, ...others], comes]: Groups): Shared {
-    const widthOf = (item: Item): number => this.sizeOf(item).wide;
+  private share([always, [first, ...others], comes]: Groups): Shared {
+    const widthOf = (item: Item): number => this.widthOf(item);
     const sum = (items: readonly Item[]): number =>
       items.reduce((all, item) => all + widthOf(item), 0);
     const beside = sum(always) + APART + (comes.length > 0 ? sum(comes) + APART : 0);
-    const { wide, least } = this.sizeOf(name);
+    const name = widthOf(first);
+    // With half of its room, one still reads how it begins, and a thumb hits it.
     return share(this.room - PAD * 2 - beside, {
-      ...{ name: wide, least },
+      ...{ name, least: name / 2 },
       ...{ others: others.map(widthOf), more: widthOf(MORE) },
     });
   }
-  private sizeOf(item: Item): Size {
+  private widthOf(item: Item): number {
     const button = this.buttonFor(item);
-    const known = this.sizes.get(button);
-    if (known) {
-      return known;
+    let wide = this.widths.get(button);
+    if (wide === undefined) {
+      button.style.width = "";
+      if (!button.closest(".part")) {
+        // Before it stands in the bar, it has no size.
+        this.parts[1].append(button);
+      }
+      wide = button.getBoundingClientRect().width;
+      this.widths.set(button, wide);
     }
-    button.style.width = "";
-    if (!button.closest(".part")) {
-      // Before it stands in the bar, it has no size.
-      this.parts[1].append(button);
-    }
-    const { width: wide } = button.getBoundingClientRect();
-    const size = { wide, least: Number.parseFloat(getComputedStyle(button).minWidth) || wide };
-    this.sizes.set(button, size);
-    return size;
+    return wide;
   }
   private buttonFor(item: Item): HTMLButtonElement {
     const { icon, id = icon, says, isOn, isName = false, isOff = false } = item;
@@ -169,7 +169,7 @@ export class Bar {
       words.textContent = says;
       button.title = says;
       if (!isName) {
-        this.sizes.delete(button);
+        this.widths.delete(button);
       }
     }
     button.setAttribute("aria-label", icon === "name" ? `Name: ${says}` : says);
@@ -184,20 +184,21 @@ export class Bar {
   // --- pressing, and the panel
 
   private press(button: HTMLElement, isByHand: boolean): void {
-    const { opens = [], isOff, onPress } = this.items.get(button) ?? {};
-    if (isOff) {
+    const item = this.items.get(button);
+    if (!item || item.isOff) {
       return;
     }
-    // Whoever comes with keys begins where the box is now.
-    const first = opens.find(({ isOn }) => isOn) ?? opens[0];
-    if (first && button !== this.opened) {
+    if (hasPanel(item) && button !== this.opened) {
       this.open(button);
-      if (!isByHand) {
+      // Whoever comes with keys begins where the box is now.
+      const { opens = [] } = item;
+      const first = opens.find(({ isOn }) => isOn) ?? opens[0];
+      if (first && !isByHand) {
         this.buttonFor(first).focus();
       }
     } else {
       this.close();
-      onPress?.();
+      item.onPress?.();
     }
   }
   get isOpen(): boolean {

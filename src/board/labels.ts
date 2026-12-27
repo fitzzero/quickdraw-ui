@@ -33,7 +33,7 @@ export function wordFor(kind: Kind | undefined): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 /** Names that the board gives, whatever a box is. */
-const GIVEN = new Set(["Box", "Page", "Top", "Bottom", "Left", "Right", "Row", "Column"]);
+const GIVEN = /^(Box|Page|Top|Bottom|Left|Right|Row|Column)$/;
 /** Where a name is taken, the board puts a number behind it. */
 export const withoutNumber = (name: string): string => name.replace(/ \d+$/, "");
 /**
@@ -42,7 +42,7 @@ export const withoutNumber = (name: string): string => name.replace(/ \d+$/, "")
  */
 export function isGiven({ name, kind }: Pick<Box, "name" | "kind">): boolean {
   const word = withoutNumber(name);
-  return GIVEN.has(word) || word === wordFor(kind);
+  return GIVEN.test(word) || word === wordFor(kind);
 }
 /** From further away than this, one only sees names that somebody has chosen. */
 const FAR = 0.45;

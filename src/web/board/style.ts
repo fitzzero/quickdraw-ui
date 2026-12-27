@@ -1,10 +1,10 @@
 // How the parts of a board look that are HTML: the bar, the field and a few words. They stand in a shadow root,
 // so no style sheet of an app gets in, and none of these gets out.
 
-/** So far the bar stays away from the edges of the window, and its buttons from its own. */
+/** So far the bar stays away from the edges of the window, and its buttons from its own, as the style says. */
 export const EDGE = 8;
 export const PAD = 4;
-/** And so far each part of it from the next one. */
+/** And so far each part of it from the next one, along with the line between them. */
 export const APART = 11;
 export const STYLE = `
 :host { display: block; }
@@ -19,12 +19,12 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .gauge { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
 .gauge div { position: relative; }
 .bar, .choose {
-  position: absolute; padding: ${PAD}px; border-radius: 14px; background: var(--raised);
+  position: absolute; padding: 4px; border-radius: 14px; background: var(--raised);
   box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
 }
-.bar { display: flex; left: max(${EDGE}px, 50% - 400px); bottom: calc(12px + env(safe-area-inset-bottom)); }
-.part { display: flex; }
-.part:not(:empty) + .part { margin-left: ${(APART - 1) / 2}px; padding-left: ${(APART - 1) / 2}px; border-left: 1px solid var(--edge); }
+.bar { left: max(8px, 50% - 400px); bottom: calc(12px + env(safe-area-inset-bottom)); }
+.bar, .part { display: flex; }
+.part:not(:empty) + .part { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--edge); }
 .part:empty { display: none; }
 button {
   all: unset; box-sizing: border-box; display: flex; flex: none; align-items: center; gap: 7px; height: 36px;
@@ -32,7 +32,7 @@ button {
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 button span { overflow: hidden; text-overflow: ellipsis; }
-button.name { width: 164px; min-width: 92px; }
+button.name { width: 164px; }
 button.name span { font-weight: 600; }
 button[aria-disabled="true"] { color: color-mix(in srgb, var(--ink) 35%, transparent); cursor: default; }
 button[aria-pressed="true"] { background: color-mix(in srgb, var(--hand) 22%, transparent); color: var(--hand); }
@@ -42,7 +42,7 @@ svg {
   stroke-linecap: round; stroke-linejoin: round;
 }
 .choose {
-  box-sizing: border-box; bottom: calc(100% + ${EDGE}px); overflow-y: auto; overscroll-behavior: contain;
+  box-sizing: border-box; bottom: calc(100% + 8px); overflow-y: auto;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
 }
 .choose button {
@@ -50,6 +50,7 @@ svg {
   font-size: 12px; line-height: 16px;
 }
 .choose button span { display: block; max-width: 100%; }
+.choose > :not(button) { grid-column: 1 / -1; }
 @media (hover: hover) {
   button:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--hand) 14%, transparent); }
 }
@@ -95,10 +96,10 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   button { height: 46px; }
 }
 @container (max-width: 760px) {
-  .bar { left: ${EDGE}px; bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .bar { left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); }
   button { height: 46px; width: 44px; padding: 0; justify-content: center; }
   button span { display: none; }
-  button.name { width: 92px; min-width: 44px; padding: 0 6px; }
+  button.name { width: 92px; padding: 0 6px; }
   button.name span { display: block; }
   button.name svg { display: none; }
 }
