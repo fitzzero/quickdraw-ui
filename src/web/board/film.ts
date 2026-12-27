@@ -24,9 +24,10 @@ const NEAR = 40;
 /** What one sees of one agent. */
 interface Film {
   readonly by: Who;
-  /** What it has drawn and nobody has seen yet, and until when that waits for the view. */
+  /** What it has drawn and nobody has seen yet, until when that waits for the view, and where it begins. */
   waiting: readonly Change[];
   until: number;
+  first: Stop | undefined;
   /** What is still to come, and when it all began. */
   cues: readonly Cue[];
   stops: readonly Stop[];
@@ -39,7 +40,7 @@ interface Film {
   over: number;
 }
 const newFilm = (by: Who): Film => ({
-  ...{ by, waiting: [], until: 0, cues: [], stops: [], began: 0 },
+  ...{ by, waiting: [], until: 0, first: undefined, cues: [], stops: [], began: 0 },
   ...{ goals: new Map(), stop: undefined, star: undefined, over: 0 },
 });
 export interface Around {
@@ -72,12 +73,9 @@ export class Films {
       return;
     }
     if (film.waiting.length === 0) {
-      film.until = now + (isComing ? LATEST : 0);
+      [film.until, film.first] = [now + (isComing ? LATEST : 0), first];
     }
     film.waiting = waiting;
-    if (film.cues.length === 0) {
-      film.stop = first;
-    }
     film.star ??= this.pointAt(first);
     hurry(film, now);
     this.all.set(page, film);
@@ -105,21 +103,32 @@ export class Films {
 
   /** One moment later. Says whether anybody has to watch any longer. */
   step(share: number): boolean {
+    const { all, around } = this;
+    if (all.size === 0) {
+      return false;
+    }
     const now = performance.now();
-    for (const [page, film] of this.all) {
+    for (const [page, film] of all) {
       this.check(film, now);
-      const isWaiting = film.waiting.length > 0;
-      const isFree = film.cues.length === 0;
-      if (isWaiting && isFree && (now >= film.until || !this.around.isComing(film.by))) {
-        this.begin(film, now);
+      if (film.cues.length === 0 && film.waiting.length > 0) {
+        // The star is there first, and one sees where it's going to be.
+        film.stop = film.first;
+        if (now >= film.until || !around.isComing(film.by)) {
+          this.begin(film, now);
+        }
       }
       this.play(film, now, share);
-      if (film.waiting.length === 0 && now > film.over) {
-        this.all.delete(page);
+      const isOver = film.cues.length + film.waiting.length === 0 && now > film.over;
+      if (isOver) {
+        all.delete(page);
       }
-      this.around.draw(page, this.all.has(page) ? film.star : undefined);
+      around.draw(page, isOver ? undefined : film.star);
     }
-    return this.all.size > 0;
+    if (all.size === 0) {
+      // Whatever has happened meanwhile, nothing stays away for good.
+      this.show(new Set());
+    }
+    return all.size > 0;
   }
   /** Nobody wants to wait for the rest. All of it is there at once. */
   finish(): void {
@@ -127,17 +136,20 @@ export class Films {
     if (all.size === 0) {
       return;
     }
-    const names = new Set([...all.values()].flatMap(({ goals }) => [...goals.keys()]));
-    for (const { name, glide } of surface.sheets.all) {
-      if (names.has(name) || glide.isWaiting) {
-        glide.finish();
-      }
-    }
+    this.show(new Set([...all.values()].flatMap(({ goals }) => [...goals.keys()])));
     for (const page of all.keys()) {
       around.draw(page, undefined);
     }
     all.clear();
     surface.ears.wake();
+  }
+  /** These pages are there as a whole, and so is every other one that waits for something. */
+  private show(names: ReadonlySet<string>): void {
+    for (const { name, glide } of this.surface.sheets.all) {
+      if (names.has(name) || glide.isWaiting) {
+        glide.finish();
+      }
+    }
   }
 
   /** Once somebody has changed a page, all of it is there. And nobody sees one that isn't in the window. */

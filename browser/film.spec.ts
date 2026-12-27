@@ -1,25 +1,14 @@
 // One watches an agent draw: its new boxes open one after another, and its star goes along. Time only passes here when
 // a test says so. So it's all the same how quick a machine is.
-import { expect, type Frame, type Locator, type Page, test } from "playwright/test";
-import { Board } from "./board";
+import { expect, test } from "playwright/test";
+import { MEANS } from "#board/fixture";
+import { layPage, pathOf } from "#board/lay";
+import { Dice } from "#board/robot";
+import { readText } from "#bones/text";
+import { Watched } from "./watched";
 
 test.use({ viewport: { width: 1600, height: 760 } });
 
-interface Seat {
-  readonly page: string;
-  readonly at: number;
-  readonly hand: (hand: object) => void;
-  readonly send: (sent: object) => Promise<unknown>;
-}
-/** What the page gives to the console. */
-interface Bench {
-  readonly agent: Seat;
-  readonly seats: readonly Seat[];
-}
-interface Lab {
-  readonly board: { readonly where: (at: string) => { readonly wide: number } | undefined };
-}
-type Places = Readonly<Record<string, readonly [x: number, y: number]>>;
 type Text = readonly [name: string, ...inside: (Text | string)[]];
 /** A page with a head, a list, and a foot. */
 const TRIPS: Text = [
@@ -45,73 +34,6 @@ const pathsOf = ([name, ...inside]: Text, around = ""): readonly string[] => [
 ];
 const ALL = pathsOf(TRIPS);
 
-/** Whatever Ben sees, and the time that passes for both windows. */
-class Watched {
-  readonly page: Page;
-  readonly ada: Board;
-  readonly ben: Board;
-  private readonly frame: Frame;
-  private strokes = 0;
-  constructor(page: Page, [ada, ben]: readonly [ada: Board, ben: Board]) {
-    [this.page, this.ada, this.ben] = [page, ada, ben];
-    this.frame = page.frames().find((one) => one.url().endsWith("ben")) as Frame;
-  }
-  /** Two windows, and their clocks stand still. */
-  static async open(page: Page, text = ""): Promise<Watched> {
-    await page.clock.install({ time: new Date("2026-01-01T10:00:00") });
-    const both = await Board.together(page, text);
-    await page.clock.pauseAt(new Date("2026-01-01T11:00:00"));
-    const watched = new Watched(page, both);
-    await watched.pass(1000);
-    await page.evaluate(() => (window as unknown as Bench).agent.hand({ does: "thinks" }));
-    await watched.pass(100);
-    return watched;
-  }
-  pass(milliseconds: number): Promise<void> {
-    return this.page.clock.runFor(milliseconds);
-  }
-  /** The agent draws, or somebody with a window. Ben has seen one picture of that. */
-  async draw(changes: readonly object[], places: Places = {}, by = "agent"): Promise<void> {
-    const sent = { id: `stroke ${++this.strokes}`, changes, beside: { places } };
-    await this.page.evaluate(
-      ([stroke, who]) => {
-        const { agent, seats } = window as unknown as Bench;
-        const seat = (who === "agent" ? agent : seats[0]) as Seat;
-        // Her window hasn't drawn this itself. It comes from another one of hers.
-        const from = who === "agent" ? seat.page : `another ${seat.page}`;
-        void seat.send({ ...stroke, page: from, at: seat.at });
-      },
-      [sent, by] as const,
-    );
-    // So long a stroke is on its way, there and back, and then comes the picture.
-    await this.pass(60);
-    await this.pass(20);
-  }
-  /** Which of these Ben sees by now. */
-  seen(paths: readonly string[] = ALL): Promise<readonly string[]> {
-    return this.frame.evaluate(
-      (all) => all.filter((path) => (window as unknown as Lab).board.where(path) !== undefined),
-      paths,
-    );
-  }
-  /** How many pictures his window asks for in this time. */
-  async pictures(milliseconds: number): Promise<number> {
-    await this.frame.evaluate(() => {
-      const ask = window.requestAnimationFrame;
-      Object.assign(window, { asked: 0 });
-      window.requestAnimationFrame = (then) => {
-        (window as unknown as { asked: number }).asked += 1;
-        return ask.call(window, then);
-      };
-    });
-    await this.pass(milliseconds);
-    return this.frame.evaluate(() => (window as unknown as { asked: number }).asked);
-  }
-  /** The star of the agent, with its name. */
-  get star(): Locator {
-    return this.ben.part("pointer").filter({ hasText: "Ada's agent", visible: true });
-  }
-}
 const add = (box: object, into = ""): object => ({ do: "add", into, box });
 
 test("an agent's page opens box by box, and then nothing runs any more", async ({ page }) => {
@@ -120,7 +42,7 @@ test("an agent's page opens box by box, and then nothing runs any more", async (
   await expect(watched.star).toHaveCount(1);
   const seen: (readonly string[])[] = [];
   for (let k = 0; k < 18; k++) {
-    seen.push(await watched.seen());
+    seen.push(await watched.seen(ALL));
     await watched.pass(100);
   }
   expect(seen[0]).toEqual(["Trips"]);
@@ -181,7 +103,7 @@ test("a page is all there once somebody changes it, and what people draw is ther
   const watched = await Watched.open(page);
   await watched.draw([add(boxOf(TRIPS))]);
   await watched.pass(200);
-  expect(await watched.seen()).not.toContain("Trips.Foot.Done");
+  expect(await watched.seen(ALL)).not.toContain("Trips.Foot.Done");
   await watched.draw([add({ name: "Hers", kind: "button" }, "Trips.Head")], {}, "Ada");
   expect(await watched.seen([...ALL, "Trips.Head.Hers"])).toHaveLength(ALL.length + 1);
   await watched.pass(500);
@@ -212,16 +134,39 @@ test("whoever follows the agent sees its page open, once the view is there", asy
   await watched.draw([add(boxOf(TRIPS))], { Home: [0, 0], Trips: [4000, 3000] });
   // It's on its way there, and the star waits where the page is going to be.
   await watched.pass(500);
-  expect(await watched.seen()).toEqual([]);
+  expect(await watched.seen(ALL)).toEqual([]);
   await expect(watched.star).toHaveCount(1);
   await watched.pass(900);
-  const some = await watched.seen();
+  const some = await watched.seen(ALL);
   expect(some).toContain("Trips.Head");
   expect(some).not.toContain("Trips.Foot.Done");
   await watched.pass(1500);
-  expect(await watched.seen()).toEqual(ALL);
+  expect(await watched.seen(ALL)).toEqual(ALL);
   await expect(watched.star).toHaveCount(0);
   expect(await watched.pictures(1000)).toBe(0);
+});
+
+test("whoever follows a quick agent sees each of its pages open", async ({ page }) => {
+  const watched = await Watched.open(page, "Home: screen, 390 x 844");
+  await watched.ben.button("Follow Ada's agent").click();
+  await watched.pass(100);
+  const names = ["One", "Two", "Three"];
+  for (const [k, name] of names.entries()) {
+    await watched.draw([add({ ...boxOf(TRIPS), name })], { [name]: [4000 * (k + 1), 0] });
+    // The next one comes before all of this one is there.
+    const counts: number[] = [];
+    for (let time = 0; time < 1900; time += 100) {
+      counts.push((await watched.seen(ALL.map((path) => path.replace("Trips", name)))).length);
+      await watched.pass(100);
+    }
+    expect(counts[0], name).toBe(0);
+    expect(new Set(counts).size, `${name}: ${counts.join(" ")}`).toBeGreaterThan(4);
+    expect(counts.at(-1), name).toBeLessThan(ALL.length);
+  }
+  await watched.pass(1500);
+  const lasts = names.map((name) => `${name}.Foot.Done`);
+  expect(await watched.seen(lasts)).toEqual(lasts);
+  await expect(watched.star).toHaveCount(0);
 });
 
 test("a page out of sight is simply there, and from afar all of it comes at once", async ({
@@ -235,7 +180,7 @@ test("a page out of sight is simply there, and from afar all of it comes at once
   await watched.ben.button("Whole board").click();
   await watched.pass(1500);
   await watched.draw([add(boxOf(TRIPS))], { Trips: [4000, 0] });
-  expect(await watched.seen()).toEqual(ALL);
+  expect(await watched.seen(ALL)).toEqual(ALL);
   await expect(watched.star).toHaveCount(1);
   await watched.pass(700);
   await expect(watched.star).toHaveCount(0);
@@ -267,13 +212,100 @@ test("the rest comes quickly once the agent has drawn something else", async ({ 
   await expect(watched.star).toHaveCount(0);
 });
 
+/** A box with any others in it, each with a name of its own. */
+function anyBox(dice: Dice, deep: number): object {
+  const name = `Box ${dice.below(1e9)}`;
+  const count = deep === 0 ? 0 : dice.below(5);
+  const inside = Array.from({ length: count }, () => anyBox(dice, deep - 1));
+  return count > 0 ? { name, inside } : { name, kind: "button", words: name };
+}
+/** Any change at all, whether it can be done or not. */
+function anyChange(dice: Dice, paths: readonly string[]): object {
+  const any = (): string => dice.pick(paths);
+  const page = { ...anyBox(dice, 3), kind: "screen", wide: 390, high: 844 };
+  return dice.pick([
+    ...[add(page), add(page), add(anyBox(dice, 2), any()), add(anyBox(dice, 0), any())],
+    ...[
+      { do: "remove", box: any() },
+      { do: "move", box: any(), into: any() },
+    ],
+    ...[
+      { do: "rename", box: any(), name: `Name ${dice.below(1e9)}` },
+      { do: "set", box: any(), facts: { row: true } },
+    ],
+    // One that repeats another one is laid out anew with every stroke.
+    ...[
+      add({ name: `Same ${dice.below(1e9)}`, same: any() }, any()),
+      { do: "connect", arrow: { from: any(), to: any(), does: "opens" } },
+    ],
+  ]);
+}
+/** Two agents and Ada draw, and Ben does anything with his board. */
+async function anything(watched: Watched, dice: Dice): Promise<void> {
+  const { page, ben } = watched;
+  if (dice.next() < 0.35) {
+    await page.mouse.move(dice.from(820, 1580), dice.from(60, 680));
+    const sign = ben.button("Follow Ada's agent");
+    const hands: readonly (() => Promise<unknown>)[] = [
+      () => page.mouse.wheel(dice.from(-900, 900), dice.from(-600, 600)),
+      ...["Escape", "Home", "Control+z"].map((key) => () => page.keyboard.press(key)),
+      ...[() => page.mouse.down(), () => page.mouse.up()],
+      ...[1, 2].map(() => async () => (await sign.isVisible()) && sign.click()),
+    ];
+    await dice.pick(hands)();
+  } else {
+    const paths = allIn(await watched.text());
+    const count = dice.next() < 0.3 ? 2 : 1;
+    const changes = Array.from({ length: count }, () => anyChange(dice, paths));
+    const name = (changes[0] as { readonly box?: { readonly name?: string } }).box?.name;
+    const place = [dice.from(-2000, 2000), dice.from(-2000, 2000)] as const;
+    const isPlaced = name !== undefined && dice.next() < 0.5;
+    const by = dice.pick(["agent", "agent", "other", "Ada"] as const);
+    await watched.send(changes, isPlaced ? { [name]: place } : {}, by);
+  }
+  // Often the next one comes at once. And sometimes a machine is slow, and paints only one picture meanwhile.
+  await (dice.next() < 0.6 ? watched.pass(16 + dice.below(200)) : watched.leap(dice.below(1500)));
+}
+/** The addresses of all that one has to see in a drawing. */
+const allIn = (text: string): readonly string[] => {
+  const { tree } = readText(text);
+  const paths = tree.boxes.flatMap(({ name }) => {
+    const { page, part } = layPage(tree, name, MEANS);
+    const seen = page.cells.filter(({ at, isBare }) => part.isThere[at] && !isBare);
+    return seen.map(({ at }) => pathOf(page, at));
+  });
+  return [...new Set(paths)];
+};
+for (let run = 1; run <= (process.env["CI"] ? 1 : 6); run++) {
+  test(`nothing stays away, whatever happens meanwhile: ${run}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const watched = await Watched.open(page, "Home: screen, 390 x 844\n  Main: rest");
+    await watched.addAgent();
+    const dice = new Dice(run);
+    for (let k = 0; k < 12; k++) {
+      for (let some = 1 + dice.below(6); some > 0; some--) {
+        await anything(watched, dice);
+      }
+      // After a while, all of it is there, and nobody draws any more.
+      await page.mouse.up();
+      for (let some = 0; some < 20; some++) {
+        await watched.leap(400);
+      }
+      const paths = allIn(await watched.text());
+      expect(await watched.seen(paths), `round ${k}`).toEqual(paths);
+      await expect(watched.star).toHaveCount(0);
+      expect(watched.ben.errors).toEqual([]);
+    }
+  });
+}
+
 test.describe("with less motion", () => {
   test.use({ contextOptions: { reducedMotion: "reduce" } });
 
   test("all of it is there at once", async ({ page }) => {
     const watched = await Watched.open(page);
     await watched.draw([add(boxOf(TRIPS))]);
-    expect(await watched.seen()).toEqual(ALL);
+    expect(await watched.seen(ALL)).toEqual(ALL);
     await expect(watched.star).toHaveCount(0);
   });
 });
