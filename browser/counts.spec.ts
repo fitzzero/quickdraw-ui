@@ -12,6 +12,8 @@ interface Counts {
   writes: number;
   /** How often open bubbles looked for a free place. */
   spots: number;
+  /** Animation frames asked for that haven't run yet. */
+  pending?: number;
 }
 type Counted = Window & { counts: Counts };
 type Hatch = Window & { set: Setter<State> };
@@ -28,12 +30,27 @@ test.beforeEach(async ({ page }) => {
       counts.pictures++;
       begin.apply(this, sizes);
     };
-    const ask = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (then) =>
-      ask((time) => {
+    const pending = new Set<number>();
+    const [ask, cancel] = [
+      window.requestAnimationFrame.bind(window),
+      window.cancelAnimationFrame.bind(window),
+    ];
+    window.requestAnimationFrame = (then) => {
+      const id = ask((time) => {
+        pending.delete(id);
         counts.frames++;
+        counts.pending = pending.size;
         then(time);
       });
+      pending.add(id);
+      counts.pending = pending.size;
+      return id;
+    };
+    window.cancelAnimationFrame = (id) => {
+      pending.delete(id);
+      counts.pending = pending.size;
+      cancel(id);
+    };
     window.addEventListener("load", () => {
       const what = { subtree: true, childList: true, characterData: true, attributes: true };
       const add = (records: readonly MutationRecord[]): void => {
@@ -95,9 +112,9 @@ const PATIENT = { timeout: 20_000 };
 async function rests(page: Page, what: keyof Counts = "frames"): Promise<void> {
   let before = -1;
   const isStill = async (): Promise<boolean> => {
-    const { [what]: count } = await now(page);
-    const isSame = count === before;
-    before = count;
+    const { [what]: count, pending = 0 } = await now(page);
+    const isSame = count === before && (what !== "frames" || pending === 0);
+    before = count ?? 0;
     return isSame;
   };
   await expect.poll(isStill, { ...PATIENT, intervals: [300] }).toBe(true);
@@ -207,7 +224,7 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   await expect.poll(async () => (await now(page)).spots - startSpots).toBe(1);
   // The same when the wheel moves the board across several frames: it looks once after resting.
   const wheelSpots = (await now(page)).spots;
-  await page.evaluate(async () => {
+  const spotsAfterWheel = await page.evaluate(async () => {
     const canvas = document
       .getElementById("board")
       ?.firstElementChild?.shadowRoot?.querySelector("canvas");
@@ -219,8 +236,9 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
         requestAnimationFrame(then);
       });
     }
+    return (window as unknown as Counted).counts.spots;
   });
-  expect((await now(page)).spots).toBe(wheelSpots);
+  expect(spotsAfterWheel).toBe(wheelSpots);
   await expect.poll(async () => (await now(page)).spots - wheelSpots).toBe(1);
 });
 

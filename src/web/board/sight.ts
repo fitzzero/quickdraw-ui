@@ -16,10 +16,7 @@ const roomIn = (pane: Pane): Pane => ({
 
 /** Selects this box, shows its state if needed, and brings it and its pin clear of the corners and the panel. */
 export function lookAtBox(surface: Surface, path: string): void {
-  surface.see([path]);
-  if (surface.canDraw) {
-    surface.pick(path);
-  }
+  surface.pick(path);
   const rect = seenRect(surface, path);
   if (rect) {
     surface.goTo(reveal(surface.view, roomIn(surface.pane), rect));

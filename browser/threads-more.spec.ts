@@ -6,6 +6,7 @@ import {
   begin,
   type Bench,
   errorsOf,
+  far,
   field,
   open,
   pins,
@@ -319,6 +320,7 @@ test("on a phone, pins on a full-page box and its page stay clear of the corners
   await expect.poll(async () => (await ada.where("Hoard.Dragon")).high).toBeGreaterThan(300);
   await begin(ada, page, "Hoard.Dragon");
   await ada.type("make this bigger");
+  await expect(pins(ada)).toHaveText(["1"]);
   const thread = await page.evaluate(
     () => (window as unknown as Bench).agent.table.talks.threads[0]?.id ?? "",
   );
@@ -425,5 +427,22 @@ test("a thread about a box in another state shows that state, lets a pin switch 
   expect(await ada.isShown("Hoard.Dragon.Hint")).toBe(false);
   await words(ada).first().getByRole("button", { name: "2: Hint" }).click();
   await expect.poll(() => ada.isShown("Hoard.Dragon.Hint")).toBe(true);
+  expect(errorsOf(ada, ben)).toEqual([]);
+});
+
+test("whoever may only look gets to a pin in a dialog, too", async ({ page }) => {
+  const [ada, ben] = await open(page);
+  await page.evaluate(() => (window as unknown as Bench).seats[1]?.let(false));
+  await tell(page, {
+    id: "1",
+    thread: "a",
+    says: "Is [1] right?",
+    on: ["Raid.Map.Cave"],
+    asks: true,
+  });
+  await threads(ben).click();
+  await words(ben).first().getByRole("button", { name: "1: Cave" }).click();
+  await ben.rest();
+  expect(await far(ben, pins(ben).first(), "Raid.Map.Cave")).toBeLessThan(1);
   expect(errorsOf(ada, ben)).toEqual([]);
 });
