@@ -1781,3 +1781,36 @@ describe("small-model trials", () => {
     expect(refundX - (plantsX + 1280)).toBeGreaterThan(BESIDE);
   });
 });
+
+describe("a part that an agent takes out of a page", () => {
+  const TEXT = `Home: screen, 390 x 844
+  Bar: row
+    More: button
+  Side
+    Chats: link
+Shop: screen, 390 x 844
+Card: 300 x 80
+`;
+  const places = { Home: [0, 0], Shop: [480, 0], Card: [0, 1100] } as const;
+  const LINES = "move Home.Side: to the top level\nadd Home.Side: same as Side, last";
+  it("lies in the row of parts, beside the others", () => {
+    const notes = [{ id: "a", says: "Our pieces", at: [-240, 1100] as const }];
+    const b = makeBoard(`${TEXT}Again: screen, 390 x 844\n  Card: same as Card\n`, {
+      places: { ...places, Again: [960, 0] },
+      notes,
+    });
+    const { wrong, treeWrong } = b.run(LINES);
+    expect([wrong, treeWrong]).toEqual([[], []]);
+    expect(b.copy.places.get("Side")).toEqual([390, 1100]);
+    expect(writeText(b.copy.shown)).toContain("\n  Side: same as Side\n");
+    expect(b.copy.notes.size).toBe(1);
+  });
+  it("lies where any other new page does, as long as there is no such row", () => {
+    const b = makeBoard(TEXT, { places });
+    const { wrong, treeWrong } = b.run(LINES);
+    expect([wrong, treeWrong]).toEqual([[], []]);
+    expect(b.copy.places.get("Side")).toBeDefined();
+    assertApart(b.lies());
+    expect(b.copy.notes.size).toBe(0);
+  });
+});

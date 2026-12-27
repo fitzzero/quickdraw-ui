@@ -2,6 +2,7 @@
 // somebody chooses is for all of them then.
 import type { AboutAll } from "#board/about-all";
 import type { Could } from "#board/become";
+import type { AsPart } from "#web/board/layer";
 import type { Asked, Lines } from "#web/board/layer-lines";
 import type { Option } from "#web/board/popup";
 
@@ -13,6 +14,7 @@ export interface AboutSeveral {
   readonly names: string;
   /** Sentences have nothing but their words. So there is nothing when there are only some of those. */
   readonly about: AboutAll | undefined;
+  readonly made: AsPart | undefined;
 }
 type Ways = Pick<Asked, "look" | "want">;
 

@@ -150,7 +150,7 @@ export default drawing({
 **`.over("Letters")`** lifts a box out of the row or the column. It lies on that one, takes no room there, and covers it, unless it has a size or a place.
 
 - **In the middle of a page, or along its left or right side, it's a dialog.** The page below it gets darker, nobody can use that meanwhile, and Escape closes it.
-- **At a button, it's a menu:** `column.over("Letters").below("More")`. `above`, `rightOf` and `leftOf` work the same. It's as far away as the look says, or as a number behind the name does: `.below("More", 20)`. Their left edges are in line, and with `.at("right")` or `.at("middle")` it's their right edges or their middles. Beside a button, it's `"top"`, `"middle"` or `"bottom"`. Without a width it's as wide as its content, and at least as wide as its button. Where there is no room, it goes to the other side, and it never leaves the page. It goes along when somebody scrolls, and nobody sees it while nobody sees its button.
+- **At a button, it's a menu:** `column.over("Letters").below("More")`. `above`, `rightOf` and `leftOf` work the same. It's as far away as the look says, or as a number behind the name does: `.below("More", 20)`. Their left edges are in line, and with `.at("right")` or `.at("middle")` it's their right edges or their middles. Beside a button, it's `"top"`, `"middle"` or `"bottom"`. Without a width it's as wide as its content, and at least as wide as its button. Where there is no room, it goes to the other side, and it never leaves the page. It goes along when somebody scrolls, and nobody sees it while nobody sees its button. The button can also stand in a part that lies on its own and that the page shows, such as `Bar: row({ ... })` beside the screens: then it's `.below("Bar.More")`.
 - **Anywhere else it's only a box on top,** such as a note at the lower edge: `row.over("Letters").at("bottom middle")`.
 
 <img src="pictures/on-top.webp" width="824" alt="The same page twice: with a menu open below its button, and with a dialog in the middle, below which the page is darker." />
@@ -183,6 +183,8 @@ export default drawing({
 `.to("Sure", "opens")` is an arrow from this box to another one. The second word is free: "opens", "closes", "goes there", "writes to". It's for whoever reads the drawing, and for whoever [tries it](by-hand.md#try-it) without any code. In an app, code says what a press does.
 
 From one box to another there is only one arrow, because two couldn't be told apart. An arrow also makes a box something that one can press. A row with an arrow needs an `onPress` from code, as a button does.
+
+An arrow in a part counts on every page that shows it, and each page means its own. In a bar that all pages show, `More: button("More").to("Home.Menu", "opens")` opens `Shop.Menu` on the page `Shop`, if there is one.
 
 ## Names and addresses
 

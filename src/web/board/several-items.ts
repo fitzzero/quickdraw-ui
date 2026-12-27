@@ -5,6 +5,7 @@ import { addingOf, type Doing, mainOf } from "#web/board/acts";
 import type { Groups, Item } from "#web/board/bar";
 import type { AboutSeveral } from "#web/board/layer-several";
 import { WIDE } from "#web/board/style";
+import { asPart } from "#web/board/parts";
 import type { Surface } from "#web/board/surface";
 import type { Hint } from "#web/board/tools";
 
@@ -29,7 +30,10 @@ export function aboutAllOf(surface: Surface): AboutSeveral | undefined {
       : name.slice(name.indexOf(".") + 1),
   );
   return names.length > 0
-    ? { says: saysSeveral(surface), names: names.join(", "), about: aboutAll(all) }
+    ? {
+        ...{ says: saysSeveral(surface), names: names.join(", "), about: aboutAll(all) },
+        made: asPart(surface),
+      }
     : undefined;
 }
 /** The button with which a finger begins to select several, or ends that. */

@@ -4,16 +4,21 @@ import { canHaveLines, whyNoRest } from "#bones/resolve";
 import { type Box, isPart, type Kind, mostOf, speaks } from "#bones/tree";
 import { isSmallCell } from "#board/again";
 import type { Home } from "#board/home";
-import { type Kid, type Laid, leastOf, rectOf } from "#board/lay";
+import { type Kid, type Laid, type Least, leastOf, rectOf } from "#board/lay";
 import { other, size } from "#board/rect";
 import { longOf } from "#engine/lines";
 import type { Cell } from "#engine/page";
 
-/** What makes a box as large as it is in one direction. Only a field is as high as its lines. */
-export type By = "number" | "content" | "lines" | "rest" | "fill";
+/**
+ * What makes a box as large as it is in one direction. Only a field is as high as its lines, and only a part on the board can
+ * be as large as on the first page that shows it.
+ */
+export type By = "number" | "content" | "lines" | "rest" | "fill" | "page";
 /** The words for that. Wherever people read why something is so large, it's one of these. */
-export function saysBy(by: By, kind?: Kind): string {
+export function saysBy(by: By, kind?: Kind, page = ""): string {
   switch (by) {
+    case "page":
+      return `as on ${page}`;
     case "content":
       return speaks(kind) ? "as its words" : "as its content";
     case "lines":
@@ -32,11 +37,15 @@ export interface Sized {
   readonly by: By;
   /** Whatever could make it so large there. */
   readonly could: readonly By[];
+  /** The first page that shows it. */
+  readonly page?: string;
 }
 /** A box, and the others that it stands among. A page has none, and neither has what lies on top. */
 export interface There {
   readonly cell: Cell;
   readonly box: Box;
+  /** Only for what lies on the board itself. */
+  readonly least?: Least;
   readonly home?: Home;
   readonly kid?: Kid;
 }
@@ -48,14 +57,15 @@ export function sizedIn(laid: Laid, there: There, way: Way): Sized {
   const { cell } = there;
   const now = Math.round(size(rectOf(laid.part, cell.at), way));
   const by = byIn(there, way);
-  const could = (["number", "content", "lines", "fill", "rest"] as const).filter(
+  const could = (["number", "page", "content", "lines", "fill", "rest"] as const).filter(
     (one) => one === by || couldBy(there, way, one),
   );
-  return { now, by, could };
+  const page = there.least?.page?.[way];
+  return { now, by, could, ...(page !== undefined && { page }) };
 }
 export const byIn = (there: There, way: Way): By =>
   way === 1 && isByLines(there) ? "lines" : byRoom(there, way);
-function byRoom({ cell, box, home }: There, way: Way): By {
+function byRoom({ cell, box, home, least }: There, way: Way): By {
   if (home?.along === way && cell.box.rest) {
     return "rest";
   }
@@ -63,22 +73,31 @@ function byRoom({ cell, box, home }: There, way: Way): By {
     return "number";
   }
   if (cell.up < 0) {
+    if (least?.page?.[way] !== undefined) {
+      return "page";
+    }
     // A page without a size is that of a phone. A part of a back end grows with what is in it.
     return (way === 0 ? !isPart(box.kind) : leastOf(box).high > 0) ? "number" : "content";
   }
   return home?.along !== way && cell.sits[way] === "fill" ? "fill" : "content";
 }
-/** Only a screen always has a height, and only a part of a back end grows wider by itself. */
-const canPageGrow = ({ kind }: Box, way: Way): boolean =>
-  way === 0 ? isPart(kind) : kind !== "screen";
+/** The same for what lies on the board itself. */
+function couldOnBoard({ box, least }: There, way: Way, by: By): boolean {
+  const isShown = least?.page?.[way] !== undefined;
+  // Only a screen always has a height, and only a part of a back end grows wider by itself.
+  const grows = !isShown && (way === 0 ? isPart(box.kind) : box.kind !== "screen");
+  return by === "number" || (by === "page" ? isShown : by === "content" && grows);
+}
 function couldBy(there: There, way: Way, by: By): boolean {
-  const { cell, box, home } = there;
+  const { cell, home } = there;
   if (cell.up < 0) {
-    return by === "number" || (by === "content" && canPageGrow(box, way));
+    return couldOnBoard(there, way, by);
   }
   switch (by) {
     case "number":
       return true;
+    case "page":
+      return false;
     case "content":
       return hasContent(cell) && !isLent(there, way);
     case "lines":

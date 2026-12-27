@@ -38,6 +38,14 @@ export function putSides(part: Part, cell: Cell, shapes: Shapes, pens: Pens): vo
     putWords(words, place, shapes, pens);
   }
 }
+/** The sign once more, for the one that is below the mouse. */
+export function putLitSign(part: Part, cell: Cell, shapes: Shapes, pens: Pens): void {
+  const sign = signOf(part, cell, pens.lettering);
+  if (sign) {
+    const { place } = cell;
+    putSign(sign, { place, fill: fillBehind(part, cell), edge: pens.skin.paper.ink }, shapes);
+  }
+}
 /** Two small pages. The one behind says that it's somewhere else as well. */
 function putSign(
   { x, y, high }: Rect,

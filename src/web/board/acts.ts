@@ -1,5 +1,6 @@
 // All that one can do with what is selected. The last line of the editor has the first five of them, and the menu at the hand
 // has all.
+import { canLiftSome } from "#board/lift-all";
 import { FINGER } from "#web/board/aim";
 import {
   duplicate,
@@ -13,6 +14,7 @@ import {
 import type { Clipboard } from "#web/board/clipboard";
 import type { Field } from "#web/board/field";
 import { look } from "#web/board/look";
+import { makeParts } from "#web/board/parts";
 import type { Option } from "#web/board/popup";
 import { isSoFor } from "#web/board/state-items";
 import type { Surface } from "#web/board/surface";
@@ -97,7 +99,10 @@ export function allOf(doing: Doing): readonly Act[] {
   const main = mainOf(doing);
   const [first, ...others] = main;
   if (several.length > 0) {
-    return [...(first ? [first] : []), cutOf(doing), ...others];
+    return [
+      ...[...(first ? [first] : []), cutOf(doing), ...others.slice(0, -1)],
+      ...[...partsFrom(surface), goneOf(doing)],
+    ];
   }
   if (picked === undefined) {
     return main;
@@ -112,6 +117,7 @@ export function allOf(doing: Doing): readonly Act[] {
       ...{ icon: "top", says: isOnTop ? "Back into the page" : "On top of the page" },
       ...{ isOff: isFixed, onChoose: () => onTop(surface) },
     },
+    ...partsFrom(surface),
     {
       ...{ icon: "copy", says: "Copy its address" },
       onChoose: () => clipboard.copyWords(picked),
@@ -119,6 +125,16 @@ export function allOf(doing: Doing): readonly Act[] {
   ];
   return [...(first ? [first] : []), cutOf(doing), ...others.slice(0, -1), ...more, goneOf(doing)];
 }
+/** From then on it stands on the board itself, and its page shows it from there. A page and a part do that already. */
+export const partsFrom = (surface: Surface): readonly Act[] =>
+  canLiftSome(surface.copy.shown, surface.names)
+    ? [
+        {
+          ...{ icon: "lift", says: surface.several.length > 0 ? "Make parts" : "Make a part" },
+          onChoose: () => makeParts(surface),
+        },
+      ]
+    : [];
 /** With nothing below the hand, it's about the whole board. */
 export function boardOf({ surface, clipboard }: Doing): readonly Act[] {
   const { sheets, sentences } = surface;

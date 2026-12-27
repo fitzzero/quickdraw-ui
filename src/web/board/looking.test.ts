@@ -201,7 +201,11 @@ Other: screen
   const anew = (means: typeof MEANS): readonly string[] => {
     const before = new Map(sheets.all.map(({ name, laid }) => [name, laid.part]));
     sheets.follow(tree, means);
-    expect(sheets.all.every(({ laid }) => laid.means === means)).toBe(true);
+    // All of them know what one looks at now, also those that stay as they are.
+    const { states, over } = means;
+    expect(sheets.all.map(({ laid }) => [laid.means.states, laid.means.over])).toEqual(
+      sheets.all.map(() => [states, over]),
+    );
     return sheets.all
       .filter(({ name, laid }) => laid.part !== before.get(name))
       .map(({ name }) => name);

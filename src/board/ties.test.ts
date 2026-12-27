@@ -58,6 +58,30 @@ it("copies a menu together with its button, and the new one opens at the new but
   );
 });
 
+it("says which menu stands at nothing any more, although its page still shows the button", () => {
+  const page = (name: string): string => `${name}: screen, 390 x 844
+  Bar: same as Bar
+  Menu: over ${name}, below Bar.More
+    Out: button
+`;
+  const bar = "Bar: row\n  More: button\n";
+  const saysWithout = (tree: Tree, name: string): string | undefined =>
+    goneTogether(tree, [name]).says;
+  const stands = `Everything on "Bar" stands on "Home" now, where it's still needed.`;
+  // With one page, the menu goes along with its button. Any other page can't say where that is now.
+  expect(saysWithout(drawn(page("Home") + bar), "Bar")).toBe(stands);
+  expect(saysWithout(drawn(page("Home") + page("Shop") + bar), "Bar")).toBe(
+    `${stands} "Menu" on "Shop" stands at nothing any more.`,
+  );
+  expect(saysWithout(drawn(page("Home") + page("Shop") + page("Cart") + bar), "Bar")).toBe(
+    `${stands} "Menu" on "Shop" and 1 more stand at nothing any more.`,
+  );
+  // Whoever deletes the button itself knows that, and so does whoever deletes the page.
+  const both = drawn(page("Home") + page("Shop") + bar);
+  expect(saysWithout(both, "Bar.More")).toBeUndefined();
+  expect(saysWithout(both, "Shop")).toBeUndefined();
+});
+
 it("deletes what others have borrowed, and leaves their menu at its button, in whichever order", () => {
   const app = drawn(APP);
   const phone = `Phone: screen, 390 x 844

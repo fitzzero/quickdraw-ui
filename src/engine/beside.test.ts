@@ -6,6 +6,7 @@ import { EDGE } from "#engine/beside";
 import { BARE, type Fixture, layPage } from "#engine/fixture";
 import type { Part } from "#engine/given";
 import { layOutStanding } from "#engine/layout";
+import { lacks } from "#engine/page";
 import type { Box, Side, Tree } from "#bones/tree";
 import type { Skin } from "#skin/skin";
 import { sample } from "#twin/sample";
@@ -394,6 +395,59 @@ it("never goes round in a circle, whatever a page repeats", () => {
   expect(phone.find("Drawer").stands).toBeUndefined();
   const card = layPage(tree, "Card", PHONE, { values });
   expect(card.find("Copy").up).toBe(0);
+});
+
+it("stands at a button in a part that its page shows, also where that part is there twice", () => {
+  const more: Box = { name: "More", kind: "button", high: 40, wide: 100 };
+  const menuAt = (to: string): Box => ({
+    ...{ name: "Menu", over: "Home", at: "left", wide: 160, high: 90, inside: [{ name: "Out" }] },
+    near: [{ side: "below", to }],
+  });
+  const pageWith = (...inside: readonly Box[]): Tree => ({
+    boxes: [
+      { name: "Home", kind: "screen", inside },
+      { name: "Bar", inside: [more] },
+    ],
+    arrows: [],
+  });
+  const topOf = (tree: Tree): number | undefined =>
+    layPage(tree, "Home", PHONE, { values: { Menu: true } }).place("Menu")[1];
+  const [one, two] = ["One", "Two"].map((name): Box => ({ name, same: "Bar", high: 100 }));
+  const free: Box = { name: "Free", high: 200 };
+  expect(topOf(pageWith(free, one as Box, menuAt("Bar.More")))).toBe(240 + GAP);
+  // On a page with two of them, it's the first one.
+  expect(topOf(pageWith(one as Box, two as Box, menuAt("Bar.More")))).toBe(40 + GAP);
+  // And a button of the page itself is nearer than one in a part, even if both are the same.
+  const own: Box = { name: "Own", same: "Bar.More" };
+  expect(topOf(pageWith(one as Box, own, menuAt("Home.Own")))).toBe(140 + GAP);
+});
+
+it("knows when what it is to stand at isn't on this page", () => {
+  const tree: Tree = {
+    boxes: [
+      {
+        ...{ name: "Home", kind: "screen" },
+        inside: [
+          { name: "Text" },
+          { name: "Menu", over: "Home", near: [{ side: "below", to: "Bar.More" }] },
+        ],
+      },
+      { name: "Bar", inside: [{ name: "More", kind: "button" }] },
+    ],
+    arrows: [],
+  };
+  const { find } = layPage(tree, "Home", PHONE, { values: { Menu: true } });
+  expect(lacks(find("Menu"), "below")).toBe(true);
+  expect(lacks(find("Text"), "below")).toBe(false);
+  const [home, bar] = tree.boxes as readonly [Box, Box];
+  const shows: Tree = {
+    ...{
+      ...tree,
+      boxes: [{ ...home, inside: [{ name: "Bar", same: "Bar" }, ...(home.inside ?? [])] }, bar],
+    },
+  };
+  const there = layPage(shows, "Home", PHONE, { values: { Menu: true } });
+  expect(lacks(there.find("Menu"), "below")).toBe(false);
 });
 
 it("lies in its corner when its box isn't on this page", () => {

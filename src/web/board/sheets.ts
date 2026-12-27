@@ -1,12 +1,20 @@
 // The pages that lie on the board: how each of them is laid out, where it lies, and what one sees of it
 // while something in it is on its way.
-import type { Sized } from "#board/arrange";
-import { isShort, type Laid, layPage, type Means, numberOf, rectOf } from "#board/lay";
+import {
+  leastOn,
+  meansFor,
+  openedOn,
+  pagesWith,
+  partsOn,
+  type Shown,
+  shownIn,
+} from "#board/as-shown";
+import { cellAt, isShort, type Laid, layPage, type Means, numberOf, rectOf } from "#board/lay";
 import { holds, type Point, type Rect } from "#board/rect";
-import { lookingAfter, NO_STATES } from "#board/states";
+import { NO_STATES } from "#board/states";
 import type { Follow } from "#board/strokes";
-import { around, entryAt, find, isIn, whole } from "#bones/address";
-import { type Box, entriesOf, isSame, type Tree } from "#bones/tree";
+import { isIn, whole } from "#bones/address";
+import { type Box, entriesOf, isForPages, isSame, type Tree } from "#bones/tree";
 import type { Cell } from "#engine/page";
 import { type Drawn, newDrawn } from "#engine/part";
 import { Glide } from "#web/board/glide";
@@ -47,7 +55,7 @@ export function homeOf(sheet: Sheet, path: string): Rect {
 export function isBelow(sheet: Sheet, [x, y]: Point, reach: number): boolean {
   const { wide, high } = rectOn(sheet);
   const [left, top] = sheet.at;
-  return isShort(sheet.box) && holds({ x: left, y: top + high, wide, high: reach }, [x, y]);
+  return isShort(sheet.laid) && holds({ x: left, y: top + high, wide, high: reach }, [x, y]);
 }
 /** All that one sees on a page, where it is on the board right now. The page itself comes first. */
 export const seenOn = ({
@@ -105,12 +113,28 @@ export class Sheets {
     const isOther = isNewOn(this.means, means);
     // A page that got another name is still the same one.
     const before = new Map(this.all.map((sheet) => [to(sheet.name), sheet]));
-    this.all = tree.boxes.map((box) =>
-      sheetOf(tree, box, means, { isOther, was: before.get(box.name) }),
-    );
+    const made = new Map<string, Sheet>();
+    const shown = new Map<string, Shown | undefined>();
+    const all = { ...means, least: (box: Box) => leastOn(box, shown.get(box.name)) };
+    const make = (box: Box): Sheet => {
+      const { name } = box;
+      if (isForPages(box) && !shown.has(name)) {
+        // How large it is, the pages say that show it. So those come first.
+        shown.set(name, shownIn(tree, box, pagesWith(tree, box, partsOf), lay));
+      }
+      const sheet = made.get(name) ?? sheetOf(tree, box, all, { isOther, was: before.get(name) });
+      made.set(name, sheet);
+      return sheet;
+    };
+    const partsOf = (page: Box): readonly Box[] => make(page).parts;
+    const lay = (name: string, path?: string): Laid => {
+      const { laid } = make(tree.boxes.find((one) => one.name === name) as Box);
+      return path === undefined ? laid : openedOn(laid, path);
+    };
+    this.all = tree.boxes.map(make);
     [this.tree, this.means] = [tree, means];
   }
-  get sizes(): readonly Sized[] {
+  get sizes(): readonly (Pick<Rect, "wide" | "high"> & { readonly name: string })[] {
     return this.all.map(({ name, laid }) => {
       const { wide, high } = rectOf(laid.part, 0);
       return { name, wide, high };
@@ -121,8 +145,8 @@ export class Sheets {
     const { means } = this;
     const sheet = this.all.find((one) => one.name === name);
     const box = tree.boxes.find((one) => one.name === name);
-    const isStill = sheet && sheet.box === box && areStill(partsIn(tree, sheet.box), sheet.parts);
-    const laid = isStill ? sheet.laid : means && layPage(tree, name, means);
+    const isStill = sheet && sheet.box === box && areStill(partsOn(tree, sheet.box), sheet.parts);
+    const laid = isStill ? sheet.laid : means && layPage(tree, name, meansFor(tree, means));
     const { wide, high } = laid ? rectOf(laid.part, 0) : { wide: 0, high: 0 };
     return { wide, high };
   }
@@ -160,8 +184,9 @@ function sheetOf(
   { isOther, was }: { readonly isOther: IsOther; readonly was: Sheet | undefined },
 ): Sheet {
   const { name } = box;
-  const parts = partsIn(tree, box);
-  if (was && was.box === box && !isOther({ name, parts }) && areStill(parts, was.parts)) {
+  const parts = partsOn(tree, box);
+  const isStill = was?.box === box && !isOther({ name, parts }) && areStill(parts, was.parts);
+  if (was && isStill && isAsLarge(was.laid, means)) {
     // The rest of the drawing can be another one all the same.
     return { ...was, laid: { ...was.laid, tree, means } };
   }
@@ -174,6 +199,9 @@ function sheetOf(
   const unknown: Point = [Number.NaN, Number.NaN];
   return { ...own, glide: new Glide(laid), drawn: newDrawn(), place: unknown, at: unknown };
 }
+/** A part can be larger or smaller now where a page shows it. */
+const isAsLarge = ({ page, least }: Laid, means: Means): boolean =>
+  isSame(least, means.least?.(cellAt(page, 0).box));
 const topsOf = (tree: Tree, page: Box): readonly string[] =>
   entriesOf(page).flatMap(({ box, path }) =>
     box !== page && whole(tree, box).over !== undefined ? [path] : [],
@@ -181,36 +209,3 @@ const topsOf = (tree: Tree, page: Box): readonly string[] =>
 /** Whether nobody has changed any of these parts since. */
 const areStill = (parts: readonly Box[], before: readonly Box[]): boolean =>
   parts.length === before.length && parts.every((one, k) => one === before[k]);
-/** The parts that a page repeats, and those that they repeat. They can change without the page that shows them. */
-function partsIn(tree: Tree, page: Box): readonly Box[] {
-  const found = new Set<Box>();
-  const walk = (box: Box): void => {
-    const part = box.same === undefined ? undefined : find(tree, box.same).box;
-    if (part && !found.has(part)) {
-      found.add(part);
-      walk(part);
-    }
-    box.inside?.forEach(walk);
-  };
-  walk(page);
-  return [...found];
-}
-/** A box in somebody's hand, as a page of its own. So it looks the same there as it did before. */
-export function inHand(
-  { tree, means }: Laid,
-  path: string,
-  { wide, high }: Rect,
-): Sheet | undefined {
-  const before = entryAt(tree, path)?.box;
-  if (!before || around(path) === "") {
-    return undefined;
-  }
-  const { rest: _rest, at: _at, over: _over, ...own } = before;
-  const box = { ...own, wide: Math.ceil(wide), high: Math.floor(high) };
-  const others = tree.boxes.filter(({ name }) => name !== box.name);
-  // It shows the same state there, and so do those in it.
-  const after = lookingAfter(means, [{ do: "move", box: path, into: "" }]);
-  const laid = layPage({ boxes: [box, ...others], arrows: [] }, box.name, after);
-  const sheet = { name: box.name, box, laid, tops: [], parts: [], glide: new Glide(laid) };
-  return { ...sheet, drawn: newDrawn(), place: NOWHERE, at: NOWHERE, isHeld: true };
-}

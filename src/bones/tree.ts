@@ -136,6 +136,13 @@ export interface Tree {
   readonly arrows: readonly Arrow[];
 }
 
+/**
+ * Whether a box at the top is a part that any page can show: it's neither a page itself, nor something of a back end, and it
+ * shows no other one.
+ */
+export const isForPages = ({ kind, same }: Box): boolean =>
+  same === undefined && kind !== "screen" && !isPart(kind);
+
 /** A box and where it is. */
 export interface Entry {
   readonly box: Box;

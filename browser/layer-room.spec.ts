@@ -152,7 +152,7 @@ test("a right click asks what one can do with whatever is there", async ({ page 
   await expect(menu).toHaveRole("menu");
   await expect(menu.getByRole("menuitem")).toHaveText([
     ...[/^Copy/, /^Cut/, /^Paste/, /^One more/, /^Say something/, /^Somewhere else/],
-    ...[/^On top of the page/, /^Copy its address/, /^Delete/],
+    ...[/^On top of the page/, /^Make a part/, /^Copy its address/, /^Delete/],
   ]);
   await expect(board.button("Name: Dragon")).toBeVisible();
   await item(board, "One more").click();

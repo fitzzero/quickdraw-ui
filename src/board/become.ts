@@ -5,7 +5,17 @@ import { entryAt } from "#bones/address";
 import { type Changed, withFacts } from "#bones/anew";
 import { isSmall, sitsAt } from "#bones/place";
 import { canBeOff, canBeOn } from "#bones/resolve";
-import { BACK_END, type Box, isPart, type Kind, speaks, type Tree } from "#bones/tree";
+import {
+  BACK_END,
+  type Box,
+  entries,
+  entriesOf,
+  isForPages,
+  isPart,
+  type Kind,
+  speaks,
+  type Tree,
+} from "#bones/tree";
 import { freeName } from "#board/fit";
 import { isGiven, wordFor } from "#board/labels";
 import { placeFor } from "#board/size";
@@ -28,18 +38,22 @@ const ON_SCREEN = ["title", "text", "button", "field", "toggle", "link", "pictur
 export function couldBe(tree: Tree, path: string): readonly Could[] {
   const [top = path] = path.split(".", 1);
   const [box, page] = [path, top].map((one) => entryAt(tree, one)?.box);
-  if (!box) {
+  if (!box || !page) {
     return [];
   }
-  const kinds: readonly (Kind | undefined)[] =
-    box === page
-      ? ["screen", undefined, ...BACK_END]
-      : [undefined, ...(page?.kind === "screen" ? ON_SCREEN : BACK_END)];
+  const isOnPages = page.kind === "screen" ? box !== page : isShown(tree, page);
+  const others = [...(box === page ? (["screen"] as const) : []), undefined, ...BACK_END];
+  const kinds: readonly (Kind | undefined)[] = isOnPages ? [undefined, ...ON_SCREEN] : others;
   return kinds.map((kind) => {
     const isOn = kind === box.kind;
     return { kind, says: wordFor(kind), isOn, isOff: !isOn && !canBe(box, kind) };
   });
 }
+/** Whether a box on the board itself is a part that pages show, or is about to be one: something of a page is in it. */
+const isShown = (tree: Tree, part: Box): boolean =>
+  isForPages(part) &&
+  (entries(tree).some(({ box }) => box.same === part.name) ||
+    entriesOf(part).some(({ box: { kind } }) => ON_SCREEN.some((one) => one === kind)));
 /** With others in it, a box can't say anything itself. */
 const canBe = ({ inside }: Box, kind: Kind | undefined): boolean =>
   inside === undefined || !speaks(kind);
