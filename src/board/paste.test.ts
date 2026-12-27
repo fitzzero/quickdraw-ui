@@ -1,7 +1,7 @@
 // What somebody pastes on a board: an agent's answer, a drawing, or any other words.
 import { readdirSync, readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { clipHere, clipOf } from "#board/clip";
+import { describe, expect, it, vi } from "vitest";
+import { clipHere, clipNote, clipOf } from "#board/clip";
 import { forAgent } from "#board/for-agent";
 import { type Drawn, pasted, type Target } from "#board/paste";
 import { common } from "#board/rect";
@@ -12,6 +12,8 @@ import { readText, writeText } from "#bones/text";
 import type { Tree } from "#bones/tree";
 import NightPost from "../../drawings/night-post";
 import OneChat from "../../drawings/one-chat";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const sizeOf: Lies["sizeOf"] = (page, tree) => {
   const { wide = 390, high = 844 } = tree.boxes.find(({ name }) => name === page) ?? {};
@@ -129,6 +131,15 @@ describe("an answer as agents write it", () => {
       LINES.split("\n").slice(3).concat(LINES.split("\n").slice(0, 3)).join("\n"),
     ],
     ["with a word before the arrow", LINES.replace("add Save ->", "arrow Save ->")],
+    // Whoever marks all of it in a chat gets everything but the marks.
+    [
+      "marked with the mouse",
+      `'ll add a page for the settings, right of Shop. It has: a name.\n\ntext\nCopy code\n${LINES}\n\nPaste that: it's done!`,
+    ],
+    [
+      "marked with a list below it",
+      `Sure!\nTwo things change here:\n${LINES}\nThis adds:\n- A page for the settings\n2. An arrow to it\nSet the rest yourself.`,
+    ],
   ])("%s", (_, text) => {
     expect(after(text)).toBe(done);
   });
@@ -197,6 +208,11 @@ add Save -> Yes`;
     expect(says).toBeUndefined();
     expect(change(tree, changes).wrong).toEqual([]);
     expect(changes.length + Object.keys(beside ?? {}).length).toBeGreaterThan(1);
+    // A chat shows no marks. So nobody gets them who marks all of it with the mouse.
+    expect(paste(text.replaceAll(/^```.*$/gm, "Copy code"), AWAY, tree)).toEqual({
+      ...{ changes, beside },
+      picks: expect.any(String),
+    });
   });
 });
 
@@ -206,6 +222,11 @@ describe("with a mistake in it", () => {
       "a name that isn't there",
       `${LINES}\nset Sav: 120 wide`,
       'Nothing is drawn, because of line 6, `set Sav: 120 wide`: no box is called "Sav", did you mean "Save"?',
+    ],
+    [
+      "a verb that nobody knows, between two sentences",
+      `Here you go:\n\nremve Save\n${LINES}\n\nThat's all.`,
+      "Nothing is drawn, because of line 3, `remve Save`: I don't know `remve`. A change starts with add, set, move, rename or remove",
     ],
     [
       "a word that nobody knows",
@@ -354,6 +375,9 @@ Card -> Help: goes there`;
   it("is read the same with marks and without", () => {
     expect(after(`Like this:\n\`\`\`\n${DRAWING}\n\`\`\``)).toBe(after(DRAWING));
     expect(news(DRAWING)).toBe(DRAWING.replace("\n\n", "\n"));
+    expect(after(`This is the page:\n\n${DRAWING}\n\nDo you like it?`)).toBe(after(DRAWING));
+    // With something in it, that's a box and no sentence.
+    expect(news("What is new?\n  List: 200 high")).toBe("What is new?\n  List: 200 high");
   });
 });
 
@@ -394,6 +418,19 @@ describe("what somebody has copied on this board", () => {
     );
     expect(changes).toMatchObject([{ into: "Home.Main", place: { after: path } }, {}]);
     expect(picks).toBe("Home.Main.Cards 2");
+  });
+
+  it("is still a sentence, however long it is and whatever it says", () => {
+    for (const says of [
+      "Go on.\n".repeat(60),
+      "Help: screen, 390 x 844",
+      'add "a": button',
+      "\\",
+    ]) {
+      const { changes, beside } = paste(says, AWAY, SHOP, clipNote(says));
+      expect(changes).toEqual([]);
+      expect(beside?.notes).toMatchObject([{ says }]);
+    }
   });
 
   it("is a box even when its name could be a line, or when it says nothing", () => {

@@ -1,10 +1,10 @@
 // Lines that change a board, as somebody writes them who has read the language once. Which text is meant that way, and
-// what is forgiven: a capital, an arrow without its verb, and a name that only a later line adds.
+// what is forgiven: a sentence around them, a capital, an arrow without its verb, and a name that a later line adds.
 import { readSideAxis } from "#board/settle";
 import { splitColonFree } from "#board/split-lines";
 import { isIn, seek } from "#bones/address";
-import { asksIn, isPlace } from "#bones/lines";
-import { readArrow, type WrongLine } from "#bones/text";
+import { asksIn, isPlace, unlisted } from "#bones/lines";
+import { readArrow, rowsIn, type WrongLine } from "#bones/text";
 import type { Tree } from "#bones/tree";
 import { bare, head, readFact, split } from "#bones/words";
 
@@ -24,13 +24,14 @@ interface Rest {
 }
 const isSide = (part: string): boolean =>
   readSideAxis(part) !== undefined || /^(?:at|on) /i.test(part);
-const saysMore = ({ parts }: Rest): boolean =>
+/** Whether one of these pieces says something about a box that only the language does. */
+const saysMore = (parts: readonly string[]): boolean =>
   parts.some((part) => isPlace(part) || isSide(part) || readFact(part.replace(/^not? /, "")));
 /** What it takes so that a line with this verb surely is one. "Add a map later" begins with a verb, too. */
 const SURE: Readonly<Record<string, (rest: Rest) => boolean>> = {
-  add: saysMore,
-  set: saysMore,
-  move: saysMore,
+  add: ({ parts }) => saysMore(parts),
+  set: ({ parts }) => saysMore(parts),
+  move: ({ parts }) => saysMore(parts),
   put: ({ parts }) => parts.some(isSide),
   write: ({ isQuoted, parts }) => isQuoted && parts.some(isSide),
   rename: ({ isQuoted, isThere, parts }) => (isQuoted || isThere) && parts.length === 1,
@@ -73,6 +74,38 @@ function verbOf(said: string): {
   const [all = "", word = ""] = VERB.exec(said) ?? [];
   const verb = word.toLowerCase().replace(/\s+/, " ");
   return { word: word.replace(/\s+/, " "), verb, rest: said.slice(all.length).trim() };
+}
+
+/** The name of a block in a chat, and its buttons. */
+const LABEL = /^(?:(?:plain ?)?text|quickdraw|copy(?: code)?|edit)$/i;
+/** How a sentence ends, and how a row of a list begins. */
+const [ENDS, LISTED] = [/[.!?:…]["”’)]*$/, /^(?:[-*•–]|\d+[.)]) /];
+/** A sentence that goes on or ends in a piece of a line. What stands in quotes is free, and an address has no spaces. */
+const isInSentence = (part: string): boolean =>
+  /[.:](?:\s|$)|[!?…]$/.test(part.replaceAll(/"(?:[^"\\]|\\.)*"/g, ""));
+/** Whether a row can't be a line of the language. One that was meant as such has a verb, an arrow or a fact in it. */
+function isProse(row: string): boolean {
+  const said = unlisted(row);
+  const { word, verb } = verbOf(said);
+  const parts = split(head(said)[1]).filter((part) => !isInSentence(part));
+  const isLine = (verb !== "" && word === verb) || readArrow(said) !== undefined || saysMore(parts);
+  return !isLine && (LABEL.test(row) || LISTED.test(row) || ENDS.test(said));
+}
+/**
+ * The same text without the sentences around its lines. Somebody who marks a whole answer in a chat gets them along, but
+ * not the ``` marks between. The others keep their numbers.
+ */
+export function withoutProse(text: string): string {
+  const [rows, lines] = [rowsIn(text), text.split("\n")];
+  const least = rows.reduce((so, { indent }) => Math.min(so, indent), Infinity);
+  rows.forEach(({ line, indent, text: row }, k) => {
+    // With something in it, it's a box, whatever that is called.
+    const isAlone = (rows[k + 1]?.indent ?? least) <= indent;
+    if (indent === least && isAlone && isProse(row)) {
+      lines[line - 1] = "";
+    }
+  });
+  return lines.join("\n");
 }
 
 /** The pages that are there once all of these lines are done. */

@@ -2,6 +2,7 @@
 // on the board as a sentence.
 import { byBoxes, byOwn } from "#board/paste-boxes";
 import { byLines } from "#board/paste-lines";
+import { withoutProse } from "#board/paste-verbs";
 import type { Point } from "#board/rect";
 import { laySpots, type Lies, wordsSize } from "#board/rows";
 import { unquote } from "#board/split-lines";
@@ -49,7 +50,7 @@ export function pasted(
   const said = text.replaceAll(/\r\n?/g, "\n");
   const blocks = blocksIn(said);
   const isMarked = blocks.length > 0;
-  const written = isMarked ? blocks.join("\n\n") : said;
+  const written = isMarked ? blocks.join("\n\n") : withoutProse(said);
   let why: Says | undefined;
   // A chat can have put other quotes into it. But a name can have such quotes as well.
   for (const one of new Set([typed(written), written])) {

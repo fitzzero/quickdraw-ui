@@ -80,12 +80,15 @@ export class Clipboard {
    */
   private isFor(key: Key): boolean {
     const { surface, field, panel } = this;
+    const { picked, noted = "", copy, act, canDraw } = surface;
     const { focused } = panel;
     const isHere = focused !== null && !focused.matches("input, textarea");
-    if (!isHere || field.isOpen || surface.act || (key !== "copy" && !surface.canDraw)) {
+    if (!isHere || field.isOpen || act || (key !== "copy" && !canDraw)) {
       return false;
     }
-    return key === "paste" || (this.selected() !== undefined && !String(document.getSelection()));
+    // An arrow alone is nothing that one could paste.
+    const isSelected = picked !== undefined || copy.notes.has(noted);
+    return key === "paste" || (isSelected && !String(document.getSelection()));
   }
   private give(event: ClipboardEvent, key: "copy" | "cut"): void {
     const clip = this.next ?? (this.isFor(key) ? this.selected(key === "cut") : undefined);
@@ -111,7 +114,7 @@ export class Clipboard {
       this.draw({ plain: clipboardData.getData(PLAIN), ...(own !== "" && { own }) });
     }
   }
-  /** What is selected, as text. An arrow alone is nothing that one could paste. */
+  /** What is selected, as text. */
   private selected(isCut = false): Clip | undefined {
     const { picked, noted = "", copy } = this.surface;
     const { shown, notes } = copy;
