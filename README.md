@@ -15,7 +15,7 @@ bun run dev
 
 Open http://localhost:3061. It shows every drawing of this repository as a page: swipe through them, or use the arrow keys. Above the page you pick light or dark, with the names of the boxes or without. The dots at the lower edge are inks: everything is drawn in the one that you pick, and your browser keeps it.
 
-The first page, "Chats", has code behind it and works: make a chat, send a message, watch who comes online. All others show an example. There, a press follows the arrow of the drawing, and below the page you pick its states. http://localhost:3061/chats/ is the chat page alone, which is best on a phone. With `?count=1000&costs` it has 1,000 chats, and says what a picture costs.
+The first page, "Chats", has code behind it and works: make a chat, send a message, watch who comes online. The last one, "Plans", works as well, with three menus at their buttons: http://localhost:3061/menus/ is that page alone. All others show an example. There, a press follows the arrow of the drawing, and below the page you pick its states. http://localhost:3061/chats/ is the chat page alone, which is best on a phone. With `?count=1000&costs` it has 1,000 chats, and says what a picture costs.
 
 The engine draws the page in the middle, with WebGL2. "Drawn by" gives it to the browser, which lays out the same page as plain HTML, and nothing moves.
 
@@ -84,6 +84,7 @@ play(element, chats, { skin: bones });
 - **A row runs again only when its item is another one,** or the third value of `each`, which all rows share. So an item gets replaced, never changed.
 - **What only the app knows can stand in the drawing all the same:** `text("Ada").example`. So one can judge a list on a board, and the compiler asks code for the real names. In a page that runs, nobody ever sees the example.
 - **Give the rows of a long list a height,** such as `row.many.high(72)`. From 200 rows on, only those around what one sees exist then, so a list of 1,000 costs no more than one of 200. That works for rows below each other. The browser's own search only finds words in rows that exist.
+- **A menu opens at its button** when the drawing says so: `column.over("Chats").below("More")`. Give it `onClose`, and the page does the rest: it finds room for it, closes it with Escape and with a press beside it, goes through it with the arrow keys, and tells a screen reader at the button whether it's open. One menu is enough for all rows of a list. It opens at the row that somebody has pressed, and `show` fills it for that one.
 - **While you develop, let the page say what is wrong with it:** `play(element, chats, { skin: bones, checks: watch(console.warn) })`, with `watch` from `/checks`. It names rows that run for nothing, a button without words, and a style sheet that reaches in. Leave it out of what you ship.
 - **An app that keeps its state somewhere else** hands over a page instead of a screen: `const page = play(element, fill(...), { skin: bones })`, and then `page.show(fill(...))` for every change.
 
