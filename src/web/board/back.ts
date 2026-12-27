@@ -18,6 +18,9 @@ export class Back {
     const heard = ({ hasUAVisualTransition }: PopStateEvent): void => {
       if (this.isGoing) {
         this.isGoing = false;
+        if (this.isOn) {
+          this.enter();
+        }
       } else if (this.isOn && !isOurs()) {
         this.isOn = false;
         onBack(hasUAVisualTransition);
@@ -26,8 +29,18 @@ export class Back {
     window.addEventListener("popstate", heard, { signal });
   }
   begin(): void {
-    const before: unknown = history.state;
     this.isOn = true;
+    // A browser takes a step back a little later, and from wherever one is by then. So a new entry waits for that.
+    if (!this.isGoing) {
+      this.enter();
+    }
+  }
+  private enter(): void {
+    const before: unknown = history.state;
+    if (isOurs()) {
+      // Somebody has loaded the page anew, and the browser has kept the entry from before.
+      return;
+    }
     try {
       history.pushState({ ...(typeof before === "object" && before), [OURS]: true }, "");
     } catch {
@@ -36,7 +49,7 @@ export class Back {
   }
   /** It's gone already. So the way back mustn't have a step that does nothing. */
   end(): void {
-    if (this.isOn && isOurs()) {
+    if (this.isOn && isOurs() && !this.isGoing) {
       this.isGoing = true;
       history.back();
     }

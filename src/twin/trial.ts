@@ -202,14 +202,6 @@ export class Trial {
     this.tops = isOpen ? [...new Set([...others, ...this.holding(path), path])] : others;
     this.how.onChange();
   }
-  /** Closes what is in front. Says whether there was anything. */
-  close(): boolean {
-    const front = this.tops.at(-1);
-    if (front !== undefined) {
-      this.turn(front, false);
-    }
-    return front !== undefined;
-  }
   private topNamed(key: string | undefined): string | undefined {
     return topsOn(this.tree, this.at).find((one) => one.key === key)?.path;
   }

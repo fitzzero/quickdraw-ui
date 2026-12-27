@@ -251,6 +251,48 @@ test("when the app closes the board meanwhile, nothing stays either", async ({ p
   expect(trying.board.errors).toEqual([]);
 });
 
+test("whoever goes back and tries a page again in the same moment still has the browser's button", async ({
+  page,
+}) => {
+  const trying = await Trying.board(page);
+  await trying.board.press(await trying.board.spot("Shop.Search"));
+  await trying.start();
+  // The browser takes its own step back a little later than all of this.
+  await page.evaluate(
+    async (keys) => {
+      for (const key of keys) {
+        let at = document.activeElement ?? document.body;
+        for (let next = at; next; next = next.shadowRoot?.activeElement as Element) {
+          at = next;
+        }
+        const how = { key, bubbles: true, composed: true, cancelable: true };
+        at.dispatchEvent(new KeyboardEvent("keydown", how));
+        await Promise.resolve();
+      }
+    },
+    ["Escape", "g", "Enter"],
+  );
+  await expect(page.locator(".over")).toHaveCount(1);
+  await trying.isThere();
+  await page.goBack();
+  await trying.isBack();
+  expect(await page.evaluate(() => history.state as unknown)).toBeNull();
+});
+
+test("whoever loads the app anew meanwhile is at the board, and gets no second step back", async ({
+  page,
+}) => {
+  const trying = await Trying.open(page);
+  const steps = (): Promise<number> => page.evaluate(() => history.length);
+  const before = await steps();
+  await page.reload();
+  await trying.isBack();
+  await trying.start();
+  expect(await steps()).toBe(before);
+  await page.goBack();
+  await trying.isBack();
+});
+
 /** Counts who listens to the window, to the document, and to what the browser says about the screen. */
 function watchListeners(): void {
   let count = 0;

@@ -27,7 +27,8 @@ export interface Playing {
    * inside of a press, and the keyboard of an iPhone opens for a field that comes with it.
    *
    * It can also be the same page after somebody has changed the drawing. Then every box that is still there stays as it
-   * is, with what somebody does with it right now. `to` says where a box is that had another address before.
+   * is, with what somebody does with it right now. Only the rows of a list with more than 200 of them are made anew. `to`
+   * says where a box is that had another address before.
    */
   readonly show: <S extends object>(page: Filled | Screen<S>, to?: Follow) => void;
   /** Lets the browser draw it, or the engine again. Nothing moves then. */

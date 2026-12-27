@@ -95,14 +95,14 @@ it("goes from page to page, and to the one that one came from it's back", () => 
   expect(trial.at).toBe("Settings page");
 });
 
-it("opens what lies on top, and closes it by its own button, the same one again, a press beside it, and Escape", () => {
-  const { trial, at, press } = tryIt();
+it("opens what lies on top, and closes it by its own button, by the same one again, and when the player asks", () => {
+  const { at, press } = tryIt();
   const isOpen = (): boolean => at()["Places"] !== null;
   const ways = [
     () => press("Places", "Out"),
     () => press("Menu"),
+    // A press beside it, or Escape.
     () => (at("Places")["onClose"] as () => void)(),
-    () => trial.close(),
   ];
   for (const close of ways) {
     expect(isOpen()).toBe(false);
@@ -111,7 +111,6 @@ it("opens what lies on top, and closes it by its own button, the same one again,
     close();
   }
   expect(isOpen()).toBe(false);
-  expect(trial.close()).toBe(false);
   // Whoever goes to another page and comes back finds it closed.
   press("Menu");
   press("Settings");
@@ -243,7 +242,10 @@ it("lets go of what is gone, and says when that's the page itself", () => {
   const { trial, at, press, draw } = tryIt();
   press("Menu");
   draw("remove Home.Places");
-  expect(trial.close()).toBe(false);
+  expect(trial.looks.flatMap(({ all }) => all.map(({ says }) => says))).not.toContain("Places");
+  // Undone, it's there again, and nobody has opened that one.
+  draw("add Home.Places: over Home, left");
+  expect(at()["Places"]).toBeNull();
   press("Settings");
   // The page that one came from goes away, and nobody has to notice.
   expect(draw("remove Profile.Same list", "remove Home")).toBe(true);
