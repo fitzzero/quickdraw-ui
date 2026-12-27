@@ -1,8 +1,8 @@
 // The room for a page that somebody tries, and its way there. On a phone it's the whole window. On a desk the page stands in
 // the middle, as big as somebody has drawn it. A page for a desk only fits on a phone when all of it gets smaller.
-import type { Rect } from "#board/rect";
 import { leastOf } from "#bones/place";
 import type { Box } from "#bones/tree";
+import type { Place } from "#web/try";
 
 /** A window that isn't as wide as this is a phone. So is one that isn't as high, when a finger is on it: it lies on its side. */
 const [NARROW, LOW] = [640, 500];
@@ -101,7 +101,7 @@ export class Frame {
    * The page grows out of this place in the window, or goes back there. Whoever wants no motion gets it at once. On its way,
    * nobody presses anything in it.
    */
-  async move(place: Rect | undefined, isBack = false): Promise<void> {
+  async move(place: Place | undefined, isBack = false): Promise<void> {
     const { element, ground, ways } = this;
     if (isBack && ways.length > 0) {
       // It's still on its way to the window. So it turns round.
@@ -135,12 +135,16 @@ export class Frame {
   private get isCalm(): boolean {
     return matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
-  private wayTo(place: Rect | undefined): string | undefined {
+  /** From the side it lies on the board as all pages do, and turns to whoever looks while it grows. */
+  private wayTo(place: Place | undefined): string | undefined {
     const own = this.element.getBoundingClientRect();
     const { left, top } = this.ground.getBoundingClientRect();
     return (
       place &&
-      `translate(${place.x + left - own.left}px, ${place.y + top - own.top}px) scale(${place.wide / (own.width || 1)})`
+      [
+        ...[`translate(${left - own.left}px, ${top - own.top}px)`, place.turned ?? ""],
+        ...[`translate(${place.x}px, ${place.y}px)`, `scale(${place.wide / (own.width || 1)})`],
+      ].join(" ")
     );
   }
 }

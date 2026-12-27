@@ -4,11 +4,11 @@ import { stateNow } from "#board/states";
 import { isPart } from "#bones/tree";
 import type { Skin } from "#skin/skin";
 import { Back } from "#web/board/back";
-import { where } from "#web/board/look";
 import type { Panel } from "#web/board/panel";
-import { rectOn } from "#web/board/sheets";
+import { keepInSight } from "#web/board/sight";
 import type { Stage } from "#web/board/stage";
 import type { Surface } from "#web/board/surface";
+import { placeSeen } from "#web/board/where-seen";
 import type * as Part from "#web/try";
 
 const WHAT = "Press on a page to try it.";
@@ -94,7 +94,7 @@ export class Trying {
     panel.lay(this.layer);
     this.tried = tryPage(this.layer, {
       ...{ tree: surface.copy.shown, page: path, skin: skin(), cover },
-      from: where(surface, first),
+      from: placeSeen(surface, first),
       stateOf: (at) => stateNow(surface.copy.shown, surface.states, at),
       onThere: () => {
         panel.hide(true);
@@ -114,9 +114,8 @@ export class Trying {
     this.tried = undefined;
     back.end();
     const at = tried.at();
-    const sheet = surface.sheetNamed(at);
-    if (sheet && at !== first) {
-      surface.reveal(rectOn(sheet));
+    if (at !== first) {
+      keepInSight(surface, at);
     }
     // From here on, whatever somebody does is for the board, also while the page is still on its way there.
     layer.inert = true;
@@ -124,9 +123,9 @@ export class Trying {
     panel.free();
     surface.tools.rest();
     finish();
-    const find = async (): Promise<ReturnType<typeof where>> => {
+    const find = async (): Promise<ReturnType<typeof placeSeen>> => {
       await stage.rise();
-      return isShown ? undefined : where(surface, at);
+      return isShown ? undefined : placeSeen(surface, at);
     };
     void tried.close(find).then(() => layer.remove());
   }

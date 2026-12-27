@@ -3,8 +3,10 @@
 import { expect, type Page, test } from "playwright/test";
 import type { Ink } from "#skin/ink";
 import { ink } from "#skin/inks";
+import { quiet } from "./board";
+import { FACES } from "./die";
 import { colorsAt } from "./pictures";
-import { Trying, WINDOWS } from "./trying";
+import { SHOP, Trying, WINDOWS } from "./trying";
 
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: WINDOWS.desk });
 
@@ -71,6 +73,42 @@ test.describe("with motion", () => {
     expect(await onWay(page, 249.99)).toEqual(rounded(await board.where("Bag")));
     await arrive(page);
     await trying.isBack();
+  });
+
+  test("from the side, it lies there as it does on the board, and the board stays turned", async ({
+    page,
+  }) => {
+    await hold(page);
+    // All of this page fits into the window. So it's the same one there, from its upper to its lower edge.
+    const text = SHOP.replace("Shop: screen, 390 x 844", "Shop: screen, 390 x 700");
+    const trying = await Trying.board(page, { text });
+    const { board } = trying;
+    const frame = page.locator(".over .frame");
+    /** How far it's away from there at most, with any of its edges. */
+    const isAwayFrom = async (rect: Rect, time: number): Promise<number> => {
+      await onWay(page, time);
+      const { x = 0, y = 0, width = 0, height = 0 } = (await frame.boundingBox()) ?? {};
+      return Math.max(
+        ...[x - rect.x, y - rect.y, width - rect.wide, height - rect.high].map(Math.abs),
+      );
+    };
+    for (const face of FACES) {
+      await page.keyboard.press(String(face));
+      await quiet(page);
+      const from = await board.where("Shop");
+      await trying.board.choose("Try");
+      await board.press(await board.spot("Shop"));
+      expect(await isAwayFrom(from, 0)).toBeLessThan(0.5);
+      await arrive(page);
+      await trying.isThere();
+      await expect(frame).toHaveCSS("transform", "none");
+      await trying.back.click();
+      expect(await isAwayFrom(from, 249.99)).toBeLessThan(0.5);
+      await arrive(page);
+      await trying.isBack();
+      expect(await board.where("Shop")).toEqual(from);
+      await expect(board.button("3D")).toHaveAttribute("aria-pressed", "true");
+    }
   });
 
   test("whoever goes back while it still grows sees it turn round", async ({ page }) => {

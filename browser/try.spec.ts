@@ -1,6 +1,7 @@
 // Somebody tries a page that they have drawn. It fills the window and works like an app, on a desk and on a phone, and
 // nothing of what they do there changes the drawing.
 import { expect, type Page, test } from "playwright/test";
+import { FACES } from "./die";
 import { Trying, WINDOWS } from "./trying";
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
@@ -115,19 +116,28 @@ onBoth(
   },
 );
 
-onBoth("it leads back to the page that one is on by then", async (page, viewport) => {
-  const trying = await Trying.board(page);
-  const { board } = trying;
-  await board.look("Shop");
-  await trying.start();
-  await trying.button("Bag").click();
-  await trying.back.click();
-  await trying.isBack();
-  const { x, y, wide } = await board.where("Bag");
-  expect(x).toBeGreaterThanOrEqual(0);
-  expect(x + wide).toBeLessThanOrEqual(viewport.width);
-  expect(y).toBeGreaterThan(0);
-});
+onBoth(
+  "it leads back to the page that one is on by then, from each side",
+  async (page, viewport) => {
+    const trying = await Trying.board(page);
+    const { board } = trying;
+    for (const side of [1, ...FACES]) {
+      await page.keyboard.press(String(side));
+      await board.look("Shop");
+      await trying.start();
+      await trying.button("Bag").click();
+      await trying.back.click();
+      await trying.isBack();
+      const { x, y, wide, high } = await board.where("Bag");
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x + wide).toBeLessThanOrEqual(viewport.width);
+      expect(y).toBeGreaterThan(0);
+      // It's no use there if the tools or the die lie over it.
+      const { x: left, y: top } = (await board.part("die").boundingBox()) ?? { x: 0, y: 0 };
+      expect(x + wide <= left || y + high <= top).toBe(true);
+    }
+  },
+);
 
 onBoth(
   "whatever an agent draws meanwhile is there at once, and nobody loses what they do",

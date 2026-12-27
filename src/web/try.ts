@@ -11,6 +11,11 @@ export { later } from "#twin/later";
 export { type Step, stepsFrom } from "#twin/steps";
 export type { Follow } from "#twin/trial";
 
+/** Where a page stands in the element, in pixels. */
+export interface Place extends Rect {
+  /** What looking from the side does to all of the element, as CSS says it. */
+  readonly turned?: string | undefined;
+}
 export interface Try {
   readonly tree: Tree;
   /** The name of a page, or the address of a box on it. Whatever lies on top and holds that box is open at first. */
@@ -18,8 +23,8 @@ export interface Try {
   readonly skin: Skin;
   /** The state that a box shows, by its address, until somebody chooses another one here. */
   readonly stateOf?: ((path: string) => string | undefined) | undefined;
-  /** Where the page stands in the element right now, in pixels. It grows out of there. */
-  readonly from?: Rect | undefined;
+  /** Where the page stands right now. It grows out of there. */
+  readonly from?: Place | undefined;
   /** So many pixels of the upper edge something else lies over. */
   readonly cover?: number | undefined;
   /** The page has its room. Nobody sees any more what is below. */
@@ -38,7 +43,7 @@ export interface Tried {
   /** Puts another skin on it. */
   readonly wear: (skin: Skin) => void;
   /** Ends it, and leaves nothing behind. The page goes back to the place that `find` finds, as soon as it has. */
-  readonly close: (find?: () => Promise<Rect | undefined>) => Promise<void>;
+  readonly close: (find?: () => Promise<Place | undefined>) => Promise<void>;
 }
 /** Shows a page in this element, which has to have a size. */
 export function tryPage(element: HTMLElement, how: Try): Tried {
