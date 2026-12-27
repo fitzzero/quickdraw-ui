@@ -88,11 +88,25 @@ export class Surface {
   /** How much one sees of an arrow only because somebody else has just drawn it, from 0 to 1. */
   shareOfNew: (name: string) => number = () => 0;
 
-  constructor(wire: ConstructorParameters<typeof Strokes>[0], looks: Looks, ears: Ears) {
+  constructor(wire: ConstructorParameters<typeof Strokes>[0] | Strokes, looks: Looks, ears: Ears) {
     this.looks = looks;
     this.ears = ears;
     this.sentences = new Sentences(looks);
-    this.strokes = new Strokes(wire, { say: ears.say, settle: (to) => this.settle(to) });
+    this.strokes =
+      "copy" in wire ? wire : new Strokes(wire, { say: ears.say, settle: (to) => this.settle(to) });
+  }
+  /** The same drawing in these colors, with nothing selected and no hand on it. */
+  forPaper(looks: Looks): Surface {
+    const own = { ...looks, over: this.looks.over };
+    const paper = new Surface(this.strokes, own, QUIET);
+    paper.sheets.follow(this.copy.shown, own);
+    paper.sheets.put(new Map(this.sheets.all.map(({ name, place }) => [name, place])));
+    paper.sentences.follow(this.copy.notes.values(), own);
+    paper.sentences.put(
+      new Map(this.sentences.all.map(({ id, rect }) => [`"${id}`, [rect.x, rect.y]])),
+      paper.sheets.all.map(rectOn),
+    );
+    return paper;
   }
   get copy(): Strokes["copy"] {
     return this.strokes.copy;
@@ -284,3 +298,9 @@ export class Surface {
     return [Math.round(x), Math.round(y)];
   }
 }
+const QUIET: Ears = {
+  wake: () => undefined,
+  refresh: () => undefined,
+  follow: () => undefined,
+  say: () => undefined,
+};

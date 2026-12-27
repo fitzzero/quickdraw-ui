@@ -217,7 +217,7 @@ export function saidOf({ given, words }: Part, cell: Cell): Attributes {
   return isUsed(box.kind)
     ? {
         ...usedOf(cell, given[at], name),
-        ...(holds || name !== says ? { "aria-label": name } : {}),
+        ...labelIf(box.kind === "field" || holds || name !== says, name),
       }
     : pressOf(
         cell,

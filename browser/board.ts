@@ -115,11 +115,20 @@ export class Board {
     const boards = ["Ada", "Ben"].map(async (name) => {
       const window = page.locator(`iframe[title=${name}]`);
       const { x = 0, y = 0 } = (await window.boundingBox()) ?? {};
-      await window.contentFrame().getByRole("toolbar", { name: "Tools" }).waitFor();
+      const inside = window.contentFrame();
+      await inside.getByRole("toolbar", { name: "Tools" }).waitFor();
+      await (text.trim() === ""
+        ? expect(inside.getByText("Choose the page, and pull one here.")).toBeVisible()
+        : expect(inside.getByRole("button", { name: "Whole board" })).toHaveAttribute(
+            "aria-disabled",
+            "false",
+          ));
       const frame = page.frames().find((one) => one.url().endsWith(name.toLowerCase())) as Frame;
       const isTouch = isFinger && name === "Ada";
       const touch = isTouch ? await page.context().newCDPSession(page) : undefined;
-      return new Board(page, touch, { frame, corner: [x, y] });
+      const board = new Board(page, touch, { frame, corner: [x, y] });
+      await board.rest();
+      return board;
     });
     return (await Promise.all(boards)) as [Board, Board];
   }

@@ -58,9 +58,12 @@ export class Opened {
       onRoom: () => this.resize(),
     });
     this.company.paint(this.paint.colors);
-    const { others, voices } = this.company;
-    this.stage = new Stage(panel.canvas, surface, { field, others, voices }, this.paint, () =>
-      this.before(),
+    this.stage = new Stage(
+      panel.canvas,
+      surface,
+      { field, company: this.company, signal },
+      this.paint,
+      () => this.before(),
     );
     panel.paint(this.paint.tint);
     // The bars first, because they take some of the room away.
