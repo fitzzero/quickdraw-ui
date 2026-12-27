@@ -81,7 +81,7 @@ async function check(): Promise<readonly string[]> {
   const pictures = await inWindows(open, shown, async (page, one) => {
     const { look, light, moment } = one;
     const path = `${PICTURES}/${[look, moment.on, light, moment.name].join("-").replaceAll(" ", "-")}.png`;
-    await openLook(page, one, false);
+    await openLook(page, { ...one, isSolid: true }, false);
     await page.screenshot({ path });
     return path;
   });

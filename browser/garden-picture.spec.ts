@@ -105,7 +105,7 @@ test("the engine knows of a mouse that has rested on a box since before it was t
     await route.continue();
   });
   await page.setViewportSize(SIZES.desk);
-  await page.goto("/garden/index.html?look=quickdraw", { waitUntil: "commit" });
+  await page.goto("/garden/index.html?look=quickdraw&flat", { waitUntil: "commit" });
   const app = page.locator("#app");
   const box = app.getByRole("button", { name: /^Harbour picnic 3/ });
   await expect(box).toBeVisible();

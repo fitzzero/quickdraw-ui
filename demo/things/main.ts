@@ -3,6 +3,7 @@
 // for whoever wants to compare. `?shipped` leaves out what only helps while developing.
 import { watch } from "@fitzzero/quickdraw-ui/checks";
 import { play } from "@fitzzero/quickdraw-ui/web";
+import { flat } from "../garden/flat";
 import { look } from "./look";
 import { repairsWith } from "./screen";
 
@@ -11,7 +12,7 @@ const root = document.getElementById("app");
 if (root) {
   const page = repairsWith(Number(asked.get("count") ?? 50), asked.has("open"));
   const playing = play(root, page, {
-    skin: look,
+    skin: asked.has("flat") ? flat(look) : look,
     isPlain: asked.has("plain"),
     checks: asked.has("shipped") ? undefined : watch((what) => console.warn(what)),
   });

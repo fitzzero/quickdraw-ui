@@ -1,6 +1,7 @@
 // One page, three looks. The looks are files in garden/, and this page knows nothing about them but their names. In
 // the address: `?look=office` begins with that one, also with one that isn't among the three. `?plain` leaves the
-// page to the browser, `?count=1000` is for more chats, and `?text=1.5` for larger words.
+// page to the browser, `?count=1000` is for more chats, and `?text=1.5` for larger words. With `?flat`, nothing has a
+// thickness, for whoever compares the engine's picture with the page that the browser draws.
 import { watch } from "@fitzzero/quickdraw-ui/checks";
 import type { Filled } from "@fitzzero/quickdraw-ui/draw";
 import { prepare, type Screen } from "@fitzzero/quickdraw-ui/engine";
@@ -42,7 +43,7 @@ const load = async (file: string): Promise<Skin> => {
     return board;
   }
   const { default: look } = (await import(`../../garden/${file}.ts`)) as { default: Skin };
-  return look;
+  return asked.has("flat") ? (await import("./flat")).flat(look) : look;
 };
 
 /** What somebody has set as the size of words in their browser, or on their iPhone. */

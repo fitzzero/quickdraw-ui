@@ -23,7 +23,8 @@ test.setTimeout(120_000);
 async function openGarden(page: Page, look: string): Promise<Locator> {
   await page.setViewportSize(SIZES.desk);
   await goAside(page);
-  await page.goto(`/garden/index.html?look=${look}`);
+  // Where both have to look the same, nothing can stand out of the page.
+  await page.goto(`/garden/index.html?look=${look}&flat`);
   const app = page.locator("#app");
   await expect(app.locator("canvas")).toBeVisible(PATIENT);
   await expectFaces(page);

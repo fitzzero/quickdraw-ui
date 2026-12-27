@@ -46,6 +46,8 @@ export interface Asked {
   readonly moment: Moment;
   /** How much larger somebody wants their words. */
   readonly text?: number;
+  /** Things keep their thickness. A page that the browser draws has none, so whoever compares the two leaves it out. */
+  readonly isSolid?: boolean;
 }
 /** A busy machine can take that long for what is done in half a second elsewhere. */
 export const PATIENT = { timeout: 20_000 };
@@ -78,12 +80,13 @@ export const expectPainted = (page: Page): Promise<void> =>
   });
 /** Shows the garden as somebody sees it at that moment. It's loaded only once for each window. */
 export async function openLook(page: Page, asked: Asked, isPlain: boolean): Promise<void> {
-  const { look, light, moment, text = 1 } = asked;
+  const { look, light, moment, text = 1, isSolid = false } = asked;
   await page.setViewportSize(SIZES[moment.on]);
   await goAside(page);
   await page.emulateMedia({ colorScheme: light, reducedMotion: "reduce" });
   if (!page.url().includes("/garden/")) {
-    await page.goto(`/garden/index.html?look=${look}${isPlain ? "&plain" : ""}`);
+    const how = `${isPlain ? "&plain" : ""}${isSolid ? "" : "&flat"}`;
+    await page.goto(`/garden/index.html?look=${look}${how}`);
     await page.waitForFunction(() => "setPlain" in window);
     // Without the first, whatever glides would have to arrive before a picture. And the ring around the focus always is
     // HTML, so it lies over everything that the engine draws.
