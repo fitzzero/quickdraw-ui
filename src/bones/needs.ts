@@ -1,7 +1,7 @@
 // What code has to give to a drawing, for running code. The types in draw/needs.ts say the same
 // to the compiler, and a test holds the two together.
 import { find, whole } from "#bones/address";
-import { type Box, type Entry, type Kind, speaks, type Tree } from "#bones/tree";
+import { type Box, type Entry, type Kind, speaks, statesOf, type Tree } from "#bones/tree";
 
 /** A value that a box needs itself, under the name that `fill` gives it. */
 export type Own = "says" | "onPress" | "to" | "value" | "onType" | "on" | "onToggle";
@@ -90,7 +90,7 @@ function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
   const all = parts(tree, entry);
   const { box } = all.at(-1) ?? entry;
   const isStart = all.some(({ path }) => tree.arrows.some(({ from }) => from === path));
-  const states = new Set((box.inside ?? []).flatMap((kid) => whole(tree, kid).onlyIn ?? []));
+  const states = new Set((box.inside ?? []).flatMap((kid) => statesOf(whole(tree, kid))));
   const group = groupOf(whole(tree, entry.box));
   const needed = {
     key: entry.box.name,

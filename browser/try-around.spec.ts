@@ -207,6 +207,7 @@ test("nothing of the page is left behind: no element, and nobody who listens", a
     await trying.isBack();
     await trying.board.choose("Try");
     expect(await htmlOf(page)).toEqual(html);
+    expect([1, 2]).toContain(await page.locator(".board > canvas").count());
     expect(await listenersOf(page)).toBe(listeners);
   }
 });
@@ -404,12 +405,16 @@ function watchListeners(): void {
 }
 const listenersOf = (page: Page): Promise<number> =>
   page.evaluate(() => (window as unknown as { listeners: () => number }).listeners());
-/** All elements of the page and of the board, but not what the mouse looks like there. */
+/** All elements of the page and of the board, without the board's own canvases. */
 const htmlOf = (page: Page): Promise<readonly string[]> =>
   page.evaluate(() => {
-    const board = document.querySelector("#board")?.firstElementChild?.shadowRoot;
-    return `${document.documentElement.outerHTML}\n${board?.innerHTML}`
-      .replaceAll(/(<canvas[^>]*?) style="[^"]*"/g, "$1")
-      .replace(/(<canvas\b[^>]*><\/canvas>)<canvas\b[^>]*><\/canvas>/, "$1")
-      .split("<");
+    const root = document.querySelector("#board")?.firstElementChild?.shadowRoot;
+    const copy = root?.querySelector(".board")?.cloneNode(true) as Element | undefined;
+    for (const canvas of copy?.querySelectorAll(":scope > canvas") ?? []) {
+      canvas.remove();
+    }
+    const rest = [...(root?.children ?? [])]
+      .map((one) => (one.classList.contains("board") && copy ? copy.outerHTML : one.outerHTML))
+      .join("");
+    return `${document.documentElement.outerHTML}\n${rest}`.split("<");
   });

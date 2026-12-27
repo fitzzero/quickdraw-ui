@@ -39,17 +39,21 @@ onBoth(
     await expect(dialog).toBeVisible();
     await trying.button("No").click();
     await expect(dialog).toBeHidden();
-    // Without an arrow, nothing comes of it.
+    // Without an arrow, nothing changes on the page, and one reads why until the next press.
     const before = await trying.main.innerHTML();
+    const noArrow = page.getByText('"Sort them" has no arrow yet');
     await trying.button("Sort them").click();
     expect(await trying.main.innerHTML()).toBe(before);
+    await expect(noArrow).toBeVisible();
     await trying.button("Bag").click();
+    await expect(noArrow).toBeHidden();
     await expect(trying.button("Pay")).toBeVisible();
     await expect(trying.button("Bag")).toHaveCount(0);
     // A drawing has no back end. So one reads what would happen.
     await trying.button("Pay").click();
     await expect(page.getByText('"Pay" writes to Orders')).toBeVisible();
     await trying.button("Back to the shop").click();
+    await expect(page.getByText('"Pay" writes to Orders')).toBeHidden();
     await expect(trying.button("Bag")).toBeVisible();
   },
 );

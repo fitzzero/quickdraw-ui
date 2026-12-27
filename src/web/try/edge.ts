@@ -106,6 +106,11 @@ export class Edge {
       Math.max(LONG, what.length * EACH),
     );
   }
+  /** What was said has been read, or another press came. */
+  hush(): void {
+    clearTimeout(this.timer);
+    this.line.classList.remove("on");
+  }
   /** None of it is needed any more. */
   end(): void {
     clearTimeout(this.timer);

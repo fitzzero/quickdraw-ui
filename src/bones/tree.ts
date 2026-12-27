@@ -89,8 +89,20 @@ export interface Facts {
   readonly turned?: number;
   /** The address of the part it repeats. */
   readonly same?: string;
-  /** It's there only in this state of the box around it. A name, never a condition. */
-  readonly onlyIn?: string;
+  /** It's there only in this state of the box around it, or when all of these hold. */
+  readonly onlyIn?: string | readonly string[];
+}
+
+/** The states of the box around it that have to hold for this box to be there. */
+export const statesOf = ({
+  onlyIn,
+}: {
+  readonly onlyIn?: Facts["onlyIn"] | undefined;
+}): readonly string[] => [onlyIn ?? []].flat();
+/** As `onlyIn` keeps them: one state as its name, several as a list. */
+export function packedStates(all: readonly string[]): Facts["onlyIn"] {
+  const states = [...new Set(all)];
+  return states.length <= 1 ? states[0] : states.length === all.length ? all : states;
 }
 
 export interface Box extends Facts {
