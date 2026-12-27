@@ -1,6 +1,6 @@
 // Writes a drawing as typed code, the way the formatter leaves it.
 import { short } from "#bones/address";
-import { type Box, entries, type Lines, type Side, type Tree } from "#bones/tree";
+import { type Box, entries, type Lines, type Side, statesOf, type Tree } from "#bones/tree";
 
 const BESIDE: Readonly<Record<Side, string>> = {
   behind: "behind",
@@ -74,13 +74,14 @@ function chainOf(box: Box, shorten: Shorten): Word[] {
 
 const canBeStateKey = (state: string | undefined): state is string =>
   state !== undefined && !/^\d+$/.test(state) && !(state in {});
+const firstState = (box: Box): string | undefined => statesOf(box)[0];
 
-/** Whether everything inside is there only in one state, and those of one state stand together. */
+/** Whether everything inside is there only in a state, and those of one state stand together. */
 function inStates(kids: readonly Box[]): boolean {
-  if (kids.length === 0 || !kids.every(({ onlyIn }) => canBeStateKey(onlyIn))) {
+  if (kids.length === 0 || !kids.every((kid) => canBeStateKey(firstState(kid)))) {
     return false;
   }
-  const states = kids.map(({ onlyIn }) => onlyIn);
+  const states = kids.map(firstState);
   const turns = states.filter((state, index) => index === 0 || state !== states[index - 1]);
   return new Set(turns).size === turns.length;
 }
@@ -177,9 +178,10 @@ export function writeCode(tree: Tree, from = "@fitzzero/quickdraw-ui/draw"): str
     const kids = box.inside ?? [];
     const grouped = inStates(kids);
     const arrows = tree.arrows.filter((arrow) => arrow.from === paths.get(box));
+    const ownStates = statesOf(box).filter((one) => one !== state);
     const chain = [
       ...chainOf(box, shorten),
-      ...(state === undefined ? fact(box.onlyIn, "onlyIn") : []),
+      ...ownStates.map((one) => say("onlyIn", one)),
       ...arrows.map(({ to, does }) => say("to", shorten(to), does === "" ? undefined : does)),
       ...(grouped ? [say("states")] : []),
     ];
@@ -192,11 +194,13 @@ export function writeCode(tree: Tree, from = "@fitzzero/quickdraw-ui/draw"): str
       return [first];
     }
     const [inner, edge] = isDeep ? [depth + 1, `${pad}  `] : [depth, pad];
-    const states = [...new Set(kids.map((kid) => kid.onlyIn ?? ""))];
+    const states = [...new Set(kids.map((kid) => firstState(kid) ?? ""))];
     const inside = grouped
       ? states.flatMap((one) => [
           `${edge}  ${key(one)}: {`,
-          ...kids.filter((kid) => kid.onlyIn === one).flatMap((kid) => lines(kid, inner + 2, one)),
+          ...kids
+            .filter((kid) => firstState(kid) === one)
+            .flatMap((kid) => lines(kid, inner + 2, one)),
           `${edge}  },`,
         ])
       : kids.flatMap((kid) => lines(kid, inner + 1));

@@ -6,7 +6,7 @@ import { ownMoveOf } from "#board/since";
 import type { Change } from "#bones/act";
 import { around, entryAt, find, insideOf, isIn, join, whole } from "#bones/address";
 import { cleaned } from "#bones/names";
-import { type Box, isUsed, speaks, type Tree } from "#bones/tree";
+import { type Box, isUsed, speaks, statesOf, type Tree } from "#bones/tree";
 import { wayTo } from "#engine/nodes";
 
 /** What somebody looks at in one box. */
@@ -51,7 +51,7 @@ const allIn = (tree: Tree, path: string): readonly Box[] =>
 
 /** The states that the drawing knows, out of what is written in a box. What lies on top can be one, too. */
 export const statesIn = (all: readonly Box[]): readonly string[] => [
-  ...new Set(all.flatMap(({ onlyIn }) => onlyIn ?? [])),
+  ...new Set(all.flatMap(statesOf)),
 ];
 /** What takes room in there, and doesn't lie on top. */
 const solidIn = (all: readonly Box[]): readonly Box[] =>
@@ -84,15 +84,16 @@ function usualIn(all: readonly Box[]): string | undefined {
     return FIRST;
   }
   if (rows.length > 0 && !hasAlways(rows)) {
-    return rows[0]?.onlyIn;
+    return rows[0] && statesOf(rows[0])[0];
   }
   if (!hasAlways(solid)) {
-    return solid[0]?.onlyIn;
+    return solid[0] && statesOf(solid[0])[0];
   }
   const isAddition = rows.length > 0 || states.length < 2;
-  return isAddition
+  const found = isAddition
     ? undefined
-    : solid.find((one) => one.onlyIn !== undefined && !isMessage(one))?.onlyIn;
+    : solid.find((one) => one.onlyIn !== undefined && !isMessage(one));
+  return found && statesOf(found)[0];
 }
 /** None of them is nothing that one can choose when nothing is always there. */
 const shownIn = (all: readonly Box[], { is }: Shown = {}): string | undefined =>
@@ -148,12 +149,13 @@ export function seeing(tree: Tree, states: States, path: string): States {
   const paths = [path];
   for (const at of paths) {
     const { onlyIn, over, near = [] } = boxAt(tree, at);
+    const [first] = statesOf({ onlyIn });
     const home = around(at);
     if (home === "") {
       continue;
     }
-    if (onlyIn !== undefined && shownIn(allIn(tree, home), next.get(home)) !== onlyIn) {
-      next = choose(tree, next, home, onlyIn);
+    if (first !== undefined && shownIn(allIn(tree, home), next.get(home)) !== first) {
+      next = choose(tree, next, home, first);
     }
     // A menu belongs to its button as well, and stands there.
     const buttons = near.flatMap(({ side, to }) => (wayTo(side) ? to : []));

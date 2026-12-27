@@ -210,7 +210,10 @@ export class Layer {
     }
     lines.others.setAttribute("aria-disabled", String(!hasOthers));
     lines.flags.show(flags.map(({ flag, ...one }) => ({ ...one, id: flag })));
-    lines.state.show(box.onlyIn ?? "", "always there");
+    lines.state.show(
+      typeof box.onlyIn === "string" ? box.onlyIn : (box.onlyIn?.join(", ") ?? ""),
+      "always there",
+    );
     lines.always.hidden = box.onlyIn === undefined;
     lines.states.replaceChildren(
       ...(states ?? []).map((state) => Object.assign(make("option"), { value: state })),

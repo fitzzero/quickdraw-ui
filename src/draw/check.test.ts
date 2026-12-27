@@ -68,7 +68,7 @@ const mistakes: readonly Mistake[] = [
     "a word that doesn't exist",
     "List: column.rest.scrols({ Hint: text }),",
     1,
-    `Property 'scrols' does not exist on type 'Holder<"column", never>'. Did you mean 'scrolls'?`,
+    `Property 'scrols' does not exist on type 'Holder<"column", "rest">'. Did you mean 'scrolls'?`,
   ],
   [
     "words that nobody can use, and still they're disabled",
@@ -233,11 +233,32 @@ const mistakes: readonly Mistake[] = [
     1,
     `Property '"Home.Hint -> Kas: ${NO_BOX}"' is missing in type`,
   ],
+  [
+    "rest and a place in the same column",
+    `Home: screen({\n  Bar: row.rest.at("left middle"),\n}),`,
+    1,
+    `Property '"Home.Bar: can't take the rest and sit at the left middle: it's as high as all the room there is"' is missing in type`,
+  ],
+  [
+    "rest and a place in the same row",
+    `Home: screen.row({\n  Side: column.rest.at("left"),\n}),`,
+    1,
+    `Property '"Home.Side: can't take the rest and sit at the left: it's as wide as all the room there is"' is missing in type`,
+  ],
 ];
 it.each(mistakes)("refuses %s", (_, boxes, line, says) => {
   const [first] = compile(boxes);
   expect(first?.says.slice(0, says.length)).toBe(says);
   expect(first?.line).toBe(line);
+});
+
+it("lets a box take the rest and sit at a side in the other direction", () => {
+  expect(
+    compile(`Home: screen({
+  Bar: row.rest.at("left"),
+  Strip: row({ Side: column.rest.at("top"), End: box.rest.at("bottom") }),
+}),`),
+  ).toEqual([]);
 });
 
 it.each([
@@ -530,6 +551,7 @@ const EVERYTHING = `
     List: column({
       Ready: column.onlyIn("ready")({ Name: text, Icon: picture }), Hint: text("None yet").onlyIn("empty"),
       Drop: button("Drop").onlyIn("ready"), Plain: picture.onlyIn("loading"),
+      Slow: text("Still working").onlyIn("loading").onlyIn("slow"),
     }),
     Cards: row.many({ Price: text }), Ask: column.over("Lent")({ Yes: button("Yes") }),
     Offline: text("Offline").over("Lent").onlyIn("offline"),

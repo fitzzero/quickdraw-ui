@@ -9,7 +9,17 @@ import {
   resolve,
   wrongSize,
 } from "#bones/resolve";
-import type { Arrow, Box, Facts, Kind, Place, Side, Tree } from "#bones/tree";
+import {
+  type Arrow,
+  type Box,
+  type Facts,
+  type Kind,
+  packedStates,
+  type Place,
+  type Side,
+  statesOf,
+  type Tree,
+} from "#bones/tree";
 import type { Drawing, Right, Tops } from "#draw/check";
 import {
   HOLDS_NOTHING,
@@ -96,7 +106,7 @@ const WORDS = Object.create(null, {
     }
     return add(from, { turned: side === "left" ? degrees : -degrees });
   }),
-  onlyIn: given((from, onlyIn: string) => add(from, { onlyIn })),
+  onlyIn: given((from, onlyIn: string) => withState(from, onlyIn)),
   to: given((from, to: string, does?: string) => {
     const said = from[SAID];
     return chain({ ...said, to: [...said.to, { to, does: does ?? "" }] });
@@ -128,10 +138,17 @@ function hold(from: Chain, facts: Facts): Chain {
   const { [SAID]: said } = add(from, facts);
   return chain({ ...said, holds: true });
 }
+/** Another state that has to hold as well. One from `.states` comes first, so the writer groups by it. */
+function withState(from: Chain, state: string, isOuter = false): Chain {
+  const said = from[SAID];
+  const before = statesOf(said.facts);
+  const onlyIn = packedStates(isOuter ? [state, ...before] : [...before, state]);
+  return chain({ ...said, facts: { ...said.facts, ...(onlyIn !== undefined && { onlyIn }) } });
+}
 /** The boxes of all states, and each one knows its state. */
 function together(states: Readonly<Record<string, Inside>>): Inside {
   const boxes = Object.entries(states).flatMap(([onlyIn, inside]) =>
-    Object.entries(inside).map(([name, box]) => [name, add(box, { onlyIn })] as const),
+    Object.entries(inside).map(([name, box]) => [name, withState(box, onlyIn, true)] as const),
   );
   const names = boxes.map(([name]) => name);
   const twin = names.find((name, at) => names.indexOf(name) !== at);

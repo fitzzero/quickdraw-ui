@@ -292,6 +292,20 @@ it("keeps integer, prototype, and backslash-quote edge cases intact through code
               { name: "Str", kind: "text", words: "// not a remark", onlyIn: "toString" },
             ],
           },
+          {
+            name: "Stacked",
+            inside: [
+              { name: "Fast", kind: "text", words: "Wait", onlyIn: "loading" },
+              { name: "Slow", kind: "text", words: "Still", onlyIn: ["loading", "slow"] },
+            ],
+          },
+          {
+            name: "LooseStacked",
+            inside: [
+              { name: "Always", kind: "text", words: "Here" },
+              { name: "Both", kind: "text", words: "Both", onlyIn: ["loading", "slow"] },
+            ],
+          },
         ],
       },
     ],

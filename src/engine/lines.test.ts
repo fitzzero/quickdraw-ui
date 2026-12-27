@@ -121,10 +121,9 @@ it.each([
 
 it("keeps a button beside it where the drawing says", () => {
   const Say = field("Say").rest.linesUpTo(5);
-  const Go = button("Go");
-  const topOf = (one: typeof Go.rest): number | undefined =>
-    lay({ Bar: row({ Say, Go: one }) }, 4)("Go")[1];
-  expect([Go.at("top"), Go.at("middle"), Go.at("bottom")].map(topOf)).toEqual([0, 30, 60]);
+  const topAt = (place: "top" | "middle" | "bottom"): number | undefined =>
+    lay({ Bar: row({ Say, Go: button("Go").at(place) }) }, 4)("Go")[1];
+  expect([topAt("top"), topAt("middle"), topAt("bottom")]).toEqual([0, 30, 60]);
 });
 
 it("gets no higher than the box around it", () => {

@@ -16,8 +16,16 @@ type Frame = Shell["frame"];
 type Change = Pick<How, "to">;
 /** Boxes that share the rest also share what the page gets more. So once isn't always enough. */
 const ROUNDS = 6;
-/** Whatever somebody does in here is only for the page, and not for the board or the app around it. */
+/** Whatever somebody does in here is only for the page, and not for the board around it. */
 const OWN = ["keyup", "copy", "cut", "paste"] as const;
+const isTyping = (target: EventTarget | null): target is HTMLElement =>
+  target instanceof HTMLElement && target.matches("input,textarea");
+const usesKey = ({ key, target, defaultPrevented }: KeyboardEvent): boolean =>
+  defaultPrevented ||
+  (key !== "Escape" && isTyping(target)) ||
+  ((key === "Enter" || key === " ") &&
+    target instanceof Element &&
+    Boolean(target.closest("button,a")));
 
 export class TriedPage {
   private readonly onLeave: (() => void) | undefined;
@@ -139,7 +147,7 @@ export class TriedPage {
       for (const view of this.views.filter((one) => !views.includes(one))) {
         view.scrollTop = 0;
       }
-    } else if (now === "changed" && focused?.matches("input,textarea")) {
+    } else if (now === "changed" && isTyping(focused)) {
       // The keyboard of a phone may have come up. One still sees where one types.
       focused.scrollIntoView({ block: "nearest" });
     }
@@ -185,28 +193,51 @@ export class TriedPage {
 
   private listen(root: ShadowRoot, signal: AbortSignal): void {
     const { edge, frame } = this.shell;
+    const on = (name: string, then: (event: Event) => void, capture = false): void =>
+      root.addEventListener(name, then, { capture, signal });
     // A field can get higher with what somebody writes. By now it is, because the player has heard of it before.
     frame.page.addEventListener("input", ({ target }) => this.grow(target), { signal });
-    root.addEventListener("keydown", (event) => this.key(event as KeyboardEvent), { signal });
+    on("keydown", (event) => this.key(event as KeyboardEvent));
     // Nothing may have the focus. Then a key goes to the whole document, and the player has seen it before.
-    const everywhere = (event: KeyboardEvent): void => {
-      if (event.target === document.body) {
-        this.key(event);
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.target === document.body) {
+          this.key(event);
+        }
+      },
+      { signal },
+    );
+    const keep = (event: Event): void => {
+      if (this.onLeave || isTyping(event.target)) {
+        event.stopPropagation();
       }
     };
-    document.addEventListener("keydown", everywhere, { signal });
+    const stay = (event: Event): void => {
+      if (event.target instanceof Element && event.target.closest("a")) {
+        event.preventDefault();
+      }
+    };
+    const hush = (): void => edge.hush();
     for (const name of OWN) {
-      root.addEventListener(name, (event) => event.stopPropagation(), { signal });
+      on(name, keep);
     }
     // An arrow says where a link leads. A browser would go to the top of the board.
     for (const name of ["click", "auxclick"]) {
-      const stay = (event: Event): void => {
-        if (event.target instanceof Element && event.target.closest("a")) {
-          event.preventDefault();
-        }
-      };
-      root.addEventListener(name, stay, { signal });
+      on(name, stay);
     }
+    for (const name of ["pointerdown", "click"]) {
+      on(name, hush, true);
+    }
+    on(
+      "keydown",
+      (event) => {
+        if ((event as KeyboardEvent).key === "Enter") {
+          edge.hush();
+        }
+      },
+      true,
+    );
     this.frame.room.addEventListener("pointerdown", () => edge.shut(), { signal });
   }
   private grow(field: EventTarget | null): void {
@@ -215,16 +246,24 @@ export class TriedPage {
       this.settle();
     }
   }
-  /** Escape closes what is in front first. */
+  /** Escape closes what is in front first. Without a board, unused keys still reach the page around this one. */
   private key(event: KeyboardEvent): void {
-    event.stopPropagation();
+    const isBoard = this.onLeave !== undefined;
     // It can also end a word that somebody puts together out of several keys. Safari says so by a number.
     const isWord = event.isComposing || event.keyCode === 229;
-    if (event.key === "Escape" && !event.defaultPrevented && !isWord) {
-      event.preventDefault();
-      if (!this.shell.edge.shut()) {
+    let isUsed = event.defaultPrevented;
+    if (event.key === "Escape" && !isUsed && !isWord) {
+      const wasOpen = this.shell.edge.shut();
+      isUsed = wasOpen || isBoard;
+      if (isUsed) {
+        event.preventDefault();
+      }
+      if (!wasOpen) {
         this.onLeave?.();
       }
+    }
+    if (isBoard || isUsed || usesKey(event)) {
+      event.stopImmediatePropagation();
     }
   }
 }

@@ -49,7 +49,7 @@ declare class Quiet {
 interface Words<K extends Start, F extends string, H extends boolean>
   extends Quiet, Drawn<K, F, Readonly<Record<never, never>>> {
   /** It takes all the room the others leave. */
-  readonly rest: Next<K, F, H>;
+  readonly rest: Next<K, F | "rest", H>;
   /** One is drawn, any number can be there. */
   readonly many: Next<K, F | "many", H>;
   /** It can hold more than fits. */
@@ -66,7 +66,7 @@ interface Words<K extends Start, F extends string, H extends boolean>
    * It sits at this side. In each direction that it names it's only as big as its content:
    * `top` names one, `top left`, `top middle` and `middle` both.
    */
-  at(place: Place): Next<K, F, H>;
+  at<const P extends Place>(place: P): Next<K, F | `at ${P}`, H>;
   /** It stands behind another box, this far away. */
   behind<const A extends string>(box: A, distance?: number): Next<K, F | `near ${A}`, H>;
   /** It stands in front of another box, this far away. */
@@ -152,7 +152,7 @@ export interface Holder<K extends Start, F extends string = never>
 
 interface Turns<K extends Start, F extends string> {
   /** It holds boxes, from left to right. */
-  readonly row: Next<K, F, true>;
+  readonly row: Next<K, F | "row", true>;
   /** It holds boxes, from top to bottom. */
   readonly column: Next<K, F, true>;
 }
@@ -202,7 +202,7 @@ export interface Part<F extends string> extends Words<"part", F, false> {
 export interface Page<F extends string = never>
   extends Words<"screen", F, true>, Holds<"screen", F> {
   /** What is inside goes from left to right. */
-  readonly row: Page<F>;
+  readonly row: Page<F | "row">;
 }
 /** A screen. */
 export interface Screen extends Words<"screen", never, true> {
@@ -213,7 +213,7 @@ export interface Screen extends Words<"screen", never, true> {
   /** What is inside in each of its states: `.states({ empty: { ... }, filled: { ... } })`. */
   states<const S extends States>(states: NoTwins<S>): Drawn<"screen", never, InStates<S>>;
   /** What is inside goes from left to right. */
-  readonly row: Page;
+  readonly row: Page<"row">;
 }
 
 /** Two boxes in one box need two names, also when they are never there at the same time. */

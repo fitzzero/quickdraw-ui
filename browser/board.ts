@@ -178,9 +178,14 @@ export class Board {
       await page.goto("/tried/index.html?empty");
     }
     const kept = JSON.stringify({ n: 0, text, beside: { places, notes } });
-    await page.evaluate((start) => localStorage.setItem("quickdraw-board", start), kept);
     const board = new Board(page, isFinger ? await page.context().newCDPSession(page) : undefined);
-    await page.goto("/board/index.html");
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.evaluate((start) => {
+        localStorage.setItem("quickdraw-board", start);
+        location.replace("/board/index.html");
+      }, kept),
+    ]);
     await board.rest();
     await closeEditor(page);
     return board;

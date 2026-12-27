@@ -97,18 +97,19 @@ export class Edge {
   }
   /** Says something for a moment. */
   say(what: string): void {
-    const { line } = this;
-    line.textContent = what;
-    line.classList.add("on");
+    this.hush();
+    this.line.textContent = what;
+    this.line.classList.add("on");
+    this.timer = window.setTimeout(() => this.hush(), Math.max(LONG, what.length * EACH));
+  }
+  /** What was said has been read, or another press came. */
+  hush(): void {
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(
-      () => line.classList.remove("on"),
-      Math.max(LONG, what.length * EACH),
-    );
+    this.line.classList.remove("on");
   }
   /** None of it is needed any more. */
   end(): void {
-    clearTimeout(this.timer);
+    this.hush();
     for (const element of this.elements) {
       element.remove();
     }
