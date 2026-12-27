@@ -16,12 +16,21 @@ export interface Beside {
   readonly notes?: readonly Note[];
 }
 
+/** A sentence on the board, or what somebody says or asks at a box. */
 export interface Note {
   readonly id: string;
+  /** `null` takes it away. */
   readonly says: string | null;
+  /** The address of the box that it's about. */
   readonly on?: string;
+  /** The place of a sentence on the board itself. */
   readonly at?: readonly [x: number, y: number];
+  /** A name. Without it, it's the name of whoever sends the stroke. */
   readonly by?: string;
+  /**
+   * It's a question, and stands at its box until somebody answers. An answer is one stroke: it takes the question away
+   * and says something at the same box. When a stroke only takes the question away, nobody has answered.
+   */
   readonly asks?: true;
 }
 

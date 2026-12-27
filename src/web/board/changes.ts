@@ -3,7 +3,7 @@ import { clear } from "#board/clear";
 import type { Point } from "#board/rect";
 import { write } from "#board/write";
 import type { Change } from "#bones/act";
-import { around, entryAt } from "#bones/address";
+import { around, entryAt, isIn } from "#bones/address";
 import { change } from "#bones/change";
 import { type Choice, nextOf } from "#web/board/choice";
 import type { Surface } from "#web/board/surface";
@@ -67,14 +67,52 @@ export function onTop(surface: Surface): void {
 export function remove(surface: Surface): void {
   const { picked, noted, copy } = surface;
   if (picked !== undefined) {
-    // A page takes its place along. So both come back together, whatever has got that name meanwhile.
-    const beside = picked.includes(".") ? undefined : { places: { [picked]: null } };
     const gone: readonly Change[] = [{ do: "remove", box: picked }];
+    const { tree } = change(copy.shown, gone);
+    // A page takes its place along, and every box what has been said at it. So all of it comes back together, and
+    // whatever has got that name meanwhile has nothing to do with it.
+    const said = entryAt(tree, picked)
+      ? []
+      : [...copy.notes.values()].filter(({ on }) => on !== undefined && isIn(on, picked));
+    const beside = {
+      ...(!picked.includes(".") && { places: { [picked]: null } }),
+      ...(said.length > 0 && { notes: said.map(({ id }) => ({ id, says: null })) }),
+    };
     // With only one box left in it, a row that nobody drew goes, too.
-    const left = clear(change(copy.shown, gone).tree, around(picked));
-    surface.make([...gone, ...left], beside);
+    const left = clear(tree, around(picked));
+    surface.make([...gone, ...left], Object.keys(beside).length > 0 ? beside : undefined);
   } else if (noted !== undefined) {
-    surface.make([], { notes: [{ id: noted, says: null }] });
+    takeAway(surface, noted);
+  }
+}
+/** Takes away a sentence, a remark, or a question that nobody has answered. */
+export function takeAway(surface: Surface, id: string): void {
+  surface.make([], { notes: [{ id, says: null }] });
+}
+/** What somebody is about to say at a box, under which number, and which question that answers. */
+export interface Saying {
+  readonly id: string;
+  /** The address of the box. */
+  readonly on: string;
+  readonly answers?: string;
+}
+/**
+ * Says something at a box. An answer takes its question away in the same stroke, and does nothing else. That's how
+ * whoever has asked tells it from a question that somebody only took away.
+ */
+export function sayAt(surface: Surface, { id, on, answers }: Saying, words: string): void {
+  const says = words.trim();
+  if (says === "") {
+    return;
+  }
+  if (surface.has(on)) {
+    // Somebody else can have answered it meanwhile. Then these words still count.
+    const question = surface.copy.notes.has(answers ?? "")
+      ? [{ id: answers ?? "", says: null }]
+      : [];
+    surface.make([], { notes: [...question, { id, says, on }] });
+  } else {
+    surface.lose(on);
   }
 }
 /** Writes a sentence on the board, or lets it say or stand something else. Without words, it goes away. */
@@ -84,7 +122,7 @@ export function say(surface: Surface, id: string, words: string, at: Point): voi
   const says = words.trim();
   if (says === "") {
     if (before) {
-      surface.make([], { notes: [{ id, says: null }] });
+      takeAway(surface, id);
     }
     return;
   }
