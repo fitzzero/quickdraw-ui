@@ -103,14 +103,29 @@ it("anchors unplaced pages where they stood on the first placed stroke, and undo
   expect(ada.places.get("B")).toEqual([520, 10]);
   expect(ada.places.get("D")).toEqual([0, 974]);
 
-  // Placing a sentence on a text-only board also anchors all pages, and undo removes only the sentence.
+  // Placing a sentence on a text-only board also anchors all pages, and undo removes the sentence.
   const wordsCopy = new Copy("ada", { n: 0, text, beside: {} });
   wordsCopy.make([], { notes: [{ id: "n1", says: "Hello", at: [420, 10] }] }, { seen });
   expect(wordsCopy.places.get("D")).toEqual([0, 974]);
   wordsCopy.undo();
   expect(wordsCopy.notes.size).toBe(0);
-  expect(wordsCopy.places.get("A")).toEqual([0, 0]);
-  expect(wordsCopy.places.get("D")).toEqual([0, 974]);
+  expect(wordsCopy.places.size).toBe(0);
+
+  // When another placed item arrived meanwhile, the anchored pages stay where they stood.
+  const keptCopy = new Copy("ada", { n: 0, text, beside: {} });
+  keptCopy.make([], { notes: [{ id: "n1", says: "Hello", at: [420, 10] }] }, { seen });
+  keptCopy.hear({
+    n: 1,
+    id: "b2",
+    page: "ben",
+    by: { id: "ben", name: "Ben" },
+    changes: [],
+    beside: { notes: [{ id: "n2", says: "World", at: [420, 60] }] },
+  });
+  keptCopy.undo();
+  expect(keptCopy.notes.has("n1")).toBe(false);
+  expect(keptCopy.places.get("A")).toEqual([0, 0]);
+  expect(keptCopy.places.get("D")).toEqual([0, 974]);
 });
 
 function* randomStrokes(copy: Copy, dice: Dice): Generator<Stroke> {

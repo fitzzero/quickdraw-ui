@@ -71,13 +71,6 @@ function defaultPlaces(
   places: ReadonlyMap<string, readonly [number, number]>,
   notes: ReadonlyMap<string, ActiveNote>,
 ): ReadonlyMap<string, readonly [number, number]> {
-  const pages = tree.boxes.map(
-    ({ name, kind, wide = 390, high = kind === "screen" ? 844 : 0 }) => ({
-      name,
-      wide,
-      high,
-    }),
-  );
   const known = new Map(places);
   const words = [...notes.values()].flatMap(({ id, at }) => {
     if (!at) {
@@ -86,6 +79,9 @@ function defaultPlaces(
     known.set(`"${id}`, at);
     return [{ name: `"${id}`, wide: 24, high: 30, isWords: true as const }];
   });
+  const pages = tree.boxes.map(
+    ({ name, kind, wide = 390, high = kind === "screen" ? 844 : 0 }) => ({ name, wide, high }),
+  );
   return arrange([...pages, ...words], known);
 }
 
@@ -328,6 +324,36 @@ function undoNotes(
   return next.length > 0 ? next : undefined;
 }
 
+function releaseAnchors(
+  mine: Beside["places"],
+  back: Beside["places"],
+  nextPlaces: Record<string, readonly [number, number] | null> | undefined,
+  nextNotes: readonly Note[] | undefined,
+  here: (path: string) => string,
+  places: ReadonlyMap<string, readonly [number, number]>,
+  notes: ReadonlyMap<string, ActiveNote>,
+): Record<string, readonly [number, number] | null> | undefined {
+  if (!mine) {
+    return nextPlaces;
+  }
+  const leftNotes = new Map(notes);
+  applyBeside(nextNotes && { notes: nextNotes }, new Map(), leftNotes);
+  if ([...leftNotes.values()].some((n) => n.at !== undefined)) {
+    return nextPlaces;
+  }
+  const anchors = new Map(
+    Object.entries(mine).flatMap(([k, at]) =>
+      at && !(k in (back ?? {})) ? [[here(k), at] as const] : [],
+    ),
+  );
+  const left = new Map(places);
+  applyBeside(nextPlaces && { places: nextPlaces }, left, new Map());
+  if (anchors.size === 0 || [...left].some(([k, at]) => !isSame(at, anchors.get(k)))) {
+    return nextPlaces;
+  }
+  return { ...nextPlaces, ...Object.fromEntries([...left.keys()].map((k) => [k, null])) };
+}
+
 /** Works out which parts of `besideBack` still belong to `mine` and still change the board. */
 export function undoBeside(
   afterTree: Tree,
@@ -356,7 +382,7 @@ export function undoBeside(
         : [],
     ),
   );
-  const nextPlaces = undoPlaces(
+  const rawPlaces = undoPlaces(
     afterTree,
     addedPages,
     mineBeside?.places,
@@ -366,6 +392,15 @@ export function undoBeside(
     stays,
   );
   const nextNotes = undoNotes(afterTree, mineBeside?.notes, besideBack.notes, here, notes);
+  const nextPlaces = releaseAnchors(
+    mineBeside?.places,
+    besideBack.places,
+    rawPlaces,
+    nextNotes,
+    here,
+    places,
+    notes,
+  );
   if (!nextPlaces && !nextNotes) {
     return undefined;
   }

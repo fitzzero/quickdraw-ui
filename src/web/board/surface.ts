@@ -13,7 +13,7 @@ import {
   type View,
   WORDS_GAP,
 } from "#board/view";
-import { type Follow, givesPlace, Strokes } from "#board/strokes";
+import { type Follow, Strokes } from "#board/strokes";
 import { around, arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
 import type { Act } from "#web/board/act";
 import type { Choice, Drawn } from "#web/board/choice";
@@ -152,13 +152,13 @@ export class Surface {
     whole?: true,
   ): boolean {
     [this.last, this.choice] = [undefined, undefined];
-    const seen = givesPlace(beside)
-      ? new Map(
-          this.sheets.all.map(
-            ({ name, place }) => [name, [Math.round(place[0]), Math.round(place[1])]] as const,
-          ),
-        )
-      : undefined;
+    const seen =
+      beside &&
+      new Map(
+        this.sheets.all.map(
+          ({ name, place: [x, y] }) => [name, [Math.round(x), Math.round(y)]] as const,
+        ),
+      );
     return this.canDraw && this.strokes.make(changes, beside, whole, seen);
   }
   undo(isRedo = false): void {

@@ -63,56 +63,46 @@ export class Stands {
         isStill,
       );
     }
-    this.low = Math.min(pane.high - pane.bottom, seen - EDGE);
-    this.standAll(all, typed, this.room(pane), isNarrow);
-  }
-  private checkMotion(view: View): boolean {
-    const { surface } = this;
-    if (surface.isPushed && view !== this.seen) {
-      clearTimeout(this.timer);
-      this.timer = window.setTimeout(() => {
-        this.timer = 0;
-        surface.isPushed = false;
-        this.onRest();
-      }, REST);
-    }
-    this.seen = view;
-    const isMoving =
-      surface.isPushed ||
-      surface.act instanceof Pan ||
-      surface.goal !== undefined ||
-      surface.ahead !== undefined;
-    if (!isMoving) {
-      clearTimeout(this.timer);
-      this.timer = 0;
-    }
-    return isMoving;
-  }
-  private standAll(
-    all: readonly Bubble[],
-    typed: Bubble | undefined,
-    room: Rect,
-    isNarrow: boolean,
-  ): void {
-    const { surface } = this;
-    const { view, pane } = surface;
-    const bottom = this.low;
+    const room = this.room(pane);
+    const bottom = Math.min(pane.high - pane.bottom, seen - EDGE);
+    this.low = bottom;
     for (const one of all) {
       const box = where(surface, one.said.on);
       if (!one.at && one.hasBubble && !isNarrow) {
-        const seed: Point = box ? [end(box, 0) + EDGE, box.y] : [room.x, room.y];
-        one.at = onBoard(view, pane, putIn(one.own, room, seed));
+        one.at = onBoard(
+          view,
+          pane,
+          putIn(one.own, room, box ? [end(box, 0) + EDGE, box.y] : [room.x, room.y]),
+        );
       }
       let [x, y] = onPane(view, pane, one.at ?? NOWHERE);
       if (isNarrow) {
         [x, y] = [EDGE, this.low - one.own.high];
-        this.low = one.hasBubble ? y - EDGE : this.low;
+        this.low -= +one.hasBubble * (one.own.high + EDGE);
       } else {
         [x, y] = putIn(one.own, room, [x, y]);
         y = one === typed ? Math.min(y, bottom - one.own.high) : y;
       }
       one.stand([x, y], box);
     }
+  }
+  private checkMotion(view: View): boolean {
+    const { surface } = this;
+    if (surface.isPushed && view !== this.seen) {
+      clearTimeout(this.timer);
+      this.timer = window.setTimeout(() => {
+        surface.isPushed = false;
+        this.onRest();
+      }, REST);
+    }
+    this.seen = view;
+    const busy = Boolean(
+      surface.isPushed || surface.act instanceof Pan || surface.goal || surface.ahead,
+    );
+    if (!busy) {
+      clearTimeout(this.timer);
+    }
+    return busy;
   }
   /** Finds a place for each. While the view stays the same, whoever has a free one keeps it. */
   private settle(all: readonly Bubble[], typed: Bubble | undefined, isStill: boolean): void {

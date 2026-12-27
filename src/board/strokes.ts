@@ -1,7 +1,6 @@
 // What this open page does to the drawing, stroke by stroke, and what comes back from others. Its own strokes
 // show at once. The wire gets one after another. When the line breaks on the way, the same stroke goes again
 // once the whole board has come again, and the server knows it by its number. So it's never there twice.
-export { givesPlace } from "#board/beside";
 import type { Change } from "#bones/act";
 import { Copy } from "#board/copy";
 import { type Moved, now } from "#board/follow";
@@ -74,9 +73,9 @@ export class Strokes {
       [this.isHealing, this.isOpen, this.isSending] = [true, false, false];
       this.turn += 1;
       this.leave?.();
-      this.leave = this.wire.follow((next) => this.hear(next));
+      this.open();
       if (this.isOver && copy.mine.length === 0) {
-        this.leave();
+        this.leave?.();
       }
       return;
     } else {
