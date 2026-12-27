@@ -5,7 +5,7 @@ import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { writeText } from "#bones/text";
-import { entries, equal, type Tree } from "#bones/tree";
+import { entries, equal, type Lines, mostOf, type Tree } from "#bones/tree";
 import {
   type About,
   aboutBox,
@@ -15,7 +15,7 @@ import {
   type There,
   thereIn,
 } from "#board/about";
-import { flagged, inRow } from "#board/adjust-how";
+import { flagged, inRow, lined } from "#board/adjust-how";
 import { canStandAt, filled, placed, type Spot } from "#board/adjust-place";
 import { sized } from "#board/adjust-size";
 import { asExample, onlyIn } from "#board/adjust-state";
@@ -176,6 +176,78 @@ it("turns a row into a column, and nothing in it is gone after that", () => {
   expect(Math.min(...kids(row))).toBeGreaterThan(10);
 });
 
+const FIELDS = `Page: screen, 390 x 844
+  Name: field "Your name"
+  About: field "A few words about you", 6 lines
+  Note: field "For later", 200 high
+  Bar: row
+    Message: field "Write a message", rest, up to 5 lines
+    "Send": button, bottom
+  Again: same as Page.About
+  Long: field "Everything", rest
+`;
+it("says how many lines a field has, and what makes it so high", () => {
+  const laid = pageOf(FIELDS);
+  const lines = (path: string): unknown => about(laid, path).lines;
+  expect(lines("Page.Name")).toEqual({ count: 1, grows: false });
+  expect(lines("Page.About")).toEqual({ count: 6, grows: false });
+  expect(lines("Page.Bar.Message")).toEqual({ count: 5, grows: true });
+  // When something else says how high it is, that's as many as fit.
+  expect(lines("Page.Note")).toEqual({ count: 8, grows: false });
+  expect(lines("Page.Long")).toEqual({ count: 6, grows: false });
+  // A button has none, and neither has whatever repeats a field.
+  expect(lines("Page.Bar.Send")).toBeUndefined();
+  expect(lines("Page.Again")).toBeUndefined();
+  expect(says(laid, "Page.Name")[1]).toBe("44 as its words");
+  expect(says(laid, "Page.About")[1]).toBe("154 as its lines");
+  // It's as high as when the page opens.
+  expect(says(laid, "Page.Bar.Message")[1]).toBe("44 as its lines");
+  expect(says(laid, "Page.Note")[1]).toBe("200");
+  expect(says(laid, "Page.Again")[1]).toBe("154 as its lines");
+  // Only the part itself can say that it has none.
+  expect(about(laid, "Page.About").sizes[1].could).toContain("content");
+  expect(about(laid, "Page.Again").sizes[1].could).toEqual(["number", "lines", "rest"]);
+});
+
+it("gives a field as many lines as somebody wants, and nothing else says how high it is then", () => {
+  const laid = pageOf(FIELDS);
+  const with_ = (path: string, lines: Lines, from = laid): string =>
+    lineOf(after(from, lined(from, path, lines)), path.split(".").at(-1) ?? "");
+  expect(with_("Page.Name", 3)).toBe('Name: field "Your name", 3 lines');
+  expect(with_("Page.Name", { upTo: 5 })).toBe('Name: field "Your name", up to 5 lines');
+  expect(with_("Page.About", { upTo: 6 })).toBe(
+    'About: field "A few words about you", up to 6 lines',
+  );
+  expect(with_("Page.Note", 3)).toBe('Note: field "For later", 3 lines');
+  expect(with_("Page.Long", 4)).toBe('Long: field "Everything", 4 lines');
+  // One line is what most fields have. So nothing says that, whatever has made it higher.
+  expect(with_("Page.About", 1)).toBe('About: field "A few words about you"');
+  expect(with_("Page.Note", 1)).toBe('Note: field "For later"');
+  expect(with_("Page.Long", 1)).toBe('Long: field "Everything"');
+  // In a row, it still takes the rest of the width.
+  expect(with_("Page.Bar.Message", 1)).toBe('Message: field "Write a message", rest');
+  expect(with_("Page.Bar.Message", 3)).toBe('Message: field "Write a message", 3 lines, rest');
+  // It's like that already, or nobody can write in there.
+  for (const [path, lines] of [
+    ["Page.Name", 1],
+    ["Page.About", 6],
+    ["Page.Bar.Message", { upTo: 5 }],
+    ["Page.Bar.Send", 3],
+    ["Page.Again", 3],
+  ] as const) {
+    expect(lined(laid, path, lines), path).toEqual([]);
+  }
+  // Another size takes the place of its lines.
+  const typed = (to: By | number): string =>
+    lineOf(after(laid, sized(laid, "Page.About", 1, to as number)), "About");
+  expect(typed(100)).toBe('About: field "A few words about you", 100 high');
+  expect(typed("content")).toBe('About: field "A few words about you"');
+  expect(typed("lines")).toBe(lineOf(laid, "About"));
+  // Below each other, a field with lines still has them. Its width was only a word for the row.
+  const column = after(laid, inRow(laid, "Page.Bar", false));
+  expect(lineOf(column, "Message")).toBe('Message: field "Write a message", up to 5 lines');
+});
+
 const SPOTS = ["start", "middle", "end"] as const;
 /** Whatever somebody could choose for a box is so afterwards. Counts how often that was tried. */
 class Tries {
@@ -192,6 +264,7 @@ class Tries {
   }
   all(): number {
     this.sizes();
+    this.lines();
     this.places();
     this.ways();
     this.kinds();
@@ -210,6 +283,14 @@ class Tries {
         const isSame = next.by === to || (to === "number" && (isFull || changes.length === 0));
         expect(isSame, `${path}, ${way}: ${by} to ${to}, and it is ${next.by}`).toBe(true);
       }
+    }
+  }
+  private lines(): void {
+    const { laid, path, now } = this;
+    for (const lines of now.lines ? [1, 3, { upTo: 4 }] : []) {
+      const next = this.does(lined(laid, path, lines)).lines;
+      const said = { count: mostOf(lines), grows: typeof lines !== "number" };
+      expect(next, `${path} with ${JSON.stringify(lines)}`).toEqual(said);
     }
   }
   private places(): void {

@@ -1,6 +1,7 @@
 // The focus goes where one goes on: whoever presses "Rename" can type, and after "Save" the keyboard is back there.
 import { expect, type Page, test } from "playwright/test";
 import type { Setter, State as Members } from "../demo/members/screen";
+import { costs, countIn, PICTURE, rests } from "./counts";
 import type { App } from "./onward-app";
 import {
   always,
@@ -234,6 +235,18 @@ always("the words of a field can come a moment later as well", async (page) => {
   await expectNow(page, { marked: "" });
 });
 
+always("in a field with many lines, one goes on at the end", async (page) => {
+  await set(page, { things: ["Tea"] });
+  await button(page, "Write").click();
+  const note = field(page, "Note");
+  await expect(note).toBeFocused();
+  // Nobody wants to lose a whole letter with the first key.
+  await page.keyboard.type("!");
+  await expect(note).toHaveValue("Tea is out.\nMilk as well.!");
+  await page.keyboard.press("Escape");
+  await expectNow(page, { on: "Write", hasRing: true });
+});
+
 always("a menu leads to the field, and gives the focus back without one", async (page) => {
   await HANDS["the keyboard"](button(page, "More", "Cleo"));
   await expectNow(page, { on: "Rename" });
@@ -431,6 +444,27 @@ test("a row that gets it on its way glides on, and nothing scrolls for that", as
   await page.clock.runFor(300);
   expect(await topOf("Dan")).toBeCloseTo(end, 0);
   expect(await list.evaluate(({ scrollTop }) => scrollTop)).toBe(30);
+});
+
+test("whoever goes on in a field costs one picture, and so does the way back", async ({ page }) => {
+  await countIn(page);
+  // The rows below one that goes would glide otherwise.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/members/index.html?shipped");
+  await expect(page.locator("canvas")).toBeVisible();
+  // With the keyboard, because a button that the mouse holds down is a picture as well.
+  const press = (key: string) => (): Promise<void> => page.keyboard.press(key);
+  await page.getByRole("button", { name: "Rename" }).nth(2).focus();
+  await rests(page);
+  await costs(page, press("Enter"), PICTURE);
+  await expect(page.getByRole("textbox", { name: "Name" })).toBeFocused();
+  await costs(page, press("Escape"), PICTURE);
+  await expect(page.getByRole("button", { name: "Rename" }).nth(2)).toBeFocused();
+  // Its row goes, and the next one has the focus.
+  await page.getByRole("button", { name: "Remove" }).nth(2).focus();
+  await rests(page);
+  await costs(page, press("Enter"), PICTURE);
+  await expect(page.getByRole("button", { name: "Remove" }).nth(2)).toBeFocused();
 });
 
 test("a key that somebody holds down has pressed once", async ({ page }) => {

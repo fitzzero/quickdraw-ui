@@ -19,7 +19,7 @@ const isThere = (one: Element): boolean =>
 /** Only the element that has the focus can have any of this. */
 const LENT = '[style*="outline"],[tabindex="-1"]:not(.v,dialog,[data-press])';
 /** These bring a field, and nobody has to press anything else to type into it. */
-const BRINGS = ["Edit", "Rename", "Add", "Add one"];
+const BRINGS = ["Edit", "Rename", "Add", "Add one", "Write"];
 
 /** The browser has done all that it does by itself, but hasn't drawn yet. */
 const soon = (): Promise<unknown> =>
@@ -30,10 +30,12 @@ const soon = (): Promise<unknown> =>
   });
 const picture = (): Promise<unknown> => new Promise(requestAnimationFrame).then(soon);
 
-/** Whether it's a field, and its first letter would replace all that is in there. */
-const isMarked = (one: Element): boolean =>
-  one instanceof HTMLInputElement &&
-  one.selectionStart === 0 &&
+const isField = (one: unknown): one is HTMLInputElement | HTMLTextAreaElement =>
+  one instanceof HTMLInputElement || one instanceof HTMLTextAreaElement;
+/** Whether it's a field, and one begins there as one should: with all words marked, or behind many lines. */
+const isBegun = (one: Element): boolean =>
+  isField(one) &&
+  one.selectionStart === (one instanceof HTMLInputElement ? 0 : one.value.length) &&
   one.selectionEnd === one.value.length;
 /** What it is, and in which row. */
 function nameOf(one: Element): string {
@@ -41,7 +43,7 @@ function nameOf(one: Element): string {
     return "nothing";
   }
   const first = one.closest(".r")?.querySelector("span,input");
-  const row = first instanceof HTMLInputElement ? first.value : first?.textContent;
+  const row = isField(first) ? first.value : first?.textContent;
   const words = one.getAttribute("aria-label") ?? one.textContent?.slice(0, 20);
   return `${one.localName} "${words}"${row ? ` of ${row}` : ""}`;
 }
@@ -59,8 +61,8 @@ class Walk {
     app.after = this.below(3) === 0 ? Infinity : 0;
     app.set({
       ...{ is: "shown", draft: "", why: "", people: this.people, menu: null, sure: null },
-      ...{ news: false, thanks: false, step: 0, things: [], canStop: false },
-      ...{ closesLast: this.below(2) === 0, listens: this.below(2) === 0 },
+      ...{ news: false, thanks: false, step: 0, things: [], isWriting: false, canStop: false },
+      ...{ closesLast: this.below(2) === 0, listens: this.below(2) === 0, isOff: false },
     });
   }
   /** A whole number below that. */
@@ -107,7 +109,7 @@ class Walk {
       return "something is left behind";
     }
     const brings = isPressedGone && BRINGS.includes(pressed?.textContent ?? "") && app.after === 0;
-    return brings && !isMarked(now) ? "nobody can type" : "";
+    return brings && !isBegun(now) ? "nobody can type" : "";
   }
 
   // --- what somebody does
@@ -143,7 +145,7 @@ class Walk {
     if (isFree && key === "Enter" && now instanceof HTMLButtonElement) {
       this.pressed = now;
       now.click();
-    } else if (key === "x" && now instanceof HTMLInputElement) {
+    } else if (key === "x" && isField(now) && !now.readOnly) {
       now.value = this.pick(["", "x", "Night"]) as string;
       now.dispatchEvent(new InputEvent("input", { bubbles: true }));
     }
@@ -161,7 +163,8 @@ class Walk {
     const change = this.pick<Partial<State>>([
       ...lists.map((all) => ({ people: all })),
       ...[{ is: "shown" } as const, { is: "changing", draft: id } as const],
-      ...[{ news: at < 3 }, { menu: null }, { sure: null }, { step: at % 3 }, { step: 0 }],
+      ...[{ news: at < 3 }, { menu: null }, { sure: null }, { isOff: at < 2 }],
+      ...[{ step: at % 3 }, { step: 0 }, { things: ["Tea", "Milk"].slice(at % 3) }, { things: [] }],
     ]);
     this.people = change?.people ?? people;
     this.story.push(`other ${JSON.stringify(change).slice(0, 80)}`);

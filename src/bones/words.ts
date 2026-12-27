@@ -7,6 +7,7 @@ import {
   KINDS,
   packedStates,
   PLACES,
+  sayLines,
   type Side,
   SIDES,
   statesOf,
@@ -42,6 +43,8 @@ const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["example", () => ({ example: true })],
   ["# x #", (wide, high) => ({ wide: Number(wide), high: Number(high) })],
   ...SIZES.map((fact) => [`# ${fact}`, (size: string) => ({ [fact]: Number(size) })] as const),
+  ["# lines", (lines) => ({ lines: Number(lines) })],
+  ["up to # lines", (upTo) => ({ lines: { upTo: Number(upTo) } })],
   ...FLAGS.map((fact) => [fact, () => ({ [fact]: true })] as const),
   [FROM_THE_END, () => ({ scrolls: "from the end" })],
   ["over @", (over) => ({ over })],
@@ -55,6 +58,8 @@ const OTHER_WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["# tall", (high) => ({ high: Number(high) })],
   ["height:? #", (high) => ({ high: Number(high) })],
   ["width:? #", (wide) => ({ wide: Number(wide) })],
+  ["# line", (lines) => ({ lines: Number(lines) })],
+  ["up to # line", (upTo) => ({ lines: { upTo: Number(upTo) } })],
   ["scrolls (?:from|at) (?:the |its )?(?:end|bottom)", () => ({ scrolls: "from the end" })],
 ];
 const PATTERNS = [...WORDS, ...OTHER_WORDS].map(([says, means]) => {
@@ -159,6 +164,7 @@ const SAYS: readonly Say[] = [
     [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)].flat().join(" "),
   ({ example }) => (example ? "example" : ""),
   saySize,
+  ({ lines }) => (lines === undefined ? "" : sayLines(lines)),
   sayThick,
   ...FLAGS.map(
     (fact): Say =>

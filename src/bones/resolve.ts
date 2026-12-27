@@ -11,8 +11,10 @@ import {
   type Entry,
   entries,
   isUsed,
+  mostOf,
   type Near,
   packedStates,
+  sayLines,
   speaks,
   statesOf,
   type Tree,
@@ -177,6 +179,7 @@ function* wrongFlags(box: Box): Generator<Mistake> {
 function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   const { name, kind, words, example, row, inside = [], same } = box;
   yield* wrongSizes(box);
+  yield* wrongLines(box);
   yield* wrongFlags(box);
   yield* wrongRest(box, around);
   yield* wrongOnlyIn(box, around);
@@ -221,7 +224,10 @@ function* wrongRest(box: Box, around: Box | undefined): Generator<Mistake> {
   }
 }
 /** Why a box can't take the rest in the one around it, if it can't. */
-export function whyNoRest({ wide, high, at }: Box, { row, scrolls }: Box): string | undefined {
+export function whyNoRest(
+  { wide, high, lines, at }: Box,
+  { row, scrolls }: Box,
+): string | undefined {
   if (scrolls) {
     return ": in a box that scrolls, there is no end to the room";
   }
@@ -229,9 +235,29 @@ export function whyNoRest({ wide, high, at }: Box, { row, scrolls }: Box): strin
   if (size !== undefined) {
     return ` and be ${size} ${word}`;
   }
+  if (!row && lines !== undefined) {
+    return ` and be ${sayLines(lines)} high`;
+  }
   return sitsAt(at, way) === "fill"
     ? undefined
     : ` and sit at the ${at}: it's as ${word} as all the room there is`;
+}
+export const ONLY_FIELD = "only a field can say how many lines it has";
+/** Whether a box can say how many lines it has. What one only reads is as high as its words. */
+export const canHaveLines = ({ kind }: Pick<Box, "kind">): boolean => kind === "field";
+/** Lines say how high a field is, so nothing else can say it there. */
+function* wrongLines(box: Box): Generator<Mistake> {
+  const { name, high, lines } = box;
+  if (lines === undefined) {
+    return;
+  }
+  const isTwice = `"${name}" can't be ${high} high and ${sayLines(lines)} high`;
+  const why =
+    (canHaveLines(box) ? wrongSize("lines", mostOf(lines)) : ONLY_FIELD) ??
+    (high === undefined ? undefined : isTwice);
+  if (why !== undefined) {
+    yield [why, { lines }];
+  }
 }
 /** Every number is a whole one above 0. Which way it goes, a word says. */
 function* wrongSizes({ wide, high, thick, turned }: Box): Generator<Mistake> {

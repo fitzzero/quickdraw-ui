@@ -1,7 +1,7 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
-import type { Press, Rows } from "#draw/needs";
-import { type Cell, type Cells, type Scope, wordsOf } from "#engine/page";
+import type { Field, Press, Rows } from "#draw/needs";
+import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import { isUsed, statesOf } from "#bones/tree";
 
@@ -29,7 +29,7 @@ export interface Part {
   readonly y: number[];
   readonly w: number[];
   readonly h: number[];
-  /** How often a box came, went, or got other words. */
+  /** How often a box came, went, or got other words, or a field another height by them. */
   changes: number;
   /** How often `layOut` found another place or size for a box. Whoever drew it before that does it again. */
   moves: number;
@@ -154,7 +154,7 @@ export interface Hands {
   readonly onPress?: Press;
   readonly to?: string;
   readonly value?: string;
-  readonly onType?: (text: string) => void;
+  readonly onType?: Field["onType"];
   readonly onEnter?: () => void;
   readonly onEscape?: () => void;
   readonly onLeave?: () => void;
@@ -185,8 +185,14 @@ export function isOff({ box, needed }: Cell, given: unknown): boolean {
   // Alone, a text can also be the words that the drawing leaves out.
   const { onPress, to, onType, onToggle } =
     needed?.own[0] === "says" && !isObject(given) ? {} : handsOf(given);
-  return onPress === null || (box.disabled === true && !(onPress ?? to ?? onType ?? onToggle));
+  const isByCode = onPress === null || onType === null;
+  return isByCode || (box.disabled === true && !(onPress ?? to ?? onType ?? onToggle));
 }
 /** Whether a switch is on, or a button or a link the one that somebody has chosen. Code counts more than the drawing. */
 export const isOn = ({ box }: Cell, given: unknown): boolean =>
   (handsOf(given).on ?? box.on) === true;
+/** What stands in a field. One line has no other one below it, and a browser leaves out whatever ends one by itself. */
+export function typedIn(cell: Cell, given: unknown): string {
+  const { value = "" } = handsOf(given);
+  return isRolling(cell) ? value.replaceAll(/\r\n?/g, "\n") : value.replaceAll(/[\r\n]/g, "");
+}

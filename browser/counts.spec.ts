@@ -49,24 +49,28 @@ test("one change is one picture", async ({ page }) => {
   await costs(page, () => page.keyboard.press("Enter"), PICTURE);
 });
 
-test("whoever goes on in a field costs one picture, and so does the way back", async ({ page }) => {
-  // The rows below one that goes would glide otherwise.
+test("in a field that grows, only a letter that begins a new line costs a picture", async ({
+  page,
+}) => {
+  await openChats(page);
+  const field = page.getByRole("textbox", { name: "Write a message" });
+  await field.click();
+  await page.keyboard.type("Hello Ada");
+  await page.mouse.move(200, 400);
+  await rests(page);
+  await costs(page, () => page.keyboard.press("a"), NOTHING);
+  await costs(page, () => page.keyboard.press("Backspace"), NOTHING);
+  // The field and the list above it have another height, and that's one picture, right with the letter.
+  await costs(page, () => page.keyboard.press("Shift+Enter"), { ...PICTURE, writes: 0 });
+  await costs(page, () => page.keyboard.press("a"), NOTHING);
+  await costs(page, () => page.keyboard.press("Backspace"), NOTHING);
+  await costs(page, () => page.keyboard.press("Backspace"), { ...PICTURE, writes: 0 });
+  await page.keyboard.press("Shift+Enter");
+  // Once it's sent, the words go, and so does the room that they had. The others would glide away for the new chat: see below.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/members/index.html?shipped");
-  await expect(page.locator("canvas")).toBeVisible();
-  // With the keyboard, because a button that the mouse holds down is a picture as well.
-  const press = (key: string) => (): Promise<void> => page.keyboard.press(key);
-  await page.getByRole("button", { name: "Rename" }).nth(2).focus();
   await rests(page);
-  await costs(page, press("Enter"), PICTURE);
-  await expect(page.getByRole("textbox", { name: "Name" })).toBeFocused();
-  await costs(page, press("Escape"), PICTURE);
-  await expect(page.getByRole("button", { name: "Rename" }).nth(2)).toBeFocused();
-  // Its row goes, and the next one has the focus.
-  await page.getByRole("button", { name: "Remove" }).nth(2).focus();
-  await rests(page);
-  await costs(page, press("Enter"), PICTURE);
-  await expect(page.getByRole("button", { name: "Remove" }).nth(2)).toBeFocused();
+  await costs(page, () => page.keyboard.press("Enter"), PICTURE);
+  await expect(field).toHaveValue("");
 });
 
 test("a new size of the window is one picture as well", async ({ page }) => {

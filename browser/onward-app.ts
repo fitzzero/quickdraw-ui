@@ -39,12 +39,16 @@ export interface State {
   readonly step: number;
   /** A list in which all that one can use is always there. */
   readonly things: readonly string[];
+  /** Above it, there is a field for many lines. */
+  readonly isWriting: boolean;
   /** While an answer is on its way, one can stop it. */
   readonly canStop: boolean;
   /** A menu closes only when all else has changed the page. */
   readonly closesLast: boolean;
   /** Code wants to hear of Escape in a field, and when somebody has left it. */
   readonly listens: boolean;
+  /** Nobody can type the title right now. */
+  readonly isOff: boolean;
 }
 /** What the window has of it. */
 export interface App {
@@ -116,6 +120,10 @@ const Desk = drawing({
     }),
   }),
   Shop: screen({
+    About: row.states({
+      shown: { Write: button("Write") },
+      changing: { Note: field("Note").high(90).rest },
+    }),
     Things: column.rest.scrolls({
       Thing: row.many({ Count: field("Count").rest, Less: button("Less") }),
     }),
@@ -133,9 +141,10 @@ let state: State = {
     thanks: false,
     step: 0,
     things: [],
+    isWriting: false,
   },
   people: "Ada Ben Cleo Dan Ella Finn Gia Hugo".split(" ").map((id) => ({ id })),
-  ...{ canStop: false, closesLast: false, listens: true },
+  ...{ canStop: false, closesLast: false, listens: true, isOff: false },
 };
 export const app: App = { set, after: 0, answers: [], heard: [], moveIn };
 function set(change: Partial<State>): void {
@@ -180,8 +189,15 @@ const withOneMore = ({ people }: State): Partial<State> => {
   const id = isIn(people, "Zoe") ? `Zoe ${app.heard.length}` : "Zoe";
   return { people: [...people, { id, draft: id }] };
 };
-const shopWith = (things: readonly string[]): Filled =>
+const shopWith = ({ things, isWriting, draft }: State): Filled =>
   fill(Desk, "Shop", {
+    About: isWriting ? "changing" : "shown",
+    Write: hear("Write", { isWriting: true, draft: "Tea is out.\nMilk as well." }),
+    Note: {
+      value: draft,
+      onType: (words) => set({ draft: words }),
+      onEscape: hear("Escape note", { isWriting: false }),
+    },
     Thing: each(things, (thing) => ({
       Count: { value: "1", onType: () => undefined, onLeave: hear(`left ${thing}`) },
       Less: hear(`Less ${thing}`),
@@ -197,7 +213,7 @@ const formAt = ({ step, draft }: State): Filled =>
     Finish: ask("Finish", () => ({ step: 0 })),
   });
 const pageNow = (now: State): Filled =>
-  now.things.length > 0 ? shopWith(now.things) : now.step > 0 ? formAt(now) : deskWith(now);
+  now.things.length > 0 ? shopWith(now) : now.step > 0 ? formAt(now) : deskWith(now);
 function deskWith(now: State): Filled {
   const { is, draft, people, menu, sure, why, news, thanks, canStop, closesLast, listens } = now;
   return fill(Desk, "Desk", {
@@ -220,7 +236,7 @@ function deskWith(now: State): Filled {
     Name: "Night walk",
     "New name": {
       value: draft,
-      onType: (words) => set({ draft: words }),
+      onType: now.isOff ? null : (words) => set({ draft: words }),
       onEnter: ask("Enter", () => back),
       onEscape: hear("Escape", back),
       ...(listens && { onLeave: hear("left", back) }),

@@ -5,9 +5,8 @@
 // It isn't a second React. Every box has its element from the start, hidden while it isn't there, so
 // `follow` only writes what is different. Rows are the only thing that comes, goes and moves. Of a long
 // list, only those around what one sees are there. In the place of the others there's nothing but room.
-import type { Rows } from "#draw/needs";
 import type { Spot } from "#engine/flesh";
-import { givenTo, handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
+import { givenTo, newPart, type Part, rowsOf, take } from "#engine/given";
 import { type Id, List } from "#engine/list";
 import {
   canLift,
@@ -20,6 +19,7 @@ import {
 } from "#engine/page";
 import { labelOf, namesOf, pageHtml, placeOf, rowHtml, saidOf } from "#twin/html";
 import type { Faces } from "#web/faces";
+import { Fields } from "#web/fields";
 import { focusedIn, focusFirst, GONE, isMarked, moveBefore } from "#web/focus";
 import { setAll, setStop, setStops, sightOf } from "#web/rows";
 import { Sight } from "#web/still";
@@ -53,8 +53,7 @@ export class Twin {
   readonly part: Part;
   /** All the dialogs that it can have, from the back to the front. */
   readonly dialogs: readonly HTMLDialogElement[];
-  /** The field in which somebody is putting a word together out of several keys, as in Japanese. */
-  composing: Element | undefined;
+  readonly fields = new Fields(this);
   /**
    * How much bigger the page is on the screen than it says itself. It's 1, unless a page around it
    * makes it smaller.
@@ -149,11 +148,6 @@ export class Twin {
   isScrolled(view: Element): boolean {
     return this.scrolled.get(view) !== view.scrollTop + view.scrollLeft;
   }
-  /** The element that takes the typing. Where a field shares the rest, it stands one step further in. */
-  fieldAt(part: Part, at: number): HTMLInputElement {
-    const element = this.elementAt(part, at);
-    return (element.firstElementChild ?? element) as HTMLInputElement;
-  }
   /** What lies on top of something has an element around it, as large as what is below. */
   private coverOf(part: Part, cell: Cell): Element {
     const element = this.elementAt(part, cell.at);
@@ -188,7 +182,7 @@ export class Twin {
     if (!home) {
       return part.values;
     }
-    const rows = this.givenTo(home) as Rows<unknown>;
+    const rows = this.givenTo(home) as ReturnType<typeof rowsOf>;
     return this.held.get(home.part)?.lists.get(home.at)?.valuesOf(part, rows);
   }
   private fill(part: Part, values: unknown, home?: Spot): void {
@@ -321,6 +315,7 @@ export class Twin {
     dye();
     this.page = page;
     this.dress(this.part, page);
+    this.fields.fit();
     sight.hold();
     this.reach();
   }
@@ -353,6 +348,8 @@ export class Twin {
     this.step += 1;
     this.sight = sight;
     this.followPart(this.part, values, change);
+    // Code can write into a field that grows.
+    change.isMoved = this.fields.hasGrown() || change.isMoved;
     return change;
   }
   /**
@@ -364,6 +361,7 @@ export class Twin {
    */
   settle(isOwn = false): boolean {
     const { came, went } = this;
+    this.fields.fit();
     this.sight?.hold({ went, came, isOwn });
     this.sight = undefined;
     went.clear();
@@ -477,35 +475,12 @@ export class Twin {
       // Where other boxes stand in it, there is nothing to type into, and `boxHtml` says nothing either.
       return false;
     }
-    const element = isField ? this.fieldAt(part, at) : this.elementAt(part, at);
+    const element = (isField ? this.fields : this).elementAt(part, at);
     const isOther = setAll(element, saidOf(part, cell));
     this.isUsedAnew ||= isOther;
     const isShown = isFace(cell) && this.faces?.follow(this, part, cell) === true;
-    return (isField && this.write({ part, at })) || isOther || isShown;
+    return (isField && this.fields.write({ part, at })) || isOther || isShown;
   }
-  /** Whether a field shows something else than what code gives, because somebody has just typed it. */
-  isTyped({ part, at }: Spot): boolean {
-    const field = this.fieldAt(part, at);
-    return field !== this.composing && field.value !== valueOf(part, at);
-  }
-  /** Brings what stands in a field in line with what code gives. Says whether the picture shows that. */
-  write({ part, at }: Spot): boolean {
-    if (!this.isTyped({ part, at })) {
-      return false;
-    }
-    const field = this.fieldAt(part, at);
-    const value = valueOf(part, at);
-    const isTyping = field.matches(":focus");
-    // The cursor stays where it is, counted from the end: what somebody typed stands before it.
-    const behind = field.value.length - (field.selectionEnd ?? 0);
-    field.value = value;
-    if (isTyping) {
-      const cursor = Math.max(0, value.length - behind);
-      field.setSelectionRange(cursor, cursor);
-    }
-    return !isTyping;
-  }
-
   private followRows(part: Part, cell: Cell, change: Change): void {
     const { at } = cell;
     const list = this.listAt(part, at) as List;
@@ -614,7 +589,4 @@ export class Twin {
   }
 }
 const pixels = (room: number): string => (room > 0 ? `${room}px` : "");
-/** What a field should show. It's one line, and a browser leaves out everything that ends one. */
-const valueOf = ({ given }: Part, at: number): string =>
-  (handsOf(given[at]).value ?? "").replaceAll(/[\r\n]/g, "");
 const NOTHING: Change = { parts: new Set(), isMoved: false };

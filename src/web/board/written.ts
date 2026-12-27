@@ -1,6 +1,6 @@
 // What one can read on a page: the names of its boxes, their states and the words in them. The words of an arrow never
 // lie on any of that.
-import { labelOf, linesOn, statesOf } from "#board/labels";
+import { labelOf, readOn, statesOf } from "#board/labels";
 import type { Rect } from "#board/rect";
 import type { Part } from "#engine/given";
 import { READABLE } from "#web/board/paint";
@@ -31,7 +31,7 @@ export function writtenOn(sheet: Sheet, zoom: number, looks: Looks): readonly Re
     const isSaid = part.words[at] && box.kind !== "picture" && box.kind !== "model";
     const isRead = part.isThere[at] && isSaid && look.words.size * zoom >= READABLE;
     const label = labelOf(part, cell, lettering);
-    const lines = isRead ? linesOn(part, cell, ruler.linesOf(goal.part, at)) : [];
+    const lines = isRead ? readOn(part, cell, ruler.linesOf(goal.part, at)) : [];
     const states = statesOf(part, cell, lettering).map(({ rect }) => rect);
     return [...(label ? [label.rect] : []), ...states, ...lines];
   });

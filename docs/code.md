@@ -12,7 +12,7 @@
 | `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now                                                               |
 | `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                        |
 | `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                |
-| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`. `onEnter` can stay away. [More](#where-the-focus-goes)     |
+| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                          |
 | `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`                                                                                 |
 | `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures)                                                    |
 | `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                      |
@@ -73,6 +73,14 @@ const chats: Screen<State> = {
 - **In a list that [scrolls from the end](drawing.md#lists-states-and-what-scrolls),** what one sends oneself comes into sight wherever one was, as long as it's in the state when the press is over. So show it at once, and let the server confirm it later.
 - **A list of more than 200 rows** wants a height for them: [Speed](speed.md#long-lists).
 
+## Fields
+
+- **`onEnter` can stay away.** With it, Enter does that. In a field [with many lines](drawing.md#fields-with-many-lines), Shift+Enter begins a new line then, and without it, Enter does.
+- **With `onEscape`, that key is for the field,** and doesn't close the dialog around it.
+- **`onLeave` comes when somebody has gone elsewhere,** once their press is over. When that press takes the field away, as "Save" does, it stays quiet, also when "Save" has to wait for the server. A menu that opens from the field, a dialog above it and another window only borrow the focus.
+- **With `onType: null`, nobody can type there right now,** for instance while there is no connection. The field keeps its words, the focus and the cursor. So whoever was writing goes on as soon as there is a function again. Until then, it tells code nothing: no `onEnter`, no `onEscape`, no `onLeave`.
+- **Nobody gets pushed while a field grows.** Whoever is at the end of a chat above it stays there, and whoever has scrolled up sees the same as before.
+
 ## Pictures
 
 ```ts
@@ -129,8 +137,6 @@ const headOf = ({ title, draft }: Named, set: Setter<Named>) => {
 - **The focus goes where one goes on,** and no app writes a line for that. Whoever presses "Edit" can type: the field has the focus, all of its words are marked, and a phone opens its keys. After Enter, the focus is on "Edit" again. It's the same whenever something goes with a press: the first field that has come in its place gets the focus, or without one the first thing that one can use.
 - **It can also come a moment later,** when the app asks its server first: for two seconds at most, or until somebody presses, types or scrolls. But an iPhone only opens its keys for a field that is there when the press is over. So show it at once.
 - **What others change takes the focus from nobody.** When the box goes that has it, it waits at the nearest one that is still there. No key does anything by mistake there, and Tab goes on from there.
-- **With `onEscape`, that key is for the field,** and doesn't close the dialog around it.
-- **`onLeave` comes when somebody has gone elsewhere,** once their press is over. When that press takes the field away, as "Save" does, it stays quiet, also when "Save" has to wait for the server. A menu that opens from the field, a dialog above it and another window only borrow the focus.
 
 ## From one page to the next, and back
 

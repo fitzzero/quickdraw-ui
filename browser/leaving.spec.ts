@@ -122,6 +122,24 @@ always("when that has come to nothing, whatever somebody does next says it", asy
   await hears(page, ["left"]);
 });
 
+always("a field in which nobody can type right now says none of that", async (page) => {
+  // The words are on their way to a server, for instance.
+  await type(page);
+  await set(page, { isOff: true });
+  for (const key of ["Enter", "Escape"]) {
+    await page.keyboard.press(key);
+  }
+  await hears(page, []);
+  await expectNow(page, { on: title });
+  await button(page, "Mute").click();
+  await hears(page, ["Mute"]);
+  // It's a field like any other again.
+  await set(page, { isOff: false });
+  await field(page, title).click();
+  await page.keyboard.press("Tab");
+  await hears(page, ["left"]);
+});
+
 always("whatever comes with the field and goes with it belongs to it", async (page) => {
   // A new row brings both. The first one is still there until the server has answered.
   await set(page, { people: [{ id: "Zoe", draft: "Zoe" }] });

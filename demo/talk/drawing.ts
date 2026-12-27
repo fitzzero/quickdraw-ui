@@ -30,8 +30,8 @@ export default drawing({
       Hint: text("Say hello.").at("middle").onlyIn("empty"),
     }),
     Write: row({
-      Draft: field("Write a message").rest,
-      Send: button("Send"),
+      Draft: field("Write a message").rest.linesUpTo(5),
+      Send: button("Send").at("bottom"),
     }),
   }),
 });

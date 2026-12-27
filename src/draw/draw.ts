@@ -1,6 +1,14 @@
 // The words of a drawing as running code. Each one adds a fact and hands on a new chain.
 // words.ts has their types, and check.ts what the compiler refuses in a whole drawing.
-import { canBeExample, canBeOff, canBeOn, resolve, wrongSize } from "#bones/resolve";
+import {
+  canBeExample,
+  canBeOff,
+  canBeOn,
+  canHaveLines,
+  ONLY_FIELD,
+  resolve,
+  wrongSize,
+} from "#bones/resolve";
 import {
   type Arrow,
   type Box,
@@ -24,7 +32,7 @@ import {
   TWIN,
   WORDS_FIRST,
 } from "#draw/sentences";
-import type { Holder, Part, Plain, Says, SaysTurned, SaysUsed, Screen } from "#draw/words";
+import type { Holder, Part, Plain, Says, SaysField, SaysTurned, Screen } from "#draw/words";
 
 /** What a chain has said so far. */
 interface Said {
@@ -78,6 +86,10 @@ const WORDS = Object.create(null, {
   column: word((from) => hold(from, {})),
   wide: given((from, wide: number) => add(from, { wide })),
   high: given((from, high: number) => add(from, { high })),
+  lines: given((from, lines: number) => only(from, canHaveLines, ONLY_FIELD, { lines })),
+  linesUpTo: given((from, upTo: number) =>
+    only(from, canHaveLines, ONLY_FIELD, { lines: { upTo } }),
+  ),
   thick: given((from, thick: number) => add(from, { thick })),
   over: given((from, over: string) => add(from, { over })),
   at: given((from, at: Place) => add(from, { at })),
@@ -203,7 +215,7 @@ export const button: SaysTurned<"button"> = start({ kind: "button" });
 /** It leads to another page: `link("Home")`. Code says where, such as "/home". */
 export const link: SaysTurned<"link"> = start({ kind: "link" });
 /** Something to type into. Its words stand there while it's empty. */
-export const field: SaysUsed<"field"> = start({ kind: "field" });
+export const field: SaysField = start({ kind: "field" });
 /** A switch, to turn something on and off. */
 export const toggle: SaysTurned<"toggle"> = start({ kind: "toggle" });
 /** A 3D model. */

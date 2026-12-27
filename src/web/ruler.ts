@@ -2,11 +2,12 @@
 // again would only be a second opinion.
 import type { Part } from "#engine/given";
 import type { Ruler } from "#engine/layout";
+import { inContext, RIGHT_TO_LEFT } from "#web/context";
 import { hasCursor } from "#web/focus";
 import type { Twin } from "#web/twin";
 
-/** A piece of a line that is drawn on its own: from which letter to which, and where it begins. */
-export type Cut = readonly [from: number, to: number, x: number];
+/** A piece of a line that is drawn on its own, and where it begins. */
+export type Cut = readonly [says: string, x: number];
 /** One line, as letters of the words. Its place counts from the left of the room that they have. */
 export interface Line {
   readonly from: number;
@@ -74,6 +75,7 @@ export function newRuler(twin: Twin): WebRuler {
       known.room = room;
       return Math.max(1, linesOf(part, at).lines.length);
     },
+    typed: (part, at) => twin.fields.linesAt(part, at),
     rows: (part, at) => {
       const list = twin.listAt(part, at);
       return list?.isLong ? list.count : (list?.rows ?? []);
@@ -165,7 +167,12 @@ interface Row {
   left: number;
   right: number;
 }
-export function readLines(outside: HTMLElement, zoom: number): Lines {
+/** The lines in an element, or only some of them. */
+export function readLines(
+  outside: HTMLElement,
+  zoom: number,
+  [first, last]: readonly [from: number, to: number] = ALL,
+): Lines {
   const element = wordsIn(outside);
   const node = element.firstChild;
   if (!(node instanceof Text)) {
@@ -174,16 +181,27 @@ export function readLines(outside: HTMLElement, zoom: number): Lines {
   const words = node.data;
   const { direction, paddingLeft } = getComputedStyle(element);
   const left = element.getBoundingClientRect().left / zoom + Number.parseFloat(paddingLeft);
-  const rows = rowsIn(rectsOf(node, 0, words.length), zoom);
-  const starts = startsOf(node, rows, zoom);
-  const lines = rows.map((row, k): Line => {
+  // One more, because that one says where the last one ends.
+  const rows = rowsIn(rectsOf(node, 0, words.length), zoom).slice(first, last + 1);
+  const starts = startsOf(node, rows, zoom, first === 0);
+  const isRtl = direction === "rtl";
+  const isApart = APART.test(words);
+  const lines = rows.slice(0, last - first).map((row, k): Line => {
     const from = starts[k] ?? 0;
-    const to = endOf(words, from, starts[k + 1] ?? words.length);
-    const cuts = EAST.test(words) ? cutsOf(node, from, to, row.left, zoom) : undefined;
+    const next = starts[k + 1] ?? words.length;
+    const to = endOf(words, from, next);
+    const isOdd = hasInside(node, from, to, next);
+    const where = isOdd ? APART_OR_NOT_A_WORD : isApart ? APART : undefined;
+    const sayOf = (start: number, end: number): Cut => {
+      const all = [...rectsOf(node, start, end)].filter(({ width }) => width > 0);
+      const x = Math.min(...all.map((rect) => rect.left)) / zoom - row.left;
+      return [inContext(words, start, end, isRtl), Number.isFinite(x) ? x : 0];
+    };
+    const cuts = where && cutsOf(words, from, to, where, sayOf);
     return { from, to, x: row.left - left, wide: row.right - row.left, cuts };
   });
   const isBroken = starts.some((from, k) => k > 0 && words[from - 1] !== "\n");
-  return { words, lines, isBroken, isRtl: direction === "rtl" };
+  return { words, lines, isBroken, isRtl };
 }
 /** A browser gives a line in several pieces where the direction changes in it. */
 function rowsIn(rects: DOMRectList, zoom: number): readonly Row[] {
@@ -200,11 +218,17 @@ function rowsIn(rects: DOMRectList, zoom: number): readonly Row[] {
   }
   return rows;
 }
-/** With which letter each line begins. */
-function startsOf(node: Text, rows: readonly Row[], zoom: number): readonly number[] {
-  const starts = [0];
-  for (const { top } of rows.slice(1)) {
-    let low = (starts.at(-1) ?? 0) + 1;
+const ALL = [0, Number.POSITIVE_INFINITY] as const;
+/** With which letter each line begins. `isAtStart`: the first of them is the first one of all. */
+function startsOf(
+  node: Text,
+  rows: readonly Row[],
+  zoom: number,
+  isAtStart: boolean,
+): readonly number[] {
+  const starts = isAtStart ? [0] : [];
+  for (const { top } of rows.slice(starts.length)) {
+    let low = (starts.at(-1) ?? -1) + 1;
     let high = node.length - 1;
     while (low < high) {
       const middle = (low + high) >> 1;
@@ -229,6 +253,19 @@ function topAt(node: Text, at: number): number {
   }
   return Number.NEGATIVE_INFINITY;
 }
+/**
+ * Whether the room at the end of a line stands in the middle of what one sees. In Firefox, it stays with the last word, and
+ * when that is read from the right, there are others behind it. No canvas does that.
+ */
+function hasInside(node: Text, from: number, end: number, next: number): boolean {
+  const words = node.data;
+  if (end === next || words[next - 1] === "\n" || !RIGHT_TO_LEFT.test(words.slice(from, end))) {
+    return false;
+  }
+  const [last] = rectsOf(node, end - 1, end);
+  const [room] = rectsOf(node, end, next);
+  return room !== undefined && last !== undefined && room.width > 0 && room.left < last.left;
+}
 /** Without the room at its end, which no browser draws. */
 function endOf(words: string, from: number, next: number): number {
   let end = next;
@@ -238,27 +275,34 @@ function endOf(words: string, from: number, next: number): number {
   return end;
 }
 
-/** A canvas doesn't move two kana closer together, and a page does. So there we ask for each letter. */
-const EAST = /[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]/;
-function cutsOf(node: Text, from: number, to: number, left: number, zoom: number): readonly Cut[] {
+/**
+ * A canvas doesn't move two kana closer together, and a page does. And a tab is as wide as a space there. So for each of
+ * these letters we ask where it is.
+ */
+const APART = /[\t\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]/;
+const APART_OR_NOT_A_WORD = /[\s\p{P}\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]/u;
+/** Each of these letters by itself, and what stands between them. */
+function cutsOf(
+  words: string,
+  from: number,
+  to: number,
+  where: RegExp,
+  sayOf: (start: number, end: number) => Cut,
+): readonly Cut[] {
   const cuts: Cut[] = [];
-  const cut = (start: number, end: number): void => {
-    const x = (rectsOf(node, start, end)[0]?.left ?? left * zoom) / zoom - left;
-    cuts.push([start - from, end - from, x]);
-  };
   let open = from;
   for (let at = from; at < to; at++) {
-    if (!EAST.test(node.data[at] ?? "")) {
+    if (!where.test(words[at] ?? "")) {
       continue;
     }
     if (open < at) {
-      cut(open, at);
+      cuts.push(sayOf(open, at));
     }
-    cut(at, at + 1);
+    cuts.push(sayOf(at, at + 1));
     open = at + 1;
   }
   if (open < to) {
-    cut(open, to);
+    cuts.push(sayOf(open, to));
   }
   return cuts;
 }

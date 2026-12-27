@@ -285,6 +285,7 @@ it("lets code count more than the drawing, for whether something can be used, an
       Dead: button("Dead").disabled,
       Trips: link("Trips").disabled,
       Name: field("Name").disabled,
+      Find: field("Find"),
       Dark: toggle("Dark").on.disabled,
       Tab: button("Tab").on,
       Icon: button.disabled,
@@ -309,6 +310,11 @@ it("lets code count more than the drawing, for whether something can be used, an
   expect(is("Trips", "/trips")).toEqual(live);
   expect(is("Name", { value: "", onType: go })).toEqual(live);
   expect(is("Dark", { on: false, onToggle: go })).toEqual(live);
+  // Code can turn a field off as well, whatever stands in it.
+  expect(is("Find", { value: "", onType: go })).toEqual(live);
+  for (const name of ["Find", "Name"]) {
+    expect(is(name, { value: "Ada", onType: null, onEnter: go }), name).toEqual(off);
+  }
   // Its words alone are nothing to do.
   expect(is("Icon", { says: "Save" })).toEqual(off);
   expect(is("Icon", "Save")).toEqual(off);

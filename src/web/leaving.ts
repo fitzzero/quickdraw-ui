@@ -72,7 +72,7 @@ export class Leaving {
   }
   private look(): void {
     const { field, hand, isDown, stage, root } = this;
-    if (!field || isDown || stage.twin.composing === field) {
+    if (!field || isDown || stage.twin.fields.composing === field) {
       return;
     }
     this.hand = null;

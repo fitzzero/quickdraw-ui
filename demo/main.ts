@@ -383,7 +383,8 @@ document.addEventListener("keydown", (event) => {
   if (!one || event.defaultPrevented) {
     return;
   }
-  if (isArrow && !(target instanceof HTMLInputElement)) {
+  const isTyping = target instanceof Element && target.matches("input,textarea");
+  if (isArrow && !isTyping) {
     event.preventDefault();
     // Held down, it flips one page after the other.
     const from = heading ?? at;

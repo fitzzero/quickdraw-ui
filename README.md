@@ -123,7 +123,7 @@ npx vite
 ## What it can't do yet
 
 - **There is no player for iOS.** Today it runs in browsers.
-- **A field has one line,** and there is no table.
+- **There is no table.**
 - **A picture from code is at most 256 pixels large.** In a larger box, one only sees its letter.
 - **Words that have no room go on in the next line.** None of them ends with "…".
 - **A page is empty until its script has come,** unless [a build writes it before](docs/code.md#a-page-that-is-there-before-its-script).
