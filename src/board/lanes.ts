@@ -17,6 +17,8 @@ export interface Around {
   readonly names: readonly Rect[];
   /** Those of them that stand above a page. Out there nothing runs through them, because there is always room. */
   readonly titles: readonly Rect[];
+  /** How far above a page its free lane stands at whole-board distance. */
+  readonly above: number;
 }
 /** So far beside a box an arrow passes it. Every page has that much room, and above it there is its name. */
 const [BESIDE, ABOVE] = [20, 45];
@@ -53,11 +55,11 @@ const inner = (box: Rect, way: Way, isBehind: boolean): number =>
  * stands further up or down.
  */
 function beside(around: Around, box: Rect, way: Way, isBehind: boolean, isLong = false): number {
-  const { blocks, home, goal, frames } = around;
+  const { blocks, home, goal, frames, titles } = around;
   let from = outer(box, way, isBehind);
   let next = Number.POSITIVE_INFINITY;
   // This runs very often for one picture. So it asks as little as it can about those that don't matter.
-  for (const all of [blocks, [home, goal]]) {
+  for (const all of [blocks, [home, goal], titles]) {
     for (const one of all) {
       const low = way === 0 ? one.x : one.y;
       const at = isBehind ? low : -low - (way === 0 ? one.wide : one.high);
@@ -69,7 +71,7 @@ function beside(around: Around, box: Rect, way: Way, isBehind: boolean, isLong =
   const page = frames.at(-1);
   const isAbove = way === 1 && !isBehind;
   const place = (isPage: boolean): number =>
-    from + Math.min(isAbove && isPage ? ABOVE : BESIDE, (next - from) / 2);
+    from + Math.min(isAbove && isPage ? around.above : BESIDE, (next - from) / 2);
   let at = place(!page);
   for (const frame of frames) {
     const edge = outer(frame, way, isBehind);
@@ -211,9 +213,22 @@ export function alongLane(
     const [first, last] = [outs.filter(isFree), ins.filter(isFree)];
     for (const one of first) {
       for (const two of last) {
-        const up = Math.abs(lane - out) + awayFrom(lane, two.low, two.high);
-        const cost = up + Math.abs(one.at - two.at) + one.far + two.far;
         const [left, right] = one.at < two.at ? [one.at, two.at] : [two.at, one.at];
+        const room = around.above - ((titles[0]?.high ?? ABOVE) - 2) - 1;
+        // Below a page there is no name, so passing below beats squeezing right above page titles.
+        const overNames =
+          way === 0
+            ? titles.reduce(
+                (sum, t) =>
+                  sum +
+                  (lane <= end(t, 1) && lane > t.y - room && end(t, 0) > left && t.x < right
+                    ? around.above * 3
+                    : 0),
+                0,
+              )
+            : 0;
+        const up = Math.abs(lane - out) + awayFrom(lane, two.low, two.high);
+        const cost = up + Math.abs(one.at - two.at) + one.far + two.far + overNames;
         const isClear = (): boolean =>
           there.every((box) => end(box, way) <= left || start(box, way) >= right);
         if (cost < least - 1 && isClear()) {

@@ -22,17 +22,19 @@ import {
 } from "#board/beside";
 import { wrongHand, wrongSent } from "#board/check";
 import { wrongTreeSize } from "#board/limits";
+import { followInRoom, keptOf, type Tree } from "#board/room-follow";
 import { signed } from "#board/signed";
-import { doneOf, type Moved, now } from "#board/stroke";
+import { doneOf, type Moved, now, type Spot } from "#board/stroke";
 import { serverAddedPathsOf, takeRoomChanges } from "#board/transport";
 import type { Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
 import { isIn, nameIn } from "#bones/address";
 import { readText, writeText } from "#bones/text";
-import type { Tree } from "#bones/tree";
 
 export interface Kept {
   readonly stroke: Stroke;
   readonly did: HistoryEntry["did"];
+  /** What one tells somebody of this stroke when that is shorter than its steps. */
+  readonly says?: readonly string[];
   readonly moved: Moved;
   /** The drawing before this stroke. */
   readonly before: Tree;
@@ -305,6 +307,11 @@ export class Room {
     );
   }
 
+  /** Where a pin known at stroke `n` stands now, or which stroke removed its box. */
+  follow(spot: Spot | string, n: number): Spot {
+    return followInRoom(this.tree, this.priorMoved, this.kept, spot, n);
+  }
+
   /**
    * From which run of the server stroke `n` is, or `undefined` when nobody knows any more. After a crash, the
    * same number can stand for another stroke, and then its run is another one.
@@ -438,13 +445,7 @@ export class Room {
       ...(beside && { beside }),
       ...(sent.undoes !== undefined && { undoes: sent.undoes }),
     };
-    this.kept.push({
-      stroke,
-      did: answer.did,
-      moved: answer.moved,
-      before,
-      ...(besideBack && { besideBack }),
-    });
+    this.kept.push(keptOf(stroke, before, answer.tree, answer, besideBack));
     this.trimWindow();
     return stroke;
   }

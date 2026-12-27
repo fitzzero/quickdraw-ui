@@ -9,6 +9,8 @@ import {
   bare,
   head,
   leftOut,
+  nameOf,
+  readFact,
   readPieces,
   type Said,
   sayFacts,
@@ -162,9 +164,10 @@ export function sayLost({ what, of, gone }: Lost): string {
     return what;
   }
   // Somebody took a whole sentence for the name: "Nothing here."
+  const kind = nameOf(of.kind ?? "text");
   const why =
     of.words === of.name && what.startsWith(HAS_A_MARK)
-      ? `words with . : , / or quotes need a name of their own, like Hint: text ${JSON.stringify(of.words)}`
+      ? `words with . : , / or quotes need a name of their own, like Hint: ${kind} ${JSON.stringify(of.words)}`
       : what;
   // A box that can't stay takes along what is in it, and nobody shall look for that.
   const count = entriesOf(of).length - 1;
@@ -176,9 +179,10 @@ function readBox(line: string, fail: (what: string) => void): Box {
   const [first, about] = head(line);
   return named(first, together(readPieces(split(about), fail)));
 }
+const QUOTED_NAME = /^"(?:[^"\\]|\\.)*"$/;
 /** A box with its name, which stands in quotes when it's also what the box says: `"Save": button`. */
 export function named(first: string, facts: Said): Box {
-  const inQuotes = /^"([^"]*)"$/.exec(first)?.[1];
+  const inQuotes = QUOTED_NAME.test(first) ? readFact(first)?.words : undefined;
   const name = inQuotes ?? first;
   // A box without a kind says nothing. Then somebody has put quotes around a name, and that's all.
   const isSaid = inQuotes !== undefined && facts.kind !== undefined && facts.words === undefined;
