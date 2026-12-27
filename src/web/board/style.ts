@@ -8,6 +8,10 @@ export const PAD = 4;
 export const APART = 11;
 /** In a window that is less wide, bubbles stand right above the bar. */
 export const NARROW = 640;
+/** And in one that is less wide than this, the tools stand near the thumb and not at the top. */
+export const WIDE = 900;
+const TOP = "max(var(--cover), env(safe-area-inset-top))";
+const LOW = "env(safe-area-inset-bottom) + var(--keys, 0px)";
 export const STYLE = `
 :host { display: block; }
 .board {
@@ -33,17 +37,64 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
   position: absolute; padding: 4px; border-radius: 14px; background: var(--raised);
   box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
 }
-.bar { left: max(8px, 50% - 632px); bottom: calc(12px + env(safe-area-inset-bottom) + var(--keys, 0px)); }
+.bar { width: max-content; }
+.bar[hidden] { display: none; }
 .bar, .part { display: flex; }
-.part:not(:empty) + .part { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--edge); }
+.part:not(:empty) + .part { margin-left: 5px; padding-left: 5px; border-left: 1px solid color-mix(in srgb, var(--edge) 45%, transparent); }
+.tools { --off: calc(14px + ${TOP}); left: 0; right: 0; top: var(--off); margin: 0 auto; }
+.tools .slim { position: relative; width: 38px; height: 38px; }
+.tools > .choose { top: calc(100% + 8px); bottom: auto; }
+.foot { --off: calc(14px + ${LOW}); left: calc(14px + env(safe-area-inset-left)); bottom: var(--off); }
+.about { left: 0; top: 0; }
+.about.away { visibility: hidden; }
+.about.down > .choose { top: calc(100% + 8px); bottom: auto; }
+kbd {
+  position: absolute; right: 4px; bottom: 1px; font: 500 9px/12px ui-monospace, monospace; color: var(--soft);
+}
+kbd:empty { display: none; }
+kbd svg { width: 10px; height: 10px; stroke-width: 2.4; }
+.choose kbd { display: none; }
+.tools [aria-pressed="true"] kbd { color: inherit; }
+.tip {
+  position: absolute; left: 50%; top: calc(68px + ${TOP}); transform: translateX(-50%); display: flex; gap: 14px;
+  width: max-content; max-width: calc(100% - 32px); color: var(--soft); font-size: 12px; pointer-events: none;
+}
+.tip:empty { display: none; }
+.tip kbd, .all-keys kbd {
+  position: static; margin-right: 6px; padding: 1px 5px; border-radius: 5px; color: var(--ink); font-size: 11px; line-height: 16px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--edge) 60%, transparent);
+}
+.corner {
+  position: absolute; top: calc(14px + ${TOP}); display: flex; align-items: center; gap: 2px; min-height: 46px;
+  box-sizing: border-box; padding: 4px; border-radius: 14px; background: var(--raised);
+  box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
+}
+.corner:empty { display: none; }
+.start { left: calc(14px + env(safe-area-inset-left)); max-width: calc(50% - 246px); }
+.corner.start * { flex-shrink: 1; min-width: 0; }
+.end { right: calc(14px + env(safe-area-inset-right)); }
+.all-keys {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; outline: 0;
+  max-width: calc(100% - 32px); max-height: calc(100% - 32px); overflow: auto; padding: 18px 22px 20px;
+  display: grid; grid-template-columns: auto auto; gap: 8px 40px; border-radius: 16px; background: var(--raised);
+  box-shadow: 0 0 0 1px var(--edge), 0 12px 40px #0000004d;
+}
+.all-keys h2 { margin: 0 0 8px; font: inherit; font-weight: 650; }
+.all-keys dl { display: grid; grid-template-columns: max-content auto; gap: 6px 14px; margin: 0; align-items: baseline; }
+.all-keys dt { text-align: right; }
+.all-keys dt kbd { margin: 0 0 0 4px; }
+.all-keys dd { margin: 0; color: var(--soft); }
 .part:empty { display: none; }
-button {
+button, .corner a {
   all: unset; box-sizing: border-box; display: flex; flex: none; align-items: center; gap: 7px; height: 36px;
   padding: 0 10px; border-radius: 10px; cursor: pointer; white-space: nowrap;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
-button span { overflow: hidden; text-overflow: ellipsis; }
+button span, .corner a span { overflow: hidden; text-overflow: ellipsis; }
 button.name { width: 164px; }
+button.slim { width: 36px; padding: 0; justify-content: center; }
+button.slim span, button.bare svg { display: none; }
+button.bare { min-width: 52px; justify-content: center; padding: 0 4px; font-variant-numeric: tabular-nums; }
 button.name span { font-weight: 600; }
 button small {
   display: flex; flex-flow: row-reverse wrap; justify-content: flex-end; gap: 0 3px; height: 13px;
@@ -52,17 +103,14 @@ button small {
 button.name small span { flex: none; max-width: 100%; font-weight: 400; }
 button[aria-disabled="true"] { color: color-mix(in srgb, var(--ink) 35%, transparent); cursor: default; }
 button[aria-pressed="true"] { background: color-mix(in srgb, var(--hand) 22%, transparent); color: var(--hand); }
-button:focus-visible { outline: 2px solid var(--hand); outline-offset: -2px; }
+button:focus-visible, .corner a:focus-visible { outline: 2px solid var(--hand); outline-offset: -2px; }
 svg {
   flex: none; width: 20px; height: 20px; fill: none; stroke: currentcolor; stroke-width: 1.7;
   stroke-linecap: round; stroke-linejoin: round;
 }
 .choose {
   box-sizing: border-box; bottom: calc(100% + 8px); overflow-y: auto; overscroll-behavior: contain;
-  max-height: calc(
-    100cqh - 100% - 28px - env(safe-area-inset-bottom) - max(var(--cover), env(safe-area-inset-top)) -
-      var(--keys, 0px)
-  );
+  max-height: calc(100cqh - 100% - var(--off) - 24px - ${TOP});
   display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
 }
 .choose button {
@@ -87,7 +135,7 @@ svg {
   line-height: 16px; text-overflow: ellipsis; white-space: nowrap;
 }
 @media (hover: hover) {
-  button:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--hand) 14%, transparent); }
+  button:hover:not([aria-disabled="true"]), .corner a:hover { background: color-mix(in srgb, var(--hand) 14%, transparent); }
 }
 textarea {
   position: absolute; left: 0; top: 0; box-sizing: border-box; margin: 0; padding: 0 6px; border: 0;
@@ -147,10 +195,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .remarks::after { content: ""; flex: 1; align-self: stretch; clip-path: polygon(0 0, 100% 100%, 0 100%); background: var(--edge); }
 .remarks:hover:not([aria-disabled="true"]) { background: none; }
 .remarks:hover::after, .remarks[aria-expanded="true"]::after { background: var(--hand); }
-.people {
-  position: absolute; right: calc(8px + env(safe-area-inset-right)); display: flex; align-items: center;
-  top: calc(6px + max(var(--cover), env(safe-area-inset-top)));
-}
+.people { display: flex; align-items: center; }
 .people button { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
 .people button[aria-pressed], .people button:hover { background: none; }
 .people b, .more { font-size: 13px; font-weight: 650; line-height: 28px; }
@@ -167,14 +212,8 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: max-content;
   max-width: 86%; text-align: center; font-size: 17px; line-height: 27px; color: var(--soft); pointer-events: none;
 }
-.ring {
-  position: absolute; left: -38px; top: -38px; width: 76px; height: 76px; box-sizing: border-box;
-  border: 3px solid var(--hand); border-radius: 50%; pointer-events: none; animation: close 0.28s 0.1s both;
-}
-.ring.done { background: color-mix(in srgb, var(--hand) 16%, transparent); animation: none; }
-@keyframes close { from { opacity: 0; scale: 1.7; } to { opacity: 0.75; scale: 1; } }
 .say {
-  position: absolute; left: 50%; top: calc(12px + max(var(--cover), env(safe-area-inset-top)));
+  position: absolute; left: 50%; top: calc(94px + ${TOP});
   transform: translateX(-50%);
   width: max-content; max-width: min(520px, 86%); padding: 7px 13px; border-radius: 10px; text-align: center;
   background: var(--ink); color: var(--raised); pointer-events: none; opacity: 0; transition: opacity 0.18s;
@@ -182,16 +221,28 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .say.on { opacity: 1; }
 @media (pointer: coarse) {
   .remarks::before { inset: -12px; }
-  button, .list button { height: 46px; }
-  .people button { width: 44px; height: 44px; }
+  button, .list button, .corner a { height: 44px; }
+  .part .slim, .tools .slim, .people button { width: 44px; height: 44px; }
 }
-@container (max-width: 900px) {
-  .people:not(:empty) ~ .say { top: calc(52px + max(var(--cover), env(safe-area-inset-top))); }
-  .bar { left: max(8px, 50% - 240px); bottom: calc(8px + env(safe-area-inset-bottom) + var(--keys, 0px)); }
-  button { height: 46px; width: 44px; padding: 0; justify-content: center; }
-  button span { display: none; }
-  button.name { width: 92px; padding: 0 6px; }
-  button.name span { display: block; }
+@container (max-width: ${WIDE - 1}px) {
+  .say { top: calc(68px + ${TOP}); }
+  .corner { top: calc(8px + ${TOP}); }
+  .start { left: calc(8px + env(safe-area-inset-left)); max-width: calc(100% - var(--end, 0px) - 24px); }
+  .end { right: calc(8px + env(safe-area-inset-right)); }
+  .tools { --off: calc(8px + ${LOW}); top: auto; bottom: var(--off); }
+  .tools > .choose { top: auto; bottom: calc(100% + 8px); }
+  .tools .slim { width: 44px; height: 44px; }
+  .tools kbd:not(:has(svg)) { display: none; }
+  .foot, .about { --off: calc(68px + ${LOW}); left: calc(8px + env(safe-area-inset-left)); bottom: var(--off); }
+  .tip {
+    top: auto; bottom: calc(128px + ${LOW}); left: 8px; transform: none; box-sizing: border-box; max-width: calc(100% - 16px);
+    padding: 5px 10px 5px 6px; border-radius: 9px; background: var(--raised); box-shadow: 0 0 0 1px var(--edge);
+  }
+  .tip span + span { display: none; }
+  .about { top: auto; }
+  button, .corner a { height: 44px; }
+  .part .slim { width: 44px; }
+  button.name { width: 92px; padding: 0 8px; }
   button.name svg { display: none; }
 }
 @container (max-width: ${NARROW - 1}px) {
@@ -202,6 +253,5 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 }
 @media (prefers-reduced-motion: reduce) {
   .say, .pointer { transition: none; }
-  .ring:not(.done) { visibility: hidden; }
 }
 `;

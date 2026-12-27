@@ -30,9 +30,14 @@ for (const { hand, run } of all) {
     test.setTimeout(150_000);
     const size = hand === "mouse" ? { width: 900, height: 660 } : { width: 390, height: 780 };
     await page.setViewportSize(size);
+    const isFinger = hand === "finger";
     const board = await (run % 2 === 0
-      ? Board.open(page, hand === "finger")
-      : Board.with(page, DRAWN, {}, hand === "finger"));
+      ? Board.open(page, isFinger)
+      : Board.with(page, DRAWN, {}, isFinger));
+    if (run % 2 === 0) {
+      // Without a page, most of what a hand does would come to nothing.
+      await board.draw("Page", [60, 90], [340, 580]);
+    }
     const dice = new Dice(run + (hand === "mouse" ? 5 : 105));
     const somewhere = (): Point => [
       dice.from(10, size.width - 10),
@@ -70,9 +75,11 @@ async function expectWhatIsSaid(board: Board, info: TestInfo): Promise<void> {
     await page.waitForTimeout(250);
     await board.rest();
     // A remark is open for a moment, and after that it's only a dot. Both see that one.
-    return page.screenshot({ style: ".bar, .say, .hint, .bubble, .line { visibility: hidden }" });
+    return page.screenshot({
+      style: ".bar, .say, .tip, .hint, .bubble, .line { visibility: hidden }",
+    });
   };
-  // One of them closes the panel of the bar. Each of the others goes out of one more box.
+  // One of them closes the panel of a bar, and one goes back to Select. Each of the others goes out of one more box.
   for (let k = 0; k < 10; k++) {
     await page.keyboard.press("Escape");
   }

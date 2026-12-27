@@ -4,8 +4,8 @@ import type { Landing, Last } from "#board/land";
 import type { Change } from "#bones/act";
 import { around, join } from "#bones/address";
 
-/** The box that a hand has drawn right before, on this page, and when that was. */
-export interface Before extends Last {
+/** Where a box was drawn right before, where it landed, and when that was. */
+export interface Drawn extends Last {
   readonly page: string;
   readonly when: number;
 }

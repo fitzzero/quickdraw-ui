@@ -34,7 +34,6 @@ for (const hand of HANDS) {
     await expect(pins(ada)).toHaveCount(3);
     await ada.press(await ada.spot("Hoard.Coins"));
     await expect(signs(ada)).toHaveText(["Dragon", "Troll"]);
-    await expect(ada.part("bar .name").first()).toHaveText("Dragon");
     await expect(field(ada)).toBeFocused();
     await ada.type("Make these alike");
     await expect(words(ada)).toHaveText(["Make these alike"]);
@@ -129,7 +128,7 @@ test("whoever draws or presses the bar in between is at the board again", async 
   const [ada] = await open(page);
   await begin(ada, page, "Hoard.Dragon");
   await page.keyboard.type("Here is one: ");
-  await ada.pull(await ada.spot("Raid", 0.1, 0.5), await ada.spot("Raid", 0.6, 0.7));
+  await ada.draw("Box", await ada.spot("Raid", 0.1, 0.5), await ada.spot("Raid", 0.6, 0.7));
   await expect(ada.part("board")).toBeFocused();
   await ada.type("Lair");
   await expect.poll(() => ada.isShown("Raid.Lair")).toBe(true);

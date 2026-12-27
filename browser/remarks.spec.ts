@@ -108,7 +108,7 @@ for (const hand of HANDS) {
     const before = await rectOf(question);
     if (hand === "finger") {
       // Near the thumb, and it says which box it means.
-      const bar = await rectOf(ada.part("bar"));
+      const bar = await rectOf(ada.bar("Board"));
       expect(bar.y - before.y - before.high).toBeCloseTo(10, 0);
       await expect(question.getByRole("button", { name: "Day" })).toBeVisible();
     } else {
@@ -118,7 +118,7 @@ for (const hand of HANDS) {
       }
       expect(Math.abs(before.y - (await ada.where("Lesson.Day")).y)).toBeLessThan(2);
     }
-    await ben.pull(await ben.spot("Lesson", 0.1, 0.3), await ben.spot("Lesson", 0.6, 0.4));
+    await ben.draw("Box", await ben.spot("Lesson", 0.1, 0.3), await ben.spot("Lesson", 0.6, 0.4));
     await expect.poll(() => ada.isShown("Lesson.Box")).toBe(true);
     expect(await rectOf(question)).toEqual(before);
     expect([ada.errors, ben.errors]).toEqual([[], []]);
@@ -249,7 +249,7 @@ test("one thumb answers an older question above the keyboard of a phone", async 
   await page.goto("/board/index.html");
   const [question, field] = [page.locator(".bubble.asks"), page.locator(".words")];
   await expect(question).toContainText("Eva");
-  const [before, bar] = [await rectOf(question), await rectOf(page.locator(".bar"))];
+  const [before, bar] = [await rectOf(question), await rectOf(page.locator(".foot"))];
   expect(before.y + before.high).toBeLessThan(bar.y);
   // While somebody only gives a box its name, the question doesn't get between that and the keyboard.
   const save = await page.evaluate(() =>
@@ -368,7 +368,7 @@ test("keys are enough to answer, and a screen reader hears a question once", asy
   await tell(page, ASKED);
   const said = `Ada's agent at Day: ${QUESTION}`;
   await expect.poll(heard).toEqual([said]);
-  await ben.pull(await ben.spot("Lesson", 0.1, 0.3), await ben.spot("Lesson", 0.6, 0.4));
+  await ben.draw("Box", await ben.spot("Lesson", 0.1, 0.3), await ben.spot("Lesson", 0.6, 0.4));
   await expect.poll(() => ada.isShown("Lesson.Box")).toBe(true);
   const answer = ada.button("Answer");
   await answer.focus();
@@ -444,17 +444,18 @@ test("an agent asks one thing after the other, and a cross takes a question away
   await expect.poll(ids).toEqual(["asked", "later"]);
 });
 
-test("without a box, it's a sentence on the board, in sight and beside the pages", async ({
+test("words beside the pages are a sentence on the board, and everybody hears who wrote it", async ({
   page,
 }) => {
   const [ada, ben] = await open(page);
-  await ada.button("Say something").click();
+  const { x, y, wide } = await ada.where("Lessons");
+  const at = [x + wide + 60, y + 80] as const;
+  await ada.choose("Words");
+  await ada.press(at);
+  // It begins right where the hand was.
   const field = await rectOf(ada.part("sentence"));
-  const { wide, high } = await rectOf(page.locator("iframe").first());
-  expect(field.x > 0 && field.x + field.wide < wide && field.y + field.high < high).toBe(true);
-  for (const name of ["Lesson", "Lessons"]) {
-    expect(isApart(field, await ada.where(name)), `beside ${name}`).toBe(true);
-  }
+  expect(Math.abs(field.x - at[0])).toBeLessThan(8);
+  expect(Math.abs(field.y + field.high / 2 - at[1])).toBeLessThan(8);
   await ada.type("An app for a teacher");
   await expect
     .poll(() => notesOf(page))

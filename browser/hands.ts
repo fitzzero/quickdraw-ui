@@ -1,4 +1,4 @@
-// Random hands on a board, as people have them: mostly they pull, and sometimes they press anything at all.
+// Random hands on a board, as people have them: mostly they draw something, and sometimes they press anything at all.
 import type { Locator } from "playwright/test";
 import type { Dice } from "#board/robot";
 import type { Change } from "#bones/act";
@@ -28,7 +28,7 @@ Phone: screen, 390 x 844
 /** Some of them come more often, as with people. */
 const KINDS = [
   ...(["pull", "pull", "pull", "pull", "pull", "line", "line", "press", "press"] as const),
-  ...(["type", "key", "back", "bar", "bar", "wait", "zoom", "dot", "dot", "arrow"] as const),
+  ...(["type", "key", "back", "bar", "bar", "space", "zoom", "dot", "dot", "arrow"] as const),
   ...(["word", "word", "talk", "talk", "state", "state", "state"] as const),
 ];
 type Kind = (typeof KINDS)[number];
@@ -44,7 +44,9 @@ const WORDS = [
   "A long name for a box",
 ];
 const STATES = ["empty", "loading", "Not sent"];
-const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace"];
+const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace", "?", "+", "-"];
+/** Nobody chooses the hand as often as something to draw with. */
+const TOOLS = [..."bbbbpputufiaacchvr"];
 /** Whatever one can press in the threads, or for them. */
 const TALKS = ".talks, .pins button, .threads button:not([hidden], [hidden] *)";
 const WAYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
@@ -59,12 +61,16 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
   const [from, to] = [somewhere(), somewhere()];
   switch (kind) {
     case "pull":
+      await chooseAny(board, dice);
       return board.pull(from, to, 3);
     case "line":
+      await chooseAny(board, dice);
       return board.pull(from, dice.next() < 0.5 ? [to[0], from[1] + 3] : [from[0] + 3, to[1]], 3);
     case "press":
+      await chooseAny(board, dice);
       return board.press(from);
     case "type":
+      await page.keyboard.press("Enter");
       await page.keyboard.type(dice.pick(WORDS));
       return page.keyboard.press(dice.pick(["Enter", "Enter", "Escape"]));
     case "key":
@@ -74,11 +80,9 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
     case "bar":
       await ownClipboard(board);
       return pressAny(board.part("bar").getByRole("button"), dice);
-    case "wait":
-      await board.down(from);
-      await board.wait();
-      await board.move(from, to, 3);
-      return board.up();
+    case "space":
+      await chooseAny(board, dice);
+      return pushMidway(board, from, to, somewhere());
     case "dot":
       return pullOut(board, dice, to);
     case "arrow":
@@ -95,18 +99,45 @@ const OTHERS = {
   ...{ zoom, word: say, state: turn },
   talk: (board: Board, dice: Dice) => pressAny(board.part("board").locator(TALKS), dice),
 } as const;
+/** Any tool, but as often as not it stays the one that it is. */
+async function chooseAny(board: Board, dice: Dice): Promise<void> {
+  if (dice.next() < 0.5) {
+    return;
+  }
+  await (board.isFinger
+    ? pressAny(board.part("tools").getByRole("button"), dice)
+    : board.page.keyboard.press(dice.pick(TOOLS)));
+}
+/** Holds the space in the middle of whatever it is, and lets it go again. */
+async function pushMidway(board: Board, from: Point, by: Point, to: Point): Promise<void> {
+  const { keyboard } = board.page;
+  await board.down(from);
+  await board.move(from, by, 2);
+  await keyboard.down(" ");
+  await board.move(by, to, 2);
+  await keyboard.up(" ");
+  await board.move(to, by, 2);
+  await board.up();
+}
 async function pressAny(buttons: Locator, dice: Dice): Promise<void> {
   const count = await buttons.count();
   if (count > 0) {
     await buttons.nth(dice.below(count)).dispatchEvent("click", { detail: 1 });
   }
 }
+/** With any other tool, a press makes something, and doesn't mean what is there. */
+const select = (board: Board): Promise<void> =>
+  board
+    .part("tools")
+    .getByRole("button", { name: "Select", exact: true })
+    .dispatchEvent("click", { detail: 1 });
 /**
  * Presses the word for any state on the board, and comes closer for that. When it hits none, it takes any box, and gives
  * that one a new state or says that there are many of it.
  */
 async function turn(board: Board, dice: Dice): Promise<void> {
   const { keyboard } = board.page;
+  await select(board);
   const all = entries(readText((await board.kept()).text).tree);
   const words = all.flatMap(({ path, box: { inside = [] } }) =>
     inside.flatMap(({ onlyIn }) => (onlyIn === undefined ? [] : [`${path}: ${onlyIn}`])),
@@ -125,10 +156,12 @@ async function turn(board: Board, dice: Dice): Promise<void> {
   if (box && isIn(board, box)) {
     await board.press(box);
   }
-  if (dice.next() < 0.3) {
-    return pressAny(board.button("Many"), dice);
+  const button = board.button(dice.next() < 0.3 ? "Many" : "States");
+  if ((await button.count()) === 0) {
+    // On a phone, it's behind that.
+    await pressAny(board.button("More"), dice);
   }
-  await pressAny(board.button("States"), dice);
+  await pressAny(button, dice);
   if ((await board.button("New state").count()) > 0) {
     await pressAny(board.button("New state"), dice);
     await keyboard.type(dice.pick(STATES));
@@ -146,7 +179,7 @@ async function say(board: Board, dice: Dice, at: Point): Promise<void> {
 }
 /** Tests run side by side, and all windows share one clipboard. So a random hand has one that nobody else sees. */
 const ownClipboard = (board: Board): Promise<void> =>
-  board.part("bar").evaluate(() => {
+  board.part("board").evaluate(() => {
     if (!("isOwn" in navigator.clipboard)) {
       let text = "";
       const value = {
@@ -196,6 +229,7 @@ export function inAllStates(text: string): readonly Change[] {
 }
 /** A state in which nothing is stays for as long as somebody has selected nothing else. */
 export async function letGo(board: Board): Promise<void> {
+  await select(board);
   await board.look(ELSEWHERE);
   await board.press(await board.spot(ELSEWHERE));
   for (let k = 0; k < 2; k++) {

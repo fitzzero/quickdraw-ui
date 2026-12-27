@@ -1,5 +1,5 @@
 // Brings into sight what somebody talks about.
-import { common } from "#board/rect";
+import { area, common } from "#board/rect";
 import { clearIn, reveal } from "#board/view";
 import { watch } from "#board/whereabouts";
 import { seenRect } from "#web/board/aim";
@@ -10,13 +10,15 @@ import type { Surface } from "#web/board/surface";
 export const lookAtBox = (surface: Surface, path: string): void =>
   bringIntoSight(surface, path, surface.pane.high);
 
+/** Whoever sees so much of a box sees it. A panel can cover the rest. */
+const MOST = 0.9;
 /** When one sees none of these boxes, the view goes to where one sees all of them. */
 export function lookAtAny(surface: Surface, paths: readonly string[]): void {
   const { view, pane } = surface;
   const clear = clearIn(pane);
   const isAnyThere = paths.some((path) => {
     const rect = where(surface, path);
-    return rect !== undefined && common(rect, clear) > 0;
+    return rect !== undefined && common(rect, clear) > MOST * Math.min(area(rect), area(clear));
   });
   const rects = paths.flatMap((path) => seenRect(surface, path) ?? []);
   if (!isAnyThere && rects.length > 0) {

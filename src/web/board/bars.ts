@@ -1,0 +1,155 @@
+// The three bars of a board, and where they stand: the tools at the top, or near the thumb where there is little room,
+// what is about the whole board at the lower left, and what is about the selection right beside that.
+import type { Rect } from "#board/rect";
+import { end } from "#board/rect";
+import type { Pane } from "#board/view";
+import { AllKeys } from "#web/board/all-keys";
+import { Bar, type Groups } from "#web/board/bar";
+import type { Icon } from "#web/board/icons";
+import { EDGE, PAD, WIDE } from "#web/board/style";
+import type { Tool } from "#web/board/tools";
+
+/** So large is the button of a tool: for a mouse, and in a narrow window for a thumb. */
+const [BUTTON, THUMB] = [38, 44];
+/** So far from what is selected its bar stands, and so high is the line above a page with its name and its states. */
+const [OUT, NAMES] = [14, 30];
+
+/** What each of them shows right now. */
+export interface Shown {
+  readonly tools: Groups;
+  /** These two aren't always there. */
+  readonly foot: Groups | undefined;
+  readonly about: Groups | undefined;
+  /** What the chosen tool does. */
+  readonly tool: Tool;
+}
+export class Bars {
+  readonly tools: Bar;
+  readonly foot: Bar;
+  readonly about: Bar;
+  readonly keys = new AllKeys();
+  /** One line that says what the chosen tool does. */
+  readonly tip = document.createElement("div");
+  private stands = "";
+
+  /** `isByHand` is false for a key: whoever came to a button with those wants to stay there. */
+  constructor(onPress: (press: () => void, isByHand: boolean) => void) {
+    this.tools = new Bar({ says: "Tools", className: "tools" }, onPress);
+    this.foot = new Bar({ says: "Board", className: "foot" }, onPress);
+    this.about = new Bar({ says: "Selected", className: "about" }, onPress);
+    this.about.element.hidden = true;
+    this.tip.className = "tip";
+    this.tip.setAttribute("role", "status");
+  }
+  private get all(): readonly Bar[] {
+    return [this.tools, this.foot, this.about];
+  }
+  get elements(): readonly HTMLElement[] {
+    const { tip, keys, all } = this;
+    return [tip, ...all.map(({ element }) => element), keys.element];
+  }
+  show({ tools, foot, about, tool }: Shown): void {
+    this.tools.show(tools);
+    for (const [bar, groups] of [
+      [this.foot, foot],
+      [this.about, about],
+    ] as const) {
+      bar.element.hidden = groups === undefined;
+      if (groups) {
+        bar.show(groups);
+      } else {
+        bar.close();
+      }
+    }
+    this.explain(tool);
+  }
+  private explain({ icon, hints }: Tool): void {
+    const { tip } = this;
+    if (tip.dataset["tool"] !== icon) {
+      tip.dataset["tool"] = icon;
+      tip.replaceChildren(
+        ...hints.map(([does, comes]) => {
+          const [hint, key] = [document.createElement("span"), document.createElement("kbd")];
+          key.textContent = does;
+          hint.append(key, ` ${comes}`);
+          return hint;
+        }),
+      );
+    }
+  }
+  /** So many buttons there is room for in the bar of the tools. */
+  static countIn(wide: number): number {
+    const isNarrow = wide < WIDE;
+    const lines = 26;
+    return Math.floor((wide - EDGE * 2 - PAD * 2 - lines) / (isNarrow ? THUMB : BUTTON));
+  }
+  fit(wide: number): void {
+    const room = wide - EDGE * 2;
+    this.all.forEach((bar) => bar.fit(room));
+  }
+  /**
+   * Brings the bar of what is selected to that, before each picture. `rect` is where one sees it in the window, and
+   * `page` the upper edge of the page there, if it is on one.
+   */
+  place(rect: Rect | undefined, page: number | undefined, pane: Pane): void {
+    const { element } = this.about;
+    element.classList.toggle("away", rect === undefined);
+    if (!rect || element.hidden || pane.wide < WIDE) {
+      this.put("", "");
+      return;
+    }
+    const { offsetWidth: wide, offsetHeight: high } = element;
+    const { offsetLeft, offsetTop, offsetWidth } = this.foot.element;
+    const near = rect.y - OUT - high;
+    // One presses the names and the states above a page as well. So it never lies over those.
+    const isOnNames = page !== undefined && near < page && near + high > page - NAMES;
+    const above = isOnNames ? page - NAMES - OUT - high : near;
+    const below = end(rect, 1) + OUT;
+    const isAbove = above >= pane.top - NAMES;
+    const isBelow = below <= pane.high - pane.bottom - high;
+    // Where there is no room for it at the box, it stands beside the foot. No page is down there that one has gone to.
+    const [y, left] = isAbove
+      ? [above, EDGE]
+      : isBelow
+        ? [below, EDGE]
+        : [offsetTop, offsetLeft + offsetWidth + EDGE];
+    const right = pane.wide - (pane.right ?? 0) - EDGE - wide;
+    const x = Math.max(left, Math.min(rect.x + rect.wide / 2 - wide / 2, right));
+    // Its panel opens to where there is more room.
+    const isDown = y < pane.high / 2;
+    element.classList.toggle("down", isDown);
+    const off = Math.round(isDown ? y : pane.high - y - high);
+    this.put(`translate(${Math.round(x)}px, ${Math.round(y)}px)`, `${off}px`);
+  }
+  /** `off` is how far it stands from that edge of the window. */
+  private put(transform: string, off: string): void {
+    if (transform !== this.stands) {
+      this.stands = transform;
+      const { style } = this.about.element;
+      style.transform = transform;
+      style.setProperty("--off", off);
+    }
+  }
+
+  // --- their panels
+
+  get isOpen(): boolean {
+    return this.keys.isOpen || this.all.some(({ isOpen }) => isOpen);
+  }
+  /** One of their buttons, and nothing in a panel. */
+  isButton(element: Element | null): boolean {
+    return element !== null && element.closest(".bar .part") !== null;
+  }
+  /** Somebody types in one of them. */
+  get isTyping(): boolean {
+    return this.all.some(({ isTyping }) => isTyping);
+  }
+  close(): void {
+    this.keys.close();
+    this.all.forEach((bar) => bar.close());
+  }
+  /** Opens the panel of this button, or closes it. That's for a key of the board. */
+  turn(icon: Icon): void {
+    this.foot.turn(icon);
+  }
+}

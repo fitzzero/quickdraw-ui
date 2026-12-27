@@ -29,21 +29,21 @@ export class Voices {
     const colorOf = (who: Who): string => css(others.colorOf(who));
     this.threads = talk && new Threads({ page, talk }, { surface, panel, colorOf, onRoom }, signal);
     const { threads } = this;
-    const signs = threads ? [people, threads.corner.button] : [people];
-    this.bubbles = new Bubbles(surface, field, panel, signs);
+    this.bubbles = new Bubbles(surface, field, panel, [panel.corner]);
     // One can press what they say, so that lies above their names.
     const below = [others.element, threads?.pins.element, this.bubbles.element];
-    const above = [threads?.corner.button, people, threads?.corner.asked, threads?.view.element];
     below.forEach((one) => one && panel.addBelow(one));
-    above.forEach((one) => one && panel.addAbove(one));
+    // Who is here, then what the app has to say, and the threads right at the corner.
+    panel.corner.prepend(people);
+    if (threads) {
+      panel.corner.append(threads.corner.button);
+      panel.addAbove(threads.corner.asked);
+      panel.addAbove(threads.view.element);
+    }
   }
   /** How much of the window the threads cover. */
   get covered(): Covered {
     return this.threads?.covered ?? { right: 0, bottom: 0 };
-  }
-  /** Whether there is a button beside the signs of the people, or alone at that corner. */
-  get hasCorner(): boolean {
-    return this.threads !== undefined;
   }
   /** Whether this belongs to the panel of the threads. */
   has(target: EventTarget | null): boolean {

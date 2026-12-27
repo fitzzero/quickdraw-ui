@@ -6,7 +6,7 @@ import { choose, newState, NO_STATES } from "#board/states";
 import { alone } from "#board/wire";
 import { readText, writeText } from "#bones/text";
 import { surfaceOn, surfaceWith } from "#web/board/fixture";
-import { lift } from "#web/board/press";
+import { lift } from "#web/board/take";
 import { Sheets } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 

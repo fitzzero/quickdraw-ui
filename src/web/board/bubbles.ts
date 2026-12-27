@@ -215,7 +215,7 @@ export class Bubbles {
     // they answer is gone.
     if (!isTyped || gone) {
       field.finish(!isTyped);
-      panel.bar.close();
+      panel.bars.close();
     }
     if (gone) {
       takeAway(surface, gone.id);

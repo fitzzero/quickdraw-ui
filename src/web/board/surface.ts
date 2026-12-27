@@ -1,6 +1,5 @@
 // The board as this window has it: what is drawn, what is selected, and what one sees of it. Whatever hands,
 // keys and the bar do goes through here.
-import { arrange } from "#board/arrange";
 import { end, type Point, type Rect } from "#board/rect";
 import {
   firstView,
@@ -26,9 +25,10 @@ import {
 import { type Follow, Strokes } from "#board/strokes";
 import { around, arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
 import type { Act } from "#web/board/act";
-import type { Before, Choice } from "#web/board/choice";
+import type { Choice, Drawn } from "#web/board/choice";
 import { type Looks, Sentences } from "#web/board/sentences";
 import { rectOn, saysSame, type Sheet, sheetIn, Sheets } from "#web/board/sheets";
+import { Tools } from "#web/board/tools";
 
 /** Whoever shows the board. */
 export interface Ears {
@@ -40,13 +40,15 @@ export interface Ears {
   readonly follow: (to: Follow) => void;
   /** Somebody has to read this. */
   readonly say: (what: string) => void;
+  /** Another tool is chosen. */
+  readonly turn?: () => void;
   /** Opens the list of all pages, or closes it. Only whoever has a bar has that. */
   readonly turnPages?: () => void;
 }
 /** The threads beside the drawing, as far as the board has to do with them. */
 export interface Talking {
-  /** Begins a thread at this box. */
-  readonly begin: (on: string) => void;
+  /** Begins a thread, at this box if there is one. */
+  readonly begin: (on?: string) => void;
   /** Its panel has the focus. So all keys are for that. */
   readonly hasFocus: boolean;
   /** Somebody writes a word there right now. So a press on a box means that box, and the focus stays where it is. */
@@ -83,10 +85,14 @@ export class Surface {
   /** How large the dot has to be that an arrow comes out of, for the hand that was here last. */
   dot = 0;
   act: Act | undefined;
+  /** What a press would do where the mouse is, with a tool that makes something. */
+  plan: Act | undefined;
+  /** What a hand does for as long as one of them is chosen. */
+  readonly tools = new Tools(() => this.turn());
   /** In the last picture, boxes were on their way, or in somebody's hand. */
   isMoving = false;
   /** Where a box was drawn right before, where it landed, and when that was. */
-  last: Before | undefined;
+  last: Drawn | undefined;
   /** The other places for a box that somebody has just drawn. */
   choice: Choice | undefined;
   /** Whether one may draw here, or only look. */
@@ -122,6 +128,26 @@ export class Surface {
   }
   get copy(): Strokes["copy"] {
     return this.strokes.copy;
+  }
+  /** What the pages make room for: whatever a hand does, or what a press would do. */
+  get showing(): Act | undefined {
+    return this.act ?? this.plan;
+  }
+  /** A hand takes what is there: a box, an edge of what is selected, or the dot beside it. */
+  get canTake(): boolean {
+    return this.canDraw && this.tools.now.does === "select";
+  }
+  /** Somebody may draw here from now on, or only look. */
+  let(canDraw: boolean): void {
+    this.canDraw = canDraw;
+    this.tools.let(canDraw);
+  }
+  /** Another tool. What the last one would have done here is over. */
+  private turn(): void {
+    [this.plan, this.hovered, this.turning] = [undefined, undefined, undefined];
+    this.ears.turn?.();
+    this.ears.refresh();
+    this.ears.wake();
   }
   /** The light, the screen or a font is another one now. */
   renew(looks: Looks): void {
@@ -161,6 +187,8 @@ export class Surface {
     const name = led && arrowNow(led, to);
     this.led = arrowAt(shown, name) && name;
     this.choice = this.choiceNow(to);
+    // It was only right for the page as it was. The next move of the mouse makes another one.
+    this.plan = undefined;
     act?.follow?.(to);
     ears.follow(to);
     this.show(to);
@@ -197,10 +225,7 @@ export class Surface {
     }
     sheets.follow(shown, this.looks, to);
     sentences.follow(notes.values(), this.looks);
-    const found = arrange(
-      [...sheets.sizes, ...sentences.sizes],
-      new Map([...places, ...sentences.places]),
-    );
+    const found = sentences.arrangeWith(sheets.sizes, places);
     sheets.put(found);
     sentences.put(found, sheets.all.map(rectOn));
     this.ears.refresh();

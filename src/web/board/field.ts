@@ -2,7 +2,7 @@
 // the board, or in the bubble where somebody answers. The browser does everything about words, on a phone as well.
 import { isGiven } from "#board/labels";
 import type { Point, Rect } from "#board/rect";
-import { onPane, reveal } from "#board/view";
+import { onPane } from "#board/view";
 import { arrowAt, arrowNow, entryAt, find } from "#bones/address";
 import { speaks } from "#bones/tree";
 import type { Follow, Tells } from "#web/board/act";
@@ -66,11 +66,8 @@ export class Field {
     const { typed } = this;
     return typed && "on" in typed ? typed : undefined;
   }
-  /**
-   * What a box says, or its name, if that's all it has. `first` is the letter that somebody has typed already.
-   * With `isName`, it's the name in any case.
-   */
-  write(path: string, first = "", isName = false): void {
+  /** What a box says, or its name, if that's all it has. With `isName`, it's the name in any case. */
+  write(path: string, isName = false): void {
     const box = entryAt(this.surface.copy.shown, path)?.box;
     if (!box) {
       return;
@@ -84,41 +81,28 @@ export class Field {
     const isSpoken = speaks(box.kind) && !isName;
     // Whoever names something for the first time begins with an empty field.
     const says = isSpoken ? (box.words ?? "") : isGiven(box) ? "" : box.name;
-    this.open({ path, isName }, first || says, isSpoken ? "What it says" : box.name);
-    if (first === "") {
-      this.element.select();
-    }
+    this.open({ path, isName }, says, isSpoken ? "What it says" : box.name);
+    this.element.select();
   }
   /** Asks for a word at the corner of this box, such as the name of a new state. */
   ask(path: string, hint: string, then: (path: string, words: string) => void): void {
     this.open({ path, then }, "", hint);
   }
   /** A sentence that is there already goes on at its end. What an arrow does is short, so that begins anew. */
-  change(note: string, more = "", isNew = false): void {
+  change(note: string, isNew = false): void {
     const { sentences, copy } = this.surface;
     const [one, arrow] = [sentences.named(note), arrowAt(copy.shown, note)];
     if (one) {
       const { x, y } = one.rect;
-      this.open({ note, at: [x, y] }, one.says + more, "Write");
+      this.open({ note, at: [x, y] }, one.says, "Write");
     } else if (arrow) {
-      this.open({ led: note, isNew }, more || arrow.does, "What does it do?");
-      if (more === "") {
-        this.element.select();
-      }
+      this.open({ led: note, isNew }, arrow.does, "What does it do?");
+      this.element.select();
     }
   }
   /** A new sentence on the board, such as on a line that somebody has drawn. */
   writeOn(at: Point): void {
     this.open({ note: this.newId, at }, "", "Write");
-  }
-  /** The same in the middle of the window. With a page there, it's the nearest place beside that. */
-  writeInTheMiddle(): void {
-    const { surface } = this;
-    const { view, pane } = surface;
-    const [wide, high] = [200, surface.sentences.letters.line];
-    const [x, y] = surface.freeSpot({ x: view.x - wide / 2, y: view.y - high / 2, wide, high });
-    surface.goTo(reveal(view, pane, { x, y, wide, high }, 0));
-    this.writeOn([x, y]);
   }
   /** Something to say at this box, or the answer to a question there. */
   sayAt(on: string, answers?: string): void {

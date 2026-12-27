@@ -30,7 +30,7 @@ async function seen(board: Board, around: string, names: readonly string[]): Pro
   return all.join(" ");
 }
 const inList = (board: Board): Promise<string> => seen(board, "Page.List", ["Row", "Gray", "Hint"]);
-/** On a phone, the bar has no room for all of it. The rest is behind "More". */
+/** On a phone, the bar of the selected box has no room for all of it. The rest is behind "More". */
 async function pressInBar(board: Board, name: string): Promise<void> {
   if (!(await board.button(name).isVisible())) {
     await board.button("More").click();
@@ -118,6 +118,7 @@ for (const hand of ["mouse", "finger"] as const) {
     expect(emptied).toContain("One: 60 high, only in filled\n");
     expect(await seen(board, "Page.List", rows)).toBe("");
     // There is still room to draw in it. And while the hand is down, one sees that it draws in "empty".
+    await board.choose("Box");
     const list = await board.where("Page.List");
     const [first, last] = [
       await board.where("Page.List: filled"),
@@ -169,27 +170,38 @@ for (const hand of ["mouse", "finger"] as const) {
       }
       return found;
     };
-    await board.press(await board.spot("Page.List.Row"));
-    const [before, row] = [await places(), await board.where("Page.List.Row")];
+    const before = await places();
     // Where the first copy stands, with the room between the two.
-    const { x, y, wide, high } = row;
+    const { x, y, wide, high } = await board.where("Page.List.Row");
     const below = { x: x + 12, y: y + high + 4, wide: wide - 24, high };
-    const nothing = await pictureOf(page, below);
-    await pressInBar(board, "Many");
+    /** With nothing selected. Otherwise the bar of that could lie there. */
+    const picture = async (): Promise<Buffer> => {
+      while (await board.bar("Selected").isVisible()) {
+        // It goes to the box around this one, and at last to none.
+        await page.keyboard.press("Escape");
+        await board.rest();
+      }
+      return pictureOf(page, below);
+    };
+    const turnMany = async (): Promise<void> => {
+      await board.press(await board.spot("Page.List.Row"));
+      await pressInBar(board, "Many");
+    };
+    const nothing = await picture();
+    await turnMany();
     expect(await board.shape()).toContain("    Row: N high, many\n");
     expect(await places()).toEqual(before);
-    const copies = await pictureOf(page, below);
+    const copies = await picture();
     expect(copies.equals(nothing)).toBe(false);
     // Nobody can take a copy. Where it is, somebody draws the next box.
-    await board.pull([below.x + 10, below.y + 16], [x + wide - 20, below.y + high]);
+    await board.draw("Box", [below.x + 10, below.y + 16], [x + wide - 20, below.y + high]);
     await board.type("Next");
     expect(await board.shape()).toMatch(/ {4}Row: N high, many\n {4}Next: /);
     await board.button("Undo").click();
     await board.button("Undo").click();
-    await board.press(await board.spot("Page.List.Row"));
-    expect((await pictureOf(page, below)).equals(copies)).toBe(true);
-    await pressInBar(board, "Many");
-    expect((await pictureOf(page, below)).equals(nothing)).toBe(true);
+    expect((await picture()).equals(copies)).toBe(true);
+    await turnMany();
+    expect((await picture()).equals(nothing)).toBe(true);
     expect(await board.shape()).toContain("    Row: N high\n");
     expect(board.errors).toEqual([]);
   });
@@ -259,17 +271,17 @@ Phone: screen, 390 x 700
   const board = await Board.with(page, text);
   const { x, y } = await board.where("Phone.Menu");
   const zoom = (await board.where("Phone")).wide / 390;
-  // On the word "Chats" in there. It selects the whole part, and typing changes nothing.
+  // On the word "Chats" in there. It selects the whole part, and whoever wants to type there hears where that goes.
   await board.press([x + 30 * zoom, y + 28 * zoom]);
   await expect(board.button("Name: Menu, same as on Landing")).toBeVisible();
-  await page.keyboard.type("Talks");
   await page.keyboard.press("Enter");
-  expect((await board.kept()).text).toBe(text);
   await expect(board.part("say")).toContainText('That is drawn on Landing. "Go there" shows it.');
+  await expect(page.getByRole("textbox")).toHaveCount(0);
   await board.button("Go there").click();
   await expect(board.button("Name: Sidebar")).toBeVisible();
-  await page.keyboard.type("Bar");
-  await page.keyboard.press("Enter");
+  await expect(board.button("Go there")).toHaveCount(0);
+  expect((await board.kept()).text).toBe(text);
+  await board.type("Bar");
   expect((await board.kept()).text).toContain("  Menu: same as Landing.Bar\n");
   expect(board.errors).toEqual([]);
 });

@@ -19,7 +19,7 @@ export class Corner {
   constructor(onPress: (isByHand: boolean) => void) {
     const { button, asked, line, news } = this;
     button.type = line.type = "button";
-    [button.className, button.innerHTML] = ["talks", iconOf("say")];
+    [button.className, button.innerHTML] = ["talks", `${iconOf("say")}<span>Threads</span>`];
     button.title = "Threads";
     button.append(news);
     asked.className = "asked";

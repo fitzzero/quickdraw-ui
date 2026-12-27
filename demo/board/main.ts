@@ -1,11 +1,11 @@
 // A board without a server. What somebody draws stays in this browser. In the address, `?new` begins with an empty
 // board, and `?demo` with a drawing that has arrows, lists, states and parts used again. Both leave alone what is kept.
 // With `?ask`, an agent asks something about the first box after five seconds, and with `?mute` it's an app that has no
-// threads.
+// threads. With `?name=`, the board has a name, and that stands in its upper corner.
 import { readText, writeText } from "@fitzzero/quickdraw-ui/bones";
 import { alone, type Start, type Stroke, type Who } from "@fitzzero/quickdraw-ui/board";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
-import { openBoard } from "@fitzzero/quickdraw-ui/web/board";
+import { type Corners, openBoard } from "@fitzzero/quickdraw-ui/web/board";
 import OneChat from "../../drawings/one-chat";
 
 const KEPT = "quickdraw-board";
@@ -48,10 +48,25 @@ function ask(): void {
   const says = "What happens here, and who needs it the most?";
   wire.talks.say(AGENT, { id: "asked", thread: "asked", says, on, asks: true });
 }
+/** The app's own things: the way back with the board's name, and a button. They look like the rest of the board. */
+function cornersOf(name: string): Corners {
+  const [start, end] = [document.createElement("a"), document.createElement("button")];
+  const says = document.createElement("span");
+  says.textContent = name;
+  start.href = "../index.html";
+  start.append(says);
+  end.textContent = "Copy the address";
+  end.addEventListener("click", () => void navigator.clipboard.writeText(location.href));
+  return { start, end };
+}
 const root = document.getElementById("board");
 if (root) {
   const { talk: _talk, ...mute } = wire;
-  const board = openBoard(root, { wire: asked.has("mute") ? mute : wire, skin: bones });
+  const name = asked.get("name");
+  const board = openBoard(root, {
+    ...{ wire: asked.has("mute") ? mute : wire, skin: bones },
+    ...(name && { corners: cornersOf(name) }),
+  });
   // For the tests, and for whoever wants to try it in the console: `board.look("all")`. By `wire.seat(who)`, somebody
   // else can draw.
   Object.assign(window, { board, wire });

@@ -7,7 +7,7 @@ import { type Laid, layPage, numberOf, pathOf, rectOf } from "#board/lay";
 import { Dice } from "#board/robot";
 import { entries } from "#bones/tree";
 import { surfaceWith } from "#web/board/fixture";
-import { lift } from "#web/board/press";
+import { lift } from "#web/board/take";
 import { addState } from "#web/board/state-items";
 import type { Surface } from "#web/board/surface";
 

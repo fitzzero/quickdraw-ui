@@ -8,6 +8,7 @@ import type { Cell } from "#engine/page";
 import type { Item } from "#web/board/bar";
 import type { Field } from "#web/board/field";
 import { bringIntoSight } from "#web/board/look";
+import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 
 /** The selected box on its page, with the facts of the part that it repeats, and what one knows about its states. */
@@ -37,7 +38,7 @@ export function statesOfPicked(surface: Surface, field: Pick<Field, "ask">): Ite
   );
   const always = itemFor("Always there", "always", () => surface.make(alwaysThere(picked)));
   return {
-    ...{ icon: "states", says: "States", isOff: !isHome && !isLate, isList: true },
+    ...{ icon: "states", says: "States", isSlim: true, isOff: !isHome && !isLate, isList: true },
     opens: [...(isHome ? [...states, news] : []), ...(isLate ? [always] : [])],
   };
 }
@@ -56,7 +57,7 @@ export function manyOfPicked(surface: Surface): Item {
   const isMany = pickedOn(surface)?.cell.box.many === true;
   const isOwn = entryAt(copy.shown, picked)?.box.many === true;
   return {
-    ...{ icon: "many", says: "Many", isOn: isMany },
+    ...{ icon: "many", says: "Many", isSlim: true, isOn: isMany },
     // What a part says about itself, nobody can take away where it's used again.
     isOff: !picked.includes(".") || (isMany && !isOwn),
     onPress: () => {
@@ -82,11 +83,13 @@ export function nameOfPicked(surface: Surface, says: string): Pick<Item, "says" 
   const how = inside.length > 0 ? "as on" : "as";
   return { says, ...(part !== undefined && { also: ["same", how, page] }) };
 }
-/** Selects the part itself and shows it. There, one can change it. */
+/** Selects the part itself and shows it. There, one can change it. A narrow window only has room for the sign. */
 export function goThere(surface: Surface): Item {
   const part = partOfPicked(surface);
+  const isSlim = surface.pane.wide < WIDE;
   return {
-    ...{ icon: "go", says: "Go there", isAway: part === undefined },
+    ...{ icon: "go", id: isSlim ? "go" : "go there", says: "Go there", isSlim },
+    isAway: part === undefined,
     onPress: () => part !== undefined && bringIntoSight(surface, part, surface.pane.high),
   };
 }
