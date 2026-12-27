@@ -72,6 +72,10 @@ export interface Facts {
   readonly many?: true;
   /** It can hold more than fits. */
   readonly scrolls?: true;
+  /** A switch that is on. Or the button or the link that somebody has chosen, such as the tab one is on. */
+  readonly on?: true;
+  /** It's there, but nobody can use it: a button, a link, a field or a switch. */
+  readonly disabled?: true;
   /** The address of the box it lies on. It takes no room there. */
   readonly over?: string;
   readonly at?: Place;

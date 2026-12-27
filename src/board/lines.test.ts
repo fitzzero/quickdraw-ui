@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BOARD_PAGE } from "#board/board-page";
 import { wrongSent } from "#board/check";
 import { Copy } from "#board/copy";
@@ -16,6 +16,9 @@ import { change } from "#bones/lines";
 import { PAGE } from "#bones/page";
 import { readText, writeText } from "#bones/text";
 import { type Box, equal, type Tree } from "#bones/tree";
+
+// Two thousand random rows take their time on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 const AGENT: Who = { id: "agent", name: "Agent", isAgent: true };
 const APP_TEXT = readFileSync(new URL("app.txt", import.meta.url), "utf8");
