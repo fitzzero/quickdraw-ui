@@ -158,7 +158,7 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   );
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/board/index.html");
-  await expect(page.locator(".dots")).toHaveCount(20);
+  await expect(page.locator(".remarks")).toHaveCount(20);
   await expect(page.locator(".bubble.asks")).toBeVisible();
   await page.mouse.move(200, 400);
   await rests(page);
@@ -171,7 +171,7 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
     return metrics.find(({ name }) => name === "LayoutCount")?.value ?? 0;
   };
   const before = await layouts();
-  // Each dot, the bubble and its line, and they only get another `transform`.
+  // Each folded corner, the bubble and its line, and they only get another `transform`.
   const moved = { pictures: 1, frames: 1, writes: 22 };
   for (const [x, y] of [
     [8, 0],
@@ -181,6 +181,29 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
     await costs(page, () => page.mouse.wheel(x, y), moved);
   }
   expect(await layouts()).toBe(before);
+});
+
+test("a thread that is open costs nothing while nobody does anything, nor while somebody writes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(
+    (kept) => localStorage.setItem("quickdraw-board", kept),
+    JSON.stringify({ n: 0, text: "Page: screen, 390 x 844\n  Dragon: 200 high\n", beside: {} }),
+  );
+  await page.goto("/board/index.html");
+  await page.locator("canvas").click();
+  await page.keyboard.press("/");
+  await page.keyboard.type("Is this right?");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".word p")).toHaveText("Is this right?");
+  await expect(page.locator(".pins .pin")).toHaveText(["1"]);
+  await rests(page);
+  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  await costs(page, () => page.keyboard.type("And this one"), NOTHING);
+  // The pin goes along with its box, in the same picture.
+  await page.mouse.move(100, 400);
+  await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
 });
 
 test("somebody who comes in above is one picture, also when that moves the list", async ({

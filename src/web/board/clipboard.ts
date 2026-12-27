@@ -75,14 +75,14 @@ export class Clipboard {
   // --- the keys
 
   /**
-   * Whether this key is for the board. In a field, all of them are for the words there. And words that somebody has
-   * marked are what they want to copy.
+   * Whether this key is for the board. In a field, all of them are for the words there, and in the panel of the threads
+   * as well. And words that somebody has marked are what they want to copy.
    */
   private isFor(key: Key): boolean {
     const { surface, field, panel } = this;
-    const { picked, noted = "", copy, act, canDraw } = surface;
+    const { picked, noted = "", copy, act, canDraw, talk } = surface;
     const { focused } = panel;
-    const isHere = focused !== null && !focused.matches("input, textarea");
+    const isHere = focused !== null && !focused.matches("input, textarea") && !talk?.hasFocus;
     if (!isHere || field.isOpen || act || (key !== "copy" && !canDraw)) {
       return false;
     }

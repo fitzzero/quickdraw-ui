@@ -1,8 +1,8 @@
 // A board without a server. What somebody draws stays in this browser. In the address, `?new` begins with
-// an empty board, and `?demo` with a drawing that has arrows. Both leave alone what is kept. With `?ask`, a
-// question comes to the first box after five seconds, as if there were an agent.
+// an empty board, and `?demo` with a drawing that has arrows. Both leave alone what is kept. With `?ask`, an agent
+// asks something about the first box after five seconds, and with `?mute` it's an app that has no threads.
 import { readText, writeText } from "@fitzzero/quickdraw-ui/bones";
-import { alone, type Note, type Start, type Stroke } from "@fitzzero/quickdraw-ui/board";
+import { alone, type Start, type Stroke, type Who } from "@fitzzero/quickdraw-ui/board";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { openBoard } from "@fitzzero/quickdraw-ui/web/board";
 import NightPost from "../../drawings/night-post";
@@ -27,7 +27,8 @@ function kept(): string | Start {
     return first;
   }
 }
-const wire = alone(isDemo ? writeText(NightPost) : kept());
+const AGENT: Who = { id: "agent", name: "An agent", isAgent: true };
+const wire = alone(isDemo ? writeText(NightPost) : kept(), Date.now);
 /** Whoever begins to follow hears the whole board first. So that's what is there right now. */
 function now(): Start {
   const heard: (Start | Stroke)[] = [];
@@ -36,26 +37,20 @@ function now(): Start {
 }
 /** On an empty board, it waits for the first box. */
 function ask(): void {
-  const { n, text } = now();
-  const [page] = readText(text).tree.boxes;
+  const [page] = readText(now().text).tree.boxes;
   if (!page) {
     setTimeout(ask, 1000);
     return;
   }
   const [box] = page.inside ?? [];
-  const question: Note = {
-    id: "asked",
-    says: "What happens here, and who needs it the most?",
-    on: box ? `${page.name}.${box.name}` : page.name,
-    asks: true,
-  };
-  const agent = wire.seat({ id: "agent", name: "An agent", isAgent: true });
-  const stroke = { id: `asked ${n}`, page: agent.page, at: n, changes: [] };
-  void agent.send({ ...stroke, beside: { notes: [question] } });
+  const on = [box ? `${page.name}.${box.name}` : page.name];
+  const says = "What happens here, and who needs it the most?";
+  wire.talks.say(AGENT, { id: "asked", thread: "asked", says, on, asks: true });
 }
 const root = document.getElementById("board");
 if (root) {
-  const board = openBoard(root, { wire, skin: bones });
+  const { talk: _talk, ...mute } = wire;
+  const board = openBoard(root, { wire: asked.has("mute") ? mute : wire, skin: bones });
   // For the tests, and for whoever wants to try it in the console: `board.look("all")`.
   Object.assign(window, { board });
   if (isKept) {
