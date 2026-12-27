@@ -5,7 +5,7 @@ import { expect, test } from "playwright/test";
 const SCREENS = 700;
 
 test("lines end at the same letter on a board and on a page", async ({ page, browserName }) => {
-  await page.goto(`/same/index.html?screens=${SCREENS}`);
+  await page.goto(`/same/index.html?screens=${SCREENS}&menus=0`);
   const result = page.locator("#result[data-broken]");
   await expect(result).toBeAttached({ timeout: 50_000 });
   const [texts = 0, wide] = await Promise.all(

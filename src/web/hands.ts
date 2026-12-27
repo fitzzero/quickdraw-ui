@@ -117,19 +117,23 @@ export class Hands {
   private click({ target, detail }: MouseEvent): void {
     const { tops, down } = this;
     this.down = null;
+    // Enter and Space press nowhere, and neither does a screen reader.
+    tops.isByKey = detail === 0;
     if (!(target instanceof Element)) {
       return;
     }
     const front = tops.front();
+    const before = front && tops.openedBy(front);
     const element = target.closest(PRESSED);
     // With the mouse, somebody can mark words in a row. That's no press.
     const isMarking = detail > 0 && element?.matches("[data-press]") && isMarked(element);
     if (element && !isMarking) {
       this.press(element);
     }
-    // It may be gone by now, for instance when the same button opens and closes it. And the first press of
-    // a double one may have opened it. Then the second lands beside it, and that doesn't count.
-    if (front && detail < 2 && tops.isBeside(front, [target, down])) {
+    // It may be gone by now, for instance when the same button opens and closes it, or open for another row. And the
+    // first press of a double one may have opened it. Then the second lands beside it, and that doesn't count.
+    const isSame = front && tops.openedBy(front) === before;
+    if (isSame && detail < 2 && tops.isBeside(front, [target, down])) {
       tops.close(front);
     }
   }
@@ -209,8 +213,11 @@ export class Hands {
     ) {
       return;
     }
-    let isDone = false;
-    if (key === "Escape") {
+    let isDone = target instanceof Element && this.tops.key(target, event);
+    if (isDone) {
+      // It went through a menu.
+    } else if (key === "Escape") {
+      this.tops.isByKey = true;
       isDone = this.tops.close(this.tops.front());
     } else if (target instanceof HTMLInputElement) {
       isDone = key === "Enter" && this.enter(target);

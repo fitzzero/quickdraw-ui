@@ -3,6 +3,7 @@ import type { Point } from "#board/rect";
 import { dotAt, edgesAt, leadAt, type MOUSE, noteAt, stateAt, targetAt } from "#web/board/aim";
 import { targetAside } from "#web/board/aim-aside";
 import type { Desk, Press } from "#web/board/press";
+import { ruleAt } from "#web/board/rules";
 import type { Surface } from "#web/board/surface";
 
 export function find(at: Point, reach: typeof MOUSE, surface: Surface, desk: Desk): Press {
@@ -21,11 +22,13 @@ export function find(at: Point, reach: typeof MOUSE, surface: Surface, desk: Des
   }
   const measure = desk.measure();
   const target = targetAt(surface, at, reach, measure);
-  return isSelecting
-    ? {
-        ...{ ...press, target, led: leadAt(surface, at, reach, target) },
-        edges: surface.canTake ? edgesAt(surface, at, reach) : [],
-        state: stateAt(surface, at, reach, measure),
-      }
-    : { ...press, target };
+  if (!isSelecting) {
+    return { ...press, target };
+  }
+  const state = stateAt(surface, at, reach, measure);
+  return {
+    ...{ ...press, target, led: leadAt(surface, at, reach, target) },
+    edges: surface.canTake ? edgesAt(surface, at, reach) : [],
+    ...{ state, rule: state ? undefined : ruleAt(surface, at, reach) },
+  };
 }

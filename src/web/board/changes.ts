@@ -109,7 +109,7 @@ export function onTop(surface: Surface): void {
   surface.make([
     box.over === undefined
       ? { do: "set", box: picked, facts, ...(box.rest && { not: ["rest"] }) }
-      : { do: "set", box: picked, facts: {}, not: ["over", "at"] },
+      : { do: "set", box: picked, facts: {}, not: ["over", "at", "near"] },
   ]);
   surface.pick(picked);
 }

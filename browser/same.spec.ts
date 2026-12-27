@@ -3,19 +3,24 @@ import { expect, test } from "playwright/test";
 import { drawnBy, flip, openPage } from "./pages";
 import { expectSame } from "./pictures";
 
-const SCREENS = 700;
 const PICTURES = 40;
 
-test("both lay out random screens the same way", async ({ page, browserName }) => {
-  await page.goto(`/same/index.html?screens=${SCREENS}`);
-  const result = page.locator("#result[data-different]");
-  await expect(result).toBeAttached({ timeout: 50_000 });
-  console.log(`${browserName}: ${await result.textContent()}`);
-  expect(await result.getAttribute("data-different")).toBe("0");
-  // Nobody sees half a pixel. But on a screen with one pixel for each, the two agree to the hundredth.
-  const worst = await result.getAttribute("data-worst");
-  expect(Number(await result.getAttribute("data-most")), worst ?? "").toBeLessThan(0.1);
-});
+for (const [what, asked] of [
+  ["random screens", "screens=700&menus=0"],
+  // Each in five windows, before somebody scrolls everything in it and after that.
+  ["200 random screens with a menu at any of their boxes", "screens=0&menus=200"],
+] as const) {
+  test(`both lay out ${what} the same way`, async ({ page, browserName }) => {
+    await page.goto(`/same/index.html?${asked}`);
+    const result = page.locator("#result[data-different]");
+    await expect(result).toBeAttached({ timeout: 50_000 });
+    console.log(`${browserName}: ${await result.textContent()}`);
+    expect(await result.getAttribute("data-different")).toBe("0");
+    // Nobody sees half a pixel. But on a screen with one pixel for each, the two agree to the hundredth.
+    const worst = await result.getAttribute("data-worst");
+    expect(Number(await result.getAttribute("data-most")), worst ?? "").toBeLessThan(0.1);
+  });
+}
 
 for (let seed = 1; seed <= PICTURES; seed++) {
   test(`both draw random screen ${seed} the same way`, async ({ page }, info) => {

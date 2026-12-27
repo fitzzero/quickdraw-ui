@@ -1,0 +1,2 @@
+- **A dialog with nothing to press but a part that is used again is a dialog.** Before, `Confirm: column.over("Phone").at("middle")({ Question: title("Sure?"), Yes: same("Desk.Yes") })` left the page below it within reach of the keyboard. And a row that one can press doesn't call itself a button any more when such a button is in it.
+- **On a board, a borrowed dialog stays on top when somebody deletes the page that it's from.** Before, it came to stand in the page among all others.

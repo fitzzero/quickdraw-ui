@@ -21,6 +21,7 @@ import {
   type Page,
 } from "#engine/page";
 import { type Color, type Letters, type Off, type Skin, SWITCH } from "#skin/skin";
+import { standRules } from "#twin/beside";
 import { css } from "#twin/color";
 
 const px = (size: number): string => `${size}px`;
@@ -32,11 +33,15 @@ const fontOf = ({ font, size, weight, line, track, caps }: Letters): string =>
   (track ? `;letter-spacing:${px(track)}` : "") +
   (caps ? ";text-transform:uppercase" : "");
 
-/** Every box of a page with the one around it, the boxes of its rows too. */
-function* cellsOf({ cells }: Cells, outer?: Cell): Generator<readonly [Cell, Cell | undefined]> {
+/** Every box of a page with the one around it, and the list that it's in. The boxes of its rows too. */
+function* cellsOf(
+  list: Cells,
+  outer?: Cell,
+): Generator<readonly [Cell, around: Cell | undefined, list: Cells]> {
+  const { cells } = list;
   for (const cell of cells) {
     const around = cells[cell.up] ?? outer;
-    yield [cell, around];
+    yield [cell, around, list];
     if (cell.rows) {
       yield* cellsOf(cell.rows, around);
     }
@@ -55,7 +60,10 @@ export const sizes = (page: Page): string =>
     ...namesOf(page.skin),
     ...(hasFaces(page) ? FACES : []),
     ...[...cellsOf(page)].map(
-      ([cell, around]) => sizesOf(cell, around) + nameRule(`.b${cell.id}`, cell, page.skin),
+      ([cell, around, list]) =>
+        sizesOf(cell, around) +
+        (cell.stands ? standRules(`.b${cell.id}`, list, cell) : "") +
+        nameRule(`.b${cell.id}`, cell, page.skin),
     ),
   ]
     .filter(Boolean)
@@ -91,6 +99,9 @@ const BASE = [
   ".qd dialog.o{pointer-events:auto}",
   ".qd dialog.o:not([open]){display:none}",
   ".qd [role=switch]{position:relative}",
+  // A menu at its button has its place in the box below by itself, because it has to find its button in there.
+  ".qd .n{display:contents}",
+  ".qd .n>*{position:absolute;z-index:3}",
   `.qd [role=switch]::before{content:"";position:absolute;left:0;top:calc(50% - ${px(SWITCH.high / 2)});width:${px(SWITCH.wide)};height:${px(SWITCH.high)};border-radius:${px(SWITCH.high / 2)}}`,
   `.qd [role=switch]::after{content:"";position:absolute;left:3px;top:calc(50% - ${px(SWITCH.high / 2 - 3)});width:${px(SWITCH.high - 6)};height:${px(SWITCH.high - 6)};border-radius:${px(SWITCH.high / 2)}}`,
   `.qd [role=switch][aria-checked=true]::after{left:${px(SWITCH.wide - SWITCH.high + 3)}}`,
@@ -314,9 +325,11 @@ const REST = 1_000_000;
 
 /** How big a box is in the one around it, and where it sits there. */
 const placeIn = (cell: Cell, around: Cell): readonly string[] =>
-  ([0, 1] as const).flatMap((way) =>
-    !isLifted(cell) && around.along === way ? alongRules(cell, way) : acrossRules(cell, way),
-  );
+  cell.stands
+    ? []
+    : ([0, 1] as const).flatMap((way) =>
+        !isLifted(cell) && around.along === way ? alongRules(cell, way) : acrossRules(cell, way),
+      );
 /** A browser gives a field a width of its own, which no drawing knows about. */
 const isLoose = ({ box }: Cell, way: Way): boolean => box.kind === "field" && way === 0;
 
