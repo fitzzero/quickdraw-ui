@@ -9,7 +9,7 @@ import { DRAWINGS } from "../lab/drawings";
 import { pagesOf } from "../lab/pages";
 import { type Compared, Comparison } from "./compare";
 import { compareMenus } from "./menus";
-import { numbers, randomMenu, randomTree, randomValues } from "./random";
+import { numbers, randomMenu, randomTree, randomValues, scrolling } from "./random";
 
 function find(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -83,12 +83,19 @@ function* work(comparison: Comparison): Generator<void> {
     const [wide, high] = seed % 3 === 0 ? [900, 600] : [390, 844];
     const values = randomValues(tree, "Page", seed);
     add(`seed ${seed}`, comparison.of(tree, "Page", values, wide, high));
+    if (seed % 4 === 0) {
+      add(`seed ${seed}, scrolling`, comparison.of(scrolling(tree), "Page", values, wide, high));
+    }
     yield;
   }
   for (let seed = FROM; seed < FROM + MENUS; seed++) {
     const tree = randomMenu(seed, seed % 2 === 0);
     const values = randomValues(tree, "Page", seed);
     add(`menu ${seed}`, compareMenus(comparison, tree, values, numbers(seed)));
+    if (seed % 4 === 0) {
+      const all = compareMenus(comparison, scrolling(tree), values, numbers(seed));
+      add(`menu ${seed}, scrolling`, all);
+    }
     yield;
   }
 }

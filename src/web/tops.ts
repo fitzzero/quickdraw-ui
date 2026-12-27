@@ -63,10 +63,11 @@ export class Tops {
   }
   /** Whether a press on one of these elements is one beside the box. A toast that lies over it isn't beside it. */
   isBeside({ part, at }: Spot, elements: readonly (Element | null)[]): boolean {
-    const box = this.stage.twin.elementAt(part, at);
+    // That press can have led to another page, and then the box is on none any more.
+    const box: Element | undefined = this.stage.twin.elementAt(part, at);
     const isBeside = (element: Element | null): boolean =>
       !box.contains(element) && !isAfter(element?.closest(".o"), box);
-    return part.isThere[at] === true && elements.every(isBeside);
+    return box !== undefined && part.isThere[at] === true && elements.every(isBeside);
   }
 
   /** After the page has changed. When it has just begun, the focus stays where it is. */
@@ -82,6 +83,8 @@ export class Tops {
       !now.includes(top) || !top.isConnected || moved.has(top);
     const gone = [...open].filter(([top]) => isGone(top)).reverse();
     const fresh = now.filter((top) => !open.has(top) || moved.has(top));
+    // Also when none of them comes or goes: a box that is new on the page lies below them, too.
+    shield(twin.dialogs);
     if (gone.length + fresh.length > 0) {
       const focused = focusedIn(root);
       // The last one that closes gives the focus back first, if what opened it can still take it.
@@ -92,7 +95,6 @@ export class Tops {
       for (const top of fresh) {
         open.set(top, isStart ? [] : [...outwards(pressed ?? focused, root), ...paths]);
       }
-      shield(twin.dialogs);
       const taker = fresh.filter((top) => isDialog(top) || this.goesInto(menus.get(top))).at(-1);
       if (taker && !isStart) {
         focusFirst([...(isDialog(taker) ? stopsIn(taker) : thingsIn(taker)), taker]);
@@ -177,8 +179,11 @@ const stopsIn = (dialog: Element): readonly Element[] => [
 function shield(dialogs: readonly HTMLDialogElement[]): void {
   for (const page of new Set(dialogs.map(({ parentElement }) => parentElement))) {
     const top = dialogs.filter((one) => one.open && one.parentElement === page).at(-1);
-    for (const kid of page?.children ?? []) {
-      (kid as HTMLElement).inert = isAfter(top, kid);
+    for (const kid of (page?.children ?? []) as Iterable<HTMLElement>) {
+      const isBelow = isAfter(top, kid);
+      if (kid.inert !== isBelow) {
+        kid.inert = isBelow;
+      }
     }
   }
 }

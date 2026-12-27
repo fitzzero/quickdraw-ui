@@ -386,7 +386,9 @@ function heightsOf(node: Node, isEqual: boolean): readonly number[] {
     return kids.map((kid) => kid.high);
   }
   const taken = sum(kids.map((kid) => (isEqual && isRest(kid) ? 0 : kid.high)));
-  const left = high - cell.look.padY * 2 - gapsOf(node) - taken;
+  const room = high - cell.look.padY * 2 - gapsOf(node) - taken;
+  // There is never too little of it in what scrolls. No drawing has a rest in there, but a page that somebody tries can.
+  const left = isScroller(cell) ? Math.max(0, room) : room;
   const share = fine(Math.max(0, left) / rests.length);
   // Too little room, and no height from outside: all of them give up the same part of what they hold.
   const held = sum(rests.map((kid) => Math.max(0, kid.high - slimmest(kid.cell, 1))));

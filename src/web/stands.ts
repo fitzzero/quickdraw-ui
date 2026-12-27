@@ -171,9 +171,12 @@ export class Stands {
     const [x, y] = placeBeside(cell, boxes, own, below);
     this.write(element, { ...size, inset: `${y}px auto auto ${x}px`, visibility: "" });
   }
-  /** Only what is new. A browser says these numbers a bit differently when one asks it, so this knows them by itself. */
+  /**
+   * Only what is new. A browser says these numbers a bit differently when one asks it, so this knows them by itself. But an
+   * element that stays while its page gets another drawing has forgotten all of them.
+   */
   private write(element: HTMLElement, next: Placed): void {
-    const before: Placed | undefined = this.placed.get(element);
+    const before = element.style.inset === "" ? undefined : this.placed.get(element);
     const isNew = ([name, value]: readonly [string, string]): boolean =>
       before?.[name as keyof Placed] !== value;
     const changed = Object.fromEntries(Object.entries(next).filter(isNew));

@@ -51,6 +51,8 @@ export interface Ears {
   readonly turnPages?: () => void;
   /** Opens or closes the editor, or goes into the name of what is selected. */
   readonly edit?: (what: "turn" | "name") => void;
+  /** Somebody wants to try the page at this address, or hasn't said which one. */
+  readonly tryPage?: (path: string | undefined) => void;
 }
 /** The threads beside the drawing, as far as the board has to do with them. */
 export interface Talking {

@@ -26,6 +26,7 @@ export function pulled(
   const { tool, target, at } = press;
   switch (tool.does) {
     case "push":
+    case "try":
       return push(surface, at);
     case "select":
       return surface.camera
@@ -51,15 +52,19 @@ export function hoveredBy(press: Press, surface: Surface): string | undefined {
       return state ? undefined : (noted ?? led ?? target?.path);
     case "arrow":
       return endAt(surface, at, target);
+    case "try":
+      return target?.sheet.name;
     default:
       return undefined;
   }
 }
 export function cursorFor(press: Press, { canDraw, camera }: Surface): string {
-  const { tool } = press;
+  const { tool, target } = press;
   switch (tool.does) {
     case "push":
       return "grab";
+    case "try":
+      return target ? "pointer" : "grab";
     case "select":
       return cursorToTake(press, canDraw && !camera);
     case "say":

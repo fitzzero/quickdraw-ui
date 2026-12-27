@@ -1,7 +1,7 @@
 // One page of a board, laid out. No code gives anything to it, so every box says what the drawing
 // says, or else its own name.
 import { entryAt } from "#bones/address";
-import { type Sits, sitsAt } from "#bones/place";
+import { leastOf, type Sits, sitsAt } from "#bones/place";
 import type { Box, Tree } from "#bones/tree";
 import type { BoardRuler } from "#board/letters";
 import type { Rect } from "#board/rect";
@@ -12,6 +12,7 @@ import type { Cell, Page } from "#engine/page";
 import type { Skin } from "#skin/skin";
 
 export { cellAt, insideOf, numberOf, pathOf, rectOf, stateAt, statesAt } from "#board/shown";
+export { leastOf } from "#bones/place";
 
 /** What it takes to show a page: how boxes look, how big words are, and what somebody looks at. */
 export interface Means extends Looking {
@@ -26,12 +27,6 @@ export interface Laid {
   readonly means: Means;
 }
 
-/** How big a page is at least. A screen without a size is a phone. */
-export const leastOf = ({
-  kind,
-  wide = 390,
-  high = kind === "screen" ? 844 : 0,
-}: Box): Pick<Rect, "wide" | "high"> => ({ wide, high });
 /** Whether a page is only as high as what is in it. So it grows with every box, and there is no free room in it. */
 export const isShort = (box: Box): boolean => leastOf(box).high === 0;
 
