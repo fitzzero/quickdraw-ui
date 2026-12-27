@@ -52,9 +52,9 @@ export const goesUp = ({ at }: Facts, rect: Rect, slot: Slot): boolean =>
   !["middle", "end"].includes(sitsAt(at, slot.along)) && fitsIn(rect, slot);
 
 /** A box that has a height of its own, or nothing in it, doesn't grow. So nothing should stick out of it. */
-export function sticksOut({ rect, slack }: Drawn, { cell, rect: own }: Home): number {
+export function sticksOut({ laid, rect, slack }: Drawn, { cell, rect: own }: Home): number {
   // Only a page without a height does, even an empty one. Or the first box of a service would lie on top of it.
-  const canGrow = (cell.up < 0 && isShort(cell.box)) || (cell.holds && cell.size[1] < 0);
+  const canGrow = (cell.up < 0 && isShort(laid)) || (cell.holds && cell.size[1] < 0);
   return canGrow ? 0 : Math.max(0, end(rect, 1) - end(own, 1) - slack) * 2;
 }
 /** Something low in a high row would get a whole column for itself. */

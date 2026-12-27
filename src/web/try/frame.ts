@@ -24,7 +24,8 @@ export class Frame {
   /** Where nothing of the phone or of the app lies over the window. */
   readonly room = document.createElement("div");
   private readonly coarse = matchMedia("(pointer: coarse)");
-  private box: Box = { name: "" };
+  /** How large somebody has drawn the page. */
+  private least: ReturnType<typeof leastOf> = { wide: 0, high: 0 };
   /** The page is so much higher than somebody has drawn it, because there is more in it. */
   private more = 0;
   private for = "";
@@ -39,11 +40,10 @@ export class Frame {
     this.room.append(this.element);
   }
   /** This is the page now. As long as it's the same one in the same window, it keeps the height that it has got. */
-  hold(box: Box): void {
-    this.box = box;
+  hold(box: Box, least = leastOf(box)): void {
+    this.least = least;
     const { clientWidth, clientHeight } = this.room;
-    const { wide, high } = leastOf(box);
-    const now = `${box.name} ${wide} ${high} ${clientWidth} ${clientHeight}`;
+    const now = `${box.name} ${least.wide} ${least.high} ${clientWidth} ${clientHeight}`;
     if (now !== this.for) {
       [this.for, this.more] = [now, 0];
     }
@@ -63,9 +63,9 @@ export class Frame {
     readonly scale: number;
     readonly isWhole: boolean;
   } {
-    const { room, coarse, box, more } = this;
+    const { room, coarse, least, more } = this;
     const { clientWidth, clientHeight } = room;
-    const { wide, high } = leastOf(box);
+    const { wide, high } = least;
     const isPhone = clientWidth < NARROW || (coarse.matches && clientHeight < LOW);
     if (isPhone && wide <= SLIM) {
       return { wide: clientWidth, high: clientHeight, scale: 1, isWhole: true };

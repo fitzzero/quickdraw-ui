@@ -7,6 +7,7 @@ import {
   labelOf,
   type Lettering,
   ROOM,
+  signOf,
   statesOf,
   type Turn,
   type Word,
@@ -106,6 +107,28 @@ export function wordUnder(
     }
     if (isLifted(cell) && part.isThere[cell.at] && holds(rectOf(part, cell.at), hand)) {
       // Whatever lies on top covers the words below it.
+      return undefined;
+    }
+  }
+  return undefined;
+}
+/** The box whose small sign is at this point: it shows a part, and a press on the sign leads there. */
+export function signUnder(
+  laid: Laid,
+  hand: Point,
+  lettering: Lettering,
+  { reach, least }: Pick<Aim, "reach" | "least">,
+): string | undefined {
+  const { page, part } = laid;
+  const [x, y] = hand;
+  for (const cell of [...page.cells].reverse()) {
+    const sign = signOf(part, cell, lettering);
+    const far = sign && Math.max(sign.x - x, 0, x - end(sign, 0));
+    const isLevel = sign && Math.abs(y - center(sign, 1)) <= Math.max(sign.high, least.high) / 2;
+    if (far !== undefined && isLevel && far <= Math.max(reach, ROOM)) {
+      return pathOf(page, cell.at);
+    }
+    if (isLifted(cell) && part.isThere[cell.at] && holds(rectOf(part, cell.at), hand)) {
       return undefined;
     }
   }

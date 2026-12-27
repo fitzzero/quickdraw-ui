@@ -4,8 +4,10 @@ import { elsewhere, say, tell, writeIn } from "#web/board/changes";
 import type { LayerWays } from "#web/board/layer";
 import { look, set } from "#web/board/layer-asks";
 import type { Panel } from "#web/board/panel";
+import { pressAsPart } from "#web/board/parts";
 import { remarkAt } from "#web/board/remark";
-import { addState, goToPart } from "#web/board/state-items";
+import { addState } from "#web/board/state-items";
+import { goToPart } from "#web/board/uses";
 import type { Surface } from "#web/board/surface";
 
 export function waysFor(doing: Doing, panel: Panel): Omit<LayerWays, "close" | "leave"> {
@@ -19,7 +21,7 @@ export function waysFor(doing: Doing, panel: Panel): Omit<LayerWays, "close" | "
     remark: (words) => remarkAt(surface, surface.picked, words),
     elsewhere: () => elsewhere(surface),
     addState: (words) => addState(surface, surface.picked ?? "", words),
-    visit: () => goToPart(surface),
+    ...{ visit: () => goToPart(surface), part: () => pressAsPart(surface) },
     copyAddress: () => clipboard.copyWords(surface.selected ?? ""),
   };
 }

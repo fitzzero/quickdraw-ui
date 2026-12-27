@@ -5,7 +5,8 @@ import { layPage, numberOf, rectOf } from "#board/lay";
 import { type Reading, steady } from "#board/reading";
 import type { Point, Rect } from "#board/rect";
 import { type Act, draftOf, type Follow, type Ghost, type Over, type Tells } from "#web/board/act";
-import { inHand, type Sheet } from "#web/board/sheets";
+import { inHand } from "#web/board/in-hand";
+import type { Sheet } from "#web/board/sheets";
 import { BoxSnapping, type Reach, spotOf } from "#web/board/snap-box";
 import type { Surface } from "#web/board/surface";
 

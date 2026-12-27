@@ -10,7 +10,6 @@ import {
   type Kid,
   kidsOf,
   type Laid,
-  leastOf,
   pathOf,
   rectOf,
   stateAt,
@@ -70,7 +69,7 @@ export function homeAt(laid: Laid, at: number, way = cellAt(laid.page, at).along
       canGrow: grows(laid, cell, other(cell.along)),
     },
     isEndless: hasNoEnd(laid, cell, cell.along),
-    over: cell.up < 0 && cell.along === 1 ? high - (leastOf(cell.box).high || high) : 0,
+    over: cell.up < 0 && cell.along === 1 ? high - (laid.least.high || high) : 0,
   };
 }
 /** Whether its room has no end in this direction. Then nobody in it can take the rest of that. */
@@ -83,7 +82,7 @@ export const hasNoEnd = (laid: Laid, cell: Cell, way: Way): boolean =>
 function grows(laid: Laid, { at, up, size: own, sits, box }: Cell, way: Way): boolean {
   if (up < 0) {
     // A page has a size. Only a part that others use, or one of a back end, can go without one.
-    return way === 0 ? isPart(box.kind) && own[0] < 0 : isShort(box);
+    return way === 0 ? isPart(box.kind) && own[0] < 0 : isShort(laid);
   }
   if (own[way] >= 0) {
     return false;

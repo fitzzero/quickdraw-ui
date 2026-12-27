@@ -1,7 +1,7 @@
 // A drawing that somebody tries, although no code is behind it: on which page they are, what is open there, what they have
 // typed and turned, and what a press does. None of that is in the drawing, and nothing here changes one. It knows no
 // browser, so every player can use it.
-import { entriesIn, entryAt, find, isIn, join } from "#bones/address";
+import { entriesIn, entryAt, find, isIn, join, writtenAt } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import { type Box, type Entry, isSame, type Tree } from "#bones/tree";
 import type { Drawing } from "#draw/check";
@@ -15,7 +15,7 @@ import {
   saysOf,
   type Values,
 } from "#twin/sample";
-import { hasArrowFrom, readOn, type Step, stepsFrom, topsOn, writtenAt } from "#twin/steps";
+import { hasArrowFrom, readOn, type Step, stepsFrom, topsOn } from "#twin/steps";
 
 /** Where a box is now that had this address before somebody changed the drawing. */
 export type Follow = (path: string) => string;

@@ -23,6 +23,8 @@ export interface Try {
   readonly skin: Skin;
   /** The state that a box shows, by its address, until somebody chooses another one here. */
   readonly stateOf?: ((path: string) => string | undefined) | undefined;
+  /** How large a page is at least. A part that says nothing about that is as large as on the first page that shows it. */
+  readonly leastOf?: ((page: string) => Pick<Rect, "wide" | "high"> | undefined) | undefined;
   /** Where the page stands right now. It grows out of there. */
   readonly from?: Place | undefined;
   /** So many pixels of the upper edge something else lies over. */
