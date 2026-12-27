@@ -300,6 +300,31 @@ test("the ring around the focus goes around all of a thing, and along with it", 
   }
 });
 
+test("where the browser draws, that ring goes around the side as well, and a thing goes into it", async ({
+  page,
+}) => {
+  await open(page, {}, true);
+  // A picture has its own edge where the others have their ring, so that one goes around its face.
+  for (const [name, side] of [
+    ["Logo", 0],
+    ["New", 4],
+  ] as const) {
+    await page.keyboard.press("Tab");
+    const thing = page.getByRole("button", { name });
+    await expect(thing).toBeFocused();
+    const [left, top, right, bottom] = await boxOf(thing);
+    const ring = [left - 4, top - 4, right + 4, bottom + side + 4];
+    expect(await find(page, "green"), name).toEqual(ring);
+    await page.mouse.move(left + 20, top + 20);
+    await page.mouse.down();
+    await expect.poll(async () => (await boxOf(thing))[1] - top).toBe(side > 0 ? 3 : 0);
+    expect(await find(page, "green"), `${name}, pressed`).toEqual(ring);
+    // It isn't let go on it, or something would happen.
+    await page.mouse.move(left - 5, 300);
+    await page.mouse.up();
+  }
+});
+
 test("the lines of a field go along by whole pixels, and so do marked words and the cursor", async ({
   page,
   browserName,

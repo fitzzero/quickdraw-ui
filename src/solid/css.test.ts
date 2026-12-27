@@ -61,7 +61,6 @@ it("makes the side a part of whatever can be pressed, and lets the ring go aroun
   const save = sidesOf(always, "Save").join("\n");
   expect(save).toContain(`.qd>canvas:not([hidden])~.b0 .b${idOf("Save")}{contain:layout`);
   expect(save).toMatch(/::after\{content:"";[^}]*inset:0 0 -5px/);
-  expect(save).toMatch(/:focus-visible::after\{outline:inherit;outline-color:#112233/);
   // The place that it has at rest belongs to it as well, wherever it is. That counts from the middle of its face.
   expect(save).toMatch(/::before\{content:"";[^}]*inset:0 0 -5px;[^}]*transform:var\(--qd-back\)/);
   expect(save).toContain("transform-origin:50% calc(50% - 2.5px)");
@@ -71,10 +70,33 @@ it("makes the side a part of whatever can be pressed, and lets the ring go aroun
   expect(trips[1]).toContain("inset:0 0 0px");
   // A row only is a thing when code lets somebody press it. And this one never comes.
   const chat = sidesOf(always, "Chat");
-  expect(chat).toHaveLength(4);
+  expect(chat).toHaveLength(2);
   expect(chat.every((rule) => rule.includes("[data-press]"))).toBe(true);
   const { id: list } = page.cells.find(({ rows }) => rows !== undefined) ?? {};
   expect(always).not.toContain(` .b${list}[`);
+});
+
+/** The two rules of a ring: its own one goes, and another one goes around the side as well. */
+const ringOf = (one: string, press = ""): readonly string[] => [
+  `\n${one}${press}:focus-visible{contain:layout;outline-color:transparent}`,
+  `${one}:where(${press}:focus-visible)::after{content:"";position:absolute;z-index:-1;align-self:auto;border-radius:inherit;inset:0 0 -5px;pointer-events:inherit;outline:inherit;outline-color:#112233ff;outline-offset:inherit}`,
+];
+
+it("lets the ring around the focus go around the side as well, whoever draws that", () => {
+  const rules = `\n${hands(page).replaceAll("}", "}\n")}`;
+  for (const rule of ringOf(`.b${idOf("Save")}`)) {
+    expect(rules).toContain(rule);
+  }
+  // Those need the same room for their edge while the browser draws. Then they keep the ring around their face.
+  for (const name of ["Face", "Shelf"]) {
+    for (const rule of ringOf(`.qd>canvas:not([hidden])~.b0 .b${idOf(name)}`, "[data-press]")) {
+      expect(rules, name).toContain(rule);
+    }
+  }
+  // In somebody's own colors, one sees a ring without a color, too.
+  expect(colors(page)).toContain(
+    "@media(forced-colors:active){.qd ::after{outline:none!important}}",
+  );
 });
 
 it("takes the place of what a picture or a box that scrolls has there, because one doesn't see that now", () => {
@@ -128,7 +150,7 @@ it("lets a browser draw the side itself, as hard shadows below the face", () => 
     "0 2px",
   ]);
   // What it leaves above by that still belongs to it, but only then.
-  expect(saysOf(thick, "Save", ":where(:active)::after")).toContain("inset:-4px 0 0");
+  expect(saysOf(thick, "Save", ":where(:active)::after")).toContain("inset:-4px 0 -2px");
   expect(saysOf(thick, "Save", "::after")).toBe("");
   // One that somebody has chosen stays in, unless the look says something else about that.
   const chosen = ":where([aria-current],[aria-pressed=true],[aria-checked=true])";
