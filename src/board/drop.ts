@@ -1,6 +1,6 @@
 // Where a carried box lands: in the box under the hand, at the nearest gap. On the edge of a box it
 // lands beside that box. Beside a word, where the room looks free, the two of them get a row.
-import { around, entryAt } from "#bones/address";
+import { around, entryAt, partOf } from "#bones/address";
 import { Draft } from "#board/draft";
 import { type Edge, goesTo, type Home, homeUnder, isOpen, slotIn, stateIn } from "#board/home";
 import { type Kid, type Laid, pictureOf } from "#board/lay";
@@ -27,7 +27,13 @@ export function drop(laid: Laid, carry: Carry): Reading | undefined {
   const spot = word ? besideWord(draft, laid, home, word, carry) : gapUnder(home, edge, carry);
   const own = withFreeName(draft, laid, from, spot.path, word);
   const to = draft.move(own, spot.path, spot.place);
-  const placed = placedFor(rect, spot.slot, slack, box, was.row ? 0 : 1);
+  const placed = placedFor(
+    rect,
+    spot.slot,
+    slack,
+    { ...partOf(laid.tree, box), ...box },
+    was.row ? 0 : 1,
+  );
   const now = { ...placed, ...(spot.path === home.path && stateIn(laid, home)) };
   draft.settle(to, box, { now });
   return leaving(laid, word ? "beside" : "inside", draft, from, to);

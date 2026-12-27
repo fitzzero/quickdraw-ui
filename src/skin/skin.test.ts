@@ -69,7 +69,7 @@ const boxes = [...KINDS, undefined].flatMap((kind) =>
     ),
   ),
 );
-const sizesOf = ({ fill: _f, edge: _e, ink: _i, pressed: _p, off: _o, ...sizes }: Full): unknown =>
+const sizesOf = ({ fill: _f, edge: _e, ink: _i, pressed: _p, off: _o, on: _c, ...sizes }: Full) =>
   sizes;
 
 it("moves nothing in the dark, and leaves no color of the light", () => {
@@ -108,6 +108,10 @@ it.each([inLight(bones), inDark(bones)])("can be read, light and dark", (skin) =
     for (const color of below) {
       expect(contrast(ink, color), `words of ${box.box.kind}`).toBeGreaterThan(4.5);
       expect(contrast(isField ? hint : names, color), "names").toBeGreaterThan(4.5);
+    }
+    if (box.box.kind === "button" || box.box.kind === "link") {
+      const { on } = lookOf(skin, box);
+      expect(contrast(on.ink, on.fill), `a chosen ${box.box.kind}`).toBeGreaterThan(4.5);
     }
     if (pressed !== 0) {
       expect(contrast(ink, pressed), `${box.box.kind} held down`).toBeGreaterThan(4.5);

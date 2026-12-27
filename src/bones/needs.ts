@@ -23,7 +23,10 @@ export interface Needed {
   readonly states: readonly string[];
   /** Only a state shows it, so its value may be `undefined`. */
   readonly isMaybe: boolean;
-  /** Code can leave it out: it lies over something, a state shows it, and it needs nothing. */
+  /**
+   * Code can leave it out, because it needs nothing: it lies over something and a state shows it, or nobody can use
+   * it. When code gives something to that one all the same, somebody can.
+   */
   readonly isOptional: boolean;
   /** Why it has an object of its own. The other boxes share the one around them. */
   readonly group?: "rows" | "part" | "on top";
@@ -54,8 +57,10 @@ function inObject(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
       : { ...one, key: one.entry.path.slice(part.path.length + 1) },
   );
   const needed = { ...alone(tree, entry, isMaybe), inside };
-  const isOptional = entry.box.onlyIn !== undefined && needed.group === "on top" && isEmpty(needed);
-  return { ...needed, isOptional };
+  const { group, box } = needed;
+  const isMine =
+    group === "on top" ? entry.box.onlyIn !== undefined : group === "part" && box.disabled === true;
+  return { ...needed, isOptional: isMine && isEmpty(needed) };
 }
 /** What the boxes inside another one put into the object around them, however deep they are. */
 function shared(tree: Tree, { box, path }: Entry, isMaybe: boolean): readonly Needed[] {
@@ -74,7 +79,7 @@ function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
   const isStart = all.some(({ path }) => tree.arrows.some(({ from }) => from === path));
   const states = new Set((box.inside ?? []).flatMap(({ onlyIn }) => onlyIn ?? []));
   const group = groupOf(entry.box);
-  return {
+  const needed = {
     key: entry.box.name,
     entry,
     box,
@@ -82,10 +87,10 @@ function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
     own: entry.box.kind === "screen" ? [] : ownOf(box, isStart),
     states: [...states],
     isMaybe,
-    isOptional: false,
     ...(group && { group }),
     inside: [],
   };
+  return { ...needed, isOptional: box.disabled === true && isEmpty(needed) };
 }
 
 /** The box, and the part it repeats, which can repeat another one. The last one is drawn. */
@@ -109,13 +114,13 @@ const USED: Readonly<Partial<Record<Kind, readonly Own[]>>> = {
   toggle: ["on", "onToggle"],
 };
 /** Any other box can be pressed when an arrow starts from it. Words that aren't drawn come from code. */
-function ownOf({ kind, words }: Box, isStart: boolean): readonly Own[] {
-  const own = (kind && USED[kind]) ?? (isStart ? ["onPress"] : []);
+function ownOf({ kind, words, disabled }: Box, isStart: boolean): readonly Own[] {
+  const own = disabled ? [] : ((kind && USED[kind]) ?? (isStart ? ["onPress"] : []));
   return speaks(kind) && words === undefined ? [...own, "says"] : own;
 }
 
-const isEmpty = ({ own, states, inside }: Needed): boolean =>
+const isEmpty = ({ own, states, inside }: Pick<Needed, "own" | "states" | "inside">): boolean =>
   own.length + states.length + inside.length === 0;
 /** Rows always have something to say, and so has what lies on top: whether it's there, or how it closes. */
 const isNeeded = (needed: Needed): boolean =>
-  !isEmpty(needed) || needed.group === "rows" || needed.group === "on top";
+  !isEmpty(needed) || needed.isOptional || needed.group === "rows" || needed.group === "on top";

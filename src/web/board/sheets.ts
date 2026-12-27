@@ -34,6 +34,14 @@ export const rectOn = ({ laid, place: [x, y] }: Pick<Sheet, "laid" | "place">): 
   ...{ x, y },
 });
 
+/** The same for a box on it, wherever one still sees that on its way. One that isn't there right now has its page. */
+export function homeOf(sheet: Sheet, path: string): Rect {
+  const { laid, place } = sheet;
+  const at = numberOf(laid.page, path);
+  const { x, y, wide, high } = rectOf(laid.part, laid.part.isThere[at] ? at : 0);
+  return { x: x + place[0], y: y + place[1], wide, high };
+}
+
 /** Whether a point is right below a page that is only as high as what is in it. There, its next box begins. */
 export function isBelow(sheet: Sheet, [x, y]: Point, reach: number): boolean {
   const { wide, high } = rectOn(sheet);
@@ -104,6 +112,16 @@ export class Sheets {
       return { name, wide, high };
     });
   }
+  /** How large a page is, in this drawing or in one that somebody only thinks about. */
+  sizeOf(name: string, tree: Tree): Omit<Rect, "x" | "y"> {
+    const { means } = this;
+    const sheet = this.all.find((one) => one.name === name);
+    const box = tree.boxes.find((one) => one.name === name);
+    const isStill = sheet && sheet.box === box && areStill(partsIn(tree, sheet.box), sheet.parts);
+    const laid = isStill ? sheet.laid : means && layPage(tree, name, means);
+    const { wide, high } = laid ? rectOf(laid.part, 0) : { wide: 0, high: 0 };
+    return { wide, high };
+  }
   /** Each of them goes to its place. A new one is simply there. */
   put(found: ReadonlyMap<string, Point>): void {
     for (const sheet of this.all) {
@@ -117,9 +135,7 @@ export class Sheets {
 }
 function sheetOf(tree: Tree, box: Box, means: Means, isNew: boolean, was?: Sheet): Sheet {
   const parts = partsIn(tree, box);
-  const isStill =
-    parts.length === was?.parts.length && parts.every((one, k) => one === was.parts[k]);
-  if (was && was.box === box && !isNew && isStill) {
+  if (was && was.box === box && !isNew && areStill(parts, was.parts)) {
     // The rest of the drawing can be another one all the same.
     return { ...was, laid: { ...was.laid, tree } };
   }
@@ -136,6 +152,9 @@ const topsOf = (page: Box): readonly string[] =>
   entriesOf(page).flatMap(({ box, path }) =>
     box !== page && box.over !== undefined ? [path] : [],
   );
+/** Whether nobody has changed any of these parts since. */
+const areStill = (parts: readonly Box[], before: readonly Box[]): boolean =>
+  parts.length === before.length && parts.every((one, k) => one === before[k]);
 /** The parts that a page repeats, and those that they repeat. They can change without the page that shows them. */
 function partsIn(tree: Tree, page: Box): readonly Box[] {
   const found = new Set<Box>();

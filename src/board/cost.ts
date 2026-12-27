@@ -1,6 +1,6 @@
 // What a new box does to those that were there before. Nobody wants them to move, or their words to
 // break into more lines.
-import { cellAt, isOnlyWords, type Laid, rectOf } from "#board/lay";
+import { cellAt, isOnlyWords, type Laid, rectOf, saidBy } from "#board/lay";
 import { center, end, other, type Point, type Rect, shareAcross, type Way } from "#board/rect";
 import type { Cell } from "#engine/page";
 
@@ -85,8 +85,9 @@ const ENOUGH = 0.6;
  * What stands in the middle of its room moves whenever something comes beside it. So that counts half. And
  * when the room gets smaller or goes elsewhere, it only goes along.
  */
-function movedBy({ sits }: Cell, was: Rect, is: Rect, shift: () => Point): number {
+function movedBy(cell: Cell, was: Rect, is: Rect, shift: () => Point): number {
   const by = [is.x - was.x, is.y - was.y] as const;
+  const sits = saidBy(cell);
   if (!sits.includes("middle")) {
     return Math.abs(by[0]) + Math.abs(by[1]);
   }

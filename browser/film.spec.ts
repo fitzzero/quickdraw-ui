@@ -254,7 +254,10 @@ async function anything(watched: Watched, dice: Dice): Promise<void> {
       () => page.mouse.wheel(dice.from(-900, 900), dice.from(-600, 600)),
       ...["Escape", "Home", "Control+z"].map((key) => () => page.keyboard.press(key)),
       ...[() => page.mouse.down(), () => page.mouse.up()],
-      ...[1, 2].map(() => async () => (await sign.isVisible()) && sign.click()),
+      // A click waits for real pictures, and with much to do a machine has none to spare.
+      ...[1, 2].map(
+        () => async () => (await sign.isVisible()) && sign.dispatchEvent("click", { detail: 1 }),
+      ),
     ];
     await dice.pick(hands)();
   } else {

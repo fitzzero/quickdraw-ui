@@ -21,13 +21,8 @@ type Dict = Record<string, unknown>;
 type Keys<T> = Readonly<Record<keyof Required<T>, true>>;
 
 const SENT_KEYS: Keys<Sent> = {
-  id: true,
-  page: true,
-  at: true,
-  changes: true,
-  beside: true,
-  undoes: true,
-  whole: true,
+  ...{ id: true, page: true, at: true, changes: true },
+  ...{ beside: true, undoes: true, whole: true },
 };
 const BESIDE_KEYS: Keys<Beside> = { places: true, notes: true };
 const NOTE_KEYS: Keys<Note> = { id: true, says: true, on: true, at: true, by: true, asks: true };
@@ -229,6 +224,8 @@ const FACT_CHECKS: {
   rest: (v) => checkTrue("rest", v),
   many: (v) => checkTrue("many", v),
   scrolls: (v) => checkTrue("scrolls", v),
+  on: (v) => checkTrue("on", v),
+  disabled: (v) => checkTrue("disabled", v),
   over: (v) => checkAddress("over", v),
   at: (v) =>
     typeof v === "string" && (PLACES as readonly string[]).includes(v)

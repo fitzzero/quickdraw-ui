@@ -46,16 +46,21 @@ export interface Lost extends Wrong {
 export type Fail = (lost: Lost) => void;
 /** Finds the box that an address means, or says why there is none. */
 export type Look = (tree: Tree, address: string, from: Entry) => Entry | string;
+/** The same for the end of an arrow as well, which has no box that it's from. */
+export type Seek = (tree: Tree, address: string) => Entry | string;
 
-/** The same for somebody who has to know where each mistake was written, such as in which line. */
-export function inOrder(raw: Tree, fail: Fail): Tree {
+/**
+ * The same for somebody who has to know where each mistake was written, such as in which line. With a `look` of its
+ * own, an address can also mean a box somewhere else.
+ */
+export function inOrder(raw: Tree, fail: Fail, look: Seek = seek): Tree {
   const notes = { fail, written: new Map<string, Box>() };
   const boxes = sound(raw.boxes, "", notes);
   // From here on no two boxes have the same address, so they can be looked up.
   const tree = { ...raw, boxes };
   const next = {
-    boxes: swap(boxes, "", pointing(tree, entries(tree), seek, notes)),
-    arrows: wholeArrows(tree, raw.arrows, fail),
+    boxes: swap(boxes, "", pointing(tree, entries(tree), look, notes)),
+    arrows: wholeArrows(tree, raw.arrows, fail, look),
   };
   const isTheSame = next.boxes === raw.boxes && next.arrows === raw.arrows;
   return isTheSame ? raw : next;
@@ -136,10 +141,27 @@ export function* wrongAmong(
 }
 const exactly: Look = (tree, address) => entryAt(tree, address) ?? `no box is called "${address}"`;
 
+export const ONLY_USED = "only a button, a link, a field or a switch can be disabled";
+export const ONLY_TURNED = "only a button, a link or a switch can be on";
+/** Whether a box can be disabled, and whether it can be on. That goes with its kind. */
+export const canBeOff = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind);
+export const canBeOn = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind) && kind !== "field";
+
+/** Only what somebody can use can be disabled, and only some of that can be on. */
+function* wrongStates(box: Box): Generator<Mistake> {
+  const { on, disabled } = box;
+  if (on && !canBeOn(box)) {
+    yield [ONLY_TURNED, { on }];
+  }
+  if (disabled && !canBeOff(box)) {
+    yield [ONLY_USED, { disabled }];
+  }
+}
 /** A box at the top has none around it. */
 function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   const { name, kind, words, row, inside = [], same } = box;
   yield* wrongSizes(box);
+  yield* wrongStates(box);
   yield* wrongRest(box, around);
   yield* wrongOnlyIn(box, around);
   if (kind === "screen" && around) {
@@ -336,10 +358,15 @@ function whyNot(
 }
 
 /** The arrows with whole addresses, without those that can't be. */
-function wholeArrows(tree: Tree, arrows: readonly Arrow[], fail: Fail): readonly Arrow[] {
+function wholeArrows(
+  tree: Tree,
+  arrows: readonly Arrow[],
+  fail: Fail,
+  look: Seek,
+): readonly Arrow[] {
   const known = new Set<string>();
   const next = arrows.flatMap((arrow) => {
-    const [from, to] = [seek(tree, arrow.from), seek(tree, arrow.to)];
+    const [from, to] = [look(tree, arrow.from), look(tree, arrow.to)];
     const lose = (what: string): readonly Arrow[] => {
       fail({ box: typeof from === "object" ? from.path : arrow.from, what, of: arrow });
       return [];

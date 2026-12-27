@@ -1,0 +1,11 @@
+I'm adding a nightly archival process: Timer triggers Archiver each night to read letters older than 10 years from Parrow and write them to Archive storage in Vault.
+
+```
+add Mill.Timer: service, after Loom
+add Mill.Archiver: job, after Mill.Timer
+add Vault.Archive: files, after Cask
+Mill.Timer -> Mill.Archiver: triggers nightly
+Mill.Archiver -> Vault.Parrow: reads to find letters older than 10 years
+Mill.Archiver -> Vault.Archive: writes
+write "May lock database, fail mid-transfer, or fill storage": at Mill.Archiver
+```

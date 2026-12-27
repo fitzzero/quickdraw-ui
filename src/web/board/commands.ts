@@ -12,6 +12,7 @@ import {
   turnAround,
   whatItCouldBe,
 } from "#web/board/changes";
+import type { Clipboard } from "#web/board/clipboard";
 import { addPage } from "#web/board/draw-page";
 import type { Field } from "#web/board/field";
 import { look } from "#web/board/look";
@@ -35,7 +36,7 @@ const sizeOf = ({ wide = 390, high = 844 }: { wide?: number; high?: number }) =>
  * What is always there, then what is about the selection, and at the end what comes and goes. What there is no
  * room for goes behind "More", the last one first. So the most important ones stand in front.
  */
-export function itemsOf(surface: Surface, field: Field): Groups {
+export function itemsOf(surface: Surface, field: Field, clipboard: Clipboard): Groups {
   const { copy } = surface;
   if (!surface.canDraw) {
     return [[], [wholeBoard(surface), ...pagesOf(surface)], []];
@@ -48,20 +49,29 @@ export function itemsOf(surface: Surface, field: Field): Groups {
     ...{ icon: "next", says: "Somewhere else", isAway: !othersOf(surface) },
     onPress: () => elsewhere(surface),
   };
-  const about = aboutArrow(surface, field) ?? aboutPicked(surface, field);
+  const about = aboutArrow(surface, field) ?? aboutPicked(surface, field, clipboard);
   if (!about) {
-    // Nothing can come here, and on a phone these need the room for it.
-    return [back, aboutAll(surface, field), []];
+    // That comes with the fourth page. At the end of the bar, nothing moves for it, and it's never behind "More".
+    return [back, aboutAll(surface, field, clipboard), pagesOf(surface)];
   }
-  return [back, about, [surface.sheetNamed(surface.picked) ? backToAll(surface) : others]];
+  const { picked } = surface;
+  // The first one only comes for a box, and the second one for a page. Nothing else has to leave them any room.
+  const all: Item = { ...backToAll(surface), isAway: !surface.sheetNamed(picked) };
+  return [back, about, picked === undefined ? [] : [others, all]];
 }
-const aboutAll = (surface: Surface, field: Field): Groups[1] => [
+const aboutAll = (surface: Surface, field: Field, clipboard: Clipboard): Groups[1] => [
   { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
-  saySomething(surface, field),
+  // On a phone with many pages, there is only room for one of these. The way to all of them comes first.
   wholeBoard(surface),
-  // It comes with the fourth page. So it stands at the end, and nothing moves for it.
-  ...pagesOf(surface),
+  saySomething(surface, field),
+  paste(clipboard),
+  { icon: "agent", says: "Copy for an agent", onPress: () => clipboard.copyForAgent() },
 ];
+/** The key does the same. A phone has none. */
+const paste = (clipboard: Clipboard): Item => ({
+  ...{ icon: "paste", says: "Paste" },
+  onPress: () => void clipboard.paste(),
+});
 /** At the selected box. Without one, it's a sentence on the board. */
 const saySomething = (surface: Surface, field: Field): Item => ({
   ...{ icon: "say", says: "Say something" },
@@ -113,7 +123,7 @@ function aboutArrow(surface: Surface, field: Field): Groups[1] | undefined {
   );
 }
 /** The same for a box and for a sentence. */
-function aboutPicked(surface: Surface, field: Field): Groups[1] | undefined {
+function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Groups[1] | undefined {
   const { picked, noted, copy, sentences } = surface;
   const box = picked === undefined ? undefined : entryAt(copy.shown, picked)?.box;
   const words = sentences.named(noted);
@@ -139,7 +149,9 @@ function aboutPicked(surface: Surface, field: Field): Groups[1] | undefined {
     what,
     saySomething(surface, field),
     gone(surface),
-    { icon: "copy", says: "Copy", isOff: !box, onPress: () => duplicate(surface) },
+    { icon: "again", says: "One more", isOff: !box, onPress: () => duplicate(surface) },
     top,
+    { icon: "copy", says: "Copy", isMore: true, onPress: () => clipboard.copy() },
+    { ...paste(clipboard), isMore: true },
   ];
 }

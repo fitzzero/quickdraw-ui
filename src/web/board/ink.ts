@@ -77,7 +77,8 @@ export class Ink implements Pen {
     const isField = kind === "field";
     const whole: Line = { from: 0, to: words.length, wide: (part.w[at] ?? 0) - padX * 2 };
     const lines = isField ? [whole] : this.ruler.linesOf(this.goal ?? part, at);
-    const color = isField ? this.skin.paper.hint : ink;
+    // A field shows what it asks for. When nobody can use it, that's as gray as everything else.
+    const color = isField && ink === look.ink ? this.skin.paper.hint : ink;
     for (const [k, { x, y }] of linesOn(part, cell, lines).entries()) {
       const { from, to } = lines[k] ?? whole;
       const said = inContext(words, from, to, false);

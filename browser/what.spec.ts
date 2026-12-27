@@ -183,20 +183,26 @@ for (const width of [320, 390, 1280]) {
     const moved = after.map((at, k) => Math.abs(at - (before[k] ?? 0)));
     expect(Math.max(...moved)).toBeLessThan(NEARLY);
     await board.press(await board.spot(`Page.${long}`));
-    // Whatever there is no room for is behind "More". On a desk there is room for everything.
-    const all = ["What it is", "Say something", "Delete", "Copy", "On top"];
-    await expect(board.button("More")).toHaveCount(isPhone ? 1 : 0);
-    if (isPhone) {
-      await board.button("More").click();
-      await expectWhole();
+    // Whatever there is no room for is behind "More", and so is what one mostly does with a key.
+    const [first, last] = [
+      ["What it is", "Say something", "Delete", "One more", "On top"],
+      ["Copy", "Paste"],
+    ];
+    if (!isPhone) {
+      for (const name of first) {
+        await expect(board.button(name)).toBeVisible();
+      }
     }
-    for (const name of all) {
+    for (const name of isPhone ? ["On top", ...last] : last) {
+      await expect(board.button(name)).toHaveCount(0);
+    }
+    await board.button("More").click();
+    await expectWhole();
+    for (const name of [...first, ...last]) {
       await expect(board.button(name)).toBeVisible();
     }
-    if (isPhone) {
-      await board.button("More").click();
-      await expect(board.button("On top")).toHaveCount(0);
-    }
+    await board.button("More").click();
+    await expect(board.button("Paste")).toHaveCount(0);
     await board.button("What it is").click();
     await expectWhole();
     await board.button("Picture").click();
@@ -244,6 +250,45 @@ test("the keyboard can do all of it", async ({ page, browserName }) => {
   expect(board.errors).toEqual([]);
 });
 
+test("a switch is on, and whatever one uses can be disabled", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const board = await boxOn(page, "Mute");
+  const what = board.button("What it is");
+  await what.click();
+  await expect(board.button("Switch")).toBeVisible();
+  await expect(board.button("Disabled")).toBeHidden();
+  await what.click();
+  const becomes = async (name: string, kind: string, state = ""): Promise<void> => {
+    await become(board, name);
+    expect(await board.shape()).toContain(`\n  "Mute": ${kind}, N wide${state}, top middle`);
+    // The panel says it, too, and all of it has room beside the bar.
+    await what.click();
+    if (kind === "field") {
+      await expect(board.button("On")).toHaveCount(0);
+    } else {
+      const isOn = String(state.includes("on"));
+      await expect(board.button("On")).toHaveAttribute("aria-pressed", isOn);
+    }
+    const isDisabled = String(state.includes("disabled"));
+    await expect(board.button("Disabled")).toHaveAttribute("aria-pressed", isDisabled);
+    await expect(board.button("Disabled")).toBeInViewport({ ratio: 1 });
+    await what.click();
+  };
+  await becomes("Switch", "switch");
+  await becomes("On", "switch", ", on");
+  await becomes("Disabled", "switch", ", on, disabled");
+  const both = await board.kept();
+  // Both go along, as far as they fit.
+  await becomes("Button", "button", ", on, disabled");
+  await becomes("Field", "field", ", disabled");
+  await board.button("Undo").click();
+  await board.button("Undo").click();
+  expect(await board.kept()).toEqual(both);
+  await becomes("On", "switch", ", disabled");
+  await becomes("Disabled", "switch");
+  expect(board.errors).toEqual([]);
+});
+
 test("the panel closes when somebody goes on with something else", async ({ page }) => {
   const board = await boxOn(page, "Save");
   const [what, title] = [board.button("What it is"), board.button("Title")];
@@ -283,7 +328,7 @@ test("a copy lies behind the first box, and that of a page beside its page", asy
   await board.pull(await board.spot("Page", 0.1, 0.1), await board.spot("Page", 0.9, 0.25));
   await board.type("Save");
   await become(board, "Button");
-  await board.button("Copy").click();
+  await board.button("One more").click();
   // The new one is selected, so whoever types means that one.
   await board.type("Cancel");
   const lines = `  "Save": button, N wide, top middle
@@ -292,7 +337,7 @@ test("a copy lies behind the first box, and that of a page beside its page", asy
   expect(await board.shape()).toContain(lines);
   await page.keyboard.press("Escape");
   const [first, before] = [await board.where("Page"), await board.kept()];
-  await board.button("Copy").click();
+  await board.button("One more").click();
   // What lies on top of the first page lies on top of the second one there.
   const [text, second] = [await board.shape(), await board.where("Page 2")];
   for (const name of ["Page", "Page 2"]) {

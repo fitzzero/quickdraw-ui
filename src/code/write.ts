@@ -54,6 +54,8 @@ function chainOf(box: Box, shorten: Shorten): Word[] {
     ...flag(box.rest, "rest"),
     ...flag(box.many, "many"),
     ...flag(box.scrolls, "scrolls"),
+    ...flag(box.on, "on"),
+    ...flag(box.disabled, "disabled"),
     ...fact(box.wide, "wide"),
     ...fact(box.high, "high"),
     ...fact(box.thick, "thick"),

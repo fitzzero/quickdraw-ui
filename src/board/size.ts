@@ -1,7 +1,7 @@
 // How big a box is and where it sits, in the words of the language: a number, the rest, or nothing at
 // all where it fills its room anyway. There is no number for a place. So a box sits at one of the
 // sides, in the middle, or behind the one before it.
-import { type Sits, sitsAt, type Way } from "#bones/place";
+import { isPicture, isSmall, type Sits, sitsAt, type Way } from "#bones/place";
 import { type Box, type Facts, type Place, PLACES } from "#bones/tree";
 import type { Kid } from "#board/lay";
 import { end, other, type Rect, size, start } from "#board/rect";
@@ -39,6 +39,20 @@ export function placeFor(x: Sits, y: Sits): Place | undefined {
 export const placeIn = (way: Way, along: Sits, across: Sits): Place | undefined =>
   way === 0 ? placeFor(along, across) : placeFor(across, along);
 
+/**
+ * What a box is among others that go this way. In a row, a small one stands in the middle without a word. So there
+ * the top needs one, and to be as high as the row it needs its size.
+ */
+export const isSmallIn = (along: Way, { inside, ...box }: Box): boolean =>
+  along === 0 && isSmall(box, inside !== undefined);
+/** The word for a small one in a row. `down` is "fill" where nobody has asked for anything. */
+export const placeOfSmall = (across: Sits, down: Sits): Place | undefined =>
+  down === "start" || down === "end"
+    ? placeFor(across, down)
+    : across === "middle"
+      ? "middle"
+      : placeFor(across, "fill");
+
 const LEAST = 8;
 /** Nobody draws to the pixel. */
 export const inSteps = (pixels: number): number => Math.max(LEAST, Math.round(pixels / 4) * 4);
@@ -56,16 +70,21 @@ export interface Stand {
   /** It fills all the room across, so it needs no size there. */
   readonly isFull: boolean;
 }
-export function standsIn(rect: Rect, slot: Slot, slack: number): Stand {
+export function standsIn(rect: Rect, slot: Slot, slack: number, isSmallOne = false): Stand {
   const isFull = fillsAcross(rect, slot, slack);
-  const across = isFull ? "fill" : sideAcross(rect, slot, slack);
+  const sideOf = isSmallOne ? sideOfSmall : sideAcross;
+  const across = isFull ? "fill" : sideOf(rect, slot, slack);
   return { along: sideAlong(rect, slot, slack), across, isFull };
 }
 
-/** Everything about a box that somebody has drawn there. */
-export function factsFor(drawn: Rect, slot: Slot, slack: number): Facts {
+/** Everything about a box that somebody has drawn there. `what` is what it is already. */
+export function factsFor(drawn: Rect, slot: Slot, slack: number, what?: Box): Facts {
   const { inner, along } = slot;
   const way = other(along);
+  const isFilled = isPicture(what?.kind) && fillsAcross(drawn, slot, slack);
+  if (what && !isFilled && isSmallIn(along, { ...what, high: drawn.high })) {
+    return factsForSmall(drawn, slot, slack);
+  }
   const { isFull, across, along: next } = standsIn(drawn, slot, slack);
   const wide = isFull ? {} : sizeIn(way, inSteps(size(drawn, way)));
   // No word means the middle of one direction and all of the other one.
@@ -79,6 +98,14 @@ export function factsFor(drawn: Rect, slot: Slot, slack: number): Facts {
   }
   const at = placeIn(along, next, across);
   return { ...wide, ...long, ...(at && { at }) };
+}
+function factsForSmall(drawn: Rect, slot: Slot, slack: number): Facts {
+  const { isFull, across, along: next } = standsIn(drawn, slot, slack, true);
+  const high = isFull ? wholeAcross(slot.inner, 1) : sizeIn(1, inSteps(drawn.high));
+  const isRest = takesRest(drawn, slot, slack);
+  const at = placeOfSmall(isRest ? "fill" : next, across);
+  const wide = isRest ? { rest: true as const } : sizeIn(0, inSteps(drawn.wide));
+  return { ...wide, ...high, ...(at && { at }) };
 }
 /** Nobody leaves out a whole bar by mistake, and hardly any is lower than this. */
 const BAR = 48;
@@ -115,9 +142,13 @@ export function placedFor(rect: Rect, slot: Slot, slack: number, box: Box, from:
   const isRest = box.rest === true && (from === along || !(before ?? after));
   const way = other(along);
   const isSized = (way === 0 ? box.wide : box.high) !== undefined;
+  const next = isRest ? "fill" : sideAlong(rect, slot, slack);
+  if (isSmallIn(along, box)) {
+    const at = placeOfSmall(next, sideOfSmall(rect, slot, slack));
+    return { ...(isRest && { rest: true }), ...(at && { at }) };
+  }
   const isFull = !isSized && sitsAt(box.at, way) === "fill";
   const beside = isFull ? "fill" : sideAcross(rect, slot, slack);
-  const next = isRest ? "fill" : sideAlong(rect, slot, slack);
   if (next === "middle" && isFull) {
     return { ...wholeAcross(inner, way), at: "middle" };
   }
@@ -141,6 +172,16 @@ function sideAcross(rect: Rect, { inner, along }: Slot, slack: number): Sits {
     return "fill";
   }
   return middle <= after ? "middle" : "end";
+}
+
+/** A small one in a row needs no word for the middle. So a hand may be off by a good deal more there. */
+function sideOfSmall(rect: Rect, { inner }: Slot, slack: number): Sits {
+  const [before, after] = [start(rect, 1) - start(inner, 1), end(inner, 1) - end(rect, 1)];
+  const middle = Math.abs(before - after) / 2;
+  if (before + after <= 0 || middle <= Math.min(before, after) + slack * 1.5) {
+    return "fill";
+  }
+  return before < after ? "start" : "end";
 }
 
 /** Before this part of the free room a box goes up to the others, and behind that one it sits at the end. */

@@ -53,6 +53,9 @@ it.each<[line: string, facts: Facts]>([
   ["Hint: 280 wide, 12 thick", { wide: 280, thick: 12 }],
   ["Hint: 64 high, row", { high: 64, row: true }],
   ["Hint: rest, many, scrolls", { rest: true, many: true, scrolls: true }],
+  ["Hint: switch, on, disabled", { kind: "toggle", on: true, disabled: true }],
+  ['Hint: button "Go", 90 wide, on', { kind: "button", words: "Go", wide: 90, on: true }],
+  ["Hint: field, rest, disabled", { kind: "field", rest: true, disabled: true }],
   ["Hint: over Save, top left", { over: "Save", at: "top left" }],
   ["Hint: 8 right of Save", LIST],
   [
@@ -71,6 +74,30 @@ it.each<[line: string, facts: Facts]>([
   expect(wrong).toEqual([]);
   expect(tree.boxes[1]).toEqual({ name: "Hint", ...facts });
   expect(writeText(tree)).toBe(`Save\n${line}\n`);
+});
+
+it.each<[line: string, left: string, wrong?: string]>([
+  ["Wifi: switch, off", "Wifi: switch"],
+  ["Wifi: switch, on, enabled", "Wifi: switch, on"],
+  ["Wifi: disabled, on, switch", "Wifi: switch, on, disabled"],
+  // Whoever says that a button is off means that nobody can press it.
+  [
+    'Go: button "Go now", off',
+    'Go: button "Go now"',
+    "`off` is left out: it isn't on. What is there but can't be used is `disabled`",
+  ],
+  [
+    "Hint: text, disabled",
+    "Hint: text",
+    "`disabled` is left out: only a button, a link, a field or a switch can be disabled",
+  ],
+  [
+    "Name: field, on",
+    "Name: field",
+    "`on` is left out: only a button, a link or a switch can be on",
+  ],
+])("reads how something is that one can use: %s", (line, left, wrong) => {
+  expect(again(line)).toEqual({ text: `${left}\n`, wrong: wrong ? [`line 1: ${wrong}`] : [] });
 });
 
 it("knows in which state of the box around it a box is there", () => {
