@@ -209,12 +209,15 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   expect((await page.locator(".bubble.asks").boundingBox())?.x).toBeGreaterThanOrEqual(8);
   await page.mouse.up({ button: "right" });
   await expect.poll(async () => (await now(page)).spots - startSpots).toBe(1);
-  // The same when the wheel moves the board across several frames: it looks once after resting.
-  const wheelSpots = (await now(page)).spots;
-  await page.evaluate(async () => {
+  // The same when the wheel moves the board across several frames: it looks once after resting. On a slow machine, a
+  // single frame can take so long that the view rests in between, and then it may look there as well.
+  const { counts, rests: most } = await page.evaluate(async () => {
+    const all = (window as unknown as Counted).counts;
     const canvas = document
       .getElementById("board")
       ?.firstElementChild?.shadowRoot?.querySelector("canvas");
+    let [last, long] = [performance.now(), 0];
+    const { spots } = all;
     for (let k = 0; k < 5; k++) {
       canvas?.dispatchEvent(
         new WheelEvent("wheel", { deltaX: -40, clientX: 400, clientY: 400, cancelable: true }),
@@ -222,10 +225,16 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
       await new Promise((then) => {
         requestAnimationFrame(then);
       });
+      long += Number(performance.now() - last > 100);
+      last = performance.now();
     }
+    return { counts: [spots, all.spots], rests: long };
   });
-  expect((await now(page)).spots).toBe(wheelSpots);
-  await expect.poll(async () => (await now(page)).spots - wheelSpots).toBe(1);
+  const [first = 0, last = 0] = counts;
+  expect(last - first).toBeLessThanOrEqual(most);
+  await expect.poll(async () => (await now(page)).spots).toBeGreaterThan(first);
+  await rests(page);
+  expect((await now(page)).spots - first).toBeLessThanOrEqual(most + 1);
 });
 
 test("a mouse that only moves over a board draws nothing, and the light near a hand goes out again", async ({
