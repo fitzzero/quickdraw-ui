@@ -17,13 +17,31 @@ export function pullAround(laid: Laid, [x, y]: Point, thing: Thing, slack: numbe
     const { wide, high } = sizeOf(thing);
     return { from: [x - wide / 2, y - high / 2], to: [x + wide / 2, y + high / 2], slack };
   }
-  const { inner, along } = home;
-  const { wide, high } = sizeIn(inner, along, thing);
+  const beside = roomBeside(home, [x, y]);
+  const [room, along] = beside ? [beside, 0 as const] : [home.inner, home.along];
+  const { wide, high } = sizeIn(room, along, thing);
   // Near an edge, all of it is still in there. And in a row, it stands beside the others.
   const within = (at: number, long: number, way: Way): number =>
-    Math.max(start(inner, way), Math.min(at - long / 2, end(inner, way) - long));
-  const [left, top] = [within(x, wide, 0), within(along === 0 ? center(inner, 1) : y, high, 1)];
+    Math.max(start(room, way), Math.min(at - long / 2, end(room, way) - long));
+  const [left, top] = [within(x, wide, 0), within(along === 0 ? center(room, 1) : y, high, 1)];
   return { from: [left, top], to: [left + wide, top + high], slack };
+}
+/** With less room than this beside a box, nobody means that. */
+const NARROW = 40;
+/** In a column, whoever presses beside a small box means a row of the two. That's the free room there. */
+function roomBeside({ inner, along, kids, gap }: Home, [x, y]: Point): Rect | undefined {
+  const [there] = kids.flatMap(({ rect }) =>
+    along === 1 && y >= start(rect, 1) && y <= end(rect, 1) ? [rect] : [],
+  );
+  if (!there) {
+    return undefined;
+  }
+  const isRight = x > end(there, 0);
+  const left = isRight ? end(there, 0) + gap : start(inner, 0);
+  const right = isRight ? end(inner, 0) : start(there, 0) - gap;
+  // Right on that box, neither of them holds the point.
+  const isFree = x >= left - gap && x <= right + gap && right - left > NARROW;
+  return isFree ? { x: left, y: there.y, wide: right - left, high: there.high } : undefined;
 }
 /** The innermost box at this point that others can go into. */
 const homeAround = (laid: Laid, [x, y]: Point): Home | undefined =>

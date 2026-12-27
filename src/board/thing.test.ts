@@ -1,5 +1,6 @@
 // What a tool makes where somebody presses, and where they pull.
 import { expect, it } from "vitest";
+import { around, entryAt, nameIn } from "#bones/address";
 import { change } from "#bones/change";
 import { equal, KINDS } from "#bones/tree";
 import { writeText } from "#bones/text";
@@ -81,6 +82,37 @@ it("stands beside the others in a row, and no picture is higher than that", () =
   expect(news(BAR, [370, 20], "picture")).toBe("    Picture: picture, 52 wide");
   expect(news(BAR, [370, 20], "text")).toBe("    Text: text, left middle");
   expect(news(BAR, [370, 20], undefined)).toBe("    Box: 140 wide");
+});
+it("stands beside a small box in a column, whatever it is, and the two of them are a row", () => {
+  const small = pageOf(`Page: screen, 390 x 844
+  Head: title "Your trips"
+  Face: picture, 120 x 120
+  "Save": button, right`);
+  const kinds = [undefined, "text", "button", "title", "field", "picture", "toggle"] as const;
+  for (const thing of kinds) {
+    // Right of the picture, and left of the button.
+    for (const [at, order] of [
+      [
+        [200, 110],
+        ["Face", "new"],
+      ],
+      [
+        [330, 60],
+        ["Face", "new"],
+      ],
+      [
+        [150, 200],
+        ["new", "Save"],
+      ],
+    ] as const) {
+      const { box = "", after } = pressed(small, at, thing) ?? {};
+      const row = entryAt(after?.tree ?? small.tree, around(box))?.box;
+      const names = row?.inside?.map(({ name }) => (name === nameIn(box) ? "new" : name));
+      expect([row?.row, names], `${thing} at ${at.join()}`).toEqual([true, order]);
+    }
+  }
+  // Between the two, it's a line of its own.
+  expect(news(small, [200, 176], "text")).toBe("  Text: text");
 });
 it("keeps the width that somebody pulls, and words are as high as they need", () => {
   const pull = { from: [40, 100], to: [200, 190], slack: 9 } as const;
