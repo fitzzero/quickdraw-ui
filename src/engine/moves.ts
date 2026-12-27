@@ -20,8 +20,8 @@ interface Leg {
   readonly much: number;
   /** In milliseconds. */
   readonly takes: number;
-  /** When its first picture was drawn. */
-  start?: number;
+  /** When it began. It's not known before the first picture of it. */
+  start: number | undefined;
 }
 /** A row that is on its way. */
 interface Trip {
@@ -71,6 +71,8 @@ export class Moves {
   private readonly trips = new Map<Part, Trip>();
   /** The time of the last picture. */
   private time = 0;
+  /** When the rows begin that a change sends on their way. */
+  private start: number | undefined;
   constructor(lists: Lists, scale: number) {
     [this.lists, this.scale] = [lists, scale];
   }
@@ -96,6 +98,9 @@ export class Moves {
       if (layOut) {
         // Whoever lays out the page writes the new places over these.
         const stood = new Map(before.map((was) => [was.list, this.stoodIn(was)]));
+        // When others are on their way, one saw the last picture a moment ago. Or it can be long ago, and the next one counts.
+        const legs = [...this.trips.values()].flatMap((trip) => trip.legs);
+        this.start = legs.some(({ start }) => start !== undefined) ? this.time : undefined;
         layOut();
         for (const now of sightsIn(this.lists, page, view)) {
           const was = before.find(({ list }) => list === now.list);
@@ -181,7 +186,8 @@ export class Moves {
     const [left, less] = before.left;
     const { legs, level: last = level } = this.trips.get(row) ?? {};
     const isLast = level === GONE;
-    const leg = { by: from - to - left, much: before.much - (isLast ? 0 : 1) - less, takes };
+    const much = before.much - (isLast ? 0 : 1) - less;
+    const leg = { by: from - to - left, much, takes, start: this.start };
     // Nobody sees that a row was a pixel further. But one that is on its way doesn't even jump that far.
     const isNew = Math.abs(leg.by) > (legs ? 0.5 : this.scale) || Math.abs(leg.much) > 0.001;
     if (!legs && !isNew) {
@@ -264,10 +270,10 @@ export class Moves {
     }
   }
 }
-/** Two changes before the next picture are one. */
+/** Two changes between the same two pictures are one. */
 function added(legs: readonly Leg[], leg: Leg): readonly Leg[] {
   const last = legs.at(-1);
-  return last && last.start === undefined
+  return last && last.start === leg.start && last.takes === leg.takes
     ? [...legs.slice(0, -1), { ...leg, by: last.by + leg.by, much: last.much + leg.much }]
     : [...legs, leg];
 }

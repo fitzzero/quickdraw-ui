@@ -250,9 +250,13 @@ function scrollerRules(
   ].join("");
 }
 
-/** A list. Down, its rows are plain blocks: a browser finds out faster where those stand. */
-function listRules(me: string, cell: Cell, outside: readonly string[]): string {
+/**
+ * A list. Down, its rows are plain blocks: a browser finds out faster where those stand. On its way, one of them lies over
+ * the others, but never over what comes after the list.
+ */
+function listRules(me: string, cell: Cell, around: readonly string[]): string {
   const { along, look } = cell;
+  const outside = [...around, "isolation:isolate"];
   if (!isBlock(cell)) {
     const flow = `flex-direction:${along === 0 ? "row" : "column"}`;
     return (
@@ -265,7 +269,7 @@ function listRules(me: string, cell: Cell, outside: readonly string[]): string {
   return (
     rule(me, [...outside, `margin-bottom:${px(-look.gap)}`]) +
     rule(`${me}>.r`, [
-      // A row that glides over the others can say so. Each of them is a layer of its own already, by `contain`.
+      // Only with this, it can say over which others it lies. A layer of its own it is already, by `contain`.
       "position:relative",
       "display:flex",
       "flex-direction:column",

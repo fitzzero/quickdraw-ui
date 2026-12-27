@@ -93,14 +93,14 @@ export class Gliding {
         element.style.transform = transform;
       }
       if (level !== (last?.level ?? 0)) {
-        top.style.zIndex = String(level);
+        raise(element, top, level);
       }
       before.delete(element);
       this.told.set(element, { transform, level, top });
     }
     for (const [element, { top }] of before) {
       element.style.transform = "";
-      top.style.zIndex = "";
+      raise(element, top, 0);
     }
   }
   /** Rows below each other stand one step inside of an element that has their room. That one lies over the others. */
@@ -108,5 +108,16 @@ export class Gliding {
     const { part, at = 0 } = this.twin.homeOf(row) ?? {};
     const isInside = part !== undefined && isBlock(part.list.cells[at] as Cell);
     return (isInside && element.parentElement) || element;
+  }
+}
+/**
+ * Lets a row lie over others. The room that it's going to have lies there as well, and one sees others in it until then. So
+ * nobody can press that room itself.
+ */
+function raise(row: HTMLElement, top: HTMLElement, level: number): void {
+  const isUp = level > 0;
+  top.style.zIndex = isUp ? String(level) : "";
+  if (top !== row) {
+    [top.style.pointerEvents, row.style.pointerEvents] = isUp ? ["none", "auto"] : ["", ""];
   }
 }
