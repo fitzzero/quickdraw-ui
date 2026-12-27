@@ -15,6 +15,12 @@ const chromium = (density: number): string[] => [
 ];
 
 /**
+ * Before its first picture, Firefox asks a small program of its own what the screen can do. On a cold machine that answers
+ * late, and after about four seconds Firefox goes without WebGL for good. With this it has WebGL whatever comes back.
+ */
+const FIREFOX = { "webgl.force-enabled": true };
+
+/**
  * `bun run test:browser` tries the demo pages in all three kinds of browsers. For one of them, or one
  * test: `bun run test:browser -- --project "firefox*" -g "nothing moves"`.
  */
@@ -25,7 +31,7 @@ export default defineConfig({
   ...(isCi && { workers: Math.max(1, availableParallelism() - 1) }),
   forbidOnly: isCi,
   timeout: 60_000,
-  // Firefox paints without a graphics card on CI, and the first picture of a page has taken longer than five seconds there.
+  // On a cold machine, the first picture in Firefox waits several seconds for an answer about the screen: see `FIREFOX`.
   expect: { timeout: isCi ? 20_000 : 5_000 },
   reporter: isCi ? [["list"], ["github"]] : [["list"]],
   use: { baseURL: server, locale: "en-US", trace: "retain-on-failure", actionTimeout: 10_000 },
@@ -38,6 +44,7 @@ export default defineConfig({
       use: {
         ...{ browserName, deviceScaleFactor: density },
         ...(browserName === "chromium" && { launchOptions: { args: chromium(density) } }),
+        ...(browserName === "firefox" && { launchOptions: { firefoxUserPrefs: FIREFOX } }),
         // Firefox needs no window for WebGL, only a screen that it can ask, and on CI that's `xvfb-run`. Windows would lie
         // on top of each other, and it nearly stops the ones that nobody can see.
         headless: true,
