@@ -24,6 +24,23 @@ export interface Kept {
   readonly spots: readonly Point[];
 }
 
+/** The keyboard of a phone, as far as a page hears of it: one sees less of the page. Says how high it is now. */
+export async function keyboardOf(page: Page): Promise<(high: number) => Promise<void>> {
+  await page.addInitScript(() => {
+    const { innerHeight } = window;
+    const seen = Object.assign(new EventTarget(), { offsetTop: 0, height: innerHeight });
+    Object.defineProperty(window, "visualViewport", { value: seen });
+    Object.assign(window, {
+      cover: (high: number) => {
+        seen.height = innerHeight - high;
+        seen.dispatchEvent(new Event("resize"));
+      },
+    });
+  });
+  return (high) =>
+    page.evaluate((by) => (window as unknown as { cover: (by: number) => void }).cover(by), high);
+}
+
 /** A board that isn't the whole page, and where it begins. */
 interface Part {
   readonly frame: Frame;

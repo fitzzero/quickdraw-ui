@@ -135,9 +135,10 @@ export class Bar {
       items.reduce((all, item) => all + widthOf(item), 0);
     const beside = sum(always) + APART + (comes.length > 0 ? sum(comes) + APART : 0);
     const name = widthOf(first);
-    // With half of its room, one still reads how it begins, and a thumb hits it.
+    // With half of its room, one still reads how a name begins, and a thumb hits it. Any other word stays whole.
+    const least = first.icon === "name" ? name / 2 : name;
     return share(this.room - PAD * 2 - beside, {
-      ...{ name, least: name / 2 },
+      ...{ name, least },
       ...{ others: others.map(widthOf), more: widthOf(MORE) },
     });
   }

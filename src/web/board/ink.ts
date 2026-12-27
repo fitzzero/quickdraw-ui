@@ -14,6 +14,18 @@ import type { Letters } from "#web/letters/letters";
 export const faded = (color: Color, part: number): Color =>
   ((color & 0xffffff00) | Math.round((color & 255) * part)) >>> 0;
 
+/** So much too large or too small a name may get on the way to another zoom, and then it's about to be noticed. */
+const OFF = Math.log(1.2);
+/** For which zoom names are drawn on the way to this goal: a bit ahead, so that they stay right for longer. */
+function onTheWay(names: number, zoom: number, goal: number): number {
+  const way = Math.sign(goal - names);
+  const [done, left] = [Math.log(zoom / names) * way, Math.log(goal / zoom) * way];
+  if (way === 0 || done < Math.min(OFF, (done + left) / 2)) {
+    return names;
+  }
+  return left <= OFF * 1.5 ? goal : zoom * Math.exp(way * OFF);
+}
+
 export class Ink implements Pen {
   lettering: Lettering;
   /** The page as it will be. Its words stand in the same lines while the boxes are on their way. */
@@ -31,17 +43,19 @@ export class Ink implements Pen {
     const letters = { ...skin.words, ...skin.names };
     this.lettering = { letters, zoom: 1, wideOf: (words, own) => store.wideOf(words, own) };
   }
-  /** Updates the zoom for box labels at rest, and says whether it changed. */
-  setZoom(zoom: number): boolean {
-    if (this.zoom === zoom) {
+  /**
+   * The names of boxes are drawn for one zoom, and each page anew for another one. So while somebody zooms, they stay
+   * as they are until that rests. But when the view goes somewhere by itself, `goal` is the zoom that it ends with.
+   * Then they change on the way, and nothing jumps at the end. Says whether they are other ones now.
+   */
+  setZoom(zoom: number, isZooming: boolean, goal = this.zoom): boolean {
+    const next = isZooming && this.zoom > 0 ? onTheWay(this.zoom, zoom, goal) : zoom;
+    if (this.zoom === next) {
       return false;
     }
-    this.zoom = zoom;
-    this.lettering = { ...this.lettering, zoom };
+    this.zoom = next;
+    this.lettering = { ...this.lettering, zoom: next };
     return true;
-  }
-  get hasZoom(): boolean {
-    return this.zoom > 0;
   }
   begin(): void {
     this.store.oldest = this.store.next;

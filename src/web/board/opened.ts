@@ -60,9 +60,9 @@ export class Opened {
     this.hand = new Hand(panel.canvas, surface, this.desk(), signal);
     this.keyboard = new Keyboard(surface, field, this.hand, panel, signal);
     this.company = new Company(options.wire, { surface, field, panel }, signal, () => this.stop());
-    const { others } = this.company;
-    others.paint(this.paint.colors);
-    this.stage = new Stage(panel.canvas, surface, { field, others }, this.paint, () =>
+    this.company.paint(this.paint.colors);
+    const { others, bubbles } = this.company;
+    this.stage = new Stage(panel.canvas, surface, { field, others, bubbles }, this.paint, () =>
       this.before(),
     );
     panel.paint(this.paint.tint);
@@ -71,6 +71,7 @@ export class Opened {
     this.resize();
     surface.strokes.open();
     this.watcher.observe(panel.board);
+    this.watcher.observe(this.company.following.people.element);
     this.night.addEventListener("change", () => this.renew(), { signal });
     document.fonts.addEventListener("loadingdone", () => this.renew(), { signal });
     panel.board.addEventListener("pointerdown", () => this.takeFocus(), { signal });
@@ -129,7 +130,8 @@ export class Opened {
 
   /** Right before a picture. */
   private before(): void {
-    this.hasLooked ||= lookFirst(this.surface);
+    // Whoever follows somebody sees what those do, from the first page on.
+    this.hasLooked ||= this.company.following.whom !== undefined || lookFirst(this.surface);
     this.hand.step();
     this.keyboard.step();
     this.company.step();
@@ -140,7 +142,7 @@ export class Opened {
   private renew(): void {
     this.paint = this.newPaint(this.panel.gauge);
     this.panel.paint(this.paint.tint);
-    this.company.others.paint(this.paint.colors);
+    this.company.paint(this.paint.colors);
     this.surface.renew(this.paint);
     this.stage.renew(this.paint);
   }
@@ -150,9 +152,11 @@ export class Opened {
     const { clientWidth: wide, clientHeight: high } = panel.board;
     const { top, bottom } = panel.covered;
     const isNarrow = wide < 640;
+    // On a phone, a page is as wide as the window. There, what stands above it stays clear of the signs.
+    const signs = isNarrow && this.company.following.people.element.offsetHeight > 0 ? 32 : 0;
     // Above a page, there is its name.
     surface.pane = {
-      ...{ wide, high, top: top + (isNarrow ? 38 : 46) },
+      ...{ wide, high, top: top + (isNarrow ? 38 : 46) + signs },
       ...{ bottom: bottom + (isNarrow ? 10 : 14), side: isNarrow ? 10 : 24 },
     };
     if (!this.hasLooked && surface.sheets.all.length === 0) {

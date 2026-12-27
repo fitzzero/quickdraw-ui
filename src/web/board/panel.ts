@@ -7,8 +7,6 @@ import { type Tint, writeTint } from "#web/board/tint";
 
 /** So long one can read what the board says. */
 const LONG = 3200;
-/** So far from the upper end that stands, as the style says, where nothing is in the way. */
-const SAYING = 12;
 
 export class Panel {
   readonly board = document.createElement("div");
@@ -16,6 +14,8 @@ export class Panel {
   /** Pictures of letters measure themselves in here. */
   readonly gauge: HTMLElement;
   readonly bar: Bar;
+  /** It begins where nothing covers the board any more. */
+  private readonly room = document.createElement("div");
   private readonly host = document.createElement("div");
   private readonly hint = document.createElement("div");
   private readonly saying = document.createElement("div");
@@ -34,9 +34,9 @@ export class Panel {
     onPress: ConstructorParameters<typeof Bar>[0],
   ) {
     [this.gauge, this.bar] = [gauge, new Bar(onPress)];
-    const { host, board, canvas, bar, hint, saying, ring } = this;
+    const { host, board, canvas, bar, hint, saying, ring, room } = this;
     host.style.cssText = "display:block;width:100%;height:100%";
-    const [style, room] = [document.createElement("style"), document.createElement("div")];
+    const style = document.createElement("style");
     style.textContent = STYLE;
     room.className = "gauge";
     room.append(gauge);
@@ -63,14 +63,24 @@ export class Panel {
    * stands there keeps clear of both.
    */
   get covered(): { readonly top: number; readonly bottom: number } {
-    const { board, bar, saying } = this;
+    const { board, bar, room } = this;
     const { offsetHeight, offsetTop } = bar.element;
     const bottom = offsetHeight === 0 ? 0 : board.clientHeight - offsetTop;
-    return { top: Math.max(0, saying.offsetTop - SAYING), bottom };
+    return { top: room.offsetTop, bottom };
+  }
+  /** Down to where one sees something of the board, in its own pixels. A phone's keyboard lies over the rest. */
+  get seen(): number {
+    const { top, height } = this.board.getBoundingClientRect();
+    const { visualViewport: seen } = window;
+    return seen ? Math.min(height, seen.offsetTop + seen.height - top) : height;
   }
   /** This lies over the board, but below everything that somebody can press. */
   addBelow(element: HTMLElement): void {
     this.board.insertBefore(element, this.ring);
+  }
+  /** Somebody can press this. Only what the board says lies above it. */
+  addAbove(element: HTMLElement): void {
+    this.board.insertBefore(element, this.saying);
   }
   paint(tint: Tint): void {
     writeTint(this.board, tint);

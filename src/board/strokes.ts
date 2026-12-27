@@ -21,6 +21,8 @@ const NOBODY: Moved = new Map();
 
 export class Strokes {
   readonly copy: Copy;
+  /** Hears each stroke of somebody else, once it's in the drawing and one sees it. */
+  drew: ((stroke: Stroke) => void) | undefined;
   private readonly wire: Wire;
   private readonly shown: Shown;
   /** The board has come at all. */
@@ -66,6 +68,9 @@ export class Strokes {
       this.say(copy.hear(item));
     }
     this.settle();
+    if (!("text" in item) && item.page !== this.wire.page && !this.isOver) {
+      this.drew?.(item);
+    }
   }
   /**
    * Does something that can be taken back. Says whether all of it could be done. With `whole`, it's all or

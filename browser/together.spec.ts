@@ -136,6 +136,8 @@ test("what a box could be goes along with what somebody else does to it", async 
   await ben.type("Home");
   await expect.poll(() => ada.isShown("Home.Card")).toBe(true);
   await button.click();
+  // A button is only as high as its words. Ben has to have heard that, or he presses below it.
+  await expect.poll(async () => (await ben.where("Home.Card")).high).toBeLessThan(100);
   await ben.press(await ben.spot("Home.Card"));
   await ben.button("What it is").click();
   await expect(ben.button("Button")).toHaveAttribute("aria-pressed", "true");
@@ -263,7 +265,7 @@ test("40 random hands, two at one board, while their lines break", async ({ page
   const halfOf = (whose: Whose): Promise<Buffer> =>
     page.screenshot({
       clip: { x: whose * 701, y: 44, width: 699, height: 616 },
-      style: ".bar, .say, .hint, .others { visibility: hidden }",
+      style: ".bar, .say, .hint, .others, .people, .bubbles { visibility: hidden }",
     });
   // Whatever has happened, both see the same board once everything has arrived. Each of them also sees what the
   // other one has selected, so first nobody has anything selected any more.
