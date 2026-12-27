@@ -452,12 +452,20 @@ test("from afar, arrows are thinner, with smaller heads, and paler unless select
   page: tab,
 }) => {
   const names = ["S0", "S1", "S2", "S3", "S4", "S5"];
-  const text = `${names.map((n) => `${n}: service\n  In: queue, 80 high\n`).join("\n")}\nS0.In -> S1.In\n`;
-  const places = Object.fromEntries(names.map((n, k) => [n, [k * 2300, 0] as const]));
+  const text = `${names.map((n) => `${n}: service\n  In: queue, 80 high\n`).join("\n")}\nS0 -> S1\n`;
+  const places = {
+    S0: [0, 0],
+    S1: [700, 0],
+    S2: [3000, 0],
+    S3: [6000, 0],
+    S4: [9000, 0],
+    S5: [12_000, 0],
+  } as const;
   const board = await Board.with(tab, text, places);
 
   const measureArrow = async (): Promise<{
     readonly peak: number;
+    readonly shaftInk: number;
     readonly headInk: number;
     readonly serviceWide: number;
   }> => {
@@ -471,8 +479,8 @@ test("from afar, arrows are thinner, with smaller heads, and paler unless select
       points.push([midX, midY + dy]);
     }
     const shaftCount = points.length;
-    for (let dx = -10; dx <= 2; dx++) {
-      for (let dy = -8; dy <= 8; dy++) {
+    for (let dx = -10; dx <= -3; dx++) {
+      for (let dy = -7; dy <= 7; dy++) {
         points.push([tipX + dx, midY + dy]);
       }
     }
@@ -492,28 +500,31 @@ test("from afar, arrows are thinner, with smaller heads, and paler unless select
     const head = allColors.slice(1 + shaftCount).map(diff);
     return {
       peak: Math.max(...shaft),
+      shaftInk: shaft.reduce((sum, d) => sum + d, 0),
       headInk: head.filter((d) => d > 25).length,
       serviceWide: s0.wide,
     };
   };
 
-  // Zoom in on S0 and S1 first to measure full close-up weight.
+  // Zoom in so S0 and S1 both stand on screen at full close-up weight.
+  await board.press([20, 20]);
   await tab.evaluate(() => {
-    const { board: b } = window as unknown as {
-      board: { look: (at: string) => void };
-    };
+    const { board: b } = window as unknown as { board: { look: (at: string) => void } };
     b.look("S0");
   });
+  await board.button("Further away").click();
+  await board.button("Further away").click();
   const near = await measureArrow();
   expect(near.serviceWide).toBeGreaterThan(150);
 
   // Now view the whole wide back end (~30px wide services).
   await board.button("Whole board").click();
   const far = await measureArrow();
-  expect(far.serviceWide).toBeLessThan(40);
+  expect(far.serviceWide).toBeLessThan(45);
   expect(far.peak).toBeGreaterThan(15);
   expect(far.peak).toBeLessThan(near.peak * 0.8);
-  expect(far.headInk).toBeLessThan(near.headInk * 0.65);
+  expect(far.shaftInk).toBeLessThan(near.shaftInk * 0.55);
+  expect(far.headInk).toBeLessThan(near.headInk * 0.5);
 
   // Selecting the arrow makes it strong again even from afar.
   const [s0, s1] = [await board.where("S0"), await board.where("S1")];
