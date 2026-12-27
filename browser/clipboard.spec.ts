@@ -183,6 +183,29 @@ test("in a field, all of these keys are for the words there", async ({ page }) =
   expect(board.errors).toEqual([]);
 });
 
+test("they are for the letters while somebody looks for a page, and then for that page", async ({
+  page,
+}) => {
+  const about = `About: screen, 390 x 844\n  "Who we are": title\n`;
+  const board = await Board.with(page, `${about}\nHelp: screen, 390 x 844\n\n${SHOP}`);
+  const chat = await Chat.open(page);
+  await chat.copy("abo");
+  await page.bringToFront();
+  const before = await board.kept();
+  await board.press(FREE);
+  await press(board, "ControlOrMeta+k");
+  const field = page.getByRole("textbox", { name: "Find a page" });
+  await expect(field).toBeFocused();
+  await press(board, PASTE);
+  await expect(field).toHaveValue("abo");
+  await press(board, "Enter");
+  await expect(board.button("Name: About")).toBeVisible();
+  await press(board, COPY);
+  expect(await chat.pasted()).toBe(about);
+  expect(await board.kept()).toEqual(before);
+  expect(board.errors).toEqual([]);
+});
+
 test("the buttons do the same, and one of them copies all of it for an agent", async ({
   page,
   browserName,

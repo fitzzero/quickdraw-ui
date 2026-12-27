@@ -55,9 +55,9 @@ export function itemsOf(surface: Surface, field: Field, clipboard: Clipboard): G
     return [back, aboutAll(surface, field, clipboard), pagesOf(surface)];
   }
   const { picked } = surface;
-  // Only a box and a page have one. Nothing else has to leave it any room.
-  const comes = surface.sheetNamed(picked) ? backToAll(surface) : others;
-  return [back, about, picked === undefined ? [] : [comes]];
+  // The first one only comes for a box, and the second one for a page. Nothing else has to leave them any room.
+  const all: Item = { ...backToAll(surface), isAway: !surface.sheetNamed(picked) };
+  return [back, about, picked === undefined ? [] : [others, all]];
 }
 const aboutAll = (surface: Surface, field: Field, clipboard: Clipboard): Groups[1] => [
   { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
