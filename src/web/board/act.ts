@@ -4,13 +4,14 @@ import type { Laid } from "#board/lay";
 import type { Point, Rect } from "#board/rect";
 import type { Follow } from "#board/strokes";
 import type { Hand } from "#board/wire";
-export type { Follow };
+export type { Follow, Over };
 import type { Over } from "#web/board/over";
 import type { Sentence } from "#web/board/sentences";
 import type { Sheet } from "#web/board/sheets";
+import type { Hint } from "#web/board/tools";
 
-/** What this hand does, the box that it holds, and what it pulls or carries, on the board. */
-export type Tells = Pick<Hand, "does" | "box" | "draft">;
+/** What this hand does, the box that it holds, what it pulls or carries, on the board, and what that has clicked into. */
+export type Tells = Pick<Hand, "does" | "box" | "draft" | "lines">;
 export const draftOf = ({ x, y, wide, high }: Rect): NonNullable<Hand["draft"]> => [
   x,
   y,
@@ -43,6 +44,8 @@ export interface Act {
   readonly key?: (key: string) => boolean;
   /** What others see of it. */
   readonly tells?: Tells | undefined;
+  /** What else somebody can do meanwhile. The line below the tools says so. */
+  readonly hints?: readonly Hint[];
   /** Shows what the hand itself does, over all pages. */
   readonly show: (over: Over) => void;
   /** What the mouse looks like meanwhile. */

@@ -68,7 +68,7 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
   switch (kind) {
     case "pull":
       await chooseAny(board, dice);
-      return board.pull(from, to, 3);
+      return pullAny(board, from, to);
     case "line":
       await chooseAny(board, dice);
       return board.pull(from, dice.next() < 0.5 ? [to[0], from[1] + 3] : [from[0] + 3, to[1]], 3);
@@ -113,6 +113,20 @@ async function chooseAny(board: Board, dice: Dice): Promise<void> {
   await (board.isFinger
     ? pressAny(board.part("tools").getByRole("button"), dice)
     : board.page.keyboard.press(dice.pick(TOOLS)));
+}
+/** Now and then somebody presses the key meanwhile that lets go of whatever it snaps to. */
+async function pullAny(board: Board, from: Point, to: Point): Promise<void> {
+  const isLoose = Math.round(from[0]) % 4 === 0;
+  if (!isLoose) {
+    return board.pull(from, to, 3);
+  }
+  const { keyboard } = board.page;
+  await board.down(from);
+  await board.move(from, to, 2);
+  await keyboard.down("Alt");
+  await board.move(to, [to[0] + 3, to[1] - 2], 1);
+  await board.up();
+  return keyboard.up("Alt");
 }
 /** Holds the space in the middle of whatever it is, and lets it go again. */
 async function pushMidway(board: Board, from: Point, by: Point, to: Point): Promise<void> {

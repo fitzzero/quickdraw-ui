@@ -30,7 +30,7 @@ export function sized(
   if (typeof to === "number") {
     const rect = rectOf(laid.part, cell.at);
     const pulled = way === 0 ? { ...rect, wide: to } : { ...rect, high: to };
-    const how = { rect: pulled, ways: [way], slack: 0, isExact: true } as const;
+    const how = { rect: pulled, ways: [way], slack: 0, exact: [way] } as const;
     return resize(laid, path, how)?.changes ?? [];
   }
   const draft = new Draft();

@@ -7,6 +7,7 @@ import { Clipboard } from "#web/board/clipboard";
 import type { Field } from "#web/board/field";
 import type { Hand } from "#web/board/hand";
 import { takeKey } from "#web/board/keys";
+import { followAlt } from "#web/board/loose";
 import type { Panel } from "#web/board/panel";
 import type { Surface } from "#web/board/surface";
 
@@ -45,6 +46,7 @@ export class Keyboard {
     );
     window.addEventListener("keyup", ({ key }) => key === " " && this.push(false), { signal });
     window.addEventListener("blur", () => this.push(false), { signal });
+    followAlt(surface, signal);
     for (const name of ["resize", "scroll"] as const) {
       window.visualViewport?.addEventListener(name, () => surface.ears.wake(), { signal });
     }

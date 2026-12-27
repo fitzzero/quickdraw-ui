@@ -5,6 +5,7 @@ import { numberOf, statesAt } from "#board/lay";
 import { choose, newState, NO_STATES } from "#board/states";
 import { alone } from "#board/wire";
 import { readText, writeText } from "#bones/text";
+import { MOUSE } from "#web/board/aim";
 import { surfaceOn, surfaceWith } from "#web/board/fixture";
 import { lift } from "#web/board/take";
 import { Sheets } from "#web/board/sheets";
@@ -111,7 +112,7 @@ it("keeps it while a hand carries the first box there", () => {
   if (!sheet) {
     throw new Error("there is no page");
   }
-  surface.act = lift(surface, { sheet, path: "Page.Foot", isThing: true }, [195, 100], 9);
+  surface.act = lift(surface, { sheet, path: "Page.Foot", isThing: true }, [195, 100], MOUSE);
   expect(seen(surface)).toEqual(["Page", "List", "Foot"]);
   surface.act.move([195, 40]);
   const { act } = surface;

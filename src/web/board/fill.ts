@@ -35,7 +35,8 @@ export function fill(
     // There is only room for one of the two in a narrow window.
     foot: isNarrow && about ? undefined : footOf(surface, clipboard, menu),
     about: isNarrow && about ? inOne(about, surface, clipboard) : about,
-    tool: tools.now,
+    // Whoever only selects needs no words for that, unless they have begun to pull something.
+    hints: tools.isSelecting ? (act?.hints ?? tools.now.hints) : tools.now.hints,
   });
   if (field.isOpen) {
     bars.close();
