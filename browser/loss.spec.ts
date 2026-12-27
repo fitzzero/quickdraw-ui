@@ -82,7 +82,7 @@ function watchIdle(page: Page): Promise<unknown> {
             seen.ranWhileLost++;
           }
           run({ didTimeout: false, timeRemaining: () => 5 });
-        }, 40),
+        }, 60),
       );
       return id;
     };
@@ -99,14 +99,8 @@ test("stops warming letters when a board loses its graphics card", async ({ page
   await watchIdle(page);
   const board = await Board.with(page, 'Home: screen, 390 x 844\n  Head: title "Hello"\n');
   await board.where("Home");
-  // Trigger a quiet frame so Stage arms idle letter warming, then lose the card and wait for the event.
-  await page.mouse.move(80, 80);
-  await page.evaluate(
-    () =>
-      new Promise<void>((done) => {
-        requestAnimationFrame(() => done());
-      }),
-  );
+  await quiet(page);
+  // Wake Stage for one quiet frame so it arms idle letter warming, then lose the card in that same frame turn.
   const card = await page.evaluateHandle(
     () =>
       new Promise<WEBGL_lose_context | null | undefined>((done) => {
@@ -115,20 +109,25 @@ test("stops warming letters when a board loses its graphics card", async ({ page
           ?.firstElementChild?.shadowRoot?.querySelector("canvas");
         const seen = (window as unknown as { idleSeen: { cancelled: number; isLost: boolean } })
           .idleSeen;
-        seen.cancelled = 0;
-        canvas?.addEventListener(
-          "webglcontextlost",
-          () => {
-            seen.isLost = true;
-            done(lose);
-          },
-          { once: true },
+        canvas?.dispatchEvent(
+          new WheelEvent("wheel", { deltaY: 12, bubbles: true, cancelable: true }),
         );
-        const lose = canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context");
-        lose?.loseContext();
+        requestAnimationFrame(() => {
+          seen.cancelled = 0;
+          canvas?.addEventListener(
+            "webglcontextlost",
+            () => {
+              seen.isLost = true;
+              done(lose);
+            },
+            { once: true },
+          );
+          const lose = canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+          lose?.loseContext();
+        });
       }),
   );
-  await page.waitForTimeout(90);
+  await page.waitForTimeout(100);
   const stats = await page.evaluate(
     () => (window as unknown as { idleSeen: { cancelled: number; ranWhileLost: number } }).idleSeen,
   );
