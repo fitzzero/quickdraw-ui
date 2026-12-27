@@ -18,7 +18,8 @@ import { makeRow, type Spot } from "#board/wrap";
 export function drop(laid: Laid, carry: Carry): Reading | undefined {
   const { box: from, rect, slack } = carry;
   const [box, was] = [from, around(from)].map((path) => entryAt(laid.tree, path)?.box);
-  if (!box || !was || box.over !== undefined || !isOpen(laid, 0)) {
+  const all = box && whole(laid.tree, box);
+  if (!all || !was || all.over !== undefined || !isOpen(laid, 0)) {
     return undefined;
   }
   const { home, edge } = homeUnder(laid, carry);
@@ -27,7 +28,7 @@ export function drop(laid: Laid, carry: Carry): Reading | undefined {
   const spot = word ? besideWord(draft, laid, home, word, carry) : gapUnder(home, edge, carry);
   const own = withFreeName(draft, laid, from, spot.path, word);
   const to = draft.move(own, spot.path, spot.place);
-  const placed = placedFor(rect, spot.slot, slack, whole(laid.tree, box), was.row ? 0 : 1);
+  const placed = placedFor(rect, spot.slot, slack, all, was.row ? 0 : 1);
   const now = { ...placed, ...(spot.path === home.path && stateIn(laid, home, from)) };
   draft.settle(to, box, { now });
   return leaving(laid, word ? "beside" : "inside", draft, from, to);

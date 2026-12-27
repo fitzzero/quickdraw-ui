@@ -5,7 +5,7 @@ import { isShort, type Laid, layPage, type Means, numberOf, rectOf } from "#boar
 import { holds, type Point, type Rect } from "#board/rect";
 import { lookingAfter, NO_STATES } from "#board/states";
 import type { Follow } from "#board/strokes";
-import { around, entryAt, find, isIn } from "#bones/address";
+import { around, entryAt, find, isIn, whole } from "#bones/address";
 import { type Box, entriesOf, isSame, type Tree } from "#bones/tree";
 import type { Cell } from "#engine/page";
 import { type Drawn, newDrawn } from "#engine/part";
@@ -166,7 +166,7 @@ function sheetOf(
     return { ...was, laid: { ...was.laid, tree, means } };
   }
   const laid = layPage(tree, box.name, means);
-  const own = { name, box, laid, tops: topsOf(box), parts };
+  const own = { name, box, laid, tops: topsOf(tree, box), parts };
   if (was) {
     was.glide.follow(laid);
     return { ...was, ...own };
@@ -174,9 +174,9 @@ function sheetOf(
   const unknown: Point = [Number.NaN, Number.NaN];
   return { ...own, glide: new Glide(laid), drawn: newDrawn(), place: unknown, at: unknown };
 }
-const topsOf = (page: Box): readonly string[] =>
+const topsOf = (tree: Tree, page: Box): readonly string[] =>
   entriesOf(page).flatMap(({ box, path }) =>
-    box !== page && box.over !== undefined ? [path] : [],
+    box !== page && whole(tree, box).over !== undefined ? [path] : [],
   );
 /** Whether nobody has changed any of these parts since. */
 const areStill = (parts: readonly Box[], before: readonly Box[]): boolean =>

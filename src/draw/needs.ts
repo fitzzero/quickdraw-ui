@@ -123,10 +123,8 @@ type Seen<D, B> =
       : [K, F, In]
     : never;
 type Repeated<F> = F extends `same as ${infer A}` ? A : never;
-/** What counts here as well when the part says it. Its state only does as long as the box says none itself. */
-type Lent<F, P> =
-  | Extract<P, "says" | "disabled" | `to ${string}`>
-  | (Has<F, `only in ${string}`> extends true ? never : Extract<P, `only in ${string}`>);
+/** Whatever is said about the part counts here as well. Only its state doesn't, where the box says another one. */
+type Lent<F, P> = Has<F, `only in ${string}`> extends true ? Exclude<P, `only in ${string}`> : P;
 
 /**
  * `[address, value]` for each box inside. A third word says that code can leave it out. M is

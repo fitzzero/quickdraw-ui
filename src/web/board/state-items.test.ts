@@ -1,5 +1,6 @@
 // "States", "Many" and "Go there", as the bar shows them.
 import { expect, it } from "vitest";
+import { numberOf } from "#board/lay";
 import { writeText } from "#bones/text";
 import type { Groups, Item } from "#web/board/bar";
 import type { Clipboard } from "#web/board/clipboard";
@@ -7,7 +8,13 @@ import { itemsOf } from "#web/board/commands";
 import type { Field } from "#web/board/field";
 import { surfaceWith } from "#web/board/fixture";
 import { inOne } from "#web/board/foot";
-import { goThere, manyOfPicked, nameOfPicked, statesOfPicked } from "#web/board/state-items";
+import {
+  goThere,
+  isSoFor,
+  manyOfPicked,
+  nameOfPicked,
+  statesOfPicked,
+} from "#web/board/state-items";
 import type { Surface } from "#web/board/surface";
 
 const LIST = `Page: screen, 390 x 844
@@ -106,6 +113,30 @@ it("switches Many on and off, one step each", () => {
   // There is one page of its kind.
   surface.pick("Page");
   expect(manyOfPicked(surface).isOff).toBe(true);
+});
+
+it("knows that a borrowed dialog lies on top, and that its part says so", () => {
+  const surface = surfaceWith(`Chat: screen, 390 x 844
+  Confirm: 300 wide, over Chat, middle
+    Yes: button
+Phone: screen, 390 x 844
+  List: rest
+  Confirm: same as Chat.Confirm
+`);
+  // It has a tab above its page, like any other.
+  expect(surface.sheetNamed("Phone")?.tops).toEqual(["Phone.Confirm"]);
+  surface.pick("Phone.List");
+  const isSeen = (): boolean | undefined => {
+    const { page, part } = surface.sheetNamed("Phone")?.laid ?? {};
+    return page && part?.isThere[numberOf(page, "Phone.Confirm.Yes")];
+  };
+  expect(isSeen()).toBe(false);
+  expect(isSoFor(surface, "over")).toEqual({ isOn: false, isOff: false });
+  surface.pick("Phone.Confirm");
+  expect(isSeen()).toBe(true);
+  expect(isSoFor(surface, "over")).toEqual({ isOn: true, isOff: true });
+  surface.pick("Chat.Confirm");
+  expect(isSoFor(surface, "over")).toEqual({ isOn: true, isOff: false });
 });
 
 it("says where a part used again comes from, and leads there", () => {
