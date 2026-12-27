@@ -123,6 +123,11 @@ test("at the lower left one reads how near one is, and goes nearer or further aw
   await page.mouse.wheel(0, 60);
   await page.keyboard.up("Control");
   await expect(zoom).not.toHaveText("100%");
+  // It's still that number when the menu opens beside it.
+  const near = (await zoom.textContent()) ?? "";
+  await board.button("Menu").click();
+  await expect(zoom).toHaveText(near);
+  await page.keyboard.press("Escape");
   await board.button("Whole board").click();
   expect((await board.where("Page")).high).toBeLessThan(DESK.height);
   expect(board.errors).toEqual([]);
@@ -216,6 +221,46 @@ for (const { width, height } of [DESK, PHONE]) {
     expect(await look("start a")).toBe(await look("end .talks"));
     await board.part("start a").click();
     await expect(page).toHaveURL(/3061\/index\.html/);
+    expect(board.errors).toEqual([]);
+  });
+}
+
+for (const width of [700, 960]) {
+  test(`with the threads open, one can press each button of the bars in a window of ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 760 });
+    // Above and below this box there is no room for its bar.
+    const board = await Board.with(page, "Page: screen, 390 x 844\n  List: rest\n");
+    await board.part("talks").click();
+    await expect(board.part("threads")).toBeVisible();
+    await board.press(await board.spot("Page.List", 0.5, 0.8));
+    await expect(board.bar("Selected")).toBeVisible();
+    /** What something else lies over. */
+    const lost = (within: string): Promise<readonly (string | null)[]> =>
+      board.part("board").evaluate((one, where) => {
+        const root = one.getRootNode() as ShadowRoot;
+        return [...one.querySelectorAll<HTMLElement>(where)]
+          .filter((button) => {
+            const { left, top, width: wide, height: high } = button.getBoundingClientRect();
+            const hit = root.elementFromPoint(left + wide / 2, top + high / 2);
+            return wide > 0 && hit?.closest("button") !== button;
+          })
+          .map((button) => button.getAttribute("aria-label"));
+      }, within);
+    expect(await lost(".bar .part button")).toEqual([]);
+    // Whatever opens above one of them has room beside the threads, too, and lies over the other bars.
+    let count = 0;
+    for (const bar of ["Tools", "Board", "Selected"] as const) {
+      const more = board.bar(bar).getByRole("button", { name: /^(More|Menu)$/ });
+      if (await more.isVisible()) {
+        await more.click();
+        expect(await lost(".choose button"), bar).toEqual([]);
+        await page.keyboard.press("Escape");
+        count++;
+      }
+    }
+    expect(count).toBe(2);
     expect(board.errors).toEqual([]);
   });
 }

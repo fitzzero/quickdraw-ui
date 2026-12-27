@@ -380,10 +380,14 @@ test("the bars keep still, and the keys belong to the board", async ({ page }) =
   await board.draw("Box", await board.spot("Page", 0.1, 0.1), await board.spot("Page", 0.6, 0.3));
   expect(await places(always)).toEqual(before);
   // The small one goes along with its box, and each button in it stands where it did.
-  const own = async (): Promise<readonly number[]> => {
-    const all = (await places(["What it is", "On top", "Delete"])) as readonly number[];
-    return all.map((x) => x - (all[0] ?? 0));
-  };
+  const own = (): Promise<readonly number[]> =>
+    // All at once, because the bar can be on its way.
+    board.bar("Selected").evaluate((bar) => {
+      const all = ["What it is", "On top", "Delete"].map(
+        (name) => bar.querySelector(`[aria-label="${name}"]`)?.getBoundingClientRect().x ?? 0,
+      );
+      return all.map((x) => Math.round(x - (all[0] ?? 0)));
+    });
   const there = await own();
   await expect(board.button("Somewhere else")).toBeVisible();
   await board.button("On top").click();

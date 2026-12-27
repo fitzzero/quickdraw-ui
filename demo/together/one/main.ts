@@ -3,7 +3,7 @@
 import type { Wire } from "@fitzzero/quickdraw-ui/board";
 import { bones, type Ink } from "@fitzzero/quickdraw-ui/skin";
 import { openBoard } from "@fitzzero/quickdraw-ui/web/board";
-import { dress, inkDots, keepInk, keptInk } from "../../inks";
+import { dress, keepInk, keptInk } from "../../inks";
 import { copyOf, type Seat } from "../seat";
 
 /** Whatever comes from the other window is copied, as if it had come over a real line. */
@@ -40,7 +40,6 @@ if (seat && root && head) {
   };
   const board = openBoard(root, { wire: wireOf(seat), skin: bones, cover, ink, onInk });
   dress(ink);
-  inkDots(ink, board.setInk);
   // For the tests, and for whoever wants to try it in the console.
   Object.assign(window, { board });
 }

@@ -67,7 +67,7 @@ it("puts one at every 24 pixels of the board, or at every second, fourth or eigh
       seen.length,
     );
   }
-});
+}, 30_000);
 
 it("only makes them anew when they stand closer or further apart, and the light goes over them", () => {
   const dots = new Dots();

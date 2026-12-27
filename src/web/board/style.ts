@@ -43,6 +43,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .part:not(:empty) + .part { margin-left: 5px; padding-left: 5px; border-left: 1px solid color-mix(in srgb, var(--edge) 45%, transparent); }
 .tools { --off: calc(14px + ${TOP}); left: 0; right: 0; top: var(--off); margin: 0 auto; }
 .tools .slim { position: relative; width: 38px; height: 38px; }
+.bar:has(> .choose:not([hidden])) { z-index: 1; }
 .tools > .choose { top: calc(100% + 8px); bottom: auto; }
 .foot { --off: calc(14px + ${LOW}); left: calc(14px + env(safe-area-inset-left)); bottom: var(--off); }
 .about { left: 0; top: 0; }
@@ -117,7 +118,7 @@ svg {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
 }
 .choose button {
-  flex-direction: column; justify-content: center; gap: 4px; width: auto; height: 56px; padding: 0 2px;
+  flex-direction: column; justify-content: start; gap: 4px; width: auto; height: auto; min-height: 56px; padding: 8px 2px 4px;
   font-size: 12px; line-height: 16px;
 }
 .choose button span { display: block; max-width: 100%; white-space: normal; text-align: center; }
@@ -128,8 +129,15 @@ svg {
 }
 .choose input::placeholder { color: var(--soft); opacity: 0.8; }
 .choose > :not(button), .list > :only-child { grid-column: 1 / -1; }
+.inks { display: flex; align-items: center; justify-content: space-between; padding-left: 12px; color: var(--soft); font-size: 12px; }
+.dots { display: flex; }
+.choose .dots button { justify-content: center; width: 36px; height: 36px; min-height: 0; padding: 0; }
+.choose .dots span { display: none; }
+.dots button::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--own); }
+.dots button[aria-pressed="true"] { background: none; }
+.dots button[aria-pressed="true"]::before { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--own); }
 .list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.list button { flex-direction: row; justify-content: start; height: 34px; padding: 0 10px; font-size: 14px; }
+.list button { flex-direction: row; height: 34px; min-height: 0; padding: 0 10px; font-size: 14px; }
 .list button span { overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
 .list svg { display: none; }
 .list:has(input:focus) > button:first-of-type { background: color-mix(in srgb, var(--hand) 14%, transparent); }
@@ -230,6 +238,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 }
 .say.on { opacity: 1; }
 @media (pointer: coarse) {
+  .choose .dots button { width: 44px; height: 44px; }
   .remarks::before { inset: -12px; }
   button, .list button, .roster button, .corner a { height: 44px; }
   .part .slim, .tools .slim, .people > button:not(.more) { width: 44px; height: 44px; }
@@ -250,6 +259,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   }
   .tip span + span { display: none; }
   .about { top: auto; }
+  .choose .dots button { width: 44px; height: 44px; }
   button, .roster button, .corner a { height: 44px; }
   .part .slim { width: 44px; }
   button.name { width: 92px; padding: 0 8px; }
