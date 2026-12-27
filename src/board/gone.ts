@@ -63,7 +63,10 @@ function whereTo(path: string, given: ReadonlyMap<string, string>): string | und
     return `${what} stands on "${first.page}" now, where it's still needed.`;
   }
   const verb = first.names.length === 1 ? "stands" : "stand";
-  const others = more.map(({ page, names }) => `, and its ${listed(names)} on "${page}"`);
+  const others = more.map(
+    ({ page, names }, k) =>
+      `${k < more.length - 1 ? "," : ", and"} its ${listed(names)} on "${page}"`,
+  );
   return `Its ${listed(first.names)} ${verb} on "${first.page}" now${others.join("")}.`;
 }
 function listed(names: readonly string[]): string {

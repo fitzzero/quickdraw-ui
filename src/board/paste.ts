@@ -102,16 +102,11 @@ function fromTheLeft(lines: readonly string[]): string {
   return lines.map((line) => line.slice(least)).join("\n");
 }
 
-/** Something in quotes stays as it is. Behind the others: what a chat makes of quotes, of an arrow and of a space. */
-const SET = /"(?:[^"\\\n]|\\.)*"|[“„]([^“”„\n]*)[”“]|(→|[–—]>)|[\u00a0\u2007\u202f]/g;
-/** The same as somebody types it who has only the usual keys. */
+/** Something in quotes stays as it is. Outside quotes, non-breaking spaces become regular spaces. */
 const typed = (text: string): string =>
-  text.replaceAll(SET, (all, words: string | undefined, arrow: string | undefined) => {
-    if (words !== undefined) {
-      return `"${words.replaceAll('"', String.raw`\"`)}"`;
-    }
-    return arrow ? "->" : all.length > 1 ? all : " ";
-  });
+  text.replaceAll(/"(?:[^"\\\n]|\\.)*"|[\u00a0\u2007\u202f]/g, (all) =>
+    all.length > 1 ? all : " ",
+  );
 
 function asSentence(lies: Lies, text: string, at: Point, newId: () => string): Drawn | Says {
   // Nothing else of what one can't see goes along.

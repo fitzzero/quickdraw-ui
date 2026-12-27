@@ -5,6 +5,19 @@ import { around, entryAt, fits, isIn, join, nameIn, outerOf, seek, short } from 
 import { none, withAddresses, withFacts, withInside } from "#bones/anew";
 import { type Answer, change as changeByData, inTurn } from "#bones/change";
 import type { Where } from "#bones/edit";
+import {
+  ALIAS,
+  arrowLine,
+  canonicalVerb,
+  IS_CHANGE,
+  isOwnLine,
+  splitMove,
+  splitSwap,
+  swapBoxes,
+  unlisted,
+  type Verb,
+  VERBS,
+} from "#bones/line-verbs";
 import { boxInOrder, type Look } from "#bones/resolve";
 import {
   type Fail,
@@ -41,8 +54,7 @@ import {
   unknown,
 } from "#bones/words";
 
-const VERBS = ["add", "set", "move", "rename", "remove"] as const;
-type Verb = (typeof VERBS)[number];
+export { arrowLine, canonicalVerb, IS_CHANGE, splitMove, splitSwap, unlisted };
 /** What a line could look like that says too little. */
 const LIKE: Readonly<Record<Verb, string>> = {
   add: "add Toolbar.Save: button",
@@ -88,8 +100,8 @@ export function asksIn(text: string): readonly Ask[] {
     }
     const block = open.at(-1);
     const arrow = readArrow(said) !== undefined;
-    if (block && !arrow && !isOwn(said)) {
-      block.below.push({ line, indent, text: said.replace(/^add /, "") });
+    if (block && !arrow && !isOwnLine(said)) {
+      block.below.push({ line, indent, text: said.replace(/^(?:add|create) /, "") });
       continue;
     }
     const below: Row[] = [];
@@ -99,51 +111,12 @@ export function asksIn(text: string): readonly Ask[] {
       said: block && arrow && !IS_CHANGE.test(said) ? `add ${said}` : said,
       below,
     });
-    if (said.startsWith("add ") && !arrow) {
+    if (/^(?:add|create) /.test(said) && !arrow) {
       open.push({ indent, below });
     }
   }
   return asks;
 }
-/** Whoever gets a list with numbers often answers with one, and whoever writes code with its marks. */
-export const unlisted = (said: string): string =>
-  said.replace(/^(?:[-*•]|\d+[.):]) +/, "").replace(/^`(.+)`$/, "$1");
-export const IS_CHANGE = /^(?:add|set|move|rename|remove) /;
-const IS_ANY_CHANGE = /^(?:add|set|move|rename|remove)\s/i;
-const ARROW_VERB = /^(?:(add)\s+arrow|(arrow|connect)):?\s+(?=\S.*->)(.+)$/i;
-/** Turns an arrow written alone or behind `arrow` or `connect` into `add ...`. */
-export function arrowLine(
-  raw: string,
-  isKnown: (name: string) => boolean = () => false,
-): string | undefined {
-  const said = unlisted(raw);
-  const [, addWord, , rest] = ARROW_VERB.exec(said) ?? [];
-  if (rest !== undefined) {
-    const subject =
-      said
-        .replace(/^add\s+/i, "")
-        .split("->")[0]
-        ?.trim() ?? "";
-    if (
-      (addWord !== undefined || !IS_ANY_CHANGE.test(said)) &&
-      !isKnown(subject) &&
-      readArrow(rest)
-    ) {
-      return `add ${rest}`;
-    }
-  }
-  if (
-    !IS_ANY_CHANGE.test(said) &&
-    !/^(?:line\s+up|put|write)(?:[\s:]|$)/i.test(said) &&
-    readArrow(said)
-  ) {
-    return `add ${said}`;
-  }
-  return undefined;
-}
-/** Whether a row in a block is a change of its own. A box is called "Add item", but not "add Item". */
-const isOwn = (said: string): boolean =>
-  IS_CHANGE.test(said) && !/^add [^.:,>]*(?:[:,]|$)/.test(said);
 
 /** A line that asks for something, taken apart. */
 interface Line {
@@ -163,7 +136,11 @@ type Doing = Readonly<Record<Verb, (line: Line) => Step | undefined>>;
 const ON_BOX: Doing = { add, set, move, rename, remove };
 
 /** Does what a line asks for, or says why not. Nothing comes back when nothing of it was left. */
-export function answerTo(tree: Tree, ask: Ask, failAt: Fail): Step | Refused | undefined {
+export function answerTo(
+  tree: Tree,
+  ask: Ask,
+  failAt: Fail,
+): Step | readonly Step[] | Refused | undefined {
   const step = attempt(() => actOnLines(tree, ask, failAt));
   const count = ask.below.length;
   if (count === 0 || !(step instanceof Refused)) {
@@ -174,47 +151,54 @@ export function answerTo(tree: Tree, ask: Ask, failAt: Fail): Step | Refused | u
   const lines = count === 1 ? "line below it isn't" : `${count} lines below it aren't`;
   return new Refused(`${message}${message.endsWith("?") ? "" : "."} So the ${lines} done either`);
 }
-function actOnLines(tree: Tree, ask: Ask, failAt: Fail): Step | undefined {
+function actOnLines(tree: Tree, ask: Ask, failAt: Fail): Step | readonly Step[] | undefined {
   const { line, below } = ask;
-  const said =
-    arrowLine(ask.said, (name) => typeof seek(tree, bare(name)) === "object") ?? ask.said;
+  const isKnown = (name: string): boolean =>
+    typeof seek(tree, bare(name)) === "object" || typeof seek(tree, dotted(name)) === "object";
+  const said = arrowLine(ask.said, isKnown) ?? ask.said;
   const [first = "", ...words] = said.split(" ");
-  const verb = VERBS.find((one) => one === first);
-  if (!verb) {
-    const [subject, about] = head(said);
-    if (/^"(?:[^"\\]|\\.)*"$/.test(subject) && about !== "") {
-      const own = named(subject, together(readPieces(split(about), () => {})));
-      let why: string | undefined;
-      boxInOrder(
-        tree,
-        "",
-        own,
-        () => "x",
-        (lost) => {
-          why = sayLost(lost);
-        },
-      );
-      if (why?.startsWith("words with ")) {
-        throw new Refused(why.replace(", like ", ", like add "));
-      }
-      throw new Refused(`A change starts with add, like \`add ${said}\``);
-    }
-    throw new Refused(
-      `I don't know \`${first}\`. A change starts with add, set, move, rename or remove`,
-    );
-  }
   const rest = words.join(" ");
+  if (first === "swap") {
+    return swapBoxes(tree, rest, look);
+  }
+  const verb = VERBS.find((one) => one === first) ?? ALIAS[first];
+  if (!verb) {
+    refuseVerb(tree, first, said);
+  }
   const arrow = readArrow(rest);
   if (arrow) {
     return act(tree, onArrow(tree, verb, arrow));
   }
-  const [address, about] = head(rest);
+  const [address, about] = verb === "move" ? splitMove(rest, isKnown) : head(rest);
   const parts = split(about);
   if (address === "" || (parts.length === 0 && verb !== "add" && verb !== "remove")) {
     throw tooLittle(verb);
   }
   const fail = (what: string): void => failAt(line, what);
   return ON_BOX[verb]({ tree, line, address, parts, below, fail, failAt });
+}
+function refuseVerb(tree: Tree, first: string, said: string): never {
+  const [subject, about] = head(said);
+  if (/^"(?:[^"\\]|\\.)*"$/.test(subject) && about !== "") {
+    const own = named(subject, together(readPieces(split(about), () => {})));
+    let why: string | undefined;
+    boxInOrder(
+      tree,
+      "",
+      own,
+      () => "x",
+      (lost) => {
+        why = sayLost(lost);
+      },
+    );
+    if (why?.startsWith("words with ")) {
+      throw new Refused(why.replace(", like ", ", like add "));
+    }
+    throw new Refused(`A change starts with add, like \`add ${said}\``);
+  }
+  throw new Refused(
+    `I don't know \`${first}\`. A change starts with add, set, move, rename or remove`,
+  );
 }
 const tooLittle = (verb: Verb): Refused =>
   new Refused(`this says too little. It should look like \`${LIKE[verb]}\``);

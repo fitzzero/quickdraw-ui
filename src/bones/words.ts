@@ -37,7 +37,13 @@ const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["turned # right", (turned) => ({ turned: -Number(turned) })],
   ["only in @", (onlyIn) => ({ onlyIn })],
 ];
-const PATTERNS = WORDS.map(([says, means]) => {
+/** Other ways chats write sizes. Read as the board's own words, and never suggested for typos. */
+const OTHER_WORDS: readonly (readonly [says: string, means: Means])[] = [
+  ["# tall", (high) => ({ high: Number(high) })],
+  ["height:? #", (high) => ({ high: Number(high) })],
+  ["width:? #", (wide) => ({ wide: Number(wide) })],
+];
+const PATTERNS = [...WORDS, ...OTHER_WORDS].map(([says, means]) => {
   // The web counts in px, and so does everybody who knows it.
   const pattern = says
     .replaceAll("#", String.raw`(\d+(?:\.\d+)?)(?: ?px)?`)
@@ -99,8 +105,17 @@ export function readFact(text: string): Said | undefined {
   return undefined;
 }
 
+const OTHER_FACTS: Readonly<Record<string, "wide" | "high">> = {
+  tall: "high",
+  height: "high",
+  width: "wide",
+};
 /** What a box says with this word, for somebody who leaves the value out: "not wide", "not behind". */
 export function saidWith(word: string, box: Facts): Said | undefined {
+  const mapped = OTHER_FACTS[word];
+  if (mapped) {
+    return { [mapped]: box[mapped] };
+  }
   const like = [`# ${word}`, `${word} @`, `${word} # left`];
   const [, means] = WORDS.find(([says]) => like.includes(says)) ?? [];
   const [fact] = means ? (Object.keys(means("", "")) as (keyof Facts)[]) : [];
@@ -301,3 +316,16 @@ export function head(text: string): readonly [name: string, about: string] {
   }
   return [text.trim(), ""];
 }
+
+const CURLY =
+  /"(?:[^"\\]|\\.)*"|“([^”]*)”|„([^“”]*)[”“]|(?<![\p{L}\p{N}])‘([^‘]*?)’(?![\p{L}\p{N}])/gu;
+/** Turns outer curly quotes on a line into straight quotes, keeping every quote inside of words as written. */
+export const straightQuotes = (line: string): string =>
+  /[“”„‘’]/.test(line)
+    ? line.replaceAll(CURLY, (all, a?: string, b?: string, c?: string) => {
+        const inner = a ?? b ?? c;
+        return inner === undefined
+          ? all
+          : `"${inner.replaceAll(/\\.|"/g, (m) => (m === '"' ? String.raw`\"` : m))}"`;
+      })
+    : line;
