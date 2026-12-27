@@ -91,6 +91,30 @@ test("a field shows what the state says, and the cursor stays where it was", asy
   expect(cursor).toBe(3);
 });
 
+test("nothing that somebody does gets lost when something else comes in right before", async ({
+  page,
+}) => {
+  await code(page).focus();
+  await page.keyboard.type("12");
+  await code(page).evaluate((field: HTMLInputElement) => {
+    // All of this comes before the next picture.
+    (window as unknown as Hatch).set(() => ({ said: "News" }));
+    field.setRangeText("3", 1, 1, "end");
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  await says(page, "News");
+  await expect(code(page)).toHaveValue("132");
+  const cursor = await code(page).evaluate((field: HTMLInputElement) => field.selectionStart);
+  expect(cursor).toBe(2);
+  // Whoever sees that it's off, wants to turn it on.
+  const quiet = page.getByRole("switch", { name: "Quiet" });
+  await quiet.evaluate((element: HTMLElement) => {
+    (window as unknown as Hatch).set(() => ({ isQuiet: true }));
+    element.click();
+  });
+  await expect(quiet).toBeChecked();
+});
+
 test("a word that is put together stays, although the field takes nothing of it", async ({
   page,
   context,
