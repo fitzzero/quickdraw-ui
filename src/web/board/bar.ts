@@ -1,6 +1,6 @@
 // A bar of buttons. A board has three of them: its tools, what is about the whole board, and what is about the selected
-// box. What is always there stands at its left end and never moves, and whatever comes and goes stands at the right. So a
-// second press never hits another button than the first one. What there is no room for goes behind "More".
+// box. What is always there stands at its left end and never moves, and whatever comes and goes stands at the right. So
+// a second press never hits another button than the first one. What there is no room for goes behind "More".
 import { Choose } from "#web/board/choose";
 import { type Icon, iconOf } from "#web/board/icons";
 import { put } from "#web/board/put";
