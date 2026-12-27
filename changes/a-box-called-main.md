@@ -1,0 +1,1 @@
+- **A box called `Main` is the `<main>` of a page,** and the screen around it is a `<div>` then, so a sidebar and a bar stand outside of `<main>`. Without such a box, the screen itself is `<main>` as before.
