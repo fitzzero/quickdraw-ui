@@ -135,6 +135,7 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`fill` and `edge`** are a color, or two or three that run into each other: `{ from, via, to, goes }`. `via` can stay away, and `goes` is `"down"`, `"right"`, `"down right"` or `"up right"`. **`ink`** is the color of its words.
 - **`shadow`** is `{ far, soft, strong }`: how far down it falls, over how many pixels it ends, and how much one sees of it, from 0 to 1. Or `"none"`.
 - **`glow`** is the same for light around it, and **`light`** is the color of that.
+- **`moves`** is for one of many: in so many milliseconds it glides to its new place when its list changes, or fades in or out when it comes or goes. Without it, that's `240`, and with `0` all of it is at once. In `many` it's for all lists, and in `boxes` for those of one.
 - **`crossed: true`** draws a cross from corner to corner, for a picture that isn't there yet.
 - **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds.
 - **`on` and `off`** say the same for the place one is at, such as the link "Chats", and for what nobody can use right now, such as "Create" without a name.
