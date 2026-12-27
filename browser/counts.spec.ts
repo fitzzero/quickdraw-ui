@@ -47,6 +47,28 @@ test("one change is one picture", async ({ page }) => {
   await costs(page, () => page.keyboard.press("Enter"), PICTURE);
 });
 
+test("in a field that grows, only a letter that begins a new line costs a picture", async ({
+  page,
+}) => {
+  await openChats(page);
+  const field = page.getByRole("textbox", { name: "Write a message" });
+  await field.click();
+  await page.keyboard.type("Hello Ada");
+  await page.mouse.move(200, 400);
+  await rests(page);
+  await costs(page, () => page.keyboard.press("a"), NOTHING);
+  await costs(page, () => page.keyboard.press("Backspace"), NOTHING);
+  // The field and the list above it have another height, and that's one picture, right with the letter.
+  await costs(page, () => page.keyboard.press("Shift+Enter"), { ...PICTURE, writes: 0 });
+  await costs(page, () => page.keyboard.press("a"), NOTHING);
+  await costs(page, () => page.keyboard.press("Backspace"), NOTHING);
+  await costs(page, () => page.keyboard.press("Backspace"), { ...PICTURE, writes: 0 });
+  await page.keyboard.press("Shift+Enter");
+  // Once it's sent, the words go, and so does the room that they had.
+  await costs(page, () => page.keyboard.press("Enter"), PICTURE);
+  await expect(field).toHaveValue("");
+});
+
 test("a new size of the window is one picture as well", async ({ page }) => {
   await openChats(page);
   const narrower = (): Promise<void> => page.setViewportSize({ width: 360, height: 700 });

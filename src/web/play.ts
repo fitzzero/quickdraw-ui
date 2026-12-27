@@ -540,7 +540,7 @@ class Player implements Stage {
   /** On paper, words are better than a picture of them, and scrolling boxes open to their full height. */
   private print(isPrinting: boolean): void {
     if (isPrinting && !this.isPrinting) {
-      this.scrolls = [...this.root.querySelectorAll<HTMLElement>(".v")].map((view) => [
+      this.scrolls = [...this.root.querySelectorAll<HTMLElement>(".v,textarea")].map((view) => [
         view,
         view.scrollLeft,
         view.scrollTop,

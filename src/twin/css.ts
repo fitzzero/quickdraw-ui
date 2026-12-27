@@ -114,6 +114,8 @@ const BASE = [
     ".qd :has(>.v){flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important}",
     ".qd .v{flex:1 1 auto!important;height:auto!important;max-height:none!important;overflow:visible!important;will-change:auto!important}",
     ".qd .v>.in{height:auto!important;min-height:0!important}",
+    // So does a field, for all that somebody has written there.
+    ".qd textarea{field-sizing:content!important;max-height:none!important;overflow:hidden!important}",
     ".qd [role=list]{padding-bottom:0!important}",
     ".qd .r{contain:none!important;break-inside:avoid}",
     "}",
@@ -179,6 +181,7 @@ function sizesOf(cell: Cell, around: Cell | undefined): string {
       rule(me, [...outside, "display:flex"]) +
       rule(insideOf(me, cell), ["flex:1 1 0%", "min-width:0", ...own, ...inside]) +
       growRules(insideOf(me, cell), cell) +
+      paperRules(me, cell) +
       gaps
     );
   }
@@ -190,6 +193,12 @@ const growRules = (inside: string, { upTo, look }: Cell): string =>
     ? ""
     : rule(inside, ["field-sizing:content", `max-height:${px(highWith(upTo, look))}`]) +
       rule(`${inside}::placeholder`, ["white-space:nowrap"]);
+/** On paper, a field is as high as what stands in it, but never lower than it was drawn. */
+const paperRules = (me: string, cell: Cell): string => {
+  const [, high] = cell.size;
+  const open = ["height:auto", `min-height:${px(high)}`];
+  return isRolling(cell) && high >= 0 ? `@media print{${rule(me, open)}}` : "";
+};
 /** The element that the boxes or the words of a box stand in. */
 const insideOf = (me: string, cell: Cell): string =>
   isScroller(cell) ? `${me}>.v>.in` : isHollow(cell) ? `${me}>.in` : me;

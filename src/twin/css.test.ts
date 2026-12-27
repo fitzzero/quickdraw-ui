@@ -102,11 +102,15 @@ it("lets a field grow by itself, and holds back its words at the last line", () 
   const long = prepare(notes, "Notes", bones);
   const { padY, words } = long.cells.find(({ box: { name } }) => name === "Say")?.look ?? {};
   // The box has the size, and the field in it all the room there.
-  expect(ruleFor(long, "Six")).toContain(`height:${(padY ?? 0) * 2 + 6 * (words?.line ?? 0)}px`);
+  const six = `height:${(padY ?? 0) * 2 + 6 * (words?.line ?? 0)}px`;
+  expect(ruleFor(long, "Six")).toContain(six);
   expect(ruleFor(long, "Say")).not.toMatch(/padding|[; ]height/);
-  const rules = sizes(long);
+  // On paper, it opens for all that stands in it.
+  const { id } = long.cells.find(({ box: { name } }) => name === "Six") ?? {};
+  const [rules, paper] = [sizes(long), `@media print{.b${id}{height:auto;min-${six}}}`];
+  expect(rules).toContain(paper);
   const grows = `field-sizing:content;max-height:${(padY ?? 0) * 2 + 5 * (words?.line ?? 0)}px`;
-  expect(rules.match(/field-sizing:[^}]+/g)).toEqual([grows]);
+  expect(rules.match(/field-sizing:content;[^}]+/g)).toEqual([grows]);
   // An empty one is one line high, however much its hint says.
   expect(rules.match(/::placeholder\{white-space:nowrap\}/g)).toHaveLength(1);
   // Words in the middle would jump with every new line.

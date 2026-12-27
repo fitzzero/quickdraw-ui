@@ -4,6 +4,7 @@ import { expect, type Page, test } from "playwright/test";
 import { Board, quiet } from "./board";
 import { openPage } from "./pages";
 import { expectSame } from "./pictures";
+import { runApp } from "./run-app";
 
 const PHONE = { width: 390, height: 844 };
 const DESK = { width: 900, height: 620 };
@@ -286,6 +287,35 @@ test("printing a long page puts every row across sheets with searchable words, a
   expect(await rows.count()).toBe(2000);
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   expect(await rows.count()).toBeLessThanOrEqual(200);
+});
+
+test("a field for many lines shows all of them on paper, and is never lower than on the screen", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESK);
+  await runApp(page, "lines-app.ts", [DESK.width, DESK.height], false);
+  const highOf = async (name: string): Promise<number> => {
+    const field = page.getByRole("textbox", { name: new RegExp(`^${name}`) });
+    return Math.round((await field.boundingBox())?.height ?? 0);
+  };
+  const about = page.getByRole("textbox", { name: /^A few words/ });
+  const words = Array.from({ length: 12 }, (_, k) => `Line ${k + 1}`).join("\n");
+  await about.fill(words);
+  await page.getByRole("textbox", { name: /^Write a message/ }).fill(words);
+  await about.evaluate((field) => field.scrollTo(0, 60));
+  await settled(page);
+  const names = ["A few words", "Write a plan", "Write a message", "Your name"];
+  const onScreen = [154, 100, 132, 44];
+  expect(await Promise.all(names.map(highOf))).toEqual(onScreen);
+  await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+  await page.emulateMedia({ media: "print" });
+  // Nothing stands in the second one, and nobody can write more than one line into the last one.
+  expect(await Promise.all(names.map(highOf))).toEqual([22 * 13, 100, 22 * 13, 44]);
+  await page.emulateMedia({ media: null });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await settled(page);
+  expect(await Promise.all(names.map(highOf))).toEqual(onScreen);
+  expect(await about.evaluate((field) => field.scrollTop)).toBe(60);
 });
 
 test("printing a board puts the whole board on one light sheet without the bar, and leaves the screen as it was", async ({
