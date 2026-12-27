@@ -1,0 +1,3 @@
+- **A board loads the files for trying a page as soon as it is at rest,** and asks for a reload when an older deploy's files are gone.
+- **Without a board around it, `tryPage` leaves unused keys to the host page,** only stopping keys that acted on the tried page.
+- **When a page has no new title, focus goes to the last visible title** before falling back to the screen's `<main>`.

@@ -367,6 +367,76 @@ test("whoever loads the app anew meanwhile is at the board, and gets no second s
   await trying.isBack();
 });
 
+test("the board loads the trial's files at rest, and asks for a reload when they're gone", async ({
+  page,
+}) => {
+  let asked = 0;
+  let isGone = false;
+  await page.route("**/try-chunk.js", (route) => {
+    asked += 1;
+    return isGone
+      ? route.abort()
+      : route.fulfill({ contentType: "text/javascript", body: "export {};" });
+  });
+  await page.route("**/board/main.js", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      "Promise.resolve().then(() => (init_try(), try_exports))",
+      'import("/try-chunk.js").then(() => (init_try(), try_exports))',
+    );
+    await route.fulfill({ response, body });
+  });
+  const trying = await Trying.board(page);
+  await expect.poll(() => asked).toBe(1);
+  isGone = true;
+  await trying.board.reload();
+  await expect.poll(() => asked).toBe(2);
+  await trying.board.choose("Try");
+  await trying.board.press(await trying.board.spot("Shop"));
+  await expect(page.getByText("That didn't load. Load this page again.")).toBeVisible();
+});
+
+test("without a board, only keys that do something on the page stay with it", async ({ page }) => {
+  await page.goto("/tried/index.html?empty");
+  await page.evaluate((text) => {
+    const heard: string[] = [];
+    window.addEventListener("keydown", (event) => {
+      heard.push(`${event.key}:${String(event.defaultPrevented)}`);
+    });
+    const { tried } = window as unknown as {
+      tried: { open: (drawn: string, name: string, how: object) => void };
+    };
+    tried.open(text, "Shop", { onLeave: undefined });
+    Object.assign(window, { heard: () => heard.splice(0) });
+  }, SHOP);
+  const heard = (): Promise<readonly string[]> =>
+    page.evaluate(() => (window as unknown as { heard: () => string[] }).heard());
+  await page.keyboard.press("k");
+  await page.keyboard.press("Escape");
+  expect(await heard()).toEqual(["k:false", "Escape:false"]);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("?");
+  await page.keyboard.press("Escape");
+  expect(await heard()).toEqual(["?:false", "Escape:false"]);
+  await page.getByRole("textbox", { name: "Search the shelves" }).click();
+  await page.keyboard.press("k");
+  await page.keyboard.press("Escape");
+  expect(await heard()).toEqual(["Escape:false"]);
+  await page.getByRole("button", { name: "Buy" }).first().click();
+  await expect(page.getByRole("dialog", { name: "Put it into the bag?" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  expect(await heard()).toEqual([]);
+  await page.keyboard.press("Escape");
+  expect(await heard()).toEqual(["Escape:false"]);
+  await page.getByRole("button", { name: "What else there is to see" }).click();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Escape");
+  expect(await heard()).toEqual([]);
+  await page.keyboard.press("Escape");
+  expect(await heard()).toEqual(["Escape:false"]);
+});
+
 /** Counts who listens to the window, to the document, and to what the browser says about the screen. */
 function watchListeners(): void {
   let count = 0;

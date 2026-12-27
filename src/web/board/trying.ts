@@ -13,7 +13,7 @@ import type * as Part from "#web/try";
 
 const WHAT = "Press on a page to try it.";
 const WAIT = "One moment.";
-const AGAIN = "That didn't load. Press on the page once more.";
+const AGAIN = "That didn't load. Load this page again.";
 /** Nobody has to read that something takes less time than this. */
 const SOON = 400;
 
@@ -43,11 +43,13 @@ export class Trying {
   constructor(around: Around, signal: AbortSignal) {
     [this.around, this.signal] = [around, signal];
     this.back = new Back((isShown) => this.leave(isShown), signal);
+    const warm = window.setTimeout(() => this.prepare(true), SOON);
+    signal.addEventListener("abort", () => clearTimeout(warm), { once: true });
   }
 
   /** Another tool is chosen. When it's this one, all that it takes is there by the time somebody presses. */
-  prepare(): void {
-    if (this.isChosen) {
+  prepare(isIdle = false): void {
+    if (isIdle || this.isChosen) {
       this.load().catch(() => undefined);
     }
   }
