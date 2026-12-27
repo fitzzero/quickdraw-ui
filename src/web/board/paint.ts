@@ -1,15 +1,17 @@
 // What a board is painted with. It's another one when the light changes, or when the window goes to another
 // screen.
 import { type BoardRuler, newRuler, type Widths } from "#board/letters";
-import { inDark, inLight, type Skin } from "#skin/skin";
+import { type Color, inDark, inLight, type Skin } from "#skin/skin";
 import type { Measure } from "#web/board/aim";
-import { boardSkin, type Tint, tintOf } from "#web/board/tint";
+import { boardSkin, colorsIn, type Tint, tintOf } from "#web/board/tint";
 import { titleLetters } from "#web/board/titles";
 import { newWidths } from "#web/widths";
 
 export interface Paint {
   readonly skin: Skin;
   readonly tint: Tint;
+  /** Those of whoever else is there. */
+  readonly colors: readonly Color[];
   readonly ruler: BoardRuler;
   readonly wideOf: Widths;
   /**
@@ -26,7 +28,8 @@ export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement): Paint
   const own = boardSkin(isDark ? inDark(skin) : inLight(skin));
   const wideOf = newWidths();
   return {
-    ...{ skin: own, tint: tintOf(own, isDark), rings: isDark ? 6 : 14, gauge, wideOf },
+    ...{ skin: own, tint: tintOf(own, isDark), colors: colorsIn(isDark), rings: isDark ? 6 : 14 },
+    ...{ gauge, wideOf },
     ...{ ruler: newRuler(wideOf), density: window.devicePixelRatio },
   };
 }

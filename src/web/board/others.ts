@@ -1,0 +1,96 @@
+// Everybody else at this board, each in a color of their own.
+import type { Follow } from "#board/strokes";
+import type { Hand, Who, Wire } from "#board/wire";
+import type { Color } from "#skin/skin";
+import { Other, QUIET } from "#web/board/other";
+import type { Over } from "#web/board/over";
+import type { Surface } from "#web/board/surface";
+
+/** In so many milliseconds, a pointer does two thirds of its way. It says 20 times a second where it is. */
+const PACE = 60;
+
+export class Others {
+  readonly element = document.createElement("div");
+  private readonly surface: Surface;
+  /** Somebody has come. They haven't heard anything of this page yet. */
+  private readonly onNew: () => void;
+  /** By the name of their page. */
+  private readonly all = new Map<string, Other>();
+  private readonly leave: () => void;
+  /** Which color somebody has, by `Who.id`. Whoever was here before keeps it. */
+  private readonly shades = new Map<string, number>();
+  private colors: readonly Color[] = [0];
+  private timer = 0;
+
+  constructor(wire: Wire, surface: Surface, onNew: () => void) {
+    [this.surface, this.onNew] = [surface, onNew];
+    this.element.className = "others";
+    this.element.setAttribute("aria-hidden", "true");
+    this.leave = wire.hands(({ by, page, ...hand }) => {
+      if (page !== wire.page) {
+        this.hear(by, page, hand);
+      }
+    });
+  }
+  private hear(by: Who, page: string, hand: Hand): void {
+    const { all, surface, element } = this;
+    const known = all.get(page);
+    if (Object.keys(hand).length === 0) {
+      known?.remove();
+      all.delete(page);
+    } else {
+      const one = known ?? new Other(by, surface, element);
+      one.hear(hand);
+      if (!known) {
+        all.set(page, one);
+        this.onNew();
+      }
+      // A pointer goes when somebody is quiet for long, and then nothing else asks for a picture.
+      clearTimeout(this.timer);
+      this.timer = window.setTimeout(() => surface.ears.wake(), QUIET + 100);
+    }
+    surface.ears.wake();
+  }
+  /** It comes from who they are, unless somebody else here has the same one already. */
+  private colorOf({ id }: Who): Color {
+    const { shades, colors } = this;
+    let shade = shades.get(id);
+    if (shade === undefined) {
+      const taken = new Set(shades.values());
+      const first = [...id].reduce((sum, one) => (sum * 31 + one.charCodeAt(0)) % 9973, 7);
+      const free = colors.findIndex((_, k) => !taken.has((first + k) % colors.length));
+      shade = (first + Math.max(0, free)) % colors.length;
+      shades.set(id, shade);
+    }
+    return colors[shade] ?? 0;
+  }
+  /** The light is another one now. */
+  paint(colors: readonly Color[]): void {
+    this.colors = colors;
+  }
+
+  follow(to: Follow): void {
+    for (const one of this.all.values()) {
+      one.follow(to);
+    }
+  }
+  /** One moment later. Says whether anybody is still on their way. */
+  step(milliseconds: number): boolean {
+    const share = 1 - Math.exp(-milliseconds / PACE);
+    return [...this.all.values()].map((one) => one.step(share)).includes(true);
+  }
+  place(): void {
+    for (const one of this.all.values()) {
+      one.place(this.colorOf(one.by));
+    }
+  }
+  mark(over: Over): void {
+    for (const one of this.all.values()) {
+      one.mark(over, this.colorOf(one.by));
+    }
+  }
+  close(): void {
+    clearTimeout(this.timer);
+    this.leave();
+  }
+}

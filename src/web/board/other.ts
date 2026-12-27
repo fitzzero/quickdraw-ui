@@ -1,0 +1,127 @@
+// One page that somebody else has open at this board, or an agent: where they point, what they have selected and
+// what they are pulling. Their names are HTML and lie over the board, and the rest is painted with it.
+import type { Point } from "#board/rect";
+import type { Follow } from "#board/strokes";
+import { onPane } from "#board/view";
+import type { Hand, Who } from "#board/wire";
+import type { Color } from "#skin/skin";
+import { css } from "#twin/css";
+import { seenRect } from "#web/board/aim";
+import { nameAgain } from "#web/board/mark-picked";
+import type { Over } from "#web/board/over";
+import type { Surface } from "#web/board/surface";
+
+/** After so long without a word, nobody knows any more where somebody points. In milliseconds. */
+export const QUIET = 30_000;
+/** It points up and to the left, as the mouse does. */
+const ARROW = '<svg viewBox="0 0 16 18"><path d="M1 1l5 15 2.6-6.4L15 7z"/></svg>';
+const STAR =
+  '<svg viewBox="0 0 12 12"><path d="M6 0l1.5 4.5L12 6 7.5 7.5 6 12 4.5 7.5 0 6l4.5-1.5z"/></svg>';
+
+export class Other {
+  readonly by: Who;
+  private readonly surface: Surface;
+  private hand: Hand = {};
+  /** When it has last said something. */
+  private when = 0;
+  /** Where one sees that right now, on its way there. */
+  private at: Hand["at"];
+  private draft: Hand["draft"];
+  private readonly pointer = document.createElement("div");
+  /** Their name at what they have selected, while they have no pointer, or type. */
+  private readonly tag: HTMLElement;
+
+  constructor(by: Who, surface: Surface, layer: HTMLElement) {
+    [this.by, this.surface, this.tag] = [by, surface, newPill(by)];
+    const { pointer, tag } = this;
+    pointer.className = "pointer";
+    pointer.innerHTML = ARROW;
+    pointer.append(newPill(by));
+    tag.classList.add("tag");
+    layer.append(pointer, tag);
+  }
+  hear(hand: Hand): void {
+    [this.hand, this.when] = [hand, performance.now()];
+  }
+  /** Somebody has given a box another name, or moved it. */
+  follow(to: Follow): void {
+    const { box } = this.hand;
+    if (box !== undefined) {
+      this.hand = { ...this.hand, box: to(box) };
+    }
+  }
+  /** Goes this share of the way that is left. Says whether it's still on its way. */
+  step(share: number): boolean {
+    const { hand, surface } = this;
+    const { zoom } = surface.view;
+    this.at = hand.at && nearer(this.at, hand.at, share, zoom);
+    this.draft = hand.draft && nearer(this.draft, hand.draft, share, zoom);
+    return this.at !== hand.at || this.draft !== hand.draft;
+  }
+  private get rect(): ReturnType<typeof seenRect> {
+    const { box } = this.hand;
+    return box === undefined ? undefined : seenRect(this.surface, box);
+  }
+  /** Brings the names to where they belong in the window. */
+  place(color: Color): void {
+    const { by, hand, at, surface, rect, tag } = this;
+    const { view, pane } = surface;
+    // An agent that waits points at nothing.
+    const isResting = by.isAgent && (hand.does === "waits" || hand.does === "thinks");
+    const isPointing = !isResting && performance.now() - this.when < QUIET;
+    const isTyping = hand.does === "types";
+    const isNamed = rect && (isTyping || !at || !isPointing);
+    const says = isTyping ? `${by.name} is typing` : by.name;
+    const words = tag.lastElementChild;
+    if (words && words.textContent !== says) {
+      words.textContent = says;
+    }
+    put(this.pointer, at && isPointing ? onPane(view, pane, at) : undefined, color);
+    put(tag, isNamed ? onPane(view, pane, [rect.x + rect.wide, rect.y]) : undefined, color);
+  }
+  /** Paints what they have selected, and what they are pulling. */
+  mark(over: Over, color: Color): void {
+    const { rect, draft, hand, surface } = this;
+    if (rect) {
+      // Around one's own ring, in case both have selected the same box.
+      over.box(rect, { edge: color, line: 2, out: 6, round: 8 * over.view.zoom + 6 });
+      nameAgain(over, surface, hand.box ?? "");
+    }
+    if (draft) {
+      const [x, y, wide, high] = draft;
+      const look = { edge: color, fill: (color & 0xffffff00) | 0x1a, line: 1.5, round: 6 };
+      over.box({ x, y, wide, high }, look);
+    }
+  }
+  remove(): void {
+    this.pointer.remove();
+    this.tag.remove();
+  }
+}
+/** A name on a patch of its color. That of an agent has a small star. */
+function newPill({ name, isAgent }: Who): HTMLElement {
+  const [pill, words] = [document.createElement("div"), document.createElement("span")];
+  pill.className = "pill";
+  pill.innerHTML = isAgent ? STAR : "";
+  words.textContent = name;
+  pill.append(words);
+  return pill;
+}
+/** Some of the way there, or all of it when nobody would see the rest. */
+function nearer<T extends readonly number[]>(
+  now: T | undefined,
+  goal: T,
+  share: number,
+  zoom: number,
+): T {
+  const next = now && goal.map((to, k) => (now[k] ?? to) + (to - (now[k] ?? to)) * share);
+  const isThere = !next || next.every((one, k) => Math.abs((goal[k] ?? 0) - one) * zoom < 0.5);
+  return isThere ? goal : (next as unknown as T);
+}
+function put(element: HTMLElement, at: Point | undefined, color: Color): void {
+  element.hidden = at === undefined;
+  if (at) {
+    element.style.setProperty("--own", css(color));
+    element.style.translate = `${Math.round(at[0])}px ${Math.round(at[1])}px`;
+  }
+}

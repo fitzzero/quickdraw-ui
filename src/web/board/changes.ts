@@ -32,6 +32,10 @@ export function elsewhere(surface: Surface): void {
 /** Types into a box: its name, or its words. */
 export function writeIn(surface: Surface, path: string, words: string): void {
   const { choice, copy } = surface;
+  if (!surface.has(path)) {
+    surface.lose(path);
+    return;
+  }
   const changes = write(copy.shown, path, words);
   const [first] = changes;
   if (!first || !surface.make(changes)) {
@@ -84,7 +88,8 @@ export function say(surface: Surface, id: string, words: string, at: Point): voi
     }
     return;
   }
-  const [x, y] = surface.freeSpot(sentences.of(id, says, at).rect);
+  // Somebody else can have moved it meanwhile.
+  const [x, y] = surface.freeSpot(sentences.of(id, says, before?.at ?? at).rect);
   if (says !== before?.says || x !== before.at?.[0] || y !== before.at[1]) {
     surface.make([], { notes: [{ ...before, id, says, at: [x, y] }] });
   }

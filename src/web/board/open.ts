@@ -1,6 +1,6 @@
 // A board in an element of a page. It needs a size, and it brings everything else along.
 import type { Rect } from "#board/rect";
-import type { Wire, Who } from "#board/wire";
+import type { Wire } from "#board/wire";
 import type { Skin } from "#skin/skin";
 import { look, where } from "#web/board/commands";
 import { Opened } from "#web/board/opened";
@@ -8,10 +8,9 @@ import { Opened } from "#web/board/opened";
 export interface Options {
   /** Where the strokes go, and where they come from. `alone()` is a board without a server. */
   readonly wire: Wire;
-  readonly me: Who;
   readonly skin: Skin;
-  /** Without it, one can look at the board, but not draw on it. */
-  readonly canDraw?: boolean;
+  /** How much of an edge the app itself lies over, in pixels. Nothing of the board hides behind that. */
+  readonly cover?: { readonly top?: number };
 }
 export interface Board {
   /** Brings a page or a box into sight, by its address, or the whole board with "all". */
