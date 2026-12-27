@@ -9,6 +9,7 @@ import {
   row,
   screen,
   text,
+  title,
   toggle,
 } from "#draw/index";
 import { type Page, prepare } from "#engine/page";
@@ -141,4 +142,18 @@ it("shows that somebody holds down a row, but not while they press a button in i
   const rules = colors(prepare(tree, "Home", bones));
   expect(rules.match(/\[data-press\]:active\{background:/g)).toHaveLength(1);
   expect(rules.match(/\[data-press\]:active:not\(:has\(:active\)\)\{background:/g)).toHaveLength(1);
+});
+
+it("centers the lines of a text or title in the middle, and leaves one at the right alone", () => {
+  const tree = drawing({
+    Empty: screen({
+      Heading: title("This chat is gone").at("middle"),
+      Gone: text("This chat was deleted, or you are not a member of it").at("top middle"),
+      Right: text("Sent a moment ago").at("top right"),
+    }),
+  });
+  const empty = prepare(tree, "Empty", bones);
+  expect(ruleFor(empty, "Heading")).toContain("text-align:center");
+  expect(ruleFor(empty, "Gone")).toContain("text-align:center");
+  expect(ruleFor(empty, "Right")).not.toContain("text-align:center");
 });

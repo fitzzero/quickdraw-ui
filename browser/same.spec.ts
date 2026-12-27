@@ -36,3 +36,25 @@ for (let seed = 1; seed <= PICTURES; seed++) {
     await expectSame(page, info, { html: await page.screenshot(), engine }, { close: 130 });
   });
 }
+
+test("a text in the middle of a random screen centers each of its lines in both", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPage(page, "random/27");
+  const centered = page
+    .locator("p:not([hidden])")
+    .filter({ hasText: "Somebody left a perfectly fine umbrella in the reading room again." });
+  const offsets = await centered.evaluate((element) => {
+    const node = element.firstChild;
+    if (!(node instanceof Text)) {
+      return [];
+    }
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const left = element.getBoundingClientRect().left;
+    return [...range.getClientRects()].map((rect) => Math.round(rect.left - left));
+  });
+  expect(offsets.length).toBeGreaterThan(1);
+  expect(Math.max(...offsets)).toBeGreaterThan(4);
+});

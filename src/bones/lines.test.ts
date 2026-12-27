@@ -302,6 +302,10 @@ it.each<[line: string, ...says: readonly string[]]>([
   ["connect Send → Confirm: opens it", "new arrow Send -> Confirm: opens it"],
   ["connect Send => Confirm: opens it", "new arrow Send -> Confirm: opens it"],
   ["add arrow Send -> Confirm: opens it", "new arrow Send -> Confirm: opens it"],
+  ["remove arrow Cancel -> Confirm", "the arrow Cancel -> Confirm is gone"],
+  ["remove arrow: Cancel → Confirm", "the arrow Cancel -> Confirm is gone"],
+  ["delete arrow Cancel => Confirm", "the arrow Cancel -> Confirm is gone"],
+  ["disconnect Cancel -> Confirm", "the arrow Cancel -> Confirm is gone"],
   ["delete Cancel → Confirm", "the arrow Cancel -> Confirm is gone"],
   ["add Send -> Nowhere", 'line 1: no box is called "Nowhere"'],
   [
