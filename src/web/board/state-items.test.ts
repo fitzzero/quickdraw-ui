@@ -1,8 +1,12 @@
 // "States", "Many" and "Go there", as the bar shows them.
 import { expect, it } from "vitest";
 import { writeText } from "#bones/text";
-import type { Item } from "#web/board/bar";
+import type { Groups, Item } from "#web/board/bar";
+import type { Clipboard } from "#web/board/clipboard";
+import { itemsOf } from "#web/board/commands";
+import type { Field } from "#web/board/field";
 import { surfaceWith } from "#web/board/fixture";
+import { inOne } from "#web/board/foot";
 import { goThere, manyOfPicked, nameOfPicked, statesOfPicked } from "#web/board/state-items";
 import type { Surface } from "#web/board/surface";
 
@@ -124,4 +128,22 @@ Other: same as Phone
   expect(goThere(surface).isAway).toBe(true);
   surface.pick("Other");
   expect(nameOfPicked(surface, "Other").also).toEqual(["same", "as", "Phone"]);
+});
+
+it("shares one place with everything else that comes and goes in a narrow window", () => {
+  const surface = surfaceWith(`Landing: screen, 390 x 844
+  Save: button
+Again: same as Landing
+`);
+  surface.pane = { ...surface.pane, wide: 390 };
+  const clipboard = {} as Clipboard;
+  const comes = (path: string): readonly string[] => {
+    surface.pick(path);
+    const groups = itemsOf(surface, {} as Field, clipboard) as Groups;
+    const all = inOne(groups, surface, clipboard).comes ?? [];
+    return all.flatMap(({ isAway, says: name }) => (isAway ? [] : [name]));
+  };
+  expect(comes("Landing.Save")).toEqual([]);
+  expect(comes("Landing")).toEqual(["Whole board"]);
+  expect(comes("Again")).toEqual(["Go there"]);
 });

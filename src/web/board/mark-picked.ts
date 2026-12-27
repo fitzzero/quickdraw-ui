@@ -29,7 +29,8 @@ export function nameAgain(over: Over, surface: Surface, box: string): void {
   const sheet = surface.sheetNamed(box.split(".")[0]);
   for (const path of [box, around(box)]) {
     const page = sheet?.glide.goal.page;
-    const cell = page && path.includes(".") ? cellAt(page, numberOf(page, path)) : undefined;
+    // The name of a page stands above it. But one that repeats another one has a sign on its edge.
+    const cell = page && path !== "" ? cellAt(page, numberOf(page, path)) : undefined;
     if (!sheet || !cell || cell.named === "top") {
       continue;
     }
