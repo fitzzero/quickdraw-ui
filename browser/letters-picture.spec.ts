@@ -1,6 +1,7 @@
 // Board text drawn from single-letter pictures matches whole-line `Pictures` across all seven
 // scripts + emoji, matches browser HTML for Latin and Chinese, and zooms cleanly without HTML.
-import { expect, test } from "playwright/test";
+import { expect, type Page, test } from "playwright/test";
+import type { BoardStats } from "#web/letters/painter";
 import type { Harness } from "../demo/letters/main";
 import { expectSame, offInked } from "./pictures";
 
@@ -85,6 +86,27 @@ for (const mode of ["light", "dark"] as const) {
   });
 }
 
+/**
+ * Zooms there, one picture for each step, and says what the painter has drawn once the last one is sharp. All of
+ * that is one call: before the next picture, the page still says how it was with the zoom before.
+ */
+const zoomTo = (
+  page: Page,
+  zooms: readonly number[],
+): Promise<Pick<BoardStats, "blank" | "soft" | "grown">> =>
+  page.evaluate(async (all) => {
+    const { painter, state, setZoom, stats } = window.__letters as Harness;
+    for (const zoom of all) {
+      setZoom(zoom);
+      await new Promise(requestAnimationFrame);
+    }
+    while (state.isMoving || !painter?.isSharp()) {
+      await new Promise(requestAnimationFrame);
+    }
+    const { blank, soft, grown } = stats() as BoardStats;
+    return { blank, soft, grown };
+  }, zooms);
+
 test("a board page drawn without HTML warms in idle time, zooms sharply, and draws far-out bars", async ({
   page,
 }) => {
@@ -103,38 +125,11 @@ test("a board page drawn without HTML warms in idle time, zooms sharply, and dra
   expect(initial.stats?.boxes ?? 0).toBeGreaterThan(0);
   expect(initial.stats?.letters ?? 0).toBeGreaterThan(50);
 
-  const grownBefore = initial.stats?.grown ?? 0;
-  await page.evaluate(async () => {
-    const h = window.__letters as Harness;
-    for (const z of [0.5, 1.8, 3.5, 6]) {
-      h.setZoom(z);
-      await new Promise(requestAnimationFrame);
-    }
-  });
-  await page.waitForFunction(
-    () =>
-      window.__letters?.painter?.isSharp() === true && window.__letters.state.isMoving === false,
-  );
-
-  await page.evaluate(() => {
-    window.__letters?.setZoom(0.15);
-  });
-  await page.waitForFunction(
-    () =>
-      window.__letters?.painter?.isSharp() === true && window.__letters.state.isMoving === false,
-  );
-
-  const afterZoom = await page.evaluate((before) => {
-    const h = window.__letters as Harness;
-    const after = h.stats();
-    return {
-      sharp: h.painter?.isSharp(),
-      blank: after?.blank,
-      soft: after?.soft,
-      grownDelta: (after?.grown ?? 0) - before,
-    };
-  }, grownBefore);
-  expect(afterZoom).toEqual({ sharp: true, blank: 0, soft: 0, grownDelta: 0 });
+  // Closer and closer, and then so far away that small words become bars.
+  await zoomTo(page, [0.5, 1.8, 3.5, 6]);
+  const far = await zoomTo(page, [0.15]);
+  const grown = far.grown - (initial.stats?.grown ?? 0);
+  expect({ ...far, grown }).toEqual({ blank: 0, soft: 0, grown: 0 });
 });
 
 test("on the board, nothing jumps when zooming stops, and a browser without WebGL2 hears so", async ({

@@ -35,8 +35,9 @@
     "typecheck": "tsgo --noEmit && tsgo --noEmit -p tsconfig.shared.json",
     "test": "vitest run --exclude \"browser/**\"",
     "test:browser": "playwright test --config browser/playwright.config.ts",
-    "browsers": "playwright install chromium firefox webkit",
+    "browsers": "playwright install",
     "size": "node scripts/size.ts",
+    "changes": "node scripts/changes.ts",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run size",
     "prepare": "husky && conveyor-skills link"
   },
