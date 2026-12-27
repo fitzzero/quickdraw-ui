@@ -124,7 +124,10 @@ async function lookAt(page: Page, asked: Asked): Promise<readonly Wrong[]> {
     const hatch = window as unknown as Hatched;
     return { names: hatch.names(), room: hatch.findRoom() };
   });
-  const found = room.map((says): Wrong => ({ about: says, says, by: 0, where }));
+  // Two rows of a list can have the same trouble with other words.
+  const found = room.map(
+    (says): Wrong => ({ about: says.replace(/, because .*/, ""), says, by: 0, where }),
+  );
   // Larger words have the same colors.
   const hands = Object.entries(HANDS).filter(([hand]) => hand === "" || moment.hasHands);
   for (const [hand, asks] of text > 1 ? [] : hands) {

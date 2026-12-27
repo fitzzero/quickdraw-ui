@@ -75,6 +75,11 @@ it("refuses an order of all boxes, and a kind that no drawing knows", () => {
   expect(card).toContain(`Property '"card: a look has no such word`);
 });
 
+it("says where a word about letters belongs", () => {
+  const [caps] = say("caps: true,", "\n    title: {");
+  expect(caps).toContain(`Property '"caps: it's about letters, so it belongs into words"'`);
+});
+
 it("moves nothing in the dark, and nothing below the mouse", () => {
   const [dark, isThere] = say("Heading: { ink: 255, pad: 4 },", NIGHT);
   expect(dark).toContain(

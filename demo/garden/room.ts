@@ -75,15 +75,28 @@ class Room {
       const isFree = element.closest(".v,.o") !== around.closest(".v,.o");
       if (this.isBox(element) && !isFree) {
         const [one, other] = [element.getBoundingClientRect(), around.getBoundingClientRect()];
-        const more = [one.right - other.right, one.bottom - other.bottom];
-        for (const [k, by] of more.entries()) {
-          if (by > SLACK) {
-            const [own, home] = [this.nameOf(element), this.nameOf(around)];
-            yield `${own} is ${px(by)} pixels too ${k === 0 ? "wide" : "high"} for ${home}`;
-          }
+        const [wide, high] = [one.right - other.right, one.bottom - other.bottom];
+        const says = `${this.nameOf(element)} sticks out of ${this.nameOf(around)}`;
+        if (wide > SLACK) {
+          yield `${says} by ${px(wide)} pixels on the right`;
+        }
+        if (high > SLACK) {
+          yield `${says} by ${px(high)} pixels at the lower end${this.longIn(around)}`;
         }
       }
     }
+  }
+  /** What is too high mostly is because some words have no room beside each other. */
+  private longIn(box: Element): string {
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node as Text;
+      const lines = new Set(linesOf(text, 0, text.length).map(({ top }) => Math.round(top))).size;
+      if (lines > 1) {
+        return `, because "${text.data}" takes ${lines} lines there`;
+      }
+    }
+    return "";
   }
   private aroundOf(element: Element): Element {
     let around = element.parentElement;

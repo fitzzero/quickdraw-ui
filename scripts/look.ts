@@ -17,8 +17,15 @@ const asked = process.argv.slice(2).map((name) => name.replace(/^garden\/|\.ts$/
 const names = asked.length > 0 ? asked : files.map((file) => file.slice(0, -".ts".length));
 
 /** A sentence of ours stands in quotes in what the compiler says. Of anything else, the first line is enough. */
-const plainly = (says: string): string =>
-  /Property '"(.+?)"' is missing in type/.exec(says)?.[1] ?? (says.split("\n")[0] as string);
+function plainly(says: string): string {
+  const [, own] = /Property '"(.+?)"' is missing in type/.exec(says) ?? [];
+  // About some words it has a sentence itself, and that only names a type.
+  const [, word] = /'(\w+)' does not exist in type '(?:BoxLook|WholeLook)'/.exec(says) ?? [];
+  const why = /^(?:font|size|weight|track|caps)$/.test(word ?? "")
+    ? "it's about letters, so it belongs into words"
+    : "a look has no such word, because it can't touch the bones";
+  return own ?? (word === undefined ? (says.split("\n")[0] as string) : `${word}: ${why}`);
+}
 /** With a digit too many or too few, a color is another one. The compiler only sees that it's a number. */
 const miscounted = (code: string): readonly Said[] =>
   [...code.matchAll(/\b0x([\da-f]+)\b/gi)]

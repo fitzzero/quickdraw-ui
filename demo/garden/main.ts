@@ -125,7 +125,14 @@ async function start(root: HTMLElement, bar: HTMLElement): Promise<void> {
   };
   const hatch: Hatch = {
     setPlain: (isPlain) => [page, choice].forEach((one) => one.setPlain(isPlain)),
-    dress: async (file, by) => dress(larger(await load(file), by)),
+    dress: async (file, by) => {
+      const look = larger(await load(file), by);
+      if (!choices.includes(look.name)) {
+        // One that isn't among the three has the fourth place on the switch.
+        choices[THREE.length] = look.name;
+      }
+      dress(look);
+    },
     put: (state) => put(state),
     names,
     findRoom: () => findRoom(root, names()),

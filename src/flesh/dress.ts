@@ -15,6 +15,7 @@ import type {
   BoxLook,
   Color,
   DarkLook,
+  Letters,
   Look,
   LookPaper,
   Looks,
@@ -48,7 +49,9 @@ type Strange<K> = [K] extends [never]
   : Missing<
       K extends keyof BoxLook
         ? `${K}: only colors can be others here, or something would move`
-        : `${Text<K>}: a look has no such word, because it can't touch the bones`
+        : K extends keyof Letters
+          ? `${K}: it's about letters, so it belongs into words`
+          : `${Text<K>}: a look has no such word, because it can't touch the bones`
     >;
 /** Addresses that fit no box of the drawing, or two of them. */
 type Lost<L, D> = L extends { readonly boxes: infer B }

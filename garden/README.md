@@ -116,7 +116,7 @@ export default dress(YourChats, {
 - **`inOver`** is for what is inside of something that lies on top.
 - **`over`** is for what lies on top: the dialog, the menu, the drawer of the phone, the note.
 - **`boxes`** is for a single box, by its name.
-- **`dark`** is the look at night. It has a `paper` and a `behind` of its own, and of the others only what gets another color there. Without it, the page looks the same by day and by night.
+- **`dark`** is the look at night. It has a `paper` of its own, and a `behind`, in which `dots` is only their color. Of the others it has only what gets another color there. Without `dark`, the page looks the same by day and by night.
 
 Where several of them fit a box, the one further down in this list counts, word by word. Two things are easy to miss:
 
@@ -130,7 +130,7 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`pad`** is the room inside: `12`, or `[8, 16]` for above and below, and for the sides. **`gap`** is the room between the boxes in it.
 - **`wide` and `high`** are the least it gets, where the drawing gives it no size.
 - **`round`** says how round its corners are, and **`line`** how thick its edge is. The edge lies inside, and takes no room.
-- **`words`** are its letters, where they are others than those of the page, such as `{ size: 13, line: 18 }`. With **`middle: true`** they stand in the middle.
+- **`words`** are its letters, where they are others than those of the page, such as `{ size: 13, line: 18, caps: true }`. With **`middle: true`** they stand in the middle.
 - **`fill` and `edge`** are a color, or two or three that run into each other: `{ from, via, to, goes }`. `via` can stay away, and `goes` is `"down"`, `"right"`, `"down right"` or `"up right"`. **`ink`** is the color of its words.
 - **`shadow`** is `{ far, soft, strong }`: how far down it falls, over how many pixels it ends, and how much one sees of it, from 0 to 1. Or `"none"`.
 - **`glow`** is the same for light around it, and **`light`** is the color of that.
@@ -215,5 +215,6 @@ First the compiler reads it. It refuses a word that no look has, such as `hidden
 - **Say it in `kinds`,** and keep `boxes` for the few that are special.
 - **One strong color is enough.** Keep it for what the screen is there for, and for the place one is at.
 - **The drawing has the last word about some sizes.** A chat is 72 high, whatever is in it, and its words begin at the top. Lines of 22 and 18, a `gap` of 2 and a `pad` of 15 fill that exactly.
+- **On a phone, larger words need more lines.** A chat is 108 high then, and a long name takes two of them. It fits with narrow letters, or with little `pad`.
 - **An edge goes all around a box.** For one line below it, take a shadow that isn't soft: `{ far: 1, soft: 0, strong: 0.15 }`.
 - **Whatever scrolls cuts off what reaches out of it,** light and shadows, too. That's `Main` and `Places`, so give `Main` some `pad`.
