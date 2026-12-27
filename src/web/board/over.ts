@@ -152,7 +152,7 @@ export class Over {
     }
   }
   /** One pixel thick, and so much longer at both ends. On whole pixels of the screen, it's as sharp as the edge of a page. */
-  private thin(one: Point, two: Point, isAcross: boolean, more: number, fill: Color): void {
+  thin(one: Point, two: Point, isAcross: boolean, more: number, fill: Color): void {
     const sharp = (at: number): number => Math.round(at * this.density) / this.density;
     const [across, down] = isAcross ? [more, 0] : [0, more];
     const [x, y] = [

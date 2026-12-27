@@ -6,8 +6,8 @@ import { endAt, FINGER, isFull, MOUSE } from "#web/board/aim";
 import { Clicks } from "#web/board/clicks";
 import { cursorFor, hoveredBy, pulled, push } from "#web/board/does";
 import { find } from "#web/board/find";
-import type { Desk, Press } from "#web/board/press";
 import { isPlan, planFor } from "#web/board/make";
+import type { Desk, Press } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
 import { Zoom } from "#web/board/zoom";
 
@@ -85,6 +85,7 @@ export class Hand {
       canvas.addEventListener(name, (event) => this.gesture(event), { signal });
     }
     window.addEventListener("blur", () => this.blur(), { signal });
+    signal.addEventListener("abort", () => this.clicks.offer.forget());
   }
   private blur(): void {
     if (this.fingers.size > 0) {
@@ -161,6 +162,7 @@ export class Hand {
   }
   private begin(act: Act | undefined): void {
     const { surface, canvas } = this;
+    this.clicks.offer.forget();
     [surface.act, surface.plan, surface.hand] = [act, undefined, undefined];
     [surface.hovered, surface.turning] = [undefined, undefined];
     this.next = undefined;
@@ -279,6 +281,7 @@ export class Hand {
     }
     const press = at && this.find(at, MOUSE);
     canvas.style.cursor = press ? cursorFor(press, surface) : "";
+    this.clicks.offer.show(press?.rule);
     this.plan(press);
     // Beside the pages one still looks at the last one: its arrows go through there, and a hand can take them.
     const hovered = press && hoveredBy(press, surface);

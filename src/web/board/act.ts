@@ -8,6 +8,8 @@ import type { Hand } from "#board/wire";
 export type { Follow, Over };
 // What stays of the last one: where it has put its box, and where else that could go.
 export type { Choice, Drawn } from "#web/board/choice";
+// And what a press on the line beside a box makes of it.
+export type { Rule } from "#web/board/rules";
 import type { Over } from "#web/board/over";
 import type { Sentence } from "#web/board/sentences";
 import type { Sheet } from "#web/board/sheets";
