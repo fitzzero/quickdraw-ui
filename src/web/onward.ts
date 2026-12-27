@@ -281,7 +281,12 @@ export class Onward {
   /** The outermost thing around it that has come since then, or nothing if all of it was there. */
   private topOf(one: Element, { known }: Press): Element | undefined {
     const { since } = this.stage.twin;
-    return [...outwards(one, this.root)].filter((box) => (since.get(box) ?? 0) > known).at(-1);
+    let top: Element | undefined;
+    // With a thousand rows, this runs for thousands of them. So nothing gets made for it.
+    for (let box: Element | null = one; box && box !== this.root; box = box.parentElement) {
+      top = (since.get(box) ?? 0) > known ? box : top;
+    }
+    return top;
   }
   private hasNewItem(row: Element): boolean {
     const { twin } = this.stage;
