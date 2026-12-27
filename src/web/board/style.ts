@@ -118,7 +118,7 @@ svg {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
 }
 .choose button {
-  flex-direction: column; justify-content: center; gap: 4px; width: auto; height: 56px; padding: 0 2px;
+  flex-direction: column; justify-content: start; gap: 4px; width: auto; height: auto; min-height: 56px; padding: 8px 2px 4px;
   font-size: 12px; line-height: 16px;
 }
 .choose button span { display: block; max-width: 100%; white-space: normal; text-align: center; }
@@ -131,13 +131,13 @@ svg {
 .choose > :not(button), .list > :only-child { grid-column: 1 / -1; }
 .inks { display: flex; align-items: center; justify-content: space-between; padding-left: 12px; color: var(--soft); font-size: 12px; }
 .dots { display: flex; }
-.choose .dots button { width: 36px; height: 36px; }
+.choose .dots button { justify-content: center; width: 36px; height: 36px; min-height: 0; padding: 0; }
 .choose .dots span { display: none; }
 .dots button::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--own); }
 .dots button[aria-pressed="true"] { background: none; }
 .dots button[aria-pressed="true"]::before { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--own); }
 .list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.list button { flex-direction: row; justify-content: start; height: 34px; padding: 0 10px; font-size: 14px; }
+.list button { flex-direction: row; height: 34px; min-height: 0; padding: 0 10px; font-size: 14px; }
 .list button span { overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
 .list svg { display: none; }
 .list:has(input:focus) > button:first-of-type { background: color-mix(in srgb, var(--hand) 14%, transparent); }
