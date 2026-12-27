@@ -58,6 +58,17 @@ it("shows the state that something on top belongs to, and closes it in any other
   surface.choose("Page", "signed in");
   expect(seen(surface)).toEqual(["Page", "Me", "Ask"]);
 });
+it("shows the same on paper, and in other colors", () => {
+  const surface = surfaceWith(MENU);
+  surface.pick("Page.Menu");
+  expect(seen(surface.forPaper(surface.looks))).toEqual(["Page", "Me", "Menu", "Leave"]);
+  surface.choose("Page", "signed out");
+  expect(seen(surface.forPaper(surface.looks))).toEqual(["Page", "Sign in"]);
+  surface.choose("Page", "signed in");
+  const { over: _, states: _states, ...plain } = surface.looks;
+  surface.renew(plain);
+  expect(seen(surface)).toEqual(["Page", "Me"]);
+});
 it("empties a list in one step, and brings the rows back in one", () => {
   const surface = surfaceWith(LIST);
   surface.pick("Page.List");

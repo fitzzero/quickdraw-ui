@@ -109,7 +109,7 @@ export class Surface {
   }
   /** The same drawing in these colors, with nothing selected and no hand on it. */
   forPaper(looks: Looks): Surface {
-    const own = { ...looks, over: this.looks.over };
+    const own = this.inView(looks);
     const paper = new Surface(this.strokes, own, QUIET);
     paper.sheets.follow(this.copy.shown, own);
     paper.sheets.put(new Map(this.sheets.all.map(({ name, place }) => [name, place])));
@@ -125,9 +125,13 @@ export class Surface {
   }
   /** The light, the screen or a font is another one now. */
   renew(looks: Looks): void {
-    const { over, states } = this.looks;
-    this.looks = { ...looks, over, ...(states && { states }) };
+    this.looks = this.inView(looks);
     this.show();
+  }
+  /** What one looks at stays the same in other colors, and on paper. */
+  private inView(looks: Looks): Looks {
+    const { over, states } = this.looks;
+    return { ...looks, over, ...(states && { states }) };
   }
 
   // --- strokes

@@ -60,6 +60,9 @@ const hasAlways = (all: readonly Box[]): boolean =>
 /** As long as something is always in a box, that alone is there. Only when nothing is, it shows its first state. */
 const shownIn = (all: readonly Box[], { is }: Shown = {}): string | undefined =>
   is ?? (hasAlways(all) ? undefined : solidIn(all)[0]?.onlyIn);
+/** Which state this box shows to somebody who looks at these. */
+export const stateNow = (tree: Tree, states: States, path: string): string | undefined =>
+  shownIn(allIn(tree, path), states.get(path));
 /** Nothing comes back for a box without states. `all` is what is written in it. */
 export function givenFor(all: readonly Box[], shown: Shown = {}): Given | undefined {
   const { is, more = [] } = shown;

@@ -175,7 +175,7 @@ export class Clipboard {
   private draw({ plain, own }: Clip): void {
     const { surface, panel, last } = this;
     const isLast = own === undefined && last !== undefined && flat(last.plain) === flat(plain);
-    const target = { at: this.at, into: surface.picked };
+    const target = { at: this.at, into: surface.picked, states: surface.states };
     const made = pasted(this.lies, plain, target, this.newId, isLast ? last.own : own);
     if ("says" in made) {
       panel.say(made.says);
