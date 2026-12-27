@@ -4,7 +4,7 @@
 
 [The small app](../README.md#use-it-in-an-app) is about 60 KB, compressed and with everything in it. An app loads only the parts that it imports:
 
-- **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds about 12 KB.
+- **An app that stays in `bones`** loads nothing of what goes beyond flat colors. A dressed look adds about 12 KB, and one in which [things have a thickness](looks.md#things-that-one-can-press) 3 KB more.
 - **A board** is about 230 KB. An app without one loads none of it.
 - **Trying a page** on a board comes with an `import()` of its own, as soon as the board is at rest.
 

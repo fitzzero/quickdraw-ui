@@ -36,13 +36,14 @@ const SHOW = `
 import type { Filled } from "@fitzzero/quickdraw-ui/draw";
 import type { Skin } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
-const show = (page: Filled, skin: Skin, wide: number, high: number): void => {
+const show = (page: Filled, skin: Skin, wide: number, high: number): HTMLElement => {
   const [home, root] = [document.createElement("div"), document.createElement("div")];
   home.style.cssText = \`width:\${wide}px;height:\${high}px\`;
   root.style.height = "100%";
   document.body.append(home);
   home.attachShadow({ mode: "open" }).append(root);
   play(root, page, { skin });
+  return root;
 };
 `;
 /** A drawing of a page in docs/, in the bones, once for each of these moments. */
@@ -54,17 +55,44 @@ const [{ name, wide, high }] = Drawing.boxes;
 for (const moment of ${JSON.stringify(moments)}) {
   show({ drawing: Drawing, screen: name, values: sample(Drawing, name, moment) }, bones, wide, high);
 }`;
-const LOOKS = `${SHOW}
+/** The small app, with three dishes in it. */
+const DINNER = `${SHOW}
 import { each, fill } from "@fitzzero/quickdraw-ui/draw";
-import evening from "below:docs/looks.md#looks";
 import Drawing from "./drawing";
-import { looks } from "../../scripts/pictures/looks";
 const dishes = [["Pancakes", 3], ["Soup", 2], ["Dumplings", 1]].map(([name, votes], id) => ({ id, name, votes }));
 const page = fill(Drawing, "Dinner", {
   Dish: each(dishes, ({ name, votes }) => ({ Name: \`\${name}\`, Votes: \`\${votes}\`, "Me too": () => undefined })),
   Idea: { value: "", onType: () => undefined },
-});
+});`;
+const LOOKS = `${DINNER}
+import evening from "below:docs/looks.md#looks";
+import { looks } from "../../scripts/pictures/looks";
 [...looks, evening].forEach((look) => show(page, look, 300, 330));`;
+/** At rest, below the mouse, and pressed. Each page has a mouse of its own, which one sees as well. */
+const THINGS = `${DINNER}
+import keys from "below:docs/looks.md#things";
+const pages = [[], ["pointerover"], ["pointerover", "pointerdown"]].map((does) => ({
+  does,
+  root: show(page, keys, 300, 354),
+}));
+const go = (): void => {
+  for (const { root, does } of pages) {
+    const button = root.querySelector("button") as HTMLElement;
+    const { left, top, width, height } = button.getBoundingClientRect();
+    const [x, y] = [left + width * 0.85, top + height * 0.65];
+    for (const name of does) {
+      const at = { clientX: x, clientY: y, pointerType: "mouse", isPrimary: true };
+      button.dispatchEvent(new PointerEvent(name, { ...at, bubbles: true, composed: true }));
+    }
+    if (does.length > 0) {
+      const mouse = document.createElement("div");
+      mouse.style.cssText = \`all:unset;position:fixed;left:\${x}px;top:\${y}px;pointer-events:none\`;
+      mouse.innerHTML = '<svg width="22" height="30"><path d="M1 1v22l5.5-5 4 9 4-2-4-8.5h8z" fill="#000" stroke="#fff" stroke-width="1.5"/></svg>';
+      document.body.append(mouse);
+    }
+  }
+};
+Object.assign(window, { go });`;
 
 interface Still {
   readonly name: string;
@@ -76,6 +104,7 @@ export const STILLS: readonly Still[] = [
   { name: "states", code: drawn("states", [{ "List/is": ["filled"] }, { "List/is": ["empty"] }]) },
   { name: "on-top", code: drawn("on-top", [{ Menu: true }, { Sure: true }]) },
   { name: "looks", code: LOOKS },
+  { name: "things", code: THINGS },
 ];
 
 export async function still(
@@ -95,7 +124,9 @@ export async function still(
       (home) => home.shadowRoot?.querySelector("canvas")?.hidden === false,
     ),
   );
-  await page.waitForTimeout(300);
+  // Whatever happens on them after that has come to rest.
+  await page.evaluate(() => (window as Window & { go?: () => void }).go?.());
+  await page.waitForTimeout(500);
   save(await page.locator("body").screenshot({ omitBackground: true }), name, folder);
   await context.close();
 }
