@@ -31,6 +31,12 @@ export class Sheets {
     made.innerHTML = sheetsOf(prepare(drawing, screen, skin), drawing);
     (home instanceof Document ? home.head : home).append(made.content);
   }
+  /** The same page puts on another skin. */
+  change(page: Filled, skin: Skin, isColored: boolean): void {
+    this.close();
+    this.open(page, skin);
+    this.color(isColored);
+  }
   /** While the engine draws, those for color are off. Without `still`, boxes would glide to their colors from nothing. */
   color(isOn: boolean): void {
     const { root } = this;
@@ -43,6 +49,20 @@ export class Sheets {
       root.getBoundingClientRect();
     }
     root.classList.remove("still");
+  }
+  /**
+   * On paper, every box that scrolls opens to its full height, and a browser forgets how far it was. What comes back brings all
+   * of them there again.
+   */
+  keepScrolled(): () => void {
+    const views = [...this.root.querySelectorAll<HTMLElement>(".v")].map(
+      (view) => [view, view.scrollLeft, view.scrollTop] as const,
+    );
+    return () => {
+      for (const [view, left, top] of views) {
+        [view.scrollLeft, view.scrollTop] = [left, top];
+      }
+    };
   }
   close(): void {
     for (const sheet of this.find("data-qd")) {

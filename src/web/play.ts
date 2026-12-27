@@ -10,7 +10,7 @@ import { type Now, Picture, type Touched } from "#web/picture";
 import type { Filled, How, Options, Playing, Skin } from "#web/playing";
 import { Sheets } from "#web/sheets";
 import { type Follow, stay } from "#web/stay";
-import { type Spot, Twin } from "#web/twin";
+import { type Change, type Spot, Twin } from "#web/twin";
 
 export type { How, Options, Playing } from "#web/playing";
 
@@ -65,7 +65,8 @@ class Player implements Stage {
   /** Somebody gives everything colors of their own, so that they can read it. */
   private readonly forced = matchMedia("(forced-colors: active)");
   private isPrinting = false;
-  private scrolls: readonly (readonly [HTMLElement, number, number])[] = [];
+  /** Brings everything to where it was scrolled before that. */
+  private scrollBack: (() => void) | undefined;
   private readonly size: PageSize;
   private readonly watcher = new ResizeObserver(([entry]) => {
     this.size.hear(entry?.contentRect ?? { width: 0, height: 0 });
@@ -162,7 +163,10 @@ class Player implements Stage {
   }
   place(): Place {
     this.update();
-    return this.arrival.placeOn(this.twin, this.page.drawing);
+    return this.atRest(() => this.arrival.placeOn(this.twin, this.page.drawing));
+  }
+  atRest<T>(then: () => T): T {
+    return this.picture ? this.picture.gliding.atRest(then) : then();
   }
   /** Something came in. With the next frame, the page shows it, whatever else comes until then. */
   private readonly outdate = (): void => {
@@ -184,6 +188,8 @@ class Player implements Stage {
   private follow(page: Filled, { to, at }: How = {}): void {
     const { arrival, twin, page: last } = this;
     const [isSame, isHere] = [this.isOn(page), this.isHere(page, to)];
+    // First of all: whoever asks from here on where things are finds every row at its place.
+    const glide = this.remember(isSame && !at);
     if (at || !isHere) {
       arrival.begin(at, { twin, tree: last.drawing, isSame });
     } else if (to) {
@@ -191,18 +197,10 @@ class Player implements Stage {
       arrival.end();
     }
     this.page = page;
-    const { rest } = arrival;
-    let isOther = true;
+    let change: Change | undefined;
     if (isSame) {
-      const { parts, isMoved } = this.twin.follow(page.values, rest.look(twin));
-      isOther = isMoved || parts.size > 0;
-      for (const part of parts) {
-        this.change({ part });
-      }
-      if (isMoved) {
-        this.picture?.move();
-        this.draw();
-      }
+      change = twin.follow(page.values, arrival.rest.look(this));
+      this.picture?.follow(change);
     } else if (isHere) {
       this.redraw(page, to);
     } else {
@@ -212,9 +210,8 @@ class Player implements Stage {
     if (this.twin.settle(this.hands.own.isNow)) {
       this.ask();
     }
-    if (this.arrive() || isOther) {
-      rest.wait(this.twin);
-    }
+    this.arrive(!change || change.isMoved || change.parts.size > 0);
+    glide?.(change?.isMoved === true);
     // Last of all, because everything else has its place by then.
     this.hands.tops.stand();
     if (!isSame) {
@@ -222,23 +219,39 @@ class Player implements Stage {
       this.renew();
     }
   }
-  /** Whoever has just come is where they belong, whatever has come in since. Says whether somebody is on their way. */
-  private arrive(): boolean {
+  /**
+   * Keeps where one sees each row, so that it can glide from there. Nothing does on a page that somebody has just come to,
+   * for whoever wants less motion, or when nobody looks. Nor does it when the window has another size by now.
+   */
+  private remember(canGlide: boolean): ((isMoved: boolean) => void) | undefined {
+    const { picture, arrival, calm } = this;
+    const isAtOnce = !canGlide || calm.matches || document.hidden || arrival.isOn;
+    // Asking for the size comes last: a browser may have to lay out the page for that.
+    const isReady = !isAtOnce && this.isDrawn && this.canDraw && !this.size.isNews;
+    return picture?.remember(this.now(performance.now()), isReady);
+  }
+  /**
+   * Whoever has just come is where they belong, whatever has come in since. Says whether somebody is on their way. `isOther`
+   * says that one sees something else now than before.
+   */
+  private arrive(isOther: boolean): boolean {
     const isComing = this.arrival.arrive(this.twin, this.page.drawing);
-    if (isComing) {
-      this.twin.reach();
+    if (isComing || isOther) {
+      this.arrival.rest.wait(this);
       this.draw();
     }
     return isComing;
   }
   /** Something around the page has given it another shape. One still sees the same. */
   private keep(): void {
-    const { rest } = this.arrival;
     this.twin.zoom = this.size.zoom;
-    if (!this.arrive()) {
-      rest.hold(this.twin);
-    }
-    rest.wait(this.twin);
+    this.atRest(() => {
+      if (!this.arrive(true)) {
+        this.arrival.rest.hold(this);
+      }
+    });
+    // Whatever was about to end just beyond the edge can be in sight now.
+    this.picture?.gliding.scroll();
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
@@ -288,10 +301,7 @@ class Player implements Stage {
     }
     this.painter = newPainter(this.canvas, {
       program: this.skin.flesh?.program,
-      onScreen: () => {
-        this.isDue = true;
-        this.frame();
-      },
+      onScreen: () => this.drawNow(),
     });
     if (this.painter) {
       this.tries = 0;
@@ -345,6 +355,11 @@ class Player implements Stage {
       this.asked = requestAnimationFrame((time) => this.frame(time));
     }
   }
+  /** Not only with the next frame. */
+  private drawNow(): void {
+    this.isDue = true;
+    this.frame();
+  }
   /** `time` says that this is a frame of the screen, and when it began. */
   private frame(time?: number): void {
     this.update();
@@ -353,10 +368,12 @@ class Player implements Stage {
     }
     this.typed = undefined;
     this.look();
+    const { painter, twin, options, canDraw } = this;
+    const now = this.now(time ?? performance.now());
+    this.glide(now);
     // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
-    const { painter, twin, options, canDraw } = this;
     if (this.size.isOther(time !== undefined, this.isDrawn)) {
       this.ask();
       return;
@@ -375,13 +392,19 @@ class Player implements Stage {
     this.hands.tops.stand(this.isPrinting);
     if (painter && isDrawing) {
       const picture = this.pictureNow();
-      picture.draw(painter, this.now(time ?? performance.now()));
+      picture.draw(painter, now);
       this.isDue = picture.isMoving;
       options.checks?.picture(twin.part, picture.placeOf);
     }
     this.turn(canDraw);
     if (isWaiting || this.isDue) {
       this.ask();
+    }
+  }
+  /** Whatever is on its way goes on. By then, the mouse is on another row, and no browser says so. */
+  private glide({ time }: Now): void {
+    if (this.canDraw && this.picture?.gliding.step(time) && this.skin.flesh) {
+      this.hands.look();
     }
   }
   /** Shows the pictures that have come. One that nobody sees right now is no reason to draw. */
@@ -435,6 +458,10 @@ class Player implements Stage {
       return;
     }
     this.isDrawn = isDrawn;
+    if (!isDrawn) {
+      // Where the browser draws, nothing is ever on its way.
+      this.picture?.gliding.rest();
+    }
     this.canvas.hidden = !isDrawn;
     this.sheets.color(!isDrawn);
     this.options.onDrawn?.(isDrawn);
@@ -444,8 +471,7 @@ class Player implements Stage {
   private renew(): void {
     this.picture?.close();
     this.picture = undefined;
-    this.isDue = true;
-    this.frame();
+    this.drawNow();
   }
   wear(skin: Skin): void {
     this.update();
@@ -454,15 +480,13 @@ class Player implements Stage {
     if (this.isDrawn && skin.flesh === this.skin.flesh && !this.calm.matches) {
       picture?.leave(this.now(performance.now()));
     }
-    const dye = (): void => {
-      sheets.close();
-      sheets.open(page, skin);
-      sheets.color(!this.isDrawn);
-    };
-    twin.wear(sheets.pageIn(page, skin), dye, rest.look(twin));
+    // What one sees goes on from here to the other skin, and whatever was on its way is part of that.
+    picture?.gliding.rest();
+    const dye = (): void => sheets.change(page, skin, !this.isDrawn);
+    twin.wear(sheets.pageIn(page, skin), dye, rest.look(this));
     picture?.wear();
     this.use(skin);
-    rest.wait(twin);
+    rest.wait(this);
     this.draw();
   }
   /** Whatever comes from now on wears this skin. */
@@ -486,8 +510,7 @@ class Player implements Stage {
   measure(): void {
     this.keep();
     this.picture?.move();
-    this.isDue = true;
-    this.frame();
+    this.drawNow();
   }
 
   // --- what happens around a page
@@ -498,7 +521,8 @@ class Player implements Stage {
     const scrolled = ({ target }: Event): void => {
       // A long text in a field scrolls as well, and the field shows that by itself.
       const isBox = target instanceof Element && !(target instanceof HTMLInputElement);
-      if (isBox && this.arrival.scrolled(this.twin, target)) {
+      if (isBox && this.arrival.scrolled(this, target)) {
+        this.picture?.gliding.scroll();
         this.draw();
       }
     };
@@ -528,41 +552,33 @@ class Player implements Stage {
   /** The HTML stays, and its style sheets know both sides already. */
   private changeSkin(): void {
     this.update();
-    const { twin, arrival } = this;
-    twin.wear(this.sheets.pageIn(this.page, this.skin), () => undefined, arrival.rest.look(twin));
+    const { sheets, page, skin, arrival } = this;
+    // Its picture begins anew. So whatever is on its way there has arrived, and nobody holds on to it elsewhere.
+    this.picture?.gliding.rest();
+    this.twin.wear(sheets.pageIn(page, skin), () => undefined, arrival.rest.look(this));
     this.renew();
   }
   /** On paper, words are better than a picture of them, and scrolling boxes open to their full height. */
   private print(isPrinting: boolean): void {
-    if (isPrinting && !this.isPrinting) {
-      this.scrolls = [...this.root.querySelectorAll<HTMLElement>(".v")].map((view) => [
-        view,
-        view.scrollLeft,
-        view.scrollTop,
-      ]);
+    if (isPrinting) {
+      this.scrollBack ??= this.sheets.keepScrolled();
     }
     this.isPrinting = isPrinting;
-    this.isDue = true;
-    this.frame();
+    this.drawNow();
     if (isPrinting) {
       this.faces.measure();
       this.hasCome = true;
       this.look();
-    }
-    if (!isPrinting && this.scrolls.length > 0) {
-      for (const [view, left, top] of this.scrolls) {
-        [view.scrollLeft, view.scrollTop] = [left, top];
-      }
-      this.scrolls = [];
-      this.isDue = true;
-      this.frame();
+    } else if (this.scrollBack) {
+      this.scrollBack();
+      this.scrollBack = undefined;
+      this.drawNow();
     }
   }
 
   close(): void {
     this.opened.close();
-    this.arrival.end();
-    this.arrival.rest.end();
+    this.arrival.close();
     this.over.abort();
     this.hands.tops.end();
     this.watcher.disconnect();

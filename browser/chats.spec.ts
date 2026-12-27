@@ -32,7 +32,8 @@ const drawn = (page: Page): Promise<unknown> =>
       }),
   );
 
-test.use({ viewport: PHONE });
+// How rows glide to their places is what glide.spec.ts is about.
+test.use({ viewport: PHONE, contextOptions: { reducedMotion: "reduce" } });
 test.beforeEach(({ page }) => {
   // While somebody develops, the page says in the console what is wrong with it. Here, that counts.
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
