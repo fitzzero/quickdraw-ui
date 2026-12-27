@@ -22,13 +22,14 @@ export type Both = readonly [across: number, down: number];
 
 /** So large it is at most in a room of this size. */
 export const roomIn = (room: number): number => Math.max(0, room - EDGE * 2);
-/** So wide it is at least: as its box, when it stands below or above that. A width in the drawing says something else. */
-export function leastBeside(cell: Cell, boxes: readonly Spans[], room: number): number {
-  const [[from, to]] = boxes[0] ?? [[0, 0]];
+/** Whether it's at least as wide as its box: below or above that, unless the drawing says how wide it is. */
+export const isAsWide = ({ size, stands, rows }: Cell): boolean =>
   // What the drawing says about the size of a list counts for each of its rows.
-  const { size } = cell.rows?.cells[0] ?? cell;
-  const isOpen = size[0] < 0 && !cell.stands?.some(({ way }) => way === 0);
-  return isOpen ? Math.min(room, to - from) : 0;
+  (rows?.cells[0]?.size ?? size)[0] < 0 && stands?.every(({ way }) => way === 1) === true;
+/** So wide it is at least, in a room of this size. */
+export function leastBeside(cell: Cell, [box]: readonly Spans[], room: number): number {
+  const [[from, to]] = box ?? [[0, 0]];
+  return isAsWide(cell) ? Math.min(room, to - from) : 0;
 }
 
 /**

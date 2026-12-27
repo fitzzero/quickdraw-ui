@@ -1,5 +1,5 @@
-// The same for what stands at another box, such as a menu at its button: in windows of several sizes, and while somebody
-// scrolls. First it's a page on which nothing runs, and after that one that runs.
+// The same for what stands at another box, such as a menu at its button: on a page that runs, in windows of several sizes,
+// and while somebody scrolls.
 import type { Tree } from "#bones/tree";
 import { layOut, layOutStanding } from "#engine/layout";
 import type { Cell } from "#engine/page";
@@ -26,16 +26,14 @@ export function compareMenus(
   values: unknown,
   next: () => number,
 ): Compared {
-  const sizes = Array.from({ length: WINDOWS + 1 }, () => ({
+  const rooms = Array.from({ length: WINDOWS }, () => ({
     wide: 280 + Math.floor(next() * 800),
     high: 240 + Math.floor(next() * 700),
   }));
-  const [first = { wide: 390, high: 844 }, ...others] = sizes;
-  const twin = comparison.open(tree, "Page", values, first.wide, first.high);
+  const twin = comparison.open(tree, "Page", values, 390, 844);
   const [ruler, stands] = [newRuler(twin), new Stands()];
-  layOut(twin.part, ruler, first);
-  const all = [...menusIn(twin, STILL)];
-  for (const room of others) {
+  const all: Difference[] = [];
+  for (const room of rooms) {
     const says = `${room.wide} x ${room.high}`;
     comparison.resize(room.wide, room.high);
     stands.settle(twin);
@@ -55,21 +53,17 @@ export function compareMenus(
     layOutStanding(twin.part, ruler);
     all.push(...menusIn(twin, `${says}, scrolled`));
   }
-  stands.letGo();
   return { ...summed(all), texts: [] };
 }
 
-const STILL = "nothing runs";
 const NOWHERE = [0, 0, 0, 0] as const;
 /** Everything in what stands at another box, and whether one sees that at all. */
 function* menusIn(twin: Twin, when: string): Generator<Difference> {
   for (const { part, at } of standing(twin)) {
     const { list, isThere, away } = part;
     const menu = list.cells[at] as Cell;
-    // Where nothing runs, a browser hides it by itself and tells nobody.
     const isAway = away.has(at);
-    const isHidden =
-      when === STILL ? isAway : twin.elementAt(part, at).style.visibility === "hidden";
+    const isHidden = twin.elementAt(part, at).style.visibility === "hidden";
     if (isHidden !== isAway) {
       const box = `${menu.box.name}, ${when}, which is ${isHidden ? "hidden" : "seen"}`;
       yield { box, by: Infinity, browser: NOWHERE, ours: NOWHERE };

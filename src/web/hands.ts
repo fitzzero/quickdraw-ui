@@ -113,15 +113,17 @@ export class Hands {
       return;
     }
     const front = tops.front();
+    const before = front && tops.openedBy(front);
     const element = target.closest(PRESSED);
     // With the mouse, somebody can mark words in a row. That's no press.
     const isMarking = detail > 0 && element?.matches("[data-press]") && isMarked(element);
     if (element && !isMarking) {
       this.press(element);
     }
-    // It may be gone by now, for instance when the same button opens and closes it. And the first press of
-    // a double one may have opened it. Then the second lands beside it, and that doesn't count.
-    if (front && detail < 2 && tops.isBeside(front, [target, down])) {
+    // It may be gone by now, for instance when the same button opens and closes it, or open for another row. And the
+    // first press of a double one may have opened it. Then the second lands beside it, and that doesn't count.
+    const isSame = front && tops.openedBy(front) === before;
+    if (isSame && detail < 2 && tops.isBeside(front, [target, down])) {
       tops.close(front);
     }
   }

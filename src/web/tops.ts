@@ -57,6 +57,10 @@ export class Tops {
     this.stage.update();
     return true;
   }
+  /** What has opened it. This is another list as soon as it's opened anew, for instance by its button in another row. */
+  openedBy(spot: Spot): readonly Element[] | undefined {
+    return this.open.get(this.elementOf(spot));
+  }
   /** Whether a press on one of these elements is one beside the box. A toast that lies over it isn't beside it. */
   isBeside({ part, at }: Spot, elements: readonly (Element | null)[]): boolean {
     const box = this.stage.twin.elementAt(part, at);
@@ -69,12 +73,15 @@ export class Tops {
   settle(isStart = false): void {
     const { open, root, stage, pressed } = this;
     const { twin } = stage;
-    // A menu that has its button in a row has to know which one that is, before the focus goes elsewhere.
-    this.stands.choose(twin, pressed);
+    // A menu that has its button in a row has to know which one that is, before the focus goes elsewhere. When it goes to
+    // another row, that's as if it had closed and opened again.
+    const moved = this.stands.choose(twin, pressed);
     const menus = new Map([...standing(twin)].map((spot) => [this.elementOf(spot), spot]));
     const now = [...twin.dialogs.filter((dialog) => dialog.open), ...menus.keys()];
-    const gone = [...open].filter(([top]) => !now.includes(top) || !top.isConnected).reverse();
-    const fresh = now.filter((top) => !open.has(top));
+    const isGone = (top: HTMLElement): boolean =>
+      !now.includes(top) || !top.isConnected || moved.has(top);
+    const gone = [...open].filter(([top]) => isGone(top)).reverse();
+    const fresh = now.filter((top) => !open.has(top) || moved.has(top));
     if (gone.length + fresh.length > 0) {
       const focused = focusedIn(root);
       // The last one that closes gives the focus back first, if what opened it can still take it.

@@ -36,13 +36,14 @@ export function watch(say: (what: string) => void): Checks {
   return {
     part: ({ list, given, isThere, words }) => {
       for (const cell of list.cells) {
-        const { at, box, isDialog, rows } = cell;
+        const { at, box, isDialog, isMenu, rows } = cell;
         const why = isThere[at] ? wrongWords(box, words[at]) : undefined;
         if (why !== undefined) {
           once(list, cell, why);
         }
-        if (isThere[at] && isDialog && !rows && handsOf(given[at]).onClose === undefined) {
-          once(list, cell, NO_CLOSE);
+        const canClose = rows !== undefined || handsOf(given[at]).onClose !== undefined;
+        if (isThere[at] && (isDialog || isMenu) && !canClose) {
+          once(list, cell, `${NO_CLOSE} this ${isDialog ? "dialog" : "menu"}`);
         }
       }
     },
@@ -73,9 +74,10 @@ export function watch(say: (what: string) => void): Checks {
         );
       }
     },
-    picture: ({ list, isThere, x, y, w, h }, placeOf) => {
+    picture: ({ list, isThere, away, x, y, w, h }, placeOf) => {
       const cell = list.cells[turn++ % list.cells.length];
-      if (!cell || cell.rows || !isThere[cell.at]) {
+      // An open menu whose button nobody sees can be anywhere, because nobody sees that either.
+      if (!cell || cell.rows || !isThere[cell.at] || away.size > 0) {
         return;
       }
       const { at } = cell;
@@ -91,7 +93,7 @@ export function watch(say: (what: string) => void): Checks {
     },
   };
 }
-const NO_CLOSE = "without `onClose`, neither Escape nor a press beside it closes this dialog";
+const NO_CLOSE = "without `onClose`, neither Escape nor a press beside it closes";
 const AS_IT_IS =
   "Hand each() the items as they are. What the rows share with the page is its third value.";
 const ONLY =

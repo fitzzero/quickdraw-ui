@@ -60,21 +60,26 @@ export class Stands {
   }
   /**
    * Finds the row for whatever stands at a box in a list: the one that somebody has pressed to open it. It stays there
-   * until they press the button of the same menu in another row.
+   * until they press the button of the same menu in another row. Gives back what has gone to another button like that.
    */
-  choose(twin: Twin, pressed?: Element): void {
+  choose(twin: Twin, pressed?: Element): ReadonlySet<HTMLElement> {
+    const moved = new Set<HTMLElement>();
     for (const part of partsOf(twin)) {
       for (const at of part.list.standing) {
-        const menu = twin.elementAt(part, at);
-        if (part.isThere[at]) {
-          const isOther = !this.opened.has(menu) || isButtonOf(twin, { part, at }, pressed);
-          this.opened.set(menu, isOther ? pressed : this.opened.get(menu));
-        } else {
+        const [menu, spot] = [twin.elementAt(part, at), { part, at }];
+        const before = this.opened.get(menu);
+        if (!part.isThere[at]) {
           this.opened.delete(menu);
+        } else if (!this.opened.has(menu)) {
+          this.opened.set(menu, pressed);
+        } else if (pressed !== before && isButtonOf(twin, spot, pressed)) {
+          this.opened.set(menu, pressed);
+          moved.add(menu);
         }
-        settleRows(twin, { part, at }, this.opened.get(menu));
+        settleRows(twin, spot, this.opened.get(menu));
       }
     }
+    return moved;
   }
   /** Brings everything to its place. */
   settle(twin: Twin): void {
