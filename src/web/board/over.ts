@@ -121,18 +121,19 @@ export class Over {
       }
     }
   }
-  /** One pixel thick, and so much longer at both ends. It's on whole pixels, so it's as sharp as the edge of a page. */
+  /** One pixel thick, and so much longer at both ends. On whole pixels of the screen, it's as sharp as the edge of a page. */
   private thin(one: Point, two: Point, isAcross: boolean, more: number, fill: Color): void {
+    const sharp = (at: number): number => Math.round(at * this.density) / this.density;
     const [across, down] = isAcross ? [more, 0] : [0, more];
     const [x, y] = [
-      Math.round(Math.min(one[0], two[0]) - across),
-      Math.round(Math.min(one[1], two[1]) - down),
+      sharp(Math.min(one[0], two[0]) - across),
+      sharp(Math.min(one[1], two[1]) - down),
     ];
-    const wide = Math.max(1, Math.round(Math.max(one[0], two[0]) + across - x));
-    const high = Math.max(1, Math.round(Math.max(one[1], two[1]) + down - y));
+    const wide = Math.max(1, sharp(Math.max(one[0], two[0]) + across - x));
+    const high = Math.max(1, sharp(Math.max(one[1], two[1]) + down - y));
     this.patch({ x, y, wide, high }, { fill, round: 0 });
   }
-  /** In the middle of such a line, or beside it where that is too short for the words. They stay in the window. */
+  /** In the middle of such a line, or beside it where that is too short for the words. They stay in sight. */
   private beside(words: string, from: Point, to: Point, isAcross: boolean, fill: Color): void {
     const { ink, pane } = this;
     const letters = { ...ink.lettering.letters, size: 11, weight: 600, line: 16 };
@@ -144,8 +145,9 @@ export class Over {
       isShort && !isAcross ? from[0] + END : x,
       isShort && isAcross ? from[1] + END : y,
     ];
+    const [first, last] = [(pane.left ?? 0) + FREE, pane.wide - (pane.right ?? 0) - FREE];
     const rect = {
-      ...{ x: Math.max(FREE, Math.min(left, pane.wide - wide - FREE)), wide },
+      ...{ x: Math.max(first, Math.min(left, last - wide)), wide },
       ...{ y: Math.max(FREE, Math.min(top, pane.high - pane.bottom - high)), high },
     };
     this.patch(rect, { fill, round: 4 });

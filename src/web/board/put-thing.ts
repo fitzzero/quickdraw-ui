@@ -31,7 +31,7 @@ export class PutThing implements Act {
     [this.surface, this.sheet, this.page, this.making] = [surface, sheet, sheet.name, making];
     this.slack = reach.slack / surface.view.zoom;
     this.finder = new Finder(sheet.laid, making.thing);
-    this.snapping = new BoxSnapping(surface, reach);
+    this.snapping = new BoxSnapping(surface, reach, []);
   }
   /** Whether it's still about this page, as it is now. */
   isOn(sheet: Sheet | undefined): boolean {

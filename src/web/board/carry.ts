@@ -36,7 +36,7 @@ export class Carry implements Act {
     this.size = rectOf(laid.part, numberOf(laid.page, path));
     this.grip = [from[0] - at[0] - this.size.x, from[1] - at[1] - this.size.y];
     [this.at, this.calm] = [from, from];
-    this.snapping = new BoxSnapping(surface, reach, spotOf(laid, path));
+    this.snapping = new BoxSnapping(surface, reach, [spotOf(laid, path)]);
     this.held = inHand(laid, path, this.size);
     this.hang();
   }

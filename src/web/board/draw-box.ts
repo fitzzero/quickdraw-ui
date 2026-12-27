@@ -63,7 +63,7 @@ export class DrawBox implements Act {
     [this.surface, this.page, this.box, this.making] = [surface, name, box, making];
     [this.laid, this.corner] = [laid, at];
     this.slack = reach.slack / surface.view.zoom;
-    this.snapping = new BoxSnapping(surface, reach);
+    this.snapping = new BoxSnapping(surface, reach, []);
     this.from = [from[0] - at[0], from[1] - at[1]];
     [this.to, this.hand] = [this.from, this.from];
     const { last } = surface;

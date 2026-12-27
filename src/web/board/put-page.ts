@@ -26,7 +26,7 @@ export class PutPage implements Act {
 
   constructor(surface: Surface, pressing: Pressing, reach?: Reach) {
     [this.surface, this.pressing] = [surface, pressing];
-    this.snapping = new PageSnapping(surface, reach);
+    this.snapping = new PageSnapping(surface, reach, []);
   }
   get isBusy(): boolean {
     return this.snapping.isStale;

@@ -21,11 +21,14 @@ export class Snapping {
   lines: readonly Span[] = [];
   protected readonly surface: Surface;
   protected readonly reach: Reach;
-  private holds: readonly string[];
+  private holds: readonly string[] | undefined;
   private isLoose = false;
 
-  /** `holds` is what it holds already when the hand takes it. */
-  constructor(surface: Surface, reach: Reach = MOUSE, ...holds: readonly string[]) {
+  /**
+   * `holds` is what it holds already when the hand takes it, so that isn't new. Whoever doesn't know it yet leaves it out, and
+   * asks once for the place where it is.
+   */
+  constructor(surface: Surface, reach: Reach = MOUSE, holds?: readonly string[]) {
     [this.surface, this.reach, this.holds] = [surface, reach, holds];
   }
   /** Each move of the hand begins with that: is there anything that it can click into? */
@@ -57,9 +60,13 @@ export class Snapping {
       }),
     );
     const holds = all.flatMap((one) => one.holds);
-    const isNew = holds.some((one) => !this.holds.includes(one));
+    const { holds: before = holds } = this;
     this.holds = holds;
-    if (isNew && this.reach === FINGER && "vibrate" in navigator) {
+    if (
+      holds.some((one) => !before.includes(one)) &&
+      this.reach === FINGER &&
+      "vibrate" in navigator
+    ) {
       navigator.vibrate(TICK);
     }
   }

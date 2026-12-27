@@ -37,6 +37,8 @@ export class Stretching implements Act {
     this.snapping = new (path === sheet.name ? PageSnapping : BoxSnapping)(surface, reach);
     this.size = rectOf(sheet.laid.part, numberOf(sheet.laid.page, path));
     this.cursor = cursorOf(edges);
+    // And as large as another one it can be already.
+    this.readingOf(this.size);
   }
   get isBusy(): boolean {
     return this.snapping.isStale;

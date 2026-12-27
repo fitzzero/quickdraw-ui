@@ -186,7 +186,7 @@ describe("a box that somebody pulls", () => {
 const ACTS: Readonly<Record<string, (surface: Surface, reach: Reach) => readonly [Act, Point]>> = {
   "carries a page": (surface, reach) => [
     new PlacePage(surface, sheetOf(surface, "Cart"), [900, 20], reach),
-    [905, 24],
+    [905, 95],
   ],
   "presses for a page": (surface, reach) => [new PutPage(surface, PRESSING, reach), [1155, 430]],
   "draws a page": (surface, reach) => {
@@ -280,6 +280,16 @@ describe.each(Object.entries(ACTS))("a hand that %s", (_, begin) => {
   });
 });
 
+it("doesn't tick while a page stays in line with those that it was in line with before", () => {
+  const vibrate = vi.fn();
+  vi.stubGlobal("navigator", { vibrate });
+  const surface = newBoard();
+  const act = new PlacePage(surface, sheetOf(surface, "Cart"), [900, 20], FINGER);
+  pull(surface, act, [905, 24], [940, 14]);
+  expect(vibrate).toHaveBeenCalledTimes(0);
+  pull(surface, act, [940, 90]);
+  expect(vibrate).toHaveBeenCalledTimes(1);
+});
 it("ticks when a box that somebody carries finds another place, but not when it's taken", () => {
   const vibrate = vi.fn();
   vi.stubGlobal("navigator", { vibrate });

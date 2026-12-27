@@ -39,7 +39,7 @@ export class DrawPage implements Act {
   constructor(surface: Surface, from: Point, alone: Alone, reach?: Reach) {
     [this.surface, this.from, this.to, this.alone] = [surface, from, from, alone];
     this.slack = alone.slack / surface.view.zoom;
-    this.snapping = new PageSnapping(surface, reach);
+    this.snapping = new PageSnapping(surface, reach, []);
   }
   get isBusy(): boolean {
     return this.snapping.isStale;

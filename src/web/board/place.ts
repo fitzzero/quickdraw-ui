@@ -16,9 +16,12 @@ export class PlacePage implements Act {
   /** Where it goes when the hand lets go: to the nearest place where it lies on nothing else. */
   private free: Rect | undefined;
 
-  constructor(surface: Surface, { name, at }: Sheet, from: Point, reach?: Reach) {
+  constructor(surface: Surface, sheet: Sheet, from: Point, reach?: Reach) {
+    const { name, at } = sheet;
     [this.surface, this.name, this.snapping] = [surface, name, new PageSnapping(surface, reach)];
     this.grip = [from[0] - at[0], from[1] - at[1]];
+    // Whatever it's in line with already is nothing new.
+    this.snapping.put(rectOn(sheet), "moved", name);
   }
   get isBusy(): boolean {
     return this.snapping.isStale;
