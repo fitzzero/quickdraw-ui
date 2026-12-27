@@ -1,6 +1,6 @@
 // What each small thing costs, in counts, because those are the same on every machine. While nothing
 // changes, nothing of ours runs at all.
-import { expect, type Page, test } from "playwright/test";
+import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter, State } from "../demo/team/main";
 
 interface Counts {
@@ -69,10 +69,23 @@ async function costs(
   await page.waitForTimeout(200);
   expect(await since()).toMatchObject(wanted);
 }
-const openChats = async (page: Page, every = 0): Promise<void> => {
-  await page.goto(`/chats/index.html?shipped&every=${every}`);
+const openChats = async (page: Page, every = 0, count = 20): Promise<void> => {
+  await page.goto(`/chats/index.html?shipped&every=${every}&count=${count}`);
   await expect(page.locator("canvas")).toBeVisible();
 };
+/** A busy machine can take that long for what is done in half a second elsewhere. */
+const PATIENT = { timeout: 20_000 };
+/** Waits until no frame runs anymore, or nothing is written. */
+async function rests(page: Page, what: keyof Counts = "frames"): Promise<void> {
+  let before = -1;
+  const isStill = async (): Promise<boolean> => {
+    const { [what]: count } = await now(page);
+    const isSame = count === before;
+    before = count;
+    return isSame;
+  };
+  await expect.poll(isStill, { ...PATIENT, intervals: [300] }).toBe(true);
+}
 const NOTHING = { pictures: 0, frames: 0, writes: 0 };
 const PICTURE = { pictures: 1, frames: 1 };
 
@@ -126,6 +139,119 @@ test("a chat that changes writes only its own row", async ({ page }) => {
   expect(Math.abs(more)).toBeLessThanOrEqual(1);
 });
 
+test("somebody who comes in above is one picture, also when that moves the list", async ({
+  page,
+}) => {
+  await page.goto("/team/index.html");
+  await expect(page.locator("canvas")).toBeVisible();
+  // This comes from outside, and so with the next frame. A press doesn't wait for one.
+  const show = (from: number): Promise<void> =>
+    page.evaluate((first) => {
+      const guests = Array.from({ length: 60 }, (_, at) => ({ id: `Guest ${at}`, group: "Hall" }));
+      const groups = [{ id: "Hall", people: guests.slice(first) }];
+      (window as unknown as Hatch).set(() => ({ groups }));
+    }, from);
+  const view = page.locator(".v");
+  await show(1);
+  // Before that, there isn't enough in the list to scroll it.
+  await expect(page.getByText("Guest 59", { exact: true })).toBeAttached();
+  await view.evaluate((element) => {
+    element.scrollTop = 600;
+  });
+  // The browser tells about our own scrolling with the frame after that. Nobody draws for it.
+  await costs(page, () => show(0), PICTURE);
+  expect(await view.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(620);
+});
+
+test.describe("with 1,000 chats", () => {
+  const MOST = 200;
+  const rows = (page: Page): Locator => page.locator(".r");
+  /** Rows come a few at a time, and as many others go, until all are where they belong. */
+  const settled = async (page: Page): Promise<void> => {
+    await expect(rows(page)).toHaveCount(MOST, PATIENT);
+    await rests(page);
+  };
+  const scrollTo = async (page: Page, to: number): Promise<void> => {
+    await page.locator(".v").evaluate((view, top) => {
+      view.scrollTop = top;
+    }, to);
+  };
+
+  test("only 200 rows are there, and nothing runs while nothing changes", async ({ page }) => {
+    await openChats(page, 0, 1000);
+    await settled(page);
+    await costs(page, () => page.waitForTimeout(1000), NOTHING);
+    // Wherever somebody goes, what one sees is there in the same frame, and never are there more.
+    const most = await page.locator(".v").evaluate(async (view) => {
+      let count = 0;
+      const look = (): number => document.querySelectorAll(".r").length;
+      new MutationObserver(() => (count = Math.max(count, look()))).observe(view, {
+        ...{ subtree: true, childList: true },
+      });
+      for (const top of [500, 1200, 41_000, 41_300, 90_000, 60_000, 0]) {
+        view.scrollTop = top;
+        await new Promise((then) => {
+          requestAnimationFrame(() => requestAnimationFrame(then));
+        });
+      }
+      return count;
+    });
+    expect(most).toBeLessThanOrEqual(MOST);
+    await settled(page);
+  });
+
+  test("a chat that changes costs one picture and one write, and nothing far away", async ({
+    page,
+  }) => {
+    // One of the first eight changes ten times a second.
+    await openChats(page, 100, 1000);
+    await expect(rows(page)).toHaveCount(MOST, PATIENT);
+    const [start, before] = [Date.now(), await now(page)];
+    const pictures = async (): Promise<number> => (await now(page)).pictures - before.pictures;
+    await expect.poll(pictures, PATIENT).toBeGreaterThan(3);
+    const after = await now(page);
+    const writes = after.writes - before.writes;
+    // Each picture shows a change, and a busy machine may show two of them at once. At the edges, one may
+    // be counted without the other.
+    expect(after.pictures - before.pictures).toBeLessThanOrEqual(writes + 1);
+    expect(writes).toBeLessThanOrEqual((Date.now() - start) / 100 + 1);
+    await scrollTo(page, 41_000);
+    // The rows of the first ones go as others come. From then on there's nothing to write.
+    await expect(page.locator("[aria-posinset='8']")).toHaveCount(0, PATIENT);
+    await rests(page, "writes");
+    const { pictures: drawn, writes: written } = await now(page);
+    await page.waitForTimeout(1000);
+    expect(await now(page)).toMatchObject({ pictures: drawn, writes: written });
+  });
+
+  test("a chat that comes in above is one picture, also when that moves the list", async ({
+    page,
+  }) => {
+    await openChats(page, 0, 1000);
+    await scrollTo(page, 41_000);
+    await settled(page);
+    await page.getByRole("textbox", { name: "Write a message" }).click();
+    await page.keyboard.type("Hello");
+    const top = (): Promise<number> => page.locator(".v").evaluate(({ scrollTop }) => scrollTop);
+    await costs(page, () => page.keyboard.press("Enter"), PICTURE);
+    expect(await top()).toBe(41_082);
+  });
+});
+
+test("the readout says what a picture costs, and costs none itself", async ({ page }) => {
+  await page.goto("/chats/index.html?shipped&every=0&costs");
+  await expect(page.locator("canvas")).toBeVisible();
+  const says = page.locator("#costs");
+  await page.locator(".v").evaluate((view) => {
+    view.scrollTop = 100;
+  });
+  await expect(says).toHaveText(
+    /^middle \d+\.\d ms, worst \d+\.\d ms\n20 rows, [1-9]\d* pictures? in the last second$/,
+  );
+  await expect(says).toContainText("20 rows, 0 pictures in the last second");
+  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+});
+
 test.describe("on a phone", () => {
   test.use({ hasTouch: true });
 
@@ -151,7 +277,8 @@ test.describe("on a phone", () => {
     await touch("End");
     const top = (): Promise<number> => page.locator(".v").evaluate(({ scrollTop }) => scrollTop);
     await expect.poll(top).toBeGreaterThan(30);
-    await page.waitForTimeout(500);
+    // The list glides on for a while.
+    await rests(page);
     // A finger that stays shows what it holds. When it lets go, the chat goes to the top, and then it
     // looks like all others again.
     await costs(page, () => touch("Start", 300), { pictures: 1 });

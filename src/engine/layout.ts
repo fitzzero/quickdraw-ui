@@ -13,8 +13,8 @@ export interface Ruler {
   readonly wide: (part: Part, at: number) => number;
   /** How many lines they take in this width. */
   readonly lines: (part: Part, at: number, wide: number) => number;
-  /** The rows of a list. */
-  readonly rows: (part: Part, at: number) => readonly Part[];
+  /** The rows of a list. Of a long one only how many it has, because each of them has its place already. */
+  readonly rows: (part: Part, at: number) => readonly Part[] | number;
   /** How wide a scroll bar is. It takes no room on phones and Macs, and some on Windows and Linux. */
   readonly bar: () => number;
 }
@@ -35,6 +35,17 @@ export function layOut(part: Part, ruler: Ruler, { wide, high, isLeast = false }
   const isGrown = isLeast && needed > high;
   layout.place(page, 0, 0, isGrown ? needed : high, !isGrown);
 }
+/**
+ * The same for one row of a long list, which is the box `at` of a part. The page doesn't need that. So it's
+ * enough to do it for the rows that somebody sees.
+ */
+export function layOutRow(row: Part, ruler: Ruler, { list, w }: Part, at: number): void {
+  const [layout, wide] = [new Layout(ruler), w[at] ?? 0];
+  const node = layout.rowOf(row, cellAt(list, at));
+  layout.widen(node, layout.widthAcross(node, wide));
+  row.left = shift(node.cell.sits[0], wide - node.wide);
+  layout.place(node, 0, 0, layout.need(node), true);
+}
 
 /** A box that is there right now, with those in it. Rows are boxes like any other. */
 interface Node {
@@ -43,6 +54,8 @@ interface Node {
   /** The one it stands in, which for a row is its list. */
   readonly around: Cell | undefined;
   readonly kids: readonly Node[];
+  /** How high all rows of a long list are together. They aren't among the kids. */
+  readonly total: number | undefined;
   /**
    * Where it goes along the way of the one around it. A box in the middle or at the end takes
    * everything behind it along, also while it isn't there. So nothing jumps when it comes.
@@ -92,11 +105,16 @@ class Layout {
 
   /** What is there right now. */
   read(part: Part, cell: Cell, around?: Cell, side: Sits = "start"): Node {
-    const kids = cell.rows ? this.rowsOf(part, cell) : this.kidsOf(part, cell);
-    return { part, cell, around, kids, side, wide: 0, high: 0 };
+    const rows = cell.rows && this.ruler.rows(part, cell.at);
+    const isLong = typeof rows === "number";
+    const total = isLong ? rows * (cell.pitch ?? 0) - cell.look.gap : undefined;
+    const kids = isLong
+      ? []
+      : (rows?.map((row) => this.rowOf(row, cell)) ?? this.kidsOf(part, cell));
+    return { part, cell, around, kids, total, side, wide: 0, high: 0 };
   }
-  private rowsOf(part: Part, cell: Cell): readonly Node[] {
-    return this.ruler.rows(part, cell.at).map((row) => this.read(row, cellAt(row.list, 0), cell));
+  rowOf(row: Part, list: Cell): Node {
+    return this.read(row, cellAt(row.list, 0), list);
   }
   private kidsOf(part: Part, cell: Cell): readonly Node[] {
     const kids: Node[] = [];
@@ -135,7 +153,7 @@ class Layout {
     const sizes = kids.map((kid) => this.natural(kid));
     return this.sidesOf(cell) + (cell.along === 0 ? sum(sizes) + gapsOf(node) : most(sizes));
   }
-  private widthAcross(node: Node, room: number): number {
+  widthAcross(node: Node, room: number): number {
     const { cell } = node;
     const isOwn = cell.size[0] >= 0 || cell.sits[0] !== "fill";
     return across(cell, 0, room, isOwn ? this.natural(node) : 0);
@@ -165,9 +183,9 @@ class Layout {
   // --- then how high each box is by itself, from the inside out
 
   need(node: Node): number {
-    const { cell, kids } = node;
+    const { cell, kids, total } = node;
     const sizes = kids.map((kid) => this.need(kid));
-    const inside = cell.along === 1 ? sum(sizes) + gapsOf(node) : most(sizes);
+    const inside = total ?? (cell.along === 1 ? sum(sizes) + gapsOf(node) : most(sizes));
     const needed = cell.look.padY * 2 + this.wordsHigh(node) + inside;
     const isOpen = cell.rows !== undefined || takesRest(node, 1);
     node.high = isOpen
