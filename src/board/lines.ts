@@ -23,10 +23,9 @@ import {
   type Axis,
   BELOW,
   BELOW_AXIS,
+  layRow,
   moveBy,
-  nonPairShiftIndex,
   pageGapX,
-  pairKey,
   readSideAxis,
   settle,
   settleRow,
@@ -364,7 +363,9 @@ function runLineUp(ctx: Ctx, rest: string): readonly [string] | string {
   const list = pages.map((p) => p.key);
   const old = h === undefined ? undefined : findWord(ctx.spots, h);
   const [rx, ry] = originFor(activeOf(ctx), list, old);
-  const own = layRowPages(ctx, pages, rx, ry);
+  pages.forEach((page) => ctx.fresh.delete(page));
+  layRow(pages, [rx, ry], ctx.arrows);
+  const own = [...pages];
   let headSays = h;
   if (h !== undefined) {
     const wordSpot = putWord(ctx, h, [rx, ry]);
@@ -384,34 +385,6 @@ function runLineUp(ctx: Ctx, rest: string): readonly [string] | string {
   return [
     `lined up ${headSays === undefined ? "" : `${JSON.stringify(headSays)}: `}${list.join(", ")}`,
   ];
-}
-
-function layRowPages(ctx: Ctx, pages: readonly Spot[], rx: number, ry: number): Spot[] {
-  let x = rx;
-  for (let i = 0; i < pages.length; i++) {
-    const s = pages[i] as Spot;
-    ctx.fresh.delete(s);
-    if (i > 0) {
-      x += pageGapX((pages[i - 1] as Spot).key, s.key, ctx.arrows);
-    }
-    [s.x, s.y] = [x, ry];
-    x += s.wide;
-  }
-  for (let i = 0; i < pages.length; i++) {
-    for (let j = i + 2; j < pages.length; j++) {
-      const left = pages[i] as Spot;
-      const right = pages[j] as Spot;
-      const need = ctx.arrows.get(pairKey(left.key, right.key)) ?? 0;
-      const have = right.x - end(left, 0);
-      if (need > have) {
-        const extra = need - have;
-        for (const p of pages.slice(nonPairShiftIndex(pages, i + 1, j))) {
-          p.x += extra;
-        }
-      }
-    }
-  }
-  return [...pages];
 }
 
 function placeSpot(

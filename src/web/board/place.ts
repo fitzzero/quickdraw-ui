@@ -21,7 +21,7 @@ export class PlacePage implements Act {
     [this.surface, this.name, this.snapping] = [surface, name, new PageSnapping(surface, reach)];
     this.grip = [from[0] - at[0], from[1] - at[1]];
     // Whatever it's in line with already is nothing new.
-    this.snapping.put(rectOn(sheet), "moved", name);
+    this.snapping.put(rectOn(sheet), "moved", new Set([name]));
   }
   get isBusy(): boolean {
     return this.snapping.isStale;
@@ -33,7 +33,7 @@ export class PlacePage implements Act {
     const sheet = surface.sheetNamed(name);
     if (sheet) {
       const raw = { ...rectOn(sheet), x: x - grip[0], y: y - grip[1] };
-      const { rect, isThere } = snapping.put(raw, "moved", name);
+      const { rect, isThere } = snapping.put(raw, "moved", new Set([name]));
       this.free = rect;
       const { x: left, y: top } = isThere ? rect : raw;
       sheet.at = [left, top];

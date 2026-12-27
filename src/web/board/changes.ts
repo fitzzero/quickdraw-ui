@@ -1,12 +1,11 @@
 // What one can do with what is selected. Keys and the bar do the same things.
 import { become, type Could, couldBe, type State, statesOf, turn } from "#board/become";
-import { copyOf } from "#board/copy-of";
-import { now } from "#board/follow";
-import { gone } from "#board/gone";
-import type { Point } from "#board/rect";
+import { inRow } from "#board/in-row";
+import { type Point, spanOf } from "#board/rect";
+import { copyAll, goneAll, isWords, movedAlong } from "#board/several";
+import { freePlaceFor } from "#board/view";
 import { call, write } from "#board/write";
 import { arrowAt, arrowName, entryAt } from "#bones/address";
-import { change } from "#bones/change";
 import { type Choice, nextOf } from "#web/board/choice";
 import type { Surface } from "#web/board/surface";
 
@@ -80,20 +79,37 @@ export function whatItCouldBe(surface: Surface): readonly Shown[] {
   );
   return [...kinds, ...states];
 }
-/** The same box once more, right behind this one. A page's copy lies beside its page. */
+/**
+ * What is selected once more. A box stands right behind the first one, and pages lie beside theirs, as they lie to each other.
+ * A sentence alone needs no copy.
+ */
 export function duplicate(surface: Surface): void {
-  const { picked, copy } = surface;
-  const made = picked === undefined ? undefined : copyOf(copy.shown, picked);
-  if (picked === undefined || !made) {
+  const { names, noted, copy, lying, view, pane } = surface;
+  if (names.length === 0 || noted !== undefined) {
     return;
   }
-  const place = surface.placeBeside(picked);
-  const beside = place && { places: { [made.box]: [place.x, place.y] as const } };
-  if (surface.make(made.changes, beside)) {
-    surface.pick(copy.whereIs(made.box));
-    if (place) {
-      surface.reveal(place);
+  const own = lying.filter(({ name }) => names.includes(name));
+  const { wide } = spanOf(own);
+  const right = own.map((one) => ({ ...one, x: one.x + wide }));
+  const spots = movedAlong(own, freePlaceFor(right, surface.takenBut(), view, pane));
+  let count = 0;
+  const newId = (): string => `${newNote(surface)}.${(count += 1)}`;
+  const made = copyAll(copy, names, spots, newId);
+  if (surface.make(made.changes, made.beside)) {
+    surface.take(made.names.map((name) => (isWords(name) ? name : copy.whereIs(name))));
+    if (spots.length > 0) {
+      surface.reveal(spanOf(spots));
     }
+  }
+}
+/** Puts the selected pages side by side, as an agent does with `line up`. */
+export function lineUp(surface: Surface): void {
+  const { names, copy, lying, ears } = surface;
+  const beside = inRow(copy, lying, names);
+  if (!beside) {
+    ears.say("They stand in a row already.");
+  } else if (surface.make([], beside)) {
+    surface.reveal(spanOf(surface.lying.filter(({ name }) => names.includes(name))));
   }
 }
 /** Lays what is selected on top of its page, as a dialog lies there, or puts it back where it's written. */
@@ -141,26 +157,13 @@ export function turnAround(surface: Surface): void {
   }
 }
 export function remove(surface: Surface): void {
-  const { picked, noted, led, copy } = surface;
+  const { names, led, copy } = surface;
   const arrow = arrowAt(copy.shown, led);
-  if (picked !== undefined) {
-    const { changes, whole, says } = gone(copy.shown, picked);
-    const { tree, moved } = change(copy.shown, changes);
-    // A page takes its place along, and every box what has been said at it. So all of it comes back together,
-    // whatever has got that name meanwhile.
-    const said = [...copy.notes.values()].filter(
-      ({ on = "" }) => surface.has(on) && !entryAt(tree, now(on, moved)),
-    );
-    const beside = {
-      ...(!picked.includes(".") && { places: { [picked]: null } }),
-      ...(said.length > 0 && { notes: said.map(({ id }) => ({ id, says: null })) }),
-    };
-    const isMore = Object.keys(beside).length > 0;
-    if (surface.make(changes, isMore ? beside : undefined, whole) && says !== undefined) {
+  if (names.length > 0) {
+    const { changes, beside, whole, says } = goneAll(copy, names);
+    if (surface.make(changes, beside, whole) && says !== undefined) {
       surface.ears.say(says);
     }
-  } else if (noted !== undefined) {
-    takeAway(surface, noted);
   } else if (arrow) {
     surface.make([{ do: "disconnect", arrow }]);
   }

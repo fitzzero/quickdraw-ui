@@ -1,6 +1,6 @@
 // What somebody pastes on a board: lines with which an agent changes it, a drawing, or any other text. That one stands
 // on the board as a sentence.
-import { byBoxes, byOwn } from "#board/paste-boxes";
+import { byBoxes, byOwn, layOf, pastedAll } from "#board/paste-all";
 import { byLines } from "#board/paste-lines";
 import { withoutProse } from "#board/paste-verbs";
 import type { Point } from "#board/rect";
@@ -17,6 +17,8 @@ export interface Target {
   readonly at: Point;
   /** The address of the box that is selected. Whatever is no page goes in there instead. */
   readonly into?: string | undefined;
+  /** Several boxes are selected, and this is the last one of them. Then it goes behind that one. */
+  readonly behind?: string | undefined;
   /** Which states somebody looks at. Whatever goes into a box is meant for the one that it shows. */
   readonly states?: States;
 }
@@ -26,6 +28,8 @@ export interface Drawn {
   readonly beside: Beside;
   /** What somebody wants to see of it: the address of a box, or the number of a sentence. */
   readonly picks?: string;
+  /** All that has come, when that's boxes, pages and sentences, by the names that one selects them by. */
+  readonly takes?: readonly string[];
 }
 /** Nothing can be done with it, and this says why. */
 export interface Says {
@@ -46,7 +50,7 @@ export function pasted(
   newId: () => string,
   own?: string,
 ): Drawn | Says {
-  const again = own === undefined ? undefined : pastedOwn(lies, own, target, newId);
+  const again = own === undefined ? undefined : pastedOwn(lies, own, text, target, newId);
   if (again) {
     return again;
   }
@@ -54,10 +58,11 @@ export function pasted(
   const blocks = blocksIn(said);
   const isMarked = blocks.length > 0;
   const written = isMarked ? blocks.join("\n\n") : withoutProse(said);
+  const lay = layOf(lies, typed(said), target.at, newId);
   let why: Says | undefined;
   // A chat can have put other quotes into it. But a name can have such quotes as well.
   for (const one of new Set([typed(written), written])) {
-    const made = byLines(lies, one, isMarked, newId) ?? byBoxes(lies, one, isMarked, target);
+    const made = byLines(lies, one, isMarked, newId) ?? byBoxes(lies, one, isMarked, target, lay);
     if (made && "changes" in made) {
       return made;
     }
@@ -69,11 +74,16 @@ export function pasted(
 function pastedOwn(
   lies: Lies,
   own: string,
+  text: string,
   target: Target,
   newId: () => string,
 ): Drawn | undefined {
   const says = own.startsWith("write ") ? unquote(own.slice(6)) : undefined;
-  return says === undefined ? byOwn(lies, own, target) : sentence(lies, says, target.at, newId);
+  if (says !== undefined) {
+    return sentence(lies, says, target.at, newId);
+  }
+  const [drawing = ""] = blocksIn(text.replaceAll(/\r\n?/g, "\n"));
+  return pastedAll(lies, own, drawing, target, newId) ?? byOwn(lies, own, target);
 }
 
 /** What stands between ``` marks, block by block, each from the left on. Without the last mark, it's all that follows. */

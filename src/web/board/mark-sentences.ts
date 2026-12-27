@@ -25,8 +25,8 @@ export function markSentences(over: Over, surface: Surface, field: Pick<Field, "
 }
 /** One that somebody carries goes along with the hand, and stays as large as it was. */
 function inHand({ act, sentences }: Surface, id: string, rect: Rect): Rect {
-  const [words, was] = [act?.words, sentences.named(id)?.rect];
-  return words?.id === id && was
+  const [words, was] = [act?.words?.find((one) => one.id === id), sentences.named(id)?.rect];
+  return words && was
     ? { ...rect, x: rect.x + words.rect.x - was.x, y: rect.y + words.rect.y - was.y }
     : rect;
 }

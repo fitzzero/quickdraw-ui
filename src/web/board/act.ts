@@ -10,6 +10,9 @@ import type { Sentence } from "#web/board/sentences";
 import type { Sheet } from "#web/board/sheets";
 import type { Hint } from "#web/board/tools";
 
+// What stays of the last one: where it has put its box, and where else that could go.
+export type { Choice, Drawn } from "#web/board/choice";
+
 /** What this hand does, the box that it holds, what it pulls or carries, on the board, and what that has clicked into. */
 export type Tells = Pick<Hand, "does" | "box" | "draft" | "lines">;
 export const draftOf = ({ x, y, wide, high }: Rect): NonNullable<Hand["draft"]> => [
@@ -38,8 +41,8 @@ export interface Act {
   readonly ghosts: readonly Ghost[];
   /** A box that hangs on the hand, as if it were a page. */
   readonly held?: Sheet | undefined;
-  /** A sentence that hangs on the hand, and not where it stands on the board. */
-  readonly words?: Sentence;
+  /** The sentences that hang on the hand, and aren't where they stand on the board. */
+  readonly words?: readonly Sentence[];
   /** Somebody does it with the keyboard. Says whether that was a key for it. */
   readonly key?: (key: string) => boolean;
   /** What others see of it. */

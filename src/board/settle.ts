@@ -109,6 +109,27 @@ export function nonPairShiftIndex(pages: readonly Spot[], minAfter: number, j: n
   return at;
 }
 
+/** Puts pages side by side, the first one here. Between two of them there is room for the words of their arrow. */
+export function layRow(pages: readonly Spot[], [left, top]: Point, arrows: ArrowGaps): void {
+  let x = left;
+  pages.forEach((page, k) => {
+    const before = pages[k - 1];
+    x += before ? pageGapX(before.key, page.key, arrows) : 0;
+    [page.x, page.y] = [x, top];
+    x += page.wide;
+  });
+  pages.forEach((one, i) => {
+    for (const [j, two] of [...pages.entries()].slice(i + 2)) {
+      const extra = (arrows.get(pairKey(one.key, two.key)) ?? 0) - (two.x - end(one, 0));
+      if (extra > 0) {
+        for (const page of pages.slice(nonPairShiftIndex(pages, i + 1, j))) {
+          page.x += extra;
+        }
+      }
+    }
+  });
+}
+
 export function widenRowArrows(spots: readonly Spot[], arrows: ArrowGaps): boolean {
   if (arrows.size === 0) {
     return false;
