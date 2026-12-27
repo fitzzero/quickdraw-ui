@@ -48,12 +48,18 @@ const copiesOf = ({ canDraw }: Surface, clipboard: Clipboard): readonly Item[] =
     ? [{ icon: "paste", says: "Paste", onPress: () => void clipboard.paste() } as const]
     : []),
 ];
+/** What stands at the lower end of the menu: the inks that one can choose, if there are any. */
+export type Below = Pick<Item, "below" | "onClose">;
+interface MenuWith {
+  readonly isNarrow: boolean;
+  readonly onKeys: () => void;
+  readonly inks: Below;
+}
 /** On a phone, two fingers zoom. There it's only what those can't do. */
 export function footOf(
   surface: Surface,
   clipboard: Clipboard,
-  isNarrow: boolean,
-  onKeys: () => void,
+  { isNarrow, onKeys, inks }: MenuWith,
 ): Groups {
   const { canDraw, view } = surface;
   const zoom: readonly Item[] = [
@@ -70,7 +76,10 @@ export function footOf(
       ? []
       : [{ icon: "keys", says: "All keys", letter: "?", onPress: onKeys } as const]),
   ];
-  const more: Item = { icon: "more", id: "others", says: "Menu", isSlim: true, opens: others };
+  const more: Item = {
+    ...{ icon: "more", id: "others", says: "Menu", isSlim: true, opens: others },
+    ...inks,
+  };
   const [all, ...pages] = waysOf(surface).map((one) => ({ ...one, isSlim: true }));
   const back = canDraw ? backOf(surface) : [];
   // Pages come and go, and in a narrow window the bar of the selection comes in the place of this one. Whoever takes
