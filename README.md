@@ -21,7 +21,7 @@ The engine draws the page in the middle, with WebGL2. "Drawn by" gives it to the
 
 http://localhost:3061/board/ is a board to draw on, with a mouse or with fingers. Pull a rectangle to begin a page, then one for each box in it, and a line across a box to cut it in two. Type what a box is called, and "What it is" in the bar makes it a button, a title or a database. A line from one page to another is an arrow, and so is what you pull out of the dot beside a selected box. The browser keeps what you draw. http://localhost:3061/board/?new begins with an empty board, and http://localhost:3061/board/?demo with a drawing that has arrows.
 
-http://localhost:3061/together/ has two people at one board, each in a window of their own. There you can cut a line, go on drawing, and put it back.
+http://localhost:3061/together/ has two people at one board, each in a window of their own. There you can cut a line, go on drawing, and put it back. With `?walk`, an agent draws one row of pages after another, and a press on its star follows it.
 
 http://localhost:3061/same/ shows how well the two agree on whatever device opens it: first in numbers, with 2,000 random screens, then as pages that blink between both.
 
@@ -97,6 +97,7 @@ const board = openBoard(element, { wire: alone(), skin: bones });
 - **Coming back is the app's part, and sending again is the board's.** When a line breaks, `send` rejects. Once it's back, `follow` tells the whole board again, and the board sends the same stroke once more. The server's `Room` knows it by its `id`, so nothing is there twice.
 - **`line` says whether the line is up, and whether one may draw.** Without a line, one goes on drawing, and a sign says that it's kept. Whoever may only look has no tools, from that moment on.
 - **`hand` and `hands` carry what somebody does right now:** where they point, what they have selected, and what they pull. A `Room` that hears it with `hold` lets nobody take away the box in which somebody types.
+- **Whoever else is there has a round sign at the upper right edge.** A press on it follows them, until one moves the board oneself. For that, `by` in `hands` and in each stroke says who it is: `id`, `name`, and `isAgent` for an agent.
 - **`cover: { top: 60 }`** says how much of the upper edge the app itself lies over. Nothing of the board hides behind that.
 
 An app with style sheets of its own puts the element into a shadow root. Otherwise a rule such as `button { padding: 8px }` moves things on the page, and the engine doesn't know about it.

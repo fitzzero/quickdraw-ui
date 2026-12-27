@@ -39,6 +39,8 @@ export class Surface {
   view: View = { x: 0, y: 0, zoom: 1 };
   /** Where the view is on its way to. */
   goal: View | undefined;
+  /** The same while it flies there, along with somebody. Then the flight moves it, picture by picture. */
+  ahead: View | undefined;
   pane: Pane = { wide: 1, high: 1, top: 0, bottom: 0, side: 0 };
   /** What is selected: the address of a box, the number of a sentence, or the name of an arrow. Never two of them. */
   picked: string | undefined;

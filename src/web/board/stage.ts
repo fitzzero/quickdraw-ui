@@ -148,9 +148,9 @@ export class Stage {
     );
   }
   private seen(isZooming: boolean): Parameters<Painting["draw"]>[1] {
-    const { view, pane, sheets, act } = this.surface;
+    const { view, pane, sheets, act, goal, ahead } = this.surface;
     const all = act?.held ? [...sheets.all, act.held] : sheets.all;
-    return { view, pane, sheets: all, isZooming };
+    return { view, pane, sheets: all, isZooming, goal: (goal ?? ahead)?.zoom };
   }
 
   /** The view goes to where it should be. Says whether it's still on its way. */

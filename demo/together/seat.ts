@@ -33,7 +33,12 @@ export class Seat implements Wire {
 
   constructor(room: Room, all: readonly Seat[], who: Who) {
     [this.room, this.all, this.who] = [room, all, who];
-    this.page = `page of ${who.id}`;
+    this.page = `page of ${who.name}`;
+  }
+
+  /** The last stroke that the server knows. */
+  get at(): number {
+    return this.room.n;
   }
 
   // --- what the board asks for
