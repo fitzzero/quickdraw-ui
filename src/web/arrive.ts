@@ -6,7 +6,7 @@ import { focusedIn, focusFirst, isField } from "#web/focus";
 import { hasBox, type Name, spotOf } from "#web/names";
 import type { PageSize } from "#web/page-size";
 import { type Place, placeOn, soundPlace, type View } from "#web/place";
-import { Rest } from "#web/rest";
+import { type Looking, Rest } from "#web/rest";
 import { scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
@@ -82,14 +82,23 @@ export class Arrival {
     this.over.abort();
     this.place = undefined;
   }
+  /** Nobody looks at the page any more. */
+  close(): void {
+    this.end();
+    this.rest.end();
+  }
+  /** Whether somebody is still on their way to where they were. */
+  get isOn(): boolean {
+    return this.place !== undefined;
+  }
   /**
    * This is scrolled elsewhere now. Says whether somebody did that, and the picture doesn't show it yet. When we do it
    * ourselves, to keep something in its place, it does. And a browser does it when there is less room, or more: right after
    * that, the page is measured.
    */
-  scrolled(twin: Twin, view: Element): boolean {
-    this.rest.follow(twin, view);
-    const isHand = twin.isScrolled(view) && !this.size.isNews;
+  scrolled(stage: Looking, view: Element): boolean {
+    this.rest.follow(stage, view);
+    const isHand = stage.twin.isScrolled(view) && !this.size.isNews;
     if (isHand) {
       this.end();
     }
@@ -101,8 +110,8 @@ export class Arrival {
   }
 
   /**
-   * After every change of the page: whatever is on it by now is where it was. Says whether something can have been
-   * scrolled.
+   * After every change of the page: whatever is on it by now is where it was, and every row that one sees there exists. Says
+   * whether something can have been scrolled.
    */
   arrive(twin: Twin, tree: Tree): boolean {
     const { root, needsTitle } = this;
@@ -130,6 +139,7 @@ export class Arrival {
     if (!focus && views.length === 0) {
       this.end();
     }
+    twin.reach();
     return true;
   }
   /** Says whether it has the focus after that. */

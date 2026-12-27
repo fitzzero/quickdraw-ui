@@ -10,7 +10,7 @@ import { type Now, Picture, type Touched } from "#web/picture";
 import type { Filled, How, Options, Playing, Skin } from "#web/playing";
 import { Sheets } from "#web/sheets";
 import { type Follow, stay } from "#web/stay";
-import { type Spot, Twin } from "#web/twin";
+import { type Change, type Spot, Twin } from "#web/twin";
 
 export type { How, Options, Playing } from "#web/playing";
 
@@ -89,8 +89,6 @@ class Player implements Stage {
   private hasCome = false;
   /** For which density, and for which zoom, the picture is made. */
   private made = "";
-  /** For which size of the screen the canvas is made. */
-  private fitted = "";
   private asked = 0;
   private tries = 0;
   private retry = 0;
@@ -120,9 +118,9 @@ class Player implements Stage {
     this.hands.tops.stand();
     const turn = (): void => {
       this.hasCome = true;
-      this.redo();
+      this.drawNow();
     };
-    this.paper = new Paper(root, this.faces, turn, this.over.signal);
+    this.paper = new Paper(this.sheets, this.faces, turn, this.over.signal);
     this.listen();
     this.watcher.observe(root);
     // The browser shows the HTML first, so nobody waits for the engine to see words.
@@ -163,7 +161,10 @@ class Player implements Stage {
   }
   place(): Place {
     this.update();
-    return this.arrival.placeOn(this.twin, this.page.drawing);
+    return this.atRest(() => this.arrival.placeOn(this.twin, this.page.drawing));
+  }
+  atRest<T>(then: () => T): T {
+    return this.picture ? this.picture.gliding.atRest(then) : then();
   }
   /** Something came in. With the next frame, the page shows it, whatever else comes until then. */
   private readonly outdate = (): void => {
@@ -185,6 +186,8 @@ class Player implements Stage {
   private follow(page: Filled, { to, at }: How = {}): void {
     const { arrival, twin, page: last } = this;
     const [isSame, isHere] = [this.isOn(page), this.isHere(page, to)];
+    // First of all: whoever asks from here on where things are finds every row at its place.
+    const glide = this.remember(isSame && !at);
     if (at || !isHere) {
       arrival.begin(at, { twin, tree: last.drawing, isSame });
     } else if (to) {
@@ -192,14 +195,10 @@ class Player implements Stage {
       arrival.end();
     }
     this.page = page;
-    const { rest } = arrival;
-    let isOther = true;
+    let change: Change | undefined;
     if (isSame) {
-      const { parts, isMoved } = this.twin.follow(page.values, rest.look(twin));
-      isOther = this.makeRoom(isMoved) || parts.size > 0;
-      for (const part of parts) {
-        this.change({ part });
-      }
+      change = twin.follow(page.values, arrival.rest.look(this));
+      this.picture?.follow(change);
     } else if (isHere) {
       this.redraw(page, to);
     } else {
@@ -209,9 +208,8 @@ class Player implements Stage {
     if (this.twin.settle(this.hands.own.isNow)) {
       this.ask();
     }
-    if (this.arrive() || isOther) {
-      rest.wait(this.twin);
-    }
+    this.arrive(!change || change.isMoved || change.parts.size > 0);
+    glide?.(change?.isMoved === true);
     // Last of all, because everything else has its place by then.
     this.hands.tops.stand();
     if (!isSame) {
@@ -219,42 +217,53 @@ class Player implements Stage {
       this.renew();
     }
   }
-  /** Boxes have another size, or stand elsewhere. A field that has grown is one of them. */
-  private makeRoom(isMoved = false): boolean {
-    const isOther = this.twin.fields.hasGrown() || isMoved;
-    if (isOther) {
-      this.picture?.move();
+  grow(spot: Spot): void {
+    const { fields } = this.twin;
+    if (!fields.grows(spot)) {
+      return;
+    }
+    fields.note(spot);
+    const hasGrown = fields.hasGrown();
+    if (hasGrown) {
+      this.picture?.move(this.now(performance.now()));
       this.draw();
     }
-    return isOther;
+    this.arrival.rest.typed(this, fields.elementAt(spot.part, spot.at), hasGrown);
   }
-  grow(spot: Spot): void {
-    const { part, at } = spot;
-    const { fields } = this.twin;
-    fields.note(spot);
-    const isOther = this.makeRoom();
-    if (part.list.cells[at]?.upTo !== undefined) {
-      this.arrival.rest.typed(this.twin, fields.elementAt(part, at), isOther);
-    }
+  /**
+   * Keeps where one sees each row, so that it can glide from there. Nothing does on a page that somebody has just come to,
+   * for whoever wants less motion, or when nobody looks. Nor does it when the window has another size by now.
+   */
+  private remember(canGlide: boolean): ((isMoved: boolean) => void) | undefined {
+    const { picture, arrival, calm } = this;
+    const isAtOnce = !canGlide || calm.matches || document.hidden || arrival.isOn;
+    // Asking for the size comes last: a browser may have to lay out the page for that.
+    const isReady = !isAtOnce && this.isDrawn && this.canDraw && !this.size.isNews;
+    return picture?.remember(this.now(performance.now()), isReady);
   }
-  /** Whoever has just come is where they belong, whatever has come in since. Says whether somebody is on their way. */
-  private arrive(): boolean {
+  /**
+   * Whoever has just come is where they belong, whatever has come in since. Says whether somebody is on their way. `isOther`
+   * says that one sees something else now than before.
+   */
+  private arrive(isOther: boolean): boolean {
     const isComing = this.arrival.arrive(this.twin, this.page.drawing);
-    if (isComing) {
-      this.twin.reach();
+    if (isComing || isOther) {
+      this.arrival.rest.wait(this);
       this.draw();
     }
     return isComing;
   }
   /** Something around the page has given it another shape. One still sees the same. */
   private keep(): void {
-    const { rest } = this.arrival;
     this.twin.zoom = this.size.zoom;
     this.twin.fields.fit();
-    if (!this.arrive()) {
-      rest.hold(this.twin);
-    }
-    rest.wait(this.twin);
+    this.atRest(() => {
+      if (!this.arrive(true)) {
+        this.arrival.rest.hold(this);
+      }
+    });
+    // Whatever was about to end just beyond the edge can be in sight now.
+    this.picture?.gliding.scroll();
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
@@ -300,11 +309,11 @@ class Player implements Stage {
     if (this.tries > 0) {
       const fresh = this.newCanvas();
       this.canvas.replaceWith(fresh);
-      [this.canvas, this.fitted] = [fresh, ""];
+      this.canvas = fresh;
     }
     this.painter = newPainter(this.canvas, {
       program: this.skin.flesh?.program,
-      onScreen: this.redo,
+      onScreen: () => this.drawNow(),
     });
     if (this.painter) {
       this.tries = 0;
@@ -338,7 +347,7 @@ class Player implements Stage {
     }
   }
   before(): void {
-    this.arrival.rest.before(this.twin);
+    this.arrival.rest.before(this);
   }
   check(spot: Spot): void {
     const { fields } = this.twin;
@@ -362,11 +371,11 @@ class Player implements Stage {
       this.asked = requestAnimationFrame((time) => this.frame(time));
     }
   }
-  /** Draws right now. */
-  private readonly redo = (): void => {
+  /** Not only with the next frame. */
+  private drawNow(): void {
     this.isDue = true;
     this.frame();
-  };
+  }
   /** `time` says that this is a frame of the screen, and when it began. */
   private frame(time?: number): void {
     this.update();
@@ -378,10 +387,12 @@ class Player implements Stage {
       this.grow(typed);
     }
     this.look();
+    const { painter, twin, options, canDraw } = this;
+    const now = this.now(time ?? performance.now());
+    this.glide(now);
     // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
-    const { painter, twin, options, canDraw } = this;
     if (this.size.isOther(time !== undefined, this.isDrawn)) {
       this.ask();
       return;
@@ -400,13 +411,19 @@ class Player implements Stage {
     this.hands.tops.stand(this.paper.isNow);
     if (painter && isDrawing) {
       const picture = this.pictureNow();
-      picture.draw(painter, this.now(time ?? performance.now()));
+      picture.draw(painter, now);
       this.isDue = picture.isMoving;
       options.checks?.picture(twin.part, picture.placeOf);
     }
     this.turn(canDraw);
     if (isWaiting || this.isDue) {
       this.ask();
+    }
+  }
+  /** Whatever is on its way goes on. By then, the mouse is on another row, and no browser says so. */
+  private glide({ time }: Now): void {
+    if (this.canDraw && this.picture?.gliding.step(time) && this.skin.flesh) {
+      this.hands.look();
     }
   }
   /** Shows the pictures that have come. One that nobody sees right now is no reason to draw. */
@@ -439,20 +456,8 @@ class Player implements Stage {
       this.picture = new Picture(twin, density, this.touched);
       this.made = made;
     }
-    this.fit(density * zoom);
+    this.size.fit(this.canvas, density * zoom);
     return this.picture;
-  }
-  /** One pixel of the canvas for each of the screen, whatever the page is zoomed to. */
-  private fit(scale: number): void {
-    const { canvas } = this;
-    const { wide, high } = this.size;
-    const [across, down] = [Math.round(wide * scale), Math.round(high * scale)];
-    const fitted = `${across} ${down} ${scale}`;
-    if (this.fitted !== fitted) {
-      this.fitted = fitted;
-      [canvas.width, canvas.height] = [across, down];
-      [canvas.style.width, canvas.style.height] = [`${across / scale}px`, `${down / scale}px`];
-    }
   }
   /** Passes the page to the engine, or back to the browser. */
   private turn(isDrawn: boolean): void {
@@ -460,6 +465,10 @@ class Player implements Stage {
       return;
     }
     this.isDrawn = isDrawn;
+    if (!isDrawn) {
+      // Where the browser draws, nothing is ever on its way.
+      this.picture?.gliding.rest();
+    }
     this.canvas.hidden = !isDrawn;
     this.sheets.color(!isDrawn);
     this.options.onDrawn?.(isDrawn);
@@ -469,7 +478,7 @@ class Player implements Stage {
   private renew(): void {
     this.picture?.close();
     this.picture = undefined;
-    this.redo();
+    this.drawNow();
   }
   wear(skin: Skin): void {
     this.update();
@@ -478,15 +487,13 @@ class Player implements Stage {
     if (this.isDrawn && skin.flesh === this.skin.flesh && !this.calm.matches) {
       picture?.leave(this.now(performance.now()));
     }
-    const dye = (): void => {
-      sheets.close();
-      sheets.open(page, skin);
-      sheets.color(!this.isDrawn);
-    };
-    twin.wear(sheets.pageIn(page, skin), dye, rest.look(twin));
+    // What one sees goes on from here to the other skin, and whatever was on its way is part of that.
+    picture?.gliding.rest();
+    const dye = (): void => sheets.change(page, skin, !this.isDrawn);
+    twin.wear(sheets.pageIn(page, skin), dye, rest.look(this));
     picture?.wear();
     this.use(skin);
-    rest.wait(twin);
+    rest.wait(this);
     this.draw();
   }
   /** Whatever comes from now on wears this skin. */
@@ -510,7 +517,7 @@ class Player implements Stage {
   measure(): void {
     this.keep();
     this.picture?.move();
-    this.redo();
+    this.drawNow();
   }
 
   // --- what happens around a page
@@ -523,7 +530,8 @@ class Player implements Stage {
       const spot = this.twin.fields.rolled(target);
       if (spot) {
         this.change(spot);
-      } else if (isBox && this.arrival.scrolled(this.twin, target)) {
+      } else if (isBox && this.arrival.scrolled(this, target)) {
+        this.picture?.gliding.scroll();
         this.draw();
       }
     };
@@ -551,15 +559,16 @@ class Player implements Stage {
   /** The HTML stays, and its style sheets know both sides already. */
   private changeSkin(): void {
     this.update();
-    const { twin, arrival } = this;
-    twin.wear(this.sheets.pageIn(this.page, this.skin), () => undefined, arrival.rest.look(twin));
+    const { sheets, page, skin, arrival } = this;
+    // Its picture begins anew. So whatever is on its way there has arrived, and nobody holds on to it elsewhere.
+    this.picture?.gliding.rest();
+    this.twin.wear(sheets.pageIn(page, skin), () => undefined, arrival.rest.look(this));
     this.renew();
   }
 
   close(): void {
     this.opened.close();
-    this.arrival.end();
-    this.arrival.rest.end();
+    this.arrival.close();
     this.over.abort();
     this.hands.tops.end();
     this.watcher.disconnect();

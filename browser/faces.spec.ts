@@ -133,6 +133,8 @@ always(
 always(
   "a row that goes while its picture is on the way takes nothing along",
   async (page, { isPlain }) => {
+    // How rows glide to their places is what glide.spec.ts is about.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     gallery.hold();
     const [first, ...others] = people(gallery, 3);
     await open(page, { people: first ? [first, ...others] : [] }, { isPlain, isShipped: true });

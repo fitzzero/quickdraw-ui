@@ -63,9 +63,13 @@ export class Fields {
 
   // --- those that grow
 
+  /** Whether this is one of them. */
+  grows({ part, at }: Spot): boolean {
+    return part.list.cells[at]?.upTo !== undefined;
+  }
   /** Something else stands in this field now. */
   note(spot: Spot): void {
-    if (spot.part.list.cells[spot.at]?.upTo !== undefined) {
+    if (this.grows(spot)) {
       this.written = [...this.written, spot];
     }
   }

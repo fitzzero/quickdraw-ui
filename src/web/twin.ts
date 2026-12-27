@@ -343,6 +343,8 @@ export class Twin {
     const change: Change = { parts: new Set(), isMoved: false };
     this.sight = sight;
     this.followPart(this.part, values, change);
+    // Code can write into a field that grows.
+    change.isMoved = this.fields.hasGrown() || change.isMoved;
     return change;
   }
   /**
@@ -501,10 +503,14 @@ export class Twin {
       this.arrange(home, list, rows, fresh);
     }
   }
-  /** Whether somebody holds on to a row, with the focus, by marking words, or by its menu. Then it stays, wherever it is. */
+  /**
+   * Whether somebody holds on to a row, with the focus, by marking words, or by its menu. Or one still sees it on its way.
+   * Then it stays, wherever it is.
+   */
   private readonly isHeld = (row: Part): boolean => {
     const outside = this.outsideOf(row) as Element;
-    return row.open.size > 0 || outside.contains(focusedIn(this.root)) || isMarked(outside);
+    const isUsed = row.open.size > 0 || row.glide !== undefined;
+    return isUsed || outside.contains(focusedIn(this.root)) || isMarked(outside);
   };
   private outsideOf(row: Part): HTMLElement | undefined {
     return this.held.get(row)?.outside;

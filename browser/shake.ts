@@ -121,10 +121,13 @@ class Shaker {
   private get long(): number {
     return this.view.scrollHeight - this.view.clientHeight;
   }
-  /** The messages of which one sees at least a part, by their numbers, and where each begins. */
+  /**
+   * The messages of which one sees at least a part, by their numbers, and where each begins. Some can still be on their way
+   * from the time before. But the element around each of them is where it goes, and nobody may push that.
+   */
   private seen(isAll = false): ReadonlyMap<number, number> {
     const { top, bottom } = this.view.getBoundingClientRect();
-    const rows = [...this.view.querySelectorAll(".r>*")].flatMap((row) => {
+    const rows = [...this.view.querySelectorAll(".r")].flatMap((row) => {
       const rect = row.getBoundingClientRect();
       const id = Number(/#(-?\d+)/.exec(row.textContent ?? "")?.[1]);
       const isSeen = rect.bottom > top + 1 && rect.top < bottom - 1;

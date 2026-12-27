@@ -1,18 +1,17 @@
 // On paper, words are better than a picture of them, and whatever scrolls opens to its full height. After that, all of it is
 // scrolled to where it was.
 import type { Faces } from "#web/faces";
+import type { Sheets } from "#web/sheets";
 
 export class Paper {
   /** The page is on its way onto paper. */
   isNow = false;
-  private scrolls: readonly (readonly [view: HTMLElement, left: number, top: number])[] = [];
+  /** Brings everything to where it was scrolled before that. */
+  private scrollBack: (() => void) | undefined;
   /** `turn` draws the page for paper, or for the screen again, before the browser goes on. */
-  constructor(root: HTMLElement, faces: Faces, turn: () => void, signal: AbortSignal) {
+  constructor(sheets: Sheets, faces: Faces, turn: () => void, signal: AbortSignal) {
     const begin = (): void => {
-      if (!this.isNow) {
-        const views = [...root.querySelectorAll<HTMLElement>(".v,textarea")];
-        this.scrolls = views.map((view) => [view, view.scrollLeft, view.scrollTop]);
-      }
+      this.scrollBack ??= sheets.keepScrolled();
       this.isNow = true;
       turn();
       faces.measure();
@@ -21,10 +20,8 @@ export class Paper {
     const end = (): void => {
       this.isNow = false;
       turn();
-      for (const [view, left, top] of this.scrolls) {
-        [view.scrollLeft, view.scrollTop] = [left, top];
-      }
-      this.scrolls = [];
+      this.scrollBack?.();
+      this.scrollBack = undefined;
       turn();
     };
     window.addEventListener("beforeprint", begin, { signal });

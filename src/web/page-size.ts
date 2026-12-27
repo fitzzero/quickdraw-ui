@@ -8,6 +8,8 @@ export class PageSize {
   /** The same as `now` says it, and as it was in the last frame. */
   private heard = "";
   private last = "";
+  /** For which size of the screen a canvas is made. */
+  private readonly fitted = new WeakMap<HTMLCanvasElement, string>();
   constructor(root: HTMLElement) {
     this.root = root;
   }
@@ -36,6 +38,16 @@ export class PageSize {
       this.last = now;
     }
     return isOther;
+  }
+  /** Makes a canvas as large as the page: one pixel for each of the screen, whatever the page is zoomed to. */
+  fit(canvas: HTMLCanvasElement, scale: number): void {
+    const [across, down] = [Math.round(this.wide * scale), Math.round(this.high * scale)];
+    const fitted = `${across} ${down} ${scale}`;
+    if (this.fitted.get(canvas) !== fitted) {
+      this.fitted.set(canvas, fitted);
+      [canvas.width, canvas.height] = [across, down];
+      [canvas.style.width, canvas.style.height] = [`${across / scale}px`, `${down / scale}px`];
+    }
   }
   /** Only a page around this one can make it bigger or smaller. */
   get zoom(): number {

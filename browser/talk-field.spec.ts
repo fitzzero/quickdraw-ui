@@ -1,5 +1,6 @@
 // The field below a chat gets higher with what somebody writes there, and the list above it lower. Nobody gets pushed by
-// that: whoever is at the end stays there, and whoever reads further up sees the same.
+// that: whoever is at the end stays there, and whoever reads further up sees the same. And nothing glides behind a new line.
+// What happens to messages that are on their way already is in talk-glide.spec.ts.
 import { expect, type Page, test } from "playwright/test";
 import {
   always,
@@ -16,7 +17,7 @@ import {
   write,
 } from "./talk";
 
-test.use({ viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "reduce" } });
+test.use({ viewport: { width: 390, height: 844 } });
 test.beforeEach(({ page }) => {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
   // The engine and the browser agree on where everything is, all the time.
@@ -98,13 +99,14 @@ always("what one sends comes into sight, and the field has one line again", asyn
   expect(await highOf(page)).toBe(ONE + LINE * 2);
 });
 
+/** Code writes this into the field. */
+const set = (page: Page, words: string): Promise<void> =>
+  page.evaluate((to) => (window as unknown as Talk).set(() => ({ draft: to })), words);
 always("code can write into the field, and nobody gets pushed", async (page) => {
-  const set = (words: string): Promise<void> =>
-    page.evaluate((to) => (window as unknown as Talk).set(() => ({ draft: to })), words);
   await scrollUp(page, 1000);
-  await keeps(page, () => set("One\nTwo\nThree"));
+  await keeps(page, () => set(page, "One\nTwo\nThree"));
   expect(await highOf(page)).toBe(ONE + LINE * 2);
-  await keeps(page, () => set(""));
+  await keeps(page, () => set(page, ""));
   expect(await highOf(page)).toBe(ONE);
 });
 
@@ -130,6 +132,8 @@ test("nobody gets pushed where a browser can't let a field grow by itself", asyn
 test("Page Up moves the list, unless the text itself is longer than the field", async ({
   page,
 }) => {
+  // Without that, a browser takes its time for it.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await openTalk(page, { isPlain: true });
   const rolled = (): Promise<number> => fromEnd(page);
   const cursor = (): Promise<number> =>
