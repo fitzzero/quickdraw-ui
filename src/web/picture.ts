@@ -30,6 +30,8 @@ interface Dressed {
   readonly pen: Pen;
   readonly dresser: Dresser | undefined;
 }
+/** So often a picture begins anew at most. */
+const MOST = 9;
 export class Picture implements Scene {
   private readonly twin: Twin;
   private readonly scale: number;
@@ -135,8 +137,12 @@ export class Picture implements Scene {
     for (const part of before) {
       this.redraw(part);
     }
-    // New letters can push out older ones that this frame has used already. Then it starts again.
-    for (let round = 0; round < 3; round++) {
+    // New letters can push out older ones that this frame has used already. Then it starts again. When that doesn't end,
+    // there isn't enough room for all of it, as on a page full of photos.
+    for (let round = 0; round < MOST; round++) {
+      if (round > 2) {
+        pictures.grow();
+      }
       composer.clear();
       this.parts = [];
       this.oldest = Number.POSITIVE_INFINITY;

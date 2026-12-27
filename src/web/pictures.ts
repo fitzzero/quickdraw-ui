@@ -1,12 +1,11 @@
 // How letters become shapes: a picture of each line, drawn by the browser's own 2D canvas. It's the only
 // file that knows. Another way goes in here, and into how the painter takes pictures over. What code gives to a picture
 // goes the same way: one more piece, as large as on the screen.
-import { fitted } from "#engine/face";
 import { TIE } from "#engine/places";
 import type { Piece, Rect, Shapes } from "#engine/shape";
 import type { Color, Letters } from "#skin/skin";
 import { css } from "#twin/color";
-import type { Loaded, Size } from "#web/loaded";
+import { type Loaded, paintInto, type Size } from "#web/loaded";
 import type { Cut } from "#web/ruler";
 import { Shelves } from "#web/shelves";
 
@@ -64,14 +63,17 @@ export class Pictures {
   readonly fresh: Piece[] = [];
   /** The number of the oldest picture that was used since somebody set this. */
   oldest = 1;
-  readonly store = document.createElement("canvas");
+  store = document.createElement("canvas");
   private readonly host = document.createElement("div");
+  private readonly home: ShadowRoot;
   private readonly root: HTMLElement;
   private readonly density: number;
   /** How many pixels of the screen one of the page has. */
   private readonly scale: number;
-  private readonly shelves: Shelves;
-  private readonly context: CanvasRenderingContext2D;
+  private shelves: Shelves;
+  private context: CanvasRenderingContext2D;
+  /** So much smaller than on the screen a picture is kept. That's 1 for as long as there is room for all that one sees. */
+  private coarse = 1;
   private readonly known = new Map<string, Picture>();
   private readonly bases = new Map<string, number>();
   private readonly lang: string;
@@ -84,12 +86,35 @@ export class Pictures {
     this.density = density;
     this.scale = density * zoom;
     this.shelves = new Shelves(WIDE, storeHigh(root, this.scale));
-    [this.store.width, this.store.height] = [this.shelves.wide, this.shelves.high];
     this.host.hidden = true;
-    this.host.attachShadow({ mode: "closed" }).append(this.store);
+    this.home = this.host.attachShadow({ mode: "closed" });
+    this.context = this.open();
+  }
+  /** A new canvas for the shelves. The painter notices that it's another one, and begins anew as well. */
+  private open(): CanvasRenderingContext2D {
+    const { shelves, home } = this;
+    this.store = document.createElement("canvas");
+    [this.store.width, this.store.height] = [shelves.wide, shelves.high];
+    home.replaceChildren(this.store);
     // Where a browser draws letters on a graphics card, reading them back is slow.
     const options = { willReadFrequently: true };
-    this.context = this.store.getContext("2d", options) as CanvasRenderingContext2D;
+    return this.store.getContext("2d", options) as CanvasRenderingContext2D;
+  }
+  /**
+   * All that one sees right now doesn't fit in here. So everything goes, and comes again with more room. When there is no
+   * more to have, pictures are kept smaller than they are.
+   */
+  grow(): void {
+    const { high, next } = this.shelves;
+    this.shelves = new Shelves(WIDE, Math.min(HIGH, high * 2), next);
+    this.known.clear();
+    this.fresh.length = 0;
+    if (high === HIGH) {
+      this.coarse *= 2;
+    } else {
+      this.context = this.open();
+      this.isMounted = false;
+    }
   }
   get next(): number {
     return this.shelves.next;
@@ -158,20 +183,19 @@ export class Pictures {
       return;
     }
     const key = `${wide}|${high}|${round}|${isWhole}|${src}`;
-    const { piece, number } = this.kept(key, () => this.paint(shown, { wide, high }));
+    const { coarse } = this;
+    const size = { wide: Math.ceil(wide / coarse), high: Math.ceil(high / coarse) };
+    const { piece, number } = this.kept(key, () => this.paint(shown, size));
     this.oldest = Math.min(this.oldest, number);
     shapes.picture({ x, y, wide: wide / scale, high: high / scale }, piece, place);
   }
   private paint({ loaded, round, isWhole }: Shown, size: Size): Picture {
-    const { context, scale } = this;
+    const { context, scale, coarse } = this;
     const { piece, number } = this.shelves.add(size.wide, size.high);
-    const { u, v, wide, high } = piece;
-    const goal = fitted(size, loaded, isWhole);
     context.save();
-    context.setTransform(1, 0, 0, 1, u, v);
-    context.clearRect(0, 0, wide, high);
-    clipTo(context, piece, round * scale);
-    drawInto(context, loaded, goal);
+    context.setTransform(1, 0, 0, 1, piece.u, piece.v);
+    context.clearRect(0, 0, piece.wide, piece.high);
+    paintInto(context, loaded, piece, { round: (round * scale) / coarse, isWhole });
     context.restore();
     this.hand(piece);
     return { ...ALONE, piece, number };
@@ -287,59 +311,12 @@ export class Pictures {
 
 /** What a picture has nothing to say about, because only letters need that. */
 const ALONE = { left: 0, up: 0, isColor: true, isOnWhite: false };
-/** Whatever is drawn from here on ends at these round corners. */
-function clipTo(context: CanvasRenderingContext2D, { wide, high }: Piece, round: number): void {
-  const corner = Math.min(round, wide / 2, high / 2);
-  context.beginPath();
-  context.moveTo(corner, 0);
-  context.arcTo(wide, 0, wide, high, corner);
-  context.arcTo(wide, high, 0, high, corner);
-  context.arcTo(0, high, 0, 0, corner);
-  context.arcTo(0, 0, wide, 0, corner);
-  context.clip();
-}
-/** All four sides on whole pixels, as browsers do it. */
-function drawInto(context: CanvasRenderingContext2D, loaded: Loaded, goal: Rect): void {
-  const { image, by } = loaded;
-  const [left, top] = [Math.round(goal.x), Math.round(goal.y)];
-  const right = Math.round(goal.x + goal.wide);
-  const bottom = Math.round(goal.y + goal.high);
-  const [wide, high] = [Math.max(1, right - left), Math.max(1, bottom - top)];
-  context.beginPath();
-  context.rect(left, top, wide, high);
-  context.clip();
-  const [across, down] = [wide * by.wide, high * by.high];
-  let from: CanvasImageSource = image;
-  // Whoever sets this where nobody knows it only gives the context something that looks as if.
-  if ("imageSmoothingQuality" in context) {
-    context.imageSmoothingQuality = "high";
-  } else {
-    from = halved(loaded, across, down);
-  }
-  context.drawImage(from, left - (across - wide) / 2, top - (down - high) / 2, across, down);
-}
-/**
- * However much smaller a picture gets, Firefox only looks at four of its pixels for each of the new ones, and what lies
- * between those is lost. So there it goes by halves, until that is enough.
- */
-function halved({ image, wide, high }: Loaded, across: number, down: number): CanvasImageSource {
-  let from: CanvasImageSource = image;
-  let [w, h] = [wide, high];
-  while (w > across * 2 && h > down * 2) {
-    [w, h] = [Math.ceil(w / 2), Math.ceil(h / 2)];
-    const half = document.createElement("canvas");
-    [half.width, half.height] = [w, h];
-    half.getContext("2d", { willReadFrequently: true })?.drawImage(from, 0, 0, w, h);
-    from = half;
-  }
-  return from;
-}
-
-const WIDE = 4096;
+/** No browser has more room than that in one canvas on every device. */
+const [WIDE, HIGH] = [4096, 4096];
 /** Enough for every line of a screen full of words, and some more. */
 function storeHigh({ clientWidth, clientHeight }: HTMLElement, scale: number): number {
   const pixels = clientWidth * clientHeight * scale * scale;
-  return Math.min(4096, Math.max(1024, Math.ceil((pixels * 1.25) / WIDE)));
+  return Math.min(HIGH, Math.max(1024, Math.ceil((pixels * 1.25) / WIDE)));
 }
 function measureBase(root: HTMLElement, letters: Letters): number {
   const probe = document.createElement("div");

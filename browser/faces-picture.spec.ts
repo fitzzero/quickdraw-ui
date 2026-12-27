@@ -1,6 +1,6 @@
 // The engine draws a picture as the browser does: on the same pixels, with the same corners, and as sharp.
-import { expect, test } from "playwright/test";
-import { open, setPlain, there } from "./faces";
+import { expect, type Page, test } from "playwright/test";
+import { open, people, setPlain, settled, there } from "./faces";
 import { Gallery } from "./gallery";
 import { expectSame, shifted } from "./pictures";
 
@@ -13,6 +13,32 @@ test.use({ viewport: { width: 390, height: 700 } });
 const OFF = 2.5;
 /** The edge lies over the picture, and Firefox rounds that one in its own way. */
 const EDGE = 3;
+
+/** Every picture lies where it does in the HTML, and not a pixel beside that. */
+async function expectOnPixels(
+  page: Page,
+  pictures: { readonly html: Buffer; readonly engine: Buffer },
+  count: number,
+  isLeftOut: (src: string) => boolean = () => false,
+): Promise<void> {
+  const clips = await page.locator("[data-picture]").evaluateAll(
+    (found, by) =>
+      found.map((box) => {
+        const { x, y, width, height } = box.getBoundingClientRect();
+        const clip = { x: x + by, y: y + by, width: width - by * 2, height: height - by * 2 };
+        return { clip, src: box.querySelector("img")?.src ?? "" };
+      }),
+    EDGE,
+  );
+  expect(clips).toHaveLength(count);
+  for (const { clip, src } of clips) {
+    if (!isLeftOut(src)) {
+      const [best] = await shifted(page, pictures, clip);
+      expect.soft(best, src).toMatchObject({ across: 0, down: 0 });
+      expect.soft(best?.off, src).toBeLessThan(OFF);
+    }
+  }
+}
 
 for (const look of ["round", "lines"] as const) {
   test(`a picture lies on the pixels where the browser has it: ${look}`, async ({
@@ -43,23 +69,22 @@ for (const look of ["round", "lines"] as const) {
     const html = await page.screenshot();
     await expectSame(page, info, { html, engine });
 
-    const clips = await page.locator("[data-picture]").evaluateAll(
-      (found, by) =>
-        found.map((box) => {
-          const { x, y, width, height } = box.getBoundingClientRect();
-          const clip = { x: x + by, y: y + by, width: width - by * 2, height: height - by * 2 };
-          return { clip, src: box.querySelector("img")?.src ?? "" };
-        }),
-      EDGE,
-    );
-    expect(clips).toHaveLength(10);
-    for (const { clip, src } of clips) {
-      // Of an SVG that doesn't say how large it is, Firefox makes another picture first, and that is less sharp than ours.
-      if (!(browserName === "firefox" && src.includes("drawn"))) {
-        const [best] = await shifted(page, { html, engine }, clip);
-        expect.soft(best, src).toMatchObject({ across: 0, down: 0 });
-        expect.soft(best?.off, src).toBeLessThan(OFF);
-      }
-    }
+    // Of an SVG that doesn't say how large it is, Firefox makes another picture first, and that is less sharp than ours.
+    const isOwn = (src: string): boolean => browserName === "firefox" && src.includes("drawn");
+    await expectOnPixels(page, { html, engine }, 10, isOwn);
   });
 }
+
+test("a page full of photos has room for all of them", async ({ page, browserName }) => {
+  const kinds = ["photo", "sized", "clear", "banner"];
+  const all = people(gallery, 8).map(({ id, name }) => {
+    return { id, name, face: { src: gallery.at(kinds[id % 4] ?? "", id), says: name } };
+  });
+  await open(page, { page: "Wall", people: all });
+  await there(page, 8);
+  const engine = await page.screenshot();
+  await setPlain(page, true);
+  await settled(page);
+  const isOwn = (src: string): boolean => browserName === "firefox" && src.includes("banner");
+  await expectOnPixels(page, { html: await page.screenshot(), engine }, 8, isOwn);
+});

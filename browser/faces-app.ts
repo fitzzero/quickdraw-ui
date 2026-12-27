@@ -28,7 +28,7 @@ export interface Person {
 }
 /** What the pages show. A picture that isn't in there is one that code says nothing about. */
 export interface State {
-  readonly page: "Home" | "Many" | "Open" | "Other";
+  readonly page: "Home" | "Many" | "Wall" | "Open" | "Other";
   readonly pictures: Readonly<Record<string, Picture>>;
   readonly people: readonly Person[];
 }
@@ -70,6 +70,10 @@ const Shop = drawing({
   Many: screen({
     Line: row.many.high(36)({ Face: picture.many.wide(30).high(30) }),
   }),
+  // Large ones, and nothing else.
+  Wall: screen({
+    Beam: row.many.high(180)({ Photo: picture.many.wide(176).high(180) }),
+  }),
   // Here, no drawing says how large they are. And one of them is too large.
   Open: screen({
     Pair: row.high(80)({ One: picture.rest, Two: picture.rest }),
@@ -104,6 +108,7 @@ const LOOKS: Readonly<Record<Look, Skin>> = {
       // It begins at half a pixel, and there Firefox draws a line of its own thickness.
       "Home.Shelf.Wide": { line: 0 },
       "Many.Line.Face": { round: 15, line: 0 },
+      "Wall.Beam": { pad: 0, gap: 6 },
     },
   }),
   other: dress(Shop, {
@@ -122,11 +127,17 @@ const PersonRow = ({ name, face }: Person): Fill<typeof Shop, "Person"> => ({
   ...(face && { Face: face }),
 });
 const FaceRow = ({ face }: Person): Fill<typeof Shop, "Line.Face"> => face ?? {};
-/** Ten in each line. */
-const LineRow = (all: {
+interface Line {
   readonly id: number;
   readonly people: readonly Person[];
-}): Fill<typeof Shop, "Line"> => ({ Face: each(all.people, FaceRow) });
+}
+/** So many in each line. */
+const linesOf = (people: readonly Person[], many: number): readonly Line[] =>
+  Array.from({ length: Math.ceil(people.length / many) }, (_, id) => ({
+    ...{ id, people: people.slice(id * many, id * many + many) },
+  }));
+const LineRow = (all: Line): Fill<typeof Shop, "Line"> => ({ Face: each(all.people, FaceRow) });
+const BeamRow = (all: Line): Fill<typeof Shop, "Beam"> => ({ Photo: each(all.people, FaceRow) });
 
 function pageOf({ page, pictures, people }: State): Filled {
   switch (page) {
@@ -138,11 +149,10 @@ function pageOf({ page, pictures, people }: State): Filled {
         Person: each(people, PersonRow),
       });
     }
-    case "Many": {
-      const lines = Array.from({ length: Math.ceil(people.length / 10) }, (_, id) => id);
-      const all = lines.map((id) => ({ id, people: people.slice(id * 10, id * 10 + 10) }));
-      return fill(Shop, page, { Line: each(all, LineRow) });
-    }
+    case "Many":
+      return fill(Shop, page, { Line: each(linesOf(people, 10), LineRow) });
+    case "Wall":
+      return fill(Shop, page, { Beam: each(linesOf(people, 2), BeamRow) });
     case "Open":
       return fill(Shop, page, pictures);
     case "Other":

@@ -10,17 +10,18 @@ interface Shelf {
 }
 export class Shelves {
   /** The number that the next picture gets. */
-  next = 1;
+  next: number;
   /** All pictures before this number had to go. */
-  gone = 0;
+  gone: number;
   readonly wide: number;
   readonly high: number;
   private readonly shelves: Shelf[] = [];
   /** Where the next picture goes on the last shelf. */
   private left = 0;
-  constructor(wide: number, high: number) {
-    this.wide = wide;
-    this.high = high;
+  /** `next` goes on where other shelves have ended. All pictures on those are gone. */
+  constructor(wide: number, high: number, next = 1) {
+    [this.wide, this.high] = [wide, high];
+    [this.next, this.gone] = [next, next === 1 ? 0 : next];
   }
 
   /** Room for one picture. One that is wider or higher than the whole store gets cut off. */
