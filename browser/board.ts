@@ -24,6 +24,12 @@ export interface Kept {
   readonly spots: readonly Point[];
 }
 
+/** Where pages lie, and the sentences beside them. */
+export interface Beside {
+  readonly places?: Kept["places"];
+  readonly notes?: readonly { readonly id: string; readonly says: string; readonly at: Point }[];
+}
+
 /** A board that isn't the whole page, and where it begins. */
 interface Part {
   readonly frame: Frame;
@@ -56,9 +62,10 @@ export class Board {
     text: string,
     places: Kept["places"] = {},
     isFinger = false,
+    { notes = [] }: Beside = {},
   ): Promise<Board> {
     await page.goto("/board/index.html");
-    const kept = JSON.stringify({ n: 0, text, beside: { places } });
+    const kept = JSON.stringify({ n: 0, text, beside: { places, notes } });
     await page.evaluate((start) => localStorage.setItem("quickdraw-board", start), kept);
     const board = new Board(page, isFinger ? await page.context().newCDPSession(page) : undefined);
     await page.reload();
