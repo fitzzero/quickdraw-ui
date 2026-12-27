@@ -46,6 +46,10 @@ export interface Cell {
   readonly isShared: boolean;
   /** It lies over the screen and wants all of somebody's attention. So the page below it is darker, and can't be used. */
   readonly isDialog: boolean;
+  /** What is in it can scroll: because the drawing says so, or because it lies on top without a scroller in it. */
+  readonly scrolls: boolean;
+  /** It gets smaller when a column around it has too little room: a vertical scroller, or a box around one. */
+  readonly shrinks: boolean;
   /**
    * Where its name stands: on its edge, below its edge when that lies at the edge of what is
    * around it, or in the middle of a box that shows nothing else.
@@ -311,12 +315,22 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   for (const kid of node.inside) {
     lineUp(book, cells, kid, { ...inner, isShared: rests > 1 && kid.whole.rest === true }, cell);
   }
+  cell.shrinks ||= holdsShrinking(cell, node, cells);
   for (const kid of node.over) {
     // What lies over a box that scrolls stays where it is.
     lineUp(book, cells, kid, { ...inner, place: around.place, isInLow: false }, cell);
   }
   cell.end = cells.length;
 }
+/** Whether something in a box gets smaller with it: what scrolls, or a box around that. Its own height comes from what is in it. */
+const holdsShrinking = (cell: Draft, { inside }: Node, cells: readonly Draft[]): boolean =>
+  !cell.scrolls &&
+  cell.size[1] < 0 &&
+  inside.some((kid) => {
+    const own = cells[kid.at];
+    const isAsHigh = cell.along === 1 || (own?.sits[1] === "fill" && own.size[1] < 0);
+    return own?.shrinks === true && isAsHigh;
+  });
 /** Whether a box is as wide as the one around it leaves room for, whatever is in it. */
 function fillsAcross({ box, sits }: Pick<Cell, "box" | "sits">, around: Cell | undefined): boolean {
   const isInRow = around?.along === 0 && box.over === undefined;
@@ -353,7 +367,9 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     holdsUsed: holdsUsed(tree, node),
     carries: node.over.length > 0,
     isShared: around.isShared,
-    isDialog: parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part),
+    isDialog: isDialogOf(tree, part, box, sits, parent),
+    scrolls: scrollsOf(node, holds, parent !== undefined),
+    shrinks: box.scrolls !== undefined && holds && !box.row,
     named: skin.names && namedAt({ ...seen, isWide, isBeside }, isPage),
     sits,
     place: around.place,
@@ -361,6 +377,26 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     scope: node.scope,
   };
 }
+const isDialogOf = (tree: Tree, part: Box, box: Box, sits: Cell["sits"], parent?: Cell): boolean =>
+  parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part);
+/** Without a box in it that scrolls, an overlay scrolls as a whole when the window gets too small. */
+const scrollsOf = (node: Node, holds: boolean, hasParent: boolean): boolean =>
+  (node.whole.scrolls !== undefined && holds) ||
+  (hasParent &&
+    node.whole.over !== undefined &&
+    !isList(node) &&
+    node.inside.length > 0 &&
+    !hasDownScroller(node));
+/** Whether a box inside of it already scrolls from top to bottom. */
+const hasDownScroller = ({ inside }: Node): boolean =>
+  inside.some(
+    (kid) =>
+      !isList(kid) &&
+      ((kid.whole.scrolls !== undefined &&
+        !kid.whole.row &&
+        kid.inside.length + kid.over.length > 0) ||
+        hasDownScroller(kid)),
+  );
 /** A text or title that stands in the middle of its box centers its lines, too. */
 function lookFor(skin: Skin, seen: Seen, across: Sits): Full {
   const look = lookOf(skin, seen);
@@ -436,7 +472,8 @@ function wholeList(cell: Cell, rows: Cells, parent: Cell, isWide: boolean): Draf
     pitch: isWide ? pitchOf(cell, parent) : undefined,
     look: { ...cell.look, ...NOTHING, gap: look.gap },
     along,
-    ...{ holds: false, carries: false, rolls: undefined, upTo: undefined },
+    ...{ holds: false, carries: false, scrolls: false, shrinks: false },
+    ...{ rolls: undefined, upTo: undefined },
     named: undefined,
     size: NO_SIZE,
     // Along the way the list has the place that its rows want. Across, each of them sits by itself.
@@ -466,8 +503,8 @@ const NOTHING = {
   crossed: false,
 };
 
-/** Whether what is inside of it can be longer than the box. It scrolls the way its boxes follow each other. */
-export const isScroller = ({ box, holds }: Cell): boolean => box.scrolls !== undefined && holds;
+/** Whether what is inside of it can be longer than the box. */
+export const isScroller = ({ scrolls }: Cell): boolean => scrolls;
 /** Whether it opens at its end. It hangs there from then on, and whatever doesn't fit lies before its beginning. */
 export const isHanging = (cell: Cell): boolean =>
   isScroller(cell) && cell.box.scrolls === "from the end";
@@ -534,6 +571,12 @@ const holdsUsed = (tree: Tree, { needed, inside }: Node): boolean =>
 
 /** What a box shows as its name. A part of a back end also says what it is. */
 export const nameOf = ({ name, kind }: Box): string => (isPart(kind) ? `${name} · ${kind}` : name);
+/**
+ * Where that stands on a page that runs. A part can be all of the page. Then its edge is where the page ends, and nobody
+ * could read a name there, so whoever shows the part says it. A board writes every name itself.
+ */
+export const nameAt = ({ named, up }: Cell): Cell["named"] =>
+  named === "edge" && up < 0 ? undefined : named;
 /**
  * What a box says when code gives it no words. A part of a back end has nothing but its name. And nobody ever takes an
  * example for the real thing.

@@ -117,7 +117,8 @@ it("lets a button and its like stand in the middle of a row, and fill the width 
 
 it("scrolls the way the boxes follow each other", () => {
   const rules = sizes(page);
-  expect(rules.match(/overflow:hidden auto;overscroll/g)).toHaveLength(1);
+  // Both List and Note scroll down: Note lies on top without a scroller of its own.
+  expect(rules.match(/overflow:hidden auto;overscroll/g)).toHaveLength(2);
   expect(rules.match(/overflow:auto hidden;overscroll/g)).toHaveLength(1);
   // The player keeps what one sees in its place. A browser with a way of its own stays out of that.
   expect(rules).toMatch(/overflow:hidden auto;[^}]*overflow-anchor:none/);
@@ -216,4 +217,20 @@ it("centers the lines of a text or title in the middle, and leaves one at the ri
   expect(ruleFor(empty, "Heading")).toContain("text-align:center");
   expect(ruleFor(empty, "Gone")).toContain("text-align:center");
   expect(ruleFor(empty, "Right")).not.toContain("text-align:center");
+});
+
+it("lets scrollers shrink inside a capped dialog, and treats a dialog's height as a limit", () => {
+  const tree = drawing({
+    Home: screen({
+      Ask: column.wide(320).high(480).over("Home").at("middle")({
+        Head: title("Choose"),
+        Choices: column.scrolls({ Item: text("One") }),
+        Done: button("Done"),
+      }),
+    }),
+  });
+  const ask = prepare(tree, "Home", bones);
+  expect(ruleFor(ask, "Ask")).toContain("max-height:min(480px,100%)");
+  expect(ruleFor(ask, "Ask")).not.toContain("height:480px");
+  expect(ruleFor(ask, "Choices")).toContain("flex:0 1 auto;min-height:0");
 });

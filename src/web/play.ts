@@ -114,7 +114,10 @@ class Player implements Stage {
     root.prepend(this.canvas);
     this.hands = new Hands(root, this, this.over.signal);
     this.hands.tops.settle(true);
+    this.arrival.start(options.at, this.twin, this.page.drawing);
+    this.arrive(false);
     this.hands.tops.stand();
+    this.hands.catchUp(this.over.signal);
     const turn = (): void => {
       this.hasCome = true;
       this.drawNow();
@@ -399,12 +402,7 @@ class Player implements Stage {
     this.isDue = false;
     twin.zoom = this.size.zoom;
     // The rows that a picture needs are there before it's drawn. On paper, all of them are.
-    let isWaiting = false;
-    if (this.paper.isNow) {
-      twin.showAll();
-    } else {
-      isWaiting = twin.reach(isQuiet ? MORE : 0);
-    }
+    const isWaiting = this.rows(isQuiet);
     this.hands.tops.stand(this.paper.isNow);
     if (painter && isDrawing) {
       this.paint(painter, at);
@@ -414,11 +412,17 @@ class Player implements Stage {
       this.ask();
     }
   }
+  private rows(isQuiet: boolean): boolean {
+    if (this.paper.isNow) {
+      this.twin.showAll();
+      return false;
+    }
+    return this.twin.reach(isQuiet ? MORE : 0);
+  }
   private paint(painter: WebPainter, at: number): void {
     const picture = this.pictureNow();
-    const settle = (): void => this.hands.lookAgain();
     // The mouse may be on something else by then, and that is one more picture.
-    this.isDue = picture.draw(painter, this.now(at), settle) || this.isDue;
+    this.isDue = picture.draw(painter, this.now(at), () => this.hands.lookAgain()) || this.isDue;
     this.options.checks?.picture(this.twin.part, picture.placeOf);
   }
   /** Whatever is on its way goes on, and then the mouse is on another row. Nothing gets stuck where it was. */
@@ -442,27 +446,26 @@ class Player implements Stage {
     }
   }
   private now(time: number): Now {
-    const { wide, high, corner } = this.size;
-    return { wide, high, corner, time, isCalm: this.calm.matches };
+    const [{ wide, high, corner }, seen] = [this.size, this.hands.tops.seen()];
+    return { wide, high, corner, seen, time, isCalm: this.calm.matches };
   }
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
-    const { painter, size } = this;
     const isAsked = !this.isPlain && !this.paper.isNow && !this.forced.matches;
-    return isAsked && size.wide > 0 && size.high > 0 && painter?.isReady() === true;
+    const isReady = isAsked && this.size.isSeen && this.painter?.isReady() === true;
+    // What the browser shows already stays until the engine shows it, too.
+    return isReady && (this.isDrawn || !this.faces.isAhead);
   }
   /** The picture for what the screen is like right now. */
   private pictureNow(): Picture {
-    const { twin } = this;
-    const { zoom } = twin;
-    const density = devicePixelRatio;
-    const made = `${density} ${zoom}`;
+    const [{ twin }, density] = [this, devicePixelRatio];
+    const made = `${density} ${twin.zoom}`;
     if (!this.picture || this.made !== made) {
       this.picture?.close();
       this.picture = new Picture(twin, density, this.touched);
       this.made = made;
     }
-    this.size.fit(this.canvas, density * zoom);
+    this.size.fit(this.canvas, density * twin.zoom);
     return this.picture;
   }
   /** Passes the page to the engine, or back to the browser. */
@@ -488,8 +491,7 @@ class Player implements Stage {
   }
   wear(skin: Skin): void {
     this.update();
-    const { twin, sheets, picture, page } = this;
-    const { rest } = this.arrival;
+    const { twin, sheets, picture, page, arrival } = this;
     // Two looks know the same way when one can glide into the other, also if only one of them has things that lean.
     const isKin = skin.flesh?.newChange === this.skin.flesh?.newChange;
     const goesOn = this.isDrawn && isKin && !this.calm.matches;
@@ -499,10 +501,10 @@ class Player implements Stage {
     // What one sees goes on from here to the other skin, and whatever was on its way is part of that.
     picture?.gliding.rest();
     const dye = (): void => sheets.change(page, skin, !this.isDrawn);
-    twin.wear(sheets.pageIn(page, skin), dye, rest.look(this));
+    twin.wear(sheets.pageIn(page, skin), dye, arrival.rest.look(this));
     picture?.wear();
     this.use(skin, goesOn);
-    rest.wait(this);
+    arrival.rest.wait(this);
     this.draw();
   }
   /** Whatever comes from now on wears this skin. `goesOn` says that the page glides there from the one before. */
@@ -516,12 +518,12 @@ class Player implements Stage {
     }
   }
   setPlain(isPlain: boolean): void {
-    this.isPlain = isPlain;
-    this.tries = this.tries > 0 ? 1 : 0;
+    [this.isPlain, this.tries] = [isPlain, this.tries > 0 ? 1 : 0];
     this.start();
     this.frame();
   }
   measure(): void {
+    this.hands.tops.stand(this.paper.isNow);
     this.keep();
     this.picture?.move();
     this.drawNow();
@@ -548,19 +550,17 @@ class Player implements Stage {
     }
     sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
-    const lettered = (): void => {
-      // Lines can break elsewhere now, so whatever is below them stands elsewhere, too.
-      this.keep();
-      this.renew();
-    };
-    document.fonts.addEventListener("loadingdone", lettered, { signal });
+    document.fonts.addEventListener("loadingdone", () => this.onFonts(), { signal });
+  }
+  private onFonts(): void {
+    this.keep();
+    this.renew();
   }
   private lose(event: Event): void {
     // Without this, it wouldn't come back.
     event.preventDefault();
-    this.painter = undefined;
     this.picture?.close();
-    this.picture = undefined;
+    [this.painter, this.picture] = [undefined, undefined];
     this.turn(false);
   }
   /** The HTML stays, and its style sheets know both sides already. */
@@ -582,8 +582,8 @@ class Player implements Stage {
     cancelAnimationFrame(this.asked);
     clearTimeout(this.retry);
     this.picture?.close();
-    this.painter?.close();
     // It may not have been ready yet, and nobody waits for it now.
+    this.painter?.close();
     [this.picture, this.painter] = [undefined, undefined];
     this.canvas.remove();
     this.faces.close();

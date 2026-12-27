@@ -169,6 +169,22 @@ export class Onward {
         this.rest(ways);
       }
     }
+    this.goAlong();
+  }
+  /**
+   * Nobody follows a row that goes elsewhere, not even their own: whoever ticks something off goes on with the next one. But
+   * whoever is typing in that row goes along with it. So does whoever has pressed it with a key, or they wouldn't see where the
+   * focus is.
+   */
+  private goAlong(): void {
+    const { last, root, stage, tops } = this;
+    const { twin } = stage;
+    const focused = twin.moved.size > 0 ? focusedIn(root) : null;
+    const row = [...outwards(focused, root)].find((one) => twin.moved.has(one));
+    if (focused && row && (isField(focused) || (tops.isByKey && last?.element === focused))) {
+      bringIntoSight(twin, row);
+      bringIntoSight(twin, focused);
+    }
   }
   /** Whether somebody is still at this element, because they are in something that has been opened from there. */
   isFrom(element: Element): boolean {
@@ -321,7 +337,7 @@ export class Onward {
     last.given = next;
     focusFirst([next], isField(next) ? undefined : this.tops.isByKey);
     this.mark(last);
-    this.show(next);
+    this.show(next, next === last.element);
   }
   /**
    * The field that has come with the press. Mostly, it's right where that was. But "Edit" can also stand in a bar, and a title
@@ -419,12 +435,18 @@ export class Onward {
       markAll(given);
     }
   }
-  /** Whoever goes on there sees it. A ring around it is only for whoever uses the keyboard. */
-  private show(now: Element): void {
+  /**
+   * Whoever goes on there sees it. A ring around it is only for whoever uses the keyboard. What they have pressed themselves
+   * stands where it stood: it was only off or gone for a moment. By now they can read elsewhere, and a lot can have come in
+   * between, such as 50 older messages below the button for those.
+   */
+  private show(now: Element, isPressed = false): void {
     if (!isField(now)) {
       lend(now, this.tops.isByKey);
     }
-    bringIntoSight(this.stage.twin, now);
+    if (!isPressed) {
+      bringIntoSight(this.stage.twin, now);
+    }
   }
 
   // --- when there is nothing to go on with

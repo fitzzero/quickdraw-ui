@@ -115,7 +115,7 @@ export const BOX = `    float outside = away(box, sizes.x);
       covered *= 1.0 - max(straight.x, straight.y) * step(dot, mod(here.x + here.y, dot * 2.0));
     }
 ${CROSS}
-    color = mix(inside, rim, covered) * clamp(0.5 - outside, 0.0, 1.0);
+    color = (rim * covered + inside * (1.0 - rim.a * covered)) * clamp(0.5 - outside, 0.0, 1.0);
     }`;
 
 /** Clips a pixel to the round corners of `seen`, and lets only so much of it be seen as its place says. */

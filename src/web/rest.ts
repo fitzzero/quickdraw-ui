@@ -48,6 +48,9 @@ export class Rest {
   /** What one sees right now, for a change that holds on to it. So it's known here, too, when that brings one to the end. */
   look(stage: Looking): Sight {
     const { sight } = this;
+    if (sight?.twin === stage.twin && !this.size.isNews) {
+      sight.notice();
+    }
     // In another size, everything is pushed already, and nobody has seen it there.
     const isKnown = this.size.isNews || (this.isFresh && sight?.isStill);
     return sight?.twin === stage.twin && isKnown ? sight : this.see(stage);

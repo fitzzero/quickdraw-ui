@@ -75,11 +75,10 @@ for (const isPlain of [false, true]) {
   });
 }
 
-test("a page of the lab without code shows the examples of its drawing", async ({ page }) => {
+test("a page of the lab has no code, and shows the examples of its drawing", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`/?still#${encodeURIComponent("your-chats/Your chats")}`);
-  // The one in the middle. Beside it wait the next ones.
-  const shown = page.locator(".slide:not([inert])");
+  await page.goto("/#your-chats/Your+chats");
+  const shown = page.getByRole("figure", { name: "as usual", exact: true });
   await expect(shown.getByText("5 members · Dec 26", { exact: true })).toHaveCount(3);
   await expect(shown.getByText("ben@example.com", { exact: true })).toBeVisible();
   await expect(shown.getByText("Chat title", { exact: true })).toHaveCount(0);

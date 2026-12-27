@@ -17,6 +17,7 @@ type Sizes = ReadonlyMap<string, Size>;
 /** What an app that only shows pages in the bones never loads: tools, and looks with more than flat colors. */
 const TOOLS = new Set([
   ...["./code", "./board", "./flesh", "./solid", "./web/board", "./web/letters", "./web/try"],
+  ...["./lab", "./web/lab"],
 ]);
 /** Whatever a part only asks for later, with `import()`, counts for itself. */
 const withoutLater: Plugin = {

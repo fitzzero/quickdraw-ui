@@ -8,7 +8,7 @@ One language for drawing an interface, and one engine that runs the drawing on t
 
 ```bash
 bun install
-bun run dev            # the lab on http://localhost:3061: every drawing as a page
+bun run dev            # the lab on http://localhost:3061: all that is drawn here, in all its looks
 bun run check          # the five below, as CI runs them
 bun run format:check   # `bun run format` puts it right
 bun run lint
@@ -45,6 +45,7 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **Which field is for many lines, and how high that makes it, only `src/engine/lines.ts` says,** for both layouts and for the board. It's a box with a `<textarea>` in it, so whoever wants the field itself asks `twin.fields.elementAt`, and whoever looks for an `input` wants a `textarea` as well (`isField` in `src/web/focus.ts`).
 - **Two draw a look, by one table:** the browser with `src/flesh/css.ts`, and the engine with `src/flesh/shader.ts`. The numbers that both need stand in `src/flesh/numbers.ts`. Whoever changes one changes the other, and `browser/garden-picture.spec.ts` compares them.
 - **A picture that code gives is an `<img>` in the HTML, and one more piece in the store of letters** (`Pictures.show`), as large as it is on the screen and cut to its corners there. So neither the painter nor a shader knows of it. `src/web/faces.ts` loads it, and `src/engine/face.ts` says where it lies and which letter stands there until then, once for both. `browser/faces-picture.spec.ts` lays ours onto the browser's.
+- **What a browser shows of a picture stays until the engine has it.** Such a box says `data-picture="shown"`, and the engine doesn't begin to draw the page before it has all of those (`isAhead` in `src/web/faces.ts`). `browser/ahead.spec.ts` looks at each frame, and at all that somebody does on a page before its code comes.
 - **Nothing imports `src/flesh` but a look,** and `src/solid` only one with things. Everything else asks `skin.flesh?.` (`src/engine/flesh.ts`), so an app in `bones` loads none of it. `src/web/loads.test.ts` counts.
 - **What comes toward a hand does so in the finished picture** (`src/solid/raise.ts`). It gets a place of its own there, and so does all that is on it. So no box is laid out or drawn anew while something leans, and it also works on the way from one look to another.
 - **Its element goes along** (`src/web/leaning.ts`), or one would press what isn't there. So whoever measures where a box is does that inside of `atRest`, or of `flat` when a row that glides has to stay where one sees it.
@@ -59,8 +60,11 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **What a pull snaps to, `Snapping` says** (`src/web/board/snapping.ts`, with all numbers in `src/board/snap.ts`). Each `move` begins with `listen()`, because somebody can press Alt at any moment. The thin lines come from where the page or the box really ends up, so they never say anything else.
 - **Somebody else can draw at any moment,** also while a hand is down. So whatever keeps an address over time has a `follow` (`Act`, `Field`, `Others`, `Following`), and `Surface.settle` calls it.
 - **Where the focus goes when something goes, only `src/web/onward.ts` says,** for a press of one's own and for what others change. So no other file gives it to a field that has just come. With which step a box has come, `Twin.since` knows, and `src/web/leaving.ts` needs that as well: it says when somebody has left a field. A new way to lose the focus belongs into `browser/onward-walk.ts`, which goes through a page at random.
+- **Nobody follows a row that goes elsewhere, not even their own.** Chrome does when that has the focus, so `moveBefore` in `src/web/focus.ts` takes it back at once. Whoever types in the row goes along, and so does whoever has pressed it with a key (`goAlong` in `src/web/onward.ts`). `browser/ticks.spec.ts` has all hands.
 - **Which state of a box somebody looks at is only their own view** (`src/board/states.ts`). No stroke and no drawing says it. Whoever lays out a page of a board hands it on in `Means.states`, also for changes that a hand only thinks about (`layAfter`), and for paper.
-- **What an arrow does on a page without code, only `stepsFrom` says** (`src/twin/steps.ts`), for the lab and for whoever tries a page. `Trial` beside it keeps what they do there, and knows no browser.
+- **What an arrow does on a page without code, only `stepsFrom` says** (`src/twin/steps.ts`), for whoever tries a page on a board or in the lab. `Trial` beside it keeps what they do there, and knows no browser.
+- **What a part can look like, only `looksOf` says** (`src/lab/looks.ts`), and which boxes are parts, only `appOf` (`src/lab/pieces.ts`). The lab, its addresses and the text for an agent all ask there.
+- **The lab is a page like any other** (`src/web/lab/drawing.ts` with a look and a `fill`), and all that somebody chooses there stands in its address. So the same address is always the same picture: nothing in there comes from the clock, from chance or from what was there before.
 - **While somebody tries a page, the board is away** (`src/web/board/trying.ts`): one can't see or press it, it asks for no frame, and lets go of the graphics card. So whatever is new on a board stands inside of `.board`, or it would lie over that page.
 - **A page that somebody tries looks as it does in an app.** What stands around it (`src/web/try/style.ts`) is in the same shadow root, so each rule there names a class of its own, and never a bare `button`. `browser/try-same.spec.ts` compares every computed style.
 - **A page whose drawing changes keeps the element of every box that is still there** (`src/web/stay.ts`), with the focus, the cursor and the scrolling. `browser/redrawn.spec.ts` says whether it's still what a new one would be.

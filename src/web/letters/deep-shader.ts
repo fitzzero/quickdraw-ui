@@ -215,7 +215,7 @@ export const DEEP_FRAGMENT = rewrite(BOARD_FRAGMENT, [
         float far = min(down * nearIn(vec2(slope.x, -slope.y)), up * nearIn(slope));
         covered = max(covered, clamp(0.5 - far, 0.0, 1.0));
       }
-      color = mix(inside, rim, covered) * clamp(0.5 - outside, 0.0, 1.0);
+      color = (rim * covered + inside * (1.0 - rim.a * covered)) * clamp(0.5 - outside, 0.0, 1.0);
     }`,
   ],
 ]);

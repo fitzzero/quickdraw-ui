@@ -5,8 +5,8 @@ import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { type Picked, sample } from "@fitzzero/quickdraw-ui/twin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import Chats from "../chats/drawing";
-import { DRAWINGS } from "../lab/drawings";
-import { pagesOf } from "../lab/pages";
+import { DRAWINGS } from "../drawings";
+import { pagesOf } from "./pages";
 import { type Compared, Comparison } from "./compare";
 import { compareMenus } from "./menus";
 import { numbers, randomMenu, randomTree, randomValues, scrolling } from "./random";
@@ -18,7 +18,7 @@ function find(id: string): HTMLElement {
   }
   return element;
 }
-const pages = Object.entries(DRAWINGS).flatMap(([file, drawing]) => pagesOf(file, drawing, true));
+const pages = Object.entries(DRAWINGS).flatMap(([file, drawing]) => pagesOf(file, drawing));
 /** The chats once more, and so many that nobody sees all of them at once. A test can ask for others. */
 const MANY = /^chats\/(\d+) chats$/;
 const SOME = [300, 1000];
@@ -254,15 +254,12 @@ if (page) {
 } else {
   addEventListener("hashchange", () => location.reload());
   find("numbers").hidden = false;
-  const links = [
-    ...pages.map(({ key, name, from }) => [key, name === from ? name : `${from}: ${name}`]),
-    ...SOME.map((many) => [`chats/${many} chats`, `Chats: ${many} of them`]),
-  ];
+  const links = [...pages.map(({ key }) => key), ...SOME.map((many) => `chats/${many} chats`)];
   find("pages").replaceChildren(
-    ...links.map(([key = "", says = ""]) => {
+    ...links.map((key) => {
       const [item, link] = [document.createElement("li"), document.createElement("a")];
       link.href = `#${encodeURIComponent(key)}`;
-      link.textContent = says;
+      link.textContent = key;
       item.append(link);
       return item;
     }),

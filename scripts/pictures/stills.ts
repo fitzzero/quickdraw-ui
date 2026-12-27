@@ -166,3 +166,19 @@ export async function boardStill(browser: Browser, folder: string): Promise<void
   save(await page.screenshot(), "board", folder);
   await context.close();
 }
+
+/** The lab with all looks of a page for a phone. */
+export async function labStill(browser: Browser, folder: string): Promise<void> {
+  const context = await browser.newContext({
+    ...{ viewport: { width: 1480, height: 720 }, deviceScaleFactor: 1.25, colorScheme: "light" },
+  });
+  const page = await openCode(context, {
+    html: readFileSync("demo/index.html", "utf8"),
+    code: `location.hash = "#chats/Chats?on=phone&skin=Without+names";\n${readFileSync("demo/main.ts", "utf8")}`,
+    folder: "demo",
+  });
+  await page.getByRole("figure", { name: "Ask" }).getByRole("dialog").waitFor();
+  await page.waitForTimeout(300);
+  save(await page.screenshot(), "lab", folder);
+  await context.close();
+}

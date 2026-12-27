@@ -1,5 +1,6 @@
 // Random screens. They have everything in them that a drawing can have, and often too little room for it.
 import { expect, test } from "playwright/test";
+import type { TriedLab } from "../demo/tried/main";
 import { drawnBy, flip, openPage } from "./pages";
 import { expectFaces, expectSame } from "./pictures";
 
@@ -37,24 +38,46 @@ for (let seed = 1; seed <= PICTURES; seed++) {
   });
 }
 
-test("a text in the middle of a random screen centers each of its lines in both", async ({
+test("a title and a text in the middle center each of their broken lines in both", async ({
   page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openPage(page, "random/27");
-  const centered = page
-    .locator("p:not([hidden])")
-    .filter({ hasText: "Somebody left a perfectly fine umbrella in the reading room again." });
-  const offsets = await centered.evaluate((element) => {
-    const node = element.firstChild;
-    if (!(node instanceof Text)) {
-      return [];
-    }
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const left = element.getBoundingClientRect().left;
-    return [...range.getClientRects()].map((rect) => Math.round(rect.left - left));
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 260 });
+  await page.goto("/tried/index.html?empty");
+  const text = `Home: screen, 390 x 260
+  Heading: title "A welcome that runs over two lines in the middle", top middle, 260 wide
+  Note: text "Somebody left a perfectly fine umbrella in the reading room again.", top middle, 260 wide
+`;
+  await page.evaluate((drawn) => {
+    (window as unknown as { tried: TriedLab }).tried.play(drawn, "Home", [390, 260]);
+  }, text);
+  await expect(page.locator(".qd > canvas")).toBeVisible();
+  for (const selector of [".qd h1", ".qd p"]) {
+    const offsets = await page.locator(selector).evaluate((element) => {
+      const node = element.firstChild;
+      if (!(node instanceof Text)) {
+        return [];
+      }
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const left = element.getBoundingClientRect().left;
+      return [...range.getClientRects()].map((rect) => Math.round(rect.left - left));
+    });
+    expect(offsets.length, selector).toBeGreaterThan(1);
+    expect(Math.max(...offsets), selector).toBeGreaterThan(8);
+  }
+  const waitFrames = (): Promise<void> =>
+    page.evaluate(
+      () =>
+        new Promise<void>((then) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => then()));
+        }),
+    );
+  await waitFrames();
+  const engine = await page.screenshot();
+  await page.evaluate(() => {
+    (window as unknown as { tried: TriedLab }).tried.setPlain(true);
   });
-  expect(offsets.length).toBeGreaterThan(1);
-  expect(Math.max(...offsets)).toBeGreaterThan(4);
+  await waitFrames();
+  const html = await page.screenshot();
+  await expectSame(page, info, { html, engine });
 });
