@@ -2,26 +2,15 @@
 // the first page that shows it: a sidebar as high as its page, and a card as wide as its column.
 import { cellAt, type Laid, layPage, type Least, leastOf, type Means, rectOf } from "#board/lay";
 import { NO_STATES, seeing } from "#board/states";
-import { find, isIn } from "#bones/address";
+import { isIn, repeatedOn } from "#bones/address";
 import { pointingInto } from "#bones/edit";
 import { type Box, isForPages, type Tree } from "#bones/tree";
 import type { Part } from "#engine/given";
 import { isLifted } from "#engine/page";
 
 /** The parts that a page repeats, and those that they repeat. They can change without the page that shows them. */
-export function partsOn(tree: Tree, page: Box): readonly Box[] {
-  const found = new Set<Box>();
-  const walk = (box: Box): void => {
-    const part = box.same === undefined ? undefined : find(tree, box.same).box;
-    if (part && !found.has(part)) {
-      found.add(part);
-      walk(part);
-    }
-    box.inside?.forEach(walk);
-  };
-  walk(page);
-  return [...found];
-}
+export const partsOn = (tree: Tree, page: Box): readonly Box[] =>
+  repeatedOn(tree, page).map(({ box }) => box);
 /** The pages on which one sees a part, also inside of another one. `partsOf` is for whoever knows that already. */
 export const pagesWith = (
   tree: Tree,

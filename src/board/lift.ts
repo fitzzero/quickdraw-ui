@@ -1,10 +1,10 @@
 // Makes a part out of a box: it goes to the board itself, and its old place shows it from there. On no page, anything looks
 // different after that. So nobody draws a library a second time: it's lifted out of the pages.
 import type { Change } from "#bones/act";
-import { around, entryAt, join, whole } from "#bones/address";
+import { around, entryAt, isIn, join, whole } from "#bones/address";
 import { listIn, placeOf, pointingInto } from "#bones/edit";
 import { isUndrawn } from "#bones/names";
-import { type Box, type Entry, type Facts, isPart, type Tree } from "#bones/tree";
+import { type Arrow, type Box, type Entry, type Facts, isPart, type Tree } from "#bones/tree";
 import { freeName } from "#board/fit";
 import { mapBox, now } from "#board/follow";
 import { tiedAsSeen } from "#board/ties";
@@ -62,11 +62,28 @@ function goUp(
   // By now, whoever has shown the box shows the part.
   const shown = { ...own, name: box.name, same: part };
   work.do({ do: "add", into, box: shown, place: placeOf(tree, path) });
+  leadBack(work, tree, path, part);
   const moved = new Map([[path, part]]);
   const lost = usersOf(tree, path).flatMap((user) => keep(work, user, anew(tree, user, moved)));
   tiedAsSeen(tree, work.tree).forEach((one) => work.try(one));
   const isLoose = tiedAsSeen(tree, work.tree).length > 0;
   return { changes: work.changes, part, lost: [...lost, ...(isLoose ? TIES : [])] };
+}
+/**
+ * On its page, a press still opens the menu there. So whatever leads to the box from outside leads to its old place. When
+ * several arrows begin at the same box, their order counts, so all of them are drawn again from there on.
+ */
+function leadBack(work: Work, { arrows }: Tree, path: string, part: string): void {
+  const isLed = ({ from, to }: Arrow): boolean => to === path && !isIn(from, path);
+  const seen = new Set<string>();
+  for (const arrow of arrows) {
+    if (isLed(arrow) || seen.has(arrow.from)) {
+      const to = isIn(arrow.to, path) ? part + arrow.to.slice(path.length) : arrow.to;
+      work.do({ do: "disconnect", arrow: { ...arrow, to } });
+      work.do({ do: "connect", arrow: { ...arrow, to: isLed(arrow) ? path : to } });
+      seen.add(arrow.from);
+    }
+  }
 }
 const pick = (box: Box, names: readonly Fact[]): Facts =>
   Object.fromEntries(names.flatMap((name) => (box[name] === undefined ? [] : [[name, box[name]]])));

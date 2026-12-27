@@ -1,7 +1,7 @@
 // What lies over another box of its page or stands at it, such as a menu at its button. When somebody deletes boxes, or copies
 // several at once, that stays so. A page that has borrowed both of them doesn't say it, and then this does, if it has to.
 import type { Change } from "#bones/act";
-import { entryAt, isIn, join, partAt } from "#bones/address";
+import { entryAt, isIn, writtenIn } from "#bones/address";
 import { change } from "#bones/change";
 import { type Box, entries, type Facts, isSame, type Near, type Tree } from "#bones/tree";
 import { nodeAt, pathOf, read } from "#engine/nodes";
@@ -81,14 +81,6 @@ export function loosened(before: Tree, changes: readonly Change[]): readonly str
   });
 }
 
-/** Where a box stands that one sees at this path. In a borrowed part, that's in there. */
-function homeOf(tree: Tree, seen: string): string {
-  const [page = "", ...names] = seen.split(".");
-  return names.reduce((path, name) => {
-    const box = entryAt(tree, path)?.box;
-    return join(box ? partAt(tree, path, box) : path, name);
-  }, page);
-}
 /**
  * What is to be said after boxes have gone into parts, and their old places show them from there. On each page, one sees
  * everything under the same names as before, and tied to the same.
@@ -98,9 +90,10 @@ export function tiedAsSeen(before: Tree, after: Tree): readonly Change[] {
   const has = new Map(tiesOn(after, pages));
   return tiesOn(before, before.boxes).flatMap(([path, was]): readonly Change[] => {
     const is = has.get(path) ?? {};
-    const near = was.near?.map((one) => ({ ...one, to: homeOf(after, one.to) }));
+    const near = was.near?.map((one) => ({ ...one, to: writtenIn(after, one.to) ?? one.to }));
     const facts = {
-      ...(was.over !== is.over && was.over !== undefined && { over: homeOf(after, was.over) }),
+      ...(was.over !== is.over &&
+        was.over !== undefined && { over: writtenIn(after, was.over) ?? was.over }),
       ...(near && !isSame(was.near, is.near) && { near }),
     };
     return Object.keys(facts).length > 0 ? [{ do: "set", box: path, facts }] : [];

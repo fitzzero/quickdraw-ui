@@ -141,6 +141,79 @@ it("finds what a part means on the page for a phone, although its arrows are wri
   expect(press("Shop phone", "Shop phone.Direct")).toEqual([{ does: "go", screen: "Cart page" }]);
 });
 
+it("means the page that one is on, when a part brings its arrow along", () => {
+  const page = (name: string, more = ""): string => `${name}: screen
+  Bar: same as Bar
+${more}`;
+  const menu = (name: string): string => `  Menu: over ${name}, right
+    Out: button
+`;
+  const tree = treeOf(`${page("Home", menu("Home"))}
+${page("Shop", menu("Shop"))}
+${page("Cart")}
+Paid: screen
+  Search: field
+Bar: row
+  More: button
+  Find: field
+  Next: button
+
+Bar.More -> Home.Menu: opens
+Bar.Next -> Bar.Find: marks it
+Paid.Search -> Bar.Find: does the same
+`);
+  const pressIn = (screen: string, path: string): readonly Step[] =>
+    stepsFrom(tree, screen, find(tree, path), `${screen}.Bar/${path}`);
+  expect(pressIn("Home", "Bar.More")).toEqual([{ does: "show", key: "Menu" }]);
+  expect(pressIn("Shop", "Bar.More")).toEqual([{ does: "show", key: "Menu" }]);
+  // This one has no menu of its own.
+  expect(pressIn("Cart", "Bar.More")).toEqual([{ does: "go", screen: "Home", key: "Menu" }]);
+  // What stands in the part itself is here, or else on the first page that shows it.
+  expect(pressIn("Shop", "Bar.Next")).toEqual([{ does: "say", says: "Next marks it" }]);
+  expect(stepsFrom(tree, "Paid", find(tree, "Paid.Search"))).toEqual([
+    { does: "go", screen: "Home" },
+  ]);
+});
+
+it("opens the menu of the page for a phone, as it does on a page for a desk", () => {
+  const page = (name: string, inside: string): string => `${name}: screen
+${inside}  Menu: over ${name}, right
+    Out: button
+`;
+  const tree = treeOf(`${page("Home", "  Bar\n    More: button\n")}
+Home phone: screen
+  Bar: same as Home.Bar
+
+${page("Shop", "")}
+${page("Shop phone", "")}
+Home.More -> Shop.Menu: opens
+`);
+  const more = find(tree, "Home.Bar.More");
+  expect(stepsFrom(tree, "Home", more)).toEqual([{ does: "go", screen: "Shop", key: "Menu" }]);
+  expect(stepsFrom(tree, "Home phone", more, "Home phone.Bar/Home.Bar.More")).toEqual([
+    { does: "go", screen: "Shop phone", key: "Menu" },
+  ]);
+});
+
+it("doesn't take a page for that of a phone, only because it has one word more", () => {
+  const tree = treeOf(`Sign in: screen
+  Name: field
+
+Sign in required: screen
+  Side: same as Home.Side
+
+Home: screen
+  Side
+    Go: button
+
+Home.Side.Go -> Sign in: goes there
+`);
+  const go = find(tree, "Home.Side.Go");
+  expect(stepsFrom(tree, "Sign in required", go, "Sign in required.Side/Home.Side.Go")).toEqual([
+    { does: "go", screen: "Sign in" },
+  ]);
+});
+
 it("follows every arrow of a whole app, and leads nowhere that isn't there", () => {
   const app = treeOf(readFileSync(new URL("../board/app.txt", import.meta.url), "utf8"));
   const seen = new Map<string, number>();

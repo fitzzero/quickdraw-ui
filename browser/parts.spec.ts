@@ -93,6 +93,8 @@ test("one press makes a part, one more lets the others show it, and nothing look
   expect(ground).not.toMatch(/(?:rgba\(.*,|\/) *0?\.\d+\)$/);
   await answer(board).click();
   await isSilent(board);
+  // Whoever wants no motion doesn't see it fade, either.
+  await expect(board.part("say")).toHaveCSS("transition-duration", "0s");
   const last = await board.kept();
   expect(last.text).toContain("Shop: screen, 390 x 844\n  Card: same as Card\n");
   expect(last.text).toContain("  Person: same as Card, 300 wide, right\n");
@@ -290,39 +292,55 @@ test("while somebody types in one of them, that page stays as it is", async ({ p
   expect([...ada.errors, ...ben.errors]).toEqual([]);
 });
 
-/** A page with a menu at a button in its bar. */
-const MENU = `Home: screen, 390 x 844
+/** Two pages with the same bar, and each has a menu of its own at the button in there. */
+const MENUS = { Home: "Sign out", Shop: "Sort them" } as const;
+const LAMPS = [
+  ...Object.entries(MENUS).map(
+    ([name, first]) => `${name}: screen, 390 x 844
   Bar: row
-    Heading: title "Home", rest
+    Heading: title "Lamps", rest
     More: button
-  Text: text "Hello"
-  Menu: over Home, 180 wide, right, below More
-    Out: button "Sign out"
-
-More -> Menu: opens
-`;
-test("whoever tries a page finds the menu at its button, also when that is in a part now", async ({
+  Text: text "This is ${name}"
+  Menu: over ${name}, 180 wide, right, below ${name}.More
+    First: button "${first}"
+`,
+  ),
+  ...Object.keys(MENUS).map((name) => `${name}.More -> ${name}.Menu: opens\n`),
+].join("\n");
+test("whoever tries a page finds its own menu at the button, also when that is in a part of all pages now", async ({
   page,
 }) => {
-  const trying = await Trying.board(page, { text: MENU, places: { Home: [0, 0] } });
+  const trying = await Trying.board(page, {
+    text: LAMPS,
+    places: { Home: [0, 0], Shop: [600, 0] },
+  });
   const { board } = trying;
   const look = async (): Promise<readonly Buffer[]> => {
-    await trying.start("Home");
-    const pictures = [await page.screenshot()];
-    await trying.main.getByRole("button", { name: "More" }).click();
-    await expect(trying.main.getByRole("button", { name: "Sign out" })).toBeVisible();
-    await page.waitForTimeout(100);
-    pictures.push(await page.screenshot());
-    await page.keyboard.press("Escape");
-    await trying.back.click();
-    await trying.isBack();
+    const pictures: Buffer[] = [];
+    for (const [name, first] of Object.entries(MENUS)) {
+      await board.look(name);
+      await trying.start(name);
+      pictures.push(await page.screenshot());
+      await trying.button("More").click();
+      await expect(trying.button(first)).toBeVisible();
+      await page.waitForTimeout(100);
+      pictures.push(await page.screenshot());
+      await page.keyboard.press("Escape");
+      await trying.back.click();
+      await trying.isBack();
+    }
     return pictures;
   };
   const before = await look();
+  await board.look("Home");
   const [x, y] = await board.spot("Home.Bar", 0.4, 0.95);
   await page.mouse.click(x, y, { button: "right" });
   await item(board, "Make a part").click();
-  expect((await board.kept()).text).toContain("  Bar: same as Bar\n");
+  await answer(board).click();
+  const { text } = await board.kept();
+  expect(text.match(/ {2}Bar: same as Bar\n/g)).toHaveLength(2);
+  // One arrow is enough for both of them.
+  expect(text.match(/->.*/g)).toEqual(["-> Home.Menu: opens"]);
   for (const [k, engine] of (await look()).entries()) {
     await expectSame(page, test.info(), { html: before[k] as Buffer, engine });
   }

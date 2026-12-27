@@ -3,12 +3,14 @@
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { entryAt } from "#bones/address";
+import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
 import { entries, equal, type Tree } from "#bones/tree";
 import { Copy } from "#board/copy";
 import { oddTree, withSame } from "#board/drawings";
 import { canLift, lift } from "#board/lift";
 import { lookAt, lookOf } from "#board/looks";
+import { othersIn } from "#board/presses";
 import { Dice } from "#board/robot";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -64,6 +66,33 @@ it("does the same with any box of any drawing", () => {
     }
   }
   expect(count).toBeGreaterThan(390);
+});
+
+/** The presses that do something else after a box has become a part. */
+const othersAfter = (tree: Tree, path: string): readonly unknown[] =>
+  othersIn(tree, change(tree, lift(tree, path)?.changes ?? []).tree);
+it("lets every press lead where it led before, whichever box of an app becomes a part", () => {
+  const all = entries(APP).filter(({ path }) => canLift(APP, path));
+  for (const [k, { path }] of all.entries()) {
+    if (k % 5 === 0) {
+      expect(othersAfter(APP, path), path).toEqual([]);
+    }
+  }
+});
+it("does the same in 400 odd drawings, but for arrows that nobody would draw", () => {
+  let [count, odd] = [0, 0];
+  for (let seed = 1; seed <= 400; seed++) {
+    const dice = new Dice(seed);
+    const tree = withSame(dice, oddTree(dice));
+    const all = entries(tree).filter(({ path }) => canLift(tree, path));
+    if (all.length > 0) {
+      count += 1;
+      odd += othersAfter(tree, dice.pick(all).path).length > 0 ? 1 : 0;
+    }
+  }
+  expect(count).toBeGreaterThan(390);
+  // Such as one from a box to itself, or into a part that no page shows.
+  expect(odd).toBeLessThan(5);
 });
 
 /** What is drawn after a box has become a part. */
@@ -203,7 +232,7 @@ Card 2
   Go: button
 
 Go -> Other: opens
-Other -> Card 2: back
+Other -> Home.Card: back
 `);
 });
 

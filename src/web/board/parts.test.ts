@@ -241,3 +241,27 @@ Bar: row
   expect(surface.picked).toBe("Bar");
   expect(usesOf(surface, "Bar")).toEqual(["Home.Bar", "Shop.Bar"]);
 });
+
+it("keeps no ring around a box that somebody has visited, once it doesn't show the part any more", () => {
+  const { surface, asked } = open();
+  surface.pick("Shop.Card");
+  makeParts(surface);
+  asked()?.onPress();
+  goToPart(surface);
+  [1, 2].forEach(() => pressAsPart(surface));
+  expect(surface.visited).toBe("Shop.Card");
+  // The others have their own again, and this one still shows the part.
+  surface.undo();
+  expect(surface.visited).toBe("Shop.Card");
+  surface.undo();
+  expect(surface.visited).toBeUndefined();
+  expect(textOf(surface)).not.toContain("same as");
+  // Or somebody else gives it something of its own.
+  surface.pick("Home.Card");
+  makeParts(surface);
+  goToPart(surface);
+  pressAsPart(surface);
+  expect(surface.visited).toBe("Home.Card");
+  surface.make([{ do: "set", box: "Home.Card", facts: {}, not: ["same"] }]);
+  expect(surface.visited).toBeUndefined();
+});

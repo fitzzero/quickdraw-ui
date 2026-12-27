@@ -300,6 +300,6 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   .bubble .slot, textarea.words { min-height: 44px; padding: 11px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .say, .pointer { transition: none; }
+  .say, .say:not(.on), .pointer { transition: none; }
 }
 `;

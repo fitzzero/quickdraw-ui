@@ -1,6 +1,6 @@
-// What an arrow means on a page that no code fills: whoever presses a box follows it. This is the only place that knows.
-import { entryAt, find, isIn, nameIn, partAt, partOf, whole } from "#bones/address";
-import { isPair } from "#bones/names";
+// What an arrow does on a page that no code fills: whoever presses a box follows it. This is the only place that knows.
+import { entryAt, find, isIn, nameIn, partAt, partOf, whole, writtenAt } from "#bones/address";
+import { isClosing, leadOn } from "#bones/leads";
 import { type Arrow, type Entry, isPart, type Tree } from "#bones/tree";
 import { wayTo } from "#engine/nodes";
 import { type Choice, choices } from "#twin/sample";
@@ -17,7 +17,9 @@ export type Step =
 interface Press {
   readonly tree: Tree;
   readonly screen: string;
-  /** The box, with the addresses of all that it stands in, as `sample` tells it. */
+  /** The address of the box. An arrow can begin at the part that it shows. */
+  readonly box: string;
+  /** The same, with the addresses of all that it stands in, as `sample` tells it. */
   readonly at: string;
 }
 /**
@@ -39,7 +41,7 @@ export function stepsFrom(
   const menu = arrows.length === 0 ? menuAt(tree, screen, starts) : undefined;
   return menu
     ? [{ does: "show", key: menu.key }]
-    : arrows.flatMap((arrow) => stepAlong({ tree, screen, at }, arrow) ?? []);
+    : arrows.flatMap((arrow) => stepAlong({ tree, screen, box: from.path, at }, arrow) ?? []);
 }
 /** Whether any arrow begins at this box, or at the part that it repeats. */
 export function hasArrowFrom(tree: Tree, from: Entry): boolean {
@@ -61,27 +63,27 @@ const startsOf = (tree: Tree, { path, box }: Entry): readonly string[] => [
 
 function stepAlong(press: Press, { from, to, does }: Arrow): Step | undefined {
   const { tree, screen } = press;
-  const target = find(tree, to);
+  const { path, page } = leadOn(tree, screen, { from, to });
+  const target = find(tree, path);
   const says = (what: string): Step | undefined =>
-    what === "" ? undefined : { does: "say", says: `${readOn(tree, from)} ${what}` };
+    what === "" ? undefined : { does: "say", says: `${readOn(tree, press.box)} ${what}` };
   if (isBehind(tree, target)) {
-    return says(`${does || "leads to"} ${nameIn(target.path)}`);
+    return says(`${does || "leads to"} ${nameIn(path)}`);
   }
-  const top = topAt(tree, screen, target.path);
+  const top = topAt(tree, screen, path);
   if (top) {
-    const isWhole = [top.path, writtenAt(tree, top.path)].includes(target.path);
+    const isWhole = [top.path, writtenAt(tree, top.path)].includes(path);
     const isInside = standsIn(press, top);
-    if (isInside ? isWhole : /clos|hid/i.test(does)) {
+    if (isInside ? isWhole : isClosing(does)) {
       return { does: "hide", key: top.key };
     }
     return isInside ? says(does) : { does: "show", key: top.key };
   }
-  const page = pageFor(press, from, target.path);
   if (page !== screen) {
-    const { key } = topAt(tree, page, target.path) ?? {};
+    const { key } = topAt(tree, page, path) ?? {};
     return { does: "go", screen: page, ...(key !== undefined && { key }) };
   }
-  if (target.path.includes(".")) {
+  if (target.parent || (target.box.kind !== "screen" && path !== screen)) {
     return says(does);
   }
   // Whoever is there already stays. But what lies on top leads back to its own page by going away.
@@ -107,30 +109,16 @@ const isBehind = (tree: Tree, { path, box, parent }: Entry): boolean =>
 /** What can lie on top of a page and needs something to bring it there. A state brings all others. */
 export const topsOn = (tree: Tree, screen: string): readonly Choice[] =>
   choices(tree, screen).filter(({ states }) => !states);
-export const writtenAt = (tree: Tree, path: string): string =>
-  partAt(tree, path, find(tree, path).box);
 /**
  * The one that a box belongs to, if there is any. On a page for a phone, it's often the same part as on the page for a desk,
  * and only that one has arrows.
  */
-const topAt = (tree: Tree, screen: string, path: string): Choice | undefined =>
-  topsOn(tree, screen)
-    .filter((one) => isIn(path, one.path) || isIn(path, writtenAt(tree, one.path)))
-    .at(-1);
+function topAt(tree: Tree, screen: string, path: string): Choice | undefined {
+  const [all, written] = [topsOn(tree, screen), writtenAt(tree, path)];
+  const own = all.filter((one) => isIn(path, one.path));
+  const same = (one: Choice): boolean => isIn(written, writtenAt(tree, one.path));
+  return (own.length > 0 ? own : all.filter(same)).at(-1);
+}
 /** Whether somebody presses in there. */
 const standsIn = ({ at }: Press, { path }: Choice): boolean =>
   at.split("/").some((one) => isIn(one, path));
-
-// --- other pages
-
-/**
- * The page that an arrow leads to. A part of another page brings its arrows along, and those lead to where that page has
- * another one beside it: from "Chats phone" to "One chat phone", as from "Chats" to "One chat".
- */
-function pageFor({ tree, screen }: Press, from: string, to: string): string {
-  const [page = to] = to.split(".", 1);
-  const isOwn = isIn(from, screen);
-  const desk = isOwn ? undefined : tree.boxes.find(({ name }) => isPair(name, screen));
-  const other = desk && `${page}${screen.slice(desk.name.length)}`;
-  return tree.boxes.some(({ name }) => name === other) ? (other as string) : page;
-}

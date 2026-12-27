@@ -20,7 +20,7 @@ import {
   wordsCalled,
 } from "#board/at-once";
 import { type Follow, Strokes } from "#board/strokes";
-import { arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
+import { arrowAt, arrowNow, entryAt, nameIn, repeatedOn } from "#bones/address";
 import type { Act, Choice, Drawn, Rule } from "#web/board/act";
 import { type Looks, Sentences } from "#web/board/sentences";
 import { rectOn, saysSame, type Sheet, sheetIn, Sheets } from "#web/board/sheets";
@@ -274,8 +274,11 @@ export class Surface {
     const before = followed(this.states, to);
     // One always sees what is selected, also when somebody else has put that into another state. And what lies on top of a
     // page shows only while it, or something in it, is selected.
-    // Whoever goes from a part to a page sees it there, also in a dialog.
-    const visited = [this.visited ?? ""].filter((path) => entryAt(shown, path));
+    // Whoever goes from a part to a page sees it there, also in a dialog, for as long as that box shows the part.
+    const use = entryAt(shown, this.visited ?? "");
+    const isUse = use && repeatedOn(shown, use.box).some(({ path }) => path === this.picked);
+    const visited = isUse ? [use.path] : [];
+    [this.visited] = visited;
     const { names, over, states: now } = seenAtOnce(shown, before, [...this.names, ...visited]);
     this.hold(names.filter((name) => !visited.includes(name)));
     // Whatever a hand carries can still become the first box in a state.

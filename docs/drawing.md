@@ -176,6 +176,8 @@ export default drawing({
 
 From one box to another there is only one arrow, because two couldn't be told apart. An arrow also makes a box something that one can press. A row with an arrow needs an `onPress` from code, as a button does.
 
+An arrow in a part counts on every page that shows it, and each page means its own. In a bar that all pages show, `More: button("More").to("Home.Menu", "opens")` opens `Shop.Menu` on the page `Shop`, if there is one.
+
 ## Names and addresses
 
 - **A box is called what it is:** `Heading`, `Letter`, `"Your name"`. It begins with a capital letter, because small ones such as `value` and `on` are words of `fill`. There is no `. : , /`, no quote and no `->` in it, and it's no number alone. No two boxes beside each other have the same one.

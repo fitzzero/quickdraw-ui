@@ -47,12 +47,11 @@ export function liftAll(tree: Tree, paths: readonly string[]): AllMade {
   return work.isStuck ? { changes: [], made: [], moved } : { changes: work.changes, made, moved };
 }
 /** The part on the board that says the same as this box. */
-const twinOf = (tree: Tree, path: string): string | undefined =>
-  alikeTo(
-    tree,
-    path,
-    tree.boxes.filter(isForPages).map((box) => ({ box, path: box.name })),
-  )[0]?.path;
+function twinOf(tree: Tree, path: string): string | undefined {
+  const own = entryAt(tree, path);
+  const parts = own ? tree.boxes.filter(isForPages) : [];
+  return parts.find(({ name }) => own && alikeTo(tree, name, [own]).length > 0)?.name;
+}
 
 // --- the same boxes on other pages
 

@@ -6,6 +6,7 @@ import { pointingInto } from "#bones/edit";
 import { type Box, entries, type Entry, isSame, type Kind, speaks, type Tree } from "#bones/tree";
 import { mapBox } from "#board/follow";
 import { isGiven } from "#board/labels";
+import { ledAlike } from "#board/led-alike";
 import { canLift } from "#board/lift";
 import { tiedAsSeen } from "#board/ties";
 import { Work } from "#board/work";
@@ -72,8 +73,8 @@ const isNamedLike = (one: Box, two: Box): boolean =>
 /** Boxes that could be the same: by their address, and as they are written. */
 export type Some = readonly Pick<Entry, "box" | "path">[];
 /**
- * All boxes on pages and in parts that say the same as this one, but for those in it. Their names, sizes and places can be
- * others. `some` is for whoever only asks about these.
+ * All boxes on pages and in parts that say the same as this one, but for those in it, and in which each press leads to the
+ * same. Their names, sizes and places can be others. `some` is for whoever only asks about these.
  */
 export function alikeTo(tree: Tree, path: string, some?: Some): readonly Alike[] {
   const box = entryAt(tree, path)?.box;
@@ -91,7 +92,7 @@ export function alikeTo(tree: Tree, path: string, some?: Some): readonly Alike[]
       found.push({ path: at, on });
     }
   }
-  return found;
+  return ledAlike(tree, path, found);
 }
 
 // --- and how they show the part
@@ -108,17 +109,22 @@ export function showThere(
   all: readonly { readonly path: string; readonly part: string }[],
 ): ShownThere {
   const work = new Work(tree);
+  const moved = new Map<string, string>();
   for (const part of new Set(all.map((one) => one.part))) {
+    // When it's only some of them, a press can lead elsewhere than with all of them. Then that one stays as it is.
+    const alike = ledAlike(
+      work.tree,
+      part,
+      all.filter((one) => one.part === part),
+    );
     giveThem(
       work,
       part,
-      all.filter((one) => one.part === part).map(({ path }) => path),
+      alike.map(({ path }) => path),
     );
+    alike.forEach(({ path }) => moved.set(path, part));
   }
-  return {
-    changes: work.isStuck ? [] : work.changes,
-    moved: new Map(all.map(({ path, part }) => [path, part])),
-  };
+  return { changes: work.isStuck ? [] : work.changes, moved };
 }
 export function giveThem(work: Work, part: string, paths: readonly string[]): void {
   const before = work.tree;
@@ -184,19 +190,28 @@ const HOLDS = ["over", "near", "same"] as const;
 /** Whoever has something from in there has it from the part now, and arrows begin and end there. */
 function leadToPart(work: Work, part: string, path: string): void {
   const inPart = (address: string): string =>
-    isIn(address, path) && address !== path ? part + address.slice(path.length) : address;
+    isIn(address, path) ? part + address.slice(path.length) : address;
+  // Whatever stands at the box itself, or leads to it, means its place on this page.
+  const inside = (address: string): string => (address === path ? address : inPart(address));
   for (const { path: at, box: user } of pointingInto(work.tree, path)) {
-    const { over, near, same } = mapBox(user, inPart);
+    const { over, near, same } = mapBox(user, inside);
     if (!isIn(at, path) && !isSame([over, near, same], [user.over, user.near, user.same])) {
       work.set(at, { ...(over && { over }), ...(near && { near }), ...(same && { same }) });
     }
   }
-  for (const arrow of work.tree.arrows) {
-    const [from, to] = [arrow.from, arrow.to].map((end) => (end === path ? part : inPart(end)));
-    if (from !== undefined && to !== undefined && (from !== arrow.from || to !== arrow.to)) {
+  const { arrows } = work.tree;
+  const known = new Set(arrows.map(({ from }) => from).filter((from) => isIn(from, part)));
+  const moved = new Set<string>();
+  for (const arrow of arrows) {
+    const isOwn = isIn(arrow.from, path);
+    const [from, to] = [inPart(arrow.from), isOwn ? inPart(arrow.to) : inside(arrow.to)];
+    // Those that begin at the same box after this one are drawn again as well, because their order counts.
+    if (isOwn || to !== arrow.to || moved.has(from)) {
+      moved.add(from);
       work.do({ do: "disconnect", arrow });
-      const isThere = work.tree.arrows.some((one) => one.from === from && one.to === to);
-      if (!isThere) {
+      // Where the part has arrows already, they lead to the same. So 30 pages with the same bar leave one, and not 30.
+      const isThere = isOwn && known.has(from);
+      if (!isThere && !work.tree.arrows.some((one) => one.from === from && one.to === to)) {
         work.do({ do: "connect", arrow: { ...arrow, from, to } });
       }
     }

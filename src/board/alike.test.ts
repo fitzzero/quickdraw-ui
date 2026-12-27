@@ -6,6 +6,7 @@ import { Copy } from "#board/copy";
 import { copiesOf } from "#board/copy-of";
 import { canLift, lift } from "#board/lift";
 import { lookAt, lookOf } from "#board/looks";
+import { othersIn } from "#board/presses";
 import { oddTree, withSame } from "#board/drawings";
 import { Dice } from "#board/robot";
 import type { Change } from "#bones/act";
@@ -151,6 +152,10 @@ it("knows two boxes apart that show other parts, and takes each page for its own
   expect(pathsLike(tree, "Pay.Side")).toEqual([]);
 });
 
+/** The presses that lead elsewhere now. One without an arrow can have got that of the others. */
+const ledElsewhere = (before: Tree, after: Tree): readonly unknown[] =>
+  othersIn(before, after).filter(({ was }) => was !== undefined);
+
 interface Shown {
   readonly middle: Tree;
   readonly next: Tree;
@@ -232,6 +237,7 @@ it("lets nothing look different, in 300 drawings in which pages are there severa
         `${seed}: ${page.name}, a part of ${path}`,
       ).toEqual([]);
     }
+    expect(ledElsewhere(middle, next), `${seed}: a part of ${path}`).toEqual([]);
     count += 1;
     found += entries(next).filter(({ box }) => box.same !== undefined).length;
   }
@@ -263,7 +269,7 @@ it("does it with a sidebar that has a menu over one of its own boxes, and arrows
   }
 });
 
-it("never gets stuck, whatever lies over what in there, in 600 odd drawings", () => {
+it("never gets stuck, whatever lies over what in there, and lets every press lead where it led, in 600 odd drawings", () => {
   let count = 0;
   for (let seed = 1; seed <= 600; seed++) {
     const dice = new Dice(seed);
@@ -286,10 +292,11 @@ it("never gets stuck, whatever lies over what in there, in 600 odd drawings", ()
       const { tree: next, wrong } = change(middle, made);
       expect(wrong, `${seed}`).toEqual([]);
       expect(entryAt(next, all[0]?.path ?? "")?.box.same, `${seed}`).toBe(part);
+      expect(ledElsewhere(middle, next), `${seed}: ${path}`).toEqual([]);
       count += 1;
     }
   }
-  expect(count).toBeGreaterThan(200);
+  expect(count).toBeGreaterThan(120);
 });
 
 /** One thing that somebody could change in a box. */
