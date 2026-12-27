@@ -151,7 +151,7 @@ const headOf = ({ title, draft }: Named, set: Setter<Named>) => {
 function go(address: string): void {
   history.replaceState(page.place(), "");
   history.pushState(null, "", address);
-  page.show(pageAt(address), { at: "start" });
+  page.show(pageAt(location.pathname), { at: "start" });
 }
 addEventListener("popstate", ({ state }) => {
   page.show(pageAt(location.pathname), { at: state ?? "start" });
@@ -162,12 +162,13 @@ element.addEventListener("click", (event) => {
   const isPlain = button === 0 && !(ctrlKey || metaKey || shiftKey || altKey);
   if (link?.href && isPlain && !link.hasAttribute("download") && link.origin === location.origin) {
     event.preventDefault();
-    go(link.pathname);
+    go(link.href);
   }
 });
 ```
 
 - **The engine leaves a link to the browser,** so one that nobody takes loads the whole page anew. An app that has several pages takes the press itself, as the last lines do. `element` is the one that `play` got, also in a shadow root.
+- **The address keeps all of the link,** also what stands behind `?` and `#`. `pageAt` only gets the path here. An app that shows something else for another `?` hands on `location.search` as well, in both places.
 - **Only a plain press is yours,** and so is Enter. With Ctrl, Shift or the middle button, somebody wants the page in another tab or window. That, a download and a link to another origin are the browser's.
 
 ## While you develop
