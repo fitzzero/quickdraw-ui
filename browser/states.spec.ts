@@ -258,6 +258,37 @@ test("a menu shows the state that it belongs to, and goes with it", async ({ pag
   expect(board.errors).toEqual([]);
 });
 
+test("the bar of a selected box lies over no state that one can press above it", async ({
+  page,
+}) => {
+  // Above the second row of pages there is room for the bar.
+  const text = ["One", "Two", "Three", "Four", "Five", "Six"].map(
+    (name) => `${name}: screen, 390 x 500
+  Head: 160 high
+  List: rest
+    Row: 60 high, only in filled
+    Hint: 40 high, only in empty
+  Menu: 100 high, over ${name}, top, only in signed in
+`,
+  );
+  const board = await Board.with(page, text.join("\n"));
+  const expectFree = async (box: string, state: string): Promise<void> => {
+    await board.press(await board.spot(box));
+    await expect(board.button(`Name: ${box.split(".").at(-1)}`)).toBeVisible();
+    await board.rest();
+    const { y = 0, height = 0 } = (await board.bar("Selected").boundingBox()) ?? {};
+    expect(y + height, state).toBeLessThan((await board.where(state)).y);
+  };
+  await expectFree("Six.Head", "Six: signed in");
+  await board.look("Six");
+  await expectFree("Six.List.Row", "Six.List: empty");
+  await show(board, "Six.List: empty");
+  expect(await seen(board, "Six.List", ["Row", "Hint"])).toBe("Hint");
+  // What was selected isn't there any more. So it's the list from now on.
+  await expect(board.button("Name: List")).toBeVisible();
+  expect(board.errors).toEqual([]);
+});
+
 test("a part that is used again says what it is, and leads to where one can change it", async ({
   page,
 }) => {

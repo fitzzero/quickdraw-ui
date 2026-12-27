@@ -5,10 +5,11 @@ import { cellAt, numberOf } from "#board/lay";
 import { end, type Rect, spanOf } from "#board/rect";
 import { clusterRows, type RowCluster } from "#board/rows";
 import { lookAt, rectOnPane, reveal, type View } from "#board/view";
+import { around } from "#bones/address";
 import { measureOf } from "#web/board/paint";
 import { rectOn, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import { statesAmong, titlesOn } from "#web/board/titles";
+import { LINE, statesAmong, titlesOn } from "#web/board/titles";
 
 /** With pages that are smaller than this in the window, one couldn't tell one from the other. */
 const LEAST = 60;
@@ -127,26 +128,45 @@ export function bringIntoSight(surface: Surface, at: string, low: number): void 
 export function where(surface: Surface, at: string): Rect | undefined {
   const { view, pane } = surface;
   const rect = seenRect(surface, at);
-  return rect ? rectOnPane(view, pane, rect) : stateWhere(surface, at);
-}
-function stateWhere(surface: Surface, at: string): Rect | undefined {
+  if (rect) {
+    return rectOnPane(view, pane, rect);
+  }
   const [, path = "", state] = /^(.*): (.*)$/.exec(at) ?? [];
+  return statesSeen(surface, path).find(({ turn, words }) => turn && words === state)?.rect;
+}
+/** The words for the states of this box, and where one sees them in the window. */
+function statesSeen(surface: Surface, path: string): readonly Word[] {
   const { sheets, looks, view, pane } = surface;
-  const page = sheets.all.findIndex(({ name }) => name === path.split(".")[0]);
-  const sheet = sheets.all[page];
-  const number = sheet ? numberOf(sheet.laid.page, path) : -1;
-  if (!sheet || number < 0) {
-    return undefined;
+  const k = sheets.all.findIndex(({ name }) => name === path.split(".")[0]);
+  const { laid, at } = sheets.all[k] ?? {};
+  const number = laid ? numberOf(laid.page, path) : -1;
+  if (!laid || !at || number < 0) {
+    return [];
   }
   const { lettering, titles } = measureOf(looks, view.zoom);
-  // Those of a page stand beside its name.
-  const names = (): readonly Word[] =>
-    statesAmong(titlesOn(surface, (words) => lettering.wideOf(words, titles))[page] ?? []);
-  const { page: list, part } = sheet.laid;
-  const words = number === 0 ? names() : statesOf(part, cellAt(list, number), lettering);
-  const rect = words.find((one) => one.turn && one.words === state)?.rect;
-  const { x = 0, y = 0 } = rect ?? {};
-  return rect && number > 0
-    ? rectOnPane(view, pane, { ...rect, x: x + sheet.at[0], y: y + sheet.at[1] })
-    : rect;
+  if (number === 0) {
+    // Those of a page stand beside its name.
+    const names = titlesOn(surface, (words) => lettering.wideOf(words, titles));
+    return statesAmong(names[k] ?? []);
+  }
+  return statesOf(laid.part, cellAt(laid.page, number), lettering).map((word) => {
+    const { rect } = word;
+    return {
+      ...word,
+      rect: rectOnPane(view, pane, { ...rect, x: rect.x + at[0], y: rect.y + at[1] }),
+    };
+  });
+}
+/**
+ * What one can press right above a box, from the inside out: the states of the boxes around it, and the line above its
+ * page.
+ */
+export function linesAbove(surface: Surface, path: string): readonly Rect[] {
+  const home = around(path);
+  if (home === "") {
+    const page = where(surface, path);
+    return page ? [{ ...page, y: page.y - LINE, high: LINE }] : [];
+  }
+  const [first] = home.includes(".") ? statesSeen(surface, home) : [];
+  return [...(first ? [first.rect] : []), ...linesAbove(surface, home)];
 }

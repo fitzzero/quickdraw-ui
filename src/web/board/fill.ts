@@ -3,7 +3,7 @@ import { rectOnPane } from "#board/view";
 import { wordsSeen } from "#web/board/arrow-words";
 import { Bars } from "#web/board/bars";
 import type { Clipboard } from "#web/board/clipboard";
-import { itemsOf, where } from "#web/board/commands";
+import { itemsOf, linesAbove, where } from "#web/board/commands";
 import type { Field } from "#web/board/field";
 import { footOf, inOne, inPercent } from "#web/board/foot";
 import { WIDE } from "#web/board/style";
@@ -33,8 +33,7 @@ export function fill(bars: Bars, surface: Surface, field: Field, clipboard: Clip
 /** Right before a picture: the bar of the selection goes along with that, and one reads how near one is now. */
 export function place(bars: Bars, surface: Surface): void {
   const { picked, pane, view } = surface;
-  const page = picked === undefined ? undefined : where(surface, picked.split(".")[0] ?? "");
-  bars.place(whereSelected(surface), page?.y, pane);
+  bars.place(whereSelected(surface), picked === undefined ? [] : linesAbove(surface, picked), pane);
   bars.foot.tell("zoom", inPercent(view.zoom));
 }
 /** Where one sees what is selected, in the window: a box, a sentence, or the words of an arrow. */

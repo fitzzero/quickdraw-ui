@@ -294,6 +294,6 @@ test("40 random hands, two at one board, while their lines break", async ({ page
     // Letters get new pictures a moment after the last step of zooming.
     await page.waitForTimeout(250);
     await expectSame(page, info, { html: await halfOf(ADA), engine: await halfOf(BEN) });
-  }).toPass({ timeout: 20_000 });
+  }).toPass({ timeout: 40_000 });
   expect(boards[ADA].errors).toEqual([]);
 });

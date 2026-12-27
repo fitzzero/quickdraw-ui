@@ -7,12 +7,13 @@ import { AllKeys } from "#web/board/all-keys";
 import { Bar, type Groups } from "#web/board/bar";
 import type { Icon } from "#web/board/icons";
 import { EDGE, PAD, WIDE } from "#web/board/style";
+import { LINE } from "#web/board/titles";
 import type { Tool } from "#web/board/tools";
 
 /** So large is the button of a tool: for a mouse, and in a narrow window for a thumb. */
 const [BUTTON, THUMB] = [38, 44];
-/** So far from what is selected its bar stands, and so high is the line above a page with its name and its states. */
-const [OUT, NAMES] = [14, 30];
+/** So far from what is selected its bar stands. */
+const OUT = 14;
 
 /** What each of them shows right now. */
 export interface Shown {
@@ -88,10 +89,10 @@ export class Bars {
     this.all.forEach((bar) => bar.fit(room));
   }
   /**
-   * Brings the bar of what is selected to that, before each picture. `rect` is where one sees it in the window, and
-   * `page` the upper edge of the page there, if it is on one.
+   * Brings the bar of what is selected to that, before each picture. `rect` is where one sees it in the window. `lines`
+   * is what one can press right above it, from the inside out, and the bar never lies over that.
    */
-  place(rect: Rect | undefined, page: number | undefined, pane: Pane): void {
+  place(rect: Rect | undefined, lines: readonly Rect[], pane: Pane): void {
     const { element } = this.about;
     element.classList.toggle("away", rect === undefined);
     if (!rect || element.hidden || pane.wide < WIDE) {
@@ -100,12 +101,12 @@ export class Bars {
     }
     const { offsetWidth: wide, offsetHeight: high } = element;
     const { offsetLeft, offsetTop, offsetWidth } = this.foot.element;
-    const near = rect.y - OUT - high;
-    // One presses the names and the states above a page as well. So it never lies over those.
-    const isOnNames = page !== undefined && near < page && near + high > page - NAMES;
-    const above = isOnNames ? page - NAMES - OUT - high : near;
+    const above = lines.reduce(
+      (y, line) => (y < end(line, 1) && y + high > line.y ? line.y - OUT - high : y),
+      rect.y - OUT - high,
+    );
     const below = end(rect, 1) + OUT;
-    const isAbove = above >= pane.top - NAMES;
+    const isAbove = above >= pane.top - LINE;
     const isBelow = below <= pane.high - pane.bottom - high;
     // Where there is no room for it at the box, it stands beside the foot. No page is down there that one has gone to.
     const [y, left] = isAbove

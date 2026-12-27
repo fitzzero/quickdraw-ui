@@ -29,6 +29,8 @@ const ABOVE = NAME - LETTERS.line;
 const LEAST = 26;
 /** The edge of a tab stands so far away from its words, and the tabs from each other. */
 export const TAB = 6;
+/** So high is the line above a page in which all of this stands, with the room around it. */
+export const LINE = 30;
 const BETWEEN = 8;
 /** So far beyond its page a tab may go. Further away, the next page could begin. In pixels of the board. */
 const BEYOND = 24;
