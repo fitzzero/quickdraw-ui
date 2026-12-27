@@ -1,18 +1,25 @@
-// One bar, always in the same place. It says what is selected and what one can do with it. It never changes
-// what a hand does. What is always there stands at its left end and never moves, and whatever comes and goes
-// stands at the right. So a second press never hits another button than the first one. What there is no room
-// for goes behind "More".
+// A bar of buttons. A board has three of them: its tools, what is about the whole board, and what is about the selected
+// box. What is always there stands at its left end and never moves, and whatever comes and goes stands at the right. So a
+// second press never hits another button than the first one. What there is no room for goes behind "More".
 import { Choose } from "#web/board/choose";
 import { type Icon, iconOf } from "#web/board/icons";
 import { put } from "#web/board/put";
 import { share, type Shared } from "#web/board/share";
-import { APART, EDGE, PAD } from "#web/board/style";
+import { APART, PAD } from "#web/board/style";
 
 export interface Item {
   readonly icon: Icon;
   /** Its button stays the same one as long as this does. It's the sign, unless that can be another one. */
   readonly id?: string;
   readonly says: string;
+  /** The key that does the same. It stands small beside the sign. */
+  readonly letter?: string;
+  /** One sees only its sign. A screen reader says its words, and so does the mouse. */
+  readonly isSlim?: boolean;
+  /** One sees only its words. */
+  readonly isBare?: boolean;
+  /** It stays on after the next thing that somebody does. A small lock shows that. */
+  readonly isKept?: boolean;
   /** What a press does. */
   readonly onPress?: () => void;
   /** Or what a press opens: a panel with these. */
@@ -39,14 +46,20 @@ export interface Item {
   /** It stands behind "More", however much room there is. */
   readonly isMore?: boolean;
 }
-/** What is always there, what is about the selection, and what comes and goes. */
-export type Groups = readonly [
-  always: readonly Item[],
-  /** First a name, and then the most important ones first. */
-  about: readonly [Item, ...Item[]],
-  /** At most one of them is there at a time. The others are away. */
-  comes: readonly Item[],
-];
+/** What is in a bar. */
+export interface Groups {
+  /** What is always there, with a line between those that don't belong together. */
+  readonly always?: readonly (readonly Item[])[];
+  /** What is about the selection: first a name, and then the most important ones first. */
+  readonly about?: readonly [Item, ...Item[]];
+  /** What comes and goes. At most one of them is there at a time. The others are away. */
+  readonly comes?: readonly Item[];
+}
+/** What it's called, and how its style knows it. */
+export interface Named {
+  readonly says: string;
+  readonly className: string;
+}
 /** Whether a press on it opens the panel. With something above the list, it does so even when that is empty. */
 const hasPanel = ({ opens = [], head, isOff }: Item): boolean =>
   !isOff && (head !== undefined || opens.length > 0);
@@ -57,7 +70,7 @@ const MORE: Item = { icon: "more", says: "More" };
 export class Bar {
   readonly element = document.createElement("div");
   private readonly choose = new Choose();
-  private readonly parts = [newPart(), newPart(), newPart()] as const;
+  private readonly parts: HTMLElement[] = [];
   /** Each button stays the same as long as it's there. Otherwise a press would take the focus away with it. */
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly headings = new Map<string, HTMLElement>();
@@ -78,12 +91,13 @@ export class Bar {
    * `onPress` hears about each press, and `press` does what the button says by then. `isByHand` is false for a
    * key: whoever came here with those wants to stay here.
    */
-  constructor(onPress: (press: () => void, isByHand: boolean) => void) {
+  constructor({ says, className }: Named, onPress: (press: () => void, isByHand: boolean) => void) {
     const { element } = this;
-    element.className = "bar";
+    element.className = `bar ${className}`;
     element.setAttribute("role", "toolbar");
-    element.setAttribute("aria-label", "Board");
-    element.append(...this.parts, this.choose.element);
+    element.setAttribute("aria-label", says);
+    element.append(this.choose.element);
+    element.addEventListener("keydown", (event) => this.key(event));
     // The board keeps the focus while a hand presses here.
     element.addEventListener("mousedown", (event) => event.preventDefault());
     element.addEventListener("click", ({ target, detail }) => {
@@ -99,20 +113,35 @@ export class Bar {
   show(groups: Groups): void {
     this.groups = groups;
     this.items.clear();
-    const [always, about, comes] = groups;
+    const { always = [], about = [], comes = [] } = groups;
     const { count, name } = this.share(groups);
     const stay = about.filter(({ isMore }) => !isMore);
     const opens = [...stay.slice(count), ...about.filter(({ isMore }) => isMore)];
     const more = opens.length > 0 ? [{ ...MORE, opens }] : [];
-    const all = [always, [...stay.slice(0, count), ...more], comes.filter(({ isAway }) => !isAway)];
-    for (const [k, part] of this.parts.entries()) {
+    const own = [...stay.slice(0, count), ...more];
+    const all = [...always, own, comes.filter(({ isAway }) => !isAway)];
+    for (const [k, items] of all.entries()) {
       put(
-        part,
-        (all[k] ?? []).map((item) => this.buttonFor(item)),
+        this.partAt(k),
+        items.map((item) => this.buttonFor(item)),
       );
     }
-    this.buttonFor(about[0]).style.width = `${name}px`;
+    this.parts.slice(all.length).forEach((part) => part.replaceChildren());
+    if (about[0]) {
+      this.buttonFor(about[0]).style.width = `${name}px`;
+    }
     this.fill();
+    this.stop();
+  }
+  private partAt(k: number): HTMLElement {
+    const { parts, choose } = this;
+    const part = parts[k] ?? document.createElement("div");
+    if (!parts[k]) {
+      part.className = "part";
+      parts[k] = part;
+      choose.element.before(part);
+    }
+    return part;
   }
   /** The panel closes when what it was open for is gone. */
   private fill(): void {
@@ -133,23 +162,29 @@ export class Bar {
       inside?.onClose?.();
     }
   }
-  /** The window has another size. Only how wide it is counts here. */
-  fit(): void {
-    const { element, groups } = this;
-    const room = (element.parentElement?.clientWidth ?? 0) - element.offsetLeft - EDGE;
-    if (room !== this.room && groups) {
+  /** It can be so wide now. */
+  fit(room: number): void {
+    const { groups } = this;
+    if (room !== this.room) {
       this.room = room;
       this.widths.clear();
-      this.show(groups);
+      if (groups) {
+        this.show(groups);
+      }
     }
   }
-  private share([always, [first, ...others], comes]: Groups): Shared {
+  private share({ always = [], about, comes = [] }: Groups): Shared {
+    if (!about) {
+      return { count: 0, name: 0 };
+    }
+    const [first, ...others] = about;
     const widthOf = (item: Item): number => this.widthOf(item);
     const sum = (items: readonly Item[]): number =>
       items.reduce((all, item) => all + widthOf(item), 0);
     // They come in the same place, one after the other. So it's as wide as the widest of them, and nothing moves.
     const place = Math.max(0, ...comes.map(widthOf));
-    const beside = sum(always) + APART + (comes.length > 0 ? place + APART : 0);
+    const left = always.reduce((all, items) => all + sum(items) + APART, 0);
+    const beside = left + (comes.length > 0 ? place + APART : 0);
     const name = widthOf(first);
     // With half of its room, one still reads how a name begins, and a thumb hits it. Any other word stays whole.
     const least = first.icon === "name" ? name / 2 : name;
@@ -167,7 +202,7 @@ export class Bar {
       button.style.width = "";
       if (!button.closest(".part")) {
         // Before it stands in the bar, it has no size.
-        this.parts[1].append(button);
+        this.partAt(0).append(button);
       }
       wide = button.getBoundingClientRect().width;
       this.widths.set(button, wide);
@@ -183,30 +218,68 @@ export class Bar {
     return heading;
   }
   private buttonFor(item: Item): HTMLButtonElement {
-    const { icon, says, isOn, isName = false, isOff = false } = item;
+    const { icon, says, isOn, isName = false, isOff = false, letter = "" } = item;
     const id = idOf(item);
-    const button = this.buttons.get(id) ?? newButton(isName);
+    const button = this.buttons.get(id) ?? newButton(item);
     this.buttons.set(id, button);
     this.items.set(button, item);
     if (button.dataset["icon"] !== icon) {
       button.dataset["icon"] = icon;
-      button.innerHTML = `${iconOf(icon)}<span></span>`;
+      button.innerHTML = `${iconOf(icon)}<span></span><kbd aria-hidden="true"></kbd>`;
     }
-    const words = button.lastElementChild;
+    const words = button.querySelector("span");
     if (words && words.textContent !== says) {
       words.textContent = says;
-      button.title = says;
+      button.title = letter === "" ? says : `${says} (${letter})`;
+      button.setAttribute("aria-label", icon === "name" ? `Name: ${says}` : says);
       if (!isName) {
         this.widths.delete(button);
       }
     }
-    button.setAttribute("aria-label", icon === "name" ? `Name: ${says}` : says);
     // One that can't be reached at all would lose the focus the moment there is nothing left to do.
     button.setAttribute("aria-disabled", String(isOff));
     if (isOn !== undefined) {
       button.setAttribute("aria-pressed", String(isOn));
     }
+    this.mark(button, item);
     return button;
+  }
+  /** Its key, or a lock for as long as it's kept. */
+  private mark(button: HTMLElement, { says, letter = "", isKept = false }: Item): void {
+    const key = button.querySelector("kbd");
+    const shown = isKept ? "lock" : letter;
+    if (key && key.dataset["shown"] !== shown) {
+      key.dataset["shown"] = shown;
+      key.innerHTML = isKept ? iconOf("lock") : letter;
+      button.setAttribute("aria-label", isKept ? `${says}, kept` : says);
+    }
+  }
+
+  // --- keys
+
+  /** The buttons that stand in the bar itself. */
+  private get all(): readonly HTMLButtonElement[] {
+    return this.parts.flatMap((part) => [...part.querySelectorAll("button")]);
+  }
+  /** With Tab one comes to the bar once, and from there the arrows go along it. */
+  private stop(at?: HTMLElement): void {
+    const { all } = this;
+    const own = at ?? all.find((one) => one.tabIndex === 0) ?? all[0];
+    all.forEach((one) => {
+      one.tabIndex = one === own ? 0 : -1;
+    });
+  }
+  private key(event: KeyboardEvent): void {
+    const { all } = this;
+    const k = all.findIndex((one) => one === event.target);
+    const to = { ArrowLeft: k - 1, ArrowRight: k + 1, Home: 0, End: all.length - 1 }[event.key];
+    const next = k < 0 || to === undefined ? undefined : all[to];
+    if (next) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.stop(next);
+      next.focus();
+    }
   }
 
   // --- pressing, and the panel
@@ -271,14 +344,11 @@ export class Bar {
     return this.opened?.closest(".part") ? this.opened : this.buttons.get("more");
   }
 }
-function newPart(): HTMLElement {
-  const part = document.createElement("div");
-  part.className = "part";
-  return part;
-}
-function newButton(isName: boolean): HTMLButtonElement {
+function newButton({ isName = false, isSlim = false, isBare = false }: Item): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.classList.toggle("name", isName);
+  button.classList.toggle("slim", isSlim);
+  button.classList.toggle("bare", isBare);
   return button;
 }

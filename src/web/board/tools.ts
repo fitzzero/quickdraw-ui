@@ -99,8 +99,7 @@ export class Tools {
   chosen: Tool = SELECT;
   /** It stays after the next thing that somebody makes with it. */
   isKept = false;
-  /** Whether somebody may draw, or only look. */
-  canDraw = true;
+  private canDraw = true;
   private isPushing = false;
   private readonly onChange: () => void;
 
@@ -113,6 +112,13 @@ export class Tools {
   }
   get isSelecting(): boolean {
     return this.chosen === SELECT;
+  }
+  /** Whether somebody may draw, or only look. */
+  let(canDraw: boolean): void {
+    this.canDraw = canDraw;
+    if (!this.has(this.chosen)) {
+      this.rest();
+    }
   }
   /** Those that there are for this person. */
   has(tool: Tool): boolean {

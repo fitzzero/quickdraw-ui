@@ -1,0 +1,132 @@
+// The three bars of a board, and where they stand: the tools at the top, or near the thumb where there is little room, what
+// is about the whole board at the lower left, and what is about the selection right beside that.
+import type { Rect } from "#board/rect";
+import { end } from "#board/rect";
+import type { Pane } from "#board/view";
+import { AllKeys } from "#web/board/all-keys";
+import { Bar, type Groups } from "#web/board/bar";
+import type { Icon } from "#web/board/icons";
+import { EDGE, PAD, WIDE } from "#web/board/style";
+import type { Tool } from "#web/board/tools";
+
+/** So large is the button of a tool: for a mouse, and in a narrow window for a thumb. */
+const [BUTTON, THUMB] = [38, 44];
+/** So far from what is selected its bar stands, and above a page there is its name. */
+const [OUT, NAME] = [14, 30];
+
+/** What each of them shows right now. */
+export interface Shown {
+  readonly tools: Groups;
+  readonly foot: Groups;
+  readonly about: Groups | undefined;
+  /** What the chosen tool does. */
+  readonly tool: Tool;
+}
+export class Bars {
+  readonly tools: Bar;
+  readonly foot: Bar;
+  readonly about: Bar;
+  readonly keys = new AllKeys();
+  /** One line that says what the chosen tool does. */
+  readonly tip = document.createElement("div");
+  private stands = "";
+
+  /** `isByHand` is false for a key: whoever came to a button with those wants to stay there. */
+  constructor(onPress: (press: () => void, isByHand: boolean) => void) {
+    this.tools = new Bar({ says: "Tools", className: "tools" }, onPress);
+    this.foot = new Bar({ says: "Board", className: "foot" }, onPress);
+    this.about = new Bar({ says: "Selected", className: "about" }, onPress);
+    this.about.element.hidden = true;
+    this.tip.className = "tip";
+    this.tip.setAttribute("role", "status");
+  }
+  private get all(): readonly Bar[] {
+    return [this.tools, this.foot, this.about];
+  }
+  get elements(): readonly HTMLElement[] {
+    const { tip, keys, all } = this;
+    return [tip, ...all.map(({ element }) => element), keys.element];
+  }
+  show({ tools, foot, about, tool }: Shown): void {
+    this.tools.show(tools);
+    this.foot.show(foot);
+    this.about.element.hidden = about === undefined;
+    if (about) {
+      this.about.show(about);
+    } else {
+      this.about.close();
+    }
+    this.explain(tool);
+  }
+  private explain({ icon, hints }: Tool): void {
+    const { tip } = this;
+    if (tip.dataset["tool"] !== icon) {
+      tip.dataset["tool"] = icon;
+      tip.replaceChildren(
+        ...hints.map(([does, comes]) => {
+          const [hint, key] = [document.createElement("span"), document.createElement("kbd")];
+          key.textContent = does;
+          hint.append(key, comes);
+          return hint;
+        }),
+      );
+    }
+  }
+  /** So many buttons there is room for in the bar of the tools. */
+  static countIn(wide: number): number {
+    const isNarrow = wide < WIDE;
+    const lines = 26;
+    return Math.floor((wide - EDGE * 2 - PAD * 2 - lines) / (isNarrow ? THUMB : BUTTON));
+  }
+  fit(wide: number): void {
+    const room = wide - EDGE * 2;
+    this.all.forEach((bar) => bar.fit(room));
+  }
+  /** Brings the bar of what is selected to that. `rect` is where one sees it in the window. It's called with each picture. */
+  place(rect: Rect | undefined, isPage: boolean, pane: Pane): void {
+    const { element } = this.about;
+    element.classList.toggle("away", rect === undefined);
+    if (!rect || element.hidden || pane.wide < WIDE) {
+      this.put("");
+      return;
+    }
+    const { offsetWidth: wide, offsetHeight: high } = element;
+    const [left, right] = [EDGE, pane.wide - (pane.right ?? 0) - EDGE - wide];
+    const [top, bottom] = [pane.top - NAME, pane.high - pane.bottom - high];
+    const above = rect.y - OUT - high - (isPage ? NAME : 0);
+    const below = end(rect, 1) + OUT;
+    const y =
+      above >= top
+        ? above
+        : below <= bottom
+          ? below
+          : Math.max(top, Math.min(rect.y + OUT, bottom));
+    const x = Math.max(left, Math.min(rect.x + rect.wide / 2 - wide / 2, right));
+    element.classList.toggle("down", y < pane.high / 2);
+    this.put(`translate(${Math.round(x)}px, ${Math.round(y)}px)`);
+  }
+  private put(transform: string): void {
+    if (transform !== this.stands) {
+      this.stands = transform;
+      this.about.element.style.transform = transform;
+    }
+  }
+
+  // --- their panels
+
+  get isOpen(): boolean {
+    return this.keys.isOpen || this.all.some(({ isOpen }) => isOpen);
+  }
+  /** Somebody types in one of them. */
+  get isTyping(): boolean {
+    return this.all.some(({ isTyping }) => isTyping);
+  }
+  close(): void {
+    this.keys.close();
+    this.all.forEach((bar) => bar.close());
+  }
+  /** Opens the panel of this button, or closes it. That's for a key of the board. */
+  turn(icon: Icon): void {
+    this.foot.turn(icon);
+  }
+}

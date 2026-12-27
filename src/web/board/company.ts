@@ -76,7 +76,7 @@ export class Company {
           return;
         }
         this.others.films.finish();
-        if (this.following.whom && !panel.bar.isOpen) {
+        if (this.following.whom && !panel.bars.isOpen) {
           this.following.stop();
           event.preventDefault();
           event.stopImmediatePropagation();

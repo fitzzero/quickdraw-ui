@@ -45,6 +45,8 @@ const DRAWN = {
   lock: '<rect x="5" y="10" width="12" height="8" rx="2"/><path d="M8 10V7a3 3 0 016 0v3"/>',
   nearer: '<path d="M5 11h12M11 5v12"/>',
   further: '<path d="M5 11h12"/>',
+  /** That one is a number. */
+  zoom: "",
   keys: '<rect x="2.5" y="6" width="17" height="10.5" rx="2"/><path d="M6 9.5h.01M9.3 9.5h.01M12.700 9.5h.01M16 9.5h.01M7.500 13h7"/>',
   more: '<path d="M5 11h.01M11 11h.01M17 11h.01" stroke-width="3"/>',
 } as const satisfies Signs & Readonly<Record<string, string>>;

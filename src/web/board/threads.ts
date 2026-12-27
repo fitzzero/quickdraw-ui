@@ -18,7 +18,7 @@ export interface Covered {
 }
 const NOTHING: Covered = { right: 0, bottom: 0 };
 /** On a phone, the panel takes this share of what one sees: without a keyboard, and with one. */
-const [HALF, ABOVE] = [0.5, 0.58];
+const [HALF, ABOVE] = [0.46, 0.58];
 
 export interface Around {
   readonly surface: Surface;
@@ -172,11 +172,10 @@ export class Threads implements Talking {
     if (isOpen && clientWidth < NARROW) {
       const { seen } = board;
       const high = Math.round(Math.min(clientHeight * HALF, seen * ABOVE));
-      const low = Math.max(0, Math.round(clientHeight - seen));
+      // It stands above the tools, or above the keyboard, whichever is higher.
+      const low = Math.round(Math.max(board.covered.bottom + EDGE, clientHeight - seen + EDGE));
       view.element.style.setProperty("--high", `${high}px`);
       view.element.style.setProperty("--low", `${low}px`);
-      // Without a keyboard, there can be a bar of the phone itself.
-      view.element.style.setProperty("--rim", low > 0 ? "0px" : "env(safe-area-inset-bottom)");
       covered = { right: 0, bottom: high + low };
     } else if (isOpen) {
       covered = { right: view.element.offsetWidth + EDGE, bottom: 0 };
@@ -252,7 +251,7 @@ export class Threads implements Talking {
   get isWriting(): boolean {
     return this.view.field.hasFocus;
   }
-  begin(on: string): void {
+  begin(on?: string): void {
     this.talks.open();
     this.write(on);
   }
@@ -310,7 +309,7 @@ export class Threads implements Talking {
       this.slash(event);
       return;
     }
-    const isElsewhere = surface.act !== undefined || board.bar.isOpen || this.isTyping;
+    const isElsewhere = surface.act !== undefined || board.bars.isOpen || this.isTyping;
     // Whoever has selected something since then means that first.
     const isPicked = surface.selected !== undefined && surface.selected !== before;
     if (isOpen && !this.hasFocus && !isElsewhere && !isPicked) {

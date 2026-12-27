@@ -20,6 +20,7 @@ export class Keyboard {
   private readonly field: Field;
   private readonly hand: Hand;
   private readonly panel: Panel;
+  private isPushing = false;
   /** Where the view was, once it had to go up. */
   private before: View | undefined;
 
@@ -28,21 +29,52 @@ export class Keyboard {
     [this.hand, this.panel] = [hand, panel];
     this.clipboard = new Clipboard(surface, field, panel, signal);
     panel.board.addEventListener("keydown", (event) => this.key(event), { signal });
+    // Whoever has just come has nothing in the focus yet, and can still choose a tool. An app can have such a key for
+    // something else.
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        const { key, ctrlKey, metaKey, altKey, defaultPrevented } = event;
+        const isFree = document.activeElement === document.body && !defaultPrevented;
+        const isPlain = key.length === 1 && key !== " " && !(ctrlKey || metaKey || altKey);
+        if (isFree && isPlain) {
+          panel.board.focus({ preventScroll: true });
+          this.key(event);
+        }
+      },
+      { signal },
+    );
+    window.addEventListener("keyup", ({ key }) => key === " " && this.push(false), { signal });
+    window.addEventListener("blur", () => this.push(false), { signal });
     for (const name of ["resize", "scroll"] as const) {
       window.visualViewport?.addEventListener(name, () => surface.ears.wake(), { signal });
     }
   }
+  /** As long as somebody holds the space, a hand pushes the board. */
+  private push(isDown: boolean): void {
+    if (isDown !== this.isPushing) {
+      this.isPushing = isDown;
+      this.hand.push(isDown);
+    }
+  }
   private key(event: KeyboardEvent): void {
     const { surface, field, hand, panel } = this;
-    if (event.key === "Escape" && (surface.act || panel.bar.isOpen)) {
+    const isBoard = panel.focused === panel.board;
+    if (event.key === "?" && !field.isOpen && !panel.focused?.matches("input, textarea")) {
+      panel.bars.keys.turn();
+      event.preventDefault();
+    } else if (event.key === " " && isBoard) {
+      this.push(true);
+      event.preventDefault();
+    } else if (event.key === "Escape" && (surface.act || panel.bars.isOpen)) {
       // One press ends one thing. What is selected stays that.
       hand.cancel();
-      panel.bar.close();
+      panel.bars.close();
       if (!panel.focused) {
         panel.board.focus({ preventScroll: true });
       }
       event.preventDefault();
-    } else if (panel.focused === panel.board || event.ctrlKey || event.metaKey) {
+    } else if (isBoard || event.ctrlKey || event.metaKey) {
       // With a button of the bar in the focus, Enter presses that one.
       if (takeKey(event, surface, field)) {
         event.preventDefault();
@@ -53,7 +85,7 @@ export class Keyboard {
   step(): void {
     const { surface, field, panel } = this;
     const { view } = surface;
-    panel.lift(panel.bar.isTyping ? panel.board.clientHeight - panel.seen : 0);
+    panel.lift(panel.bars.isTyping ? panel.board.clientHeight - panel.seen : 0);
     const by = field.placed ? end(field.placed, 1) + ROOM - panel.seen : 0;
     if (by > 1) {
       this.before ??= view;

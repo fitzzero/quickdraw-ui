@@ -27,7 +27,7 @@ export class Link {
     this.leave = wire.line?.(({ isUp, canDraw }) => {
       this.isUp = isUp;
       if (canDraw !== surface.canDraw) {
-        surface.canDraw = canDraw;
+        surface.let(canDraw);
         heard.onLevel();
         // Nobody has to hear how it begins.
         if (surface.strokes.hasCome) {

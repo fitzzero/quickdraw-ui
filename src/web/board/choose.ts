@@ -1,5 +1,5 @@
-// The panel above the bar: what a box can be, what the bar has no room for, or a list of pages. It opens upwards,
-// near the thumb. Something else can stand above all of that, such as a field to type in. The bar fills it, and
+// The panel of a bar: what a box can be, what the bar has no room for, or a list of pages. It opens above the bar, near the
+// thumb, or below one that stands at the top. Something else can stand above all of that, such as a field to type in. The bar fills it, and
 // knows what a press on each of them does.
 import { put } from "#web/board/put";
 import { EDGE, PAD } from "#web/board/style";
@@ -40,12 +40,13 @@ export class Choose {
     element.setAttribute("aria-label", says);
     // Right above its button, but never out of the window.
     const room = bar.parentElement?.clientWidth ?? 0;
+    const first = leftOf(bar) - leftOf(bar.parentElement ?? bar);
     // While somebody types in its head, it stays as wide, however many buttons there are.
     const across = head ? ACROSS : Math.min(ACROSS, all.length);
     const wide = Math.min(across * WIDE + PAD * 2, room - EDGE * 2);
-    const middle = bar.offsetLeft + above.offsetLeft + above.offsetWidth / 2;
+    const middle = first + above.offsetLeft + above.offsetWidth / 2;
     const left = Math.max(EDGE, Math.min(middle - wide / 2, room - EDGE - wide));
-    Object.assign(element.style, { left: `${left - bar.offsetLeft}px`, width: `${wide}px` });
+    Object.assign(element.style, { left: `${left - first}px`, width: `${wide}px` });
   }
   /** The arrows go from one to the next, also up and down. */
   private key(event: KeyboardEvent): void {
@@ -76,6 +77,7 @@ export class Choose {
     }
   }
 }
+const leftOf = (element: HTMLElement): number => element.getBoundingClientRect().left;
 /** The one beside this one. Up and down, it's the nearest in the row above or below, as one sees them. */
 function nextTo(all: readonly HTMLElement[], at: number, key: string): HTMLElement | undefined {
   if (key === "ArrowLeft" || key === "ArrowRight") {
