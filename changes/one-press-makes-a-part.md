@@ -5,5 +5,6 @@
 - **On a board, a part is as large as on the first page that shows it,** and the editor says so: "616, as on Landing". Whoever pulls its edge gives it a size of its own, and that counts on all pages that don't say another one. When somebody tries a part, it's just as large.
 - **A menu can stand at a button in a part that its page shows:** `Menu: over Home, below Bar.More`. A dialog in a part can lie over a page. Neither can be between two screens, as before.
 - **Two boxes share the rest,** also when one of them only has that from the part it shows.
+- **For a finger, the menu at the hand shows all of its lines at once.** The last ones were below its edge, and nothing said so.
 - **For an agent:** the answer to `move Home.Card: to the top level` names the line with which its old place shows it: `add Home.Card: same as Card, after Bar`. Without that, the page has a hole.
 - **For whoever uses `tryPage` alone:** `leastOf` says how large a page is at least, where its box doesn't.
