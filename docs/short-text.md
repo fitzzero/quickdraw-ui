@@ -1,0 +1,90 @@
+# A drawing as short text
+
+One drawing, two notations. [Typed code](drawing.md) is what a repository keeps, because the compiler refuses a wrong word. The short text is for the board and for talking: one line a box, and any agent reads it at first sight. Both say the same fourteen things and nothing else: no conditions, no loops, no expressions.
+
+`readText` and `writeText` from `/bones` go from one to the other, and nothing gets lost on the way there and back.
+
+## The fourteen
+
+|                        | The short text                                                 | Typed code                                                                                    |
+| ---------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 1 box                  | `Name: fact, fact`                                             | `Name: box.fact.fact`                                                                         |
+| 2 inside               | indented below it. In an address a dot says so: `Home.Sidebar` | in the brackets of the box around it: `column({ … })`                                         |
+| 3 screen               | `Home: screen, 1280 x 800`                                     | `Home: screen.wide(1280).high(800)({ … })`                                                    |
+| 4 side by side         | `row`. Without it, from top to bottom                          | `row({ … })` or `column({ … })`, also `service.column({ … })`. Only a screen may leave it out |
+| 5 kind                 | `Save: button`, `Mute: switch, on`, `Send: button, disabled`   | `Save: button`, `Mute: toggle.on`, `Send: button.disabled`                                    |
+| 6 words                | `Save: button "Save changes"`, `Who: text "Ada", example`      | `Save: button("Save changes")`, `Who: text("Ada").example`                                    |
+| 7 size                 | `280 wide`, `64 high`, `12 thick`, `rest`                      | `.wide(280)`, `.high(64)`, `.thick(12)`, `.rest`                                              |
+| 8 many                 | `many`                                                         | `.many`                                                                                       |
+| 9 state                | `only in empty`                                                | `.onlyIn("empty")`, or `.states({ empty: { … } })` when all inside have one                   |
+| 10 scrolls             | `scrolls`, `scrolls from the end`                              | `.scrolls`, `.scrollsFromTheEnd`                                                              |
+| 11 over                | `over Home`                                                    | `.over("Home")`                                                                               |
+| 12 place               | `top middle`, `400 behind Home`, `turned 30 left`, `below Me`  | `.at("top middle")`, `.behind("Home", 400)`, `.turned(30, "left")`, `.below("Me")`            |
+| 13 the same part again | `same as Home.Sidebar`                                         | `same("Home.Sidebar")`                                                                        |
+| 14 arrow               | at the end: `Save -> Confirm: opens`                           | at the box it starts from: `.to("Confirm", "opens")`                                          |
+
+The names of two kinds are others in typed code: a switch is a `toggle` there, because `switch` is taken, and a 3D model is a `model`, because a name can't start with a number. [The words of a drawing](drawing.md) says what each word means.
+
+## The short text on one page
+
+```
+One line is one box.
+ 1 box       Name: fact, fact. The name comes first, then the facts in any order
+ 2 inside    lines indented below a box are inside it. In an address a dot says so: Home.Sidebar
+ 3 screen    Home: screen, 1280 x 800
+ 4 row       what is inside goes from left to right. Without it, from top to bottom.
+             A box called Row or Column only puts others in order and shows nothing itself.
+             One called Main is what the page is about, without its menu and bar
+ 5 kind      title, text, picture, button, link, field, switch, 3D model,
+             service, database, files, queue, job, external.
+             on: a switch that is on, or the button or link of the page one is on, such as a tab.
+             disabled: a button, link, field or switch that is there but can't be used
+ 6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too.
+             Links, fields and switches say something as well: "Mute": switch.
+             example: whatever only the app knows, such as a name, a number or a time. Who: text "Ada", example.
+             Count: text "12 people", example. In a list each row says its own. Without `example`, all of them say "Ada"
+ 7 size      280 wide, 64 high, 12 thick (a solid slab). Without a size a box is as big as what is inside,
+             and across it fills the box around it. But in a row, a button, link, field or switch
+             keeps its own height, in the middle, and so does a picture or 3D model with a height.
+             rest: all the room the others leave
+ 8 many      one is drawn, any number can be there
+ 9 state     only in empty: there only in the state "empty" of the box around it
+10 scrolls   it can hold more than fits, and opens at its first entry.
+             scrolls from the end: it opens at its last one, such as the newest message of a chat
+11 over      over Home: lies on Home and takes no room. It covers all of it, unless it has a size or a place
+12 place     middle, left, right, top, bottom, top left, top middle, bottom middle, left middle, right middle:
+             it sits there, only as big as what is inside. turned 30 left. 400 behind Home, in front of Home,
+             right of Home, left of Home, above Home, below Home.
+             A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line.
+             That can be a button in a part that Home shows, too: below Bar.More
+13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages
+14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
+A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
+If one of the two is inside the other, the name alone means the outer one.
+In an arrow and in an address a name stands without quotes.
+```
+
+## Small changes
+
+Agents send these in place of a whole text. They are orders to a tool, and never stand in a drawing. `PAGE` from `/bones` is both of these pages as one text, for whoever hands them to an agent.
+
+```
+add Toolbar.Print: button "Print", after Save     or: first, last, before Save. Without it: last
+set Toolbar.Save: 120 wide, not many              changes only what it names. "not" takes a fact away
+move Stats: into Header, first                    or: after Save. Two neighbors swap places that way
+rename Explorer: Files                            everything that points to it follows
+remove Stats                                      with everything inside
+add Save -> Confirm: opens
+remove Save -> Confirm
+add Shop.Totals: row                              with everything that is indented below it
+  Sum: text "Sum", rest
+  Amount: text "$12"
+add Print: button, after Question                 a neighbor says where, so it needs no address
+move Confirm: to the top level                    out of the box it's in. There, it's a part for all pages
+add Panel.Confirm: same as Confirm                so its old place still shows it
+add Save -> Confirm: closes                       if it's there already, it says this now
+```
+
+**They're read kindly.** `box` for a plain box, a comma in place of the first colon, `64px high`, `at bottom`, quotes around a name and a list with numbers all do no harm. What nobody understands is left out, and the answer names it: ``line 3: I don't know `red`, so it's left out``. An address that fits no box, or two, is never guessed.
+
+**`change(tree, lines)` from `/bones` does them,** and says for each one what it did and what takes it back. It never throws. A board sends the same changes as data.

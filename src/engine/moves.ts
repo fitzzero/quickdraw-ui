@@ -429,7 +429,9 @@ function* goings({ was, stood, now, known, by }: Change, scale: number): Generat
       yield { row, before, from: at, to: at, level: STILL };
     }
   }
-  const went = elsewhere(known.map(({ row }) => row));
+  // When two change places, the one that rises goes over the other: it has more votes now, or a new message.
+  const fromTheEnd = known.map(({ row }) => row).reverse();
+  const went = elsewhere(fromTheEnd, ({ number }) => -number);
   const reach = list.cells.reach * scale;
   for (const { row, before, place } of known) {
     const isAway = went.has(row);

@@ -9,19 +9,20 @@ export interface Said {
 }
 /** Files that somebody read once. All compilers share them. */
 const KNOWN = ts.createDocumentRegistry();
+/** Counts the texts of all compilers together. With the same number, a second one would get the text of the first. */
+let texts = 0;
 export class Compiler {
   readonly editor: ts.LanguageService;
   readonly file: string;
   /** What stands in that file. */
   code = "";
   private version = 0;
-  constructor(file: string) {
+  /** The shared files know no browser, and neither does what it reads. A page of an app takes `tsconfig.json`. */
+  constructor(file: string, settings = "tsconfig.shared.json") {
     this.file = resolve(file);
     const read = (name: string): string | undefined =>
       name === this.file ? this.code : ts.sys.readFile(name);
-    const { config } = ts.readConfigFile("tsconfig.shared.json", (name) =>
-      ts.sys.readFile(name),
-    ) as {
+    const { config } = ts.readConfigFile(settings, (name) => ts.sys.readFile(name)) as {
       config: unknown;
     };
     const { options } = ts.parseJsonConfigFileContent(config, ts.sys, resolve("."));
@@ -44,7 +45,7 @@ export class Compiler {
   /** Puts another text into the file. */
   open(code: string): void {
     this.code = code;
-    this.version += 1;
+    this.version = ++texts;
   }
   /** What the compiler says about it, each time with its line. */
   check(code: string): readonly Said[] {
