@@ -27,8 +27,11 @@ function lightUp(over: Over, surface: Surface, path: string, light: Light, lette
     return;
   }
   const at = numberOf(page, path);
-  if (at > 0) {
-    over.light(sheet, cellAt(page, at), light);
+  if (at !== 0) {
+    // Somebody can have deleted that box right after they have drawn in it.
+    if (at > 0) {
+      over.light(sheet, cellAt(page, at), light);
+    }
     return;
   }
   // Those of a page stand beside its name.

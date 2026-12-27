@@ -151,10 +151,11 @@ export class Surface {
   /** Brings what one sees in line with the drawing. What a hand has to do with can have another address now. */
   private settle(to: Follow): void {
     const { shown, notes } = this.copy;
-    const { picked, hovered, below, noted, led, act, ears } = this;
+    const { picked, hovered, turning, below, noted, led, act, ears } = this;
     const now = picked && to(picked);
     this.picked = now && entryAt(shown, now) ? now : undefined;
     this.hovered = hovered && arrowNow(hovered, to);
+    this.turning = turning && { ...turning, path: to(turning.path) };
     this.below = below && to(below);
     this.noted = noted && notes.has(noted) ? noted : undefined;
     const name = led && arrowNow(led, to);
