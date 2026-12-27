@@ -5,8 +5,8 @@ import { asks, type Thing } from "#board/thing";
 import { BACK_END, isPart, type Kind } from "#bones/tree";
 import type { Icon } from "#web/board/icons";
 
-/** What a click and a pull do: they push the board, select and carry, make something, or say something. */
-type Does = "push" | "select" | "page" | "make" | "arrow" | "say";
+/** What a click and a pull do: they push the board, select and carry, try a page, make something, or say something. */
+type Does = "push" | "select" | "try" | "page" | "make" | "arrow" | "say";
 /** What somebody does with it, and what comes of that. */
 export type Hint = readonly [does: string, comes: string];
 /** Whatever somebody pulls clicks into something, unless they hold this key. */
@@ -33,6 +33,10 @@ const HAND: Tool = {
     ["Space", "does the same while you hold it"],
   ],
 };
+const TRY: Tool = {
+  ...{ icon: "try", says: "Try", keys: "g", does: "try" },
+  hints: [["Click", "a page, and it works like an app"]],
+};
 /** One that makes something is called by that. */
 const makes = (thing: Kind, keys: string): Tool => ({
   ...{ icon: thing, says: wordFor(thing), keys, does: "make", thing },
@@ -47,7 +51,7 @@ export const standsAlone = ({ does, thing }: Tool): boolean =>
   does === "page" || (does === "make" && (thing === undefined || isPart(thing)));
 /** What stands in the bar, in groups with a line between them. */
 export const GROUPS: readonly (readonly Tool[])[] = [
-  [HAND, SELECT],
+  [HAND, SELECT, TRY],
   [
     {
       ...{ icon: "screen", says: "Page", keys: "p", does: "page" },
@@ -91,8 +95,8 @@ export const MORE: readonly Tool[] = [
   makes("model", ""),
   ...BACK_END.map((kind) => makes(kind, "")),
 ];
-/** Whoever may only look has these two. */
-const LOOKING: readonly Tool[] = [HAND, SELECT];
+/** These change nothing. So whoever may only look has them, too. */
+const LOOKING: readonly Tool[] = [HAND, SELECT, TRY];
 const ALL: readonly Tool[] = [...GROUPS.flat(), ...MORE];
 
 export class Tools {
@@ -116,7 +120,7 @@ export class Tools {
   }
   /** Whether nothing is drawn with it. So one can do that from each side. */
   get isLooking(): boolean {
-    return ["push", "select", "say"].includes(this.chosen.does);
+    return ["push", "select", "try", "say"].includes(this.chosen.does);
   }
   /** Whether somebody may draw, or only look. */
   let(canDraw: boolean): void {

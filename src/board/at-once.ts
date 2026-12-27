@@ -1,8 +1,8 @@
 // What somebody has selected at once, by names: pages and sentences, or boxes of one page. A sentence is called by its
 // number, with a mark before it that no page can have.
-import { around, entryAt, isIn } from "#bones/address";
+import { around, isIn } from "#bones/address";
 import type { Tree } from "#bones/tree";
-import { seeing, type States } from "#board/states";
+import { isOnTop, seeing, type States } from "#board/states";
 
 // Which of them one sees at once is a matter of the states that somebody looks at.
 export {
@@ -83,7 +83,7 @@ export interface Seen {
 /** The nearest box around this one that lies on top, or the box itself. */
 export function topOf(tree: Tree, path: string): string | undefined {
   let top = path;
-  while (top && entryAt(tree, top)?.box.over === undefined) {
+  while (top && !isOnTop(tree, top)) {
     top = around(top);
   }
   return top || undefined;
@@ -100,8 +100,8 @@ export function seenAtOnce(tree: Tree, states: States, names: readonly string[])
     const isStill =
       next === seen.states || seen.names.every((one) => seeing(tree, next, one) === next);
     const { over = top } = seen;
-    const isOnTop = top === undefined || over === undefined || isIn(top, over) || isIn(over, top);
-    if (isStill && isOnTop) {
+    const isSame = top === undefined || over === undefined || isIn(top, over) || isIn(over, top);
+    if (isStill && isSame) {
       const deepest = top !== undefined && (over === undefined || isIn(top, over)) ? top : over;
       seen = { states: next, over: deepest, names: [...seen.names, name] };
     }

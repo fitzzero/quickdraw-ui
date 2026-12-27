@@ -3,7 +3,8 @@
 import { expect, type Page, test } from "playwright/test";
 import type { Setter, State } from "../demo/team/main";
 
-type Hatch = Window & { heard: Set<string>; set: Setter<State> };
+/** The words of all pictures, and those of the page itself. */
+type Hatch = Window & { drawn: Set<string>; heard: Set<string>; set: Setter<State> };
 
 /**
  * Hears every word that a picture is made of, and every one that comes into a page, from the very beginning. So nothing
@@ -11,26 +12,33 @@ type Hatch = Window & { heard: Set<string>; set: Setter<State> };
  */
 async function listen(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const heard = new Set<string>();
-    Object.assign(window, { heard });
-    const hear = (words: string): void => {
-      words.split(/[^\p{L}]+/u).forEach((word) => heard.add(word));
+    const [drawn, heard] = [new Set<string>(), new Set<string>()];
+    Object.assign(window, { drawn, heard });
+    const hear = (all: Set<string>, words: string): void => {
+      words.split(/[^\p{L}]+/u).forEach((word) => all.add(word));
     };
     for (const { prototype } of [CanvasRenderingContext2D, OffscreenCanvasRenderingContext2D]) {
       const { fillText } = prototype;
       prototype.fillText = function (this: CanvasRenderingContext2D, ...of) {
-        hear(of[0]);
+        hear(drawn, of[0]);
         fillText.apply(this, of);
       };
     }
     // Names that only a screen reader says are words, too.
-    new MutationObserver(() => hear(document.documentElement.outerHTML)).observe(document, {
+    new MutationObserver(() => hear(heard, document.documentElement.outerHTML)).observe(document, {
       ...{ subtree: true, childList: true, characterData: true, attributes: true },
     });
   });
 }
-const heardOn = (page: Page, words: readonly string[]): Promise<readonly string[]> =>
-  page.evaluate((all) => all.filter((word) => (window as unknown as Hatch).heard.has(word)), words);
+const among = (
+  page: Page,
+  where: "drawn" | "heard",
+  words: readonly string[],
+): Promise<readonly string[]> =>
+  page.evaluate(
+    ([from, all]) => all.filter((word) => (window as unknown as Hatch)[from].has(word)),
+    [where, words] as const,
+  );
 const EXAMPLES = ["Attic", "Zora"];
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -60,8 +68,10 @@ for (const isPlain of [false, true]) {
     await expect(page.getByText("Jonas", { exact: true })).toBeVisible();
     await expect(page.getByText("Here", { exact: true })).toBeVisible();
     const real = ["Kitchen", "Cleo", "Nothing", "Cellar", "Jonas", "Here"];
-    expect(await heardOn(page, real)).toEqual(real);
-    expect(await heardOn(page, EXAMPLES)).toEqual([]);
+    expect(await among(page, "heard", real)).toEqual(real);
+    expect(await among(page, "heard", EXAMPLES)).toEqual([]);
+    expect(await among(page, "drawn", real)).toEqual(isPlain ? [] : real);
+    expect(await among(page, "drawn", EXAMPLES)).toEqual([]);
   });
 }
 

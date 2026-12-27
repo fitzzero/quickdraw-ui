@@ -7,7 +7,7 @@ import { Clicks } from "#web/board/clicks";
 import { cursorFor, hoveredBy, pulled, push } from "#web/board/does";
 import { find } from "#web/board/find";
 import type { Desk, Press } from "#web/board/press";
-import { type Plan, planFor } from "#web/board/make";
+import { isPlan, planFor } from "#web/board/make";
 import type { Surface } from "#web/board/surface";
 import { Zoom } from "#web/board/zoom";
 
@@ -286,12 +286,12 @@ export class Hand {
   }
   private plan(press: Press | undefined): void {
     const { surface, desk } = this;
-    if (surface.camera) {
-      // Nobody makes anything from there.
+    const { plan } = surface;
+    if (surface.camera || (plan !== undefined && !isPlan(plan))) {
+      // Nobody makes anything from there, or while a preview is shown.
       return;
     }
-    const { plan } = surface;
-    const isStill = press && (plan as Plan | undefined)?.isOn(press.target?.sheet);
+    const isStill = press && isPlan(plan) && plan.isOn(press.target?.sheet);
     if (!isStill) {
       surface.plan = press && planFor(press, surface, desk);
     }

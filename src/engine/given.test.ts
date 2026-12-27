@@ -215,6 +215,31 @@ it("shows a part used again when code says the state of that part", () => {
   expect(seen(partOf(fill(game, "Watch", { is: null, World })))).toEqual(["Watch"]);
 });
 
+it("opens and closes a borrowed dialog, and it lies over the page that borrows it", () => {
+  const chat = drawing({
+    Desk: screen({
+      Places: column({ Home: link("Home") }),
+      Menu: column.over("Places")({ Leave: button("Leave") }),
+      Confirm: column.over("Desk").at("middle")({ Yes: button("Yes") }),
+    }),
+    Phone: screen({
+      Side: same("Desk.Places"),
+      Menu: same("Desk.Menu"),
+      Confirm: same("Desk.Confirm"),
+    }),
+  });
+  const shown = (Confirm: { readonly Yes: () => void } | null): Part =>
+    partOf(fill(chat, "Phone", { Side: { Home: "/" }, Menu: null, Confirm }));
+  expect(seen(shown(null))).toEqual(["Phone", "Side", "Home: Home"]);
+  const { list, isThere } = shown({ Yes: nothing });
+  const [confirm, menu] = ["Confirm", "Menu"].map((name) =>
+    list.cells.find(({ box }) => box.name === name),
+  ) as [Cell, Cell];
+  expect([isThere[confirm.at], confirm.up, confirm.isDialog]).toEqual([true, 0, true]);
+  // What the menu lies over is borrowed as well, so it lies over that here.
+  expect(list.cells[menu.up]?.box.name).toBe("Side");
+});
+
 it("asks the box that something is written in, not only the one it lies over", () => {
   const map = drawing({
     Home: screen({

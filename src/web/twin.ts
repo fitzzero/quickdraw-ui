@@ -9,10 +9,10 @@ import type { Rows } from "#draw/needs";
 import type { Checks } from "#engine/checks";
 import type { Spot } from "#engine/flesh";
 import { givenTo, handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
-import { List } from "#engine/list";
+import { type Id, List } from "#engine/list";
 import { type Cell, type Cells, isLifted, nameOf, type Page } from "#engine/page";
 import { type Attributes, labelOf, pageHtml, placeOf, rowHtml, saidOf } from "#twin/html";
-import { focusedIn, focusFirst, isMarked } from "#web/focus";
+import { focusedIn, focusFirst, isMarked, moveBefore } from "#web/focus";
 import { setStop, sightOf } from "#web/rows";
 import { holdStill } from "#web/still";
 
@@ -99,6 +99,16 @@ export class Twin {
   /** The rows that exist. */
   rowsAt(part: Part, at: number): readonly Part[] {
     return this.listAt(part, at)?.rows ?? [];
+  }
+  /** The list that a row stands in. The page itself stands in none. */
+  homeOf(part: Part): Spot | undefined {
+    return this.held.get(part)?.home;
+  }
+  /** The row of the item with this id. In a long list it comes right now, if it isn't there yet. */
+  rowWith(home: Spot, id: Id): Part | undefined {
+    const list = this.listAt(home.part, home.at);
+    const number = list?.numberOf(id) ?? -1;
+    return number >= 0 && this.rowTo(home, number) ? list?.there.get(number) : undefined;
   }
   boxAt(element: Element | null | undefined): Spot | undefined {
     return element ? this.boxes.get(element) : undefined;
@@ -431,7 +441,11 @@ export class Twin {
   /** What else an element says, such as whether a button can be pressed. Says whether it looks different. */
   private say(part: Part, cell: Cell): boolean {
     const { box, at, holds } = cell;
-    const isField = box.kind === "field" && !holds;
+    const isField = box.kind === "field";
+    if (isField && holds) {
+      // Where other boxes stand in it, there is nothing to type into, and `boxHtml` says nothing either.
+      return false;
+    }
     const element = isField ? this.fieldAt(part, at) : this.elementAt(part, at);
     const isOther = this.setAll(element, saidOf(part, cell));
     return (isField && this.write({ part, at })) || isOther;
@@ -585,11 +599,3 @@ const canLift = ({ cells }: Cells): boolean =>
   cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));
 const NOTHING: Change = { parts: new Set(), isMoved: false };
 const NOBODY: ReadonlySet<Element> = new Set();
-/** Newer browsers can do that without taking the focus away. */
-function moveBefore(box: HTMLElement, element: Element, next: Element | null): void {
-  if ("moveBefore" in box && element.parentElement === box) {
-    (box.moveBefore as (element: Element, next: Element | null) => void)(element, next);
-  } else {
-    box.insertBefore(element, next);
-  }
-}

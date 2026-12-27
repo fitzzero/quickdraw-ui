@@ -94,7 +94,7 @@ function takeWithCtrl(event: KeyboardEvent, surface: Surface): boolean {
   return isBack || isCopy;
 }
 function takePlain(key: string, surface: Surface, field: Field): boolean {
-  const { tools, picked, selected, several, isAdding, canDraw } = surface;
+  const { tools, picked, selected, isAdding, canDraw } = surface;
   if (key === "Escape") {
     // Of several, it lets go all at once.
     surface.isAdding = false;
@@ -105,11 +105,20 @@ function takePlain(key: string, surface: Surface, field: Field): boolean {
     remove(surface);
     return true;
   }
-  if (selected !== undefined && several.length === 0 && canDraw && key === "Enter") {
-    write(surface, field);
+  return (key === "Enter" && enter(surface, field)) || tools.chooseBy(key);
+}
+/** Tries the selected page, or goes into the words of one box. Says whether there was anything to do. */
+function enter(surface: Surface, field: Field): boolean {
+  const { tools, picked, selected, several, canDraw } = surface;
+  if (tools.now.does === "try") {
+    surface.ears.tryPage?.(picked);
     return true;
   }
-  return tools.chooseBy(key);
+  if (selected === undefined || several.length > 0 || !canDraw) {
+    return false;
+  }
+  write(surface, field);
+  return true;
 }
 function write({ picked, selected = "" }: Surface, field: Field): void {
   if (picked === undefined) {

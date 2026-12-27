@@ -1,6 +1,5 @@
 // All that one can do with what is selected. The last line of the editor has the first five of them, and the menu at the hand
 // has all.
-import { entryAt } from "#bones/address";
 import { FINGER } from "#web/board/aim";
 import {
   duplicate,
@@ -15,6 +14,7 @@ import type { Clipboard } from "#web/board/clipboard";
 import type { Field } from "#web/board/field";
 import { look } from "#web/board/look";
 import type { Option } from "#web/board/popup";
+import { isSoFor } from "#web/board/state-items";
 import type { Surface } from "#web/board/surface";
 
 export interface Doing {
@@ -93,7 +93,7 @@ export function mainOf(doing: Doing): readonly Act[] {
 /** The same, and whatever else there is. */
 export function allOf(doing: Doing): readonly Act[] {
   const { surface, clipboard } = doing;
-  const { picked, copy, several } = surface;
+  const { picked, several } = surface;
   const main = mainOf(doing);
   const [first, ...others] = main;
   if (several.length > 0) {
@@ -102,7 +102,7 @@ export function allOf(doing: Doing): readonly Act[] {
   if (picked === undefined) {
     return main;
   }
-  const isOnTop = entryAt(copy.shown, picked)?.box.over !== undefined;
+  const { isOn: isOnTop, isOff: isFixed } = isSoFor(surface, "over");
   const more: readonly Act[] = [
     {
       ...{ icon: "next", says: "Somewhere else", isApart: true, isOff: !othersOf(surface) },
@@ -110,7 +110,7 @@ export function allOf(doing: Doing): readonly Act[] {
     },
     {
       ...{ icon: "top", says: isOnTop ? "Back into the page" : "On top of the page" },
-      ...{ isOff: !picked.includes("."), onChoose: () => onTop(surface) },
+      ...{ isOff: isFixed, onChoose: () => onTop(surface) },
     },
     {
       ...{ icon: "copy", says: "Copy its address" },

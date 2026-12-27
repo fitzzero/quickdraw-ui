@@ -1,16 +1,22 @@
 // The style sheets of a page. They stand in the same document as the page, or in the same shadow root,
 // so there can be one page in each. A build may have put them there already.
 import type { Filled } from "#draw/fill";
-import { prepare } from "#engine/page";
-import type { Skin } from "#skin/skin";
+import { type Page, prepare } from "#engine/page";
+import { inDark, inLight, type Skin } from "#skin/skin";
 import { sheetsOf } from "#twin/write";
 
 export class Sheets {
+  /** Whether it's dark around the page. The sheets hold both sides of a skin, and a browser takes the one or the other. */
+  readonly night = matchMedia("(prefers-color-scheme: dark)");
   private readonly root: HTMLElement;
   private readonly home: Document | ShadowRoot;
   constructor(root: HTMLElement) {
     this.root = root;
     this.home = root.getRootNode() as Document | ShadowRoot;
+  }
+  /** The page in the side of the skin that the browser takes right now. */
+  pageIn({ drawing, screen }: Filled, skin: Skin): Page {
+    return prepare(drawing, screen, this.night.matches ? inDark(skin) : inLight(skin));
   }
   private find(what: string): NodeListOf<HTMLStyleElement> {
     return this.home.querySelectorAll<HTMLStyleElement>(`style[${what}]`);

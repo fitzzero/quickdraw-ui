@@ -1,0 +1,101 @@
+// What a test does in the pages of place-app.ts, and what it finds there.
+import { build } from "esbuild";
+import { expect, type Locator, type Page, test } from "playwright/test";
+import type { Place } from "#web/place";
+import type { App, Chat, Going, Name } from "./place-app";
+
+type Shop = Window & App;
+export const CHATS: readonly Chat[] = Array.from({ length: 200 }, (_, at) => ({
+  id: `Chat ${at}`,
+}));
+
+let code = "";
+/** Opens the app. `isPlain` leaves the drawing to the browser. */
+export async function open(page: Page, isPlain: boolean): Promise<void> {
+  if (!code) {
+    const { outputFiles } = await build({
+      ...{ bundle: true, format: "iife", target: "es2022", write: false },
+      entryPoints: ["browser/place-app.ts"],
+    });
+    code = outputFiles[0]?.text ?? "";
+  }
+  await page.goto(`/box/index.html${isPlain ? "?plain" : ""}`);
+  await page.setContent('<div id="app" style="width:900px;height:600px"></div>');
+  await page.addStyleTag({ content: "body{margin:0}" });
+  await page.addScriptTag({ content: code });
+  if (!isPlain) {
+    await expect(page.locator("canvas")).toBeVisible();
+  }
+}
+/** Whoever draws the page, it does the same. */
+export function always(name: string, use: (page: Page) => Promise<void>): void {
+  for (const isPlain of [false, true]) {
+    test(`${name} (drawn by the ${isPlain ? "browser" : "engine"})`, async ({ page }) => {
+      await open(page, isPlain);
+      await use(page);
+    });
+  }
+}
+
+export const go = (page: Page, name: Name, at?: unknown, more: Going = {}): Promise<void> =>
+  page.evaluate(([to, how]) => (window as unknown as Shop).go(to, how), [
+    name,
+    { at, ...more },
+  ] as const);
+export const set = (page: Page, chats: readonly Chat[] | undefined): Promise<void> =>
+  page.evaluate((all) => (window as unknown as Shop).set(all), chats);
+export const link = (page: Page, name: Name): Promise<void> =>
+  page.evaluate((to) => (window as unknown as Shop).link(to), name);
+export const turn = (page: Page, isNarrow: boolean): Promise<void> =>
+  page.evaluate((is) => (window as unknown as Shop).turn(is), isNarrow);
+export const seenIn = (page: Page): Promise<readonly number[]> =>
+  page.evaluate(() => (window as unknown as Shop).seen);
+/** As an app gets it back out of the address: a copy, made of text. */
+export async function placeOn(page: Page): Promise<Place> {
+  const said = await page.evaluate(() => JSON.stringify((window as unknown as Shop).place()));
+  return JSON.parse(said) as Place;
+}
+
+export const list = (page: Page): Locator => page.getByRole("group", { name: "List", exact: true });
+export const shelves = (page: Page): Locator =>
+  page.getByRole("group", { name: "Places", exact: true });
+/** The button in the row of a chat. */
+export const more = (page: Page, id: string): Locator =>
+  page
+    .locator(".r", { hasText: new RegExp(`^${id}(?!\\d)`) })
+    .getByRole("button", { name: "More" });
+
+export const scrolledTo = (view: Locator): Promise<number> =>
+  view.evaluate(({ scrollTop }) => scrollTop);
+/** The browser tells about it with the next frame, and then the engine draws. */
+export const scrollTo = (view: Locator, to: number): Promise<void> =>
+  view.evaluate(async (element, top) => {
+    element.scrollTop = top;
+    for (let left = 3; left > 0; left--) {
+      await new Promise((then) => {
+        requestAnimationFrame(then);
+      });
+    }
+  }, to);
+/** The chat that one sees at the upper edge of the list, and how much of it is cut off there. */
+export const topOf = (page: Page): Promise<readonly [id: string, cut: number]> =>
+  list(page).evaluate((view) => {
+    const { top } = view.getBoundingClientRect();
+    for (const row of view.querySelectorAll(".r")) {
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom > top + 1) {
+        const [id = ""] = /Chat \d+/.exec(row.textContent ?? "") ?? [];
+        return [id, Math.round(top - rect.top)] as const;
+      }
+    }
+    return ["", 0] as const;
+  });
+/** How far below the upper edge of the list a chat begins. */
+export const standsAt = (page: Page, id: string): Promise<number> =>
+  list(page).evaluate((view, name) => {
+    const row = [...view.querySelectorAll(".r")].find(
+      (one) => /Chat \d+/.exec(one.textContent ?? "")?.[0] === name,
+    );
+    const { top = Number.NaN } = row?.getBoundingClientRect() ?? {};
+    return Math.round(top - view.getBoundingClientRect().top);
+  }, id);

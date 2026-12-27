@@ -132,6 +132,22 @@ export function randomTree(seed: number, hasLists = false): Tree {
   return tree;
 }
 
+/**
+ * The same page, but it scrolls, and so does every box in it that takes the rest. Nobody can draw that. But whoever tries a
+ * page in a low window gets it.
+ */
+export function scrolling({ boxes, arrows }: Tree): Tree {
+  const change = (box: Box, isPage = false): Box => {
+    const isLong = !box.row && box.inside && (isPage || (box.rest && !box.many));
+    return {
+      ...box,
+      ...(isLong && { scrolls: true as const }),
+      ...(box.inside && { inside: box.inside.map((one) => change(one)) }),
+    };
+  };
+  return { boxes: boxes.map((box) => change(box, true)), arrows };
+}
+
 const nothing = (): void => undefined;
 /** Values for a screen, as code would give them. */
 export function randomValues(tree: Tree, screen: string, seed: number): unknown {

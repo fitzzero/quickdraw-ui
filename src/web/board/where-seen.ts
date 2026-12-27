@@ -8,12 +8,33 @@ import { wordsSeen } from "#web/board/arrow-words";
 import { linesAbove, where } from "#web/board/look";
 import { seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import type { Place } from "#web/try";
 
 /** A box by its address, one of its states, or the words of an arrow by its name. */
 export function whereSeen(surface: Surface, at: string): Rect | undefined {
   const box = where(surface, at);
   // The words of an arrow are as high as the first layer of a page.
   return from(surface, box ?? wordsSeen(surface).get(at), box ? heightOf(surface, at) : STEP);
+}
+/** Where a page would be from the front, and what looking from here does to that. So something else can lie right on it. */
+export function placeSeen(surface: Surface, page: string): Place | undefined {
+  const rect = where(surface, page);
+  const { camera, pane, view } = surface;
+  if (!rect || !camera) {
+    return rect;
+  }
+  const { right, down, up } = camera;
+  const height = faceOf(surface, page) * view.zoom * camera.rise;
+  const matrix = [
+    ...[right[0], right[1], 0, right[2]],
+    ...[down[0], down[1], 0, down[2]],
+    ...[0, 0, 1, 0],
+    ...[up[0] * height, up[1] * height, 0, 1 + up[2] * height],
+  ];
+  // The camera counts from the middle of the window.
+  const [x, y] = [pane.wide / 2, pane.high / 2];
+  const turned = `translate(${x}px, ${y}px) matrix3d(${matrix.join()}) translate(${-x}px, ${-y}px)`;
+  return { ...rect, turned };
 }
 /** The upper right corner of a box. Its pins stand there, and the names of others who have selected it. */
 export function cornerSeen(surface: Surface, path: string): Point | undefined {

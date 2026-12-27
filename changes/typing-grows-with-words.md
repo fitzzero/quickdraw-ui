@@ -1,0 +1,1 @@
+- **Typing into a box on a board:** the box grows with its words and its neighbors make room while one types or composes, the field lies right over it with letters at least 16 pixels large, and nothing jumps when one is done.

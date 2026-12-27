@@ -1,8 +1,8 @@
 // Draws the board, one picture for each frame in which something has changed. In between it does nothing.
+import { Card } from "#web/board/card";
 import type { Company } from "#web/board/company";
 import type { Field } from "#web/board/field";
-import { markAside } from "#web/board/mark-aside";
-import { mark } from "#web/board/marks";
+import { mark, markAside } from "#web/board/marks";
 import { type Paint, READABLE } from "#web/board/paint";
 import { Painting } from "#web/board/painting";
 import { onPaper } from "#web/board/print";
@@ -14,9 +14,15 @@ import { type BoardPainter, newBoardPainter } from "#web/letters/painter";
 const PACE = 70;
 /** So long after the last step somebody still zooms. */
 const REST = 140;
+/** So long somebody waits at most for the board to come back. */
+const LATEST = 1500;
+/** So many times it asks for a place on another canvas, and before each time it waits so much longer. */
+const [TRIES, PAUSE] = [5, 250];
 
 export class Stage {
-  private readonly canvas: HTMLCanvasElement;
+  /** The one that it draws on, and the first one, which hands press. Mostly they are the same. */
+  private canvas: HTMLCanvasElement;
+  private readonly first: HTMLCanvasElement;
   private readonly surface: Surface;
   private readonly field: Field;
   private readonly others: Company["others"];
@@ -35,6 +41,15 @@ export class Stage {
   private restsAt = 0;
   private hasDrawn = false;
   private isClosed = false;
+  /** Nobody sees the board for now. */
+  private isAway = false;
+  /** Somebody waits for the first picture after that. */
+  private onSeen: (() => void) | undefined;
+  private card: Card;
+  /** So many times it has asked for a place on another canvas since somebody has last come back. */
+  private refused = 0;
+  private isReplacing = false;
+  private readonly signal: AbortSignal;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -48,33 +63,66 @@ export class Stage {
     paint: Paint,
     before: () => void,
   ) {
-    [this.canvas, this.surface, this.before] = [canvas, surface, before];
+    [this.canvas, this.first, this.surface, this.before] = [canvas, canvas, surface, before];
     [this.field, this.others, this.voices] = [
       parts.field,
       parts.company.others,
       parts.company.voices,
     ];
-    [this.paint, this.die] = [paint, parts.die];
+    [this.paint, this.die, this.signal] = [paint, parts.die, parts.signal];
     this.painting = new Painting(paint);
     this.painter = this.newPainter();
     onDensity(() => this.wake(), parts.signal);
     onPaper(canvas, surface, () => this.paint, parts.signal);
-    canvas.addEventListener(
-      "webglcontextlost",
-      (event) => {
-        event.preventDefault();
-        this.stopWarm();
-        this.painter = undefined;
-      },
-      { signal: parts.signal },
-    );
-    canvas.addEventListener(
-      "webglcontextrestored",
-      () => {
-        this.renew(this.paint);
-      },
-      { signal: parts.signal },
-    );
+    this.card = this.cardOf(canvas);
+  }
+  private cardOf(canvas: HTMLCanvasElement): Card {
+    // By the time it says something, another one can have taken over.
+    const now = (then: () => void) => (): void => {
+      if (canvas === this.canvas) {
+        then();
+      }
+    };
+    const lost = (): void => {
+      this.stopWarm();
+      this.painter = undefined;
+    };
+    const back = (): void => this.renew(this.paint);
+    const refused = (): void => this.replace();
+    const all = { onLost: now(lost), onBack: now(back), onRefused: now(refused) };
+    return new Card(canvas, all, this.signal);
+  }
+  /**
+   * A browser can refuse to give a canvas its place back. On a busy machine, Firefox does that now and then, and that one
+   * never gets it again. So from then on a fresh one lies over the first, and hands still press that one.
+   */
+  private replace(): void {
+    if (this.isReplacing || this.refused === TRIES) {
+      return;
+    }
+    this.isReplacing = true;
+    this.refused += 1;
+    window.setTimeout(() => {
+      this.isReplacing = false;
+      if (!this.painter && !this.isClosed && !this.isAway) {
+        this.takeFresh();
+      }
+    }, PAUSE * this.refused);
+  }
+  private takeFresh(): void {
+    const { first, canvas } = this;
+    const fresh = document.createElement("canvas");
+    fresh.setAttribute("aria-hidden", "true");
+    fresh.style.pointerEvents = "none";
+    if (canvas !== first) {
+      canvas.remove();
+    }
+    first.after(fresh);
+    [this.canvas, this.card] = [fresh, this.cardOf(fresh)];
+    this.renew(this.paint);
+    if (!this.painter) {
+      this.replace();
+    }
   }
   /** Whether this browser can draw it at all. */
   get canDraw(): boolean {
@@ -94,7 +142,7 @@ export class Stage {
   }
   wake(): void {
     this.stopWarm();
-    if (this.asked === 0 && !this.isClosed) {
+    if (this.asked === 0 && !this.isClosed && !this.isAway) {
       this.asked = requestAnimationFrame((time) => this.frame(time));
     }
   }
@@ -104,6 +152,42 @@ export class Stage {
     cancelAnimationFrame(this.asked);
     this.painting.close();
     this.painter?.close();
+  }
+
+  /** Nobody sees the board from here on. */
+  sleep(): void {
+    this.isAway = true;
+    this.stopWarm();
+    cancelAnimationFrame(this.asked);
+    this.asked = 0;
+    // Whoever has just waited for the board doesn't need it any more.
+    this.onSeen?.();
+    this.onSeen = undefined;
+    if (this.card.leave()) {
+      this.painter = undefined;
+    }
+  }
+  /**
+   * One is about to see it again. Whatever has changed since then is where it belongs at once. This comes back when there is
+   * a picture of that.
+   */
+  rise(): Promise<void> {
+    if (!this.isAway) {
+      return Promise.resolve();
+    }
+    [this.isAway, this.refused] = [false, 0];
+    this.card.comeBack();
+    this.wake();
+    return new Promise((done) => {
+      this.onSeen = done;
+      window.setTimeout(() => {
+        done();
+        if (!this.painter) {
+          // The browser hasn't said anything, not even no.
+          this.replace();
+        }
+      }, LATEST);
+    });
   }
 
   private newPainter(): BoardPainter | undefined {
@@ -128,11 +212,16 @@ export class Stage {
     }
   }
 
+  /** So much time has gone by since the last picture. Whoever wants no motion gets every step at once. */
+  private pass(time: number): number {
+    const isAtOnce = this.still.matches || this.onSeen !== undefined;
+    const passed = isAtOnce ? Number.POSITIVE_INFINITY : Math.min(50, time - this.time);
+    this.time = time;
+    return passed;
+  }
   private frame(time: number): void {
     this.asked = 0;
-    // Whoever wants no motion gets every step at once.
-    const passed = this.still.matches ? Number.POSITIVE_INFINITY : Math.min(50, time - this.time);
-    this.time = time;
+    const passed = this.pass(time);
     this.before();
     const { surface, painter, canvas, paint } = this;
     const { pane } = surface;
@@ -157,6 +246,8 @@ export class Stage {
     if (painter?.isReady()) {
       this.draw(painter, isZooming);
       this.hasDrawn = true;
+      this.onSeen?.();
+      this.onSeen = undefined;
     }
     if (moves.includes(true) || isZooming || this.isWaiting) {
       this.wake();

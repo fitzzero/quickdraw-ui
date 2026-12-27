@@ -11,6 +11,23 @@ const MANY = 30;
 const SAME = 0.01;
 
 const topOf = (element: Element): number => element.getBoundingClientRect().top;
+/** Rows and other boxes, one after another, in a box that scrolls. */
+export interface Things {
+  readonly things: readonly Element[];
+  /** The number of the first one that isn't cut off at the beginning of what one sees. */
+  readonly whole: number;
+}
+/** `startOf` says where something begins, from the top or from the left. */
+export function thingsIn(view: Element, startOf: (element: Element) => number): Things {
+  const things = [...view.querySelectorAll(THINGS)].filter((one) => one.closest(".v") === view);
+  const start = startOf(view);
+  let [low, high] = [0, things.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    [low, high] = startOf(things[middle] as Element) < start ? [middle + 1, high] : [low, middle];
+  }
+  return { things, whole: low };
+}
 
 /**
  * Remembers what one sees in every box that is scrolled down. What comes back brings it to the same place
@@ -38,15 +55,9 @@ export function holdStill(root: HTMLElement): (went: ReadonlySet<Element>, zoom:
  * there comes first. Last comes the one before it: it may be all that one sees.
  */
 function seenIn(view: HTMLElement): readonly (readonly [Element, number])[] {
-  const things = [...view.querySelectorAll(THINGS)].filter((one) => one.closest(".v") === view);
+  const { things, whole } = thingsIn(view, topOf);
   const top = topOf(view);
-  let [low, high] = [0, things.length];
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    [low, high] = topOf(things[middle] as Element) < top ? [middle + 1, high] : [low, middle];
-  }
-  return [...things.slice(low, low + MANY), ...things.slice(0, low).slice(-1)].map((thing) => [
-    thing,
-    topOf(thing) - top,
-  ]);
+  return [...things.slice(whole, whole + MANY), ...things.slice(0, whole).slice(-1)].map(
+    (thing) => [thing, topOf(thing) - top],
+  );
 }

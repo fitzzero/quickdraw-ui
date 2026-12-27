@@ -1,13 +1,20 @@
 // Typing: a field of the browser that lies right over the name of a box, over the sentence that somebody writes on
 // the board, or in the bubble where somebody answers. The browser does everything about words, on a phone as well.
-import { isGiven } from "#board/labels";
 import type { Point, Rect } from "#board/rect";
 import { onPane } from "#board/view";
 import { arrowAt, arrowNow, entryAt, find } from "#bones/address";
-import { speaks } from "#bones/tree";
 import type { Follow, Tells } from "#web/board/act";
 import { seenAt } from "#web/board/arrow-words";
 import { newNote, say, sayAt, type Saying, tell, writeIn } from "#web/board/changes";
+import {
+  type BoxStyle,
+  LEAST,
+  openingOf,
+  PAD,
+  styleForCorner,
+  styleForOver,
+  TypedPreview,
+} from "#web/board/field-box";
 import { WIDEST } from "#web/board/sentences";
 import type { Surface } from "#web/board/surface";
 
@@ -22,16 +29,12 @@ type Typed =
   | { readonly led: string; readonly isNew: boolean }
   | Saying;
 
-/** With smaller letters, an iPhone comes closer by itself. */
-const LEAST = 16;
-/** The room beside its words. */
-const PAD = 6;
-
 export class Field {
   readonly element = document.createElement("textarea");
   private readonly surface: Surface;
   /** Called when nobody types any more. `isLeft` says that somebody has gone somewhere else with the focus. */
   private readonly onEnd: (isLeft: boolean) => void;
+  private readonly preview = new TypedPreview();
   private typed: Typed | undefined;
   /** Where it lies over the board, while somebody types. */
   placed: Rect | undefined;
@@ -46,7 +49,9 @@ export class Field {
     element.setAttribute("autocapitalize", "sentences");
     element.addEventListener("keydown", (event) => this.key(event), { signal });
     element.addEventListener("blur", () => this.leave(), { signal });
-    element.addEventListener("input", () => surface.ears.wake(), { signal });
+    for (const name of ["input", "compositionupdate", "compositionend"] as const) {
+      element.addEventListener(name, () => this.onInput(), { signal });
+    }
   }
   get isOpen(): boolean {
     return this.typed !== undefined;
@@ -78,10 +83,8 @@ export class Field {
       this.surface.ears.say(`That is drawn on ${page}. "Go there" shows it.`);
       return;
     }
-    const isSpoken = speaks(box.kind) && !isName;
-    // Whoever names something for the first time begins with an empty field.
-    const says = isSpoken ? (box.words ?? "") : isGiven(box) ? "" : box.name;
-    this.open({ path, isName }, says, isSpoken ? "What it says" : box.name);
+    const [says, hint] = openingOf(box, isName);
+    this.open({ path, isName }, says, hint);
     this.element.select();
   }
   /** Asks for a word at the corner of this box, such as the name of a new state. */
@@ -121,6 +124,19 @@ export class Field {
       this.typed = { ...typed, on: to(typed.on) };
     }
   }
+  /** Keeps the page's preview in line with what is typed, also after somebody else has drawn. */
+  step(): void {
+    const { typed } = this;
+    this.preview.sync(
+      this.surface,
+      typed && "isName" in typed ? typed : undefined,
+      this.element.value,
+    );
+  }
+  private onInput(): void {
+    this.step();
+    this.surface.ears.wake();
+  }
   private open(typed: Typed, says: string, hint: string): void {
     const { element, surface } = this;
     this.typed = typed;
@@ -130,6 +146,7 @@ export class Field {
     element.className = isSentence ? "sentence" : "on" in typed ? "words" : "";
     element.setAttribute("aria-label", isSentence ? "Sentence" : hint);
     element.hidden = false;
+    this.step();
     // A bubble makes room for it first.
     surface.ears.refresh();
     this.place();
@@ -156,6 +173,7 @@ export class Field {
     if (!typed) {
       return;
     }
+    this.preview.clear(surface);
     [this.typed, this.placed] = [undefined, undefined];
     element.hidden = true;
     element.blur();
@@ -190,7 +208,7 @@ export class Field {
 
   /** The field goes along with the board. It's called with each picture. */
   place(): void {
-    const { typed, surface } = this;
+    const { typed, surface, element } = this;
     if (typed && "note" in typed) {
       this.placeOn(typed.at, typed.note);
       return;
@@ -199,23 +217,18 @@ export class Field {
     if (!typed || "on" in typed) {
       return;
     }
+    const shown = element.value || element.placeholder;
     const seen = seenAt(surface, "led" in typed ? typed.led : typed.path);
     if (seen && "then" in typed) {
-      this.placeAtCorner(typed.path, seen);
+      this.style(styleForCorner(surface, typed.path, shown, seen));
     } else if (seen) {
-      this.placeOver("led" in typed ? undefined : typed.path, seen);
+      const box = "isName" in typed ? typed : undefined;
+      this.style(styleForOver(surface, box, shown, seen));
     }
-  }
-  /** Where the states of a box stand. For a page, that's above it. */
-  private placeAtCorner(path: string, { x, y, wide }: Rect): void {
-    const [own, line] = [130, LEAST * 1.75];
-    const isPage = !path.includes(".");
-    const rect = { x: x + wide - own - 4, y: isPage ? y - line - 4 : y - line / 2, wide: own };
-    this.style({ ...rect, high: line }, { size: LEAST, line, align: "left" });
   }
   /** A bubble has room for it here, and goes up for a phone's keyboard by itself. So the view needn't. */
   placeIn(slot: Rect): void {
-    this.style(slot, { size: LEAST, line: 22, align: "left" });
+    this.style({ rect: slot, size: LEAST, line: 22, align: "left" });
     this.placed = undefined;
   }
   /** A sentence stands in the field as it's going to stand on the board, with as many lines. */
@@ -230,43 +243,54 @@ export class Field {
     const [x, y] = onPane(view, pane, seen ? [seen.x, seen.y] : at);
     // Behind the last letter there has to be room for the caret, and for the next letter.
     const own = lines.length > 1 ? WIDEST : Math.min(WIDEST, Math.max(200, rect.wide + size));
-    this.style(
-      { x: x - PAD, y, wide: own * zoom + 1 + PAD * 2, high: rect.high * zoom },
-      { size: size * zoom, line: line * zoom, align: "left" },
-    );
+    this.style({
+      rect: { x: x - PAD, y, wide: own * zoom + 1 + PAD * 2, high: rect.high * zoom },
+      ...{ size: size * zoom, line: line * zoom, align: "left" },
+    });
   }
-  /**
-   * The name of a page stands above it, that of an empty box in its middle, and any other one at its edge. What an
-   * arrow does has no path. It stands where the arrow has its words, and one still sees both ends of a long piece.
-   */
-  private placeOver(path: string | undefined, { x, y, wide, high }: Rect): void {
-    const box = entryAt(this.surface.copy.shown, path ?? "")?.box;
-    const line = LEAST * 1.75;
-    const [least, beside] = path ? [120, 12] : [150, 70];
-    const own = Math.max(least, Math.min(260, wide - beside));
-    const letters = { size: LEAST, line, align: "left" } as const;
-    if (path?.includes(".") === false) {
-      const rect = { x: x - PAD, y: y - line - 4, wide: Math.max(160, own), high: line };
-      this.style(rect, letters);
-    } else if (box?.inside) {
-      this.style({ x: x + 4, y: y - line / 2, wide: own, high: line }, letters);
-    } else {
-      const [left, top] = [x + (wide - own) / 2, y + (high - line) / 2];
-      this.style({ x: left, y: top, wide: own, high: line }, { ...letters, align: "center" });
+  private style({
+    rect,
+    size,
+    line,
+    align,
+    pad,
+    weight,
+    font,
+    round,
+    wraps,
+    canGrowDown,
+  }: BoxStyle): void {
+    const { element, typed, surface } = this;
+    const { pane } = surface;
+    if (typed && !("note" in typed) && !("on" in typed)) {
+      element.className = wraps ? "wrap" : "";
     }
-  }
-  private style(
-    { x, y, wide, high }: Rect,
-    { size, line, align }: { size: number; line: number; align: "left" | "center" },
-  ): void {
-    const { pane } = this.surface;
-    const left = Math.max(6, Math.min(x, pane.wide - wide - 6));
-    const top = Math.max(6, Math.min(y, pane.high - high - 6));
-    this.placed = { x: left, y: top, wide, high };
-    Object.assign(this.element.style, {
-      ...{ transform: `translate(${Math.round(left)}px,${Math.round(top)}px)` },
-      ...{ width: `${Math.round(wide)}px`, height: `${Math.round(high)}px` },
+    const wide = Math.min(rect.wide, Math.max(120, pane.wide - 12));
+    Object.assign(element.style, {
+      ...{ width: `${Math.ceil(wide)}px`, height: `${Math.ceil(rect.high)}px` },
+      ...{ padding: pad ?? "", fontWeight: weight === undefined ? "" : `${weight}` },
+      ...{
+        fontFamily: font ?? "",
+        borderRadius: round === undefined ? "" : `${Math.round(round)}px`,
+      },
       ...{ fontSize: `${size}px`, lineHeight: `${line}px`, textAlign: align },
     });
+    const high =
+      canGrowDown && element.scrollHeight > Math.ceil(rect.high) + 1
+        ? element.scrollHeight
+        : rect.high;
+    const left = Math.max(6, Math.min(rect.x, pane.wide - wide - 6));
+    const top = Math.max(6, Math.min(rect.y, pane.high - high - 6));
+    this.placed = { x: left, y: top, wide, high };
+    Object.assign(element.style, {
+      height: `${Math.ceil(high)}px`,
+      transform: `translate(${Math.round(left)}px,${Math.round(top)}px)`,
+    });
+    if (element.scrollWidth <= element.clientWidth + 1) {
+      element.scrollLeft = 0;
+    }
+    if (wraps && element.scrollHeight <= element.clientHeight + 1) {
+      element.scrollTop = 0;
+    }
   }
 }

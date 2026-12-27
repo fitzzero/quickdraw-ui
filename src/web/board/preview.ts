@@ -53,7 +53,8 @@ export function changed(
     // One still looks at the same states. Otherwise the page would jump back to the first of them.
     const means = lookingAfter(laid.means, changes);
     const over = means.over && { over: to(path ?? means.over) };
-    return { page: name, laid: layPage(tree, to(name), { ...means, ...over }) };
+    const after = layPage(tree, to(name), { ...means, ...over });
+    return { page: name, laid: after, ...(moved.size > 0 && { moved }) };
   });
 }
 /** The page while this box shows another state, or none of them. */

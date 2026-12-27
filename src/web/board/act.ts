@@ -1,5 +1,6 @@
 // What a hand does from going down to letting go. There is one class for each thing that it can do, and all of
 // them show what would happen before they do it.
+import type { Moved } from "#board/follow";
 import type { Laid } from "#board/lay";
 import type { Point, Rect } from "#board/rect";
 import type { Follow } from "#board/strokes";
@@ -28,6 +29,10 @@ export interface Ghost {
   readonly laid: Laid;
   /** The box that all of it is about, by its address there. The page itself can have got another name since. */
   readonly box?: string;
+  /** Where boxes of the page went, when this gives any of them another name. */
+  readonly moved?: Moved;
+  /** Every box is where it belongs in the first picture, as while somebody types. */
+  readonly isAtOnce?: true;
 }
 export interface Act {
   /** The hand is at this point of the board now. It's called once for a picture, however quick the hand is. */

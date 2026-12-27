@@ -19,6 +19,7 @@ test("a screen reader hears a toolbar, and the arrows go along it", async ({ pag
     - toolbar "Tools":
       - button "Hand"
       - button "Select" [pressed]
+      - button "Try"
       - button "Page"
       - button "Box"
       - button "Words"
@@ -37,11 +38,13 @@ test("a screen reader hears a toolbar, and the arrows go along it", async ({ pag
   await at("Hand");
   for (const [key, name] of [
     ["ArrowRight", "Select"],
+    ["ArrowRight", "Try"],
     ["ArrowRight", "Page"],
-    ["ArrowLeft", "Select"],
+    ["ArrowLeft", "Try"],
     ["End", "More"],
     ["Home", "Hand"],
     ["ArrowRight", "Select"],
+    ["ArrowRight", "Try"],
     ["ArrowRight", "Page"],
     ["ArrowRight", "Box"],
   ] as const) {
@@ -138,11 +141,11 @@ test("on a phone, the tools stand near the thumb, and what there is no room for 
 }) => {
   await page.setViewportSize(PHONE);
   const board = await Board.with(page, PAGE);
-  const names = ["Select", "Page", "Box", "Words", "Arrow", "Say something", "More"];
+  const names = ["Select", "Try", "Page", "Box", "Words", "Arrow", "More"];
   expect(await board.names("Tools")).toEqual(names);
   const { y = 0, height = 0 } = (await board.bar("Tools").boundingBox()) ?? {};
   expect(PHONE.height - y - height).toBeLessThan(12);
-  for (const name of ["Button", "Field", "Picture", "Hand"]) {
+  for (const name of ["Say something", "Button", "Field", "Picture", "Hand"]) {
     await board.pressTool(name);
     // It shows in the bar, in the place of "More".
     expect(await board.names("Tools")).toEqual([...names.slice(0, -1), name]);
@@ -165,7 +168,9 @@ test("on a phone, the tools stand near the thumb, and what there is no room for 
   expect(board.errors).toEqual([]);
 });
 
-test("whoever may only look has two tools, and no key gives them another one", async ({ page }) => {
+test("whoever may only look has the tools that change nothing, and no key gives them another one", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 2562, height: 800 });
   const [ada] = await Board.together(page, PAGE);
   await ada.press(await ada.spot("Page.Head"));
@@ -174,7 +179,7 @@ test("whoever may only look has two tools, and no key gives them another one", a
     (window as unknown as { seats: { let: (canDraw: boolean) => void }[] }).seats[0]?.let(false),
   );
   await ada.expectTool("Select");
-  expect(await ada.names("Tools")).toEqual(["Hand", "Select"]);
+  expect(await ada.names("Tools")).toEqual(["Hand", "Select", "Try"]);
   const before = await ada.kept();
   for (const key of "pbrtufiac") {
     await page.keyboard.press(key);
@@ -187,6 +192,13 @@ test("whoever may only look has two tools, and no key gives them another one", a
   const [first, from] = [await ada.where("Page"), await ada.spot("Page.List")];
   await ada.pull(from, [from[0] + 40, from[1] + 10]);
   expect(Math.round((await ada.where("Page")).x - first.x)).toBe(40);
+  // What they try changes nothing either.
+  await page.keyboard.press("g");
+  await ada.press(await ada.spot("Page.List"));
+  await expect(ada.part("over").getByRole("main")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(ada.part("over")).toHaveCount(0);
+  await ada.expectTool("Select");
   expect(await ada.kept()).toEqual(before);
   expect(ada.errors).toEqual([]);
 });

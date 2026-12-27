@@ -38,4 +38,5 @@ export type {
   SaysTurned,
   SaysUsed,
   Screen,
+  Worded,
 } from "#draw/words";

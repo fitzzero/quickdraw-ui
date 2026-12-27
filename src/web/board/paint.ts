@@ -15,6 +15,8 @@ export const READABLE = 5;
 export interface Paint {
   readonly isDark: boolean;
   readonly skin: Skin;
+  /** The same for the light and for the dark, as a page wears it that somebody tries. */
+  readonly both: Skin;
   /** What one sees of a slab from the side. */
   readonly sides: Sides;
   readonly tint: Tint;
@@ -42,7 +44,7 @@ export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement, ink?: 
   const wideOf = newWidths();
   const tint = tintOf(own, isDark);
   return {
-    ...{ isDark, skin: own, tint, colors: colorsIn(isDark, tint.hand) },
+    ...{ isDark, skin: own, both, tint, colors: colorsIn(isDark, tint.hand) },
     sides: sidesOf(tint, isDark),
     ...{ gauge, wideOf, light: (density) => onSheet(newPaint(skin, false, gauge, ink), density) },
     ...{ ruler: newRuler(wideOf), density: window.devicePixelRatio },

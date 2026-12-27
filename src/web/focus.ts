@@ -1,4 +1,4 @@
-// The focus: who has it, and who gets it. And the words that somebody has marked.
+// The focus: who has it, who gets it, and who keeps it on the way elsewhere. And the words that somebody has marked.
 
 /** The element that has it. In a shadow root, that's the one in there. */
 export function focusedIn(root: HTMLElement): Element | null {
@@ -27,4 +27,12 @@ export function isMarked(element: Element): boolean {
   const home = element.getRootNode() as Document;
   const marked = "getSelection" in home ? home.getSelection() : document.getSelection();
   return marked?.isCollapsed === false && marked.containsNode(element, true);
+}
+/** Puts an element before another one, or at the end. Newer browsers can do that without taking the focus away. */
+export function moveBefore(home: Element, element: Element, next: Element | null): void {
+  if ("moveBefore" in home && element.isConnected && home.isConnected) {
+    (home.moveBefore as (element: Element, next: Element | null) => void)(element, next);
+  } else {
+    home.insertBefore(element, next);
+  }
 }
