@@ -6,7 +6,7 @@ import { equal, KINDS } from "#bones/tree";
 import { writeText } from "#bones/text";
 import { layFirst, pageOf } from "#board/fixture";
 import { land } from "#board/land";
-import type { Laid } from "#board/lay";
+import { type Laid, layPage } from "#board/lay";
 import type { Point } from "#board/rect";
 import { Dice } from "#board/robot";
 import { bestAt, pullAround } from "#board/pressed";
@@ -63,6 +63,19 @@ it("asks what it says or what it's called, unless it's a plain box or a picture"
   expect([undefined, ...KINDS].filter((kind) => !asks(kind))).toEqual([
     ...[undefined, "picture", "model"],
   ]);
+});
+it("goes into the state that one looks at, right before a box that one sees there", () => {
+  const text = `Page: screen, 390 x 844
+  List: rest
+    Row: 60 high, only in filled
+    Hint: text "No chats yet.", only in empty
+`;
+  const { page, means, tree } = pageOf(text);
+  const states = new Map([["Page.List", { is: "empty" }]]);
+  const laid = layPage(tree, page.screen, { ...means, states });
+  expect(writeText(pressed(laid, [60, 12], "button")?.after.tree ?? tree)).toBe(
+    text.replace("    Hint", "    Button: button, left, only in empty\n    Hint"),
+  );
 });
 it("goes between two others, and into a box", () => {
   expect(writeText(pressed(LIST, [60, 43], "text")?.after.tree ?? LIST.tree)).toBe(
