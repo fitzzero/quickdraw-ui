@@ -13,10 +13,10 @@ export class PutPage implements Act {
   readonly ghosts: readonly Ghost[] = [];
   private readonly surface: Surface;
   private readonly thing: Thing;
-  private readonly onMade: () => void;
+  private readonly onMade: (page: string) => void;
   private rect: Rect | undefined;
 
-  constructor(surface: Surface, thing: Thing, onMade: () => void) {
+  constructor(surface: Surface, thing: Thing, onMade: PutPage["onMade"]) {
     [this.surface, this.thing, this.onMade] = [surface, thing, onMade];
   }
   isOn(sheet: Sheet | undefined): boolean {
@@ -27,9 +27,9 @@ export class PutPage implements Act {
   }
   /** Somebody has pressed right there. */
   end(): void {
-    if (this.rect) {
-      addPage(this.surface, this.rect, this.thing);
-      this.onMade();
+    const page = this.rect && addPage(this.surface, this.rect, this.thing);
+    if (page !== undefined) {
+      this.onMade(page);
     }
   }
   show(over: Over): void {

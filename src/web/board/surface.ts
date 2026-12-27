@@ -267,9 +267,12 @@ export class Surface {
   visit(sheet: Sheet): void {
     this.goTo(lookAt(this.pane, rectOn(sheet)));
   }
-  /** Brings a page into sight. Mostly it is, and then nothing moves. */
-  reveal(rect: Rect): void {
-    this.goTo(reveal(this.view, this.pane, rect));
+  /**
+   * Brings a page into sight. Mostly it is, and then nothing moves. When it's less than `least` pixels wide in the
+   * window, the view comes nearer, or nobody could draw in it.
+   */
+  reveal(rect: Rect, least?: number): void {
+    this.goTo(reveal(this.view, this.pane, rect, least));
   }
   /** How an empty board begins. */
   begin(): void {

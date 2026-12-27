@@ -9,8 +9,8 @@ import type { Surface } from "#web/board/surface";
 /** So large a part of a back end is, as long as there is nothing in it. It's never less wide than this. */
 const [EMPTY, LEAST] = [{ wide: PHONE[0], high: 90 }, 120];
 
-/** Selects it, and brings it into sight. Without a thing, it's a page. */
-export function addPage(surface: Surface, rect: Rect, thing: Thing): void {
+/** Selects it, and brings it into sight. Without a thing, it's a page. Says what it's called now. */
+export function addPage(surface: Surface, rect: Rect, thing: Thing): string | undefined {
   const { x, y, wide, high } = rect;
   const name = thing === undefined ? "Page" : wordFor(thing);
   // Such a part is as high as what is in it.
@@ -18,10 +18,14 @@ export function addPage(surface: Surface, rect: Rect, thing: Thing): void {
     thing === undefined
       ? ({ name, kind: "screen", wide, high } as const)
       : { name, kind: thing, ...(wide !== PHONE[0] && { wide }) };
-  if (surface.make([{ do: "add", box }], { places: { [name]: [x, y] } })) {
-    surface.pick(surface.copy.whereIs(name));
-    surface.reveal(rect);
+  if (!surface.make([{ do: "add", box }], { places: { [name]: [x, y] } })) {
+    return undefined;
   }
+  const page = surface.copy.whereIs(name);
+  surface.pick(page);
+  // A part of a back end is small, and stands among others.
+  surface.reveal(rect, thing === undefined ? undefined : 0);
+  return page;
 }
 /** Where the next one would be around this point of the board, at the nearest place where it lies on nothing else. */
 export function placeOfNext(surface: Surface, [x, y]: Point, thing: Thing): Rect {
