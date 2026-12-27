@@ -178,9 +178,12 @@ test("a right click asks what one can do with whatever is there", async ({ page 
   // On a Mac, Ctrl and a press are the same. The browser says so while the hand is still down.
   await page.mouse.move(...(await board.spot("Hoard.Coins", 0.5, 0.9)));
   await page.mouse.down();
-  await page.locator("canvas").evaluate((canvas) => {
-    canvas.dispatchEvent(new MouseEvent("contextmenu", { ctrlKey: true, cancelable: true }));
-  });
+  await page
+    .locator("canvas")
+    .first()
+    .evaluate((canvas) => {
+      canvas.dispatchEvent(new MouseEvent("contextmenu", { ctrlKey: true, cancelable: true }));
+    });
   await page.mouse.up();
   await expect(item(board, "Delete")).toBeVisible();
   await expect(board.button("Name: Coins")).toBeVisible();

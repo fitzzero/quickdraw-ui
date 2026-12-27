@@ -16,13 +16,18 @@ import {
 } from "#web/board/titles";
 
 export function markPages(over: Over, surface: Surface, words: Letters): void {
+  markNames(over, surface, words);
+  for (const sheet of surface.sheets.all) {
+    markEnd(over, sheet);
+  }
+}
+/** From the side, there are only the names. They lie flat on the board, and the ends would be below the pages. */
+export function markNames(over: Over, surface: Surface, words: Letters): void {
   const { tint } = over;
   const letters = titleLetters(words);
   const wideOf = widthsAbove(words, (says, own) => over.wideOf(says, own));
-  const titles = titlesOn(surface, wideOf);
   const { names, hovered } = surface;
-  for (const [k, sheet] of surface.sheets.all.entries()) {
-    const [page, ...others] = titles[k] ?? [];
+  for (const [page, ...others] of titlesOn(surface, wideOf)) {
     if (page) {
       const isOn = names.includes(page.path) || hovered === page.path;
       over.words(page.words, letters, [page.rect.x, page.rect.y], isOn ? tint.hand : tint.soft);
@@ -39,7 +44,6 @@ export function markPages(over: Over, surface: Surface, words: Letters): void {
         markTop(over, surface, other, letters);
       }
     }
-    markEnd(over, sheet);
   }
 }
 /** What lies on top of a page looks like that in its name as well. Faint, while nobody sees it there. */

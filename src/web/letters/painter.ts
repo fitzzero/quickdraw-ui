@@ -3,6 +3,7 @@
 // time budget per frame making letter pictures.
 import type { Frame, Painter } from "#engine/frame";
 import type { Places } from "#engine/places";
+import { type Aside, AsidePainter } from "#web/letters/aside";
 import { Blocks, type Layer } from "#web/letters/blocks";
 import type { Block } from "#web/letters/compile";
 import {
@@ -58,6 +59,8 @@ export interface BoardStats {
 export interface BoardFrame extends Frame {
   /** What lies below `shapes`, from back to front. Whatever stays the same here costs next to nothing. */
   readonly layers?: readonly Layer[];
+  /** Somebody looks from the side. Then all places are those on a flat board, and all of them are moving ones. */
+  readonly aside?: Aside | undefined;
 }
 
 export interface BoardPainter extends Painter {
@@ -101,6 +104,8 @@ class BoardPainterEngine {
 
   private readonly gl: WebGL2RenderingContext;
   private readonly program: WebGLProgram;
+  /** For whoever looks from the side, once there was time to make it. */
+  private aside: AsidePainter | undefined;
   private readonly parallel: unknown;
   private readonly vao: WebGLVertexArrayObject;
   private readonly instances: Table;
@@ -122,6 +127,7 @@ class BoardPainterEngine {
   private placeTexture: WebGLTexture | null = null;
 
   /** What the last picture was made of. */
+  private layers: readonly Layer[] = [];
   private shown: readonly Block[] = [];
   private prevScale = 0;
   private wasMoving = false;
@@ -165,7 +171,16 @@ class BoardPainterEngine {
   }
 
   spare(budgetMs = 8): boolean {
-    return this.planner.spare(budgetMs);
+    if (!this.planner.spare(budgetMs)) {
+      return false;
+    }
+    const pages = this.shown.filter((_, k) => this.layers[k]?.isPage);
+    return this.prepareAside().prepare(pages, this.blocks.builder, budgetMs);
+  }
+  /** Most people only look from the front. So it's made when there is nothing else to do, and then it's there at once. */
+  private prepareAside(): AsidePainter {
+    this.aside ??= new AsidePainter(this.gl, this.instances, this.boxes);
+    return this.aside;
   }
 
   reset(letters: Letters, barsBelowPx = this.barThreshold): void {
@@ -190,22 +205,17 @@ class BoardPainterEngine {
     }
     const layers = [...(frame.layers ?? []), { shapes: frame.shapes, place: 0 }];
     this.shown = this.blocks.of(layers);
+    this.layers = layers;
     this.planner.ensureCapacity();
     const chunks = [...chunksOf(layers, this.shown)];
     const { atlas } = this.store;
     atlas.frame++;
     this.store.queue.length = 0;
 
-    const motion = this.planMotion(frame.places, chunks);
-    const visibleChunks = findVisibleChunks(chunks, frame.places, frame.wide, frame.high);
-    this.planner.queueVisible(
-      visibleChunks,
-      frame.places,
-      frame.wide,
-      frame.high,
-      motion,
-      this.barThreshold,
-    );
+    const { wide, high } = frame.aside ?? frame;
+    const motion = this.planMotion(frame.places, chunks, frame.aside !== undefined);
+    const visibleChunks = findVisibleChunks(chunks, frame.places, wide, high);
+    this.planner.queueVisible(visibleChunks, frame.places, wide, high, motion, this.barThreshold);
 
     atlas.isMoving = motion.movingNow;
     const exactClass = `e${atlas.token}`;
@@ -217,7 +227,13 @@ class BoardPainterEngine {
       atlas.dropOldExact(exactClass);
     }
     this.letters.noteEviction(atlas.evicted);
-    this.renderFrame(frame, visibleChunks);
+    if (frame.aside) {
+      this.renderAside(frame, frame.aside, layers);
+    } else {
+      const uniforms = this.uniforms as Uniforms;
+      this.beginFrame(frame, this.program, uniforms);
+      this.drawChunks(uniforms, visibleChunks);
+    }
   }
 
   close(): void {
@@ -225,6 +241,7 @@ class BoardPainterEngine {
     this.styles.close();
     this.boxes.close();
     this.store.close();
+    this.aside?.close();
     if (this.placeTexture) {
       this.gl.deleteTexture(this.placeTexture);
     }
@@ -239,8 +256,12 @@ class BoardPainterEngine {
     return movingNow ? this.movingBudgetMs : this.restBudgetMs;
   }
 
-  private planMotion(places: Places, chunks: readonly SeenChunk[]): MotionPlan {
+  private planMotion(places: Places, chunks: readonly SeenChunk[], isAside: boolean): MotionPlan {
     const { isMoving: movingNow, primaryScale, scales } = inspectPlaces(places, chunks);
+    if (isAside) {
+      // The sharp letters of the front stay as they are. So they are there at once when somebody comes back.
+      return { movingNow, primaryScale, dir: 0, isAside };
+    }
     const dir = movingNow && this.prevScale > 0 ? Math.sign(primaryScale - this.prevScale) : 0;
     if (primaryScale > 0) {
       this.prevScale = primaryScale;
@@ -259,9 +280,22 @@ class BoardPainterEngine {
     return { movingNow, primaryScale, dir };
   }
 
-  private renderFrame(
+  private renderAside(frame: BoardFrame, aside: Aside, layers: readonly Layer[]): void {
+    const { gl, shown, vao } = this;
+    const painter = this.prepareAside();
+    const uniforms = painter.begin(layers, shown, this.blocks.builder);
+    this.beginFrame(frame, painter.program, uniforms);
+    painter.draw(aside, layers, (k) => {
+      const chunks = chunksOf([layers[k] as Layer], [shown[k] as Block]);
+      gl.bindVertexArray(vao);
+      this.drawChunks(uniforms, findVisibleChunks(chunks, frame.places, aside.wide, aside.high));
+    });
+  }
+
+  private beginFrame(
     { places, wide, high, ground }: Frame,
-    visibleChunks: readonly SeenChunk[],
+    program: WebGLProgram,
+    u: Uniforms,
   ): void {
     const { gl } = this;
     const { atlas } = this.store;
@@ -278,8 +312,7 @@ class BoardPainterEngine {
     gl.clearColor(...lightOf(ground));
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    const u = this.uniforms as Uniforms;
-    gl.useProgram(this.program);
+    gl.useProgram(program);
     gl.bindVertexArray(this.vao);
     bind2D(gl, UNIT_L, this.instances.texture);
     bind2D(gl, UNIT_R, atlas.rungsTable.texture);
@@ -294,8 +327,10 @@ class BoardPainterEngine {
     gl.uniform2f(u.uScreen, wide, high);
     gl.uniform1f(u.uBarPx, this.barThreshold);
     gl.uniform1f(u.uLinePx, LEAST_LINE * this.letters.density);
-
-    for (const [drawStart, drawCount, place] of mergeSpans(visibleChunks)) {
+  }
+  private drawChunks(u: Uniforms, chunks: readonly SeenChunk[]): void {
+    const { gl } = this;
+    for (const [drawStart, drawCount, place] of mergeSpans(chunks)) {
       gl.uniform2i(u.uFrom, drawStart, place);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, drawCount);
     }

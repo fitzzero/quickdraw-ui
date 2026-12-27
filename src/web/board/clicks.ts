@@ -100,7 +100,7 @@ export class Clicks {
       // From here nobody could read what they write. So it goes to the page.
       surface.visit(target.sheet);
       this.went = { at, when };
-    } else if (surface.canDraw) {
+    } else if (surface.canDraw && !surface.camera) {
       desk.write(target.path);
     }
   }

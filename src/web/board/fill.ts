@@ -1,16 +1,13 @@
 // What stands in the three bars of a board right now, and beside what that of the selection does.
-import { type Rect, spanOf } from "#board/rect";
-import { idIn, isWords } from "#board/several";
-import { rectOnPane } from "#board/view";
-import { wordsSeen } from "#web/board/arrow-words";
 import { Bars } from "#web/board/bars";
 import type { Clipboard } from "#web/board/clipboard";
-import { hintsOf, itemsOf, linesAbove, where } from "#web/board/commands";
+import { hintsOf, itemsOf } from "#web/board/commands";
 import type { Field } from "#web/board/field";
 import { type Below, footOf, inOne, inPercent } from "#web/board/foot";
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 import { toolsOf } from "#web/board/toolbar";
+import { linesSeen, whereSelected } from "#web/board/where-seen";
 
 interface With {
   readonly field: Field;
@@ -45,35 +42,7 @@ export function fill(
 }
 /** Right before a picture: the bar of the selection goes along with that, and one reads how near one is now. */
 export function place(bars: Bars, surface: Surface): void {
-  const { names, pane, view } = surface;
-  bars.place(
-    whereSelected(surface),
-    names.flatMap((name) => linesAbove(surface, name)),
-    pane,
-  );
+  const { pane, view } = surface;
+  bars.place(whereSelected(surface), linesSeen(surface), pane);
   bars.foot.tell("zoom", inPercent(view.zoom));
-}
-/** Where one sees what is selected, in the window: a box, a sentence, the words of an arrow, or several at once. */
-function whereSelected(surface: Surface): Rect | undefined {
-  const { names, led, isAdding, pane } = surface;
-  if (led !== undefined) {
-    return wordsSeen(surface).get(led);
-  }
-  const all = names.flatMap((name) => whereOne(surface, name) ?? []);
-  if (all.length > 0) {
-    return spanOf(all);
-  }
-  // Whoever has begun to select several, and has none yet, can still end that.
-  const low = pane.high - pane.bottom;
-  return isAdding && names.length === 0
-    ? { x: pane.wide / 2, y: low, wide: 0, high: 0 }
-    : undefined;
-}
-function whereOne(surface: Surface, name: string): Rect | undefined {
-  const { view, pane, sentences } = surface;
-  if (!isWords(name)) {
-    return where(surface, name);
-  }
-  const words = sentences.from(view.zoom).find(({ id }) => id === idIn(name))?.rect;
-  return words && rectOnPane(view, pane, words);
 }

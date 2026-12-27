@@ -1,7 +1,7 @@
 // What stays on the graphics card has to be the same as if all of it were written anew.
 import { describe, expect, it } from "vitest";
 import { GAPS } from "#engine/shader";
-import { CROSSED, DOTS, Shapes } from "#engine/shape";
+import { CROSSED, DOTS, SHAPE, Shapes } from "#engine/shape";
 import { Blocks, type Layer } from "#web/letters/blocks";
 import type { Block } from "#web/letters/compile";
 import { chunksOf, mergeSpans } from "#web/letters/gl";
@@ -27,7 +27,7 @@ function newTables(rows: number) {
 const rect = (x: number) => ({ x, y: x * 2, wide: 40, high: 20 });
 function addLine(shapes: Shapes, run: number, x: number, ink: number): void {
   shapes.picture(rect(x), { u: run, v: 0, wide: 0, high: 0 }, 0, { ink, isOnWhite: true });
-  shapes.words[(shapes.count - 1) * 9 + 8] = LETTERS_TAG;
+  shapes.words[(shapes.count - 1) * SHAPE + 8] = LETTERS_TAG;
 }
 function boxesOf(count: number, x = 0): Shapes {
   const shapes = new Shapes();

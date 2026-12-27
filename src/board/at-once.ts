@@ -4,6 +4,18 @@ import { around, entryAt, isIn } from "#bones/address";
 import type { Tree } from "#bones/tree";
 import { seeing, type States } from "#board/states";
 
+// Which of them one sees at once is a matter of the states that somebody looks at.
+export {
+  choose,
+  followed,
+  nearestSeen,
+  NO_STATES,
+  seeing,
+  type States,
+  tidied,
+  type Turned,
+} from "#board/states";
+
 const MARK = '"';
 export const wordsCalled = (id: string): string => MARK + id;
 export const isWords = (name: string): boolean => name.startsWith(MARK);

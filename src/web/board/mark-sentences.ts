@@ -9,7 +9,7 @@ import type { Surface } from "#web/board/surface";
 const OUT = 6;
 
 export function markSentences(over: Over, surface: Surface, field: Pick<Field, "isAt">): void {
-  const { sentences, noted, hovered, several } = surface;
+  const { sentences, noted, hovered, several, act, camera } = surface;
   for (const { id, lines, by, ...one } of sentences.from(over.view.zoom)) {
     // Whoever types one sees it in the field.
     if (field.isAt(id) || by === 0) {
@@ -17,7 +17,9 @@ export function markSentences(over: Over, surface: Surface, field: Pick<Field, "
     }
     const rect = inHand(surface, id, one.rect);
     over.onBoard(lines, sentences.letters, [rect.x, rect.y], by);
-    if (noted === id) {
+    // Several look like that together with the pages among them, and a hand that does something shows that itself.
+    const isOneOf = several.includes(wordsCalled(id)) && (!act || camera !== undefined);
+    if (noted === id || isOneOf) {
       over.box(rect, { edge: over.tint.hand, line: 2, out: OUT });
     } else if (hovered === id && !several.includes(wordsCalled(id))) {
       over.ring(rect, OUT);

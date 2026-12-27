@@ -47,6 +47,10 @@ export interface Act {
   readonly key?: (key: string) => boolean;
   /** What others see of it. */
   readonly tells?: Tells | undefined;
+  /** It only changes what one sees, and draws nothing. So one can do that from each side. */
+  readonly isLooking?: true;
+  /** Nothing comes of it after all. */
+  readonly leave?: () => void;
   /** What else somebody can do meanwhile. The line below the tools says so. */
   readonly hints?: readonly Hint[];
   /** Shows what the hand itself does, over all pages. */

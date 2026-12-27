@@ -7,6 +7,7 @@ import { freePlaceFor } from "#board/view";
 import { call, write } from "#board/write";
 import { arrowAt, arrowName, entryAt } from "#bones/address";
 import { type Choice, nextOf } from "#web/board/choice";
+import { freeSpot, lyingNow, lyingOn, takenBut } from "#web/board/lying";
 import type { Surface } from "#web/board/surface";
 
 /** The other places for the box that somebody has just drawn, while that one is selected. */
@@ -84,14 +85,14 @@ export function whatItCouldBe(surface: Surface): readonly Shown[] {
  * A sentence alone needs no copy.
  */
 export function duplicate(surface: Surface): void {
-  const { names, noted, copy, lying, view, pane } = surface;
+  const { names, noted, copy, view, pane } = surface;
   if (names.length === 0 || noted !== undefined) {
     return;
   }
-  const own = lying.filter(({ name }) => names.includes(name));
+  const own = lyingNow(surface);
   const { wide } = spanOf(own);
   const right = own.map((one) => ({ ...one, x: one.x + wide }));
-  const spots = movedAlong(own, freePlaceFor(right, surface.takenBut(), view, pane));
+  const spots = movedAlong(own, freePlaceFor(right, takenBut(surface), view, pane));
   let count = 0;
   const newId = (): string => `${newNote(surface)}.${(count += 1)}`;
   const made = copyAll(copy, names, spots, newId);
@@ -104,12 +105,12 @@ export function duplicate(surface: Surface): void {
 }
 /** Puts the selected pages side by side, as an agent does with `line up`. */
 export function lineUp(surface: Surface): void {
-  const { names, copy, lying, ears } = surface;
-  const beside = inRow(copy, lying, names);
+  const { names, copy, ears } = surface;
+  const beside = inRow(copy, lyingOn(surface), names);
   if (!beside) {
     ears.say("They stand in a row already.");
   } else if (surface.make([], beside)) {
-    surface.reveal(spanOf(surface.lying.filter(({ name }) => names.includes(name))));
+    surface.reveal(spanOf(lyingNow(surface)));
   }
 }
 /** Lays what is selected on top of its page, as a dialog lies there, or puts it back where it's written. */
@@ -211,7 +212,7 @@ export function say(surface: Surface, id: string, words: string, at: Point): voi
     return;
   }
   // Somebody else can have moved it meanwhile.
-  const [x, y] = surface.freeSpot(sentences.of(id, says, before?.at ?? at).rect);
+  const [x, y] = freeSpot(surface, sentences.of(id, says, before?.at ?? at).rect);
   if (says !== before?.says || x !== before.at?.[0] || y !== before.at[1]) {
     const on = before?.on;
     surface.make([], { notes: [{ id, says, at: [x, y], ...(on !== undefined && { on }) }] });

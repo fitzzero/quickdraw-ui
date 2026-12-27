@@ -9,6 +9,7 @@ import { lookAgain } from "#web/board/layer-asks";
 import { waysFor } from "#web/board/layer-ways";
 import { watchMouse } from "#web/board/mouse";
 import type { Panel } from "#web/board/panel";
+import type { Surface } from "#web/board/surface";
 
 /** With less room than this, the editor and the threads take turns, and it's closed at first. */
 const ROOMY = 1100;
@@ -26,8 +27,9 @@ export class Editor {
   private readonly onRoom: () => void;
   /** Whether somebody has opened or closed it. The board remembers that for as long as it's open itself. */
   private wanted: boolean | undefined;
-  /** What it was about when it last made room for that. */
+  /** What it was about when it last made room for that, and from where one looked then. */
   private seen: string | undefined;
+  private from: Surface["angle"]["at"] | undefined;
   private readonly aside: Aside;
   covered = NOTHING;
 
@@ -80,19 +82,29 @@ export class Editor {
   refresh(): void {
     const { surface } = this.doing;
     lookAgain(surface);
-    const { selected, picked, canDraw, pane, talk, isHeld } = surface;
+    const { selected, canDraw, pane, talk, isHeld } = surface;
     const hasRoom = pane.wide >= ROOMY || !talk?.isOpen;
     // Whoever takes something and pulls it sees what is there, until they let go.
     const isTime = this.isMeant && canDraw && hasRoom && (this.isOpen || !isHeld);
     const isOpen = isTime && selected !== undefined && this.fill();
     this.layer.element.hidden = !isOpen;
     this.fit();
-    if (!isOpen) {
+    if (isOpen) {
+      this.makeRoom();
+    } else {
       this.seen = undefined;
       this.aside.back();
-    } else if (!isHeld && selected !== this.seen) {
-      this.seen = selected;
-      // Something that it would cover comes into sight beside it, or above it.
+    }
+  }
+  /**
+   * Something that it would cover comes into sight beside it, or above it. From another side that's somewhere else, so it
+   * does the same again once one is there.
+   */
+  private makeRoom(): void {
+    const { selected, picked, isHeld, angle } = this.doing.surface;
+    const isNew = selected !== this.seen || angle.at !== this.from;
+    if (isNew && !isHeld && angle.isAtRest) {
+      [this.seen, this.from] = [selected, angle.at];
       this.aside.go(picked, this.panel.isNarrow);
     }
   }
@@ -118,9 +130,13 @@ export class Editor {
   }
   /** Right before a picture. On a phone, it stands above the keyboard. */
   step(): void {
-    if (this.isOpen && this.panel.isNarrow) {
+    if (!this.isOpen) {
+      return;
+    }
+    if (this.panel.isNarrow) {
       this.fit();
     }
+    this.makeRoom();
   }
   /** How much of the window it covers now. */
   private fit(): void {

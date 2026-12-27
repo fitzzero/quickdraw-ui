@@ -111,6 +111,13 @@ export class ThreadWords {
       below.hidden = false;
     }
   }
+  /** While nobody reads a thread, its words don't stay in the page. */
+  clear(): void {
+    this.thread = "";
+    this.words.clear();
+    this.log.replaceChildren();
+    this.below.hidden = true;
+  }
   /** Shows the word that this pin came with. */
   find(n: number, words: readonly Said[]): void {
     const { log } = this;

@@ -4,6 +4,7 @@ import { type Point, type Rect, spanOf } from "#board/rect";
 import { idIn, isWords, type Lying, placed } from "#board/several";
 import { freePlaceFor } from "#board/view";
 import { type Act, draftOf, type Follow, type Over, type Tells } from "#web/board/act";
+import { lyingNow, lyingOn, takenBut } from "#web/board/lying";
 import type { Sentence } from "#web/board/sentences";
 import { PageSnapping, type Reach } from "#web/board/snap-page";
 import type { Surface } from "#web/board/surface";
@@ -28,8 +29,7 @@ export class CarrySeveral implements Act {
   constructor(surface: Surface, from: Point, reach?: Reach) {
     [this.surface, this.from] = [surface, from];
     this.snapping = new PageSnapping(surface, reach);
-    const own = surface.lying.filter(({ name }) => surface.names.includes(name));
-    this.was = new Map(own.map(({ name, x, y }) => [name, [x, y]]));
+    this.was = new Map(lyingNow(surface).map(({ name, x, y }) => [name, [x, y]]));
     // Whatever they are in line with already is nothing new.
     this.put([0, 0]);
   }
@@ -38,7 +38,7 @@ export class CarrySeveral implements Act {
    * meanwhile, or taken it away. A sentence goes along with the pages, and only those stand in line with anything.
    */
   private get own(): { readonly whole: Rect; readonly parts: readonly Lying[] } | undefined {
-    const all = this.surface.lying.flatMap((one): readonly Lying[] => {
+    const all = lyingOn(this.surface).flatMap((one): readonly Lying[] => {
       const [x, y] = this.was.get(one.name) ?? [];
       return x === undefined || y === undefined ? [] : [{ ...one, x, y }];
     });
@@ -66,7 +66,7 @@ export class CarrySeveral implements Act {
     } else {
       // Sentences stand in line with nothing, and as near to each other as somebody likes.
       const [first] = parts;
-      const [to] = freePlaceFor(at(raw), surface.takenBut(names), surface.view, surface.pane);
+      const [to] = freePlaceFor(at(raw), takenBut(surface, names), surface.view, surface.pane);
       const [x, y] = first && to ? [to.x - first.x, to.y - first.y] : [raw.x, raw.y];
       this.free = at({ ...raw, x: Math.round(x), y: Math.round(y) });
       this.seen = at(raw);

@@ -14,15 +14,15 @@ export { markPicked } from "#web/board/mark-picked";
 const [OUT, WORDS_OUT, AROUND] = [3, 6, 11];
 
 /** Where one sees something on the board, whatever it is. Nothing comes back for what isn't there right now. */
-export function rectOfName(surface: Surface, name: string): Rect | undefined {
+function rectOfName(surface: Surface, name: string): Rect | undefined {
   const { sentences, view } = surface;
   return isWords(name)
     ? sentences.from(view.zoom).find(({ id }) => id === idIn(name))?.rect
     : seenRect(surface, name);
 }
-export function ringEach(over: Over, surface: Surface, names: readonly string[]): readonly Rect[] {
+export function ringEach(over: Over, surface: Surface, names: readonly string[]): void {
   const { hand } = over.tint;
-  return names.flatMap((name) => {
+  for (const name of names) {
     const rect = rectOfName(surface, name);
     if (rect && isWords(name)) {
       over.box(rect, { edge: hand, line: 2, out: WORDS_OUT });
@@ -30,13 +30,21 @@ export function ringEach(over: Over, surface: Surface, names: readonly string[])
       over.box(rect, { edge: hand, line: 2, out: OUT, round: 8 * over.view.zoom + OUT });
       nameAgain(over, surface, name);
     }
-    return rect ? [rect] : [];
-  });
+  }
 }
 export function markSeveral(over: Over, surface: Surface): void {
   const { several, act } = surface;
   // A hand that does something shows that itself.
-  const rects = act ? [] : ringEach(over, surface, several);
+  if (act || several.length === 0) {
+    return;
+  }
+  // The sentences among them have their ring already.
+  ringEach(
+    over,
+    surface,
+    several.filter((name) => !isWords(name)),
+  );
+  const rects = several.flatMap((name) => rectOfName(surface, name) ?? []);
   if (rects.length > 1) {
     over.box(spanOf(rects), { edge: faded(over.tint.hand, 0.55), line: 1, out: AROUND });
   }

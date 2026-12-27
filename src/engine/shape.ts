@@ -7,10 +7,11 @@
 import type { Color } from "#skin/skin";
 
 /**
- * Numbers for each shape: x, y, wide, high | u, v | place, kind | round, line | fill | edge. A kind has four bits, and
- * whatever else a box says about itself goes elsewhere: that its edge is dotted is the top bit of its line.
+ * Numbers for each shape: x, y, wide, high | u, v | place, kind and box | round, line | fill | edge | height, thick.
+ * A kind has four bits, and the number of a box has twelve. Whatever else a shape says about itself goes elsewhere: that
+ * its edge is dotted is the top bit of its line, and that it's only a label is the top bit of how thick it is.
  */
-export const SHAPE = 9;
+export const SHAPE = 10;
 export const BOX = 0;
 export const PICTURE = 1;
 /** A box with a cross from corner to corner. */
@@ -23,6 +24,8 @@ export const DOTS = 4;
 const PARTS = 16;
 /** With this bit in its line, the edge of a box has gaps. It's free, because no edge is 2,048 pixels thick. */
 export const DOTTED = 0x8000;
+/** With this bit in its thickness, a shape only stands on the edge of a box, as its name does. */
+export const LABEL = 0x8000;
 
 /** A rectangle with round corners. Sizes are CSS pixels on the web and points on iOS. */
 export interface Shape {
@@ -55,6 +58,8 @@ export interface Paint {
   readonly isDotted?: boolean;
   /** It has no edge. Over so many pixels as `line` says, its color gets weaker until there is nothing left of it. */
   readonly isSoft?: boolean;
+  /** It's a slab, and one sees its sides from the side. This is how thick it is, in whole pixels of the page. */
+  readonly thick?: number;
 }
 /** Round dots in rows. One of them stands where their place begins. */
 export interface Dotted {
@@ -92,21 +97,27 @@ export class Shapes {
   tag = 0;
   /** How often it has begun anew. As long as this and `count` are the same, all of it is. */
   turn = 0;
+  /**
+   * So high above the board stands whatever comes from here on, in whole pixels of the page. From the front, nobody
+   * sees that.
+   */
+  height = 0;
+  /** And it only stands on the edge of a box, as its name does. From some sides, those are in the way. */
+  isLabel = false;
   constructor(room = 16) {
     const memory = new ArrayBuffer(room * SHAPE * 4);
     this.floats = new Float32Array(memory);
     this.words = new Uint32Array(memory);
   }
   clear(): void {
-    this.count = 0;
-    this.tag = 0;
+    [this.count, this.tag, this.height, this.isLabel] = [0, 0, 0, false];
     this.turn++;
   }
   box({ x, y, wide, high }: Rect, paint: Paint): void {
-    const { place, fill, edge = 0, line = 0, round = 0, isCrossed, isDotted, isSoft } = paint;
-    const at = this.next(x, y, wide, high, place, isSoft ? SOFT : isCrossed ? CROSSED : BOX);
-    const thick = Math.round(line * PARTS) | (isDotted ? DOTTED : 0);
-    this.words[at + 6] = pair(Math.round(round * PARTS), thick);
+    const { place, fill, edge = 0, line = 0, round = 0, thick = 0, isDotted } = paint;
+    const at = this.next(x, y, wide, high, place, kindOf(paint), thick);
+    const lineAndDots = Math.round(line * PARTS) | (isDotted ? DOTTED : 0);
+    this.words[at + 6] = pair(Math.round(round * PARTS), lineAndDots);
     this.words[at + 7] = fill;
     this.words[at + 8] = edge;
   }
@@ -139,7 +150,15 @@ export class Shapes {
     this.count += end - start;
   }
   /** Room for one more shape. Says where its numbers begin. */
-  next(x: number, y: number, wide: number, high: number, place: number, kind: number): number {
+  next(
+    x: number,
+    y: number,
+    wide: number,
+    high: number,
+    place: number,
+    kind: number,
+    thick = 0,
+  ): number {
     this.grow(1);
     const at = this.count * SHAPE;
     this.count++;
@@ -150,6 +169,7 @@ export class Shapes {
     floats[at + 3] = high;
     words.fill(0, at + 4, at + SHAPE);
     words[at + 5] = pair(place, kind + this.tag * 16);
+    words[at + 9] = pair(this.height, thick | (this.isLabel ? LABEL : 0));
     return at;
   }
   private grow(more: number): void {
@@ -164,5 +184,7 @@ export class Shapes {
     this.words.set(before);
   }
 }
+const kindOf = ({ isCrossed, isSoft }: Paint): number =>
+  isSoft ? SOFT : isCrossed ? CROSSED : BOX;
 /** Two whole numbers below 65,536 in one. */
 export const pair = (low: number, high: number): number => ((low & 0xffff) | (high << 16)) >>> 0;

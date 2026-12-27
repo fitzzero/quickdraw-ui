@@ -3,11 +3,13 @@
 import { isWords, joined, wordsCalled } from "#board/several";
 import { isIn } from "#bones/address";
 import type { Act } from "#web/board/act";
-import { FINGER } from "#web/board/aim";
+import { FINGER, isFull } from "#web/board/aim";
 import { CarrySeveral } from "#web/board/carry-several";
 import { Frame } from "#web/board/frame";
 import type { Desk, Press } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
+
+export { arrowFrom, take } from "#web/board/take";
 
 /** What is below the hand, by the name that one selects it by. */
 export const nameAt = ({ noted, target }: Pick<Press, "noted" | "target">): string | undefined =>
@@ -27,30 +29,49 @@ const canCarry = ({ several }: Surface): boolean =>
 const pageIn = ({ target }: Press): string | undefined =>
   target && !target.isName && !target.isFar ? target.sheet.name : undefined;
 
-/** Nothing comes back when it's only about one thing, as most pulls are, or when a finger pushes the board. */
+/** Nothing comes back when it's only about one thing, as most pulls are, or when a hand pushes the board. */
 export function takeSeveral(press: Press, surface: Surface, desk: Desk): Act | undefined {
   const { at, reach, isAdding = false } = press;
-  const [from, isFinger, page] = [surface.pointAt(at), reach === FINGER, pageIn(press)];
   if (!surface.canDraw || press.isDot) {
     return undefined;
   }
-  if (nameAt(press) === undefined) {
-    const says = isFinger ? "Two fingers push the board." : "Hold Space to move the board.";
-    const how = { isMore: isAdding, onNothing: () => desk.sayOnce(says) };
-    return isFinger && !isAdding ? undefined : new Frame(surface, from, how);
+  if (surface.camera || nameAt(press) === undefined) {
+    return frameFor(press, surface, desk);
   }
-  const isOwn = canCarry(surface) && isAmong(surface, press);
-  if (isOwn && (isFinger || !isAdding || page === undefined)) {
-    return new CarrySeveral(surface, from, reach);
+  const isInPage = pageIn(press) !== undefined;
+  const isOwn = canCarry(surface) && isAmong(surface, press) && !isGround(press, surface);
+  if (isOwn && (reach === FINGER || !isAdding || !isInPage)) {
+    return new CarrySeveral(surface, surface.pointAt(at), reach);
   }
-  return isAdding ? takeMore(press, surface, page) : undefined;
+  return isAdding ? takeMore(press, surface) : undefined;
+}
+/** On free ground a finger pushes the board, and from the side every hand turns it. With Shift, both draw a frame. */
+function frameFor(
+  { at, reach, isAdding = false }: Press,
+  surface: Surface,
+  desk: Desk,
+): Act | undefined {
+  const isFinger = reach === FINGER;
+  const says = isFinger ? "Two fingers push the board." : "Hold Space to move the board.";
+  const how = { isMore: isAdding, onNothing: () => desk.sayOnce(says) };
+  return isAdding || !(isFinger || surface.camera)
+    ? new Frame(surface, surface.pointAt(at), how)
+    : undefined;
 }
 /** With Shift, a pull in a page is a frame there. Whoever pulls something else takes it along with all the others. */
-function takeMore(press: Press, surface: Surface, page: string | undefined): Act | undefined {
-  const from = surface.pointAt(press.at);
+function takeMore(press: Press, surface: Surface): Act | undefined {
+  const [from, page] = [surface.pointAt(press.at), pageIn(press)];
   if (page !== undefined) {
     return new Frame(surface, from, { page, isMore: true });
   }
   surface.take(joined(surface.names, [nameAt(press) ?? ""]));
   return canCarry(surface) ? new CarrySeveral(surface, from, press.reach) : undefined;
 }
+/** When one of them fills the window, a finger still has to push the board somewhere. */
+const isGround = ({ reach, target, isAdding }: Press, surface: Surface): boolean =>
+  reach === FINGER &&
+  !isAdding &&
+  target !== undefined &&
+  target.path === target.sheet.name &&
+  !target.isName &&
+  isFull(surface, target.sheet);

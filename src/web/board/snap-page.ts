@@ -2,6 +2,7 @@
 import { type Around, type How, PagePull, type Placed } from "#board/page-pull";
 import type { Rect, Way } from "#board/rect";
 import type { Going } from "#board/view";
+import { takenBut } from "#web/board/lying";
 import { rectOn } from "#web/board/sheets";
 import { type Reach, Snapping } from "#web/board/snapping";
 
@@ -44,6 +45,6 @@ export class PageSnapping extends Snapping {
     const pages = surface.sheets.all
       .filter(({ name }) => !but.has(name))
       .map((sheet) => ({ name: sheet.name, ...rectOn(sheet) }));
-    return { pages, taken: surface.takenBut(but), view, pane, reach };
+    return { pages, taken: takenBut(surface, but), view, pane, reach };
   }
 }

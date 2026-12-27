@@ -1,6 +1,7 @@
 // A hand carries a sentence to another place on the board. No sentence ends up below a page.
 import type { Point } from "#board/rect";
 import { type Act, draftOf, type Tells } from "#web/board/act";
+import { freeSpot } from "#web/board/lying";
 import type { Over } from "#web/board/over";
 import type { Sentence } from "#web/board/sentences";
 import type { Surface } from "#web/board/surface";
@@ -27,7 +28,7 @@ export class CarryWords implements Act {
     const { carried, grip, surface } = this;
     const rect = { ...carried.rect, x: x - grip[0], y: y - grip[1] };
     this.carried = { ...carried, rect };
-    this.spot = surface.freeSpot(rect);
+    this.spot = freeSpot(surface, rect);
   }
   end(): void {
     const { surface, carried, spot } = this;
