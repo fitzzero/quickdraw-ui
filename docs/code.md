@@ -6,21 +6,21 @@
 
 `fill(Drawing, "Chats", { ... })` gives a page whatever its drawing leaves open. The compiler asks for each value, and refuses one too many.
 
-| In the drawing                                         | What code gives                                                                                                     |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `title` or `text` without words, or with an `.example` | `"Ada"`. A number has to be text as well: `` `${count}` ``                                                          |
-| `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now                                                          |
-| `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                   |
-| `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                           |
-| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`. `onEnter` can stay away                               |
-| `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`                                                                            |
-| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures)                                               |
-| `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                 |
-| A box in which others are only there in a state        | That state: `"empty"`, several of them: `["online", "late"]`, or `null`. Beside other values it's called `is`       |
-| Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true` |
-| A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                          |
-| `same("Chats.List")`                                   | An object with all that this part needs                                                                             |
-| Anything with `.disabled`                              | Nothing                                                                                                             |
+| In the drawing                                         | What code gives                                                                                                          |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `title` or `text` without words, or with an `.example` | `"Ada"`. A number has to be text as well: `` `${count}` ``                                                               |
+| `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now                                                               |
+| `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                        |
+| `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                |
+| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`. `onEnter` can stay away                                    |
+| `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`                                                                                 |
+| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures)                                                    |
+| `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                      |
+| A box in which others are only there in a state        | That state: `"empty"`, or several: `["online", "late"]`. For any other it's `null`. Beside other values it's called `is` |
+| Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`      |
+| A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                               |
+| `same("Chats.List")`                                   | An object with all that this part needs                                                                                  |
+| Anything with `.disabled`                              | Nothing                                                                                                                  |
 
 **All boxes of a page stand in one object, however deep they lie,** each by its name: `{ Title: ..., New: ... }`, and not `{ Head: { Title: ... } }`. Only the rows of a list, what lies on top, and a part used again have an object of their own. When two boxes have the same name, it's their address on the page: `"Head.New"`.
 
@@ -55,7 +55,9 @@ const chats: Screen<State> = {
 ```
 
 - **`show` is called again whenever the state has changed.** The page then changes where something is different, and nowhere else. `show` itself changes nothing and loads nothing: that's for a press, and for `follow`.
-- **`set` takes a function.** That one gets what is true at that moment, also when an answer comes late, and gives back only what is new.
+- **`set` takes a function.** That one gets what is true at that moment, also when an answer comes late, and gives back only what is new. It runs once for each press.
+- **`follow` is for whatever comes by itself:** a server, a timer that notices a new day, or another tab.
+- **To keep something over a reload,** write it in the function that `set` gets, for instance into `localStorage`, and read it in `start`.
 - **`Fill<typeof Drawing, "Chat">`** is what one box needs, by its address. So a row, a dialog or a part can be a function of its own.
 
 `play(element, chats, { skin })` from `/web` shows it in an element, which needs a size. In a document or in a shadow root, there can be one page. What it gives back has `close()`, and more that stands below.
@@ -145,9 +147,9 @@ const html = `<head>${head}</head><body><div id="app" class="qd">${body}</div></
 
 It has to be what `show` says for the first state, in the same skin. `write` needs no browser, and there is no script in what it writes.
 
-## A test without a browser
+## Tests
 
-A screen knows no browser. So a test calls the functions of the state by themselves, and reads a page as text:
+In a browser, a test finds what is on a page as a screen reader does: a button is a `button`, and a row of a list is a `listitem`. But a screen knows no browser. So a test can also call the functions of the state by themselves, and read a page as text:
 
 ```ts
 const { body } = write(

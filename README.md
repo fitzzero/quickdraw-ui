@@ -50,6 +50,8 @@ export default drawing({
 });
 ```
 
+There can be any number of what is `.many`. `.rest` takes the room that the others leave. And an `.example` is only there while somebody draws: code gives the real words.
+
 `main.ts` says what the boxes hold, and what a press does:
 
 ```ts
@@ -90,7 +92,7 @@ const dinner: Screen<State> = {
 play(document.getElementById("app") as HTMLElement, dinner, { skin: withoutNames(bones) });
 ```
 
-`index.html` has an element with a size:
+`index.html` has an element with a size. It asks for `main.js`, and your bundler makes that out of `main.ts`:
 
 ```html
 <!doctype html>
@@ -107,15 +109,15 @@ play(document.getElementById("app") as HTMLElement, dinner, { skin: withoutNames
 Then start it, and open the address that it says:
 
 ```bash
-npm install github:fitzzero/quickdraw-ui
+npm install --allow-git=root github:fitzzero/quickdraw-ui
 npx vite
 ```
 
-- **Change a word in `drawing.ts`,** and the compiler says what `main.ts` has to give now. [The words of a drawing](docs/drawing.md) and [code for it](docs/code.md) have everything that can stand in the two.
+- **Change a word in `drawing.ts`,** and the compiler says what `main.ts` has to give now: in your editor, or with `npx -p typescript tsc --noEmit main.ts`. [The words of a drawing](docs/drawing.md) and [code for it](docs/code.md) have everything that can stand in the two.
 - **`bones` is the plain look,** by day and by night. [Looks](docs/looks.md) says how to write one.
-- **npm 12** takes nothing from GitHub until you allow it: `npm install --allow-git=root github:fitzzero/quickdraw-ui`. pnpm and bun take the same address.
+- **npm 12** takes nothing from GitHub without `--allow-git=root`. pnpm and bun take the same address, and need no flag.
 - **With esbuild,** the second line is `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
-- **TypeScript 6 and 7** need nothing but `"strict": true` in `tsconfig.json`. 5.9 also wants `"module": "esnext"`, `"moduleResolution": "bundler"` and `"target": "es2022"`. If you set `lib`, it has to hold `"ES2022"`, `"DOM"` and `"DOM.Iterable"`.
+- **In a `tsconfig.json`,** TypeScript 6 and 7 need nothing but `"strict": true`. 5.9 also wants `"module": "esnext"`, `"moduleResolution": "bundler"` and `"target": "es2022"`. If you set `lib`, it has to hold `"ES2022"`, `"DOM"` and `"DOM.Iterable"`.
 - **Pin it** with the full commit: `github:fitzzero/quickdraw-ui#<commit>`. [CHANGELOG.md](CHANGELOG.md) says what each release changes.
 
 ## What it can't do yet

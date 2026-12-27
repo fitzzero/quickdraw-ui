@@ -2,7 +2,7 @@
 
 A drawing says what is on a page, how large it is and where it stands. What happens there is [code](code.md), and what it looks like is [a look](looks.md).
 
-It's one file with its imports and `export default drawing({ ... })`, and nothing else in it, no remarks either: a tool that writes the file would drop them. The compiler reads it. It refuses a wrong word, an arrow into nowhere, and a box that contradicts itself.
+It's one file with its imports and `export default drawing({ ... })`, and nothing else in it, no remarks either: a tool that writes the file would drop them. The compiler reads it. It refuses a wrong word, an arrow into nowhere, and a box that contradicts itself. The few mistakes that it can't see stand in the console of the browser, and the page stays empty.
 
 <img src="pictures/letters.webp" width="414" alt="A page with a title and a button at the top, and below them a list of letters." />
 
@@ -56,10 +56,10 @@ Every box has a name, and then one of these words. All others follow with a dot,
 Three sentences are the whole rule:
 
 1. **Across, a box fills the one around it. Along, it's as large as what is in it.** So in a column it's as wide as the column and as high as its content, and in a row it's the other way round.
-2. **`.wide(280)` and `.high(64)`** say it in pixels. A box that is wider than its room gets as wide as that.
+2. **`.wide(280)` and `.high(64)`** say it in pixels. In a column, no box gets wider than the column. In a row, it keeps its width, also where there is no room for it.
 3. **`.rest`** takes all the room that the others leave. Several of them share it.
 
-In a row, a button, a link, a field and a toggle don't get as high as the row. They keep their own height and stand in the middle, and so does a picture with a height.
+**In a row, whatever one reads or uses stands in the middle by itself:** words, a button, a link, a field, a toggle, and a picture with a height. A box that holds others gets as high as the row, and what is in it begins at the top. One more column puts that into the middle, too: `Column: column.rest({ "Column 2": column.at("left middle")({ ... }) })`.
 
 <img src="pictures/sizes.webp" width="414" alt="Three rows and a column: one as large as its content, one with a size, one in which the words take the rest, and a column that takes what is left below." />
 
@@ -90,8 +90,6 @@ export default drawing({
 | `"top"`, `"bottom"`                                                                                                                  | only down       |
 | `"middle"`                                                                                                                           | both directions |
 | `"top left"`, `"top middle"`, `"top right"`, `"left middle"`, `"right middle"`, `"bottom left"`, `"bottom middle"`, `"bottom right"` | both directions |
-
-**Several lines beside a large picture** begin at the top of their column. One more column puts them into the middle: `Column: column.rest({ Lines: column.at("left middle")({ ... }) })`.
 
 **A page that also looks right on a desk** keeps its content in a column in the middle. `.wide(480)` is the most it gets, so on a phone it's as wide as that:
 

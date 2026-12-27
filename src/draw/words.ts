@@ -53,11 +53,11 @@ interface Words<K extends Start, F extends string, H extends boolean>
   /** One is drawn, any number can be there. */
   readonly many: Next<K, F | "many", H>;
   /** It can hold more than fits. */
-  readonly scrolls: Next<K, F, H>;
+  readonly scrolls: Next<K, F | "scrolls", H>;
   /** How wide it is. Without it, a box fills its column. In a row it's as wide as its content. */
-  wide(size: number): Next<K, F, H>;
+  wide(size: number): Next<K, F | "wide", H>;
   /** How high it is. Without it, a box fills its row. In a column it's as high as its content. */
-  high(size: number): Next<K, F, H>;
+  high(size: number): Next<K, F | "high", H>;
   /** It's a solid slab, this thick. */
   thick(size: number): Next<K, F, H>;
   /** It lies on another box, takes no room and covers it. A size or `at` makes it smaller. */

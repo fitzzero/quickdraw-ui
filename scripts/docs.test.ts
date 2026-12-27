@@ -159,7 +159,8 @@ describe("the code on a page", () => {
       .check(code)
       .map(({ line, says }) => `${code.split("\n")[line - 1]?.trim()}: ${says}`);
 
-  it.each([...DOCS, "README.md"])("compiles: %s", (path) => {
+  // The first one reads the whole package.
+  it.each([...DOCS, "README.md"])("compiles: %s", { timeout: 30_000 }, (path) => {
     const [folder, known] = KNOWN[path] ?? ["demo/dinner", ""];
     const code = blocksIn(read(path)).flatMap(([language, one]) => (language === "ts" ? one : []));
     const whole = code.filter((one) => one.includes("export default"));
@@ -220,7 +221,7 @@ describe("an app outside of this repository", () => {
     const { warnings } = await build({ entryPoints: [main], bundle: true, write: false });
     expect(warnings).toEqual([]);
   });
-  it("compiles it with TypeScript 5.9 and the settings in the README", () => {
+  it("compiles it with TypeScript 5.9 and the settings in the README", { timeout: 30_000 }, () => {
     const [, says = ""] = /5\.9 also wants (.+?)\. If you set/.exec(README) ?? [];
     const own = JSON.parse(`{ ${says.replaceAll("`", "").replace(" and ", ", ")} }`) as object;
     const { options, errors } = ts.convertCompilerOptionsFromJson({ ...own, strict: true }, home);
