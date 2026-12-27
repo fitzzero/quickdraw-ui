@@ -1,5 +1,6 @@
 // Lines that change a board, as somebody writes them who has read the language once. Which text is meant that way, and
 // what is forgiven: a sentence around them, a capital, an arrow without its verb, and a name that a later line adds.
+import { LISTED } from "#board/paste-read";
 import { readSideAxis } from "#board/settle";
 import { splitColonFree } from "#board/split-lines";
 import { isIn, seek } from "#bones/address";
@@ -22,8 +23,9 @@ interface Rest {
   readonly isThere: boolean;
   readonly tree: Tree;
 }
-const isSide = (part: string): boolean =>
-  readSideAxis(part) !== undefined || /^(?:at|on) /i.test(part);
+const isSide = (part: string): boolean => readSideAxis(part) !== undefined;
+/** A remark can also stand at a box. */
+const isAt = (part: string): boolean => isSide(part) || /^(?:at|on) /i.test(part);
 /** Whether one of these pieces says something about a box that only the language does. */
 const saysMore = (parts: readonly string[]): boolean =>
   parts.some((part) => isPlace(part) || isSide(part) || readFact(part.replace(/^not? /, "")));
@@ -33,7 +35,7 @@ const SURE: Readonly<Record<string, (rest: Rest) => boolean>> = {
   set: ({ parts }) => saysMore(parts),
   move: ({ parts }) => saysMore(parts),
   put: ({ parts }) => parts.some(isSide),
-  write: ({ isQuoted, parts }) => isQuoted && parts.some(isSide),
+  write: ({ isQuoted, parts }) => isQuoted && parts.some(isAt),
   rename: ({ isQuoted, isThere, parts }) => (isQuoted || isThere) && parts.length === 1,
   remove: ({ isQuoted, isThere, parts }) => (isQuoted || isThere) && parts.length === 0,
   "line up": ({ isQuoted, subject, parts, tree }) =>
@@ -78,8 +80,8 @@ function verbOf(said: string): {
 
 /** The name of a block in a chat, and its buttons. */
 const LABEL = /^(?:(?:plain ?)?text|quickdraw|copy(?: code)?|edit)$/i;
-/** How a sentence ends, and how a row of a list begins. */
-const [ENDS, LISTED] = [/[.!?:…]["”’)]*$/, /^(?:[-*•–]|\d+[.)]) /];
+/** How a sentence ends. */
+const ENDS = /[.!?:…]["”’)]*$/;
 /** A sentence that goes on or ends in a piece of a line. What stands in quotes is free, and an address has no spaces. */
 const isInSentence = (part: string): boolean =>
   /[.:](?:\s|$)|[!?…]$/.test(part.replaceAll(/"(?:[^"\\]|\\.)*"/g, ""));

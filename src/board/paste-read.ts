@@ -87,7 +87,8 @@ function onBoard(tree: Tree, address: string): Entry | string {
 /** Kinds and sizes: what only a drawing says, and hardly any sentence. */
 const saysMuch = ({ kind, wide, high, thick }: Box): boolean =>
   (kind ?? wide ?? high ?? thick) !== undefined;
-const LISTED = /^(?:[-*•–]|\d+[.)]) /;
+/** How a row of a list begins. */
+export const LISTED = /^(?:[-*•–]|\d+[.)]) /;
 /**
  * Whether it is one at all. A plain sentence is a box with a name, too, and a list a box with others in it. So
  * something has to be there that only a drawing has. With a mistake in it, it still is one when most of it is right,

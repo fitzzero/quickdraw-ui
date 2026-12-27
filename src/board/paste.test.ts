@@ -256,6 +256,7 @@ describe("any other words", () => {
     "Add a map later",
     "- Milk",
     "add a map later",
+    "add a map: on the left",
     "- Milk\n- Eggs\n  - Brown ones",
     "1. Milk\n2. Eggs",
     "Home",
