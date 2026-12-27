@@ -9,6 +9,7 @@ const OTHERS: readonly (readonly [keys: string, does: string])[] = [
   ["F2", "Goes into the name there"],
   ["Del", "Deletes it"],
   ["Space", "Pushes the board while you hold it"],
+  ["Alt", "Nothing snaps while you hold it"],
   ["Ctrl C, X, V", "Copies, cuts and pastes"],
   ["Ctrl D", "One more of it"],
   ["Ctrl Z", "Takes back. With Shift, does it again"],

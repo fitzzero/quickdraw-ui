@@ -11,6 +11,7 @@ import {
   choose,
   followed,
   givenFor,
+  hiddenBy,
   lookingAfter,
   nearestSeen,
   newState,
@@ -107,15 +108,35 @@ it("says that something is always there", () => {
 
 // --- what one looks at
 
-it("shows what is always there, and else the first state, until somebody chooses one", () => {
+it("shows the usual state until somebody chooses another one, or none of them", () => {
   const tree = treeOf(STATES);
   const { box } = find(tree, "List");
   expect(statesIn(box.inside ?? [])).toEqual(["filled", "loading", "empty"]);
-  expect(seen(looking(tree, NO_STATES))).toEqual(["Page", "List", "Head"]);
+  expect(seen(looking(tree, NO_STATES))).toEqual(["Page", "List", "Head", "One"]);
   const states = choose(tree, NO_STATES, "Page.List", "loading");
   expect(seen(looking(tree, states))).toEqual(["Page", "List", "Head", "Gray"]);
-  // And none of them again.
-  expect(choose(tree, states, "Page.List", undefined)).toEqual(NO_STATES);
+  const none = choose(tree, states, "Page.List", undefined);
+  expect(seen(looking(tree, none))).toEqual(["Page", "List", "Head"]);
+  // One goes on looking at none of them, whatever one does next. And whoever finds a box in one of them sees that.
+  expect(tidied(tree, none, { picked: "Page" })).toBe(none);
+  expect(seeing(tree, none, "Page.List.Head")).toBe(none);
+  expect(hiddenBy(tree, none, "Page.List.One")).toEqual({ path: "Page.List", to: "filled" });
+  expect(hiddenBy(tree, NO_STATES, "Page.List.One")).toBeUndefined();
+  expect(seen(looking(tree, seeing(tree, none, "Page.List.Hint")))).toContain("Hint");
+  // Without its title nothing would be left, so the first state shows. And without states, nobody chooses any.
+  const bare = done(tree, [{ do: "remove", box: "Page.List.Head" }]);
+  expect(seen(looking(bare, none))).toEqual(["Page", "List", "One"]);
+  expect(tidied(treeOf("Page: screen\n  List\n    Head: title"), none, { picked: "Page" })).toEqual(
+    NO_STATES,
+  );
+});
+it("keeps nothing for somebody who sees what everybody sees", () => {
+  const tree = treeOf(`Page: screen, 390 x 844
+  Name: field "Name"
+  Taken: text "That name is taken", only in taken`);
+  const states = choose(tree, NO_STATES, "Page", "taken");
+  expect(seen(looking(tree, states))).toEqual(["Page", "Name", "Taken"]);
+  expect(choose(tree, states, "Page", undefined)).toEqual(NO_STATES);
 });
 it("knows a new state until somebody turns to another box", () => {
   const tree = treeOf(STATES);
@@ -130,6 +151,10 @@ it("knows a new state until somebody turns to another box", () => {
   const later = tidied(tree, states, { picked: "Page" });
   expect(of(later)).toEqual({ is: "filled", states: all, canBeNone: true });
   expect(tidied(tree, news, { picked: "Page" })).toEqual(NO_STATES);
+  // One that has nothing in it yet can go again, and whoever wanted none of them still sees none.
+  const none = choose(tree, news, "Page.List", undefined);
+  expect(of(none)).toMatchObject({ is: undefined, states: [...all, "refused"] });
+  expect([...tidied(tree, none, { picked: "Page" })]).toEqual([["Page.List", { is: null }]]);
   // Nobody looks at a box that is gone.
   expect(tidied(treeOf("Page: screen"), states, { picked: undefined })).toEqual(NO_STATES);
 });

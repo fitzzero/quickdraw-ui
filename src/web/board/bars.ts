@@ -9,7 +9,7 @@ import type { Icon } from "#web/board/icons";
 import { Popup } from "#web/board/popup";
 import { EDGE, PAD, WIDE } from "#web/board/style";
 import { LINE } from "#web/board/titles";
-import type { Tool } from "#web/board/tools";
+import type { Hint } from "#web/board/tools";
 
 /** So large is the button of a tool: for a mouse, and in a narrow window for a thumb. */
 const [BUTTON, THUMB] = [38, 44];
@@ -22,8 +22,8 @@ export interface Shown {
   /** These two aren't always there. */
   readonly foot: Groups | undefined;
   readonly about: Groups | undefined;
-  /** What the chosen tool does. */
-  readonly tool: Tool;
+  /** What the chosen tool does, and what else one can do right now. */
+  readonly hints: readonly Hint[];
 }
 export class Bars {
   readonly tools: Bar;
@@ -52,7 +52,7 @@ export class Bars {
     const { tip, keys, popup, all } = this;
     return [tip, ...all.map(({ element }) => element), keys.element, popup.element];
   }
-  show({ tools, foot, about, tool }: Shown): void {
+  show({ tools, foot, about, hints }: Shown): void {
     this.tools.show(tools);
     for (const [bar, groups] of [
       [this.foot, foot],
@@ -65,12 +65,13 @@ export class Bars {
         bar.close();
       }
     }
-    this.explain(tool);
+    this.explain(hints);
   }
-  private explain({ icon, hints }: Tool): void {
+  private explain(hints: readonly Hint[]): void {
     const { tip } = this;
-    if (tip.dataset["tool"] !== icon) {
-      tip.dataset["tool"] = icon;
+    const said = hints.join();
+    if (tip.dataset["said"] !== said) {
+      tip.dataset["said"] = said;
       tip.replaceChildren(
         ...hints.map(([does, comes]) => {
           const [hint, key] = [document.createElement("span"), document.createElement("kbd")];

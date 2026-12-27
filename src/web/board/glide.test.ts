@@ -42,6 +42,47 @@ describe("a page on its way", () => {
     rest(glide);
     expect(glide.part.y).toEqual(AFTER.part.y);
   });
+  it("is right at once below a hand that holds a box, and nothing moves after that", () => {
+    const glide = new Glide(BEFORE);
+    glide.follow(AFTER, { box: "Home.Foot" });
+    for (const number of ["x", "y", "w", "h"] as const) {
+      expect(glide.part[number]).toEqual(AFTER.part[number]);
+    }
+    expect(glide.step(16)).toBe(false);
+    // Also when it was still on its way.
+    glide.follow(BEFORE);
+    glide.step(16);
+    glide.follow(AFTER, { box: "Home.Foot" });
+    expect([glide.part.y, glide.step(16)]).toEqual([AFTER.part.y, false]);
+  });
+  it("is there within 80 milliseconds where a hand has taken a box away, and where it goes back", () => {
+    const glide = new Glide(BEFORE);
+    // Once more of a page that nobody has drawn yet, and then without that hand.
+    for (const [laid, ghost] of [[AFTER, {}] as const, [BEFORE, undefined] as const]) {
+      const head = numberOf(laid.page, "Home.Head");
+      const goal = laid.part.y[head] ?? 0;
+      const way = Math.abs(goal - (glide.part.y[at("Home.Head", glide.goal)] ?? 0));
+      const left = Array.from({ length: 5 }, () => {
+        glide.follow(laid, ghost);
+        glide.step(16);
+        return Math.abs(goal - (glide.part.y[head] ?? 0)) / way;
+      });
+      // It begins fast, and ends softly.
+      expect(left.map((one) => Number(one.toFixed(2)))).toEqual([0.64, 0.36, 0.16, 0.04, 0]);
+      expect(glide.step(16)).toBe(false);
+    }
+  });
+  it("takes its time for whatever somebody has drawn", () => {
+    const glide = added();
+    for (let time = 0; time < 80; time += 16) {
+      glide.step(16);
+    }
+    const goal = AFTER.part.y[at("Home.Head")] ?? 0;
+    expect(Math.abs(goal - (glide.part.y[at("Home.Head")] ?? 0))).toBeGreaterThan(20);
+    // Whoever wants no motion still gets all of it in one picture.
+    glide.step(Number.POSITIVE_INFINITY);
+    expect([glide.part.y, glide.step(16)]).toEqual([AFTER.part.y, false]);
+  });
   it("stays the same while only the rest of the drawing is another one", () => {
     const glide = added();
     rest(glide);
@@ -104,6 +145,7 @@ describe("boxes that wait", () => {
       seen.push([(glide.part.w[SAVE] ?? 0) / wide, glide.part.words[SAVE] ?? ""]);
     }
     expect(seen[0]?.[0]).toBeLessThan(0.5);
+    expect(seen.length).toBeGreaterThan(8);
     expect(seen.every(([share, words]) => (words === "Save") === share >= 0.8)).toBe(true);
     expect({ ...glide.part, moves: 0 }).toEqual({ ...AFTER.part, moves: 0, given: [] });
     expect(glide.isWaiting).toBe(false);
