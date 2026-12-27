@@ -1,6 +1,7 @@
 // Two people at one board, each in a window of their own. The line of each of them can break at any time.
 import { expect, type Page, test } from "playwright/test";
 import { Dice } from "#board/robot";
+import { readText } from "#bones/text";
 import { Board } from "./board";
 import { anyHand, type Point } from "./hands";
 import { expectSame } from "./pictures";
@@ -246,25 +247,33 @@ test("40 random hands, two at one board, while their lines break", async ({ page
   for (const whose of [ADA, BEN]) {
     await turn(page, whose, true);
   }
-  const halfOf = async (whose: Whose): Promise<Buffer> => {
-    const x = whose * 701;
+  const calm = async (whose: Whose): Promise<void> => {
     // Beside the bar, so this only takes the focus there.
-    await boards[whose].press([x + 680, 640]);
+    await boards[whose].press([whose * 701 + 680, 640]);
     for (let k = 0; k < 8; k++) {
       await page.keyboard.press("Escape");
     }
     await page.keyboard.press("Home");
+    // With many pages, one only sees the arrows of the one that the mouse was on last.
+    const [first] = readText((await boards[whose].kept()).text).tree.boxes;
+    if (first) {
+      await page.mouse.move(...(await boards[whose].spot(first.name)));
+    }
+  };
+  const halfOf = (whose: Whose): Promise<Buffer> =>
+    page.screenshot({
+      clip: { x: whose * 701, y: 44, width: 699, height: 616 },
+      style: ".bar, .say, .hint, .others { visibility: hidden }",
+    });
+  // Whatever has happened, both see the same board once everything has arrived. Each of them also sees what the
+  // other one has selected, so first nobody has anything selected any more.
+  await expect(async () => {
+    await calm(ADA);
+    await calm(BEN);
     await page.mouse.move(700, 1);
     // Letters get new pictures a moment after the last step of zooming.
     await page.waitForTimeout(250);
-    return page.screenshot({
-      clip: { x, y: 44, width: 699, height: 616 },
-      style: ".bar, .say, .hint, .others { visibility: hidden }",
-    });
-  };
-  // Whatever has happened, both see the same board once everything has arrived.
-  await expect(async () => {
     await expectSame(page, info, { html: await halfOf(ADA), engine: await halfOf(BEN) });
-  }).toPass({ timeout: 10_000 });
+  }).toPass({ timeout: 20_000 });
   expect(boards[ADA].errors).toEqual([]);
 });

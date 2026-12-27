@@ -1,5 +1,5 @@
 // Addresses: how a name finds its box, and how short an address can be.
-import { type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
+import { type Arrow, type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
 
 /** Where to look things up in a box at the top and everything in it. */
 interface Index {
@@ -40,6 +40,17 @@ export const join = (into: string, name: string): string =>
 export const nameIn = (address: string): string => address.slice(address.lastIndexOf(".") + 1);
 /** The address of the box around this one. "" is the top level. */
 export const around = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf(".")));
+
+/** What an arrow is called, by the addresses of its two boxes. No box can have such a name. */
+export const arrowName = ({ from, to }: Pick<Arrow, "from" | "to">): string => `${from} -> ${to}`;
+export const arrowAt = ({ arrows }: Tree, name: string | undefined): Arrow | undefined =>
+  arrows.find((one) => arrowName(one) === name);
+/** Its name when the boxes have other addresses now. With the address of a single box, it's that one. */
+export const arrowNow = (name: string, to: (path: string) => string): string =>
+  name
+    .split(" -> ")
+    .map((path) => to(path))
+    .join(" -> ");
 
 /** Nobody draws this deep. But somebody can write it, and then nothing shall break. */
 const DEEPEST = 100;

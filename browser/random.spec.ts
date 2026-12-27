@@ -2,6 +2,7 @@
 // has to be what the text says.
 import { expect, type TestInfo, test } from "playwright/test";
 import { Dice } from "#board/robot";
+import { readText } from "#bones/text";
 import { Board } from "./board";
 import { anyHand, type Point } from "./hands";
 import { expectSame } from "./pictures";
@@ -65,11 +66,18 @@ async function expectWhatIsSaid(board: Board, info: TestInfo): Promise<void> {
     await board.rest();
   }
   await expectSame(page, info, { html: await picture(), engine: drawn });
-  await page.keyboard.press("Home");
-  const engine = await picture();
   const { text } = await board.kept();
+  /** With many pages, one only sees the arrows of the one that the mouse was on last. */
+  const look = async (): Promise<Buffer> => {
+    const [first] = readText(text).tree.boxes;
+    await page.mouse.move(...(await board.spot(first?.name ?? "")));
+    await page.mouse.move(1, 1);
+    return picture();
+  };
+  await page.keyboard.press("Home");
+  const engine = await look();
   await page.reload();
   await board.rest();
-  await expectSame(page, info, { html: await picture(), engine });
+  await expectSame(page, info, { html: await look(), engine });
   expect((await board.kept()).text).toBe(text);
 }

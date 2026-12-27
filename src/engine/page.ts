@@ -80,12 +80,14 @@ export interface Page extends Cells {
  * none, as on a board that somebody draws on: nothing is asked for then, and one of many is a box
  * like any other.
  */
-export function prepare(
+export const prepare = (
   tree: Tree,
   screen: string,
   skin: Skin,
   code: Needed | null = needs(tree, screen),
-): Page {
+): Page => prepareFor(tree, screen, skin, code);
+/** The same where that is known already. A board uses this one, so it doesn't bring along how to find it out. */
+export function prepareFor(tree: Tree, screen: string, skin: Skin, code: Needed | null): Page {
   const { box, path } = code?.entry ?? find(tree, screen);
   let count = 0;
   const book = { tree, skin, paths: pathsOf(tree, skin), next: () => count++ };

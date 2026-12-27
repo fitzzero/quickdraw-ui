@@ -14,7 +14,7 @@ import {
   WORDS_GAP,
 } from "#board/view";
 import { type Follow, Strokes } from "#board/strokes";
-import { around, entryAt, nameIn } from "#bones/address";
+import { around, arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
 import type { Act } from "#web/board/act";
 import type { Choice } from "#web/board/choice";
 import { type Looks, Sentences } from "#web/board/sentences";
@@ -40,12 +40,19 @@ export class Surface {
   /** Where the view is on its way to. */
   goal: View | undefined;
   pane: Pane = { wide: 1, high: 1, top: 0, bottom: 0, side: 0 };
-  /** What is selected: the address of a box, or the number of a sentence. It's never both. */
+  /** What is selected: the address of a box, the number of a sentence, or the name of an arrow. Never two of them. */
   picked: string | undefined;
   noted: string | undefined;
-  /** What is below the mouse: the address of a box, or the number of a sentence. */
+  led: string | undefined;
+  /** What is below the mouse, by the same names. */
   hovered: string | undefined;
+  /** The page below the mouse, or the last one that was. */
+  below: string | undefined;
+  /** How large the dot has to be that an arrow comes out of, for the hand that was here last. */
+  dot = 0;
   act: Act | undefined;
+  /** In the last picture, boxes were on their way, or in somebody's hand. */
+  isMoving = false;
   /** Where a box was drawn right before, where it landed, and when that was. */
   last: (Last & { readonly page: string; readonly when: number }) | undefined;
   /** The other places for a box that somebody has just drawn. */
@@ -85,11 +92,14 @@ export class Surface {
   /** Brings what one sees in line with the drawing. What a hand has to do with can have another address now. */
   private settle(to: Follow): void {
     const { shown, notes } = this.copy;
-    const { picked, hovered, noted, act, ears } = this;
+    const { picked, hovered, below, noted, led, act, ears } = this;
     const now = picked && to(picked);
     this.picked = now && entryAt(shown, now) ? now : undefined;
-    this.hovered = hovered && to(hovered);
+    this.hovered = hovered && arrowNow(hovered, to);
+    this.below = below && to(below);
     this.noted = noted && notes.has(noted) ? noted : undefined;
+    const name = led && arrowNow(led, to);
+    this.led = arrowAt(shown, name) && name;
     this.choice = this.choiceNow(to);
     act?.follow?.(to);
     ears.follow(to);
@@ -131,15 +141,26 @@ export class Surface {
 
   // --- what is selected
 
+  get selected(): string | undefined {
+    return this.picked ?? this.noted ?? this.led;
+  }
   /** Selects a box, or nothing. */
   pick(path: string | undefined): void {
-    [this.picked, this.noted] = [path, undefined];
+    [this.picked, this.noted, this.led] = [path, undefined, undefined];
     this.show();
   }
-  /** Selects a sentence. */
+  /** Selects a sentence, or an arrow by its name. */
   note(id: string): void {
-    [this.picked, this.noted] = [undefined, id];
+    this.picked = undefined;
+    [this.noted, this.led] = arrowAt(this.copy.shown, id) ? [undefined, id] : [id, undefined];
     this.show();
+  }
+  /** What the mouse is over now, and the page there. */
+  hover(hovered: string | undefined, below = this.below): void {
+    if (hovered !== this.hovered || below !== this.below) {
+      [this.hovered, this.below] = [hovered, below];
+      this.ears.wake();
+    }
   }
 
   // --- finding things
@@ -150,14 +171,21 @@ export class Surface {
   sheetNamed(name: string | undefined): Sheet | undefined {
     return this.sheets.all.find((sheet) => sheet.name === name);
   }
-  /** The page at this point of the board, or one that is so near. */
+  /** The page at this point of the board, or the nearest one that is so near. */
   sheetAt([x, y]: Point, near = 0): Sheet | undefined {
-    return [...this.sheets.all].reverse().find((sheet) => {
+    let [least, nearest]: [number, Sheet | undefined] = [near, undefined];
+    for (const sheet of this.sheets.all) {
       const { wide, high } = rectOn(sheet);
       const [left, top] = sheet.at;
-      const isAcross = x >= left - near && x <= left + wide + near;
-      return isAcross && y >= top - near && y <= top + high + near;
-    });
+      const far = Math.hypot(
+        Math.max(left - x, 0, x - left - wide),
+        Math.max(top - y, 0, y - top - high),
+      );
+      if (far <= least) {
+        [least, nearest] = [far, sheet];
+      }
+    }
+    return nearest;
   }
   /** Which point of the board is below this one of the window. */
   pointAt(at: Point): Point {

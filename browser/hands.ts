@@ -1,14 +1,16 @@
 // Random hands on a board, as people have them: mostly they pull, and sometimes they press anything at all.
 import type { Dice } from "#board/robot";
+import { readText } from "#bones/text";
+import { entries } from "#bones/tree";
 import type { Board } from "./board";
 
 export type Point = readonly [x: number, y: number];
-type Kind = "pull" | "line" | "press" | "type" | "key" | "back" | "bar" | "wait" | "zoom";
 /** Some of them come more often, as with people. */
-const KINDS: readonly Kind[] = [
+const KINDS = [
   ...(["pull", "pull", "pull", "pull", "pull", "line", "line", "press", "press"] as const),
-  ...(["type", "key", "back", "bar", "bar", "wait", "zoom"] as const),
+  ...(["type", "key", "back", "bar", "bar", "wait", "zoom", "dot", "dot", "arrow"] as const),
 ];
+type Kind = (typeof KINDS)[number];
 const WORDS = [
   "Save",
   "Due today",
@@ -21,6 +23,7 @@ const WORDS = [
   "A long name for a box",
 ];
 const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace"];
+const WAYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 /** Does anything at all on this board. Says what it was. */
 export async function anyHand(board: Board, dice: Dice, somewhere: () => Point): Promise<Kind> {
   const kind = dice.pick(KINDS);
@@ -54,8 +57,29 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
       await page.waitForTimeout(500);
       await board.move(from, to, 3);
       return board.up();
+    case "dot":
+      return pullOut(board, dice, to);
+    case "arrow":
+      for (const key of [">", dice.pick(WAYS), dice.pick(WAYS), "Enter"]) {
+        await page.keyboard.press(key);
+      }
+      return page.keyboard.press(dice.pick(["x", "Enter", "Escape"]));
     default:
       return zoom(board, dice, from);
+  }
+}
+/** An arrow out of any box, if that one and its dot are in the window. */
+async function pullOut(board: Board, dice: Dice, to: Point): Promise<void> {
+  const { tree } = readText((await board.kept()).text);
+  const path = dice.pick(entries(tree))?.path ?? "";
+  const { width, height } = board.page.viewportSize() ?? { width: 0, height: 0 };
+  const isIn = ([x, y]: Point): boolean => x > 10 && x < width - 10 && y > 10 && y < height - 80;
+  if (await board.isShown(path)) {
+    const [box, dot] = [await board.spot(path), await board.dot(path)];
+    if (isIn(box) && isIn(dot)) {
+      await board.press(box);
+      await board.pull(dot, to, 3);
+    }
   }
 }
 async function zoom(board: Board, dice: Dice, [x, y]: Point): Promise<void> {

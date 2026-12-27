@@ -89,7 +89,7 @@ export class Opened {
         return surface.canDraw;
       },
       write: (path) => field.write(path),
-      change: (note) => field.change(note),
+      change: (note, isNew) => field.change(note, "", isNew),
       // Words stand on a line, and not below it.
       writeOn: ({ x, y }) => field.writeOn([x, y - surface.sentences.letters.line]),
       finish: () => {
