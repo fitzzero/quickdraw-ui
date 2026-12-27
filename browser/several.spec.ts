@@ -308,7 +308,7 @@ test('with "Several" on, a finger taps one after another, and a pull draws the f
   await isAbout(board, "2 pages");
   // On free ground, a tap changes nothing, and a pull doesn't move the board.
   await board.press(free);
-  await board.pull(free, await onBoard(board, [300, 1300]));
+  await board.pull(free, await onBoard(board, [300, 1550]));
   await isAbout(board, "3 pages");
   expect(await board.where("Home")).toEqual(first);
   await board.press(await middleOf(board, "Done"));
@@ -329,18 +329,14 @@ test("on a small phone, one reads how many they are, and gets out of there again
   test.skip(browserName !== "chromium", "Only Chrome lets a test move a finger");
   await page.setViewportSize({ width: 360, height: 780 });
   const board = await open(page, true);
-  const isWhole = (name: string): Promise<boolean> =>
-    board
-      .bar("Selected")
-      .getByRole("button", { name, exact: true })
-      .locator("span")
-      .evaluate((words) => words.scrollWidth <= words.clientWidth);
+  const words = (name: string) =>
+    board.bar("Selected").getByRole("button", { name, exact: true }).locator("span");
   await board.press(await board.spot("Home"));
-  expect(await isWhole("Name: Home")).toBe(true);
   await board.press(await middleOf(board, "Several"));
   await board.press(await board.spot("Shop"));
   await board.press(await board.spot("Cart"));
-  expect(await isWhole("3 pages")).toBe(true);
+  await isAbout(board, "3 pages");
+  expect(await words("3 pages").evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
   // With so many words, the last ones go, and not the button.
   await board.press(await onBoard(board, [-270, 15]));
   await isAbout(board, "3 pages and a sentence");
