@@ -7,7 +7,7 @@ import { longIn, type Path, piecesOf, route } from "#board/route";
 import { sideBySide } from "#board/side-by-side";
 import { around, arrowName } from "#bones/address";
 import { type Arrow, isSame } from "#bones/tree";
-import { seenOn, seenRect, type Sheet } from "#web/board/sheets";
+import { isAwaited, seenOn, seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
 /** An arrow with its way. */
@@ -176,18 +176,18 @@ function leadsOf(
   arrows: readonly Arrow[],
   wayOf: (arrow: Arrow) => Path | undefined = () => undefined,
 ): readonly Lead[] {
+  // One that opens in a moment isn't in the way yet.
   const rects = new Map(
-    surface.sheets.all.map(({ name, at: [x, y], glide }) => [
-      name,
-      { ...rectOf(glide.part, 0), x, y },
-    ]),
+    surface.sheets.all.flatMap(({ name, at: [x, y], glide: { part } }) =>
+      part.isThere[0] ? [[name, { ...rectOf(part, 0), x, y }] as const] : [],
+    ),
   );
   const all = [...rects.values()];
   const [boxes, names] = [new Map<string, readonly Rect[]>(), new Map<string, readonly Rect[]>()];
   const always = alwaysOn(surface);
   const ends = arrows.flatMap((arrow) => {
     const [from, to] = [standFor(surface, arrow.from), standFor(surface, arrow.to)];
-    // Of two that nobody sees, both can stand for the same box.
+    // One that waits until it opens has no arrows yet. Of two that nobody sees, both can stand for the same box.
     if (!from || !to || (from.path === to.path && arrow.from !== arrow.to)) {
       return [];
     }
@@ -237,5 +237,9 @@ function standFor(
   path: string,
 ): { readonly path: string; readonly rect: Rect } | undefined {
   const rect = seenRect(surface, path);
-  return rect ? { path, rect } : path ? standFor(surface, around(path)) : undefined;
+  if (rect) {
+    return { path, rect };
+  }
+  const isNone = path === "" || isAwaited(surface, path);
+  return isNone ? undefined : standFor(surface, around(path));
 }

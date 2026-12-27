@@ -26,6 +26,8 @@ export class Other {
   private when = 0;
   /** Where one sees that right now, on its way there. */
   private at: Hand["at"];
+  /** Where an agent draws right now. It says nothing about that itself. */
+  private pen: Point | undefined;
   private draft: Hand["draft"];
   private readonly pointer = document.createElement("div");
   /** Their name at what they have selected, while they have no pointer, or type. */
@@ -43,6 +45,10 @@ export class Other {
   hear(hand: Hand): void {
     [this.hand, this.when] = [hand, performance.now()];
   }
+  /** One watches how it draws, and this is where. Without a point, that's over. */
+  draw(at: Point | undefined): void {
+    this.pen = at;
+  }
   /** Somebody has given a box another name, or moved it. */
   follow(to: Follow): void {
     const { box } = this.hand;
@@ -54,9 +60,10 @@ export class Other {
   step(share: number): boolean {
     const { hand, surface } = this;
     const { zoom } = surface.view;
-    this.at = hand.at && nearer(this.at, hand.at, share, zoom);
+    const at = this.pen ?? hand.at;
+    this.at = at && nearer(this.at, at, share, zoom);
     this.draft = hand.draft && nearer(this.draft, hand.draft, share, zoom);
-    return this.at !== hand.at || this.draft !== hand.draft;
+    return this.at !== at || this.draft !== hand.draft;
   }
   private get rect(): ReturnType<typeof seenRect> {
     const { box } = this.hand;
@@ -68,7 +75,8 @@ export class Other {
     const { view, pane } = surface;
     // An agent that waits points at nothing.
     const isResting = by.isAgent && (hand.does === "waits" || hand.does === "thinks");
-    const isPointing = !isResting && performance.now() - this.when < QUIET;
+    const isFresh = !isResting && performance.now() - this.when < QUIET;
+    const isPointing = this.pen !== undefined || isFresh;
     const isTyping = hand.does === "types";
     const isNamed = rect && (isTyping || !at || !isPointing);
     const says = isTyping ? `${by.name} is typing` : by.name;
@@ -108,7 +116,7 @@ function newPill({ name, isAgent }: Who): HTMLElement {
   return pill;
 }
 /** Some of the way there, or all of it when nobody would see the rest. */
-function nearer<T extends readonly number[]>(
+export function nearer<T extends readonly number[]>(
   now: T | undefined,
   goal: T,
   share: number,

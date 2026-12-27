@@ -3,6 +3,7 @@ import type { Follow } from "#board/strokes";
 import { keyOf } from "#board/whereabouts";
 import type { Hand, Stroke, Who, Wire } from "#board/wire";
 import type { Color } from "#skin/skin";
+import { type Around, Films } from "#web/board/film";
 import { Fresh } from "#web/board/fresh";
 import { Other, QUIET } from "#web/board/other";
 import type { Over } from "#web/board/over";
@@ -19,10 +20,13 @@ export interface Heard {
   readonly hand: (by: Who, hand: Hand) => void;
   /** Somebody has come or gone. */
   readonly people: () => void;
+  readonly isComing: Around["isComing"];
 }
 
 export class Others {
   readonly element = document.createElement("div");
+  /** How one watches agents draw. */
+  readonly films: Films;
   private readonly surface: Surface;
   private readonly heard: Heard;
   /** By the name of their page. */
@@ -41,6 +45,10 @@ export class Others {
     [this.surface, this.heard] = [surface, heard];
     this.fresh = new Fresh(surface.ears.wake);
     surface.shareOfNew = (name) => this.fresh.shareOf(name);
+    this.films = new Films(surface, {
+      draw: (page, at) => this.all.get(page)?.draw(at),
+      isComing: heard.isComing,
+    });
     this.element.className = "others";
     this.element.setAttribute("aria-hidden", "true");
     this.leave = wire.hands(({ by, page, ...hand }) => {
@@ -98,6 +106,7 @@ export class Others {
   /** Somebody has drawn, and it's on the board. */
   drew(stroke: Stroke): void {
     this.fresh.drew(stroke);
+    this.films.drew(stroke);
   }
   follow(to: Follow): void {
     this.fresh.follow(to);
@@ -108,8 +117,9 @@ export class Others {
   /** One moment later. Says whether anybody is still on their way, or something that they have drawn on its way out. */
   step(milliseconds: number): boolean {
     const share = 1 - Math.exp(-milliseconds / PACE);
+    const isFilm = this.films.step(share);
     const moves = [...this.all.values()].map((one) => one.step(share));
-    return [this.fresh.step(milliseconds), ...moves].includes(true);
+    return [this.fresh.step(milliseconds), isFilm, ...moves].includes(true);
   }
   place(): void {
     for (const one of this.all.values()) {

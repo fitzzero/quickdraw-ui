@@ -74,10 +74,10 @@ function placesOf(surface: Surface, leads: readonly Lead[]): Placed {
     return before;
   }
   const written = writtenNear(surface, leads, zoom);
-  const pages = surface.sheets.all.map(({ name }) => ({
-    name,
-    rect: scaled(seenRect(surface, name) ?? { x: 0, y: 0, wide: 0, high: 0 }, zoom),
-  }));
+  const pages = surface.sheets.all.flatMap(({ name }) => {
+    const rect = seenRect(surface, name);
+    return rect ? [{ name, rect: scaled(rect, zoom) }] : [];
+  });
   const { x, y, wide, high } = spanOf(pages.map(({ rect }) => rect));
   const seen = {
     ...{ x: x - SIDE, y: y - TOP },

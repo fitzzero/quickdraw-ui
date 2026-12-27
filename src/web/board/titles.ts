@@ -26,8 +26,6 @@ export const TAB = 6;
 const BETWEEN = 8;
 
 type Named = Pick<Sheet, "name" | "glide" | "tops">;
-/** They may go on beside their page, up to where the next one could begin. */
-const roomOf = ({ glide }: Named, zoom: number): number => ((glide.part.w[0] ?? 0) + 24) * zoom;
 /** Nothing comes back for a page that is too small, or out of sight. */
 export function titlesOf(
   sheet: Named & Pick<Sheet, "at">,
@@ -36,22 +34,20 @@ export function titlesOf(
   wideOf: (words: string) => number,
 ): readonly Title[] {
   const [x, y] = onPane(view, pane, sheet.at);
-  const isOut = x > pane.wide || x + roomOf(sheet, view.zoom) < 0 || y < 0 || y - 30 > pane.high;
-  return isOut
-    ? []
-    : titlesAbove(sheet, view.zoom, wideOf).map((title) => {
-        const { rect } = title;
-        return { ...title, rect: { ...rect, x: rect.x + x, y: rect.y + y } };
-      });
+  const room = roomFor(sheet.glide) * view.zoom;
+  const isOut = x > pane.wide || x + room < 0 || y < 0 || y - 30 > pane.high;
+  return (isOut ? [] : titlesAbove(sheet, view.zoom, wideOf)).map((title) => {
+    const { rect } = title;
+    return { ...title, rect: { ...rect, x: rect.x + x, y: rect.y + y } };
+  });
 }
 /** The same by the upper left corner of the page, wherever that is. */
 export function titlesAbove(
-  sheet: Named,
+  { name, glide, tops }: Named,
   zoom: number,
   wideOf: (words: string) => number,
 ): readonly Title[] {
-  const { name, tops } = sheet;
-  const room = roomOf(sheet, zoom);
+  const room = roomFor(glide) * zoom;
   if (room < LEAST) {
     return [];
   }
@@ -70,6 +66,11 @@ export function titlesAbove(
     }
   }
   return titles;
+}
+/** They may go on beside their page, up to where the next one could begin. While it opens, they are there already. */
+function roomFor({ part, goal }: Sheet["glide"]): number {
+  const [now, then] = [part.w[0] ?? 0, goal.part.w[0] ?? 0];
+  return part.isThere[0] ? Math.max(now, then) + 24 : 0;
 }
 /** So much of a name as there is room for. */
 function cut(name: string, room: number, wideOf: (words: string) => number): string {

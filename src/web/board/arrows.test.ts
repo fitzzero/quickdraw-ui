@@ -137,3 +137,22 @@ it("looks for the ways only once, and while something moves only for those aroun
   seenFrom(surface, "P1");
   expect(asked).toEqual([[11, 11]]);
 });
+
+it("leaves an arrow out until the boxes at both its ends have opened", () => {
+  const surface = surfaceWith(`Home: screen, 390 x 844
+  Save: button "Save"
+  Main: rest
+    Note: button "Saved"
+
+Save -> Note: shows`);
+  const { glide } = surface.sheetNamed("Home") as Sheet;
+  const at = glide.goal.page.cells.findIndex(({ box }) => box.name === "Note");
+  const names = (): readonly string[] => seenFrom(surface, "Home");
+  expect(names()).toEqual(["Home.Save -> Home.Main.Note"]);
+  // It doesn't point at the box around instead, because it's going to be there in a moment.
+  glide.hide([at]);
+  expect(names()).toEqual([]);
+  glide.open(at);
+  glide.step(16);
+  expect(names()).toEqual(["Home.Save -> Home.Main.Note"]);
+});

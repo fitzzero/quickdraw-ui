@@ -99,6 +99,13 @@ export class Following {
 
   // --- where they are
 
+  /** Whether the view is about to go where they have just drawn, or is on its way there. */
+  isComing(who: Who): boolean {
+    const { whom, flight, next, surface } = this;
+    const { view } = surface;
+    const isWhom = whom !== undefined && keyOf(whom) === keyOf(who);
+    return isWhom && (flight !== undefined || this.viewFrom(view, next) !== view);
+  }
   hear(by: Who, hand: Hand): void {
     const pageAt = (at: Point): string | undefined => this.surface.sheetAt(at, NAME)?.name;
     this.goes(by, whereIs(hand, pageAt));
@@ -162,7 +169,7 @@ export class Following {
     }
     const time = this.still.matches ? Number.POSITIVE_INFINITY : performance.now() - this.began;
     const goal = this.flight?.to ?? surface.view;
-    const to = this.viewFrom(goal);
+    const to = this.viewFrom(goal, this.at);
     if (to !== goal) {
       this.flight = flightOf(surface.view, to, surface.pane, this.flight?.speedAt(time));
       this.began = performance.now();
@@ -186,8 +193,8 @@ export class Following {
     return isMoved || act !== undefined || selected !== undefined;
   }
   /** The view in which one sees where they are. Mostly it's this one. */
-  private viewFrom(view: View): View {
-    const { at, surface } = this;
+  private viewFrom(view: View, at: Where | undefined): View {
+    const { surface } = this;
     if (!at) {
       return view;
     }
