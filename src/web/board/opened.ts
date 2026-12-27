@@ -44,6 +44,7 @@ export class Opened {
       say: (what) => this.panel?.say(what),
       hush: () => this.panel?.hush(),
       turnPages: () => this.panel?.bars.turn("pages"),
+      edit: (what) => (what === "name" ? this.hands.editor.goToName() : this.hands.editor.turn()),
     });
     const { surface } = this;
     this.panel = new Panel(root, gauge, options, (press, isByHand) =>
@@ -51,7 +52,7 @@ export class Opened {
     );
     const { panel } = this;
     const measure = (): ReturnType<typeof measureOf> => measureOf(this.paint, surface.view.zoom);
-    this.hands = new HandsOn(surface, panel, measure, signal);
+    this.hands = new HandsOn(surface, panel, { measure, onRoom: () => this.resize() }, signal);
     const { field } = this.hands;
     this.company = new Company(options.wire, { surface, field, panel }, signal, {
       onLevel: () => this.hands.stop(),
@@ -111,6 +112,7 @@ export class Opened {
   }
   private resize(): void {
     const { surface, panel, company } = this;
+    const { editor } = this.hands;
     const { clientWidth: wide, clientHeight: high } = panel.board;
     if (wide !== surface.pane.wide) {
       // There is room for more tools now, or for less.
@@ -127,8 +129,8 @@ export class Opened {
     // Above a page, there is its name.
     surface.pane = {
       ...{ wide, high, top: top + (isNarrow ? 38 : 46) + signs },
-      ...{ bottom: Math.max(bottom, covered.bottom) + (isNarrow ? 10 : 14) },
-      ...{ side: isNarrow ? 10 : 24, right: covered.right },
+      bottom: Math.max(bottom, covered.bottom, editor.covered.bottom) + (isNarrow ? 10 : 14),
+      ...{ side: isNarrow ? 10 : 24, left: editor.covered.left, right: covered.right },
     };
     if (!this.hasLooked && surface.sheets.all.length === 0) {
       surface.begin();
@@ -141,8 +143,15 @@ export class Opened {
     if (!hands) {
       return;
     }
-    const { field, keyboard } = hands;
-    fill(panel.bars, surface, field, keyboard.clipboard);
+    const { field, keyboard, editor } = hands;
+    const { element: about } = panel.bars.about;
+    const wasHidden = about.hidden;
+    surface.angle.stay(() => editor.refresh());
+    fill(panel.bars, surface, field, keyboard.clipboard, editor.isOpen);
+    if (wasHidden && !about.hidden) {
+      // It only gets to its box with the next picture.
+      this.stage?.wake();
+    }
     company?.check();
     const { sheets, sentences, strokes, act, canDraw } = surface;
     const isBusy = field.isOpen || act !== undefined || !strokes.hasCome;

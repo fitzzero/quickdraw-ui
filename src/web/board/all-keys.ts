@@ -5,6 +5,8 @@ import { GROUPS } from "#web/board/tools";
 const OTHERS: readonly (readonly [keys: string, does: string])[] = [
   ["Esc", "Back to Select, or out of a box"],
   ["Enter", "Types in what is selected"],
+  ["E", "Opens the editor, or closes it"],
+  ["F2", "Goes into the name there"],
   ["Del", "Deletes it"],
   ["Space", "Pushes the board while you hold it"],
   ["Ctrl C, X, V", "Copies, cuts and pastes"],

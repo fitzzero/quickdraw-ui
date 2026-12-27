@@ -11,6 +11,10 @@ import { type Plan, planFor } from "#web/board/make";
 import type { Surface } from "#web/board/surface";
 import { Zoom } from "#web/board/zoom";
 
+/** So many milliseconds a finger rests before it asks for something. */
+const RESTS = 500;
+const farFrom = ([x, y]: Point, [toX, toY]: Point): number => Math.hypot(toX - x, toY - y);
+
 export class Hand {
   private readonly canvas: HTMLElement;
   private readonly surface: Surface;
@@ -28,6 +32,10 @@ export class Hand {
   private isHalf = false;
   /** What the hand was doing when somebody held the key that pushes the board. */
   private paused: Act | undefined;
+  /** Where the right button went down. When it goes up right there, somebody asks for the menu. */
+  private asked: Point | undefined;
+  /** A finger that rests asks for that as well. */
+  private rests = 0;
   /** Somebody has read that two fingers push the board. */
   private isTold = false;
   /** In the last picture, somebody looked from the side. */
@@ -47,7 +55,17 @@ export class Hand {
     on("pointerup", (event) => this.up(event));
     on("pointercancel", (event) => this.leave(event));
     on("pointerleave", () => this.hover(undefined));
-    on("contextmenu", (event) => event.preventDefault(), false);
+    on(
+      "contextmenu",
+      (event) => {
+        event.preventDefault();
+        if (event.ctrlKey && this.press) {
+          // On a Mac, that's the right button, and the hand is still down.
+          this.menu(this.press);
+        }
+      },
+      false,
+    );
     // The browser would make up a press of a mouse after a finger. And a quick pull would roll on for it, and swallow the
     // next press on a button.
     on("touchstart", (event) => event.preventDefault(), false);
@@ -106,7 +124,8 @@ export class Hand {
   cancel(): boolean {
     const { act } = this.surface;
     act?.leave?.();
-    [this.press, this.isHalf, this.paused] = [undefined, false, undefined];
+    [this.press, this.isHalf, this.paused, this.asked] = [undefined, false, undefined, undefined];
+    clearTimeout(this.rests);
     this.begin(undefined);
     return act !== undefined;
   }
@@ -146,6 +165,7 @@ export class Hand {
     canvas.setPointerCapture(event.pointerId);
     const at = this.pointOf(event);
     fingers.set(event.pointerId, at);
+    surface.isHeld = true;
     this.mouse = undefined;
     if (fingers.size === 1 && this.clicks.isTooMany(at, event.timeStamp)) {
       return;
@@ -162,9 +182,25 @@ export class Hand {
       // Another button of the mouse pushes the board, whatever tool it is.
       this.cancel();
       this.begin(push(surface, at));
+      this.asked = event.button === 2 ? at : undefined;
     } else {
       this.at = at;
       this.press = this.find(at, this.reachOf(event));
+      this.rest(this.press);
+    }
+  }
+  /** Only a finger does that, and only one that would select something. */
+  private rest(press: Press): void {
+    if (press.reach === FINGER && press.tool.does === "select") {
+      this.rests = window.setTimeout(() => this.press === press && this.menu(press), RESTS);
+    }
+  }
+  /** The hand asks what one can do there. That was all of it, and one can let go now. */
+  private menu(press: Press): void {
+    const { surface, desk } = this;
+    if (!surface.act) {
+      [this.press, surface.isHeld] = [undefined, false];
+      desk.menu(press);
     }
   }
   /** How far this hand reaches. The dot that an arrow comes out of is as large as it needs that. */
@@ -190,7 +226,10 @@ export class Hand {
       zoom.move([...fingers.values()]);
       return;
     }
-    const isFar = press && Math.hypot(at[0] - press.at[0], at[1] - press.at[1]) > press.reach.still;
+    const isFar = press && farFrom(at, press.at) > press.reach.still;
+    if (isFar) {
+      clearTimeout(this.rests);
+    }
     if (press && !surface.act && isFar) {
       const act = pulled(press, at, surface, desk, () => this.pathAt(press));
       if (act) {
@@ -253,10 +292,12 @@ export class Hand {
   }
 
   private up(event: PointerEvent): void {
-    const { surface, press, fingers, zoom } = this;
+    const { surface, press, fingers, zoom, asked } = this;
     if (!fingers.delete(event.pointerId)) {
       return;
     }
+    surface.isHeld = fingers.size > 0;
+    clearTimeout(this.rests);
     if (zoom.isPinching) {
       // The other finger mustn't draw when it goes up a bit later.
       if (fingers.size === 0) {
@@ -264,7 +305,12 @@ export class Hand {
       }
       return;
     }
-    this.press = undefined;
+    [this.press, this.asked] = [undefined, undefined];
+    if (asked && farFrom(this.pointOf(event), asked) <= MOUSE.still) {
+      this.begin(undefined);
+      this.desk.menu(this.find(asked, MOUSE));
+      return;
+    }
     // Whoever lets go while they push the board in the middle of something is done with that as well.
     const act = this.paused ?? surface.act;
     if (act) {
@@ -286,9 +332,11 @@ export class Hand {
     }
   }
   private leave(event: PointerEvent): void {
-    this.fingers.delete(event.pointerId);
-    if (this.fingers.size === 0) {
-      this.zoom.end();
+    const { surface, fingers, zoom } = this;
+    fingers.delete(event.pointerId);
+    surface.isHeld = fingers.size > 0;
+    if (!surface.isHeld) {
+      zoom.end();
     }
     this.cancel();
   }

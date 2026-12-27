@@ -88,11 +88,15 @@ function titleHit(surface: Surface, at: Point, { titles }: Measure): Target | un
   }
   return undefined;
 }
-/** The part of the window in which one sees this from here. It's a rectangle from the front, so high above the board. */
-export function spanAside({ angle, pane, view }: Surface, rect: Rect, height: number): Rect {
-  const corners = cornersOf(rect).map((at) => angle.seenIn(pane, at, height * view.zoom));
-  return spanOf(corners.map(([x, y]) => ({ x, y, wide: 0, high: 0 })));
-}
+/** Where one sees the corners of this from here. It's a rectangle from the front, so high above the board. */
+export const cornersAside = (
+  { angle, pane, view }: Surface,
+  rect: Rect,
+  height: number,
+): readonly Point[] => cornersOf(rect).map((at) => angle.seenIn(pane, at, height * view.zoom));
+/** The part of the window in which one sees it. */
+export const spanAside = (surface: Surface, rect: Rect, height: number): Rect =>
+  spanOf(cornersAside(surface, rect, height).map(([x, y]) => ({ x, y, wide: 0, high: 0 })));
 /** How high the upper face of a box is above the board. */
 export function faceOf(surface: Surface, path = ""): number {
   const laid = surface.sheetNamed(path.split(".")[0])?.laid;

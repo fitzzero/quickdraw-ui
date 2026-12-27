@@ -194,6 +194,8 @@ export function sayAt(surface: Surface, { id, on, answers }: Saying, words: stri
     surface.lose(on);
   }
 }
+/** No other page gives anything the same number. */
+export const newNote = ({ copy }: Surface): string => `${copy.page}:${Date.now().toString(36)}`;
 /** Writes a sentence on the board, or lets it say or stand something else. Without words, it goes away. */
 export function say(surface: Surface, id: string, words: string, at: Point): void {
   const { sentences, copy } = surface;

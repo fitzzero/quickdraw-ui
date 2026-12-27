@@ -47,6 +47,10 @@ export class Turning {
   get isAside(): boolean {
     return !isFront(this.goal);
   }
+  /** Whether they look from one of the faces, and don't turn right now. */
+  get isAtRest(): boolean {
+    return this.way === undefined && TURNS.includes(this.at);
+  }
   /** `isAtOnce` is for a hand that pulls it. */
   goTo(to: Turn, isAtOnce = false): void {
     const { tools } = this.surface;
@@ -55,12 +59,12 @@ export class Turning {
       tools.rest();
     }
     this.kept.begin(this.at);
-    if (isAtOnce) {
+    if (isAtOnce || isSameTurn(this.at, to)) {
       [this.at, this.way] = [to, undefined];
     } else {
-      this.way = isSameTurn(this.at, to) ? undefined : { from: this.at, to, passed: 0 };
-      this.lastAside = isFront(to) ? this.lastAside : to;
+      this.way = { from: this.at, to, passed: 0 };
     }
+    this.lastAside = isAtOnce || isFront(to) ? this.lastAside : to;
     this.kept.turnTo(to, isAtOnce);
   }
   /** Whoever draws or types does that from the front. Says whether there is anything to do. */
@@ -102,6 +106,14 @@ export class Turning {
   viewFor(view: View): View {
     const isAside = !isFront(this.at) || !isFront(this.goal);
     return isAside ? this.kept.viewFor(view, this.goal) : view;
+  }
+  /** Whatever the editor does to the view. From the side, that's no move of one's own. */
+  stay(then: () => void): void {
+    if (this.way === undefined && isFront(this.at)) {
+      then();
+    } else {
+      this.kept.stay(then);
+    }
   }
   /** Whether the view is still where the last turn has brought it, and nobody has moved it since. */
   get isStill(): boolean {

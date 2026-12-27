@@ -121,8 +121,9 @@ export class Bubbles {
     const fresh = all.filter(
       ({ id, asks }) => (asks || hasCome) && !before.all.some((was) => was.id === id),
     );
-    // Whoever has just said something sees that for a moment. What others say there is quiet.
-    const isOwn = fresh.some(({ asks, by }) => !asks && by === undefined);
+    // Whoever has just typed something in there sees that for a moment. All else is quiet: what others say, and what
+    // stands in the editor already.
+    const isOwn = before.isTyped && fresh.some(({ asks, by }) => !asks && by === undefined);
     const isOpen = before.isOpen || isOwn;
     const isAnswer = isTyped ? saying.answers : canDraw && all.some(({ asks }) => asks);
     if (!one.element.isConnected) {

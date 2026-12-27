@@ -4,7 +4,7 @@ import { statesOf, type Word } from "#board/labels";
 import { cellAt, numberOf } from "#board/lay";
 import { end, type Rect, spanOf } from "#board/rect";
 import { clusterRows, type RowCluster } from "#board/rows";
-import { lookAt, rectOnPane, reveal, type View } from "#board/view";
+import { lookAt, rectOnPane, type View } from "#board/view";
 import { around } from "#bones/address";
 import { measureOf } from "#web/board/paint";
 import { rectOn, seenRect } from "#web/board/sheets";
@@ -111,19 +111,6 @@ function begins(surface: Surface, whole: View): View | undefined {
   return viewOf(surface, [{ ...page, high: Math.max(page.high, Math.min(room, below)) }], ids);
 }
 
-/**
- * Selects a box and shows it, also one that lies on top of its page and is hidden otherwise. Something can cover the
- * window from `low` down.
- */
-export function bringIntoSight(surface: Surface, at: string, low: number): void {
-  surface.pick(at);
-  const { view, pane } = surface;
-  const rect = seenRect(surface, at);
-  if (rect) {
-    const bottom = Math.max(pane.bottom, pane.high - low);
-    surface.goTo(reveal(view, { ...pane, bottom }, rect));
-  }
-}
 /** Where a box is in the window, or the word for one of its states: "Home.List: empty". */
 export function where(surface: Surface, at: string): Rect | undefined {
   const { view, pane } = surface;

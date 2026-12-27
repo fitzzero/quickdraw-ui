@@ -179,7 +179,7 @@ test("a press from the side selects what one sees there, down to the side of a s
     expect(Math.min(wide - seen.wide, high - seen.high)).toBeGreaterThan(0);
     expect(Math.max(wide - seen.wide, high - seen.high)).toBeLessThan(8);
     await board.press(at);
-    await expect(board.button("Name: Save")).toBeVisible();
+    await expect(board.button("Words: Save")).toBeVisible();
     // One sees the sides that are nearer: that at the left, that at the right, and on a table the one below.
     await page.keyboard.press("Escape");
     await expect(board.button("Name: Foot")).toBeVisible();
@@ -188,10 +188,10 @@ test("a press from the side selects what one sees there, down to the side of a s
         ? [at[0], seen.y + seen.high + 4]
         : [face === 2 ? seen.x - 3 : seen.x + seen.wide + 3, at[1]];
     await board.press(beside);
-    await expect(board.button("Name: Save"), `beside it from ${face}`).toBeVisible();
+    await expect(board.button("Words: Save"), `beside it from ${face}`).toBeVisible();
     // And where it was from the front, there is something else.
     await board.press([across, down]);
-    await expect(board.button("Name: Save")).toBeHidden();
+    await expect(board.button("Words: Save")).toBeHidden();
     await page.keyboard.press("1");
   }
   expect(board.errors).toEqual([]);
@@ -274,11 +274,58 @@ test("whoever makes something or types does that from the front", async ({ page 
   await expectSide(board, "right");
   await board.choose("Select");
   await board.press(await board.spot("Page.Foot.Save"));
-  await expect(board.button("Name: Save")).toBeVisible();
+  await expect(board.button("Words: Save")).toBeVisible();
   await expectSide(board, "right");
   await board.type("Keep");
   await expectSide(board, "front");
   expect((await board.kept()).text).toContain('"Keep": button');
+  expect(board.errors).toEqual([]);
+});
+
+/** The editor covers a part of the window, at the left or from below. What it's about is clear of that. */
+async function expectBeside(board: Board, path: string): Promise<void> {
+  const { x, y, wide, high } = await board.where(path);
+  const { x: left = 0, y: top = 0, width = 0 } = (await board.part("layer").boundingBox()) ?? {};
+  expect(width).toBeGreaterThan(200);
+  const isBeside = x > left + width && x + wide < DESK.width;
+  expect(isBeside || (y > 0 && y + high < top), path).toBe(true);
+}
+test("what is selected is clear of the editor from each side, and the way back still ends where it began", async ({
+  page,
+}) => {
+  const board = await Board.with(page, PAGE);
+  // In so wide a window, it opens at the left with whatever somebody selects.
+  await page.keyboard.press("e");
+  const editor = board.part("layer");
+  const before = await board.where("Page");
+  for (const face of FACES) {
+    await page.keyboard.press(String(face));
+    await board.press(await board.spot("Page.Foot.Save"));
+    await expect(editor).toBeVisible();
+    for (const other of FACES) {
+      await page.keyboard.press(String(other));
+      await expectSide(board, SIDES[other]);
+      await expectBeside(board, "Page.Foot.Save");
+    }
+    await page.keyboard.press("1");
+    expect(await board.where("Page"), `after ${face}`).toEqual(before);
+    for (const around of ["Foot", "Page"]) {
+      await page.keyboard.press("Escape");
+      await expect(editor.getByRole("textbox", { name: "Name" })).toHaveValue(around);
+    }
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+    expect(await board.where("Page"), `after ${face}`).toEqual(before);
+  }
+  // Now it would lie over the page, also from the front.
+  await page.mouse.move(900, 400);
+  await page.mouse.wheel(before.x - 60, 0);
+  await board.press(await board.spot("Page.Halves.Right"));
+  for (const face of [1, 2, 4, 3, 1]) {
+    await expectBeside(board, "Page.Halves.Right");
+    await page.keyboard.press(String(face));
+  }
+  await expectBeside(board, "Page.Halves.Right");
   expect(board.errors).toEqual([]);
 });
 
@@ -401,8 +448,18 @@ test.describe("on a phone", () => {
     await board.pull(from, [from[0] - 40, from[1] - 30]);
     expect(await sideOf(board)).toBe("right");
     await board.press(await board.spot("Page.Foot.Save"));
-    await expect(board.button("Name: Save")).toBeVisible();
+    await expect(board.button("Words: Save")).toBeVisible();
     await expectFree(board);
+    // The editor comes from below, and one still sees what it's about.
+    const tap = async (button: ReturnType<Board["button"]>): Promise<void> => {
+      const { x = 0, y = 0, width = 0, height = 0 } = (await button.boundingBox()) ?? {};
+      await board.press([x + width / 2, y + height / 2]);
+    };
+    const seen = await board.where("Page.Foot.Save");
+    await tap(board.button("Everything about it"));
+    await expectBeside(board, "Page.Foot.Save");
+    await tap(board.part("layer").getByRole("button", { name: "Close" }));
+    expect(await board.where("Page.Foot.Save")).toEqual(seen);
     // One finger turns the board from there, and two push it.
     const middle: Point = [PHONE.width / 2, 300];
     await board.pull(middle, [middle[0] + 280, middle[1]]);

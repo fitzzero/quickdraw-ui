@@ -95,6 +95,25 @@ export class Kept {
       }
     }
   }
+  /**
+   * The editor opens over the view, or closes, and the view makes room for that. Nobody has moved it themselves. So all of
+   * it is still the same look, and the way back ends where it began.
+   */
+  stay(then: () => void): void {
+    const { surface, was, isStill } = this;
+    const { goal } = surface;
+    then();
+    const { pane } = surface;
+    if (!was || !isStill || pane.wide !== was.pane.wide || pane.high !== was.pane.high) {
+      return;
+    }
+    this.was = { ...was, pane };
+    if (surface.goal && surface.goal !== goal) {
+      this.leave();
+      this.now(surface.goal);
+      this.isFlying = true;
+    }
+  }
   /** Somebody goes to a view that was found for the front. This is the one from here that shows the same. */
   viewFor(view: View, turn: Turn): View {
     this.leave();
@@ -183,7 +202,7 @@ function mostAt({ view, turn: from, nearest }: Was, turn: Turn): number {
   const share = Math.min(1, farFrom(turn) / Math.max(1e-6, farFrom(from)));
   return view.zoom * (nearest / view.zoom) ** (1 - share);
 }
-const SIZES = ["wide", "high", "top", "bottom", "side", "right"] as const;
+const SIZES = ["wide", "high", "top", "bottom", "side", "left", "right"] as const;
 const isSamePane = (one: Pane, two: Pane): boolean =>
   SIZES.every((name) => (one[name] ?? 0) === (two[name] ?? 0));
 

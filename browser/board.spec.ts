@@ -41,8 +41,7 @@ for (const hand of ["mouse", "finger"] as const) {
     Photo: N high`;
     expect(await board.shape()).toBe(drawn);
     // And it's still there after a reload.
-    await page.reload();
-    await board.rest();
+    await board.reload();
     expect(await board.shape()).toBe(drawn);
     expect((await board.where("Page.Bottom.Photo")).wide).toBeGreaterThan(200);
     expect(board.errors).toEqual([]);

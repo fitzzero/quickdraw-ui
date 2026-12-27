@@ -133,6 +133,16 @@ export class Clipboard {
       void this.write(clip, COPIED);
     }
   }
+  cut(): void {
+    if (this.selected()) {
+      this.copy();
+      remove(this.surface);
+    }
+  }
+  /** Some words that have nothing to do with the drawing, such as the address of a box. */
+  copyWords(plain: string): void {
+    void this.write({ plain }, COPIED);
+  }
   /** All of the board, and before that how an agent reads and changes it. */
   copyForAgent(): void {
     void this.write({ plain: forAgent(this.lies) }, FOR_AGENT);

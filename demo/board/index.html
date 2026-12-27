@@ -23,19 +23,23 @@
         position: fixed;
         inset: 0;
       }
-      /* In a small window, a page needs all of it. There, one chooses it in the lab. */
+      /*
+        Between the tools and the upper corner. Nothing of the board opens there. In a small window, a page needs all of it,
+        and one chooses the ink in the lab.
+      */
       #inks {
         position: fixed;
-        left: 0;
-        bottom: calc(76px + env(safe-area-inset-bottom));
-        flex-direction: column;
-        padding: 3px 0;
-        border-radius: 0 12px 12px 0;
+        right: calc(140px + env(safe-area-inset-right));
+        top: calc(14px + env(safe-area-inset-top));
+        padding: 2px 8px;
+        border-radius: 14px;
         background: var(--raised);
-        box-shadow: 0 0 0 1px var(--line);
+        box-shadow:
+          0 0 0 1px var(--line),
+          0 6px 22px #0000002e;
       }
-      #inks button {
-        height: 26px;
+      #inks:empty {
+        display: none;
       }
       @media (max-width: 1000px) {
         #inks {

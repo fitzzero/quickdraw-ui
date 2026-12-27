@@ -1,10 +1,43 @@
 // Brings into sight what somebody talks about.
+import { cornersOf, keepIn } from "#board/keep";
 import { area, common, end, holds, type Rect, spanOf } from "#board/rect";
 import { clearIn, lookAt, onPane, type Pane, rectOnPane, reveal, type View } from "#board/view";
 import { seenRect } from "#web/board/aim";
-import { bringIntoSight } from "#web/board/commands";
+import { faceOf } from "#web/board/aim-aside";
 import type { Surface } from "#web/board/surface";
 
+/**
+ * The view nearest to this one that shows all of a box in this part of the window, and at least so wide. From the side,
+ * the box is somewhere else in the window.
+ */
+function viewOn(
+  surface: Surface,
+  path: string,
+  { view, pane, least }: { readonly view: View; readonly pane: Pane; readonly least?: number },
+): View | undefined {
+  const rect = seenRect(surface, path);
+  const flat = rect && reveal(view, pane, rect, least);
+  const camera = surface.angle.cameraIn(pane);
+  if (!flat || !camera) {
+    return flat;
+  }
+  const levels = [{ height: faceOf(surface, path), up: 0, points: cornersOf(rect) }];
+  const from = flat.zoom === view.zoom ? view : flat;
+  return keepIn([{ room: clearIn(pane), levels }], from, pane, camera);
+}
+/**
+ * Selects a box and shows it, also one that lies on top of its page and is hidden otherwise. Something can cover the
+ * window from `low` down.
+ */
+export function bringIntoSight(surface: Surface, path: string, low: number): void {
+  surface.pick(path);
+  const { view, pane } = surface;
+  const bottom = Math.max(pane.bottom, pane.high - low);
+  const to = viewOn(surface, path, { view, pane: { ...pane, bottom } });
+  if (to) {
+    surface.goTo(to);
+  }
+}
 /** Selects this box and shows it. */
 export const lookAtBox = (surface: Surface, path: string): void =>
   bringIntoSight(surface, path, surface.pane.high);
@@ -54,9 +87,10 @@ function fitIn(view: View, pane: Pane, all: Rect): View {
 }
 
 /** Moves the view only as far as it takes to see this box. */
-export function keepInSight(surface: Surface, path: string | undefined): void {
-  const rect = path === undefined ? undefined : seenRect(surface, path);
-  if (rect) {
-    surface.goTo(reveal(surface.goal ?? surface.view, surface.pane, rect, 0));
+export function keepInSight(surface: Surface, path = ""): void {
+  const { pane, goal, view } = surface;
+  const to = viewOn(surface, path, { view: goal ?? view, pane, least: 0 });
+  if (to) {
+    surface.goTo(to);
   }
 }

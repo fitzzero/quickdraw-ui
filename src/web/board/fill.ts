@@ -9,13 +9,20 @@ import type { Surface } from "#web/board/surface";
 import { toolsOf } from "#web/board/toolbar";
 import { linesSeen, whereSelected } from "#web/board/where-seen";
 
-export function fill(bars: Bars, surface: Surface, field: Field, clipboard: Clipboard): void {
+/** `isEdited` says that the editor is open. Everything about the selection stands in there then. */
+export function fill(
+  bars: Bars,
+  surface: Surface,
+  field: Field,
+  clipboard: Clipboard,
+  isEdited: boolean,
+): void {
   const { pane, act, tools, talk } = surface;
   const isNarrow = pane.wide < WIDE;
   // Whoever types, or pulls something, has no hand left for that. It would only be in the way of whoever is about to
   // draw, or points at boxes for a thread.
   const isElsewhere = !tools.isSelecting || talk?.isWriting === true;
-  const isBusy = field.isOpen || act !== undefined || isElsewhere;
+  const isBusy = isEdited || field.isOpen || act !== undefined || isElsewhere;
   const about = isBusy ? undefined : itemsOf(surface, field, clipboard);
   bars.show({
     tools: toolsOf(surface, Bars.countIn(pane.wide)),

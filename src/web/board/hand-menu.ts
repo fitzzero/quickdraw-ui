@@ -1,0 +1,26 @@
+// The menu at the hand: a right click, or a finger that rests, asks what one can do with whatever is there.
+import { allOf, boardOf, type Doing } from "#web/board/acts";
+import type { Panel } from "#web/board/panel";
+import { rectAt } from "#web/board/popup";
+import type { Press } from "#web/board/press";
+
+/** It's about what is below the hand, so that gets selected. On free ground, it's about the whole board. */
+export function openMenu(
+  doing: Doing,
+  { bars, canvas }: Panel,
+  { at, target, noted, led }: Press,
+): void {
+  const { surface } = doing;
+  if (!surface.canDraw) {
+    return;
+  }
+  const words = noted ?? led;
+  if (words === undefined) {
+    surface.pick(target?.path);
+  } else {
+    surface.note(words);
+  }
+  const { left, top } = canvas.getBoundingClientRect();
+  const all = surface.selected === undefined ? boardOf(doing) : allOf(doing);
+  bars.popup.open("What one can do", all, rectAt([at[0] + left, at[1] + top]));
+}

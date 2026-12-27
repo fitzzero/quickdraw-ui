@@ -73,7 +73,10 @@ if (root) {
     ...(name && { corners: cornersOf(name) }),
   });
   dress(ink);
-  inkDots(ink, board.setInk);
+  if (!name) {
+    // With a name, there is another button in that corner, and no room beside it.
+    inkDots(ink, board.setInk);
+  }
   // For the tests, and for whoever wants to try it in the console: `board.look("all")`. By `wire.seat(who)`, somebody
   // else can draw.
   Object.assign(window, { board, wire });

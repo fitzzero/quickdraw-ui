@@ -201,6 +201,42 @@ it("begins anew once somebody has pushed the board, and gets no smaller with eac
   expect(surface.view.zoom).toBeGreaterThan(zoom * 0.9);
 });
 
+it("takes it for no move of one's own when the editor opens, and the view makes room for that", () => {
+  const surface = surfaceWith(TEXT, PLACES);
+  look(surface, "all");
+  rest(surface);
+  const { view, pane } = surface;
+  const open = { ...pane, left: 290 };
+  surface.turnTo(LEFT);
+  rest(surface);
+  const { view: aside } = surface;
+  surface.angle.stay(() => {
+    surface.pane = open;
+    surface.goTo({ ...aside, x: aside.x - 90 });
+  });
+  rest(surface);
+  expect(surface.view.x).toBe(aside.x - 90);
+  surface.turnTo(RIGHT);
+  // It can also close while the board turns.
+  surface.angle.step(16);
+  surface.angle.stay(() => {
+    surface.pane = { ...pane };
+  });
+  rest(surface);
+  expectAllIn(surface);
+  surface.turnTo(LEFT);
+  rest(surface);
+  expect(surface.view.zoom).toBeCloseTo(aside.zoom, 6);
+  surface.turnTo(FRONT);
+  rest(surface);
+  expect(surface.view).toBe(view);
+  // From the front, the next look begins with it. So what it doesn't cover stays clear of it from each side.
+  surface.angle.stay(() => {
+    surface.pane = open;
+  });
+  expect(expectSame(surface, [clearIn(open)], [LEFT, RIGHT, TABLE])).toBeGreaterThan(20);
+});
+
 it("flies on when somebody turns the board while the view is on its way", () => {
   const surface = surfaceWith(TEXT, PLACES);
   surface.view = { x: 3000, y: 200, zoom: 0.5 };

@@ -63,6 +63,11 @@ function takeForView(key: string, surface: Surface): boolean {
     case "0":
       zoomTo(surface, 1);
       return true;
+    case "e":
+    case "E":
+    case "F2":
+      surface.ears.edit?.(key === "F2" ? "name" : "turn");
+      return surface.canDraw;
     default:
       return false;
   }

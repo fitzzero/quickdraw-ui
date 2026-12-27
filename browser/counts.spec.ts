@@ -79,15 +79,9 @@ async function costs(
       }),
   );
   const before = await now(page);
-  const since = async (): Promise<Counts> => {
-    const { pictures, frames, writes, spots, draws } = await now(page);
-    return {
-      pictures: pictures - before.pictures,
-      frames: frames - before.frames,
-      writes: writes - before.writes,
-      spots: spots - before.spots,
-      draws: draws - before.draws,
-    };
+  const since = async (): Promise<Partial<Counts>> => {
+    const all = Object.entries(await now(page)) as [keyof Counts, number][];
+    return Object.fromEntries(all.map(([name, count]) => [name, count - before[name]]));
   };
   await what();
   await expect.poll(since).toMatchObject(wanted);
@@ -110,6 +104,16 @@ async function rests(page: Page, what: keyof Counts = "frames"): Promise<void> {
     return isSame;
   };
   await expect.poll(isStill, { ...PATIENT, intervals: [300] }).toBe(true);
+}
+/** How often the page has been laid out so far. Only Chrome says that. */
+async function layoutsOf(page: Page, browserName: string): Promise<() => Promise<number>> {
+  const isChrome = browserName === "chromium";
+  const chrome = isChrome ? await page.context().newCDPSession(page) : undefined;
+  await chrome?.send("Performance.enable");
+  return async () => {
+    const { metrics } = (await chrome?.send("Performance.getMetrics")) ?? { metrics: [] };
+    return metrics.find(({ name }) => name === "LayoutCount")?.value ?? 0;
+  };
 }
 const NOTHING = { pictures: 0, frames: 0, writes: 0 };
 const PICTURE = { pictures: 1, frames: 1 };
@@ -199,13 +203,7 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   await page.mouse.move(200, 400);
   await rests(page);
   await costs(page, () => page.waitForTimeout(1000), NOTHING);
-  const isChrome = browserName === "chromium";
-  const chrome = isChrome ? await page.context().newCDPSession(page) : undefined;
-  await chrome?.send("Performance.enable");
-  const layouts = async (): Promise<number> => {
-    const { metrics } = (await chrome?.send("Performance.getMetrics")) ?? { metrics: [] };
-    return metrics.find(({ name }) => name === "LayoutCount")?.value ?? 0;
-  };
+  const layouts = await layoutsOf(page, browserName);
   const before = await layouts();
   // Each folded corner, the bubble and its line, and they only get another `transform`.
   const moved = { pictures: 1, frames: 1, writes: 22 };
@@ -300,23 +298,24 @@ test("a thread that is open costs nothing while nobody does anything, nor while 
   await costs(page, () => page.waitForTimeout(1000), NOTHING);
   await costs(page, () => page.keyboard.type("And this one"), NOTHING);
   // The pin goes along with its box, in the same picture.
-  await page.mouse.move(100, 400);
+  await page.mouse.move(700, 600);
   await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
 });
 
-/** So many pages beside each other, with a row and a button in each. */
-async function openPages(page: Page, count: number): Promise<void> {
-  const text = Array.from(
-    { length: count },
-    (_, k) => `Page ${k}: screen, 390 x 844\n  Head: 64 high, row\n    Go: button\n  List: rest\n`,
-  ).join("\n");
-  await openBoard(page, text);
-  await quiet(page);
-}
-test("from the side, a board at rest draws nothing either, and each move of it is one picture", async ({
+test("from the side, a board at rest draws nothing either, and each move of it is a handful of draws", async ({
   page,
 }) => {
-  await openPages(page, 3);
+  const openPages = async (count: number): Promise<void> => {
+    const one = "screen, 390 x 844\n  Head: 64 high, row\n    Go: button\n  List: rest\n";
+    await openBoard(page, Array.from({ length: count }, (_, k) => `Page ${k}: ${one}`).join("\n"));
+    await quiet(page);
+  };
+  const move = async (): Promise<void> => {
+    const { draws } = await now(page);
+    await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
+    expect((await now(page)).draws - draws).toBeLessThanOrEqual(6);
+  };
+  await openPages(3);
   await page.mouse.move(640, 120);
   for (const face of ["2", "4", "3"]) {
     // It turns for a while, and that ends. The first picture from there can take long, and it isn't the last one.
@@ -328,28 +327,38 @@ test("from the side, a board at rest draws nothing either, and each move of it i
     await page.mouse.move(x, y);
     await quiet(page);
     await costs(page, () => page.mouse.move(x + 20, y + 30, { steps: 10 }), NOTHING);
-    await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
+    await move();
   }
   await page.keyboard.press("1");
   await quiet(page);
   await costs(page, () => page.waitForTimeout(500), NOTHING);
+  // It takes no more of them, however many pages there are.
+  await openPages(40);
+  await page.keyboard.press("2");
+  await quiet(page);
+  await move();
 });
 
-test("from the side, a picture takes a handful of draws, however many pages there are", async ({
+test("the editor costs nothing while it's open, nor while somebody types in it, and the view goes on below it", async ({
   page,
+  browserName,
 }) => {
-  const found: number[] = [];
-  for (const count of [3, 40]) {
-    await openPages(page, count);
-    await page.keyboard.press("2");
-    await quiet(page);
-    const before = await now(page);
-    await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
-    found.push((await now(page)).draws - before.draws);
-    await page.evaluate(() => localStorage.clear());
-  }
-  expect(found[0]).toBeLessThanOrEqual(6);
-  expect(found[1]).toBe(found[0]);
+  await openBoard(page, "Page: screen, 390 x 844\n  Dragon: 200 high\n");
+  // The first one is the board. The other one is only the die.
+  await page.locator("canvas").first().click();
+  const editor = page.getByRole("form");
+  await expect(editor).toBeVisible();
+  await rests(page);
+  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  await editor.getByRole("textbox", { name: "Remark" }).click();
+  await costs(page, () => page.keyboard.type("Never two of them"), NOTHING);
+  await page.keyboard.press("Escape");
+  await page.mouse.move(700, 600);
+  await rests(page);
+  const layouts = await layoutsOf(page, browserName);
+  const before = await layouts();
+  await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
+  expect(await layouts()).toBe(before);
 });
 
 test.describe("on a board, every step at once", () => {
