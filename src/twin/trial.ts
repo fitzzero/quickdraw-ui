@@ -15,7 +15,7 @@ import {
   saysOf,
   type Values,
 } from "#twin/sample";
-import { type Step, stepsFrom, topsOn, writtenAt } from "#twin/steps";
+import { hasArrowFrom, readOn, type Step, stepsFrom, topsOn, writtenAt } from "#twin/steps";
 
 /** Where a box is now that had this address before somebody changed the drawing. */
 export type Follow = (path: string) => string;
@@ -168,12 +168,18 @@ export class Trial {
     const says = steps.flatMap((step) => (step.does === "say" ? [step.says] : []));
     if (says.length > 0) {
       this.how.onSay(says.join("\n"));
+    } else if (steps.length === 0 && this.lacksArrow(one)) {
+      this.how.onSay(`${readOn(this.tree, one.entry.path)} has no arrow yet`);
     }
     // Of several ways, it goes the first one.
     const step = steps.find(({ does }) => does !== "say");
     if (step) {
       this.take(step);
     }
+  }
+  private lacksArrow({ box, entry }: Needed): boolean {
+    const isPressed = box.kind === "button" || box.kind === "link";
+    return isPressed && ![entry, ...holdersOf(entry)].some((from) => hasArrowFrom(this.tree, from));
   }
   /** A button without an arrow of its own follows that of the box that only holds it together with others. */
   private stepsOf(one: Needed, at: string): readonly Step[] {

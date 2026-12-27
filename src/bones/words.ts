@@ -1,6 +1,16 @@
 // The words of the short text: what each one means, and how a box is said with them. What reads
 // and what writes stand here together, and a test sends every word there and back.
-import { type Facts, isSame, type Kind, KINDS, PLACES, type Side, SIDES } from "#bones/tree";
+import {
+  type Facts,
+  isSame,
+  type Kind,
+  KINDS,
+  packedStates,
+  PLACES,
+  type Side,
+  SIDES,
+  statesOf,
+} from "#bones/tree";
 
 /** What a word says about a box. A fact that is there as `undefined` is one that it takes away. */
 export type Said = { readonly [F in keyof Facts]?: Facts[F] | undefined };
@@ -24,6 +34,8 @@ const beside = (side: Side): readonly (readonly [says: string, means: Means])[] 
 const SIZES = ["wide", "high", "thick"] as const;
 /** These are there or not. */
 const FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled"] as const;
+/** One of them can be there in another way as well. */
+export const FROM_THE_END = "scrolls from the end";
 /** Every word but the kinds and the places. # is a number, @ the name of a state or an address. */
 const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["same as @", (same) => ({ same })],
@@ -31,17 +43,19 @@ const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["# x #", (wide, high) => ({ wide: Number(wide), high: Number(high) })],
   ...SIZES.map((fact) => [`# ${fact}`, (size: string) => ({ [fact]: Number(size) })] as const),
   ...FLAGS.map((fact) => [fact, () => ({ [fact]: true })] as const),
+  [FROM_THE_END, () => ({ scrolls: "from the end" })],
   ["over @", (over) => ({ over })],
   ...SIDES.flatMap(beside),
   ["turned # left", (turned) => ({ turned: Number(turned) })],
   ["turned # right", (turned) => ({ turned: -Number(turned) })],
   ["only in @", (onlyIn) => ({ onlyIn })],
 ];
-/** Other ways chats write sizes. Read as the board's own words, and never suggested for typos. */
+/** Other ways chats write these. Read as the board's own words, and never suggested for typos. */
 const OTHER_WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["# tall", (high) => ({ high: Number(high) })],
   ["height:? #", (high) => ({ high: Number(high) })],
   ["width:? #", (wide) => ({ wide: Number(wide) })],
+  ["scrolls (?:from|at) (?:the |its )?(?:end|bottom)", () => ({ scrolls: "from the end" })],
 ];
 const PATTERNS = [...WORDS, ...OTHER_WORDS].map(([says, means]) => {
   // The web counts in px, and so does everybody who knows it.
@@ -105,10 +119,12 @@ export function readFact(text: string): Said | undefined {
   return undefined;
 }
 
-const OTHER_FACTS: Readonly<Record<string, "wide" | "high">> = {
+const OTHER_FACTS: Readonly<Record<string, "wide" | "high" | "scrolls">> = {
   tall: "high",
   height: "high",
   width: "wide",
+  // Whichever way it does that.
+  scrolls: "scrolls",
 };
 /** What a box says with this word, for somebody who leaves the value out: "not wide", "not behind". */
 export function saidWith(word: string, box: Facts): Said | undefined {
@@ -147,7 +163,7 @@ const SAYS: readonly Say[] = [
   ...FLAGS.map(
     (fact): Say =>
       (box) =>
-        box[fact] ? fact : "",
+        box[fact] === undefined ? "" : box[fact] === true ? fact : FROM_THE_END,
   ),
   ({ over }, short) => (over === undefined ? "" : `over ${short(over)}`),
   ({ at = "" }) => at,
@@ -155,7 +171,10 @@ const SAYS: readonly Say[] = [
     near.map(({ side, to, by }) => `${by ?? ""} ${side} ${short(to)}`.trim()).join(", "),
   ({ turned }) =>
     turned === undefined ? "" : `turned ${Math.abs(turned)} ${turned > 0 ? "left" : "right"}`,
-  ({ onlyIn }) => (onlyIn === undefined ? "" : `only in ${onlyIn}`),
+  ({ onlyIn }) =>
+    statesOf({ onlyIn })
+      .map((one) => `only in ${one}`)
+      .join(", "),
 ];
 /** What a line says about its box behind the name. */
 export const sayFacts = (box: Said, short: Shorten): string =>
@@ -222,15 +241,25 @@ export function readPieces(
   return pieces.filter((one) => !isLost(one));
 }
 /** All that is said once. Every side is a slot of its own, so a box can stand between two others. */
-const slotsOf = ({ near = [], ...facts }: Said): readonly (readonly [string, unknown])[] => [
+const slotsOf = ({
+  near = [],
+  onlyIn,
+  ...facts
+}: Said): readonly (readonly [string, unknown])[] => [
   ...Object.entries(facts),
+  ...statesOf({ onlyIn }).map((one) => [`only in ${one}`, one] as const),
   ...near.map((one) => [one.side, one] as const),
 ];
 /** What several parts of a line say. */
 export function together(pieces: readonly Piece[]): Said {
   const near = new Map(pieces.flatMap(({ said }) => said.near ?? []).map((one) => [one.side, one]));
+  const states = packedStates(pieces.flatMap(({ said }) => statesOf(said)));
   const all = Object.fromEntries(pieces.flatMap(({ said }) => Object.entries(said))) as Said;
-  return near.size === 0 ? all : { ...all, near: [...near.values()] };
+  return {
+    ...all,
+    ...(states !== undefined && { onlyIn: states }),
+    ...(near.size > 0 && { near: [...near.values()] }),
+  };
 }
 
 export const leftOut = (text: string, why: string): string => `\`${text}\` is left out: ${why}`;

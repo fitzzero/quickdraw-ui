@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import type { Tree } from "#bones/tree";
 import { Dice } from "#board/robot";
 import { column, drawing, each, screen, text, title } from "#draw/index";
+import { MOST } from "#engine/list";
 import { HIGH, Page, type Seen } from "#engine/moves-fixture";
 
 const List = drawing({
@@ -41,6 +42,10 @@ const inGroups = (names: readonly string[]): object => ({
   ),
 });
 
+/** The same drawing, but its list opens at its end. */
+const fromTheEnd = (tree: Tree): Tree =>
+  JSON.parse(JSON.stringify(tree).replaceAll('"scrolls":true', '"scrolls":"from the end"')) as Tree;
+
 interface Case {
   readonly tree: Tree;
   readonly fill: (names: readonly string[]) => object;
@@ -55,13 +60,25 @@ const CASES: Readonly<Record<string, Case>> = {
   "groups with rows in them": { tree: Groups, fill: inGroups, count: 15, listOf: homeOf },
   "a long list": { tree: List, fill: rows, count: 300 },
 };
+const EACH = Object.entries(CASES).flatMap(([name, one]) => [
+  [name, one, 1] as const,
+  [`${name}, from its end`, { ...one, tree: fromTheEnd(one.tree) }, -1] as const,
+]);
 
-/** Someone goes elsewhere, comes or goes, or several of that at once. Sometimes all of them turn round. */
-function changed(names: readonly string[], dice: Dice): readonly string[] {
+/**
+ * Someone goes elsewhere, comes or goes, or several of that at once. Sometimes all of them turn round. One of those that were
+ * there `before` can come back.
+ */
+function changed(
+  names: readonly string[],
+  before: readonly string[],
+  dice: Dice,
+): readonly string[] {
   const all = [...names];
   for (let k = 1 + dice.below(4); k > 0; k--) {
     const [one] = dice.next() < 0.7 ? all.splice(dice.below(all.length), 1) : [];
-    const name = one ?? String(1000 + dice.below(9000));
+    const again = before.length > 0 && dice.next() < 0.5 ? dice.pick(before) : undefined;
+    const name = one ?? again ?? String(1000 + dice.below(9000));
     if (dice.next() < 0.75 && !all.includes(name)) {
       all.splice(dice.below(all.length + 1), 0, name);
     }
@@ -76,7 +93,7 @@ function isSame(before: readonly string[], now: readonly string[], { listOf }: C
     return has?.length === 0 ? listOf !== undefined : had?.some((name) => has?.includes(name));
   });
 }
-/** Which of them aren't in the other picture, within a pixel of the page. */
+/** Which of them aren't in the other picture. Less than a pixel and a half of the page counts for nothing. */
 const missing = (all: readonly Seen[], others: readonly Seen[], scale: number): readonly string[] =>
   all
     .filter(
@@ -84,7 +101,7 @@ const missing = (all: readonly Seen[], others: readonly Seen[], scale: number): 
         !others.some(
           (one) =>
             one.says === says &&
-            Math.abs(one.at - at) <= scale + 0.01 &&
+            Math.abs(one.at - at) < 1.5 * scale &&
             Math.abs(one.much - much) <= 0.02,
         ),
     )
@@ -92,46 +109,70 @@ const missing = (all: readonly Seen[], others: readonly Seen[], scale: number): 
 
 const endOf = (page: Page, name: string): number =>
   Math.max(0, ...page.listOf(name).rows.map(({ top, h }) => top + (h[0] ?? 0))) - HIGH;
+const namesIn = (all: readonly Seen[], names: readonly string[]): readonly Seen[] =>
+  all.filter(({ says }) => names.includes(says));
+/** Whether one sees any of them in both pictures. */
+const isAnyIn = (all: readonly Seen[], others: readonly Seen[]): boolean =>
+  all.some(({ says }) => others.some((one) => one.says === says));
+/** So far, a change alone can bring the rows. When the page is scrolled as well, that comes on top of it. */
+const MORE = 500;
 
-it.each(Object.entries(CASES))("looks the same right after any change of %s", (_, one) => {
+it.each(EACH)("looks the same right after any change of %s", (_, one, side) => {
   const { tree, fill, count, listOf } = one;
-  let moments = 0;
+  let [moments, jumps, between] = [0, 0, 0];
   for (let seed = 1; seed <= SEEDS; seed++) {
     const dice = new Dice(seed);
     const scale = dice.pick([1, 1.5, 2, 3]);
     let names: readonly string[] = Array.from({ length: count }, (__, k) => String(k + 1));
     const page = new Page(tree, fill(names), { scale });
+    const always = (all: readonly string[]): Page => {
+      const same = new Page(tree, fill(all), { scale });
+      same.scrolled = page.scrolled;
+      same.show(fill(all));
+      return same;
+    };
     const somewhere = (): number =>
       dice.next() < 0.4
         ? page.scrolled
-        : dice.below(Math.max(1, endOf(page, listOf ? "Group" : "Row")));
+        : side * dice.below(Math.max(1, endOf(page, listOf ? "Group" : "Row")));
     let time = 0;
+    let gone: readonly string[] = [];
     for (let k = 0; k < 8; k++) {
       time += dice.below(130);
       // Somebody scrolls, and then something comes in. It can bring the page elsewhere, too, so that nobody gets pushed.
       page.scrolled = somewhere();
       page.show(fill(names));
       page.at(time);
-      const next = changed(names, dice);
-      const [before, sawBefore] = [page.seen(), page.inSight()];
+      const next = changed(names, gone, dice);
+      const [before, sawBefore, from] = [page.seen(), page.inSight(), page.scrolled];
       page.show(fill(next), somewhere());
       // One that comes isn't there yet. And one that goes can come into sight with its group, or it's missing above.
       const [after, seesNow] = [page.seen(), page.inSight().filter(({ much }) => much === 1)];
-      if (isSame(names, next, one)) {
+      const says = `${seed}.${k}, ${names.slice(0, 20)} → ${next.slice(0, 20)}`;
+      const [ends, far] = [always(next).inSight(), Math.abs(page.scrolled - from)];
+      const onWay = missing(namesIn(ends, names), after, scale);
+      const atOnce = [...missing(sawBefore, after, scale), ...missing(seesNow, before, scale)];
+      if (far > HIGH + MORE && !isAnyIn(sawBefore, ends)) {
+        // Nobody can follow that. So all who were there before are at their places.
+        jumps++;
+        expect(onWay, `on its way in ${says}`).toEqual([]);
+      } else if (isSame(names, next, one)) {
         moments++;
-        const says = `${seed}.${k}, ${names.slice(0, 20)} → ${next.slice(0, 20)}`;
-        expect(missing(sawBefore, after, scale), `gone at once in ${says}`).toEqual([]);
-        expect(missing(seesNow, before, scale), `there at once in ${says}`).toEqual([]);
+        // Somewhere in between, either is right. But it's never a bit of both.
+        const isEither = far >= HIGH && onWay.length === 0;
+        between += isEither ? 1 : 0;
+        expect(isEither ? [] : atOnce, `gone or there at once in ${says}`).toEqual([]);
       }
+      gone = names.filter((name) => !next.includes(name));
       names = next;
     }
     page.at(time + 1);
     page.at(time + 300);
     expect(page.moves.isAny).toBe(false);
-    const fresh = new Page(tree, fill(names), { scale });
-    fresh.scrolled = page.scrolled;
-    fresh.show(fill(names));
-    expect(page.seen()).toEqual(fresh.seen());
+    expect(page.seen()).toEqual(always(names).seen());
   }
-  expect(moments).toBeGreaterThan(SEEDS * 6);
+  expect(moments + jumps).toBeGreaterThan(SEEDS * 6);
+  expect(between).toBeLessThan(SEEDS / 2);
+  // Only a long list has room for that.
+  expect(jumps > SEEDS / 2).toBe(count > MOST);
 });

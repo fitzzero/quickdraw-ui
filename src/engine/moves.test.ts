@@ -100,7 +100,46 @@ it("goes on from where one saw it when a row comes back that has just gone", () 
   // It's the same one, and there is no second one of it.
   expect(page.seen().filter(({ says }) => says === "A")).toEqual([{ says: "A", at: 0, much: 0.5 }]);
   expect(placesOf(page.seen()).B).toBe(placesOf(half).B);
-  expect(page.at(360)).toEqual(still(["B", "A", ...NAMES.slice(2)]));
+  page.at(130);
+  expect(page.at(370)).toEqual(still(["B", "A", ...NAMES.slice(2)]));
+});
+
+it("turns at once when a row comes back that still goes, or the other way round", () => {
+  const others = NAMES.filter((name) => name !== "C");
+  for (const [first, then] of [
+    [NAMES, others],
+    [others, NAMES],
+  ] as const) {
+    const page = new Page(Scores, scores(first));
+    page.show(scores(then));
+    page.at(0);
+    const muchAt = (time: number): number =>
+      page.at(time).find(({ says }) => says === "C")?.much ?? 0;
+    const much = [muchAt(100)];
+    page.show(scores(first));
+    for (let time = 110; time <= 360; time += 10) {
+      much.push(muchAt(time));
+    }
+    // One never sees more of it and then less again.
+    const sorted = [...much].sort((one, other) => (first === NAMES ? one - other : other - one));
+    expect(much).toEqual(sorted);
+    expect(much.at(-1)).toBe(first === NAMES ? 1 : 0);
+  }
+});
+
+it("doesn't bring a row over the others when it comes back to where it was", () => {
+  const page = new Page(Scores, scores(NAMES));
+  page.show(scores(NAMES.filter((name) => name !== "C")));
+  page.at(0);
+  page.at(100);
+  page.show(scores(NAMES));
+  const levels = new Map([...page.moves.all()].map(([{ words }, level]) => [words[0], level]));
+  expect([levels.get("C"), levels.get("D"), levels.get("H")]).toEqual([1, 1, 1]);
+  // Anywhere else, it's the one that everybody looks at.
+  page.show(scores(NAMES.filter((name) => name !== "C")));
+  page.at(150);
+  page.show(scores(moved(NAMES, 2, 6)));
+  expect([...page.moves.all()].find(([{ words }]) => words[0] === "C")?.[1]).toBe(2);
 });
 
 it("moves nobody who is still where one saw them, however many come above", () => {
@@ -167,6 +206,26 @@ it("brings a row that has gone far away to its place at once, when somebody scro
   expect(page.at(240)).toEqual(still(moved(NAMES, 2, 15)));
 });
 
+it("keeps the way of one that is leaving, whatever comes in above it", () => {
+  const far = moved(NAMES, 2, 15);
+  const [page, alone] = [new Page(Scores, scores(NAMES)), new Page(Scores, scores(NAMES))];
+  for (const one of [page, alone]) {
+    one.show(scores(far));
+    one.at(0);
+  }
+  let names = far;
+  for (const time of [40, 80, 120, 160, 200]) {
+    // Each of them is 50 pixels, and all of them push C further away.
+    names = [`New ${time}`, ...names];
+    page.show(scores(names));
+    expect(placesOf(page.at(time)).C).toBe(placesOf(alone.at(time)).C);
+  }
+  // As soon as its place is in sight again, it comes back.
+  page.show(scores(NAMES));
+  page.at(210);
+  expect(page.at(450)).toEqual(still(NAMES));
+});
+
 it("lets those that make room go equally far, also when they leave together", () => {
   const page = new Page(Scores, scores(NAMES));
   const news = Array.from({ length: 30 }, (_, k) => `New ${k}`);
@@ -224,10 +283,26 @@ it("draws one way for any number of changes between two pictures", () => {
   page.show(scores(moved(NAMES, 6, 2)));
   page.at(0);
   expect(placesOf(page.at(120)).G).toBe(200);
-  // A busy moment after another change: everybody arrives, and nobody begins anew.
-  page.show(scores(NAMES.slice(1)));
-  expect(page.at(1000)).toEqual(still(NAMES.slice(1)));
-  expect(page.moves.isAny).toBe(false);
+  // There and back again is no way at all.
+  page.show(scores(NAMES));
+  page.show(scores(moved(NAMES, 6, 2)));
+  expect(placesOf(page.at(120)).G).toBe(200);
+  const other = new Page(Scores, scores(NAMES));
+  other.show(scores(moved(NAMES, 6, 2)));
+  other.show(scores(NAMES));
+  expect(other.moves.isAny).toBe(false);
+});
+
+it("glides after a busy moment as well, in which there was no picture", () => {
+  const page = new Page(Scores, scores(NAMES));
+  page.show(scores(moved(NAMES, 1, 0)));
+  page.at(0);
+  page.at(100);
+  // Meanwhile, the first ones have arrived. The others begin with the next picture, whenever that is.
+  page.show(scores(moved(moved(NAMES, 1, 0), 3, 2)));
+  expect(placesOf(page.at(1000))).toMatchObject({ B: 0, A: 50, C: 100, D: 150 });
+  expect(placesOf(page.at(1120))).toMatchObject({ C: 125, D: 125 });
+  expect(placesOf(page.at(1240))).toMatchObject({ C: 150, D: 100 });
 });
 
 it("never goes back when a picture between two frames says that it's later", () => {
@@ -236,6 +311,39 @@ it("never goes back when a picture between two frames says that it's later", () 
   page.at(100);
   const later = page.at(190);
   expect(page.at(186)).toEqual(later);
+});
+
+it("glides in a short list that stands in the middle of its box, or at the bottom", () => {
+  const Row = text.many.high(50);
+  const inMiddle = drawing({ Home: screen({ Box: column.rest({ Row: Row.at("middle") }) }) });
+  const atBottom = drawing({ Home: screen({ Box: column.rest({ Row: Row.at("bottom") }) }) });
+  for (const [tree, before, half] of [
+    // Three rows in 400 pixels, and then four: the list itself begins further up.
+    [inMiddle, [125, 175, 225], [113, 163, 238]],
+    [atBottom, [250, 300, 350], [225, 275, 350]],
+  ] as const) {
+    const page = new Page(tree, scores(["A", "B", "C"]));
+    expect(page.seen().map(({ at }) => at)).toEqual(before);
+    page.show(scores(["A", "B", "New", "C"]));
+    const placesAt = (time: number): readonly (number | undefined)[] => {
+      const { A, B, C } = placesOf(page.at(time));
+      return [A, B, C];
+    };
+    expect(placesAt(0)).toEqual(before);
+    expect(placesAt(120)).toEqual(half);
+  }
+});
+
+it("begins where a row really stood, however far the list says that it should be", () => {
+  const Short = drawing({ Home: screen({ List: column.rest({ Row: text.many.high(50) }) }) });
+  const page = new Page(Short, scores(["A", "B", "C"]));
+  // No drawing leaves any room above the first row of a list. Whoever does that one day has nothing to do here.
+  for (const one of page.listOf("Row").rows) {
+    one.top += 30;
+  }
+  page.show(scores(["A", "B", "C", "D"]));
+  expect(placesOf(page.at(0))).toMatchObject({ A: 30, B: 80, C: 130 });
+  expect(placesOf(page.at(120))).toMatchObject({ A: 15, B: 65, C: 115 });
 });
 
 // --- more than one list
@@ -309,6 +417,22 @@ it("brings all that is in a row along at once, when a look says that for the row
   });
   expect(placesOf(page.at(120))).toMatchObject({ "G:": 0, X: 20, Y: 95, Z: 95, "K:": 170 });
   expect(placesOf(page.at(240))).toMatchObject({ "G:": 0, X: 20, Z: 70, Y: 120, "K:": 170 });
+});
+
+it("takes along what is still on its way in a group, when that one goes", () => {
+  const page = new Page(Groups, groups("K:ABC", "G:XYZ"));
+  page.show(groups("K:ABC", "G:XZY"));
+  page.at(0);
+  expect(placesOf(page.at(120))).toMatchObject({ "G:": 170, X: 190, Y: 265, Z: 265 });
+  page.show(groups("K:ABC"));
+  // It fades out, and in there everybody goes on.
+  expect(placesOf(page.seen())).toMatchObject({ "G:": 170, X: 190, Y: 265, Z: 265 });
+  page.at(130);
+  const later = page.at(180);
+  expect(later.find(({ says }) => says === "G:")?.much).toBeLessThan(1);
+  expect(placesOf(later)).toMatchObject({ Z: 240 + Math.round(50 * (1 - 0.84375)) });
+  page.at(370);
+  expect(page.moves.isAny).toBe(false);
 });
 
 it("doesn't move a group whose beginning is out of sight, when it grows there", () => {

@@ -1,6 +1,6 @@
 // What the engine draws of a page. It lays the page out by itself, makes shapes of it, and puts those that
 // can be seen into a frame. What stayed the same is copied.
-import type { Change, Shot } from "#engine/flesh";
+import type { Change as Way, Shot } from "#engine/flesh";
 import { Composer, type Scene, type View } from "#engine/frame";
 import type { Part } from "#engine/given";
 import { layOut, layOutRow, layOutStanding } from "#engine/layout";
@@ -9,7 +9,7 @@ import { type Dressed, dressed, type Touched } from "#web/dressed";
 import { Gliding } from "#web/gliding";
 import type { WebPainter } from "#web/painter";
 import { Pictures } from "#web/pictures";
-import type { Twin } from "#web/twin";
+import type { Change, Twin } from "#web/twin";
 
 export type { Touched } from "#web/dressed";
 
@@ -19,6 +19,21 @@ export interface Now {
   readonly high: number;
   readonly time: number;
 }
+/** What a part looks like, and how far from a whole pixel it began when it was drawn. */
+interface Kept extends Drawn {
+  across: number;
+  down: number;
+}
+/**
+ * Only a row that stands beside another one begins between two pixels, and on its way it's just as far from a whole one. While
+ * a page moves, nothing is rounded.
+ */
+function between(at: number, { isMoving }: View): number {
+  const fine = Math.round(at * 1024) / 1024;
+  return isMoving ? 0 : fine - Math.floor(fine);
+}
+/** So often a picture begins anew at most. */
+const MOST = 9;
 export class Picture implements Scene {
   /** The rows that are on their way. */
   readonly gliding: Gliding;
@@ -27,7 +42,7 @@ export class Picture implements Scene {
   private readonly pictures: Pictures;
   private readonly composer = new Composer(this);
   private own: Dressed;
-  private drawn = new WeakMap<Part, Drawn>();
+  private drawn = new WeakMap<Part, Kept>();
   private touched: Touched;
   private isLaidOut = false;
   /** The rows of long lists that were laid out since then. */
@@ -39,7 +54,7 @@ export class Picture implements Scene {
   /** Those of them in which a box is still on its way to look otherwise. */
   private moving = new Set<Part>();
   /** The way from another skin to this one, and the oldest letters that it still needs. */
-  private change: { readonly way: Change; readonly oldest: number } | undefined;
+  private change: { readonly way: Way; readonly oldest: number } | undefined;
   /** On that way, every box counts, and also rows that are a bit out of sight. */
   private isWhole = false;
 
@@ -54,6 +69,10 @@ export class Picture implements Scene {
   get isMoving(): boolean {
     return this.moving.size > 0 || this.change !== undefined || this.gliding.isAny;
   }
+  /** Whether this part was in the last picture. */
+  shows(part: Part): boolean {
+    return this.parts.some((one) => one.part === part);
+  }
   /** Something in this part looks different now. */
   redraw(part: Part): void {
     const drawn = this.drawn.get(part);
@@ -64,6 +83,15 @@ export class Picture implements Scene {
   /** Boxes may have another size now, or stand elsewhere. */
   move(): void {
     this.isLaidOut = false;
+  }
+  /** The page shows other values now. */
+  follow({ parts, isMoved }: Change): void {
+    for (const part of parts) {
+      this.redraw(part);
+    }
+    if (isMoved) {
+      this.move();
+    }
   }
   /** A hand does something else now. Says whether one sees that. */
   touch(touched: Touched): boolean {
@@ -141,8 +169,12 @@ export class Picture implements Scene {
     for (const part of before) {
       this.redraw(part);
     }
-    // New letters can push out older ones that this frame has used already. Then it starts again.
-    for (let round = 0; round < 3; round++) {
+    // New letters can push out older ones that this frame has used already. Then it starts again. When that doesn't end,
+    // there isn't enough room for all of it, as on a page full of photos.
+    for (let round = 0; round < MOST; round++) {
+      if (round > 2) {
+        pictures.grow();
+      }
       composer.clear();
       this.parts = [];
       this.oldest = Number.POSITIVE_INFINITY;
@@ -187,12 +219,15 @@ export class Picture implements Scene {
 
   // --- what the composer asks
 
-  drawnOf(part: Part): Drawn {
-    const { drawn, twin } = this;
+  drawnOf(part: Part, view: View): Drawn {
+    const { drawn, twin, pictures } = this;
     const [{ pen, dresser }, { held }] = [this.own, this.touched];
-    const now = drawn.get(part) ?? newDrawn();
+    const now = drawn.get(part) ?? { ...newDrawn(), across: 0, down: 0 };
     drawn.set(part, now);
-    if (now.moves !== part.moves || now.since < pen.gone()) {
+    const [across, down] = [between(view.x, view), between(view.y, view)];
+    const isElsewhere = now.across !== across || now.down !== down;
+    if (now.moves !== part.moves || now.since < pen.gone() || isElsewhere) {
+      [now.across, now.down] = [pictures.across, pictures.down] = [across, down];
       drawPart(part, twin.page.skin.paper, pen, now, held?.part === part ? held.at : -1);
     }
     if (dresser?.isMoving(part)) {
@@ -222,4 +257,6 @@ export class Picture implements Scene {
   scrolledTo(part: Part, at: number): number {
     return this.twin.scrolledTo(part, at);
   }
+  /** Where the browser has a box, for whoever compares the two. */
+  readonly placeOf = (at: number): readonly number[] => this.own.ruler.placeOf(at);
 }

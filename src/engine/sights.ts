@@ -4,7 +4,7 @@ import type { Way } from "#bones/place";
 import { type Scene, standsIn, startsIn, type View, viewsIn } from "#engine/frame";
 import type { Part } from "#engine/given";
 import type { List } from "#engine/list";
-import type { Cell } from "#engine/page";
+import { type Cell, isInHanging } from "#engine/page";
 
 /** What one has to know about a page for that. */
 export interface Lists extends Pick<Scene, "scrolledTo"> {
@@ -25,9 +25,11 @@ export interface Sight {
   /** What one sees of it: from here to there. */
   readonly from: number;
   readonly to: number;
-  /** Where that part begins, and in it the box around the list. */
+  /** Where that part begins, and in it the box around the list. In what opens at its end, all hangs at the end of that box. */
   readonly start: number;
   readonly home: number;
+  /** How far all of that is scrolled. */
+  readonly scrolled: number;
   /** Where a row belongs. `before` says how many pixels of the page are before it in the list, if it isn't laid out like that. */
   readonly placeOf: (row: Part, before?: number) => Place;
 }
@@ -70,9 +72,12 @@ function sightOf(
   const down = { from: clip.top, to: clip.bottom };
   // One that lies beside what one sees is out of sight altogether.
   const isSeen = way === 1 ? isIn(across, spanOf(at, 0)) : isIn(down, spanOf(at, 1));
-  const [corner, starts] = [spanOf(at, way).at, startsIn(cell)];
+  const [corner, starts, box] = [spanOf(at, way).at, startsIn(cell), spanOf(up, way)];
+  const home = isInHanging(part.list, cell) ? box.at + box.long : box.at;
+  const [page = around] = views;
   return {
-    ...{ list, part, way, start: spanOf(0, way).at, home: spanOf(up, way).at },
+    ...{ list, part, way, home, start: spanOf(0, way).at },
+    scrolled: way === 1 ? page.y - around.y : page.x - around.x,
     ...(isSeen ? (way === 1 ? down : across) : { from: 0, to: 0 }),
     placeOf: ({ left, top, w, h }, before = way === 1 ? top : left) => ({
       at: starts(corner + before * scale, around),

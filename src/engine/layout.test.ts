@@ -16,9 +16,11 @@ import {
   toggle,
 } from "#draw/index";
 import { BARE, type Fixture, layPage } from "#engine/fixture";
-import { type Part, take } from "#engine/given";
-import { layOut, layOutRow } from "#engine/layout";
+import { type Part, rowsOf, take } from "#engine/given";
+import { type Known, layOut, layOutRow, type Ruler } from "#engine/layout";
+import { bones } from "#skin/bones";
 import type { Skin } from "#skin/skin";
+import { randomTree, randomValues } from "../../demo/same/random";
 
 const PHONE = { wide: 400, high: 800 };
 /** With 5 pixels of room in everything that holds others, and 10 between what is in there. */
@@ -113,6 +115,30 @@ it("keeps room for a scroll bar, and never makes what scrolls longer than its bo
   expect(place("B")).toEqual([0, 80, 390, 80]);
 });
 
+it("puts what doesn't fit before the beginning of a box that opens at its end", () => {
+  const sizes = { A: box.high(80).wide(300), B: box.high(80).wide(300) };
+  const down = lay({ Log: column.high(100).scrollsFromTheEnd(sizes) }, ROOMY);
+  expect(down.place("Log")).toEqual([5, 5, 390, 100]);
+  // It ends with the padding, right at the lower edge.
+  expect(down.place("B")).toEqual([10, 20, 300, 80]);
+  expect(down.place("A")).toEqual([10, -70, 300, 80]);
+  const across = lay({ Log: row.scrollsFromTheEnd(sizes) }, ROOMY);
+  expect(across.place("B")).toEqual([90, 10, 300, 80]);
+  expect(across.place("A")).toEqual([-220, 10, 300, 80]);
+  // A few begin at the beginning, as in any other box.
+  const few = lay({ Log: column.rest.scrollsFromTheEnd(sizes) }, ROOMY);
+  expect(few.place("A")).toEqual([10, 10, 300, 80]);
+});
+
+it("gives equal shares to all that take the rest in such a box, wherever its height comes from", () => {
+  const some = { Some: column({ Short: text("a").rest, Long: text("x".repeat(60)).rest }) };
+  const highs = ({ place }: Fixture): readonly unknown[] => [place("Short")[3], place("Long")[3]];
+  // A browser that counts from the end knows by then how high all of it is: three lines, for two boxes.
+  expect(highs(lay({ Log: column.at("middle").scrollsFromTheEnd(some) }))).toEqual([30, 30]);
+  // Everywhere else, each of them keeps what it needs.
+  expect(highs(lay({ Log: column.at("middle").scrolls(some) }))).toEqual([20, 40]);
+});
+
 it("counts the boxes of a row from the row itself, so it can move as a whole", () => {
   const tree = drawing({
     Home: screen({
@@ -138,6 +164,9 @@ it("counts the boxes of a row from the row itself, so it can move as a whole", (
   ]);
 });
 
+/** Everything that `layOut` says about a part. */
+const placesOf = ({ left, top, x, y, w, h }: Part): readonly unknown[] =>
+  [left, top, x, y, w, h].map((one) => (typeof one === "number" ? one : [...one]));
 it("knows how high a long list is without its rows, and lays out one row as among all others", () => {
   const tree = drawing({
     Home: screen({
@@ -154,11 +183,9 @@ it("knows how high a long list is without its rows, and lays out one row as amon
   });
   const { find, place, part, rowsAt, ruler } = layPage(tree, "Home", PHONE, { skin: ROOMY });
   const list = find("Chat");
-  const about = ({ left, top, x, y, w, h }: Part): readonly unknown[] =>
-    [left, top, x, y, w, h].map((one) => (typeof one === "number" ? one : [...one]));
   const rows = rowsAt(part, list.at);
   const before = ["List", "Chat", "Foot"].map((name) => place(name));
-  const wanted = rows.map(about);
+  const wanted = rows.map(placesOf);
   const isRow = (one: Part): boolean => one === part;
   layOut(
     part,
@@ -171,8 +198,49 @@ it("knows how high a long list is without its rows, and lays out one row as amon
     Object.assign(one, { left: 0, x: [], y: [], w: [], h: [] });
     layOutRow(one, ruler, part, list.at);
   }
-  expect(rows.map(about)).toEqual(wanted);
+  expect(rows.map(placesOf)).toEqual(wanted);
   expect(rows[1]?.left).toBe(90);
+});
+
+/** Every row on a page, and what gives it other values. */
+const rowsIn = (
+  part: Part,
+  { rowsAt }: Fixture,
+): readonly (readonly [part: Part, other: () => unknown])[] =>
+  part.list.cells.flatMap((cell) =>
+    rowsAt(part, cell.at).flatMap((one) => [
+      [one, () => rowsOf(part, cell)?.row(0 as never, undefined as never)] as const,
+      ...rowsIn(one, { rowsAt } as Fixture),
+    ]),
+  );
+/** The same for a page and its rows, once it's laid out in this width. */
+function placesAt(all: readonly Part[], ruler: Ruler, wide: number): readonly unknown[] {
+  layOut(all[0] as Part, ruler, { wide, high: 800 });
+  return all.map(placesOf);
+}
+it("lays only those rows out again that have changed, and comes to the same with that", () => {
+  let [count, kept] = [0, 0];
+  for (const seed of Array.from({ length: 300 }, (_, k) => 2 + k * 2)) {
+    const tree = randomTree(seed, true);
+    const values = randomValues(tree, "Page", seed);
+    const page = layPage(tree, "Page", PHONE, { skin: bones, values });
+    const [known, rows] = [new WeakMap<Part, Known>(), rowsIn(page.part, page)];
+    const all = [page.part, ...rows.map(([one]) => one)];
+    for (const time of [0, 1, 2, 3, 4, 5]) {
+      for (const [one, other] of rows.filter((_, k) => time > 0 && (k + seed + time) % 4 === 0)) {
+        take(one, other());
+      }
+      const wide = 390 - (time % 3 === 2 ? 60 : 0);
+      const before = rows.map(([one]) => known.get(one));
+      const short = placesAt(all, { ...page.ruler, known }, wide);
+      expect(short, `${seed}, ${time}`).toEqual(placesAt(all, page.ruler, wide));
+      count += rows.length;
+      kept += rows.filter(([one], k) => before[k] && known.get(one) === before[k]).length;
+    }
+  }
+  expect(count).toBeGreaterThan(3000);
+  // Most of them needn't be looked at.
+  expect(kept / count).toBeGreaterThan(0.3);
 });
 
 it("holds back what stands in a sideways strip, also when that got too little room", () => {
@@ -354,4 +422,23 @@ it("leaves alone what lies on top of a row", () => {
     { skin: SMALL },
   );
   expect(find("Hint").sits).toEqual(["fill", "fill"]);
+});
+
+it("leaves no room for the words of a picture, because nobody sees them", () => {
+  const Home = drawing({
+    Home: screen({
+      Line: row({ Cat: picture("A cat in a lamp"), Hint: text("Hi") }),
+      Face: picture.high(40),
+    }),
+  });
+  const { place } = layPage(
+    Home,
+    "Home",
+    { wide: 400, high: 300 },
+    {
+      values: { Face: { src: "/ada.png", says: "Ada Lovelace, who wrote programs" } },
+    },
+  );
+  expect(place("Cat")).toEqual([0, 0, 0, 20]);
+  expect(place("Face")).toEqual([0, 20, 400, 40]);
 });

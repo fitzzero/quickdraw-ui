@@ -4,7 +4,7 @@ import { readdirSync } from "node:fs";
 import { expect, type Locator, type Page, type test, type TestInfo } from "playwright/test";
 import type { Hatch } from "../demo/garden/main";
 import type { State } from "../demo/garden/screen";
-import { expectSame } from "./pictures";
+import { expectFaces, expectSame } from "./pictures";
 
 /** Every file in garden/ is a look, and gets all of these tests by being there. */
 export const LOOKS = readdirSync("garden")
@@ -107,6 +107,7 @@ export async function openLook(page: Page, asked: Asked, isPlain: boolean): Prom
   if (!isPlain) {
     await page.locator("#app canvas:not([hidden])").waitFor();
   }
+  await expectFaces(page);
 }
 
 /** Whether a look has colors of its own for the night. */

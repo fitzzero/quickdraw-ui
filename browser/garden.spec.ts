@@ -12,6 +12,7 @@ import {
   QUICK,
   SIZES,
 } from "./looks";
+import { expectFaces } from "./pictures";
 
 test.use(QUICK);
 test.beforeEach(({ page }) => {
@@ -48,6 +49,7 @@ async function openGarden(
   } else {
     await expect(app(page).locator("canvas")).toBeVisible();
   }
+  await expectFaces(page);
 }
 // --- the bones
 

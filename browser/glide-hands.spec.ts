@@ -117,6 +117,23 @@ test("the mouse, the focus and marked words go with the rows", async ({ page }) 
   }
   // Dan was there, then Gia went by, and Cleo stays.
   expect([...seen].filter((one) => one !== "")).toEqual(["Dan", "Gia", "Cleo"]);
+  // When all of them arrive at once, the very next picture knows the row below the mouse, and not only a later one.
+  await set(page, { rows: moved(moved(NAMES, 6, 0), 3, 9) });
+  await page.clock.runFor(32);
+  const [red, name] = await page.evaluate(([x, y]) => {
+    const { app } = window as unknown as Hatch;
+    app.plain(true);
+    app.plain(false);
+    const copy = document.createElement("canvas").getContext("2d");
+    copy?.drawImage(document.querySelector("canvas") as HTMLCanvasElement, -x, -y);
+    return [
+      [...(copy?.getImageData(0, 0, 1, 1).data ?? [])],
+      document.elementFromPoint(x, y)?.closest(".r")?.querySelector("span")?.textContent,
+    ];
+  }, at);
+  expect([red, name]).toEqual([[255, 0, 0, 255], "Dan"]);
+  await set(page, { rows: moved(NAMES, 6, 0) });
+  await page.clock.runFor(1000);
   // Whoever marks words in a row has pressed there, so it has the focus as well.
   await rowOf(page, "Dan").focus();
   await page.getByText("Dan", { exact: true }).evaluate((words) => {
@@ -268,12 +285,23 @@ function expectSamePlaces(one: Twin, other: Twin, says: string): void {
   });
   expect(jumps, says).toEqual([]);
 }
-for (const count of [20, 300]) {
-  test(`whatever comes into a list of ${count}, and whenever, each row is where one saw it`, async ({
+const CASES = [
+  ["a list of 20", "List", 20],
+  ["a list of 300", "List", 300],
+  ["a chat", "Talk", 40],
+] as const;
+for (const [what, name, count] of CASES) {
+  test(`whatever comes into ${what}, and whenever, each row is where one saw it`, async ({
     page,
   }) => {
+    const isTalk = name === "Talk";
     let rows: readonly string[] = Array.from({ length: count }, (_, k) => `Row ${k}`);
-    await open(page, { rows });
+    /** The newest message comes last, and some of them have several lines. */
+    const shown = (): readonly string[] =>
+      isTalk
+        ? rows.map((one) => `${one}.${" And so on".repeat((one.length * 7) % 12)}`).reverse()
+        : rows;
+    await open(page, { page: name, rows: shown() });
     const dice = new Dice(count);
     for (let k = 0; k < 40; k++) {
       if (dice.next() < 0.4) {
@@ -285,7 +313,7 @@ for (const count of [20, 300]) {
               const to = part * (view.scrollHeight - view.clientHeight);
               view.scrollTop = Math.abs(view.scrollTop - to) < 2 ? to / 2 + 5 : to;
             }),
-          dice.next() ** 2,
+          dice.next() ** 2 * (isTalk ? -1 : 1),
         );
       }
       await page.clock.runFor(16 * dice.below(14));
@@ -295,7 +323,7 @@ for (const count of [20, 300]) {
         const was = app.twin();
         app.set({ rows: all });
         return [was, app.twin()] as const;
-      }, rows);
+      }, shown());
       expectSamePlaces(before, after, `right after change ${k}`);
       expectSamePlaces(after, before, `right before change ${k}`);
       for (const picture of await pictures(page)) {

@@ -1,10 +1,11 @@
 // Whoever goes back to a page is where they were: at the same row, with the same thing in focus, and in the first picture.
-import { expect, type Page, test } from "playwright/test";
+import { expect, type Locator, type Page, test } from "playwright/test";
 import { colorsAt, expectSame } from "./pictures";
 import {
   always,
   CHATS,
   go,
+  lastOf,
   link,
   list,
   more,
@@ -135,11 +136,28 @@ for (const [after, isThere] of [
   });
 }
 
-const HANDS: Readonly<Record<string, (page: Page) => Promise<void>>> = {
-  "turns the wheel": async (page) => {
-    await page.mouse.move(500, 300);
-    await page.mouse.wheel(0, 40);
-  },
+/** Turns the wheel, and waits until the page has heard of it. A slow machine says that some pictures later. */
+async function wheel(page: Page, across: number, down: number): Promise<void> {
+  const heard = await page.evaluateHandle(() => ({
+    wheel: new Promise((then) => {
+      window.addEventListener("wheel", then, { capture: true, passive: true, once: true });
+    }),
+  }));
+  await page.mouse.move(500, 300);
+  await page.mouse.wheel(across, down);
+  await heard.evaluate(async (all) => {
+    await all.wheel;
+  });
+}
+const HANDS: Readonly<Record<string, (page: Page) => Promise<unknown>>> = {
+  "turns the wheel": (page) => wheel(page, 0, 40),
+  "turns the wheel while the page gets another size": (page) =>
+    Promise.all([
+      wheel(page, 0, 40),
+      page.locator("#app").evaluate((app) => {
+        app.style.height = "500px";
+      }),
+    ]),
   "presses something": (page) => page.mouse.click(500, 500),
   "uses a key": (page) => page.keyboard.press("Tab"),
 };
@@ -151,8 +169,6 @@ for (const [does, hand] of Object.entries(HANDS)) {
     await set(page, undefined);
     await go(page, "Chats", place);
     await hand(page);
-    // The browser says it a bit later.
-    await page.waitForTimeout(50);
     await set(page, CHATS);
     await page.waitForTimeout(100);
     expect(await scrolledTo(list(page))).toBeLessThan(100);
@@ -169,9 +185,7 @@ always(
     await set(page, undefined);
     await go(page, "Chats", place);
     // A swipe to the side is how one goes back, and it can end only here.
-    await page.mouse.move(500, 300);
-    await page.mouse.wheel(40, 0);
-    await page.waitForTimeout(50);
+    await wheel(page, 40, 0);
     expect((await placeOn(page)).views).toEqual(place.views);
     await set(page, CHATS);
     expect(await topOf(page)).toEqual(top);
@@ -276,8 +290,8 @@ always("the same page stays as it is, until it's about something else", async (p
   await go(page, "Long", "start", { chats: OTHERS });
   expect(await scrolledTo(shelves(page))).toBe(700);
   expect(await scrolledTo(list(page))).toBe(0);
-  // No title says anything new, so it's the page.
-  await expect(page.getByRole("main", { name: "Long" })).toBeFocused();
+  // No title says anything new, so it's the last one that one sees.
+  await expect(page.getByRole("heading", { name: "All chats" })).toBeFocused();
   // Whoever types goes on with it.
   const field = page.getByRole("textbox", { name: "Find a lamp" });
   await field.focus();
@@ -312,6 +326,11 @@ always(
     await expect(shelves(page)).toHaveCount(0);
     expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("BODY");
     await turn(page, false);
+    // When somebody is on the page and its narrow screen has no new title, the last one gets it.
+    await shelves(page).getByRole("link").first().focus();
+    await turn(page, true);
+    await expect(page.getByRole("heading", { name: "Your chats" })).toBeFocused();
+    await turn(page, false);
 
     await scrollTo(shelves(page), 700);
     await go(page, "Own", undefined, { chats: OTHERS });
@@ -320,6 +339,88 @@ always(
     await expect(own).toHaveCount(0);
   },
 );
+
+always("the end of a list that opens there is a place, too", async (page) => {
+  const some = (from: number): readonly Chat[] =>
+    Array.from({ length: 10 }, (_, k) => ({
+      id: `Chat ${from + k}`,
+      more: k % 3 === 0 ? MORE : "",
+    }));
+  const seesLast = async (id: string): Promise<void> => {
+    await expect(more(page, id)).toBeInViewport({ ratio: 1 });
+    expect(await scrolledTo(list(page))).toBe(0);
+  };
+  await go(page, "Log");
+  await seesLast("Chat 199");
+  // Whoever was there comes back to it, also when others have come meanwhile. Those can come a bit later as well.
+  const end = await placeOn(page);
+  await go(page, "Chat");
+  await go(page, "Log", end, { chats: [...CHATS, ...some(200)] });
+  await seesLast("Chat 209");
+  await set(page, [...some(500), ...CHATS, ...some(200), ...some(210)]);
+  await seesLast("Chat 219");
+  // And whoever has scrolled up comes back to their row, whatever there is before it and behind it.
+  await scrollTo(list(page), -4321);
+  const [top, place] = [await topOf(page), await placeOn(page)];
+  await go(page, "Chat");
+  await go(page, "Log", place, { chats: [...some(210), ...some(700)] });
+  await set(page, [...some(300), ...some(500), ...CHATS, ...some(200), ...some(210), ...some(400)]);
+  expect(await topOf(page)).toEqual(top);
+  // Something else begins at its end.
+  await go(page, "Log", "start", { chats: OTHERS });
+  await seesLast("Chat 1199");
+});
+
+always("nobody gets pushed when the window gets another size", async (page) => {
+  const chats = CHATS.map((one, k) => (k % 3 === 0 ? { ...one, more: MORE } : one));
+  const resize = async (wide: number, high: number): Promise<void> => {
+    await page.locator("#app").evaluate((app, size) => {
+      app.style.cssText = size;
+    }, `width:${wide}px;height:${high}px`);
+    await page.waitForTimeout(150);
+  };
+  for (const [name, by] of [
+    ["Chats", 4321],
+    ["Log", -4321],
+  ] as const) {
+    await go(page, name, "start", { chats });
+    await scrollTo(list(page), by);
+    await page.waitForTimeout(250);
+    for (const [wide, high] of [
+      [640, 600],
+      [560, 420],
+      [900, 600],
+    ] as const) {
+      // What stands at the edge where nothing comes in stays right there, although lines break elsewhere now.
+      const [id] = await topOf(page);
+      const first = `Chat ${Number(id.split(" ")[1]) + 1}`;
+      const seen = name === "Chats" ? first : await lastOf(page);
+      const before = await standsAt(page, seen);
+      await resize(wide, high);
+      expect(await standsAt(page, seen), `${name}, ${wide} x ${high}`).toBe(before);
+    }
+  }
+});
+
+always("a row can open at its end as well, and there nobody gets pushed either", async (page) => {
+  await go(page, "Log");
+  const strip = page.getByRole("group", { name: "Strip", exact: true });
+  const tag = (id: string): Locator => strip.getByText(id, { exact: true });
+  await expect(tag("Chat 199")).toBeInViewport({ ratio: 1 });
+  await set(page, [...CHATS, { id: "Chat 200" }]);
+  await expect(tag("Chat 200")).toBeInViewport({ ratio: 1 });
+  await strip.evaluate((view) => {
+    view.scrollLeft = -2345;
+  });
+  const left = async (): Promise<number> => (await tag("Chat 160").boundingBox())?.x ?? 0;
+  const before = await left();
+  // Safari scrolls only by whole pixels, and words are never that wide. But nothing drifts away with that.
+  for (let k = 1; k <= 20; k++) {
+    const others = Array.from({ length: k }, (_, at) => ({ id: `Chat ${900 + at}` }));
+    await set(page, [...others, ...CHATS, ...others.map(({ id }) => ({ id: `Another ${id}` }))]);
+  }
+  expect(Math.abs((await left()) - before)).toBeLessThan(1);
+});
 
 always("whoever was typing goes on where they stopped", async (page) => {
   const field = page.getByRole("textbox", { name: "Find a lamp" });

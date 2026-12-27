@@ -17,7 +17,15 @@ import {
   text,
   title,
 } from "#draw/index";
-import { type Cell, type Cells, isLifted, isScroller, type Page, prepare } from "#engine/page";
+import {
+  type Cell,
+  type Cells,
+  isInHanging,
+  isLifted,
+  isScroller,
+  type Page,
+  prepare,
+} from "#engine/page";
 import { bones } from "#skin/bones";
 import { larger, withoutNames } from "#skin/skin";
 
@@ -299,6 +307,19 @@ it("knows in which box that scrolls each box stands", () => {
   expect(places(cell(page, "Chat").rows as Cells)).toEqual({ Chat: 0, Name: 1 });
 });
 
+it("knows which boxes stand in one that opens at its end", () => {
+  const home = drawing({
+    Home: screen({
+      Log: column.scrollsFromTheEnd({ Line: text.many, Tags: row.scrolls({ Tag: text.many }) }),
+      List: column.scrolls({ Chat: text.many }),
+    }),
+  });
+  const page = pageOf(home, "Home");
+  const last = page.cells.filter((one) => isInHanging(page, one)).map((one) => one.box.name);
+  // The tags open at their beginning, wherever they stand themselves.
+  expect(last).toEqual(["Line", "Tags"]);
+});
+
 it("makes a page of a drawing that no code gives anything", () => {
   const page = prepare(chats, "Chats", bones, null);
   expect(page.cells.some(({ needed, rows }) => needed ?? rows)).toBe(false);
@@ -329,4 +350,29 @@ it("lets boxes grow with larger words, also where the drawing says how high they
   const gap = (bones.kinds.screen?.gap ?? 0) as number;
   expect(sizes(1)).toEqual([[-1, 64], [40, 40], [90, -1], 80 + gap, sizes.length === 1]);
   expect(sizes(1.5)).toEqual([[-1, 96], [40, 40], [90, -1], 120 + gap, sizes.length === 1]);
+});
+
+it("puts the lines of a text or a title in the middle when the box sits in the middle across", () => {
+  const tree = drawing({
+    Empty: screen({
+      Heading: title("This chat is gone").at("top middle"),
+      Gone: text("This chat was deleted, or you are not a member of it").at("top middle"),
+      Centered: text("Nothing here yet").at("middle"),
+      Low: text("Try another link").at("bottom middle"),
+      Right: text("Sent a moment ago").at("top right"),
+      Left: text("Pinned at the side").at("left"),
+      Plain: text("Regular paragraph"),
+      Group: column.at("top middle")({ Inside: text("Inside a centered box") }),
+    }),
+  });
+  const page = pageOf(tree, "Empty");
+  const middleOf = (name: string): boolean => cell(page, name).look.middle;
+  expect(["Heading", "Gone", "Centered", "Low"].map(middleOf)).toEqual([true, true, true, true]);
+  expect(["Right", "Left", "Plain", "Group", "Inside"].map(middleOf)).toEqual([
+    false,
+    false,
+    false,
+    false,
+    false,
+  ]);
 });

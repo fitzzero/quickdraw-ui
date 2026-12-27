@@ -39,17 +39,21 @@ onBoth(
     await expect(dialog).toBeVisible();
     await trying.button("No").click();
     await expect(dialog).toBeHidden();
-    // Without an arrow, nothing comes of it.
+    // Without an arrow, nothing changes on the page, and one reads why until the next press.
     const before = await trying.main.innerHTML();
+    const noArrow = page.getByText('"Sort them" has no arrow yet');
     await trying.button("Sort them").click();
     expect(await trying.main.innerHTML()).toBe(before);
+    await expect(noArrow).toBeVisible();
     await trying.button("Bag").click();
+    await expect(noArrow).toBeHidden();
     await expect(trying.button("Pay")).toBeVisible();
     await expect(trying.button("Bag")).toHaveCount(0);
     // A drawing has no back end. So one reads what would happen.
     await trying.button("Pay").click();
     await expect(page.getByText('"Pay" writes to Orders')).toBeVisible();
     await trying.button("Back to the shop").click();
+    await expect(page.getByText('"Pay" writes to Orders')).toBeHidden();
     await expect(trying.button("Bag")).toBeVisible();
   },
 );
@@ -214,8 +218,8 @@ onBoth("a screen reader finds a real page, with titles, buttons and fields", asy
             - text: Tea from the hills
             - button "Buy"
   `);
-  // It begins to read there, and hears which page that is. Nothing of the board is in its way.
-  await expect(page.getByRole("main", { name: "Shop", exact: true })).toBeFocused();
+  // It begins to read at the title, and without one, hears which page that is. Nothing of the board is in its way.
+  await expect(trying.main.getByRole("heading", { name: "The shop" })).toBeFocused();
   await expect(page.getByRole("toolbar")).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(trying.button("Bag")).toBeFocused();
@@ -269,3 +273,28 @@ onBoth(
     await expect(trying.button("Open it").nth(6)).toBeFocused();
   },
 );
+
+const PLACES_PAGE = `Places: screen, 1280 x 800, row
+  Sidebar: 240 wide
+    Nav: rest
+      Home: link "Home"
+  Page: rest
+    Header: row, 56 high
+      Brand: text "Quickdraw"
+    Main: rest
+      Header: row
+        Inner: text "Section bar"
+      Title: title "High scores"
+      Footer: row
+        Sub: text "Section foot"
+    Footer: row, 48 high
+      Legal: text "MIT"
+`;
+onBoth("a screen reader finds Header, Footer, Nav and Main by their roles", async (page) => {
+  const trying = await Trying.open(page, { text: PLACES_PAGE, at: "Places" });
+  const over = page.locator(".over");
+  await expect(over.getByRole("banner")).toHaveText("Quickdraw");
+  await expect(over.getByRole("navigation").getByRole("link", { name: "Home" })).toBeVisible();
+  await expect(trying.main.getByRole("heading", { name: "High scores" })).toBeVisible();
+  await expect(over.getByRole("contentinfo")).toHaveText("MIT");
+});

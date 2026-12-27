@@ -75,8 +75,8 @@ export interface Facts {
   readonly rest?: true;
   /** One is drawn, any number can be there. */
   readonly many?: true;
-  /** It can hold more than fits. */
-  readonly scrolls?: true;
+  /** It can hold more than fits, and opens at its first entry. Or at its last one, such as the newest message of a chat. */
+  readonly scrolls?: true | "from the end";
   /** A switch that is on. Or the button or the link that somebody has chosen, such as the tab one is on. */
   readonly on?: true;
   /** It's there, but nobody can use it: a button, a link, a field or a switch. */
@@ -89,8 +89,20 @@ export interface Facts {
   readonly turned?: number;
   /** The address of the part it repeats. */
   readonly same?: string;
-  /** It's there only in this state of the box around it. A name, never a condition. */
-  readonly onlyIn?: string;
+  /** It's there only in this state of the box around it, or when all of these hold. */
+  readonly onlyIn?: string | readonly string[];
+}
+
+/** The states of the box around it that have to hold for this box to be there. */
+export const statesOf = ({
+  onlyIn,
+}: {
+  readonly onlyIn?: Facts["onlyIn"] | undefined;
+}): readonly string[] => [onlyIn ?? []].flat();
+/** As `onlyIn` keeps them: one state as its name, several as a list. */
+export function packedStates(all: readonly string[]): Facts["onlyIn"] {
+  const states = [...new Set(all)];
+  return states.length <= 1 ? states[0] : states.length === all.length ? all : states;
 }
 
 export interface Box extends Facts {

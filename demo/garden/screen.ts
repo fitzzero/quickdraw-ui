@@ -79,6 +79,8 @@ const mainOf = ({ chats, said }: State, set: Setter<State>): Main => {
   };
 };
 const sidebarOf = ({ chats, isMenu }: State, set: Setter<State>): Sidebar => ({
+  // The logo stands beside its name, so it says nothing itself. Ben has no picture yet, so one sees a letter.
+  ...{ Logo: { src: "/garden/logo.svg", says: "" }, Face: { src: null, says: "Ben" } },
   ...{ Home: "#home", Chats: "#chats", Game: "#game", "High Scores": "#scores" },
   "Recent chat": each(chats.slice(0, 3), RecentRow),
   // Its boxes show who it is. For whoever can't see them, it says what it's for.

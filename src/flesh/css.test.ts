@@ -1,6 +1,6 @@
 // What a dressed box says in CSS. That it looks like what the engine draws is for browser/garden.spec.ts.
 import { expect, it } from "vitest";
-import { button, column, drawing, field, row, screen, text } from "#draw/index";
+import { button, column, drawing, field, picture, row, screen, text } from "#draw/index";
 import { prepare } from "#engine/page";
 import { asLook, dress } from "#flesh/dress";
 import { bones } from "#skin/bones";
@@ -9,6 +9,8 @@ import { colors } from "#twin/css";
 
 const Page = drawing({
   Home: screen({
+    Face: picture.wide(40).high(40),
+    Way: picture.wide(40).high(40).to("Home"),
     Save: button("Save"),
     Card: row.many({ Name: text }),
     List: column.scrolls({ Hint: text("Hi") }),
@@ -54,11 +56,11 @@ it("makes a run of three colors that can glide, and a picture of an edge that ru
   expect(rule).toContain("--qd-from:#000000ff;--qd-via:#808080ff;--qd-to:#ffffffff;");
   expect(rule).toContain("linear-gradient(to bottom,var(--qd-from),var(--qd-via),var(--qd-to))");
   // Twice as thick as the edge: the round corners cut off its outer half.
-  const picture = decodeURIComponent(/svg\+xml,(.*?)"/.exec(rule)?.[1] ?? "");
-  expect(picture).toContain(
+  const drawn = decodeURIComponent(/svg\+xml,(.*?)"/.exec(rule)?.[1] ?? "");
+  expect(drawn).toContain(
     "<rect width='100%' height='100%' rx='9' fill='none' stroke='url(#a)' stroke-width='3'/>",
   );
-  expect(picture).toContain("<linearGradient id='a' y1='1'><stop stop-color='#ff0000ff'/>");
+  expect(drawn).toContain("<linearGradient id='a' y1='1'><stop stop-color='#ff0000ff'/>");
 });
 
 it("says each state after those that count less, and only a mouse can be on something", () => {
@@ -90,6 +92,29 @@ it("draws the edge of what scrolls over its rows", () => {
   const rules = rulesOf("List", { kinds: { column: { line: 1, edge: 0x333333ff, fill: 0x10ff } } });
   expect(saysOf(rules)).toContain("box-shadow:none");
   expect(saysOf(rules, "::after")).toContain("box-shadow:inset 0 0 0 1px #333333ff");
+});
+
+it("draws the edge of a picture over it, in each state, and only where somebody can press it", () => {
+  const look = {
+    ...{ line: 2, edge: 0x333333ff, fill: 0x10ff },
+    hover: { edge: { from: 0xff0000ff, to: 0x0000ffff } },
+    press: { edge: 0 },
+  } as const;
+  const [face, way] = ["Face", "Way"].map((name) => rulesOf(name, { kinds: { picture: look } }));
+  expect(face).toHaveLength(2);
+  expect(saysOf(face ?? [])).toContain("box-shadow:none");
+  expect(saysOf(face ?? [], "::after")).toBe(
+    `${/^\.b\d+/.exec(face?.[0] ?? "")?.[0]}::after{box-shadow:inset 0 0 0 2px #333333ff}`,
+  );
+  expect(saysOf(way ?? [], "::after")).toContain("transition:inherit");
+  expect(saysOf(way ?? [], ":where([data-press]:hover)::after")).toMatch(
+    /\{background:url\(.*\);box-shadow:none\}$/,
+  );
+  expect(saysOf(way ?? [], ":where([data-press]:active)::after")).toMatch(
+    /\{background:none;box-shadow:none\}$/,
+  );
+  // When its picture comes, its fill goes at once, and doesn't fade.
+  expect(saysOf(way ?? [], "[data-picture=there]")).toContain("transition-property:box-shadow");
 });
 
 it("has a color of its own for the hint of a field that nobody can use", () => {

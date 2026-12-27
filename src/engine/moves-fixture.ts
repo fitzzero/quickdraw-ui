@@ -7,7 +7,7 @@ import { newPart, type Part, rowsOf, take } from "#engine/given";
 import { layOut, layOutRow, type Ruler } from "#engine/layout";
 import { List } from "#engine/list";
 import { Moves } from "#engine/moves";
-import { type Cell, prepare } from "#engine/page";
+import { type Cell, isHanging, prepare } from "#engine/page";
 import { newDrawn } from "#engine/part";
 import { PLACE } from "#engine/places";
 
@@ -23,7 +23,7 @@ export class Page {
   readonly part: Part;
   readonly moves: Moves;
   readonly view: View;
-  /** How far the box that scrolls is scrolled. */
+  /** How far the box that scrolls is scrolled. From its end, that's below zero. */
   scrolled = 0;
   private readonly lists = new Map<Part, Map<number, List>>();
   constructor(tree: Tree, values: unknown, { skin = BARE, scale = 1 } = {}) {
@@ -54,13 +54,14 @@ export class Page {
   seen(): readonly Seen[] {
     return this.drawn().map(({ part, ...place }) => ({ says: saysOf(part), ...place }));
   }
-  /** Those of which one sees more than a pixel. One that holds others only counts while one sees its beginning. */
+  /** Those of which one sees anything. One that holds others only counts while one sees its beginning. */
   inSight(): readonly Seen[] {
     const { scale } = this.view;
     const seen = this.drawn().filter(({ part, at, much }) => {
       const isGroup = part.list.cells.some(({ rows }) => rows);
-      const least = isGroup ? 0 : 1.01 - (part.h[0] ?? 0);
-      return much > 0.01 && at >= least * scale && at <= (HIGH - 1.01) * scale;
+      // A strip of less than a pixel and a half counts for nothing.
+      const least = isGroup ? 0 : 1.5 - (part.h[0] ?? 0);
+      return much > 0.01 && at >= least * scale && at <= (HIGH - 1.5) * scale;
     });
     return seen.map(({ part, ...place }) => ({ says: saysOf(part), ...place }));
   }
@@ -118,8 +119,10 @@ export class Page {
   private reach(): void {
     for (const list of this.lists.get(this.part)?.values() ?? []) {
       if (list.isLong) {
-        const { scrolled } = this;
-        const fresh = list.see(scrolled, scrolled + HIGH, 0, ({ glide }) => glide !== undefined);
+        // What opens at its end begins far above that.
+        const isFromEnd = this.part.list.cells.some(isHanging);
+        const from = this.scrolled + (isFromEnd ? list.count * list.pitch - HIGH : 0);
+        const fresh = list.see(from, from + HIGH, 0, ({ glide }) => glide !== undefined);
         for (const one of fresh) {
           this.fill(one, list.valuesOf(one));
         }

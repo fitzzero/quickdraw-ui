@@ -44,7 +44,7 @@ export default dress(YourChats, {
     row: { gap: 12 },
     column: { gap: 4 },
     title: { words: { size: 20, weight: 700, line: 28 } },
-    picture: { fill: { from: 0x2fae82ff, to: 0x0b6b4bff }, round: 10 },
+    picture: { fill: { from: 0x16805bff, to: 0x0b6b4bff }, ink: 0xffffffff, round: 10 },
     button: {
       pad: [8, 16],
       wide: 44,
@@ -118,10 +118,11 @@ export default dress(YourChats, {
 - **`boxes`** is for a single box, by its name.
 - **`dark`** is the look at night. It has a `paper` of its own, and a `behind`, in which `dots` is only their color. Of the others it has only what gets another color there. Without `dark`, the page looks the same by day and by night.
 
-Where several of them fit a box, the one further down in this list counts, word by word. Two things are easy to miss:
+Where several of them fit a box, the one further down in this list counts, word by word. Three things are easy to miss:
 
 - **`over` and `inOver` leave alone what one can press.** So a button looks the same inside of a dialog.
 - **A button that holds others, such as `User`, only takes the colors of `button`,** with its shadow and its light. Its room and its corners come from `row`, or from its own line in `boxes`.
+- **A `picture` with a `fill` needs an `ink` as well.** Until a picture has come, and for whoever has none, its box shows a letter in that color. Then the picture lies on the `fill`, and the edge on the picture.
 
 ## What it says about a box
 
@@ -206,7 +207,7 @@ Your chats phone: screen, 390 x 844
 
 First the compiler reads it. It refuses a word that no look has, such as `hidden` or `order`, and a box that isn't in the drawing. Then a browser opens the page on a desk (1280 × 800) and on a phone (390 × 844), by day and by night. It opens the menu and the dialog, empties the list, and makes all words half as large again. In each of these:
 
-- **One can read all words.** They have 4.5 to 1 against what is behind them. That's also for hints, for what nobody can use right now, and for what is below the mouse or held down.
+- **One can read all words.** They have 4.5 to 1 against what is behind them. That's also for hints, for the letter where a picture is missing, for what nobody can use right now, and for what is below the mouse or held down.
 - **A finger can hit everything.** Each button, link and field is at least 44 × 44.
 - **Nothing is cut off.** No word is larger than its box or goes on in the next line, and no box sticks out of the one around it. So two lines have to fit into the 72 of a chat.
 

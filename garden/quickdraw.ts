@@ -65,6 +65,7 @@ export default dress(YourChats, {
       high: 32,
       round: 10,
       fill: { from: 0x8fdcffff, via: BLUE, to: VIOLET, goes: "down right" },
+      ink: 0x05060cff,
       glow: { soft: 18, strong: 0.5 },
       light: VIOLET,
     },

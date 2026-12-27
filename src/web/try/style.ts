@@ -58,9 +58,9 @@ export const STYLE = `
   position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   box-sizing: border-box; width: max-content; max-width: min(520px, 86%); margin: 0; padding: 7px 13px;
   border-radius: 10px; background: var(--ink); color: var(--raised); text-align: center; white-space: pre-line;
-  pointer-events: none; opacity: 0; transition: opacity 0.18s;
+  pointer-events: none; visibility: hidden; opacity: 0; transition: 0.18s;
 }
-.said.on { opacity: 1; }
+.said.on { visibility: visible; opacity: 1; }
 .edge[hidden], .looks[hidden], .press[hidden] { display: none; }
 @media (pointer: coarse) {
   .edge .press { width: 38px; height: 46px; }

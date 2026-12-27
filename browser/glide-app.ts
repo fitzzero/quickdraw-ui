@@ -18,8 +18,11 @@ import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
 import { bones, type Skin } from "@fitzzero/quickdraw-ui/skin";
 import { type How, type Place, play } from "@fitzzero/quickdraw-ui/web";
 
-/** Rows of 50 with a gap of 10. In `List`, a menu stands at the button of a row, and in `Bag`, a switch comes after the last. */
-export type Name = "List" | "Bag" | "Groups" | "Tabs";
+/**
+ * Rows of 50 with a gap of 10. In `List`, a menu stands at the button of a row, and in `Bag`, a switch comes after the last.
+ * `Talk` opens at its end, and each of its rows is as high as its words are.
+ */
+export type Name = "List" | "Bag" | "Groups" | "Tabs" | "Talk";
 export interface State {
   readonly page: Name;
   /** In groups, each of them is called as it begins, up to a colon. */
@@ -81,6 +84,7 @@ const Shop = drawing({
     }),
   }),
   Tabs: screen({ Bar: row.scrolls({ Tab: button.many }), Rest: text.rest }),
+  Talk: screen({ All: column.rest.scrollsFromTheEnd({ Older: button("Older"), Said: text.many }) }),
 });
 const plain = asLook(bones);
 /** The mouse makes a row red. */
@@ -133,6 +137,8 @@ function pageOf({ page, rows, isLoading, notice, menu }: State): Filled {
           Person: each(people, (name) => ({ Who: name, onPress: press(name) })),
         })),
       });
+    case "Talk":
+      return fill(Shop, page, { Older: press("Older"), Said: each(rows, (says) => says) });
     default:
       return fill(Shop, page, {
         Tab: each(rows, (name) => ({ says: name, onPress: press(name) })),

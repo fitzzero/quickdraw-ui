@@ -3,12 +3,24 @@
 // browser, so a build or a server can use it too.
 import type { Sits } from "#bones/place";
 import { isUsed, type Kind } from "#bones/tree";
+import { faceOf, letterIn } from "#engine/face";
 import { isLong } from "#engine/list";
 import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf } from "#engine/given";
-import { type Cell, type Cells, isLifted, isScroller, nameOf, type Page } from "#engine/page";
+import {
+  type Cell,
+  type Cells,
+  isInHanging,
+  isLifted,
+  isScroller,
+  nameOf,
+  type Page,
+} from "#engine/page";
 
 /** So many rows of a long list are in a page as text: more than most screens show at once. */
 export const FIRST = 24;
+/** The number of the first of those. What opens at its end has the last ones. */
+export const firstOf = (list: Cells, cell: Cell, count: number): number =>
+  isInHanging(list, cell) ? Math.max(0, count - FIRST) : 0;
 /** Writes the rows of a list. */
 export type RowsOf = (list: Cell, part: Part) => string;
 interface Writing {
@@ -16,22 +28,29 @@ interface Writing {
   readonly rowsOf: RowsOf;
   /** The number of the page's title. All others come after it. */
   readonly title: number;
-  /** The number of the box called Main, if the page has one. */
-  readonly main: number;
+  /** Which boxes stand for `<main>`, `<header>`, `<footer>` and `<nav>`, by their number. */
+  readonly places: ReadonlyMap<number, string>;
   readonly isRow: boolean;
 }
+const NO_PLACES: ReadonlyMap<number, string> = new Map();
 
 /** What goes into the element that holds the page. */
 export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf): string {
   const isTitle = (cell: Cell): boolean => cell.box.kind === "title" && !isInLifted(cells, cell);
   const title = cells.find(isTitle)?.id ?? -1;
-  const main = cells.find((cell) => isMain(cells, cell))?.id ?? -1;
-  return boxHtml({ part, rowsOf, title, main, isRow: false }, first(part.list));
+  return boxHtml({ part, rowsOf, title, places: placesOf(cells), isRow: false }, first(part.list));
 }
-/** One row of a list that has so many. */
-export function rowHtml(part: Part, rowsOf: RowsOf, list: Cell, count: number): string {
-  const inside = boxHtml({ part, rowsOf, title: -1, main: -1, isRow: true }, first(part.list));
-  return `<div class="r" role="listitem"${written(placeOf(part, list, count))}>${inside}</div>`;
+/** One row of a list that has so many. `room` is for others above it that aren't there, in pixels. */
+export function rowHtml(part: Part, rowsOf: RowsOf, list: Cell, count: number, room = 0): string {
+  const inside = boxHtml(
+    { part, rowsOf, title: -1, places: NO_PLACES, isRow: true },
+    first(part.list),
+  );
+  const about = {
+    ...placeOf(part, list, count),
+    style: room > 0 ? `margin-top:${room}px` : undefined,
+  };
+  return `<div class="r" role="listitem"${written(about)}>${inside}</div>`;
 }
 /** Which row it is, and of how many. A browser counts only those that exist. */
 export const placeOf = ({ number }: Part, list: Cell, count: number): Attributes => {
@@ -52,12 +71,41 @@ const isInMany = (cells: readonly Cell[], cell: Cell): boolean => {
   const around = cells[cell.up];
   return cell.box.many === true || (around !== undefined && isInMany(cells, around));
 };
-const isMain = (cells: readonly Cell[], cell: Cell): boolean =>
-  cell.up >= 0 &&
-  cell.box.name === "Main" &&
-  (cell.box.kind === undefined || cell.box.kind === "screen") &&
-  !isInLifted(cells, cell) &&
-  !isInMany(cells, cell);
+const PLACES = [
+  ["Main", "main"],
+  ["Nav", "nav"],
+  ["Header", "header"],
+  ["Footer", "footer"],
+] as const;
+const isStrictlyIn = ({ at, end }: Cell, cell: Cell): boolean => cell.at > at && cell.at < end;
+function placesOf(cells: readonly Cell[]): ReadonlyMap<number, string> {
+  const isPlain = (cell: Cell): boolean =>
+    cell.up >= 0 &&
+    (cell.box.kind === undefined || cell.box.kind === "screen") &&
+    !isInLifted(cells, cell) &&
+    !isInMany(cells, cell);
+  const main = cells.find((cell) => isPlain(cell) && cell.box.name === "Main") ?? cells[0];
+  const found = new Map<number, string>(main ? [[main.id, "main"]] : []);
+  const blocked = cells.filter(
+    (cell) => cell === main || (cell.up >= 0 && cell.box.kind === "screen"),
+  );
+  for (const [name, tag] of PLACES.slice(1)) {
+    const cell = cells.find(
+      (one) =>
+        isPlain(one) &&
+        one.box.name === name &&
+        !found.has(one.id) &&
+        (name === "Nav" || !blocked.some((around) => isStrictlyIn(around, one))),
+    );
+    if (cell) {
+      found.set(cell.id, tag);
+      if (name === "Nav") {
+        blocked.push(cell);
+      }
+    }
+  }
+  return found;
+}
 
 const MARKS: Readonly<Record<string, string>> = {
   "&": "&amp;",
@@ -90,11 +138,10 @@ const SIMPLE_TAGS: Partial<Record<Kind, string>> = {
   toggle: "button",
   link: "a",
 };
-const screenTag = (up: number, main: number): string =>
-  up >= 0 ? "section" : main < 0 ? "main" : "div";
-function tagOf({ id, up, box, holds, isShared }: Cell, { title, main, isRow }: Writing): string {
-  if (id === main) {
-    return "main";
+function tagOf({ id, up, box, holds, isShared }: Cell, { title, places, isRow }: Writing): string {
+  const place = places.get(id);
+  if (place) {
+    return place;
   }
   if (!box.kind) {
     return "div";
@@ -105,7 +152,7 @@ function tagOf({ id, up, box, holds, isShared }: Cell, { title, main, isRow }: W
   }
   switch (box.kind) {
     case "screen":
-      return screenTag(up, main);
+      return up >= 0 ? "section" : "div";
     case "title":
       return holds ? "div" : id === title ? "h1" : "h2";
     case "text":
@@ -124,14 +171,36 @@ function wordsIn({ part }: Writing, cell: Cell): string {
   if (kind === "field") {
     return `<input class="in"${written({ ...FIELD, ...saidOf(part, cell), ...valueOf(part, cell) })}>`;
   }
-  return kind === "picture" || kind === "model" ? "" : clean(part.words[cell.at] ?? "");
+  if (kind === "picture" || kind === "model") {
+    return imageHtml(part, cell);
+  }
+  return clean(part.words[cell.at] ?? "");
+}
+export function imageHtml(part: Part, cell: Cell): string {
+  const image = imageOf(part, cell);
+  return image ? `<img${written(image)}>` : "";
+}
+/**
+ * The picture that code gives to a box, if it has an address. Only this way a screen reader says that it's one, and whoever
+ * presses it for long or with the other button gets what they always get. It isn't a lazy one: Safari would load those once
+ * more while the engine waits for the same picture. And a long list only has the rows around what one sees.
+ */
+export function imageOf(part: Part, cell: Cell): Attributes | undefined {
+  const { src, says = "", isWhole = false } = faceOf(part, cell) ?? {};
+  return src === undefined
+    ? undefined
+    : {
+        alt: says,
+        // The engine can only draw what its server lets it read. And with this, both ask for the same.
+        crossorigin: "anonymous",
+        "data-fit": isWhole ? "whole" : undefined,
+        src,
+      };
 }
 /** Where boxes share the rest or scroll, what is inside of them stands a step further in. */
 function wrap(cell: Cell, inside: string): string {
   if (isScroller(cell)) {
-    // Unless something in it does, it takes the focus, or a keyboard could never move it.
-    const tabindex = /<(button|a|input) | data-press/.test(inside) ? "-1" : "0";
-    const about = written({ tabindex, role: "group", "aria-label": cell.box.name });
+    const about = written({ role: "group", "aria-label": cell.box.name });
     return `<div class="v"${about}><div class="in">${inside}</div></div>`;
   }
   if (!cell.isShared || (!cell.holds && cell.box.kind === "field")) {
@@ -204,13 +273,13 @@ function written(attributes: Attributes): string {
 const mark = (is: boolean): string | undefined => (is ? "" : undefined);
 
 function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
-  const { id, at, box, named, rows } = cell;
+  const { id, at, box, rows } = cell;
   // Where a field shares the rest, the input in it says all of that.
   const isAround = box.kind === "field" && tag !== "input";
   return {
     class: `b${id}`,
     id: cell.isMenu ? idOf(id) : undefined,
-    ...(named && { [`data-${named}`]: nameOf(box) }),
+    ...namesOf(part, cell),
     hidden: mark(part.isThere[at] !== true && !isLifted(cell)),
     ...(tag === "button" && { type: "button" }),
     ...(tag === "input" && { ...FIELD, ...valueOf(part, cell) }),
@@ -222,10 +291,25 @@ const idOf = (id: number): string => `qd-${id}`;
 /** A long list begins with its first rows, and with room for all others. So its scroll bar is right at once. */
 function listOf(part: Part, cell: Cell): Attributes {
   const count = itemsOf(part, cell)?.items?.length ?? 0;
-  const room = isLong(cell, count) ? (count - FIRST) * (cell.pitch ?? 0) : 0;
+  const below = isLong(cell, count) ? count - firstOf(part.list, cell, count) - FIRST : 0;
+  const room = below * (cell.pitch ?? 0);
   return {
     ...{ role: "list", "aria-label": cell.box.name },
     style: room > 0 ? `padding-bottom:${room}px` : undefined,
+  };
+}
+/**
+ * What a style sheet writes into a box: its name, if the skin shows those, or the letter that stands there until its
+ * picture has come.
+ */
+export function namesOf(part: Part, cell: Cell): Attributes {
+  const { box, named } = cell;
+  const face = faceOf(part, cell);
+  const nameAt = (place: Cell["named"]): string | undefined =>
+    named === place && !face ? nameOf(box) : undefined;
+  return {
+    ...{ "data-edge": nameAt("edge"), "data-top": nameAt("top"), "data-middle": nameAt("middle") },
+    "data-letter": (face && letterIn(face.letter)) || undefined,
   };
 }
 const FIELD: Attributes = { size: "1", autocomplete: "off" };
@@ -298,11 +382,19 @@ const NO_LINK: Attributes = { role: undefined, "aria-disabled": undefined };
 const labelIf = (is: boolean, name: string): Attributes => ({
   "aria-label": is ? name : undefined,
 });
+/** What somebody drew as a picture, or as a solid thing. No words stand in there. */
+const isDrawn = ({ box, holds }: Cell): boolean =>
+  !holds && (box.kind === "picture" || box.kind === "model");
+/** Whether its element says that it's a picture. One that code gives has another element in there for that. */
+function isShown(part: Part, cell: Cell, says: string | undefined): boolean {
+  const face = faceOf(part, cell);
+  return face ? face.src === undefined && says !== undefined : isDrawn(cell);
+}
 /** Whether a box can be pressed that is no button. */
 function pressOf(part: Part, cell: Cell, canPress: boolean, says: string | undefined): Attributes {
   const { box, holds, holdsUsed, up } = cell;
-  const isPicture = !holds && (box.kind === "picture" || box.kind === "model");
-  const isNameless = !holds && says === undefined;
+  const isPicture = isShown(part, cell, says);
+  const isNameless = !holds && (says === undefined || isDrawn(cell));
   // Nobody would find a button inside of a button.
   const isButton = canPress && !holdsUsed;
   return {

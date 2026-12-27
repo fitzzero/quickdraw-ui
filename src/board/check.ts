@@ -82,6 +82,11 @@ function checkSpan(value: unknown): string | undefined {
   );
 }
 
+const checkState = (v: unknown): string | undefined =>
+  typeof v === "string" && v.length <= MAX_NAME && !hasBadChars(v)
+    ? wrongState(v)
+    : `onlyIn must be a state name of at most ${MAX_NAME} letters`;
+
 const checkTrue = (label: string, v: unknown): string | undefined =>
   v === true ? undefined : `${label} can only be true`;
 
@@ -140,7 +145,8 @@ const FACT_CHECKS: {
   thick: (v) => checkPositiveSize("thick", v),
   rest: (v) => checkTrue("rest", v),
   many: (v) => checkTrue("many", v),
-  scrolls: (v) => checkTrue("scrolls", v),
+  scrolls: (v) =>
+    v === "from the end" || v === true ? undefined : 'scrolls can only be true or "from the end"',
   on: (v) => checkTrue("on", v),
   disabled: (v) => checkTrue("disabled", v),
   over: (v) => checkAddress("over", v),
@@ -152,9 +158,11 @@ const FACT_CHECKS: {
   turned: checkTurned,
   same: (v) => checkAddress("same", v),
   onlyIn: (v) =>
-    typeof v === "string" && v.length <= MAX_NAME && !hasBadChars(v)
-      ? wrongState(v)
-      : `onlyIn must be a state name of at most ${MAX_NAME} letters`,
+    isPlainArray(v)
+      ? v.length < 2
+        ? "onlyIn as a list needs at least 2 states"
+        : checkList(v, MAX_NOT, `onlyIn can list at most ${MAX_NOT} states`, checkState)
+      : checkState(v),
 };
 
 function checkFactsObject(obj: Dict, skipBoxKeys = false): string | undefined {

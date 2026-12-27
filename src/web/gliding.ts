@@ -20,6 +20,10 @@ export class Gliding {
   private readonly twin: Twin;
   private readonly moves: Moves;
   private told = new Map<HTMLElement, Told>();
+  /** An element stands somewhere else than in the last picture. */
+  private hasMoved = false;
+  /** All elements are at their places right now, because somebody wants to know where those are. */
+  private isLifted = false;
   /** `scale` says how many pixels of the screen one of the page has. */
   constructor(twin: Twin, scale: number) {
     this.twin = twin;
@@ -27,7 +31,10 @@ export class Gliding {
       {
         listAt: (part, at) => twin.listAt(part, at),
         // This only asks. When somebody has scrolled, the page still needs its picture after that.
-        scrolledTo: (part, at) => twin.scrollOf(part, at),
+        scrolledTo: (part, at) => {
+          const { scrollTop, scrollLeft } = twin.scrollerAt(part, at);
+          return scrollTop + scrollLeft;
+        },
       },
       scale,
     );
@@ -51,14 +58,15 @@ export class Gliding {
       this.follow();
     };
   }
-  /** Another picture comes at this time. Says whether any row goes on with it. */
+  /** Another picture comes at this time. Says whether any row stands somewhere else since the last one. */
   step(time: number): boolean {
-    const { isAny } = this;
-    if (isAny) {
+    if (this.isAny) {
       this.moves.step(time);
       this.follow();
     }
-    return isAny;
+    const { hasMoved } = this;
+    this.hasMoved = false;
+    return hasMoved;
   }
   /** Somebody has scrolled, so they look at something else now. */
   scroll(): void {
@@ -70,8 +78,14 @@ export class Gliding {
     this.moves.end();
     this.follow();
   }
-  /** Does something while the elements are at their places, such as asking the browser where those are. */
+  /**
+   * Does something while the elements are at their places, such as asking the browser where those are. While the page changes
+   * they are there anyway, and nobody brings them back before that is over.
+   */
   atRest<T>(then: () => T): T {
+    if (this.isLifted) {
+      return then();
+    }
     this.lift();
     const result = then();
     this.follow();
@@ -83,6 +97,7 @@ export class Gliding {
   }
 
   private lift(): void {
+    this.isLifted = true;
     for (const [element, told] of this.told) {
       element.style.transform = "";
       this.told.set(element, { ...told, transform: "" });
@@ -90,6 +105,7 @@ export class Gliding {
   }
   /** Brings the elements to where one sees their rows right now. */
   private follow(): void {
+    this.isLifted = false;
     const before = this.told;
     this.told = new Map();
     for (const [row, level] of this.moves.all()) {
@@ -100,6 +116,7 @@ export class Gliding {
       const top = last?.top ?? this.topOf(row, element);
       if (transform !== (last?.transform ?? "")) {
         element.style.transform = transform;
+        this.hasMoved = true;
       }
       if (level !== (last?.level ?? 0)) {
         raise(element, top, level);
@@ -110,6 +127,7 @@ export class Gliding {
     for (const [element, { top }] of before) {
       element.style.transform = "";
       raise(element, top, 0);
+      this.hasMoved = true;
     }
   }
   /** Rows below each other stand one step inside of an element that has their room. That one lies over the others. */

@@ -151,7 +151,7 @@ function makeGenerator(seed: number): () => Tree {
     }
     for (const fact of ["row", "rest", "many", "scrolls"]) {
       if (chance(0.15)) {
-        out[fact] = true;
+        out[fact] = fact === "scrolls" && chance(0.5) ? "from the end" : true;
       }
     }
     for (const fact of ["wide", "high", "thick"]) {
@@ -276,6 +276,20 @@ it("keeps integer, prototype, and backslash-quote edge cases intact through code
             inside: [
               { name: "Safe", kind: "text", words: "ends with \\", onlyIn: "__proto__" },
               { name: "Str", kind: "text", words: "// not a remark", onlyIn: "toString" },
+            ],
+          },
+          {
+            name: "Stacked",
+            inside: [
+              { name: "Fast", kind: "text", words: "Wait", onlyIn: "loading" },
+              { name: "Slow", kind: "text", words: "Still", onlyIn: ["loading", "slow"] },
+            ],
+          },
+          {
+            name: "LooseStacked",
+            inside: [
+              { name: "Always", kind: "text", words: "Here" },
+              { name: "Both", kind: "text", words: "Both", onlyIn: ["loading", "slow"] },
             ],
           },
         ],

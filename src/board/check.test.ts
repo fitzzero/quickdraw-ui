@@ -226,6 +226,7 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
       baseSent([{ do: "set", box: "Home", facts: { rest: 1 as unknown as true } }]),
       baseSent([{ do: "set", box: "Home", facts: { many: "yes" as unknown as true } }]),
       baseSent([{ do: "set", box: "Home", facts: { scrolls: null as unknown as true } }]),
+      baseSent([{ do: "set", box: "Home", facts: { scrolls: "from the top" as unknown as true } }]),
       baseSent([{ do: "set", box: "Home", facts: { wide: undefined } as unknown as Facts }]),
       baseSent([
         {
@@ -653,7 +654,7 @@ function randomFactsCandidate(
     [0.15, () => ({ row: rng.pick(flags) })],
     [0.15, () => ({ rest: rng.pick(flags) })],
     [0.15, () => ({ many: rng.pick(flags) })],
-    [0.15, () => ({ scrolls: rng.pick(flags) })],
+    [0.15, () => ({ scrolls: rng.pick([...flags, "from the end"]) })],
     [0.25, () => ({ wide: rng.pick(sizes) })],
     [0.25, () => ({ high: rng.pick(sizes) })],
     [0.15, () => ({ thick: rng.pick(sizes) })],

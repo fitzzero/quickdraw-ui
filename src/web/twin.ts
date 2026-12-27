@@ -6,15 +6,23 @@
 // `follow` only writes what is different. Rows are the only thing that comes, goes and moves. Of a long
 // list, only those around what one sees are there. In the place of the others there's nothing but room.
 import type { Rows } from "#draw/needs";
-import type { Checks } from "#engine/checks";
 import type { Spot } from "#engine/flesh";
 import { givenTo, handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
 import { type Id, List } from "#engine/list";
-import { type Cell, type Cells, isLifted, nameOf, type Page } from "#engine/page";
-import { type Attributes, labelOf, pageHtml, placeOf, rowHtml, saidOf } from "#twin/html";
+import {
+  canLift,
+  type Cell,
+  type Cells,
+  isFace,
+  isInHanging,
+  isLifted,
+  type Page,
+} from "#engine/page";
+import { labelOf, namesOf, pageHtml, placeOf, rowHtml, saidOf } from "#twin/html";
+import type { Faces } from "#web/faces";
 import { focusedIn, focusFirst, isMarked, moveBefore } from "#web/focus";
-import { setStop, sightOf } from "#web/rows";
-import { holdStill } from "#web/still";
+import { setAll, setStop, setStops, sightOf } from "#web/rows";
+import { Sight } from "#web/still";
 
 /** So many rows of a long list stand on paper at most. */
 const PRINT_MOST = 2000;
@@ -52,24 +60,30 @@ export class Twin {
    * makes it smaller.
    */
   zoom = 1;
-  private readonly checks: Checks | undefined;
+  /** Who loads the pictures that code gives, and knows which of them are there. Without anybody, the browser does. */
+  readonly faces: Faces | undefined;
   private readonly held = new WeakMap<Part, Held>();
   private readonly boxes = new WeakMap<Element, Spot>();
   /** The lists that have only some of their rows, and where they are. */
   private readonly longs = new Map<List, Spot>();
   /** Rows that somebody put elsewhere with the last change. */
   private readonly went = new Set<Element>();
+  /** Boxes that are there since the last change and weren't before, and lists with a new row at their end. */
+  private readonly came = new Set<Element>();
+  /** Somebody may be able to use something now that wasn't there before, or nothing any more. */
+  private isUsedAnew = true;
   /** How much room there is above a row, for others that aren't there. */
   private readonly rooms = new WeakMap<Part, number>();
-  private letGo: ReturnType<typeof holdStill> | undefined;
+  /** What one saw before the change that is going on. */
+  private sight: Sight | undefined;
   /** How far each box was scrolled when somebody looked last. */
   private readonly scrolled = new WeakMap<Element, number>();
 
   /** Takes over the page that is in there already, as a build may have written it, or writes it. */
-  constructor(root: HTMLElement, page: Page, values: unknown, checks?: Checks) {
+  constructor(root: HTMLElement, page: Page, values: unknown, faces?: Faces) {
     this.root = root;
     this.page = page;
-    this.checks = checks;
+    this.faces = faces;
     this.part = newPart(page);
     this.fill(this.part, values);
     if (!this.join(this.part, this.main)) {
@@ -120,15 +134,11 @@ export class Twin {
   scrollerAt(part: Part, at: number): HTMLElement {
     return this.elementAt(part, at).firstElementChild as HTMLElement;
   }
-  /** How far a box is scrolled. It only scrolls the one way or the other. */
-  scrollOf(part: Part, at: number): number {
-    const { scrollTop, scrollLeft } = this.scrollerAt(part, at);
-    return scrollTop + scrollLeft;
-  }
-  /** The same for a picture. After that, nobody has to draw another one for it. */
+  /** How far a box is scrolled from where it opens. It only scrolls the one way or the other. */
   scrolledTo(part: Part, at: number): number {
-    const now = this.scrollOf(part, at);
-    this.scrolled.set(this.scrollerAt(part, at), now);
+    const view = this.scrollerAt(part, at);
+    const now = view.scrollTop + view.scrollLeft;
+    this.scrolled.set(view, now);
     return now;
   }
   /** Whether what scrolls is somewhere else by now. It isn't when we scrolled it ourselves. */
@@ -163,26 +173,6 @@ export class Twin {
     }
   }
 
-  /**
-   * Where the browser has a box: left, top, width and height, from the corner of its page or row. What
-   * is scrolled away counts as if it weren't.
-   */
-  placeAt(part: Part, at: number): readonly number[] {
-    const { cells, scrollers } = part.list;
-    const from = this.elementAt(part, 0).getBoundingClientRect();
-    const rect = this.elementAt(part, at).getBoundingClientRect();
-    const place = [rect.left - from.left, rect.top - from.top, rect.width, rect.height];
-    let [left = 0, top = 0, wide = 0, high = 0] = place.map((size) => size / this.zoom);
-    let inside = cells[at]?.place ?? 0;
-    while (inside > 0) {
-      const scroller = scrollers[inside - 1] ?? 0;
-      const { scrollLeft, scrollTop } = this.scrollerAt(part, scroller);
-      [left, top] = [left + scrollLeft, top + scrollTop];
-      inside = cells[scroller]?.place ?? 0;
-    }
-    return [left, top, wide, high];
-  }
-
   // --- what code gave
 
   /** What code gives to a box right now. Its row runs again for that, so no function is an old one. */
@@ -201,7 +191,7 @@ export class Twin {
     const lists = new Map<number, List>();
     this.held.set(part, { elements: [], lists, home });
     take(part, values);
-    this.checks?.part(part);
+    this.faces?.checks?.part(part);
     for (const cell of part.list.cells) {
       if (cell.rows) {
         lists.set(cell.at, new List(cell.rows, cell.pitch));
@@ -220,7 +210,7 @@ export class Twin {
       this.longs.delete(list);
     }
     this.run({ part, at }, list, old, change);
-    this.checks?.list(list);
+    this.faces?.checks?.list(list);
     return old;
   }
   private run(home: Spot, list: List, rows: readonly Part[], change: Change): void {
@@ -276,7 +266,15 @@ export class Twin {
     if (start) {
       walk(start);
     }
-    return isWhole && cells.every(({ at }) => held.elements[at]);
+    if (!isWhole || !cells.every(({ at }) => held.elements[at])) {
+      return false;
+    }
+    for (const cell of cells) {
+      if (isFace(cell)) {
+        this.faces?.mark(this, part, cell);
+      }
+    }
+    return true;
   }
   /**
    * A page that was written before has only as many rows as a screen can show. And one that gets other
@@ -285,9 +283,11 @@ export class Twin {
   private joinRows(part: Part, cell: Cell, box: Element): boolean {
     const home = { part, at: cell.at };
     const list = this.listAt(part, cell.at) as List;
+    const { children } = box;
+    const from = isInHanging(part.list, cell) ? Math.max(0, list.count - children.length) : 0;
     const found = new Map(
-      [...box.children].map((outside, at) => {
-        const number = Number(outside.getAttribute("aria-posinset") ?? at + 1) - 1;
+      [...children].map((outside, at) => {
+        const number = Number(outside.getAttribute("aria-posinset") ?? from + at + 1) - 1;
         return [number, outside];
       }),
     );
@@ -313,12 +313,11 @@ export class Twin {
    * Every box keeps its element, and every row what it shows. `dye` is where the style sheets change. After that, one
    * still sees the same rows.
    */
-  wear(page: Page, dye: () => void): void {
-    const letGo = holdStill(this.root);
+  wear(page: Page, dye: () => void, sight = new Sight(this)): void {
     dye();
     this.page = page;
     this.dress(this.part, page);
-    letGo(NOBODY, this.zoom);
+    sight.hold();
     this.reach();
   }
   private dress(part: Part, list: Cells): void {
@@ -334,32 +333,36 @@ export class Twin {
         this.makeRoom(element, known);
       } else {
         // One skin shows the names of boxes, and another one doesn't.
-        const names = NAMED.map((place) => {
-          const name = cell.named === place ? nameOf(cell.box) : undefined;
-          return [`data-${place}`, name] as const;
-        });
-        this.setAll(element, Object.fromEntries(names));
+        setAll(element, namesOf(part, cell));
       }
     }
   }
 
   // --- keeping them right
 
-  /** Shows other values. After that, `settle` makes the page right. What has to be drawn comes back. */
-  follow(values: unknown): Change {
+  /**
+   * Shows other values. After that, `settle` makes the page right. What has to be drawn comes back. `sight` is what one
+   * sees right now, if somebody has looked already.
+   */
+  follow(values: unknown, sight = new Sight(this)): Change {
     const change: Change = { parts: new Set(), isMoved: false };
-    this.letGo = holdStill(this.root);
+    this.sight = sight;
     this.followPart(this.part, values, change);
     return change;
   }
   /**
    * The last step of a change. What one sees stays where it was, and every row of it exists. This asks the
    * browser where things are. So whoever has something to write does it before, or it's asked twice.
+   *
+   * `isOwn` says that somebody has just pressed something. What is new at the end of a list belongs to that, and they
+   * see it.
    */
-  settle(): boolean {
-    this.letGo?.(this.went, this.zoom);
-    this.letGo = undefined;
-    this.went.clear();
+  settle(isOwn = false): boolean {
+    const { came, went } = this;
+    this.sight?.hold({ went, came, isOwn });
+    this.sight = undefined;
+    went.clear();
+    came.clear();
     return this.reach();
   }
   /**
@@ -378,6 +381,10 @@ export class Twin {
         // The row that it stood in is gone.
         this.longs.delete(list);
       }
+    }
+    if (this.isUsedAnew) {
+      this.isUsedAnew = false;
+      setStops(this);
     }
     return isWaiting;
   }
@@ -402,7 +409,7 @@ export class Twin {
   }
   private followPart(part: Part, values: unknown, change: Change): void {
     const changed = take(part, values);
-    this.checks?.part(part);
+    this.faces?.checks?.part(part);
     const { cells } = part.list;
     for (const at of changed) {
       this.tell(part, cells[at] as Cell);
@@ -426,8 +433,12 @@ export class Twin {
     const cover = this.coverOf(part, cell);
     if (cover instanceof HTMLDialogElement) {
       cover.open = isThere;
-    } else if (cover instanceof HTMLElement) {
+    } else if (cover instanceof HTMLElement && cover.hidden === isThere) {
       cover.hidden = !isThere;
+      this.isUsedAnew = true;
+      if (isThere) {
+        this.came.add(cover);
+      }
     }
     const { kind } = cell.box;
     if (cell.rows || cell.holds || kind === "field" || kind === "picture" || kind === "model") {
@@ -459,26 +470,10 @@ export class Twin {
       return false;
     }
     const element = isField ? this.fieldAt(part, at) : this.elementAt(part, at);
-    const isOther = this.setAll(element, saidOf(part, cell));
-    return (isField && this.write({ part, at })) || isOther;
-  }
-  /** Says whether any of these is another one now. */
-  private setAll(element: Element, attributes: Attributes): boolean {
-    let isOther = false;
-    for (const [name, value] of Object.entries(attributes)) {
-      const before = element.getAttribute(name);
-      // Which row Tab goes to is nothing that code gives.
-      const isStop = name === "tabindex" && before !== null && value !== undefined;
-      if (before !== (value ?? null) && !isStop) {
-        isOther = true;
-        if (value === undefined) {
-          element.removeAttribute(name);
-        } else {
-          element.setAttribute(name, value);
-        }
-      }
-    }
-    return isOther;
+    const isOther = setAll(element, saidOf(part, cell));
+    this.isUsedAnew ||= isOther;
+    const isShown = isFace(cell) && this.faces?.follow(this, part, cell) === true;
+    return (isField && this.write({ part, at })) || isOther || isShown;
   }
   /** Whether a field shows something else than what code gives, because somebody has just typed it. */
   isTyped({ part, at }: Spot): boolean {
@@ -506,16 +501,20 @@ export class Twin {
   private followRows(part: Part, cell: Cell, change: Change): void {
     const { at } = cell;
     const list = this.listAt(part, at) as List;
-    const { rows } = list;
+    const { rows, isLong } = list;
     const old = this.give(part, cell, change);
+    if (list.hasNewEnd) {
+      this.came.add(this.elementAt(part, at));
+    }
     if (list.rows !== rows) {
       change.isMoved = true;
       for (const row of list.went) {
         this.went.add(this.outsideOf(row) as Element);
       }
       this.arrange({ part, at }, list, rows, [...this.make(cell, old, list.count), ...list.went]);
-      for (const row of list.rows) {
-        this.setAll(this.outsideOf(row) as Element, placeOf(row, cell, list.count));
+      // Where all rows are there, none of them says which one it is.
+      for (const row of isLong || list.isLong ? list.rows : []) {
+        setAll(this.outsideOf(row) as Element, placeOf(row, cell, list.count));
       }
     }
   }
@@ -582,6 +581,7 @@ export class Twin {
       focusFirst([focused]);
     }
     this.makeRoom(box, list);
+    this.isUsedAnew = true;
     setStop(
       box,
       seen.map((row) => this.elementAt(row, 0)),
@@ -604,14 +604,8 @@ export class Twin {
     }
   }
 }
-/** Where a box can have its name. */
-const NAMED = ["edge", "top", "middle"] as const;
 const pixels = (room: number): string => (room > 0 ? `${room}px` : "");
 /** What a field should show. It's one line, and a browser leaves out everything that ends one. */
 const valueOf = ({ given }: Part, at: number): string =>
   (handsOf(given[at]).value ?? "").replaceAll(/[\r\n]/g, "");
-/** Whether something in a list of boxes can lie on top of something. In most rows, nothing does. */
-const canLift = ({ cells }: Cells): boolean =>
-  cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));
 const NOTHING: Change = { parts: new Set(), isMoved: false };
-const NOBODY: ReadonlySet<Element> = new Set();

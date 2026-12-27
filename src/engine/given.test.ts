@@ -8,6 +8,7 @@ import {
   fill,
   type Filled,
   link,
+  picture,
   row,
   same,
   screen,
@@ -316,4 +317,23 @@ it("lets code count more than the drawing, for whether something can be used, an
   expect(is("Tab", { onPress: go, on: false })).toEqual(live);
   expect(is("Save", { onPress: go, on: true })).toEqual([false, true]);
   expect(is("Hint", null)).toEqual(live);
+});
+
+it("shows a box with two states only when both of them hold", () => {
+  const wait = drawing({
+    Home: screen.states({
+      loading: {
+        Spinner: picture,
+        Slow: text("Taking longer").onlyIn("slow"),
+      },
+      ready: { Done: text("Here").onlyIn("online").onlyIn("paid") },
+    }),
+  });
+  const shown = (is: readonly ("loading" | "slow" | "ready" | "online" | "paid")[] | null) =>
+    seen(partOf(fill(wait, "Home", { is })));
+  expect(shown(["loading"])).toEqual(["Home", "Spinner"]);
+  expect(shown(["slow"])).toEqual(["Home"]);
+  expect(shown(["loading", "slow"])).toEqual(["Home", "Spinner", "Slow: Taking longer"]);
+  expect(shown(["ready", "online"])).toEqual(["Home"]);
+  expect(shown(["ready", "online", "paid"])).toEqual(["Home", "Done: Here"]);
 });

@@ -1,6 +1,7 @@
 // Random screens, each from a number: rows, columns, every kind of box, sizes, `rest`, places,
 // states, lists, what scrolls, and what lies on top. They follow the rules of a drawing, so
 // anybody could draw them, even if nobody would.
+import type { Filled, Rows } from "@fitzzero/quickdraw-ui/draw";
 import { type Needed, needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
 import {
@@ -95,7 +96,7 @@ class Dice {
     const about = { name: `B${number}`, ...this.facts() };
     if (depth < DEEPEST && this.is(0.5)) {
       const row = this.is(0.45) && { row: true as const };
-      const scrolls = this.is(0.12) && { scrolls: true as const };
+      const scrolls = this.is(0.12) && scrollsBy(number);
       // Some only put others in order, and show nothing themselves.
       const name = number % 3 === 0 && { name: `${row ? "Row" : "Column"} ${number}` };
       const whole = { ...about, ...name, ...row, ...scrolls, ...this.size([60, 40], [300, 200]) };
@@ -125,13 +126,17 @@ class Dice {
   }
 }
 type Size = readonly [wide: number, high: number];
+/** Every other one opens at its end. */
+const scrollsBy = (number: number): Pick<Facts, "scrolls"> => ({
+  scrolls: number % 2 === 0 || "from the end",
+});
 
 export function randomTree(seed: number, hasLists = false): Tree {
   const dice = new Dice(seed, hasLists);
   const page = {
     ...({ name: "Page", kind: "screen" } as const),
     ...(dice.is(0.35) && { row: true as const }),
-    ...(dice.is(0.12) && { scrolls: true as const }),
+    ...(dice.is(0.12) && scrollsBy(seed)),
   };
   const flow = dice.list(1, 5, () => dice.boxIn(page, 1));
   const under = flow.filter(({ kind, many, onlyIn }) => !kind && !many && !onlyIn);
@@ -184,17 +189,34 @@ export function scrolling({ boxes, arrows }: Tree): Tree {
     const isLong = !box.row && box.inside && (isPage || (box.rest && !box.many));
     return {
       ...box,
-      ...(isLong && { scrolls: true as const }),
+      ...(isLong && { scrolls: box.scrolls ?? true }),
       ...(box.inside && { inside: box.inside.map((one) => change(one)) }),
     };
   };
   return { boxes: boxes.map((box) => change(box, true)), arrows };
 }
 
+/** A flag whose left third has a color of its own. The address holds all of it, so it needs no server. */
+const flag = ([left, right]: readonly [string, string], wide: number, high: number): string => {
+  const [size, third] = [`viewBox="0 0 ${wide} ${high}"`, wide / 3];
+  const all = `<path fill="${left}" d="M0 0H${wide}V${high}H0z"/>`;
+  const last = `<path fill="${right}" d="M${third} 0H${wide}V${high}H${third}z"/>`;
+  const drawn = `<svg xmlns="http://www.w3.org/2000/svg" ${size}>${all}${last}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(drawn)}`;
+};
+/** What code gives to a picture: nothing, only what it says, or a flag that is wider or higher than its box. */
+const FACES = [
+  {},
+  { src: null, says: SAYS[1] },
+  { src: null, says: "" },
+  { src: flag(["#2b7a78", "#def2f1"], 30, 20), says: SAYS[6] },
+  { src: flag(["#5c4b7d", "#f0e6ff"], 10, 30), says: "", fit: "whole" },
+] as const;
+
 const nothing = (): void => undefined;
 /** Values for a screen, as code would give them. */
 export function randomValues(tree: Tree, screen: string, seed: number): unknown {
-  const next = numbers(seed);
+  const [next, nextFace] = [numbers(seed), numbers(-seed)];
   const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
   const ownOf = (name: string): unknown => {
     if (name === "says") {
@@ -202,7 +224,8 @@ export function randomValues(tree: Tree, screen: string, seed: number): unknown 
     }
     return { to: "/there", value: "", on: true }[name] ?? nothing;
   };
-  const all = ({ own, states, inside }: Needed): object => ({
+  const all = ({ box, own, states, inside }: Needed): object => ({
+    ...(box.kind === "picture" && FACES[Math.floor(nextFace() * FACES.length)]),
     ...Object.fromEntries(own.map((name) => [name, ownOf(name)])),
     ...Object.fromEntries(inside.map((kid) => [kid.key, valueOf(kid)])),
     ...(states.length > 0 && { is: next() < 0.2 ? null : one(states) }),
@@ -216,3 +239,26 @@ export function randomValues(tree: Tree, screen: string, seed: number): unknown 
   };
   return all(needs(tree, screen));
 }
+
+/** The same page, but code gives something to each picture as well, and always the same to one with the same address. */
+export function withFaces({ drawing, screen, values }: Filled): Filled {
+  const into = ({ box, key, inside }: Needed, value: unknown): unknown => {
+    const isPicture = box.kind === "picture" && !box.inside;
+    const own = typeof value === "function" && isPicture ? { onPress: value } : value;
+    if (own === null || (own === undefined ? !isPicture : typeof own !== "object")) {
+      return own;
+    }
+    const kids = inside.map((kid) => [kid.key, given(kid, (own as Values | undefined)?.[kid.key])]);
+    const face = isPicture ? FACES[key.length % FACES.length] : {};
+    return { ...own, ...face, ...Object.fromEntries(kids) };
+  };
+  const given = (needed: Needed, value: unknown): unknown => {
+    if (needed.group !== "rows" || !value) {
+      return into(needed, value);
+    }
+    const { row, ...rows } = value as Rows<unknown>;
+    return { ...rows, row: (...all: Parameters<typeof row>) => into(needed, row(...all)) };
+  };
+  return { drawing, screen, values: given(needs(drawing, screen), values) };
+}
+type Values = Readonly<Record<string, unknown>>;

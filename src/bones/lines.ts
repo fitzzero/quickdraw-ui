@@ -41,6 +41,7 @@ import {
 } from "#bones/tree";
 import {
   bare,
+  FROM_THE_END,
   head,
   leftOut,
   nearestOf,
@@ -266,12 +267,13 @@ const lookFrom =
 
 function set({ tree, address, parts, fail }: Line): Step | undefined {
   const { box, path } = look(tree, address);
-  const others = parts.filter((part) => {
+  const facts = parts.filter((part) => {
     if (isPlace(part)) {
       fail(leftOut(part, "that's what move is for"));
     }
     return !isPlace(part);
   });
+  const others = facts.map((part) => (isFromStart(box, part) ? "scrolls" : part));
   const read = (some: readonly string[]): readonly Piece[] =>
     readPieces(some, fail, box).flatMap((piece) => wholePiece(tree, piece, fail));
   const off = others.filter(isOff).flatMap((part) => {
@@ -297,6 +299,9 @@ function set({ tree, address, parts, fail }: Line): Step | undefined {
 /** Takes a fact away: "not many". */
 const OFF = /^not? /;
 const isOff = (part: string): boolean => OFF.test(part);
+/** Whoever says that it doesn't scroll from the end wants it to scroll all the same. */
+const isFromStart = ({ scrolls }: Box, part: string): boolean =>
+  scrolls === "from the end" && isOff(part) && part.replace(OFF, "") === FROM_THE_END;
 /** The piece with whole addresses in it. When one means no box, the whole piece is left out. */
 function wholePiece(tree: Tree, { text, said }: Piece, fail: Line["fail"]): readonly Piece[] {
   let why: string | undefined;

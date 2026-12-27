@@ -9,6 +9,7 @@ import {
   row,
   screen,
   text,
+  title,
   toggle,
 } from "#draw/index";
 import { type Page, prepare } from "#engine/page";
@@ -99,6 +100,37 @@ it("lets a whole page scroll", () => {
   expect(places.at(-1)).toBe("absolute");
 });
 
+it("lays the edge of a picture over that, and says how its letter looks", () => {
+  const tree = drawing({
+    Home: screen({
+      Face: picture.wide(40).high(40),
+      Two: row({ Left: picture.rest, Right: picture.rest }),
+      Frame: picture.column({ Go: button("Go") }),
+    }),
+  });
+  const one = prepare(tree, "Home", bones);
+  const [rules, dyes] = [sizes(one), colors(one)];
+  const idOf = (name: string): number =>
+    one.cells.find(({ box: { name: own } }) => own === name)?.id ?? -1;
+  // A picture can only lie on its box when that has a place of its own. So the engine draws it later, too.
+  expect(ruleFor(one, "Face")).toMatch(/^position:relative;/);
+  expect(rules).toContain(
+    `.b${idOf("Face")}[data-letter]::before{font:${bones.words.weight} 17px/22px `,
+  );
+  expect(rules).toContain(`.b${idOf("Face")}::after{content:"";position:absolute;inset:0;`);
+  expect(rules).toMatch(new RegExp(`\\.b${idOf("Left")}>\\.in\\{[^}]*border-radius:inherit`));
+  expect(dyes).toMatch(new RegExp(`\\.b${idOf("Face")}::after\\{box-shadow:inset 0 0 0 1px`));
+  expect(dyes).toContain(".qd [data-picture=there]{background:none!important}");
+  // Without the sheet for colors, nobody sees it, but it's there for a hand.
+  expect(rules).toMatch(/\.qd img\{[^}]*opacity:0\}/);
+  expect(dyes).toContain(".qd img{opacity:1}");
+  // This one holds others, so it shows nothing itself.
+  expect(rules).not.toContain(`.b${idOf("Frame")}::after`);
+  // And a page without any picture says nothing about them.
+  const plain = prepare(drawing({ Home: screen({ Go: button("Go") }) }), "Home", bones);
+  expect(sizes(plain) + colors(plain)).not.toMatch(/img|data-letter|data-picture/);
+});
+
 it("shows that somebody holds down a row, but not while they press a button in it", () => {
   const tree = drawing({
     Home: screen({
@@ -110,4 +142,18 @@ it("shows that somebody holds down a row, but not while they press a button in i
   const rules = colors(prepare(tree, "Home", bones));
   expect(rules.match(/\[data-press\]:active\{background:/g)).toHaveLength(1);
   expect(rules.match(/\[data-press\]:active:not\(:has\(:active\)\)\{background:/g)).toHaveLength(1);
+});
+
+it("centers the lines of a text or title in the middle, and leaves one at the right alone", () => {
+  const tree = drawing({
+    Empty: screen({
+      Heading: title("This chat is gone").at("middle"),
+      Gone: text("This chat was deleted, or you are not a member of it").at("top middle"),
+      Right: text("Sent a moment ago").at("top right"),
+    }),
+  });
+  const empty = prepare(tree, "Empty", bones);
+  expect(ruleFor(empty, "Heading")).toContain("text-align:center");
+  expect(ruleFor(empty, "Gone")).toContain("text-align:center");
+  expect(ruleFor(empty, "Right")).not.toContain("text-align:center");
 });

@@ -4,10 +4,13 @@
 import type { Tree } from "#bones/tree";
 import { focusedIn, focusFirst } from "#web/focus";
 import { hasBox, type Name, spotOf } from "#web/names";
+import type { PageSize } from "#web/page-size";
 import { type Place, placeOn, soundPlace, type View } from "#web/place";
+import { type Looking, Rest } from "#web/rest";
 import { scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
+export { PageSize } from "#web/page-size";
 export type { Place } from "#web/place";
 /** The page that they come from, as it still stands there. */
 export interface From {
@@ -26,7 +29,10 @@ const isSwipe = (event: Event): boolean =>
   event instanceof WheelEvent && Math.abs(event.deltaX) > Math.abs(event.deltaY);
 
 export class Arrival {
+  /** What somebody sees who is there. */
+  readonly rest: Rest;
   private readonly root: HTMLElement;
+  private readonly size: PageSize;
   /** Where somebody is on their way to, as long as something of that can still come. */
   private place: Place | undefined;
   /** The page has just begun, and its title gets the focus, unless something else has it. */
@@ -36,8 +42,9 @@ export class Arrival {
   /** The titles of the page before. */
   private heard: ReadonlySet<string> = new Set();
   private over = new AbortController();
-  constructor(root: HTMLElement) {
-    this.root = root;
+  constructor(root: HTMLElement, size: PageSize) {
+    [this.root, this.size] = [root, size];
+    this.rest = new Rest(size);
   }
   /**
    * Somebody comes to another page, to where they were on it, or to its start. When neither is said, the page has only
@@ -74,9 +81,27 @@ export class Arrival {
     this.over.abort();
     this.place = undefined;
   }
+  /** Nobody looks at the page any more. */
+  close(): void {
+    this.end();
+    this.rest.end();
+  }
   /** Whether somebody is still on their way to where they were. */
   get isOn(): boolean {
     return this.place !== undefined;
+  }
+  /**
+   * This is scrolled elsewhere now. Says whether somebody did that, and the picture doesn't show it yet. When we do it
+   * ourselves, to keep something in its place, it does. And a browser does it when there is less room, or more: right after
+   * that, the page is measured.
+   */
+  scrolled(stage: Looking, view: Element): boolean {
+    this.rest.follow(stage, view);
+    const isHand = stage.twin.isScrolled(view) && !this.size.isNews;
+    if (isHand) {
+      this.end();
+    }
+    return isHand;
   }
   /** Where somebody is. Whoever is still on their way is where they go. */
   placeOn(twin: Twin, tree: Tree): Place {
@@ -84,8 +109,8 @@ export class Arrival {
   }
 
   /**
-   * After every change of the page: whatever is on it by now is where it was. Says whether something can have been
-   * scrolled.
+   * After every change of the page: whatever is on it by now is where it was, and every row that one sees there exists. Says
+   * whether something can have been scrolled.
    */
   arrive(twin: Twin, tree: Tree): boolean {
     const { root, needsTitle } = this;
@@ -113,6 +138,7 @@ export class Arrival {
     if (!focus && views.length === 0) {
       this.end();
     }
+    twin.reach();
     return true;
   }
   /** Says whether it has the focus after that. */
@@ -132,14 +158,15 @@ export class Arrival {
   }
   /**
    * Whoever listens hears the first title that says something new, because many pages borrow a frame with the name of the
-   * app. Without one, it's the page's own part, or the page itself.
+   * app. Without one, it's the last title that one sees, or else the page's own part, or the page itself.
    */
   private focusTitle(twin: Twin): void {
     const { root, page } = twin;
     const [found] = root.getElementsByTagName("main");
     const main = found && isSeen(found) ? found : twin.elementAt(twin.part, 0);
+    const titles = titlesIn(root);
     const title =
-      titlesIn(root).find(({ textContent }) => !this.heard.has(textContent ?? "")) ?? main;
+      titles.find(({ textContent }) => !this.heard.has(textContent ?? "")) ?? titles.at(-1) ?? main;
     if (!title) {
       return;
     }

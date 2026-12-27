@@ -6,6 +6,7 @@ import { type Options, play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import { chatsWith, comeAndGo } from "../chats/screen";
 import { plansWith } from "../menus/screen";
 import { othersPlay, scoresWith } from "../scores/screen";
+import { othersWrite, talkWith } from "../talk/screen";
 
 export interface Code {
   /** What the page shows right now, also while it doesn't run. */
@@ -30,11 +31,12 @@ function codeOf<S extends object>(screen: Screen<S>): Code {
   };
 }
 
-/** With `?still` in the address nobody else does anything, so that a test sees the same twice. */
+/** With `?still` in the address nobody else does anything, and no picture comes, so that a test sees the same twice. */
 const isStill = new URLSearchParams(location.search).has("still");
 /** By the key of the page. */
 export const CODE: Readonly<Record<string, Code>> = {
-  "chats/Chats": codeOf(chatsWith(20, isStill ? undefined : comeAndGo(4000))),
+  "chats/Chats": codeOf(chatsWith(20, isStill ? undefined : comeAndGo(4000), !isStill)),
+  "talk/Talk": codeOf(talkWith(30, isStill ? undefined : othersWrite(8000))),
   "menus/Plans": codeOf(plansWith(5)),
   "scores/High scores": codeOf(scoresWith(20, isStill ? undefined : othersPlay(1500))),
 };
