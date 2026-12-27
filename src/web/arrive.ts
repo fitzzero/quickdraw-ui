@@ -32,6 +32,7 @@ export class Arrival {
   /** What somebody sees who is there. */
   readonly rest: Rest;
   private readonly root: HTMLElement;
+  private readonly size: PageSize;
   /** Where somebody is on their way to, as long as something of that can still come. */
   private place: Place | undefined;
   /** The page has just begun, and its title gets the focus, unless something else has it. */
@@ -42,7 +43,7 @@ export class Arrival {
   private heard: ReadonlySet<string> = new Set();
   private over = new AbortController();
   constructor(root: HTMLElement, size: PageSize) {
-    this.root = root;
+    [this.root, this.size] = [root, size];
     this.rest = new Rest(size);
   }
   /**
@@ -79,6 +80,19 @@ export class Arrival {
   end(): void {
     this.over.abort();
     this.place = undefined;
+  }
+  /**
+   * This is scrolled elsewhere now. Says whether somebody did that, and the picture doesn't show it yet. When we do it
+   * ourselves, to keep something in its place, it does. And a browser does it when there is less room, or more: right after
+   * that, the page is measured.
+   */
+  scrolled(twin: Twin, view: Element): boolean {
+    this.rest.follow(twin, view);
+    const isHand = twin.isScrolled(view) && !this.size.isNews;
+    if (isHand) {
+      this.end();
+    }
+    return isHand;
   }
   /** Where somebody is. Whoever is still on their way is where they go. */
   placeOn(twin: Twin, tree: Tree): Place {

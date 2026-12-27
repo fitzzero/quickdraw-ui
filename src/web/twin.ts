@@ -313,8 +313,7 @@ export class Twin {
    * Every box keeps its element, and every row what it shows. `dye` is where the style sheets change. After that, one
    * still sees the same rows.
    */
-  wear(page: Page, dye: () => void): void {
-    const sight = new Sight(this);
+  wear(page: Page, dye: () => void, sight = new Sight(this)): void {
     dye();
     this.page = page;
     this.dress(this.part, page);

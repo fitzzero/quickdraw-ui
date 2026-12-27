@@ -12,8 +12,13 @@ const SAME = 0.01;
 /** Safari scrolls by whole pixels. When the sizes aren't whole ones, it can stop one before the end, and nobody gets any further. */
 const LAST = 1.5;
 
+/** How far something is scrolled from where it opens, and how far its start is from where one begins to see it. */
+export interface Stand {
+  readonly by: number;
+  readonly start: number;
+}
 /** Something in there, and how far from where one begins to see it. */
-type Seen = readonly [thing: Element, from: number];
+export type Seen = readonly [thing: Element, from: number];
 /**
  * Some browsers only scroll by whole pixels. So this is where something is then, and which part of a pixel is missing
  * there. Without that, a list would drift away bit by bit, with each row that comes in.
@@ -37,9 +42,6 @@ export class Scroller {
   get by(): number {
     return this.isAcross ? this.view.scrollLeft : this.view.scrollTop;
   }
-  private set by(by: number) {
-    this.view[this.isAcross ? "scrollLeft" : "scrollTop"] = by;
-  }
   /** How much of it one sees. */
   get long(): number {
     return this.isAcross ? this.view.clientWidth : this.view.clientHeight;
@@ -51,11 +53,44 @@ export class Scroller {
   get isAway(): boolean {
     return this.isHanging ? this.by < -LAST : this.by > 0;
   }
+  /** Whether one sees something that begins there. */
+  shows(from: number): boolean {
+    return from > -LAST && from < this.long;
+  }
+  /** Where it is right now. */
+  get stand(): Stand {
+    const { by, view } = this;
+    const whole = this.isHanging ? view.firstElementChild : null;
+    return { by, start: whole ? this.from(whole) : -by };
+  }
+  /**
+   * How far somebody has scrolled it from there. When there is less to scroll by now, a browser itself goes back as far as
+   * it has to, and that was nobody.
+   *
+   * One that opens at its end can have two answers, when it has got another size in the same moment. Where a hand goes on,
+   * some browsers count from the start of what scrolls, and others from its end, as all of them do for a script. So it's
+   * the one closer to how far the hand went `last`, and at rest that's nothing.
+   */
+  wentFrom({ by, start }: Stand, last: number): number {
+    const { view, isAcross, stand: now } = this;
+    const { scrollWidth, clientWidth, scrollHeight, clientHeight } = view;
+    const most = isAcross ? scrollWidth - clientWidth : scrollHeight - clientHeight;
+    // These are whole pixels, and a place needn't be one.
+    const isLess = Math.abs(by) >= most + 1;
+    const went = now.by - (isLess ? Math.sign(by) * most : by);
+    const other = this.isHanging ? start - now.start : went;
+    if (Math.abs(other - went) > LAST && Math.abs(other - last) < Math.abs(went - last)) {
+      return other;
+    }
+    return isLess && Math.abs(went) < LAST ? 0 : went;
+  }
   /** Scrolls it there. Nobody takes that for a hand that scrolls. */
   goTo(by: number): void {
     const { twin, view } = this;
-    if (Math.abs(by - this.by) > SAME) {
-      this.by = by;
+    const way = by - this.by;
+    if (Math.abs(way) > SAME) {
+      // Somebody may be scrolling right now, and a browser doesn't say all of that at once. This comes on top of it.
+      view.scrollBy({ [this.isAcross ? "left" : "top"]: way, behavior: "instant" });
       const left = by - this.by;
       // With more than that, it's at one of its ends.
       owed.set(view, { at: this.by, by: Math.abs(left) < 1 ? left : 0 });

@@ -136,11 +136,28 @@ for (const [after, isThere] of [
   });
 }
 
-const HANDS: Readonly<Record<string, (page: Page) => Promise<void>>> = {
-  "turns the wheel": async (page) => {
-    await page.mouse.move(500, 300);
-    await page.mouse.wheel(0, 40);
-  },
+/** Turns the wheel, and waits until the page has heard of it. A slow machine says that some pictures later. */
+async function wheel(page: Page, across: number, down: number): Promise<void> {
+  const heard = await page.evaluateHandle(() => ({
+    wheel: new Promise((then) => {
+      window.addEventListener("wheel", then, { capture: true, passive: true, once: true });
+    }),
+  }));
+  await page.mouse.move(500, 300);
+  await page.mouse.wheel(across, down);
+  await heard.evaluate(async (all) => {
+    await all.wheel;
+  });
+}
+const HANDS: Readonly<Record<string, (page: Page) => Promise<unknown>>> = {
+  "turns the wheel": (page) => wheel(page, 0, 40),
+  "turns the wheel while the page gets another size": (page) =>
+    Promise.all([
+      wheel(page, 0, 40),
+      page.locator("#app").evaluate((app) => {
+        app.style.height = "500px";
+      }),
+    ]),
   "presses something": (page) => page.mouse.click(500, 500),
   "uses a key": (page) => page.keyboard.press("Tab"),
 };
@@ -152,8 +169,6 @@ for (const [does, hand] of Object.entries(HANDS)) {
     await set(page, undefined);
     await go(page, "Chats", place);
     await hand(page);
-    // The browser says it a bit later.
-    await page.waitForTimeout(50);
     await set(page, CHATS);
     await page.waitForTimeout(100);
     expect(await scrolledTo(list(page))).toBeLessThan(100);
@@ -170,9 +185,7 @@ always(
     await set(page, undefined);
     await go(page, "Chats", place);
     // A swipe to the side is how one goes back, and it can end only here.
-    await page.mouse.move(500, 300);
-    await page.mouse.wheel(40, 0);
-    await page.waitForTimeout(50);
+    await wheel(page, 40, 0);
     expect((await placeOn(page)).views).toEqual(place.views);
     await set(page, CHATS);
     expect(await topOf(page)).toEqual(top);

@@ -194,7 +194,7 @@ class Player implements Stage {
     const { rest } = arrival;
     let isOther = true;
     if (isSame) {
-      const { parts, isMoved } = this.twin.follow(page.values, rest.now);
+      const { parts, isMoved } = this.twin.follow(page.values, rest.look(twin));
       isOther = isMoved || parts.size > 0;
       for (const part of parts) {
         this.change({ part });
@@ -450,17 +450,19 @@ class Player implements Stage {
   wear(skin: Skin): void {
     this.update();
     const { twin, sheets, picture, page } = this;
+    const { rest } = this.arrival;
     if (this.isDrawn && skin.flesh === this.skin.flesh && !this.calm.matches) {
       picture?.leave(this.now(performance.now()));
     }
-    twin.wear(sheets.pageIn(page, skin), () => {
+    const dye = (): void => {
       sheets.close();
       sheets.open(page, skin);
       sheets.color(!this.isDrawn);
-    });
+    };
+    twin.wear(sheets.pageIn(page, skin), dye, rest.look(twin));
     picture?.wear();
     this.use(skin);
-    this.arrival.rest.wait(twin);
+    rest.wait(twin);
     this.draw();
   }
   /** Whatever comes from now on wears this skin. */
@@ -494,14 +496,9 @@ class Player implements Stage {
     const { root, sheets, faces, forced } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
-      // A long text in a field scrolls as well, and the field shows that by itself. And when we scrolled
-      // to keep something in its place, the picture shows that already.
-      const isField = target instanceof HTMLInputElement;
-      // A browser also scrolls when there is less room, or more. Right after that, the page brings back what one saw.
-      const isHand = !this.size.isNews && target instanceof Element && this.twin.isScrolled(target);
-      if (isHand && !isField) {
-        this.arrival.end();
-        this.arrival.rest.wait(this.twin, true);
+      // A long text in a field scrolls as well, and the field shows that by itself.
+      const isBox = target instanceof Element && !(target instanceof HTMLInputElement);
+      if (isBox && this.arrival.scrolled(this.twin, target)) {
         this.draw();
       }
     };
@@ -531,7 +528,8 @@ class Player implements Stage {
   /** The HTML stays, and its style sheets know both sides already. */
   private changeSkin(): void {
     this.update();
-    this.twin.wear(this.sheets.pageIn(this.page, this.skin), () => undefined);
+    const { twin, arrival } = this;
+    twin.wear(this.sheets.pageIn(this.page, this.skin), () => undefined, arrival.rest.look(twin));
     this.renew();
   }
   /** On paper, words are better than a picture of them, and scrolling boxes open to their full height. */

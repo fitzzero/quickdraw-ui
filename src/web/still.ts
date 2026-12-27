@@ -6,7 +6,7 @@
 // browser stays there by itself.
 import { outwards } from "#web/focus";
 import { isNewAtEnd } from "#web/own";
-import { type Scroller, scrollersIn } from "#web/scroller";
+import { type Scroller, scrollersIn, type Seen, type Stand } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
 /** What has happened on a page since somebody looked. */
@@ -20,45 +20,75 @@ export interface Moved {
 }
 const NOTHING: Moved = { went: new Set(), came: new Set() };
 
-/** What one sees in every box that one has scrolled, as it was when this was made. */
+interface View {
+  readonly scroller: Scroller;
+  /** Where it was when everything stood there. */
+  stand: Stand;
+  /** So far somebody has scrolled it since the picture before. */
+  went: number;
+  /** Where one is away from where it opens. One that is cut off can get higher where nobody sees it. */
+  seen: readonly Seen[] | undefined;
+}
+/** What one sees in every box that one has scrolled. */
 export class Sight {
-  /** In a smaller window, something that it has held on to is out of sight by now. */
+  /** Something that it has held on to is out of sight by now, as in a smaller window. */
   isOut = false;
-  private readonly twin: Twin;
-  private readonly views: readonly {
-    readonly scroller: Scroller;
-    readonly by: number;
-    /** Where one is away from where it opens. One that is cut off can get higher where nobody sees it. */
-    readonly seen: ReturnType<Scroller["seen"]> | undefined;
-  }[];
+  readonly twin: Twin;
+  private readonly views: readonly View[];
   constructor(twin: Twin) {
     this.twin = twin;
     this.views = scrollersIn(twin).map((scroller) => ({
-      ...{ scroller, by: scroller.by },
+      ...{ scroller, stand: scroller.stand, went: 0 },
       seen: scroller.isAway ? scroller.seen(true) : undefined,
     }));
   }
   /** Whether nobody has scrolled since then. */
   get isStill(): boolean {
-    return this.views.every(({ scroller, by }) => scroller.by === by);
+    return this.views.every(({ scroller, stand }) => scroller.by === stand.by);
+  }
+  /**
+   * Somebody has scrolled this, and what they see has moved along. So when another size comes in the same moment, nobody is
+   * taken back or pushed. Says whether it's anywhere else than before.
+   */
+  follow(view: Element): boolean {
+    const one = this.views.find(({ scroller }) => scroller.view === view);
+    if (!one) {
+      return true;
+    }
+    const { scroller, stand, seen } = one;
+    const went = scroller.wentFrom(stand, one.went);
+    const { long } = scroller;
+    /** How far out of sight something begins. */
+    const farOf = ([, from]: Seen): number => Math.max(-from, from - long, 0);
+    [one.stand, one.went] = [scroller.stand, went];
+    one.seen = scroller.isAway
+      ? seen
+          ?.map(([thing, from]): Seen => [thing, from - went])
+          .sort((first, second) => farOf(first) - farOf(second))
+      : undefined;
+    return went !== 0;
   }
   /** Brings what one saw to the same place again. */
   hold({ went, came, isOwn }: Moved = NOTHING): void {
-    for (const { scroller, seen } of this.views) {
+    for (const one of this.views) {
+      const { scroller, seen } = one;
       if (!seen) {
         continue;
       }
       if (isOwn && isNewAtEnd(this.twin, came, scroller)) {
         scroller.goTo(0);
+        // One is at the end from now on, whatever one saw before.
+        one.seen = undefined;
         continue;
       }
       const isStill = (thing: Element): boolean =>
-        thing.isConnected && [...outwards(thing, scroller.view)].every((one) => !went.has(one));
-      const [thing, before = 0] = seen.find(([one]) => isStill(one)) ?? [];
+        thing.isConnected && [...outwards(thing, scroller.view)].every((outer) => !went.has(outer));
+      const [thing, before = 0] = seen.find(([some]) => isStill(some)) ?? [];
       if (thing) {
         scroller.goTo(scroller.by + scroller.from(thing) - before);
-        this.isOut ||= before >= scroller.long;
+        this.isOut ||= !scroller.shows(before);
       }
+      one.stand = scroller.stand;
     }
   }
 }

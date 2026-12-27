@@ -15,12 +15,9 @@ export class Rest {
   constructor(size: Pick<PageSize, "isNews">) {
     this.size = size;
   }
-  /** Something has changed. When somebody has scrolled, what they saw before that is of no use any more. */
-  wait(twin: Twin, hasScrolled = false): void {
+  /** Something has changed. */
+  wait(twin: Twin): void {
     this.isFresh = false;
-    if (hasScrolled) {
-      this.sight = undefined;
-    }
     clearTimeout(this.soon);
     this.soon = setTimeout(() => {
       if (this.size.isNews) {
@@ -32,9 +29,25 @@ export class Rest {
       this.isFresh = true;
     }, SOON);
   }
-  /** What one sees right now, if that is known. */
-  get now(): Sight | undefined {
-    return this.isFresh && this.sight?.isStill ? this.sight : undefined;
+  /** This is scrolled elsewhere now, whoever did that. */
+  follow(twin: Twin, view: Element): void {
+    if (this.sight?.twin !== twin) {
+      this.sight = undefined;
+    }
+    if (this.sight?.follow(view) !== false) {
+      this.wait(twin);
+    }
+  }
+  /** What one sees right now, for a change that holds on to it. So it's known here, too, when that brings one to the end. */
+  look(twin: Twin): Sight {
+    const { sight } = this;
+    // In another size, everything is pushed already, and nobody has seen it there.
+    const isKnown = this.size.isNews || (this.isFresh && sight?.isStill);
+    if (sight?.twin === twin && isKnown) {
+      return sight;
+    }
+    this.sight = new Sight(twin);
+    return this.sight;
   }
   hold(twin: Twin): void {
     this.sight?.hold();
