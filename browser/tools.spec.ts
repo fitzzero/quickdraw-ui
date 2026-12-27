@@ -33,6 +33,11 @@ const MADE = [
   ["Title", '  "Ask": title, middle', '  "Ask": title, N wide, middle', true],
   ["3D model", "  Ask: 3D model, N x N, middle", "  Ask: 3D model, N x N, middle", true],
 ] as const;
+/** What stands in the bar for it. In a drawing, words stand in quotes, and a name doesn't. */
+const labelOf = (made: string): string => {
+  const [says = ""] = made.trim().split(":");
+  return says.startsWith('"') ? `Words: ${says.slice(1, -1)}` : `Name: ${says}`;
+};
 for (const [hand, by] of [
   ["mouse", "key"],
   ["mouse", "button"],
@@ -68,9 +73,7 @@ for (const [hand, by] of [
         expect(await newIn(board, shape), `${tool}`).toBe(wanted);
         // It's selected, and the tool has done its work.
         await board.expectTool("Select");
-        // Words stand in quotes, and a name doesn't.
-        const label = wanted.includes('"Ask"') ? "Words: Ask" : `Name: ${isTyped ? "Ask" : tool}`;
-        await expect(board.button(label)).toBeVisible();
+        await expect(board.button(labelOf(wanted))).toBeVisible();
         for (let k = 0; k < 2 && (await board.kept()).text !== before.text; k++) {
           await page.keyboard.press("Control+z");
         }
