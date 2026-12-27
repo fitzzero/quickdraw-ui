@@ -123,6 +123,76 @@ Other: screen
 `);
 });
 
+it("leaves what a page has borrowed on top of it, and a menu at its button", () => {
+  const app = `Desk: screen, 1280 x 800
+  Head: row, 60 high
+    Title: title "Desk", rest
+    User: button
+  Users: 200 wide, over Desk, below User, right
+    Out: button
+  Sure: 300 wide, over Desk, middle
+    Yes: button
+Menu: same as Desk.Users
+Phone: screen, 390 x 844
+  Top: same as Desk.Head
+  Users: same as Desk.Users
+  Sure: same as Desk.Sure
+Watch: screen, 200 x 200
+  Top: same as Desk.Head
+  Users: same as Phone.Users
+`;
+  expect(after(app, "Desk")[0]).toBe(`Menu: same as Phone.Users
+
+Phone: screen, 390 x 844
+  Top: 60 high, row
+    Title: title "Desk", rest
+    User: button
+  Users: 200 wide, over Phone, right, below User
+    Out: button
+  Sure: 300 wide, over Phone, middle
+    Yes: button
+
+Watch: screen, 200 x 200
+  Top: same as Phone.Top
+  Users: same as Phone.Users
+`);
+  // It lies over what it lay over before, when that comes along. And whoever says a place of their own keeps it.
+  const own = `Phone: screen, 390 x 844
+  Own: button
+  Main: same as Desk.Main
+  Kinds: same as Desk.Kinds
+  Users: same as Desk.Users, over Phone, above Own
+Desk: screen, 1280 x 800
+  Main: rest
+    Kind: button
+    User: button
+  Kinds: 200 wide, over Desk.Main, below Kind
+  Users: 200 wide, over Desk, below User
+`;
+  expect(after(own, "Desk")[0]).toBe(`Phone: screen, 390 x 844
+  Own: button
+  Main: rest
+    Kind: button
+    User: button
+  Kinds: 200 wide, over Main, below Kind
+  Users: 200 wide, over Phone, above Own
+`);
+  // Only the page can have it here, because it doesn't scroll. And a page lies on nothing.
+  const lists = `Desk: screen, 1280 x 800
+  Users: 200 wide, over Desk
+    Out: button
+List: same as Desk.Users
+Phone: screen, 390 x 844
+  Users: same as Desk.Users, scrolls
+`;
+  expect(after(lists, "Desk", true)[0]).toBe(`List: 200 wide
+  Out: button
+
+Phone: screen, 390 x 844
+  Users: same as List, scrolls, over Phone
+`);
+});
+
 it("takes along what a part repeats itself, and lets go of what stays behind", () => {
   const app = `Desk: screen
   Icon: picture, 24 x 24
@@ -368,12 +438,18 @@ it("deletes any box of an app", () => {
 it("keeps all looks when many more boxes repeat something", () => {
   for (let seed = 1; seed <= 6; seed++) {
     const dice = new Dice(seed);
-    // Something that lies on top elsewhere can't be seen in a line, before it stands there itself.
-    const parts = entries(APP).filter(({ box, parent }) => parent && box.over === undefined);
+    const parts = entries(APP).filter(({ parent }) => parent);
+    const tops = parts.filter(({ box }) => box.over !== undefined);
     let tree = APP;
     for (let k = 0; k < 12; k++) {
-      const box = { name: `Same ${k}`, same: dice.pick(parts).path };
-      const into = dice.next() < 0.6 ? dice.pick(entries(tree)).path : "";
+      const { path, box: part } = dice.pick(dice.next() < 0.3 ? tops : parts);
+      const box = { name: `Same ${k}`, same: path };
+      // What lies on top stands in a page, and isn't one.
+      const isTop = part.over !== undefined;
+      const homes = isTop
+        ? APP.boxes.map(({ name }) => name)
+        : entries(tree).map((one) => one.path);
+      const into = isTop || dice.next() < 0.6 ? dice.pick(homes) : "";
       tree = change(tree, [{ do: "add", into, box }]).tree;
     }
     for (let k = 0; k < 8; k++) {

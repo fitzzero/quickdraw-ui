@@ -127,6 +127,20 @@ it("is a dialog in the middle and along a side, and not at an edge or beside its
   expect(dialogs).toEqual(["Middle", "Whole", "Left", "Right"]);
 });
 
+it("counts a button that is used again, for a dialog and for a row that one can press", () => {
+  const tree = drawing({
+    Desk: screen({ Yes: button("Yes") }),
+    Phone: screen({
+      Chat: row.many({ Name: text, Go: same("Desk.Yes") }),
+      Ask: column.over("Phone").at("middle")({ Question: text("Sure?"), Go: same("Desk.Yes") }),
+      Said: column.over("Phone").at("middle")({ Answer: text("Yes.") }),
+    }),
+  });
+  const page = pageOf(tree, "Phone");
+  expect([cell(page, "Ask").isDialog, cell(page, "Said").isDialog]).toEqual([true, false]);
+  expect(cell(page, "Chat").rows?.cells[0]?.holdsUsed).toBe(true);
+});
+
 const shop = drawing({
   Shop: screen({
     Menu: column.over("World").at("top right")({ Buy: button("Buy") }),

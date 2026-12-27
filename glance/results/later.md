@@ -15,3 +15,17 @@ A drawing with "Ada" in a list looks right, but the real name comes from the app
 - **The line on the page matters more than the word.** When it only had an example from a list, the model left all other words fixed, such as "12 people". It gets that right since the line says what it's for: "whatever only the app knows, such as a name, a number or a time".
 - **The one miss that is left** isn't about examples: it drew the rows without `many`.
 - **No large model was asked,** because the small one settles it. It's the one that slips, and here it hardly does.
+
+### A menu at its button
+
+`over Home, below More` could always be said, but hardly anybody found it. So the page got one line about it, and Claude's small model was asked before and after that: about 300 calls, each a new session without tools, and a script marked the answers.
+
+| What was asked                                                                    | Without the line | With it      |
+| --------------------------------------------------------------------------------- | ---------------- | ------------ |
+| "Add a menu that opens right below the button More", and four others like that    | 1 of 20          | **46 of 50** |
+| A toast, a dialog, a drawer, and a button at the end of its row                   | 35 of 40         | 39 of 40     |
+| Where a menu stands, which edges are in line, and whether it pushes anything down | 30 of 30         | 30 of 30     |
+
+- **Reading never needed it.** Whoever sees `over Home, below More, right` knows what it means.
+- **The slip is always the same:** `Menu: below More`, without `over Home`. Of the three wordings that were asked the most, two say what `over` is there for. All three got 29 of 30, so it's the shortest one.
+- **It does no harm elsewhere.** Other things on top get a place as before, and none of them stands at a button by mistake.

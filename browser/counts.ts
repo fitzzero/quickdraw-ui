@@ -1,4 +1,4 @@
-// Counts what a page costs: its pictures, its frames, and what it writes.
+// Counts what a page does: its pictures, its frames and what it writes. Those numbers are the same on every machine.
 import { expect, type Page } from "playwright/test";
 
 export interface Counts {
@@ -16,8 +16,9 @@ export interface Counts {
   pending?: number;
 }
 export type Counted = Window & { counts: Counts };
-/** Counts from now on, on each page that opens. */
-export async function startCounting(page: Page): Promise<void> {
+
+/** From here on, the pages that this window opens are counted. */
+export async function countIn(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const counts: Counts = { pictures: 0, frames: 0, writes: 0, spots: 0, draws: 0 };
     Object.assign(window, { counts });

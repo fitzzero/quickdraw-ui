@@ -5,6 +5,7 @@ import type { Setter, State } from "../demo/team/main";
 import { middleOf, openDrawn, quiet } from "./board";
 import {
   costs,
+  countIn,
   type Counted,
   layoutsOf,
   NOTHING,
@@ -12,13 +13,12 @@ import {
   PATIENT,
   PICTURE,
   rests,
-  startCounting,
-} from "./counting";
+} from "./counts";
 
 type Hatch = Window & { set: Setter<State> };
 
 test.use({ viewport: { width: 390, height: 844 } });
-test.beforeEach(({ page }) => startCounting(page));
+test.beforeEach(({ page }) => countIn(page));
 const openChats = async (page: Page, every = 0, count = 20): Promise<void> => {
   await page.goto(`/chats/index.html?shipped&every=${every}&count=${count}`);
   await expect(page.locator("canvas")).toBeVisible();
@@ -72,6 +72,28 @@ test("a chat that changes writes only its own row", async ({ page }) => {
   // the edges one may be counted without the other.
   const more = writes - before.writes - (pictures - before.pictures);
   expect(Math.abs(more)).toBeLessThanOrEqual(1);
+});
+
+test("an open menu costs nothing at rest, and goes along in the picture of its list", async ({
+  page,
+}) => {
+  await page.goto("/menus/index.html?shipped&count=40");
+  await expect(page.locator("canvas")).toBeVisible();
+  await page.getByRole("button", { name: "More" }).nth(3).hover();
+  await page.mouse.down();
+  // The button comes up again, and its menu opens. One picture shows both.
+  await costs(page, () => page.mouse.up(), PICTURE);
+  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  const scroll = (top: number): Promise<void> =>
+    page.locator(".v").evaluate((view, to) => view.scrollTo(0, to), top);
+  // The only thing that changes in the HTML is where the menu stands.
+  await costs(page, () => scroll(20), { ...PICTURE, writes: 1 });
+  await costs(page, () => scroll(33), { ...PICTURE, writes: 1 });
+  // Its button goes out of sight, and so does the menu. From there on, there is nothing to write.
+  await costs(page, () => scroll(600), { ...PICTURE, writes: 1 });
+  await costs(page, () => scroll(700), { ...PICTURE, writes: 0 });
+  await costs(page, () => page.keyboard.press("Escape"), PICTURE);
+  await costs(page, () => scroll(20), { ...PICTURE, writes: 0 });
 });
 
 test("20 remarks and a question go along with the view, and nothing is laid out for that", async ({
