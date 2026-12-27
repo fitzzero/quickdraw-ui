@@ -1,7 +1,9 @@
 // The names above the pages, and where their screens end.
+import { patchOf } from "#board/labels";
 import { isIn } from "#bones/address";
 import type { Letters } from "#skin/skin";
 import { faded } from "#web/board/ink";
+import { ROUND } from "#web/board/mark-states";
 import type { Over } from "#web/board/over";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
@@ -19,11 +21,12 @@ export function markPages(over: Over, surface: Surface, words: Letters): void {
     }
     for (const other of others) {
       const { state, rect } = other;
-      if (state) {
-        const [own, ink] = state.isOn
-          ? [letters, tint.ink]
-          : [{ ...letters, weight: words.weight }, tint.soft];
-        over.words(state.words, own, [rect.x, rect.y], ink);
+      if (state?.isOn) {
+        over.patch(patchOf(other), { fill: tint.hand, round: ROUND });
+        over.words(state.words, letters, [rect.x, rect.y], tint.ground);
+      } else if (state) {
+        const own = { ...letters, weight: words.weight };
+        over.words(state.words, own, [rect.x, rect.y], tint.soft);
       } else {
         markTop(over, surface, other, letters);
       }

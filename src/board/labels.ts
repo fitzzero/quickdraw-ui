@@ -86,7 +86,7 @@ export interface Word {
   readonly words: string;
   /** Where it begins, and how much room it has. */
   readonly rect: Rect;
-  /** It's the state that the box shows. So it's as dark as what a page says, and the others are as pale as names. */
+  /** It's the state that the box shows. So it's filled like whatever one has selected, and the others are as pale as names. */
   readonly isOn: boolean;
   /** A press on it shows this one, or none of them. A dot between two words is nothing to press. */
   readonly turn?: Turn;
@@ -134,12 +134,17 @@ export function inLine(
   let left = x;
   return all.map(({ words, isOn = false, turn }) => {
     const rect = { x: left, y, wide: Math.ceil(wideOf(words)), high };
-    left += rect.wide + SPACE;
+    left += rect.wide + high * SPACE;
     return { words, rect, isOn, ...(turn && { turn }) };
   });
 }
-/** Between two words. */
-const SPACE = 4;
+/** So much room is between two words, for each pixel that a line is high. */
+const SPACE = 0.55;
+/** What is filled behind the one that's shown, as with the tab that one is on. Letters stand in the upper part of a line. */
+export function patchOf({ rect: { x, y, wide, high } }: Pick<Word, "rect">): Rect {
+  const [beside, above] = [high * 0.35, high * 0.18];
+  return { x: x - beside, y: y - above, wide: wide + beside * 2, high: high + above * 1.4 };
+}
 /** The one that's shown is written like this. */
 export const inBold = (letters: Letters): Letters => ({ ...letters, weight: 700 });
 /** So far they stay away from the corner, because the remarks have it. And so far from whatever else stands on the edge. */
