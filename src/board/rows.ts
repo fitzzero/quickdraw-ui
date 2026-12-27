@@ -28,7 +28,9 @@ export interface Spot extends Rect {
   readonly key: string;
   x: number;
   y: number;
-  readonly note?: ActiveNote;
+  wide: number;
+  high: number;
+  note?: ActiveNote;
 }
 
 export interface RowCluster {

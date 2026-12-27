@@ -81,7 +81,7 @@ it.each([
   ["a remark to another box", { on: "Ideas" }, { on: "Ideas.Old" }],
 ] as const)("whoever only moves words hasn't said them: %s", (_, from, to) => {
   const round = new Round();
-  round.sends(HELPER, { notes: [{ id: "a", says: "What is this?", ...from }] });
+  round.sends(HELPER, { notes: [{ id: "a", says: "What is this?", asks: true, ...from }] });
   const said = { id: "a", says: "What is this?", by: "Helper", asks: true };
   expect(round.note("a")).toEqual({ ...said, ...from });
   // With the name or without, and also when it goes back.
@@ -125,9 +125,12 @@ it("lets no person ask like an agent, with a name or without", () => {
   expect(round.note("two")).toEqual({ ...NICE, id: "two", by: "Eve" });
 });
 
-it("lets an agent say for whom it answers", () => {
+it("lets an agent say for whom it answers, and leaves a remark without asks as a remark", () => {
   const round = new Round();
-  const question = { id: "asked", says: "Open or done first?", on: "Shop.Save" };
+  const remark = { id: "remark", says: "Never works", on: "Shop.Save" };
+  round.sends(HELPER, { notes: [remark] });
+  expect(round.note("remark")).toEqual({ ...remark, by: "Helper" });
+  const question: Note = { id: "asked", says: "Open or done first?", on: "Shop.Save", asks: true };
   round.sends(HELPER, { notes: [question] });
   expect(round.note("asked")).toEqual({ ...question, by: "Helper", asks: true });
   const answer = { id: "answer", says: "Open first", on: "Shop.Save", by: "Ada, in the chat" };
@@ -138,7 +141,7 @@ it("lets an agent say for whom it answers", () => {
 it("whoever takes back a deletion hasn't said what comes back with it", () => {
   const round = new Round();
   round.sends(BEN, { notes: [NICE] });
-  round.sends(HELPER, { notes: [{ id: "asked", says: "Why two?", on: "Ideas" }] });
+  round.sends(HELPER, { notes: [{ id: "asked", says: "Why two?", on: "Ideas", asks: true }] });
   const said = [round.note("nice"), round.note("asked")];
   expect(said).toMatchObject([{ by: "Ben" }, { by: "Helper", asks: true }]);
   round.does((page) => page.make([{ do: "remove", box: "Ideas" }], gone("nice", "asked")));
