@@ -215,7 +215,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
     depth: around.depth + (cell.isBare ? 0 : 1),
     place: isScroller(cell) ? cells.filter(isScroller).length : around.place,
     isInOver: around.isInOver || node.box.over !== undefined,
-    isInLow: (around.isInLow || isLow(cell)) && !cell.box.scrolls,
+    isInLow: (around.isInLow || isLow(cell, book.skin)) && !cell.box.scrolls,
     isShared: false,
     isWide: isWide || cell.size[0] >= 0,
   };
@@ -235,7 +235,8 @@ function fillsAcross({ box, sits }: Pick<Cell, "box" | "sits">, around: Cell | u
 }
 /** A row lower than this has room for two lines of text, but not for names and wide margins. */
 const LOW = 100;
-const isLow = ({ along, size: [, high] }: Cell): boolean => along === 0 && high >= 0 && high < LOW;
+const isLow = ({ along, size: [, high] }: Cell, { larger = 1 }: Skin): boolean =>
+  along === 0 && high >= 0 && high < LOW * larger;
 
 function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cell): Draft {
   const { tree, skin, paths } = book;
@@ -267,7 +268,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     isShared: around.isShared,
     isDialog: box.over !== undefined && parent?.box.kind === "screen" && canBeUsed(tree, part),
     named: skin.names && namedAt({ ...seen, isWide }, isPage),
-    size: isPage ? NO_SIZE : sizeOf(box),
+    size: isPage ? NO_SIZE : sizeOf(box, skin),
     sits,
     place: around.place,
     needed: node.needed,
@@ -275,7 +276,11 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
   };
 }
 const NO_SIZE = [-1, -1] as const;
-const sizeOf = ({ wide = -1, high = -1 }: Box): Cell["size"] => [wide, high];
+/** What holds words grows with them. */
+const sizeOf = ({ kind, wide = -1, high = -1 }: Box, { larger = 1 }: Skin): Cell["size"] => [
+  wide,
+  high < 0 || kind === "picture" || kind === "model" ? high : Math.round(high * larger),
+];
 /** A list as one box. What the drawing says about a size counts for each of its rows. */
 function wholeList(cell: Cell, rows: Cells, parent: Cell, isWide: boolean): Draft {
   const { along, look } = parent;

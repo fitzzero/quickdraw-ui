@@ -1,0 +1,175 @@
+// A box with flesh as a row of numbers. Halfway between two of them is one as well, so everything glides by the
+// same few lines: a button under the mouse, and a whole page on its way to another skin.
+import { BOX, CROSSED, pair, type Rect, SHAPE, type Shapes } from "#engine/shape";
+import type { Behind, Color, Full, Run, Settled } from "#skin/skin";
+
+/** Kinds of shapes, beside those of the engine. */
+export const RICH = 4;
+/** It draws nothing. The box before it keeps the rest of its numbers here. */
+export const MORE = 5;
+/** What a page lies on. */
+export const GROUND = 6;
+/** A picture with colors of its own, on its way in or out. */
+export const FADED = 7;
+
+/**
+ * First the colors: three for the fill, three for the edge, the shadow, the light. Then which way fill and edge run,
+ * and how far and how soft shadow and light go. Last how thick the edge is, and how round the corners.
+ * The ground has its dots where a box has its light.
+ */
+export type Numbers = readonly number[];
+const COLORS = 8;
+const [SHADOW, LIGHT] = [6, 7];
+const [LINE, ROUND] = [16, 17];
+
+const WAYS = {
+  down: [0, 1],
+  right: [1, 0],
+  "down right": [0.5, 0.5],
+  "up right": [0.5, -0.5],
+} as const;
+type Three = readonly [from: Color, via: Color, to: Color];
+const stopsOf = (paint: Color | Run): Three =>
+  typeof paint === "number" ? [paint, paint, paint] : [paint.from, flatOf(paint), paint.to];
+const wayOf = (paint: Color | Run): readonly [x: number, y: number] =>
+  WAYS[(typeof paint === "number" ? undefined : paint.goes) ?? "down"];
+/** One color for a run, where nobody can draw more: the one in its middle. */
+export const flatOf = (paint: Color | Run): Color =>
+  typeof paint === "number" ? paint : (paint.via ?? mixColor(paint.from, paint.to, 0.5));
+
+export const numbersOf = (
+  { fill, edge, shadow, glow }: Settled,
+  { line, round }: Pick<Full, "line" | "round">,
+): Numbers => [
+  ...[...stopsOf(fill), ...stopsOf(edge), shadow.ink, glow.ink],
+  ...[...wayOf(fill), ...wayOf(edge)],
+  ...[shadow.far, shadow.soft, glow.far, glow.soft, line, round],
+];
+export function groundOf({ fill, dots }: Behind): Numbers {
+  const { ink = 0, every = 1, size = 0 } = dots ?? {};
+  return [...stopsOf(fill), 0, 0, 0, 0, ink, ...wayOf(fill), 0, 0, 0, 0, every, size, 0, 0];
+}
+
+/** How much of a color one sees, from 0 to 255. */
+export const seenOf = (color = 0): number => color & 255;
+/** Whether there is anything to see of a box. */
+export const canSee = (all: Numbers): boolean =>
+  all.slice(0, COLORS).some((color, k) => seenOf(color) > 0 && (k < 3 || k > 5 || all[LINE] !== 0));
+
+// --- between two of them
+
+/** Between two colors, as a browser does it: of what one sees less, less comes through. */
+export function mixColor(from: Color, to: Color, part: number): Color {
+  if (from === to) {
+    return from;
+  }
+  const [a, b] = [seenOf(from) * (1 - part), seenOf(to) * part];
+  const seen = Math.round(a + b);
+  if (seen === 0) {
+    return 0;
+  }
+  const mixed = [24, 16, 8].reduce((all, by) => {
+    const light = (((from >>> by) & 255) * a + ((to >>> by) & 255) * b) / (a + b);
+    return all | (Math.round(light) << by);
+  }, seen);
+  return mixed >>> 0;
+}
+export const between = (from: number, to: number, part: number): number =>
+  from + (to - from) * part;
+/** Something on its way in or out. */
+export const faded = (color: Color, part: number): Color =>
+  ((color & 0xffffff00) | Math.round(seenOf(color) * part)) >>> 0;
+
+/** What isn't there has the size of the other one, and runs the same way. So it comes or goes, and doesn't grow. */
+function like(one: Numbers, other: Numbers): Numbers {
+  const all = [...one];
+  const take = (...places: readonly number[]): void => {
+    for (const at of places) {
+      all[at] = other[at] ?? 0;
+    }
+  };
+  const isPlain = (at: number): boolean => all[at] === all[at + 1] && all[at] === all[at + 2];
+  if (isPlain(0)) {
+    take(8, 9);
+  }
+  if (isPlain(3)) {
+    take(10, 11);
+  }
+  if (seenOf(all[SHADOW]) === 0) {
+    take(12, 13);
+  }
+  if (seenOf(all[LIGHT]) === 0) {
+    take(14, 15);
+  }
+  if (all[LINE] === 0) {
+    take(LINE);
+    all.fill(0, 3, 6);
+  }
+  return all;
+}
+export function mix(from: Numbers, to: Numbers, part: number): Numbers {
+  if (part >= 1 || from === to) {
+    return to;
+  }
+  const [a, b] = [like(from, to), like(to, from)];
+  return a.map((one, k) => (k < COLORS ? mixColor : between)(one, b[k] ?? 0, part));
+}
+/** The same box, of which one sees only a part. */
+export const fadedBox = (all: Numbers, part: number): Numbers =>
+  all.map((one, k) => (k < COLORS ? faded(one, part) : one));
+
+// --- as shapes
+
+/** Sizes are kept in sixteenths of a pixel, and ways in 64ths. */
+const [PARTS, STEPS] = [16, 64];
+const sizes = (one = 0, other = 0): number =>
+  pair(Math.round(one * PARTS), Math.round(other * PARTS));
+const bytes = (all: Numbers): number =>
+  all.reduce((word, way, k) => word | ((Math.round(way * STEPS) & 255) << (k * 8)), 0) >>> 0;
+
+/** Puts a box on the list, or the ground. It takes two shapes. */
+export function put(shapes: Shapes, rect: Rect, place: number, all: Numbers, kind = RICH): void {
+  const { x, y, wide, high } = rect;
+  const at = shapes.next(x, y, wide, high, place, kind);
+  const more = shapes.next(0, 0, 0, 0, place, MORE);
+  // The list may have moved to a larger memory by now.
+  const { words } = shapes;
+  const [from = 0, via = 0, to = 0, edgeFrom = 0, edgeVia = 0, edgeTo = 0] = all;
+  words[at + 4] = bytes(all.slice(8, 12));
+  words[at + 6] = sizes(all[ROUND], all[LINE]);
+  words[at + 7] = from;
+  words[at + 8] = edgeFrom;
+  words.set([via, to, edgeVia, edgeTo, sizes(all[12], all[13])], more);
+  words[more + 6] = sizes(all[14], all[15]);
+  words[more + 7] = all[SHADOW] ?? 0;
+  words[more + 8] = all[LIGHT] ?? 0;
+}
+
+const signed = (half: number): number => (half << 16) >> 16;
+const halves = (word = 0): readonly [number, number] => [
+  signed(word & 0xffff) / PARTS,
+  (word >>> 16) / PARTS,
+];
+/** What kind of a shape it is, without the number of its box. */
+export const kindOf = ({ words }: Shapes, shape: number): number =>
+  ((words[shape * SHAPE + 5] ?? 0) >>> 16) & 15;
+export const isBox = (kind: number): boolean =>
+  kind === RICH || kind === GROUND || kind === BOX || kind === CROSSED;
+/** The numbers of a box that is on a list already, also of a flat one. */
+export function read({ words }: Shapes, shape: number): Numbers {
+  const at = shape * SHAPE;
+  const [round, line] = halves(words[at + 6]);
+  const [fill = 0, edge = 0] = words.subarray(at + 7, at + 9);
+  const kind = ((words[at + 5] ?? 0) >>> 16) & 15;
+  if (kind === BOX || kind === CROSSED) {
+    return [fill, fill, fill, edge, edge, edge, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, line, round];
+  }
+  const more = at + SHAPE;
+  const [via = 0, to = 0, edgeVia = 0, edgeTo = 0] = words.subarray(more, more + 4);
+  const ways = [0, 8, 16, 24].map((by) => (((words[at + 4] ?? 0) << (24 - by)) >> 24) / STEPS);
+  return [
+    ...[fill, via, to, edge, edgeVia, edgeTo, words[more + 7] ?? 0, words[more + 8] ?? 0],
+    ...ways,
+    ...[...halves(words[more + 4]), ...halves(words[more + 6]), line, round],
+  ];
+}

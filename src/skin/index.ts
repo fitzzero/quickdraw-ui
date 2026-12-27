@@ -5,6 +5,7 @@ export {
   type Full,
   inDark,
   inLight,
+  larger,
   type Letters,
   type Look,
   type Looks,

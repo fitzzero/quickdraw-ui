@@ -1,0 +1,134 @@
+// Draws the boxes of a page with flesh, and knows which of them the mouse is on. A box glides from one state to the
+// next, and it can turn around on its way. There's no clock in here: the player says what time it is.
+import type { Dresser, Spot } from "#engine/flesh";
+import { canPress, type Part } from "#engine/given";
+import { type Cell, isScroller } from "#engine/page";
+import type { Rect, Shapes } from "#engine/shape";
+import {
+  canSee,
+  GROUND,
+  groundOf,
+  mix,
+  mixColor,
+  type Numbers,
+  numbersOf,
+  put,
+} from "#flesh/numbers";
+import type { Color, Paper, Settled } from "#skin/skin";
+
+/** A box and the state that it goes to, or has reached. */
+interface Glide {
+  readonly to: Settled;
+  readonly from: Numbers;
+  readonly ink: Color;
+  readonly start: number;
+  readonly ms: number;
+}
+/** Quick at first, and slower towards the end. In CSS it's `cubic-bezier(1/3, 2/3, 2/3, 1)`. */
+const ease = (part: number): number => (part >= 1 ? 1 : part * (2 - part));
+
+export class Tailor implements Dresser {
+  private readonly ground: Numbers | undefined;
+  private readonly known = new WeakMap<Settled, Numbers>();
+  /** For each part its boxes that can look otherwise, by their number. */
+  private readonly glides = new WeakMap<Part, Map<number, Glide>>();
+  /** The same from before, while a part is drawn anew. */
+  private before: ReadonlyMap<number, Glide> = new Map();
+  private hovered: readonly Spot[] = [];
+  private held: Spot | undefined;
+  private time = 0;
+  private isWhole = false;
+  constructor({ behind }: Paper) {
+    this.ground = behind && groundOf(behind);
+  }
+
+  begin(time: number, isWhole: boolean): void {
+    [this.time, this.isWhole] = [time, isWhole];
+  }
+  open(part: Part): void {
+    this.before = this.glides.get(part) ?? new Map();
+    // A box that isn't there now has no way to go when it comes back.
+    this.glides.set(part, new Map());
+  }
+  isMoving(part: Part): boolean {
+    return [...(this.glides.get(part)?.values() ?? [])].some((glide) => this.partOf(glide) < 1);
+  }
+  touch(hovered: readonly Spot[], held: Spot | undefined): readonly Part[] {
+    const spots = [...this.hovered, ...hovered, ...[this.held, held].filter((one) => one !== undefined)];
+    const states = (): readonly (Settled | undefined)[] =>
+      spots.map(({ part, at }) => this.stateOf(part, part.list.cells[at] as Cell));
+    const before = states();
+    [this.hovered, this.held] = [hovered, held];
+    const after = states();
+    return spots.filter((_, k) => before[k] !== after[k]).map(({ part }) => part);
+  }
+
+  box(part: Part, cell: Cell, rect: Rect, shapes: Shapes): Color {
+    const { look, place, up, box } = cell;
+    if (up < 0 && box.kind === "screen" && this.ground) {
+      put(shapes, rect, place, this.ground, GROUND);
+    }
+    const to = this.stateOf(part, cell);
+    if (!to) {
+      return look.ink;
+    }
+    const [now, ink] = this.now(part, cell, to);
+    const { line } = look;
+    // The edge of what scrolls comes later, over its rows.
+    const own = isScroller(cell) && line > 0 ? withoutEdge(now) : now;
+    if (this.isWhole || canSee(own)) {
+      put(shapes, rect, place, own);
+    }
+    return ink;
+  }
+  edge(_part: Part, { look, place }: Cell, rect: Rect, shapes: Shapes): void {
+    const all = look.states && onlyEdge(this.numbersFor(look.states.rest, look));
+    if (all && (this.isWhole || canSee(all))) {
+      put(shapes, rect, place, all);
+    }
+  }
+
+  private numbersFor(state: Settled, look: Cell["look"]): Numbers {
+    const known = this.known.get(state) ?? numbersOf(state, look);
+    this.known.set(state, known);
+    return known;
+  }
+  private stateOf(part: Part, { at, box, look }: Cell): Settled | undefined {
+    const { states } = look;
+    if (!states || (box.kind === "button" && !canPress(part.given[at]))) {
+      return states?.off;
+    }
+    const isIt = (spot: Spot | undefined): boolean => spot?.part === part && spot.at === at;
+    const [isOver, isHeld] = [this.hovered.some(isIt), isIt(this.held)];
+    const { rest, hover = rest, press = rest, both = isHeld ? press : hover } = states;
+    return isOver && isHeld ? both : isHeld ? press : isOver ? hover : rest;
+  }
+  /** What a box looks like at this moment, and its words. */
+  private now(part: Part, { at, look }: Cell, to: Settled): readonly [Numbers, Color] {
+    const { states } = look;
+    const goal = this.numbersFor(to, look);
+    if (!states || (!states.hover && !states.press)) {
+      return [goal, to.ink];
+    }
+    const known = this.before.get(at);
+    const isHeld = to === states.press || to === states.both;
+    const [from, ink] = known ? this.on(known, look) : [goal, to.ink];
+    const glide: Glide =
+      known?.to === to
+        ? known
+        : { to, from, ink, start: this.time, ms: known ? states.ms[isHeld ? 1 : 0] : 0 };
+    this.glides.get(part)?.set(at, glide);
+    return this.on(glide, look);
+  }
+  private on(glide: Glide, look: Cell["look"]): readonly [Numbers, Color] {
+    const part = ease(this.partOf(glide));
+    const { from, to, ink } = glide;
+    return [mix(from, this.numbersFor(to, look), part), mixColor(ink, to.ink, part)];
+  }
+  private partOf({ start, ms }: Glide): number {
+    return ms === 0 ? 1 : Math.min(1, Math.max(0, (this.time - start) / ms));
+  }
+}
+const withoutEdge = (all: Numbers): Numbers => all.map((one, k) => (k > 2 && k < 6 ? 0 : one));
+/** Only its edge: no fill, no shadow and no light. */
+const onlyEdge = (all: Numbers): Numbers => all.map((one, k) => (k < 3 || k === 6 || k === 7 ? 0 : one));

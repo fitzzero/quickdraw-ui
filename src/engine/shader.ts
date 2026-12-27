@@ -6,8 +6,25 @@
 
 import { TIE } from "#engine/places";
 
+/** What a painter runs on the graphics card. */
+export interface Program {
+  readonly vertex: string;
+  readonly fragment: string;
+  /**
+   * More that it reads for each shape, from the seventh input on: at which byte, and whether that's a color or two
+   * numbers. A shape has 36 bytes, so everything from there on belongs to the one behind it.
+   */
+  readonly inputs?: readonly (readonly [byte: number, isColor: boolean])[];
+}
+
+/** What another program adds to the first half of this one. */
+interface More {
+  readonly declares: string;
+  /** What it works out for a shape. It can set `reach`, by which the shape gets larger on all sides. */
+  readonly does: string;
+}
 /** Places the four corners of a shape. While it moves, its soft edge needs one pixel more. */
-export const VERTEX = `#version 300 es
+export const vertexWith = ({ declares, does }: More): string => `#version 300 es
 precision highp float;
 layout(location = 0) in vec4 shape;
 layout(location = 1) in uvec2 from;
@@ -25,7 +42,12 @@ flat out vec4 piece;
 flat out vec4 inside;
 flat out vec4 rim;
 flat out vec4 sizes;
+vec4 light(vec4 color) {
+  return vec4(color.abg * color.r, color.r);
+}
+${declares}
 void main() {
+  uint what = kind.y & 15u;
   vec4 place = texelFetch(places, ivec2(0, kind.x), 0);
   seen = texelFetch(places, ivec2(1, kind.x), 0);
   float scale = abs(place.w);
@@ -35,18 +57,21 @@ void main() {
   if (still == 1.0) {
     seen = floor(seen + HALF);
     box = floor(box + HALF);
-    if (kind.y == 1u) {
+    if (what == 1u) {
       box.zw = box.xy + floor(shape.zw * scale + 0.5);
     }
   }
+  sizes = vec4(vec2(more) / 16.0 * scale, place.z, float(what));
+  inside = light(fill);
+  rim = light(edge);
+  vec2 reach = vec2(1.0 - still);
+  ${does}
   vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  vec2 corner = mix(box.xy, box.zw, side) + (side * 2.0 - 1.0) * (1.0 - still);
+  vec2 corner = mix(box.xy, box.zw, side) + (side * 2.0 - 1.0) * reach;
   point = clamp(corner, seen.xy, max(seen.xy, seen.zw));
-  sizes = vec4(vec2(more) / 16.0 * scale, place.z, float(kind.y));
-  inside = vec4(fill.abg * fill.r, fill.r);
-  rim = vec4(edge.abg * edge.r, edge.r);
   gl_Position = vec4(point / screen * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }`;
+export const VERTEX = vertexWith({ declares: "", does: "" });
 
 /** Distance to the edge of a box with round corners, below zero inside of it. */
 export const AWAY = `float away(vec4 area, float round) {
@@ -74,9 +99,9 @@ export const CLIP = `  if (sizes.z > 0.0) {
 
 /**
  * Colors a pixel by how much of it the shape covers. `away` is the distance to the edge of a box
- * with round corners, below zero inside of it.
+ * with round corners, below zero inside of it. What another program adds stands between a picture and a box.
  */
-export const FRAGMENT = `#version 300 es
+export const fragmentWith = ({ declares, does }: More): string => `#version 300 es
 precision highp float;
 in vec2 point;
 flat in vec4 box;
@@ -88,6 +113,7 @@ flat in vec4 sizes;
 uniform highp sampler2D store;
 out vec4 color;
 ${AWAY}
+${declares}
 void main() {
   vec2 size = box.zw - box.xy;
   vec2 here = point - box.xy;
@@ -101,8 +127,11 @@ void main() {
     if (rim.a > 0.0) {
       color = inside * (rim.a > 0.75 ? 1.0 - color.r : color.r);
     }
-  } else {
+  }${does} else {
 ${BOX}
   }
 ${CLIP}
 }`;
+export const FRAGMENT = fragmentWith({ declares: "", does: "" });
+/** All that the bones need. */
+export const PLAIN: Program = { vertex: VERTEX, fragment: FRAGMENT };

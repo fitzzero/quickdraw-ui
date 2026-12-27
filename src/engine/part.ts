@@ -1,5 +1,6 @@
 // A page or a row becomes shapes. That happens again only when something in it changed. Otherwise the
 // next frame copies them.
+import type { Dresser } from "#engine/flesh";
 import { canPress, type Part } from "#engine/given";
 import { type Cell, isLifted, isRaised, isScroller } from "#engine/page";
 import { type Paint, type Rect, Shapes } from "#engine/shape";
@@ -19,6 +20,8 @@ export interface Pen {
   readonly oldest: () => number;
   /** All pictures before this number are gone. Whoever used one of them has to be drawn again. */
   readonly gone: () => number;
+  /** Who draws the boxes of a dressed skin. Without anybody, they're flat. */
+  readonly dresser?: Dresser | undefined;
 }
 
 /** What a part looks like, until something in it changes. */
@@ -38,6 +41,7 @@ export function drawPart(part: Part, paper: Paper, pen: Pen, drawn: Drawn, press
   drawn.shapes.clear();
   drawn.cuts.length = 0;
   pen.begin();
+  pen.dresser?.open(part);
   const drawing = new Drawing(part, paper, pen, drawn, pressed);
   drawing.draw(0, part.list.cells.length);
   drawn.since = pen.oldest();
@@ -99,6 +103,7 @@ class Drawing {
       cuts.push({ before: shapes.count, at: cell.at });
       return;
     }
+    this.tag(cell);
     this.box(cell);
     if (isScroller(cell)) {
       edges.push(cell);
@@ -107,16 +112,28 @@ class Drawing {
       names.push(cell);
     }
   }
+  /** Only for somebody who compares two lists of shapes. */
+  private tag({ at }: Cell): void {
+    this.drawn.shapes.tag = this.pen.dresser ? at : 0;
+  }
   private finish({ edges, names, lifted }: Later): void {
     const { shapes } = this.drawn;
+    const { dresser } = this.pen;
     for (const list of [edges, names, lifted]) {
       list.sort((one, other) => one.at - other.at);
     }
-    for (const { at, place, look } of edges) {
+    for (const cell of edges) {
+      const { at, place, look } = cell;
       const { line, round, edge } = look;
-      shapes.box(this.rectOf(at), { place, fill: 0, edge, line, round });
+      this.tag(cell);
+      if (dresser) {
+        dresser.edge(this.part, cell, this.rectOf(at), shapes);
+      } else {
+        shapes.box(this.rectOf(at), { place, fill: 0, edge, line, round });
+      }
     }
     for (const cell of names) {
+      this.tag(cell);
       this.pen.name(this.part, cell, shapes);
     }
     for (const cell of lifted) {
@@ -136,9 +153,12 @@ class Drawing {
       shapes.box(this.rectOf(cell.up), { place, fill: paper.shade });
     }
     const isOff = box.kind === "button" && !canPress(part.given[at]);
-    const { edge, ink } = isOff ? look.off : look;
+    const { edge, ink: own } = isOff ? look.off : look;
+    let ink = own;
     if (box.kind === "toggle" && !holds) {
       this.toggle(cell);
+    } else if (pen.dresser && !look.crossed) {
+      ink = pen.dresser.box(part, cell, this.rectOf(at), shapes);
     } else {
       const fill = isOff ? look.off.fill : at === this.pressed ? look.pressed : look.fill;
       // The edge of what scrolls comes later, over its rows.

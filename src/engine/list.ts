@@ -25,9 +25,9 @@ const NOTHING: Rows<unknown> = { items: undefined, row: () => undefined, shared:
 
 export class List {
   /** The boxes of one row. */
-  readonly cells: Cells;
+  cells: Cells;
   /** From the top of one row to the top of the next, or 0 when nobody knows that before they're there. */
-  readonly pitch: number;
+  pitch: number;
   /** The rows that exist, in their order. It stays the same array for as long as nothing in that changes. */
   rows: readonly Part[] = [];
   /** The same rows by their numbers. */
@@ -48,6 +48,14 @@ export class List {
   }
   get isLong(): boolean {
     return isLong(this, this.count);
+  }
+
+  /** The same rows in another skin, where each may stand elsewhere. */
+  wear(cells: Cells, pitch = 0): void {
+    [this.cells, this.pitch] = [cells, pitch];
+    for (const row of this.isLong ? this.rows : []) {
+      row.top = row.number * pitch;
+    }
   }
 
   /** Takes what `each` gave. Says which rows have to run: new ones, and those that show something else. */
@@ -170,6 +178,13 @@ export class List {
     const fresh = this.come(...news);
     this.seen = sight.map((number) => there.get(number) as Part);
     return fresh;
+  }
+
+  /** The rows that one sees, and as many above and below them, as far as they exist. */
+  around(): readonly Part[] {
+    const [first, last] = [this.seen[0]?.number ?? 0, this.seen.at(-1)?.number ?? -1];
+    const more = this.seen.length;
+    return this.rows.filter(({ number }) => number >= first - more && number <= last + more);
   }
 
   /**

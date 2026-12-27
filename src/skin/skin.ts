@@ -2,6 +2,7 @@
 // there, so a page in another skin is the same page. The twin's CSS and the engine's own layout
 // both read it, so no distance is written down twice.
 import type { Box, Kind } from "#bones/tree";
+import type { Flesh } from "#engine/flesh";
 
 /** 0xRRGGBBAA */
 export type Color = number;
@@ -13,6 +14,10 @@ export interface Letters {
   readonly weight: number;
   /** How high a line is. */
   readonly line: number;
+  /** So much more room between two letters, or less with a number below 0. */
+  readonly track?: number;
+  /** All of them are capitals. */
+  readonly caps?: boolean;
 }
 
 /** The colors of a button that can't be pressed now. */
@@ -49,6 +54,8 @@ export interface Look extends Colors {
   readonly middle?: boolean;
   /** A cross from corner to corner: a picture goes here. */
   readonly crossed?: boolean;
+  /** What a dressed skin says beyond that. Only `dress` writes it. */
+  readonly more?: More;
 }
 
 /** What a box is for a skin. A kind that isn't in there looks like a plain box, or like what it holds. */
@@ -84,6 +91,9 @@ export interface Paper {
   readonly names: Color;
   /** The fill of a box that has none of its own: how many boxes lie around it says which. */
   readonly depths: readonly Color[];
+  /** The same as `ground`, and the color of all shadows, for a skin that is dressed. */
+  readonly behind?: Behind;
+  readonly shadow?: Color;
 }
 export interface Skin extends Looks<Look> {
   readonly name: string;
@@ -92,7 +102,89 @@ export interface Skin extends Looks<Look> {
   /** Every box shows its name, in these letters. Without them, none does. */
   readonly names?: Partial<Letters>;
   /** The same skin in the dark. It holds only colors, so nothing moves when the light changes. */
-  readonly dark?: Looks<Colors> & { readonly paper: Paper };
+  readonly dark?: Looks<Colors & Pick<Look, "more">> & { readonly paper: Paper };
+  /** How much larger its words are than it says itself. */
+  readonly larger?: number;
+  /** Who draws what goes beyond flat colors. The bones need nobody for that. */
+  readonly flesh?: Flesh;
+}
+
+// --- what a look can say on top of that. `dress` in src/flesh takes it, and holds it against the drawing.
+
+/** Two or three colors that run into each other. */
+export interface Run {
+  readonly from: Color;
+  /** The one in the middle. */
+  readonly via?: Color;
+  readonly to: Color;
+  /** Which way it goes. Without it, that's down. */
+  readonly goes?: "down" | "right" | "down right" | "up right";
+}
+/** A shadow, or light around something. */
+export interface Halo {
+  /** A shadow falls so far down. Light reaches so far on all sides before it gets weaker. */
+  readonly far?: number;
+  /** Over so many pixels, nothing is left of it. */
+  readonly soft: number;
+  /** From 0 to 1. */
+  readonly strong: number;
+}
+/** What a box can change while it stays in its place. */
+export interface StateLook {
+  readonly fill?: Color | Run;
+  readonly edge?: Color | Run;
+  /** Its words. */
+  readonly ink?: Color;
+  readonly shadow?: Halo | "none";
+  /** Light that it gives to what is around it. */
+  readonly glow?: Halo | "none";
+  /** The color of that light. Without it, the light has the color of the edge, or else of the fill. */
+  readonly light?: Color;
+}
+/** What is different for a while. */
+export interface TouchLook extends StateLook {
+  /** In so many milliseconds it gets there. */
+  readonly ms?: number;
+}
+/** What `dress` keeps for whoever draws more than flat colors. */
+export interface More extends StateLook {
+  /** While the mouse is on it. */
+  readonly hover?: TouchLook;
+  /** While somebody holds it down. */
+  readonly press?: TouchLook;
+  /** While nobody can use it. */
+  readonly off?: StateLook;
+}
+/** How one kind of box looks, with everything that a look can say. */
+export interface BoxLook extends Omit<Look, keyof Colors | "more">, More {}
+/** The same in the dark, where nothing but colors is another one. */
+export interface DarkLook extends DarkState {
+  readonly hover?: DarkState;
+  readonly press?: DarkState;
+  readonly off?: DarkState;
+}
+type DarkState = Pick<StateLook, "fill" | "edge" | "ink" | "light">;
+
+/** What the page lies on. */
+export interface Behind {
+  readonly fill: Color | Run;
+  /** One every so many pixels, and so large from its middle to its edge. */
+  readonly dots?: { readonly every: number; readonly size: number; readonly ink: Color };
+}
+/** The colors of a page that belong to no box. `behind` is the ground, and all shadows have one color. */
+export type LookPaper = Omit<Paper, "ground" | "behind" | "shadow"> & { readonly shadow: Color };
+/** A whole look: one file, and nothing in it says what is there. */
+export interface WholeLook extends Looks<BoxLook> {
+  readonly name: string;
+  readonly paper: LookPaper;
+  readonly behind: Behind;
+  readonly words: Letters;
+  /** With it, every box shows its name, in these letters. */
+  readonly names?: Partial<Letters>;
+  readonly dark?: Partial<Looks<DarkLook>> & {
+    readonly paper: LookPaper;
+    readonly behind: { readonly fill: Color | Run; readonly dots?: Color };
+  };
 }
 
 /** Everything a skin says about one box, with nothing left open. */
@@ -114,6 +206,33 @@ export interface Full {
   readonly ink: Color;
   readonly pressed: Color;
   readonly off: Off;
+  /** Everything beyond flat colors, for each state that the box can be in. */
+  readonly states?: States | undefined;
+}
+/** A halo with its color. How much of that one sees says how strong it is. */
+export interface Shine {
+  readonly far: number;
+  readonly soft: number;
+  readonly ink: Color;
+}
+/** What a box looks like in one state, with nothing left open. */
+export interface Settled {
+  readonly fill: Color | Run;
+  readonly edge: Color | Run;
+  readonly ink: Color;
+  readonly shadow: Shine;
+  readonly glow: Shine;
+}
+export interface States {
+  readonly rest: Settled;
+  readonly off: Settled;
+  /** Without them, it looks the same under the mouse or held down. */
+  readonly hover?: Settled | undefined;
+  readonly press?: Settled | undefined;
+  /** The mouse is on it, and holds it down. */
+  readonly both?: Settled | undefined;
+  /** How long it takes to get to `hover` and back, and to `press`. */
+  readonly ms: readonly [hover: number, press: number];
 }
 /** What a skin has to know about a box. */
 export interface Seen {
@@ -162,8 +281,9 @@ function looksOf(skin: Skin, seen: Seen): readonly Look[] {
   ].filter((look): look is Look => typeof look === "object");
 }
 
-/** Only these two can stay open. They follow from the others. */
-type Settled = Required<Omit<Look, "pressed" | "off">> & Pick<Look, "pressed" | "off">;
+/** Only these can stay open. They follow from the others, or nobody asks for them. */
+type Open = "pressed" | "off" | "more";
+type Said = Required<Omit<Look, Open>> & Pick<Look, Open>;
 const PLAIN = {
   ...{ pad: 0, gap: 0, line: 0, round: 0, wide: 0, high: 0 },
   ...{ middle: false, crossed: false, edge: 0 },
@@ -200,9 +320,9 @@ function newLook(skin: Skin, seen: Seen): Full {
   const { ink, depths } = skin.paper;
   const looks = looksOf(skin, seen);
   const start = { ...PLAIN, ink, fill: depths[Math.min(depth, depths.length - 1)] ?? 0 };
-  const { pad, ...look } = Object.assign(start, ...looks) as Settled;
+  const { pad, more: _more, ...look } = Object.assign(start, ...looks) as Said;
   const [padY, padX] = typeof pad === "number" ? [pad, pad] : pad;
-  return {
+  const full = {
     ...look,
     padY,
     padX,
@@ -211,6 +331,7 @@ function newLook(skin: Skin, seen: Seen): Full {
     pressed: look.pressed ?? look.fill,
     off: look.off ?? look,
   };
+  return skin.flesh?.settle(full, looks, skin.paper) ?? full;
 }
 
 type Named<T> = Readonly<Record<string, T | undefined>>;
@@ -238,3 +359,27 @@ export function inDark(skin: Skin): Skin {
 export const inLight = ({ dark: _dark, ...light }: Skin): Skin => light;
 /** The skin without the names of boxes. */
 export const withoutNames = ({ names: _names, ...skin }: Skin): Skin => skin;
+/**
+ * The skin with larger words, for whoever has told their device that they want them. A box that holds words grows
+ * with them, also where the drawing says how high it is.
+ */
+export function larger(skin: Skin, by: number): Skin {
+  const grow = <L extends Partial<Letters>>(letters: L): L => {
+    const { size, line, track } = letters;
+    return {
+      ...letters,
+      ...(size !== undefined && { size: size * by }),
+      ...(line !== undefined && { line: Math.round(line * by) }),
+      ...(track !== undefined && { track: track * by }),
+    };
+  };
+  const all = (looks: Named<Look> = {}): Readonly<Record<string, Look>> =>
+    Object.fromEntries(Object.entries(looks).flatMap(([name, look]) => (look ? [[name, own(look)]] : [])));
+  const own = (look: Look): Look => (look.words ? { ...look, words: grow(look.words) } : look);
+  const { words, names, kinds, boxes, many = {}, low = {}, inOver = {}, over = {} } = skin;
+  return {
+    ...{ ...skin, words: grow(words), larger: (skin.larger ?? 1) * by },
+    ...(names && { names: grow({ ...words, ...names }) }),
+    ...{ kinds: all(kinds), boxes: all(boxes), ...all({ many, low, inOver, over }) },
+  };
+}

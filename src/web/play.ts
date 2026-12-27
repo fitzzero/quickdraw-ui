@@ -3,14 +3,16 @@
 // it goes away, the HTML is the page.
 import type { Filled } from "#draw/fill";
 import type { Checks } from "#engine/checks";
-import { prepare } from "#engine/page";
+import type { Spot } from "#engine/flesh";
+import { type Page, prepare } from "#engine/page";
 import { open, type Opened, type Screen } from "#engine/screen";
 import { inDark, inLight, type Skin } from "#skin/skin";
 import { Hands, type Stage } from "#web/hands";
 import { newPainter, type WebPainter } from "#web/painter";
-import { Picture } from "#web/picture";
+import { type Now, Picture } from "#web/picture";
 import { Sheets } from "#web/sheets";
-import { type Spot, Twin } from "#web/twin";
+import { holdStill } from "#web/still";
+import { Twin } from "#web/twin";
 
 export interface Options {
   readonly skin: Skin;
@@ -29,6 +31,11 @@ export interface Playing {
   readonly show: <S extends object>(page: Filled | Screen<S>) => void;
   /** Lets the browser draw it, or the engine again. Nothing moves then. */
   readonly setPlain: (isPlain: boolean) => void;
+  /**
+   * Puts another skin on the page. It stays as it is, with all that somebody has typed, opened or scrolled. When both
+   * skins are dressed and the engine draws, everything glides to where it belongs now.
+   */
+  readonly wear: (skin: Skin) => void;
   /** For whoever makes the page bigger or smaller from outside. A browser tells nobody about that. */
   readonly measure: () => void;
   /** Ends it, and the state of its screen. The page stays in its element, as HTML that nobody looks after. */
@@ -50,6 +57,7 @@ export function play<S extends object>(
   return {
     show: (next) => player.show(begin(next)),
     setPlain: (isPlain) => player.setPlain(isPlain),
+    wear: (skin) => player.wear(skin),
     measure: () => player.measure(),
     close: () => player.close(),
   };
@@ -69,11 +77,13 @@ class Player implements Stage {
   twin: Twin;
   private readonly root: HTMLElement;
   private readonly options: Options;
+  private skin: Skin;
   private readonly canvas = document.createElement("canvas");
   private readonly sheets: Sheets;
   private readonly hands: Hands;
   private readonly over = new AbortController();
   private readonly night = matchMedia("(prefers-color-scheme: dark)");
+  private readonly calm = matchMedia("(prefers-reduced-motion: reduce)");
   /** Somebody gives everything colors of their own, so that they can read it. */
   private readonly forced = matchMedia("(forced-colors: active)");
   private isPrinting = false;
@@ -109,6 +119,7 @@ class Player implements Stage {
   constructor(root: HTMLElement, start: Begin, options: Options) {
     this.root = root;
     this.options = options;
+    this.skin = options.skin;
     this.isPlain = options.isPlain ?? false;
     this.sheets = new Sheets(root);
     root.classList.add("qd");
@@ -129,20 +140,18 @@ class Player implements Stage {
   // --- the page
 
   private open(page: Filled): Twin {
-    const { skin, checks } = this.options;
-    this.sheets.open(page, skin);
+    this.sheets.open(page, this.skin);
     // Whatever somebody typed there, it isn't this page.
     this.typed = undefined;
-    const now = prepare(
-      page.drawing,
-      page.screen,
-      this.night.matches ? inDark(skin) : inLight(skin),
-    );
-    const twin = new Twin(this.root, now, page.values, checks);
+    const twin = new Twin(this.root, this.prepared(page), page.values, this.options.checks);
     twin.zoom = this.zoomNow();
     // It begins with the first rows of a long list. One may see others, or more of them.
     twin.reach();
     return twin;
+  }
+  private prepared({ drawing, screen }: Filled): Page {
+    const { skin, night } = this;
+    return prepare(drawing, screen, night.matches ? inDark(skin) : inLight(skin));
   }
   show(start: Begin): void {
     this.opened.close();
@@ -201,7 +210,7 @@ class Player implements Stage {
     if (this.over.signal.aborted || this.painter) {
       return;
     }
-    this.painter = newPainter(this.canvas);
+    this.painter = newPainter(this.canvas, { program: this.skin.flesh?.program });
     this.wait();
   }
   private wait(): void {
@@ -212,11 +221,16 @@ class Player implements Stage {
     this.frame();
   }
   change({ part }: Pick<Spot, "part">): void {
-    this.picture?.change(part);
+    this.picture?.redraw(part);
     this.draw();
   }
   hold(spot: Spot | undefined): void {
     if (this.picture?.hold(spot)) {
+      this.draw();
+    }
+  }
+  hover(spots: readonly Spot[]): void {
+    if (this.picture?.hover(spots)) {
       this.draw();
     }
   }
@@ -235,10 +249,10 @@ class Player implements Stage {
   }
   private ask(): void {
     if (this.asked === 0) {
-      this.asked = requestAnimationFrame(() => this.frame());
+      this.asked = requestAnimationFrame((time) => this.frame(time));
     }
   }
-  private frame(): void {
+  private frame(time = performance.now()): void {
     this.update();
     if (this.typed && this.twin.write(this.typed)) {
       this.change(this.typed);
@@ -261,13 +275,18 @@ class Player implements Stage {
     // The rows that a picture needs are there before it's drawn. All others come when there is none.
     const isWaiting = twin.reach(isQuiet ? MORE : 0);
     if (painter && isDrawing) {
-      this.pictureNow().draw(painter, this.wide, this.high);
+      const picture = this.pictureNow();
+      picture.draw(painter, this.now(time));
+      this.isDue = picture.isMoving;
       options.checks?.picture(twin.part, (at) => twin.placeAt(twin.part, at));
     }
     this.turn(canDraw);
-    if (isWaiting) {
+    if (isWaiting || this.isDue) {
       this.ask();
     }
+  }
+  private now(time: number): Now {
+    return { wide: this.wide, high: this.high, time };
   }
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
@@ -294,7 +313,7 @@ class Player implements Stage {
     const made = `${density} ${zoom}`;
     if (!this.picture || this.made !== made) {
       this.picture?.close();
-      this.picture = new Picture(twin, twin.page.skin, density);
+      this.picture = new Picture(twin, density);
       this.made = made;
     }
     this.fit(density * zoom);
@@ -328,6 +347,31 @@ class Player implements Stage {
     this.picture = undefined;
     this.isDue = true;
     this.frame();
+  }
+  wear(skin: Skin): void {
+    const { twin, sheets, picture, page } = this;
+    const isOther = skin.flesh !== this.skin.flesh;
+    this.update();
+    if (this.isDrawn && !isOther && !this.calm.matches) {
+      picture?.leave(this.now(performance.now()));
+    }
+    const letGo = holdStill(this.root);
+    this.skin = skin;
+    sheets.close();
+    sheets.open(page, skin);
+    sheets.color(!this.isDrawn);
+    twin.wear(this.prepared(page));
+    letGo(new Set(), twin.zoom);
+    twin.reach();
+    picture?.wear();
+    if (isOther && this.painter) {
+      // Another program draws it from here on. Until it's ready, the browser does.
+      this.turn(false);
+      this.picture?.close();
+      this.painter = this.picture = undefined;
+      this.start();
+    }
+    this.draw();
   }
   setPlain(isPlain: boolean): void {
     this.isPlain = isPlain;

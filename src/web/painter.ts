@@ -2,7 +2,7 @@
 // knows nothing about pages.
 import type { Frame, Painter } from "#engine/frame";
 import { PLACE } from "#engine/places";
-import { FRAGMENT, VERTEX } from "#engine/shader";
+import { PLAIN, type Program } from "#engine/shader";
 import { type Piece, SHAPE } from "#engine/shape";
 import type { Color } from "#skin/skin";
 
@@ -17,12 +17,15 @@ const DONE = 0x91b1;
 const STORE = 0;
 const PLACES = 1;
 
-/**
- * Gives nothing back where there is no WebGL2. When it's clear, one sees what lies behind the canvas.
- */
+interface Options {
+  /** One sees what lies behind the canvas. */
+  readonly isClear?: boolean;
+  readonly program?: Program;
+}
+/** Gives nothing back where there is no WebGL2. */
 export function newPainter(
   canvas: HTMLCanvasElement,
-  { isClear = false } = {},
+  { isClear = false, program: { vertex, fragment, inputs = [] } = PLAIN }: Options = {},
 ): WebPainter | undefined {
   const gl = canvas.getContext("webgl2", {
     ...{ alpha: isClear, antialias: false, depth: false, stencil: false },
@@ -31,14 +34,14 @@ export function newPainter(
   if (!gl || gl.isContextLost()) {
     return undefined;
   }
-  const program = newProgram(gl);
+  const program = newProgram(gl, vertex, fragment);
   const parallel = gl.getExtension("KHR_parallel_shader_compile");
   let screen: WebGLUniformLocation | null = null;
   let isLinked = false;
   let bytes = 0;
   let rows = 0;
   let taken: HTMLCanvasElement | undefined;
-  bindShapes(gl);
+  bindShapes(gl, inputs);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -71,7 +74,8 @@ export function newPainter(
       const numbers = shapes.count * SHAPE;
       if (numbers * 4 > bytes) {
         bytes = shapes.words.byteLength;
-        gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.DYNAMIC_DRAW);
+        // Room for one more, because a shape can read the numbers of the one behind it.
+        gl.bufferData(gl.ARRAY_BUFFER, bytes + SHAPE * 4, gl.DYNAMIC_DRAW);
       }
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, shapes.words, 0, numbers);
       gl.viewport(0, 0, wide, high);
@@ -84,11 +88,11 @@ export function newPainter(
   };
 }
 
-function newProgram(gl: WebGL2RenderingContext): WebGLProgram {
+function newProgram(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram {
   const program = gl.createProgram();
   const sources = [
-    [gl.VERTEX_SHADER, VERTEX],
-    [gl.FRAGMENT_SHADER, FRAGMENT],
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
   ] as const;
   for (const [type, source] of sources) {
     const shader = gl.createShader(type) as WebGLShader;
@@ -112,7 +116,7 @@ function link(gl: WebGL2RenderingContext, program: WebGLProgram): WebGLUniformLo
 }
 
 /** Tells the shader where the numbers of a shape are. They're in the order of `SHAPE`. */
-function bindShapes(gl: WebGL2RenderingContext): void {
+function bindShapes(gl: WebGL2RenderingContext, more: NonNullable<Program["inputs"]>): void {
   gl.bindVertexArray(gl.createVertexArray());
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   const stride = SHAPE * 4;
@@ -122,7 +126,14 @@ function bindShapes(gl: WebGL2RenderingContext): void {
   }
   gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, stride, 28);
   gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, true, stride, 32);
-  for (let input = 0; input < 6; input++) {
+  for (const [k, [at, isColor]] of more.entries()) {
+    if (isColor) {
+      gl.vertexAttribPointer(k + 6, 4, gl.UNSIGNED_BYTE, true, stride, at);
+    } else {
+      gl.vertexAttribIPointer(k + 6, 2, gl.SHORT, stride, at);
+    }
+  }
+  for (let input = 0; input < 6 + more.length; input++) {
     gl.enableVertexAttribArray(input);
     gl.vertexAttribDivisor(input, 1);
   }
