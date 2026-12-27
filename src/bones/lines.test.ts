@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { Dice } from "#board/robot";
+import { entries, equal, KINDS, PLACES, SIDES, type Arrow, type Box, type Tree } from "#bones/tree";
 import { change } from "#bones/lines";
-import { NEEDS_WORDS, ONLY_SPOKEN } from "#bones/resolve";
+import { NEEDS_WORDS, ONLY_SPOKEN, resolve } from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
-import { equal } from "#bones/tree";
 
 const { tree: chat } = readText(`Chat: screen, 1280 x 800, row
   Main: rest
@@ -268,19 +269,50 @@ it.each<[line: string, ...says: readonly string[]]>([
     '"Mon–Fri 9:00–18:00": text',
     'line 1: words with . : , / or quotes need a name of their own, like add Hint: text "Mon–Fri 9:00–18:00"',
   ],
+  [
+    '"Mon-Fri 9:00-18:00": text',
+    'line 1: words with . : , / or quotes need a name of their own, like add Hint: text "Mon-Fri 9:00-18:00"',
+  ],
+  [
+    'add Details."Mon-Fri 9:00-18:00"',
+    'line 1: words with . : , / or quotes need a name of their own, like Hint: text "Mon-Fri 9:00-18:00"',
+  ],
   ["Send -> Confirm: opens it", "new arrow Send -> Confirm: opens it"],
+  ["Send → Confirm: opens it", "new arrow Send -> Confirm: opens it"],
+  ["Send ⟶ Confirm: opens it", "new arrow Send -> Confirm: opens it"],
+  ["Send => Confirm: opens it", "new arrow Send -> Confirm: opens it"],
   ["arrow Send -> Confirm: opens it", "new arrow Send -> Confirm: opens it"],
   ["connect Send -> Confirm: opens it", "new arrow Send -> Confirm: opens it"],
+  ["connect Send → Confirm: opens it", "new arrow Send -> Confirm: opens it"],
+  ["connect Send => Confirm: opens it", "new arrow Send -> Confirm: opens it"],
   ["add arrow Send -> Confirm: opens it", "new arrow Send -> Confirm: opens it"],
+  ["delete Cancel → Confirm", "the arrow Cancel -> Confirm is gone"],
   ["add Send -> Nowhere", 'line 1: no box is called "Nowhere"'],
   [
     "set Cancel -> Confirm: ends at Details",
     "line 1: an arrow can only be added or removed. Add it again to change its words",
   ],
+  ["swap Bar, Send", "Send is now in Main, first", "Bar is now in Main, after Messages"],
+  ["swap Path and GitHub", "GitHub is now in Bar, first"],
   [
-    "swap Bar, Send",
-    "line 1: I don't know `swap`. A change starts with add, set, move, rename or remove",
+    "swap Send and Title",
+    "line 1: Send and Title aren't in the same box. Use move to put them into each other's place",
   ],
+  ["delete Details", "Details is gone, with 5 boxes in it"],
+  ["create Main.Foot: row, height 56, first", "new Foot: 56 high, row, in Main, first"],
+  ["change Send: width 120, 64 px tall", "Send: 120 wide (was 64 wide), 64 high"],
+  ["change Send: not width", "Send: no longer 64 wide"],
+  ["change Hint: “Three”", 'Hint: text "Three" (was text "No messages yet.")'],
+  ["change Hint: „Three“", 'Hint: text "Three" (was text "No messages yet.")'],
+  ["change Hint: ‘Three’", 'Hint: text "Three" (was text "No messages yet.")'],
+  [
+    "change Hint: ‘Don’t worry, say “hi”’",
+    'Hint: text "Don’t worry, say “hi”" (was text "No messages yet.")',
+  ],
+  ["move Send before Bar", "Send is now in Main, first"],
+  ["move Chat.Main.Send before Bar", "Send is now in Main, first"],
+  ["move Path into Members, last", "Path is now in Members, after Member, no longer rest"],
+  ["move Confirm to the top level", "Confirm is now at the top level, after Chat"],
 ])("answers %s", (line, ...says) => {
   expect(answerTo(line)).toEqual(says);
 });
@@ -603,4 +635,232 @@ describe("what somebody can use", () => {
   ])("%s", (line, news, wrong) => {
     expect(after(line)).toEqual([news, wrong ? [wrong] : []]);
   });
+});
+
+it("puts an indented block inside a create, and swaps neighbors into each other's exact slots", () => {
+  const created = change(
+    chat,
+    `create Details.Totals: row, height 64, after Title
+  Sum: text ‘Sum’, rest
+  “Pay”: button`,
+  );
+  expect(created.wrong).toEqual([]);
+  expect(created.did.map(({ says }) => says)).toEqual([
+    "new Totals: 64 high, row, with 2 boxes in it, in Details, after Title",
+  ]);
+  const swapped = change(chat, "swap Bar and Send");
+  expect(swapped.wrong).toEqual([]);
+  const main = swapped.tree.boxes[0]?.inside?.find(({ name }) => name === "Main");
+  expect(main?.inside?.map(({ name }) => name)).toEqual(["Send", "Messages", "Bar"]);
+});
+
+const RANDOM_NAMES = [
+  "Home",
+  "Shop",
+  "Head",
+  "Body",
+  "Foot",
+  "Side",
+  "Save",
+  "Send",
+  "Hint",
+  "Row",
+  "Card",
+  "Item",
+  "Title",
+  "Ask",
+  "Ada’s",
+  "x>y",
+  "a=b",
+] as const;
+const RANDOM_WORDS = [
+  "Save",
+  "Three",
+  "You don't have any chats yet.",
+  "Don’t worry",
+  'Say "hi"',
+  "Say “hi” to Ada’s cat",
+  "Say ‘hi’ there",
+  "Mon-Fri 9:00-18:00",
+  "x -> y",
+  "one, two",
+  "ü 日本 🙂",
+] as const;
+const RANDOM_STATES = ["empty", "filled", "loading", "ready"] as const;
+const RANDOM_DOES = ["", "opens", "closes", "goes there", "writes to"] as const;
+
+const RANDOM_FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled"] as const;
+const NON_SCREENS = KINDS.filter((kind) => kind !== "screen");
+
+function randomBoxFacts(dice: Dice, name: string, depth: number): Omit<Box, "name"> {
+  const out: Record<string, unknown> = {};
+  const kind =
+    depth === 0 && dice.next() < 0.6
+      ? "screen"
+      : dice.next() < 0.6
+        ? dice.pick(NON_SCREENS)
+        : undefined;
+  if (kind) {
+    out["kind"] = kind;
+    if (dice.next() < 0.6) {
+      out["words"] = dice.next() < 0.25 ? name : dice.pick(RANDOM_WORDS);
+      if (dice.next() < 0.25) {
+        out["example"] = true;
+      }
+    }
+  }
+  randomBoxSizesAndFlags(dice, out, depth);
+  return out as Omit<Box, "name">;
+}
+
+function randomBoxSizesAndFlags(dice: Dice, out: Record<string, unknown>, depth: number): void {
+  for (const [fact, min, span] of [
+    ["wide", 40, 800],
+    ["high", 24, 800],
+    ["thick", 4, 24],
+  ] as const) {
+    if (dice.next() < 0.25) {
+      out[fact] = min + dice.below(span);
+    }
+  }
+  for (const flag of RANDOM_FLAGS) {
+    if (dice.next() < 0.15) {
+      out[flag] = true;
+    }
+  }
+  if (dice.next() < 0.15) {
+    out["at"] = dice.pick(PLACES);
+  }
+  if (dice.next() < 0.1) {
+    out["turned"] = (1 + dice.below(90)) * (dice.next() < 0.5 ? 1 : -1);
+  }
+  if (depth > 0 && dice.next() < 0.2) {
+    out["onlyIn"] = dice.pick(RANDOM_STATES);
+  }
+}
+
+function randomDrawing(dice: Dice): Tree {
+  const makeBoxes = (depth: number, count: number): Box[] =>
+    Array.from({ length: count }, (): Box => {
+      const name = `${dice.pick(RANDOM_NAMES)} ${dice.below(99)}`;
+      const inside = depth < 3 && dice.next() < 0.45 ? makeBoxes(depth + 1, 1 + dice.below(3)) : [];
+      return {
+        name,
+        ...randomBoxFacts(dice, name, depth),
+        ...(inside.length > 0 && { inside }),
+      };
+    });
+
+  while (true) {
+    const rawBoxes = makeBoxes(0, 1 + dice.below(3));
+    const paths = entries({ boxes: rawBoxes, arrows: [] }).map(({ path }) => path);
+    const point = (list: readonly Box[], prefix: string): Box[] =>
+      list.map((box) => {
+        const path = prefix + box.name;
+        const others = paths.filter((one) => one !== path && !one.startsWith(`${path}.`));
+        const more = randomPointers(dice, box, others);
+        return {
+          ...box,
+          ...more,
+          ...(box.inside && { inside: point(box.inside, `${path}.`) }),
+        };
+      });
+    const arrows: readonly Arrow[] = Array.from({ length: dice.below(5) }, () => ({
+      from: dice.pick(paths),
+      to: dice.pick(paths),
+      does: dice.pick(RANDOM_DOES),
+    }));
+    const { tree } = resolve(resolve({ boxes: point(rawBoxes, ""), arrows }).tree);
+    if (tree.boxes.length > 0) {
+      return tree;
+    }
+  }
+}
+
+function randomPointers(dice: Dice, box: Box, others: readonly string[]): Partial<Box> {
+  if (others.length === 0) {
+    return {};
+  }
+  const by = dice.next() < 0.5 ? 1 + dice.below(120) : undefined;
+  return {
+    ...(dice.next() < 0.1 && { over: dice.pick(others) }),
+    ...(dice.next() < 0.1 && {
+      near: [{ side: dice.pick(SIDES), to: dice.pick(others), ...(by !== undefined && { by }) }],
+    }),
+    ...(!box.kind && !box.inside && dice.next() < 0.2 && { same: dice.pick(others) }),
+  };
+}
+
+function rewriteWithChatWords(text: string, dice: Dice): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      if (line.trim() === "") {
+        return line;
+      }
+      // Rewrite arrow symbols outside quotes.
+      const masked = line.replaceAll(/"(?:[^"\\]|\\.)*"/g, (q) => "x".repeat(q.length));
+      const arrowAt = masked.indexOf(" -> ");
+      let out =
+        arrowAt === -1
+          ? line
+          : `${line.slice(0, arrowAt)} ${dice.pick(["->", "→", "⟶", "=>"])} ${line.slice(arrowAt + 4)}`;
+      // Rewrite size facts outside quotes.
+      const quoteHolders: string[] = [];
+      out = out.replaceAll(/"(?:[^"\\]|\\.)*"/g, (q) => {
+        quoteHolders.push(q);
+        return `@@QUOTE_${quoteHolders.length - 1}@@`;
+      });
+      out = out
+        .replace(/\b(\d+) x (\d+)\b/, (_, w: string, h: string) =>
+          dice.pick([
+            `${w} x ${h}`,
+            `width ${w}, height ${h}`,
+            `${w}px wide, ${h} px tall`,
+            `width: ${w}px, height: ${h} px`,
+          ]),
+        )
+        .replace(/\b(\d+) wide\b/, (_, w: string) =>
+          dice.pick([`${w} wide`, `${w}px wide`, `width ${w}`, `width: ${w} px`]),
+        )
+        .replace(/\b(\d+) high\b/, (_, h: string) =>
+          dice.pick([`${h} high`, `${h} px tall`, `${h}px tall`, `height ${h}`, `height: ${h}`]),
+        );
+      // Rewrite outer quotes into curly quotes where unambiguous.
+      out = out.replaceAll(/@@QUOTE_(\d+)@@/g, (_, idx: string) => {
+        const q = quoteHolders[Number(idx)] ?? '""';
+        const inner = q.slice(1, -1);
+        const choices = [q];
+        if (!/[“”]/.test(inner)) {
+          choices.push(`“${inner}”`);
+        }
+        if (!/[„“”]/.test(inner)) {
+          choices.push(`„${inner}“`);
+        }
+        if (!/[‘]/.test(inner) && !/’(?![\p{L}\p{N}])/u.test(inner)) {
+          choices.push(`‘${inner}’`);
+        }
+        return dice.pick(choices);
+      });
+      return out;
+    })
+    .join("\n");
+}
+
+it("reads 1,000 random drawings back the same, both as the board writes them and with chat words", () => {
+  for (let seed = 1; seed <= 1000; seed++) {
+    const dice = new Dice(seed);
+    const tree = randomDrawing(dice);
+    const own = writeText(tree);
+    const readOwn = readText(own);
+    expect(readOwn.wrong, `own seed ${seed}`).toEqual([]);
+    expect(readOwn.tree.boxes, `own boxes seed ${seed}`).toEqual(tree.boxes);
+    expect(equal(readOwn.tree, tree), `own equal seed ${seed}`).toBe(true);
+
+    const chatText = rewriteWithChatWords(own, dice);
+    const readChat = readText(chatText);
+    expect(readChat.wrong, `chat seed ${seed}:\n${chatText}`).toEqual([]);
+    expect(readChat.tree.boxes, `chat boxes seed ${seed}:\n${chatText}`).toEqual(tree.boxes);
+    expect(equal(readChat.tree, tree), `chat equal seed ${seed}:\n${chatText}`).toBe(true);
+  }
 });

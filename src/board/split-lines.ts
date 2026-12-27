@@ -4,7 +4,7 @@
 import type { ActiveNote } from "#board/beside";
 import type { Lies, Notes } from "#board/rows";
 import { SIDE_LEAD, SIDE_WORDS } from "#board/settle";
-import { arrowLine, type Ask, asksIn } from "#bones/lines";
+import { arrowLine, type Ask, asksIn, canonicalVerb, splitMove } from "#bones/lines";
 import { readArrow, rowsIn } from "#bones/text";
 import { entries } from "#bones/tree";
 import { seek } from "#bones/address";
@@ -98,7 +98,7 @@ function takeDirectBoardLine(ask: Ask, state: SplitState): boolean {
   if (below.length > 0) {
     return false;
   }
-  if (/^(?:line\s+up|put|write)(?:\s|:|$)/i.test(said) || /^remove\s+"/i.test(said)) {
+  if (/^(?:line\s+up|put|write)(?:\s|:|$)/i.test(said) || /^(?:remove|delete)\s+"/i.test(said)) {
     const body = said.replace(/^(?:line\s+up|put|write)\b/i, "").trim();
     const headed = head(body);
     const [rawSubj] = headed[1] === "" ? (splitQuotedClause(body) ?? [body]) : headed;
@@ -163,13 +163,15 @@ const isIntoPart = (part: string, top: ReadonlySet<string>): boolean => {
 };
 
 function takeSideFromChange(ask: Ask, state: SplitState): void {
-  const [, , top] = state;
-  const m = /^(add|set|move|rename|remove)\s+/i.exec(ask.said);
+  const [, , top, inner] = state;
+  const m = /^(add|create|set|change|move|rename|remove|delete)\s+/i.exec(ask.said);
   if (!m) {
     return;
   }
-  const verb = (m[1] ?? "").toLowerCase();
-  const [rawAddr, about] = head(ask.said.slice(m[0].length).trim());
+  const verb = canonicalVerb((m[1] ?? "").toLowerCase());
+  const tail = ask.said.slice(m[0].length).trim();
+  const isKnown = (name: string): boolean => top.has(bare(name)) || inner.has(leafOf(bare(name)));
+  const [rawAddr, about] = verb === "move" ? splitMove(tail, isKnown) : head(tail);
   const parts = split(about);
   const name = bare(rawAddr);
   const inPath = hasInnerPath(rawAddr);

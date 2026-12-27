@@ -4,18 +4,28 @@ import { LISTED } from "#board/paste-read";
 import { readSideAxis } from "#board/settle";
 import { splitColonFree } from "#board/split-lines";
 import { isIn, seek } from "#bones/address";
-import { arrowLine, asksIn, isPlace, unlisted } from "#bones/lines";
+import {
+  arrowLine,
+  asksIn,
+  canonicalVerb,
+  isPlace,
+  splitMove,
+  splitSwap,
+  unlisted,
+} from "#bones/lines";
 import { readArrow, rowsIn, type WrongLine } from "#bones/text";
 import type { Tree } from "#bones/tree";
 import { bare, head, readFact, split } from "#bones/words";
 
-const VERB = /^(line\s+up|put|write|add|set|move|rename|remove)(?=[\s:]|$)\s*/i;
+const VERB =
+  /^(line\s+up|put|write|add|create|set|change|move|rename|remove|delete|swap)(?=[\s:]|$)\s*/i;
 /** These are only about a board. No box is ever called so, and `tellBoard` knows them with a capital. */
 const ON_BOARD = new Set(["line up", "put", "write"]);
 const IN_QUOTES = /^"(?:[^"\\]|\\.)*"$/;
 
 /** What stands behind a verb. */
 interface Rest {
+  readonly raw: string;
   readonly subject: string;
   readonly parts: readonly string[];
   readonly isQuoted: boolean;
@@ -38,14 +48,20 @@ const SURE: Readonly<Record<string, (rest: Rest) => boolean>> = {
   write: ({ isQuoted, parts }) => isQuoted && parts.some(isAt),
   rename: ({ isQuoted, isThere, parts }) => (isQuoted || isThere) && parts.length === 1,
   remove: ({ isQuoted, isThere, parts }) => (isQuoted || isThere) && parts.length === 0,
+  swap: ({ raw, tree }) => {
+    const pair = splitSwap(raw);
+    return pair !== undefined && isOn(tree, pair[0]) && isOn(tree, pair[1]);
+  },
   "line up": ({ isQuoted, subject, parts, tree }) =>
     isQuoted ? parts.length > 0 : subject === "" && parts.some((name) => isOn(tree, name)),
 };
-const isOn = (tree: Tree, name: string): boolean => typeof seek(tree, bare(name)) === "object";
+const isOn = (tree: Tree, name: string): boolean =>
+  typeof seek(tree, bare(name)) === "object" ||
+  typeof seek(tree, bare(name).replaceAll(" > ", ".")) === "object";
 
 /** Whether a line surely changes something. Between ``` marks, its verb says enough. */
 export function isChange(said: string, tree: Tree, isMarked: boolean): boolean {
-  const { word, verb, rest } = verbOf(said);
+  const { isLower, verb, rest } = verbOf(said);
   if (verb === "") {
     const arrow = /^(?:arrow|connect):?\s+/i.test(said)
       ? arrowLine(said, (name) => isOn(tree, name))
@@ -53,33 +69,41 @@ export function isChange(said: string, tree: Tree, isMarked: boolean): boolean {
     const parsed = arrow === undefined ? undefined : readArrow(arrow.slice(4));
     return Boolean(parsed && (isMarked || isOn(tree, parsed.from) || isOn(tree, parsed.to)));
   }
-  const [subject, about] = splitUp(rest, tree);
+  const [subject, about] = splitUp(verb, rest, tree);
   const [isThere, isQuoted] = [isOn(tree, subject), IN_QUOTES.test(subject)];
   // A page can be called "Add card".
-  if (word !== verb && !ON_BOARD.has(verb) && !isThere && !isQuoted) {
+  if (!isLower && !ON_BOARD.has(verb) && !isThere && !isQuoted) {
     return false;
   }
   const isArrow = readArrow(rest) !== undefined;
   return (
     isMarked ||
     isArrow ||
-    SURE[verb]?.({ subject, parts: split(about), isQuoted, isThere, tree }) === true
+    SURE[verb]?.({ raw: rest, subject, parts: split(about), isQuoted, isThere, tree }) === true
   );
 }
 /** The box that a line is about, and what it says about it. Some leave out the colon between them. */
-function splitUp(rest: string, tree: Tree): readonly [string, string] {
-  const [subject, about] = head(rest);
+function splitUp(verb: string, rest: string, tree: Tree): readonly [string, string] {
+  const [subject, about] =
+    verb === "move" ? splitMove(rest, (name) => isOn(tree, name)) : head(rest);
   const free = about === "" ? splitColonFree(rest) : undefined;
   return free && (IN_QUOTES.test(free[0]) || isOn(tree, free[0])) ? free : [subject, about];
 }
 function verbOf(said: string): {
   readonly word: string;
+  readonly isLower: boolean;
   readonly verb: string;
   readonly rest: string;
 } {
-  const [all = "", word = ""] = VERB.exec(said) ?? [];
-  const verb = word.toLowerCase().replace(/\s+/, " ");
-  return { word: word.replace(/\s+/, " "), verb, rest: said.slice(all.length).trim() };
+  const [all = "", raw = ""] = VERB.exec(said) ?? [];
+  const word = raw.replace(/\s+/, " ");
+  const lower = word.toLowerCase();
+  return {
+    word,
+    isLower: word === lower,
+    verb: canonicalVerb(lower),
+    rest: said.slice(all.length).trim(),
+  };
 }
 
 /** The name of a block in a chat, and its buttons. */
@@ -92,9 +116,9 @@ const isInSentence = (part: string): boolean =>
 /** Whether a row can't be a line of the language. One that was meant as such has a verb, an arrow or a fact in it. */
 function isProse(row: string): boolean {
   const said = unlisted(row);
-  const { word, verb } = verbOf(said);
+  const { isLower, verb } = verbOf(said);
   const parts = split(head(said)[1]).filter((part) => !isInSentence(part));
-  const isLine = (verb !== "" && word === verb) || readArrow(said) !== undefined || saysMore(parts);
+  const isLine = (verb !== "" && isLower) || readArrow(said) !== undefined || saysMore(parts);
   return !isLine && (LABEL.test(row) || LISTED.test(row) || ENDS.test(said));
 }
 /**
@@ -117,7 +141,7 @@ export function withoutProse(text: string): string {
 /** The pages that are there once all of these lines are done. */
 export function pagesWith(tree: Tree, lines: readonly string[]): ReadonlySet<string> {
   const added = lines.flatMap((said) => {
-    const [subject, about] = head(said.replace(/^add /i, ""));
+    const [subject, about] = head(said.replace(/^(?:add|create) /i, ""));
     return split(about).includes("screen") ? [bare(subject)] : [];
   });
   return new Set([...tree.boxes.map(({ name }) => name), ...added]);
@@ -173,7 +197,8 @@ export function clearer(
   for (const { line, what } of wrong) {
     const [, name = "", all = ""] = FITS.exec(what) ?? [];
     const [own, ...more] = all.split(", ").filter((path) => added.some((one) => isIn(path, one)));
-    const [, start = "", said = ""] = /^(\s*add )(.+)$/.exec(lines[line - 1] ?? "") ?? [];
+    const [, start = "", said = ""] =
+      /^(\s*(?:add|create) )(.+)$/i.exec(lines[line - 1] ?? "") ?? [];
     const arrow = readArrow(said);
     if (own !== undefined && more.length === 0 && arrow) {
       const [from, to] = [arrow.from, arrow.to].map((end) => (end === name ? own : end));

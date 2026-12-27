@@ -70,7 +70,8 @@ export function whereTo(path: string, given: Given, whose = "Its"): string | und
   }
   const verb = first.names.length === 1 ? "stands" : "stand";
   const others = more.map(
-    ({ page, names }) => `, and ${whose.toLowerCase()} ${listed(names)} on "${page}"`,
+    ({ page, names }, k) =>
+      `${k < more.length - 1 ? "," : ", and"} ${whose.toLowerCase()} ${listed(names)} on "${page}"`,
   );
   return `${whose} ${listed(first.names)} ${verb} on "${first.page}" now${others.join("")}.`;
 }
