@@ -118,6 +118,8 @@ export class Surface {
   looks: Looks;
   /** How much one sees of an arrow only because somebody else has just drawn it, from 0 to 1. */
   shareOfNew: (name: string) => number = () => 0;
+  /** On paper, every arrow of the board is shown at once. */
+  showsAll = false;
   /** The states in which somebody else has just drawn something that one doesn't see. */
   news: () => readonly News[] = () => [];
 
@@ -132,6 +134,7 @@ export class Surface {
   forPaper(looks: Looks): Surface {
     const own = this.inView(looks);
     const paper = new Surface(this.strokes, own, QUIET);
+    paper.showsAll = true;
     paper.sheets.follow(this.copy.shown, own);
     paper.sheets.put(new Map(this.sheets.all.map(({ name, place }) => [name, place])));
     paper.sentences.follow(this.copy.notes.values(), own);

@@ -4,9 +4,10 @@
 import type { ActiveNote } from "#board/beside";
 import type { Lies, Notes } from "#board/rows";
 import { SIDE_LEAD, SIDE_WORDS } from "#board/settle";
-import { type Ask, asksIn } from "#bones/lines";
+import { arrowLine, type Ask, asksIn } from "#bones/lines";
 import { readArrow, rowsIn } from "#bones/text";
 import { entries } from "#bones/tree";
+import { seek } from "#bones/address";
 import { bare, head, readFact, split } from "#bones/words";
 
 export type Task = readonly [number, string];
@@ -78,8 +79,12 @@ export function splitBoardLines(lies: Lies, lines: string): readonly [readonly T
     rememberNote(notes, n.says);
   }
   const state: SplitState = [out, tasks, top, inner, notes];
+  const isKnown = (name: string): boolean => typeof seek(lies.tree, bare(name)) === "object";
   for (const ask of asksIn(lines)) {
-    if (!readArrow(ask.said) && !takeDirectBoardLine(ask, state)) {
+    const arrow = arrowLine(ask.said, isKnown);
+    if (arrow !== undefined) {
+      out[ask.line - 1] = arrow;
+    } else if (!readArrow(ask.said) && !takeDirectBoardLine(ask, state)) {
       takeSideFromChange(ask, state);
     }
   }
@@ -194,6 +199,7 @@ function takeAddSide(
     }
     return;
   }
+  const target = rawAddr.startsWith('"') && /[:.,]/.test(name) ? rawAddr : name;
   top.add(name);
   for (const r of ask.below) {
     const child = bare(head(r.text)[0]);
@@ -201,7 +207,7 @@ function takeAddSide(
       inner.add(child);
     }
   }
-  stripSides(ask.line, "add", rawAddr, name, parts, state);
+  stripSides(ask.line, "add", rawAddr, target, parts, state);
 }
 
 function isQuotedSideEdit(

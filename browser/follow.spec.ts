@@ -219,8 +219,10 @@ interface Signs {
   readonly seats: readonly { readonly handEars: ReadonlySet<(hand: object) => void> }[];
 }
 test("nobody is there twice, and with many there is a number", async ({ page }) => {
+  await page.setViewportSize({ width: 2400, height: 760 });
   const [, ben] = await Board.together(page, textOf(6));
-  const signs = ben.part("people").getByRole("button");
+  const signs = ben.part("people > button:not(.more)");
+  const more = ben.part("more");
   await expect(signs).toHaveCount(1);
   const comes = (names: readonly string[], window = "window"): Promise<void> =>
     page.evaluate(
@@ -244,10 +246,29 @@ test("nobody is there twice, and with many there is a number", async ({ page }) 
   await expect(signs).toHaveCount(5);
   await comes(["Gus", "Hana"]);
   await expect(signs).toHaveCount(5);
-  await expect(ben.part("more")).toHaveText("+2");
+  await expect(more).toHaveText("+2");
   // The one who came first stands at the edge, and stays there.
   await expect(signs.last()).toHaveAccessibleName("Follow Ada");
   await expect(signs.first()).toHaveText("F");
+  // Below 1,100 pixels, at most two signs stand there, with the followed one among them, and a press lists all.
+  await page.setViewportSize({ width: 1600, height: 760 });
+  await expect(signs).toHaveCount(2);
+  await expect(more).toHaveText("+5");
+  await more.click();
+  const roster = ben.part("roster");
+  await expect(roster).toBeVisible();
+  await expect(roster.getByRole("button")).toHaveCount(7);
+  await roster.getByRole("button", { name: "Eve" }).click();
+  await expect(roster).toBeHidden();
+  await isFollowed(ben, "Eve");
+  await expect(signs).toHaveCount(2);
+  await expect(signs.last()).toHaveAccessibleName("Follow Ada");
+  await expect(signs.first()).toHaveAccessibleName("You follow Eve");
+  await more.click();
+  await expect(roster.getByRole("button", { name: "Eve" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(roster).toBeHidden();
+  await isFollowed(ben, "Eve");
 });
 
 test("a thumb follows somebody, and one finger ends it", async ({ page, browserName }) => {

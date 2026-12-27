@@ -1,7 +1,7 @@
 // A hand deletes a box: all that changes then, and what the board says about it.
 import { away } from "#board/away";
 import { clear } from "#board/clear";
-import type { Change } from "#bones/act";
+import type { Change, Did } from "#bones/act";
 import { around, nameIn } from "#bones/address";
 import { change } from "#bones/change";
 import type { Tree } from "#bones/tree";
@@ -19,6 +19,27 @@ export function gone(tree: Tree, path: string): Gone {
   const left = clear(change(tree, changes).tree, around(path));
   const whole = changes.length > 1 ? true : undefined;
   return { changes: [...changes, ...left], whole, says: whereTo(path, given) };
+}
+
+/** One sentence for a deleted page whose parts moved elsewhere, or `undefined` when its steps say enough. */
+export function onePageGone(
+  before: Tree,
+  after: Tree,
+  did: readonly Did[],
+): readonly string[] | undefined {
+  if (did.length <= 1 || after.boxes.length !== before.boxes.length - 1) {
+    return undefined;
+  }
+  const removed = before.boxes.filter((b) => !after.boxes.some((a) => a.name === b.name));
+  const page = removed.length === 1 ? removed[0]?.name : undefined;
+  if (page === undefined || !did.some(({ done }) => done.do === "remove" && done.box === page)) {
+    return undefined;
+  }
+  const where = whereTo(page, away(before, page).given);
+  if (where === undefined) {
+    return undefined;
+  }
+  return [`${page} is gone, and ${where[0]?.toLowerCase() ?? ""}${where.slice(1, -1)}`];
 }
 
 /** So many names one reads at a glance. */

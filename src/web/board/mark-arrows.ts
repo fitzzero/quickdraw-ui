@@ -1,7 +1,7 @@
 // The arrows over the pages, with what they do. Words are always as large, however far away one is.
 import { PAD } from "#board/words-on-arrows";
 import type { Letters } from "#skin/skin";
-import { drawArrow } from "#web/board/arrow-lines";
+import { arrowNearOf, drawArrow } from "#web/board/arrow-lines";
 import { wordsSeen } from "#web/board/arrow-words";
 import { type Lead, leadsSeen, sharesOn } from "#web/board/arrows";
 import type { Field } from "#web/board/field";
@@ -25,8 +25,10 @@ export function markArrows(
   // What the hand means lies on top, and all of it is strong. So one can follow it wherever others cross it.
   const seen = leadsSeen(surface, shareOf);
   const leads = [...seen].sort((one, two) => +isMeant(one) - +isMeant(two));
+  const near = arrowNearOf(over.view.zoom);
   for (const lead of leads) {
-    const color = faded(isMeant(lead) ? hand : arrows, shareOf(lead));
+    const pale = isMeant(lead) ? 1 : 0.45 + 0.55 * near;
+    const color = faded(isMeant(lead) ? hand : arrows, shareOf(lead) * pale);
     drawArrow(over, lead.path, isMeant(lead) ? { color, line: 3 } : { color, quiet: lead.quiet });
   }
   // No line goes through words. Those of an arrow can only lie on others while the hand means it.

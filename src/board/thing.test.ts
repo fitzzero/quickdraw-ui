@@ -59,10 +59,8 @@ it("is as large as itself, at the place where somebody presses", () => {
     "Picture: picture, 120 x 120, bottom middle",
   ]);
 });
-it("asks what it says or what it's called, unless it's a plain box or a picture", () => {
-  expect([undefined, ...KINDS].filter((kind) => !asks(kind))).toEqual([
-    ...[undefined, "picture", "model"],
-  ]);
+it("asks what it says or what it's called, unless it's a plain box", () => {
+  expect([undefined, ...KINDS].filter((kind) => !asks(kind))).toEqual([undefined]);
 });
 it("goes into the state that one looks at, right before a box that one sees there", () => {
   const text = `Page: screen, 390 x 844

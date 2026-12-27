@@ -36,10 +36,10 @@ export const sizeOf = (thing: Thing): Size =>
   thing === undefined ? BOX : (SIZES[thing] ?? (isPart(thing) ? PART : BOX));
 
 /**
- * Whoever has just made it says right away what it says, or what it's called: whatever has words, a page, and a part of a
- * back end. A plain box doesn't ask, because one often draws several of them in a row.
+ * Whoever has just made it says right away what it says, or what it's called: everything that shows words or a name,
+ * and a plain box doesn't, because one often draws several of them in a row.
  */
-export const asks = (thing: Thing): boolean => speaks(thing) || thing === "screen" || isPart(thing);
+export const asks = (thing: Thing): boolean => thing !== undefined;
 /** So high are words at least, however flat somebody pulls them. Everything else is as high as the hand says. */
 export const leastHighOf = (thing: Thing): number | undefined =>
   speaks(thing) ? sizeOf(thing).high : undefined;

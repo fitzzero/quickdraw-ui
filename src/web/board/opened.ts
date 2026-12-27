@@ -120,6 +120,7 @@ export class Opened {
       this.refresh();
     }
     panel.bars.fit(wide);
+    company.fit(wide);
     const { covered } = company.voices;
     panel.fitCorners(covered.right);
     const { top, bottom } = panel.covered;

@@ -259,6 +259,18 @@ it.each<[line: string, ...says: readonly string[]]>([
     'add Bar."Next.js": text',
     'line 1: words with . : , / or quotes need a name of their own, like Hint: text "Next.js"',
   ],
+  [
+    'add Details."Mon–Fri 9:00–18:00": text',
+    'line 1: words with . : , / or quotes need a name of their own, like Hint: text "Mon–Fri 9:00–18:00"',
+  ],
+  [
+    '"Mon–Fri 9:00–18:00": text',
+    'line 1: words with . : , / or quotes need a name of their own, like add Hint: text "Mon–Fri 9:00–18:00"',
+  ],
+  ["Send -> Confirm: opens it", "new arrow Send -> Confirm: opens it"],
+  ["arrow Send -> Confirm: opens it", "new arrow Send -> Confirm: opens it"],
+  ["connect Send -> Confirm: opens it", "new arrow Send -> Confirm: opens it"],
+  ["add arrow Send -> Confirm: opens it", "new arrow Send -> Confirm: opens it"],
   ["add Send -> Nowhere", 'line 1: no box is called "Nowhere"'],
   [
     "set Cancel -> Confirm: ends at Details",

@@ -197,6 +197,17 @@ const mistakes: readonly (readonly [text: string, left: string, ...wrong: readon
   ['Save\n"Nothing here.": text', "Save", `line 2: ${WORDS_NEED_A_NAME} "Nothing here."`],
   ['Save\n"x -> y": text', "Save", `line 2: ${WORDS_NEED_A_NAME} "x -> y"`],
   [
+    'Home\n  "Mon–Fri 9:00–18:00": text',
+    "Home",
+    `line 2: ${WORDS_NEED_A_NAME} "Mon–Fri 9:00–18:00"`,
+  ],
+  [
+    'Home\n  "Save: now": button',
+    "Home",
+    'line 2: words with . : , / or quotes need a name of their own, like Hint: button "Save: now"',
+  ],
+  ['Home\n  "Say \\"hi\\"": text', "Home", `line 2: ${WORDS_NEED_A_NAME} "Say \\"hi\\""`],
+  [
     '"Save": button\n"Save": button',
     '"Save": button',
     `line 2: "Save" is already there, give one of them another name`,
