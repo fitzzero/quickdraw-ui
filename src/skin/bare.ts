@@ -26,7 +26,7 @@ export const bare: Omit<Skin, "paper" | "dark"> = {
     picture: { wide: 28, high: 28, line, round, crossed: true },
     model: { wide: 120, high: 90, line, round, crossed: true },
     button: { pad: [3, 12], high: FINGER, line, round, middle: true, words: { weight: 700 } },
-    link: { pad: [3, 8], high: 28, line, round, fill: NONE },
+    link: { pad: [3, 8], high: 28, line, round },
     // Below 16, an iPhone zooms in when somebody taps on it.
     field: { pad: [0, 12], wide: 120, high: FINGER, line, round, words: { size: 16 } },
     toggle: { pad: [3, 0], wide: 48, high: FINGER, line, round },

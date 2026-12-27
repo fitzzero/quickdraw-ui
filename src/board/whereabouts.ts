@@ -62,7 +62,7 @@ export function touchedBy(
   return [...own, ...put.filter((name) => !own.has(name) && isInRow(find(name)?.rect))];
 }
 /** The pages that changes are about, by the names that they have after the last one. */
-function pagesIn(changes: readonly Change[]): readonly string[] {
+export function pagesIn(changes: readonly Change[]): readonly string[] {
   const pages = new Set<string>();
   for (const one of changes) {
     if ("arrow" in one) {

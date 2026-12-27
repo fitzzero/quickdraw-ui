@@ -15,8 +15,8 @@
         --soft: light-dark(#6a675f, #898d97);
         --line: light-dark(#c6c2b8, #3b3e46);
         --hand: light-dark(#17181b, #eceae3);
-        --tint: light-dark(#e4e1d9, #3a3d46);
-        --shadow: light-dark(#2a271f24, #00000080);
+        --tint: color-mix(in srgb, var(--hand) 14%, var(--raised));
+        --shadow: light-dark(#00000022, #00000080);
         font:
           15px/22px system-ui,
           sans-serif;
@@ -175,7 +175,9 @@
 
       footer {
         grid-area: footer;
-        padding: 0 0 2px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding: 0 8px 2px 0;
       }
       #choices {
         display: flex;
@@ -194,6 +196,9 @@
         font-size: 13px;
         font-weight: 400;
         color: var(--soft);
+      }
+      #inks {
+        padding-left: 6px;
       }
       #later {
         padding: 4px 14px;
@@ -284,12 +289,14 @@
           padding: 10px 14px 6px 28px;
         }
         footer {
+          min-height: 60px;
+          padding: 0 20px 12px 28px;
+        }
+        #says {
           display: flex;
           flex-wrap: wrap;
           align-items: center;
           gap: 0 16px;
-          min-height: 60px;
-          padding: 0 28px 12px;
         }
         #choices {
           flex-wrap: wrap;
@@ -379,8 +386,11 @@
     <!-- No main of its own: the page that is drawn in it has one. -->
     <div id="stage"></div>
     <footer>
-      <div id="choices"></div>
-      <p id="later"></p>
+      <div id="says">
+        <div id="choices"></div>
+        <p id="later"></p>
+      </div>
+      <div id="inks" role="group" aria-label="Ink"></div>
     </footer>
     <nav id="strip" aria-label="All pages"></nav>
     <button class="switch icon" id="back" aria-label="Back to the lab">

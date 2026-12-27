@@ -7,6 +7,10 @@
     <title>One of two at a board</title>
     <link rel="icon" href="data:," />
     <style>
+      :root {
+        --raised: light-dark(#fcfbf8, #17181c);
+        --ink: light-dark(#17181b, #eceae3);
+      }
       html,
       body {
         height: 100%;
@@ -30,8 +34,8 @@
         font:
           14px/20px system-ui,
           sans-serif;
-        color: light-dark(#17181b, #eceae3);
-        background: light-dark(#fcfbf8e0, #17181ce0);
+        color: var(--ink);
+        background: color-mix(in srgb, var(--raised) 88%, transparent);
       }
       h1 {
         flex: 1;
@@ -43,31 +47,6 @@
         align-items: center;
         gap: 5px;
         white-space: nowrap;
-      }
-      #inks {
-        display: flex;
-      }
-      #inks button {
-        display: grid;
-        place-items: center;
-        width: 20px;
-        height: 44px;
-        padding: 0;
-        border: 0;
-        background: none;
-        cursor: pointer;
-        touch-action: manipulation;
-      }
-      #inks button::before {
-        content: "";
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        background: var(--own);
-      }
-      #inks [aria-pressed="true"]::before {
-        outline: 1.5px solid var(--own);
-        outline-offset: 2px;
       }
     </style>
   </head>

@@ -274,15 +274,24 @@ export class Hand {
     }
     this.cancel();
   }
-  /** One press selects. A finger needn't hurry for the next one. */
-  private click({ target, noted, led, reach, at }: Press, { timeStamp }: PointerEvent): void {
-    const { surface, desk, clicked } = this;
+  private click(press: Press, { timeStamp }: PointerEvent): void {
+    const { target, noted, led } = press;
+    const { surface } = this;
     const words = noted ?? led;
-    if (words !== undefined) {
-      const isAgain = words === surface.selected && desk.canDraw;
-      (isAgain ? desk.change : surface.note.bind(surface))(words);
+    // While somebody writes in a thread, a press on a box is for that.
+    if (surface.talk?.point(words === undefined ? target?.path : undefined)) {
       return;
     }
+    if (words === undefined) {
+      this.clickBox(press, timeStamp);
+    } else {
+      const isAgain = words === surface.selected && this.desk.canDraw;
+      (isAgain ? this.desk.change : surface.note.bind(surface))(words);
+    }
+  }
+  /** One press selects. A finger needn't hurry for the next one. */
+  private clickBox({ target, reach, at }: Press, timeStamp: number): void {
+    const { surface, desk, clicked } = this;
     const path = target?.path;
     const isSoon = path === clicked.path && timeStamp - clicked.when < TWICE;
     this.clicked = { path: path ?? "", when: timeStamp };

@@ -284,3 +284,35 @@ test("whoever may only look can copy, and nothing else", async ({ page }) => {
   expect(await chat.pasted()).toContain("Shop: screen, 390 x 844");
   expect(ada.errors).toEqual([]);
 });
+
+test("with a thread open, these keys are for whatever has the focus", async ({ page }) => {
+  const board = await Board.with(page, SHOP, PLACES);
+  const [field, word] = [board.part("threads textarea"), board.part("word p")];
+  await board.press(await board.spot("Home.Side.Save"));
+  await page.keyboard.press("/");
+  await board.type("Something about dragons");
+  await expect(word).toHaveText("Something about dragons");
+  const before = await board.kept();
+  // Words that somebody has marked in there, although a box is selected on the board.
+  await word.dblclick({ position: { x: 20, y: 8 } });
+  await press(board, COPY);
+  await press(board, CUT);
+  // Wherever one is in the panel, what one pastes goes into its field.
+  await press(board, PASTE);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(/^Something ?$/);
+  await press(board, PASTE);
+  await expect(field).toHaveValue(/^Something ?Something ?$/);
+  await page.keyboard.press("ControlOrMeta+a");
+  await press(board, CUT);
+  await expect(field).toHaveValue("");
+  expect(await board.kept()).toEqual(before);
+  // Back on the board, they are for the box, and the panel is still open.
+  await page.keyboard.press("Escape");
+  await expect(board.button("Name: Save")).toBeVisible();
+  await press(board, COPY);
+  await press(board, PASTE);
+  await expect(board.button("Name: Save 2")).toBeVisible();
+  await expect(board.part("threads")).toBeVisible();
+  expect(board.errors).toEqual([]);
+});

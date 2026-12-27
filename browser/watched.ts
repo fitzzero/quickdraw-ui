@@ -72,9 +72,9 @@ export class Watched {
   addAgent(): Promise<void> {
     return this.page.evaluate(() => {
       const bench = window as unknown as Bench;
-      const { room, all, constructor } = bench.agent as unknown as Record<string, object>;
+      const { table, all, constructor } = bench.agent as unknown as Record<string, object>;
       const Another = constructor as new (...of: readonly unknown[]) => Seat;
-      bench.other = new Another(room, all, { id: "ben", name: "Ben's agent", isAgent: true });
+      bench.other = new Another(table, all, { id: "ben", name: "Ben's agent", isAgent: true });
       bench.other.hand({ does: "thinks" });
     });
   }

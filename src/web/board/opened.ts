@@ -53,6 +53,10 @@ export class Opened {
     const cover = options.cover?.top ?? 0;
     this.panel = new Panel(root, this.field.element, gauge, cover, (press, isByHand) => {
       this.field.finish();
+      if (isByHand && this.surface.talk?.isWriting) {
+        // Whoever presses here is at the board again. But the press itself can begin another word.
+        this.panel.board.focus({ preventScroll: true });
+      }
       press();
       if (isByHand || !this.panel.focused) {
         this.takeFocus();
@@ -61,10 +65,13 @@ export class Opened {
     const { panel, field } = this;
     this.hand = new Hand(panel.canvas, surface, this.desk(), signal);
     this.keyboard = new Keyboard(surface, field, this.hand, panel, signal);
-    this.company = new Company(options.wire, { surface, field, panel }, signal, () => this.stop());
+    this.company = new Company(options.wire, { surface, field, panel }, signal, {
+      onLevel: () => this.stop(),
+      onRoom: () => this.resize(),
+    });
     this.company.paint(this.paint.colors);
-    const { others, bubbles } = this.company;
-    this.stage = new Stage(panel.canvas, surface, { field, others, bubbles }, this.paint, () =>
+    const { others, voices } = this.company;
+    this.stage = new Stage(panel.canvas, surface, { field, others, voices }, this.paint, () =>
       this.before(),
     );
     panel.paint(this.paint.tint);
@@ -113,10 +120,14 @@ export class Opened {
 
   // --- the focus
 
-  /** Keys belong to the board while somebody has to do with it, but not to one that only came into sight. */
+  /**
+   * Keys belong to the board while somebody has to do with it, but not to one that only came into sight. Whoever writes
+   * in a thread points at boxes, and goes on writing.
+   */
   private takeFocus(): void {
-    const { panel, field } = this;
-    if (!field.isOpen && !panel.bar.isTyping && panel.focused !== panel.board) {
+    const { panel, field, surface } = this;
+    const isTyping = field.isOpen || panel.bar.isTyping || surface.talk?.isWriting === true;
+    if (!isTyping && panel.focused !== panel.board) {
       panel.board.focus({ preventScroll: true });
     }
   }
@@ -157,16 +168,20 @@ export class Opened {
   }
   private resize(): void {
     const { surface, panel } = this;
+    const { voices, following } = this.company;
     panel.bar.fit();
     const { clientWidth: wide, clientHeight: high } = panel.board;
     const { top, bottom } = panel.covered;
     const isNarrow = wide < 640;
     // On a phone, a page is as wide as the window. There, what stands above it stays clear of the signs.
-    const signs = isNarrow && this.company.following.people.element.offsetHeight > 0 ? 32 : 0;
+    const hasSigns = voices.hasCorner || following.people.element.offsetHeight > 0;
+    const signs = isNarrow && hasSigns ? 32 : 0;
+    const { covered } = voices;
+    const low = Math.max(bottom, covered.bottom);
     // Above a page, there is its name.
     surface.pane = {
       ...{ wide, high, top: top + (isNarrow ? 38 : 46) + signs },
-      ...{ bottom: bottom + (isNarrow ? 10 : 14), side: isNarrow ? 10 : 24 },
+      ...{ bottom: low + (isNarrow ? 10 : 14), side: isNarrow ? 10 : 24, right: covered.right },
     };
     if (!this.hasLooked && surface.sheets.all.length === 0) {
       surface.begin();

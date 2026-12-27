@@ -158,11 +158,12 @@ function looksOfKind({ kinds }: Skin, { box, holds }: Seen): readonly (Look | un
     return [own];
   }
   const plain = kinds[holds ? (box.row ? "row" : "column") : "box"];
-  return [plain, own && colorsOf(own)];
+  return [plain, own && partOf(own, true)];
 }
-const COLORS = ["fill", "edge", "ink", "pressed", "off", "on"] as const satisfies (keyof Colors)[];
-const colorsOf = (look: Look): Look =>
-  Object.fromEntries(COLORS.flatMap((color) => (color in look ? [[color, look[color]]] : [])));
+const COLORS: Record<keyof Colors, 1> = { fill: 1, edge: 1, ink: 1, pressed: 1, off: 1, on: 1 };
+/** Only the colors of a look, or everything but them. */
+const partOf = (look: Look, isColor: boolean): Look =>
+  Object.fromEntries(Object.entries(look).filter(([name]) => name in COLORS === isColor));
 
 /** What fits a box, the strongest last. */
 function looksOf(skin: Skin, seen: Seen): readonly Look[] {
@@ -234,22 +235,31 @@ function newLook(skin: Skin, seen: Seen): Full {
 }
 
 type Named<T> = Readonly<Record<string, T | undefined>>;
-/** Each look with these colors in place of its own. */
-function dye(looks: Named<Look> = {}, colors: Named<Colors> = {}): Readonly<Record<string, Look>> {
+/** Each look with these colors. With `isAnew`, whatever they speak about has no other ones. */
+function dye(
+  looks: Named<Look> = {},
+  colors: Named<Colors> = {},
+  isAnew = false,
+): Readonly<Record<string, Look>> {
   const names = new Set([...Object.keys(looks), ...Object.keys(colors)]);
-  return Object.fromEntries([...names].map((name) => [name, { ...looks[name], ...colors[name] }]));
+  return Object.fromEntries(
+    [...names].map((name) => {
+      const [look = {}, own] = [looks[name], colors[name]];
+      return [name, { ...(isAnew && own ? partOf(look, false) : look), ...own }];
+    }),
+  );
 }
 /** All colors of a skin, for the day or for the night. */
 export type Side = NonNullable<Skin["dark"]>;
-/** A skin with these colors. All of its sizes stay. */
-export function dyed(skin: Omit<Skin, "paper" | "dark">, side: Side): Skin {
+/** A skin with these colors. All of its sizes stay, and all colors that these say nothing about. */
+export function dyed(skin: Omit<Skin, "paper" | "dark">, side: Side, isAnew = false): Skin {
   const { kinds, boxes, many = {}, low = {}, inOver = {}, over = {}, ...others } = skin;
   const { paper, kinds: ownKinds, boxes: ownBoxes, ...layers } = side;
   return {
     ...others,
     paper,
-    ...dye({ many, low, inOver, over }, { ...layers }),
-    kinds: dye(kinds, ownKinds),
+    ...dye({ many, low, inOver, over }, { ...layers }, isAnew),
+    kinds: dye(kinds, ownKinds, isAnew),
     // Whoever lays out a page looks for the addresses of all boxes when there are any of these.
     ...((boxes ?? ownBoxes) && { boxes: dye(boxes, ownBoxes) }),
   };

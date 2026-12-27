@@ -61,6 +61,8 @@ function holdTimers(isOn: boolean): void {
   if (!host.held) {
     const [set, clear] = [window.setTimeout.bind(window), window.clearTimeout.bind(window)];
     const waiting = new Map<number, readonly [() => void, number]>();
+    /** What those are called that have waited, once they are the browser's own. */
+    const own = new Map<number, number>();
     let [isHolding, next] = [false, 0];
     window.setTimeout = ((then: TimerHandler, time = 0, ...rest: readonly unknown[]) => {
       if (isHolding && time >= 200 && typeof then === "function") {
@@ -72,6 +74,7 @@ function holdTimers(isOn: boolean): void {
     window.clearTimeout = ((id?: number) => {
       if (id !== undefined && id < 0) {
         waiting.delete(id);
+        clear(own.get(id));
       } else {
         clear(id);
       }
@@ -80,8 +83,8 @@ function holdTimers(isOn: boolean): void {
       hold: (now) => {
         isHolding = now;
         if (!now) {
-          for (const [then, time] of waiting.values()) {
-            set(then, time);
+          for (const [id, [then, time]] of waiting) {
+            own.set(id, set(then, time));
           }
           waiting.clear();
         }
@@ -119,10 +122,10 @@ export class Board {
     page.on("pageerror", (error) => this.errors.push(String(error.stack ?? error)));
   }
   /** Opens an empty board, for a mouse or for a finger. Only Chrome lets a test move a finger. */
-  static async open(page: Page, isFinger = false): Promise<Board> {
+  static async open(page: Page, isFinger = false, query = ""): Promise<Board> {
     const touch = isFinger ? await page.context().newCDPSession(page) : undefined;
     const board = new Board(page, touch);
-    await page.goto("/board/index.html");
+    await page.goto(`/board/index.html${query}`);
     await expect(page.getByText("Draw. A line, to write on.")).toBeVisible();
     return board;
   }
@@ -218,6 +221,12 @@ export class Board {
     await this.rest();
     return (await this.see(at)) !== undefined;
   }
+  /** The middle of a box and its dot, if one sees it. Somebody else can take it away at any moment. */
+  async hold(at: string): Promise<readonly [box: Point, dot: Point] | undefined> {
+    await this.rest();
+    const rect = await this.see(at);
+    return rect && [[rect.x + rect.wide / 2, rect.y + rect.high / 2], this.dotOf(rect)];
+  }
   /** Where a box is in the window. */
   async where(at: string): Promise<Rect> {
     await this.rest();
@@ -242,7 +251,9 @@ export class Board {
   }
   /** The dot beside a selected box, that an arrow comes out of. For a finger it's at the lower corner. */
   async dot(at: string): Promise<Point> {
-    const { x, y, wide, high } = await this.where(at);
+    return this.dotOf(await this.where(at));
+  }
+  private dotOf({ x, y, wide, high }: Rect): Point {
     return [x + wide + 18, this.isFinger ? y + high + 9 : y + high / 2];
   }
   /** Two pictures later, everything has arrived. */
@@ -322,7 +333,7 @@ export class Board {
     const touchPoints = points.map(([x, y], id) => ({ x, y, id }));
     await this.touch?.send("Input.dispatchTouchEvent", { type, touchPoints });
   }
-  button(name: string): Locator {
+  button(name: string | RegExp): Locator {
     return this.frame.getByRole("button", { name, exact: true });
   }
   /** Something that one sees over the board. */

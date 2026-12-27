@@ -1,6 +1,5 @@
 // Draws the board, one picture for each frame in which something has changed. In between it does nothing.
 import type { View } from "#board/view";
-import type { Bubbles } from "#web/board/bubbles";
 import type { Field } from "#web/board/field";
 import { mark } from "#web/board/marks";
 import type { Others } from "#web/board/others";
@@ -8,6 +7,7 @@ import { type Paint, READABLE } from "#web/board/paint";
 import { Painting } from "#web/board/painting";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import type { Voices } from "#web/board/voices";
 import { type BoardPainter, newBoardPainter } from "#web/letters/painter";
 
 /** In so many milliseconds, the view or a page does two thirds of its way. */
@@ -20,7 +20,7 @@ export class Stage {
   private readonly surface: Surface;
   private readonly field: Field;
   private readonly others: Others;
-  private readonly bubbles: Bubbles;
+  private readonly voices: Voices;
   /** Called before each picture. */
   private readonly before: () => void;
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -38,12 +38,12 @@ export class Stage {
   constructor(
     canvas: HTMLCanvasElement,
     surface: Surface,
-    parts: { readonly field: Field; readonly others: Others; readonly bubbles: Bubbles },
+    parts: { readonly field: Field; readonly others: Others; readonly voices: Voices },
     paint: Paint,
     before: () => void,
   ) {
     [this.canvas, this.surface, this.before] = [canvas, surface, before];
-    [this.field, this.others, this.bubbles] = [parts.field, parts.others, parts.bubbles];
+    [this.field, this.others, this.voices] = [parts.field, parts.others, parts.voices];
     this.paint = paint;
     this.painting = new Painting(paint);
     this.painter = this.newPainter();
@@ -121,8 +121,8 @@ export class Stage {
       this.zoom = surface.view.zoom;
       this.restsAt = time + REST;
     }
-    // The field can be in one of them.
-    this.bubbles.place();
+    // The field can be in one of their bubbles.
+    this.voices.place();
     this.field.place();
     this.others.place();
     const [wide, high] = [pane.wide, pane.high].map((size) => Math.round(size * paint.density));

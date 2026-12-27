@@ -60,7 +60,7 @@ function sideOf({ own = {}, ...shades }: Shades): Side {
     ...{ row: drawn, column: drawn, box: drawn, picture: drawn, model: drawn },
     ...{ service: drawn, database: drawn, files: drawn, queue: drawn, job: drawn, external: drawn },
     button: { ...press, off, on: isOn },
-    link: { edge: press.edge, ink: press.ink, off: { ...off, fill: NONE }, on: isOn },
+    link: { fill: NONE, edge: press.edge, ink: press.ink, off: { ...off, fill: NONE }, on: isOn },
     field: open,
     toggle: { ...open, pressed: press.pressed },
   };
@@ -73,11 +73,11 @@ function sideOf({ own = {}, ...shades }: Shades): Side {
     over: top,
   };
 }
-/** The bones in this ink, or another skin. All sizes stay, and what a skin says about single boxes. */
+/** The bones in this ink, or another skin. All sizes stay, and whatever a skin says about single boxes. */
 export const inked = (ink: Ink, skin: typeof bare & Pick<Skin, "dark"> = bare): Skin => {
   const boxes = skin.dark?.boxes;
   return {
-    ...dyed(skin, sideOf(ink.day)),
+    ...dyed(skin, sideOf(ink.day), true),
     dark: { ...sideOf(ink.night), ...(boxes && { boxes }) },
   };
 };
@@ -141,8 +141,8 @@ const violet: Ink = {
       kinds: {
         field: { fill: 0xffffffff, edge: 0x8b9ac0ff, off: GRAY.day },
         link: {
-          ...{ ink: 0x3d33b8ff, off: { ...GRAY.day, fill: NONE } },
-          on: { fill: 0xd9d5f7ff, edge: NONE, ink: 0x2c2495ff },
+          ...{ fill: NONE, ink: 0x3d33b8ff, off: { ...GRAY.day, fill: NONE } },
+          on: { fill: 0xd9d5f7ff, edge: 0xd9d5f7ff, ink: 0x2c2495ff },
         },
       },
       many: { pressed: 0xcdd8f0ff },
@@ -171,8 +171,8 @@ const violet: Ink = {
       kinds: {
         field: { fill: 0x15141cff, edge: 0x8f82bdff, off: GRAY.night },
         link: {
-          ...{ ink: 0xc5b6ffff, off: { ...GRAY.night, fill: NONE } },
-          on: { fill: 0x3a3357ff, edge: NONE, ink: 0xf1edffff },
+          ...{ fill: NONE, ink: 0xc5b6ffff, off: { ...GRAY.night, fill: NONE } },
+          on: { fill: 0x3a3357ff, edge: 0x3a3357ff, ink: 0xf1edffff },
         },
       },
       many: { pressed: 0x3a3357ff },
