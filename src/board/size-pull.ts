@@ -27,6 +27,7 @@ export class SizePull {
   /** They only depend on the page, and while somebody pulls, that's always the one from before. */
   private known: { readonly laid: Laid; readonly box: string; readonly all: Sizes } | undefined;
 
+  /** For a new box, nothing comes back when it isn't as large as anything. It's on the page already as it is. */
   pull(laid: Laid, box: string, pulled: Pulled): Sized | undefined {
     const { ways, off, isDrawn } = pulled;
     /** What it only seemed to be as large as. */
@@ -40,6 +41,10 @@ export class SizePull {
           : undefined,
       );
       const clicked = ways.filter((way) => as[way]);
+      if (isDrawn && clicked.length === 0) {
+        this.keep(as);
+        return undefined;
+      }
       const large = ways.reduce((now, way) => {
         const [first, long] = [start(now, way), size(now, way)];
         const by = off && !isDrawn ? this.follow(way, long, off[way]) : long;
@@ -51,11 +56,14 @@ export class SizePull {
       });
       const lies = clicked.filter((way) => reading && !isAsLarge(reading, as[way], way));
       if (lies.length === 0) {
-        BOTH.forEach((way) => this.holds[way].keep(as[way]));
+        this.keep(as);
         return reading && { reading, as };
       }
       lies.forEach((way) => as[way] && wrong.add(as[way]));
     }
+  }
+  private keep(as: Sized["as"]): void {
+    BOTH.forEach((way) => this.holds[way].keep(as[way]));
   }
   /** Where it clicks into nothing, its size goes in steps. That one is the same for as long as the hand holds still. */
   private follow(way: Way, long: number, { tremble }: Off): number {

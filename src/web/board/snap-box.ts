@@ -4,7 +4,7 @@ import { type Laid, numberOf } from "#board/lay";
 import type { Reading } from "#board/reading";
 import type { Point, Rect, Way } from "#board/rect";
 import { type Pulled, SizePull } from "#board/size-pull";
-import { BESIDE, offBy } from "#board/snap";
+import { BESIDE, type Off, offBy } from "#board/snap";
 import { around, entryAt } from "#bones/address";
 import { type Clicked, type Reach, Snapping } from "#web/board/snapping";
 
@@ -61,9 +61,10 @@ export class BoxSnapping extends Snapping {
 
   private offFor(shares: Shares): Pulled["off"] {
     const { most, surface } = this;
-    const [across, down] = ([0, 1] as const).map((way) => shares.get(way) ?? 1) as [number, number];
     const { zoom } = surface.view;
-    return most === undefined ? undefined : [offBy(most / across, zoom), offBy(most / down, zoom)];
+    // In the middle of its room, a box gets larger by two pixels for each one of the hand.
+    const offIn = (way: Way): Off => offBy(most ?? 0, zoom * (shares.get(way) ?? 1));
+    return most === undefined ? undefined : [offIn(0), offIn(1)];
   }
   private seen(sized: Sized | undefined, ways: readonly Way[]): Clicked {
     const { zoom } = this.surface.view;

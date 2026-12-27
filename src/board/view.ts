@@ -144,6 +144,9 @@ export function freePlace(page: Rect, all: readonly Taken[], view: View, pane: P
   const [across, down] = [spots(0), spots(1)];
   // Somebody pulls meanwhile, and there can be many pages. So it stops where nothing better can come.
   for (const x of across) {
+    if (Math.abs(x - page.x) >= least) {
+      break;
+    }
     // Whatever is beside this place can't be in the way, however far up or down it goes.
     const others = all.filter((one) => !isApart({ ...page, x }, one, 0));
     for (const y of down) {

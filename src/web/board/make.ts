@@ -2,7 +2,7 @@
 // by itself. In a page, that's a box. Beside all pages, it can only be a page, a part of a back end, or a sentence.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
-import { pageAhead } from "#web/board/aim";
+import { MOUSE, pageAhead } from "#web/board/aim";
 import { DrawBox, type Making } from "#web/board/draw-box";
 import { DrawPage } from "#web/board/draw-page";
 import type { Desk, Press } from "#web/board/press";
@@ -44,14 +44,16 @@ export function planFor(press: Press, surface: Surface, desk: Desk): Plan | unde
       ? undefined
       : new PutThing(surface, target.sheet, reach, makingOf(tool, desk));
   }
+  const [thing, isAnywhere] = [tool.thing, tool.does === "page"];
   return standsAlone(tool)
-    ? new PutPage(surface, tool.thing, (box) => desk.made(box), reach)
+    ? new PutPage(surface, { thing, isAnywhere, onMade: (box) => desk.made(box) }, reach)
     : undefined;
 }
-/** A click with such a tool. */
+/** A click with such a tool. It does what one has seen before, and a finger hasn't seen anything. */
 export function put(press: Press, surface: Surface, desk: Desk): void {
-  const { tool, target, at } = press;
-  const plan = planFor(press, surface, desk);
+  const { tool, target, at, reach } = press;
+  const seen = reach === MOUSE ? (surface.plan as Plan | undefined) : undefined;
+  const plan = seen?.isOn(target?.sheet) ? seen : planFor(press, surface, desk);
   if (plan) {
     plan.move(surface.pointAt(at));
     plan.end();

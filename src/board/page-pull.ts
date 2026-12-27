@@ -46,6 +46,13 @@ export interface Placed extends Put {
 /** Whether a hand moves it, draws a new one from its corner on, or only presses somewhere. */
 export type How = "moved" | "drawn" | "pressed";
 
+/** What it could be in line with. */
+interface Beside {
+  readonly pages: readonly Other[];
+  readonly pulled: Pulled;
+  /** So far the dots are from each other. */
+  readonly apart: number;
+}
 /** A place for it in one direction, and what speaks against that. */
 interface Option {
   readonly at: number;
@@ -77,9 +84,13 @@ export class PagePull {
     const off = offBy(reach, view.zoom);
     const calm = this.follow(raw, off);
     const free = freePlace(calm, taken, view, pane);
-    const pulled = how === "drawn" ? CORNER : WHOLE;
+    const beside: Beside = {
+      pages: nearBy(around.pages, raw, view, pane),
+      pulled: how === "drawn" ? CORNER : WHOLE,
+      apart: dotsApart(view.zoom),
+    };
     const own = how === "moved" ? off : about(off);
-    let options = this.optionsAt(raw, calm, around, pulled, () => own);
+    let options = this.optionsAt(raw, calm, beside, () => own);
     // One that would hang out of the window goes back into it. But not where it's in line with others.
     const isThere = isAt(free, calm) || (isFree(calm, taken) && options.some(isInLine));
     if (!isThere) {
@@ -87,7 +98,7 @@ export class PagePull {
       const givesWay = (way: Way): boolean => start(free, way) !== start(calm, way);
       const from = { ...raw, x: givesWay(0) ? free.x : raw.x, y: givesWay(1) ? free.y : raw.y };
       const offIn = (way: Way): Off => (givesWay(way) ? about(off) : own);
-      options = this.optionsAt(from, free, around, pulled, offIn);
+      options = this.optionsAt(from, free, beside, offIn);
     }
     const { rect, guides, holds, best } = this.settle((isOut) => {
       const canBe = ([x, y]: Point): boolean => isFree({ ...raw, x, y }, taken);
@@ -99,9 +110,8 @@ export class PagePull {
       // The middle between two others can be at half of a pixel.
       const place = rounded({ ...raw, x, y }, 2);
       const lines = [found?.[0].line, found?.[1].line] as const;
-      const seen = lines.map((line) => ({ pulled, holds: line }));
-      const pages = nearBy(around.pages, place, view, pane);
-      return { rect: place, best: found, lines, guides: guidesFor(place, pages, seen) };
+      const seen = lines.map((line) => ({ pulled: beside.pulled, holds: line }));
+      return { rect: place, best: found, lines, guides: guidesFor(place, beside.pages, seen) };
     });
     return { rect, guides, holds, isThere: isThere && best !== undefined };
   }
@@ -109,17 +119,15 @@ export class PagePull {
   private optionsAt(
     from: Rect,
     calm: Rect,
-    { view, pane, ...around }: Around,
-    pulled: Pulled,
+    { pages, pulled, apart }: Beside,
     offIn: (way: Way) => Off,
   ): Options {
-    const pages = nearBy(around.pages, from, view, pane);
     return BOTH.map((way) => {
       const lines = [
         ...linesTo(way, from, pages, pulled),
         ...gapsTo(way, from, calm, pages, pulled),
       ];
-      return optionsOf(this.holds[way], start(from, way), lines, dotsApart(view.zoom), offIn(way));
+      return optionsOf(this.holds[way], start(from, way), lines, apart, offIn(way));
     });
   }
   /** The same for its right edge, its lower one, or both. `raw` is how large the hand has it. */

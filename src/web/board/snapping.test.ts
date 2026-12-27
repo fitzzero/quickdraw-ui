@@ -2,17 +2,21 @@
 // phone, and lines that the others see as well. And nothing of it with the key that lets go of everything.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { wrongHand } from "#board/check";
-import type { Point, Span } from "#board/rect";
-import { Dice } from "#board/robot";
+import type { Point, Rect, Span } from "#board/rect";
+import { Dice, tidyPage, treeOf } from "#board/robot";
+import { onPane } from "#board/view";
 import { writeText } from "#bones/text";
-import type { Act } from "#web/board/act";
+import { entries } from "#bones/tree";
+import type { Act, Over } from "#web/board/act";
 import { FINGER, MOUSE, type Reach, seenRect } from "#web/board/aim";
 import { Carry } from "#web/board/carry";
 import { DrawBox } from "#web/board/draw-box";
 import { DrawPage } from "#web/board/draw-page";
 import { surfaceWith } from "#web/board/fixture";
 import { gripsFor } from "#web/board/grips";
+import { planFor, put } from "#web/board/make";
 import { PlacePage } from "#web/board/place";
+import type { Desk } from "#web/board/press";
 import { PutPage } from "#web/board/put-page";
 import { PutThing } from "#web/board/put-thing";
 import type { Sheet } from "#web/board/sheets";
@@ -30,6 +34,7 @@ const HOME = `Home: screen, 390 x 844
   Photo: picture, 200 high
 `;
 const nothing = (): void => {};
+const PRESSING = { thing: undefined, isAnywhere: true, onMade: nothing };
 const sheetOf = (surface: Surface, name: string): Sheet => {
   const sheet = surface.sheetNamed(name);
   if (!sheet) {
@@ -87,7 +92,7 @@ describe("whoever puts three pages into a row without looking closely", () => {
       const surface = surfaceWith(HOME, { Home: [0, 0] });
       surface.view = { x: 700, y: 400, zoom: dice.pick([0.35, 0.5, 0.8]) };
       const press = (middle: number): number => {
-        const act = new PutPage(surface, undefined, nothing, reach);
+        const act = new PutPage(surface, PRESSING, reach);
         // Nobody sees the edges of a page that isn't there yet. So a hand is further off than when it carries one.
         act.move(roughly([middle, 422], by * 1.5, surface, dice));
         act.end();
@@ -128,6 +133,37 @@ describe("a box that somebody pulls", () => {
     letGo(surface, act);
     expect(writeText(surface.copy.shown)).toContain('"Save": button, 88 wide');
   });
+  it("never goes back and forth while the hand trembles, also where it grows to both sides", () => {
+    const dice = new Dice(9);
+    let count = 0;
+    for (let turn = 0; turn < 160; turn++) {
+      const page = tidyPage(turn);
+      const surface = surfaceWith(writeText(treeOf(page)), { Page: [0, 0] });
+      surface.view = { x: 195, y: 422, zoom: dice.pick([0.5, 1, 1.6]) };
+      const { path } = dice.pick(entries(treeOf(page)).filter((one) => one.path.includes(".")));
+      surface.pick(path);
+      const grip = dice.pick(gripsFor(surface));
+      const rect = seenRect(surface, path);
+      if (!grip || !rect) {
+        continue;
+      }
+      const sheet = sheetOf(surface, "Page");
+      const from: Point = [rect.x + rect.wide, rect.y + rect.high];
+      const act = new Stretching(surface, sheet, [grip], from, MOUSE);
+      const by = dice.from(-60, 60);
+      const seen = Array.from({ length: 12 }, () => {
+        const off = by + dice.from(-2, 2) / surface.view.zoom;
+        act.move([from[0] + off, from[1] + off]);
+        return JSON.stringify([act.tells.draft, act.tells.lines]);
+      });
+      const changes = seen.filter((one, k) => k > 0 && one !== seen[k - 1]);
+      expect(new Set(seen).size, `turn ${turn}, ${path}: ${seen.join("\n")}`).toBe(
+        changes.length + 1,
+      );
+      count += grip.share < 1 ? 1 : 0;
+    }
+    expect(count).toBeGreaterThan(5);
+  });
   it("is as high as the one below it when somebody draws it about as high", () => {
     const text = `Home: screen, 390 x 844
   Head: 60 high
@@ -152,10 +188,7 @@ const ACTS: Readonly<Record<string, (surface: Surface, reach: Reach) => readonly
     new PlacePage(surface, sheetOf(surface, "Cart"), [900, 20], reach),
     [905, 24],
   ],
-  "presses for a page": (surface, reach) => [
-    new PutPage(surface, undefined, nothing, reach),
-    [1155, 430],
-  ],
+  "presses for a page": (surface, reach) => [new PutPage(surface, PRESSING, reach), [1155, 430]],
   "draws a page": (surface, reach) => {
     const alone = { slack: 0, thing: undefined, onMade: nothing };
     return [new DrawPage(surface, [965, 6], alone, reach), [1200, 500]];
@@ -263,6 +296,34 @@ it("ticks when a box that somebody carries finds another place, but not when it'
   // On another page, that's something new.
   pull(surface, act, [600, 300]);
   expect(vibrate).toHaveBeenCalledTimes(2);
+});
+
+it("puts a page down exactly where one has seen it before the press, also where it only just holds on", () => {
+  const surface = newBoard();
+  const { tools } = surface;
+  tools.chooseBy("p");
+  const at: Point = [1160, 377];
+  const press = {
+    ...{ at: onPane(surface.view, surface.pane, at), reach: MOUSE, tool: tools.now },
+    ...{ target: undefined, edges: [] },
+  };
+  const desk = { made: nothing } as unknown as Desk;
+  const plan = planFor(press, surface, desk);
+  surface.plan = plan;
+  let seen: Rect | undefined;
+  const over = {
+    ...{ tint: {}, view: { zoom: 1 }, spans: nothing },
+    box: (rect: Rect) => {
+      seen = rect;
+    },
+  } as unknown as Over;
+  // Into the row, and then out of it by more than a new hand could be off.
+  plan?.move([1160, 360]);
+  plan?.move(at);
+  plan?.show(over);
+  put(press, surface, desk);
+  expect([seen?.x, seen?.y]).toEqual([960, 0]);
+  expect(placesOf(surface)["Page"]).toEqual([960, 0]);
 });
 
 it("puts a thing down as large as its neighbor, and one sees that before anybody has pressed", () => {
