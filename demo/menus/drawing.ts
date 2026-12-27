@@ -25,12 +25,12 @@ export default drawing({
     }),
     Add: button("Add").to("New plan", "opens"),
     Map: picture.rest,
-    Order: column.over("Plans").below("Sort").at("right")({
+    Order: column.wide(160).over("Plans").below("Sort").at("right")({
       Way: row.many({
         Says: text.rest,
       }),
     }),
-    "Plan menu": column.over("Plans").below("More").at("right")({
+    "Plan menu": column.wide(200).over("Plans").below("More").at("right")({
       "To the top": button("To the top").to("Plan menu", "closes"),
       Share: button("Share"),
       Help: link("What is a plan?"),
