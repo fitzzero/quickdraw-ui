@@ -4,126 +4,42 @@ import { expect, it, vi } from "vitest";
 import type { Change } from "#bones/act";
 import { writeText } from "#bones/text";
 import { type Box, entries, type Tree } from "#bones/tree";
+import { oddTree, withSame } from "#board/drawings";
+import { gone } from "#board/gone";
 import { Dice } from "#board/robot";
 import { Room } from "#board/room";
 import { clone, Way } from "#board/shaky";
+import { Strokes } from "#board/strokes";
+import { play, rest, Table } from "#board/table";
 import type { Sent } from "#board/wire";
-import { type Follow, Strokes } from "#board/strokes";
 
 vi.setConfig({ testTimeout: 60_000 });
 
 const BEGIN = "Home: screen, 390 x 844, 1 thick\n  Head: 2 thick\n  List: 3 thick\n";
-/** Whatever has been answered by now gets to where somebody waits for it. */
-async function rest(): Promise<void> {
-  for (let k = 0; k < 4; k++) {
-    // eslint-disable-next-line no-await-in-loop -- One after the other is what this is about.
-    await Promise.resolve();
-  }
-}
-
+/** Each box has a number of its own, whatever its name is and wherever it goes. */
 const marked = (tree: Tree): ReadonlyMap<number, string> =>
   new Map(entries(tree).map(({ box, path }) => [box.thick ?? -1, path]));
 
-/** Each box has a number of its own, whatever its name is and wherever it goes. */
-class Table {
-  room = new Room({ n: 0, text: BEGIN, beside: {} });
-  readonly ways = ["Ada", "Ben", "Cleo"].map((name) => new Way(name));
-  readonly pages: readonly Strokes[];
-  readonly drawn = new Set<number>();
-  private count = 100;
-  private readonly dice: Dice;
-
-  constructor(dice: Dice) {
-    this.dice = dice;
-    this.pages = this.ways.map((way) => {
-      let before = new Map<number, string>() as ReadonlyMap<number, string>;
-      const page: Strokes = new Strokes(way, {
-        say: () => {},
-        settle: (to: Follow) => {
-          const after = marked(page.copy.shown);
-          for (const [mark, path] of before) {
-            expect(to(path), `where ${path} went`).toBe(after.get(mark));
-          }
-          before = after;
-        },
-      });
-      page.open();
-      return page;
-    });
+/** Draws a box with this number, or changes one that is there. Says whether the box is there now. */
+function drawOne(page: Strokes, dice: Dice, thick: number): boolean {
+  const paths = [...marked(page.copy.shown).values()];
+  const inside = paths.filter((path) => path.includes("."));
+  const what = inside.length === 0 ? 0 : dice.next();
+  if (paths.length === 0) {
+    return false;
   }
-  draw(k: number): void {
-    const { dice } = this;
-    const page = this.pages[k] as Strokes;
-    const paths = [...marked(page.copy.shown).values()];
-    const inside = paths.filter((path) => path.includes("."));
-    const what = inside.length === 0 ? 0 : dice.next();
-    if (paths.length === 0) {
-      return;
-    }
-    const box: Box = { name: dice.pick(["Box", "Box", "Text", "Row"]), thick: ++this.count };
-    const any = dice.pick(paths);
-    const one = inside.length === 0 ? any : dice.pick(inside);
-    const change: Change =
-      what < 0.6
-        ? { do: "add", into: any, box }
-        : what < 0.75
-          ? { do: "set", box: one, facts: { wide: 100 + dice.below(800) } }
-          : what < 0.9
-            ? { do: "rename", box: one, name: dice.pick(["Box", "Save", "Row"]) }
-            : { do: "move", box: one, into: any };
-    if (page.make([change]) && change.do === "add") {
-      this.drawn.add(this.count);
-    }
-  }
-  /** The next one of this page arrives at the server, and sometimes it arrives twice. */
-  take(k: number): void {
-    const way = this.ways[k] as Way;
-    const sent = way.there.shift();
-    if (!sent) {
-      return;
-    }
-    if (this.dice.next() < 0.1) {
-      way.there.unshift(clone(sent));
-    }
-    const before = this.room.n;
-    const { stroke, isTaken, wrong } = this.room.take(sent, way.who);
-    if (stroke && stroke.n > before) {
-      for (const one of this.ways.filter(({ isUp }) => isUp)) {
-        one.back.push(() => one.heard(clone(stroke)));
-      }
-    }
-    way.tell(sent.id, { ...(stroke && { n: stroke.n }), ...(isTaken && { isTaken }), wrong });
-  }
-  hear(k: number): void {
-    this.ways[k]?.back.shift()?.();
-  }
-  cut(k: number): void {
-    this.ways[k]?.cut(this.dice.next() < 0.6);
-  }
-  join(k: number): void {
-    this.ways[k]?.join(this.room.start());
-  }
-  /** Somebody finally notices that an answer will never come. */
-  give(k: number): void {
-    this.ways[k]?.broken.shift()?.();
-  }
-  /** The server starts again with all that it has kept. */
-  restart(): void {
-    this.room = new Room(clone(this.room.start()));
-    for (const way of this.ways) {
-      way.cut(true);
-    }
-  }
-  get isQuiet(): boolean {
-    return (
-      this.ways.every(
-        ({ there, back, broken }) => there.length + back.length + broken.length === 0,
-      ) &&
-      this.pages.every(
-        ({ copy, hasCome, isWaiting }) => copy.mine.length === 0 && hasCome && !isWaiting,
-      )
-    );
-  }
+  const box: Box = { name: dice.pick(["Box", "Box", "Text", "Row"]), thick };
+  const any = dice.pick(paths);
+  const one = inside.length === 0 ? any : dice.pick(inside);
+  const change: Change =
+    what < 0.6
+      ? { do: "add", into: any, box }
+      : what < 0.75
+        ? { do: "set", box: one, facts: { wide: 100 + dice.below(800) } }
+        : what < 0.9
+          ? { do: "rename", box: one, name: dice.pick(["Box", "Save", "Row"]) }
+          : { do: "move", box: one, into: any };
+  return page.make([change]) && change.do === "add";
 }
 
 it.each([1, 101, 201, 301])(
@@ -131,36 +47,22 @@ it.each([1, 101, 201, 301])(
   async (first) => {
     for (let seed = first; seed < first + 100; seed++) {
       const dice = new Dice(seed);
-      const table = new Table(dice);
-      const often = [
-        "draw",
-        "draw",
-        "draw",
-        "take",
-        "take",
-        "take",
-        "hear",
-        "hear",
-        "hear",
-        "hear",
-      ] as const;
-      const seldom = ["join", "join", "give", "cut", "restart"] as const;
-      [0, 1, 2].forEach((k) => table.join(k));
-      for (let step = 0; step < 90; step++) {
-        const k = dice.below(3);
-        const what = dice.next() < 0.88 ? dice.pick(often) : dice.pick(seldom);
-        table[what](k);
-        // eslint-disable-next-line no-await-in-loop -- One step after the other.
-        await rest();
-      }
-      let turns = 0;
-      while (!table.isQuiet && turns < 3000) {
-        const k = turns++ % 3;
-        table.join(k);
-        table[dice.pick(["take", "hear", "give"] as const)](k);
-        // eslint-disable-next-line no-await-in-loop -- One step after the other.
-        await rest();
-      }
+      const before = new Map<Strokes, ReadonlyMap<number, string>>();
+      const table = new Table(dice, { n: 0, text: BEGIN, beside: {} }, (page, to) => {
+        const after = marked(page.copy.shown);
+        for (const [mark, path] of before.get(page) ?? []) {
+          expect(to(path), `where ${path} went`).toBe(after.get(mark));
+        }
+        before.set(page, after);
+      });
+      const drawn = new Set<number>();
+      let mark = 100;
+      const turns = await play(table, dice, (page) => {
+        mark += 1;
+        if (drawOne(page, dice, mark)) {
+          drawn.add(mark);
+        }
+      });
       expect(turns, `seed ${seed}`).toBeLessThan(3000);
       const text = writeText(table.room.tree);
       for (const { copy } of table.pages) {
@@ -169,12 +71,57 @@ it.each([1, 101, 201, 301])(
       const all = entries(table.room.tree).map(({ box }) => box.thick ?? -1);
       expect(new Set(all).size, `seed ${seed}`).toBe(all.length);
       expect(
-        [...table.drawn].filter((mark) => !all.includes(mark)),
+        [...drawn].filter((one) => !all.includes(one)),
         `seed ${seed}`,
       ).toEqual([]);
     }
   },
 );
+
+/** Deletes a box or a page, shows a part of one somewhere else, draws, renames, moves, or takes something back. */
+function cutOne(page: Strokes, dice: Dice): void {
+  const { shown } = page.copy;
+  const all = entries(shown);
+  if (all.length === 0) {
+    page.make([{ do: "add", box: { name: "Page" } }], { places: { Page: [dice.below(900), 5] } });
+    return;
+  }
+  const [one, two] = [dice.pick(all).path, dice.pick(all).path];
+  const name = dice.pick(["Box", "Card", "Side", "Home"]);
+  const what = dice.next();
+  if (what < 0.35) {
+    const { changes, whole } = gone(shown, one);
+    page.make(changes, one.includes(".") ? {} : { places: { [one]: null } }, whole);
+  } else if (what < 0.75) {
+    const box = { name, ...(what < 0.55 ? { same: two } : { high: 40 }) };
+    page.make([{ do: "add", into: one, box }]);
+  } else if (what < 0.93) {
+    page.make([
+      what < 0.85 ? { do: "rename", box: one, name } : { do: "move", box: one, into: two },
+    ]);
+  } else {
+    page.undo(dice.next() < 0.3);
+  }
+}
+it("deletes pages while others begin to show parts of them, and in the end all see the same", async () => {
+  for (let seed = 1; seed <= 50; seed++) {
+    const dice = new Dice(seed);
+    const tree = withSame(dice, oddTree(dice));
+    const places = Object.fromEntries(tree.boxes.map(({ name }, k) => [name, [k * 500, 0]]));
+    const beside = { places: places as Record<string, [number, number]> };
+    const table = new Table(dice, { n: 0, text: writeText(tree), beside });
+    // eslint-disable-next-line no-await-in-loop -- One board after the other.
+    const turns = await play(table, dice, (page) => cutOne(page, dice));
+    expect(turns, `seed ${seed}`).toBeLessThan(3000);
+    const { room } = table;
+    for (const { copy } of table.pages) {
+      expect(writeText(copy.shown), `seed ${seed}`).toBe(writeText(room.tree));
+      for (const { name } of room.tree.boxes) {
+        expect(copy.places.get(name), `seed ${seed}, ${name}`).toEqual(room.places.get(name));
+      }
+    }
+  }
+});
 
 /** One page alone at its board, that says what it hears. */
 async function oneAt(room: Room): Promise<{ way: Way; page: Strokes; said: string[] }> {

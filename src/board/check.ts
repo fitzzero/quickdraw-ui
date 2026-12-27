@@ -27,6 +27,7 @@ const SENT_KEYS: Keys<Sent> = {
   changes: true,
   beside: true,
   undoes: true,
+  whole: true,
 };
 const BESIDE_KEYS: Keys<Beside> = { places: true, notes: true };
 const NOTE_KEYS: Keys<Note> = { id: true, says: true, on: true, at: true, by: true, asks: true };
@@ -468,6 +469,10 @@ function checkSentInner(value: unknown): string | undefined {
   const at = value["at"];
   if (typeof at !== "number" || !Number.isSafeInteger(at) || at < 0) {
     return "at must be a whole number from 0 on";
+  }
+  const whole = optField(value, "whole", (v) => checkTrue("whole", v));
+  if (whole !== undefined) {
+    return whole;
   }
   return checkChangesPayload(
     value["changes"],
