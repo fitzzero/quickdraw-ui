@@ -4,7 +4,7 @@ import type { Bubbles } from "#web/board/bubbles";
 import type { Field } from "#web/board/field";
 import { mark } from "#web/board/marks";
 import type { Others } from "#web/board/others";
-import type { Paint } from "#web/board/paint";
+import { type Paint, READABLE } from "#web/board/paint";
 import { Painting } from "#web/board/painting";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
@@ -14,8 +14,6 @@ import { type BoardPainter, newBoardPainter } from "#web/letters/painter";
 const PACE = 70;
 /** So long after the last step somebody still zooms. */
 const REST = 140;
-/** Smaller than this on the screen, lines of words become gray bars. */
-const READABLE = 5;
 
 export class Stage {
   private readonly canvas: HTMLCanvasElement;

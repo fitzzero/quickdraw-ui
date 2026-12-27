@@ -5,7 +5,7 @@ import { between, center, end, other, type Point, type Rect, start, type Way } f
 import { route } from "#board/route";
 import { arrowAt, arrowName } from "#bones/address";
 import type { Act, Follow, Tells } from "#web/board/act";
-import { drawArrow } from "#web/board/mark-arrows";
+import { drawArrow } from "#web/board/arrow-lines";
 import type { Over } from "#web/board/over";
 import { rectOn, seenOn, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";

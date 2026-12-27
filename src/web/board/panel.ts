@@ -74,6 +74,14 @@ export class Panel {
     const { visualViewport: seen } = window;
     return seen ? Math.min(height, seen.offsetTop + seen.height - top) : height;
   }
+  /** So many pixels further up the bar stands, along with its panel. */
+  lift(by: number): void {
+    const { style } = this.board;
+    const keys = `${Math.round(by)}px`;
+    if (style.getPropertyValue("--keys") !== keys) {
+      style.setProperty("--keys", keys);
+    }
+  }
   /** This lies over the board, but below everything that somebody can press. */
   addBelow(element: HTMLElement): void {
     this.board.insertBefore(element, this.ring);

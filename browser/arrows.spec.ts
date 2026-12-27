@@ -1,5 +1,8 @@
 // Arrows on the board: a hand pulls one out of a box, or draws a line from page to page, and says what it does.
+import { readFileSync } from "node:fs";
 import { type CDPSession, expect, type Page, test } from "playwright/test";
+import { arrowName } from "#bones/address";
+import { readText, writeText } from "#bones/text";
 import { Board } from "./board";
 import { colorsAt } from "./pictures";
 
@@ -23,17 +26,39 @@ async function twoPages(
   await tab.setViewportSize(hand === "finger" ? PHONE : DESK);
   return Board.with(tab, TWO, {}, hand === "finger");
 }
-/** Whether a line in the color of the hand goes through this point of the window. */
-async function isDrawnAt(board: Board, [x, y]: Point): Promise<boolean> {
+/** For each of these parts of the window, whether anything in the color of the hand is in it. */
+async function drawnIn(
+  board: Board,
+  parts: readonly (readonly Point[])[],
+): Promise<readonly boolean[]> {
   const hand = await board
     .part("bar")
     .evaluate((bar) => getComputedStyle(bar).getPropertyValue("--hand").slice(0, 7));
-  const near = [-1, 0, 1].flatMap((down) =>
-    [-1, 0, 1].map((right) => [Math.floor(x) + right, Math.floor(y) + down] as const),
-  );
   await board.rest();
-  return (await colorsAt(board.page, await board.page.screenshot(), near)).includes(hand);
+  const colors = await colorsAt(board.page, await board.page.screenshot(), parts.flat());
+  const partsOf = (color: string): readonly number[] =>
+    [1, 3, 5].map((from) => Number.parseInt(color.slice(from, from + 2), 16));
+  const [red = 0, green = 0, blue = 0] = partsOf(hand);
+  // The thin letters of some browsers have no pixel that is all in this color.
+  const isInk = (color: string): boolean => {
+    const [r = 0, g = 0, b = 0] = partsOf(color);
+    return Math.max(Math.abs(r - red), Math.abs(g - green), Math.abs(b - blue)) < 40;
+  };
+  let at = 0;
+  return parts.map(({ length }) => colors.slice(at, (at += length)).some(isInk));
 }
+/** Whether lines go through these points of the window. */
+const linesAt = (board: Board, points: readonly Point[]): Promise<readonly boolean[]> =>
+  drawnIn(
+    board,
+    points.map(([x, y]) =>
+      [-1, 0, 1].flatMap((down) =>
+        [-1, 0, 1].map((right): Point => [Math.floor(x) + right, Math.floor(y) + down]),
+      ),
+    ),
+  );
+const isDrawnAt = async (board: Board, at: Point): Promise<boolean> =>
+  (await linesAt(board, [at])).includes(true);
 /** Between two boxes beside each other, at the height of the first one, right behind it. */
 async function behind(board: Board, first: string, second: string): Promise<Point> {
   const [one, two] = [await board.where(first), await board.where(second)];
@@ -110,7 +135,7 @@ for (const hand of HANDS) {
     const draw = async (from: Point, to: Point): Promise<void> => {
       await board.down(from);
       if (board.isFinger) {
-        await tab.waitForTimeout(500);
+        await board.wait();
       }
       await board.move(from, to);
       await board.up();
@@ -278,6 +303,73 @@ test("with many pages, one only sees the arrows of the page that one looks at", 
   await board.press(await board.spot("B"));
   await tab.mouse.move(...(await board.spot("F")));
   expect(await seen()).toEqual([true, false]);
+});
+
+test("arrows that an agent has just drawn show for a while, wherever they are", async ({
+  page: tab,
+}) => {
+  await tab.setViewportSize({ width: 1600, height: 760 });
+  const names = Array.from({ length: 12 }, (_, k) => `P${k + 1}`);
+  const [board] = await Board.together(tab, names.map(page).join("\n"));
+  // Nobody is at any of these. Without a mouse, one looks at the page in the middle of the window.
+  const pairs = [
+    ["P1", "P2"],
+    ["P5", "P6"],
+    ["P11", "P12"],
+  ] as const;
+  const points: Point[] = [];
+  for (const [from, to] of pairs) {
+    points.push(await behind(board, from, to));
+  }
+  const seen = (): Promise<readonly boolean[]> => linesAt(board, points);
+  expect(await seen()).toEqual([false, false, false]);
+  await tab.evaluate((all) => {
+    const { agent } = window as unknown as {
+      agent: { page: string; at: number; send: (sent: unknown) => Promise<unknown> };
+    };
+    const changes = all.map(([from, to]) => ({
+      ...{ do: "connect", arrow: { from, to, does: "goes on" } },
+    }));
+    return agent.send({ id: "three", page: agent.page, at: agent.at, changes });
+  }, pairs);
+  await expect.poll(seen).toEqual([true, true, true]);
+  // They go by themselves, and stay in the drawing.
+  await expect.poll(seen, { timeout: 20_000 }).toEqual([false, false, false]);
+  expect(await board.arrows()).toHaveLength(3);
+  expect(board.errors).toEqual([]);
+});
+
+test("a back end says what each of its arrows does, and no words lie on others", async ({
+  page: tab,
+}) => {
+  await tab.setViewportSize({ width: 1600, height: 900 });
+  // That of the app, alone on a board.
+  const { tree } = readText(readFileSync("src/board/app.txt", "utf8"));
+  const isIn = (path: string): boolean => path.split(".")[0] === "Back end";
+  const arrows = tree.arrows.filter(({ from, to }) => isIn(from) && isIn(to));
+  const text = writeText({ boxes: tree.boxes.filter(({ name }) => isIn(name)), arrows });
+  const board = await Board.with(tab, text);
+  expect(arrows).toHaveLength(23);
+  const places: Awaited<ReturnType<Board["where"]>>[] = [];
+  for (const arrow of arrows) {
+    places.push(await board.where(arrowName(arrow)));
+  }
+  const shared = places.flatMap((one, k) =>
+    places.slice(0, k).filter(({ x, y, wide, high }) => {
+      const isBeside = one.x >= x + wide || x >= one.x + one.wide;
+      return !isBeside && one.y < y + high && y < one.y + one.high;
+    }),
+  );
+  expect(shared).toEqual([]);
+  // One really reads something there.
+  const parts = places.map(({ x, y, wide, high }) =>
+    Array.from({ length: Math.floor(wide) * Math.floor(high) }, (_, k): Point => {
+      const down = Math.floor(k / Math.floor(wide));
+      return [Math.ceil(x) + (k % Math.floor(wide)), Math.ceil(y) + down];
+    }),
+  );
+  expect(await drawnIn(board, parts)).toEqual(places.map(() => true));
+  expect(board.errors).toEqual([]);
 });
 
 /** 48 pages with 57 arrows: each to the next page, and some from its button to the one after that. */

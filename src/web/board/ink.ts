@@ -1,6 +1,6 @@
 // The pen of a board. Lines end where the board's own ruler ends them, because there is no HTML. From afar,
 // the board painter turns small lines into gray bars, and then nothing.
-import { labelOf, type Lettering, ROOM } from "#board/labels";
+import { labelOf, type Lettering, linesOn, ROOM } from "#board/labels";
 import type { BoardRuler, Line } from "#board/letters";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
@@ -57,14 +57,13 @@ export class Ink implements Pen {
     this.lettering = { ...this.lettering, zoom: next };
     return true;
   }
-  begin(): void {
-    this.store.oldest = this.store.next;
-  }
+  // The painter makes the picture of a letter once more when it's gone. So no page has to be drawn anew for that.
+  begin(): void {}
   oldest(): number {
-    return this.store.oldest;
+    return 0;
   }
   gone(): number {
-    return this.store.gone;
+    return 0;
   }
 
   write(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {
@@ -74,22 +73,16 @@ export class Ink implements Pen {
     if (words === "" || kind === "picture" || kind === "model") {
       return;
     }
-    const { padX, padY, lead, middle, words: letters } = look;
-    const [x = 0, y = 0, wide = 0, high = 0] = [part.x[at], part.y[at], part.w[at], part.h[at]];
+    const { padX, words: letters } = look;
     const isField = kind === "field";
-    const whole: Line = { from: 0, to: words.length, wide: wide - padX * 2 };
+    const whole: Line = { from: 0, to: words.length, wide: (part.w[at] ?? 0) - padX * 2 };
     const lines = isField ? [whole] : this.ruler.linesOf(this.goal ?? part, at);
-    const top = y + padY + Math.max(0, high - padY * 2 - lines.length * letters.line) / 2;
     // A field shows what it asks for. When nobody can use it, that's as gray as everything else.
     const color = isField && ink === look.ink ? this.skin.paper.hint : ink;
-    for (const [k, line] of lines.entries()) {
-      const left = middle ? (wide - line.wide) / 2 : padX + lead;
-      const said = inContext(words, line.from, line.to, false);
-      this.store.put(
-        { words: said, letters, ink: color },
-        { x: x + left, y: top + k * letters.line, place },
-        shapes,
-      );
+    for (const [k, { x, y }] of linesOn(part, cell, lines).entries()) {
+      const { from, to } = lines[k] ?? whole;
+      const said = inContext(words, from, to, false);
+      this.store.put({ words: said, letters, ink: color }, { x, y, place }, shapes);
     }
   }
   name(part: Part, cell: Cell, shapes: Shapes): void {

@@ -2,6 +2,7 @@
 import type { Rect } from "#board/rect";
 import type { Wire } from "#board/wire";
 import type { Skin } from "#skin/skin";
+import { wordsSeen } from "#web/board/arrow-words";
 import { look, where } from "#web/board/commands";
 import { Opened } from "#web/board/opened";
 
@@ -15,7 +16,10 @@ export interface Options {
 export interface Board {
   /** Brings a page or a box into sight, by its address, or the whole board with "all". */
   readonly look: (at: string) => void;
-  /** Where one sees it right now, in pixels of the element that the board is in. */
+  /**
+   * Where one sees it right now, in pixels of the element that the board is in: a page or a box, by its address. With
+   * the name of an arrow, such as "Home.Save -> Done", it's where the words of that one stand, if they have room.
+   */
   readonly where: (at: string) => Rect | undefined;
   readonly close: () => void;
 }
@@ -24,7 +28,7 @@ export function openBoard(root: HTMLElement, options: Options): Board {
   const { surface } = opened;
   return {
     look: (at) => look(surface, at),
-    where: (at) => where(surface, at),
+    where: (at) => where(surface, at) ?? wordsSeen(surface).get(at),
     close: () => opened.close(),
   };
 }

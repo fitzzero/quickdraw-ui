@@ -88,6 +88,8 @@ export function setContextFont(
 
 export class Measurer {
   private readonly styles = new Map<string, FontStyle>();
+  /** The same by the object that says it. The names over the pages ask for each word, in every picture. */
+  private lastStyles = new WeakMap<FontLetters, FontStyle>();
   private readonly joins = new Map<string, FontJoin>();
   private readonly context: CanvasRenderingContext2D;
   private nextId = 0;
@@ -98,10 +100,20 @@ export class Measurer {
 
   reset(): void {
     this.styles.clear();
+    this.lastStyles = new WeakMap();
     this.joins.clear();
   }
 
   styleOf(letters: FontLetters, lang: string): FontStyle {
+    const before = this.lastStyles.get(letters);
+    if (before?.lang === lang) {
+      return before;
+    }
+    const style = this.findStyle(letters, lang);
+    this.lastStyles.set(letters, style);
+    return style;
+  }
+  private findStyle(letters: FontLetters, lang: string): FontStyle {
     const cssFont = fontOf(letters);
     const key = `${cssFont}|${lang}`;
     const existing = this.styles.get(key);
