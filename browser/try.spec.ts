@@ -218,8 +218,8 @@ onBoth("a screen reader finds a real page, with titles, buttons and fields", asy
             - text: Tea from the hills
             - button "Buy"
   `);
-  // It begins to read there, and hears which page that is. Nothing of the board is in its way.
-  await expect(page.getByRole("main", { name: "Shop", exact: true })).toBeFocused();
+  // It begins to read at the title, and without one, hears which page that is. Nothing of the board is in its way.
+  await expect(trying.main.getByRole("heading", { name: "The shop" })).toBeFocused();
   await expect(page.getByRole("toolbar")).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(trying.button("Bag")).toBeFocused();

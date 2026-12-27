@@ -277,8 +277,8 @@ always("the same page stays as it is, until it's about something else", async (p
   await go(page, "Long", "start", { chats: OTHERS });
   expect(await scrolledTo(shelves(page))).toBe(700);
   expect(await scrolledTo(list(page))).toBe(0);
-  // No title says anything new, so it's the page.
-  await expect(page.getByRole("main", { name: "Long" })).toBeFocused();
+  // No title says anything new, so it's the last one that one sees.
+  await expect(page.getByRole("heading", { name: "All chats" })).toBeFocused();
   // Whoever types goes on with it.
   const field = page.getByRole("textbox", { name: "Find a lamp" });
   await field.focus();
@@ -312,6 +312,11 @@ always(
     await turn(page, true);
     await expect(shelves(page)).toHaveCount(0);
     expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("BODY");
+    await turn(page, false);
+    // When somebody is on the page and its narrow screen has no new title, the last one gets it.
+    await shelves(page).getByRole("link").first().focus();
+    await turn(page, true);
+    await expect(page.getByRole("heading", { name: "Your chats" })).toBeFocused();
     await turn(page, false);
 
     await scrollTo(shelves(page), 700);

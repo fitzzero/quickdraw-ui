@@ -134,14 +134,15 @@ export class Arrival {
   }
   /**
    * Whoever listens hears the first title that says something new, because many pages borrow a frame with the name of the
-   * app. Without one, it's the page's own part, or the page itself.
+   * app. Without one, it's the last title that one sees, or else the page's own part, or the page itself.
    */
   private focusTitle(twin: Twin): void {
     const { root, page } = twin;
     const [found] = root.getElementsByTagName("main");
     const main = found && isSeen(found) ? found : twin.elementAt(twin.part, 0);
+    const titles = titlesIn(root);
     const title =
-      titlesIn(root).find(({ textContent }) => !this.heard.has(textContent ?? "")) ?? main;
+      titles.find(({ textContent }) => !this.heard.has(textContent ?? "")) ?? titles.at(-1) ?? main;
     if (!title) {
       return;
     }
