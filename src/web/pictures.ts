@@ -197,7 +197,8 @@ export class Pictures {
   }
   private paint({ loaded, round }: Shown, { wide, high }: Size, goal: Rect): Picture {
     const { context, scale, coarse } = this;
-    const { piece, number } = this.shelves.add(Math.ceil(wide / coarse), Math.ceil(high / coarse));
+    const size = [Math.ceil(wide / coarse), Math.ceil(high / coarse)] as const;
+    const { piece, number } = this.shelves.add(...size, "faces");
     context.save();
     context.setTransform(1, 0, 0, 1, piece.u, piece.v);
     context.clearRect(0, 0, piece.wide, piece.high);
@@ -291,12 +292,14 @@ export class Pictures {
   }
   /** Neighbors go to the painter together. */
   private hand(piece: Piece): void {
-    const last = this.fresh.at(-1);
-    if (last && last.v === piece.v && last.u + last.wide === piece.u) {
-      const high = Math.max(last.high, piece.high);
-      this.fresh[this.fresh.length - 1] = { ...last, wide: last.wide + piece.wide, high };
+    const { fresh } = this;
+    const at = fresh.findIndex(({ u, v, wide }) => v === piece.v && u + wide === piece.u);
+    const before = fresh[at];
+    if (before) {
+      const high = Math.max(before.high, piece.high);
+      fresh[at] = { ...before, wide: before.wide + piece.wide, high };
     } else {
-      this.fresh.push(piece);
+      fresh.push(piece);
     }
   }
 
