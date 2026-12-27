@@ -138,7 +138,7 @@ it("takes the word for a state from further away than one sees it, and a finger 
     Hint: text "None", only in empty
 `);
   const { page, part } = laid;
-  const [filled, , empty] = statesOf(part, cellAt(page, numberOf(page, "Page.List")), lettering());
+  const [filled, empty] = statesOf(part, cellAt(page, numberOf(page, "Page.List")), lettering());
   if (!filled || !empty) {
     throw new Error("the list has no words");
   }
