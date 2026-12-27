@@ -102,10 +102,13 @@ export class Keyboard {
       return true;
     }
     if (isBoard || ctrlKey || metaKey) {
-      return takeKey(event, surface, field);
+      // Outside a field, WebKit would leave the page on Backspace.
+      return takeKey(event, surface, field) || (isBoard && key === "Backspace");
     }
     // With a button of a bar in the focus, Enter presses that one. But a letter is still that of a tool.
-    return !altKey && bars.isButton(focused) && surface.tools.chooseBy(key);
+    return (
+      !altKey && bars.isButton(focused) && (surface.tools.chooseBy(key) || key === "Backspace")
+    );
   }
   /** Right before a picture. */
   step(): void {

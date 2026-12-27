@@ -31,6 +31,8 @@ export interface Ears {
   readonly follow: (to: Follow) => void;
   /** Somebody has to read this. */
   readonly say: (what: string) => void;
+  /** What was said for a moment isn't true any more. */
+  readonly hush?: () => void;
   /** Another tool is chosen. */
   readonly turn?: () => void;
   /** Opens the list of all pages, or closes it. Only whoever has a bar has that. */
@@ -57,6 +59,8 @@ export class Surface {
   goal: View | undefined;
   /** The same while it flies there, along with somebody. Then the flight moves it, picture by picture. */
   ahead: View | undefined;
+  /** A hand or the wheel has just moved the view, and it hasn't rested yet. */
+  isPushed = false;
   pane: Pane = { wide: 1, high: 1, top: 0, bottom: 0, side: 0 };
   /** What is selected: the address of a box, the number of a sentence, or the name of an arrow. Never two of them. */
   picked: string | undefined;
@@ -142,13 +146,25 @@ export class Surface {
   // --- strokes
 
   /** Does something that can be taken back. Says whether all of it could be done. */
-  make(...stroke: Parameters<Strokes["make"]>): boolean {
+  make(
+    changes: Parameters<Strokes["make"]>[0],
+    beside?: Parameters<Strokes["make"]>[1],
+    whole?: true,
+  ): boolean {
     [this.last, this.choice] = [undefined, undefined];
-    return this.canDraw && this.strokes.make(...stroke);
+    const seen =
+      beside &&
+      new Map(
+        this.sheets.all.map(
+          ({ name, place: [x, y] }) => [name, [Math.round(x), Math.round(y)]] as const,
+        ),
+      );
+    return this.canDraw && this.strokes.make(changes, beside, whole, seen);
   }
   undo(isRedo = false): void {
     [this.last, this.choice] = [undefined, undefined];
     if (this.canDraw) {
+      this.ears.hush?.();
       this.strokes.undo(isRedo);
     }
   }
@@ -260,7 +276,13 @@ export class Surface {
   // --- the view
 
   goTo(view: View): void {
+    this.isPushed = false;
     this.goal = view;
+    this.ears.wake();
+  }
+  /** Moves the view right away, as a hand or the wheel does. */
+  push(view: View): void {
+    [this.goal, this.view, this.isPushed] = [undefined, view, true];
     this.ears.wake();
   }
   /** Goes to a page, as near as all of it fits in. */

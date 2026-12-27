@@ -44,6 +44,8 @@ export class Seat implements Wire {
   private canDraw = true;
   /** Counts how often the line broke. What was on its way then never arrives. */
   private breaks = 0;
+  private up = Promise.resolve();
+  private down = Promise.resolve();
   private readonly ears = new Set<(item: Item) => void>();
   private readonly handEars = new Set<(hand: SeenHand) => void>();
   private readonly lineEars = new Set<(line: Line) => void>();
@@ -72,8 +74,9 @@ export class Seat implements Wire {
     return () => this.ears.delete(heard);
   }
   async send(sent: Sent): Promise<Reply> {
-    await this.go();
+    await this.through("up");
     if (!this.canDraw) {
+      await this.through("down");
       return { wrong: ["You can only look at this board."] };
     }
     const before = this.room.n;
@@ -84,7 +87,7 @@ export class Seat implements Wire {
       }
       this.table.talks.follow();
     }
-    await this.go();
+    await this.through("down");
     return { ...(stroke && { n: stroke.n }), ...(isTaken && { isTaken }), wrong };
   }
   hand(hand: Hand): void {
@@ -135,9 +138,9 @@ export class Seat implements Wire {
   /** The same, but all of it goes over this line. */
   private talkOver(talk: Talk): Talk {
     const send = async (what: () => Promise<void>): Promise<void> => {
-      await this.go();
+      await this.through("up");
       await what();
-      await this.go();
+      await this.through("down");
     };
     return {
       threads: (heard) => this.listen((then) => talk.threads(then), heard),
@@ -155,12 +158,9 @@ export class Seat implements Wire {
       leave?.();
       leave = follow((item) => {
         const copy = copyOf(item);
-        void this.go().then(
-          () => heard(copy),
-          () => {
-            // It comes along with the line.
-          },
-        );
+        void this.through("down", () => heard(copy)).catch(() => {
+          // It comes along with the line.
+        });
       });
     };
     begin();
@@ -173,31 +173,30 @@ export class Seat implements Wire {
 
   // --- on the way
 
-  /** One way, there or back. When the line breaks meanwhile, nobody ever hears whether something arrived. */
-  private async go(): Promise<void> {
+  /** One way, in order. When the line breaks meanwhile, nobody ever hears whether something arrived. */
+  private through(way: "up" | "down", deliver?: () => void): Promise<void> {
     const { breaks, isUp } = this;
-    await later(FAR);
-    if (!isUp || this.breaks !== breaks) {
-      throw new Error("The line is gone.");
-    }
+    const flight = later(FAR);
+    const step = this[way].then(async () => {
+      await flight;
+      if (!isUp || !this.isUp || this.breaks !== breaks) {
+        throw new Error("The line is gone.");
+      }
+      deliver?.();
+    });
+    this[way] = step.catch(() => {});
+    return step;
   }
   private hear(item: Item): void {
-    void this.go().then(
-      () => this.ears.forEach((heard) => heard(item)),
-      () => {
-        // The whole board comes along with the line.
-      },
-    );
+    const copy = copyOf(item);
+    void this.through("down", () => this.ears.forEach((heard) => heard(copy))).catch(() => {
+      // The whole board comes along with the line.
+    });
   }
   /** Whoever comes hears the whole board first. */
   private come(): void {
-    void this.go().then(
-      () => {
-        const start = this.room.start();
-        this.ears.forEach((heard) => heard(start));
-      },
-      () => {},
-    );
+    const start = copyOf(this.room.start());
+    void this.through("down", () => this.ears.forEach((heard) => heard(start))).catch(() => {});
   }
   private show(hand: SeenHand): void {
     for (const seat of this.all.filter((one) => one !== this && one.isUp)) {

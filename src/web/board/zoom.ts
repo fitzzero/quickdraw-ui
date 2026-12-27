@@ -33,8 +33,7 @@ export class Zoom {
     const { pinch, surface } = this;
     if (pinch && one && two) {
       const zoom = (pinch.zoom * far(one, two)) / pinch.far;
-      surface.view = pinned(surface.pane, zoom, pinch.point, middleOf(one, two));
-      surface.ears.wake();
+      surface.push(pinned(surface.pane, zoom, pinch.point, middleOf(one, two)));
     }
   }
   end(): void {
@@ -49,8 +48,7 @@ export class Zoom {
     }
     const { pinch } = this;
     if (pinch) {
-      surface.view = pinned(surface.pane, pinch.zoom * scale, pinch.point, at);
-      surface.ears.wake();
+      surface.push(pinned(surface.pane, pinch.zoom * scale, pinch.point, at));
     }
   }
   wheel({ deltaX, deltaY, deltaMode, ctrlKey, metaKey }: WheelEvent, at: Point): void {
@@ -58,14 +56,12 @@ export class Zoom {
     const { view, pane } = surface;
     const line = deltaMode === WheelEvent.DOM_DELTA_LINE ? 20 : 1;
     const [x, y] = [deltaX * line, deltaY * line];
-    surface.goal = undefined;
     if (ctrlKey || metaKey) {
       // Two fingers on a trackpad send many small steps, and a wheel a few large ones.
       const by = Math.exp(-Math.max(-60, Math.min(60, y)) * 0.0045);
-      surface.view = pinned(pane, view.zoom * by, surface.pointAt(at), at);
+      surface.push(pinned(pane, view.zoom * by, surface.pointAt(at), at));
     } else {
-      surface.view = { ...view, x: view.x + x / view.zoom, y: view.y + y / view.zoom };
+      surface.push({ ...view, x: view.x + x / view.zoom, y: view.y + y / view.zoom });
     }
-    surface.ears.wake();
   }
 }

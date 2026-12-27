@@ -282,7 +282,9 @@ Phone: screen, 390 x 844
   expect(await board.where("Phone.Side")).toEqual(before);
   // Its part is a box like any other there now, and one undo brings the page back.
   expect(await board.isShown("Phone.Side.Home")).toBe(true);
+  await expect(page.locator(".say")).toHaveClass(/on/);
   await page.keyboard.press("Control+z");
+  expect(await page.locator(".say").evaluate((one) => one.classList.contains("on"))).toBe(false);
   expect(await board.kept()).toMatchObject({ text, places: { Desk: [0, 0], Phone: [500, 0] } });
 });
 
@@ -475,4 +477,36 @@ test("the view goes up for the keyboard of a phone, and back after it", async ({
   await page.keyboard.press("Enter");
   await cover(0);
   expect(await board.where("Page.Tabs")).toEqual(before);
+});
+
+test("pages on a board that began as a text stay where one saw them, and undo takes only the one back", async ({
+  page,
+}) => {
+  const text = ["One", "Two", "Three", "Four"]
+    .map((name) => `${name}: screen, 390 x 844\n`)
+    .join("");
+  const board = await Board.with(page, text);
+  await page.evaluate(() =>
+    (window as unknown as { board: { look: (at: string) => void } }).board.look("all"),
+  );
+  await board.rest();
+  const before = await Promise.all(
+    ["One", "Two", "Three", "Four"].map((name) => board.where(name)),
+  );
+  // Drawing a sentence gives every page its place, so none of the four jumps out of its row.
+  await board.choose("Words");
+  await board.press([40, 80]);
+  await board.type("A note");
+  const withNote = await Promise.all(
+    ["One", "Two", "Three", "Four"].map((name) => board.where(name)),
+  );
+  expect(withNote).toEqual(before);
+  expect(Object.keys((await board.kept()).places).sort()).toEqual(["Four", "One", "Three", "Two"]);
+  // Undo removes only the sentence; the four pages stay right where they are.
+  await page.keyboard.press("Control+z");
+  expect((await board.kept()).says).toEqual([]);
+  const afterUndo = await Promise.all(
+    ["One", "Two", "Three", "Four"].map((name) => board.where(name)),
+  );
+  expect(afterUndo).toEqual(before);
 });
