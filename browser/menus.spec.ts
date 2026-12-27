@@ -3,16 +3,13 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Playing } from "#web/play";
 import { Board } from "./board";
+import { APART, expectAt, menu, placeOf } from "./menus";
 import { expectSame } from "./pictures";
 
 const PHONE = { width: 390, height: 844 };
-/** As the look says it, where the drawing says nothing. */
-const APART = 6;
 const button = (page: Page, name: string): Locator =>
   page.getByRole("button", { name, exact: true });
 const more = (page: Page, row: number): Locator => button(page, "More").nth(row);
-/** The one that is open. By this name, its button says that it belongs to it. */
-const menu = (page: Page): Locator => page.locator("[id^=qd-]:visible");
 const field = (page: Page): Locator => page.getByRole("textbox", { name: "What for?" });
 const names = (page: Page): Promise<readonly string[]> =>
   page.getByRole("list", { name: "Plan" }).locator("span").allInnerTexts();
@@ -37,24 +34,6 @@ const scrollTo = async (page: Page, top: number): Promise<void> => {
   }, top);
   await drawn(page);
 };
-interface Place {
-  readonly left: number;
-  readonly right: number;
-  readonly top: number;
-  readonly bottom: number;
-}
-const placeOf = (locator: Locator): Promise<Place> =>
-  locator.evaluate((element) => {
-    const { left, right, top, bottom } = element.getBoundingClientRect();
-    return { left, right, top, bottom };
-  });
-/** The menu stands at this button, on the lower side or the upper one, with their right edges in line. */
-async function expectAt(page: Page, at: Locator, side: "below" | "above"): Promise<void> {
-  const [box, own] = [await placeOf(at), await placeOf(menu(page))];
-  const gap = side === "below" ? own.top - box.bottom : box.top - own.bottom;
-  expect(gap).toBeCloseTo(APART, 1);
-  expect(own.right).toBeCloseTo(box.right, 1);
-}
 
 test.use({ viewport: PHONE });
 test.beforeEach(({ page }) => {
