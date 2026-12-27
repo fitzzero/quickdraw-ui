@@ -2,6 +2,7 @@
 // They stand in a shadow root of their own.
 import type { Point } from "#board/rect";
 import { Bar } from "#web/board/bar";
+export { onPaper } from "#web/board/print";
 import { STYLE } from "#web/board/style";
 import { type Tint, writeTint } from "#web/board/tint";
 
@@ -11,6 +12,8 @@ const LONG = 3200;
 export class Panel {
   readonly board = document.createElement("div");
   readonly canvas = document.createElement("canvas");
+  /** One picture of the whole board, shown only on paper. */
+  readonly paper = document.createElement("canvas");
   /** Pictures of letters measure themselves in here. */
   readonly gauge: HTMLElement;
   readonly bar: Bar;
@@ -34,7 +37,7 @@ export class Panel {
     onPress: ConstructorParameters<typeof Bar>[0],
   ) {
     [this.gauge, this.bar] = [gauge, new Bar(onPress)];
-    const { host, board, canvas, bar, hint, saying, ring, room } = this;
+    const { host, board, canvas, paper, bar, hint, saying, ring, room } = this;
     host.style.cssText = "display:block;width:100%;height:100%";
     const style = document.createElement("style");
     style.textContent = STYLE;
@@ -45,12 +48,14 @@ export class Panel {
     board.tabIndex = -1;
     board.style.setProperty("--cover", `${cover}px`);
     canvas.setAttribute("aria-hidden", "true");
+    paper.className = "paper";
+    paper.setAttribute("aria-hidden", "true");
     hint.className = "hint";
     ring.className = "ring";
     ring.hidden = true;
     saying.className = "say";
     saying.setAttribute("role", "status");
-    board.append(canvas, room, hint, ring, field, bar.element, saying);
+    board.append(canvas, paper, room, hint, ring, field, bar.element, saying);
     host.attachShadow({ mode: "open" }).append(style, board);
     root.append(host);
   }

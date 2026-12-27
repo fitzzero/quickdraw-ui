@@ -5,6 +5,7 @@ import { type Color, inDark, inLight, type Skin } from "#skin/skin";
 import type { Measure } from "#web/board/aim";
 import { boardSkin, colorsIn, type Tint, tintOf } from "#web/board/tint";
 import { titleLetters } from "#web/board/titles";
+export { onDensity } from "#web/density";
 import { newWidths } from "#web/widths";
 
 /** Smaller than this on the screen, nobody can read a line of words, and it becomes a gray bar. */

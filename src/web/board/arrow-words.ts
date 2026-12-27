@@ -51,6 +51,18 @@ export function wordsSeen(surface: Surface, leads = leadsSeen(surface)): Readonl
   }
   return found;
 }
+/** Everything that arrows and their words add around `base`, on the board. */
+export function drawnSpan(surface: Surface, base: Rect): Rect {
+  const leads = leadsSeen(surface);
+  const { view, pane } = surface;
+  const words = [...wordsSeen(surface, leads).values()].map(({ x, y, wide, high }) => ({
+    x: view.x + (x - pane.wide / 2) / view.zoom,
+    y: view.y + (y - pane.high / 2) / view.zoom,
+    wide: wide / view.zoom,
+    high: high / view.zoom,
+  }));
+  return spanOf([base, ...leads.flatMap(({ pieces }) => pieces), ...words]);
+}
 const wideOf = ({ looks }: Surface, { does }: Lead): number =>
   looks.wideOf(does, titleLetters(looks.skin.words)) + PAD * 2;
 /** While the view goes somewhere by itself, what is free there counts already. So nothing jumps on the way. */

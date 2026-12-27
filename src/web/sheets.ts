@@ -4,6 +4,7 @@ import type { Filled } from "#draw/fill";
 import { prepare } from "#engine/page";
 import type { Skin } from "#skin/skin";
 import { sheetsOf } from "#twin/write";
+export { onDensity } from "#web/density";
 
 export class Sheets {
   private readonly home: Document | ShadowRoot;

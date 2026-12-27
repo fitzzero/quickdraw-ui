@@ -31,7 +31,7 @@ function newPage(surface: Surface): void {
 const sizeOf = ({ wide = 390, high = 844 }: { wide?: number; high?: number }) => ({ wide, high });
 
 /** All that lies on the board. */
-function wholeOf({ sheets, sentences }: Surface): Rect | undefined {
+export function wholeOf({ sheets, sentences }: Surface): Rect | undefined {
   const pages = sheets.all.map((sheet) => {
     const { x, y, wide, high } = rectOn(sheet);
     return { x, y: y - 30, wide, high: high + 30 };

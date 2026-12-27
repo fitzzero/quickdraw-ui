@@ -5,8 +5,8 @@ import { Field } from "#web/board/field";
 import { Hand } from "#web/board/hand";
 import { Keyboard } from "#web/board/keyboard";
 import type { Options } from "#web/board/open";
-import { measureOf, newPaint, type Paint } from "#web/board/paint";
-import { Panel } from "#web/board/panel";
+import { measureOf, newPaint, onDensity, type Paint } from "#web/board/paint";
+import { onPaper, Panel } from "#web/board/panel";
 import { Stage } from "#web/board/stage";
 import { Surface } from "#web/board/surface";
 
@@ -72,8 +72,10 @@ export class Opened {
     surface.strokes.open();
     this.watcher.observe(panel.board);
     this.watcher.observe(this.company.following.people.element);
+    onDensity(() => this.renew(), signal);
     this.night.addEventListener("change", () => this.renew(), { signal });
     document.fonts.addEventListener("loadingdone", () => this.renew(), { signal });
+    onPaper(panel.paper, surface, options.skin, panel.gauge, signal);
     panel.board.addEventListener("pointerdown", () => this.takeFocus(), { signal });
     if (!this.stage.canDraw) {
       panel.say("This browser has no WebGL2, and the board needs it.");
