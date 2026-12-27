@@ -119,7 +119,8 @@ it("knows what comes next, and leaves out what a box can't be", () => {
 /** All of its boxes and its room together, one after another, and nothing left out. */
 function covers({ home: { along, inner }, ones, rooms }: Why, path: string): void {
   const all = [...ones, ...rooms].sort((one, two) => one.from - two.from || one.to - two.to);
-  let at = start(inner, along);
+  // Where one that scrolls is cut off, a box can be seen up to the edge.
+  let at = Math.min(start(inner, along), all[0]?.from ?? 0);
   for (const { from, to } of all) {
     expect(Math.abs(from - at), `${path} at ${from}`).toBeLessThan(1);
     at = to;
