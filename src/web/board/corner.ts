@@ -1,6 +1,7 @@
 // The button of the threads at the upper right, and the one line below it when an agent asks something while the panel
 // is closed.
 import { iconOf } from "#web/board/icons";
+import { tell } from "#web/board/put";
 
 /** So long one can read what an agent asks, in milliseconds. */
 const LONG = 10_000;
@@ -38,7 +39,7 @@ export class Corner {
   /** How many words are new, and whether the panel is open. */
   show(count: number, isOpen: boolean): void {
     const { button, news } = this;
-    news.textContent = count > 0 ? `${count}` : "";
+    tell(news, count > 0 ? `${count}` : "");
     button.setAttribute("aria-label", count > 0 ? `Threads, ${count} new` : "Threads");
     button.setAttribute("aria-expanded", String(isOpen));
   }

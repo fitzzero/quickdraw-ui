@@ -8,7 +8,8 @@ import { keepInSight, lookAtAny, lookAtBox } from "#web/board/sight";
 import { EDGE, NARROW } from "#web/board/style";
 import type { Surface, Talking } from "#web/board/surface";
 import { Talks } from "#web/board/talks";
-import { questionOf, ThreadPanel } from "#web/board/thread-panel";
+import { questionOf } from "#web/board/thread-list";
+import { ThreadPanel } from "#web/board/thread-panel";
 
 /** How much of the window the panel covers: at its right on a desk, and from below on a phone. */
 export interface Covered {

@@ -197,6 +197,7 @@ export class ThreadWords {
   }
   private textOf({ says }: Said, own: readonly Pin[]): HTMLElement {
     const text = document.createElement("p");
+    text.dir = "auto";
     for (const part of partsOf(says, own)) {
       if ("pin" in part) {
         const sign = this.signOf(part.pin, "pin");

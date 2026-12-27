@@ -37,11 +37,15 @@ export class Busy {
     if (!who.isAgent) {
       return;
     }
-    if (Object.keys(hand).length === 0) {
+    const isGone = Object.keys(hand).length === 0;
+    if (isGone) {
       this.put(who, "draws");
-      this.put(who, "asked");
     }
     this.put(who, "does", doesNow(hand));
+    if (isGone || hand.does === "thinks") {
+      // From now on, its hand says how long that takes.
+      this.put(who, "asked");
+    }
   }
   drew({ by, changes }: Stroke): void {
     const pages = pagesIn(changes);

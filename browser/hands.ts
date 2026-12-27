@@ -93,12 +93,10 @@ async function pullOut(board: Board, dice: Dice, to: Point): Promise<void> {
   const path = dice.pick(entries(tree))?.path ?? "";
   const { width, height } = board.page.viewportSize() ?? { width: 0, height: 0 };
   const isIn = ([x, y]: Point): boolean => x > 10 && x < width - 10 && y > 10 && y < height - 80;
-  if (await board.isShown(path)) {
-    const [box, dot] = [await board.spot(path), await board.dot(path)];
-    if (isIn(box) && isIn(dot)) {
-      await board.press(box);
-      await board.pull(dot, to, 3);
-    }
+  const [box, dot] = (await board.hold(path)) ?? [];
+  if (box && dot && isIn(box) && isIn(dot)) {
+    await board.press(box);
+    await board.pull(dot, to, 3);
   }
 }
 async function zoom(board: Board, dice: Dice, [x, y]: Point): Promise<void> {

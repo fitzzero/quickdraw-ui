@@ -98,4 +98,9 @@ it("thinks as soon as somebody has asked it something, until it has answered", (
   // Perhaps nobody has heard it.
   vi.advanceTimersByTime(60_000);
   expect(says(busy)).toBe("");
+  // Once its hand says so, that also says when it's over.
+  busy.ask(CLAUDE);
+  busy.hear(CLAUDE, { does: "thinks" });
+  busy.hear(CLAUDE, { does: "waits" });
+  expect(says(busy)).toBe("");
 });

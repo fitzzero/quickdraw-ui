@@ -104,6 +104,17 @@ test("one key goes to the field from anywhere, and another one back in two steps
   await page.keyboard.press("/");
   await expect(ada.part("row")).toHaveCount(1);
   await expect(field(ada)).toHaveAccessibleName("Begin a thread");
+  // Whoever goes away without a word hasn't pointed at anything.
+  await ada.press(await ada.spot("Hoard.Dragon"));
+  await page.keyboard.press("/");
+  await expect(signs(ada)).toHaveText(["Dragon"]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(ada.part("threads")).toBeHidden();
+  await ada.press([40, 400]);
+  await page.keyboard.press("/");
+  await expect(field(ada)).toBeFocused();
+  await expect(signs(ada)).toHaveCount(0);
   // Whoever selects something after that means the board first.
   await page.keyboard.press("Escape");
   await ada.press(await ada.spot("Raid.Troll"));

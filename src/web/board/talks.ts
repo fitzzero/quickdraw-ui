@@ -2,7 +2,7 @@
 // somebody is about to say in each of them, and what they haven't read.
 import { Reads, waits } from "#board/reads";
 import { type Said, Saids, type Sending } from "#board/said";
-import { firstWords } from "#board/says";
+import { firstWords, MOST_PINS } from "#board/says";
 import type { Follow } from "#board/strokes";
 import { keyOf } from "#board/whereabouts";
 import type { Hand, Stroke, Talk, Thread, Who, Wire } from "#board/wire";
@@ -173,8 +173,11 @@ export class Talks {
 
   // --- what one does
 
-  /** Opens a thread, or none. */
+  /** Opens a thread, or none. What somebody has begun to write stays where it was, but pins alone say nothing. */
   open(thread?: string): void {
+    if (this.written.says.trim() === "") {
+      this.drafts.delete(this.at ?? "");
+    }
     this.at = thread;
     this.listen();
   }
@@ -193,9 +196,10 @@ export class Talks {
   /** Points at this box, or doesn't any more. */
   point(path: string, isKept = false): void {
     const { on } = this.written;
-    const isThere = on.includes(path);
-    if (!isThere || !isKept) {
-      this.write({ on: isThere ? on.filter((one) => one !== path) : [...on, path] });
+    if (!on.includes(path)) {
+      this.write({ on: [...on, path].slice(0, MOST_PINS) });
+    } else if (!isKept) {
+      this.write({ on: on.filter((one) => one !== path) });
     }
   }
   /** Says what somebody has written. Without a thread, that begins one. */

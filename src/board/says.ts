@@ -1,6 +1,11 @@
 // What a word says, in parts: letters, links that one can press, and [2], which means the second pin of its thread.
 import type { Pin } from "#board/wire";
 
+/** The most that somebody says in one go, in letters, and points at. */
+export const [MOST_LETTERS, MOST_PINS] = [2000, 20];
+/** The longest name of a thread. */
+export const MOST_TITLE = 120;
+
 export type Part =
   | { readonly text: string }
   /** It begins with https://, and nothing else is a link. */

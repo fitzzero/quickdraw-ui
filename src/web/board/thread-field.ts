@@ -1,6 +1,7 @@
 // Where one writes a word of a thread, with a sign above it for each box that it points at. The browser does everything
 // about the letters, on a phone as well.
 import { nameIn } from "#bones/address";
+import { MOST_LETTERS } from "#board/says";
 import { put } from "#web/board/put";
 import type { Draft } from "#web/board/talks";
 import { CROSS, UP } from "#web/board/thread-signs";
@@ -29,7 +30,8 @@ export class ThreadField {
   constructor(written: Written) {
     const { element, area, signs, send } = this;
     [element.className, signs.className, send.className] = ["write", "signs", "send"];
-    [area.rows, area.enterKeyHint] = [1, "send"];
+    [area.rows, area.enterKeyHint, area.maxLength] = [1, "send", MOST_LETTERS];
+    area.dir = "auto";
     area.setAttribute("autocapitalize", "sentences");
     send.type = "button";
     send.innerHTML = UP;

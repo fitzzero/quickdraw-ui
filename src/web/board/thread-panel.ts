@@ -1,14 +1,13 @@
 // The panel with the threads: all of them, or the words of one, and below that always the field.
 import { waits } from "#board/reads";
-import { lineOf } from "#board/says";
-import type { Thread } from "#board/wire";
 import { isFind } from "#web/board/pages";
+import { tell } from "#web/board/put";
 import type { Talks } from "#web/board/talks";
 import { ThreadField, type Written } from "#web/board/thread-field";
 import { ThreadHead, type Ways } from "#web/board/thread-head";
-import { ThreadList, type Row } from "#web/board/thread-list";
+import { rowOf, ThreadList } from "#web/board/thread-list";
 import { THREAD_STYLE } from "#web/board/thread-style";
-import { type Asked, ThreadWords, timeOf } from "#web/board/thread-words";
+import { type Asked, ThreadWords } from "#web/board/thread-words";
 
 export interface PanelWays extends Ways, Written, Asked {
   readonly open: (thread: string, isByHand: boolean) => void;
@@ -47,7 +46,7 @@ export class ThreadPanel {
       if (!isFind(event)) {
         event.stopPropagation();
       }
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.isComposing) {
         ways.leave();
       } else if (isLetter(event)) {
         // Wherever one is in here, letters are for the field.
@@ -94,7 +93,7 @@ export class ThreadPanel {
     if (thread) {
       const { id, pins, title } = thread;
       words.show({ thread: id, words: talks.words, pins }, title);
-      doing.textContent = talks.doing(thread) ?? "";
+      tell(doing, talks.doing(thread) ?? "");
     } else {
       list.show(all.map((one) => rowOf(one, talks)));
     }
@@ -116,17 +115,3 @@ const isLetter = ({ key, ctrlKey, metaKey, altKey, target }: KeyboardEvent): boo
   key !== " " &&
   !(ctrlKey || metaKey || altKey) &&
   !isIn(target, "input, textarea");
-
-/** What stands at the corner while the panel is closed. */
-export const questionOf = ({ last, pins }: Thread): string =>
-  last ? `${last.by.name} asks: ${lineOf(last.says, pins)}` : "";
-function rowOf(thread: Thread, talks: Talks): Row {
-  const { id, title, last, pins, isDone = false } = thread;
-  const says = last ? `${last.by.name}: ${lineOf(last.says, pins)}` : "";
-  return {
-    ...{ id, isDone, title: lineOf(title, pins) },
-    last: talks.doing(thread) ?? (waits(thread) ? questionOf(thread) : says),
-    when: timeOf(last?.when ?? 0),
-    news: talks.newIn(thread),
-  };
-}

@@ -1,6 +1,7 @@
 // The upper end of the panel: which thread it is, whether it's done, and the ways out of it.
-import { lineOf } from "#board/says";
+import { lineOf, MOST_TITLE } from "#board/says";
 import type { Thread } from "#board/wire";
+import { tell } from "#web/board/put";
 import { BACK, CROSS, DONE } from "#web/board/thread-signs";
 
 /** What somebody can do there. `isByHand` is false for a key. */
@@ -28,7 +29,7 @@ export class ThreadHead {
     name.textContent = "Threads";
     title.className = "title";
     title.setAttribute("aria-label", "Title of this thread");
-    title.enterKeyHint = "done";
+    [title.enterKeyHint, title.maxLength, title.dir] = ["done", MOST_TITLE, "auto"];
     shut.setAttribute("aria-label", "Close");
     back.append(news);
     element.append(back, name, title, done, shut);
@@ -68,7 +69,7 @@ export class ThreadHead {
     done.setAttribute("aria-pressed", String(this.isDone));
     done.setAttribute("aria-label", "Done");
     done.title = this.isDone ? "It's done. Open it again" : "Done";
-    this.news.textContent = news > 0 ? `${news}` : "";
+    tell(this.news, news > 0 ? `${news}` : "");
     back.setAttribute("aria-label", news > 0 ? `All threads, ${news} new` : "All threads");
   }
 }

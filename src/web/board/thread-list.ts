@@ -1,5 +1,10 @@
 // All threads of a board: what each of them is about, and what was said there last. Those that are done are folded.
-import { put } from "#web/board/put";
+import { waits } from "#board/reads";
+import { lineOf } from "#board/says";
+import type { Thread } from "#board/wire";
+import { put, tell } from "#web/board/put";
+import type { Talks } from "#web/board/talks";
+import { timeOf } from "#web/board/thread-words";
 
 export interface Row {
   readonly id: string;
@@ -11,7 +16,7 @@ export interface Row {
   readonly news: number;
   readonly isDone: boolean;
 }
-const ROW = "<b></b><time></time><span></span><i></i>";
+const ROW = '<b dir="auto"></b><time></time><span dir="auto"></span><i></i>';
 const NOTHING = "Say something to whoever is here. While you write, a press on a box points at it.";
 
 export class ThreadList {
@@ -47,7 +52,7 @@ export class ThreadList {
     }
     const open = all.filter(({ isDone }) => !isDone);
     const done = all.filter(({ isDone }) => isDone);
-    fold.textContent = `${done.length} done`;
+    tell(fold, `${done.length} done`);
     fold.setAttribute("aria-expanded", String(isUnfolded));
     put(element, [
       ...(open.length === 0 ? [hint] : open.map((one) => this.rowFor(one))),
@@ -81,4 +86,18 @@ function newRow(): HTMLButtonElement {
   const row = document.createElement("button");
   [row.type, row.className, row.innerHTML] = ["button", "row", ROW];
   return row;
+}
+
+/** What stands at the corner while the panel is closed. */
+export const questionOf = ({ last, pins }: Thread): string =>
+  last ? `${last.by.name} asks: ${lineOf(last.says, pins)}` : "";
+export function rowOf(thread: Thread, talks: Talks): Row {
+  const { id, title, last, pins, isDone = false } = thread;
+  const says = last ? `${last.by.name}: ${lineOf(last.says, pins)}` : "";
+  return {
+    ...{ id, isDone, title: lineOf(title, pins) },
+    last: talks.doing(thread) ?? (waits(thread) ? questionOf(thread) : says),
+    when: timeOf(last?.when ?? 0),
+    news: talks.newIn(thread),
+  };
 }

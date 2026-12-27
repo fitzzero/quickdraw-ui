@@ -132,7 +132,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   width: 14px; height: 14px; margin: 0 0 0 -14px; padding: 0; border-radius: 0; transform-origin: 100% 0;
   pointer-events: auto;
 }
-.remarks::before { content: ""; position: absolute; inset: -8px; }
+.remarks::before { content: ""; position: absolute; inset: -4px; }
 .remarks::after { content: ""; flex: 1; align-self: stretch; clip-path: polygon(0 0, 100% 100%, 0 100%); background: var(--edge); }
 .remarks:hover:not([aria-disabled="true"]) { background: none; }
 .remarks:hover::after, .remarks[aria-expanded="true"]::after { background: var(--hand); }
@@ -170,6 +170,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 }
 .say.on { opacity: 1; }
 @media (pointer: coarse) {
+  .remarks::before { inset: -12px; }
   button, .list button { height: 46px; }
   .people button { width: 44px; height: 44px; }
 }
