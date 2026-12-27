@@ -81,6 +81,14 @@ test("follows the light, and the size of the window", async ({ page }, info) => 
   await expectSame(page, info, await both(page));
 });
 
+test("keeps a held button in step with the HTML when night falls", async ({ page }, info) => {
+  await button(page, "New").hover();
+  await page.mouse.down();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expectSame(page, info, await both(page));
+  await page.mouse.up();
+});
+
 test("follows a page that something around it makes bigger", async ({ page }, info) => {
   await page.evaluate(() => {
     document.documentElement.style.zoom = "1.44";

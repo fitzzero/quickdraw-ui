@@ -1,9 +1,11 @@
 // The threads of a board without a server: numbers, order, and pins that go along with their boxes.
 import { expect, it } from "vitest";
 import type { Change } from "#bones/act";
+import { Copy } from "#board/copy";
 import * as boardExports from "#board/index";
 import { Room } from "#board/room";
-import { alone, type Thread, type Who, type Wire, type Word } from "#board/wire";
+import { writeText } from "#bones/text";
+import { alone, type Sent, type Thread, type Who, type Wire, type Word } from "#board/wire";
 
 const CLAUDE: Who = { id: "agent", name: "Claude", isAgent: true };
 const BEN: Who = { id: "ben", name: "Ben" };
@@ -196,4 +198,59 @@ it("exports firstWords and pin following, and never takes a new same-named box f
   );
   const revived = room.follow(dead, 2);
   expect(revived).toEqual({ on: "Hoard.Dragon 2.Scale" });
+});
+
+it("brings a pin back and finds its box for an earlier undo when a stroke moved it into the box it deleted", () => {
+  const start = `Hoard: screen, 390 x 844
+  Head
+    Dragon: 100 wide
+
+Magic: screen, 390 x 844
+  Head
+`;
+  const room = new Room({ n: 0, text: start, beside: {} });
+  const adaWho: Who = { id: "ada", name: "Ada" };
+  const ada = new Copy("p-ada", room.start());
+  const ben = new Copy("p-ben", room.start());
+  const apply = (copy: Copy, who: Who): void => {
+    const sent = copy.next() as Sent;
+    const { stroke, wrong } = room.take(sent, who);
+    expect(wrong).toEqual([]);
+    for (const one of [ada, ben]) {
+      if (stroke) {
+        one.hear(stroke);
+      }
+    }
+    copy.ack(sent.id, { ...(stroke && { n: stroke.n }), wrong });
+  };
+
+  // Another person moves Dragon into Magic.Head and deletes Magic.Head, then takes that back: pin comes home.
+  ben.make([
+    { do: "move", box: "Hoard.Head.Dragon", into: "Magic.Head" },
+    { do: "remove", box: "Magic.Head" },
+  ]);
+  apply(ben, BEN);
+  expect("on" in room.follow("Hoard.Head.Dragon", 0)).toBe(false);
+  ben.undo();
+  apply(ben, BEN);
+  expect(room.follow("Hoard.Head.Dragon", 0)).toEqual({ on: "Hoard.Head.Dragon" });
+
+  // Ada changes Dragon, moves it into Magic.Head and deletes Magic.Head, takes that back, and takes her first stroke back.
+  ada.make([{ do: "set", box: "Hoard.Head.Dragon", facts: { wide: 200 } }]);
+  apply(ada, adaWho);
+  ada.make([
+    { do: "move", box: "Hoard.Head.Dragon", into: "Magic.Head" },
+    { do: "remove", box: "Magic.Head" },
+  ]);
+  apply(ada, adaWho);
+  ada.undo();
+  apply(ada, adaWho);
+  expect(room.follow("Hoard.Head.Dragon", 0)).toEqual({ on: "Hoard.Head.Dragon" });
+  expect(room.undo("p-ada")?.changes).toEqual([
+    { do: "set", box: "Hoard.Head.Dragon", facts: { wide: 100 } },
+  ]);
+
+  ada.undo();
+  apply(ada, adaWho);
+  expect(writeText(room.tree)).toBe(start);
 });

@@ -333,3 +333,15 @@ it("refuses the four names and sizes that short text could not bring back", () =
   expect(huge.tree.boxes[0]).toEqual({ name: "Home" });
   expect(huge.wrong).toHaveLength(3);
 });
+
+it("keeps backslashes in a box's name when its words are the same", () => {
+  const { tree, wrong } = checkTree({
+    boxes: [
+      { name: String.raw`Yes\no`, kind: "button", words: String.raw`Yes\no` },
+      { name: String.raw`A\u0042`, kind: "text", words: String.raw`A\u0042` },
+    ],
+    arrows: [],
+  });
+  expect(wrong).toEqual([]);
+  expect(readText(writeText(tree))).toEqual({ tree, wrong: [] });
+});
