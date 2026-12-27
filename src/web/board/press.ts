@@ -48,7 +48,7 @@ export interface Press {
 }
 /** Takes a box, whatever is in it. */
 export function lift(surface: Surface, { sheet, path }: Target, from: Point, slack: number): Act {
-  surface.pick(path);
+  surface.pick(path, true);
   return new Carry(surface, sheet, path, from, slack);
 }
 /** Beside the pages a finger pushes the board, as everywhere else on a phone. From afar it does so on them, too. */

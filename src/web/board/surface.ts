@@ -1,7 +1,6 @@
 // The board as this window has it: what is drawn, what is selected, and what one sees of it. Whatever hands,
 // keys and the bar do goes through here.
 import { arrange } from "#board/arrange";
-import type { Last } from "#board/land";
 import { end, type Point, type Rect } from "#board/rect";
 import {
   firstView,
@@ -14,10 +13,19 @@ import {
   type View,
   WORDS_GAP,
 } from "#board/view";
+import {
+  choose,
+  followed,
+  nearestSeen,
+  NO_STATES,
+  seeing,
+  type States,
+  tidied,
+} from "#board/states";
 import { type Follow, Strokes } from "#board/strokes";
 import { around, arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
 import type { Act } from "#web/board/act";
-import type { Choice } from "#web/board/choice";
+import type { Before, Choice } from "#web/board/choice";
 import { type Looks, Sentences } from "#web/board/sentences";
 import { rectOn, saysSame, type Sheet, sheetIn, Sheets } from "#web/board/sheets";
 
@@ -45,6 +53,7 @@ export interface Talking {
   /** A press on a box, or beside all of them. Says whether it was for the word that somebody writes. */
   readonly point: (on: string | undefined) => boolean;
 }
+const SAME: Follow = (path) => path;
 export class Surface {
   readonly strokes: Strokes;
   readonly sheets = new Sheets();
@@ -70,7 +79,7 @@ export class Surface {
   /** In the last picture, boxes were on their way, or in somebody's hand. */
   isMoving = false;
   /** Where a box was drawn right before, where it landed, and when that was. */
-  last: (Last & { readonly page: string; readonly when: number }) | undefined;
+  last: Before | undefined;
   /** The other places for a box that somebody has just drawn. */
   choice: Choice | undefined;
   /** Whether one may draw here, or only look. */
@@ -93,7 +102,8 @@ export class Surface {
   }
   /** The light, the screen or a font is another one now. */
   renew(looks: Looks): void {
-    this.looks = { ...looks, over: this.looks.over };
+    const { over, states } = this.looks;
+    this.looks = { ...looks, over, ...(states && { states }) };
     this.show();
   }
 
@@ -108,6 +118,7 @@ export class Surface {
     [this.last, this.choice] = [undefined, undefined];
     if (this.canDraw) {
       this.strokes.undo(isRedo);
+      this.show(undefined, { isUndone: true });
     }
   }
   /** Brings what one sees in line with the drawing. What a hand has to do with can have another address now. */
@@ -138,15 +149,23 @@ export class Surface {
     this.ears.say(`"${nameIn(path)}" was deleted by someone else.`);
   }
   /** What lies on top of a page shows only while it, or something in it, is selected. */
-  private show(to?: Follow): void {
-    const { shown, places, notes } = this.copy;
-    const { sheets, sentences } = this;
+  private get over(): string | undefined {
     let over = this.picked;
-    while (over && entryAt(shown, over)?.box.over === undefined) {
+    while (over && entryAt(this.copy.shown, over)?.box.over === undefined) {
       over = around(over);
     }
-    if ((over || undefined) !== this.looks.over) {
-      this.looks = { ...this.looks, over: over || undefined };
+    return over || undefined;
+  }
+  private show(to: Follow = SAME, { isUndone = false, isTaken = false } = {}): void {
+    const { shown, places, notes } = this.copy;
+    const { sheets, sentences, over, picked } = this;
+    const before = followed(this.states, to);
+    // One always sees what is selected, also when somebody else has put that into another state.
+    const now = picked === undefined ? before : seeing(shown, before, picked);
+    // Whatever a hand carries can still become the first box in a state.
+    const states = this.act || isTaken ? now : tidied(shown, now, { picked, isUndone });
+    if (over !== this.looks.over || states !== this.states) {
+      this.looks = { ...this.looks, over, states };
     }
     sheets.follow(shown, this.looks, to);
     sentences.follow(notes.values(), this.looks);
@@ -165,10 +184,10 @@ export class Surface {
   get selected(): string | undefined {
     return this.picked ?? this.noted ?? this.led;
   }
-  /** Selects a box, or nothing. */
-  pick(path: string | undefined): void {
+  /** Selects a box, or nothing. `isTaken` says that a hand takes it somewhere else right now. */
+  pick(path: string | undefined, isTaken = false): void {
     [this.picked, this.noted, this.led] = [path, undefined, undefined];
-    this.show();
+    this.show(undefined, { isTaken });
   }
   /** Selects a sentence, or an arrow by its name. */
   note(id: string): void {
@@ -182,6 +201,23 @@ export class Surface {
       [this.hovered, this.below] = [hovered, below];
       this.ears.wake();
     }
+  }
+
+  // --- which states one looks at
+
+  private get states(): States {
+    return this.looks.states ?? NO_STATES;
+  }
+  /**
+   * Looks at this state of a box from now on, or at none. That's one's own view, so nobody else sees it. When something is
+   * selected that isn't there then, it's the box around it from now on. So whatever lies on top closes.
+   */
+  choose(path: string, is: string | undefined): void {
+    const { shown } = this.copy;
+    const states = choose(shown, this.states, path, is);
+    this.looks = { ...this.looks, states };
+    this.picked = this.picked && nearestSeen(shown, states, this.picked);
+    this.show();
   }
 
   // --- finding things
