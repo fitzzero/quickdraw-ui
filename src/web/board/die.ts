@@ -78,15 +78,21 @@ export class Die {
         surface.ears.wake();
       }
     });
+    // A second finger does nothing here, and nor does another button of the mouse. That one opens a menu, and then nobody
+    // hears that it went up.
     const on = (name: "down" | "move" | "up" | "cancel", then: (event: PointerEvent) => void) =>
-      canvas.addEventListener(`pointer${name}`, then, { signal });
-    on("down", (event) => {
-      canvas.setPointerCapture(event.pointerId);
-      this.around.start([event.clientX, event.clientY]);
+      canvas.addEventListener(`pointer${name}`, (event) => event.isPrimary && then(event), {
+        signal,
+      });
+    on("down", ({ button, pointerId, clientX, clientY }) => {
+      if (button === 0) {
+        canvas.setPointerCapture(pointerId);
+        this.around.start([clientX, clientY]);
+      }
     });
     on("move", ({ clientX, clientY }) => this.around.move([clientX, clientY], STILL));
     on("up", (event) => {
-      if (!this.around.end()) {
+      if (!this.around.end() && event.button === 0) {
         this.press(event);
       }
     });
