@@ -49,6 +49,7 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **Which state of a box somebody looks at is only their own view** (`src/board/states.ts`). No stroke and no drawing says it. Whoever lays out a page of a board hands it on in `Means.states`, also for changes that a hand only thinks about (`layAfter`), and for paper.
 - **What an arrow does on a page without code, only `stepsFrom` says** (`src/twin/steps.ts`), for the lab and for whoever tries a page. `Trial` beside it keeps what they do there, and knows no browser.
 - **While somebody tries a page, the board is away** (`src/web/board/trying.ts`): one can't see or press it, it asks for no frame, and lets go of the graphics card. So whatever is new on a board stands inside of `.board`, or it would lie over that page.
+- **A page that somebody tries looks as it does in an app.** What stands around it (`src/web/try/style.ts`) is in the same shadow root, so each rule there names a class of its own, and never a bare `button`. `browser/try-same.spec.ts` compares every computed style.
 - **A page whose drawing changes keeps the element of every box that is still there** (`src/web/stay.ts`), with the focus, the cursor and the scrolling. `browser/redrawn.spec.ts` says whether it's still what a new one would be.
 - **A hand never waits for the board.** What takes longer than a few milliseconds on a full page goes on in the next picture, as `Search` does in `src/board/land.ts`.
 - **Nothing runs while nothing changes,** and one change is one picture. `browser/counts.spec.ts` counts.
