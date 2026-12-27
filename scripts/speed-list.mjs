@@ -8,8 +8,9 @@ import { chromium } from "playwright";
 const [SERVER, SLOWER, TIMES] = ["http://127.0.0.1:3061", 4, 2];
 const asked = process.argv.slice(2);
 const counts = asked.map(Number).filter((count) => count > 0);
+const ANGLE = process.platform === "darwin" ? "metal" : "vulkan";
 const PAINTER = asked.includes("--card")
-  ? ["--enable-gpu", "--use-angle=vulkan", "--ignore-gpu-blocklist"]
+  ? ["--enable-gpu", `--use-angle=${ANGLE}`, "--ignore-gpu-blocklist"]
   : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 const MEMORY = ["--enable-precise-memory-info"];
 

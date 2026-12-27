@@ -185,7 +185,7 @@ test("two fingers push the board and zoom, and never draw", async ({ page, brows
   expect(await board.kept()).toEqual(before);
   // Beside the page, one finger pushes the board as well, as long as it has no tool to draw with.
   await board.choose("Select");
-  await board.pull([360, 640], [340, 580]);
+  await board.pull([360, 580], [340, 520]);
   const pushed = await board.where("Page");
   expect([pushed.x - after.x, pushed.y - after.y].map(Math.round)).toEqual([-20, -60]);
   expect(await board.kept()).toEqual(before);

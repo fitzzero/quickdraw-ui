@@ -1,6 +1,6 @@
 // How words on a board become single-letter runs, with the same `wideOf` / `put` / `oldest` /
 // `next` / `gone` surface as `Pictures`, made once for a board instead of once per zoom.
-import type { Shapes } from "#engine/shape";
+import { SHAPE, type Shapes } from "#engine/shape";
 import type { Letters as FontLetters } from "#skin/skin";
 import { type Glyph, RUNGS } from "#web/letters/atlas";
 import { fontOf, type FontStyle, isDarkInk, isRtlText, Measurer } from "#web/letters/units";
@@ -111,7 +111,7 @@ export class Letters {
       ink: line.ink,
       isOnWhite,
     });
-    shapes.words[(shapes.count - 1) * 9 + 8] = LETTERS_TAG;
+    shapes.words[(shapes.count - 1) * SHAPE + 8] = LETTERS_TAG;
   }
 
   private resolveRun(

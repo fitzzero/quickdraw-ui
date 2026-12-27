@@ -73,7 +73,7 @@ export interface Measure {
 const FAR = 2;
 /** Nor from where nobody can read any more what is in it, however wide it is. */
 const LEGIBLE = 0.22;
-const isFarFor = ({ view: { zoom } }: Surface, least: Size, sheet: Sheet): boolean =>
+export const isFarFor = ({ view: { zoom } }: Surface, least: Size, sheet: Sheet): boolean =>
   zoom < LEGIBLE || rectOn(sheet).wide * zoom < least.wide * FAR;
 /** The same in pixels of a page. */
 function aimFor({ view: { zoom } }: Surface, { near, least, room, bar }: Reach): Aim {

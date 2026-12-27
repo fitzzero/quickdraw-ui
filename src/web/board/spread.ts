@@ -6,11 +6,11 @@ import { Shapes } from "#engine/shape";
 import type { Ink } from "#web/board/ink";
 import { placeCopies } from "#web/board/many";
 import type { Paint } from "#web/board/paint";
-import { clipOf, inPane, type Seen } from "#web/board/seen";
+import { clipOf, heightsNow, inPane, type Seen } from "#web/board/seen";
 import { shade } from "#web/board/shadow";
-import type { Sheet } from "#web/board/sheets";
 import type { Layer } from "#web/letters/blocks";
 
+type Sheet = Seen["sheets"][number];
 export class Spread {
   /** It only says where things are. Each page keeps its own shapes, and nothing scrolls on a board. */
   readonly composer = new Composer({
@@ -23,7 +23,8 @@ export class Spread {
 
   /** The pages with their shadows, from back to front. */
   layOut(seen: Seen, paint: Paint, ink: Ink): readonly Layer[] {
-    const { view, pane, sheets, isZooming } = seen;
+    const { view, pane, sheets, isZooming, camera } = seen;
+    const depth = { aside: camera?.rise ?? 0, zoom: view.zoom };
     const { composer } = this;
     const { places } = composer;
     const { density } = paint;
@@ -37,16 +38,21 @@ export class Spread {
         continue;
       }
       const [left, top] = [rect.x * density, rect.y * density];
-      const isOver = isLifted(sheet);
+      // From the side, all shadows lie on the board. Whatever is lifted is only drawn after the others.
+      const isOver = !camera && isLifted(sheet);
       const shapes = isOver ? this.shadow(++lifted) : onBoard;
       // A shadow counts in pixels of the window, and nobody sees whether it begins on a whole one of the screen.
-      shade(shapes, rect, places.add(left, top, density, clip, true), paint);
+      shade(shapes, rect, places.add(left, top, density, clip, true), paint, depth);
       if (isOver) {
         layers.push({ shapes, place: 0 });
       }
       // At rest, a page begins on a whole pixel, and so do all lines and letters in it.
       const [x, y] = isZooming ? [left, top] : [Math.round(left), Math.round(top)];
-      layers.push({ shapes: drawn(sheet, paint, ink), place: places.count });
+      layers.push({
+        shapes: drawn(sheet, paint, ink, camera !== undefined),
+        place: places.count,
+        isPage: true,
+      });
       const views = composer.place(sheet.glide.part, {
         ...{ x, y, scale: view.zoom * density, clip, isMoving: isZooming },
       });
@@ -61,11 +67,15 @@ export class Spread {
     return shapes;
   }
 }
-/** The shapes of a page. They're made anew only when something in it has moved. */
-function drawn({ drawn: own, glide, isHeld = false }: Sheet, { skin }: Paint, ink: Ink): Shapes {
-  if (own.moves !== glide.part.moves) {
-    [ink.goal, ink.isHeld] = [glide.goal.part, isHeld];
-    drawPart(glide.part, skin.paper, ink, own, -1);
+/**
+ * The shapes of a page. They're made anew only when something in it has moved. And from the side, also when another box
+ * stands out now, because an arrow begins there. From the front, nobody sees that.
+ */
+function drawn(sheet: Sheet, { skin }: Paint, ink: Ink, isAside: boolean): Shapes {
+  const { drawn: own, glide, isHeld } = sheet;
+  if (own.moves !== glide.part.moves || (isAside && own.heights !== heightsNow(sheet))) {
+    [ink.goal, ink.isHeld] = [glide.goal.part, isHeld === true];
+    drawPart(glide.part, skin.paper, ink, own, -1, 0, heightsNow(sheet));
   }
   return own.shapes;
 }

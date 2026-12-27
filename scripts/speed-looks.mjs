@@ -8,8 +8,9 @@ import { readdirSync } from "node:fs";
 import { chromium } from "playwright";
 
 const isCard = process.argv.includes("--card");
+const ANGLE = process.platform === "darwin" ? "metal" : "vulkan";
 const PAINTER = isCard
-  ? ["--enable-gpu", "--use-angle=vulkan", "--ignore-gpu-blocklist"]
+  ? ["--enable-gpu", `--use-angle=${ANGLE}`, "--ignore-gpu-blocklist"]
   : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 /** Painted so many times in a row. The looks take turns, and for each of them the quickest one counts. */
 const [TIMES, TURNS] = isCard ? [1000, 5] : [2, 5];

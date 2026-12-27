@@ -1,5 +1,7 @@
 // The view makes room for the editor, so that one still sees what it's about.
+import type { Point } from "#board/rect";
 import type { View } from "#board/view";
+import { cornersAside, faceOf } from "#web/board/aim-aside";
 import { where } from "#web/board/commands";
 import { keepInSight } from "#web/board/sight";
 import type { Surface } from "#web/board/surface";
@@ -8,10 +10,18 @@ import type { Surface } from "#web/board/surface";
 function keepClear(surface: Surface, path: string | undefined): void {
   const { pane } = surface;
   const rect = path === undefined ? undefined : where(surface, path);
-  const by = rect ? (pane.left ?? 0) + pane.side - rect.x : 0;
-  if (rect && by > 0 && rect.x + rect.wide > 0) {
+  if (!rect) {
+    return;
+  }
+  const height = faceOf(surface, path);
+  const corners = [...cornersAside(surface, rect, height)].sort(([one], [two]) => one - two);
+  const [[x, y], [last]] = [corners[0], corners.at(-1)] as [Point, Point];
+  const by = (pane.left ?? 0) + pane.side - x;
+  if (by > 0 && last > 0) {
     const view = surface.goal ?? surface.view;
-    surface.goTo({ ...view, x: view.x - by / view.zoom });
+    // From the side, across in the window isn't across on the board.
+    const [from, to] = [surface.pointAt([x, y], height), surface.pointAt([x + by, y], height)];
+    surface.goTo({ ...view, x: view.x + from[0] - to[0], y: view.y + from[1] - to[1] });
   }
 }
 /** The view makes room for a panel that somebody opens about a box. */

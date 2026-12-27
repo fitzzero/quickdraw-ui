@@ -11,6 +11,7 @@ import { clipOf, type Seen } from "#web/board/seen";
 import type { Sheet } from "#web/board/sheets";
 import type { Letters as LetterStore } from "#web/letters/letters";
 
+type Clip = ReturnType<typeof clipOf>;
 /** How far a thin line goes on beyond what it's about, and how long the two ends of a length are. */
 const [BEYOND, END] = [14, 9];
 /** What stands beside such a line: so much room it has on its patch, and so much there is up to the ends of the line. */
@@ -28,34 +29,62 @@ export class Over {
   readonly tint: Paint["tint"];
   readonly view: View;
   readonly pane: Pane;
-  private readonly composer: Composer;
+  private readonly composer: Pick<Composer, "shapes" | "places">;
   private readonly store: LetterStore;
   private readonly ink: Ink;
   /** Where the window begins. */
   private readonly window: number;
   private readonly density: number;
   private readonly isZooming: boolean;
-  private readonly clip: ReturnType<typeof clipOf>;
+  private readonly clip: Clip;
+  private readonly isAside: boolean;
+  /**
+   * Whatever lies above the board is nearer to the eye. On the flat board, that's the same as so many times larger, and
+   * so many times further away from the point below the eye.
+   */
+  private readonly nearer: number;
+  private readonly eye: Point;
 
   constructor(
-    composer: Composer,
+    composer: Pick<Composer, "shapes" | "places">,
     { tint, density }: Paint,
     store: LetterStore,
     ink: Ink,
-    { view, pane, isZooming }: Pick<Seen, "view" | "pane" | "isZooming">,
+    { view, pane, isZooming, camera }: Pick<Seen, "view" | "pane" | "isZooming" | "camera">,
+    /** So high above the board it lies, in pixels of the board. */
+    height = 0,
   ) {
     [this.view, this.pane, this.tint, this.isZooming] = [view, pane, tint, isZooming];
     [this.composer, this.store, this.ink, this.density] = [composer, store, ink, density];
     this.clip = clipOf(pane, density);
-    this.window = composer.places.add(0, 0, density, this.clip);
+    this.isAside = camera !== undefined;
+    const [x, y, above] = camera?.eye ?? [0, 0, 1];
+    this.nearer = camera ? above / (above - height * view.zoom * camera.rise) : 1;
+    this.eye = [(x + pane.wide / 2) * density, (y + pane.high / 2) * density];
+    this.window = this.add(0, 0, density, this.clip, this.isAside);
+  }
+  private add(x: number, y: number, scale: number, clip: Clip, isMoving: boolean): number {
+    const { places } = this.composer;
+    return this.isAside
+      ? places.add(this.lifted(x, 0), this.lifted(y, 1), scale * this.nearer, clip, true)
+      : places.add(x, y, scale, clip, isMoving);
+  }
+  private lifted(at: number, way: 0 | 1): number {
+    return (at - this.eye[way]) * this.nearer + this.eye[way];
+  }
+  private liftedAll({ left, top, right, bottom, round }: Clip): Clip {
+    return {
+      ...{ left: this.lifted(left, 0), top: this.lifted(top, 1) },
+      ...{ right: this.lifted(right, 0), bottom: this.lifted(bottom, 1), round },
+    };
   }
   /** Something begins at this point of the board, and is so many times as large as it is there. */
   private placeAt(at: Point, by = 1): number {
-    const { composer, clip, density, view, pane, isZooming } = this;
+    const { clip, density, view, pane, isZooming } = this;
     const [x, y] = onPane(view, pane, at).map((size) =>
       isZooming ? size * density : Math.round(size * density),
     ) as [number, number];
-    return composer.places.add(x, y, view.zoom * by * density, clip, isZooming);
+    return this.add(x, y, view.zoom * by * density, clip, isZooming);
   }
   /** A box around something on the board. */
   box({ x, y, wide, high }: Rect, look: Look): void {
@@ -81,10 +110,11 @@ export class Over {
       readonly isCrossed?: boolean;
     },
   ): void {
-    const { composer, density } = this;
+    const { composer, density, isAside } = this;
     const [left, top] = [seen.x * density, seen.y * density];
     const [right, bottom] = [left + seen.wide * density, top + seen.high * density];
-    const place = composer.places.add(0, 0, density, { left, top, right, bottom, round: 0 });
+    const clip = { left, top, right, bottom, round: 0 };
+    const place = this.add(0, 0, density, isAside ? this.liftedAll(clip) : clip, false);
     composer.shapes.box(rect, { ...look, place, fill: 0 });
   }
   /** Around what is below the mouse. */

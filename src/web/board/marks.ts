@@ -10,6 +10,8 @@ import { markSentences } from "#web/board/mark-sentences";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
 
+export { markAside } from "#web/board/mark-aside";
+
 export function mark(
   over: Over,
   surface: Surface,

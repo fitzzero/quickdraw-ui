@@ -8,15 +8,22 @@ import { type Glyph, type GlyphStore, RUNGS, rungOf } from "#web/letters/store";
 import type { Table } from "#web/letters/table";
 
 const TINY_PX = 7;
+/**
+ * From the side, some letters are nearer than from the front. With the pictures for letters so many times as large, all
+ * of them are sharp.
+ */
+export const FINER = 1.4;
 const HALF = 0.5 + TIE;
 
 export interface MotionPlan {
   readonly movingNow: boolean;
   readonly primaryScale: number;
   readonly dir: number;
+  readonly isAside?: boolean;
 }
 
 export class GlyphPlanner {
+  private finer = 1;
   blankCount = 0;
   softCount = 0;
 
@@ -67,9 +74,10 @@ export class GlyphPlanner {
     { data }: Places,
     wide: number,
     high: number,
-    { movingNow, dir }: MotionPlan,
+    { movingNow, dir, isAside }: MotionPlan,
     barThreshold: number,
   ): void {
+    this.finer = isAside ? FINER : 1;
     // Far away, most letters are only bars, and those need no pictures.
     const lettered = visibleChunks.filter(({ chunk, row }) => {
       const scale = Math.abs(data[row * PLACE + 3] ?? 1);
@@ -172,7 +180,7 @@ export class GlyphPlanner {
       if (barThreshold > 0 && wantPx < barThreshold) {
         continue;
       }
-      const r = rungOf(wantPx);
+      const r = rungOf(wantPx * this.finer);
       const existing = glyph.rungs[r];
       if (existing) {
         existing.pg.used = frameId;

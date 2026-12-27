@@ -19,10 +19,11 @@ export function manyBehind(ink: Ink): NonNullable<Pen["behind"]> {
     ...{ begin: nothing, oldest: () => 0, gone: () => 0 },
     write: (...line) => ink.write(...line),
     isDotted: (cell) => ink.isDotted(cell),
+    slab: (...box) => ink.slab(...box),
     // It says what the first one is. Nobody has to read that three times.
     name: nothing,
   };
-  return (part, cell, shapes) => {
+  return (part, cell, shapes, heights) => {
     if (cell.box.many !== true || cell.up < 0) {
       return;
     }
@@ -31,7 +32,7 @@ export function manyBehind(ink: Ink): NonNullable<Pen["behind"]> {
       drawPile(part, cell, shapes, ink);
       return;
     }
-    drawPart(part, paper, pen, one, -1, cell.at);
+    drawPart(part, paper, pen, one, -1, cell.at, heights);
     for (const { own, place } of [...copies].reverse()) {
       shapes.copy(one.shapes, 0, one.shapes.count, own - place);
     }

@@ -56,6 +56,28 @@ export async function colorsAt(
   );
 }
 
+/** Where a picture has exactly this color, such as "#ffffff": the box around all of it, and how many pixels that is. */
+export async function findColor(
+  page: Page,
+  picture: Buffer,
+  color: string,
+): Promise<{ x: number; y: number; wide: number; high: number; count: number }> {
+  const image = await read(page, picture);
+  return image.evaluate(({ data, width }, wanted) => {
+    const [red, green, blue] = [1, 3, 5].map((at) => Number.parseInt(wanted.slice(at, at + 2), 16));
+    let [left, top, right, bottom, count] = [width, data.length, -1, -1, 0];
+    for (let at = 0; at < data.length; at += 4) {
+      if (data[at] === red && data[at + 1] === green && data[at + 2] === blue) {
+        const [x, y] = [(at / 4) % width, Math.floor(at / 4 / width)];
+        [left, right] = [Math.min(left, x), Math.max(right, x)];
+        [top, bottom] = [Math.min(top, y), y];
+        count++;
+      }
+    }
+    return { x: left, y: top, wide: right + 1 - left, high: bottom + 1 - top, count };
+  }, color);
+}
+
 /** A browser can read a picture, so nothing else has to. */
 const read = (page: Page, picture: Buffer): Promise<JSHandle<ImageData>> =>
   page.evaluateHandle(async (letters) => {

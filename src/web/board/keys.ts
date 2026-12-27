@@ -1,5 +1,6 @@
 // The keys of a board. A letter chooses a tool. The others are about what is selected, take back, find a page, or are
 // about what one sees. Whoever may only look has less of them.
+import { isSameTurn, TURNS } from "#board/turn";
 import { around } from "#bones/address";
 import { duplicate, remove } from "#web/board/changes";
 import { look } from "#web/board/commands";
@@ -31,7 +32,23 @@ export function takeKey(event: KeyboardEvent, surface: Surface, field: Field): b
     ears.wake();
     return true;
   }
-  return !event.altKey && (takeForView(event.key, surface) || takePlain(event.key, surface, field));
+  return (
+    !event.altKey &&
+    (takeForFace(event.key, surface) ||
+      takeForView(event.key, surface) ||
+      takePlain(event.key, surface, field))
+  );
+}
+/**
+ * The number on a face of the die is also its key, on a number block and above the letters. Somebody can hold it down,
+ * so the one from which they look already does nothing.
+ */
+function takeForFace(key: string, surface: Surface): boolean {
+  const to = TURNS[Number(key) - 1];
+  if (to && !isSameTurn(to, surface.angle.goal)) {
+    surface.turnTo(to);
+  }
+  return to !== undefined;
 }
 /** What one sees. */
 function takeForView(key: string, surface: Surface): boolean {

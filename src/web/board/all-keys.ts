@@ -16,6 +16,7 @@ const OTHERS: readonly (readonly [keys: string, does: string])[] = [
   [">", "An arrow from there, with the arrow keys and Enter"],
   ["Home", "The whole board"],
   ["+  −  0", "Nearer, further away, and as large as it is"],
+  ["1  2  3  4", "From the front, the left, the right, and as on a table"],
   ["Ctrl K", "Finds a page"],
   ["/", "Writes in a thread"],
   ["?", "This list"],
