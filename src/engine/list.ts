@@ -43,6 +43,8 @@ export class List {
   /** The rows that one sees, as `see` was told. */
   seen: readonly Part[] = [];
   private given = NOTHING;
+  /** The items that these have replaced. */
+  private old: readonly Item[] = [];
   private readonly items = new WeakMap<Part, Item>();
   constructor(cells: Cells, pitch = 0) {
     this.cells = cells;
@@ -73,6 +75,11 @@ export class List {
   numberOf(id: Id): number {
     return this.all.findIndex((item) => idOf(item) === id);
   }
+  /** Whether a row shows an item that came with the last ones. In a long list, a row also comes because one sees it now. */
+  isNew(row: Part): boolean {
+    const id = this.idOf(row);
+    return !this.old.some((item) => idOf(item) === id);
+  }
 
   /** Takes what `each` gave. Says which rows have to run: new ones, and those that show something else. */
   give(given = NOTHING): readonly Part[] {
@@ -81,6 +88,7 @@ export class List {
     const isShared = shared === before.shared;
     const last = items === before.items ? undefined : items.at(-1);
     this.hasNewEnd = last !== undefined && this.numberOf(idOf(last)) < 0;
+    this.old = given.items === before.items ? this.old : this.all;
     this.given = given;
     if (isShared && given.items === before.items) {
       return [];

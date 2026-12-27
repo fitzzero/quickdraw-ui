@@ -57,8 +57,6 @@ export const withAnswer = ({ messages, coming }: State, upTo: number): Partial<S
   messages: [...messages, ...coming.filter(({ id }) => id <= upTo)],
   coming: coming.filter(({ id }) => id > upTo),
 });
-/** So long that takes, in milliseconds. */
-const ANSWERS = 700;
 
 type Follow = NonNullable<Screen<State>["follow"]>;
 /** Every so many milliseconds, somebody writes something. In an app, that comes from a server. */
@@ -80,17 +78,17 @@ const MessageRow = ({ who, says }: Message): Fill<typeof Drawing, "Message"> => 
   Says: says,
   Own: says,
 });
-/** The page with so many messages. `follow` is where those of others come in. */
-export const talkWith = (count: number, follow?: Follow): Screen<State> => ({
+/** The page with so many messages. `follow` is where those of others come in. Its server takes so long to keep one's own. */
+export const talkWith = (count: number, follow?: Follow, after = 700): Screen<State> => ({
   start: () => ({ messages: messagesOf(1, count), coming: [], older: 60, draft: "" }),
   ...(follow && { follow }),
   show: (state, set: Setter<State>) => {
     const { messages, coming, older, draft } = state;
-    // One's own message is there at once, and the server says later that it has it.
+    // One's own message is there at once, and the server says later that it has it. So the field is free for the next one.
     const send = (): void => {
       const message = { id: nextId(state), says: draft };
       set((now) => ({ coming: [...now.coming, message], draft: "" }));
-      setTimeout(() => set((now) => withAnswer(now, message.id)), ANSWERS);
+      setTimeout(() => set((now) => withAnswer(now, message.id)), after);
     };
     // Nobody sends only spaces.
     const isEmpty = draft.trim() === "";
