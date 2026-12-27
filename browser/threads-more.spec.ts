@@ -200,6 +200,13 @@ test("whoever reads further up stays there, and hears of new words", async ({ pa
   await ada.type("I see");
   await expect(words(ada).last()).toHaveText("I see");
   await expect(words(ada).last()).toBeInViewport({ ratio: 1 });
+  // Closing the panel lets go of the thread's words in the page, and opening it again brings them back.
+  await expect(words(ada)).toHaveCount(43);
+  await threads(ada).click();
+  await expect(words(ada)).toHaveCount(0);
+  await threads(ada).click();
+  await expect(words(ada)).toHaveCount(43);
+  await expect(words(ada).last()).toBeInViewport({ ratio: 1 });
   expect(ada.errors).toEqual([]);
 });
 

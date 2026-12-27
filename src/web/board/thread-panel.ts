@@ -95,6 +95,7 @@ export class ThreadPanel {
       words.show({ thread: id, words: talks.words, pins }, title);
       tell(doing, talks.doing(thread) ?? "");
     } else {
+      words.clear();
       list.show(all.map((one) => rowOf(one, talks)));
     }
     field.show(

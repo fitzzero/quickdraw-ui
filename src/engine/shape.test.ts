@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { BOX, CROSSED, DOTS, DOTTED, PICTURE, SHAPE, Shapes, SOFT } from "#engine/shape";
+import { BOX, CROSSED, DOTS, DOTTED, LABEL, PICTURE, SHAPE, Shapes, SOFT } from "#engine/shape";
 
 const rect = { x: 1.5, y: 2, wide: 3, high: 4 };
 /** The numbers of a shape, as the painter reads them. */
@@ -13,6 +13,7 @@ function read({ floats, words }: Shapes, shape: number): object {
     rect: [...floats.subarray(at, at + 4)],
     ...{ from: halves(4), kind: halves(5), more: halves(6) },
     colors: [words[at + 7], words[at + 8]],
+    stands: halves(9),
   };
 }
 
@@ -22,7 +23,7 @@ it("keeps every color, also the ones that a float would change", () => {
   expect(read(shapes, 0)).toEqual({
     rect: [1.5, 2, 3, 4],
     ...{ from: [0, 0], kind: [2, BOX], more: [7 * 16, 24] },
-    colors: [0x7f8080ff, 0xffffffff],
+    ...{ colors: [0x7f8080ff, 0xffffffff], stands: [0, 0] },
   });
 });
 
@@ -40,6 +41,28 @@ it("keeps the kind and the thickness of a box with a dotted edge", () => {
   ]);
   // The kinds have four bits for themselves.
   expect(Math.max(BOX, PICTURE, CROSSED, SOFT, DOTS)).toBeLessThan(16);
+});
+
+it("keeps how high it stands and how thick it is, and none of its numbers touches another", () => {
+  const shapes = new Shapes();
+  [shapes.tag, shapes.height, shapes.isLabel] = [4095, 0xffff, true];
+  shapes.box(rect, { place: 0xffff, fill: 1, isCrossed: true, thick: LABEL - 1 });
+  shapes.isLabel = false;
+  shapes.box(rect, { place: 0, fill: 1, thick: 14 });
+  [shapes.tag, shapes.height] = [0, 26];
+  shapes.picture(rect, { u: 4000, v: 900, wide: 90, high: 22 }, 1);
+  expect([0, 1, 2].map((shape) => read(shapes, shape))).toMatchObject([
+    { from: [0, 0], kind: [0xffff, CROSSED + 4095 * 16], stands: [0xffff, 0xffff] },
+    { from: [0, 0], kind: [0, BOX + 4095 * 16], stands: [0xffff, 14] },
+    { from: [4000, 900], kind: [1, PICTURE], stands: [26, 0] },
+  ]);
+  // A copy stands as high, and a list that begins anew lies flat on the board.
+  const copy = new Shapes();
+  copy.copy(shapes, 1, 3, 5);
+  expect(read(copy, 1)).toMatchObject({ kind: [6, PICTURE], stands: [26, 0] });
+  shapes.clear();
+  shapes.box(rect, { place: 0, fill: 1 });
+  expect(read(shapes, 0)).toMatchObject({ kind: [0, BOX], stands: [0, 0] });
 });
 
 it("knows where a picture is in the store, and how big it is there", () => {

@@ -30,7 +30,15 @@ export interface Kept {
 /** Where pages lie, and the sentences beside them. */
 export interface Beside {
   readonly places?: Kept["places"];
-  readonly notes?: readonly { readonly id: string; readonly says: string; readonly at: Point }[];
+  readonly notes?: readonly {
+    readonly id: string;
+    readonly says: string;
+    /** A sentence stands there on the board. What somebody says about a box has that one instead. */
+    readonly at?: Point;
+    readonly on?: string;
+    readonly by?: string;
+    readonly asks?: boolean;
+  }[];
 }
 /** The keyboard of a phone, as far as a page hears of it: one sees less of the page. Says how high it is now. */
 export async function keyboardOf(page: Page): Promise<(high: number) => Promise<void>> {
@@ -100,6 +108,22 @@ export const quiet = (page: Page): Promise<void> =>
         setTimeout(() => wait(2), 160);
       }),
   );
+
+/** A board on which this is drawn already, in a wide window. As whoever opens it finds it, so the editor is open. */
+export async function openDrawn(page: Page, text: string, beside: object = {}): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(
+    (kept) => localStorage.setItem("quickdraw-board", kept),
+    JSON.stringify({ n: 0, text, beside }),
+  );
+  await page.goto("/board/index.html");
+}
+/** The middle of a box in the window, or of the word for one of its states. */
+export const middleOf = (page: Page, at: string): Promise<Point> =>
+  page.evaluate((path) => {
+    const { x, y, wide, high } = (window as unknown as Lab).board.where(path) as Rect;
+    return [x + wide / 2, y + high / 2] as const;
+  }, at);
 
 /** A board that isn't the whole page, and where it begins. */
 interface Part {

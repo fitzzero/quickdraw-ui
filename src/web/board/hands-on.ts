@@ -114,6 +114,6 @@ export class HandsOn {
   step(): void {
     this.hand.step();
     this.keyboard.step();
-    this.editor.step();
+    this.surface.angle.stay(() => this.editor.step());
   }
 }

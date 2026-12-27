@@ -115,6 +115,8 @@ export class Stands {
     for (const { offsetLeft: x, offsetTop: y, offsetWidth, offsetHeight } of this.signs) {
       things.push(...(offsetWidth > 0 ? [{ x, y, wide: offsetWidth, high: offsetHeight }] : []));
     }
+    const die = this.surface.die();
+    things.push(...(die ? [die] : []));
     for (const sheet of sheets.all) {
       const own = seen(rectOn(sheet));
       const page = { ...own, y: own.y - TITLE, high: own.high + TITLE };

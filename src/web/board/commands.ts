@@ -17,7 +17,8 @@ import { goThere, manyOfPicked, nameOfPicked, statesOfPicked } from "#web/board/
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 
-export { bringIntoSight, linesAbove, look, lookFirst, where } from "#web/board/look";
+export { look, lookFirst, where } from "#web/board/look";
+export { bringIntoSight } from "#web/board/sight";
 
 /** What one can do with what is selected. Nothing comes back when that is nothing, or when somebody may only look. */
 export function itemsOf(surface: Surface, field: Field, clipboard: Clipboard): Groups | undefined {

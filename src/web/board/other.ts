@@ -2,7 +2,6 @@
 // what they are pulling. Their names are HTML and lie over the board, and the rest is painted with it.
 import type { Point, Rect } from "#board/rect";
 import type { Follow } from "#board/strokes";
-import { onPane } from "#board/view";
 import type { Hand, Who } from "#board/wire";
 import type { Color } from "#skin/skin";
 import { css } from "#twin/color";
@@ -10,6 +9,7 @@ import { seenRect } from "#web/board/aim";
 import { nameAgain } from "#web/board/mark-picked";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
+import { cornerSeen } from "#web/board/where-seen";
 
 /** After so long without a word, nobody knows any more where somebody points. In milliseconds. */
 export const QUIET = 30_000;
@@ -73,26 +73,28 @@ export class Other {
     const { shownBox } = this;
     return shownBox === undefined ? undefined : seenRect(this.surface, shownBox);
   }
+  /** Where one sees the corner of what they have selected. */
+  private get corner(): Point | undefined {
+    const { shownBox } = this;
+    return shownBox === undefined ? undefined : cornerSeen(this.surface, shownBox);
+  }
   /** Brings the names to where they belong in the window, stepping aside when another name already stands there. */
   place(color: Color, tags: Rect[] = []): void {
-    const { by, hand, at, surface, rect, tag } = this;
-    const { view, pane } = surface;
+    const { by, hand, at, surface, tag } = this;
     // An agent that waits points at nothing.
     const isResting = by.isAgent && (hand.does === "waits" || hand.does === "thinks");
     const isFresh = !isResting && performance.now() - this.when < QUIET;
     const isPointing = this.pen !== undefined || isFresh;
     const isTyping = hand.does === "types";
-    const isNamed = rect && (isTyping || !at || !isPointing);
+    const isNamed = isTyping || !at || !isPointing;
     const says = isTyping ? `${by.name} is typing` : by.name;
     const words = tag.lastElementChild;
     if (words && words.textContent !== says) {
       words.textContent = says;
     }
-    put(this.pointer, at && isPointing ? onPane(view, pane, at) : undefined, color);
-    const spot = isNamed
-      ? freeTag(tag, onPane(view, pane, [rect.x + rect.wide, rect.y]), tags)
-      : undefined;
-    put(tag, spot, color);
+    put(this.pointer, at && isPointing ? surface.seen(at) : undefined, color);
+    const corner = isNamed ? this.corner : undefined;
+    put(tag, corner && freeTag(tag, corner, tags), color);
   }
   /** Paints what they have selected, and what they are pulling. */
   mark(over: Over, color: Color): void {

@@ -4,7 +4,7 @@ import { statesOf, type Word } from "#board/labels";
 import { cellAt, numberOf } from "#board/lay";
 import { end, type Rect, spanOf } from "#board/rect";
 import { clusterRows, type RowCluster } from "#board/rows";
-import { lookAt, rectOnPane, reveal, type View } from "#board/view";
+import { lookAt, rectOnPane, type View } from "#board/view";
 import { around } from "#bones/address";
 import { measureOf } from "#web/board/paint";
 import { rectOn, seenRect } from "#web/board/sheets";
@@ -71,7 +71,7 @@ export function look(surface: Surface, at: string): void {
   const sheet = surface.sheetNamed(at.split(".")[0]);
   const whole = at === "all" ? wholeOf(surface) : undefined;
   if (whole) {
-    surface.goTo(whole);
+    surface.goToSee(whole);
   } else if (sheet) {
     surface.visit(sheet);
   }
@@ -111,19 +111,6 @@ function begins(surface: Surface, whole: View): View | undefined {
   return viewOf(surface, [{ ...page, high: Math.max(page.high, Math.min(room, below)) }], ids);
 }
 
-/**
- * Selects a box and shows it, also one that lies on top of its page and is hidden otherwise. Something can cover the
- * window from `low` down.
- */
-export function bringIntoSight(surface: Surface, at: string, low: number): void {
-  surface.pick(at);
-  const { view, pane } = surface;
-  const rect = seenRect(surface, at);
-  if (rect) {
-    const bottom = Math.max(pane.bottom, pane.high - low);
-    surface.goTo(reveal(view, { ...pane, bottom }, rect));
-  }
-}
 /** Where a box is in the window, or the word for one of its states: "Home.List: empty". */
 export function where(surface: Surface, at: string): Rect | undefined {
   const { view, pane } = surface;
@@ -156,16 +143,21 @@ function statesSeen(surface: Surface, path: string): readonly Word[] {
     };
   });
 }
+/** Something right above a box that one can press, and the box that it stands on. On the board, that's none. */
+export interface Line {
+  readonly on: string;
+  readonly rect: Rect;
+}
 /**
  * What one can press right above a box, from the inside out: the states of the boxes around it, and the line above its
  * page.
  */
-export function linesAbove(surface: Surface, path: string): readonly Rect[] {
-  const home = around(path);
-  if (home === "") {
+export function linesAbove(surface: Surface, path: string): readonly Line[] {
+  const on = around(path);
+  if (on === "") {
     const page = where(surface, path);
-    return page ? [{ ...page, y: page.y - LINE, high: LINE }] : [];
+    return page ? [{ on, rect: { ...page, y: page.y - LINE, high: LINE } }] : [];
   }
-  const [first] = home.includes(".") ? statesSeen(surface, home) : [];
-  return [...(first ? [first.rect] : []), ...linesAbove(surface, home)];
+  const [first] = on.includes(".") ? statesSeen(surface, on) : [];
+  return [...(first ? [{ on, rect: first.rect }] : []), ...linesAbove(surface, on)];
 }

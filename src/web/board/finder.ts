@@ -21,6 +21,7 @@ export class Finder {
   private readonly last: Last | undefined;
   private search: Search | undefined;
   private wanted: Wanted | undefined;
+  private lastFound: Landing | "none" | undefined;
 
   /** `laid` is the page as it was when the hand came. Otherwise boxes that make room would change the answer. */
   constructor(laid: Laid, thing?: Thing, last?: Last) {
@@ -38,7 +39,11 @@ export class Finder {
   /** Goes on until then, and first with what it's still looking for. Nothing comes back before it's done. */
   find(wanted: Wanted, until: number): Landing | "none" | undefined {
     if (!this.search) {
+      if (this.lastFound && isSameWanted(this.wanted, wanted)) {
+        return this.lastFound;
+      }
       this.wanted = wanted;
+      this.lastFound = undefined;
       this.search = new Search(this.laid, wanted.pull, { name: "Box" }, this.last);
     }
     const landings = this.search.go(() => performance.now() > until);
@@ -50,7 +55,8 @@ export class Finder {
     const best = at ? bestAt(this.laid, at, landings) : landings[0];
     const made = best && asThing(this.laid, best, this.thing, at);
     this.landings = made ? [made, ...landings.filter((one) => one !== best)] : [];
-    return made ?? "none";
+    this.lastFound = made ?? "none";
+    return this.lastFound;
   }
   /** For whoever wants it somewhere else. There it's the same thing. `made` is what has come of it here. */
   choiceFor(box: string, made: Pick<Landing, "changes" | "box">): Choice {
@@ -62,3 +68,11 @@ export class Finder {
     return { ...choice, landings: all };
   }
 }
+const isSamePoint = (one: Point | undefined, two: Point | undefined): boolean =>
+  one?.[0] === two?.[0] && one?.[1] === two?.[1];
+const isSameWanted = (one: Wanted | undefined, { pull, at }: Wanted): boolean =>
+  one !== undefined &&
+  one.pull.slack === pull.slack &&
+  isSamePoint(one.pull.from, pull.from) &&
+  isSamePoint(one.pull.to, pull.to) &&
+  isSamePoint(one.at, at);

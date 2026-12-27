@@ -61,14 +61,15 @@ export class Opened {
       onRoom: () => this.resize(),
     });
     this.company.paint(this.paint.colors);
-    this.stage = new Stage(
-      panel.canvas,
-      surface,
-      { field, company: this.company, signal },
-      this.paint,
-      () => this.before(),
-    );
-    panel.paint(this.paint.tint);
+    const die = panel.addDie(surface, signal, () => {
+      // It's about the board, and so are all lists. A press on the board itself closes them as well.
+      field.finish();
+      panel.bars.close();
+    });
+    surface.die = () => die.rect;
+    const parts = { field, company: this.company, signal, die };
+    this.stage = new Stage(panel.canvas, surface, parts, this.paint, () => this.before());
+    panel.paint(this.paint);
     // The bars first, because they take some of the room away.
     this.refresh();
     this.resize();
@@ -93,6 +94,11 @@ export class Opened {
   /** Right before a picture. */
   private before(): void {
     const { surface, company, hands, panel } = this;
+    const { act } = surface;
+    if (hands.field.isOpen || (act && !act.isLooking)) {
+      // Whoever types or draws does that from the front.
+      surface.angle.goToFront();
+    }
     // Whoever follows somebody sees what those do, from the first page on.
     this.hasLooked ||= company.following.whom !== undefined || lookFirst(surface);
     hands.step();
@@ -104,7 +110,7 @@ export class Opened {
   }
   private renew(): void {
     this.paint = this.newPaint(this.panel.gauge);
-    this.panel.paint(this.paint.tint);
+    this.panel.paint(this.paint);
     this.company.paint(this.paint.colors);
     this.surface.renew(this.paint);
     this.stage.renew(this.paint);
@@ -120,9 +126,9 @@ export class Opened {
     }
     panel.bars.fit(wide, company.voices.covered.right);
     company.fit(wide);
-    panel.fitCorners();
-    const { top, bottom } = panel.covered;
     const { covered } = company.voices;
+    panel.fitCorners(covered.right);
+    const { top, bottom } = panel.covered;
     const isNarrow = wide < NARROW;
     // Where the tools don't stand at the top, what stands above a page stays clear of the upper corners.
     const signs = wide < WIDE && panel.corner.offsetHeight > 0 ? 32 : 0;
@@ -146,7 +152,7 @@ export class Opened {
     const { field, keyboard, editor } = hands;
     const { element: about } = panel.bars.about;
     const wasHidden = about.hidden;
-    editor.refresh();
+    surface.angle.stay(() => editor.refresh());
     const { clipboard } = keyboard;
     fill(panel.bars, surface, { field, clipboard, inks: inks.inMenu, isEdited: editor.isOpen });
     if (wasHidden && !about.hidden) {
