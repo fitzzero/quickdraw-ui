@@ -138,7 +138,9 @@ export class ThreadWords {
       known.shown = shown;
       const { word } = known;
       const { state, asks, id } = said;
-      word.className = ["word", state, isFirst && "first", asks && "asks"].filter(Boolean).join(" ");
+      word.className = ["word", state, isFirst && "first", asks && "asks"]
+        .filter(Boolean)
+        .join(" ");
       word.replaceChildren(
         ...(isFirst ? [this.headOf(said)] : []),
         ...this.signsOf(said, own),

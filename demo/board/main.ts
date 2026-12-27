@@ -1,6 +1,6 @@
 // A board without a server. What somebody draws stays in this browser. In the address, `?new` begins with
 // an empty board, and `?demo` with a drawing that has arrows. Both leave alone what is kept. With `?ask`, an agent
-// asks something about the first box after five seconds.
+// asks something about the first box after five seconds, and with `?mute` it's an app that has no threads.
 import { readText, writeText } from "@fitzzero/quickdraw-ui/bones";
 import { alone, type Start, type Stroke, type Who } from "@fitzzero/quickdraw-ui/board";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
@@ -49,7 +49,8 @@ function ask(): void {
 }
 const root = document.getElementById("board");
 if (root) {
-  const board = openBoard(root, { wire, skin: bones });
+  const { talk: _talk, ...mute } = wire;
+  const board = openBoard(root, { wire: asked.has("mute") ? mute : wire, skin: bones });
   // For the tests, and for whoever wants to try it in the console: `board.look("all")`.
   Object.assign(window, { board });
   if (isKept) {

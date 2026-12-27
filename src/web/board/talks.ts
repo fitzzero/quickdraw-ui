@@ -20,6 +20,8 @@ const YOU: Who = { id: "", name: "You" };
 const KEPT = "quickdraw-threads";
 
 export interface Heard {
+  /** Whether this box or page is there. */
+  readonly has: (path: string) => boolean;
   /** Something is different now. */
   readonly change: () => void;
   /** An agent asks something. */
@@ -60,9 +62,11 @@ export class Talks {
   get all(): readonly Thread[] {
     const known = new Set(this.there.map(({ id }) => id));
     const own = [...this.saids].filter(([id, { all }]) => !known.has(id) && all.length > 0);
-    const begun = own.map(([id, { all }]): Thread => ({
-      ...{ id, title: firstWords(all[0]?.says ?? ""), by: this.me, pins: [], count: 0 },
-    }));
+    const begun = own.map(
+      ([id, { all }]): Thread => ({
+        ...{ id, title: firstWords(all[0]?.says ?? ""), by: this.me, pins: [], count: 0 },
+      }),
+    );
     return [...begun.reverse(), ...this.there];
   }
   /** The one that is open. */
@@ -76,6 +80,10 @@ export class Talks {
     const all = this.saids.get(this.at ?? "")?.all ?? [];
     const words = all.length === 0 && last ? [{ ...last, on: [] }] : all;
     return words.map((one) => (one.by || me === YOU ? one : { ...one, by: me }));
+  }
+  /** Whether an agent has asked something there, and nobody has answered yet. */
+  isWaiting(thread: string): boolean {
+    return this.there.some((one) => one.id === thread && waits(one));
   }
   /** What the agent does whose matter this is. With several of them, it's the one that waits for it. */
   doing({ id, with: agent }: Thread): string | undefined {
@@ -170,16 +178,21 @@ export class Talks {
     this.at = thread;
     this.listen();
   }
+  /** A box that has gone isn't in it. But one that comes back is. */
   get draft(): Draft {
+    const { says, on } = this.written;
+    return { says, on: on.filter((path) => this.heard.has(path)) };
+  }
+  private get written(): Draft {
     return this.drafts.get(this.at ?? "") ?? NOTHING;
   }
   /** What somebody writes in the open thread now. */
   write(draft: Partial<Draft>): void {
-    this.drafts.set(this.at ?? "", { ...this.draft, ...draft });
+    this.drafts.set(this.at ?? "", { ...this.written, ...draft });
   }
   /** Points at this box, or doesn't any more. */
   point(path: string, isKept = false): void {
-    const { on } = this.draft;
+    const { on } = this.written;
     const isThere = on.includes(path);
     if (!isThere || !isKept) {
       this.write({ on: isThere ? on.filter((one) => one !== path) : [...on, path] });

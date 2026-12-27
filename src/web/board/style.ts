@@ -109,7 +109,10 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   box-shadow: 0 0 0 1px var(--edge); cursor: text;
 }
 .head > :empty, .head b:empty ~ .away, .slot:empty, .looks .away { display: none; }
-.remarks { width: 14px; height: 14px; margin: 0 0 0 -14px; padding: 0; border-radius: 0; pointer-events: auto; }
+.remarks {
+  width: 14px; height: 14px; margin: 0 0 0 -14px; padding: 0; border-radius: 0; transform-origin: 100% 0;
+  pointer-events: auto;
+}
 .remarks::before { content: ""; position: absolute; inset: -8px; }
 .remarks::after { content: ""; flex: 1; align-self: stretch; clip-path: polygon(0 0, 100% 100%, 0 100%); background: var(--edge); }
 .remarks:hover:not([aria-disabled="true"]) { background: none; }

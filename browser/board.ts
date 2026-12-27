@@ -62,10 +62,10 @@ export class Board {
     page.on("pageerror", (error) => this.errors.push(String(error.stack ?? error)));
   }
   /** Opens an empty board, for a mouse or for a finger. Only Chrome lets a test move a finger. */
-  static async open(page: Page, isFinger = false): Promise<Board> {
+  static async open(page: Page, isFinger = false, query = ""): Promise<Board> {
     const touch = isFinger ? await page.context().newCDPSession(page) : undefined;
     const board = new Board(page, touch);
-    await page.goto("/board/index.html");
+    await page.goto(`/board/index.html${query}`);
     await expect(page.getByText("Draw. A line, to write on.")).toBeVisible();
     return board;
   }

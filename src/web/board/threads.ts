@@ -37,6 +37,8 @@ export class Threads implements Talking {
   private readonly onRoom: () => void;
   private readonly talks: Talks;
   private isOpen = false;
+  /** An agent asks something in this thread, and one reads that at the corner. */
+  private asked: string | undefined;
   /** The thread that was open when somebody closed the panel. */
   private last: string | undefined;
   /** What was selected on the board when somebody came back from the panel. */
@@ -70,10 +72,12 @@ export class Threads implements Talking {
       hover: (path) => surface.hover(path),
     });
     this.talks = new Talks(wire, {
+      has: (path) => surface.has(path),
       // The first threads can come while all of this is still being made.
       change: () => this.refresh(),
       asks: (thread) => {
         if (!this.isOpen) {
+          this.asked = thread.id;
           this.corner.ask(questionOf(thread), () => this.open(thread.id, false));
         }
       },
@@ -116,6 +120,11 @@ export class Threads implements Talking {
     }
     if (isOpen && document.visibilityState === "visible") {
       talks.read();
+    }
+    if (this.asked !== undefined && !talks.isWaiting(this.asked)) {
+      // Somebody else has answered.
+      this.asked = undefined;
+      corner.hush();
     }
     corner.show(
       talks.all.reduce((sum, one) => sum + talks.newIn(one), 0),

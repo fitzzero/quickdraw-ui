@@ -9,6 +9,7 @@ export type Point = readonly [x: number, y: number];
 const KINDS = [
   ...(["pull", "pull", "pull", "pull", "pull", "line", "line", "press", "press"] as const),
   ...(["type", "key", "back", "bar", "bar", "wait", "zoom", "dot", "dot", "arrow"] as const),
+  ...(["word", "word", "talk", "talk"] as const),
 ];
 type Kind = (typeof KINDS)[number];
 const WORDS = [
@@ -23,6 +24,8 @@ const WORDS = [
   "A long name for a box",
 ];
 const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace"];
+/** Whatever one can press in the threads, or for them. */
+const TALKS = ".talks, .pins button, .threads button:not([hidden], [hidden] *)";
 const WAYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 /** Does anything at all on this board. Says what it was. */
 export async function anyHand(board: Board, dice: Dice, somewhere: () => Point): Promise<Kind> {
@@ -51,6 +54,19 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
       const buttons = board.part("bar").getByRole("button");
       const button = buttons.nth(dice.below(await buttons.count()));
       return button.dispatchEvent("click", { detail: 1 });
+    }
+    case "word":
+      // Points at something, whatever that is, and says something about it or goes away again.
+      await page.keyboard.press("/");
+      await board.press(from);
+      await page.keyboard.type(dice.pick(WORDS));
+      return page.keyboard.press(dice.pick(["Enter", "Enter", "Escape"]));
+    case "talk": {
+      const buttons = board.part("board").locator(TALKS);
+      const count = await buttons.count();
+      return count > 0
+        ? buttons.nth(dice.below(count)).dispatchEvent("click", { detail: 1 })
+        : undefined;
     }
     case "wait":
       await board.down(from);

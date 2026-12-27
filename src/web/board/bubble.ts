@@ -18,8 +18,8 @@ export interface Said {
 }
 /** Until the server has said who it was, it can only be a remark of one's own. */
 export const nameOf = ({ by = "You" }: ActiveNote): string => by;
-/** In a box that is smaller than that in the window, the corner would be most of what one sees. */
-const LEAST = { wide: 34, high: 22 };
+/** In a box that is smaller than that in the window, the corner is smaller as well. */
+const WHOLE = { wide: 40, high: 26 };
 /** So far from its corner a bubble has its line. Most words stand in the middle of a box, or on the left. */
 const ASIDE = 14;
 const POINT = { wide: 0, high: 0 };
@@ -115,8 +115,8 @@ export class Bubble {
   }
   /** Brings the bubble to this point of the window, and the rest to the box, if one sees that. */
   stand(at: Point, box: Rect | undefined): void {
-    const isLarge = box && box.wide >= LEAST.wide && box.high >= LEAST.high;
-    bring(this.corner, isLarge ? [end(box, 0), box.y] : at, isLarge ? "" : "scale(0)");
+    const scale = box ? Math.min(1, box.wide / WHOLE.wide, box.high / WHOLE.high) : 0;
+    bring(this.corner, box ? [end(box, 0), box.y] : at, `scale(${scale.toFixed(2)})`);
     if (!this.hasBubble) {
       return;
     }

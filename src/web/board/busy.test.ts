@@ -16,8 +16,7 @@ const newBusy = (): Busy =>
   });
 const draws = (busy: Busy, by: Who, ...names: readonly string[]): void =>
   busy.drew({ n: 1, id: "1", page: "agent", by, changes: names.map(page) });
-const says = ({ now }: Busy): string =>
-  now.map(({ who, does }) => `${who.name} ${does}`).join(", ");
+const says = (busy: Busy, who = CLAUDE): string => busy.of(who) ?? "";
 
 beforeEach(() => {
   heard = 0;
@@ -32,49 +31,71 @@ afterEach(() => {
 it("says what a hand does, and nothing while it waits or is gone", () => {
   const busy = newBusy();
   const all: readonly (readonly [Hand, string])[] = [
-    [{ does: "thinks" }, "Claude is thinking"],
-    [{ does: "looks", box: "Hoard.Dragon" }, "Claude is looking at Dragon"],
-    [{ does: "looks" }, "Claude is looking at the board"],
+    [{ does: "thinks" }, "is thinking"],
+    [{ does: "looks", box: "Hoard.Dragon" }, "is looking at Dragon"],
+    // That's no news about anybody.
+    [{ does: "looks" }, ""],
+    [{ does: "thinks" }, "is thinking"],
     [{ does: "waits" }, ""],
-    [{ does: "thinks" }, "Claude is thinking"],
+    [{ does: "thinks" }, "is thinking"],
     [{}, ""],
   ];
   for (const [hand, wanted] of all) {
     busy.hear(CLAUDE, hand);
     expect(says(busy)).toBe(wanted);
   }
+  expect(heard).toBe(all.length);
   // A person has a pointer, and that's enough.
   busy.hear({ id: "ada", name: "Ada" }, { does: "thinks" });
-  expect(says(busy)).toBe("");
-  expect(heard).toBe(all.length);
+  expect(says(busy, { id: "ada", name: "Ada" })).toBe("");
+  // The same again is nothing new.
+  busy.hear(CLAUDE, { does: "thinks" });
+  busy.hear(CLAUDE, { does: "thinks" });
+  expect(heard).toBe(all.length + 1);
 });
 it("says for a moment what it draws, and then what its hand does", () => {
   const busy = newBusy();
   busy.hear(CLAUDE, { does: "thinks" });
   draws(busy, CLAUDE, "Magic");
-  expect(says(busy)).toBe("Claude is drawing Magic");
+  expect(says(busy)).toBe("is drawing Magic");
   vi.advanceTimersByTime(2000);
   draws(busy, CLAUDE, "Raid", "Shop");
   // Its hand can say something meanwhile.
   busy.hear(CLAUDE, { does: "looks", box: "Raid.Troll" });
-  expect(says(busy)).toBe("Claude is drawing Raid and Shop");
+  expect(says(busy)).toBe("is drawing Raid and Shop");
   vi.advanceTimersByTime(3000);
-  expect(says(busy)).toBe("Claude is looking at Troll");
+  expect(says(busy)).toBe("is looking at Troll");
   draws(busy, CLAUDE, "One", "Two", "Three");
-  expect(says(busy)).toBe("Claude is drawing 3 pages");
+  expect(says(busy)).toBe("is drawing 3 pages");
+  expect(says(busy, OTHER)).toBe("");
   // When it goes, it draws nothing any more either.
   busy.hear(CLAUDE, {});
   expect(says(busy)).toBe("");
 });
-it("has the last one first, and forgets who has been quiet for long", () => {
+it("forgets who has been quiet for long", () => {
   const busy = newBusy();
   busy.hear(CLAUDE, { does: "thinks" });
-  busy.hear(OTHER, { does: "thinks" });
-  expect(says(busy)).toBe("Gemini is thinking, Claude is thinking");
   vi.advanceTimersByTime(100_000);
   busy.hear(CLAUDE, { does: "thinks" });
   vi.advanceTimersByTime(100_000);
-  expect(says(busy)).toBe("Claude is thinking");
+  expect(says(busy)).toBe("is thinking");
   vi.advanceTimersByTime(100_000);
+  expect(says(busy)).toBe("");
+});
+it("thinks as soon as somebody has asked it something, until it has answered", () => {
+  const busy = newBusy();
+  busy.hear(CLAUDE, { does: "looks", box: "Hoard.Dragon" });
+  busy.ask(CLAUDE);
+  // What it was looking at before that is over.
+  expect(says(busy)).toBe("is thinking");
+  busy.answer(CLAUDE);
+  expect(says(busy)).toBe("");
+  busy.ask(CLAUDE);
+  busy.hear(CLAUDE, { does: "looks", box: "Hoard.Coins" });
+  expect(says(busy)).toBe("is looking at Coins");
+  busy.hear(CLAUDE, { does: "waits" });
+  expect(says(busy)).toBe("is thinking");
+  // Perhaps nobody has heard it.
+  vi.advanceTimersByTime(60_000);
   expect(says(busy)).toBe("");
 });

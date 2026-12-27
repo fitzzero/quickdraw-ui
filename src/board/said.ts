@@ -46,7 +46,9 @@ export class Saids {
   say({ id, says, on = [] }: Sending): void {
     const said: Said = { id, says, on, pins: [], state: "goes" };
     const isAgain = this.mine.some((one) => one.id === id);
-    this.mine = isAgain ? this.mine.map((one) => (one.id === id ? said : one)) : [...this.mine, said];
+    this.mine = isAgain
+      ? this.mine.map((one) => (one.id === id ? said : one))
+      : [...this.mine, said];
   }
   /** It has arrived, or it hasn't. The word itself can have come before that, and then nothing is left to do. */
   end(id: string, hasArrived: boolean): void {

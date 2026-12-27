@@ -145,10 +145,7 @@ export interface Talk {
     readonly says: string;
     readonly on?: readonly string[];
   }): Promise<void>;
-  change(
-    thread: string,
-    to: { readonly title?: string; readonly isDone?: boolean },
-  ): Promise<void>;
+  change(thread: string, to: { readonly title?: string; readonly isDone?: boolean }): Promise<void>;
 }
 
 /** The board's only door to the outside. An app writes it once. */

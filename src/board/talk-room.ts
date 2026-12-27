@@ -34,8 +34,9 @@ export class TalkRoom {
   private readonly open = new Map<string, Set<(words: readonly Word[]) => void>>();
   /** The agents that are here, by their page. */
   private readonly agents = new Map<string, Who>();
-  /** The last stroke that the pins have followed. */
+  /** The last stroke that the pins have followed, and where everybody knows them to be. */
   private n: number;
+  private told = "[]";
 
   /** `now` is the clock, in milliseconds since 1970. */
   constructor(room: Pick<Room, "n" | "tree" | "since">, now: () => number) {
@@ -140,7 +141,6 @@ export class TalkRoom {
   /** Somebody has drawn. The pins go along with their boxes. */
   follow(): void {
     const { room } = this;
-    const before = JSON.stringify(this.threads.map(({ pins }) => pins));
     for (const { moved } of room.since(this.n)) {
       for (const kept of this.all.values()) {
         kept.pins = kept.pins.map((pin) => ({ ...pin, path: addressNow(pin.path, moved) }));
@@ -148,12 +148,15 @@ export class TalkRoom {
     }
     this.n = room.n;
     // Some can have gone, or can be back.
-    if (JSON.stringify(this.threads.map(({ pins }) => pins)) !== before) {
+    if (whereAre(this.threads) !== this.told) {
       this.tell();
     }
   }
   private tell(): void {
     const { threads } = this;
+    this.told = whereAre(threads);
     [...this.ears].forEach((heard) => heard(threads));
   }
 }
+const whereAre = (threads: readonly Thread[]): string =>
+  JSON.stringify(threads.map(({ pins }) => pins));

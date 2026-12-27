@@ -27,8 +27,7 @@ export class Voices {
   constructor({ page, talk }: Wire, around: Around, signal: AbortSignal) {
     const { surface, field, panel, others, people, onRoom } = around;
     const colorOf = (who: Who): string => css(others.colorOf(who));
-    this.threads =
-      talk && new Threads({ page, talk }, { surface, panel, colorOf, onRoom }, signal);
+    this.threads = talk && new Threads({ page, talk }, { surface, panel, colorOf, onRoom }, signal);
     const { threads } = this;
     const signs = threads ? [people, threads.corner.button] : [people];
     this.bubbles = new Bubbles(surface, field, panel, signs);
