@@ -220,11 +220,9 @@ function hasBeenUsed({ views }: Place, twin: Twin, tree: Tree): boolean {
   }
   const kept = new Map(views.map(({ box, by }) => [elementOf(twin, tree, box), by]));
   return scrollersIn(twin).some(({ view, by }) => {
-    const own = [
-      0,
-      Number(view.dataset["scrolled"] ?? 0),
-      kept.get(view.parentElement as HTMLElement),
-    ];
+    // When the HTML says how far it has scrolled this, anything else was a hand, also all the way back.
+    const { scrolled } = view.dataset;
+    const own = scrolled ? [Number(scrolled)] : [0, kept.get(view.parentElement as HTMLElement)];
     return own.every((one = 0) => Math.abs(by - one) > SAME);
   });
 }

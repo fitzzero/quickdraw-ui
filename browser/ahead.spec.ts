@@ -178,6 +178,21 @@ test("what the page has scrolled by itself is no hand", async ({ page }) => {
   }
 });
 
+test("whoever goes back to the very top before the code came stays there", async ({ page }) => {
+  await open(page);
+  await lamps(page).evaluate((view) => {
+    view.scrollTop = 300;
+    view.dataset["scrolled"] = `${view.scrollTop}`;
+  });
+  await frames(page);
+  await lamps(page).hover();
+  await page.mouse.wheel(0, -1000);
+  await expect.poll(() => scrolled(page)).toBe(0);
+  await play(page, { at: PLACE });
+  await frames(page, 10);
+  expect(await scrolled(page)).toBe(0);
+});
+
 for (const [name, kept] of [
   ["with a kept place", PLACE],
   ["without one", undefined],
