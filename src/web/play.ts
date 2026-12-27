@@ -166,6 +166,9 @@ class Player implements Stage {
   atRest<T>(then: () => T): T {
     return this.picture ? this.picture.gliding.atRest(then) : then();
   }
+  flat<T>(then: () => T): T {
+    return this.picture ? this.picture.gliding.leaning.flat(then) : then();
+  }
   /** Something came in. With the next frame, the page shows it, whatever else comes until then. */
   private readonly outdate = (): void => {
     this.isOld = true;
@@ -209,7 +212,9 @@ class Player implements Stage {
       this.ask();
     }
     this.arrive(!change || change.isMoved || change.parts.size > 0);
-    glide?.(change?.isMoved === true);
+    if (change) {
+      glide?.(change.isMoved);
+    }
     // Last of all, because everything else has its place by then.
     this.hands.tops.stand();
     if (!isSame) {
@@ -405,8 +410,7 @@ class Player implements Stage {
     this.hands.tops.stand(this.paper.isNow);
     if (painter && isDrawing) {
       const picture = this.pictureNow();
-      picture.draw(painter, now);
-      this.isDue = picture.isMoving;
+      this.isDue = picture.draw(painter, now);
       options.checks?.picture(twin.part, picture.placeOf);
     }
     this.turn(canDraw);
@@ -414,9 +418,15 @@ class Player implements Stage {
       this.ask();
     }
   }
-  /** Whatever is on its way goes on. By then, the mouse is on another row, and no browser says so. */
+  /**
+   * Whatever is on its way goes on. By then, the mouse can be on something else. Nor does every browser say so when a list
+   * scrolls below it, or a dialog opens there. So each picture looks for itself.
+   */
   private glide({ time }: Now): void {
-    if (this.canDraw && this.picture?.gliding.step(time) && this.skin.flesh) {
+    if (this.canDraw) {
+      this.picture?.gliding.step(time);
+    }
+    if (this.skin.flesh) {
       this.hands.look();
     }
   }
@@ -431,7 +441,7 @@ class Player implements Stage {
     }
   }
   private now(time: number): Now {
-    return { wide: this.size.wide, high: this.size.high, time };
+    return { wide: this.size.wide, high: this.size.high, time, isCalm: this.calm.matches };
   }
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
@@ -478,7 +488,10 @@ class Player implements Stage {
     this.update();
     const { twin, sheets, picture, page } = this;
     const { rest } = this.arrival;
-    if (this.isDrawn && skin.flesh === this.skin.flesh && !this.calm.matches) {
+    // Two looks know the same way when one can glide into the other, also if only one of them has things that lean.
+    const isKin = skin.flesh?.newChange === this.skin.flesh?.newChange;
+    const goesOn = this.isDrawn && isKin && !this.calm.matches;
+    if (goesOn) {
       picture?.leave(this.now(performance.now()));
     }
     // What one sees goes on from here to the other skin, and whatever was on its way is part of that.
@@ -486,18 +499,17 @@ class Player implements Stage {
     const dye = (): void => sheets.change(page, skin, !this.isDrawn);
     twin.wear(sheets.pageIn(page, skin), dye, rest.look(this));
     picture?.wear();
-    this.use(skin);
+    this.use(skin, goesOn);
     rest.wait(this);
     this.draw();
   }
-  /** Whatever comes from now on wears this skin. */
-  private use(skin: Skin): void {
+  /** Whatever comes from now on wears this skin. `goesOn` says that the page glides there from the one before. */
+  private use(skin: Skin, goesOn = false): void {
     const { painter } = this;
-    const isOther = skin.flesh !== this.skin.flesh;
     this.skin = skin;
-    if (isOther && painter) {
-      // It needs another program. Until that one is ready, the browser draws.
-      painter.use(skin.flesh?.program);
+    painter?.use(skin.flesh?.program, goesOn);
+    if (painter?.isReady() === false) {
+      // Until its program is, the browser draws.
       this.turn(false);
       requestAnimationFrame(() => this.wait());
     }
@@ -517,7 +529,7 @@ class Player implements Stage {
   // --- what happens around a page
 
   private listen(): void {
-    const { root, sheets, faces, forced } = this;
+    const { root, sheets, faces, forced, calm } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
       const isBox = target instanceof Element && !target.matches("input,textarea");
@@ -535,6 +547,7 @@ class Player implements Stage {
     }
     sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
+    calm.addEventListener("change", () => this.renew(), { signal });
     const lettered = (): void => {
       // Lines can break elsewhere now, so whatever is below them stands elsewhere, too.
       this.keep();

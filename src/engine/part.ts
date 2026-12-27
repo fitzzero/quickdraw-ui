@@ -72,7 +72,6 @@ export function drawPart(
   pen.dresser?.open(part);
   const drawing = new Drawing(part, paper, pen, drawn, pressed, heights);
   drawing.draw(from, part.list.cells[from]?.end ?? 0);
-  pen.dresser?.close?.(part, drawn.shapes);
   drawn.since = pen.oldest();
   [drawn.moves, drawn.heights] = [part.moves, heights];
 }

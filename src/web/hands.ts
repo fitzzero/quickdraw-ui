@@ -27,8 +27,10 @@ export interface Stage {
   readonly grow: (spot: Spot) => void;
   /** And by now, code has heard of that. The field may show something else than the state says. */
   readonly check: (spot: Spot) => void;
-  /** Does something while all rows are at their places, also those that one still sees on their way there. */
+  /** Does something while everything is at its place, also what one sees on its way there, or coming toward the hand. */
   readonly atRest: <T>(then: () => T) => T;
+  /** The same, but what is on its way stays where one sees it. */
+  readonly flat: <T>(then: () => T) => T;
 }
 /** Whether a key is for the page. It may only help to put a word together, and Safari says so by a number. */
 const isPlainKey = ({ isComposing, keyCode, altKey, ctrlKey, metaKey }: KeyboardEvent): boolean =>
@@ -61,8 +63,8 @@ export class Hands {
   /** What a finger or the mouse went down on last. */
   private down: Down | undefined;
   private isDown = false;
-  /** Where the mouse is, while it's on the page. */
-  private mouse: Point | undefined;
+  /** Where the mouse is. It's nowhere while it's not on the page, or after a finger. Until it moves, nobody knows. */
+  private mouse: Point | null | undefined;
   private readonly hovers = matchMedia("(hover: hover)");
   private soon = 0;
 
@@ -86,15 +88,13 @@ export class Hands {
     on("keydown", (event) => this.key(event));
     on("pointerdown", (event) => this.touch(event));
     // A finger is on nothing before it presses.
-    on("pointerover", ({ target, pointerType }) =>
-      this.over(pointerType === "touch" ? null : target),
-    );
-    on("pointermove", ({ clientX, clientY, pointerType }) => {
-      this.mouse = pointerType === "touch" ? undefined : [clientX, clientY];
-      stage.touch({ mouse: this.mouse });
+    on("pointerover", (event) => {
+      this.move(event);
+      this.over(this.mouse ? event.target : null);
     });
+    on("pointermove", (event) => this.move(event));
     on("pointerleave", () => {
-      this.mouse = undefined;
+      this.mouse = null;
       this.over(null);
     });
     this.look();
@@ -118,13 +118,18 @@ export class Hands {
     };
     document.addEventListener("keydown", everywhere, { signal });
   }
+  /** Only a mouse is somewhere before it presses, or a pen. */
+  private move({ clientX, clientY, pointerType }: PointerEvent): void {
+    this.mouse = pointerType === "touch" ? null : [clientX, clientY];
+    this.stage.touch({ mouse: this.mouse ?? undefined });
+  }
   /**
    * What the mouse is on, and what somebody holds down. It may have rested on a box since before this page was ours, or since
    * before its boxes were these, and no browser says that again. Nor does it when rows glide away below a mouse that rests.
    */
   look(): void {
     const { root, stage, isDown, mouse } = this;
-    if (this.hovers.matches) {
+    if (this.hovers.matches && mouse !== null) {
       const home = root.getRootNode() as Document | ShadowRoot;
       const isOn = (): Element | undefined => [...root.querySelectorAll(":hover")].at(-1);
       this.over((mouse ? home.elementFromPoint(...mouse) : isOn()) ?? null);

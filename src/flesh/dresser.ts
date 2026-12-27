@@ -13,6 +13,7 @@ import {
   type Numbers,
   numbersOf,
   put,
+  THICK,
 } from "#flesh/numbers";
 import type { Color, Paper, Settled } from "#skin/skin";
 
@@ -80,9 +81,9 @@ export class Tailor implements Dresser {
     const { line } = look;
     // The edge of what scrolls comes later, over its rows.
     const isBare = isScroller(cell) && line > 0;
-    const own = isCovered ? onlyAround(now) : isBare ? withoutEdge(now) : now;
+    const own = isCovered ? this.covered(now) : isBare ? withoutEdge(now) : now;
     if (this.isWhole || canSee(own)) {
-      this.put(part, cell, rect, shapes, own);
+      put(shapes, rect, place, own);
     }
     return ink;
   }
@@ -99,8 +100,9 @@ export class Tailor implements Dresser {
       put(shapes, rect, place, own);
     }
   }
-  protected put(_part: Part, { place }: Cell, rect: Rect, shapes: Shapes, all: Numbers): void {
-    put(shapes, rect, place, all);
+  /** What one sees of a box when a picture lies on it. */
+  protected covered(all: Numbers): Numbers {
+    return onlyAround(all);
   }
   /** What a state looks like, as numbers. */
   protected numbersOf(state: Settled, look: Cell["look"]): Numbers {
@@ -161,6 +163,6 @@ export class Tailor implements Dresser {
 const withoutEdge = (all: Numbers): Numbers => all.map((one, k) => (k > 2 && k < 6 ? 0 : one));
 /** Only its shadow and its light. */
 const onlyAround = (all: Numbers): Numbers => all.map((one, k) => (k < 6 ? 0 : one));
-/** Only its edge: no fill, no shadow and no light. */
+/** Only its edge: no fill, no shadow, no light and no side. */
 const onlyEdge = (all: Numbers): Numbers =>
-  all.map((one, k) => (k < 3 || k === 6 || k === 7 ? 0 : one));
+  all.map((one, k) => (k < 3 || k === 6 || k === 7 || k === THICK ? 0 : one));

@@ -7,26 +7,28 @@ import { HERE, type Part } from "#engine/given";
 import type { List } from "#engine/list";
 import { Moves } from "#engine/moves";
 import { type Cell, isBlock } from "#engine/page";
+import { Leaning } from "#web/leaning";
 import type { Twin } from "#web/twin";
 
 /** What an element was told last. */
 interface Told {
-  readonly transform: string;
+  readonly translate: string;
   readonly level: number;
   /** The one that lies over the other rows. */
   readonly top: HTMLElement;
 }
 export class Gliding {
+  /** What has come toward the hand takes its element along as well. */
+  readonly leaning: Leaning;
   private readonly twin: Twin;
   private readonly moves: Moves;
   private told = new Map<HTMLElement, Told>();
-  /** An element stands somewhere else than in the last picture. */
-  private hasMoved = false;
   /** All elements are at their places right now, because somebody wants to know where those are. */
   private isLifted = false;
   /** `scale` says how many pixels of the screen one of the page has. */
   constructor(twin: Twin, scale: number) {
     this.twin = twin;
+    this.leaning = new Leaning(twin);
     this.moves = new Moves(
       {
         listAt: (part, at) => twin.listAt(part, at),
@@ -52,31 +54,31 @@ export class Gliding {
    */
   remember(view: View): (layOut?: () => void) => void {
     const glide = this.moves.remember(this.twin.part, view);
+    const stand = this.leaning.lie();
     this.lift();
     return (layOut) => {
       glide(layOut);
       this.follow();
+      stand();
     };
   }
-  /** Another picture comes at this time. Says whether any row stands somewhere else since the last one. */
-  step(time: number): boolean {
+  /** Another picture comes at this time. */
+  step(time: number): void {
     if (this.isAny) {
       this.moves.step(time);
       this.follow();
     }
-    const { hasMoved } = this;
-    this.hasMoved = false;
-    return hasMoved;
   }
   /** Somebody has scrolled, so they look at something else now. */
   scroll(): void {
     this.moves.scroll();
     this.follow();
   }
-  /** All of them have arrived, right now. */
+  /** All of them have arrived, right now. And nothing leans until the next picture. */
   rest(): void {
     this.moves.end();
     this.follow();
+    this.leaning.lie();
   }
   /**
    * Does something while the elements are at their places, such as asking the browser where those are. While the page changes
@@ -86,10 +88,12 @@ export class Gliding {
     if (this.isLifted) {
       return then();
     }
-    this.lift();
-    const result = then();
-    this.follow();
-    return result;
+    return this.leaning.flat(() => {
+      this.lift();
+      const result = then();
+      this.follow();
+      return result;
+    });
   }
   /** For the picture: the rows of a list as they lie over each other, with all that are on their way. */
   inOrder(list: List, rows: readonly Part[]): readonly Part[] {
@@ -99,8 +103,8 @@ export class Gliding {
   private lift(): void {
     this.isLifted = true;
     for (const [element, told] of this.told) {
-      element.style.transform = "";
-      this.told.set(element, { ...told, transform: "" });
+      element.style.translate = "";
+      this.told.set(element, { ...told, translate: "" });
     }
   }
   /** Brings the elements to where one sees their rows right now. */
@@ -112,22 +116,21 @@ export class Gliding {
       const { x, y } = row.glide ?? HERE;
       const element = this.twin.elementAt(row, 0);
       const last = before.get(element);
-      const transform = x === 0 && y === 0 ? "" : `translate(${x}px,${y}px)`;
+      // Its `transform` is for whatever leans.
+      const translate = x === 0 && y === 0 ? "" : `${x}px ${y}px`;
       const top = last?.top ?? this.topOf(row, element);
-      if (transform !== (last?.transform ?? "")) {
-        element.style.transform = transform;
-        this.hasMoved = true;
+      if (translate !== (last?.translate ?? "")) {
+        element.style.translate = translate;
       }
       if (level !== (last?.level ?? 0)) {
         raise(element, top, level);
       }
       before.delete(element);
-      this.told.set(element, { transform, level, top });
+      this.told.set(element, { translate, level, top });
     }
     for (const [element, { top }] of before) {
-      element.style.transform = "";
+      element.style.translate = "";
       raise(element, top, 0);
-      this.hasMoved = true;
     }
   }
   /** Rows below each other stand one step inside of an element that has their room. That one lies over the others. */

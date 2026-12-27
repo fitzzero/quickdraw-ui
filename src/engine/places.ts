@@ -3,7 +3,7 @@
 
 /**
  * Numbers for each place: x, y, round, scale | left, top, right and bottom of what can be seen | how much one sees, and
- * the row that says how it leans, or 0
+ * for whatever has come toward the hand the row that says how it stands there, or 0
  */
 export const PLACE = 12;
 

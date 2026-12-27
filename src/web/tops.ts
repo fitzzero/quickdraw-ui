@@ -113,9 +113,12 @@ export class Tops {
     const { isByKey, pressed, stage } = this;
     return isByKey && menu !== undefined && isButtonOf(stage.twin, menu, pressed);
   }
-  /** Brings everything to its place that stands at a box, such as an open menu. On paper, the browser does that. */
+  /**
+   * Brings everything to its place that stands at a box, such as an open menu. It goes along with its button when that
+   * glides, but not when it only leans toward the mouse. On paper, the browser does that.
+   */
   stand(isPrinting = false): void {
-    this.stands[isPrinting ? "rest" : "settle"](this.stage.twin);
+    this.stage.flat(() => this.stands[isPrinting ? "rest" : "settle"](this.stage.twin));
   }
   /** Whether something has to go along when a box moves. */
   get isStanding(): boolean {

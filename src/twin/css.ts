@@ -416,7 +416,8 @@ const downRules = (sits: Sits): string[] => [
 
 /** The ring around the focus, marked words, scroll bars, and the field that somebody types in. */
 export function hands(page: Page): string {
-  const { paper } = page.skin;
+  const { paper, flesh } = page.skin;
+  const drawn = `.qd>canvas:not([hidden])~.b${page.cells[0]?.id} `;
   const marked = [`background:${css(paper.mark)}`];
   return [
     rule(".qd :focus-visible", [`outline-color:${css(paper.ring)}`]),
@@ -430,6 +431,9 @@ export function hands(page: Page): string {
     // inside. So without the second rule, every row would get another look as well.
     `@media(hover:hover){${rule(".qd [inert] .v,.qd .v[inert],.qd [inert] textarea", ["scrollbar-color:transparent transparent"])}${rule(".qd .v>.in", ["scrollbar-color:auto"])}}`,
     ...[...cellsOf(page)].map(([cell]) => handsOf(cell)),
+    ...[...cellsOf(page)].map(([cell]) =>
+      flesh?.css.side?.(`${drawn}.b${cell.id}`, cell, page.skin),
+    ),
   ]
     .filter(Boolean)
     .join("\n");

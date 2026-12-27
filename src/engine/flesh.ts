@@ -1,12 +1,11 @@
 // What a dressed skin brings along: somebody who draws more than flat colors. The engine, the twin and the
 // player only know these words. So an app that has nothing but the bones loads nothing of src/flesh.
 import type { Part } from "#engine/given";
-import type { View } from "#engine/frame";
 import type { Cell } from "#engine/page";
 import type { Places } from "#engine/places";
 import type { Program } from "#engine/shader";
 import type { Rect, Shapes } from "#engine/shape";
-import type { Color, Full, Look, Paper } from "#skin/skin";
+import type { Color, Full, Look, Paper, Skin } from "#skin/skin";
 
 export interface Flesh {
   /** Fills in what goes beyond flat colors, from all looks that fit a box, the strongest last. */
@@ -26,6 +25,11 @@ export interface Css {
   readonly behind: (paper: Paper) => string;
   /** A box in each of its states. `me` is what a rule calls it. */
   readonly box: (me: string, cell: Cell) => string;
+  /**
+   * What else belongs to a box while the engine draws the page, and its element only lies there unseen. By `me`, a rule only
+   * finds it then.
+   */
+  readonly side?: (me: string, cell: Cell, skin: Skin) => string;
 }
 
 /** A box, by the part that it's in and its number there. */
@@ -48,37 +52,54 @@ export interface Dresser {
    * The mouse is on these boxes now, and somebody holds one down. Gives back the parts that look different after that.
    */
   readonly touch: (hovered: readonly Spot[], held: Spot | undefined) => readonly Part[];
-  /** Another picture begins. `isWhole` asks for every box, also for those that show nothing. */
-  readonly begin: (time: number, isWhole: boolean) => void;
+  /**
+   * Another picture begins. `isWhole` asks for every box, also for those that show nothing. With `isCalm`, somebody wants
+   * less motion.
+   */
+  readonly begin: (time: number, isWhole: boolean, isCalm?: boolean) => void;
   /** All boxes of this part come now. */
   readonly open: (part: Part) => void;
-  /** And that was the last one. Whatever stands out of the page gets places of its own. */
-  readonly close?: (part: Part, shapes: Shapes) => void;
-  /**
-   * Adds those places, right behind the others of that part. What comes back says where a list lies, when it's in something
-   * that stands out.
-   */
-  readonly lift?: (
-    part: Part,
-    views: readonly View[],
-    places: Places,
-  ) => ((list: Cell) => View | undefined) | undefined;
-  /** The mouse is here now, in pixels of the screen, or on nothing. Says whether anything looks otherwise by that. */
-  readonly point?: (x: number, y: number) => boolean;
-  /** The rows of a list as they lie over each other. */
-  readonly inOrder?: (rows: readonly Part[]) => readonly Part[];
   /** Whether something in this part is still on its way. */
   readonly isMoving: (part: Part) => boolean;
+
+  // Only where things have a thickness, and come toward the hand:
+
+  /** The rows of a list as they lie over each other. */
+  readonly inOrder?: (rows: readonly Part[]) => readonly Part[];
+  /** Whether anything leans toward the mouse, or is about to. Then each of its moves is another picture. */
+  readonly isLeaning?: () => boolean;
+  /**
+   * All of a picture is on the list. Whatever has come toward the hand gets places of its own in it, with everything that is
+   * on it, and leans toward the mouse. When that is gone, it goes back from where it leans. `much` says how much of all that
+   * one sees, from 0 to 1. Gives back what has come.
+   */
+  readonly raise?: (shot: Shot, mouse: Mouse | undefined, much: number) => readonly Raised[];
+}
+/** Where the mouse is, in pixels of the screen, from the corner of the page. */
+export type Mouse = readonly [x: number, y: number];
+/** A box that has come toward the hand. */
+export interface Raised extends Spot {
+  /**
+   * Three rows of three numbers. They say where a point of the box is now: how far across, how far down, and what both are
+   * divided by, because whatever is nearer looks larger. All of it counts from the middle of the box, in pixels of the page.
+   */
+  readonly pose: readonly number[];
 }
 
 /** All shapes of a picture, and which part of the page each of them belongs to. */
 export interface Shot {
   readonly shapes: Shapes;
   readonly places: Places;
-  /** Each part in it, with the first of its places. */
-  readonly parts: readonly { readonly part: Part; readonly first: number }[];
+  /** Each part in it, with the first of its places. A row also says in which list it stands. */
+  readonly parts: readonly {
+    readonly part: Part;
+    readonly first: number;
+    readonly home?: Spot | undefined;
+  }[];
 }
 export interface Change {
+  /** How far it is, from 0 to 1. */
+  readonly part: number;
   /** What one sees at this time on the way to that picture. Nothing, once it's there. */
   readonly on: (to: Shot, time: number) => Shot | undefined;
 }

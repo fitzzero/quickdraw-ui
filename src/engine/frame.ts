@@ -1,5 +1,4 @@
 // Puts a frame together: the shapes of a page, and between them those of the rows that can be seen.
-import type { Dresser } from "#engine/flesh";
 import { HERE, type Part } from "#engine/given";
 import { type Cell, isBlock } from "#engine/page";
 import type { Drawn } from "#engine/part";
@@ -30,8 +29,6 @@ export interface Scene {
   readonly rowsOf: (part: Part, at: number) => readonly Part[];
   /** How far a box is scrolled, in pixels of the page. */
   readonly scrolledTo: (part: Part, at: number) => number;
-  /** More places for a part, for whatever stands out of the page. See `Dresser`. */
-  readonly lift?: Dresser["lift"];
 }
 /** Where a page lies on the screen, in pixels of the screen, and how big one of its own pixels is there. */
 export interface View {
@@ -45,8 +42,6 @@ export interface View {
   readonly more?: number;
   /** How much one sees of it, from 0 to 1. */
   readonly much?: number;
-  /** It's in something that leans: the nine numbers for that. */
-  readonly pose?: readonly number[] | undefined;
 }
 
 export class Composer {
@@ -68,13 +63,12 @@ export class Composer {
     const drawn = scene.drawnOf(part, view);
     const first = places.count;
     const views = this.place(part, view);
-    const lifted = scene.lift?.(part, views, places);
     let from = 0;
     for (const { before, at } of drawn.cuts) {
       shapes.copy(drawn.shapes, from, before, first);
       from = before;
       const cell = list.cells[at] as Cell;
-      const around = lifted?.(cell) ?? views[cell.place] ?? view;
+      const around = views[cell.place] ?? view;
       for (const row of scene.rowsOf(part, at)) {
         const [left, top] = standsIn(row, part, cell, around);
         if (canBeSeen(row, left, top, around)) {

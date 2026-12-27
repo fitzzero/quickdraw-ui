@@ -10,8 +10,13 @@ import { onDensity } from "#web/density";
 export interface WebPainter extends Painter {
   /** Takes over the pieces of a store that it doesn't have yet. Another store takes the place of the first. */
   readonly take: (store: HTMLCanvasElement, fresh: Piece[]) => void;
-  /** Draws with another program from here on. Before that it has to be ready again. */
-  readonly use: (program: Program | undefined) => void;
+  /**
+   * Draws with another program from here on. Before that it has to be ready again. With `goesOn`, it draws with the one that
+   * it has until then, if the other one also draws everything that this one does.
+   */
+  readonly use: (program: Program | undefined, goesOn: boolean) => void;
+  /** Whether it only draws until another program is ready. */
+  readonly isWaiting: () => boolean;
   /** Gives its memory back. */
   readonly close: () => void;
 }
@@ -40,26 +45,15 @@ export function newPainter(
     return undefined;
   }
   const lose = watchContext(gl, canvas, onScreen);
-  let program = newProgram(gl, first);
-  const parallel = gl.getExtension("KHR_parallel_shader_compile");
-  let screen: WebGLUniformLocation | null = null;
-  let isLinked = false;
+  const { begin, ...programs } = newPrograms(gl, first);
   let bytes = 0;
   let rows = 0;
   let taken: HTMLCanvasElement | undefined;
-  let letGo = bindShapes(gl, first);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   return {
-    use: (next = PLAIN) => {
-      gl.deleteProgram(program);
-      letGo();
-      [program, letGo] = [newProgram(gl, next), bindShapes(gl, next)];
-      [isLinked, bytes] = [false, 0];
-    },
-    // Asking for the result waits for it, so that comes last.
-    isReady: () => isLinked || !parallel || gl.getProgramParameter(program, DONE) === true,
+    ...programs,
     take: (store, fresh) => {
       if (store !== taken) {
         newTexture(gl, STORE, { format: gl.RGBA8, wide: store.width, high: store.height });
@@ -69,10 +63,8 @@ export function newPainter(
       fresh.length = 0;
     },
     paint: ({ shapes, places, wide, high, ground }: Frame) => {
-      if (!isLinked) {
-        screen = link(gl, program);
-        isLinked = true;
-      }
+      const [screen, isFirst] = begin();
+      bytes = isFirst ? 0 : bytes;
       const { data } = places;
       let sent = places.count;
       if (sent > rows) {
@@ -123,6 +115,52 @@ function watchContext(
   return lose;
 }
 
+/** The program that draws. While a page glides from one look to another, a second one can be on its way. */
+function newPrograms(
+  gl: WebGL2RenderingContext,
+  first: Program,
+): Pick<WebPainter, "use" | "isReady" | "isWaiting"> & {
+  /** Another picture begins. Says where its size goes, and whether it's the first one of this program. */
+  readonly begin: () => readonly [screen: WebGLUniformLocation | null, isFirst: boolean];
+} {
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  // Asking for the result waits for it, so that comes last.
+  const isDone = (one: WebGLProgram): boolean =>
+    !parallel || gl.getProgramParameter(one, DONE) === true;
+  let [says, program, letGo] = [first, newProgram(gl, first), bindShapes(gl, first)];
+  let next: readonly [Program, WebGLProgram] | undefined;
+  let screen: WebGLUniformLocation | null | undefined;
+  const change = ([to, made]: readonly [Program, WebGLProgram]): void => {
+    gl.deleteProgram(program);
+    letGo();
+    [says, program, letGo] = [to, made, bindShapes(gl, to)];
+    [next, screen] = [undefined, undefined];
+  };
+  return {
+    use: (to = PLAIN, goesOn) => {
+      gl.deleteProgram(next?.[1] ?? null);
+      next = undefined;
+      if (says !== to && says.covers !== to) {
+        const made = [to, newProgram(gl, to)] as const;
+        if (goesOn && to.covers === says) {
+          next = made;
+        } else {
+          change(made);
+        }
+      }
+    },
+    isReady: () => screen !== undefined || isDone(program),
+    isWaiting: () => next !== undefined,
+    begin: () => {
+      if (next && isDone(next[1])) {
+        change(next);
+      }
+      const isFirst = screen === undefined;
+      screen = isFirst ? link(gl, program) : screen;
+      return [screen ?? null, isFirst];
+    },
+  };
+}
 function newProgram(gl: WebGL2RenderingContext, { vertex, fragment }: Program): WebGLProgram {
   const program = gl.createProgram();
   const sources = [

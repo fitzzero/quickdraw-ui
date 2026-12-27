@@ -1,15 +1,23 @@
-// The same as `dress` in src/flesh, for a look in which things have a thickness.
+// The same as `dress` in src/flesh, for a look in which things have a thickness. The compiler holds it against the drawing in
+// the same way, and it knows three words more.
 import type { Drawing } from "#draw/check";
 import type { Flesh } from "#engine/flesh";
-import { dress as dressFlat } from "#flesh/dress";
-import { PROGRAM } from "#solid/shader";
-import { Carpenter } from "#solid/dresser";
+import { dressBy, flesh, type Refused } from "#flesh/dress";
 import type { Skin, WholeLook } from "#skin/skin";
+import { sideOf } from "#solid/css";
+import { Carpenter } from "#solid/dresser";
+import { PROGRAM } from "#solid/shader";
 
-let solid: Flesh | undefined;
-export function dress(drawing: Drawing, look: WholeLook): Skin {
-  const skin = (dressFlat as (one: Drawing, other: WholeLook) => Skin)(drawing, look);
-  const { flesh } = skin;
-  solid ??= flesh && { ...flesh, program: PROGRAM, newDresser: (paper) => new Carpenter(paper) };
-  return { ...skin, ...(solid && { flesh: solid }) };
-}
+const solid: Flesh = {
+  ...{ ...flesh, program: PROGRAM, css: { ...flesh.css, side: sideOf } },
+  newDresser: (paper) => new Carpenter(paper),
+};
+
+/**
+ * A look for this drawing: `export default dress(YourChats, { ... })`. What one can press can be `thick` in it, and `rises`
+ * and `leans` below the mouse.
+ */
+export const dress = <D, const L extends WholeLook>(
+  drawing: Drawing<D>,
+  look: L & Refused<L, D>,
+): Skin => dressBy(solid, drawing, look);
