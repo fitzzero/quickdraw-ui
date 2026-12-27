@@ -123,6 +123,36 @@ test("nobody can delete the box in which somebody types, and the board says who"
   await expect(ben.part("tag")).toHaveText("Ada");
 });
 
+test("what a box could be goes along with what somebody else does to it", async ({ page }) => {
+  const [ada, ben] = await Board.together(page, PAGE);
+  const [what, button] = [ada.button("What it is"), ada.button("Button")];
+  await ada.press(await ada.spot("Page.Card"));
+  await what.click();
+  await expect(button).toBeVisible();
+  // The page around it gets another name. Her press still finds the box.
+  await ben.press(await ben.spot("Page", 0.5, 0.9));
+  await page.keyboard.press("Enter");
+  await ben.type("Home");
+  await expect.poll(() => ada.isShown("Home.Card")).toBe(true);
+  await button.click();
+  await ben.press(await ben.spot("Home.Card"));
+  await ben.button("What it is").click();
+  await expect(ben.button("Button")).toHaveAttribute("aria-pressed", "true");
+  // Whoever may only look has nothing to choose any more.
+  await what.click();
+  await expect(button).toBeVisible();
+  await letDraw(page, ADA, false);
+  await expect(ada.part("bar")).toHaveText("Whole board");
+  await letDraw(page, ADA, true);
+  // And neither does anybody when the box is gone.
+  await what.click();
+  await expect(button).toBeVisible();
+  await ben.button("Delete").click();
+  await expect(button).toBeHidden();
+  await expect(ada.button("New page")).toBeVisible();
+  expect([...ada.errors, ...ben.errors]).toEqual([]);
+});
+
 // On its way there, and on the way back of the answer.
 for (const after of [5, 45]) {
   test(`the line breaks in the middle of a stroke, and it's there once: after ${after} ms`, async ({

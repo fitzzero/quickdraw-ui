@@ -30,8 +30,10 @@ export class Keyboard {
   }
   private key(event: KeyboardEvent): void {
     const { surface, field, hand, panel } = this;
-    if (event.key === "Escape" && surface.act) {
+    if (event.key === "Escape" && (surface.act || panel.bar.isOpen)) {
+      // One press ends one thing. What is selected stays that.
       hand.cancel();
+      panel.bar.close();
       event.preventDefault();
     } else if (panel.focused === panel.board || event.ctrlKey || event.metaKey) {
       // With a button of the bar in the focus, Enter presses that one.

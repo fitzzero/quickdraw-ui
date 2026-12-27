@@ -5,7 +5,7 @@ import { find, insideOf, partOf } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
 import { type Sits, sitsAt, type Way } from "#bones/place";
-import { type Box, entries, isUsed, type Kind, type Tree } from "#bones/tree";
+import { BACK_END, type Box, entries, isPart, isUsed, type Kind, type Tree } from "#bones/tree";
 import { type Full, lookOf, type Seen, type Skin } from "#skin/skin";
 
 /** One box in the list. */
@@ -307,8 +307,6 @@ const canBeUsed = (tree: Tree, box: Box): boolean =>
 const holdsUsed = (tree: Tree, { needed, inside }: Node): boolean =>
   needed !== undefined && inside.some(({ box }) => canBeUsed(tree, box));
 
-const BACK_END: readonly Kind[] = ["service", "database", "files", "queue", "job", "external"];
-const isPart = (kind: Kind | undefined): boolean => BACK_END.some((one) => one === kind);
 /** What a box shows as its name. A part of a back end also says what it is. */
 export const nameOf = ({ name, kind }: Box): string => (isPart(kind) ? `${name} · ${kind}` : name);
 /** What a box says when code gives it no words. A part of a back end has nothing but its name. */

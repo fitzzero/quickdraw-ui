@@ -49,9 +49,9 @@ export class Opened {
     const { surface } = this;
     this.field = new Field(surface, signal, (isLeft) => this.afterTyping(isLeft));
     const cover = options.cover?.top ?? 0;
-    this.panel = new Panel(root, this.field.element, gauge, cover, (find, isByHand) => {
+    this.panel = new Panel(root, this.field.element, gauge, cover, (press, isByHand) => {
       this.field.finish();
-      find()?.onPress();
+      press();
       if (isByHand || !this.panel.focused) {
         this.takeFocus();
       }
@@ -92,7 +92,10 @@ export class Opened {
       change: (note) => field.change(note),
       // Words stand on a line, and not below it.
       writeOn: ({ x, y }) => field.writeOn([x, y - surface.sentences.letters.line]),
-      finish: () => field.finish(),
+      finish: () => {
+        field.finish();
+        panel.bar.close();
+      },
       wait: (at, isDone) => panel.wait(at, isDone),
       say: (what) => panel.say(what),
     };
@@ -143,6 +146,7 @@ export class Opened {
   }
   private resize(): void {
     const { surface, panel } = this;
+    panel.bar.fit();
     const { clientWidth: wide, clientHeight: high } = panel.board;
     const { top, bottom } = panel.covered;
     const isNarrow = wide < 640;
@@ -163,6 +167,10 @@ export class Opened {
       return;
     }
     panel.bar.show(itemsOf(surface, field));
+    if (field.isOpen) {
+      // Whoever types doesn't need the panel any more.
+      panel.bar.close();
+    }
     company?.check();
     const { sheets, sentences, strokes } = surface;
     const isBusy = field.isOpen || surface.act !== undefined || !strokes.hasCome;
