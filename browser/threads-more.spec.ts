@@ -6,6 +6,7 @@ import {
   begin,
   type Bench,
   errorsOf,
+  far,
   field,
   open,
   pins,
@@ -294,4 +295,154 @@ test("the lab's own board has threads as well, and an agent asks something there
   await board.type("Everybody who gives lessons");
   await expect(board.part("word .who b")).toHaveText(["An agent", "You"]);
   expect(board.errors).toEqual([]);
+});
+
+test("on a phone, pins on a full-page box and its page stay clear of the corners and stand beside each other", async ({
+  page,
+  browserName,
+}) => {
+  const [ada] = await open(page, browserName, "finger");
+  await page.evaluate(async () => {
+    const { agent } = window as unknown as Bench & {
+      agent: { page: string; at: number; send: (sent: object) => Promise<unknown> };
+    };
+    await agent.send({
+      id: "tall",
+      page: agent.page,
+      at: agent.at,
+      changes: [
+        { do: "remove", box: "Hoard.Coins" },
+        { do: "remove", box: "Hoard.Tabs" },
+        { do: "set", box: "Hoard.Dragon", facts: { high: 820 } },
+      ],
+    });
+  });
+  await expect.poll(async () => (await ada.where("Hoard.Dragon")).high).toBeGreaterThan(300);
+  await begin(ada, page, "Hoard.Dragon");
+  await ada.type("make this bigger");
+  await expect(pins(ada)).toHaveText(["1"]);
+  const thread = await page.evaluate(
+    () => (window as unknown as Bench).agent.table.talks.threads[0]?.id ?? "",
+  );
+  await tell(page, {
+    id: "r1",
+    thread,
+    says: "How much bigger is that in [2]?",
+    on: ["Hoard"],
+  });
+  await expect(pins(ada)).toHaveText(["1", "2"]);
+  await expectPinsClearAndApart(ada);
+  // Closing and reopening, and pressing a pin in the thread, also keep both pins clear of the corner.
+  await threads(ada).click();
+  await expect(ada.part("threads")).toBeHidden();
+  await threads(ada).click();
+  await expect(pins(ada)).toHaveText(["1", "2"]);
+  await expectPinsClearAndApart(ada);
+  await ada.part("word .sign").first().click();
+  await ada.rest();
+  await expectPinsClearAndApart(ada);
+  expect(ada.errors).toEqual([]);
+});
+
+type Box = NonNullable<Awaited<ReturnType<ReturnType<Board["part"]>["boundingBox"]>>>;
+const hits = (a: Box, b: Box): boolean =>
+  a.x + a.width > b.x && a.x < b.x + b.width && a.y + a.height > b.y && a.y < b.y + b.height;
+
+async function expectPinsClearAndApart(board: Board): Promise<void> {
+  await board.rest();
+  const [corner, sheet, one, two] = await Promise.all([
+    board.part("corner.end").boundingBox(),
+    board.part("threads").boundingBox(),
+    pins(board).nth(0).boundingBox(),
+    pins(board).nth(1).boundingBox(),
+  ]);
+  expect(Boolean(corner && sheet && one && two)).toBe(true);
+  if (!corner || !sheet || !one || !two) {
+    return;
+  }
+  for (const pin of [one, two]) {
+    expect(hits(pin, corner)).toBe(false);
+    expect(pin.y).toBeGreaterThanOrEqual(corner.y + corner.height);
+    expect(hits(pin, sheet)).toBe(false);
+  }
+  const apart = Math.hypot(
+    one.x + one.width / 2 - (two.x + two.width / 2),
+    one.y + one.height / 2 - (two.y + two.height / 2),
+  );
+  expect(apart).toBeGreaterThanOrEqual(20);
+}
+
+test("a thread about a box in another state shows that state, lets a pin switch states, and keeps unseen hands in sight", async ({
+  page,
+}) => {
+  const [ada, ben] = await open(page);
+  await page.evaluate(async () => {
+    const { agent } = window as unknown as Bench & {
+      agent: { page: string; at: number; send: (sent: object) => Promise<unknown> };
+    };
+    await agent.send({
+      id: "states",
+      page: agent.page,
+      at: agent.at,
+      changes: [
+        { do: "add", into: "Hoard.Dragon", box: { name: "Row", high: 60, onlyIn: "filled" } },
+        {
+          do: "add",
+          into: "Hoard.Dragon",
+          box: { name: "Hint", kind: "text", words: "Nothing here yet", onlyIn: "empty" },
+        },
+      ],
+    });
+  });
+  await expect.poll(() => ada.isShown("Hoard.Dragon.Row")).toBe(true);
+  expect(await ada.isShown("Hoard.Dragon.Hint")).toBe(false);
+
+  // An agent working in the hidden "empty" state stands at the nearest visible box around it.
+  await agentDoes(page, { box: "Hoard.Dragon.Hint", does: "types" });
+  const tag = ada.part("tag:not([hidden])");
+  await expect(tag).toHaveText("Ada's agent is typing");
+  await expect(tag).toBeVisible();
+  const [dragonBox, tagBox] = [await ada.where("Hoard.Dragon"), await tag.boundingBox()];
+  expect(
+    Math.abs((tagBox?.x ?? 0) + (tagBox?.width ?? 0) - (dragonBox.x + dragonBox.wide)),
+  ).toBeLessThan(8);
+  await agentDoes(page, { does: "waits" });
+
+  // A thread whose newest pin is in "empty" shows "empty" to whoever opens it, and only to them.
+  await tell(page, {
+    id: "st1",
+    thread: "states",
+    says: "Compare [1] with [2] when empty.",
+    on: ["Hoard.Dragon.Row", "Hoard.Dragon.Hint"],
+  });
+  await threads(ada).click();
+  await expect.poll(() => ada.isShown("Hoard.Dragon.Hint")).toBe(true);
+  expect(await ada.isShown("Hoard.Dragon.Row")).toBe(false);
+  expect(await ben.isShown("Hoard.Dragon.Row")).toBe(true);
+  expect(await ben.isShown("Hoard.Dragon.Hint")).toBe(false);
+
+  // Pressing pin 1 shows its "filled" state, and pressing pin 2 returns to "empty".
+  await words(ada).first().getByRole("button", { name: "1: Row" }).click();
+  await expect.poll(() => ada.isShown("Hoard.Dragon.Row")).toBe(true);
+  expect(await ada.isShown("Hoard.Dragon.Hint")).toBe(false);
+  await words(ada).first().getByRole("button", { name: "2: Hint" }).click();
+  await expect.poll(() => ada.isShown("Hoard.Dragon.Hint")).toBe(true);
+  expect(errorsOf(ada, ben)).toEqual([]);
+});
+
+test("whoever may only look gets to a pin in a dialog, too", async ({ page }) => {
+  const [ada, ben] = await open(page);
+  await page.evaluate(() => (window as unknown as Bench).seats[1]?.let(false));
+  await tell(page, {
+    id: "1",
+    thread: "a",
+    says: "Is [1] right?",
+    on: ["Raid.Map.Cave"],
+    asks: true,
+  });
+  await threads(ben).click();
+  await words(ben).first().getByRole("button", { name: "1: Cave" }).click();
+  await ben.rest();
+  expect(await far(ben, pins(ben).first(), "Raid.Map.Cave")).toBeLessThan(1);
+  expect(errorsOf(ada, ben)).toEqual([]);
 });

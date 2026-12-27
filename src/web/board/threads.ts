@@ -199,11 +199,10 @@ export class Threads implements Talking {
   private open(thread: string | undefined, isByHand: boolean): void {
     const { talks, surface } = this;
     talks.open(thread);
+    const paths = this.pinned.map(({ on }) => on);
+    surface.see(paths);
     this.show(true);
-    lookAtAny(
-      surface,
-      this.pinned.map(({ on }) => on),
-    );
+    lookAtAny(surface, paths);
     if (isByHand) {
       this.view.take();
     } else {

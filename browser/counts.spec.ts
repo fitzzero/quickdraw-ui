@@ -12,6 +12,8 @@ interface Counts {
   writes: number;
   /** How often open bubbles looked for a free place. */
   spots: number;
+  /** Animation frames asked for that haven't run yet. */
+  pending?: number;
 }
 type Counted = Window & { counts: Counts };
 type Hatch = Window & { set: Setter<State> };
@@ -28,12 +30,22 @@ test.beforeEach(async ({ page }) => {
       counts.pictures++;
       begin.apply(this, sizes);
     };
-    const ask = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (then) =>
-      ask((time) => {
-        counts.frames++;
+    const pending = new Set<number>();
+    const [ask, cancel] = [window.requestAnimationFrame, window.cancelAnimationFrame];
+    window.requestAnimationFrame = (then) => {
+      const id = ask.call(window, (time) => {
+        pending.delete(id);
+        [counts.frames, counts.pending] = [counts.frames + 1, pending.size];
         then(time);
       });
+      counts.pending = pending.add(id).size;
+      return id;
+    };
+    window.cancelAnimationFrame = (id) => {
+      pending.delete(id);
+      counts.pending = pending.size;
+      cancel.call(window, id);
+    };
     window.addEventListener("load", () => {
       const what = { subtree: true, childList: true, characterData: true, attributes: true };
       const add = (records: readonly MutationRecord[]): void => {
@@ -95,9 +107,9 @@ const PATIENT = { timeout: 20_000 };
 async function rests(page: Page, what: keyof Counts = "frames"): Promise<void> {
   let before = -1;
   const isStill = async (): Promise<boolean> => {
-    const { [what]: count } = await now(page);
-    const isSame = count === before;
-    before = count;
+    const { [what]: count, pending = 0 } = await now(page);
+    const isSame = count === before && (what !== "frames" || pending === 0);
+    before = count ?? 0;
     return isSame;
   };
   await expect.poll(isStill, { ...PATIENT, intervals: [300] }).toBe(true);

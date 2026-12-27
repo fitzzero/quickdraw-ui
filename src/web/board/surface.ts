@@ -295,13 +295,26 @@ export class Surface {
    * selected that isn't there then, it's the box around it from now on. So whatever lies on top closes.
    */
   choose(path: string, is: string | undefined): void {
+    this.useStates(choose(this.copy.shown, this.states, path, is));
+  }
+  /** Shows the states in which these boxes are there, the last one winning when two belong to the same box. */
+  see(paths: readonly string[]): void {
     const { shown } = this.copy;
-    const states = choose(shown, this.states, path, is);
+    const states = paths.reduce((now, path) => seeing(shown, now, path), this.states);
+    if (states !== this.states) {
+      this.useStates(states);
+    }
+  }
+  private useStates(states: States): void {
     this.looks = { ...this.looks, states };
     // With the same press, the word below the mouse has become the one that's shown.
     this.turning = undefined;
-    this.picked = this.picked && nearestSeen(shown, states, this.picked);
+    this.picked = this.picked && nearestSeen(this.copy.shown, states, this.picked);
     this.show();
+  }
+  /** This box, or the nearest one around it that one sees in the chosen states. */
+  seenPath(path: string): string {
+    return nearestSeen(this.copy.shown, this.states, path);
   }
 
   // --- finding things
