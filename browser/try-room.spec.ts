@@ -137,7 +137,13 @@ test("a field that grows gets its room, and one still sees where one types", asy
     Say: field "Write a message", rest, up to 5 lines
     Send: button "Send", bottom
 `;
-  await open(page, talk, "Talk");
+  // Without a board around it, some keys are for the page that it's in, but none of those that one types.
+  await open(page, talk, "Talk", true);
+  await page.evaluate(() => {
+    window.addEventListener("keydown", ({ key }) => {
+      document.title = `Heard ${key}`;
+    });
+  });
   // With one line, everything has its room.
   await expect(page.locator(".frame .v")).toHaveCount(0);
   const [field, send] = [page.getByRole("textbox"), button(page, "Send")];
@@ -149,6 +155,7 @@ test("a field that grows gets its room, and one still sees where one types", asy
   }
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("One\nTwo\nThree\nFour\nFive\nSix\n");
+  await expect(page).not.toHaveTitle(/Heard/);
   // And one still gets to the beginning of the page.
   await page.mouse.move(200, 100);
   await page.mouse.wheel(0, -900);
