@@ -13,7 +13,7 @@ import type { Surface } from "#web/board/surface";
 /** All in milliseconds. So long it waits at most until the view has come. */
 const LATEST = 1200;
 /** So long the star stays at the last box. */
-const STAYS = 350;
+const STAYS = 600;
 /** Once the agent has drawn something else, the rest comes within this time. */
 const HURRY = 300;
 /** From further away nobody can read a page. Then it comes as a whole. */

@@ -107,8 +107,8 @@ export class Watched {
     await this.pass(milliseconds);
     return this.frame.evaluate(() => (window as unknown as { asked: number }).asked);
   }
-  /** The star of the agent, with its name. */
+  /** The star of the agent, with its name. It fades when it goes, and nobody has to wait for that. */
   get star(): Locator {
-    return this.ben.part("pointer").filter({ hasText: "Ada's agent", visible: true });
+    return this.ben.part("pointer:not([hidden])").filter({ hasText: "Ada's agent" });
   }
 }

@@ -106,7 +106,7 @@ test("a page is all there once somebody changes it, and what people draw is ther
   expect(await watched.seen(ALL)).not.toContain("Trips.Foot.Done");
   await watched.draw([add({ name: "Hers", kind: "button" }, "Trips.Head")], {}, "Ada");
   expect(await watched.seen([...ALL, "Trips.Head.Hers"])).toHaveLength(ALL.length + 1);
-  await watched.pass(500);
+  await watched.pass(800);
   await expect(watched.star).toHaveCount(0);
   await watched.draw([add({ ...boxOf(TRIPS), name: "Hers" })], {}, "Ada");
   expect(await watched.seen(["Hers", "Hers.Foot.Done"])).toHaveLength(2);
@@ -207,7 +207,7 @@ test("the rest comes quickly once the agent has drawn something else", async ({ 
   await draws(2, 4);
   await watched.pass(1500);
   expect(await watched.seen(lasts)).toEqual(lasts.slice(0, 3));
-  await watched.pass(2500);
+  await watched.pass(3000);
   expect(await watched.seen(lasts)).toEqual(lasts);
   await expect(watched.star).toHaveCount(0);
 });
