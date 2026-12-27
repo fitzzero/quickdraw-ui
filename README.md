@@ -15,7 +15,7 @@ bun run dev
 
 Open http://localhost:3061. It shows every drawing of this repository as a page: swipe through them, or use the arrow keys. Above the page you pick light or dark, with the names of the boxes or without.
 
-The first page, "Chats", has code behind it and works: make a chat, send a message, watch who comes online. All others show an example. There, a press follows the arrow of the drawing, and below the page you pick its states. http://localhost:3061/chats/ is the chat page alone, which is best on a phone.
+The first page, "Chats", has code behind it and works: make a chat, send a message, watch who comes online. All others show an example. There, a press follows the arrow of the drawing, and below the page you pick its states. http://localhost:3061/chats/ is the chat page alone, which is best on a phone. With `?count=1000&costs` it has 1,000 chats, and says what a picture costs.
 
 The engine draws the page in the middle, with WebGL2. "Drawn by" gives it to the browser, which lays out the same page as plain HTML, and nothing moves.
 
@@ -41,7 +41,7 @@ http://localhost:3061/same/ shows how well the two agree on whatever device open
 | `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.  |
 | `demo`          | The lab, a board, two at one board, the working chat page, and test pages.                  |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                      |
-| `scripts`       | What an app downloads, how fast a board finds a place, and the changelog of a release.      |
+| `scripts`       | What an app downloads, how fast boards and long lists are, and the changelog of a release.  |
 | `changes`       | What the next release changes for an app, in one file for each pull request.                |
 | `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                    |
 
@@ -78,6 +78,7 @@ play(element, chats, { skin: bones });
 
 - **`show` is called again whenever the state has changed.** The page then changes where something is different, and nowhere else.
 - **A row runs again only when its item is another one,** or the third value of `each`, which all rows share. So an item gets replaced, never changed.
+- **Give the rows of a long list a height,** such as `row.many.high(72)`. From 200 rows on, only those around what one sees exist then, so a list of 1,000 costs no more than one of 200. That works for rows below each other. The browser's own search only finds words in rows that exist.
 - **While you develop, let the page say what is wrong with it:** `play(element, chats, { skin: bones, checks: watch(console.warn) })`, with `watch` from `/checks`. It names rows that run for nothing, a button without words, and a style sheet that reaches in. Leave it out of what you ship.
 - **An app that keeps its state somewhere else** hands over a page instead of a screen: `const page = play(element, fill(...), { skin: bones })`, and then `page.show(fill(...))` for every change.
 

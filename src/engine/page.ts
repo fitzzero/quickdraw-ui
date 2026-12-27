@@ -50,6 +50,11 @@ export interface Cell {
   readonly scope: number;
   /** It stands for a whole list. The boxes of one row are a list of their own. */
   readonly rows?: Cells;
+  /**
+   * From the top of one row to the top of the next, where the drawing makes all of them equally high.
+   * Then nobody needs all rows to know where one stands.
+   */
+  readonly pitch?: number | undefined;
 }
 /** An object of `fill`: the page has one, and so has a part used again and what lies on top. */
 export interface Scope {
@@ -86,7 +91,10 @@ export function prepareFor(tree: Tree, screen: string, skin: Skin, code: Needed 
   const { box, path } = code?.entry ?? find(tree, screen);
   let count = 0;
   const book = { tree, skin, paths: pathsOf(tree, skin), next: () => count++ };
-  const around = { depth: 0, place: 0, isInOver: false, isInLow: false, isShared: false };
+  const around = {
+    ...{ depth: 0, place: 0, isInOver: false, isInLow: false },
+    ...{ isShared: false, isWide: true },
+  };
   return { screen: path, skin, ...listOf(book, box, code ?? undefined, around) };
 }
 /** Only a skin that names single boxes has to know where they are. */
@@ -120,6 +128,8 @@ interface Around {
   readonly isInOver: boolean;
   readonly isInLow: boolean;
   readonly isShared: boolean;
+  /** Its width comes from outside as well, and doesn't follow from what is in it. */
+  readonly isWide: boolean;
 }
 
 /** The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. */
@@ -193,9 +203,10 @@ const fresh = (box: Box): Pick<Node, "box" | "inside" | "over" | "at"> => ({
 function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?: Cell): void {
   const cell = cellOf(book, node, cells.length, around, parent);
   node.at = cell.at;
+  const isWide = around.isWide && (!parent || fillsAcross(cell, parent));
   if (parent && isList(node)) {
-    const rows = listOf(book, node.box, node.needed, { ...around, isShared: false });
-    cells.push(wholeList(cell, rows, parent));
+    const rows = listOf(book, node.box, node.needed, { ...around, isShared: false, isWide });
+    cells.push(wholeList(cell, rows, parent, around.isWide));
     return;
   }
   cells.push(cell);
@@ -206,6 +217,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
     isInOver: around.isInOver || node.box.over !== undefined,
     isInLow: (around.isInLow || isLow(cell)) && !cell.box.scrolls,
     isShared: false,
+    isWide: isWide || cell.size[0] >= 0,
   };
   for (const kid of node.inside) {
     lineUp(book, cells, kid, { ...inner, isShared: rests > 1 && kid.box.rest === true }, cell);
@@ -216,6 +228,9 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   }
   cell.end = cells.length;
 }
+/** Whether a box is as wide as the one around it leaves room for, whatever is in it. */
+const fillsAcross = (cell: Cell, { along }: Cell): boolean =>
+  along === 0 && !isLifted(cell) ? cell.box.rest === true : cell.sits[0] === "fill";
 /** A row lower than this has room for two lines of text, but not for names and wide margins. */
 const LOW = 100;
 const isLow = ({ along, size: [, high] }: Cell): boolean => along === 0 && high >= 0 && high < LOW;
@@ -258,7 +273,8 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
 const NO_SIZE = [-1, -1] as const;
 const sizeOf = ({ wide = -1, high = -1 }: Box): Cell["size"] => [wide, high];
 /** A list as one box. What the drawing says about a size counts for each of its rows. */
-function wholeList(cell: Cell, rows: Cells, { along, look }: Cell): Draft {
+function wholeList(cell: Cell, rows: Cells, parent: Cell, isWide: boolean): Draft {
+  const { along, look } = parent;
   const { name, onlyIn, rest, over } = cell.box;
   const [across, down] = cell.sits;
   return {
@@ -270,6 +286,7 @@ function wholeList(cell: Cell, rows: Cells, { along, look }: Cell): Draft {
       ...(rest && { rest }),
       ...(over !== undefined && { over }),
     },
+    pitch: isWide ? pitchOf(cell, parent) : undefined,
     look: { ...cell.look, ...NOTHING, gap: look.gap },
     along,
     ...{ holds: false, carries: false },
@@ -279,6 +296,16 @@ function wholeList(cell: Cell, rows: Cells, { along, look }: Cell): Draft {
     sits: over === undefined ? (along === 0 ? [across, "fill"] : ["fill", down]) : [across, down],
     rows,
   };
+}
+/** Nobody knows it before all rows are there when they are as high as what is in them, or the list is as wide. */
+function pitchOf(row: Cell, { along, look }: Cell): number | undefined {
+  const { box, size, sits } = row;
+  const isWide = box.over === undefined || sits[0] === "fill";
+  if (along === 0 || box.rest || size[1] < 0 || !isWide) {
+    return undefined;
+  }
+  // No box gets smaller than its padding, unless that stands one step further in.
+  return Math.max(size[1], isScroller(row) ? 0 : row.look.padY * 2) + look.gap;
 }
 const NOTHING = {
   ...{ padY: 0, padX: 0, lead: 0, line: 0, round: 0, wide: 0, high: 0 },

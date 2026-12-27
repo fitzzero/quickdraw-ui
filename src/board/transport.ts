@@ -1,7 +1,8 @@
 // Carries addresses in waiting or multi-change strokes back through earlier own steps, forward
 // through what others did on the board, and forward again through own steps as they stand now.
 import { fit } from "#board/fit";
-import { followBeside, type MapAddress, mapChange, type Moved, now } from "#board/follow";
+import { besideAfter } from "#board/beside";
+import { type MapAddress, mapChange, type Moved, now } from "#board/follow";
 import type { Beside } from "#board/wire";
 import type { Change, Did } from "#bones/act";
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
@@ -283,15 +284,21 @@ export function takeRoomChanges(
   const applied: AppliedStep[] = [];
   const wanted: Change[] = [];
   const held: string[] = [];
+  const asked: Change[] = [];
   let current = tree;
   for (const [index, raw] of changes.entries()) {
     const map: MapAddress = (addr) => transportAt(index, addr, priors, missed, applied);
     const mapped = sanitizeMappedChange(mapChange(raw, map));
+    asked.push(...(mapped ? [mapped] : []));
     const needStepTree = index + 1 < changes.length || beside !== undefined;
     current = stepRoomChange(current, mapped, needStepTree, heldWhy, wanted, held, applied);
   }
+  const answer = change(tree, wanted);
   const nextBeside = beside && transportBesideAt(changes.length, beside, priors, missed, applied);
-  return { answer: change(tree, wanted), held, beside: nextBeside };
+  return {
+    ...{ answer, held },
+    beside: nextBeside && besideAfter(nextBeside, asked, answer.tree),
+  };
 }
 
 /** Final server addresses (in current `sure`) of `add` steps from a newly confirmed own stroke. */
@@ -342,6 +349,8 @@ interface ReplayAccumulator {
   readonly lostContainers: string[];
   /** Why some of it can't be done any more. */
   readonly wrong: string[];
+  /** All that it wants to do, whether that can be done or not. */
+  readonly asked: Change[];
 }
 
 function addedPathOfFit(mapped: Change, did: readonly Did[]): string | undefined {
@@ -371,6 +380,7 @@ function replayOneItem(acc: ReplayAccumulator, item: TrackedChange): void {
     acc.applied.push({});
     return;
   }
+  acc.asked.push(mapped);
   const fitted = fit(acc.here, [mapped]);
   acc.wrong.push(...fitted.wrong.map(({ what }) => what));
   if (fitted.did.length === 0) {
@@ -418,6 +428,7 @@ export function replayPendingUnit(
     unitMoved: new Map(),
     lostContainers,
     wrong: [],
+    asked: [],
   };
   const first = applied.length;
   for (const item of tracked) {
@@ -429,9 +440,10 @@ export function replayPendingUnit(
   }
   const nextBeside =
     beside &&
-    followBeside(
+    besideAfter(
       transportBesideAt(priors.length, beside, priors, external, applied, sureStepsCount),
-      EMPTY_MOVED,
+      acc.asked,
+      acc.here,
     );
   return {
     tree: acc.here,

@@ -186,6 +186,11 @@ function scrollerRules(
       : [
           "overflow:hidden auto",
           "overscroll-behavior-y:contain",
+          // The player keeps what one sees in its place, and in every browser the same way.
+          "overflow-anchor:none",
+          // Otherwise Chrome paints it into the page around it, where a pixel of the page is one of the screen.
+          // When the player scrolls and rows come at once, it can then show the old ones at the new place.
+          "will-change:scroll-position",
           "scrollbar-width:thin",
           "scrollbar-gutter:stable",
         ];
@@ -227,7 +232,7 @@ function listRules(me: string, cell: Cell, outside: readonly string[]): string {
     );
   }
   return (
-    rule(me, [...outside, `margin-bottom:${px(-look.gap)}`, "overflow-anchor:none"]) +
+    rule(me, [...outside, `margin-bottom:${px(-look.gap)}`]) +
     rule(`${me}>.r`, [
       "display:flex",
       "flex-direction:column",
@@ -303,13 +308,18 @@ const downRules = (sits: Sits): string[] => [
 /** The ring around the focus, marked words, scroll bars, and the field that somebody types in. */
 export function hands(page: Page): string {
   const { paper } = page.skin;
+  const marked = [`background:${css(paper.mark)}`];
   return [
     rule(".qd :focus-visible", [`outline-color:${css(paper.ring)}`]),
-    rule(".qd ::selection", [`background:${css(paper.mark)}`]),
+    // Everything in the page gets this from it. In older browsers, each element needs it from a rule. There,
+    // Chrome works out a second look for every row when a dialog opens. Whoever knows `base-select` is new.
+    rule(".qd::selection", marked),
+    `@supports not (appearance:base-select){${rule(".qd ::selection", marked)}}`,
     rule(".qd input:focus::placeholder", [`color:${css(paper.hint)}`]),
     // Below a dialog nobody can scroll, and the bar would shine through it, because it lies on the picture.
-    // Phones hide it by themselves. There, this rule would only cost time.
-    `@media(hover:hover){${rule(".qd [inert] .v,.qd .v[inert]", ["scrollbar-color:transparent transparent"])}}`,
+    // Phones hide it by themselves. There, this rule would only cost time. The color goes on to everything
+    // inside. So without the second rule, every row would get another look as well.
+    `@media(hover:hover){${rule(".qd [inert] .v,.qd .v[inert]", ["scrollbar-color:transparent transparent"])}${rule(".qd .v>.in", ["scrollbar-color:auto"])}}`,
     ...[...cellsOf(page)].map(([cell]) => handsOf(cell)),
   ]
     .filter(Boolean)

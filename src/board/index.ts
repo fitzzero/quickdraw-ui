@@ -1,17 +1,28 @@
+export { BOARD_PAGE } from "#board/board-page";
 export { wrongHand, wrongSent } from "#board/check";
 export { clear } from "#board/clear";
 export { Copy } from "#board/copy";
 export { cut } from "#board/cut";
 export { drop } from "#board/drop";
-export { MAX_BOARD_LETTERS, MAX_PAGE_BOXES, wrongTreeSize } from "#board/limits";
 export { fit, freeName } from "#board/fit";
 export { canHold } from "#board/home";
 export { land, type Landing, type Last } from "#board/land";
 export { type Laid, layPage, type Means, numberOf, pathOf, pictureOf, rectOf } from "#board/lay";
 export { type BoardRuler, type Line, newRuler, type Widths } from "#board/letters";
+export { MAX_BOARD_LETTERS, MAX_PAGE_BOXES, wrongTreeSize } from "#board/limits";
+export { tellBoard, type ToldBoard, type Wrong } from "#board/lines";
 export { type Carry, type How, type Pull, type Reading, steady } from "#board/reading";
 export type { Point } from "#board/rect";
 export { type ActiveNote, type HistoryEntry, type Kept, Room, type UndoPlan } from "#board/room";
+export {
+  type BoardRow,
+  type Lies,
+  type Notes,
+  type Places,
+  rowsOf,
+  sayRows,
+  type Size,
+} from "#board/rows";
 export {
   backOf,
   doneOf,
