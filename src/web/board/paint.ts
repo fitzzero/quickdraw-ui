@@ -22,7 +22,15 @@ export interface Paint {
   readonly density: number;
   /** Pictures of letters measure themselves in here. */
   readonly gauge: HTMLElement;
+  /** The same by day, for paper. */
+  readonly light: (density: number) => Paint;
 }
+/** A sheet is white already. So nothing is printed around the pages. */
+const SHEET = { ground: 0xffffffff, dots: 0, shadow: 0 } satisfies Partial<Tint>;
+const onSheet = (paint: Paint, density: number): Paint => ({
+  ...paint,
+  ...{ density, tint: { ...paint.tint, ...SHEET } },
+});
 /** Without an ink, the skin keeps its own colors. */
 export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement, ink?: Ink): Paint {
   const both = ink ? inked(ink, skin) : skin;
@@ -31,7 +39,7 @@ export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement, ink?: 
   const tint = tintOf(own, isDark);
   return {
     ...{ skin: own, tint, colors: colorsIn(isDark, tint.hand) },
-    ...{ gauge, wideOf },
+    ...{ gauge, wideOf, light: (density) => onSheet(newPaint(skin, false, gauge, ink), density) },
     ...{ ruler: newRuler(wideOf), density: window.devicePixelRatio },
   };
 }

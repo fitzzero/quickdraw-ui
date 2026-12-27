@@ -4,7 +4,7 @@ import { center, end, holds, type Point, type Rect, spanOf } from "#board/rect";
 import { onPane, rectOnPane } from "#board/view";
 import { HIGH, PAD, placeWords } from "#board/words-on-arrows";
 import { type Lead, leadsSeen, pagesOf } from "#web/board/arrows";
-import { seenRect } from "#web/board/sheets";
+import { rectOn, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { titleLetters, titlesAbove } from "#web/board/titles";
 import { writtenOn } from "#web/board/written";
@@ -51,6 +51,27 @@ export function wordsSeen(surface: Surface, leads = leadsSeen(surface)): Readonl
     }
   }
   return found;
+}
+/** Everything that stands on the board from here: pages with their names, sentences, and arrows with their words. */
+export function drawnSpan(surface: Surface): Rect | undefined {
+  const { sheets, sentences, view, pane } = surface;
+  const top = Math.max(30, 30 / view.zoom);
+  const pages = sheets.all.map((sheet) => {
+    const { x, y, wide, high } = rectOn(sheet);
+    return { x, y: y - top, wide, high: high + top };
+  });
+  const notes = sentences.from(view.zoom).map(({ rect }) => rect);
+  if (pages.length + notes.length === 0) {
+    return undefined;
+  }
+  const leads = leadsSeen(surface);
+  const words = [...wordsSeen(surface, leads).values()].map(({ x, y, wide, high }) => ({
+    x: view.x + (x - pane.wide / 2) / view.zoom,
+    y: view.y + (y - pane.high / 2) / view.zoom,
+    wide: wide / view.zoom,
+    high: high / view.zoom,
+  }));
+  return spanOf([...pages, ...notes, ...leads.flatMap(({ pieces }) => pieces), ...words]);
 }
 const wideOf = ({ looks }: Surface, { does }: Lead): number =>
   looks.wideOf(does, titleLetters(looks.skin.words)) + PAD * 2;

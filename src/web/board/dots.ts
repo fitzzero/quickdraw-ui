@@ -24,7 +24,7 @@ interface Place {
   readonly by: number;
 }
 interface Lies extends Place {
-  /** The lists of them, from back to front. The second one is only there while something is brighter. */
+  /** The lists of them, from back to front. The second one is only there while some are brighter. */
   readonly all: readonly Shapes[];
 }
 export class Dots {
@@ -58,8 +58,8 @@ export class Dots {
     };
     const place = { x: from(x, wide), y: from(y, high), by };
     const { shapes, bright, glow } = this;
-    if (glow.share === 0) {
-      return { ...place, all: [shapes] };
+    if (glow.share === 0 || dots % 256 === 0) {
+      return { ...place, all: dots % 256 === 0 ? [] : [shapes] };
     }
     this.light(place, hand);
     return { ...place, all: [shapes, bright] };

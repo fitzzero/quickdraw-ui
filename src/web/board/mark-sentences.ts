@@ -7,7 +7,7 @@ import type { Surface } from "#web/board/surface";
 /** The room between the words and what is around them, in pixels of the window. */
 const OUT = 6;
 
-export function markSentences(over: Over, surface: Surface, field: Field): void {
+export function markSentences(over: Over, surface: Surface, field: Pick<Field, "isAt">): void {
   const { sentences, noted, hovered } = surface;
   for (const { id, lines, by, ...one } of sentences.from(over.view.zoom)) {
     // Whoever types one sees it in the field.
