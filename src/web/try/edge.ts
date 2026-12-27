@@ -149,7 +149,7 @@ function slide(element: HTMLElement): void {
 }
 function newButton(sign: string, says: string): HTMLButtonElement {
   const button = document.createElement("button");
-  button.type = "button";
+  [button.type, button.className] = ["button", "press"];
   if (sign === "") {
     button.textContent = says;
   } else {

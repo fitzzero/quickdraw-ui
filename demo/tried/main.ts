@@ -3,7 +3,9 @@
 import { change, readText } from "@fitzzero/quickdraw-ui/bones";
 import { now } from "@fitzzero/quickdraw-ui/board";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
+import { play } from "@fitzzero/quickdraw-ui/web";
 import { type Try, type Tried, tryPage } from "@fitzzero/quickdraw-ui/web/try";
+import { Trial } from "#twin/trial";
 import { redraw } from "./redrawn";
 
 const SHOP = `Shop: screen, 390 x 844
@@ -46,6 +48,14 @@ let page: Tried | undefined;
 const element = document.getElementById("page") as HTMLElement;
 const tried = {
   redraw,
+  /** Shows a page of this drawing as an app does, with nothing around it. */
+  play: (text: string, name: string, [wide, high]: readonly [wide: number, high: number]): void => {
+    void page?.close();
+    Object.assign(element.style, { width: `${wide}px`, height: `${high}px` });
+    const onChange = (): void => playing.show(trial.filled());
+    const trial = new Trial({ tree: readText(text).tree, page: name, onChange, onSay: alert });
+    const playing = play(element, trial.filled(), { skin: bones });
+  },
   /** Tries a page of this drawing. */
   open: (text: string, name: string, how: Partial<Try> = {}): void => {
     void page?.close();
