@@ -13,7 +13,13 @@ import {
 } from "#web/board/changes";
 import type { Clipboard } from "#web/board/clipboard";
 import type { Field } from "#web/board/field";
-import { goThere, manyOfPicked, nameOfPicked, statesOfPicked } from "#web/board/state-items";
+import {
+  goThere,
+  isSoFor,
+  manyOfPicked,
+  nameOfPicked,
+  statesOfPicked,
+} from "#web/board/state-items";
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 
@@ -84,9 +90,7 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Abou
     ...{ isOff: !box, opens: whatItCouldBe(surface) },
   };
   const top: Item = {
-    ...{ icon: "top", says: "On top", isSlim: true, isOn: box?.over !== undefined },
-    // Only a box can lie on top of its page.
-    isOff: !picked?.includes("."),
+    ...{ icon: "top", says: "On top", isSlim: true, ...isSoFor(surface, "over") },
     onPress: () => onTop(surface),
   };
   const say: Item = {

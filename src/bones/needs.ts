@@ -68,8 +68,9 @@ function inObject(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
 function shared(tree: Tree, { box, path }: Entry, isMaybe: boolean): readonly Needed[] {
   return (box.inside ?? []).flatMap((kid) => {
     const entry = find(tree, `${path}.${kid.name}`);
-    const maybe = isMaybe || whole(tree, kid).onlyIn !== undefined;
-    return groupOf(kid) === undefined
+    const all = whole(tree, kid);
+    const maybe = isMaybe || all.onlyIn !== undefined;
+    return groupOf(all) === undefined
       ? [alone(tree, entry, maybe), ...shared(tree, entry, maybe)]
       : [inObject(tree, entry, maybe)];
   });
@@ -80,7 +81,7 @@ function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
   const { box } = all.at(-1) ?? entry;
   const isStart = all.some(({ path }) => tree.arrows.some(({ from }) => from === path));
   const states = new Set((box.inside ?? []).flatMap((kid) => whole(tree, kid).onlyIn ?? []));
-  const group = groupOf(entry.box);
+  const group = groupOf(whole(tree, entry.box));
   const needed = {
     key: entry.box.name,
     entry,

@@ -1,6 +1,6 @@
 // Somebody tries a page that they have drawn. It fills the window and works like an app, on a desk and on a phone, and
 // nothing of what they do there changes the drawing.
-import { expect, type Page, test } from "playwright/test";
+import { expect, type Locator, type Page, test } from "playwright/test";
 import { FACES } from "./die";
 import { Trying, WINDOWS } from "./trying";
 
@@ -215,10 +215,57 @@ onBoth("a screen reader finds a real page, with titles, buttons and fields", asy
             - button "Buy"
   `);
   // It begins to read there, and hears which page that is. Nothing of the board is in its way.
-  await expect(page.getByRole("group", { name: "Shop", exact: true })).toBeFocused();
+  await expect(page.getByRole("main", { name: "Shop", exact: true })).toBeFocused();
   await expect(page.getByRole("toolbar")).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(trying.button("Bag")).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("group", { name: "Bag", exact: true })).toBeFocused();
+  await expect(page.getByRole("main", { name: "Bag", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  // Whoever goes back goes on where they were.
+  await expect(trying.button("Bag")).toBeFocused();
 });
+
+const MAIL = `Mail: screen, 390 x 700
+  Boxes: 300 high, scrolls
+    Box: 60 high, many
+      Open: button "Open it"
+  Hint: text "Choose one of them."
+
+One: screen, 390 x 700
+  Boxes: same as Mail.Boxes
+  Letter: title "The boat leaves at nine"
+  Close: button "Close it"
+
+Open -> One: goes there
+Close -> Mail: goes back
+`;
+onBoth(
+  "one is where one was, as in an app, also when an agent renames things meanwhile",
+  async (page) => {
+    const places = { Mail: [0, 0], One: [600, 0] } as const;
+    const trying = await Trying.open(page, { text: MAIL, places, at: "Mail" });
+    const list = (name: string): Locator => trying.main.getByRole("group", { name, exact: true });
+    const scrolled = (name: string): Promise<number> =>
+      list(name).evaluate((view) => view.scrollTop);
+    await list("Boxes").hover();
+    await page.mouse.wheel(0, 250);
+    await expect.poll(() => scrolled("Boxes")).toBe(250);
+    // Both pages have this list. So it stays as it is, and only the letter is new.
+    await trying.button("Open it").nth(6).click();
+    await expect(
+      trying.main.getByRole("heading", { name: "The boat leaves at nine" }),
+    ).toBeFocused();
+    expect(await scrolled("Boxes")).toBe(250);
+    await list("Boxes").hover();
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => scrolled("Boxes")).toBe(370);
+    await trying.draw({ do: "rename", box: "Mail.Boxes", name: "Shelf" });
+    expect(await scrolled("Boxes")).toBe(370);
+    await trying.button("Close it").click();
+    await expect(trying.main.getByText("Choose one of them.")).toBeVisible();
+    expect(await scrolled("Shelf")).toBe(250);
+    await expect(trying.button("Open it").nth(6)).toBeFocused();
+  },
+);

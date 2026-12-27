@@ -42,6 +42,8 @@ export interface Given {
 
 const boxAt = (tree: Tree, path: string): Box =>
   whole(tree, entryAt(tree, path)?.box ?? { name: "" });
+/** Whether a box lies on top of its page. Where it's a part used again, that part can say so. */
+export const isOnTop = (tree: Tree, path: string): boolean => boxAt(tree, path).over !== undefined;
 /** What is written in the box at this address. */
 const allIn = (tree: Tree, path: string): readonly Box[] =>
   insideOf(tree, boxAt(tree, path)).map((one) => whole(tree, one));

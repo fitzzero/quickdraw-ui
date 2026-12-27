@@ -9,7 +9,7 @@ import type { Rows } from "#draw/needs";
 import type { Checks } from "#engine/checks";
 import type { Spot } from "#engine/flesh";
 import { givenTo, handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
-import { List } from "#engine/list";
+import { type Id, List } from "#engine/list";
 import { type Cell, type Cells, isLifted, nameOf, type Page } from "#engine/page";
 import { type Attributes, labelOf, pageHtml, placeOf, rowHtml, saidOf } from "#twin/html";
 import { focusedIn, focusFirst, isMarked, moveBefore } from "#web/focus";
@@ -99,6 +99,16 @@ export class Twin {
   /** The rows that exist. */
   rowsAt(part: Part, at: number): readonly Part[] {
     return this.listAt(part, at)?.rows ?? [];
+  }
+  /** The list that a row stands in. The page itself stands in none. */
+  homeOf(part: Part): Spot | undefined {
+    return this.held.get(part)?.home;
+  }
+  /** The row of the item with this id. In a long list it comes right now, if it isn't there yet. */
+  rowWith(home: Spot, id: Id): Part | undefined {
+    const list = this.listAt(home.part, home.at);
+    const number = list?.numberOf(id) ?? -1;
+    return number >= 0 && this.rowTo(home, number) ? list?.there.get(number) : undefined;
   }
   boxAt(element: Element | null | undefined): Spot | undefined {
     return element ? this.boxes.get(element) : undefined;

@@ -156,7 +156,8 @@ textarea {
   font-family: inherit; resize: none; overflow: hidden; white-space: nowrap;
   user-select: text; -webkit-user-select: text; caret-color: var(--hand);
 }
-textarea.sentence { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+textarea.wrap, textarea.sentence { white-space: pre-wrap; overflow-wrap: anywhere; }
+textarea.sentence { font-weight: 600; }
 textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .others, .bubbles { position: absolute; inset: 0; pointer-events: none; }
 .bubbles.aside { visibility: hidden; }

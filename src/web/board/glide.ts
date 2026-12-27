@@ -1,5 +1,6 @@
 // What one sees of a page while it changes: each box on its way from where it was to where it belongs.
-import type { Laid } from "#board/lay";
+import { type Moved, now } from "#board/follow";
+import { type Laid, numberOf, pathOf } from "#board/lay";
 import { newPart, type Part } from "#engine/given";
 import type { Page } from "#engine/page";
 
@@ -25,6 +26,8 @@ export class Glide {
   private isThere = true;
   /** Until now, all of it was only what a hand would do. */
   private isGhost = false;
+  /** Where a preview has moved or renamed boxes of the drawing. */
+  private moved: Moved | undefined;
   /** So many milliseconds are left for a way that a hand has brought about. Any other one takes its time. */
   private left: number | undefined;
   constructor(laid: Laid) {
@@ -33,31 +36,36 @@ export class Glide {
     this.part = partOf(laid);
   }
 
+  /** Where an address of the drawing stands in `goal`, also while a preview gives boxes other names. */
+  pathOf(path: string): string {
+    return this.moved ? now(path, this.moved) : path;
+  }
+  /** The number of that box in `goal`, or -1. */
+  numberOf(path: string): number {
+    return numberOf(this.goal.page, this.pathOf(path));
+  }
+
   /**
    * From now on it goes there. A new box is simply there. With a `ghost`, that's what a hand would do. Then the page that
    * its box lands on is right at once. Otherwise the others would still lie over it while they make room.
    */
-  follow(laid: Laid, ghost?: { readonly box?: string }): void {
+  follow(
+    laid: Laid,
+    ghost?: { readonly box?: string; readonly moved?: Moved; readonly isAtOnce?: true },
+  ): void {
     if (laid.part !== this.goal.part) {
-      this.begin(laid);
+      this.begin(laid, ghost?.moved);
       this.left = ghost || this.isGhost ? QUICK : undefined;
     }
     // The rest of the drawing can be another one all the same.
-    [this.goal, this.isGhost] = [laid, ghost !== undefined];
-    if (ghost?.box !== undefined && !this.isThere) {
+    [this.goal, this.isGhost, this.moved] = [laid, ghost !== undefined, ghost?.moved];
+    if ((ghost?.box !== undefined || ghost?.isAtOnce) && !this.isThere) {
       this.finish();
     }
   }
-  private begin(laid: Laid): void {
+  private begin(laid: Laid, nextMoved?: Moved): void {
     const before = this.part;
-    const places = new Map<string, number>();
-    for (const { at, box, isBare } of this.goal.page.cells) {
-      if (!isBare) {
-        places.set(this.keys[at] ?? "", at);
-        // A box that somebody carries into another one still has its name.
-        places.set(`=${box.name}`, at);
-      }
-    }
+    const places = placesOf(this.goal.page, this.keys, this.moved, nextMoved);
     const keys = keysOf(laid.page);
     const part = partOf(laid);
     const known = new Set<number>();
@@ -85,12 +93,12 @@ export class Glide {
     const { part, goal } = this;
     let isMoving = false;
     for (const number of NUMBERS) {
-      const [now, then] = [part[number], goal.part[number]];
+      const [nowAt, then] = [part[number], goal.part[number]];
       for (let at = 0; at < then.length; at++) {
-        const [is, will] = [now[at] ?? 0, then[at] ?? 0];
+        const [is, will] = [nowAt[at] ?? 0, then[at] ?? 0];
         if (is !== will && !this.isAwaited(at)) {
           const isLast = share === 1 || Math.abs(will - is) < NOTHING;
-          now[at] = isLast ? will : is + (will - is) * share;
+          nowAt[at] = isLast ? will : is + (will - is) * share;
           isMoving = true;
         }
       }
@@ -171,4 +179,24 @@ function keysOf({ cells }: Page): readonly string[] {
     keys.push(isBare ? around : `${around}.${box.name}`);
   }
   return keys;
+}
+function placesOf(
+  page: Page,
+  keys: readonly string[],
+  wasMoved: Moved | undefined,
+  nextMoved: Moved | undefined,
+): ReadonlyMap<string, number> {
+  const back = new Map([...(wasMoved ?? [])].map(([from, to]) => [to, from]));
+  const places = new Map<string, number>();
+  for (const { at, box, isBare } of page.cells) {
+    if (!isBare) {
+      places.set(keys[at] ?? "", at);
+      const current = pathOf(page, at);
+      const drawn = back.get(current) ?? current;
+      places.set(`.${nextMoved ? now(drawn, nextMoved) : drawn}`, at);
+      // A box that somebody carries into another one still has its name.
+      places.set(`=${box.name}`, at);
+    }
+  }
+  return places;
 }

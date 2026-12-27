@@ -48,13 +48,14 @@ let page: Tried | undefined;
 const element = document.getElementById("page") as HTMLElement;
 const tried = {
   redraw,
-  /** Shows a page of this drawing as an app does, with nothing around it. */
+  /** Shows a page of this drawing as an app does that somebody goes to, with nothing around it. */
   play: (text: string, name: string, [wide, high]: readonly [wide: number, high: number]): void => {
     void page?.close();
     Object.assign(element.style, { width: `${wide}px`, height: `${high}px` });
     const onChange = (): void => playing.show(trial.filled());
     const trial = new Trial({ tree: readText(text).tree, page: name, onChange, onSay: alert });
     const playing = play(element, trial.filled(), { skin: bones });
+    playing.show(trial.filled(), { at: "start" });
   },
   /** Tries a page of this drawing. */
   open: (text: string, name: string, how: Partial<Try> = {}): void => {

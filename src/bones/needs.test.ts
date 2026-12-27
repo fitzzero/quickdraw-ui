@@ -126,6 +126,29 @@ it("asks for the state in which a part is there, also where that is used again",
   );
 });
 
+it("asks whether a borrowed dialog is there, and for the rows of a borrowed list", () => {
+  const chat = drawing({
+    Desk: screen({
+      Row: row.many({ Who: text }),
+      Confirm: column.over("Desk")({ Question: title("Sure?"), Yes: button("Yes") }),
+      Saved: text("Saved").over("Desk"),
+    }),
+    Phone: screen({
+      Row: same("Desk.Row"),
+      Confirm: same("Desk.Confirm"),
+      Saved: same("Desk.Saved").onlyIn("saved"),
+    }),
+    // A part of a part has it from there, too.
+    Watch: screen({ Confirm: same("Phone.Confirm"), Saved: same("Phone.Saved") }),
+  });
+  expect(needs(chat, "Phone").inside.map(say)).toEqual([
+    ...["Row(rows, Who(says))", "Confirm(on top, Yes(onPress))", "Saved(on top maybe optional)"],
+  ]);
+  expect(say(needs(chat, "Watch"))).toBe(
+    "Watch(is saved, Confirm(on top, Yes(onPress)), Saved(on top maybe optional))",
+  );
+});
+
 it("tells where a box is and what it is, also when it repeats another one", () => {
   const [top] = needs(chats, "Phone").inside;
   expect(top?.entry.path).toBe("Phone.Top");

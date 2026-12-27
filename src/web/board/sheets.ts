@@ -5,7 +5,7 @@ import { isShort, type Laid, layPage, type Means, numberOf, rectOf } from "#boar
 import { holds, type Point, type Rect } from "#board/rect";
 import { lookingAfter, NO_STATES } from "#board/states";
 import type { Follow } from "#board/strokes";
-import { around, entryAt, find, isIn } from "#bones/address";
+import { around, entryAt, find, isIn, whole } from "#bones/address";
 import { type Box, entriesOf, isSame, type Tree } from "#bones/tree";
 import type { Cell } from "#engine/page";
 import { type Drawn, newDrawn } from "#engine/part";
@@ -74,7 +74,7 @@ export function seenRect(
   page = path.split(".")[0],
 ): Rect | undefined {
   const sheet = sheetIn(sheets, page);
-  const at = sheet ? numberOf(sheet.glide.goal.page, path) : -1;
+  const at = sheet ? sheet.glide.numberOf(path) : -1;
   if (!sheet?.glide.part.isThere[at]) {
     return undefined;
   }
@@ -84,7 +84,7 @@ export function seenRect(
 /** Whether nobody sees this box yet, because it only opens in a moment. */
 export function isAwaited({ sheets }: { readonly sheets: Sheets }, path: string): boolean {
   const glide = sheets.all.find(({ name }) => name === path.split(".")[0])?.glide;
-  return glide?.isAwaited(numberOf(glide.goal.page, path)) === true;
+  return glide?.isAwaited(glide.numberOf(path)) === true;
 }
 /** Whether a page still says the same. A stroke makes it another object, also when that changes nothing. */
 export const saysSame = (one: Box | undefined, two: Box | undefined): boolean => isSame(one, two);
@@ -166,7 +166,7 @@ function sheetOf(
     return { ...was, laid: { ...was.laid, tree, means } };
   }
   const laid = layPage(tree, box.name, means);
-  const own = { name, box, laid, tops: topsOf(box), parts };
+  const own = { name, box, laid, tops: topsOf(tree, box), parts };
   if (was) {
     was.glide.follow(laid);
     return { ...was, ...own };
@@ -174,9 +174,9 @@ function sheetOf(
   const unknown: Point = [Number.NaN, Number.NaN];
   return { ...own, glide: new Glide(laid), drawn: newDrawn(), place: unknown, at: unknown };
 }
-const topsOf = (page: Box): readonly string[] =>
+const topsOf = (tree: Tree, page: Box): readonly string[] =>
   entriesOf(page).flatMap(({ box, path }) =>
-    box !== page && box.over !== undefined ? [path] : [],
+    box !== page && whole(tree, box).over !== undefined ? [path] : [],
   );
 /** Whether nobody has changed any of these parts since. */
 const areStill = (parts: readonly Box[], before: readonly Box[]): boolean =>
