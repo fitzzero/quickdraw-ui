@@ -2,7 +2,7 @@
 import { build } from "esbuild";
 import { expect, it } from "vitest";
 
-/** All files that end up in it. */
+/** All files that end up in it. What it only asks for later isn't among them. */
 async function loadedBy(file: string): Promise<readonly string[]> {
   const { metafile } = await build({
     ...{ entryPoints: [file], bundle: true, format: "esm", target: "es2022" },
@@ -10,6 +10,15 @@ async function loadedBy(file: string): Promise<readonly string[]> {
   });
   return Object.keys(metafile.inputs);
 }
+it("does nothing with a browser before somebody calls it, because a server loads the same files", async () => {
+  const parts = await Promise.all([
+    import("@fitzzero/quickdraw-ui/web"),
+    import("@fitzzero/quickdraw-ui/web/board"),
+    import("@fitzzero/quickdraw-ui/web/letters"),
+    import("@fitzzero/quickdraw-ui/web/try"),
+  ]);
+  expect(parts.map((part) => Object.keys(part).length > 0)).not.toContain(false);
+});
 it("loads nothing of a board", async () => {
   const files = await loadedBy("src/web/index.ts");
   expect(files).toContain("src/web/painter.ts");
