@@ -31,7 +31,10 @@ export const change = (tree: Tree, changes: readonly Change[]): Answer =>
     changes.map((one, k) => [k + 1, (now) => attempt(() => act(now, one))]),
   );
 /** One of several things to do, and the line in which somebody has asked for it. */
-type Turn = readonly [line: number, doIt: (tree: Tree) => Step | Refused | undefined];
+type Turn = readonly [
+  line: number,
+  doIt: (tree: Tree) => Step | readonly Step[] | Refused | undefined,
+];
 /** The same for whatever comes down to such changes. Each of them can also write into `wrong` by itself. */
 export function inTurn(tree: Tree, turns: readonly Turn[], wrong: WrongLine[] = []): Answer {
   const did: Did[] = [];
@@ -42,10 +45,12 @@ export function inTurn(tree: Tree, turns: readonly Turn[], wrong: WrongLine[] = 
     if (step instanceof Refused) {
       wrong.push({ line, what: step.message });
     } else if (step) {
-      const { says, done, back } = step;
-      did.push({ says, done, back });
-      trail.follow(now, step);
-      now = step.tree;
+      for (const one of "tree" in step ? [step] : step) {
+        const { says, done, back } = one;
+        did.push({ says, done, back });
+        trail.follow(now, one);
+        now = one.tree;
+      }
     }
   }
   const count = now.boxes.reduce((sum, top) => sum + entriesOf(top).length, 0);
