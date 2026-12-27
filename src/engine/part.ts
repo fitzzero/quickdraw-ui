@@ -1,7 +1,7 @@
 // A page or a row becomes shapes. That happens again only when something in it changed. Otherwise the
 // next frame copies them.
 import type { Dresser } from "#engine/flesh";
-import { canPress, type Part } from "#engine/given";
+import { isOff, isOn, type Part } from "#engine/given";
 import { type Cell, isLifted, isRaised, isScroller } from "#engine/page";
 import { type Paint, type Rect, Shapes } from "#engine/shape";
 import { type Color, type Paper, SWITCH } from "#skin/skin";
@@ -152,15 +152,15 @@ class Drawing {
     if (cell.isDialog) {
       shapes.box(this.rectOf(cell.up), { place, fill: paper.shade });
     }
-    const isOff = box.kind === "button" && !canPress(part.given[at]);
-    const { edge, ink: own } = isOff ? look.off : look;
-    let ink = own;
+    const [isDead, isChosen] = [isOff(cell, part.given[at]), isOn(cell, part.given[at])];
+    const { fill: own, edge, ink: flat } = isDead ? look.off : isChosen ? look.on : look;
+    let ink = flat;
     if (box.kind === "toggle" && !holds) {
-      this.toggle(cell);
+      this.toggle(cell, isDead);
     } else if (pen.dresser && !look.crossed) {
       ink = pen.dresser.box(part, cell, this.rectOf(at), shapes);
     } else {
-      const fill = isOff ? look.off.fill : at === this.pressed ? look.pressed : look.fill;
+      const fill = at === this.pressed && own === look.fill ? look.pressed : own;
       // The edge of what scrolls comes later, over its rows.
       const line = isScroller(cell) ? 0 : look.line;
       const paint = { place, fill, edge, line, round: look.round, isCrossed: look.crossed };
@@ -173,25 +173,24 @@ class Drawing {
     }
   }
   /** Its switch. The words beside it are written like all others. */
-  private toggle({ at, look, place }: Cell): void {
+  private toggle(cell: Cell, isDead: boolean): void {
+    const { at, look, place } = cell;
     const { x, y, high } = this.rectOf(at);
     const { shapes } = this.drawn;
-    const isOn = isSwitchedOn(this.part.given[at]);
+    const isTurned = isOn(cell, this.part.given[at]);
     const top = y + (high - SWITCH.high) / 2;
-    const { line, edge } = look;
-    const fill = isOn ? look.pressed : look.fill;
+    const { fill: empty, edge } = isDead ? look.off : look;
+    const fill = isTurned && !isDead ? look.pressed : empty;
     const whole = { x, y: top, wide: SWITCH.wide, high: SWITCH.high };
-    shapes.box(whole, { place, fill, edge, line, round: SWITCH.high / 2 });
+    shapes.box(whole, { place, fill, edge, line: look.line, round: SWITCH.high / 2 });
     const size = SWITCH.high - KNOB * 2;
-    const left = isOn ? SWITCH.wide - size - KNOB : KNOB;
+    const left = isTurned ? SWITCH.wide - size - KNOB : KNOB;
     const knob = { x: x + left, y: top + KNOB, wide: size, high: size };
     shapes.box(knob, { place, fill: edge, round: size / 2 });
   }
 }
 /** The room around the knob of a switch. */
 const KNOB = 3;
-const isSwitchedOn = (given: unknown): boolean =>
-  typeof given === "object" && given !== null && "on" in given && given.on === true;
 /** The last byte of a color says how much of it one sees. */
 const canSee = ({ fill, edge = 0, line = 0 }: Paint): boolean =>
   fill % 256 > 0 || (line > 0 && edge % 256 > 0);

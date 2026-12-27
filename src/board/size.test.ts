@@ -79,3 +79,25 @@ it("needs its own size in a row that is lower than it is", () => {
   expect(facts(0, 0, 100, 44, row)).toEqual({ wide: 100 });
   expect(facts(0, 0, 100, 44, { ...row, canGrow: true })).toEqual({ wide: 100, high: 44 });
 });
+
+it("needs no word for a button in the middle of a row, but one for the top and a size for all of it", () => {
+  const inner = { x: 0, y: 0, wide: 400, high: 200 };
+  const before = { rect: { x: 0, y: 0, wide: 100, high: 200 }, side: "start" } as const;
+  const slot: Slot = { ...EMPTY, inner, along: 0, before };
+  const what = { name: "Go", kind: "button" } as const;
+  const drawn = (x: number, y: number, wide: number, high: number): Facts =>
+    factsFor({ x, y, wide, high }, slot, 10, what);
+  expect(drawn(112, 84, 80, 44)).toEqual({ wide: 80, high: 44 });
+  expect(drawn(112, 4, 80, 44)).toEqual({ wide: 80, high: 44, at: "top" });
+  expect(drawn(112, 154, 80, 44)).toEqual({ wide: 80, high: 44, at: "bottom" });
+  expect(drawn(318, 78, 80, 44)).toEqual({ wide: 80, high: 44, at: "right" });
+  expect(drawn(215, 78, 80, 44)).toEqual({ wide: 80, high: 44, at: "middle" });
+  expect(drawn(112, 2, 80, 196)).toEqual({ wide: 80, high: 200 });
+  expect(drawn(112, 78, 286, 44)).toEqual({ rest: true, high: 44 });
+  // A picture without a height fills the row, and any other one says its height.
+  const photo = { name: "Photo", kind: "picture" } as const;
+  expect(factsFor({ x: 112, y: 2, wide: 80, high: 196 }, slot, 10, photo)).toEqual({ wide: 80 });
+  expect(factsFor({ x: 112, y: 78, wide: 80, high: 44 }, slot, 10, photo)).toEqual({
+    ...{ wide: 80, high: 44 },
+  });
+});

@@ -1,13 +1,14 @@
-// The WebGL2 painter for boards and zooming views: compiles boxes and single-letter runs once into
-// 16-byte GPU tables in back-to-front order, moves only the camera while panning or zooming, and
-// spends a bounded time budget per frame making letter pictures.
+// The WebGL2 painter for boards and zooming views: compiles each layer of boxes and single-letter runs
+// once into 16-byte GPU tables, moves only the camera while panning or zooming, and spends a bounded
+// time budget per frame making letter pictures.
 import type { Frame, Painter } from "#engine/frame";
 import type { Places } from "#engine/places";
-import type { Shapes } from "#engine/shape";
-import { buildTables, type Chunk, newShapeSnapshot, trackShapes } from "#web/letters/compile";
+import { Blocks, type Layer } from "#web/letters/blocks";
+import type { Block } from "#web/letters/compile";
 import {
   bind2D,
   bindArray,
+  chunksOf,
   compileProgram,
   DONE,
   findVisibleChunks,
@@ -15,6 +16,7 @@ import {
   lightOf,
   linkProgram,
   mergeSpans,
+  type SeenChunk,
   UNIT_BOXES,
   UNIT_COLOR,
   UNIT_E,
@@ -51,7 +53,13 @@ export interface BoardStats {
   readonly memoryBytes: number;
 }
 
+export interface BoardFrame extends Frame {
+  /** What lies below `shapes`, from back to front. Whatever stays the same here costs next to nothing. */
+  readonly layers?: readonly Layer[];
+}
+
 export interface BoardPainter extends Painter {
+  readonly paint: (frame: BoardFrame) => void;
   readonly isSharp: () => boolean;
   readonly spare: (budgetMs?: number) => boolean;
   readonly stats: () => BoardStats;
@@ -96,12 +104,12 @@ class BoardPainterEngine {
   private readonly instances: Table;
   private readonly styles: Table;
   private readonly boxes: Table;
-  private readonly snapshot = newShapeSnapshot();
   private readonly restScales = new Set<number>();
   private readonly movingBudgetMs: number;
   private readonly restBudgetMs: number;
 
   private letters: Letters;
+  private blocks: Blocks;
   private store: GlyphStore;
   private planner: GlyphPlanner;
   private barThreshold: number;
@@ -111,13 +119,8 @@ class BoardPainterEngine {
   private placeRows = 0;
   private placeTexture: WebGLTexture | null = null;
 
-  private compiledShapes: Shapes | undefined;
-  private compiledVersion = -1;
-  private chunks: Chunk[] = [];
-  private allGlyphs: Uint32Array = new Uint32Array(0);
-
-  private letterCount = 0;
-  private boxCount = 0;
+  /** What the last picture was made of. */
+  private shown: readonly Block[] = [];
   private prevScale = 0;
   private wasMoving = false;
   private wasShown = false;
@@ -135,6 +138,7 @@ class BoardPainterEngine {
     this.instances = new Table(gl, 64);
     this.styles = new Table(gl, 4);
     this.boxes = new Table(gl, 16);
+    this.blocks = new Blocks(letters, this.instances, this.styles, this.boxes);
     this.planner = new GlyphPlanner(letters, this.store, this.instances);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -152,8 +156,8 @@ class BoardPainterEngine {
       grown: atlas.grown,
       blank: this.planner.blankCount,
       soft: this.planner.softCount,
-      letters: this.letterCount,
-      boxes: this.boxCount,
+      letters: this.shown.reduce((sum, { letterCount }) => sum + letterCount, 0),
+      boxes: this.shown.reduce((sum, { boxCount }) => sum + boxCount, 0),
       memoryBytes: atlas.memoryBytes + this.instances.bytes + this.styles.bytes + this.boxes.bytes,
     };
   }
@@ -168,33 +172,32 @@ class BoardPainterEngine {
     this.letters = letters;
     this.barThreshold = barsBelowPx;
     this.store = new GlyphStore(this.gl, letters.context, letters.density);
+    this.blocks = new Blocks(letters, this.instances, this.styles, this.boxes);
     this.planner = new GlyphPlanner(letters, this.store, this.instances);
-    this.snapshot.reset();
     this.restScales.clear();
-    this.compiledShapes = undefined;
-    this.compiledVersion = -1;
     this.prevScale = 0;
     this.wasMoving = false;
     this.wasShown = false;
     this.isSharp = true;
   }
 
-  paint(frame: Frame): void {
+  paint(frame: BoardFrame): void {
     if (!this.isLinked) {
       this.uniforms = linkProgram(this.gl, this.program);
       this.isLinked = true;
     }
-    this.syncShapes(frame.shapes);
+    const layers = [...(frame.layers ?? []), { shapes: frame.shapes, place: 0 }];
+    this.shown = this.blocks.of(layers);
+    this.planner.ensureCapacity();
+    const chunks = [...chunksOf(layers, this.shown)];
     const { atlas } = this.store;
     atlas.frame++;
     this.store.queue.length = 0;
 
-    const motion = this.planMotion(frame.places);
-    const visibleChunks = findVisibleChunks(this.chunks, frame.places, frame.wide, frame.high);
+    const motion = this.planMotion(frame.places, chunks);
+    const visibleChunks = findVisibleChunks(chunks, frame.places, frame.wide, frame.high);
     this.planner.queueVisible(
       visibleChunks,
-      this.chunks.length,
-      this.allGlyphs,
       frame.places,
       frame.wide,
       frame.high,
@@ -234,29 +237,8 @@ class BoardPainterEngine {
     return movingNow ? this.movingBudgetMs : this.restBudgetMs;
   }
 
-  private syncShapes(shapes: Shapes): void {
-    const version = trackShapes(shapes);
-    if (shapes === this.compiledShapes && version === this.compiledVersion) {
-      this.planner.ensureCapacity();
-      return;
-    }
-    this.compiledShapes = shapes;
-    this.compiledVersion = version;
-    if (this.snapshot.matches(shapes)) {
-      this.planner.ensureCapacity();
-      return;
-    }
-    this.snapshot.save(shapes);
-    const built = buildTables(shapes, this.letters, this.instances, this.styles, this.boxes);
-    this.chunks = built.chunks;
-    this.allGlyphs = built.allGlyphs;
-    this.letterCount = built.letterCount;
-    this.boxCount = built.boxCount;
-    this.planner.resetForScene(built.lineCount);
-  }
-
-  private planMotion(places: Places): MotionPlan {
-    const { isMoving: movingNow, primaryScale, scales } = inspectPlaces(places, this.chunks);
+  private planMotion(places: Places, chunks: readonly SeenChunk[]): MotionPlan {
+    const { isMoving: movingNow, primaryScale, scales } = inspectPlaces(places, chunks);
     const dir = movingNow && this.prevScale > 0 ? Math.sign(primaryScale - this.prevScale) : 0;
     if (primaryScale > 0) {
       this.prevScale = primaryScale;
@@ -277,7 +259,7 @@ class BoardPainterEngine {
 
   private renderFrame(
     { places, wide, high, ground }: Frame,
-    visibleChunks: readonly Chunk[],
+    visibleChunks: readonly SeenChunk[],
   ): void {
     const { gl } = this;
     const { atlas } = this.store;
@@ -310,8 +292,8 @@ class BoardPainterEngine {
     gl.uniform2f(u.uScreen, wide, high);
     gl.uniform1f(u.uBarPx, this.barThreshold);
 
-    for (const [drawStart, drawCount] of mergeSpans(visibleChunks)) {
-      gl.uniform1i(u.uBase, drawStart);
+    for (const [drawStart, drawCount, place] of mergeSpans(visibleChunks)) {
+      gl.uniform2i(u.uFrom, drawStart, place);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, drawCount);
     }
   }

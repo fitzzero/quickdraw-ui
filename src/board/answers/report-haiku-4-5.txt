@@ -1,0 +1,27 @@
+Add a Report button to messages that opens a dialog for entering an optional reason, plus a new Reports page where admins review reported messages with reporter info and action buttons.
+
+```
+add Message.Report: button, right
+add ReportDialog: 480 wide, over Chat page, middle
+  Title: title "Report this message?"
+  Reason: field "Why? (optional)", rest
+  Buttons: row, right
+    "Cancel": button
+    "Report": button
+add Reports: screen, 1280 x 800, row
+  Sidebar: same as Chats page.Sidebar
+  Main: rest
+    Head: row
+      "Reported messages": title, rest
+    List: rest, scrolls
+      Report: 128 high, many
+        Header: row
+          Chat: link, rest
+          Reporter: text
+        Message: text
+        Actions: row
+          "Review": button
+          "Dismiss": button
+add Message.Report -> ReportDialog: opens
+add Cancel -> ReportDialog: closes
+```

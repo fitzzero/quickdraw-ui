@@ -121,3 +121,53 @@ test("follows a window that goes to a screen with more pixels", async ({ page })
     expect(await width()).toBe(390 * density);
   }
 });
+
+test("one hears and sees what is on, and what is disabled takes neither focus nor press", async ({
+  page,
+  browserName,
+}, info) => {
+  await page.goto("about:blank");
+  await openPage(page, "settings/Settings");
+  await expect(page.locator("#page")).toMatchAriaSnapshot(`
+    - main:
+      - button "Mine" [pressed]
+      - button "Team"
+      - button "Bills" [disabled]
+      - heading "Sounds" [level=1]
+      - switch "Mute" [checked]
+      - switch "Louder at night" [checked=false]
+      - switch "Buzz" [checked] [disabled]
+      - switch "Blink" [checked=false] [disabled]
+      - paragraph: For owners only
+      - textbox "Team name" [disabled]
+      - link "Home"
+      - link "You"
+      - link "Shop" [disabled]
+  `);
+  const main = page.locator("#page");
+  await expect(main.locator("[aria-current]")).toHaveText("You");
+  await expect(main.locator("[aria-current]")).toHaveAttribute("aria-current", "page");
+  // Safari goes to buttons and links with Tab only for those who have asked it to.
+  if (browserName !== "webkit") {
+    const met: string[] = [];
+    for (let k = 0; k < 6; k++) {
+      await page.keyboard.press("Tab");
+      met.push(await page.locator(":focus").innerText());
+    }
+    expect(met).toEqual(["Mine", "Team", "Mute", "Louder at night", "Home", "You"]);
+    await page.locator(":focus").blur();
+  }
+  const before = await both(page);
+  await expectSame(page, info, before);
+  const address = page.url();
+  for (const name of ["Bills", "Buzz", "Blink", "Shop"]) {
+    await main.getByText(name, { exact: true }).hover({ force: true });
+    await page.mouse.down();
+    expect((await both(page)).engine.equals(before.engine), name).toBe(true);
+    await page.mouse.up();
+  }
+  await main.getByRole("textbox").click({ force: true });
+  await page.keyboard.type("The Owls");
+  expect((await both(page)).engine.equals(before.engine)).toBe(true);
+  expect(page.url()).toBe(address);
+});

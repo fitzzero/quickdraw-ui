@@ -22,6 +22,12 @@ export interface Item {
    * itself, or the bar takes them. While nothing is in the list, the panel still stays open for it.
    */
   readonly head?: HTMLElement;
+  /** They stand in a list of words, and not each of them with its sign above it. */
+  readonly isList?: boolean;
+  /** Called once its panel is closed again. */
+  readonly onClose?: () => void;
+  /** In such a list, it's only the words above those that belong together. */
+  readonly isHeading?: boolean;
   /** It's a switch, and this says whether it's on. */
   readonly isOn?: boolean;
   /** It shows its words on a phone, too, and it's always as wide, whatever it says. */
@@ -30,17 +36,21 @@ export interface Item {
   readonly isOff?: boolean;
   /** It isn't there right now. But it can come any moment, so the others leave it its room. */
   readonly isAway?: boolean;
+  /** It stands behind "More", however much room there is. */
+  readonly isMore?: boolean;
 }
 /** What is always there, what is about the selection, and what comes and goes. */
 export type Groups = readonly [
   always: readonly Item[],
   /** First a name, and then the most important ones first. */
   about: readonly [Item, ...Item[]],
+  /** At most one of them is there at a time. The others are away. */
   comes: readonly Item[],
 ];
 /** Whether a press on it opens the panel. With something above the list, it does so even when that is empty. */
 const hasPanel = ({ opens = [], head, isOff }: Item): boolean =>
   !isOff && (head !== undefined || opens.length > 0);
+const idOf = ({ id, icon }: Item): string => id ?? icon;
 /** What there is no room for is in its panel. */
 const MORE: Item = { icon: "more", says: "More" };
 
@@ -50,6 +60,7 @@ export class Bar {
   private readonly parts = [newPart(), newPart(), newPart()] as const;
   /** Each button stays the same as long as it's there. Otherwise a press would take the focus away with it. */
   private readonly buttons = new Map<string, HTMLButtonElement>();
+  private readonly headings = new Map<string, HTMLElement>();
   /** What each of them is for right now. */
   private readonly items = new Map<HTMLElement, Item>();
   /** How wide each of them is by itself. */
@@ -57,8 +68,11 @@ export class Bar {
   /** How wide the bar may get. */
   private room = 0;
   private groups: Groups | undefined;
-  /** The button that the panel is open for. */
+  /** The button that the panel is open for, and what is in there. */
   private opened: HTMLElement | undefined;
+  private inside: Item | undefined;
+  /** Somebody has opened it from its button, with the keyboard. */
+  private isFromButton = false;
 
   /**
    * `onPress` hears about each press, and `press` does what the button says by then. `isByHand` is false for a
@@ -87,13 +101,10 @@ export class Bar {
     this.items.clear();
     const [always, about, comes] = groups;
     const { count, name } = this.share(groups);
-    const opens = about.slice(count);
+    const stay = about.filter(({ isMore }) => !isMore);
+    const opens = [...stay.slice(count), ...about.filter(({ isMore }) => isMore)];
     const more = opens.length > 0 ? [{ ...MORE, opens }] : [];
-    const all = [
-      always,
-      [...about.slice(0, count), ...more],
-      comes.filter(({ isAway }) => !isAway),
-    ];
+    const all = [always, [...stay.slice(0, count), ...more], comes.filter(({ isAway }) => !isAway)];
     for (const [k, part] of this.parts.entries()) {
       put(
         part,
@@ -105,19 +116,22 @@ export class Bar {
   }
   /** The panel closes when what it was open for is gone. */
   private fill(): void {
-    const { opened, items, choose } = this;
+    const { opened, items, choose, inside } = this;
     const item = opened && items.get(opened);
-    const open = item && hasPanel(item) ? item : undefined;
-    if (!open) {
-      this.opened = undefined;
-    }
+    this.inside = item && hasPanel(item) ? item : undefined;
+    this.opened = this.inside && opened;
     for (const [button, { opens }] of items) {
       if (opens) {
         button.setAttribute("aria-expanded", String(button === this.opened));
       }
     }
-    const buttons = open?.opens?.map((one) => this.buttonFor(one)) ?? [];
-    choose.show(open?.says ?? "", buttons, this.above, open?.head);
+    const { says = "", opens = [], ...how } = this.inside ?? {};
+    const all = opens.map((one) => (one.isHeading ? this.headingFor(one) : this.buttonFor(one)));
+    choose.show(says, all, this.above, how);
+    const isStill = inside && this.inside && idOf(inside) === idOf(this.inside);
+    if (!isStill) {
+      inside?.onClose?.();
+    }
   }
   /** The window has another size. Only how wide it is counts here. */
   fit(): void {
@@ -133,13 +147,17 @@ export class Bar {
     const widthOf = (item: Item): number => this.widthOf(item);
     const sum = (items: readonly Item[]): number =>
       items.reduce((all, item) => all + widthOf(item), 0);
-    const beside = sum(always) + APART + (comes.length > 0 ? sum(comes) + APART : 0);
+    // They come in the same place, one after the other. So it's as wide as the widest of them, and nothing moves.
+    const place = Math.max(0, ...comes.map(widthOf));
+    const beside = sum(always) + APART + (comes.length > 0 ? place + APART : 0);
     const name = widthOf(first);
     // With half of its room, one still reads how a name begins, and a thumb hits it. Any other word stays whole.
     const least = first.icon === "name" ? name / 2 : name;
+    const stay = others.filter(({ isMore }) => !isMore);
     return share(this.room - PAD * 2 - beside, {
       ...{ name, least },
-      ...{ others: others.map(widthOf), more: widthOf(MORE) },
+      ...{ others: stay.map(widthOf), more: widthOf(MORE) },
+      hasMore: stay.length < others.length,
     });
   }
   private widthOf(item: Item): number {
@@ -156,8 +174,17 @@ export class Bar {
     }
     return wide;
   }
+  private headingFor(item: Item): HTMLElement {
+    const heading = this.headings.get(idOf(item)) ?? document.createElement("div");
+    this.headings.set(idOf(item), heading);
+    heading.setAttribute("role", "heading");
+    heading.setAttribute("aria-level", "2");
+    heading.textContent = item.says;
+    return heading;
+  }
   private buttonFor(item: Item): HTMLButtonElement {
-    const { icon, id = icon, says, isOn, isName = false, isOff = false } = item;
+    const { icon, says, isOn, isName = false, isOff = false } = item;
+    const id = idOf(item);
     const button = this.buttons.get(id) ?? newButton(isName);
     this.buttons.set(id, button);
     this.items.set(button, item);
@@ -190,9 +217,17 @@ export class Bar {
       return;
     }
     if (hasPanel(item) && button !== this.opened) {
+      this.isFromButton = !isByHand;
       this.open(button);
+      const { head, opens = [] } = item;
+      if (head) {
+        // The keyboard of a phone would lie over the list. There, somebody presses the field for it.
+        if (!matchMedia("(pointer: coarse)").matches) {
+          head.focus();
+        }
+        return;
+      }
       // Whoever comes with keys begins where the box is now.
-      const { opens = [] } = item;
       const first = opens.find(({ isOn }) => isOn) ?? opens[0];
       if (first && !isByHand) {
         this.buttonFor(first).focus();
@@ -202,13 +237,24 @@ export class Bar {
       item.onPress?.();
     }
   }
+  /** Opens the panel of the button with this sign, or closes it again. That's for a key of the board. */
+  turn(icon: Icon): void {
+    const button = this.buttons.get(icon);
+    if (button) {
+      this.press(button, true);
+    }
+  }
   get isOpen(): boolean {
     return this.opened !== undefined;
   }
-  /** Closes the panel. Whoever was in there with the keyboard is at its button again. */
+  /** Somebody types in the panel. */
+  get isTyping(): boolean {
+    return this.inside?.head?.matches(":focus") === true;
+  }
+  /** Closes the panel. Whoever has come from its button with the keyboard is there again. */
   close(): void {
     if (this.isOpen) {
-      if (this.choose.element.matches(":focus-within")) {
+      if (this.isFromButton && this.choose.element.matches(":focus-within")) {
         this.above?.focus();
       }
       this.open(undefined);

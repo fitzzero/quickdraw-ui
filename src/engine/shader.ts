@@ -81,8 +81,15 @@ export const AWAY = `float away(vec4 area, float round) {
   return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - corner;
 }`;
 
-/** Colors a filled box, its inside edge, and an optional cross from corner to corner. */
+/**
+ * Colors a filled box, its inside edge, and an optional cross from corner to corner. A soft one has all of its color
+ * so far inside of its edge as its line says. Toward the edge it gets weaker, first quickly and then slowly.
+ */
 export const BOX = `    float outside = away(box, sizes.x);
+    if (sizes.w == 3.0) {
+      float far = pow(clamp(1.0 + outside / sizes.y, 0.0, 1.0), 0.625);
+      color = inside * (1.0 - pow(1.0 - inside.a, 1.0 - far)) / inside.a;
+    } else {
     float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
     if (sizes.w == 2.0) {
       vec2 slope = vec2(size.y, size.x) / length(size);
@@ -90,7 +97,8 @@ export const BOX = `    float outside = away(box, sizes.x);
       float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y)));
       covered = max(covered, clamp(sizes.y * 0.5 + 0.5 - min(down, up), 0.0, 1.0));
     }
-    color = mix(inside, rim, covered) * clamp(0.5 - outside, 0.0, 1.0);`;
+    color = mix(inside, rim, covered) * clamp(0.5 - outside, 0.0, 1.0);
+    }`;
 
 /** Clips a pixel to the round corners of `seen`. */
 export const CLIP = `  if (sizes.z > 0.0) {

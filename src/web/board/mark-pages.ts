@@ -5,13 +5,14 @@ import { faded } from "#web/board/ink";
 import type { Over } from "#web/board/over";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import { TAB, type Title, titleLetters, titlesOf } from "#web/board/titles";
+import { TAB, type Title, titleLetters, titlesOn } from "#web/board/titles";
 
 export function markPages(over: Over, surface: Surface, words: Letters): void {
-  const { view, pane, tint } = over;
+  const { tint } = over;
   const letters = titleLetters(words);
-  for (const sheet of surface.sheets.all) {
-    const [page, ...tops] = titlesOf(sheet, view, pane, (says) => over.wideOf(says, letters));
+  const titles = titlesOn(surface, (says) => over.wideOf(says, letters));
+  for (const [k, sheet] of surface.sheets.all.entries()) {
+    const [page, ...tops] = titles[k] ?? [];
     if (page) {
       const isOn = [surface.picked, surface.hovered].includes(page.path);
       over.words(page.words, letters, [page.rect.x, page.rect.y], isOn ? tint.hand : tint.soft);

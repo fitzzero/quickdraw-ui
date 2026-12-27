@@ -59,16 +59,8 @@ export class Composer {
     const { scene, shapes, places } = this;
     const { list, x, y } = part;
     const drawn = scene.drawnOf(part);
-    // The part itself has a place, and so has everything inside of a box that scrolls.
     const first = places.count;
-    const views = [view];
-    this.keep(view);
-    for (const at of list.scrollers) {
-      const { place } = list.cells[at] as Cell;
-      const inner = this.scrolled(part, at, views[place] ?? view);
-      views.push(inner);
-      this.keep(inner);
-    }
+    const views = this.place(part, view);
     let from = 0;
     for (const { before, at } of drawn.cuts) {
       shapes.copy(drawn.shapes, from, before, first);
@@ -86,6 +78,22 @@ export class Composer {
       }
     }
     shapes.copy(drawn.shapes, from, drawn.shapes.count, first);
+  }
+  /**
+   * Only the places of a page, for whoever keeps its shapes: the page itself has one, and so has everything inside
+   * of a box that scrolls.
+   */
+  place(part: Part, view: View): readonly View[] {
+    const { cells, scrollers } = part.list;
+    const views = [view];
+    this.keep(view);
+    for (const at of scrollers) {
+      const { place } = cells[at] as Cell;
+      const inner = this.scrolled(part, at, views[place] ?? view);
+      views.push(inner);
+      this.keep(inner);
+    }
+    return views;
   }
   private keep({ x, y, scale, clip, isMoving }: View): void {
     this.places.add(x, y, scale, clip, isMoving);

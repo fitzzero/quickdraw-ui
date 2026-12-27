@@ -11,9 +11,14 @@ interface Closing {
 }
 // `says` are the thing's words, in place of those in the drawing. Whether the screen shows them
 // or an icon is up to the look. Without words in the drawing, code has to give them.
-export type Button = Press | { readonly onPress: Press; readonly says?: string };
+/** `on`: it's the one that somebody has chosen, such as the tab one is on. Without it, the drawing says that. */
+interface Chosen {
+  readonly says?: string;
+  readonly on?: boolean;
+}
+export type Button = Press | ({ readonly onPress: Press } & Chosen);
 /** Where it goes. */
-export type Link = string | { readonly to: string; readonly says?: string };
+export type Link = string | ({ readonly to: string } & Chosen);
 export interface Field {
   readonly value: string;
   readonly onType: (text: string) => void;
@@ -51,16 +56,20 @@ interface Used {
 }
 /** The words, when the drawing leaves them to the code. */
 type Says<F> = Has<F, "says"> extends true ? Nothing : { says: string };
+/** In the drawing nobody can use it, so code may leave this out. What it gives all the same counts. */
+type Off<F, V> = Has<F, "disabled"> extends true ? Partial<V> : V;
 /** What a box needs itself, as an object: a state or other boxes can stand beside it. */
 type Own<K, F> = K extends keyof Used
-  ? Exclude<Used[K], string | Press> & Says<F>
+  ? Off<F, Exclude<Used[K], string | Press>> & Says<F>
   : (Has<F, `to ${string}`> extends true ? { onPress: Press } : Nothing) &
       (K extends "title" | "text" ? Says<F> : Nothing);
 /** The same when nothing stands beside it. Then a single value needs no object. */
 type Alone<K, F> = K extends keyof Used
-  ? Has<F, "says"> extends true
-    ? Used[K]
-    : Flat<Own<K, F>>
+  ? Has<F, "disabled"> extends true
+    ? Flat<Own<K, F>> | (Has<F, "says"> extends true ? Used[K] : string)
+    : Has<F, "says"> extends true
+      ? Used[K]
+      : Flat<Own<K, F>>
   : keyof Own<K, F> extends infer N
     ? [N] extends [never]
       ? never
@@ -110,7 +119,7 @@ type Seen<D, B> =
   B extends Drawn<infer K, infer F, infer In>
     ? Has<F, `same as ${string}`> extends true
       ? Seen<D, Find<D, Repeated<F>>> extends [infer OfPart, infer FactsOfPart, infer InPart]
-        ? [OfPart, F | Extract<FactsOfPart, "says" | `to ${string}`>, InPart]
+        ? [OfPart, F | Extract<FactsOfPart, "says" | "disabled" | `to ${string}`>, InPart]
         : never
       : [K, F, In]
     : never;
@@ -133,8 +142,17 @@ type Need<D, K, F, In, P extends string, M> =
     : Has<F, `over ${string}`> extends true
       ? OnTop<Together<D, K, F, In, Closing>, F, P, M>
       : Has<F, `same as ${string}`> extends true
-        ? Pair<P, Together<D, K, F, In, Nothing>, M>
-        : Among<K, F, States<In>["of"], P, M> | Needs<D, In, `${P}.`, M>;
+        ? Lasting<Pair<P, Together<D, K, F, In, Nothing>, M>, F>
+        : Lasting<Among<K, F, States<In>["of"], P, M>, F> | Needs<D, In, `${P}.`, M>;
+/** Code may leave out what the drawing says nobody can use. But its words are needed, when it has none. */
+type Lasting<E, F> =
+  Has<F, "disabled"> extends true
+    ? Has<F, "says"> extends true
+      ? E extends [infer P, infer V]
+        ? [P, V, "optional"]
+        : E
+      : E
+    : E;
 type Pair<P, V, M> = [V] extends [never] ? never : [P, V | M];
 /** A box among others. The unions are written out, so that a message shows them. */
 type Among<K, F, S, P, M> = [S] extends [never]

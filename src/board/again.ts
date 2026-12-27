@@ -1,20 +1,28 @@
 // What the old boxes say once there is a new one among them: what is true where they stand then. Nobody
 // gets a size that they didn't have. When they fill their room together, one of them takes the rest, so
 // that they fill it on another screen as well.
-import type { Sits, Way } from "#bones/place";
+import { isPicture, isSmall, type Sits, type Way } from "#bones/place";
 import type { Draft, Says } from "#board/draft";
 import type { Aim } from "#board/drawn";
 import { type Home, homeAt, slotIn } from "#board/home";
-import type { Kid } from "#board/lay";
+import { type Kid, saidBy } from "#board/lay";
 import { end, other, type Rect, size, spanOf, start, stretch } from "#board/rect";
-import { freeAround, nearIn, placeIn, type Slot, type Stand, standsIn } from "#board/size";
+import {
+  freeAround,
+  nearIn,
+  placeIn,
+  placeOfSmall,
+  type Slot,
+  type Stand,
+  standsIn,
+} from "#board/size";
 import type { Cell } from "#engine/page";
 
 const SIZES = ["wide", "high"] as const;
 
 /** What a box says where it stands from now on. */
 export function again(
-  { box }: Pick<Kid, "box">,
+  { box, cell }: Pick<Kid, "box" | "cell">,
   along: Way,
   { across, isFull, ...stand }: Stand,
   isRest: boolean,
@@ -24,7 +32,13 @@ export function again(
   const next = isRest ? "fill" : stand.along;
   // No word means the middle of one direction and all of the other one. So there it keeps its size.
   const isHalf = next === "middle" && across === "fill";
-  const at = isHalf ? "middle" : placeIn(along, next, across);
+  // A picture without a height fills the row, so it needs none for that.
+  const isSmallOne = isSmallCell(cell, along) && !(isFull && isPicture(cell.box.kind));
+  const at = isSmallOne
+    ? placeOfSmall(next, across)
+    : isHalf
+      ? "middle"
+      : placeIn(along, next, across);
   const { onlyIn } = box;
   return {
     now: {
@@ -32,12 +46,19 @@ export function again(
       ...(at && { at }),
       ...(onlyIn !== undefined && { onlyIn }),
     },
-    not: [...(isRest ? [long] : []), ...(isFull && !isHalf ? [wide] : [])],
+    // A small one in a row only fills it by its size.
+    not: [...(isRest ? [long] : []), ...(isFull && !isHalf && !isSmallOne ? [wide] : [])],
   };
 }
+/** Whether it's a small one, and those around it go from left to right. What a part repeats counts as well. */
+export const isSmallCell = ({ box, holds }: Cell, along: Way): boolean =>
+  along === 0 && isSmall(box, holds);
 /** Where a box stands from now on that keeps its place among the others in there. */
 export function standsStill({ cell, rect }: Kid, slot: Slot, slack: number): Stand {
   const way = other(slot.along);
+  if (isSmallCell(cell, slot.along)) {
+    return { along: inLine(cell, slot.along), across: saidBy(cell)[1], isFull: false };
+  }
   const { across, isFull } = standsIn(rect, slot, slack);
   const said = saidIn(cell, way);
   // Without a word, what has no size there would fill the room. So it only goes without one if it did before.
@@ -49,13 +70,16 @@ export function standsStill({ cell, rect }: Kid, slot: Slot, slack: number): Sta
   };
 }
 /** Among others, no word is needed for the start. */
-const inLine = ({ sits }: Cell, way: Way): Sits => (sits[way] === "start" ? "fill" : sits[way]);
+const inLine = (cell: Cell, way: Way): Sits => {
+  const sits = saidBy(cell)[way];
+  return sits === "start" ? "fill" : sits;
+};
 /**
  * What a box says across the others. There, the start only needs a word for what is as big as what is in it,
  * because that would fill the room without one. And a row that nobody drew looks the same either way.
  */
 export const saidIn = (cell: Cell, way: Way): Sits =>
-  cell.size[way] < 0 && !cell.isBare ? cell.sits[way] : inLine(cell, way);
+  cell.size[way] < 0 && !cell.isBare ? saidBy(cell)[way] : inLine(cell, way);
 
 // --- who takes the rest
 
@@ -115,7 +139,8 @@ const isKid = (one: Kid | Rect): one is Kid => "cell" in one;
 /** Words are as big as what they say. And no word means the rest of one way and the middle of the other. */
 const canTake = ({ cell, rect }: Kid, room: Room, slack: number): boolean =>
   (cell.size[room.along] >= 0 || cell.isBare) &&
-  standsIn(rect, { ...room, isTaken: false }, slack).across !== "middle";
+  (isSmallCell(cell, room.along) ||
+    standsIn(rect, { ...room, isTaken: false }, slack).across !== "middle");
 
 /** It takes the rest from now on, and needs no size for that. */
 export function giveRest(draft: Draft, aim: Aim, home: Home, kid: Kid): void {
@@ -201,8 +226,10 @@ function letGo(
 ): void {
   const home = homeAt(laid, row.at);
   const { along, kids, inner } = home;
-  const fills = ({ box, rect }: Kid): boolean =>
-    box[SIZES[way]] !== undefined && size(rect, way) > room - slack * 3;
+  const fills = ({ box, rect, cell }: Kid): boolean =>
+    (!isSmallCell(cell, along) || isPicture(cell.box.kind)) &&
+    box[SIZES[way]] !== undefined &&
+    size(rect, way) > room - slack * 3;
   const [from, to] = [start(inner, way), end(inner, way)];
   const line = kids.map((kid) =>
     fills(kid) ? { ...kid, rect: stretch(kid.rect, way, from, to) } : kid,

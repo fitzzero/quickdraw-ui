@@ -91,7 +91,7 @@ function putAll(draft: Draft, pair: Pair, names: Names): string {
     // Their state has gone to the box around them.
     const { onlyIn: _state, ...was } = kid.box;
     const isTaker = takers.includes(kid) || was.rest === true;
-    const says = again({ box: was }, along, standsStill(kid, room, aim.slack), isTaker);
+    const says = again({ ...kid, box: was }, along, standsStill(kid, room, aim.slack), isTaker);
     draft.settle(join(own, was.name), was, says);
   }
   if (isAll) {

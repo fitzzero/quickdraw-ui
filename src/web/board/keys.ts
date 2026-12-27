@@ -1,10 +1,11 @@
-// The keys of a board. All of them are about what is selected, except for the ones that take back. Whoever may
-// only look has two of them.
+// The keys of a board. Most of them are about what is selected. The others take back, find a page, or show the whole
+// board. Whoever may only look has the last two of those, and Escape.
 import { around } from "#bones/address";
 import { duplicate, remove } from "#web/board/changes";
 import { look } from "#web/board/commands";
 import { DrawArrow } from "#web/board/draw-arrow";
 import type { Field } from "#web/board/field";
+import { isFind, turnPages } from "#web/board/pages";
 import type { Surface } from "#web/board/surface";
 
 /** Says whether the key was one of the board's. */
@@ -12,6 +13,10 @@ export function takeKey(event: KeyboardEvent, surface: Surface, field: Field): b
   const { act, picked, canDraw, ears } = surface;
   if (act) {
     return act.key?.(event.key) === true;
+  }
+  if (isFind(event)) {
+    // With only a few pages, there is nothing to find, and this key belongs to the browser.
+    return turnPages(surface);
   }
   if (event.ctrlKey || event.metaKey) {
     return takeWithCtrl(event, surface);

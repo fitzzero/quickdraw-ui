@@ -74,7 +74,8 @@ export class Stands {
     const pages: Rect[] = [];
     const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = this.signs;
     const signs = { x: offsetLeft, y: offsetTop, wide: offsetWidth, high: offsetHeight };
-    const things = sentences.all.map(({ rect }) => seen(rect));
+    // From afar, a sentence is larger than it is.
+    const things = sentences.from(goal.zoom).map(({ rect }) => seen(rect));
     things.push(...(offsetWidth > 0 ? [signs] : []));
     for (const sheet of sheets.all) {
       const own = seen(rectOn(sheet));

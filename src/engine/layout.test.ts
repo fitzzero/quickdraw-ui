@@ -1,5 +1,20 @@
 import { expect, it } from "vitest";
-import { box, button, column, drawing, field, picture, row, screen, text } from "#draw/index";
+import {
+  box,
+  button,
+  column,
+  drawing,
+  field,
+  link,
+  model,
+  picture,
+  row,
+  screen,
+  service,
+  text,
+  title,
+  toggle,
+} from "#draw/index";
 import { BARE, type Fixture, layPage } from "#engine/fixture";
 import { type Part, take } from "#engine/given";
 import { layOut, layOutRow } from "#engine/layout";
@@ -56,7 +71,8 @@ it("puts a box where the drawing says, and everything behind it goes along", () 
   });
   expect(place("Low")).toEqual([0, 40, 20, 20]);
   expect(place("Far")).toEqual([360, 20, 20, 20]);
-  expect(place("Behind")).toEqual([380, 0, 20, 20]);
+  // It says nothing about up and down, so it stands in the middle of the row.
+  expect(place("Behind")).toEqual([380, 20, 20, 20]);
 });
 
 it("keeps the place of a box while the one before it is gone", () => {
@@ -223,4 +239,119 @@ it("counts how often something moved, so that whoever drew it knows", () => {
   take(rows[1] as Part, values.Line.row(2));
   layOut(part, ruler, PHONE);
   expect(moves().map((now, at) => now > (before[at] ?? 0))).toEqual([false, false, true, false]);
+});
+
+/** What one presses or looks at, each 20 high by itself. */
+const small = { high: 20 };
+const SMALL: Skin = {
+  ...BARE,
+  kinds: { button: small, field: small, toggle: small, link: small, picture: small, model: small },
+};
+const KINDS = {
+  button: button("Go"),
+  field: field("Go"),
+  switch: toggle("Go"),
+  link: link("Go"),
+};
+it.each(Object.entries(KINDS))(
+  "puts it in the middle of a row, as high as by itself: %s",
+  (_, kind) => {
+    const at = (
+      boxes: Exclude<Parameters<typeof screen>[0], string>,
+      high = 60,
+    ): readonly number[] => {
+      const { place } = lay({ Line: row.high(high)(boxes) }, SMALL);
+      return [place("One")[1] ?? 0, place("One")[3] ?? 0];
+    };
+    expect(at({ One: kind })).toEqual([20, 20]);
+    expect(at({ One: kind.rest })).toEqual([20, 20]);
+    expect(at({ One: kind.at("right") })).toEqual([20, 20]);
+    // What the drawing says goes first.
+    expect(at({ One: kind.high(40) })).toEqual([10, 40]);
+    expect(at({ One: kind.high(60) })).toEqual([0, 60]);
+    expect(at({ One: kind.at("top") })).toEqual([0, 20]);
+    expect(at({ One: kind.at("bottom right") })).toEqual([40, 20]);
+    expect(at({ One: column({ In: kind.rest }) })).toEqual([0, 60]);
+    // In a row that is too low for it, it sticks out on both sides alike.
+    expect(at({ One: kind }, 10)).toEqual([-5, 20]);
+
+    const { place } = lay({ List: column.high(60)({ One: kind }) }, SMALL);
+    expect(place("One")).toEqual([0, 0, 400, 20]);
+  },
+);
+
+it.each(Object.entries({ picture, "3D model": model }))(
+  "fills the height of a row without a height, and stands in the middle with one: %s",
+  (_, kind) => {
+    const at = (boxes: Exclude<Parameters<typeof screen>[0], string>): readonly number[] => {
+      const { place } = lay({ Line: row.high(60)(boxes) }, SMALL);
+      return [place("One")[1] ?? 0, place("One")[3] ?? 0];
+    };
+    expect(at({ One: kind })).toEqual([0, 60]);
+    expect(at({ One: kind.wide(76) })).toEqual([0, 60]);
+    expect(at({ One: kind.rest })).toEqual([0, 60]);
+    expect(at({ One: kind.at("right") })).toEqual([0, 60]);
+    expect(at({ One: kind.wide(40).high(40) })).toEqual([10, 40]);
+    expect(at({ One: kind.high(40).at("right") })).toEqual([10, 40]);
+    expect(at({ One: kind.high(40).at("top") })).toEqual([0, 40]);
+    expect(at({ One: kind.at("bottom") })).toEqual([40, 20]);
+
+    const { place } = lay({ List: column.high(60)({ One: kind }) }, SMALL);
+    expect(place("One")).toEqual([0, 0, 400, 20]);
+  },
+);
+
+it("still lets everything else fill the height of a row", () => {
+  const boxes = {
+    Plain: box,
+    Words: text("a"),
+    Head: title("a"),
+    Part: service("a"),
+    // A card can be a button, and a column only orders others.
+    Card: button.column({ Name: text("a") }),
+    Column: column({ Name: text("a") }),
+    Small: box.high(20),
+  };
+  const { place } = lay({ Line: row.high(60)(boxes) }, SMALL);
+  const down = (name: string): unknown => [place(name)[1], place(name)[3]];
+  for (const name of ["Plain", "Words", "Head", "Part", "Card", "Column"]) {
+    expect(down(name), name).toEqual([0, 60]);
+  }
+  expect(down("Small")).toEqual([0, 20]);
+});
+
+it("keeps a price beside two lines of words from becoming a tower, in every row of a list", () => {
+  const tree = drawing({
+    Home: screen({
+      List: column({
+        Toy: row.many({
+          Words: column.rest({ Name: text("Kite"), Note: text("Flies") }),
+          Price: button("12"),
+        }),
+      }),
+      // The same for many side by side.
+      Strip: row.high(60)({ Tag: button("Tag").many }),
+    }),
+  });
+  const { find, place, part, rowsAt } = layPage(tree, "Home", PHONE, { skin: SMALL });
+  for (const one of rowsAt(part, find("Toy").at)) {
+    expect([place("Words", one)[3], place("Price", one)[1], place("Price", one)[3]]).toEqual([
+      40, 10, 20,
+    ]);
+  }
+  const tags = rowsAt(part, find("Tag").at);
+  expect(tags.length).toBeGreaterThan(0);
+  expect(tags.map(({ top, h }) => [top, h[0]])).toEqual(tags.map(() => [20, 20]));
+});
+
+it("leaves alone what lies on top of a row", () => {
+  const { find } = layPage(
+    drawing({
+      Home: screen({ Line: row.high(60)({ A: text("a") }), Hint: picture.over("Home.Line") }),
+    }),
+    "Home",
+    PHONE,
+    { skin: SMALL },
+  );
+  expect(find("Hint").sits).toEqual(["fill", "fill"]);
 });

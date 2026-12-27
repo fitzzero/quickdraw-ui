@@ -34,6 +34,9 @@ const KINDS: readonly (Kind | undefined)[] = [
   ...(["link", "field", "toggle", "picture", "service", undefined] as const),
 ];
 const SPEAKS = new Set<Kind | undefined>(["title", "text", "button", "link", "field", "toggle"]);
+/** What can be on, and what can be there without being of any use. */
+const TURNS = new Set<Kind | undefined>(["button", "link", "toggle"]);
+const USED = new Set<Kind | undefined>([...TURNS, "field"]);
 /** How deep boxes stand in each other. */
 const DEEPEST = 4;
 
@@ -86,7 +89,10 @@ class Dice {
     const kind = this.one(KINDS);
     const isSaying = SPEAKS.has(kind) && (this.is(0.7) || kind === "field");
     const words = isSaying && { words: this.one(SAYS) };
-    return { ...about, ...(kind && { kind }), ...words, ...this.size([30, 20], [260, 90]) };
+    const on = TURNS.has(kind) && this.is(0.4) && { on: true as const };
+    const disabled = USED.has(kind) && this.is(0.25) && { disabled: true as const };
+    const size = this.size([30, 20], [260, 90]);
+    return { ...about, ...(kind && { kind }), ...words, ...on, ...disabled, ...size };
   }
   /** Without what would contradict the box around it. */
   boxIn(around: Box, depth: number): Box {

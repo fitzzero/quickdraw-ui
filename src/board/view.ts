@@ -17,7 +17,9 @@ export interface Pane {
   readonly bottom: number;
   readonly side: number;
 }
-const [FARTHEST, NEAREST] = [0.04, 6];
+/** From so far away, a phone shows a row of ten pages, with its heading. */
+const FARTHEST = 0.02;
+const NEAREST = 6;
 const between = (least: number, value: number, most: number): number =>
   Math.max(least, Math.min(value, most));
 
@@ -48,10 +50,10 @@ export const clearIn = ({ wide, high, top, bottom, side }: Pane): Rect => ({
   ...{ x: side, y: top },
   ...{ wide: Math.max(1, wide - side * 2), high: Math.max(1, high - top - bottom) },
 });
-/** All of this in sight, as large as it fits, but not larger than it is. */
-export function lookAt(pane: Pane, { x, y, wide, high }: Rect): View {
+/** All of this in sight, as large as it fits, but not larger than it is. `most` says how near one may go. */
+export function lookAt(pane: Pane, { x, y, wide, high }: Rect, most = 1): View {
   const clear = clearIn(pane);
-  const zoom = between(FARTHEST, Math.min(clear.wide / wide, clear.high / high), 1);
+  const zoom = between(FARTHEST, Math.min(clear.wide / wide, clear.high / high), most);
   const at: Point = [clear.x + clear.wide / 2, clear.y + clear.high / 2];
   return pinned(pane, zoom, [x + wide / 2, y + high / 2], at);
 }
@@ -152,6 +154,13 @@ export function freePlace(page: Rect, all: readonly Taken[], view: View, pane: P
     }
   }
   return { ...page, x: best[0], y: best[1] };
+}
+/** So large that all of a board is in sight. */
+const EVERYWHERE: Pane = { wide: 1e9, high: 1e9, top: 0, bottom: 0, side: 0 };
+/** The same for whoever has no window. Then only how near it is counts. */
+export function freeNear(rect: Rect, all: readonly Taken[]): Point {
+  const { x, y } = freePlace(rect, all, { x: rect.x, y: rect.y, zoom: 1 }, EVERYWHERE);
+  return [Math.round(x), Math.round(y)];
 }
 /** Whether they are far enough from each other in this direction. A place right at the gap is one. */
 const isApart = (page: Rect, one: Taken, way: 0 | 1): boolean =>

@@ -2,6 +2,7 @@
 // there right now, and what they say.
 import type { Press, Rows } from "#draw/needs";
 import { type Cell, type Cells, type Scope, wordsOf } from "#engine/page";
+import { isUsed } from "#bones/tree";
 
 /** A list of boxes with its values. Every array has a place for each box, by its number. */
 export interface Part {
@@ -140,3 +141,19 @@ export function handsOf(given: unknown): Hands {
 }
 /** Whether a box can be pressed right now. `null` says that it can't. */
 export const canPress = (given: unknown): boolean => handsOf(given).onPress !== null;
+/**
+ * Whether nobody can use a box right now that is there for that. Code says so with `null`. And whatever the drawing
+ * calls disabled stays that, until code gives it something to do.
+ */
+export function isOff({ box, needed }: Cell, given: unknown): boolean {
+  if (!isUsed(box.kind)) {
+    return false;
+  }
+  // Alone, a text can also be the words that the drawing leaves out.
+  const { onPress, to, onType, onToggle } =
+    needed?.own[0] === "says" && !isObject(given) ? {} : handsOf(given);
+  return onPress === null || (box.disabled === true && !(onPress ?? to ?? onType ?? onToggle));
+}
+/** Whether a switch is on, or a button or a link the one that somebody has chosen. Code counts more than the drawing. */
+export const isOn = ({ box }: Cell, given: unknown): boolean =>
+  (handsOf(given).on ?? box.on) === true;

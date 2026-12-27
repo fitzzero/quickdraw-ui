@@ -3,9 +3,11 @@
 // lies on top of the picture unseen.
 //
 // The first one is the rule for sizes of a drawing: across, a box fills the box around it. Along,
-// it's as big as what is inside. A size, `rest` or a place says otherwise. The browser follows it
+// it's as big as what is inside. In a row, a button and its like stand in the middle instead, which
+// `sits` says already. A size, `rest` or a place says otherwise. The browser follows it
 // here, and the engine follows the same rule by itself.
 import type { Sits, Way } from "#bones/place";
+import { isUsed } from "#bones/tree";
 import {
   type Cell,
   type Cells,
@@ -15,7 +17,7 @@ import {
   leastOf,
   type Page,
 } from "#engine/page";
-import { type Color, type Letters, type Skin, SWITCH } from "#skin/skin";
+import { type Color, type Letters, type Off, type Skin, SWITCH } from "#skin/skin";
 import { css } from "#twin/color";
 
 const px = (size: number): string => `${size}px`;
@@ -67,7 +69,8 @@ const BASE = [
   ":where(.qd h1,.qd h2,.qd p,.qd span:not(.in),.qd button,.qd a){white-space:pre-wrap;overflow-wrap:anywhere;text-decoration:none;color:inherit}",
   ".qd [hidden]{display:none!important}",
   ".qd button,.qd a,.qd [data-press]{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}",
-  ".qd button:disabled{cursor:default}",
+  // An iPhone shows what nobody can use half as strong. Here the skin says how it looks.
+  ".qd :disabled,.qd [aria-disabled=true]{cursor:default;opacity:1}",
   // A spacer. It gets nothing while a box beside it takes the rest.
   ".qd .s{flex:1 1 0%}",
   // Inside of what scrolls, a ring would be cut off at the sides.
@@ -378,7 +381,8 @@ function colorsOf(cell: Cell, { paper: { names }, flesh }: Skin): string {
     ]),
     isScroller(cell) ? rule(`${me}::after`, edge) : "",
     name,
-    box.kind === "button" ? buttonRules(me, cell) : pressRule(me, cell),
+    box.kind === "button" || box.kind === "link" ? turnedRules(me, cell) : pressRule(me, cell),
+    isUsed(box.kind) ? offRules(me, cell) : "",
   ].join("");
 }
 function fillOf({ look: { fill, edge, line, crossed } }: Cell): string[] {
@@ -396,13 +400,36 @@ function crossOf(side: string, line: number, color: string): string {
   const [soft, full] = [line / 2 + 0.25, line / 2 - 0.25];
   return `linear-gradient(to top ${side},transparent ${at(-soft)},${color} ${at(-full)},${color} ${at(full)},transparent ${at(soft)})`;
 }
-const buttonRules = (me: string, { look: { line, pressed, off } }: Cell): string =>
-  rule(`${me}:active`, [`background:${css(pressed)}`]) +
-  rule(`${me}:disabled`, [
-    `background:${css(off.fill)}`,
-    `color:${css(off.ink)}`,
-    `box-shadow:${edgeOf(line, off.edge)}`,
-  ]);
+/** While somebody presses it, and when it's the one that they have chosen. */
+const turnedRules = (me: string, cell: Cell): string => {
+  const { box, look } = cell;
+  const pressed = [`background:${css(look.pressed)}`];
+  return (
+    (look.pressed === look.fill ? "" : rule(`${me}:active`, pressed)) +
+    rule(
+      `${me}[${box.kind === "link" ? "aria-current" : "aria-pressed=true"}]`,
+      inState(cell, look.on),
+    )
+  );
+};
+/** Nobody can use it. Where a field shares the rest, it stands one step inside of its box. */
+function offRules(me: string, cell: Cell): string {
+  const { box, look } = cell;
+  const isField = box.kind === "field";
+  const all = isField ? [`${me}:disabled`, `${me}:has(>:disabled)`] : [`${me}:disabled`];
+  const hint = all.map((one) => `${one}::placeholder,${one} ::placeholder`).join(",");
+  return (
+    rule(
+      box.kind === "link" ? `${me}[aria-disabled=true]` : all.join(","),
+      inState(cell, look.off),
+    ) + (isField ? rule(hint, [`color:${css(look.off.ink)}`]) : "")
+  );
+}
+const inState = ({ look: { line } }: Cell, { fill, edge, ink }: Off): string[] => [
+  `background:${css(fill)}`,
+  `color:${css(ink)}`,
+  ...(line > 0 && edge % 256 > 0 ? [`box-shadow:${edgeOf(line, edge)}`] : []),
+];
 /** Another box that somebody can press. While they press something in it, only that one looks like it. */
 const pressRule = (me: string, { needed, holdsUsed, look: { fill, pressed } }: Cell): string =>
   needed && pressed !== fill
@@ -411,8 +438,13 @@ const pressRule = (me: string, { needed, holdsUsed, look: { fill, pressed } }: C
       ])
     : "";
 /** A toggle has no box around it, only its switch and its words. */
-const toggleRules = (me: string, { look: { line, fill, edge, ink, pressed } }: Cell): string =>
+const toggleRules = (me: string, { look: { line, fill, edge, ink, pressed, off } }: Cell): string =>
   rule(me, [`color:${css(ink)}`]) +
   rule(`${me}::before`, [`background:${css(fill)}`, `box-shadow:${edgeOf(line, edge)}`]) +
   rule(`${me}::after`, [`background:${css(edge)}`]) +
-  rule(`${me}[aria-checked=true]::before`, [`background:${css(pressed)}`]);
+  rule(`${me}[aria-checked=true]::before`, [`background:${css(pressed)}`]) +
+  rule(`${me}:disabled`, [`color:${css(off.ink)}`]) +
+  rule(`${me}:disabled::before`, [
+    ...[`background:${css(off.fill)}`, `box-shadow:${edgeOf(line, off.edge)}`],
+  ]) +
+  rule(`${me}:disabled::after`, [`background:${css(off.edge)}`]);

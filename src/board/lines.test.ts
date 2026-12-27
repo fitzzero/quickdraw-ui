@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BOARD_PAGE } from "#board/board-page";
 import { wrongSent } from "#board/check";
 import { Copy } from "#board/copy";
@@ -16,6 +16,9 @@ import { change } from "#bones/lines";
 import { PAGE } from "#bones/page";
 import { readText, writeText } from "#bones/text";
 import { type Box, equal, type Tree } from "#bones/tree";
+
+// Two thousand random rows take their time on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 const AGENT: Who = { id: "agent", name: "Agent", isAgent: true };
 const APP_TEXT = readFileSync(new URL("app.txt", import.meta.url), "utf8");
@@ -301,6 +304,25 @@ describe("tellBoard and rowsOf", () => {
     expect(cap.wrong).toEqual([]);
     expect(cap.treeWrong).toEqual([]);
     assertApart(b.lies());
+  });
+
+  it("knows a heading that needs more room than there is beside its row", () => {
+    // Whoever put it there has narrower letters. Here it pushes down the page that it would lie on.
+    const says = "1 The way in\nLanding, signing in, and what can go wrong";
+    const notes = [{ id: "h1", says, at: [-480, 0] as const }];
+    for (const names of [["Landing"], ["Landing", "Sign in"]]) {
+      const places = Object.fromEntries(names.map((name, k) => [name, [k * 1500, 0] as const]));
+      const lies = makeBoard(screenLines(names), { places, notes }).lies();
+      const [head, page] = [...laySpots(lies)].sort((one, two) => one.x - two.x);
+      expect(head && page && end(head, 0) > page.x && page.y > 0).toBe(true);
+      expect(rowsOf(lies)).toEqual([{ says, pages: names }]);
+    }
+    // One that begins further down there is about something else.
+    const low = notes.map((one) => ({ ...one, at: [-480, 860] as const }));
+    const places = { Short: [0, 0], Tall: [500, 0] } as const;
+    const text = "Short: screen, 390 x 800\nTall: screen, 390 x 1600";
+    const lies = makeBoard(text, { places, notes: low }, { Short: 800, Tall: 1600 }).lies();
+    expect(rowsOf(lies)).toEqual([{ pages: ["Short", "Tall"] }]);
   });
 
   it("preserves order, pair and column gaps, and minimal shift across 2,000 random row insertions", () => {

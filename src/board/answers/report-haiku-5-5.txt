@@ -1,0 +1,27 @@
+I add a Report button to each message from someone else, a dialog where the reason is entered and sent, and an admin Reports page with a list of reports.
+
+```
+add Chat page.Messages.Message.Flag: button "Report"
+add Report dialog: 444 wide, over Chat page, middle
+add Report dialog.Question: title "Report this message"
+add Report dialog.Reason: field "Why are you reporting?"
+add Report dialog.Buttons: row, right
+add Report dialog.Buttons.Cancel: button "Cancel"
+add Report dialog.Buttons.Send: button "Send report"
+add Chat page.Messages.Message.Flag -> Report dialog: opens
+add Report dialog.Buttons.Cancel -> Report dialog: closes
+add Report dialog.Buttons.Send -> Report dialog: closes
+add Reports page: screen, 1280 x 800, row, below Chats page
+add Reports page.Sidebar: same as Chats page.Sidebar
+add Reports page.Main: rest
+add Reports page.Main.Head: row
+add Reports page.Main.Head.Heading: title "Reports", rest
+add Reports page.Main.List: rest, scrolls
+add Reports page.Main.List.Report row: 72 high, many
+add Reports page.Main.List.Report row.Who: text
+add Reports page.Main.List.Report row.Message: text, rest
+add Reports page.Main.List.Report row.Reason: text
+add Reports page.Main.List.Report row.Dismiss: button "Dismiss"
+add Reports page.Main.List.Report row.Remove: button "Remove message"
+add Reports page.Main.List.Hint: text "No reports to review.", only in empty
+```

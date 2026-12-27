@@ -4,7 +4,7 @@ import { entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
 import { type Box, type Entry, isSame, type Kind, KINDS, speaks, type Tree } from "#bones/tree";
-import { become, couldBe } from "#board/become";
+import { become, couldBe, statesOf, turn } from "#board/become";
 import { Copy } from "#board/copy";
 import { MEANS } from "#board/fixture";
 import { layPage, numberOf, rectOf } from "#board/lay";
@@ -197,4 +197,37 @@ it("makes every kind into every other one and back, and one undo takes back each
   const all = BOXES.flatMap(([path, tree]) => EVERY.map((kind) => wrongWith(tree, path, kind)));
   expect(all.filter((one) => one !== undefined)).toEqual([]);
   expect(all.length).toBeGreaterThan(2500);
+});
+
+it("stays where it was in a row, also where the other kind would stand somewhere else", () => {
+  const read = (facts: string): Tree =>
+    readText(`Page: screen, 390 x 844\n  Card: row, 200 high\n    One: ${facts}\n`).tree;
+  const says = (facts: string, kind?: "picture" | "button"): string =>
+    writeText(after(read(facts), become(read(facts), "Page.Card.One", kind))).split("\n")[2] ?? "";
+  expect(says("40 x 40", "picture")).toBe("    One: picture, 40 x 40, top");
+  expect(says("picture, 40 x 40")).toBe("    One: 40 x 40, left middle");
+  expect(says("picture, 40 x 40, bottom")).toBe("    One: 40 x 40, bottom");
+  expect(says("picture, 40 x 40", "button")).toBe('    "One": button, 40 wide');
+});
+
+it("lets go of what only something can be that one can use, and one undo brings it back", () => {
+  const { tree } = readText(`Home: screen, 390 x 844
+  "Go now": button, on, disabled`);
+  const copy = new Copy("a", tree);
+  const box = (): Box | undefined => entryAt(copy.shown, "Home.Go now")?.box;
+  copy.make(become(copy.shown, "Home.Go now", "text"));
+  expect(box()).toMatchObject({ kind: "text", words: "Go now" });
+  expect(statesOf(box() as Box)).toEqual([]);
+  copy.undo();
+  expect(box()).toMatchObject({ kind: "button", on: true, disabled: true });
+  // A field is never on, but it can still be disabled.
+  copy.make(become(copy.shown, "Home.Go now", "field"));
+  expect(box()).toEqual({ name: "Go now", kind: "field", words: "Go now", disabled: true });
+  copy.undo();
+  for (const state of ["on", "disabled"] as const) {
+    copy.make([turn(box() as Box, "Home.Go now", state)]);
+    expect(box()?.[state]).toBeUndefined();
+    copy.make([turn(box() as Box, "Home.Go now", state)]);
+    expect(box()?.[state]).toBe(true);
+  }
 });

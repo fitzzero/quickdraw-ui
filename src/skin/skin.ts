@@ -20,7 +20,7 @@ export interface Letters {
   readonly caps?: boolean;
 }
 
-/** The colors of a button that can't be pressed now. */
+/** The colors of a box in another state. */
 export interface Off {
   readonly fill: Color;
   readonly edge: Color;
@@ -34,7 +34,10 @@ export interface Colors {
   readonly ink?: Color;
   /** Its fill while somebody holds it down. For a toggle, the fill of its switch while it's on. */
   readonly pressed?: Color;
+  /** Nobody can use it right now. */
   readonly off?: Off;
+  /** It's the button or the link that somebody has chosen, such as the tab one is on. */
+  readonly on?: Off;
 }
 /** How one kind of box looks. */
 export interface Look extends Colors {
@@ -206,6 +209,7 @@ export interface Full {
   readonly ink: Color;
   readonly pressed: Color;
   readonly off: Off;
+  readonly on: Off;
   /** Everything beyond flat colors, for each state that the box can be in. */
   readonly states?: States | undefined;
 }
@@ -261,7 +265,7 @@ function looksOfKind({ kinds }: Skin, { box, holds }: Seen): readonly (Look | un
   const plain = kinds[holds ? (box.row ? "row" : "column") : "box"];
   return [plain, own && colorsOf(own)];
 }
-const COLORS = ["fill", "edge", "ink", "pressed", "off"] as const satisfies (keyof Colors)[];
+const COLORS = ["fill", "edge", "ink", "pressed", "off", "on"] as const satisfies (keyof Colors)[];
 const colorsOf = (look: Look): Look =>
   Object.fromEntries(COLORS.flatMap((color) => (color in look ? [[color, look[color]]] : [])));
 
@@ -282,7 +286,7 @@ function looksOf(skin: Skin, seen: Seen): readonly Look[] {
 }
 
 /** Only these can stay open. They follow from the others, or nobody asks for them. */
-type Open = "pressed" | "off" | "more";
+type Open = "pressed" | "off" | "on" | "more";
 type Said = Required<Omit<Look, Open>> & Pick<Look, Open>;
 const PLAIN = {
   ...{ pad: 0, gap: 0, line: 0, round: 0, wide: 0, high: 0 },
@@ -330,6 +334,7 @@ function newLook(skin: Skin, seen: Seen): Full {
     words: Object.assign({}, skin.words, ...looks.map(({ words }) => words)) as Letters,
     pressed: look.pressed ?? look.fill,
     off: look.off ?? look,
+    on: look.on ?? { fill: look.pressed ?? look.fill, edge: look.edge, ink: look.ink },
   };
   return skin.flesh?.settle(full, looks, skin.paper) ?? full;
 }

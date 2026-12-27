@@ -1,5 +1,5 @@
 // What one can do with what is selected. Keys and the bar do the same things.
-import { become, type Could, couldBe } from "#board/become";
+import { become, type Could, couldBe, type State, statesOf, turn } from "#board/become";
 import { copyOf } from "#board/copy-of";
 import { now } from "#board/follow";
 import { gone } from "#board/gone";
@@ -51,21 +51,34 @@ export function writeIn(surface: Surface, path: string, words: string, isName = 
 }
 /** One thing that a box could be, as the bar shows it. */
 interface Shown extends Omit<Could, "kind"> {
-  readonly icon: NonNullable<Could["kind"]> | "box";
+  readonly icon: NonNullable<Could["kind"]> | "box" | State;
   readonly onPress: () => void;
 }
-/** What the selected box could be. A press on one of them makes it that. */
+/**
+ * What the selected box could be. A press on one of them makes it that. Behind those stands how it is, when somebody
+ * can use it: on, or disabled.
+ */
 export function whatItCouldBe(surface: Surface): readonly Shown[] {
   const { picked = "", copy } = surface;
-  return couldBe(copy.shown, picked).map(({ kind, ...one }) => ({
-    ...{ ...one, icon: kind ?? "box" },
-    onPress: () => {
-      const changes = become(copy.shown, picked, kind);
-      if (changes.length > 0) {
-        surface.make(changes);
-      }
-    },
-  }));
+  const box = entryAt(copy.shown, picked)?.box;
+  const states = (box ? statesOf(box) : []).map(
+    ({ state, ...one }): Shown => ({
+      ...{ ...one, icon: state, isOff: false },
+      onPress: () => box && surface.make([turn(box, picked, state)]),
+    }),
+  );
+  const kinds = couldBe(copy.shown, picked).map(
+    ({ kind, ...one }): Shown => ({
+      ...{ ...one, icon: kind ?? "box" },
+      onPress: () => {
+        const changes = become(copy.shown, picked, kind);
+        if (changes.length > 0) {
+          surface.make(changes);
+        }
+      },
+    }),
+  );
+  return [...kinds, ...states];
 }
 /** The same box once more, right behind this one. A page's copy lies beside its page. */
 export function duplicate(surface: Surface): void {

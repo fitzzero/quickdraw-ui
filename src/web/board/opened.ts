@@ -45,6 +45,7 @@ export class Opened {
         this.company?.follow(to);
       },
       say: (what) => this.panel?.say(what),
+      turnPages: () => this.panel?.bar.turn("pages"),
     });
     const { surface } = this;
     this.field = new Field(surface, signal, (isLeft) => this.afterTyping(isLeft));
@@ -107,7 +108,7 @@ export class Opened {
   /** Keys belong to the board while somebody has to do with it, but not to one that only came into sight. */
   private takeFocus(): void {
     const { panel, field } = this;
-    if (!field.isOpen && panel.focused !== panel.board) {
+    if (!field.isOpen && !panel.bar.isTyping && panel.focused !== panel.board) {
       panel.board.focus({ preventScroll: true });
     }
   }
@@ -166,11 +167,11 @@ export class Opened {
   }
   /** What is HTML says what is selected now. */
   private refresh(): void {
-    const { panel, surface, field, company } = this;
-    if (!panel) {
+    const { panel, surface, field, company, keyboard } = this;
+    if (!keyboard) {
       return;
     }
-    panel.bar.show(itemsOf(surface, field));
+    panel.bar.show(itemsOf(surface, field, keyboard.clipboard));
     if (field.isOpen) {
       // Whoever types doesn't need the panel any more.
       panel.bar.close();

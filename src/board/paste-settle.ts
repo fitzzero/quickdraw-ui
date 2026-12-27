@@ -1,0 +1,97 @@
+// What the boxes of a pasted drawing can say about their place on the board: what they lie over, what they stand
+// beside, and in which state they are there.
+import { now } from "#board/follow";
+import { lookOn, type Read } from "#board/paste-read";
+import type { Change } from "#bones/act";
+import { isIn, join, nameIn } from "#bones/address";
+import { none, withFacts, withInside } from "#bones/anew";
+import { pointsOf, type Seek, whyNoRest } from "#bones/resolve";
+import type { Box, Near, Tree } from "#bones/tree";
+
+/** Knows where each box of the text is on the board after this, and what it can say about its place there. */
+export class Settler {
+  private readonly text: Read;
+  private readonly moved: ReadonlyMap<string, string>;
+  private readonly look: Seek;
+
+  constructor(tree: Tree, text: Read, moved: ReadonlyMap<string, string>) {
+    [this.text, this.moved, this.look] = [text, moved, lookOn(tree)];
+  }
+  /** The address on the board of a box in the text, or of one that was there before. */
+  at(address: string): string {
+    return address.startsWith("/") ? address.slice(1) : now(address, this.moved);
+  }
+  /** A box at the top of the text, as it can stand in this other one, and with the name that it has there. */
+  settle(top: Box, home: Box | undefined): Box {
+    const box = eachIn(top, top.name, (one, path) => this.pointed(one, path));
+    const { onlyIn } = this.text.loose.get(top.name) ?? {};
+    // A state is one of the box around it. In one that doesn't know it, nobody would see the new box.
+    const isKnown = home?.inside?.some((one) => one.onlyIn === onlyIn) === true;
+    const canRest = !box.rest || !home || whyNoRest(box, home) === undefined;
+    const own = withFacts(box, {
+      ...(onlyIn !== undefined && isKnown && { onlyIn }),
+      ...(!canRest && { rest: undefined }),
+    });
+    return { ...own, name: nameIn(this.at(top.name)) };
+  }
+  /** With the addresses that it points to there. */
+  private pointed(box: Box, was: string): Box {
+    const loose = this.text.loose.get(was) ?? {};
+    const path = this.at(was);
+    const over = box.over ?? loose.over;
+    const near = [...(box.near ?? []), ...(loose.near ?? [])];
+    return withFacts(box, {
+      ...(over !== undefined && { over: this.under(over, path) }),
+      ...(near.length > 0 && { near: this.beside(near, path) }),
+      ...(box.same !== undefined && { same: this.at(box.same) }),
+    });
+  }
+  /** What it stands beside there, or nothing at all. */
+  private beside(near: readonly Near[], path: string): readonly Near[] | undefined {
+    const all = near.flatMap((one): readonly Near[] => {
+      const to = this.found(one.to, path);
+      return to === undefined || isIn(path, to) ? [] : [{ ...one, to }];
+    });
+    return all.length > 0 ? all : undefined;
+  }
+  /** What it lies over: the same as before, or else the page. On the board itself, that's only one from the text. */
+  private under(over: string, path: string): string | undefined {
+    const [found, page] = [this.found(over, path), pageOf(path)];
+    if (path !== page) {
+      return found ?? page;
+    }
+    return this.text.tree.boxes.some(({ name }) => isIn(over, name)) ? found : undefined;
+  }
+  /** The box that it lies over or stands beside, if it can do that. It has to be on the same page. */
+  private found(address: string, path: string): string | undefined {
+    const found = this.look(this.text.tree, address);
+    const to = typeof found === "string" ? undefined : this.at(found.path);
+    const isThere = to !== undefined && !isIn(to, path);
+    return isThere && (!path.includes(".") || isIn(to, pageOf(path))) ? to : undefined;
+  }
+}
+const pageOf = (path: string): string => path.split(".")[0] ?? path;
+
+/** A box can only point to one that is there. So whatever points to one that comes later is said in the end. */
+export function withoutLater(
+  own: Box,
+  path: string,
+  next: readonly string[],
+): { readonly box: Box; readonly rest: readonly Change[] } {
+  const rest: Change[] = [];
+  const box = eachIn(own, path, (one, at) => {
+    const late = pointsOf(one).filter(({ to }) => next.some((other) => isIn(to, other)));
+    const facts = Object.fromEntries(late.map(({ as }) => [as, one[as]]));
+    if (late.length > 0) {
+      rest.push({ do: "set", box: at, facts });
+    }
+    return withFacts(one, none(Object.keys(facts)));
+  });
+  return { box, rest };
+}
+/** A box with other facts, and so is each one in it. */
+function eachIn(box: Box, path: string, anew: (box: Box, path: string) => Box): Box {
+  const next = anew(box, path);
+  const inside = box.inside?.map((one) => eachIn(one, join(path, one.name), anew));
+  return inside ? withInside(next, inside) : next;
+}

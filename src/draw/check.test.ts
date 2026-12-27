@@ -79,7 +79,7 @@ const mistakes: readonly Mistake[] = [
     "a part used again that holds something",
     `Bar: row,\nSide: same("Bar")({ Save: button }),`,
     2,
-    `Argument of type '{ Save: Says<"button">; }' is not assignable to parameter of type '"a part used again can't hold anything of its own"'.`,
+    `Argument of type '{ Save: SaysTurned<"button">; }' is not assignable to parameter of type '"a part used again can't hold anything of its own"'.`,
   ],
   [
     "words after another fact",
@@ -104,6 +104,18 @@ const mistakes: readonly Mistake[] = [
     "List: column.rest.scrols({ Hint: text }),",
     1,
     `Property 'scrols' does not exist on type 'Holder<"column", never>'. Did you mean 'scrolls'?`,
+  ],
+  [
+    "words that nobody can use, and still they're disabled",
+    `Hint: text("Hello").disabled,`,
+    1,
+    `Property 'disabled' does not exist on type 'Plain<"text", "says">'.`,
+  ],
+  [
+    "a field that is on",
+    `Name: field("Name").on,`,
+    1,
+    `Property 'on' does not exist on type 'PlainField<"says">'.`,
   ],
   [
     "a kind that doesn't exist",
@@ -296,7 +308,11 @@ const FACTS =
   "above at behind below high inFrontOf leftOf many onlyIn over rest rightOf scrolls thick to turned wide";
 it.each([
   ["box.", `${FACTS} row column`],
-  ['button("Save").', `${FACTS} row column`],
+  // Only what somebody can use can be disabled, and a field is never on.
+  ['button("Save").', `${FACTS} row column on disabled`],
+  ["toggle.row.", `${FACTS} states on disabled`],
+  ["field.", `${FACTS} row column disabled`],
+  ['text("Hello").', `${FACTS} row column`],
   ["service.row.", `${FACTS} states`],
   ["column.", `${FACTS} states`],
   ["screen.", `${FACTS} states row`],
@@ -441,6 +457,12 @@ const EVERYTHING = `
     Save: button("Save"), Icon: button, Home: link("Home"), Back: link,
     Search: field("Search"), Name: field, Dark: toggle("Dark"), Loud: toggle,
   }),
+  Dead: screen({
+    Save: button("Save").disabled, Icon: button.disabled, Home: link("Home").disabled.on, Back: link.disabled,
+    Search: field("Search").disabled, Name: field.disabled, Dark: toggle("Dark").on.disabled, Loud: toggle.on,
+    Tab: button("Tab").on, Tile: button.row.disabled({ Dot: picture.onlyIn("busy") }), Again: same("Dead.Save"),
+    Late: button("Late").disabled.onlyIn("late"), All: button("All").many.disabled, Drop: button("Drop"),
+  }),
   Splash: screen.to("Kinds", "after a moment"), Login: screen.over("Kinds")({ Name: field }),
   Arrows: screen({
     Terms: text("Terms").to("Kinds"), Path: title.to("Kinds"), Logo: picture.to("Kinds"),
@@ -570,5 +592,5 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect([right.length, wrong.length]).toEqual([33, 295]);
+  expect([right.length, wrong.length]).toEqual([41, 347]);
 });

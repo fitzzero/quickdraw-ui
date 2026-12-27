@@ -2,7 +2,7 @@
 // says, or else its own name.
 import { entryAt, isIn, join, nameIn } from "#bones/address";
 import type { Needed } from "#bones/needs";
-import type { Sits } from "#bones/place";
+import { type Sits, sitsAt } from "#bones/place";
 import { type Box, speaks, type Tree } from "#bones/tree";
 import type { BoardRuler } from "#board/letters";
 import type { Rect } from "#board/rect";
@@ -132,6 +132,9 @@ export function kidsOf({ tree, page, part }: Laid, at: number): readonly Kid[] {
   });
 }
 
+/** Where a box sits by its own words. A small one in a row says nothing about standing in its middle. */
+export const saidBy = ({ box, sits }: Cell): Cell["sits"] =>
+  sits[1] === "middle" && sitsAt(box.at, 1) === "fill" ? [sits[0], "fill"] : sits;
 /** Whether nothing is to be seen of a box but its words. */
 export const isOnlyWords = ({ holds, box: { kind } }: Cell): boolean =>
   !holds && (kind === "title" || kind === "text" || kind === "link");

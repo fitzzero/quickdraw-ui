@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { BOX, CROSSED, PICTURE, SHAPE, Shapes } from "#engine/shape";
+import { BOX, CROSSED, PICTURE, SHAPE, Shapes, SOFT } from "#engine/shape";
 
 const rect = { x: 1.5, y: 2, wide: 3, high: 4 };
 /** The numbers of a shape, as the painter reads them. */
@@ -64,4 +64,27 @@ it("grows, copies, and gives the copies places of their own", () => {
   all.clear();
   all.box(rect, { place: 0, fill: 4 });
   expect(read(all, 0)).toMatchObject({ from: [0, 0], more: [0, 0], colors: [4, 0] });
+});
+
+it("says how far a soft box ends, where another one has its edge", () => {
+  const shapes = new Shapes();
+  shapes.box(rect, { place: 1, fill: 0x00000080, line: 26, round: 34, isSoft: true });
+  expect(read(shapes, 0)).toMatchObject({
+    ...{ kind: [1, SOFT], more: [34 * 16, 26 * 16] },
+    colors: [0x80, 0],
+  });
+});
+
+it("says whether it's still the same list", () => {
+  const shapes = new Shapes();
+  const versions = new Set<string>();
+  const note = (): number => versions.add(`${shapes.turn} ${shapes.count}`).size;
+  expect(note()).toBe(1);
+  shapes.box(rect, { place: 0, fill: 1 });
+  expect(note()).toBe(2);
+  // Begun anew with as many as before, it's another one.
+  shapes.clear();
+  shapes.box(rect, { place: 0, fill: 2 });
+  expect(note()).toBe(3);
+  expect(note()).toBe(3);
 });

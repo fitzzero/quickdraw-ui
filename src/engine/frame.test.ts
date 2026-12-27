@@ -128,3 +128,19 @@ it("puts several pages into one frame, each at its place and in its size", () =>
   const first = floats.subarray(0, 4);
   expect(floats.subarray((count / 2) * SHAPE, (count / 2) * SHAPE + 4)).toEqual(first);
 });
+
+it("says where a page and all that scrolls in it are, for whoever keeps the shapes", () => {
+  const home = page();
+  const views = [view(2, { x: 30 }), view(0.5, { y: 7, isMoving: true })];
+  const by = (): number => 20;
+  const only = compose(home, by, []).composer;
+  for (const one of views) {
+    only.place(home.part, one);
+  }
+  expect(only.shapes.count).toBe(0);
+  // Without the rows, the page has two places: its own, and that of the list which scrolls.
+  const rowless = compose(home, by, views).composer;
+  const [table, whole] = [tableOf(only), tableOf(rowless)];
+  const half = whole.length / 2;
+  expect(table).toEqual([...whole.slice(0, 2), ...whole.slice(half, half + 2)]);
+});
