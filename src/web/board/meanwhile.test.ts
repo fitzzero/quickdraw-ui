@@ -298,4 +298,19 @@ it("says so when the box of an arrow is gone, or the arrow", async () => {
   next.key("Enter");
   expect(two.said[1]).toBe("This arrow was deleted by someone else.");
   expect(await textOf(two)).not.toContain("->");
+  // The page goes away while somebody still looks for a box with the keyboard. And then the one where it lands.
+  for (const gone of ["Page", "Other"]) {
+    const other = new Two(PAGES);
+    const last = new DrawArrow(other.surface, "Page.Card", () => {});
+    other.surface.act = last;
+    // First to the photo in the card, and then to the other page.
+    last.key("ArrowRight");
+    last.key("ArrowRight");
+    other.theirs([{ do: "remove", box: gone }]);
+    last.key("ArrowDown");
+    last.key("Enter");
+    const name = gone === "Page" ? "Card" : gone;
+    expect(other.said).toEqual([`"${name}" was deleted by someone else.`]);
+    expect(await textOf(other)).not.toContain("->");
+  }
 });

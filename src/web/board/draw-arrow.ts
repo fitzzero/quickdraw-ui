@@ -49,7 +49,10 @@ export class DrawArrow implements Act {
     const k = KEYS.indexOf(key);
     if (k >= 0) {
       this.to = nextTo(surface, to, k < 2 ? 0 : 1, k % 2 === 1);
-      surface.reveal(seenRect(surface, this.to.split(".")[0] ?? "") as Rect);
+      const page = surface.sheetNamed(this.to.split(".")[0]);
+      if (page) {
+        surface.reveal(rectOn(page));
+      }
     } else if (key === "Enter") {
       surface.act = undefined;
       this.end();
@@ -62,8 +65,9 @@ export class DrawArrow implements Act {
   }
   end(): void {
     const { surface, from, to = from, ask } = this;
-    if (!surface.has(from)) {
-      surface.lose(from);
+    const gone = [from, to].find((path) => !surface.has(path));
+    if (gone !== undefined) {
+      surface.lose(gone);
       return;
     }
     const arrow = { from, to, does: "" };
