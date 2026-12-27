@@ -173,13 +173,14 @@ const NOTHING = 0.01;
  * looked from the side still gets back to where they began.
  */
 export function showPage(surface: Surface, page: string): void {
-  const { pane, view } = surface;
-  const to = viewOn(surface, page, { view, pane, least: 0 });
+  const { pane, goal, view } = surface;
+  const from = goal ?? view;
+  const to = viewOn(surface, page, { view: from, pane, least: 0 });
   if (!to) {
     return;
   }
-  const by = Math.hypot(to.x - view.x, to.y - view.y) * view.zoom;
-  const larger = Math.abs(to.zoom / view.zoom - 1) * pane.wide;
+  const by = Math.hypot(to.x - from.x, to.y - from.y) * from.zoom;
+  const larger = Math.abs(to.zoom / from.zoom - 1) * pane.wide;
   if (Math.max(by, larger) > NOTHING) {
     surface.goTo(to);
   }
