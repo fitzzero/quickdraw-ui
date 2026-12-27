@@ -64,7 +64,8 @@ export class Tops {
   /** The same by the element that lies over the page for it: what has opened it, and then everything around that. */
   wayTo(cover: Element): readonly Element[] | undefined {
     const [way] = [...this.open].flatMap(([top, from]) => (cover.contains(top) ? [from] : []));
-    return way && way.length > 0 ? way : undefined;
+    // When it came along with a new page, all of that was on another one.
+    return way?.some((one) => one.isConnected) ? way : undefined;
   }
   /** Whether a press on one of these elements is one beside the box. A toast that lies over it isn't beside it. */
   isBeside({ part, at }: Spot, elements: readonly (Element | null)[]): boolean {

@@ -310,6 +310,16 @@ always("a dialog that asks first goes back to the list, and not nowhere", async 
   }
 });
 
+always("a dialog that came along with the page leaves it there when it closes", async (page) => {
+  await set(page, { things: ["Tea"] });
+  // Whatever somebody has pressed by then is on another page.
+  await button(page, "Less").click();
+  await set(page, { things: [], sure: "Cleo" });
+  await expectNow(page, { on: "Why" });
+  await button(page, "No").click();
+  await expectNow(page, { on: "a box", hasRing: false });
+});
+
 always("the last one goes, and what comes in place of the list has it", async (page) => {
   await set(page, { people: [{ id: "Ada" }] });
   await button(page, "Remove", "Ada").click();
