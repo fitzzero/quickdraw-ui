@@ -320,6 +320,11 @@ export class Surface {
       this.take([name]);
     }
   }
+  /** From now on each press is about one more, or one less, or that's over. Only whoever has no Shift needs that. */
+  adds(isAdding: boolean): void {
+    this.isAdding = isAdding;
+    this.ears.refresh();
+  }
   /** What the mouse is over now, and the page there. */
   hover(hovered: string | undefined, below = this.below, turning?: Turned): void {
     const { path, to } = this.turning ?? {};

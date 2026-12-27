@@ -182,7 +182,7 @@ export class Hand {
       this.asked = event.button === 2 ? at : undefined;
     } else {
       this.at = at;
-      this.press = this.find(at, this.reachOf(event));
+      this.press = this.find(at, this.reachOf(event), event.shiftKey);
       this.rest(this.press);
     }
   }
@@ -214,7 +214,7 @@ export class Hand {
       const { mouse } = this;
       // Some browsers say so once more when something else has moved near a mouse at rest.
       if (at[0] !== mouse?.[0] || at[1] !== mouse[1]) {
-        this.hover(this.reachOf(event) === MOUSE ? at : undefined);
+        this.hover(this.reachOf(event) === MOUSE ? at : undefined, event.shiftKey);
       }
       return;
     }
@@ -251,21 +251,22 @@ export class Hand {
     const at = this.next ?? this.at;
     return endAt(this.surface, at, this.find(at, reach).target);
   }
-  /** What a hand would take here. */
-  private find(at: Point, reach: typeof MOUSE): Press {
+  /** What a hand would take here. With Shift, that's one more, and nothing else that one can do with a box. */
+  private find(at: Point, reach: typeof MOUSE, isShift = false): Press {
     const { surface, desk } = this;
     const tool = surface.tools.now;
     const isSelecting = tool.does === "select";
-    const dot = dotAt(surface);
+    const isAdding = isSelecting && (isShift || surface.isAdding);
+    const dot = isAdding ? undefined : dotAt(surface);
     const isDot = dot && Math.hypot(at[0] - dot[0], at[1] - dot[1]) < reach.dot / 2;
-    const press = { at, reach, tool, isDot, target: undefined, edges: [] };
+    const press = { at, reach, tool, isDot, target: undefined, edges: [], isAdding };
     const noted = isDot || !isSelecting ? undefined : noteAt(surface, at, reach);
     if (isDot || noted !== undefined) {
       return { ...press, noted };
     }
     const measure = desk.measure();
     const target = targetAt(surface, at, reach, measure);
-    return isSelecting
+    return isSelecting && !isAdding
       ? {
           ...{ ...press, target, led: leadAt(surface, at, reach, target) },
           edges: surface.canTake ? edgesAt(surface, at, reach) : [],
@@ -274,7 +275,7 @@ export class Hand {
       : { ...press, target };
   }
   /** The mouse says what a press would do here. */
-  private hover(at: Point | undefined): void {
+  private hover(at: Point | undefined, isShift = false): void {
     const { surface, canvas } = this;
     this.mouse = at;
     if (surface.act) {
@@ -282,7 +283,7 @@ export class Hand {
       surface.ears.wake();
       return;
     }
-    const press = at && this.find(at, MOUSE);
+    const press = at && this.find(at, MOUSE, isShift);
     canvas.style.cursor = press ? cursorFor(press, surface) : "";
     this.plan(press);
     // Beside the pages one still looks at the last one: its arrows go through there, and a hand can take them.

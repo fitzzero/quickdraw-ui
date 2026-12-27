@@ -6,6 +6,7 @@ import { put } from "#web/board/make";
 import type { Desk, Find, Press } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
 import { arrowFrom } from "#web/board/take";
+import { nameAt } from "#web/board/take-several";
 
 /** Two presses in this time on the same box are one to write in it. */
 const TWICE = 420;
@@ -68,7 +69,16 @@ export class Clicks {
   }
   private select(press: Press, when: number): void {
     const { surface, desk } = this;
-    const { noted, led } = press;
+    const { noted, led, isAdding } = press;
+    if (isAdding) {
+      const name = nameAt(press);
+      if (name !== undefined) {
+        surface.toggle(name);
+      }
+      // The next press on it isn't the second one of two that belong together.
+      this.last = { path: "", when: 0 };
+      return;
+    }
     const words = noted ?? led;
     if (words === undefined) {
       this.selectBox(press, when);

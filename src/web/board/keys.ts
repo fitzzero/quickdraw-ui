@@ -57,11 +57,17 @@ function takeForView(key: string, surface: Surface): boolean {
 }
 /** The same with Ctrl, or with Cmd on a Mac. */
 function takeWithCtrl(event: KeyboardEvent, surface: Surface): boolean {
-  const { canDraw, picked } = surface;
+  const { canDraw, picked, several } = surface;
   const key = event.key.toLowerCase();
+  if (key === "a" && !event.shiftKey) {
+    surface.tools.rest();
+    surface.take(surface.lying.map(({ name }) => name));
+    return true;
+  }
   const isBack = canDraw && (key === "z" || key === "y");
   // With nothing selected, this key belongs to the browser.
-  const isCopy = canDraw && key === "d" && !event.shiftKey && picked !== undefined;
+  const isSelected = picked !== undefined || several.length > 0;
+  const isCopy = canDraw && key === "d" && !event.shiftKey && isSelected;
   if (isBack) {
     surface.undo(event.shiftKey || key === "y");
   } else if (isCopy) {
@@ -70,16 +76,18 @@ function takeWithCtrl(event: KeyboardEvent, surface: Surface): boolean {
   return isBack || isCopy;
 }
 function takePlain(key: string, surface: Surface, field: Field): boolean {
-  const { tools, picked, selected, canDraw } = surface;
+  const { tools, picked, selected, several, isAdding, canDraw } = surface;
   if (key === "Escape") {
+    // Of several, it lets go all at once.
+    surface.isAdding = false;
     surface.pick((picked && around(picked)) || undefined);
-    return selected !== undefined;
+    return selected !== undefined || isAdding;
   }
   if (selected !== undefined && canDraw && (key === "Delete" || key === "Backspace")) {
     remove(surface);
     return true;
   }
-  if (selected !== undefined && canDraw && key === "Enter") {
+  if (selected !== undefined && several.length === 0 && canDraw && key === "Enter") {
     write(surface, field);
     return true;
   }

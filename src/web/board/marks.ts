@@ -5,8 +5,8 @@ import type { Field } from "#web/board/field";
 import { faded } from "#web/board/ink";
 import { markArrows } from "#web/board/mark-arrows";
 import { markPages } from "#web/board/mark-pages";
-import { markPicked } from "#web/board/mark-picked";
 import { markSentences } from "#web/board/mark-sentences";
+import { markPicked, markSeveral } from "#web/board/mark-several";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
 
@@ -16,7 +16,7 @@ export function mark(
   field: Pick<Field, "isAt">,
   words: Letters,
 ): void {
-  const { showing, hovered, picked } = surface;
+  const { showing, hovered, names } = surface;
   markPages(over, surface, words);
   markSentences(over, surface, field);
   markArrows(over, surface, field, words);
@@ -27,10 +27,11 @@ export function mark(
       over.box(rect, { edge: hand, fill: faded(hand, 0.14), line: 2, round: 7 * over.view.zoom });
     }
   }
-  const under = hovered && hovered !== picked ? seenRect(surface, hovered) : undefined;
+  const under = hovered && !names.includes(hovered) ? seenRect(surface, hovered) : undefined;
   if (under) {
     over.ring(under, 2);
   }
+  markSeveral(over, surface);
   markPicked(over, surface, words);
   const dot = dotAt(surface);
   if (dot) {

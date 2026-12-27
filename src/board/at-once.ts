@@ -30,16 +30,18 @@ export function together(names: readonly string[]): readonly string[] {
   const all = [...new Set(names)].filter((name) => sortOf(name) === most?.[0]);
   return all.filter((name) => !all.some((one) => one !== name && isWithin(name, one)));
 }
-/** One more of them, or one less. One of another sort begins anew, and so does a box around those that are there. */
-export function toggled(names: readonly string[], name: string): readonly string[] {
-  if (names.includes(name)) {
-    return names.filter((one) => one !== name);
-  }
-  const others = names.filter(
-    (one) => sortOf(one) === sortOf(name) && !isWithin(one, name) && !isWithin(name, one),
-  );
-  return [...others, name];
+/** Some more of them. With another sort it begins anew, and so it does with a box around those that are there. */
+export function joined(names: readonly string[], more: readonly string[]): readonly string[] {
+  const goes = (one: string): boolean =>
+    more.every((name) => {
+      const isApart = !isWithin(one, name) && !isWithin(name, one);
+      return one !== name && sortOf(one) === sortOf(name) && isApart;
+    });
+  return [...names.filter(goes), ...more];
 }
+/** One more of them, or one less. */
+export const toggled = (names: readonly string[], name: string): readonly string[] =>
+  names.includes(name) ? names.filter((one) => one !== name) : joined(names, [name]);
 
 /** What is selected: the address of one box, the number of one sentence, or the names of several. */
 export interface Held {

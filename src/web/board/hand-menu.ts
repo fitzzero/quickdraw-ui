@@ -3,19 +3,19 @@ import { allOf, boardOf, type Doing } from "#web/board/acts";
 import type { Panel } from "#web/board/panel";
 import { rectAt } from "#web/board/popup";
 import type { Press } from "#web/board/press";
+import { isAmong } from "#web/board/take-several";
 
 /** It's about what is below the hand, so that gets selected. On free ground, it's about the whole board. */
-export function openMenu(
-  doing: Doing,
-  { bars, canvas }: Panel,
-  { at, target, noted, led }: Press,
-): void {
+export function openMenu(doing: Doing, { bars, canvas }: Panel, press: Press): void {
   const { surface } = doing;
   if (!surface.canDraw) {
     return;
   }
+  const { at, target, noted, led } = press;
   const words = noted ?? led;
-  if (words === undefined) {
+  if (isAmong(surface, press)) {
+    // It's about all of them.
+  } else if (words === undefined) {
     surface.pick(target?.path);
   } else {
     surface.note(words);

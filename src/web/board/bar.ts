@@ -207,7 +207,7 @@ export class Bar {
     const beside = left + (comes.length > 0 ? place + APART : 0);
     const name = widthOf(first);
     // With half of its room, one still reads how a name begins, and a thumb hits it. Any other word stays whole.
-    const least = first.icon === "name" ? name / 2 : name;
+    const least = first.icon === "name" || first.icon === "several" ? name / 2 : name;
     return share(this.room - PAD * 2 - beside, {
       ...{ name, least, others: others.map(widthOf), more: widthOf(MORE) },
     });

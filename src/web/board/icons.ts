@@ -56,6 +56,10 @@ const DRAWN = {
   edit: '<path d="M4 6.5h6M15 6.5h3M4 15.5h3M12 15.5h6"/><circle cx="12.5" cy="6.5" r="2.3"/><circle cx="9.500" cy="15.5" r="2.3"/>',
   cut: '<circle cx="6" cy="16" r="2.500"/><circle cx="16" cy="16" r="2.500"/><path d="M7.500 14L15 3.500M14.500 14L7 3.500"/>',
   close: '<path d="M6 6l10 10M16 6L6 16"/>',
+  several:
+    '<rect x="6" y="6" width="5" height="5" rx="1.2"/><rect x="12.5" y="10.5" width="4" height="5.5" rx="1.2"/><path d="M3 6V4.500A1.500 1.500 0 014.500 3H6M16 3h1.500A1.500 1.500 0 0119 4.500V6M19 16v1.500a1.500 1.500 0 01-1.500 1.500H16M6 19H4.500A1.500 1.500 0 013 17.500V16M9.500 3h3M9.500 19h3M3 9.500v3M19 9.500v3"/>',
+  row: '<rect x="2.500" y="6" width="4.500" height="10" rx="1.300"/><rect x="8.800" y="6" width="4.500" height="6.500" rx="1.300"/><rect x="15" y="6" width="4.500" height="10" rx="1.300"/><path d="M2.500 3h17"/>',
+  done: '<path d="M4.500 11.500l4.300 4.500 8.700-9.500"/>',
   down: '<path d="M7 9.500l4 4 4-4"/>',
   more: '<path d="M5 11h.01M11 11h.01M17 11h.01" stroke-width="3"/>',
 } as const satisfies Signs & Readonly<Record<string, string>>;

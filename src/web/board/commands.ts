@@ -13,16 +13,21 @@ import {
 } from "#web/board/changes";
 import type { Clipboard } from "#web/board/clipboard";
 import type { Field } from "#web/board/field";
+import { aboutSeveral, addingItems } from "#web/board/several-items";
 import { goThere, manyOfPicked, nameOfPicked, statesOfPicked } from "#web/board/state-items";
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 
 export { bringIntoSight, linesAbove, look, lookFirst, where } from "#web/board/look";
+export { hintsOf } from "#web/board/several-items";
 
 /** What one can do with what is selected. Nothing comes back when that is nothing, or when somebody may only look. */
 export function itemsOf(surface: Surface, field: Field, clipboard: Clipboard): Groups | undefined {
   const about =
-    surface.canDraw && (aboutArrow(surface, field) ?? aboutPicked(surface, field, clipboard));
+    surface.canDraw &&
+    (aboutSeveral({ surface, field, clipboard }) ??
+      aboutArrow(surface, field) ??
+      aboutPicked(surface, field, clipboard));
   const others: Item = {
     ...{ icon: "next", says: "Somewhere else", isSlim: true, isAway: !othersOf(surface) },
     onPress: () => elsewhere(surface),
@@ -101,6 +106,7 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Abou
     calledNow(surface, field, box, words?.says),
     // On a phone, the editor has what it is in its second line, and there is little room beside the name.
     ...(surface.pane.wide < WIDE ? [edit(surface)] : [what]),
+    ...addingItems(surface),
     { icon: "copy", says: "Copy", isSlim: true, onPress: () => clipboard.copy() },
     again,
     gone(surface),

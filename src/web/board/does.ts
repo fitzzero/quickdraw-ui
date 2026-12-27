@@ -8,6 +8,7 @@ import type { Desk, Find, Press } from "#web/board/press";
 import { cursorOf } from "#web/board/stretch";
 import type { Surface } from "#web/board/surface";
 import { arrowFrom, take } from "#web/board/take";
+import { takeSeveral } from "#web/board/take-several";
 
 /**
  * `to` is where the hand has gone since it went down. Nothing comes back when that is nothing with this tool. Then it's
@@ -26,7 +27,7 @@ export function pulled(
     case "push":
       return pan();
     case "select":
-      return take(press, surface, desk, find) ?? pan();
+      return takeSeveral(press, surface, desk) ?? take(press, surface, desk, find) ?? pan();
     case "page":
     case "make":
       return pullOut(press, to, surface, desk);

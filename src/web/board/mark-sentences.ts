@@ -1,5 +1,6 @@
 // The sentences that stand beside the pages.
 import type { Rect } from "#board/rect";
+import { wordsCalled } from "#board/several";
 import type { Field } from "#web/board/field";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
@@ -8,7 +9,7 @@ import type { Surface } from "#web/board/surface";
 const OUT = 6;
 
 export function markSentences(over: Over, surface: Surface, field: Pick<Field, "isAt">): void {
-  const { sentences, noted, hovered } = surface;
+  const { sentences, noted, hovered, several } = surface;
   for (const { id, lines, by, ...one } of sentences.from(over.view.zoom)) {
     // Whoever types one sees it in the field.
     if (field.isAt(id) || by === 0) {
@@ -18,7 +19,7 @@ export function markSentences(over: Over, surface: Surface, field: Pick<Field, "
     over.onBoard(lines, sentences.letters, [rect.x, rect.y], by);
     if (noted === id) {
       over.box(rect, { edge: over.tint.hand, line: 2, out: OUT });
-    } else if (hovered === id) {
+    } else if (hovered === id && !several.includes(wordsCalled(id))) {
       over.ring(rect, OUT);
     }
   }
