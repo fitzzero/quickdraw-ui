@@ -2,10 +2,12 @@
 
 **People and agents draw an app together, as boxes first. The same drawing then runs as the app.**
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/film-still.webp" />
-  <img src="docs/pictures/film.webp" width="830" alt="A hand draws a page on a board: a question, a list of dishes with a button in each row, and a field. The same page wears three looks. Then it runs: somebody votes for pancakes, and their row moves to the top." />
-</picture>
+<p>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/film-still.webp" />
+    <img src="docs/pictures/film.webp" width="830" alt="A hand draws a page on a board: a question, a list of dishes with a button in each row, and a field. The same page wears three looks. Then it runs: somebody votes for pancakes, and their row moves to the top." />
+  </picture>
+</p>
 
 **One language:** a drawing is typed code that the compiler checks, or a short text for a chat. **One engine:** it draws the page with WebGL, and real HTML lies on top for the keyboard, the screen reader and the search of a browser. **Any look:** color, light and depth come last, and no look can move or hide anything. There is no React and no CSS framework in it.
 
