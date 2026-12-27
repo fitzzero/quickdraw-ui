@@ -107,6 +107,8 @@ for (const hand of ["mouse", "finger"] as const) {
   });
 }
 
+/** Browsers round where something ends and where the next one begins, each by itself. Nobody sees so little. */
+const NEARLY = 0.1;
 /** Every button that one can see, with its place in the window, and whether all of its words are there. */
 const buttonsOf = (page: Page) =>
   page
@@ -119,7 +121,7 @@ const buttonsOf = (page: Page) =>
         return {
           name: button.getAttribute("aria-label") ?? "",
           ...{ left, top, right, bottom },
-          isWhole: (words?.scrollWidth ?? 0) <= (words?.clientWidth ?? 0),
+          isWhole: (words?.scrollWidth ?? 0) <= (words?.clientWidth ?? 0) + 1,
         };
       }),
     );
@@ -145,14 +147,14 @@ for (const width of [320, 390, 1280]) {
         expect(Math.min(right - left, bottom - top), name).toBeGreaterThanOrEqual(
           isPhone ? 44 : 36,
         );
+        // So far one of them would have to go to stand beside another one, or above or below it.
         const isApart = buttons
           .slice(0, k)
           .every(
             (other) =>
-              other.right <= left ||
-              right <= other.left ||
-              bottom <= other.top ||
-              other.bottom <= top,
+              Math.min(
+                ...[other.right - left, right - other.left, bottom - other.top, other.bottom - top],
+              ) < NEARLY,
           );
         expect(isApart, name).toBe(true);
       }
@@ -166,14 +168,17 @@ for (const width of [320, 390, 1280]) {
     await expect(board.button("Somewhere else")).toBeVisible();
     await expectWhole();
     // That one goes when somebody selects something else, and no other button moves then.
-    const others = async (): Promise<readonly (readonly number[])[]> =>
+    const others = async (): Promise<readonly number[]> =>
       (await buttonsOf(page))
         .filter(({ name }) => name !== "Somewhere else")
-        .map(({ left, right }) => [left, right]);
+        .flatMap(({ left, right }) => [left, right]);
     const before = await others();
     await board.press(await board.spot("Page", 0.5, 0.95));
     await expect(board.button("Somewhere else")).toHaveCount(0);
-    expect(await others()).toEqual(before);
+    const after = await others();
+    expect(after).toHaveLength(before.length);
+    const moved = after.map((at, k) => Math.abs(at - (before[k] ?? 0)));
+    expect(Math.max(...moved)).toBeLessThan(NEARLY);
     await board.press(await board.spot(`Page.${long}`));
     // Whatever there is no room for is behind "More". On a desk there is room for everything.
     const all = ["What it is", "Delete", "Copy", "On top"];
