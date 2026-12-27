@@ -25,7 +25,7 @@ http://localhost:3061/board/ is a board to draw on, with a mouse or with fingers
 
 http://localhost:3061/together/ has two people at one board, each in a window of their own. There you can cut a line, go on drawing, and put it back. With `?walk`, an agent draws one row of pages after another, and a press on its star follows it.
 
-http://localhost:3061/same/ shows how well the two agree on whatever device opens it: first in numbers, with 2,000 random screens, then as pages that blink between both.
+http://localhost:3061/same/ shows how well the two agree on whatever device opens it: first in numbers, with 2,000 random screens and 200 with a menu at one of their boxes, then as pages that blink between both.
 
 ## The folders
 

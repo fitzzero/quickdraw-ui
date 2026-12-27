@@ -6,7 +6,10 @@ const ONE_LINE = 64;
 const REASONS: readonly (readonly [what: string, is: (box: Box, around?: Box) => boolean])[] = [
   ["solid", ({ thick }) => thick !== undefined],
   ["turned", ({ turned }) => turned !== undefined],
-  ["placed beside another box", ({ near }) => near !== undefined],
+  [
+    "in front of or behind another box",
+    ({ near }) => near?.some(({ side }) => side === "in front of" || side === "behind") === true,
+  ],
   [
     "a field for many lines",
     ({ kind, rest, high = 0 }, around) =>

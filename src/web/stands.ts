@@ -171,16 +171,14 @@ export class Stands {
     const [x, y] = placeBeside(cell, boxes, own, below);
     this.write(element, { ...size, inset: `${y}px auto auto ${x}px`, visibility: "" });
   }
-  /** A browser says these numbers a bit differently when one asks it. So this knows by itself what is new. */
+  /** Only what is new. A browser says these numbers a bit differently when one asks it, so this knows them by itself. */
   private write(element: HTMLElement, next: Placed): void {
-    const before = this.placed.get(element);
-    const isOther = (Object.keys(next) as (keyof Placed)[]).some(
-      (name) => before?.[name] !== next[name],
-    );
-    if (isOther) {
-      Object.assign(element.style, BY_HAND, next);
-      this.placed.set(element, next);
-    }
+    const before: Placed | undefined = this.placed.get(element);
+    const isNew = ([name, value]: readonly [string, string]): boolean =>
+      before?.[name as keyof Placed] !== value;
+    const changed = Object.fromEntries(Object.entries(next).filter(isNew));
+    Object.assign(element.style, before ? {} : BY_HAND, changed);
+    this.placed.set(element, next);
   }
 }
 

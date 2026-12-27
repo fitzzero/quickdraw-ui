@@ -59,6 +59,7 @@ it("says what a page can't show yet", () => {
       Note: field("Note").high(200),
       Line: row({ Find: field("Find").rest, Go: button("Go") }),
       Menu: column.over("Home").below("Line")({ Out: button("Out") }),
+      Dragon: box.over("Home").behind("Ruby"),
     }),
     Gate: service,
   });
@@ -66,7 +67,7 @@ it("says what a page can't show yet", () => {
     "Gold and Coin: solid",
     "Ruby: solid and turned",
     "Plan and Note: a field for many lines",
-    "Menu: placed beside another box",
+    "Dragon: in front of or behind another box",
   ]);
   expect(later(odd, "Gate")).toEqual([]);
 });
