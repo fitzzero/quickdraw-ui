@@ -9,7 +9,7 @@
   </picture>
 </p>
 
-**One language:** a drawing is typed code that the compiler checks, or a short text for a chat. **One engine:** it draws the page with WebGL, and real HTML lies on top for the keyboard, the screen reader and the search of a browser. **Any look:** color, light and depth come last, and no look can move or hide anything. There is no React and no CSS framework in it.
+**One language:** a drawing is typed code that the compiler checks, or a short text for a chat. **One engine:** it draws the page with WebGL, and real HTML lies on top for the keyboard, the screen reader and the search of a browser. **Any look:** color, light and depth come last, and no look can change what is there, or in which order. There is no React and no CSS framework in it.
 
 ## Try it
 
@@ -50,7 +50,7 @@ export default drawing({
 });
 ```
 
-There can be any number of what is `.many`. `.rest` takes the room that the others leave. And an `.example` is only there while somebody draws: code gives the real words.
+`.many` says that there can be any number of them, and `.rest` takes the room that the others leave. An `.example` only shows while somebody draws: code gives the real words.
 
 `main.ts` says what the boxes hold, and what a press does:
 

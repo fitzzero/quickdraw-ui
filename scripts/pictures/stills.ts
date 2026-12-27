@@ -128,7 +128,8 @@ export async function boardStill(browser: Browser, folder: string): Promise<void
     return list ? ([list.x + list.wide / 2, list.y + list.high * 0.8] as const) : [0, 0];
   });
   await page.mouse.click(x, y);
-  await page.mouse.move(640, 745);
+  // Where nothing lights up below it.
+  await page.mouse.move(1230, 300);
   await page.waitForTimeout(800);
   save(await page.screenshot(), "board", folder);
   await context.close();
