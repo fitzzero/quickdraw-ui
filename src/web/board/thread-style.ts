@@ -78,7 +78,8 @@ export const THREAD_STYLE = `
 .word p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .word a { color: var(--hand); }
 .word.asks p { padding-left: 9px; border-left: 2.5px solid var(--hand); }
-.word.goes { opacity: 0.55; transition: opacity 0s 0.3s; }
+.word.goes { animation: pale 0.2s 0.4s both; }
+@keyframes pale { to { opacity: 0.55; } }
 .word.lost > :not(.again) { opacity: 0.55; }
 .word.found { animation: found 1.8s; }
 @keyframes found { 0%, 50% { background: color-mix(in srgb, var(--hand) 24%, transparent); } }

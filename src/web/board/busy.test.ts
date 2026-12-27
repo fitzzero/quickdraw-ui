@@ -88,6 +88,8 @@ it("thinks as soon as somebody has asked it something, until it has answered", (
   busy.ask(CLAUDE);
   // What it was looking at before that is over.
   expect(says(busy)).toBe("is thinking");
+  draws(busy, CLAUDE, "Hoard");
+  expect(says(busy)).toBe("is drawing Hoard");
   busy.answer(CLAUDE);
   expect(says(busy)).toBe("");
   busy.ask(CLAUDE);

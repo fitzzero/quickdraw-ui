@@ -150,11 +150,12 @@ export class ThreadWords {
     }
     return known.word;
   }
-  private headOf({ by, when = 0 }: Said): HTMLElement {
+  private headOf({ by, when = 0, state }: Said): HTMLElement {
     const head = document.createElement("div");
     head.className = "who";
     const [name, time] = [document.createElement("b"), document.createElement("time")];
-    name.textContent = by?.name ?? "You";
+    // The server says one's own name a moment later. So until then there's only room for it.
+    name.textContent = by?.name ?? (state === "goes" ? "\u00a0" : "You");
     time.textContent = timeOf(when);
     if (by) {
       head.innerHTML = by.isAgent ? STAR : "";

@@ -60,9 +60,10 @@ export class Busy {
     }
     this.put(who, "asked", THINKS);
   }
-  /** It has said something. Or nobody has heard what it was asked. */
+  /** It has said something, so what it has drawn is done as well. Or nobody has heard what it was asked. */
   answer(who: Who): void {
     this.put(who, "asked");
+    this.put(who, "draws");
   }
   /** After a while, there's one thing less to say. */
   private put(who: Who, why: Why, says?: string): void {
