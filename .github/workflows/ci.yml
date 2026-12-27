@@ -87,7 +87,17 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
 
       # Through the package's own script, or it would be the browser of another Playwright.
-      - run: bun run browsers --with-deps ${{ matrix.browser }}
+      # When Azure's Ubuntu mirror crawls, drop it and retry from the next mirror in the list.
+      - run: |
+          if ! timeout -k 5 5 bun run browsers --with-deps ${{ matrix.browser }}; then
+            echo "::warning::Ubuntu mirror was slow; switching mirror and retrying"
+            sudo pkill -x apt-get || true
+            for _ in {1..15}; do pgrep -x 'apt-get|dpkg' >/dev/null || break; sleep 1; done
+            sudo pkill -9 -x apt-get || true
+            sudo sed -i '1d' /etc/apt/apt-mirrors.txt
+            sudo dpkg --configure -a
+            bun run browsers --with-deps ${{ matrix.browser }}
+          fi
 
       - run: ${{ matrix.screen }} bun run test:browser --project "${{ matrix.browser }}*" --shard=${{ matrix.shard }}/${{ matrix.total }}
 
