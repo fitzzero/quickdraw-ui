@@ -5,8 +5,6 @@ import { rectOn } from "#web/board/sheets";
 import { type Reach, Snapping } from "#web/board/snapping";
 
 export type { Reach };
-/** A part of a back end can be less wide than a page. */
-const LEAST_PART = 120;
 
 export class PageSnapping extends Snapping {
   private readonly page = new PagePull();
@@ -23,7 +21,7 @@ export class PageSnapping extends Snapping {
   draw(raw: Rect): Rect {
     const put = this.page.put(raw, this.around(), "drawn");
     const wide = { ...put.rect, wide: raw.x + raw.wide - put.rect.x };
-    const stretched = this.edge.stretch(wide, [0], this.around(), LEAST_PART);
+    const stretched = this.edge.stretch(wide, [0], this.around());
     this.click([put, stretched]);
     return stretched.rect;
   }

@@ -206,12 +206,14 @@ export class Following {
     if (!at) {
       return view;
     }
+    const die = surface.die();
     return "point" in at
-      ? watchPoint(view, surface.pane, at.point)
+      ? watchPoint(view, surface.pane, at.point, die)
       : watch(
           view,
           surface.pane,
           at.flatMap((name) => this.rectOf(name) ?? []),
+          die,
         );
   }
   private rectOf(name: string): Rect | undefined {

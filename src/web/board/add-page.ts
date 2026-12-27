@@ -1,5 +1,6 @@
 // Puts something on the board itself: a page, or a part of a back end.
 import { wordFor } from "#board/labels";
+import { PART_WIDE } from "#board/lay";
 import { between, type Point, type Rect } from "#board/rect";
 import type { Thing } from "#board/thing";
 import { pageFrom, PHONE } from "#board/view";
@@ -7,7 +8,7 @@ import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
 
 /** So large a part of a back end is, as long as there is nothing in it. It's never less wide than this. */
-const [EMPTY, LEAST] = [{ wide: PHONE[0], high: 90 }, 120];
+const EMPTY = { wide: PART_WIDE, high: 90 };
 
 /** Selects it, and brings it into sight. Without a thing, it's a page. Says what it's called now. */
 export function addPage(surface: Surface, rect: Rect, thing: Thing): string | undefined {
@@ -17,7 +18,7 @@ export function addPage(surface: Surface, rect: Rect, thing: Thing): string | un
   const box =
     thing === undefined
       ? ({ name, kind: "screen", wide, high } as const)
-      : { name, kind: thing, ...(wide !== PHONE[0] && { wide }) };
+      : { name, kind: thing, ...(wide !== PART_WIDE && { wide }) };
   if (!surface.make([{ do: "add", box }], { places: { [name]: [x, y] } })) {
     return undefined;
   }
@@ -37,7 +38,7 @@ export function pageOfPull(from: Point, to: Point, thing: Thing): Rect {
   const { x, y, wide } = between(from, to);
   return thing === undefined
     ? pageFrom(from, to)
-    : { x, y, wide: Math.max(LEAST, wide), high: EMPTY.high };
+    : { x, y, wide: Math.max(PART_WIDE, wide), high: EMPTY.high };
 }
 /** Its outline, before it's there. */
 export function showPage(over: Over, page: Rect): void {

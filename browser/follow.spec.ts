@@ -134,6 +134,47 @@ test("the view goes along with somebody's mouse, but not with every move of it",
   expect(await isInSight(watched, ["Page 12"])).toBe(true);
 });
 
+test("following an agent brings a button in the lower right of the last page clear of the die", async ({
+  page,
+}) => {
+  const three = [1, 2, 3]
+    .map((k) => `Page ${k}: screen, 390 x 844\n  Save: button "Save", bottom right, 100 wide\n`)
+    .join("\n");
+  await page.setViewportSize({ width: 1280 * 2, height: 800 });
+  const watched = await Watched.open(page, three);
+  const { ben } = watched;
+  for (const half of [1280, 1000]) {
+    await page.setViewportSize({ width: half * 2, height: 800 });
+    await ben.button("Whole board").click();
+    await watched.pass(SOON);
+    await watched.hand({ box: "Page 3.Save", does: "looks" });
+    await ben.button(`Follow ${AGENT}`).click();
+    await watched.pass(SOON * 2);
+    const button = (await watched.where("Page 3.Save")) as {
+      x: number;
+      y: number;
+      wide: number;
+      high: number;
+    };
+    const rectInFrame = (locator: ReturnType<typeof ben.part>) =>
+      locator.evaluate((el) => {
+        const { x, y, width: wide, height: high } = el.getBoundingClientRect();
+        return { x, y, wide, high };
+      });
+    const die = await rectInFrame(ben.part("die"));
+    const tag = await rectInFrame(ben.part("others .tag").filter({ hasText: AGENT }));
+    const hitsDie = (box: { x: number; y: number; wide: number; high: number }): boolean =>
+      box.x < die.x + die.wide &&
+      box.x + box.wide > die.x &&
+      box.y < die.y + die.high &&
+      box.y + box.high > die.y;
+    expect(hitsDie(button), `button at ${half}`).toBe(false);
+    expect(hitsDie(tag), `tag at ${half}`).toBe(false);
+    await ben.button(`You follow ${AGENT}`).click();
+  }
+  expect(ben.errors).toEqual([]);
+});
+
 test("it ends with one's own move, whatever that is", async ({ page }) => {
   const watched = await Watched.open(page, textOf(12));
   const { ada, ben } = watched;

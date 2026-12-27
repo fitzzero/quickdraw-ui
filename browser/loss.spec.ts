@@ -181,6 +181,55 @@ test("stops warming letters when a board loses its graphics card", async ({ page
   expect(board.errors).toEqual([]);
 });
 
+test("tells somebody when the graphics card stays gone, clears when it returns, and stays quiet while trying a page", async ({
+  page,
+}) => {
+  const gone =
+    "The graphics card is gone, and the board can't draw without it. Open this page again.";
+  let board!: Board;
+  const open = async (): Promise<Board> => {
+    board = await Board.with(page, 'Home: screen, 390 x 844\n  Save: button "Save"\n');
+    return board;
+  };
+  await open();
+  await untilBack(page, open, async () => {
+    const say = board.part("say");
+    // One second after an unexpected loss, the sentence stands there until the card comes back.
+    const card = await loseCard(page);
+    await page.waitForTimeout(300);
+    await expect(say).not.toHaveClass(/on/);
+    await expect(say).toHaveClass(/on/, { timeout: 1500 });
+    await expect(say).toHaveText(gone);
+    if (!(await giveBack(card))) {
+      return false;
+    }
+    await expect(say).not.toHaveClass(/on/);
+
+    // While trying a page, the board lets go of its card on purpose: nobody reads the sentence then.
+    await board.choose("Try");
+    await board.press(await board.spot("Home"));
+    await expect(page.locator(".over")).toBeVisible();
+    await page.waitForTimeout(1200);
+    await expect(say).not.toHaveClass(/on/);
+    await page.locator(".over").getByRole("button", { name: "Back to the drawing" }).click();
+    await expect(page.locator(".over")).toHaveCount(0);
+    return true;
+  });
+
+  // With webglcontextcreationerror on a board that can't make a new canvas context, it says so at once.
+  const say = board.part("say");
+  await page.evaluate(() => {
+    HTMLCanvasElement.prototype.getContext = (() =>
+      null) as typeof HTMLCanvasElement.prototype.getContext;
+    const root = document.getElementById("board")?.firstElementChild?.shadowRoot;
+    const canvas = [...(root ?? document).querySelectorAll(".board > canvas")].at(-1);
+    canvas?.dispatchEvent(new Event("webglcontextcreationerror"));
+  });
+  await expect(say).toHaveClass(/on/, { timeout: 300 });
+  await expect(say).toHaveText(gone);
+  expect(board.errors).toEqual([]);
+});
+
 test("lets go of a pull when capture or the window is lost, and clears a half-arrow cursor on Enter", async ({
   page,
   browserName,

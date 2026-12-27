@@ -1,8 +1,8 @@
 // Where somebody is on a board: what they have just drawn, or what their hand is about. An agent has no hand to
 // speak of, so only its strokes say where it is. And the view in which one sees that.
 import { now as addressNow } from "#board/follow";
-import { end, meet, type Point, type Rect, spanOf } from "#board/rect";
-import { clearIn, lookAt, onPane, type Pane, type View } from "#board/view";
+import { common, end, meet, type Point, type Rect, spanOf } from "#board/rect";
+import { avoidDie, clearIn, lookAt, onPane, type Pane, rectOnPane, type View } from "#board/view";
 import type { Hand, Stroke, Who } from "#board/wire";
 import type { Change } from "#bones/act";
 import { around, arrowName, arrowNow, join, nameIn } from "#bones/address";
@@ -134,30 +134,56 @@ const ROOM = 0.04;
 const [READABLE, NOTICED] = [1 / 3, 1.25];
 /** So far away from the edge a point is in sight. */
 const NEAR = 48;
+const DIE_GAP = 12;
 
 /** The view in which one sees all of this. Mostly it's the same one, and then nothing moves. */
-export function watch(view: View, pane: Pane, rects: readonly Rect[]): View {
+export function watch(view: View, pane: Pane, rects: readonly Rect[], die?: Rect): View {
   if (rects.length === 0) {
     return view;
   }
   const all = spanOf(rects);
   const by = Math.max(all.wide, all.high) * ROOM;
-  const best = lookAt(pane, {
-    ...{ x: all.x - by, y: all.y - by, wide: all.wide + by * 2, high: all.high + by * 2 },
-  });
+  const padded = { x: all.x - by, y: all.y - by, wide: all.wide + by * 2, high: all.high + by * 2 };
+  const hitsDie = (at: View): boolean =>
+    Boolean(
+      die &&
+      die.wide > 0 &&
+      die.high > 0 &&
+      rects.some((rect) => common(rectOnPane(at, pane, rect), die) > 0),
+    );
+  const best = avoidDie(
+    pane,
+    die,
+    DIE_GAP,
+    (part) => lookAt(part, padded),
+    (at) => !hitsDie(at),
+  ) as View;
   const isSmall = view.zoom < READABLE && best.zoom > view.zoom * NOTICED;
-  return (isSmall || !isSeen(all, view, pane)) && !isAlike(best, view) ? best : view;
+  return (isSmall || !isSeen(all, view, pane) || hitsDie(view)) && !isAlike(best, view)
+    ? best
+    : view;
 }
 /** The same for a point: only as far as it takes, and from as far away as before. */
-export function watchPoint(view: View, pane: Pane, point: Point): View {
+export function watchPoint(view: View, pane: Pane, point: Point, die?: Rect): View {
   const clear = clearIn(pane);
   const [x, y] = onPane(view, pane, point);
   const outside = (at: number, from: number, to: number): number => {
     const near = Math.min(NEAR, (to - from) / 2);
     return at - Math.max(from + near, Math.min(at, to - near));
   };
-  const across = outside(x, clear.x, end(clear, 0));
-  const down = outside(y, clear.y, end(clear, 1));
+  let across = outside(x, clear.x, end(clear, 0));
+  let down = outside(y, clear.y, end(clear, 1));
+  if (die && die.wide > 0 && die.high > 0) {
+    const [nx, ny] = [x - across, y - down];
+    const inDie =
+      nx > die.x - NEAR && nx < end(die, 0) + NEAR && ny > die.y - NEAR && ny < end(die, 1) + NEAR;
+    if (inDie) {
+      const beside = x - Math.max(clear.x + NEAR, die.x - NEAR);
+      const above = y - Math.max(clear.y + NEAR, die.y - NEAR);
+      [across, down] =
+        Math.hypot(beside, down) <= Math.hypot(across, above) ? [beside, down] : [across, above];
+    }
+  }
   const isIn = Math.abs(across) < 1 && Math.abs(down) < 1;
   return isIn ? view : { ...view, x: view.x + across / view.zoom, y: view.y + down / view.zoom };
 }

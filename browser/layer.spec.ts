@@ -452,3 +452,57 @@ test("while somebody else changes it, one goes on typing, and when it's gone, so
   await expect(layer(ada)).toBeHidden();
   expect([...ada.errors, ...ben.errors]).toEqual([]);
 });
+
+test("holding an arrow in a size field while moving over the board throws nothing, and the ring follows a renamed preview", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  const board = await edit(page, "Hoard.Dragon.Picture");
+  const high = field(board, "High");
+  await high.focus();
+  await page.keyboard.down("ArrowUp");
+  const over = await board.spot("Hoard.Dragon", 0.5, 0.85);
+  await page.mouse.move(over[0], over[1], { steps: 4 });
+  await page.mouse.move(over[0] + 40, over[1] + 20, { steps: 4 });
+  await page.keyboard.up("ArrowUp");
+  await expect(high).toHaveValue("104");
+
+  // Picture's name came from its kind; previewing Button renames it to Button and keeps the selection ring around it.
+  const zoom = (await board.where("Hoard")).wide / 390;
+  await named(board, "What it is: Picture").click();
+  const choice = (await option(board, "Button").boundingBox()) as {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  await page.mouse.move(choice.x + choice.width / 2, choice.y + choice.height / 2, { steps: 3 });
+  await expect
+    .poll(async () => Math.round((await board.where("Hoard.Dragon.Picture")).high / zoom))
+    .toBe(44);
+  const previewed = await board.where("Hoard.Dragon.Picture");
+  // Sample the ring 4 px above the previewed button's upper edge: it has the selection ink (#17181b), not the pale Dragon fill.
+  const shot = await drawn(page);
+  const ringPixel = await page.evaluate(
+    async ([bytes, x, y]) => {
+      const blob = new Blob([new Uint8Array(bytes)], { type: "image/png" });
+      const bmp = await createImageBitmap(blob);
+      const canvas = document.createElement("canvas");
+      [canvas.width, canvas.height] = [bmp.width, bmp.height];
+      const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+      ctx.drawImage(bmp, 0, 0);
+      const by = bmp.width / window.innerWidth;
+      const [r = 255, g = 255, b = 255] = ctx.getImageData(
+        Math.round(x * by),
+        Math.round(y * by),
+        1,
+        1,
+      ).data;
+      return Math.max(r, g, b);
+    },
+    [[...shot], previewed.x + 24, previewed.y - 2] as const,
+  );
+  expect(ringPixel).toBeLessThan(80);
+  await page.keyboard.press("Escape");
+  expect(board.errors).toEqual([]);
+});

@@ -17,6 +17,7 @@ export interface Line {
 export interface BoardRuler extends Ruler {
   /** The lines in which the words of a box stand, once it's laid out. */
   readonly linesOf: (part: Part, at: number) => readonly Line[];
+  readonly wideOf: Widths;
 }
 
 /**
@@ -46,6 +47,7 @@ export function newRuler(widths: Widths): BoardRuler {
       return wordsAt(part, at).linesIn((part.w[at] ?? 0) - padX * 2 - lead);
     },
     wide: (part, at) => wordsAt(part, at).wide,
+    wideOf: widths,
     lines: (part, at, room) => wordsAt(part, at).linesIn(room).length,
     // On a board nobody gives a list its rows, and nothing has a scroll bar.
     rows: () => [],
