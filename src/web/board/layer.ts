@@ -188,14 +188,14 @@ export class Layer {
     }
   }
   show(all: AboutBox): void {
-    const { path, box, stands, isSpoken, isRow, looks, states, flags, others } = all.about;
+    const { path, box, stands, isSpoken, isRow, looks, states, flags, others, lines } = all.about;
     this.lines.name.element.setAttribute("aria-label", "Name");
     this.head(box.kind ?? "box", box.name, path);
     this.fill(all);
     this.only({
       ...{ "": true, kind: true, size: true, remark: true, flags: flags.length > 0 },
       ...{ part: all.part !== undefined, words: isSpoken },
-      ...{ rows: isRow !== undefined, looks: looks !== undefined },
+      ...{ rows: isRow !== undefined, looks: looks !== undefined, lines: lines !== undefined },
       ...{ screens: box.kind === "screen", places: stands !== undefined },
       ...{ state: states !== undefined, more: others.length > 0 },
       made: all.made !== undefined,
@@ -228,6 +228,9 @@ export class Layer {
     lines.looks.show((looks?.states ?? []).map((id) => ({ id, says: id, isOn: id === looks?.is })));
     lines.newLook.show("", "New state");
     lines.sizes.forEach((one, way) => one.show(sizes[way as 0 | 1], box.kind));
+    if (about.lines) {
+      lines.count.show(about.lines);
+    }
     const screens = Object.keys(SCREENS) as readonly Screen[];
     lines.screens.show(screens.map((id) => ({ id, says: id, isOn: isScreen(box, id) })));
     if (stands) {

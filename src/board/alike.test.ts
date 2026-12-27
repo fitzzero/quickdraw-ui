@@ -93,6 +93,23 @@ it.each<[what: string, other: string, isAlike: boolean]>([
   expect(pathsLike(tree, "Home.Card")).toEqual(isAlike ? [`Other.${name}`] : []);
 });
 
+it("knows fields apart that have other lines. How high a page makes one is its own", () => {
+  const field = (name: string, says: string): string => `${name}: screen
+  Say: field "Write"${says}
+`;
+  const tree = read(
+    [
+      field("Home", ", up to 5 lines"),
+      field("Shop", ", 300 wide, up to 5 lines, right"),
+      field("Cart", ", 5 lines"),
+      field("Pay", ""),
+      field("Plain", ", 90 high"),
+    ].join(""),
+  );
+  expect(pathsLike(tree, "Home.Say")).toEqual(["Shop.Say"]);
+  expect(pathsLike(tree, "Pay.Say")).toEqual(["Plain.Say"]);
+});
+
 it("says what is on in only one of them, and an empty box counts by the name that somebody has chosen", () => {
   const tree = read(`Home: screen
   Nav

@@ -59,6 +59,8 @@ const PLACE = (value: unknown): boolean => PLACES.some((place) => place === valu
 const TAKES: Readonly<Record<string, Spec>> = Object.assign(Object.create(null), {
   wide: { min: 1, checks: [NUMBER] },
   high: { min: 1, checks: [NUMBER] },
+  lines: { min: 1, checks: [NUMBER] },
+  linesUpTo: { min: 1, checks: [NUMBER] },
   thick: { min: 1, checks: [NUMBER] },
   over: { min: 1, checks: [WORDS] },
   at: { min: 1, checks: [PLACE] },

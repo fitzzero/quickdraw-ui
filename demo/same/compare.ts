@@ -1,15 +1,16 @@
 // Lays a page out twice, once by the browser and once by our own layout, and compares every box. It also
 // asks a board where the lines of all words end, because a board has no HTML that it could ask.
-import { type BoardRuler, type Line, newRuler as newBoardRuler } from "#board/letters";
 import type { Tree } from "#bones/tree";
 import type { Part } from "#engine/given";
 import { layOut } from "#engine/layout";
 import { type Cell, prepare } from "#engine/page";
 import type { Skin } from "#skin/skin";
 import { sizes } from "#twin/css";
-import { newRuler, type WebRuler } from "#web/ruler";
+import { newRuler } from "#web/ruler";
 import { Twin } from "#web/twin";
-import { newWidths } from "#web/widths";
+import { newBoard, type Text, textsOf } from "./texts";
+
+export type { Text } from "./texts";
 
 export type Place = readonly [left: number, top: number, wide: number, high: number];
 export interface Difference {
@@ -18,14 +19,6 @@ export interface Difference {
   readonly by: number;
   readonly browser: Place;
   readonly ours: Place;
-}
-/** Words in a box, as the page has them and as a board has them. */
-export interface Text {
-  readonly words: string;
-  /** Whether every line ends at the same letter. */
-  readonly isSame: boolean;
-  /** How far apart the two are about how wide the words are in one piece. */
-  readonly by: number;
 }
 export interface Compared {
   readonly boxes: number;
@@ -39,13 +32,11 @@ export interface Compared {
  * each of the page, a browser rounds every line of a text, and that adds up in a long one.
  */
 const CLOSE = 0.5;
-/** In less room than this, hardly a word fits, and every browser does something else then. */
-const LEAST = 60;
 
 export class Comparison {
   private readonly root = document.createElement("div");
   private readonly sheet = document.createElement("style");
-  private readonly board = newBoardRuler(newWidths());
+  private readonly board = newBoard();
   private readonly skin: Skin;
   /** It needs a place on a page, or the browser wouldn't lay anything out. */
   constructor(place: HTMLElement, skin: Skin) {
@@ -70,8 +61,26 @@ export class Comparison {
     const ruler = newRuler(twin);
     layOut(twin.part, ruler, { wide, high });
     const texts = [...textsOf(twin, [ruler, this.board], twin.part)];
-    return { ...summed([...boxesOf(twin, twin.part)]), texts };
+    const all = [...boxesOf(twin, twin.part)];
+    if (writeIn(twin)) {
+      // It's the same ruler, so whatever it still knows from before has to be true.
+      layOut(twin.part, ruler, { wide, high });
+      all.push(...boxesOf(twin, twin.part));
+    }
+    return { ...summed(all), texts };
   }
+}
+/** Somebody writes two lines more into each field that grows. Says whether any of them is higher by that. */
+function writeIn(twin: Twin): boolean {
+  const { root, fields } = twin;
+  for (const field of root.querySelectorAll("textarea")) {
+    const spot = twin.boxAt(field.parentElement);
+    if (spot && fields.grows(spot)) {
+      field.value += "\nand\nmore";
+      fields.note(spot);
+    }
+  }
+  return fields.hasGrown();
 }
 export function summed(all: readonly Difference[]): Omit<Compared, "texts"> {
   const worst = all.reduce<Difference | undefined>(
@@ -128,28 +137,3 @@ export const placeOf = ({ x, y, w, h }: Part, { at }: Cell): Place => [
   w[at] ?? 0,
   h[at] ?? 0,
 ];
-
-/**
- * All words that are there and stand in lines. Those in a field are always one, whatever it says. And those of a picture are
- * only heard, because one sees no more than their first letter.
- */
-function* textsOf(
-  twin: Twin,
-  [page, board]: readonly [WebRuler, BoardRuler],
-  part: Part,
-): Generator<Text> {
-  for (const { at, box, holds, look } of part.list.cells) {
-    const words = part.words[at] ?? "";
-    const room = (part.w[at] ?? 0) - look.padX * 2 - look.lead;
-    for (const row of part.isThere[at] ? twin.rowsAt(part, at) : []) {
-      yield* textsOf(twin, [page, board], row);
-    }
-    const hasLines = !holds && box.kind !== "field" && box.kind !== "picture";
-    if (part.isThere[at] && words !== "" && hasLines && room >= LEAST) {
-      const isSame = endsOf(page.linesOf(part, at).lines) === endsOf(board.linesOf(part, at));
-      yield { words, isSame, by: Math.abs(page.wide(part, at) - board.wide(part, at)) };
-    }
-  }
-}
-const endsOf = (lines: readonly Pick<Line, "from" | "to">[]): string =>
-  lines.map(({ from, to }) => `${from}-${to}`).join();

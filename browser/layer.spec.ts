@@ -281,10 +281,15 @@ test("one finds every line with keys alone, and gets back to the board", async (
   await expect(field(board, "What it says")).toHaveValue("Buy");
   await page.keyboard.press("Tab");
   await expect(named(board, "Only an example")).toBeFocused();
-  // The nine places are one stop, and the arrows go through them.
-  for (let k = 0; k < 5; k++) {
+  // Its size has four stops, and only a field has the two after them. The nine places are one, and the arrows go through them.
+  for (let k = 0; k < 4; k++) {
     await page.keyboard.press("Tab");
   }
+  await page.keyboard.press("Tab");
+  await expect(named(board, "Up to")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(field(board, "Lines")).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(named(board, "Middle left")).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(named(board, "Top left")).toBeFocused();

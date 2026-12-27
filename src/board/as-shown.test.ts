@@ -90,6 +90,20 @@ Face
   });
 });
 
+it("is as high as its lines when it's a field that says how many, also when its page makes it higher", () => {
+  const tree = read(`Home: screen, 390 x 844
+  Six: same as Six
+  Grows: same as Grows, rest
+  High: same as High, 200 high
+Six: field "Write", 6 lines
+Grows: field "Write", up to 5 lines
+High: field "Write"
+`);
+  expect(["Six", "Grows", "High"].map((name) => saysSize(tree, name)[1])).toEqual([
+    ...["154, as its lines", "44, as its lines", "200, as on Home"],
+  ]);
+});
+
 it("knows which pages show it, also inside of another part", () => {
   const tree = read(`Home: screen
   Bar: same as Bar

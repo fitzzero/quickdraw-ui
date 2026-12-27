@@ -9,6 +9,7 @@ Here they were fifteen. The last one is a step of a presentation, such as `step 
 - **Marks won against Blocks,** the other wording, with all of its words. Only one choice was clear: states. In Blocks they have a line of their own, `state empty`, and Claude's small model took it for a box. The other three models read both wordings equally well. So apart from states, the words of Blocks would do as well.
 - **`row` and `column` in typed code** came out of the first round. Nothing said that a plain box stacks its insides, and in back ends Claude's models mostly put them side by side. Gemini's never needed the word. Now nobody has to guess. The short text shows it by its lines.
 - **`example` is a word like `on`,** because it comes and goes without touching the words. Said as `example "Ada"`, it read a bit worse, and models drew less with `such as "Ada"`.
+- **`6 lines` and `up to 5 lines`** were read right at first sight by a small model, and written right as well. They're one fact, so a field never says both.
 - **A menu has a line on the page, with an example.** Without it, Claude's small model wrote `Menu: below More` and forgot that it lies `over Home`: right in 1 of 20 answers, and with the line in 46 of 50.
 - **Both read equally well.** The short text is the shortest, and typed code takes a quarter more tokens. HTML takes twice as many, and JSON four times.
 

@@ -65,15 +65,18 @@ function placeOn(
   const isHeld = isNumber || (isAlong ? cell.box.rest === true : cell.sits[1] === "fill");
   return { page: page.screen, wide, high: isHeld ? high : undefined };
 }
-/** What the box says itself counts more. One that is only as high as what is in it goes on being that. */
+/** What the box says itself counts more, such as the lines of a field. One that is only as high as its content stays that. */
 export function leastOn(box: Box, shown: Shown | undefined): Least {
   const own = leastOf(box);
-  return shown
-    ? {
-        ...{ wide: box.wide ?? shown.wide, high: box.high ?? shown.high ?? own.high },
-        page: [shown.page, shown.high === undefined ? undefined : shown.page],
-      }
-    : own;
+  if (!shown) {
+    return own;
+  }
+  const { page, wide } = shown;
+  const high = box.lines === undefined ? shown.high : undefined;
+  return {
+    ...{ wide: box.wide ?? wide, high: box.high ?? high ?? own.high },
+    page: [page, high === undefined ? undefined : page],
+  };
 }
 /** A page on which one sees this box, also when it's only there in another state, or lies on top. */
 export const laySeeing = (tree: Tree, page: string, means: Means, path?: string): Laid =>

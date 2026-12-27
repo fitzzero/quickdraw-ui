@@ -134,6 +134,13 @@ const mistakes: readonly Mistake[] = [
     { name: "List", high: 300, wide: 200 },
   ],
   [
+    "the rest, and lines in the same direction",
+    [{ name: "Say", kind: "field", rest: true, lines: { upTo: 5 } }],
+    "Home.Say",
+    `"Say" can't take the rest and be up to 5 lines high`,
+    { name: "Say", kind: "field", lines: { upTo: 5 } },
+  ],
+  [
     "the rest, and a place in the same direction",
     [{ name: "List", rest: true, at: "left middle" }],
     "Home.List",
@@ -353,6 +360,7 @@ it("knows when a box can take the rest", () => {
   // The other direction is free.
   expect(wrongIn(inRow, { high: 40, at: "top" })).toEqual([]);
   expect(wrongIn({}, { wide: 40, at: "right" })).toEqual([]);
+  expect(wrongIn(inRow, { kind: "field", lines: 6 })).toEqual([]);
   expect(wrongIn(inRow, { wide: 40 })).toEqual([`"Main" can't take the rest and be 40 wide`]);
   expect(wrongIn(inRow, { at: "top middle" })).toHaveLength(1);
   expect(wrongIn({ scrolls: true }, {})).toEqual([

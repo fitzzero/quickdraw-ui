@@ -20,6 +20,7 @@ Whatever you select has all of it at the left: what it is, what it says and whet
 
 - **"States" draws what a box looks like when it's empty, loading or refused.** The small words at its corner switch between them. Until you press one, you see the first that has something in it, such as the rows of a list, and no errors. Which one you look at is only in your own window, and no server hears of it. When somebody else, or an agent, draws in a state that you don't see, its word lights up for a moment.
 - **"Many" says that it can be there any number of times.**
+- **"Lines" is for a field:** a number says how many lines high it is. With "Up to", it has one line at first, and grows up to so many while somebody writes.
 - **A selected row or column shows how it works:** a plain line beside a box that is as large as its content, a number beside one that has one, and a spring beside whatever takes the rest. The mouse on such a line says what a press makes of it, and the page shows it.
 
 ## Several at once

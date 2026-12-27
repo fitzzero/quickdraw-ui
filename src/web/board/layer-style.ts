@@ -53,6 +53,8 @@ export const LAYER_STYLE = `
 .layer .by { width: 100%; height: 20px; margin: -4px 0 3px; padding: 0 4px 0 0; border-radius: 5px; font-size: 11px; line-height: 14px; color: var(--soft); }
 .layer .by:empty::before { content: "this number"; }
 .layer .by:disabled { background: none; cursor: default; }
+.so-many { display: flex; align-items: center; gap: 6px; }
+.layer .so-many input { font-variant-numeric: tabular-nums; }
 .stands { display: flex; gap: 6px; align-items: flex-start; }
 .stands > div:last-child { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .pad { display: grid; flex: none; grid-template-columns: repeat(3, 22px); gap: 2px; padding: 4px; border-radius: 8px; background: ${FIELD}; }

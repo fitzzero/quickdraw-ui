@@ -186,6 +186,21 @@ Lamp: 40 x 90
 `,
   ],
   [
+    "says how many lines a field has, and the page how it takes the rest",
+    "Home.Foot.Say",
+    `Home: screen
+  Foot: row
+    Say: field "Write a message", up to 5 lines, rest
+    Send: button, bottom
+`,
+    `Home: screen
+  Foot: row
+    Say: same as Say, rest
+    Send: button, bottom
+Say: field "Write a message", up to 5 lines
+`,
+  ],
+  [
     "is still a row of many, and the part is one of them",
     "Home.List.Row",
     `Home: screen
