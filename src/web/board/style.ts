@@ -66,9 +66,9 @@ svg {
   user-select: text; -webkit-user-select: text;
 }
 .choose input::placeholder { color: var(--soft); opacity: 0.8; }
-.list { grid-template-columns: 1fr 1fr; }
+.list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .list button { flex-direction: row; justify-content: start; height: 34px; padding: 0 10px; font-size: 14px; }
-.list button span { white-space: nowrap; text-align: start; }
+.list button span { overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
 .list svg { display: none; }
 .list:has(input:focus) > button:first-of-type { background: color-mix(in srgb, var(--hand) 14%, transparent); }
 .list [role="heading"] {

@@ -155,6 +155,37 @@ test("typing finds a page, and Enter goes to it", async ({ page }) => {
   expect(board.errors).toEqual([]);
 });
 
+for (const { width, height } of [DESK, PHONE]) {
+  test(`a long name in the list ends with dots, and cuts off no other one: ${width} pixels`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const long = "They say who somebody is";
+    const names = ["Frame", "Frame phone", long, "Not found phone"];
+    const pages = names.map((name) => `${name}: screen, 390 x 844\n`);
+    const board = await Board.with(page, pages.join("\n"));
+    await board.button("Pages").click();
+    const list = await board.part("choose").boundingBox();
+    const [left, right] = [list?.x ?? 0, (list?.x ?? 0) + (list?.width ?? 0)];
+    const wide = new Set<number>();
+    for (const name of names) {
+      const button = board.button(name);
+      const lies = await button.boundingBox();
+      wide.add(Math.round(lies?.width ?? 0));
+      expect(lies?.x, name).toBeGreaterThanOrEqual(left);
+      expect((lies?.x ?? 0) + (lies?.width ?? 0), name).toBeLessThanOrEqual(right);
+      // Whoever wants to read all of it stays there with the mouse.
+      await expect(button).toHaveAttribute("title", name);
+      const words = button.locator("span");
+      await expect(words).toHaveCSS("text-overflow", "ellipsis");
+      const isWhole = await words.evaluate((one) => one.scrollWidth <= one.clientWidth);
+      expect(isWhole, name).toBe(name !== long);
+    }
+    // Both columns are as wide, whatever the pages are called.
+    expect(wide.size).toBe(1);
+  });
+}
+
 test("with the keyboard alone one opens the list, goes through it, and closes it again", async ({
   page,
 }) => {
