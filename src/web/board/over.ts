@@ -69,13 +69,18 @@ export class Over {
   part(
     seen: Rect,
     rect: Rect,
-    look: { readonly line: number; readonly round?: number; readonly isCrossed?: boolean },
+    look: {
+      readonly line: number;
+      readonly edge: Color;
+      readonly round?: number;
+      readonly isCrossed?: boolean;
+    },
   ): void {
-    const { composer, density, tint } = this;
+    const { composer, density } = this;
     const [left, top] = [seen.x * density, seen.y * density];
     const [right, bottom] = [left + seen.wide * density, top + seen.high * density];
     const place = composer.places.add(0, 0, density, { left, top, right, bottom, round: 0 });
-    composer.shapes.box(rect, { ...look, place, fill: 0, edge: tint.hand });
+    composer.shapes.box(rect, { ...look, place, fill: 0 });
   }
   /** Around what is below the mouse. */
   ring(rect: Rect, out: number): void {

@@ -5,7 +5,7 @@ import { center, end, holds, other, type Point, type Rect, size, start } from "#
 import { under } from "#board/under";
 import { onPane } from "#board/view";
 import type { Letters } from "#skin/skin";
-import { leadsSeen, wordsOf } from "#web/board/arrows";
+import { arrowNear } from "#web/board/arrow-words";
 import { type Grip, gripsFor, hasGrip } from "#web/board/grips";
 import { isBelow, rectOn, seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
@@ -132,22 +132,13 @@ export function noteAt(surface: Surface, at: Point, { near, least }: Reach): str
  * or ends so near belongs to the page, too.
  */
 export const BESIDE = 28;
-/** The name of the arrow at this point of the window: by its words, or by its line where nothing else can be taken. */
-export function leadAt(
+/** The name of the arrow at this point of the window. A line can be taken only where nothing else can. */
+export const leadAt = (
   surface: Surface,
   at: Point,
   { near }: Reach,
-  { lettering, titles }: Measure,
   target: Target | undefined,
-): string | undefined {
-  const [point, by] = [surface.pointAt(at), (near + 2) / surface.view.zoom];
-  const found = leadsSeen(surface).filter((lead) => {
-    const words = wordsOf(surface, lead, (text) => lettering.wideOf(text, titles));
-    const isOn = !target?.isThing && lead.pieces.some((piece) => holds(piece, point, by));
-    return isOn || (words && holds(words, at, 2));
-  });
-  return found.at(-1)?.name;
-}
+): string | undefined => arrowNear(surface, at, target?.isThing ? 0 : near + 2);
 /** The page that a finger is about to pull into, from right beside it. */
 export function pageAhead(surface: Surface, [x, y]: Point, [toX, toY]: Point): Sheet | undefined {
   const near = BESIDE / surface.view.zoom;

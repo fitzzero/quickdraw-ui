@@ -224,7 +224,7 @@ export class Hand {
     const measure = desk.measure();
     const target = targetAt(surface, at, reach, measure);
     return {
-      ...{ noted, target, led: leadAt(surface, at, reach, measure, target) },
+      ...{ noted, target, led: leadAt(surface, at, reach, target) },
       edges: desk.canDraw ? edgesAt(surface, at, reach) : [],
     };
   }

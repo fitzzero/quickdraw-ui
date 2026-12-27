@@ -19,7 +19,7 @@ import { around, arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
 import type { Act } from "#web/board/act";
 import type { Choice } from "#web/board/choice";
 import { type Looks, Sentences } from "#web/board/sentences";
-import { rectOn, saysSame, type Sheet, Sheets } from "#web/board/sheets";
+import { rectOn, saysSame, type Sheet, sheetIn, Sheets } from "#web/board/sheets";
 
 /** Whoever shows the board. */
 export interface Ears {
@@ -64,7 +64,10 @@ export class Surface {
   choice: Choice | undefined;
   /** Whether one may draw here, or only look. */
   canDraw = true;
-  private looks: Looks;
+  /** How everything looks right now, and how wide words are. */
+  looks: Looks;
+  /** How much one sees of an arrow only because somebody else has just drawn it, from 0 to 1. */
+  shareOfNew: (name: string) => number = () => 0;
 
   constructor(wire: ConstructorParameters<typeof Strokes>[0], looks: Looks, ears: Ears) {
     this.looks = looks;
@@ -174,7 +177,7 @@ export class Surface {
     return entryAt(this.copy.shown, path) !== undefined;
   }
   sheetNamed(name: string | undefined): Sheet | undefined {
-    return this.sheets.all.find((sheet) => sheet.name === name);
+    return sheetIn(this.sheets, name);
   }
   /** The page at this point of the board, or the nearest one that is so near. */
   sheetAt([x, y]: Point, near = 0): Sheet | undefined {
