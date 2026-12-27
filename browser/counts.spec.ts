@@ -189,15 +189,15 @@ test("a frame around several is one picture for each move, and nothing goes on a
   );
   // Below them, where the board is free.
   const [x, y] = await middleOf(page, "Shop");
-  const low = y + 300;
+  const low = y + 335;
   await page.mouse.move(x, low);
   await rests(page);
   await page.mouse.down();
-  await page.mouse.move(x - 40, low - 20, { steps: 3 });
+  await page.mouse.move(x - 40, low - 10, { steps: 3 });
   await rests(page);
   await costs(page, () => page.waitForTimeout(500), NOTHING);
-  // One that takes nothing more, and one that takes a page.
-  await costs(page, () => page.mouse.move(x - 60, low - 30), PICTURE);
+  // One that takes nothing yet, one that takes a page, and one that takes two.
+  await costs(page, () => page.mouse.move(x - 60, low - 15), PICTURE);
   await costs(page, () => page.mouse.move(x - 60, y), PICTURE);
   await costs(page, () => page.mouse.move(x - 260, y), PICTURE);
   await page.mouse.up();
