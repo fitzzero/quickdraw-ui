@@ -29,6 +29,10 @@ const DRAWN = {
   say: '<path d="M4 4.5h14v10h-8l-4 3.5v-3.5H4z"/>',
   next: '<path d="M4 8h10l-3-3M18 14H8l3 3"/>',
   top: '<path d="M3 12l8 4 8-4M3 15.5l8 4 8-4" opacity=".45"/><path d="M11 3l8 4-8 4-8-4z"/>',
+  states:
+    '<rect x="3" y="3.5" width="16" height="11" rx="2.5"/><path d="M6.5 18.5h.01M11 18.5h.01M15.5 18.5h.01" stroke-width="2.6"/>',
+  many: '<rect x="3" y="3" width="16" height="6" rx="2"/><path d="M4 13h14" opacity=".6"/><path d="M4 17.5h14" opacity=".3"/>',
+  go: '<path d="M4 11h13.5M12 5.5l5.5 5.5-5.5 5.5"/>',
   again: '<rect x="3" y="3" width="11" height="11" rx="2.5"/><path d="M15.5 11.5v8M11.5 15.5h8"/>',
   copy: '<path d="M8 8h11v11H8zM14 3H3v11"/>',
   paste: '<path d="M7.5 5H4.5v14h13V5h-3"/><path d="M7.5 3h7v4h-7z"/>',

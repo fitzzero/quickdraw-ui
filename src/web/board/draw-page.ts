@@ -88,3 +88,13 @@ export function addPage(surface: Surface, rect: Rect): void {
     surface.reveal(rect);
   }
 }
+/** Another page: as large as the last one, or as fits the window, and where there is room for it. */
+export function newPage(surface: Surface): void {
+  const { pane, view, sheets } = surface;
+  const last = sheets.all.at(-1);
+  const isTall = pane.wide < 700;
+  const { wide, high } = last ? sizeOf(last.box) : pageFrom([0, 0], isTall ? [1, 2] : [2, 1]);
+  const rect = { x: view.x - wide / 2, y: view.y - high / 2, wide, high };
+  addPage(surface, surface.freePlace(rect));
+}
+const sizeOf = ({ wide = 390, high = 844 }: { wide?: number; high?: number }) => ({ wide, high });

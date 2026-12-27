@@ -1,6 +1,5 @@
 // What the bar shows: what is selected, and what one can do with it. And the two things that are about the
 // whole board.
-import { pageFrom, reveal } from "#board/view";
 import { arrowAt, entryAt } from "#bones/address";
 import type { Groups, Item } from "#web/board/bar";
 import {
@@ -13,24 +12,14 @@ import {
   whatItCouldBe,
 } from "#web/board/changes";
 import type { Clipboard } from "#web/board/clipboard";
-import { addPage } from "#web/board/draw-page";
+import { newPage } from "#web/board/draw-page";
 import type { Field } from "#web/board/field";
 import { look } from "#web/board/look";
 import { pagesOf } from "#web/board/pages";
+import { goThere, manyOfPicked, nameOfPicked, statesOfPicked } from "#web/board/state-items";
 import type { Surface } from "#web/board/surface";
 
 export { bringIntoSight, look, lookFirst, where } from "#web/board/look";
-
-/** Another page: as large as the last one, or as fits the window, and where there is room for it. */
-function newPage(surface: Surface): void {
-  const { pane, view, sheets } = surface;
-  const last = sheets.all.at(-1);
-  const isTall = pane.wide < 700;
-  const { wide, high } = last ? sizeOf(last.box) : pageFrom([0, 0], isTall ? [1, 2] : [2, 1]);
-  const rect = { x: view.x - wide / 2, y: view.y - high / 2, wide, high };
-  addPage(surface, surface.freePlace(rect));
-}
-const sizeOf = ({ wide = 390, high = 844 }: { wide?: number; high?: number }) => ({ wide, high });
 
 /**
  * What is always there, then what is about the selection, and at the end what comes and goes. What there is no
@@ -55,9 +44,9 @@ export function itemsOf(surface: Surface, field: Field, clipboard: Clipboard): G
     return [back, aboutAll(surface, field, clipboard), pagesOf(surface)];
   }
   const { picked } = surface;
-  // The first one only comes for a box, and the second one for a page. Nothing else has to leave them any room.
+  // The first two only come for a box, and the last one for a page. Nothing else has to leave them any room.
   const all: Item = { ...backToAll(surface), isAway: !surface.sheetNamed(picked) };
-  return [back, about, picked === undefined ? [] : [others, all]];
+  return [back, about, picked === undefined ? [] : [others, goThere(surface), all]];
 }
 const aboutAll = (surface: Surface, field: Field, clipboard: Clipboard): Groups[1] => [
   { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
@@ -78,7 +67,7 @@ const saySomething = (surface: Surface, field: Field): Item => ({
   onPress: () => {
     const { picked, talk } = surface;
     if (picked === undefined) {
-      writeInTheMiddle(surface, field);
+      field.writeInTheMiddle();
     } else if (talk) {
       talk.begin(picked);
     } else {
@@ -87,14 +76,6 @@ const saySomething = (surface: Surface, field: Field): Item => ({
     }
   },
 });
-/** With a page there, it's the nearest place beside that. */
-function writeInTheMiddle(surface: Surface, field: Field): void {
-  const { view, pane } = surface;
-  const [wide, high] = [200, surface.sentences.letters.line];
-  const [x, y] = surface.freeSpot({ x: view.x - wide / 2, y: view.y - high / 2, wide, high });
-  surface.goTo(reveal(view, pane, { x, y, wide, high }, 0));
-  field.writeOn([x, y]);
-}
 /** Whoever has gone to a page can go back from there, and then nothing is selected, as before. */
 const backToAll = (surface: Surface): Item => ({
   ...{ ...wholeBoard(surface), id: "back" },
@@ -133,6 +114,7 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Grou
   if (!box && !words) {
     return undefined;
   }
+  const says = box ? nameOfPicked(surface, box.name) : (words?.says ?? "");
   const change = (): void =>
     picked === undefined ? field.change(noted ?? "") : field.write(picked, "", true);
   const what: Item = {
@@ -148,12 +130,14 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Grou
     onPress: () => onTop(surface),
   };
   return [
-    { icon: "name", says: box?.name ?? words?.says ?? "", isName: true, onPress: change },
+    { icon: "name", says, isName: true, onPress: change },
     what,
     saySomething(surface, field),
     gone(surface),
     { icon: "again", says: "One more", isOff: !box, onPress: () => duplicate(surface) },
     top,
+    statesOfPicked(surface, field),
+    manyOfPicked(surface),
     { icon: "copy", says: "Copy", isMore: true, onPress: () => clipboard.copy() },
     { ...paste(clipboard), isMore: true },
   ];
