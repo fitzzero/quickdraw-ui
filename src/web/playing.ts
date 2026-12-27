@@ -10,6 +10,14 @@ export type { Filled } from "#draw/fill";
 export type { Skin } from "#skin/skin";
 export interface Options {
   readonly skin: Skin;
+  /**
+   * Where somebody was on this page before, as `place()` has said it. It begins there, as `show` does. But in a page that a
+   * build wrote, whoever has scrolled, pressed or typed before this code came stays where they are.
+   *
+   * That page can have a script of its own that scrolls a list even earlier. It then says at the element that scrolls how far
+   * that was, `list.dataset.scrolled = list.scrollTop`, so nobody takes it for a hand.
+   */
+  readonly at?: Place | undefined;
   /** The browser draws the page, and the engine stays out of it. */
   readonly isPlain?: boolean;
   /** Called when the engine takes over, and when it lets go. */

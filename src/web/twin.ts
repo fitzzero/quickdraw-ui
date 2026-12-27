@@ -82,6 +82,9 @@ export class Twin {
   /** How far each box was scrolled when somebody looked last. */
   private readonly scrolled = new WeakMap<Element, number>();
 
+  /** The page was there before its code, as a build had written it. So somebody may have used it already. */
+  readonly isTaken: boolean;
+
   /** Takes over the page that is in there already, as a build may have written it, or writes it. */
   constructor(root: HTMLElement, page: Page, values: unknown, faces?: Faces) {
     this.root = root;
@@ -89,7 +92,8 @@ export class Twin {
     this.faces = faces;
     this.part = newPart(page);
     this.fill(this.part, values);
-    if (!this.join(this.part, this.main)) {
+    this.isTaken = this.join(this.part, this.main);
+    if (!this.isTaken) {
       // There was none, or one that an older build wrote.
       this.main?.remove();
       root.insertAdjacentHTML("beforeend", pageHtml(page, this.part, this.rowsHtml));
