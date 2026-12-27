@@ -27,6 +27,7 @@ const usesKey = ({ key, target, defaultPrevented }: KeyboardEvent): boolean =>
 
 export class TriedPage {
   private readonly onLeave: (() => void) | undefined;
+  private readonly leastOf: Try["leastOf"];
   private readonly over = new AbortController();
   private readonly trial: Trial;
   private readonly shell: Shell;
@@ -43,10 +44,10 @@ export class TriedPage {
 
   constructor(
     home: HTMLElement,
-    { tree, page, skin, stateOf, from, cover, onThere, onLeave }: Try,
+    { tree, page, skin, stateOf, leastOf, from, cover, onThere, onLeave }: Try,
   ) {
     const { signal } = this.over;
-    [this.skin, this.onLeave] = [skin, onLeave];
+    [this.skin, this.onLeave, this.leastOf] = [skin, onLeave, leastOf];
     this.shell = new Shell(home, { skin, cover }, onLeave, signal);
     const { edge, frame, root } = this.shell;
     const onSay = (what: string): void => edge.say(what);
@@ -116,7 +117,7 @@ export class TriedPage {
   private hold(): void {
     const [first] = this.page.cells;
     if (first) {
-      this.frame.hold(first.box);
+      this.frame.hold(first.box, this.leastOf?.(first.box.name));
     }
   }
   /**

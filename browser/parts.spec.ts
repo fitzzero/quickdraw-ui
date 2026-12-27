@@ -315,6 +315,28 @@ test("whoever tries a page finds the menu at its button, also when that is in a 
   }
 });
 
+test("a part that somebody tries is as large as on the board", async ({ page }) => {
+  const trying = await Trying.board(page, {
+    text: `Home: screen, 1000 x 700, row
+  Side: 200 wide
+  Main: rest
+    Card: same as Card
+Card: row
+  Who: text "Ada", rest
+  Go: button
+`,
+    places: { Home: [0, 0], Card: [0, 900] },
+  });
+  const { board } = trying;
+  const zoom = (await board.where("Home")).wide / 1000;
+  const { wide } = await board.where("Card");
+  // It fills the room on its page: all but the side, the room around it and the one between them.
+  expect(wide / zoom).toBeCloseTo(1000 - 24 - 200 - 10 - 24, 0);
+  await trying.start("Card");
+  await expect.poll(async () => (await trying.main.boundingBox())?.width).toBeCloseTo(742, 0);
+  await trying.back.click();
+  await trying.isBack();
+});
 test("in an app with 30 pages and 90 parts, one press does it for all of them", async ({
   page,
 }) => {

@@ -1,9 +1,9 @@
 // Several boxes or pages that a hand deletes at once. What one of them has given to another one goes along with that.
 import { now } from "#board/follow";
 import { type Given, goes, gone, type Gone, whereTo } from "#board/gone";
-import { tiedAgain } from "#board/ties";
+import { loosened, tiedAgain } from "#board/ties";
 import type { Change } from "#bones/act";
-import { entryAt, isIn } from "#bones/address";
+import { entryAt, isIn, nameIn } from "#bones/address";
 import { change } from "#bones/change";
 import { pointingInto } from "#bones/edit";
 import type { Tree } from "#bones/tree";
@@ -12,7 +12,19 @@ import type { Tree } from "#bones/tree";
 export function goneTogether(tree: Tree, paths: readonly string[]): Gone {
   const [only, ...more] = paths;
   const all = only !== undefined && more.length === 0 ? gone(tree, only) : inTurn(tree, paths);
-  return { ...all, changes: [...all.changes, ...tiedAgain(tree, all.changes, paths)] };
+  const changes = [...all.changes, ...tiedAgain(tree, all.changes, paths)];
+  const says = [all.says, sayLoose(loosened(tree, changes))].filter((one) => one !== undefined);
+  return { ...all, changes, says: says.length > 0 ? says.join(" ") : undefined };
+}
+/** A menu whose button came from a part that is gone. Its page still shows the button, so nobody would know why. */
+function sayLoose([first, ...more]: readonly string[]): string | undefined {
+  if (first === undefined) {
+    return undefined;
+  }
+  const what = `"${nameIn(first)}" on "${first.split(".")[0]}"`;
+  return more.length > 0
+    ? `${what} and ${more.length} more stand at nothing any more.`
+    : `${what} stands at nothing any more.`;
 }
 /** One after another. What only they need of each other goes along with them. */
 function inTurn(tree: Tree, paths: readonly string[]): Gone {

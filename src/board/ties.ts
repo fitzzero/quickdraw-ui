@@ -61,6 +61,26 @@ export function tiedAgain(
   return doneOf(change(after, says));
 }
 
+/**
+ * What stands at nothing any more after these changes, although its page still shows what it stood at. A part has gone to one
+ * of its pages, and no other page can say where something is that stands on that one.
+ */
+export function loosened(before: Tree, changes: readonly Change[]): readonly string[] {
+  if (!entries(before).some(({ box }) => box.near)) {
+    return [];
+  }
+  const { tree: after, moved } = change(before, changes);
+  const has = new Map(tiesOn(after, after.boxes));
+  const seen = new Set(
+    after.boxes.flatMap((page) => read(after, page, undefined).nodes.map(pathOf)),
+  );
+  return tiesOn(before, before.boxes).flatMap(([path, { near = [] }]) => {
+    const at = now(path, moved);
+    const isLoose = entryAt(after, at) && near.length > 0 && !has.get(at)?.near;
+    return isLoose && near.some(({ to }) => seen.has(now(to, moved))) ? [at] : [];
+  });
+}
+
 /** Where a box stands that one sees at this path. In a borrowed part, that's in there. */
 function homeOf(tree: Tree, seen: string): string {
   const [page = "", ...names] = seen.split(".");
