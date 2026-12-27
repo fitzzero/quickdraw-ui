@@ -32,7 +32,7 @@ export const rowsOn = ({ sheets, sentences }: Surface): readonly RowCluster[] =>
  * on the board. So the view goes away until those fit as well.
  */
 function viewOf(
-  { pane, sentences }: Surface,
+  { pane, sentences }: Pick<Surface, "pane" | "sentences">,
   pages: readonly Rect[],
   ids: readonly string[],
 ): View | undefined {
@@ -67,7 +67,7 @@ function wholeOf(surface: Surface): View | undefined {
     pane,
     die,
     DIE_GAP,
-    (part) => viewOf({ pane: part, sentences } as Surface, pages, ids),
+    (part) => viewOf({ pane: part, sentences }, pages, ids),
     (view) =>
       !die ||
       ![...sheets.all.map(rectOn), ...sentences.from(view.zoom).map(({ rect }) => rect)].some(
