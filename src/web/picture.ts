@@ -36,8 +36,10 @@ interface Kept extends Drawn {
   down: number;
 }
 /** Only a row that stands beside another one begins between two pixels. While a page moves, nothing is rounded. */
-const between = (at: number, { isMoving }: View): number =>
-  isMoving ? 0 : Math.round((at % 1) * 1024) / 1024;
+function between(at: number, { isMoving }: View): number {
+  const fine = Math.round(at * 1024) / 1024;
+  return isMoving ? 0 : fine - Math.floor(fine);
+}
 /** So often a picture begins anew at most. */
 const MOST = 9;
 export class Picture implements Scene {
