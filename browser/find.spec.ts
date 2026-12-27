@@ -19,6 +19,18 @@ async function openApp(page: Page, hand: Hand = "mouse", browserName = "chromium
   const { text, beside } = appInRows();
   return Board.with(page, text, beside.places, hand === "finger", beside);
 }
+/**
+ * The clock of this board stands still, and time only passes by `board.pass`, for the presses of a hand as well. So it's
+ * all the same how quick a machine is.
+ */
+async function still(page: Page, open: () => Promise<Board>): Promise<Board> {
+  await page.clock.install({ time: new Date("2026-01-01T10:00:00") });
+  const board = await open();
+  await page.clock.pauseAt(new Date("2026-01-01T11:00:00"));
+  board.pass = (milliseconds) => page.clock.runFor(milliseconds);
+  await board.pass(1000);
+  return board;
+}
 /** What is selected, as the bar says it. */
 const isPicked = (board: Board, says: string): Promise<void> =>
   expect(board.part("bar").getByRole("button", { name: `Name: ${says}` })).toHaveCount(1);
@@ -78,7 +90,7 @@ for (const [hand, { width, height }] of HANDS) {
     page,
     browserName,
   }) => {
-    const board = await openApp(page, hand, browserName);
+    const board = await still(page, () => openApp(page, hand, browserName));
     await board.button("Whole board").click();
     const before = await board.where("High scores");
     // On this spot of the page there is a small box, but from here nobody means that one.
@@ -86,15 +98,11 @@ for (const [hand, { width, height }] of HANDS) {
     await board.press(at);
     await isPicked(board, "High scores");
     expect(await board.where("High scores")).toEqual(before);
-    // A mouse has to be quick for that, and a finger needn't hurry. One more that comes right after that still belongs
-    // to it, and takes nothing of what lies there by then.
-    if (hand === "mouse") {
-      await page.mouse.click(...at, { clickCount: 3 });
-    } else {
-      for (const type of ["touchStart", "touchEnd", "touchStart", "touchEnd"] as const) {
-        await board.fingers(type === "touchStart" ? [at] : [], type);
-      }
-    }
+    // A mouse has to be quick for the second one, and a finger needn't hurry.
+    await board.pass?.(hand === "mouse" ? 200 : 2000);
+    await board.press(at);
+    // One more right after that still belongs to it, and takes nothing of what lies there by then.
+    await board.press(at);
     const near = await board.where("High scores");
     expect(near.wide).toBeGreaterThan(width * 0.8);
     expect([near.x > 0, near.x + near.wide < width]).toEqual([true, true]);
@@ -140,19 +148,24 @@ test.describe("with movement", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
   test("one press too many doesn't stop the view on its way to a page", async ({ page }) => {
-    const board = await openApp(page);
-    const [x, y] = await board.spot("High scores", 0.55, 0.13);
-    await page.mouse.click(x, y, { clickCount: 3, delay: 20 });
-    const wide = async (): Promise<number> => (await board.where("High scores")).wide;
-    await expect.poll(wide).toBeGreaterThan(DESK.width * 0.8);
+    const board = await still(page, () => openApp(page));
+    const wideNow = async (): Promise<number> => (await board.where("High scores")).wide;
+    const [far, at] = [await wideNow(), await board.spot("High scores", 0.55, 0.13)];
+    await board.press(at);
+    await board.press(at);
+    // By now the view is on its way.
+    const wide = await wideNow();
+    expect([wide > far * 1.5, wide < DESK.width * 0.7], `${wide}`).toEqual([true, true]);
+    await board.press(at);
+    await board.pass?.(2000);
+    expect(await wideNow()).toBeGreaterThan(DESK.width * 0.8);
     await isPicked(board, "High scores");
     await expect(page.getByRole("textbox")).toHaveCount(0);
     // A bit later, a press there is one for the board again.
-    await page.waitForTimeout(500);
-    await page.mouse.click(x, y);
-    await expect(board.part("bar").getByRole("button", { name: "Name: High scores" })).toHaveCount(
-      0,
-    );
+    await board.press(at);
+    await expect(board.part("bar").getByRole("button", { name: /^Name: / })).toHaveCount(1);
+    await expect(board.button("Name: High scores")).toHaveCount(0);
+    expect(board.errors).toEqual([]);
   });
 });
 
@@ -346,11 +359,12 @@ test("a heading changes right where one reads it from afar", async ({ page }) =>
 test("whoever may only look finds a page, too, and goes there from afar", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 760 });
   const all = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `Page ${k}: screen, 1280 x 800\n`);
-  const [ada] = await Board.together(page, all.join("\n"));
+  const ada = await still(page, async () => (await Board.together(page, all.join("\n")))[0]);
   await page.evaluate(() => {
     const { seats } = window as unknown as { seats: { let: (canDraw: boolean) => void }[] };
     seats[0]?.let(false);
   });
+  await ada.pass?.(200);
   await expect(ada.part("bar")).toHaveText("Whole boardPages");
   const afar = await ada.where("Page 4");
   await ada.button("Pages").click();
@@ -359,7 +373,9 @@ test("whoever may only look finds a page, too, and goes there from afar", async 
   const near = await ada.where("Page 4");
   expect(near.wide).toBeGreaterThan(afar.wide * 2);
   await ada.button("Whole board").click();
-  await page.mouse.dblclick(...(await ada.spot("Page 2", 0.5, 0.5)));
+  const at = await ada.spot("Page 2", 0.5, 0.5);
+  await ada.press(at);
+  await ada.press(at);
   expect((await ada.where("Page 2")).wide).toBeCloseTo(near.wide, 0);
   await expect(page.getByRole("textbox")).toHaveCount(0);
   expect(ada.errors).toEqual([]);
