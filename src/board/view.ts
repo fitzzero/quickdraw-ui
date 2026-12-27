@@ -153,6 +153,13 @@ export function freePlace(page: Rect, all: readonly Taken[], view: View, pane: P
   }
   return { ...page, x: best[0], y: best[1] };
 }
+/** So large that all of a board is in sight. */
+const EVERYWHERE: Pane = { wide: 1e9, high: 1e9, top: 0, bottom: 0, side: 0 };
+/** The same for whoever has no window. Then only how near it is counts. */
+export function freeNear(rect: Rect, all: readonly Taken[]): Point {
+  const { x, y } = freePlace(rect, all, { x: rect.x, y: rect.y, zoom: 1 }, EVERYWHERE);
+  return [Math.round(x), Math.round(y)];
+}
 /** Whether they are far enough from each other in this direction. A place right at the gap is one. */
 const isApart = (page: Rect, one: Taken, way: 0 | 1): boolean =>
   start(page, way) >= end(one, way) + one.gap[way] - 0.01 ||

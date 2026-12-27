@@ -1,0 +1,22 @@
+I'm adding a Settings page for desktop and one for phone, each with a profile name field, two switches, and a save button, and putting them in their own row at the bottom.
+
+```
+add Settings page: screen, 1280 x 800, row
+  Sidebar: same as Chats page.Sidebar
+  Main: rest
+    Head: row
+      "Settings": title, rest
+    Form: rest, scrolls
+      Profile: text "Profile"
+      Name: field "Display name"
+      Alerts: text "Notifications"
+      "Email alerts": switch
+      "Sound": switch
+      Save: button "Save changes"
+add Settings phone: screen, 390 x 844
+  Bar: 64 high, row
+    Back: button "Back"
+    Title: title "Settings", rest
+  Form: same as Settings page.Form, rest
+line up: Settings page, Settings phone
+```

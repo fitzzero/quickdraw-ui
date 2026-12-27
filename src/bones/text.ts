@@ -18,8 +18,10 @@ import {
 } from "#bones/words";
 
 /** A drawing as short text. What `readText` makes of it says the same. */
-export function writeText(tree: Tree): string {
-  const shorten: Shorten = (address, withScreen) => short(tree, address, withScreen);
+export const writeText = (tree: Tree): string =>
+  writeWith(tree, (address, withScreen) => short(tree, address, withScreen));
+/** The same with other addresses than the shortest ones. */
+export function writeWith(tree: Tree, shorten: Shorten): string {
   const lines = entries(tree).flatMap(({ box, path, parent }, k) => {
     const line = "  ".repeat(path.split(".").length - 1) + sayBox(box, shorten);
     return box.kind === "screen" && !parent && k > 0 ? ["", line] : [line];

@@ -1,0 +1,141 @@
+// A box goes out of a board as a text, and comes in again on this board or on another one.
+import { readFileSync } from "node:fs";
+import { expect, it, vi } from "vitest";
+import { clipHere, clipOf } from "#board/clip";
+import { oddTree, withSame } from "#board/drawings";
+import { lookOf } from "#board/looks";
+import { type Drawn, pasted, type Target } from "#board/paste";
+import { Dice } from "#board/robot";
+import type { Lies } from "#board/rows";
+import { entryAt } from "#bones/address";
+import { change } from "#bones/change";
+import { readText, writeText } from "#bones/text";
+import { type Box, entries, equal, type Tree } from "#bones/tree";
+import Lair from "../../drawings/lair";
+import NightPost from "../../drawings/night-post";
+import OneChat from "../../drawings/one-chat";
+
+vi.setConfig({ testTimeout: 60_000 });
+
+const EMPTY: Tree = { boxes: [], arrows: [] };
+const APP = readText(readFileSync(new URL("app.txt", import.meta.url), "utf8")).tree;
+const DEMOS: readonly (readonly [string, Tree])[] = [
+  ["a lair", Lair],
+  ["the night post", NightPost],
+  ["one chat", OneChat],
+  ["an app", APP],
+];
+
+const sizeOf: Lies["sizeOf"] = (page, tree) => {
+  const { wide = 390, high = 844 } = tree.boxes.find(({ name }) => name === page) ?? {};
+  return { wide, high };
+};
+const on = (tree: Tree): Lies => ({ tree, places: new Map(), notes: [], sizeOf });
+/** Far from all pages. */
+const HERE: Target = { at: [-9000, -9000] };
+/** What a text does on this board. It has to do something. */
+function draws(tree: Tree, text: string, target = HERE, own?: string): Drawn {
+  const made = pasted(on(tree), text, target, () => "note", own);
+  if ("says" in made) {
+    throw new Error(`${made.says}\n${text}`);
+  }
+  return made;
+}
+/** The board after that. All of it can be done and taken back. */
+function after(tree: Tree, { changes }: Drawn, what = ""): Tree {
+  const { tree: next, wrong, did } = change(tree, changes);
+  expect(wrong, what).toEqual([]);
+  const back = [...did].reverse().flatMap((one) => one.back);
+  expect(equal(change(next, back).tree, tree), what).toBe(true);
+  return next;
+}
+/** Somebody can write it down and read it again. */
+function readsAgain(tree: Tree, what: string): void {
+  const again = readText(writeText(tree));
+  expect(again.wrong, what).toEqual([]);
+  expect(equal(again.tree, tree), what).toBe(true);
+}
+
+const seenOf = (tree: Tree, page: string): ReadonlyMap<string, string> =>
+  lookOf(tree, entryAt(tree, page)?.box as Box);
+/** What one sees of a page, whatever it's called. In a back end, a box says its name. */
+function looks(tree: Tree, page: string): unknown {
+  return [...seenOf(tree, page)].map(([over, look]) => {
+    const [isThere, x, y, w, h, words, cells] = JSON.parse(look) as unknown[][];
+    const [[own, , ...facts] = [], ...others] = cells as unknown[][];
+    const said = words?.map((one, k) => (k === 0 ? String(one).replace(page, "") : one));
+    return [over.slice(page.length), own, facts, others, said, isThere, x, y, w, h];
+  });
+}
+
+it.each(DEMOS)("each page of %s looks the same on an empty board", (_, tree) => {
+  for (const { name } of tree.boxes) {
+    const text = clipOf(tree, name);
+    const next = after(EMPTY, draws(EMPTY, text), name);
+    // It's all that is there, and it says the same again.
+    expect(next.boxes.map((box) => box.name)).toEqual([name]);
+    expect(clipOf(next, name)).toBe(text);
+    expect(looks(next, name), name).toEqual(looks(tree, name));
+  }
+});
+
+it.each(DEMOS)("each box of %s says the same on an empty board", (_, tree) => {
+  // An app has a thousand of them. Every third one is enough there.
+  for (const { path, box } of entries(tree).filter((_one, k) => tree !== APP || k % 3 === 0)) {
+    const text = clipOf(tree, path);
+    const { changes } = draws(EMPTY, text, HERE, clipHere(tree, path));
+    const [first, ...others] = clipOf(change(EMPTY, changes).tree, box.name).split("\n");
+    const [was, ...before] = text.split("\n");
+    expect(others, path).toEqual(before);
+    // On an empty board there is nothing that it could lie over.
+    expect(first, path).toBe(
+      box.over === undefined
+        ? was
+        : was?.replace(/(: |, )over [^,]+/, "").replace(/^([^:,]+), /, "$1: "),
+    );
+  }
+});
+
+it.each(DEMOS)("each page of %s stands beside itself and looks the same", (_, tree) => {
+  for (const { name } of tree.boxes) {
+    const made = draws(tree, clipOf(tree, name), HERE, clipHere(tree, name));
+    const next = after(tree, made, name);
+    readsAgain(next, name);
+    const again = made.picks ?? "";
+    expect(next.boxes.map((box) => box.name)).toEqual([
+      ...tree.boxes.map((box) => box.name),
+      again,
+    ]);
+    // It still repeats the same parts, and doesn't bring any of its own.
+    const count = (page: string): number =>
+      entries(next).filter(({ path }) => path.startsWith(`${page}.`)).length;
+    expect(count(again), name).toBe(count(name));
+    expect(looks(next, again), name).toEqual(looks(tree, name));
+    for (const { name: other } of tree.boxes) {
+      const isSame = [...seenOf(tree, other)].every(
+        ([over, seen]) => seenOf(next, other).get(over) === seen,
+      );
+      expect(isSame, `${other} beside a second ${name}`).toBe(true);
+    }
+  }
+});
+
+it("any box of any drawing goes out and comes in, here and elsewhere", () => {
+  for (let seed = 1; seed <= 2000; seed++) {
+    const dice = new Dice(seed);
+    const tree = seed % 2 === 0 ? oddTree(dice) : withSame(dice, oddTree(dice));
+    const other = seed % 3 === 0 ? tree : oddTree(dice);
+    const { path } = dice.pick(entries(tree));
+    const into = dice.next() < 0.5 ? dice.pick(entries(other)).path : undefined;
+    const target: Target = { at: [dice.from(-900, 900), dice.from(-900, 900)], into };
+    const [plain, own] = [clipOf(tree, path), clipHere(tree, path)];
+    const made = pasted(on(other), plain, target, () => "note", own);
+    expect(made, `${seed}: ${plain}`).not.toHaveProperty("says");
+    const what = `${seed}: ${path}, into ${into}\n${plain}`;
+    const next = after(other, made as Drawn, what);
+    if (seed % 5 === 0) {
+      // That takes longer than all the rest.
+      readsAgain(next, what);
+    }
+  }
+});

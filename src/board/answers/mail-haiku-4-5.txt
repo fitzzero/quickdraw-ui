@@ -1,0 +1,9 @@
+I add a virus-scanning service and quarantine queue: incoming mail from readers passes through a filter, with clean letters routed to normal processing and infected ones isolated.
+
+```
+add Mill.Filter: service
+add Quarantine: queue
+add Reader app -> Filter: sends letter as mail
+add Filter -> Ombra: if clean, hands over
+add Filter -> Quarantine: if virus detected, isolates
+```

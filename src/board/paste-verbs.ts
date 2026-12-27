@@ -1,0 +1,127 @@
+// Lines that change a board, as somebody writes them who has read the language once. Which text is meant that way, and
+// what is forgiven: a capital, an arrow without its verb, and a name that only a later line adds.
+import { readSideAxis } from "#board/settle";
+import { splitColonFree } from "#board/split-lines";
+import { seek } from "#bones/address";
+import { asksIn, isPlace } from "#bones/lines";
+import { readArrow, type WrongLine } from "#bones/text";
+import type { Tree } from "#bones/tree";
+import { bare, head, readFact, split } from "#bones/words";
+
+const VERB = /^(line\s+up|put|write|add|set|move|rename|remove)(?=[\s:]|$)\s*/i;
+/** These are only about a board. No box is ever called so, and `tellBoard` knows them with a capital. */
+const ON_BOARD = new Set(["line up", "put", "write"]);
+const IN_QUOTES = /^"(?:[^"\\]|\\.)*"$/;
+
+/** What stands behind a verb. */
+interface Rest {
+  readonly subject: string;
+  readonly parts: readonly string[];
+  readonly isQuoted: boolean;
+  /** Whether it names something that is on the board. */
+  readonly isThere: boolean;
+  readonly tree: Tree;
+}
+const isSide = (part: string): boolean =>
+  readSideAxis(part) !== undefined || /^(?:at|on) /i.test(part);
+const saysMore = ({ parts }: Rest): boolean =>
+  parts.some((part) => isPlace(part) || isSide(part) || readFact(part.replace(/^not? /, "")));
+/** What it takes so that a line with this verb surely is one. "Add a map later" begins with a verb, too. */
+const SURE: Readonly<Record<string, (rest: Rest) => boolean>> = {
+  add: saysMore,
+  set: saysMore,
+  move: saysMore,
+  put: ({ parts }) => parts.some(isSide),
+  write: ({ isQuoted, parts }) => isQuoted && parts.some(isSide),
+  rename: ({ isQuoted, isThere, parts }) => (isQuoted || isThere) && parts.length === 1,
+  remove: ({ isQuoted, isThere, parts }) => (isQuoted || isThere) && parts.length === 0,
+  "line up": ({ isQuoted, subject, parts, tree }) =>
+    isQuoted ? parts.length > 0 : subject === "" && parts.some((name) => isOn(tree, name)),
+};
+const isOn = (tree: Tree, name: string): boolean => typeof seek(tree, bare(name)) === "object";
+
+/** Whether a line surely changes something. Between ``` marks, its verb says enough. */
+export function isChange(said: string, tree: Tree, isMarked: boolean): boolean {
+  const { word, verb, rest } = verbOf(said);
+  if (verb === "") {
+    return false;
+  }
+  const [subject, about] = splitUp(rest, tree);
+  const [isThere, isQuoted] = [isOn(tree, subject), IN_QUOTES.test(subject)];
+  // A page can be called "Add card".
+  if (word !== verb && !ON_BOARD.has(verb) && !isThere && !isQuoted) {
+    return false;
+  }
+  const isArrow = readArrow(rest) !== undefined;
+  return (
+    isMarked ||
+    isArrow ||
+    SURE[verb]?.({ subject, parts: split(about), isQuoted, isThere, tree }) === true
+  );
+}
+/** The box that a line is about, and what it says about it. Some leave out the colon between them. */
+function splitUp(rest: string, tree: Tree): readonly [string, string] {
+  const [subject, about] = head(rest);
+  const free = about === "" ? splitColonFree(rest) : undefined;
+  return free && (IN_QUOTES.test(free[0]) || isOn(tree, free[0])) ? free : [subject, about];
+}
+function verbOf(said: string): {
+  readonly word: string;
+  readonly verb: string;
+  readonly rest: string;
+} {
+  const [all = "", word = ""] = VERB.exec(said) ?? [];
+  const verb = word.toLowerCase().replace(/\s+/, " ");
+  return { word: word.replace(/\s+/, " "), verb, rest: said.slice(all.length).trim() };
+}
+
+/** One of several such lines as it was meant. `isFirst` is for one that is in no other box. */
+export function meant(said: string, isFirst: boolean): string {
+  const { word, verb } = verbOf(said);
+  if (verb !== "") {
+    return isFirst && !ON_BOARD.has(verb) ? verb + said.slice(word.length) : said;
+  }
+  const parts = split(head(said)[1]);
+  const isBox = parts.length > 0 && parts.every((part) => readFact(part));
+  return readArrow(said) !== undefined || (isFirst && isBox) ? `add ${said}` : said;
+}
+
+/**
+ * A line can name what only a later one adds. So whatever can't be done yet goes once more behind all others, for as
+ * long as that helps. What is wrong in the end has the number that its line has in the text.
+ */
+export function inAnyOrder<T extends { readonly wrong: readonly WrongLine[] }>(
+  lines: readonly string[],
+  tell: (lines: string) => T,
+): T {
+  const inOrder = (all: readonly number[]): string => all.map((k) => lines[k]).join("\n");
+  let order: readonly number[] = lines.map((_, k) => k);
+  let told = tell(inOrder(order));
+  while (told.wrong.length > 0) {
+    const next = lateLast(order, inOrder(order), told.wrong);
+    const then = tell(inOrder(next));
+    if (then.wrong.length >= told.wrong.length) {
+      break;
+    }
+    [told, order] = [then, next];
+  }
+  const wrong = told.wrong.map(({ line, what }) => ({ line: (order[line - 1] ?? 0) + 1, what }));
+  return { ...told, wrong };
+}
+/** The same lines with those behind all others that can't be done. A box goes with all that is in it. */
+function lateLast(
+  order: readonly number[],
+  text: string,
+  wrong: readonly WrongLine[],
+): readonly number[] {
+  const isWrong = new Set(wrong.map(({ line }) => line));
+  const late = asksIn(text)
+    .map(({ line, below }) => [line, ...below.map((row) => row.line)])
+    .filter((own) => own.some((line) => isWrong.has(line)))
+    .flat();
+  const isLate = new Set(late);
+  return [
+    ...order.filter((_, k) => !isLate.has(k + 1)),
+    ...late.map((line) => order[line - 1] ?? 0),
+  ];
+}

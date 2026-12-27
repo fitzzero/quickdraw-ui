@@ -1,0 +1,119 @@
+// What somebody pastes on a board: lines with which an agent changes it, a drawing, or any other text. That one stands
+// on the board as a sentence.
+import { byBoxes, byOwn } from "#board/paste-boxes";
+import { byLines } from "#board/paste-lines";
+import type { Point } from "#board/rect";
+import { laySpots, type Lies, wordsSize } from "#board/rows";
+import { freeNear, WORDS_GAP } from "#board/view";
+import type { Beside } from "#board/wire";
+import type { Change } from "#bones/act";
+
+/** Where something goes that somebody pastes. */
+export interface Target {
+  /** The point of the board below the mouse. Pages go near it, and everything else into the page that is there. */
+  readonly at: Point;
+  /** The address of the box that is selected. Whatever is no page goes in there instead. */
+  readonly into?: string | undefined;
+}
+/** What it does. All of it is one step. */
+export interface Drawn {
+  readonly changes: readonly Change[];
+  readonly beside: Beside;
+  /** What it's about, by the address of a box, or by the number of a sentence. */
+  readonly picks?: string;
+}
+/** Nothing can be done with it, and this says why. */
+export interface Says {
+  readonly says: string;
+}
+
+/** So many letters somebody still reads as one sentence. */
+const MOST = 300;
+
+/**
+ * What a pasted text does here. `says` is for the person when nothing can be done. `own` is the same as `clipHere` has
+ * written it, if somebody has copied it on a board.
+ */
+export function pasted(
+  lies: Lies,
+  text: string,
+  target: Target,
+  newId: () => string,
+  own?: string,
+): Drawn | Says {
+  const again = own === undefined ? undefined : byOwn(lies, own, target);
+  if (again) {
+    return again;
+  }
+  const said = text.replaceAll(/\r\n?/g, "\n");
+  const blocks = blocksIn(said);
+  const isMarked = blocks.length > 0;
+  const written = isMarked ? blocks.join("\n\n") : said;
+  let why: Says | undefined;
+  // A chat can have put other quotes into it. But a name can have such quotes as well.
+  for (const one of new Set([typed(written), written])) {
+    const made = byLines(lies, one, isMarked, newId) ?? byBoxes(lies, one, isMarked, target);
+    if (made && "changes" in made) {
+      return made;
+    }
+    why ??= made;
+  }
+  return why ?? asSentence(lies, said, target.at, newId);
+}
+
+/** What stands between ``` marks, block by block, each from the left on. Without the last mark, it's all that follows. */
+function blocksIn(text: string): readonly string[] {
+  const blocks: string[][] = [];
+  let open: string | undefined;
+  for (const line of text.split("\n")) {
+    const [, mark = "", about = ""] = /^\s*(`{3,})([^`]*)$/.exec(line) ?? [];
+    const isEnd = open !== undefined && mark.length >= open.length && about.trim() === "";
+    if (mark !== "" && open === undefined) {
+      open = mark;
+      blocks.push([]);
+    } else if (isEnd) {
+      open = undefined;
+    } else if (open !== undefined) {
+      blocks.at(-1)?.push(line);
+    }
+  }
+  return blocks.filter((lines) => lines.some((line) => line.trim() !== "")).map(fromTheLeft);
+}
+/** In a list, a whole block stands further in. */
+function fromTheLeft(lines: readonly string[]): string {
+  const least = lines
+    .filter((line) => line.trim() !== "")
+    .reduce((so, line) => Math.min(so, line.length - line.trimStart().length), Infinity);
+  return lines.map((line) => line.slice(least)).join("\n");
+}
+
+/** Something in quotes stays as it is. Behind the others: what a chat makes of quotes, of an arrow and of a space. */
+const SET = /"(?:[^"\\\n]|\\.)*"|[“„]([^“”„\n]*)[”“]|(→|[–—]>)|[\u00a0\u2007\u202f]/g;
+/** The same as somebody types it who has only the usual keys. */
+const typed = (text: string): string =>
+  text.replaceAll(SET, (all, words: string | undefined, arrow: string | undefined) => {
+    if (words !== undefined) {
+      return `"${words.replaceAll('"', String.raw`\"`)}"`;
+    }
+    return arrow ? "->" : all.length > 1 ? all : " ";
+  });
+
+function asSentence(lies: Lies, text: string, [x, y]: Point, newId: () => string): Drawn | Says {
+  // Nothing else of what one can't see goes along.
+  const says = text
+    .replaceAll(/[^\P{Cc}\n\t]/gu, "")
+    .replaceAll("\t", "  ")
+    .trim();
+  if (says === "") {
+    return { says: "There are no words in it that one could paste." };
+  }
+  if ([...says].length > MOST) {
+    return { says: "That's no drawing, and too long for a sentence." };
+  }
+  const { wide, high } = wordsSize(says);
+  const pages = laySpots(lies).filter(({ note }) => !note);
+  const taken = pages.map((page) => ({ ...page, gap: WORDS_GAP }));
+  const at = freeNear({ x, y: y - high / 2, wide, high }, taken);
+  const id = newId();
+  return { changes: [], beside: { notes: [{ id, says, at }] }, picks: id };
+}

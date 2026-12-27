@@ -1,0 +1,8 @@
+I'll add a "Leave chat" button that opens the existing confirmation dialog, and organize all pages with numbered row headings.
+
+```
+add "Leave chat": button, after "Delete chat"
+add Leave chat -> Confirm: opens
+line up "1 Chats": Chats page
+line up "2 Chat": Chat page, Chat phone
+```
