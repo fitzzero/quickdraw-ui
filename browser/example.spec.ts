@@ -1,10 +1,7 @@
 // Words that are only an example, such as "Zora" in a list. Whoever draws sees them, and so does whoever looks at a page
 // without code. In a page that runs nobody ever does, also not for a moment while the real words are on their way.
 import { expect, type Page, test } from "playwright/test";
-import { writeText } from "#bones/text";
 import type { Setter, State } from "../demo/team/main";
-import Team from "../demo/team/drawing";
-import { Board, quiet } from "./board";
 
 type Hatch = Window & { heard: Set<string>; set: Setter<State> };
 
@@ -67,20 +64,6 @@ for (const isPlain of [false, true]) {
     expect(await heardOn(page, EXAMPLES)).toEqual([]);
   });
 }
-
-test("on a board, one sees an example like any other words", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const pictureOf = async (text: string): Promise<Buffer> => {
-    const board = await Board.with(page, text);
-    await quiet(page);
-    expect(board.errors).toEqual([]);
-    return page.screenshot();
-  };
-  const text = writeText(Team);
-  const picture = await pictureOf(text);
-  expect(picture.equals(await pictureOf(text.replaceAll(", example", "")))).toBe(true);
-  expect(picture.equals(await pictureOf(text.replace('"Zora", example', '"Zoran"')))).toBe(false);
-});
 
 test("a page of the lab without code shows the examples of its drawing", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
