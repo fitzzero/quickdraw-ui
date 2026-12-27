@@ -10,7 +10,7 @@ const NAMES = new Map<Kind, string>([
   ["toggle", "switch"],
   ["model", "3D model"],
 ]);
-const nameOf = (kind: Kind): string => NAMES.get(kind) ?? kind;
+export const nameOf = (kind: Kind): string => NAMES.get(kind) ?? kind;
 /** Whoever writes the name from the code is understood as well. */
 const kindOf = (word: string): Kind | undefined =>
   KINDS.find((kind) => kind === word || nameOf(kind) === word);

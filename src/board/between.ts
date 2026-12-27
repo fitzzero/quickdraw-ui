@@ -5,7 +5,7 @@ import { askAgain, fitIn, giveRest, shareOf } from "#board/again";
 import { Draft } from "#board/draft";
 import type { Drawn, Try } from "#board/drawn";
 import { type Home, slotIn, stateIn } from "#board/home";
-import type { Kid } from "#board/lay";
+import { isShort, type Kid } from "#board/lay";
 import { center, end, type Rect, start } from "#board/rect";
 import { factsFor, fitsIn, type Slot } from "#board/size";
 
@@ -53,7 +53,8 @@ export const goesUp = ({ at }: Facts, rect: Rect, slot: Slot): boolean =>
 
 /** A box that has a height of its own, or nothing in it, doesn't grow. So nothing should stick out of it. */
 function sticksOut({ rect, slack }: Drawn, { cell, rect: own }: Home): number {
-  const canGrow = cell.holds && cell.size[1] < 0;
+  // Only a page without a height does, even an empty one. Or the first box of a service would lie on top of it.
+  const canGrow = (cell.up < 0 && isShort(cell.box)) || (cell.holds && cell.size[1] < 0);
   return canGrow ? 0 : Math.max(0, end(rect, 1) - end(own, 1) - slack) * 2;
 }
 /** Something low in a high row would get a whole column for itself. */

@@ -1,5 +1,7 @@
 // The name of a box: how large it is, and where it stands. One reads it, and a hand takes the box by it. So
 // the pen and the hand ask the same function.
+import type { Box, Kind } from "#bones/tree";
+import { nameOf } from "#bones/words";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Rect } from "#engine/shape";
@@ -25,9 +27,23 @@ const LEAST = 7;
 const GOOD = 10.5;
 /** The room around it. */
 export const ROOM = 4;
-/** Names that nobody has chosen. */
-const GIVEN = /^(Box|Page|Top|Bottom|Left|Right)( \d+)?$/;
-export const isGiven = (name: string): boolean => GIVEN.test(name);
+/** What people read for a kind: "Switch", and not "toggle". Without one, it's a box. */
+export function wordFor(kind: Kind | undefined): string {
+  const word = kind === undefined ? "box" : nameOf(kind);
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+/** Names that the board gives, whatever a box is. */
+const GIVEN = /^(Box|Page|Top|Bottom|Left|Right|Row|Column)$/;
+/** Where a name is taken, the board puts a number behind it. */
+export const withoutNumber = (name: string): string => name.replace(/ \d+$/, "");
+/**
+ * Whether nobody has chosen the name of this box. Then it only says what the box is, such as "Button 2". A plain
+ * box called "Files" got that from somebody, because the board calls only files so.
+ */
+export function isGiven({ name, kind }: Pick<Box, "name" | "kind">): boolean {
+  const word = withoutNumber(name);
+  return GIVEN.test(word) || word === wordFor(kind);
+}
 /** From further away than this, one only sees names that somebody has chosen. */
 const FAR = 0.45;
 
@@ -36,7 +52,7 @@ export function labelOf(part: Part, cell: Cell, lettering: Lettering): Label | u
   const { named, at, up, box } = cell;
   const { letters, zoom, isHeld } = lettering;
   const isShown = named && part.isThere[at] && (up >= 0 || isHeld);
-  if (!isShown || (zoom < FAR && isGiven(box.name))) {
+  if (!isShown || (zoom < FAR && isGiven(box))) {
     return undefined;
   }
   const seen = rectAt(part, at);

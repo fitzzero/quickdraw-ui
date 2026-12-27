@@ -37,7 +37,8 @@ export function now(address: string, moved: Moved): string {
   return address;
 }
 
-const mapBox = (box: Box, map: MapAddress): Box => ({
+/** A box with every address anew that it, or something in it, points to. */
+export const mapBox = (box: Box, map: MapAddress): Box => ({
   ...box,
   ...(box.over !== undefined && { over: map(box.over) }),
   ...(box.same !== undefined && { same: map(box.same) }),
