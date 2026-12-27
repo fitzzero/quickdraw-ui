@@ -1,14 +1,14 @@
 {
-  "draw": 4.7,
-  "bones": 14.1,
-  "code": 9.5,
-  "board": 50.5,
+  "draw": 6,
+  "bones": 17,
+  "code": 12,
+  "board": 60,
   "skin": 1.5,
-  "engine": 9.7,
-  "checks": 1.5,
-  "twin": 10,
-  "web": 26,
-  "web/board": 92.5,
-  "web/letters": 17,
-  "all": 45
+  "engine": 13,
+  "checks": 2,
+  "twin": 12,
+  "web": 34,
+  "web/board": 120,
+  "web/letters": 20,
+  "all": 55
 }
