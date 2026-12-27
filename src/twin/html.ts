@@ -2,8 +2,9 @@
 // always. One that isn't there right now is hidden. This file only writes text and knows no
 // browser, so a build or a server can use it too.
 import type { Sits } from "#bones/place";
+import { isUsed } from "#bones/tree";
 import { isLong } from "#engine/list";
-import { handsOf, type Part, rowsOf as itemsOf } from "#engine/given";
+import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf } from "#engine/given";
 import { type Cell, type Cells, isLifted, isScroller, nameOf, type Page } from "#engine/page";
 
 /** So many rows of a long list are in a page as text: more than most screens show at once. */
@@ -210,31 +211,44 @@ const valueOf = ({ given }: Part, { at }: Cell): Attributes => ({
  */
 export function saidOf({ given, words }: Part, cell: Cell): Attributes {
   const { at, box, holds } = cell;
-  const { onPress, onEnter, to = "", on } = handsOf(given[at]);
   const says = words[at] ?? "";
   // Without words, the name of the box is better than nothing for whoever can't see it.
   const name = says.trim() === "" ? box.name : says;
-  switch (box.kind) {
+  return isUsed(box.kind)
+    ? {
+        ...usedOf(cell, given[at], name),
+        ...(holds || name !== says ? { "aria-label": name } : {}),
+      }
+    : pressOf(
+        cell,
+        typeof handsOf(given[at]).onPress === "function",
+        says === "" ? undefined : says,
+      );
+}
+/** What somebody can use says how it is right now, too. */
+function usedOf(cell: Cell, given: unknown, name: string): Attributes {
+  const { onEnter, to = "" } = handsOf(given);
+  const isTurned = isOn(cell, given);
+  const disabled = mark(isOff(cell, given));
+  switch (cell.box.kind) {
     case "field":
       // On a phone, some keyboards would only go on to the next field.
-      return { placeholder: name, "aria-label": name, enterkeyhint: onEnter && "go" };
-    case "button":
-      return { ...labelIf(holds || name !== says, name), disabled: mark(onPress === null) };
+      return { placeholder: name, "aria-label": name, enterkeyhint: onEnter && "go", disabled };
     case "toggle":
-      return {
-        ...labelIf(holds || name !== says, name),
-        role: "switch",
-        "aria-checked": String(on === true),
-      };
+      return { role: "switch", "aria-checked": String(isTurned), disabled };
     case "link":
       return {
-        ...labelIf(holds || name !== says, name),
-        href: isSafe(to) && to !== "" ? to : undefined,
+        href: isSafe(to) && to !== "" && disabled === undefined ? to : undefined,
+        "aria-current": isTurned ? "page" : undefined,
+        // Without an address, a browser takes it for words.
+        ...(disabled === undefined ? NO_LINK : DEAD_LINK),
       };
     default:
-      return pressOf(cell, typeof onPress === "function", says === "" ? undefined : says);
+      return { "aria-pressed": isTurned ? "true" : undefined, disabled };
   }
 }
+const DEAD_LINK: Attributes = { role: "link", "aria-disabled": "true" };
+const NO_LINK: Attributes = { role: undefined, "aria-disabled": undefined };
 /** What stands in an element is its name already. */
 const labelIf = (is: boolean, name: string): Attributes => ({
   "aria-label": is ? name : undefined,

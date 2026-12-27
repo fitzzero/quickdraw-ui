@@ -20,6 +20,8 @@ const DRAWN = {
   queue: '<path d="M4 6v10M8 6v10M12 6v10M15.5 8l3 3-3 3"/>',
   job: '<circle cx="11" cy="11" r="7.5"/><path d="M11 6.5V11l3 2"/>',
   external: '<path d="M10 5H4v13h13v-6M13 4h5v5M18 4l-8 8"/>',
+  on: '<circle cx="11" cy="11" r="7.5"/><path d="M7.5 11.2l2.4 2.5 4.6-5"/>',
+  disabled: '<circle cx="11" cy="11" r="7.5"/><path d="M5.8 16.2L16.2 5.8"/>',
   page: '<rect x="5" y="3" width="12" height="16" rx="2.5"/><path d="M11 8v6M8 11h6"/>',
   pages:
     '<rect x="2.5" y="4" width="6.5" height="6" rx="1.5"/><path d="M13 5.5h6.5M13 8.5h4M13 14h6.5M13 17h4"/><rect x="2.5" y="12.5" width="6.5" height="6" rx="1.5"/>',

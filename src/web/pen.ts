@@ -25,7 +25,8 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     // A field is one line, whatever stands in the drawing.
     const words = (isEmpty ? field.placeholder : field.value).replaceAll(/[\r\n]/g, "");
     const spot = { x: x + padX, y: y + (high - letters.line) / 2, place: cell.place };
-    const line = { words, letters, ink: isEmpty ? skin.paper.hint : ink };
+    const isHint = isEmpty && ink === cell.look.ink;
+    const line = { words, letters, ink: isHint ? skin.paper.hint : ink };
     pictures.put(line, { ...spot, room: wide - padX * 2 }, shapes);
   };
   const writeWords = (part: Part, cell: Cell, ink: Color, shapes: Shapes): void => {

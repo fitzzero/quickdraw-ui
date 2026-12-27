@@ -497,6 +497,29 @@ it("keeps an old word that is still true, although a row doesn't need it", () =>
 `);
 });
 
+it("clears a row away, and what was in it stands as before", () => {
+  const cleared = (lines: string, path: string): string => {
+    const { tree } = phone(lines);
+    const { tree: after, wrong } = change(tree, clear(tree, path));
+    expect(wrong).toEqual([]);
+    return writeText(after);
+  };
+  const page = "Page: screen, 390 x 844\n";
+  const both = "  Row: row, rest\n    Column: rest\n      Text: 200 high\n";
+  expect(cleared(both, "Page.Row")).toBe(`${page}  Text: 200 high\n`);
+  // Something lies over the column in it. So that one stays.
+  expect(cleared(`${both}  Hint: 80 x 40, over Column, middle`, "Page.Row")).toBe(
+    `${page}  Column: rest\n    Text: 200 high\n  Hint: 80 x 40, over Column, middle\n`,
+  );
+  // And here it's the row itself.
+  const over = `${both}  Hint: 80 x 40, over Row, middle\n`;
+  expect(cleared(over, "Page.Row")).toBe(page + over);
+  // What takes the rest can't say that it's in the middle across.
+  expect(cleared("  Row: row, rest\n    Photo: 108 x 80, middle", "Page.Row")).toBe(
+    `${page}  Photo: 108 x 80, middle\n`,
+  );
+});
+
 it("turns a box around when only one other is in there", () => {
   expect(drawn(phone("  One: 120 x 120"), 150, 14, 370, 130)).toBe(`  One: 120 x 120
   Box: 116 high, rest
