@@ -182,30 +182,38 @@ test("one can push the small button along the edge when it lies over something",
     const { x = 0, y = 0, width = 0, height = 0 } = (await back.boundingBox()) ?? {};
     return [x + width / 2, y + height / 2];
   };
+  const push = async (down: number, across = 0): Promise<void> => {
+    const [left, top] = await middle();
+    await page.mouse.move(left, top);
+    await page.mouse.down();
+    await page.mouse.move(left + across, top + down, { steps: 4 });
+    await page.mouse.up();
+  };
   const [x, y] = await middle();
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x - 40, y - 150, { steps: 4 });
-  await page.mouse.up();
+  await push(-150, -40);
   // It only goes up and down, and that wasn't a press.
   expect(await middle()).toEqual([x, y - 150]);
   await expect(page.getByRole("main")).toBeVisible();
-  await page.mouse.down();
-  await page.mouse.move(x, -400, { steps: 4 });
-  await page.mouse.up();
+  // Up to the end of the edge, and no further.
+  await push(151 - y);
+  const [, top] = await middle();
+  expect(top).toBeLessThan(40);
   await expect(back).toBeInViewport({ ratio: 1 });
+  // When words of the page are selected, a browser would rather drag those.
+  await page.mouse.move(300, 500);
+  await page.mouse.down();
+  await page.mouse.move(30, 20, { steps: 4 });
+  await page.mouse.up();
+  await push(200);
+  expect(await middle()).toEqual([x, top + 200]);
   // A mouse that holds down nothing pushes nothing, also when nobody has heard that it went up.
   await page.evaluate(() => {
     const swallow = (event: Event): void => event.stopImmediatePropagation();
     window.addEventListener("pointerup", swallow, { capture: true, once: true });
   });
-  const [, top] = await middle();
-  await page.mouse.move(x, top);
-  await page.mouse.down();
-  await page.mouse.move(x, top + 100, { steps: 4 });
-  await page.mouse.up();
-  await page.mouse.move(x, top + 112, { steps: 3 });
-  expect(await middle()).toEqual([x, top + 100]);
+  await push(100);
+  await page.mouse.move(x, top + 312, { steps: 3 });
+  expect(await middle()).toEqual([x, top + 300]);
 });
 
 test("where nobody can go back to, there is no button for that", async ({ page }) => {

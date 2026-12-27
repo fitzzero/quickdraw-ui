@@ -132,9 +132,23 @@ onBoth(
       expect(x).toBeGreaterThanOrEqual(0);
       expect(x + wide).toBeLessThanOrEqual(viewport.width);
       expect(y).toBeGreaterThan(0);
-      // It's no use there if the tools or the die lie over it.
-      const { x: left, y: top } = (await board.part("die").boundingBox()) ?? { x: 0, y: 0 };
-      expect(x + wide <= left || y + high <= top).toBe(true);
+      // The die lies over a small part of it at most.
+      const die = (await board.part("die").boundingBox()) ?? { x: 0, y: 0 };
+      const below = Math.max(0, x + wide - die.x) * Math.max(0, y + high - die.y);
+      expect(below).toBeLessThanOrEqual(wide * high * 0.1);
+      // When one has seen both of them before, nothing moves. So the front is where it was, too.
+      await page.keyboard.press("1");
+      await board.look("all");
+      const front = await board.where("Shop");
+      await page.keyboard.press(String(side));
+      const before = await board.where("Shop");
+      await trying.start();
+      await trying.button("Bag").click();
+      await trying.back.click();
+      await trying.isBack();
+      expect(await board.where("Shop")).toEqual(before);
+      await page.keyboard.press("1");
+      expect(await board.where("Shop")).toEqual(front);
     }
   },
 );

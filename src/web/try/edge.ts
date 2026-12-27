@@ -143,6 +143,8 @@ function slide(element: HTMLElement): void {
     }
   };
   element.addEventListener("click", stop, { capture: true });
+  // When words of the page are selected, a browser would drag those instead. And the page keeps the focus.
+  element.addEventListener("mousedown", (event) => event.preventDefault());
 }
 function newButton(sign: string, says: string): HTMLButtonElement {
   const button = document.createElement("button");

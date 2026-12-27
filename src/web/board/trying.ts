@@ -5,7 +5,7 @@ import { isPart } from "#bones/tree";
 import type { Skin } from "#skin/skin";
 import { Back } from "#web/board/back";
 import type { Panel } from "#web/board/panel";
-import { keepInSight } from "#web/board/sight";
+import { showPage } from "#web/board/sight";
 import type { Stage } from "#web/board/stage";
 import type { Surface } from "#web/board/surface";
 import { placeSeen } from "#web/board/where-seen";
@@ -115,7 +115,7 @@ export class Trying {
     back.end();
     const at = tried.at();
     if (at !== first) {
-      keepInSight(surface, at);
+      showPage(surface, at);
     }
     // From here on, whatever somebody does is for the board, also while the page is still on its way there.
     layer.inert = true;
