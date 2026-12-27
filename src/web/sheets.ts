@@ -6,8 +6,10 @@ import type { Skin } from "#skin/skin";
 import { sheetsOf } from "#twin/write";
 
 export class Sheets {
+  private readonly root: HTMLElement;
   private readonly home: Document | ShadowRoot;
   constructor(root: HTMLElement) {
+    this.root = root;
     this.home = root.getRootNode() as Document | ShadowRoot;
   }
   private find(what: string): NodeListOf<HTMLStyleElement> {
@@ -23,11 +25,18 @@ export class Sheets {
     made.innerHTML = sheetsOf(prepare(drawing, screen, skin), drawing);
     (home instanceof Document ? home.head : home).append(made.content);
   }
-  /** While the engine draws, those for color are off. */
+  /** While the engine draws, those for color are off. Without `still`, boxes would glide to their colors from nothing. */
   color(isOn: boolean): void {
+    const { root } = this;
+    root.classList.add("still");
     for (const sheet of this.find("data-colors")) {
       sheet.disabled = !isOn;
     }
+    if (isOn) {
+      // Now the browser knows how everything looks, and nothing is left to glide.
+      root.getBoundingClientRect();
+    }
+    root.classList.remove("still");
   }
   close(): void {
     for (const sheet of this.find("data-qd")) {

@@ -9,8 +9,25 @@ import { TIE } from "#engine/places";
 /** A kind has four bits. So this is what a painter adds to it for a dotted edge. */
 export const GAPS = 16;
 
+/** What a painter runs on the graphics card. */
+export interface Program {
+  readonly vertex: string;
+  readonly fragment: string;
+  /**
+   * More that it reads for each shape, from the seventh input on: at which byte, and whether that's a color or two
+   * numbers. A shape has 36 bytes, so everything from there on belongs to the one behind it.
+   */
+  readonly inputs?: readonly (readonly [byte: number, isColor: boolean])[];
+}
+
+/** What another program adds to the first half of this one. */
+interface More {
+  readonly declares: string;
+  /** What it works out for a shape. It can set `reach`, by which the shape gets larger on all sides. */
+  readonly does: string;
+}
 /** Places the four corners of a shape. While it moves, its soft edge needs one pixel more. */
-export const VERTEX = `#version 300 es
+export const vertexWith = ({ declares, does }: More): string => `#version 300 es
 precision highp float;
 layout(location = 0) in vec4 shape;
 layout(location = 1) in uvec2 from;
@@ -29,7 +46,12 @@ flat out vec4 inside;
 flat out vec4 rim;
 flat out vec4 sizes;
 flat out float much;
+vec4 light(vec4 color) {
+  return vec4(color.abg * color.r, color.r);
+}
+${declares}
 void main() {
+  uint what = kind.y & 15u;
   vec4 place = texelFetch(places, ivec2(0, kind.x), 0);
   seen = texelFetch(places, ivec2(1, kind.x), 0);
   much = texelFetch(places, ivec2(2, kind.x), 0).x;
@@ -40,20 +62,23 @@ void main() {
   if (still == 1.0) {
     seen = floor(seen + HALF);
     box = floor(box + HALF);
-    if (kind.y == 1u) {
+    if (what == 1u) {
       box.zw = box.xy + floor(shape.zw * scale + 0.5);
     }
   }
-  vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  vec2 corner = mix(box.xy, box.zw, side) + (side * 2.0 - 1.0) * (1.0 - still);
-  point = clamp(corner, seen.xy, max(seen.xy, seen.zw));
   // The top bit of a line says that it's dotted. No picture is so high that it has that bit.
   vec2 edges = vec2(more.x, more.y & 0x7fffu) / 16.0 * scale;
-  sizes = vec4(edges, place.z, float(kind.y) + (more.y > 0x7fffu ? ${GAPS}.0 : 0.0));
-  inside = vec4(fill.abg * fill.r, fill.r);
-  rim = vec4(edge.abg * edge.r, edge.r);
+  sizes = vec4(edges, place.z, float(what) + (more.y > 0x7fffu ? ${GAPS}.0 : 0.0));
+  inside = light(fill);
+  rim = light(edge);
+  vec2 reach = vec2(1.0 - still);
+  ${does}
+  vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vec2 corner = mix(box.xy, box.zw, side) + (side * 2.0 - 1.0) * reach;
+  point = clamp(corner, seen.xy, max(seen.xy, seen.zw));
   gl_Position = vec4(point / screen * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
 }`;
+export const VERTEX = vertexWith({ declares: "", does: "" });
 
 /** Distance to the edge of a box with round corners, below zero inside of it. */
 export const AWAY = `float away(vec4 area, float round) {
@@ -63,6 +88,13 @@ export const AWAY = `float away(vec4 area, float round) {
   return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - corner;
 }`;
 
+/** A cross from corner to corner, as thick as the edge. */
+export const CROSS = `    if (sort == 2.0) {
+      vec2 slope = vec2(size.y, size.x) / length(size);
+      float down = abs(dot(here, vec2(slope.x, -slope.y)));
+      float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y)));
+      covered = max(covered, clamp(sizes.y * 0.5 + 0.5 - min(down, up), 0.0, 1.0));
+    }`;
 /**
  * Colors a filled box, its inside edge, and an optional cross from corner to corner. `sizes.w` is its kind, and with
  * `GAPS` on top of that, the edge has gaps, but not at its corners. A soft one has all of its color so far inside of its
@@ -80,12 +112,7 @@ export const BOX = `    float outside = away(box, sizes.x);
       vec2 straight = step(vec2(sizes.x), min(here, size - here));
       covered *= 1.0 - max(straight.x, straight.y) * step(dot, mod(here.x + here.y, dot * 2.0));
     }
-    if (sort == 2.0) {
-      vec2 slope = vec2(size.y, size.x) / length(size);
-      float down = abs(dot(here, vec2(slope.x, -slope.y)));
-      float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y)));
-      covered = max(covered, clamp(sizes.y * 0.5 + 0.5 - min(down, up), 0.0, 1.0));
-    }
+${CROSS}
     color = mix(inside, rim, covered) * clamp(0.5 - outside, 0.0, 1.0);
     }`;
 
@@ -95,11 +122,8 @@ export const CLIP = `  if (sizes.z > 0.0) {
   }
   color *= much;`;
 
-/**
- * Colors a pixel by how much of it the shape covers. `away` is the distance to the edge of a box
- * with round corners, below zero inside of it.
- */
-export const FRAGMENT = `#version 300 es
+/** What a pixel knows of its shape. */
+export const HEAD = `#version 300 es
 precision highp float;
 in vec2 point;
 flat in vec4 box;
@@ -111,7 +135,13 @@ flat in vec4 sizes;
 flat in float much;
 uniform highp sampler2D store;
 out vec4 color;
-${AWAY}
+${AWAY}`;
+
+/**
+ * Colors a pixel by how much of it the shape covers. `away` is the distance to the edge of a box
+ * with round corners, below zero inside of it.
+ */
+export const FRAGMENT = `${HEAD}
 void main() {
   vec2 size = box.zw - box.xy;
   vec2 here = point - box.xy;
@@ -130,3 +160,5 @@ ${BOX}
   }
 ${CLIP}
 }`;
+/** All that the bones need. */
+export const PLAIN: Program = { vertex: VERTEX, fragment: FRAGMENT };

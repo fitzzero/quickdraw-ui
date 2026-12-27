@@ -6,7 +6,8 @@ import { isUsed } from "#bones/tree";
 
 /** A list of boxes with its values. Every array has a place for each box, by its number. */
 export interface Part {
-  readonly list: Cells;
+  /** They're others when the page puts on another skin. */
+  list: Cells;
   /** What `fill` got, or what the function of a row gave. */
   values: unknown;
   /** What code gave to each box. */

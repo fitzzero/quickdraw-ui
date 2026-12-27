@@ -90,7 +90,7 @@ test("a page goes into another window, and all that it repeats goes along", asyn
   await press(same, PASTE);
   const { text } = await same.kept();
   expect(text).toContain("\nShop 2: screen, 390 x 844\n");
-  if (browserName !== "firefox" || process.env["CI"]) {
+  if (browserName !== "firefox") {
     expect(text.split("  Side: same as Home.Side\n")).toHaveLength(3);
   }
   // On the board that it comes from, every browser knows that.

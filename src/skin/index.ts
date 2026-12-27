@@ -8,6 +8,7 @@ export {
   type Ground,
   inDark,
   inLight,
+  larger,
   type Letters,
   type Look,
   type Looks,

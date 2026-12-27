@@ -24,8 +24,10 @@ const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string =>
   says.length === 0 ? "" : `${where}{${says.join(";")}}`;
 const edgeOf = (line: number, color: Color): string => `inset 0 0 0 ${px(line)} ${css(color)}`;
-const fontOf = ({ font, size, weight, line }: Letters): string =>
-  `font:${weight} ${px(size)}/${px(line)} ${font}`;
+const fontOf = ({ font, size, weight, line, track, caps }: Letters): string =>
+  `font:${weight} ${px(size)}/${px(line)} ${font}` +
+  (track ? `;letter-spacing:${px(track)}` : "") +
+  (caps ? ";text-transform:uppercase" : "");
 
 /** Every box of a page with the one around it, the boxes of its rows too. */
 function* cellsOf({ cells }: Cells, outer?: Cell): Generator<readonly [Cell, Cell | undefined]> {
@@ -114,7 +116,7 @@ function namesOf({ words, names }: Skin): readonly string[] {
   const letters = { ...words, ...names };
   const places = ["edge", "top", "middle"].map((place) => `.qd [data-${place}]::before`);
   return [
-    `${places.join(",")}{position:absolute;z-index:2;align-self:flex-start;padding:0 3px;border-radius:3px;${fontOf(letters)};white-space:nowrap;pointer-events:none}`,
+    `${places.join(",")}{position:absolute;z-index:2;align-self:flex-start;padding:0 3px;border-radius:3px;letter-spacing:normal;text-transform:none;${fontOf(letters)};white-space:nowrap;pointer-events:none}`,
     ...["edge", "top", "middle"].map((place, k) =>
       rule(places[k] ?? "", [`content:attr(data-${place}) / ""`]),
     ),
@@ -358,21 +360,30 @@ function handsOf(cell: Cell): string {
 
 /** All other colors. They're off while the engine draws. */
 export function colors(page: Page): string {
-  const { paper } = page.skin;
+  const { paper, flesh } = page.skin;
+  const ground = flesh?.css.behind(paper) ?? `background:${css(paper.ground)}`;
   return [
-    rule(".qd", [`background:${css(paper.ground)}`, `color:${css(paper.ink)}`, "text-shadow:none"]),
+    flesh?.css.before,
+    rule(".qd", [ground, `color:${css(paper.ink)}`, "text-shadow:none"]),
     rule(".qd input::placeholder", [`color:${css(paper.hint)}`]),
     rule(".qd dialog.o", [`background:${css(paper.shade)}`]),
-    ...[...cellsOf(page)].map(([cell]) => (cell.rows ? "" : colorsOf(cell, paper.names))),
+    ...[...cellsOf(page)].map(([cell]) => (cell.rows ? "" : colorsOf(cell, page.skin))),
   ]
     .filter(Boolean)
     .join("\n");
 }
-function colorsOf(cell: Cell, names: Color): string {
+function colorsOf(cell: Cell, { paper: { names }, flesh }: Skin): string {
   const { id, look, box, holds, named } = cell;
   const me = `.b${id}`;
   if (box.kind === "toggle" && !holds) {
     return toggleRules(me, cell);
+  }
+  // A name has the color of its own box behind it, so it reads as a part of it.
+  const name = named
+    ? rule(`${me}::before`, [`color:${css(names)}`, `background:${css(look.fill)}`])
+    : "";
+  if (flesh && !look.crossed) {
+    return flesh.css.box(me, cell) + name;
   }
   const edge =
     look.line > 0 && look.edge % 256 > 0 ? [`box-shadow:${edgeOf(look.line, look.edge)}`] : [];
@@ -384,8 +395,7 @@ function colorsOf(cell: Cell, names: Color): string {
       ...(holds ? [] : [`color:${css(look.ink)}`]),
     ]),
     isScroller(cell) ? rule(`${me}::after`, edge) : "",
-    // A name has the color of its own box behind it, so it reads as a part of it.
-    named ? rule(`${me}::before`, [`color:${css(names)}`, `background:${css(look.fill)}`]) : "",
+    name,
     box.kind === "button" || box.kind === "link" ? turnedRules(me, cell) : pressRule(me, cell),
     isUsed(box.kind) ? offRules(me, cell) : "",
   ].join("");

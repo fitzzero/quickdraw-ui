@@ -1,0 +1,189 @@
+// Puts a look on a drawing. What comes out is a skin like any other, and it brings along whoever draws the rest of
+// it. The compiler holds the look against the drawing: it can name every box there, and it has no word for what is
+// there, in which order, and what's in what.
+import { find } from "#bones/address";
+import type { Drawing, Misfit } from "#draw/check";
+import type { Flesh } from "#engine/flesh";
+import { Way } from "#flesh/change";
+import { CSS } from "#flesh/css";
+import { Tailor } from "#flesh/dresser";
+import { flatOf } from "#flesh/numbers";
+import { settle } from "#flesh/settle";
+import { PROGRAM } from "#flesh/shader";
+import type {
+  Behind,
+  BoxLook,
+  Color,
+  DarkLook,
+  Letters,
+  Look,
+  LookPaper,
+  Looks,
+  More,
+  Paper,
+  Skin,
+  WholeLook,
+} from "#skin/skin";
+
+const flesh: Flesh = {
+  ...{ settle, program: PROGRAM, css: CSS },
+  newDresser: (paper) => new Tailor(paper),
+  newChange: (from) => new Way(from),
+};
+
+// --- what the compiler refuses
+
+type Text<T> = T extends string | number ? `${T}` : never;
+type Missing<S extends string> = { readonly [M in S]: true };
+type Alone = readonly unknown[] | string | number | boolean | undefined;
+/** Words that a look says somewhere, although no look knows them. A variable would bring them in unseen. */
+type Foreign<L, W> = Strange<Exclude<keyof L, keyof W>> & {
+  readonly [K in keyof L]: K extends keyof W
+    ? L[K] extends Alone
+      ? unknown
+      : Foreign<L[K], Extract<W[K], object>>
+    : unknown;
+};
+type Strange<K> = [K] extends [never]
+  ? unknown
+  : Missing<
+      K extends keyof BoxLook
+        ? `${K}: only colors can be others here, or something would move`
+        : K extends keyof Letters
+          ? `${K}: it's about letters, so it belongs into words`
+          : `${Text<K>}: a look has no such word, because it can't touch the bones`
+    >;
+/** Addresses that fit no box of the drawing, or two of them. */
+type Lost<L, D> = L extends { readonly boxes: infer B }
+  ? {
+      readonly boxes: {
+        readonly [A in keyof B]: [Misfit<D, Text<A>>] extends [never]
+          ? unknown
+          : Missing<Misfit<D, Text<A>>>;
+      };
+    }
+  : unknown;
+/** Where the compiler finds a word by itself that nobody knows, it falls back to `WholeLook`, and says so. */
+type Refused<L, D> = WholeLook extends L
+  ? unknown
+  : Foreign<L, WholeLook> &
+      Lost<L, D> &
+      (L extends { readonly dark: infer N } ? { readonly dark: Lost<N, D> } : unknown);
+
+/**
+ * A look for this drawing: `export default dress(YourChats, { ... })`. A box in `boxes` is named as an arrow names it,
+ * by as much of its address as it takes.
+ */
+export function dress<D, const L extends WholeLook>(
+  drawing: Drawing<D>,
+  look: L & Refused<L, D>,
+): Skin {
+  const { name, words, names, paper, behind, dark, ...looks }: WholeLook = look;
+  const byDay = { ...looks, boxes: byPath(drawing, looks.boxes) };
+  const skin: Skin = {
+    ...{ name, words, flesh, paper: paperOf(paper, behind) },
+    ...(names && { names }),
+    ...each(byDay, split),
+  };
+  if (!dark) {
+    return skin;
+  }
+  const { paper: nightPaper, behind: night, ...others } = dark;
+  const byNight: Partial<Looks<DarkLook>> = { ...others, boxes: byPath(drawing, others.boxes) };
+  const dots = behind.dots && { ...behind.dots, ink: night.dots ?? 0 };
+  return {
+    ...skin,
+    dark: {
+      paper: paperOf(nightPaper, { fill: night.fill, ...(dots && { dots }) }),
+      ...each(both(byDay, byNight), split),
+    },
+  };
+}
+
+/** A skin with nothing but flat colors as a look, for whoever wants to begin with one. */
+export function asLook({ paper, dark, name, words, names, ...looks }: Skin): WholeLook {
+  const wide = ({ pressed, off, on, more: _more, ...look }: Look): BoxLook => ({
+    ...look,
+    ...(pressed !== undefined && { press: { fill: pressed } }),
+    ...{ ...(off && { off }), ...(on && { on }) },
+  });
+  // Without the color of the page itself: that's what lies behind it now. And there's no board around it.
+  const sheet = ({ ground: _ground, board: _board, depths, ...others }: Paper): LookPaper => ({
+    ...others,
+    ...{ shadow: 0, depths: depths.slice(1) },
+  });
+  const night = dark && {
+    ...{ paper: sheet(dark.paper), behind: { fill: dark.paper.ground } },
+    ...(each(dark, wide) as Looks<DarkLook>),
+  };
+  return {
+    ...{ name, words, paper: sheet(paper), behind: { fill: paper.ground } },
+    ...(names && { names }),
+    ...each(looks, wide),
+    ...(night && { dark: night }),
+  };
+}
+
+/** The page itself is see-through, or nobody would see what it lies on. */
+const paperOf = (paper: LookPaper, behind: Behind): Paper => ({
+  ...{ ...paper, behind, ground: flatOf(behind.fill) },
+  depths: [0, ...paper.depths],
+});
+type Named<L> = Readonly<Record<string, L>>;
+/** By their whole addresses, as the engine knows them. */
+const byPath = <L>(drawing: Drawing, boxes: Named<L> = {}): Named<L> =>
+  Object.fromEntries(
+    Object.entries(boxes).map(([address, one]) => [find(drawing, address).path, one]),
+  );
+const LAYERS = ["many", "low", "inOver", "over"] as const;
+/** Does the same with every look for a box. */
+function each<A, B>(looks: Partial<Looks<A>>, change: (look: A) => B): Looks<B> {
+  const all = (named: Named<A> = {}): Named<B> =>
+    Object.fromEntries(Object.entries(named).map(([key, one]) => [key, change(one)]));
+  const layers = LAYERS.flatMap((layer) => {
+    const one = looks[layer];
+    return one === undefined ? [] : [[layer, change(one)] as const];
+  });
+  return {
+    kinds: all(looks.kinds as Named<A>),
+    boxes: all(looks.boxes),
+    ...Object.fromEntries(layers),
+  };
+}
+/** What the dark side says, on top of what the same box says in the light. Only colors come out. */
+function both(day: Looks<BoxLook>, night: Partial<Looks<DarkLook>>): Partial<Looks<BoxLook>> {
+  const pick = (one: BoxLook = {}, other: DarkLook = {}): BoxLook => {
+    const { fill, edge, ink, light, shadow, glow, hover, press, off, on } = one;
+    return known<BoxLook>({
+      ...{ fill, edge, ink, light, shadow, glow, ...other },
+      hover: over(hover, other.hover),
+      press: over(press, other.press),
+      off: over(off, other.off),
+      on: over(on, other.on),
+    });
+  };
+  const all = (one: Named<BoxLook> = {}, other: Named<DarkLook> = {}): Named<BoxLook> =>
+    Object.fromEntries(Object.keys(other).map((key) => [key, pick(one[key], other[key])]));
+  const layers = LAYERS.flatMap((layer) =>
+    night[layer] ? [[layer, pick(day[layer], night[layer])] as const] : [],
+  );
+  return {
+    kinds: all(day.kinds as Named<BoxLook>, night.kinds as Named<DarkLook>),
+    boxes: all(day.boxes, night.boxes),
+    ...Object.fromEntries(layers),
+  };
+}
+const over = <T extends object>(one: T | undefined, other: T | undefined): T | undefined =>
+  one || other ? ({ ...one, ...other } as T) : undefined;
+/** Without what says nothing. */
+const known = <T extends object>(all: { readonly [K in keyof T]: T[K] | undefined }): T =>
+  Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined)) as T;
+
+/** A look as the engine reads it: flat colors for everybody, and beside them all that goes further. */
+function split(look: BoxLook): Look {
+  const { fill, edge, ink, light, shadow, glow, hover, press, off, on, ...others } = look;
+  const more = known<More>({ fill, edge, light, shadow, glow, hover, press, off, on });
+  const flat = (paint: BoxLook["fill"]): Color | undefined =>
+    paint === undefined ? undefined : flatOf(paint);
+  return known<Look>({ ...others, fill: flat(fill), edge: flat(edge), ink, more });
+}
