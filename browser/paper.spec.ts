@@ -1,7 +1,7 @@
 // Moving an open window to a sharper screen, and printing a page or a board onto paper.
 import { inflateSync } from "node:zlib";
 import { expect, type Page, test } from "playwright/test";
-import { Board } from "./board";
+import { Board, quiet } from "./board";
 import { openPage } from "./pages";
 import { expectSame } from "./pictures";
 
@@ -14,32 +14,6 @@ const settled = (page: Page): Promise<void> =>
     () =>
       new Promise<void>((then) => {
         requestAnimationFrame(() => requestAnimationFrame(() => then()));
-      }),
-  );
-
-/** Until a board has left its zoom-rest window and asks for no more frames to sharpen its letters. */
-const quiet = (page: Page): Promise<void> =>
-  page.evaluate(
-    () =>
-      new Promise<void>((then) => {
-        const ask = window.requestAnimationFrame;
-        let asked = 0;
-        window.requestAnimationFrame = (step) => {
-          asked++;
-          return ask.call(window, step);
-        };
-        const wait = (left: number): void => {
-          const before = asked;
-          ask.call(window, () => {
-            if (asked === before && left <= 0) {
-              window.requestAnimationFrame = ask;
-              then();
-            } else {
-              wait(asked === before ? left - 1 : 2);
-            }
-          });
-        };
-        setTimeout(() => wait(2), 160);
       }),
   );
 

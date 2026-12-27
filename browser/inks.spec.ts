@@ -2,7 +2,7 @@
 import { expect, type FrameLocator, type Locator, type Page, test } from "playwright/test";
 import type { Ink } from "#skin/ink";
 import { ink, type InkName } from "#skin/inks";
-import { Board } from "./board";
+import { Board, quiet } from "./board";
 import { colorsAt, expectSame } from "./pictures";
 
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: { width: 1280, height: 720 } });
@@ -56,11 +56,11 @@ test("one press, and all of the board is in another ink, also the next time", as
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await page.mouse.move(1, 1);
-  await board.rest();
+  await quiet(page);
   const drawn = await page.screenshot();
   await page.reload();
   await expect(dot(page, "violet")).toHaveAttribute("aria-pressed", "true");
-  await board.rest();
+  await quiet(page);
   await expectSame(page, info, { html: await page.screenshot(), engine: drawn });
   expect(board.errors).toEqual([]);
 });
