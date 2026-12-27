@@ -16,13 +16,14 @@ export function markArrows(over: Over, surface: Surface, field: Field, words: Le
   const shareOf = sharesOn(surface);
   const isMeant = ({ name }: Lead): boolean => name === surface.led || name === surface.hovered;
   // What the hand means lies on top, and all of it is strong. So one can follow it wherever others cross it.
-  const leads = [...leadsSeen(surface)].sort((one, two) => +isMeant(one) - +isMeant(two));
+  const seen = leadsSeen(surface, shareOf);
+  const leads = [...seen].sort((one, two) => +isMeant(one) - +isMeant(two));
   for (const lead of leads) {
     const color = faded(hand, shareOf(lead));
     drawArrow(over, lead.path, isMeant(lead) ? { color, line: 3 } : { color, quiet: lead.quiet });
   }
   // No line goes through words. Those of an arrow can only lie on others while the hand means it.
-  const places = wordsSeen(surface);
+  const places = wordsSeen(surface, seen);
   for (const lead of leads) {
     const [rect, share] = [places.get(lead.name), shareOf(lead)];
     if (rect && !field.isAt(lead.name)) {

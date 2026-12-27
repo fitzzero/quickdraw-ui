@@ -36,31 +36,29 @@ export function titlesOf(
   const [x, y] = onPane(view, pane, sheet.at);
   const room = roomFor(sheet.glide) * view.zoom;
   const isOut = x > pane.wide || x + room < 0 || y < 0 || y - 30 > pane.high;
-  return (isOut ? [] : titlesAbove(sheet, view.zoom, wideOf)).map((title) => {
-    const { rect } = title;
-    return { ...title, rect: { ...rect, x: rect.x + x, y: rect.y + y } };
-  });
+  return isOut ? [] : titlesAbove(sheet, view.zoom, wideOf, [x, y]);
 }
-/** The same by the upper left corner of the page, wherever that is. */
+/** The same wherever the page is. Without a place, they count from its upper left corner. */
 export function titlesAbove(
   { name, glide, tops }: Named,
   zoom: number,
   wideOf: (words: string) => number,
+  [x, y]: Point = [0, 0],
 ): readonly Title[] {
   const room = roomFor(glide) * zoom;
   if (room < LEAST) {
     return [];
   }
   const titles: Title[] = [];
-  let left = 0;
+  let left = x;
   for (const path of [name, ...tops]) {
     const isPage = titles.length === 0;
     // With something on top, the name of the page leaves half of the room to that.
-    const own = isPage && tops.length > 0 ? room / 2 : room - left;
+    const own = isPage && tops.length > 0 ? room / 2 : x + room - left;
     if (own >= LEAST) {
       const words = cut(isPage ? name : nameIn(path), own, wideOf);
       const wide = Math.min(wideOf(words), own);
-      const rect = { x: left, y: -ABOVE - LETTERS.line, wide, high: LETTERS.line };
+      const rect = { x: left, y: y - ABOVE - LETTERS.line, wide, high: LETTERS.line };
       titles.push({ path, words, rect });
       left += wide + BETWEEN + TAB * (isPage ? 1 : 2);
     }

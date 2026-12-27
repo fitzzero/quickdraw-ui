@@ -34,9 +34,8 @@ interface Placed {
 const placed = new WeakMap<Surface, Placed>();
 
 /** Where the words of the arrows stand in the window, by the names of the arrows. One without room isn't there. */
-export function wordsSeen(surface: Surface): ReadonlyMap<string, Rect> {
+export function wordsSeen(surface: Surface, leads = leadsSeen(surface)): ReadonlyMap<string, Rect> {
   const { view, pane, led, hovered } = surface;
-  const leads = leadsSeen(surface);
   const found = new Map<string, Rect>();
   if (view.zoom < READABLE || leads.length === 0) {
     return found;

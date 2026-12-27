@@ -85,8 +85,7 @@ export function sharesOn(surface: Surface): (arrow: Arrow) => number {
     return name === led || (isNear && isHere()) ? 1 : surface.shareOfNew(name);
   };
 }
-export function leadsSeen(surface: Surface): readonly Lead[] {
-  const shareOf = sharesOn(surface);
+export function leadsSeen(surface: Surface, shareOf = sharesOn(surface)): readonly Lead[] {
   const isSeen = (arrow: Arrow): boolean => shareOf(arrow) > 0;
   return leadsNow(surface, isSeen).filter(isSeen);
 }
