@@ -1,6 +1,6 @@
 // Where there is room for a line on a board: right beside a box, and along a lane that goes around everything in
 // between.
-import { center, end, meet, other, type Rect, start, type Way } from "#board/rect";
+import { center, end, meet, other, type Rect, size, start, type Way } from "#board/rect";
 
 /** What is around an arrow. */
 export interface Around {
@@ -20,6 +20,8 @@ export interface Around {
 const [BESIDE, ABOVE] = [20, 45];
 /** So near beside an edge, a line looks as if it belonged to that. */
 const NEAR = 8;
+/** So far from the corner of a box an arrow arrives. */
+export const CORNER = 28;
 
 /** Whether the first box is in the second one, or is that one. */
 export const isIn = (one: Rect, two: Rect): boolean =>
@@ -101,17 +103,41 @@ function linesOf(around: Around): Lines {
   }
   return lines;
 }
-/** Where a way can turn beside its box, and how far up and down it's free from there. */
+/**
+ * From where to where at this side of its box an arrow can arrive. At a page that's all of it, as near as it can to
+ * where it comes from, and at a box in another page only the middle. The name of a page stands above its left half.
+ */
+export function landing(
+  { from, to, home, goal, frames }: Around,
+  way: Way,
+  isBehind: boolean,
+): readonly [least: number, most: number] {
+  const [across, isOnOne] = [other(way), frames.length > 0];
+  const middle = center(to, across);
+  if (!isOnOne && (home === from || goal !== to)) {
+    return [middle, middle];
+  }
+  const corner = Math.min(CORNER, size(to, across) / 2);
+  const isNamed = way === 1 && (!isOnOne || !isBehind);
+  return [isNamed ? middle : start(to, across) + corner, end(to, across) - corner];
+}
+/** Where a way can turn beside its box, and from where to where it's free there. */
 interface Turn {
   readonly at: number;
   readonly least: number;
   readonly most: number;
+  /** The heights at which it leaves the box or arrives there. */
+  readonly low: number;
+  readonly high: number;
   /** How far it has gone until there. */
   readonly far: number;
 }
 /** Whether a line there goes through a box: at this place, in this direction. */
 const isOn = (box: Rect, way: Way, at: number): boolean =>
   at > start(box, way) && at < end(box, way);
+/** How far it is from this lane to the nearest of these heights. */
+const awayFrom = (lane: number, low: number, high: number): number =>
+  Math.max(0, low - lane, lane - high);
 
 /** The shortest free way with four corners: where it leaves its page, the lane, and where it turns to the other one. */
 export function alongLane(
@@ -122,12 +148,16 @@ export function alongLane(
   const across = other(way);
   const walls = [...blocks, home, goal];
   const lines = linesOf(around);
-  const [outs, ins] = [
-    turnsBeside(from, home, way, lines[way], walls),
-    turnsBeside(to, goal, way, lines[way], walls),
-  ];
-  const [out, into] = [center(from, across), center(to, across)];
-  const detour = (lane: number): number => Math.abs(lane - out) + Math.abs(lane - into);
+  const out = center(from, across);
+  const [before, behind] = [landing(around, way, false), landing(around, way, true)];
+  const outs = [false, true].flatMap((isBehind) =>
+    turnsBeside(from, home, way, { isBehind, height: out }, lines[way], walls),
+  );
+  const ins = [before, behind].flatMap((range, k) =>
+    turnsInto(to, goal, way, { isBehind: k === 1, range }, lines[way], walls),
+  );
+  const [low, high] = [Math.min(before[0], behind[0]), Math.max(before[1], behind[1])];
+  const detour = (lane: number): number => Math.abs(lane - out) + awayFrom(lane, low, high);
   let best: readonly [number, number, number] | undefined;
   let least = Number.POSITIVE_INFINITY;
   // The nearest lanes first. So once one is free, mostly nobody has to look at the others.
@@ -140,10 +170,11 @@ export function alongLane(
     const [first, last] = [outs.filter(isFree), ins.filter(isFree)];
     for (const one of first) {
       for (const two of last) {
-        const cost = detour(lane) + Math.abs(one.at - two.at) + one.far + two.far;
-        const [low, high] = one.at < two.at ? [one.at, two.at] : [two.at, one.at];
+        const up = Math.abs(lane - out) + awayFrom(lane, two.low, two.high);
+        const cost = up + Math.abs(one.at - two.at) + one.far + two.far;
+        const [left, right] = one.at < two.at ? [one.at, two.at] : [two.at, one.at];
         const isClear = (): boolean =>
-          there.every((box) => end(box, way) <= low || start(box, way) >= high);
+          there.every((box) => end(box, way) <= left || start(box, way) >= right);
         if (cost < least - 1 && isClear()) {
           [best, least] = [[one.at, lane, two.at], cost];
         }
@@ -152,38 +183,59 @@ export function alongLane(
   }
   return best;
 }
-/** All places where it can turn, at both sides of its box. */
+/** All places at one side of a box where it can turn, for a way that leaves it at this height. */
 function turnsBeside(
   box: Rect,
   page: Rect,
   way: Way,
+  { isBehind, height }: { readonly isBehind: boolean; readonly height: number },
   lines: readonly number[],
   walls: readonly Rect[],
 ): readonly Turn[] {
   const across = other(way);
-  const height = center(box, across);
-  return [true, false].flatMap((isBehind) => {
-    const [from, edge] = [outer(box, way, isBehind), outer(page, way, isBehind)];
-    let next = Number.POSITIVE_INFINITY;
+  const [from, edge] = [outer(box, way, isBehind), outer(page, way, isBehind)];
+  let next = Number.POSITIVE_INFINITY;
+  for (const wall of walls) {
+    const at = inner(wall, way, isBehind);
+    next = at >= from && at < next && isOn(wall, across, height) ? at : next;
+  }
+  // Something stands right beside it on its own page. Then there's only the room between the two.
+  const places =
+    next < edge
+      ? [(from + next) / 2]
+      : lines.map((at) => (isBehind ? at : -at)).filter((at) => at > edge && at < next);
+  return places.map((place): Turn => {
+    const at = isBehind ? place : -place;
+    let [least, most] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
     for (const wall of walls) {
-      const at = inner(wall, way, isBehind);
-      next = at >= from && at < next && isOn(wall, across, height) ? at : next;
-    }
-    // Something stands right beside it on its own page. Then there's only the room between the two.
-    const places =
-      next < edge
-        ? [(from + next) / 2]
-        : lines.map((at) => (isBehind ? at : -at)).filter((at) => at > edge && at < next);
-    return places.map((place): Turn => {
-      const at = isBehind ? place : -place;
-      let [least, most] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
-      for (const wall of walls) {
-        if (isOn(wall, way, at)) {
-          least = end(wall, across) <= height ? Math.max(least, end(wall, across)) : least;
-          most = start(wall, across) >= height ? Math.min(most, start(wall, across)) : most;
-        }
+      if (isOn(wall, way, at)) {
+        least = end(wall, across) <= height ? Math.max(least, end(wall, across)) : least;
+        most = start(wall, across) >= height ? Math.min(most, start(wall, across)) : most;
       }
-      return { at, least, most, far: place - from };
-    });
+    }
+    return { at, least, most, low: height, high: height, far: place - from };
   });
+}
+/** The same for one that arrives there: from above as high as it can, from below as low as it can, or straight on. */
+function turnsInto(
+  box: Rect,
+  page: Rect,
+  way: Way,
+  side: { readonly isBehind: boolean; readonly range: readonly [least: number, most: number] },
+  lines: readonly number[],
+  walls: readonly Rect[],
+): readonly Turn[] {
+  const { isBehind, range } = side;
+  const [low, high] = range;
+  const turnsAt = (height: number): readonly Turn[] =>
+    turnsBeside(box, page, way, { isBehind, height }, lines, walls);
+  if (high - low < 1) {
+    return turnsAt(low);
+  }
+  const at = isBehind ? end(box, way) : start(box, way);
+  return [
+    ...turnsAt(low).map((turn) => ({ ...turn, most: Math.min(turn.most, low + 0.5) })),
+    ...turnsAt(high).map((turn) => ({ ...turn, least: Math.max(turn.least, high - 0.5) })),
+    ...(box === page ? [{ at, least: low, most: high, low, high, far: 0 }] : []),
+  ];
 }

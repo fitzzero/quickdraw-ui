@@ -1,6 +1,6 @@
 // Where an arrow runs on a board: straight pieces, across and down, with at most four corners. That follows
 // from where the boxes are and from nothing else, so it's the same every time.
-import { alongLane, type Around, isAcross, isIn, sides } from "#board/lanes";
+import { alongLane, type Around, CORNER, isAcross, isIn, landing, sides } from "#board/lanes";
 import {
   between,
   center,
@@ -26,10 +26,10 @@ export interface Ends {
   /** All pages, or all boxes of the page that both are on. */
   readonly others: readonly Rect[];
 }
-/** So far from another page it turns, if there is that much room, and so far from the corner of one it arrives. */
-const [TURN, CORNER] = [45, 28];
-/** With less room between two boxes than this, nobody sees a line there, only its head. */
-const SHORT = 20;
+/** So far from another page it turns, if there is that much room. */
+const TURN = 45;
+/** With less room between two boxes than this, nobody sees a line there, only its head. So long can a bow be instead. */
+const [SHORT, BOW] = [20, 300];
 /** Between two boxes that are nearer than this there is only room for a few lines. */
 const NARROW = 40;
 /** What costs more than any length: to go through something, and to go around. And what costs a bit. */
@@ -71,16 +71,27 @@ export function route({ from, to, others }: Ends): Loose[] {
       [best, least] = [path, cost];
     }
   }
-  const isCorner = (point: Point, k: number): boolean =>
-    !([0, 1] as const).some(
-      (way) => best[k - 1]?.[way] === point[way] && best[k + 1]?.[way] === point[way],
-    );
-  return best.filter(isCorner);
+  return cornersOf(best);
+}
+/** Without the points at which it goes straight on, or where it is already. */
+export function cornersOf(path: readonly Loose[]): Loose[] {
+  const found: Loose[] = [];
+  for (const point of path) {
+    const goesOn = (way: Way): boolean =>
+      found.at(-1)?.[way] === point[way] && found.at(-2)?.[way] === point[way];
+    if (goesOn(0) || goesOn(1)) {
+      found.pop();
+    }
+    if (found.at(-1)?.[0] !== point[0] || found.at(-1)?.[1] !== point[1]) {
+      found.push(point);
+    }
+  }
+  return found;
 }
 /** What a way costs. Once that's more than another one does, nobody has to know how much. */
 function costOf(path: Path, { blocks, frames }: Around, most: number): number {
   const long = longOf(path);
-  let cost = long + (long < SHORT ? AROUND * 1.5 : 0);
+  let cost = long + (long < SHORT ? AROUND + BOW : 0);
   for (const piece of piecesOf(path)) {
     for (const box of blocks) {
       cost += isAcross(piece, box, 1) ? THROUGH : 0;
@@ -196,26 +207,14 @@ function turnsOf({ from, to, home, goal }: Around, way: Way): readonly number[] 
   const by = Math.min(room / 2, TURN);
   return [start(far, way) - by, end(near, way) + by];
 }
-/**
- * It has gone so far in this direction and arrives there: in the middle of the side, but at a page as near as it
- * can to where it comes from. The name of a page stands above its left half. To the box that it comes out of, it
- * goes back a bit further down, because its words can stand above it.
- */
-function arrive(
-  { from, to, home, goal, frames }: Around,
-  way: Way,
-  along: number,
-  wanted: number,
-): readonly Loose[] {
-  const across = other(way);
-  const [middle, corner] = [center(to, across), Math.min(CORNER, size(to, across) / 2)];
-  const isLoop = isIn(from, to);
-  const isOnOne = frames.length > 0 && !isLoop;
-  const isNamed = way === 1 && (!isOnOne || along < center(to, 1));
-  const least = isNamed ? middle : start(to, across) + corner;
-  const nearest = Math.max(least, Math.min(wanted, end(to, across) - corner));
-  const usual = isOnOne || (home !== from && goal === to) ? nearest : middle;
-  const last = isLoop ? Math.min(end(to, across) - 4, wanted + CORNER) : usual;
+/** It has gone so far in this direction, and from there it goes to its box: as near as it can to where it comes from. */
+function arrive(around: Around, way: Way, along: number, wanted: number): readonly Loose[] {
+  const { from, to } = around;
+  const [least, most] = landing(around, way, along > center(to, way));
+  // Back to what it is in, it goes a bit further down, because its words can stand above it.
+  const last = isIn(from, to)
+    ? Math.min(end(to, other(way)) - 4, wanted + CORNER)
+    : Math.max(least, Math.min(wanted, most));
   const height = Math.abs(last - wanted) < 2 ? wanted : last;
   return [spot(way, along, height), spot(way, edge(to, way, along), height)];
 }

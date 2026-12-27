@@ -1,8 +1,8 @@
 // Arrows that would lie on each other stand beside each other, in the order in which they cross least. Each piece
 // stays in the room that it has: between the boxes there, and at the side of its own box.
-import { isAcross, isIn } from "#board/lanes";
+import { isIn } from "#board/lanes";
 import { end, meet, other, type Point, type Rect, start, type Way } from "#board/rect";
-import { type Ends, type Loose, type Path, piecesOf, route } from "#board/route";
+import { cornersOf, type Ends, type Loose, type Path, piecesOf, route } from "#board/route";
 
 /** An arrow among others, with the names of the pages where it begins and ends. */
 export interface Among extends Ends {
@@ -44,7 +44,7 @@ export function routes(all: readonly Among[]): readonly Path[] {
       spread(inOrder(group, across), across);
     }
   }
-  return paths;
+  return paths.map(cornersOf);
 }
 /** The pieces that run in the other direction, those together that would lie on each other. One alone isn't there. */
 function groupsOf(
@@ -96,8 +96,10 @@ function roomAtEnds({ path, own, k, at }: Piece, across: Way): Room {
   ] as const;
   for (const [corner, box, room] of ends) {
     if (!corner) {
-      least = Math.max(least, start(box, across));
-      most = Math.min(most, end(box, across));
+      // Between two boxes that touch each other, it runs right along its own one. There it can't go anywhere.
+      const isAtEdge = at <= start(box, across) || at >= end(box, across);
+      least = Math.max(least, isAtEdge ? at : start(box, across));
+      most = Math.min(most, isAtEdge ? at : end(box, across));
     } else if (corner[across] < at) {
       least = Math.max(least, corner[across] + room);
     } else {
@@ -113,9 +115,8 @@ function roomOf(piece: Piece, across: Way): Room {
   // On one page, it crosses the edges of what its two boxes are in anyway.
   const isOnOne = others.some((box) => isIn(from, box) && isIn(to, box));
   const isOwn = (box: Rect): boolean => isOnOne && (isIn(from, box) || isIn(to, box));
-  const isAround = (box: Rect): boolean => isIn(was, box) || isAcross(was, box, 1);
   for (const [n, box] of others.entries()) {
-    if (meet(box, was, other(across)) > 0 && !isAround(box) && !isOwn(box)) {
+    if (meet(box, was, other(across)) > 0 && !isOwn(box)) {
       // The boxes in this one stand a bit away from its edge.
       const next = others[n + 1];
       const spare = next && isIn(next, box) ? INSIDE : 0;
@@ -219,7 +220,9 @@ function spread(group: readonly Piece[], across: Way): void {
   }
   const places = step < APART ? even(rooms, before, after, found.places) : found.places;
   for (const [k, { ends }] of group.entries()) {
-    ends[0][across] = ends[1][across] = places[k] ?? 0;
+    // Where there are too many of them, they rather lie on each other than on a box.
+    const { least, most } = rooms[k] as Room;
+    ends[0][across] = ends[1][across] = Math.max(least, Math.min(places[k] ?? 0, most));
   }
 }
 type Neighbors = readonly (readonly number[])[];
