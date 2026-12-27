@@ -5,7 +5,7 @@ import type { Ink } from "#skin/ink";
 import { ink } from "#skin/inks";
 import { quiet } from "./board";
 import { FACES } from "./die";
-import { colorsAt } from "./pictures";
+import { colorsAt, expectSame } from "./pictures";
 import { SHOP, Trying, WINDOWS } from "./trying";
 
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: WINDOWS.desk });
@@ -155,6 +155,41 @@ test("board and page never have a place on the graphics card at the same time", 
     clip: { x: rect.x, y: rect.y, width: rect.wide, height: 60 },
   });
   expect(picture.byteLength).toBeGreaterThan(1500);
+});
+
+test("when a browser refuses the board its place on the graphics card, another canvas takes over", async ({
+  page,
+}, info) => {
+  // Firefox does that on a busy machine. It says so once, and then never again.
+  await page.addInitScript(() => {
+    const { getExtension } = WebGL2RenderingContext.prototype;
+    WebGL2RenderingContext.prototype.getExtension = function (
+      this: WebGL2RenderingContext,
+      name: string,
+    ) {
+      const found: unknown = Reflect.apply(getExtension, this, [name]);
+      if (name === "WEBGL_lose_context" && found) {
+        const says = new Event("webglcontextcreationerror");
+        Object.assign(found, { restoreContext: () => this.canvas.dispatchEvent(says) });
+      }
+      return found;
+    } as typeof getExtension;
+  });
+  const trying = await Trying.board(page);
+  const { board } = trying;
+  await quiet(page);
+  const before = await page.screenshot();
+  for (let turn = 0; turn < 2; turn++) {
+    await trying.start();
+    await trying.back.click();
+    await trying.isBack();
+    // The first one is still there for the hands, and never a third.
+    await expect(page.locator(".board > canvas")).toHaveCount(2);
+    await quiet(page);
+    await expectSame(page, info, { html: before, engine: await page.screenshot() });
+  }
+  await board.press(await board.spot("Shop.Search"));
+  await expect(board.bar("Selected")).toBeVisible();
 });
 
 test("nothing of the page is left behind: no element, and nobody who listens", async ({ page }) => {

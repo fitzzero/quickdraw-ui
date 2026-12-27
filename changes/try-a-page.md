@@ -6,3 +6,4 @@
 - **A press in an open menu can lead to another page.** Before, that threw an error.
 - **`isPlain` takes no place on the graphics card** as long as the browser draws the page.
 - **A server can load `/web` and `/web/board`,** for instance to render the page around them.
+- **A board also draws again when a browser doesn't give its canvas the place on the graphics card back.** On a busy machine, Firefox says no now and then, and the board stayed empty for good. Now a fresh canvas takes over.

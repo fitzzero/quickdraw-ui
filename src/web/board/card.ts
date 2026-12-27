@@ -1,10 +1,11 @@
 // The place that a board has on the graphics card. A browser can take it away at any moment, and gives it back by itself.
 // While nobody sees the board, it lets go of that place: a phone has only a few of them.
 
-/** What has to happen when it's gone, and once it's there again. */
+/** What has to happen when it's gone, once it's there again, and when this canvas never gets one again. */
 interface Then {
   readonly onLost: () => void;
   readonly onBack: () => void;
+  readonly onRefused: () => void;
 }
 export class Card {
   private readonly canvas: HTMLCanvasElement;
@@ -14,7 +15,7 @@ export class Card {
   /** The way to get it back. A browser only gives that out as long as one has the place. */
   private way: WEBGL_lose_context | null = null;
 
-  constructor(canvas: HTMLCanvasElement, { onLost, onBack }: Then, signal: AbortSignal) {
+  constructor(canvas: HTMLCanvasElement, { onLost, onBack, onRefused }: Then, signal: AbortSignal) {
     this.canvas = canvas;
     const lost = (event: Event): void => {
       // Without this, it wouldn't come back.
@@ -32,6 +33,7 @@ export class Card {
     };
     canvas.addEventListener("webglcontextlost", lost, { signal });
     canvas.addEventListener("webglcontextrestored", back, { signal });
+    canvas.addEventListener("webglcontextcreationerror", onRefused, { signal });
   }
   /** Lets go of it. Says whether that's possible: a browser needn't have a way for that. */
   leave(): boolean {
