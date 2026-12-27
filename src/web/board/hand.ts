@@ -67,6 +67,10 @@ export class Hand {
       },
       false,
     );
+    for (const name of ["mouseup", "auxclick"] as const) {
+      // On Linux, the middle button also pastes the words that somebody has marked last. Here it only pushes the board.
+      on(name, (event) => event.button === 1 && event.preventDefault(), false);
+    }
     // The browser would make up a press of a mouse after a finger. And a quick pull would roll on for it, and swallow the
     // next press on a button.
     on("touchstart", (event) => event.preventDefault(), false);

@@ -167,6 +167,11 @@ test("the board still moves with Space, the hand, the wheel, and the other butto
   page,
 }) => {
   const board = await open(page);
+  // Some words are marked. On Linux, a browser would paste those with the middle button.
+  await board.press(await nameOf(board, "Home"));
+  for (const key of ["Enter", "ControlOrMeta+a", "Escape", "Escape"]) {
+    await page.keyboard.press(key);
+  }
   const free = await onBoard(board, [560, 1700]);
   const [kept, first] = [await board.kept(), await board.where("Home")];
   let [x, y] = [first.x, first.y];

@@ -3,3 +3,4 @@
 - **A pull on free ground doesn't move the board any more, for a mouse with "Select".** Space, the tool "Hand", the wheel, and the right or the middle button still do, and so does a finger. Whoever may only look has no frame, and moves the board as before.
 - **Pages from the clipboard come as they lay.** Several that somebody copies give a chat the same text as "Copy for an agent", only with these pages and their rows. On a board they come back as they lay to each other, with their sentences, and all of them are selected. And the text of a whole board comes in its rows now, with their headings.
 - **For whoever shows other hands:** a hand that has several selected names the first of them in `box`. While it carries them, `draft` is the rectangle around all.
+- **On Linux, the middle button only moves the board.** Before, it also drew the words there that somebody had marked last.
