@@ -1,12 +1,15 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BOARD_PAGE } from "#board/board-page";
 import { wrongSent } from "#board/check";
 import { Copy } from "#board/copy";
 import { tellBoard } from "#board/lines";
-import { common } from "#board/rect";
+import { common, end } from "#board/rect";
 import { Dice } from "#board/robot";
 import { type ActiveNote, Room } from "#board/room";
 import { clusterRows, laySpots, type Lies, rowsOf, sayRows, type Size } from "#board/rows";
+import { arrowGap, arrowGapsOf, BESIDE, isPair, PAIR_GAP, pageGapX } from "#board/settle";
+import { firstLine } from "#board/split-lines";
 import { doneOf } from "#board/stroke";
 import type { Beside, Sent, Who } from "#board/wire";
 import { change } from "#bones/lines";
@@ -15,6 +18,7 @@ import { readText, writeText } from "#bones/text";
 import { type Box, equal, type Tree } from "#bones/tree";
 
 const AGENT: Who = { id: "agent", name: "Agent", isAgent: true };
+const APP_TEXT = readFileSync(new URL("app.txt", import.meta.url), "utf8");
 
 const TRIAL_1 = `line up "1 Welcome": Landing, Landing phone, Sign in, Sign in phone
 line up "2 Chats": Your chats, Your chats phone, One chat, One chat phone
@@ -74,6 +78,24 @@ line up "3 After": Orders, Orders phone, Refund, Refund phone
 remove "Draft layout"
 write "Needs support approval": above Refund
 put Refund phone: below Refund`;
+
+const TRIAL_4 = `put "4 Behind it": above "2 Chats"
+line up "3 Me": Account, Account phone, Profile, Profile phone
+write "Never works": at Account.Danger Zone`;
+
+const TRIAL_5 = `line up "1 Browse\\nPick dishes": Home, Home phone, Menu, Menu phone
+line up "2 Order\\nPay and track": Cart, Cart phone, Receipt, Receipt phone
+write "Launch draft": above Home
+write "Check expired codes": at Cart.Promo`;
+
+const TRIAL_6 = `add Refund: screen, 1280 x 800
+  Submit: button "Request refund"
+add Refund phone: screen, 390 x 844
+  Submit: button "Request refund"
+line up "3 After": Orders, Orders phone, Refund, Refund phone
+put "3 After": above "2 Buy"
+remove "Old note"
+write "Needs merchant key": at Checkout.Apple Pay`;
 
 interface Harness {
   readonly room: Room;
@@ -159,13 +181,38 @@ function screenLines(names: readonly string[]): string {
     .join("\n");
 }
 
+function checkUndo(
+  b: Harness,
+  beforeText: string,
+  beforePlaces: ReadonlyMap<string, readonly [number, number]>,
+  beforeNotes: ReadonlyMap<string, ActiveNote>,
+): void {
+  const undone = b.copy.undo();
+  if (!undone.did) {
+    return;
+  }
+  const sent = b.copy.next() as Sent;
+  const back = b.room.take(sent, AGENT);
+  if (back.stroke) {
+    b.copy.hear(back.stroke);
+  }
+  expect(equal(b.copy.shown, readText(beforeText).tree)).toBe(true);
+  expect(Object.fromEntries(b.copy.places)).toEqual(Object.fromEntries(beforePlaces));
+  expect(Object.fromEntries(b.copy.notes)).toEqual(Object.fromEntries(beforeNotes));
+}
+
 describe("BOARD_PAGE", () => {
-  it("explains the board lines below PAGE without asking for pixels", () => {
+  it("explains row moves, two-line headings, first-line lookup, and box remarks without pixels", () => {
     const combined = `${PAGE}\n${BOARD_PAGE}`;
     expect(combined).toContain('line up "1 Start"');
+    expect(combined).toContain("\\n begins a new line");
+    expect(combined).toContain("first line");
+    expect(combined).toContain('put "3 Account": above "2 Chats"');
     expect(combined).toContain("set Help: below Sign in");
     expect(combined).toContain("add Reset link: screen, 390 x 844, below Sign in phone");
     expect(combined).toContain('write "Everyone starts here": above Sign in');
+    expect(combined).toContain('write "Never works": at Account.Danger Zone');
+    expect(combined).toContain('rename "1 Start": "1 Welcome"');
     expect(combined).toContain('remove "Everyone starts here"');
     expect(BOARD_PAGE).toContain("never in pixels");
     expect(BOARD_PAGE).not.toContain("not move");
@@ -173,10 +220,11 @@ describe("BOARD_PAGE", () => {
 });
 
 describe("tellBoard and rowsOf", () => {
-  it("lines pages up side by side below what is there, with headings or without", () => {
+  it("lines pages up with 60 px pair gaps, 160 px column gaps, and 220 px row gaps", () => {
     const b = makeBoard(
       screenLines([
         "Landing",
+        "Landing phone",
         "Sign in",
         "Your chats",
         "Your chats phone",
@@ -186,21 +234,27 @@ describe("tellBoard and rowsOf", () => {
         "Ideas",
       ]),
     );
-    b.run('line up "1 Welcome": Landing, Sign in');
+    b.run('line up "1 Welcome": Landing, Landing phone, Sign in');
     const second = b.run(
       'line up "2 Chats": Your chats, Your chats phone, One chat, One chat phone',
     );
     expect(second.wrong).toEqual([]);
     const p1 = b.copy.places.get("Landing") ?? [0, 0];
+    const p1Phone = b.copy.places.get("Landing phone") ?? [0, 0];
+    const sign = b.copy.places.get("Sign in") ?? [0, 0];
+    expect(p1Phone[0] - (p1[0] + 1280)).toBe(60);
+    expect(sign[0] - (p1Phone[0] + 390)).toBe(160);
+
     const yc = b.copy.places.get("Your chats") ?? [0, 0];
     const ycp = b.copy.places.get("Your chats phone") ?? [0, 0];
     const oc = b.copy.places.get("One chat") ?? [0, 0];
     const ocp = b.copy.places.get("One chat phone") ?? [0, 0];
-    expect(yc[1]).toBe(p1[1] + 800 + 130);
+    // Landing phone is 844 high, so row 2 sits 220 below it.
+    expect(yc[1]).toBe(p1[1] + 844 + 220);
     expect([yc[1], ycp[1], oc[1], ocp[1]]).toEqual([yc[1], yc[1], yc[1], yc[1]]);
-    expect(ycp[0] - (yc[0] + 1280)).toBe(90);
-    expect(oc[0] - (ycp[0] + 390)).toBe(90);
-    expect(ocp[0] - (oc[0] + 1280)).toBe(90);
+    expect(ycp[0] - (yc[0] + 1280)).toBe(60);
+    expect(oc[0] - (ycp[0] + 390)).toBe(160);
+    expect(ocp[0] - (oc[0] + 1280)).toBe(60);
     const head = [...b.copy.notes.values()].find((n) => n.says === "2 Chats") as ActiveNote;
     expect(head.at?.[1]).toBe(yc[1]);
     expect(head.at?.[0]).toBeLessThan(yc[0]);
@@ -208,7 +262,7 @@ describe("tellBoard and rowsOf", () => {
     b.run("line up: Scratch, Ideas");
     expect(sayRows(rowsOf(b.lies()))).toBe(
       [
-        '"1 Welcome": Landing, Sign in',
+        '"1 Welcome": Landing, Landing phone, Sign in',
         '"2 Chats": Your chats, Your chats phone, One chat, One chat phone',
         "Scratch, Ideas",
       ].join("\n"),
@@ -222,7 +276,6 @@ describe("tellBoard and rowsOf", () => {
     b.run('line up "5 Y": Help');
     expect(sayRows(rowsOf(b.lies()))).toBe(['"4 X": Login', '"5 Y": Help'].join("\n"));
 
-    // A page standing between a sentence and a farther page blocks the farther page from taking it.
     const blocked = makeBoard(
       "Near: screen, 390 x 200\nFar: screen, 390 x 800",
       {
@@ -236,7 +289,6 @@ describe("tellBoard and rowsOf", () => {
       { pages: ["Far"] },
     ]);
 
-    // Accepts capitalized board verbs without falling through to change.
     const cap = b.run(
       [
         "add Blocker: screen, 390 x 844",
@@ -251,7 +303,7 @@ describe("tellBoard and rowsOf", () => {
     assertApart(b.lies());
   });
 
-  it("preserves order, 90 px gaps, and minimal shift across 2,000 random row insertions", () => {
+  it("preserves order, pair and column gaps, and minimal shift across 2,000 random row insertions", () => {
     const base = makeBoard(screenLines(["A phone", "B phone", "C phone", "D phone", "New phone"]));
     base.run('line up "1 Row": A phone, B phone, C phone, D phone');
     base.run("put New phone: right of A phone");
@@ -259,7 +311,7 @@ describe("tellBoard and rowsOf", () => {
       ["A phone", "New phone", "B phone", "C phone", "D phone"].map(
         (n) => base.copy.places.get(n)?.[0],
       ),
-    ).toEqual([0, 480, 960, 1440, 1920]);
+    ).toEqual([0, 550, 1100, 1650, 2200]);
 
     const dice = new Dice(20260401);
     for (let trial = 0; trial < 2000; trial++) {
@@ -281,7 +333,7 @@ describe("tellBoard and rowsOf", () => {
       expect(rowsOf(b.lies())).toEqual([{ says: `Row ${trial}`, pages: expected }]);
 
       const extraWide = extra.endsWith("phone") ? 390 : 1280;
-      const maxShift = extraWide + 90;
+      const maxShift = extraWide + BESIDE;
       for (const name of rowNames) {
         const oldPos = before.get(name) ?? [0, 0];
         const newPos = b.copy.places.get(name) ?? [0, 0];
@@ -294,7 +346,7 @@ describe("tellBoard and rowsOf", () => {
         const leftX = (b.copy.places.get(leftName) ?? [0, 0])[0];
         const rightX = (b.copy.places.get(rightName) ?? [0, 0])[0];
         const wide = leftName.endsWith("phone") ? 390 : 1280;
-        expect(rightX - (leftX + wide)).toBe(90);
+        expect(rightX - (leftX + wide)).toBe(isPair(leftName, rightName) ? PAIR_GAP : BESIDE);
       }
     }
   });
@@ -314,7 +366,7 @@ describe("tellBoard and rowsOf", () => {
     const oldD = b.copy.places.get("D");
     b.run('line up "2 Chats": B, A');
     expect(b.copy.places.get("B")).toEqual([0, oldY]);
-    expect(b.copy.places.get("A")).toEqual([1370, oldY]);
+    expect(b.copy.places.get("A")).toEqual([1440, oldY]);
     expect(b.copy.places.get("D")).toEqual(oldD);
     assertApart(b.lies());
   });
@@ -362,12 +414,12 @@ describe("tellBoard and rowsOf", () => {
     expect(remindersBox?.near).toBeUndefined();
     expect(remindersBox?.inside?.[1]?.near).toEqual([{ side: "right of", to: "Reminders.Head" }]);
     const [px, py] = b.copy.places.get("Plants") ?? [0, 0];
-    expect(b.copy.places.get("Reminders")).toEqual([px + 1280 + 90, py]);
+    expect(b.copy.places.get("Reminders")).toEqual([px + 1280 + 160, py]);
 
     const t2 = b.run("set Refund phone: below Refund");
     expect(t2.others).toBe("");
     const [rx, ry] = b.copy.places.get("Refund") ?? [0, 0];
-    expect(b.copy.places.get("Refund phone")).toEqual([rx, ry + 800 + 130]);
+    expect(b.copy.places.get("Refund phone")).toEqual([rx, ry + 800 + 220]);
 
     const t3 = b.run("set Refund phone: 390 x 700, left of Refund");
     expect(t3.others).toBe("set Refund phone: 390 x 700");
@@ -375,15 +427,16 @@ describe("tellBoard and rowsOf", () => {
     expect([phoneBox?.wide, phoneBox?.high, phoneBox?.near]).toEqual([390, 700, undefined]);
     const [rx2, ry2] = b.copy.places.get("Refund") ?? [0, 0];
     const [phx] = b.copy.places.get("Refund phone") ?? [0, 0];
-    expect(rx2 - (phx + 390)).toBe(90);
+    expect(rx2 - (phx + 390)).toBe(160);
 
     const t4 = b.run("move Refund phone: below Refund");
     expect(t4.others).toBe("");
-    expect(b.copy.places.get("Refund phone")).toEqual([rx2, ry2 + 800 + 130]);
+    expect(b.copy.places.get("Refund phone")).toEqual([rx2, ry2 + 800 + 220]);
 
     const t5 = b.run("put Refund phone: right of Refund");
     expect(t5.others).toBe("");
-    expect(b.copy.places.get("Refund phone")).toEqual([rx2 + 1280 + 90, ry2]);
+    // Refund phone after Refund is a pair, so it stands 60 px beside Refund.
+    expect(b.copy.places.get("Refund phone")).toEqual([rx2 + 1280 + 60, ry2]);
   });
 
   it("leaves 3D depth and inner-box sides in change", () => {
@@ -455,6 +508,272 @@ describe("tellBoard and rowsOf", () => {
     assertApart(b.lies());
   });
 
+  it("lines up the whole 30-page app in six rows, moves the last row to second place, and undoes cleanly", () => {
+    const b = makeBoard(APP_TEXT);
+    const setup = b.run(
+      [
+        'line up "1 Entry\\nWhere everybody comes in": Landing, Landing phone, Sign in, Sign in phone, Signing in, Signing in phone, Sign in required, Sign in required phone, Not found, Not found phone',
+        'line up "2 Chats\\nTalking together": Your chats, Your chats phone, One chat, One chat phone',
+        'line up "3 Me\\nWho I am for the others": Profile, Profile phone, Account, Account phone',
+        'line up "4 Game\\nForty pictures a second": Game, Game phone, High scores, High scores phone, Discord, Discord phone',
+        'line up "5 Admin\\nEvery table in one place": Services, Services phone, One service, One service phone',
+        'line up "6 Behind it\\nHow the server works": Back end, Ada sends a message',
+      ].join("\n"),
+    );
+    expect(setup.wrong).toEqual([]);
+    expect(setup.treeWrong).toEqual([]);
+    const initialRows = rowsOf(b.lies());
+    expect(initialRows).toHaveLength(6);
+
+    // Every desk + phone pair stands 60 px apart across the whole app.
+    const landingAt = b.copy.places.get("Landing") ?? [0, 0];
+    const landingPhoneAt = b.copy.places.get("Landing phone") ?? [0, 0];
+    const signInAt = b.copy.places.get("Sign in") ?? [0, 0];
+    expect(landingPhoneAt[0] - (landingAt[0] + 1280)).toBe(60);
+    expect(signInAt[0] - (landingPhoneAt[0] + 390)).toBeGreaterThanOrEqual(160);
+
+    const [beforeText, beforePlaces, beforeNotes] = [
+      writeText(b.copy.shown),
+      new Map(b.copy.places),
+      new Map(b.copy.notes),
+    ];
+
+    const moved = b.run('put "6 Behind it": above "2 Chats"');
+    expect(moved.wrong).toEqual([]);
+    expect(moved.treeWrong).toEqual([]);
+    assertApart(b.lies());
+
+    const reordered = rowsOf(b.lies());
+    expect(reordered).toEqual([
+      initialRows[0],
+      initialRows[5],
+      initialRows[1],
+      initialRows[2],
+      initialRows[3],
+      initialRows[4],
+    ]);
+
+    // Undo puts the sixth row and every shifted row back to the exact pixel.
+    checkUndo(b, beforeText, beforePlaces, beforeNotes);
+    expect(rowsOf(b.lies())).toEqual(initialRows);
+
+    // Moving a row downward with `below` also keeps all six rows whole.
+    const down = b.run('put "1 Entry": below "3 Me"');
+    expect(down.wrong).toEqual([]);
+    expect(rowsOf(b.lies())).toEqual([
+      initialRows[1],
+      initialRows[2],
+      initialRows[0],
+      initialRows[3],
+      initialRows[4],
+      initialRows[5],
+    ]);
+    assertApart(b.lies());
+  });
+
+  it("leaves room for arrow words plus 60 px between five services with ten arrows", () => {
+    const services = [
+      "Browser: external, 240 x 320",
+      "  Session: text",
+      "  Chat tab: text",
+      "Live line: service, 240 x 320",
+      "  Socket: service",
+      "Core services: 260 x 360",
+      "  Messages: service",
+      "  Boards: service",
+      "Push worker: service, 240 x 320",
+      "  Sender: job",
+      "Database: database, 260 x 360",
+      "  Message rows: text",
+      "  Board rows: text",
+      "Browser.Session -> Live line.Socket: opens the live connection",
+      "Browser.Chat tab -> Live line.Socket: sends her message right away",
+      "Live line.Socket -> Browser.Chat tab: shows every stroke at once",
+      "Live line.Socket -> Core services.Messages: hands it on after checking rights",
+      "Core services.Messages -> Live line.Socket: tells everybody in the chat",
+      "Core services.Messages -> Push worker.Sender: says which members are away",
+      "Push worker.Sender -> Core services.Messages: reports expired push endpoints",
+      "Push worker.Sender -> Database.Message rows: reads active device keys",
+      "Core services.Messages -> Database.Message rows: writes message and last time together",
+      "Core services.Boards -> Database.Board rows: saves open boards within five seconds",
+    ].join("\n");
+    const b = makeBoard(services);
+    const res = b.run(
+      'line up "Back end": Browser, Live line, Core services, Push worker, Database',
+    );
+    expect(res.wrong).toEqual([]);
+    expect(res.treeWrong).toEqual([]);
+    assertApart(b.lies());
+
+    const byName = new Map(
+      laySpots(b.lies())
+        .filter((s) => !s.note)
+        .map((s) => [s.key, s]),
+    );
+    const order = ["Browser", "Live line", "Core services", "Push worker", "Database"];
+    expect(b.copy.shown.arrows).toHaveLength(10);
+    for (const arrow of b.copy.shown.arrows) {
+      const fromTop = arrow.from.split(".", 1)[0] ?? "";
+      const toTop = arrow.to.split(".", 1)[0] ?? "";
+      const [i, j] = [order.indexOf(fromTop), order.indexOf(toTop)];
+      const left = byName.get(order[Math.min(i, j)] as string);
+      const right = byName.get(order[Math.max(i, j)] as string);
+      expect(left).toBeDefined();
+      expect(right).toBeDefined();
+      if (left && right) {
+        const crossedRoom = right.x - end(left, 0);
+        expect(crossedRoom).toBeGreaterThanOrEqual(arrowGap(arrow.does));
+      }
+    }
+
+    // Adding an even wider arrow later widens the neighbor gap automatically.
+    const beforePushX = (b.copy.places.get("Push worker") ?? [0, 0])[0];
+    b.run(
+      "add Core services.Boards -> Push worker.Sender: wakes every away device that still has a valid subscription",
+    );
+    const afterCore = laySpots(b.lies()).find((s) => s.key === "Core services");
+    const afterPush = laySpots(b.lies()).find((s) => s.key === "Push worker");
+    expect((afterPush?.x ?? 0) - beforePushX).toBeGreaterThan(100);
+    if (afterCore && afterPush) {
+      expect(afterPush.x - end(afterCore, 0)).toBeGreaterThanOrEqual(
+        arrowGap("wakes every away device that still has a valid subscription"),
+      );
+    }
+    assertApart(b.lies());
+  });
+
+  it("finds multi-line headings by their first line and renames sentences in place", () => {
+    const b = makeBoard(
+      [
+        "Landing: screen, 1280 x 800",
+        "Profile: screen, 1280 x 800",
+        "Profile phone: screen, 390 x 844",
+        "Account: screen, 1280 x 800",
+        "Account phone: screen, 390 x 844",
+      ].join("\n"),
+    );
+    b.run(
+      [
+        'line up "1 Entry\\nFirst visit": Landing',
+        'line up "3 Me\\nWho I am for the others": Profile, Profile phone, Account, Account phone',
+      ].join("\n"),
+    );
+    expect(rowsOf(b.lies()).map((r) => r.says)).toEqual([
+      "1 Entry\nFirst visit",
+      "3 Me\nWho I am for the others",
+    ]);
+
+    // Reordering by first line preserves the full two-line heading.
+    b.run('line up "3 Me": Account, Account phone, Profile, Profile phone');
+    expect(rowsOf(b.lies())[1]).toEqual({
+      says: "3 Me\nWho I am for the others",
+      pages: ["Account", "Account phone", "Profile", "Profile phone"],
+    });
+
+    // Moving a row by first line above another multi-line heading (also by first line) works.
+    b.run('put "3 Me": above "1 Entry"');
+    expect(rowsOf(b.lies()).map((r) => r.says)).toEqual([
+      "3 Me\nWho I am for the others",
+      "1 Entry\nFirst visit",
+    ]);
+
+    // `rename` updates words while keeping the heading right beside its row.
+    const accountBefore = b.copy.places.get("Account");
+    const headIdBefore = [...b.copy.notes.values()].find((n) => n.says.startsWith("3 Me"))?.id;
+    const [snapText, snapPlaces, snapNotes] = [
+      writeText(b.copy.shown),
+      new Map(b.copy.places),
+      new Map(b.copy.notes),
+    ];
+    const renamed = b.run('rename "3 Me": "3 My own"');
+    expect(renamed.wrong).toEqual([]);
+    expect(b.copy.places.get("Account")).toEqual(accountBefore);
+    const headAfter = [...b.copy.notes.values()].find((n) => n.says === "3 My own");
+    expect(headAfter?.id).toBe(headIdBefore);
+    expect(rowsOf(b.lies())[0]?.says).toBe("3 My own");
+    assertApart(b.lies());
+
+    // Undo gives back the old two-line heading and its exact position.
+    checkUndo(b, snapText, snapPlaces, snapNotes);
+    expect(rowsOf(b.lies())[0]?.says).toBe("3 Me\nWho I am for the others");
+  });
+
+  it("leaves remarks at boxes without marking them as questions, and renames, removes, and undoes them", () => {
+    const b = makeBoard(
+      ["Account: screen, 1280 x 800", "  Danger Zone: 400 wide", '    "Delete": button'].join("\n"),
+    );
+    const [t0, p0, n0] = [writeText(b.copy.shown), new Map(b.copy.places), new Map(b.copy.notes)];
+    const remarkRes = b.run('write "Never works": at Account.Danger Zone');
+    expect(remarkRes.wrong).toEqual([]);
+    const [remark] = [...b.copy.notes.values()];
+    expect(remark).toMatchObject({
+      says: "Never works",
+      on: "Account.Danger Zone",
+      by: "Agent",
+    });
+    expect(remark?.at).toBeUndefined();
+    expect(remark?.asks).toBeUndefined();
+    const id = remark?.id ?? "";
+    expect(b.room.notes.get(id)?.asks).toBeUndefined();
+
+    checkUndo(b, t0, p0, n0);
+
+    b.run('write "Never works": at Account.Danger Zone');
+    const [id2] = [...b.copy.notes.keys()];
+    b.run('rename "Never works": "Disabled for now"');
+    expect(b.copy.notes.get(id2 ?? "")?.says).toBe("Disabled for now");
+    expect(b.copy.notes.get(id2 ?? "")?.on).toBe("Account.Danger Zone");
+
+    b.run('remove "Disabled for now"');
+    expect(b.copy.notes.size).toBe(0);
+  });
+
+  it("understands under, beneath, next to, beside, and colon-free move lines", () => {
+    const b = makeBoard(screenLines(["Home", "Shop", "Pay", "Bag"]));
+    b.run('line up "1 Store": Home, Shop');
+
+    // `under` and `beneath` mean `below` on the board (never falling through to `over Home`).
+    const r1 = b.run("set Pay: under Home");
+    expect(r1.wrong).toEqual([]);
+    expect(r1.treeWrong).toEqual([]);
+    expect(b.copy.shown.boxes.find((x) => x.name === "Pay")?.over).toBeUndefined();
+    const homeAt = b.copy.places.get("Home") ?? [0, 0];
+    expect(b.copy.places.get("Pay")).toEqual([homeAt[0], homeAt[1] + 800 + 220]);
+
+    const r2 = b.run("set Bag: beneath Shop");
+    expect(r2.wrong).toEqual([]);
+    expect(r2.treeWrong).toEqual([]);
+    const shopAt = b.copy.places.get("Shop") ?? [0, 0];
+    expect(b.copy.places.get("Bag")).toEqual([shopAt[0], shopAt[1] + 800 + 220]);
+
+    // `next to` and `beside` mean `right of`.
+    const r3 = b.run("set Pay: next to Shop");
+    expect(r3.wrong).toEqual([]);
+    expect(b.copy.places.get("Pay")).toEqual([shopAt[0] + 1280 + 160, shopAt[1]]);
+
+    const r4 = b.run("add Help: screen, 390 x 844, beside Pay");
+    expect(r4.wrong).toEqual([]);
+    expect(r4.treeWrong).toEqual([]);
+    const payAt = b.copy.places.get("Pay") ?? [0, 0];
+    expect(b.copy.places.get("Help")).toEqual([payAt[0] + 1280 + 160, payAt[1]]);
+
+    // Colon-free `move` (and `put`) works for pages and quoted row headings alike.
+    const b2 = makeBoard(screenLines(["Home", "Shop", "About"]));
+    b2.run('line up "1 First": Home');
+    b2.run('line up "2 Second": About');
+    const m1 = b2.run("move Shop to the right of Home");
+    expect(m1.wrong).toEqual([]);
+    expect(m1.treeWrong).toEqual([]);
+    const h2 = b2.copy.places.get("Home") ?? [0, 0];
+    expect(b2.copy.places.get("Shop")).toEqual([h2[0] + 1280 + 160, h2[1]]);
+
+    const m2 = b2.run('move "2 Second" above "1 First"');
+    expect(m2.wrong).toEqual([]);
+    expect(m2.treeWrong).toEqual([]);
+    expect(rowsOf(b2.lies()).map((r) => r.says)).toEqual(["2 Second", "1 First"]);
+    assertApart(b2.lies());
+  });
+
   it("asks sizeOf with the updated drawing for grown pages, sizeless phones, and long new pages", () => {
     const b = makeBoard();
     const thirtyRows = Array.from({ length: 30 }, (_, i) => `  Row${i + 1}: text "Item ${i + 1}"`);
@@ -476,17 +795,14 @@ describe("tellBoard and rowsOf", () => {
     const helpAt = b.copy.places.get("Help") ?? [0, 0];
     const nextAt = b.copy.places.get("Next") ?? [0, 0];
     const afterAt = b.copy.places.get("After") ?? [0, 0];
-    // Help had no explicit size on `add Help: screen`, so sizeOf measures it as 390 x 844 (no 980 hole).
-    expect(helpAt).toEqual([listAt[0] + 390 + 90, listAt[1]]);
-    // List grew to 120 + 30 * 80 = 2520 high; row 2 sits whole and 130 below List.
-    expect(nextAt[1]).toBe(listAt[1] + 2520 + 130);
+    expect(helpAt).toEqual([listAt[0] + 390 + 160, listAt[1]]);
+    expect(nextAt[1]).toBe(listAt[1] + 2520 + 220);
     expect(afterAt[1]).toBe(nextAt[1]);
-    expect(afterAt[0]).toBe(nextAt[0] + 390 + 90);
+    expect(afterAt[0]).toBe(nextAt[0] + 390 + 160);
     expect(sayRows(rowsOf(b.lies()))).toBe(
       ['"1 First": List, Help', '"2 Second": Next, After'].join("\n"),
     );
 
-    // An existing page that grows longer in the same call also pushes the row below it as one unit.
     b.run(
       [
         "add Bottom: screen, 1280 x 800",
@@ -503,7 +819,7 @@ describe("tellBoard and rowsOf", () => {
     expect(second.treeWrong).toEqual([]);
     const bottomAt = b.copy.places.get("Bottom") ?? [0, 0];
     const bottomPhoneAt = b.copy.places.get("Bottom phone") ?? [0, 0];
-    expect(bottomAt[1]).toBe(nextAt[1] + 2520 + 130);
+    expect(bottomAt[1]).toBe(nextAt[1] + 2520 + 220);
     expect(bottomPhoneAt[1]).toBe(bottomAt[1]);
     expect(sayRows(rowsOf(b.lies()))).toBe(
       ['"1 First": List, Help', '"2 Second": Next, After', '"3 Third": Bottom, Bottom phone'].join(
@@ -550,10 +866,8 @@ describe("tellBoard and rowsOf", () => {
     b.run("line up: Landing, Sign in");
     b.run('write "Everybody starts here": above Landing');
     expect(b.copy.notes.size).toBe(1);
-    // A sentence right above an unheaded row becomes its heading.
     expect(sayRows(rowsOf(b.lies()))).toBe('"Everybody starts here": Landing, Sign in');
 
-    // Saying the same words again moves the sentence instead of adding a second one.
     const firstId = [...b.copy.notes.keys()][0];
     b.run('write "Everybody starts here": below Sign in');
     expect(b.copy.notes.size).toBe(1);
@@ -581,7 +895,6 @@ describe("tellBoard and rowsOf", () => {
     const told = tellBoard(b.lies(), mixed, () => "n1");
     expect(told.wrong).toEqual([]);
     const drawn = change(b.copy.shown, told.others);
-    // Line 7 in the input is `set MissingBox: 200 wide`; its line number is preserved.
     expect(drawn.wrong.map((w) => w.line)).toEqual([7]);
 
     b.run(
@@ -596,7 +909,6 @@ describe("tellBoard and rowsOf", () => {
     expect(sayRows(rowsOf(b.lies()))).toBe('"1 Start": Sign in, Landing, Reset');
     assertApart(b.lies());
 
-    // One undo takes back the added page, the row places, and both sentences together.
     const undone = b.copy.undo();
     expect(undone.did).toBe(true);
     const undoSent = b.copy.next() as Sent;
@@ -609,9 +921,22 @@ describe("tellBoard and rowsOf", () => {
     expect(b.copy.notes.size).toBe(0);
   });
 
-  it("reports every mistake with its line number and nearest name or sentence", () => {
-    const b = makeBoard(screenLines(["One chat", "Your chats"]));
-    b.run('write "Everybody starts here": above One chat');
+  it("reports every mistake with its line number and nearest heading, sentence, page, or box", () => {
+    const b = makeBoard(
+      [
+        "One chat: screen, 1280 x 800",
+        "Your chats: screen, 1280 x 800",
+        "Account: screen, 1280 x 800",
+        "  Danger Zone: 400 wide",
+      ].join("\n"),
+    );
+    b.run(
+      [
+        'line up "2 Chats\\nTalking together": Your chats, One chat',
+        'line up "3 Me\\nWho I am for the others": Account',
+        'write "Everybody starts here": above Your chats',
+      ].join("\n"),
+    );
     const bad = [
       "line up: ",
       "line up Bad: One chat",
@@ -627,34 +952,68 @@ describe("tellBoard and rowsOf", () => {
       'write "Everybody starts here": above "Everybody starts here"',
       'remove "Everybody start here"',
       'remove "Bad',
+      'put "3 Ma": above "2 Chats"',
+      'put "2 Chats": above Your chats',
+      'rename "3 Ma": "3 My own"',
+      'rename "3 Me": ""',
+      'write "Never works": at Account.Danger Zon',
+      'write "Never works": at',
+      "set One chat: under Your chat",
+      "move One chats to the right of Your chats",
     ].join("\n");
     const told = tellBoard(b.lies(), bad, () => "n9");
-    expect(told.wrong.map((w) => w.line)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    expect(told.wrong.map((w) => w.line)).toEqual(Array.from({ length: 22 }, (_, i) => i + 1));
     expect(told.wrong[3]).toEqual({
       line: 4,
       what: 'no page is called "One chats". Did you mean "One chat"?',
     });
-    expect(told.wrong[9]).toEqual({
-      line: 10,
-      what: 'no sentence says "Everybody start here". Did you mean "Everybody starts here"?',
-    });
-    expect(told.wrong[12]?.what).toBe(
+    expect(told.wrong[9]?.what).toBe(
       'no sentence says "Everybody start here". Did you mean "Everybody starts here"?',
     );
+    expect(told.wrong[14]?.what).toBe('no sentence says "3 Ma". Did you mean "3 Me"?');
+    expect(told.wrong[15]?.what).toBe('"2 Chats\\nTalking together" cannot stand above itself');
+    expect(told.wrong[16]?.what).toBe('no sentence says "3 Ma". Did you mean "3 Me"?');
+    expect(told.wrong[17]?.what).toBe('write `rename "Old": "New"`');
+    expect(told.wrong[18]?.what).toBe(
+      'no box is called "Account.Danger Zon". Did you mean "Account.Danger Zone"?',
+    );
+    expect(told.wrong[19]?.what).toBe("missing which box it stands at");
+    expect(told.wrong[20]?.what).toBe('no page is called "Your chat". Did you mean "Your chats"?');
+    expect(told.wrong[21]?.what).toBe('no page is called "One chats". Did you mean "One chat"?');
   });
 });
 
-const DIRS = ["right of", "left of", "below", "above"] as const;
+const DIRS = [
+  "right of",
+  "left of",
+  "below",
+  "above",
+  "under",
+  "beneath",
+  "next to",
+  "beside",
+] as const;
 type FinalRow = { readonly head: string; readonly pages: readonly string[] };
+type MovedRow = {
+  readonly movedHead: string;
+  readonly targetHead: string;
+  readonly above: boolean;
+};
 
 interface RandomBatch {
   readonly cmds: readonly string[];
   readonly finalRow: FinalRow | undefined;
+  readonly movedRow: MovedRow | undefined;
   readonly namedPages: ReadonlySet<string>;
   readonly namedWords: ReadonlySet<string>;
 }
 
-function randomBatch(dice: Dice, trial: number, allNames: string[]): RandomBatch {
+function randomBatch(
+  dice: Dice,
+  trial: number,
+  allNames: string[],
+  seededHeads: readonly string[],
+): RandomBatch {
   const cmds: string[] = [];
   const namedPages = new Set<string>();
   const namedWords = new Set<string>();
@@ -671,13 +1030,104 @@ function randomBatch(dice: Dice, trial: number, allNames: string[]): RandomBatch
       cmds.push(`add ${extra}: screen, ${sizeSpec}`);
     }
   }
-  const usedHeads: string[] = [];
+  const usedHeads = [...seededHeads];
   let finalRow: FinalRow | undefined;
+  let movedRow: MovedRow | undefined;
   const steps = 1 + dice.below(4);
   for (let s = 0; s < steps; s++) {
-    [finalRow] = addRandomStep(dice, trial, s, allNames, usedHeads, cmds, namedPages, namedWords);
+    [finalRow, movedRow] = addRandomStep(
+      dice,
+      trial,
+      s,
+      allNames,
+      usedHeads,
+      cmds,
+      namedPages,
+      namedWords,
+    );
   }
-  return { cmds, finalRow, namedPages, namedWords };
+  return { cmds, finalRow, movedRow, namedPages, namedWords };
+}
+
+function markWord(namedWords: Set<string>, h: string): void {
+  namedWords.add(h);
+  namedWords.add(firstLine(h));
+}
+
+function addRandomLineUpStep(
+  dice: Dice,
+  trial: number,
+  step: number,
+  allNames: readonly string[],
+  usedHeads: string[],
+  cmds: string[],
+  namedPages: Set<string>,
+  namedWords: Set<string>,
+): FinalRow | undefined {
+  const pick = dice.shuffle(allNames).slice(0, 1 + dice.below(Math.min(4, allNames.length)));
+  for (const p of pick) {
+    namedPages.add(p);
+  }
+  if (dice.below(5) === 0) {
+    cmds.push(`line up: ${pick.join(", ")}`);
+    return undefined;
+  }
+  const reuse = usedHeads.length > 0 && dice.below(3) === 0;
+  const full = reuse
+    ? dice.pick(usedHeads)
+    : dice.below(2) === 0
+      ? `Row ${trial}_${step}\nDetail ${step}`
+      : `Row ${trial}_${step}`;
+  if (!reuse) {
+    usedHeads.push(full);
+  }
+  markWord(namedWords, full);
+  const ref = reuse && dice.below(2) === 0 ? firstLine(full) : full;
+  cmds.push(`line up ${JSON.stringify(ref)}: ${pick.join(", ")}`);
+  return reuse ? undefined : { head: full, pages: pick };
+}
+
+function addRandomHeadStep(
+  kind: number,
+  dice: Dice,
+  trial: number,
+  step: number,
+  allNames: readonly string[],
+  usedHeads: string[],
+  cmds: string[],
+  namedPages: Set<string>,
+  namedWords: Set<string>,
+): MovedRow | undefined {
+  if (kind === 4 && usedHeads.length >= 2) {
+    const [src, dst] = dice.shuffle(usedHeads) as [string, string];
+    markWord(namedWords, src);
+    markWord(namedWords, dst);
+    const above = dice.below(2) === 0;
+    const word = above ? "above" : dice.pick(["below", "under", "beneath"] as const);
+    cmds.push(`put ${JSON.stringify(firstLine(src))}: ${word} ${JSON.stringify(firstLine(dst))}`);
+    return { movedHead: src, targetHead: dst, above };
+  }
+  if (kind === 5 && usedHeads.length > 0) {
+    const at = dice.below(usedHeads.length);
+    const prev = usedHeads[at] as string;
+    const next = `Renamed ${trial}_${step}`;
+    usedHeads[at] = next;
+    markWord(namedWords, prev);
+    markWord(namedWords, next);
+    cmds.push(`rename ${JSON.stringify(firstLine(prev))}: ${JSON.stringify(next)}`);
+    return undefined;
+  }
+  if (usedHeads.length > 0) {
+    const gone = usedHeads.pop() as string;
+    markWord(namedWords, gone);
+    cmds.push(`remove ${JSON.stringify(firstLine(gone))}`);
+    return undefined;
+  }
+  const [a, t] = dice.shuffle(allNames) as [string, string];
+  namedPages.add(a);
+  namedPages.add(t);
+  cmds.push(`set ${a}: ${dice.pick(DIRS)} ${t}`);
+  return undefined;
 }
 
 function addRandomStep(
@@ -689,73 +1139,44 @@ function addRandomStep(
   cmds: string[],
   namedPages: Set<string>,
   namedWords: Set<string>,
-): readonly [FinalRow | undefined] {
-  const kind = dice.below(5);
+): readonly [FinalRow | undefined, MovedRow | undefined] {
+  const kind = dice.below(7);
   if (kind <= 1) {
-    const pick = dice.shuffle(allNames).slice(0, 1 + dice.below(Math.min(4, allNames.length)));
-    for (const p of pick) {
-      namedPages.add(p);
-    }
-    if (dice.below(5) === 0) {
-      cmds.push(`line up: ${pick.join(", ")}`);
-      return [undefined];
-    }
-    const reuse = usedHeads.length > 0 && dice.below(3) === 0;
-    const h = reuse ? dice.pick(usedHeads) : `Row ${trial}_${step}`;
-    if (!reuse) {
-      usedHeads.push(h);
-    }
-    namedWords.add(h);
-    cmds.push(`line up "${h}": ${pick.join(", ")}`);
-    return [reuse ? undefined : { head: h, pages: pick }];
+    return [
+      addRandomLineUpStep(dice, trial, step, allNames, usedHeads, cmds, namedPages, namedWords),
+      undefined,
+    ];
   }
   if (kind === 2 && allNames.length >= 2) {
     const [a, t] = dice.shuffle(allNames) as [string, string];
     namedPages.add(a);
     namedPages.add(t);
-    const verb = dice.pick(["put", "set", "move"] as const);
-    const resize = verb === "set" && dice.below(3) === 0 ? "390 x 700, " : "";
-    cmds.push(`${verb} ${a}: ${resize}${dice.pick(DIRS)} ${t}`);
-  } else if (kind === 3) {
-    const h = `Note ${trial}_${dice.below(3)}`;
-    if (!usedHeads.includes(h)) {
-      usedHeads.push(h);
-    }
+    const line =
+      dice.below(3) === 0
+        ? `move ${a} ${dice.pick(["to the right of", "beside", "under", "above"] as const)} ${t}`
+        : `${dice.pick(["put", "set", "move"] as const)} ${a}: ${dice.pick(DIRS)} ${t}`;
+    cmds.push(line);
+    return [undefined, undefined];
+  }
+  if (kind === 3) {
     const t = dice.pick(allNames);
-    namedWords.add(h);
-    namedPages.add(t);
-    cmds.push(`write "${h}": ${dice.pick(DIRS)} ${t}`);
-  } else if (usedHeads.length > 0) {
-    const gone = usedHeads.pop() as string;
-    namedWords.add(gone);
-    cmds.push(`remove "${gone}"`);
-  } else {
-    const [a, t] = dice.shuffle(allNames) as [string, string];
-    namedPages.add(a);
-    namedPages.add(t);
-    cmds.push(`set ${a}: ${dice.pick(DIRS)} ${t}`);
+    if (dice.below(3) === 0) {
+      cmds.push(`write "BoxRemark ${trial}_${step}": at ${t}`);
+    } else {
+      const h = `Note ${trial}_${dice.below(3)}`;
+      if (!usedHeads.includes(h)) {
+        usedHeads.push(h);
+      }
+      markWord(namedWords, h);
+      namedPages.add(t);
+      cmds.push(`write "${h}": ${dice.pick(DIRS)} ${t}`);
+    }
+    return [undefined, undefined];
   }
-  return [undefined];
-}
-
-function checkUndo(
-  b: Harness,
-  beforeText: string,
-  beforePlaces: ReadonlyMap<string, readonly [number, number]>,
-  beforeNotes: ReadonlyMap<string, ActiveNote>,
-): void {
-  const undone = b.copy.undo();
-  if (!undone.did) {
-    return;
-  }
-  const sent = b.copy.next() as Sent;
-  const back = b.room.take(sent, AGENT);
-  if (back.stroke) {
-    b.copy.hear(back.stroke);
-  }
-  expect(equal(b.copy.shown, readText(beforeText).tree)).toBe(true);
-  expect(Object.fromEntries(b.copy.places)).toEqual(Object.fromEntries(beforePlaces));
-  expect(Object.fromEntries(b.copy.notes)).toEqual(Object.fromEntries(beforeNotes));
+  return [
+    undefined,
+    addRandomHeadStep(kind, dice, trial, step, allNames, usedHeads, cmds, namedPages, namedWords),
+  ];
 }
 
 function rowGaps(lies: Lies, pages: readonly string[]): readonly number[] {
@@ -775,13 +1196,22 @@ function rowGaps(lies: Lies, pages: readonly string[]): readonly number[] {
   return gaps;
 }
 
+function expectedRowGaps(tree: Tree, pages: readonly string[]): readonly number[] {
+  const arrows = arrowGapsOf(tree);
+  const out: number[] = [];
+  for (let i = 0; i + 1 < pages.length; i++) {
+    out.push(pageGapX(pages[i] as string, pages[i + 1] as string, arrows));
+  }
+  return out;
+}
+
 function checkRowInsertOnBoard(b: Harness, dice: Dice): void {
   const rows = rowsOf(b.lies());
   const targetRow = rows.find(
     (r) =>
       r.pages.length >= 2 &&
       r.pages.length < b.copy.shown.boxes.length &&
-      rowGaps(b.lies(), r.pages).every((g) => g === 90),
+      isSameArray(rowGaps(b.lies(), r.pages), expectedRowGaps(b.copy.shown, r.pages)),
   );
   if (!targetRow) {
     return;
@@ -793,16 +1223,19 @@ function checkRowInsertOnBoard(b: Harness, dice: Dice): void {
   }
   const before = new Map(laySpots(b.lies()).map((s) => [s.key, [s.x, s.y] as const]));
   const outSpot = laySpots(b.lies()).find((s) => !s.note && s.key === outside);
-  const maxShift = (outSpot?.wide ?? 1280) + 90;
   const at = dice.below(targetRow.pages.length);
   const side = dice.pick(["right of", "left of"] as const);
+  const splitAt = side === "right of" ? at : at - 1;
+  const splitPair =
+    splitAt >= 0 &&
+    splitAt + 1 < targetRow.pages.length &&
+    isPair(targetRow.pages[splitAt] as string, targetRow.pages[splitAt + 1] as string);
+  const maxShift = (outSpot?.wide ?? 1280) + BESIDE + (splitPair ? BESIDE - PAIR_GAP : 0);
   b.run(`put ${outside}: ${side} ${targetRow.pages[at]}`);
   assertApart(b.lies());
   const expected = [...targetRow.pages];
   expected.splice(side === "right of" ? at + 1 : at, 0, outside);
-  expect(rowGaps(b.lies(), expected)).toEqual(
-    Array.from({ length: expected.length - 1 }, () => 90),
-  );
+  expect(rowGaps(b.lies(), expected)).toEqual(expectedRowGaps(b.copy.shown, expected));
   for (const name of targetRow.pages) {
     const oldX = (before.get(name) ?? [0, 0])[0];
     const newX = (b.copy.places.get(name) ?? [0, 0])[0];
@@ -810,24 +1243,39 @@ function checkRowInsertOnBoard(b: Harness, dice: Dice): void {
   }
 }
 
-function seedRandomRows(b: Harness, dice: Dice, trial: number, names: readonly string[]): void {
+const isSameArray = (a: readonly number[], b: readonly number[]): boolean =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
+function seedRandomRows(
+  b: Harness,
+  dice: Dice,
+  trial: number,
+  names: readonly string[],
+): readonly string[] {
   if (dice.below(4) === 0) {
-    return;
+    return [];
   }
+  const heads: string[] = [];
   const pool = dice.shuffle(names);
   let i = 0;
   let r = 0;
   while (i < pool.length && r < 3) {
     const take = Math.min(pool.length - i, 1 + dice.below(3));
     const slice = pool.slice(i, i + take);
-    const head = dice.below(4) === 0 ? "" : ` "Seed ${trial}_${r}"`;
-    b.run(`line up${head}: ${slice.join(", ")}`);
+    let headArg = "";
+    if (dice.below(4) !== 0) {
+      const full = dice.below(2) === 0 ? `Seed ${trial}_${r}\nSub ${r}` : `Seed ${trial}_${r}`;
+      heads.push(full);
+      headArg = ` ${JSON.stringify(full)}`;
+    }
+    b.run(`line up${headArg}: ${slice.join(", ")}`);
     if (dice.below(2) === 0 && slice[0] !== undefined) {
       b.run(`write "Remark ${trial}_${r}": ${dice.pick(DIRS)} ${dice.pick(slice)}`);
     }
     i += take;
     r++;
   }
+  return heads;
 }
 
 function assertUnnamedRowsIntact(
@@ -843,7 +1291,11 @@ function assertUnnamedRowsIntact(
   for (const c of beforeClusters) {
     const touched =
       c.pages.some((p) => namedPages.has(p.key)) ||
-      c.notes.some((n) => n.note !== undefined && namedWords.has(n.note.says));
+      c.notes.some(
+        (n) =>
+          n.note !== undefined &&
+          (namedWords.has(n.note.says) || namedWords.has(firstLine(n.note.says))),
+      );
     if (touched) {
       continue;
     }
@@ -867,23 +1319,37 @@ function assertUnnamedRowsIntact(
 }
 
 describe("500 random boards", () => {
-  it("keeps everything apart and preserves every unnamed row and sentence offset across 500 seeded boards", () => {
+  it("keeps everything apart, reports new row order, and preserves untouched rows across 500 seeded boards", () => {
     const dice = new Dice(20261226);
     for (let trial = 0; trial < 500; trial++) {
-      const names = Array.from({ length: 3 + dice.below(8) }, (_, k) => `Page ${k + 1}`);
+      const baseCount = 2 + dice.below(5);
+      const names: string[] = [];
+      for (let k = 0; k < baseCount; k++) {
+        const base = `Page ${k + 1}`;
+        names.push(base);
+        if (dice.below(2) === 0) {
+          names.push(`${base} phone`);
+        }
+      }
       const specs = names.map(
-        (n) => `${n}: screen, ${dice.pick([390, 768, 1280])} x ${dice.pick([600, 844, 1100])}`,
+        (n) =>
+          `${n}: screen, ${n.endsWith("phone") ? 390 : dice.pick([390, 768, 1280])} x ${dice.pick([600, 844, 1100])}`,
       );
       const heights = Object.fromEntries(names.map((n) => [n, dice.pick([500, 800, 844, 1500])]));
       const b = makeBoard(specs.join("\n"), {}, heights);
-      seedRandomRows(b, dice, trial, names);
+      const seededHeads = seedRandomRows(b, dice, trial, names);
       const [beforeText, beforePlaces, beforeNotes, beforeSpots] = [
         writeText(b.copy.shown),
         new Map(b.copy.places),
         new Map(b.copy.notes),
         laySpots(b.lies()),
       ];
-      const { cmds, finalRow, namedPages, namedWords } = randomBatch(dice, trial, [...names]);
+      const { cmds, finalRow, movedRow, namedPages, namedWords } = randomBatch(
+        dice,
+        trial,
+        [...names],
+        seededHeads,
+      );
       if (cmds.length === 0) {
         continue;
       }
@@ -894,7 +1360,17 @@ describe("500 random boards", () => {
       assertUnnamedRowsIntact(beforeSpots, b.lies(), namedPages, namedWords);
       if (finalRow) {
         expect(rowsOf(b.lies())).toContainEqual({ says: finalRow.head, pages: finalRow.pages });
-        expect(rowGaps(b.lies(), finalRow.pages).every((g) => g === 90)).toBe(true);
+        expect(rowGaps(b.lies(), finalRow.pages)).toEqual(
+          expectedRowGaps(b.copy.shown, finalRow.pages),
+        );
+      }
+      if (movedRow) {
+        const heads = rowsOf(b.lies()).map((r) => r.says);
+        const sAt = heads.indexOf(movedRow.movedHead);
+        const dAt = heads.indexOf(movedRow.targetHead);
+        if (sAt >= 0 && dAt >= 0) {
+          expect(movedRow.above ? sAt < dAt : sAt > dAt).toBe(true);
+        }
       }
       if (res.stroked) {
         checkUndo(b, beforeText, beforePlaces, beforeNotes);
@@ -975,6 +1451,146 @@ describe("small-model trials", () => {
     const phoneAt = b.copy.places.get("Refund phone") ?? [0, 0];
     expect(phoneAt[0]).toBe(refundAt[0]);
     expect(phoneAt[1]).toBeGreaterThan(refundAt[1] + 800);
+    assertApart(b.lies());
+  });
+
+  it("executes try 4: move row by first-line heading, reorder multi-line row, and leave box remark", () => {
+    const b = makeBoard(
+      [
+        screenLines([
+          "Landing",
+          "Landing phone",
+          "Sign in",
+          "Sign in phone",
+          "Your chats",
+          "Your chats phone",
+          "One chat",
+          "One chat phone",
+          "Profile",
+          "Profile phone",
+          "Account phone",
+          "Back end",
+          "Message flow",
+        ]),
+        "Account: screen, 1280 x 800",
+        "  Danger Zone: 400 wide",
+        '    "Delete": button',
+      ].join("\n"),
+    );
+    b.run(
+      [
+        'line up "1 Entry\\nFirst visit": Landing, Landing phone, Sign in, Sign in phone',
+        'line up "2 Chats\\nTalking together": Your chats, Your chats phone, One chat, One chat phone',
+        'line up "3 Me\\nWho I am for the others": Profile, Profile phone, Account, Account phone',
+        'line up "4 Behind it\\nHow the server works": Back end, Message flow',
+      ].join("\n"),
+    );
+    const res = b.run(TRIAL_4);
+    expect(res.wrong).toEqual([]);
+    expect(res.treeWrong).toEqual([]);
+    expect(rowsOf(b.lies())).toEqual([
+      {
+        says: "1 Entry\nFirst visit",
+        pages: ["Landing", "Landing phone", "Sign in", "Sign in phone"],
+      },
+      {
+        says: "4 Behind it\nHow the server works",
+        pages: ["Back end", "Message flow"],
+      },
+      {
+        says: "2 Chats\nTalking together",
+        pages: ["Your chats", "Your chats phone", "One chat", "One chat phone"],
+      },
+      {
+        says: "3 Me\nWho I am for the others",
+        pages: ["Account", "Account phone", "Profile", "Profile phone"],
+      },
+    ]);
+    const remark = [...b.copy.notes.values()].find((n) => n.says === "Never works");
+    expect(remark?.on).toBe("Account.Danger Zone");
+    expect(remark?.asks).toBeUndefined();
+    assertApart(b.lies());
+  });
+
+  it("executes try 5: two-line headings with \\n, desk-phone pairs, board sentence, and box remark", () => {
+    const b = makeBoard(
+      [
+        screenLines([
+          "Home",
+          "Home phone",
+          "Menu",
+          "Menu phone",
+          "Cart phone",
+          "Receipt",
+          "Receipt phone",
+        ]),
+        "Cart: screen, 1280 x 800",
+        '  Promo: field "Promo code"',
+        '  Pay: button "Pay now"',
+      ].join("\n"),
+    );
+    const res = b.run(TRIAL_5);
+    expect(res.wrong).toEqual([]);
+    expect(res.treeWrong).toEqual([]);
+    expect(rowsOf(b.lies())).toEqual([
+      {
+        says: "1 Browse\nPick dishes",
+        pages: ["Home", "Home phone", "Menu", "Menu phone"],
+      },
+      {
+        says: "2 Order\nPay and track",
+        pages: ["Cart", "Cart phone", "Receipt", "Receipt phone"],
+      },
+    ]);
+    expect(
+      (b.copy.places.get("Home phone")?.[0] ?? 0) - ((b.copy.places.get("Home")?.[0] ?? 0) + 1280),
+    ).toBe(60);
+    const promoRemark = [...b.copy.notes.values()].find((n) => n.says === "Check expired codes");
+    expect(promoRemark?.on).toBe("Cart.Promo");
+    assertApart(b.lies());
+  });
+
+  it("executes try 6: add screen pair, extend row by first line, move row above, remove note, and add box remark", () => {
+    const b = makeBoard(
+      [
+        screenLines([
+          "Catalog",
+          "Catalog phone",
+          "Bag",
+          "Bag phone",
+          "Checkout phone",
+          "Orders",
+          "Orders phone",
+        ]),
+        "Checkout: screen, 1280 x 800",
+        '  Apple Pay: button "Apple Pay"',
+      ].join("\n"),
+      { notes: [{ id: "old-n", says: "Old note\nDelete me", at: [0, -140] }] },
+    );
+    b.run(
+      [
+        'line up "1 Browse\\nCatalog and search": Catalog, Catalog phone',
+        'line up "2 Buy\\nCheckout flow": Bag, Bag phone, Checkout, Checkout phone',
+        'line up "3 After\\nOrders and help": Orders, Orders phone',
+      ].join("\n"),
+    );
+    const res = b.run(TRIAL_6);
+    expect(res.wrong).toEqual([]);
+    expect(res.treeWrong).toEqual([]);
+    expect(rowsOf(b.lies())).toEqual([
+      { says: "1 Browse\nCatalog and search", pages: ["Catalog", "Catalog phone"] },
+      {
+        says: "3 After\nOrders and help",
+        pages: ["Orders", "Orders phone", "Refund", "Refund phone"],
+      },
+      {
+        says: "2 Buy\nCheckout flow",
+        pages: ["Bag", "Bag phone", "Checkout", "Checkout phone"],
+      },
+    ]);
+    expect([...b.copy.notes.values()].some((n) => n.says.startsWith("Old note"))).toBe(false);
+    const payRemark = [...b.copy.notes.values()].find((n) => n.says === "Needs merchant key");
+    expect(payRemark?.on).toBe("Checkout.Apple Pay");
     assertApart(b.lies());
   });
 });
