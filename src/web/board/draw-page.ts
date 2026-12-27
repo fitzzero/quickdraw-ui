@@ -2,12 +2,11 @@
 // it's wide. Or it becomes a part of a back end. With the tool for a box, a line that goes across a page cuts it,
 // wherever it begins.
 import { cut } from "#board/cut";
-import { wordFor } from "#board/labels";
 import type { Reading } from "#board/reading";
 import { between, type Point, type Rect } from "#board/rect";
 import type { Thing } from "#board/thing";
-import { pageFrom, PHONE } from "#board/view";
 import { type Act, draftOf, type Ghost, type Tells } from "#web/board/act";
+import { addPage, pageOfPull } from "#web/board/add-page";
 import { isLine } from "#web/board/draw-box";
 import type { Over } from "#web/board/over";
 import type { Sheet } from "#web/board/sheets";
@@ -48,7 +47,7 @@ export class DrawPage implements Act {
     this.to = at;
     const { wide, high } = between(from, at);
     const isBig = Math.min(wide, high) * surface.view.zoom > LEAST;
-    this.page = isBig && !this.isLine ? surface.freePlace(pageFrom(from, at)) : undefined;
+    this.page = isBig && !this.isLine ? pageOfPull(surface, from, at) : undefined;
     const crossed = this.isLine
       ? surface.sheetAt([(from[0] + at[0]) / 2, (from[1] + at[1]) / 2])
       : undefined;
@@ -87,34 +86,4 @@ export class DrawPage implements Act {
     }
     over.box(drawn, { edge: over.tint.soft, line: 1, round: 4 });
   }
-}
-/** Puts a page there, or a part of a back end, selects it, and brings it into sight. */
-function addPage(surface: Surface, rect: Rect, thing: Thing): void {
-  const { x, y, wide, high } = rect;
-  const name = thing === undefined ? "Page" : wordFor(thing);
-  // Such a part is as high as what is in it.
-  const box =
-    thing === undefined
-      ? ({ name, kind: "screen", wide, high } as const)
-      : { name, kind: thing, ...(wide !== PHONE[0] && { wide }) };
-  if (surface.make([{ do: "add", box }], { places: { [name]: [x, y] } })) {
-    surface.pick(surface.copy.whereIs(name));
-    surface.reveal(rect);
-  }
-}
-/** The same around this point of the board, as large as the last page, or as one that fits the window. */
-export function putPage(surface: Surface, [x, y]: Point, thing?: Thing): void {
-  const { wide, high } = sizeOfNext(surface, thing);
-  addPage(surface, surface.freePlace({ x: x - wide / 2, y: y - high / 2, wide, high }), thing);
-}
-/** So large a part of a back end is, as long as there is nothing in it. */
-const EMPTY = { wide: PHONE[0], high: 90 };
-function sizeOfNext({ pane, sheets }: Surface, thing: Thing): Pick<Rect, "wide" | "high"> {
-  if (thing !== undefined) {
-    return EMPTY;
-  }
-  const last = sheets.all.filter(({ box }) => box.kind === "screen").at(-1);
-  const { wide = PHONE[0], high = PHONE[1] } =
-    last?.box ?? pageFrom([0, 0], pane.wide < 700 ? [1, 2] : [2, 1]);
-  return { wide, high };
 }

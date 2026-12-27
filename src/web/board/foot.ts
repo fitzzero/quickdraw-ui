@@ -25,6 +25,10 @@ export const zoomBy = (surface: Surface, isNearer: boolean): void => {
 const slim = (icon: Item["icon"], says: string, onPress: () => void, isOff = false): Item => ({
   ...{ icon, says, isOff, onPress, isSlim: true },
 });
+export const backOf = (surface: Surface): readonly Item[] => [
+  slim("undo", "Undo", () => surface.undo(), !surface.copy.canUndo()),
+  slim("redo", "Redo", () => surface.undo(true), !surface.copy.canUndo(true)),
+];
 /** On a phone, two fingers zoom. There it's only what those can't do. */
 export function footOf(
   surface: Surface,
@@ -32,7 +36,7 @@ export function footOf(
   isNarrow: boolean,
   onKeys: () => void,
 ): Groups {
-  const { copy, canDraw, view, sheets, sentences } = surface;
+  const { canDraw, view, sheets, sentences } = surface;
   const isEmpty = sheets.all.length + sentences.all.length === 0;
   const zoom: readonly Item[] = [
     slim("further", "Further away", () => zoomBy(surface, false)),
@@ -43,10 +47,6 @@ export function footOf(
     slim("nearer", "Nearer", () => zoomBy(surface, true)),
   ];
   const all = [slim("all", "Whole board", () => look(surface, "all"), isEmpty)];
-  const back = [
-    slim("undo", "Undo", () => surface.undo(), !copy.canUndo()),
-    slim("redo", "Redo", () => surface.undo(true), !copy.canUndo(true)),
-  ];
   const others: readonly Item[] = [
     { icon: "agent", says: "Copy for an agent", onPress: () => clipboard.copyForAgent() },
     ...(canDraw
@@ -61,7 +61,7 @@ export function footOf(
     always: [
       ...(isNarrow ? [] : [zoom]),
       [...all, ...pagesOf(surface).map((one) => ({ ...one, isSlim: true }))],
-      [...(canDraw ? back : []), more],
+      [...(canDraw ? backOf(surface) : []), more],
     ],
   };
 }

@@ -17,7 +17,8 @@ const [OUT, NAME] = [14, 30];
 /** What each of them shows right now. */
 export interface Shown {
   readonly tools: Groups;
-  readonly foot: Groups;
+  /** These two aren't always there. */
+  readonly foot: Groups | undefined;
   readonly about: Groups | undefined;
   /** What the chosen tool does. */
   readonly tool: Tool;
@@ -49,12 +50,16 @@ export class Bars {
   }
   show({ tools, foot, about, tool }: Shown): void {
     this.tools.show(tools);
-    this.foot.show(foot);
-    this.about.element.hidden = about === undefined;
-    if (about) {
-      this.about.show(about);
-    } else {
-      this.about.close();
+    for (const [bar, groups] of [
+      [this.foot, foot],
+      [this.about, about],
+    ] as const) {
+      bar.element.hidden = groups === undefined;
+      if (groups) {
+        bar.show(groups);
+      } else {
+        bar.close();
+      }
     }
     this.explain(tool);
   }

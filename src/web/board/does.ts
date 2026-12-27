@@ -35,6 +35,9 @@ export function pulled(
       return undefined;
   }
 }
+/** What a press would be about: a box, a sentence, or an arrow. Whoever makes something doesn't mean any of them. */
+export const hoveredBy = ({ tool, noted, led, target }: Press): string | undefined =>
+  ["select", "arrow", "say"].includes(tool.does) ? (noted ?? led ?? target?.path) : undefined;
 export function cursorFor({ tool, edges, led, isDot }: Press, { canDraw }: Surface): string {
   switch (tool.does) {
     case "push":

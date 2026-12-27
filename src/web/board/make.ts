@@ -2,23 +2,19 @@
 // itself. In a page, that's a box. Beside all pages, only a page can stand there, a part of a back end, or a sentence.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
+import { putPage } from "#web/board/add-page";
 import { BESIDE, type Target } from "#web/board/aim";
 import { DrawBox, type Making } from "#web/board/draw-box";
-import { DrawPage, putPage } from "#web/board/draw-page";
+import { DrawPage } from "#web/board/draw-page";
 import type { Desk, Press } from "#web/board/press";
 import { PutThing } from "#web/board/put-thing";
 import type { Surface } from "#web/board/surface";
-import type { Tool } from "#web/board/tools";
-import { isPart } from "#bones/tree";
+import { standsAlone, type Tool } from "#web/board/tools";
 
 const makingOf = (tool: Tool, desk: Desk): Making => ({
   ...(tool.thing !== undefined && { thing: tool.thing }),
   onMade: (box) => desk.made(tool, box),
 });
-/** Whether what it makes can lie on the board itself. A box is a page there. */
-const standsAlone = ({ does, thing }: Tool): boolean =>
-  does === "page" || thing === undefined || isPart(thing);
-
 /** `to` is where the hand has gone since it went down. */
 export function pullOut(press: Press, to: Point, surface: Surface, desk: Desk): Act | undefined {
   const { tool, reach, target, at } = press;

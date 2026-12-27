@@ -2,7 +2,7 @@
 // them. The bar shows it, the keys come from it, and a hand asks which one it is right now.
 import { wordFor } from "#board/labels";
 import type { Thing } from "#board/thing";
-import { BACK_END, type Kind } from "#bones/tree";
+import { BACK_END, isPart, type Kind } from "#bones/tree";
 import type { Icon } from "#web/board/icons";
 
 /** What a click and a pull do: they push the board, select and carry, make something, or say something. */
@@ -39,6 +39,9 @@ const makes = (thing: Kind, keys: string, isTyped = false): Tool => ({
     ["Pull", "one as large as you want it"],
   ],
 });
+/** Whether what it makes can lie on the board itself. A box is a page there. */
+export const standsAlone = ({ does, thing }: Tool): boolean =>
+  does === "page" || (does === "make" && (thing === undefined || isPart(thing)));
 /** What stands in the bar, in groups with a line between them. */
 export const GROUPS: readonly (readonly Tool[])[] = [
   [HAND, SELECT],

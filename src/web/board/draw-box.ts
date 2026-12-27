@@ -4,10 +4,8 @@ import { cut } from "#board/cut";
 import type { Laid } from "#board/lay";
 import { type Pull, type Reading, steady } from "#board/reading";
 import { between, type Point, type Rect } from "#board/rect";
-import { sizeOf, type Thing } from "#board/thing";
-import { speaks } from "#bones/tree";
+import { leastHighOf, type Thing } from "#board/thing";
 import { type Act, draftOf, type Follow, type Ghost, type Tells } from "#web/board/act";
-import { choiceOf } from "#web/board/choice";
 import { Finder } from "#web/board/finder";
 import type { Over } from "#web/board/over";
 import { saysSame, type Sheet } from "#web/board/sheets";
@@ -69,23 +67,22 @@ export class DrawBox implements Act {
     this.last = isQuick ? last : undefined;
     this.finder = new Finder(laid, making.thing, this.last);
   }
-  /** Words are as high as they need, however flat somebody pulls. */
-  private get isFlat(): boolean {
-    return speaks(this.making.thing);
-  }
   private get drawn(): Rect {
-    const { from, to, isFlat, making } = this;
+    const { from, to, making } = this;
     const drawn = between(from, to);
-    return isFlat ? { ...drawn, high: Math.max(drawn.high, sizeOf(making.thing).high) } : drawn;
+    return { ...drawn, high: Math.max(drawn.high, leastHighOf(making.thing) ?? 0) };
   }
   private get pull(): Pull {
-    const { from, to, slack, isFlat, drawn } = this;
+    const { from, slack, drawn, to } = this;
     const { x, y, wide, high } = drawn;
-    return isFlat ? { from: [x, y], to: [x + wide, y + high], slack } : { from, to, slack };
+    // Only words can be higher than what somebody has pulled.
+    const isSame = high === Math.abs(to[1] - from[1]);
+    return isSame ? { from, to, slack } : { from: [x, y], to: [x + wide, y + high], slack };
   }
   private get isLine(): boolean {
-    const { drawn, slack, surface, isFlat } = this;
-    return !isFlat && isLine(drawn, slack, surface.view.zoom);
+    const { drawn, slack, surface, making } = this;
+    const isWords = leastHighOf(making.thing) !== undefined;
+    return !isWords && isLine(drawn, slack, surface.view.zoom);
   }
   private get isBox(): boolean {
     const { drawn, surface } = this;
@@ -169,7 +166,7 @@ export class DrawBox implements Act {
     const box = surface.copy.whereIs(reading.box);
     if (reading.how !== "cut") {
       surface.last = { page, drawn, rect: reading.rect, when: performance.now() };
-      surface.choice = choiceOf(box, finder.others);
+      surface.choice = finder.choiceFor(box);
     }
     surface.pick(box);
     making.onMade?.(box);

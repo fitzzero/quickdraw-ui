@@ -1,6 +1,6 @@
 // What a press would do with a tool that makes something. The page opens a gap for it before anybody has pressed, or shows
 // its outline there.
-import { type Pull, steady } from "#board/reading";
+import { type Pull, type Reading, steady } from "#board/reading";
 import type { Point } from "#board/rect";
 import { pullAround } from "#board/pressed";
 import type { Act, Follow, Ghost } from "#web/board/act";
@@ -8,7 +8,6 @@ import type { Making } from "#web/board/draw-box";
 import { Finder } from "#web/board/finder";
 import { saysSame, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import type { Reading } from "#board/reading";
 
 /** So many milliseconds of a picture may go by with looking for a place. */
 const LONG = 3.5;

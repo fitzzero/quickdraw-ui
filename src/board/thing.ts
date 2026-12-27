@@ -35,6 +35,10 @@ const PART: Size = { wide: 180, high: 56, isWhole: true };
 export const sizeOf = (thing: Thing): Size =>
   thing === undefined ? BOX : (SIZES[thing] ?? (isPart(thing) ? PART : BOX));
 
+/** So high are words at least, however flat somebody pulls them. Everything else is as high as the hand says. */
+export const leastHighOf = (thing: Thing): number | undefined =>
+  speaks(thing) ? sizeOf(thing).high : undefined;
+
 /** The same place, but for what the tool makes. With `isPressed`, nobody has said how large that is. */
 export function asThing(laid: Laid, landing: Landing, thing: Thing, isPressed: boolean): Landing {
   const { changes, box, after } = landing;

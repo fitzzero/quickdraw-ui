@@ -6,6 +6,7 @@ import { bestAt } from "#board/pressed";
 import type { Pull } from "#board/reading";
 import type { Point } from "#board/rect";
 import { asThing, type Thing } from "#board/thing";
+import { type Choice, choiceOf } from "#web/board/choice";
 
 /** What a hand has pulled, or the point where it would only press. */
 export interface Wanted {
@@ -14,7 +15,7 @@ export interface Wanted {
 }
 export class Finder {
   /** All places that there are for it, the best one first. */
-  landings: readonly Landing[] = [];
+  private landings: readonly Landing[] = [];
   private readonly laid: Laid;
   private readonly thing: Thing;
   private readonly last: Last | undefined;
@@ -46,9 +47,11 @@ export class Finder {
     this.landings = made ? [made, ...landings.filter((one) => one !== best)] : [];
     return made ?? "none";
   }
-  /** The same places for whoever wants it somewhere else, and there it's the same thing. */
-  get others(): readonly Landing[] {
+  /** For whoever wants it somewhere else. There it's the same thing. */
+  choiceFor(box: string): Choice {
     const { laid, thing, landings } = this;
-    return landings.map((one, k) => (k === 0 ? one : asThing(laid, one, thing, false)));
+    const choice = choiceOf(box, landings);
+    const all = choice.landings.map((one, k) => (k === 0 ? one : asThing(laid, one, thing, false)));
+    return { ...choice, landings: all };
   }
 }

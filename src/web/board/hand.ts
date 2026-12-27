@@ -4,7 +4,7 @@ import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
 import { dotAt, edgesAt, FINGER, isFull, leadAt, MOUSE, noteAt, targetAt } from "#web/board/aim";
 import { Clicks } from "#web/board/clicks";
-import { cursorFor, pulled } from "#web/board/does";
+import { cursorFor, hoveredBy, pulled } from "#web/board/does";
 import { Pan } from "#web/board/pan";
 import type { Desk, Press } from "#web/board/press";
 import { type Plan, planFor } from "#web/board/make";
@@ -223,10 +223,8 @@ export class Hand {
     const press = at && this.find(at, MOUSE);
     canvas.style.cursor = press ? cursorFor(press, surface) : "";
     this.plan(press);
-    const { noted, led, target, tool } = press ?? {};
-    const isMade = tool?.does === "make" || tool?.does === "page" || tool?.does === "push";
     // Beside the pages one still looks at the last one: its arrows go through there, and a hand can take them.
-    surface.hover(isMade ? undefined : (noted ?? led ?? target?.path), target?.sheet.name);
+    surface.hover(press && hoveredBy(press), press?.target?.sheet.name);
   }
   private plan(press: Press | undefined): void {
     const { surface, desk } = this;

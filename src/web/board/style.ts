@@ -32,6 +32,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
   box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
 }
 .bar { width: max-content; }
+.bar[hidden] { display: none; }
 .bar, .part { display: flex; }
 .part:not(:empty) + .part { margin-left: 5px; padding-left: 5px; border-left: 1px solid color-mix(in srgb, var(--edge) 45%, transparent); }
 .tools { left: 0; right: 0; top: calc(14px + ${TOP}); margin: 0 auto; }
@@ -227,7 +228,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   .tip { top: auto; bottom: calc(68px + ${LOW}); left: auto; right: 12px; transform: none; max-width: calc(100% - 190px); }
   .tip kbd { display: none; }
   .tip span + span { display: none; }
-  .about { top: auto; bottom: calc(126px + ${LOW}); left: 8px; }
+  .about { top: auto; bottom: calc(68px + ${LOW}); left: 8px; }
   button { height: 44px; }
   button.slim { width: 44px; }
   button.name { width: 92px; padding: 0 8px; }
