@@ -8,9 +8,11 @@
   "engine": 17,
   "checks": 2,
   "twin": 16,
+  "lab": 7,
   "web": 60,
   "web/board": 240,
   "web/letters": 22,
-  "web/try": 69,
+  "web/try": 70,
+  "web/lab": 93,
   "all": 82
 }

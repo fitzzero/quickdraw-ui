@@ -63,17 +63,19 @@ export interface Filling {
   readonly rows?: (list: Needed) => number;
   /** What all rows share. With another one, they run again. */
   readonly shared?: unknown;
+  /** The states that a box is in, also inside of a row. What somebody has picked counts more. */
+  readonly inState?: (one: Needed) => readonly string[] | undefined;
 }
 /** Values for a whole page, as code would give them to `fill`. */
 export function sample(
   tree: Tree,
   screen: string,
   picked: Picked = {},
-  { give = ownOf, rows = () => 3, shared }: Filling = {},
+  { give = ownOf, rows = () => 3, shared, inState = unsaid }: Filling = {},
 ): unknown {
   const page = needs(tree, screen);
   const states = new Map<Box, readonly string[]>();
-  const sampling = { tree, picked, states, give, rows, shared };
+  const sampling = { tree, picked, states, give, rows, shared, inState };
   const is = stateNow(sampling, page, "");
   return { ...valuesIn(sampling, page.inside, NOWHERE), ...is };
 }
@@ -124,7 +126,7 @@ function rowOf(sampling: Sampling, one: Needed, { key, at }: Around, row: number
   const me = { key, at: `${at}/${row}` };
   return Object.assign(sampling.give(one, me.at), valuesIn(sampling, one.inside, within(me)), is);
 }
-function stateNow({ tree, picked, states }: Sampling, one: Needed, key: string): Values {
+function stateNow({ tree, picked, states, inState }: Sampling, one: Needed, key: string): Values {
   if (one.states.length === 0) {
     return {};
   }
@@ -133,14 +135,30 @@ function stateNow({ tree, picked, states }: Sampling, one: Needed, key: string):
   const first = (one.box.inside ?? [])
     .map((kid) => statesOf(whole(tree, kid)))
     .find((all) => all.length > 0);
-  const is = isPicked ? pick : isAlwaysInOne(tree, one) ? (first ?? []) : [];
+  const own = isPicked ? pick : inState(one);
+  const is = own ?? (isAlwaysInOne(tree, one) ? (first ?? []) : []);
   states.set(one.box, is);
   return { is };
 }
 
 /** What a box says while no code gives it any words. */
 export const saysOf = ({ box, entry }: Needed): string => box.words ?? entry.box.name;
+/** A sun over hills, for whoever wants to see a picture where code would give one. Everywhere it's the same. */
+const HILLS =
+  "<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><rect width='240' height='240' fill='#b9cbd8'/>" +
+  "<circle cx='168' cy='76' r='26' fill='#f3ead2'/><path d='M0 176 70 96l62 74 40-42 68 66v46H0z' fill='#6d8a7d'/></svg>";
+/** What fields and pictures get where they aren't empty: a field its own words, and a picture that one. */
+export const filledOf = (one: Needed): Values => {
+  const { kind } = one.box;
+  return {
+    ...(kind === "field" && { value: saysOf(one) }),
+    ...(kind === "picture" && {
+      ...{ src: `data:image/svg+xml,${encodeURIComponent(HILLS)}`, says: one.entry.box.name },
+    }),
+  };
+};
 const nothing = (): void => undefined;
+const unsaid = (): undefined => undefined;
 const PLAIN = {
   onPress: nothing,
   to: "#",
@@ -149,7 +167,7 @@ const PLAIN = {
   on: true,
   onToggle: nothing,
 };
-function ownOf(one: Needed): Values {
+export function ownOf(one: Needed): Values {
   const { own, box } = one;
   const values: Values = Object.fromEntries(
     own.map((name) => [name, name === "says" ? saysOf(one) : PLAIN[name]]),

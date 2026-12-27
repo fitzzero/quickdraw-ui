@@ -7,8 +7,6 @@ import type { Skin } from "#skin/skin";
 import type { Follow } from "#twin/trial";
 import { TriedPage } from "#web/try/page";
 
-export { later } from "#twin/later";
-export { type Step, stepsFrom } from "#twin/steps";
 export type { Follow } from "#twin/trial";
 
 /** Where a page stands in the element, in pixels. */
@@ -20,9 +18,13 @@ export interface Try {
   readonly tree: Tree;
   /** The name of a page, or the address of a box on it. Whatever lies on top and holds that box is open at first. */
   readonly page: string;
+  /** The addresses of what is open at first, for whoever knows that better. */
+  readonly open?: readonly string[] | undefined;
   readonly skin: Skin;
   /** The state that a box shows, by its address, until somebody chooses another one here. */
   readonly stateOf?: ((path: string) => string | undefined) | undefined;
+  /** Fields hold their own words at first, and pictures show one. Without this, they are empty. */
+  readonly isFilled?: boolean | undefined;
   /** How large a page is at least. A part that says nothing about that is as large as on the first page that shows it. */
   readonly leastOf?: ((page: string) => Pick<Rect, "wide" | "high"> | undefined) | undefined;
   /** Where the page stands right now. It grows out of there. */
