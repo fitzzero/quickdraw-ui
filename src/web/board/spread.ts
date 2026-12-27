@@ -1,13 +1,12 @@
 // Puts the pages that can be seen into a picture. While somebody only moves the view, no page is drawn anew. It gets
 // another row in the table of places.
-import { heightsOn } from "#board/stands-out";
 import { Composer } from "#engine/frame";
 import { drawPart, newDrawn } from "#engine/part";
 import { Shapes } from "#engine/shape";
 import type { Ink } from "#web/board/ink";
 import { placeCopies } from "#web/board/many";
 import type { Paint } from "#web/board/paint";
-import { clipOf, inPane, type Seen } from "#web/board/seen";
+import { clipOf, heightsNow, inPane, type Seen } from "#web/board/seen";
 import { shade } from "#web/board/shadow";
 import type { Layer } from "#web/letters/blocks";
 
@@ -80,8 +79,6 @@ function drawn(sheet: Sheet, { skin }: Paint, ink: Ink, isAside: boolean): Shape
   }
   return own.shapes;
 }
-const heightsNow = ({ laid: { tree }, glide }: Sheet): ReturnType<typeof heightsOn> =>
-  heightsOn({ tree, page: glide.goal.page });
 /** It hangs on a hand or is on its way, and lies over the others meanwhile. */
 const isLifted = ({ isHeld, at, place }: Sheet): boolean =>
   isHeld === true || at[0] !== place[0] || at[1] !== place[1];

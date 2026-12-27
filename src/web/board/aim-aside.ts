@@ -6,6 +6,7 @@ import { end, holds, type Point, type Rect, spanOf, start } from "#board/rect";
 import { heightsOn, slabOf } from "#board/stands-out";
 import { takenAs } from "#board/under";
 import { isFarFor, type Measure, MOUSE, type Target } from "#web/board/aim";
+import { heightsNow } from "#web/board/seen";
 import { rectOn, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { titleAt, titlesOn } from "#web/board/titles";
@@ -97,13 +98,13 @@ export const cornersAside = (
 /** The part of the window in which one sees it. */
 export const spanAside = (surface: Surface, rect: Rect, height: number): Rect =>
   spanOf(cornersAside(surface, rect, height).map(([x, y]) => ({ x, y, wide: 0, high: 0 })));
-/** How high the upper face of a box is above the board. */
+/** How high above the board one sees the upper face of a box. */
 export function faceOf(surface: Surface, path = ""): number {
-  const laid = surface.sheetNamed(path.split(".")[0])?.laid;
-  if (!laid) {
+  const sheet = surface.sheetNamed(path.split(".")[0]);
+  if (!sheet) {
     return 0;
   }
-  const { foot, thick } = heightsOn(laid);
-  const at = numberOf(laid.page, path);
+  const { foot, thick } = heightsNow(sheet);
+  const at = numberOf(sheet.glide.goal.page, path);
   return (foot[at] ?? 0) + (thick[at] ?? 0);
 }

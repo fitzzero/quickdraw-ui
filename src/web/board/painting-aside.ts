@@ -1,13 +1,12 @@
 // The same picture from the side. All of it is laid out on a flat board, as from the front, and in a window that is so
 // large that all is in it that one sees from there. The painter turns that.
-import { heightsOn } from "#board/stands-out";
 import { type Camera, paneFrom } from "#board/turn";
 import type { Pane } from "#board/view";
 import { STEP } from "#engine/heights";
 import { Shapes } from "#engine/shape";
 import type { Dots } from "#web/board/dots";
 import type { Over } from "#web/board/over";
-import { clipOf, type Seen } from "#web/board/seen";
+import { clipOf, heightsNow, type Seen } from "#web/board/seen";
 import type { Spread } from "#web/board/spread";
 import type { BoardFrame } from "#web/letters/painter";
 
@@ -50,7 +49,7 @@ export class PaintingAside {
     const { ground, onBoard, between, parts } = this;
     const { view, sheets } = front;
     const { shapes, places } = parts.spread.composer;
-    const top = Math.max(0, ...sheets.map(({ laid }) => heightsOn(laid).top));
+    const top = Math.max(0, ...sheets.map((sheet) => heightsNow(sheet).top));
     const pane = paneFrom(camera, front.pane, top * view.zoom * camera.rise);
     const seen: Seen = { ...front, pane, camera, isZooming: true };
     const { x, y } = parts.dots.layFlat(view, pane, tint.dots, ground);

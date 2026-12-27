@@ -1,7 +1,9 @@
 // What one sees of the board in one picture, and where in the window that is.
 import { end, type Rect } from "#board/rect";
+import { heightsOn } from "#board/stands-out";
 import type { Camera } from "#board/turn";
 import { onPane, type Pane, type View } from "#board/view";
+import type { Heights } from "#engine/heights";
 import type { Clip } from "#engine/places";
 import type { Sheet } from "#web/board/sheets";
 
@@ -32,3 +34,8 @@ export function inPane(
   const isIn = x < pane.wide && y < pane.high && end(rect, 0) > 0 && end(rect, 1) > 0;
   return isThere[0] && isIn ? rect : undefined;
 }
+/**
+ * How high the boxes of a page stand as one sees it right now. It can also be a page that somebody only thinks about, such
+ * as one that the editor shows.
+ */
+export const heightsNow = ({ glide }: Pick<Sheet, "glide">): Heights => heightsOn(glide.goal);

@@ -1,7 +1,8 @@
 // The die in the corner turns the board: by a press on one of its four faces, by a key, and by pulling it. Whoever looks
 // from the side sees everything somewhere else, and a press there still means what they see.
 import { expect, type Page, test } from "playwright/test";
-import { Board } from "./board";
+import { Board, quiet } from "./board";
+import { edit, named, option } from "./editor";
 import { findColor } from "./pictures";
 
 type Point = readonly [x: number, y: number];
@@ -326,6 +327,62 @@ test("what is selected is clear of the editor from each side, and the way back s
     await page.keyboard.press(String(face));
   }
   await expectBeside(board, "Page.Halves.Right");
+  expect(board.errors).toEqual([]);
+});
+
+/** The drawing alone, without the editor. The button that takes a stroke back is another one after each of them. */
+const drawing = (page: Page): Promise<Buffer> =>
+  page.screenshot({ style: ".layer, .popup, .say, .foot { opacity: 0 !important }" });
+test("what one only looks at in the editor is from each side as it's going to be", async ({
+  page,
+}) => {
+  const board = await edit(page, "Hoard.Coins.Crown.Words");
+  const kept = await board.kept();
+  const goAside = (): Promise<void> => page.mouse.move(1180, 420);
+  for (const face of FACES) {
+    await page.keyboard.press(String(face));
+    await goAside();
+    await quiet(page);
+    const before = await drawing(page);
+    await named(board, /^What it is/).click();
+    await option(board, "Button").hover();
+    await expect.poll(async () => (await drawing(page)).equals(before)).toBe(false);
+    await quiet(page);
+    // A button stands out further than a plain box, and the ring around it does as well.
+    const tried = await drawing(page);
+    expect((await board.kept()).text).toBe(kept.text);
+    await option(board, "Button").click();
+    await goAside();
+    await quiet(page);
+    expect((await drawing(page)).equals(tried), `from ${face}`).toBe(true);
+    expect((await board.kept()).text).not.toBe(kept.text);
+    await page.keyboard.press("Control+z");
+  }
+  expect((await board.kept()).text).toBe(kept.text);
+  expect(board.errors).toEqual([]);
+});
+
+test("a hand on the die closes a list that is open, as one on the board does, and nothing comes of it", async ({
+  page,
+}) => {
+  const board = await edit(page, "Page.Halves.Right", PAGE);
+  const [kept, list] = [await board.kept(), board.part("popup")];
+  await named(board, /^What it is/).click();
+  await option(board, "Button").hover();
+  const from = await spotOf(board, "tip");
+  await board.down(from);
+  await expect(list).toBeHidden();
+  await board.move(from, [from[0] + 30, from[1] - 20]);
+  await board.up();
+  await expectSide(board, "left");
+  // What one can do with a box opens right beside it, and that's somewhere else in a moment.
+  const at = await board.spot("Page.Halves.Left");
+  await page.mouse.click(...at, { button: "right" });
+  await expect(list).toBeVisible();
+  await press(board, "tip");
+  await expect(list).toBeHidden();
+  await expectSide(board, "front");
+  expect(await board.kept()).toEqual(kept);
   expect(board.errors).toEqual([]);
 });
 

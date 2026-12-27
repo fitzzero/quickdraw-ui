@@ -59,7 +59,11 @@ export class Opened {
       onRoom: () => this.resize(),
     });
     this.company.paint(this.paint.colors);
-    const die = panel.addDie(surface, signal, () => field.finish());
+    const die = panel.addDie(surface, signal, () => {
+      // It's about the board, and so are all lists. A press on the board itself closes them as well.
+      field.finish();
+      panel.bars.close();
+    });
     const parts = { field, company: this.company, signal, die };
     this.stage = new Stage(panel.canvas, surface, parts, this.paint, () => this.before());
     panel.paint(this.paint);
