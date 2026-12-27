@@ -18,6 +18,8 @@ export interface Hatch {
   readonly setPlain: (isPlain: boolean) => void;
   /** Another look, by the name of its file, with words that are so much larger. */
   readonly dress: (file: string, larger: number) => Promise<void>;
+  /** Whether the look that is on has colors of its own for the night. */
+  readonly hasNight: () => boolean;
   /** The page as somebody finds it after they did something. */
   readonly put: (state: Partial<State>) => void;
   /** The name of each box, by the class of its element. */
@@ -133,6 +135,7 @@ async function start(root: HTMLElement, bar: HTMLElement): Promise<void> {
       }
       dress(look);
     },
+    hasNight: () => on.dark !== undefined,
     put: (state) => put(state),
     names,
     findRoom: () => findRoom(root, names()),

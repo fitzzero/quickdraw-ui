@@ -208,7 +208,7 @@ First the compiler reads it. It refuses a word that no look has, such as `hidden
 - **A finger can hit everything.** Each button, link and field is at least 44 × 44.
 - **Nothing is cut off.** No word is larger than its box or goes on in the next line, and no box sticks out of the one around it. So two lines have to fit into the 72 of a chat.
 
-`bun run test:browser -- -g garden` tries the rest, for yours as well: that it looks the same whoever draws it, our engine or the browser, and that everything one can do on the page still works.
+`bun run test:browser -- -g <name>` tries the rest: that it looks the same whoever draws it, our engine or the browser, and that everything one can do on the page still works.
 
 ## What helps
 

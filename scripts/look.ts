@@ -1,9 +1,9 @@
 // Says what is still wrong with a look in garden/, and takes pictures of it: bun run look office
 // First what the compiler says, and then what a browser sees. Without a name, it does that for all of them.
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { type BrowserContext, chromium, type Page } from "playwright";
-import { checksOf, inWindows, momentsOf, openLook, wrongAt } from "../browser/looks";
+import { checksOf, inWindows, LOOKS, momentsOf, openLook, wrongAt } from "../browser/looks";
 import { Compiler, type Said } from "./compiler";
 
 const PICTURES = "test-results/looks";
@@ -12,9 +12,8 @@ const CHROME = [
   ...["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   "--disable-gpu-rasterization",
 ];
-const files = readdirSync("garden").filter((file) => file.endsWith(".ts"));
 const asked = process.argv.slice(2).map((name) => name.replace(/^garden\/|\.ts$/g, ""));
-const names = asked.length > 0 ? asked : files.map((file) => file.slice(0, -".ts".length));
+const names = asked.length > 0 ? asked : LOOKS;
 
 /** A sentence of ours stands in quotes in what the compiler says. Of anything else, the first line is enough. */
 function plainly(says: string): string {
@@ -36,7 +35,7 @@ const miscounted = (code: string): readonly Said[] =>
     }));
 function compile(name: string): readonly string[] {
   const file = `garden/${name}.ts`;
-  if (!files.includes(`${name}.ts`)) {
+  if (!LOOKS.includes(name)) {
     return [`${file}: there is no such file`];
   }
   const code = readFileSync(file, "utf8");

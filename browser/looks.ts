@@ -1,9 +1,15 @@
 // What every look in garden/ has to hold, whoever made it. Whatever doesn't comes back as a sentence that says what to
 // change. `bun run look` prints them, and the browser tests want none.
-import type { Page, test, TestInfo } from "playwright/test";
+import { readdirSync } from "node:fs";
+import type { Locator, Page, test, TestInfo } from "playwright/test";
 import type { Hatch } from "../demo/garden/main";
 import type { State } from "../demo/garden/screen";
 import { expectSame } from "./pictures";
+
+/** Every file in garden/ is a look, and gets all of these tests by being there. */
+export const LOOKS = readdirSync("garden")
+  .filter((file) => file.endsWith(".ts"))
+  .map((file) => file.slice(0, -".ts".length));
 
 /** So much lighter or darker than what is behind them, words can be read. That's from WCAG. */
 const CONTRAST = 4.5;
@@ -75,6 +81,12 @@ export async function openLook(page: Page, asked: Asked, isPlain: boolean): Prom
   }
 }
 
+/** Whether a look has colors of its own for the night. */
+export async function hasNight(page: Page, look: string): Promise<boolean> {
+  await openLook(page, { look, light: "dark", moment: MOMENTS[0] as Moment }, true);
+  return page.evaluate(() => (window as unknown as Hatched).hasNight());
+}
+
 /** Waits until whatever takes so long is over and painted. It counts from frame to frame, however slow this machine is. */
 export const arrive = (page: Page, takes = 140): Promise<void> =>
   page.evaluate(async (long) => {
@@ -90,11 +102,25 @@ export const arrive = (page: Page, takes = 140): Promise<void> =>
  * fraction.
  */
 export const LOOSE = { plain: 8, close: 90 };
-/** Fails when the engine's picture isn't the one that the browser draws of the same page. */
-export async function expectBoth(page: Page, info: TestInfo): Promise<void> {
-  const engine = await page.screenshot();
+/** So far around a box, its light can be seen. */
+const REACH = 80;
+/**
+ * Fails when the engine's picture isn't the one that the browser draws of the same page. With a box, it only looks at
+ * that one and at what is around it.
+ */
+export async function expectBoth(page: Page, info: TestInfo, box?: Locator): Promise<void> {
+  const { x = 0, y = 0, width = 0, height = 0 } = (await box?.boundingBox()) ?? {};
+  const size = page.viewportSize() ?? SIZES.desk;
+  const [left, top] = [Math.max(0, Math.floor(x) - REACH), Math.max(0, Math.floor(y) - REACH)];
+  const clip = {
+    ...{ x: left, y: top },
+    width: Math.min(size.width, Math.ceil(x + width) + REACH) - left,
+    height: Math.min(size.height, Math.ceil(y + height) + REACH) - top,
+  };
+  const take = (): Promise<Buffer> => page.screenshot(box ? { clip } : {});
+  const engine = await take();
   await page.evaluate(() => (window as unknown as Hatched).setPlain(true));
-  const html = await page.screenshot();
+  const html = await take();
   await page.evaluate(() => (window as unknown as Hatched).setPlain(false));
   await expectSame(page, info, { html, engine }, LOOSE);
 }

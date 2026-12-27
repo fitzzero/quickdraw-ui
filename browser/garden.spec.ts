@@ -1,7 +1,7 @@
 // One page, three looks. Each of them has to be the same page: with the same boxes at the same places to each other,
 // and everything on it does what it did before. And nobody should notice who draws it.
 import { expect, type Locator, type Page, test } from "playwright/test";
-import { arrive, expectBoth, type Hatched, MOMENTS, openLook, QUICK, SIZES } from "./looks";
+import { arrive, expectBoth, type Hatched, LOOKS, MOMENTS, openLook, QUICK, SIZES } from "./looks";
 
 test.use(QUICK);
 test.beforeEach(({ page }) => {
@@ -10,7 +10,6 @@ test.beforeEach(({ page }) => {
   page.on("console", (message) => expect.soft(message.text()).not.toMatch(/^Your chats/));
 });
 
-const LOOKS = ["bones", "office", "quickdraw"] as const;
 const app = (page: Page): Locator => page.locator("#app");
 const button = (page: Page, name: string): Locator =>
   app(page).getByRole("button", { name, exact: true });
@@ -158,17 +157,17 @@ async function startAnew(page: Page): Promise<void> {
 }
 // Below the picture, the HTML is the same for all of them. So one of them shows what it does alone.
 const DRAWN = [
-  ["bones", "engine"],
-  ["office", "engine"],
-  ["quickdraw", "engine"],
-  ["quickdraw", "browser"],
-] as const;
+  ...LOOKS.map((look) => [look, "engine"] as const),
+  ["quickdraw", "browser"] as const,
+];
 for (const [look, who] of DRAWN) {
-  test(`one can do everything in ${look} (drawn by the ${who})`, async ({ page }) => {
-    const isPlain = who === "browser";
+  const isPlain = who === "browser";
+  test(`one can do everything in ${look} on a desk (drawn by the ${who})`, async ({ page }) => {
     await openGarden(page, look, { isPlain });
     await tryDesk(page);
     await startAnew(page);
+  });
+  test(`one can do everything in ${look} on a phone (drawn by the ${who})`, async ({ page }) => {
     await openGarden(page, look, { isPlain, size: "phone" });
     await tryPhone(page);
   });

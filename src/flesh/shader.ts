@@ -16,7 +16,8 @@ const HALOS = 16;
  * is worked out here, once for each corner. While the blur is large beside the box, the one for square corners is right,
  * for a box that is smaller by what its round corners lack. Else it's a matter of how far away the box is, whose
  * corners are rounder than they were (after Raph Levien, "Blurred rounded rectangles"). An end that is round already
- * draws back a little instead. For all boxes of a page, that's within 2 of 100 of a real blur, and within 5 for any other.
+ * draws back a little instead. For the looks in garden/, that's within 2 of 100 of a real blur, and for any other box
+ * within 5.
  */
 const BLUR = `void prepare(vec2 around, float round, float blur) {
   float wide = max(blur * 0.5, 0.4);

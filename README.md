@@ -17,9 +17,9 @@ Open http://localhost:3061. It shows every drawing of this repository as a page:
 
 The first page, "Chats", has code behind it and works: make a chat, send a message, watch who comes online. All others show an example. There, a press follows the arrow of the drawing, and below the page you pick its states. http://localhost:3061/chats/ is the chat page alone, which is best on a phone. With `?count=1000&costs` it has 1,000 chats, and says what a picture costs.
 
-http://localhost:3061/garden/ is one page with three looks, and the keys 1, 2 and 3 change them. Nothing moves away and nothing stops working, because a look can't say what is there. Each is one file in `garden`, [garden/README.md](garden/README.md) is all one needs to add another, and `bun run look` says what is still wrong with it.
-
 The engine draws the page in the middle, with WebGL2. "Drawn by" gives it to the browser, which lays out the same page as plain HTML, and nothing moves.
+
+http://localhost:3061/garden/ is one page with three looks, and the keys 1, 2 and 3 change them. Nothing moves away and nothing stops working, because a look can't say what is there. Each is one file in `garden`, [garden/README.md](garden/README.md) is all one needs to add another, and `bun run look` says what is still wrong with it.
 
 http://localhost:3061/board/ is a board to draw on, with a mouse or with fingers. Its tools stand at the top, and on a phone near the thumb. Choose the page and pull one, and then boxes, words and buttons in it: a click puts one there, and a pull makes it as large as that. Before you press, the page shows where it goes. With the tool for a box, a line right across another one cuts it in two. After one thing it's "Select" again, which takes whatever is there, and a second press on a tool keeps it. `?` lists all keys. "What it is", in the small bar at a selected box, makes it a button, a title or a database. An arrow has a tool of its own, and also comes out of the dot beside a selected box. With more than three pages, "Pages" at the lower left or Ctrl+K finds one by its name. The browser keeps what you draw. Ctrl+C and Ctrl+V take a page or a box to another board, or into a chat and back. "Copy for an agent", behind the three dots at the lower left, copies the whole board along with its language. So any agent can draw here without a connection: paste that into its chat, say what you want, and press Ctrl+V on the board with its answer. http://localhost:3061/board/?new begins with an empty board, and http://localhost:3061/board/?demo with a drawing that has arrows. At http://localhost:3061/board/?ask a question comes to the first box after five seconds, as if there were an agent, and a press on it answers. With `?name=My game`, that stands in the upper corner, as an app puts it there.
 
@@ -102,7 +102,7 @@ page.wear(office);
 ```
 
 - **The compiler holds it against the drawing.** It refuses a box that isn't there, and every word about what is there, in which order, and what's in what.
-- **`wear` puts another skin on an open page,** in 300 ms and without a jump. What somebody has typed and opened stays, and so does the place they have scrolled to. Whoever wants less motion gets it at once.
+- **`wear` puts another skin on an open page.** From one look to another, that takes 300 ms, and nothing jumps. What somebody has typed and opened stays, and so does the place they have scrolled to. Whoever wants less motion gets it at once.
 - **An app that stays in `bones` loads nothing of it.**
 - **`larger(skin, 1.5)`** from `/skin` is for whoever has told their device that they want larger words. What holds words grows with them.
 
