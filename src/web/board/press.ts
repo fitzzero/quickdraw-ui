@@ -18,8 +18,8 @@ export interface Desk {
   /** Whoever typed is done. */
   readonly finish: () => void;
   readonly say: (what: string) => void;
-  /** Something has come of this tool: a box at this address, or something else. */
-  readonly made: (tool: Tool, box?: string) => void;
+  /** Something has come of the tool: a box or a page at this address, or something else. */
+  readonly made: (box?: string) => void;
 }
 export interface Press {
   /** In the window. */

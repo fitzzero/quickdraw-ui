@@ -1,5 +1,5 @@
-// "States" and "Many" in the bar, and what it shows for a part that is used again. Everything about them is in here, so
-// that whatever comes after the bar only has to ask for them.
+// "States" and "Many" in the bar at the selected box, and what it shows for a part that is used again. Everything about
+// them is in here, so that whoever shows them only has to ask for them.
 import { canHold } from "#board/home";
 import { cellAt, numberOf, statesAt } from "#board/lay";
 import { alwaysThere, type Given, newState } from "#board/states";

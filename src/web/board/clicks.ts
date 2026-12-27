@@ -51,14 +51,14 @@ export class Clicks {
       case "arrow": {
         const from = endAt(surface, press.at, target);
         if (from !== undefined) {
-          return arrowFrom(from, press, surface, desk, find);
+          return arrowFrom(from, surface, desk, find);
         }
         desk.say("Press on a box, that's where the arrow begins.");
         break;
       }
       case "say":
         desk.sayAt(target?.path);
-        desk.made(tool);
+        desk.made();
         break;
       default:
     }

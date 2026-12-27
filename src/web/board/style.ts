@@ -51,6 +51,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 kbd {
   position: absolute; right: 4px; bottom: 1px; font: 500 9px/12px ui-monospace, monospace; color: var(--soft);
 }
+/* That sign is smaller than a letter. */
+.name kbd { right: 7px; bottom: 3px; font-size: 13px; }
 kbd:empty { display: none; }
 kbd svg { width: 10px; height: 10px; stroke-width: 2.4; }
 .choose kbd { display: none; }
@@ -91,7 +93,7 @@ button, .corner a {
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 button span, .corner a span { overflow: hidden; text-overflow: ellipsis; }
-button.name { width: 164px; }
+button.name { position: relative; width: 164px; padding-right: 18px; }
 button.slim { width: 36px; padding: 0; justify-content: center; }
 button.slim span, button.bare svg { display: none; }
 button.bare { min-width: 52px; justify-content: center; padding: 0 4px; font-variant-numeric: tabular-nums; }
@@ -232,7 +234,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   .tools { --off: calc(8px + ${LOW}); top: auto; bottom: var(--off); }
   .tools > .choose { top: auto; bottom: calc(100% + 8px); }
   .tools .slim { width: 44px; height: 44px; }
-  .tools kbd:not(:has(svg)) { display: none; }
+  .part kbd:not(:has(svg)) { display: none; }
   .foot, .about { --off: calc(68px + ${LOW}); left: calc(8px + env(safe-area-inset-left)); bottom: var(--off); }
   .tip {
     top: auto; bottom: calc(128px + ${LOW}); left: 8px; transform: none; box-sizing: border-box; max-width: calc(100% - 16px);

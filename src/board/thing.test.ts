@@ -10,7 +10,7 @@ import type { Laid } from "#board/lay";
 import type { Point } from "#board/rect";
 import { Dice } from "#board/robot";
 import { bestAt, pullAround } from "#board/pressed";
-import { asThing, type Thing } from "#board/thing";
+import { asks, asThing, type Thing } from "#board/thing";
 import { randomTree } from "../../demo/same/random";
 
 const EMPTY = pageOf("Page: screen, 390 x 844");
@@ -57,6 +57,11 @@ it("is as large as itself, at the place where somebody presses", () => {
     "Picture: picture, 120 x 120",
     "Picture: picture, 120 x 120, middle",
     "Picture: picture, 120 x 120, bottom middle",
+  ]);
+});
+it("asks what it says or what it's called, unless it's a plain box or a picture", () => {
+  expect([undefined, ...KINDS].filter((kind) => !asks(kind))).toEqual([
+    ...[undefined, "picture", "model"],
   ]);
 });
 it("goes between two others, and into a box", () => {

@@ -34,6 +34,8 @@ const gone = (surface: Surface): Item => ({
   onPress: () => remove(surface),
 });
 type About = NonNullable<Groups["about"]>;
+/** Enter does the same as a press on it. */
+const NAME = { icon: "name", isName: true, letter: "↵" } as const;
 /** Nothing comes back when no arrow is selected. */
 function aboutArrow(surface: Surface, field: Field): About | undefined {
   const { led = "", copy } = surface;
@@ -41,7 +43,7 @@ function aboutArrow(surface: Surface, field: Field): About | undefined {
   const says = arrow?.does || "What does it do?";
   return (
     arrow && [
-      { icon: "name", says, isName: true, onPress: () => field.change(led) },
+      { ...NAME, says, onPress: () => field.change(led) },
       { icon: "turn", says: "Turn around", isSlim: true, onPress: () => turnAround(surface) },
       gone(surface),
     ]
@@ -80,7 +82,7 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Abou
     onPress: () => duplicate(surface),
   };
   return [
-    { icon: "name", ...name, isName: true, onPress: change },
+    { ...NAME, ...name, onPress: change },
     what,
     { icon: "copy", says: "Copy", isSlim: true, onPress: () => clipboard.copy() },
     again,

@@ -13,7 +13,7 @@ import { standsAlone, type Tool } from "#web/board/tools";
 
 const makingOf = (tool: Tool, desk: Desk): Making => ({
   ...(tool.thing !== undefined && { thing: tool.thing }),
-  onMade: (box) => desk.made(tool, box),
+  onMade: (box) => desk.made(box),
 });
 /** `to` is where the hand has gone since it went down. */
 export function pullOut(press: Press, to: Point, surface: Surface, desk: Desk): Act | undefined {
@@ -32,7 +32,7 @@ export function pullOut(press: Press, to: Point, surface: Surface, desk: Desk): 
   // With the tool for a box, a line from beside a page cuts that as well.
   const slack = isPage || thing !== undefined ? 0 : reach.slack;
   return standsAlone(tool)
-    ? new DrawPage(surface, from, { slack, thing, onMade: () => desk.made(tool) })
+    ? new DrawPage(surface, from, { slack, thing, onMade: (box) => desk.made(box) })
     : undefined;
 }
 export type Plan = PutThing | PutPage;
@@ -44,7 +44,7 @@ export function planFor(press: Press, surface: Surface, desk: Desk): Plan | unde
       ? undefined
       : new PutThing(surface, target.sheet, reach.slack, makingOf(tool, desk));
   }
-  return standsAlone(tool) ? new PutPage(surface, tool.thing, () => desk.made(tool)) : undefined;
+  return standsAlone(tool) ? new PutPage(surface, tool.thing, (box) => desk.made(box)) : undefined;
 }
 /** A click with such a tool. */
 export function put(press: Press, surface: Surface, desk: Desk): void {
@@ -58,7 +58,7 @@ export function put(press: Press, surface: Surface, desk: Desk): void {
     surface.visit(target.sheet);
   } else if (tool.thing === "text") {
     desk.writeOn(at);
-    desk.made(tool);
+    desk.made();
   } else {
     desk.say(`${tool.says}: press on a page, that's where it goes.`);
   }

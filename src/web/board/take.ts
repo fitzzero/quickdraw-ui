@@ -12,15 +12,9 @@ import { Stretching } from "#web/board/stretch";
 import type { Surface } from "#web/board/surface";
 
 /** An arrow from there. What a new one does, somebody types right after that. */
-export function arrowFrom(
-  from: string,
-  { tool }: Press,
-  surface: Surface,
-  desk: Desk,
-  find: Find,
-): Act {
+export function arrowFrom(from: string, surface: Surface, desk: Desk, find: Find): Act {
   const onDrawn = (name: string, isNew: boolean): void => {
-    desk.made(tool);
+    desk.made();
     if (isNew) {
       desk.change(name, true);
     }
@@ -37,7 +31,7 @@ export function take(press: Press, surface: Surface, desk: Desk, find: Find): Ac
   }
   const from = surface.pointAt(at);
   if (isDot) {
-    return arrowFrom(picked, press, surface, desk, find);
+    return arrowFrom(picked, surface, desk, find);
   }
   const words = surface.sentences.named(noted);
   if (words) {

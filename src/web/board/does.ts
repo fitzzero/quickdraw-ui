@@ -32,7 +32,7 @@ export function pulled(
       return pullOut(press, to, surface, desk);
     case "arrow": {
       const from = endAt(surface, at, target);
-      return from === undefined ? undefined : arrowFrom(from, press, surface, desk, find);
+      return from === undefined ? undefined : arrowFrom(from, surface, desk, find);
     }
     default:
       return undefined;
