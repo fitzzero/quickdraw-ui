@@ -1,6 +1,16 @@
 // The words of the short text: what each one means, and how a box is said with them. What reads
 // and what writes stand here together, and a test sends every word there and back.
-import { type Facts, isSame, type Kind, KINDS, PLACES, type Side, SIDES } from "#bones/tree";
+import {
+  type Facts,
+  isSame,
+  type Kind,
+  KINDS,
+  packedStates,
+  PLACES,
+  type Side,
+  SIDES,
+  statesOf,
+} from "#bones/tree";
 
 /** What a word says about a box. A fact that is there as `undefined` is one that it takes away. */
 export type Said = { readonly [F in keyof Facts]?: Facts[F] | undefined };
@@ -155,7 +165,10 @@ const SAYS: readonly Say[] = [
     near.map(({ side, to, by }) => `${by ?? ""} ${side} ${short(to)}`.trim()).join(", "),
   ({ turned }) =>
     turned === undefined ? "" : `turned ${Math.abs(turned)} ${turned > 0 ? "left" : "right"}`,
-  ({ onlyIn }) => (onlyIn === undefined ? "" : `only in ${onlyIn}`),
+  ({ onlyIn }) =>
+    statesOf({ onlyIn })
+      .map((one) => `only in ${one}`)
+      .join(", "),
 ];
 /** What a line says about its box behind the name. */
 export const sayFacts = (box: Said, short: Shorten): string =>
@@ -222,15 +235,25 @@ export function readPieces(
   return pieces.filter((one) => !isLost(one));
 }
 /** All that is said once. Every side is a slot of its own, so a box can stand between two others. */
-const slotsOf = ({ near = [], ...facts }: Said): readonly (readonly [string, unknown])[] => [
+const slotsOf = ({
+  near = [],
+  onlyIn,
+  ...facts
+}: Said): readonly (readonly [string, unknown])[] => [
   ...Object.entries(facts),
+  ...statesOf({ onlyIn }).map((one) => [`only in ${one}`, one] as const),
   ...near.map((one) => [one.side, one] as const),
 ];
 /** What several parts of a line say. */
 export function together(pieces: readonly Piece[]): Said {
   const near = new Map(pieces.flatMap(({ said }) => said.near ?? []).map((one) => [one.side, one]));
+  const states = packedStates(pieces.flatMap(({ said }) => statesOf(said)));
   const all = Object.fromEntries(pieces.flatMap(({ said }) => Object.entries(said))) as Said;
-  return near.size === 0 ? all : { ...all, near: [...near.values()] };
+  return {
+    ...all,
+    ...(states !== undefined && { onlyIn: states }),
+    ...(near.size > 0 && { near: [...near.values()] }),
+  };
 }
 
 export const leftOut = (text: string, why: string): string => `\`${text}\` is left out: ${why}`;

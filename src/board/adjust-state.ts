@@ -1,6 +1,7 @@
 // The changes for what code decides in a page that runs: when a box is there, and what it really says.
 import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
+import { isSame, packedStates } from "#bones/tree";
 import { statesAround } from "#board/about";
 import { wordFor } from "#board/labels";
 import type { Laid } from "#board/lay";
@@ -9,8 +10,9 @@ import { call, follows, nameFor } from "#board/write";
 
 /** Somebody has typed what that state is called. Without a word, the box is always there. */
 export function onlyIn(laid: Laid, path: string, words = ""): readonly Change[] {
-  const state = stateNamed(words, statesAround(laid, path));
-  if (state === entryAt(laid.tree, path)?.box.onlyIn) {
+  const known = statesAround(laid, path);
+  const state = packedStates(words.split(",").flatMap((part) => stateNamed(part, known) ?? []));
+  if (isSame(state, entryAt(laid.tree, path)?.box.onlyIn)) {
     return [];
   }
   return state === undefined

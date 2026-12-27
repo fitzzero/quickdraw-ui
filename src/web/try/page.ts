@@ -203,6 +203,18 @@ export class TriedPage {
       };
       root.addEventListener(name, stay, { signal });
     }
+    for (const name of ["pointerdown", "click"] as const) {
+      root.addEventListener(name, () => edge.hush(), { capture: true, signal });
+    }
+    root.addEventListener(
+      "keydown",
+      (event) => {
+        if ((event as KeyboardEvent).key === "Enter") {
+          edge.hush();
+        }
+      },
+      { capture: true, signal },
+    );
     this.frame.room.addEventListener("pointerdown", () => edge.shut(), { signal });
   }
   /** Escape closes what is in front first. */

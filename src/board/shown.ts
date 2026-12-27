@@ -2,7 +2,7 @@
 // say. That depends on what somebody looks at: which state each box shows, and what lies on top.
 import { isIn, join, nameIn, partAt } from "#bones/address";
 import type { Needed } from "#bones/needs";
-import { type Box, speaks, type Tree } from "#bones/tree";
+import { type Box, speaks, statesOf, type Tree } from "#bones/tree";
 import type { Rect } from "#board/rect";
 import { type Given, givenFor, NO_STATES, type States } from "#board/states";
 import { newPart, type Part } from "#engine/given";
@@ -118,7 +118,7 @@ function withRoom(page: Page, given: readonly (Given | undefined)[]): Page {
     return (
       holds &&
       is !== undefined &&
-      insideOf(page, at).every(({ box }) => box.onlyIn !== undefined && box.onlyIn !== is)
+      insideOf(page, at).every(({ box }) => box.onlyIn !== undefined && !statesOf(box).includes(is))
     );
   };
   return page.cells.some(isEmptied)
@@ -142,7 +142,8 @@ function show(page: Page, part: Part, over: string | undefined): void {
       return up < 0;
     }
     if (!isLifted(cell)) {
-      return box.onlyIn === undefined || box.onlyIn === stateAt(part, up);
+      const now = stateAt(part, up);
+      return box.onlyIn === undefined || (now !== undefined && statesOf(box).includes(now));
     }
     const path = pathOf(page, at);
     const isOver = tops.some((one) => isIn(one, path));
@@ -165,8 +166,12 @@ function topsFor(page: Page, over: string | undefined): readonly string[] {
   return paths;
 }
 /** A state can be nothing but something on top, such as "Connection lost". Then that's what one sees of it. */
-const isAllOfState = (page: Page, part: Part, { within, box: { onlyIn } }: Cell): boolean =>
-  onlyIn !== undefined &&
-  onlyIn === stateAt(part, within) &&
-  insideOf(page, within).every(({ box }) => box.onlyIn !== onlyIn);
+const isAllOfState = (page: Page, part: Part, { within, box }: Cell): boolean => {
+  const now = stateAt(part, within);
+  return (
+    now !== undefined &&
+    statesOf(box).includes(now) &&
+    insideOf(page, within).every((kid) => !statesOf(kid.box).includes(now))
+  );
+};
 const saysOf = (box: Box): string => box.words ?? (speaks(box.kind) ? box.name : wordsOf(box));
