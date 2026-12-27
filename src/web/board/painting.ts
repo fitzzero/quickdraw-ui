@@ -3,7 +3,8 @@ import { Dots } from "#web/board/dots";
 import { Ink } from "#web/board/ink";
 import { Over } from "#web/board/over";
 import type { Paint } from "#web/board/paint";
-import { clipOf, type Seen, Spread } from "#web/board/spread";
+import { clipOf, type Seen } from "#web/board/seen";
+import { Spread } from "#web/board/spread";
 import { Letters } from "#web/letters/letters";
 import type { BoardPainter } from "#web/letters/painter";
 
@@ -30,23 +31,16 @@ export class Painting {
       }
     }
     const { density, tint } = paint;
-    // New letters can push out older ones that this picture has used already. Then it starts again.
-    for (let round = 0; round < 3; round++) {
-      composer.clear();
-      const [x, y] = dots.layOut(view, pane, tint.dots);
-      const clip = clipOf(pane, density);
-      const place = composer.places.add(x * density, y * density, density, clip, true);
-      composer.shapes.copy(dots.shapes, 0, dots.shapes.count, place);
-      spread.add(seen, paint, ink);
-      letters.oldest = letters.next;
-      over(new Over(composer, paint, letters, ink, seen));
-      if (Math.min(spread.oldest, letters.oldest) >= letters.gone) {
-        break;
-      }
-    }
+    composer.clear();
+    const { x, y, by } = dots.layOut(view, pane, tint.dots);
+    const clip = clipOf(pane, density);
+    const place = composer.places.add(x * density, y * density, by * density, clip, true);
+    const layers = [{ shapes: dots.shapes, place }, ...spread.layOut(seen, paint, ink)];
+    // Only this is written anew for each picture.
+    over(new Over(composer, paint, letters, ink, seen));
     const { shapes, places } = composer;
     const [wide, high] = [Math.round(pane.wide * density), Math.round(pane.high * density)];
-    painter.paint({ shapes, places, wide, high, ground: tint.ground });
+    painter.paint({ layers, shapes, places, wide, high, ground: tint.ground });
   }
   close(): void {
     this.letters.close();

@@ -40,7 +40,7 @@ it("keeps what is under the hand there while somebody zooms", () => {
     const [x, y] = onPane(pinned(DESK, zoom, point, at), DESK, point);
     expect([Math.round(x), Math.round(y)]).toEqual([...at]);
   }
-  expect(pinned(DESK, 0.0001, point, at).zoom).toBe(0.04);
+  expect(pinned(DESK, 0.0001, point, at).zoom).toBe(0.02);
   expect(pinned(DESK, 90, point, at).zoom).toBe(6);
 });
 
@@ -53,6 +53,8 @@ it("shows all of something, and nothing larger than it is", () => {
     }
   }
   expect(lookAt(DESK, page(0, 0, 100, 60)).zoom).toBe(1);
+  // Whoever is far away already doesn't come nearer.
+  expect(lookAt(DESK, page(0, 0, 100, 60), 0.4).zoom).toBe(0.4);
 });
 
 it("begins so near that the page of a phone fits in", () => {

@@ -1,12 +1,16 @@
 // The words of arrows in the window. Where there is room for them at all, `#board/words-on-arrows` says.
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { center, type Point, type Rect } from "#board/rect";
-import { onPane } from "#board/view";
+import { anyBoard } from "#board/boards";
+import { widths } from "#board/fixture";
+import { center, common, type Point, type Rect } from "#board/rect";
+import { Dice } from "#board/robot";
+import { onPane, rectOnPane } from "#board/view";
 import { arrowNear, seenAt, wordsSeen } from "#web/board/arrow-words";
 import { leadsSeen } from "#web/board/arrows";
 import { surfaceWith } from "#web/board/fixture";
 import type { Surface } from "#web/board/surface";
+import { titleLetters, titlesOn } from "#web/board/titles";
 
 const APP = readFileSync(new URL("../../board/app.txt", import.meta.url), "utf8");
 /** The whole app, with the mouse on its back end. */
@@ -84,4 +88,55 @@ it("finds an arrow by its words, and by the nearest line", () => {
   }
   // Where a box can be taken, a line can't. And nothing is far away from everything.
   expect(arrowNear(surface, [5, 5], 12)).toBeUndefined();
+});
+
+it("lies on no name above a page and on no heading, on 300 boards from 12 zooms each", () => {
+  const dice = new Dice(38);
+  const says = ["opens", "asks for the name first", "3 per day", "says what went wrong, and why"];
+  let [words, wrong]: [number, unknown[]] = [0, []];
+  for (let k = 0; k < 300; k++) {
+    const { pages, words: notes } = anyBoard(dice);
+    if (pages.length < 2) {
+      continue;
+    }
+    const arrows = Array.from({ length: 1 + dice.below(9) }, () => {
+      const [from, to] = [dice.pick(pages).name, dice.pick(pages).name];
+      return from === to ? "" : `${from} -> ${to}: ${dice.pick(says)}\n`;
+    });
+    const texts = pages.map(({ name, wide, high }) => {
+      const top = dice.next() < 0.4 ? "  Menu: over, 200 x 100\n" : "";
+      return `${name}: screen, ${wide} x ${high}\n${top}`;
+    });
+    const surface = surfaceWith(
+      `${texts.join("\n")}\n${arrows.join("")}`,
+      Object.fromEntries(pages.map(({ name, x, y }) => [name, [x, y] as const])),
+      notes.map(({ rect }, n) => ({
+        ...{
+          id: `n${n}`,
+          says: `${n} A heading\nand what it is about`,
+          at: [rect.x, rect.y] as const,
+        },
+      })),
+    );
+    surface.below = dice.pick(pages).name;
+    const [x, y] = surface.sheetNamed(surface.below)?.at ?? [0, 0];
+    const letters = titleLetters(surface.looks.skin.words);
+    for (let zoom = 0.3; zoom < 1.2; zoom *= 1.05 ** (1 + dice.next() * 3)) {
+      surface.view = { x: x + 600, y: y + 100, zoom };
+      const names = titlesOn(surface, (text) => widths(text, letters)).flat();
+      const headings = surface.sentences
+        .from(zoom)
+        .map(({ rect }) => rectOnPane(surface.view, surface.pane, rect));
+      const taken = [...names.map(({ rect }) => rect), ...headings];
+      for (const [name, rect] of wordsSeen(surface)) {
+        words += 1;
+        const most = Math.max(0, ...taken.map((one) => common(rect, one)));
+        if (most > 0.5) {
+          wrong.push({ k, zoom, name, most });
+        }
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+  expect(words).toBeGreaterThan(1000);
 });
