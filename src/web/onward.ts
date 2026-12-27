@@ -337,7 +337,7 @@ export class Onward {
     last.given = next;
     focusFirst([next], isField(next) ? undefined : this.tops.isByKey);
     this.mark(last);
-    this.show(next);
+    this.show(next, next === last.element);
   }
   /**
    * The field that has come with the press. Mostly, it's right where that was. But "Edit" can also stand in a bar, and a title
@@ -435,12 +435,18 @@ export class Onward {
       markAll(given);
     }
   }
-  /** Whoever goes on there sees it. A ring around it is only for whoever uses the keyboard. */
-  private show(now: Element): void {
+  /**
+   * Whoever goes on there sees it. A ring around it is only for whoever uses the keyboard. What they have pressed themselves
+   * stands where it stood: it was only off or gone for a moment. By now they can read elsewhere, and a lot can have come in
+   * between, such as 50 older messages below the button for those.
+   */
+  private show(now: Element, isPressed = false): void {
     if (!isField(now)) {
       lend(now, this.tops.isByKey);
     }
-    bringIntoSight(this.stage.twin, now);
+    if (!isPressed) {
+      bringIntoSight(this.stage.twin, now);
+    }
   }
 
   // --- when there is nothing to go on with
