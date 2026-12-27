@@ -101,6 +101,7 @@ const board = openBoard(element, { wire: alone(), skin: bones });
 - **An agent asks something with a word that has `asks: true`.** The next word in that thread is the answer.
 - **A note at a box is what the drawing itself says,** for whoever builds it one day: `{ id, says: "Never works without a line", on: "Lesson.Save" }`. On the board it's a small folded corner, and a press reads it. The `Room` writes who has sent it, and no page can choose that.
 - **Whoever else is there has a round sign at the upper right edge.** A press on it follows them, until one moves the board oneself. For that, `by` in `hands` and in each stroke says who it is: `id`, `name`, and `isAgent` for an agent.
+- **A box shows its states at its corner,** such as `filled · loading · empty`, and a press shows another one. Which one somebody looks at is only in their own window, and the server hears nothing of it. When somebody else, or an agent, draws in a state that one doesn't see, its word lights up for a moment.
 - **People copy and paste, and the app has nothing to do for it.** Ctrl+C, Ctrl+X and Ctrl+V are for the board while it has the focus and nobody types. In a frame of another site, its buttons for that need `allow="clipboard-read; clipboard-write"`.
 - **`cover: { top: 60 }`** says how much of the upper edge the app itself lies over. Nothing of the board hides behind that.
 
