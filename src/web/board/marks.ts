@@ -10,7 +10,12 @@ import { markSentences } from "#web/board/mark-sentences";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
 
-export function mark(over: Over, surface: Surface, field: Field, words: Letters): void {
+export function mark(
+  over: Over,
+  surface: Surface,
+  field: Pick<Field, "isAt">,
+  words: Letters,
+): void {
   const { act, hovered, picked } = surface;
   markPages(over, surface, words);
   markSentences(over, surface, field);

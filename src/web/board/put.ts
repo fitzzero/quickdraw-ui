@@ -11,3 +11,9 @@ export function put(parent: HTMLElement, children: readonly HTMLElement[]): void
     }
   }
 }
+/** Writes only what is different, or the browser lays all of it out once more. */
+export function tell(element: HTMLElement, words: string): void {
+  if (element.textContent !== words) {
+    element.textContent = words;
+  }
+}

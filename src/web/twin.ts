@@ -16,6 +16,9 @@ import { focusedIn, focusFirst, isMarked } from "#web/focus";
 import { setStop, sightOf } from "#web/rows";
 import { holdStill } from "#web/still";
 
+/** So many rows of a long list stand on paper at most. */
+const PRINT_MOST = 2000;
+
 export type { Spot } from "#engine/flesh";
 /** What is different on a page now, and has to be drawn. */
 export interface Change {
@@ -363,6 +366,18 @@ export class Twin {
       }
     }
     return isWaiting;
+  }
+  /** Brings up to 2,000 rows of each long list, so all of them stand on paper. */
+  showAll(): void {
+    for (const [list, home] of this.longs) {
+      const box = this.elementAt(home.part, home.at);
+      if (box.isConnected) {
+        const all = Array.from({ length: Math.min(list.count, PRINT_MOST) }, (_, at) => at);
+        this.bring(home, list, () => list.come(...all));
+      } else {
+        this.longs.delete(list);
+      }
+    }
   }
   /** The element of a row, by its number in its list. If it isn't there yet, it comes right now. */
   rowTo(home: Spot, number: number): HTMLElement | undefined {

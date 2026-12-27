@@ -38,15 +38,20 @@ export {
   takeBack,
   type TakenBack,
 } from "#board/stroke";
+export { TalkRoom } from "#board/talk-room";
 export {
   alone,
   type Beside,
   type Hand,
   type MovedStroke,
   type Note,
+  type Pin,
   type Sent,
   type Start,
   type Stroke,
+  type Talk,
+  type Thread,
   type Who,
   type Wire,
+  type Word,
 } from "#board/wire";

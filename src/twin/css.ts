@@ -87,6 +87,21 @@ const BASE = [
   `.qd [role=switch]::before{content:"";position:absolute;left:0;top:calc(50% - ${px(SWITCH.high / 2)});width:${px(SWITCH.wide)};height:${px(SWITCH.high)};border-radius:${px(SWITCH.high / 2)}}`,
   `.qd [role=switch]::after{content:"";position:absolute;left:3px;top:calc(50% - ${px(SWITCH.high / 2 - 3)});width:${px(SWITCH.high - 6)};height:${px(SWITCH.high - 6)};border-radius:${px(SWITCH.high / 2)}}`,
   `.qd [role=switch][aria-checked=true]::after{left:${px(SWITCH.wide - SWITCH.high + 3)}}`,
+  // On paper, the twin draws the whole page over as many sheets as it takes, including what scrolls.
+  [
+    "@media print{",
+    "html:has(.qd),body:has(.qd),.qd{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;will-change:auto!important}",
+    "body:has(.qd){display:block!important}",
+    ".qd{max-width:100%!important;margin-inline:auto!important;border-radius:0!important}",
+    ".qd>canvas{display:none!important}",
+    ".qd>:not(canvas){position:relative!important;inset:auto!important;height:auto!important}",
+    ".qd :has(>.v){flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important}",
+    ".qd .v{flex:1 1 auto!important;height:auto!important;max-height:none!important;overflow:visible!important;will-change:auto!important}",
+    ".qd .v>.in{height:auto!important;min-height:0!important}",
+    ".qd [role=list]{padding-bottom:0!important}",
+    ".qd .r{contain:none!important;break-inside:avoid}",
+    "}",
+  ].join(""),
 ];
 
 /**

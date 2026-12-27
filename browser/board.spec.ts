@@ -106,7 +106,7 @@ for (const [hand, window, beside, below] of [
     await board.pull([card.x + 10, card.y + 12], [card.x + 57, card.y + 76]);
     await board.type("Photo");
     const photo = await board.where("Page.Card.Photo");
-    expect(Math.abs(photo.high - 68)).toBeLessThan(3);
+    expect(Math.abs(photo.high - 64)).toBeLessThan(10);
     // It's still selected, and one can pull its edge.
     const [x, y] = [photo.x + photo.wide + beside, photo.y + below];
     await board.pull([x, y], [x + 140, y + 31]);

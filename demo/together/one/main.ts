@@ -13,6 +13,12 @@ const wireOf = (seat: Seat): Wire => ({
   hand: (hand) => seat.hand(hand),
   hands: (heard) => seat.hands((hand) => heard(copyOf(hand))),
   line: (heard) => seat.line(heard),
+  talk: {
+    threads: (heard) => seat.talk.threads((threads) => heard(copyOf(threads))),
+    words: (thread, heard) => seat.talk.words(thread, (words) => heard(copyOf(words))),
+    say: (word) => seat.talk.say(word),
+    change: (thread, to) => seat.talk.change(thread, to),
+  },
 });
 const { seats = [] } = parent as unknown as { readonly seats?: readonly Seat[] };
 const seat = seats.find(({ who }) => location.search === `?${who.id}`);

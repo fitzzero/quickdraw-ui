@@ -1,4 +1,5 @@
 // Random hands on a board, as people have them: mostly they pull, and sometimes they press anything at all.
+import type { Locator } from "playwright/test";
 import type { Dice } from "#board/robot";
 import { readText } from "#bones/text";
 import { entries } from "#bones/tree";
@@ -9,6 +10,7 @@ export type Point = readonly [x: number, y: number];
 const KINDS = [
   ...(["pull", "pull", "pull", "pull", "pull", "line", "line", "press", "press"] as const),
   ...(["type", "key", "back", "bar", "bar", "wait", "zoom", "dot", "dot", "arrow"] as const),
+  ...(["word", "word", "talk", "talk"] as const),
 ];
 type Kind = (typeof KINDS)[number];
 const WORDS = [
@@ -23,6 +25,8 @@ const WORDS = [
   "A long name for a box",
 ];
 const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace"];
+/** Whatever one can press in the threads, or for them. */
+const TALKS = ".talks, .pins button, .threads button:not([hidden], [hidden] *)";
 const WAYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 /** Does anything at all on this board. Says what it was. */
 export async function anyHand(board: Board, dice: Dice, somewhere: () => Point): Promise<Kind> {
@@ -47,12 +51,13 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
       return page.keyboard.press(dice.pick(KEYS));
     case "back":
       return page.keyboard.press(dice.pick(["Control+z", "Control+z", "Control+Shift+z"]));
-    case "bar": {
+    case "bar":
       await ownClipboard(board);
-      const buttons = board.part("bar").getByRole("button");
-      const button = buttons.nth(dice.below(await buttons.count()));
-      return button.dispatchEvent("click", { detail: 1 });
-    }
+      return pressAny(board.part("bar").getByRole("button"), dice);
+    case "word":
+      return say(board, dice, from);
+    case "talk":
+      return pressAny(board.part("board").locator(TALKS), dice);
     case "wait":
       await board.down(from);
       await board.wait();
@@ -68,6 +73,20 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
     default:
       return zoom(board, dice, from);
   }
+}
+async function pressAny(buttons: Locator, dice: Dice): Promise<void> {
+  const count = await buttons.count();
+  if (count > 0) {
+    await buttons.nth(dice.below(count)).dispatchEvent("click", { detail: 1 });
+  }
+}
+/** Points at something, whatever that is, and says something about it or goes away again. */
+async function say(board: Board, dice: Dice, at: Point): Promise<void> {
+  const { page } = board;
+  await page.keyboard.press("/");
+  await board.press(at);
+  await page.keyboard.type(dice.pick(WORDS));
+  await page.keyboard.press(dice.pick(["Enter", "Enter", "Escape"]));
 }
 /** Tests run side by side, and all windows share one clipboard. So a random hand has one that nobody else sees. */
 const ownClipboard = (board: Board): Promise<void> =>
@@ -94,12 +113,10 @@ async function pullOut(board: Board, dice: Dice, to: Point): Promise<void> {
   const path = dice.pick(entries(tree))?.path ?? "";
   const { width, height } = board.page.viewportSize() ?? { width: 0, height: 0 };
   const isIn = ([x, y]: Point): boolean => x > 10 && x < width - 10 && y > 10 && y < height - 80;
-  if (await board.isShown(path)) {
-    const [box, dot] = [await board.spot(path), await board.dot(path)];
-    if (isIn(box) && isIn(dot)) {
-      await board.press(box);
-      await board.pull(dot, to, 3);
-    }
+  const [box, dot] = (await board.hold(path)) ?? [];
+  if (box && dot && isIn(box) && isIn(dot)) {
+    await board.press(box);
+    await board.pull(dot, to, 3);
   }
 }
 async function zoom(board: Board, dice: Dice, [x, y]: Point): Promise<void> {

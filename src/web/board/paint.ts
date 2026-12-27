@@ -21,13 +21,15 @@ export interface Paint {
   readonly density: number;
   /** Pictures of letters measure themselves in here. */
   readonly gauge: HTMLElement;
+  /** The same in the light, for paper. */
+  readonly light: (density: number) => Paint;
 }
 export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement): Paint {
   const own = boardSkin(isDark ? inDark(skin) : inLight(skin));
   const wideOf = newWidths();
   return {
     ...{ skin: own, tint: tintOf(own, isDark), colors: colorsIn(isDark) },
-    ...{ gauge, wideOf },
+    ...{ gauge, wideOf, light: (density) => ({ ...newPaint(skin, false, gauge), density }) },
     ...{ ruler: newRuler(wideOf), density: window.devicePixelRatio },
   };
 }

@@ -5,6 +5,7 @@ import { PLACE } from "#engine/places";
 import { PLAIN, type Program } from "#engine/shader";
 import { type Piece, SHAPE } from "#engine/shape";
 import type { Color } from "#skin/skin";
+import { onDensity } from "#web/density";
 
 export interface WebPainter extends Painter {
   /** Takes over the pieces of a store that it doesn't have yet. Another store takes the place of the first. */
@@ -22,12 +23,14 @@ const PLACES = 1;
 interface Options {
   /** One sees what lies behind the canvas. */
   readonly isClear?: boolean;
+  /** Called when the window goes to a screen with more or fewer pixels. */
+  readonly onScreen?: () => void;
   readonly program?: Program;
 }
 /** Gives nothing back where there is no WebGL2. */
 export function newPainter(
   canvas: HTMLCanvasElement,
-  { isClear = false, program: first = PLAIN }: Options = {},
+  { isClear = false, onScreen, program: first = PLAIN }: Options = {},
 ): WebPainter | undefined {
   const gl = canvas.getContext("webgl2", {
     ...{ alpha: isClear, antialias: false, depth: false, stencil: false },
@@ -35,6 +38,14 @@ export function newPainter(
   });
   if (!gl || gl.isContextLost()) {
     return undefined;
+  }
+  const over = new AbortController();
+  if (onScreen) {
+    onDensity(onScreen, over.signal);
+    canvas.addEventListener("webglcontextlost", () => over.abort(), {
+      once: true,
+      signal: over.signal,
+    });
   }
   let program = newProgram(gl, first);
   const parallel = gl.getExtension("KHR_parallel_shader_compile");
@@ -92,7 +103,10 @@ export function newPainter(
       gl.uniform2f(screen, wide, high);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, shapes.count);
     },
-    close: () => gl.getExtension("WEBGL_lose_context")?.loseContext(),
+    close: () => {
+      over.abort();
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    },
   };
 }
 
