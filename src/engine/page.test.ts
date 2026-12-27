@@ -177,6 +177,25 @@ it("shows a name where it helps", () => {
   expect(silent.cells.some((one) => one.named)).toBe(false);
 });
 
+it("shows the name of a picture that is large without a width, and not that of an icon", () => {
+  const game = drawing({
+    Game: screen({
+      Dragon: picture.rest,
+      Band: picture.high(200),
+      ...{ Icon: picture, Low: picture.high(20), Aside: picture.high(200).at("left") },
+      Bar: row.high(120)({ Hoard: picture.rest, Coin: picture.high(80), Gold: picture.wide(64) }),
+      Night: picture.over("Game"),
+      Moon: picture.over("Game").at("top"),
+    }),
+  });
+  const { cells } = pageOf(game, "Game");
+  const pictures = cells.filter((one) => one.box.kind === "picture");
+  const isNamed = (is: boolean): readonly string[] =>
+    pictures.filter(({ named }) => (named !== undefined) === is).map((one) => one.box.name);
+  expect(isNamed(true)).toEqual(["Dragon", "Band", "Hoard", "Gold", "Night"]);
+  expect(isNamed(false)).toEqual(["Icon", "Low", "Aside", "Coin", "Moon"]);
+});
+
 it("shows nothing of a box that only puts others in order", () => {
   const home = drawing({
     Home: screen({
