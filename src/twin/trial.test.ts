@@ -1,0 +1,263 @@
+import { expect, it, vi } from "vitest";
+import { now } from "#board/follow";
+import { change } from "#bones/lines";
+import { readText, writeText } from "#bones/text";
+import { Trial } from "#twin/trial";
+
+const TEXT = `Home: screen, 390 x 844
+  Head: row
+    Menu: button
+    Settings: button
+  Search: field "Search"
+  List: rest, scrolls
+    Row: 72 high, only in filled, many
+      Name: text
+      Star: switch "Star"
+      Drop: button "Drop"
+    Hint: text "Nothing yet.", only in empty
+  Tags
+    Tag: many
+  Send: button
+  Places: over Home, left
+    Out: button
+
+Profile: screen, 390 x 844
+  Back: button
+  Same list: same as Home.List
+  Mute: switch "Mute", on
+  Off: switch "Off", disabled
+  Ways in
+    Google: button
+    Mail: button
+
+Settings page: screen, 390 x 844
+  Home: link
+  Sure: over Settings page, middle
+    No: button
+
+Store: database
+
+Menu -> Home.Places: opens
+Out -> Home.Places: closes
+Home.Head.Settings -> Settings page: goes there
+Home.List.Row -> Profile: goes there
+Search -> Profile: finds them
+Home.Send -> Store: writes to
+Profile.Back -> Home: goes back
+Ways in -> Settings page: goes there
+Settings page.Home -> Home: goes there
+`;
+type Values = Readonly<Record<string, unknown>>;
+interface Tried {
+  readonly trial: Trial;
+  readonly says: string[];
+  readonly onChange: () => void;
+  /** What a box gets right now, by its keys. */
+  readonly at: (...keys: readonly (string | number)[]) => Values;
+  readonly press: (...keys: readonly (string | number)[]) => void;
+  /** Somebody else changes the drawing. Says whether the page is still there. */
+  readonly draw: (...lines: readonly string[]) => boolean;
+}
+function tryIt(page = "Home", stateOf?: (path: string) => string | undefined): Tried {
+  let { tree } = readText(TEXT);
+  const [says, onChange]: [string[], () => void] = [[], vi.fn()];
+  const trial = new Trial({ tree, page, stateOf, onChange, onSay: (what) => says.push(what) });
+  const at = (...keys: readonly (string | number)[]): Values => {
+    let values = trial.filled().values as Values;
+    for (const key of keys) {
+      values = (
+        typeof key === "number" ? (values["row"] as (item: number) => unknown)(key) : values[key]
+      ) as Values;
+    }
+    return values;
+  };
+  const press = (...keys: readonly (string | number)[]): void =>
+    (at(...keys)["onPress"] as () => void)();
+  const draw = (...lines: readonly string[]): boolean => {
+    const { moved, wrong = [], ...answer } = change(tree, lines.join("\n"));
+    expect(wrong).toEqual([]);
+    ({ tree } = answer);
+    return trial.show(tree, (path) => now(path, moved));
+  };
+  return { trial, says, onChange, at, press, draw };
+}
+it("goes from page to page, and to the one that one came from it's back", () => {
+  const { trial, press, onChange } = tryIt();
+  press("Settings");
+  expect(trial.at).toBe("Settings page");
+  press("Home");
+  expect(trial.at).toBe("Home");
+  press("Row", 1);
+  expect(trial.at).toBe("Profile");
+  expect(onChange).toHaveBeenCalledTimes(3);
+  // A button that has no arrow itself follows that of the box around it, which nobody could press.
+  press("Google");
+  expect(trial.at).toBe("Settings page");
+});
+
+it("opens what lies on top, and closes it by its own button, the same one again, a press beside it, and Escape", () => {
+  const { trial, at, press } = tryIt();
+  const isOpen = (): boolean => at()["Places"] !== null;
+  const ways = [
+    () => press("Places", "Out"),
+    () => press("Menu"),
+    () => (at("Places")["onClose"] as () => void)(),
+    () => trial.close(),
+  ];
+  for (const close of ways) {
+    expect(isOpen()).toBe(false);
+    press("Menu");
+    expect(isOpen()).toBe(true);
+    close();
+  }
+  expect(isOpen()).toBe(false);
+  expect(trial.close()).toBe(false);
+  // Whoever goes to another page and comes back finds it closed.
+  press("Menu");
+  press("Settings");
+  press("Home");
+  expect(isOpen()).toBe(false);
+  expect(tryIt("Home.Places.Out").at()["Places"]).not.toBeNull();
+});
+
+it("remembers what somebody has typed and turned, for each row, and also when they come back", () => {
+  const { trial, at, press } = tryIt();
+  const type = (text: string): void => (at("Search")["onType"] as (text: string) => void)(text);
+  const before = at("Search");
+  type("Ada");
+  expect([at("Search")["value"], before["value"]]).toEqual(["Ada", "Ada"]);
+  const star = (row: number): unknown => at("Row", row, "Star")["on"];
+  (at("Row", 2, "Star")["onToggle"] as (on: boolean) => void)(true);
+  expect([star(0), star(1), star(2)]).toEqual([false, false, true]);
+  // For a field, Enter is what a press is for a button.
+  (at("Search")["onEnter"] as () => void)();
+  expect(trial.at).toBe("Profile");
+  expect(at("Mute")["on"]).toBe(true);
+  press("Back");
+  expect([at("Search")["value"], star(2)]).toEqual(["Ada", true]);
+  expect(tryIt().at("Search")["value"]).toBe("");
+});
+
+it("says what a drawing can't do alone, and does nothing for a button without an arrow", () => {
+  const { trial, says, press, onChange } = tryIt();
+  press("Send");
+  expect(says).toEqual(["Send writes to Store"]);
+  // A row leads somewhere, but this button in it doesn't say where.
+  press("Row", 0, "Drop");
+  expect([trial.at, says.length]).toEqual(["Home", 1]);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it("has enough rows to scroll where a list stands in something that scrolls", () => {
+  const { at } = tryIt();
+  expect([at("Row")["items"], at("Tag")["items"]].map((all) => (all as unknown[]).length)).toEqual([
+    20, 3,
+  ]);
+});
+
+it("begins with the states that one looks at on the board, and shows others when somebody chooses them", () => {
+  const { trial, at, press } = tryIt("Home", (path) =>
+    path === "Home.List" ? "empty" : undefined,
+  );
+  const looks = (): unknown =>
+    trial.looks.map(({ name, all }) => [
+      name,
+      ...all.map(({ says, isOn }) => (isOn ? `[${says}]` : says)),
+    ]);
+  const choose = (says: string): void =>
+    trial.looks
+      .flatMap(({ all }) => all)
+      .find((one) => one.says === says)
+      ?.choose();
+  expect(at("List")["is"]).toEqual(["empty"]);
+  expect(looks()).toEqual([
+    ["List", "filled", "[empty]"],
+    ["On top", "Places"],
+  ]);
+  choose("filled");
+  choose("Places");
+  expect(at("List")["is"]).toEqual(["filled"]);
+  expect(looks()).toEqual([
+    ["List", "[filled]", "empty"],
+    ["On top", "[Places]"],
+  ]);
+  // The same part on another page shows the same.
+  press("Row", 0);
+  expect(looks()).toEqual([["Same list", "[filled]", "empty"]]);
+  // Something is always in one of those, so a second press changes nothing.
+  choose("filled");
+  expect(looks()).toEqual([["Same list", "[filled]", "empty"]]);
+});
+
+it("changes nothing in the drawing, whatever somebody does", () => {
+  const { trial, at, press } = tryIt();
+  const { drawing } = trial.filled();
+  const before = writeText(drawing);
+  press("Menu");
+  (at("Search")["onType"] as (text: string) => void)("Ada");
+  (at("Row", 0, "Star")["onToggle"] as (on: boolean) => void)(true);
+  trial.looks.forEach(({ all }) => all.forEach(({ choose }) => choose()));
+  trial.lengthen(["Home"]);
+  press("Settings");
+  expect(writeText(drawing)).toBe(before);
+});
+
+it("stays the same page when somebody draws elsewhere, and is another one when that is to be seen here", () => {
+  const { trial, press, draw } = tryIt("Profile");
+  const { drawing } = trial.filled();
+  expect(draw("add Settings page.New: button, last")).toBe(true);
+  expect(trial.filled().drawing).toBe(drawing);
+  // But a press already follows the arrows as they are now.
+  draw("remove Ways in -> Settings page");
+  expect(trial.filled().drawing).not.toBe(drawing);
+  press("Google");
+  expect(trial.at).toBe("Profile");
+  // This page shows a part of that one.
+  const second = trial.filled().drawing;
+  draw("add Home.List.Foot: 20 high, last");
+  expect(trial.filled().drawing).not.toBe(second);
+});
+
+it("keeps what somebody has typed, turned, opened and chosen when boxes get other names and places", () => {
+  const { trial, at, press, draw } = tryIt();
+  press("Menu");
+  (at("Search")["onType"] as (text: string) => void)("Ada");
+  (at("Row", 1, "Star")["onToggle"] as (on: boolean) => void)(true);
+  trial.looks[0]?.all[0]?.choose();
+  const isThere = draw(
+    "rename Home.Search: Find",
+    "rename Home.List.Row.Star: Liked",
+    "rename Home.Places: Drawer",
+    "rename Home: Start",
+    "move Start.Find: into Start.Head, last",
+  );
+  expect(isThere).toBe(true);
+  expect(trial.at).toBe("Start");
+  expect(at("Find")["value"]).toBe("Ada");
+  expect(at("Row", 1, "Liked")["on"]).toBe(true);
+  expect(at()["Drawer"]).not.toBeNull();
+  expect(at("List")["is"]).toEqual(["filled"]);
+});
+
+it("lets go of what is gone, and says when that's the page itself", () => {
+  const { trial, at, press, draw } = tryIt();
+  press("Menu");
+  draw("remove Home.Places");
+  expect(trial.close()).toBe(false);
+  press("Settings");
+  // The page that one came from goes away, and nobody has to notice.
+  expect(draw("remove Profile.Same list", "remove Home")).toBe(true);
+  expect(trial.at).toBe("Settings page");
+  expect(at()["Home"]).toBeDefined();
+  expect(draw("remove Settings page")).toBe(false);
+});
+
+it("lets a page scroll that is longer than there is room, and still has as many rows", () => {
+  const { trial, at, draw } = tryIt();
+  trial.lengthen(["Home"]);
+  const home = (): unknown => trial.filled().drawing.boxes[0];
+  expect(home()).toMatchObject({ name: "Home", scrolls: true });
+  expect((at("Tag")["items"] as unknown[]).length).toBe(3);
+  draw("rename Home: Start");
+  expect(home()).toMatchObject({ name: "Start", scrolls: true });
+});

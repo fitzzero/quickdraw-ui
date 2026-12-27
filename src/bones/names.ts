@@ -72,3 +72,6 @@ export const COLUMN = "Column";
  */
 export const isUndrawn = ({ name, kind, many, over, same }: Box): boolean =>
   !(kind ?? many ?? over ?? same) && /^(Row|Column)( \d+)?$/.test(name);
+/** Whether two pages are the same one for two devices, such as "Sign in" and "Sign in phone": one more word says which. */
+export const isPair = (left: string, right: string): boolean =>
+  right.startsWith(`${left} `) && /^\s*\S+\s*$/.test(right.slice(left.length + 1));

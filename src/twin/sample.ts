@@ -47,43 +47,77 @@ function stateOf(one: Needed, name: string, key: string): readonly Choice[] {
 const isAlwaysInOne = ({ box }: Needed): boolean =>
   (box.inside ?? []).every(({ onlyIn }) => onlyIn !== undefined);
 
-/** Values for a whole page, as code would give them to `fill`. */
-export function sample(tree: Tree, screen: string, picked: Picked = {}): unknown {
-  const page = needs(tree, screen);
-  const sampling = { picked, states: new Map<Box, readonly string[]>() };
-  const is = stateNow(sampling, page, "");
-  return { ...valuesIn(sampling, page.inside, ""), ...is };
+/** What a box gets besides the state that it's in. By their names, those are what `fill` asks for. */
+export type Values = Record<string, unknown>;
+/** For whoever does more with a page than to show it. */
+export interface Filling {
+  /**
+   * What one box gets. `at` says which one it is: its address. Before that, with slashes between them, come the
+   * addresses of what it stands in that is used again or lies on top, and the number of its row.
+   */
+  readonly give?: (one: Needed, at: string) => Values;
+  /** How many rows a list has. */
+  readonly rows?: (list: Needed) => number;
+  /** What all rows share. With another one, they run again. */
+  readonly shared?: unknown;
 }
-interface Sampling {
+/** Values for a whole page, as code would give them to `fill`. */
+export function sample(
+  tree: Tree,
+  screen: string,
+  picked: Picked = {},
+  { give = ownOf, rows = () => 3, shared }: Filling = {},
+): unknown {
+  const page = needs(tree, screen);
+  const states = new Map<Box, readonly string[]>();
+  const sampling = { picked, states, give, rows, shared };
+  const is = stateNow(sampling, page, "");
+  return { ...valuesIn(sampling, page.inside, NOWHERE), ...is };
+}
+interface Sampling extends Required<Filling> {
   readonly picked: Picked;
   /** The states that each box is in, as far as the page is made. */
   readonly states: Map<Box, readonly string[]>;
 }
-type Values = Readonly<Record<string, unknown>>;
+/** What stands before the key of a box, and before its address. */
+interface Around {
+  readonly key: string;
+  readonly at: string;
+}
+const NOWHERE: Around = { key: "", at: "" };
+const within = ({ key, at }: Around): Around => ({ key: `${key}/`, at: `${at}/` });
 
-const valuesIn = (sampling: Sampling, list: readonly Needed[], before: string): Values =>
-  Object.fromEntries(list.map((one) => [one.key, valueOf(sampling, one, before + one.key)]));
+const valuesIn = (sampling: Sampling, list: readonly Needed[], { key, at }: Around): Values =>
+  Object.fromEntries(
+    list.map((one) => [
+      one.key,
+      valueOf(sampling, one, { key: key + one.key, at: at + one.entry.path }),
+    ]),
+  );
 
-function valueOf(sampling: Sampling, one: Needed, key: string): unknown {
+function valueOf(sampling: Sampling, one: Needed, me: Around): unknown {
   const { box, parent } = one.entry;
+  const { picked, states, give, shared } = sampling;
   if (one.group === "rows") {
-    const isEmpty = parent && sampling.states.get(parent.box)?.includes("empty");
-    const row = (at: number): Values => rowOf(sampling, one, key, at);
-    return { items: isEmpty ? [] : ROWS, shared: undefined, row };
+    const isEmpty = parent && states.get(parent.box)?.includes("empty");
+    const row = (number: number): Values => rowOf(sampling, one, me, number);
+    return { items: isEmpty ? [] : ROWS.slice(0, sampling.rows(one)), shared, row };
   }
-  if (one.group === "on top" && box.onlyIn === undefined && sampling.picked[key] !== true) {
+  if (one.group === "on top" && box.onlyIn === undefined && picked[me.key] !== true) {
     return null;
   }
-  const is = stateNow(sampling, one, key);
-  return Object.assign(ownOf(one), valuesIn(sampling, one.inside, `${key}/`), is);
+  const is = stateNow(sampling, one, me.key);
+  return Object.assign(give(one, me.at), valuesIn(sampling, one.inside, within(me)), is);
 }
-const ROWS = [0, 1, 2] as const;
+/** No list has more of them. */
+const ROWS: readonly number[] = Array.from({ length: 20 }, (_, row) => row);
 /** Each row is in the next one of its states, and one of them is in none. */
-function rowOf(sampling: Sampling, one: Needed, key: string, row: number): Values {
+function rowOf(sampling: Sampling, one: Needed, { key, at }: Around, row: number): Values {
   const { states } = one;
   const all = isAlwaysInOne(one) ? states : [...states, null];
   const is = states.length > 0 && { is: all[row % all.length] };
-  return Object.assign(ownOf(one), valuesIn(sampling, one.inside, `${key}/`), is);
+  const me = { key, at: `${at}/${row}` };
+  return Object.assign(sampling.give(one, me.at), valuesIn(sampling, one.inside, within(me)), is);
 }
 function stateNow({ picked, states }: Sampling, one: Needed, key: string): Values {
   const [first] = one.states;
@@ -105,8 +139,8 @@ const PLAIN = {
   on: true,
   onToggle: nothing,
 };
-function ownOf({ own, entry, box }: Needed): Record<string, unknown> {
-  const values: Record<string, unknown> = Object.fromEntries(
+function ownOf({ own, entry, box }: Needed): Values {
+  const values: Values = Object.fromEntries(
     own.map((name) => [name, name === "says" ? entry.box.name : PLAIN[name]]),
   );
   if ("on" in values) {
