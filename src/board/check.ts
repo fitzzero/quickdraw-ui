@@ -133,6 +133,7 @@ const FACT_CHECKS: {
       ? undefined
       : `unknown kind "${String(v)}"`,
   words: (v) => checkFreeText("words", v),
+  example: (v) => checkTrue("example", v),
   row: (v) => checkTrue("row", v),
   wide: (v) => checkPositiveSize("wide", v),
   high: (v) => checkPositiveSize("high", v),

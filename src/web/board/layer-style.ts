@@ -65,6 +65,8 @@ export const LAYER_STYLE = `
 .looks { display: flex; flex-wrap: wrap; gap: 5px; }
 .looks > .chips { display: contents; }
 .layer .looks input { flex: 1 1 76px; height: 27px; border-radius: 14px; }
+.says { display: grid; gap: 5px; }
+.says > .chips:empty { display: none; }
 .late { display: flex; gap: 4px; }
 .layer .late button { flex: none; padding: 0 8px; font-size: 12px; }
 .layer p { margin: 0; color: var(--soft); }

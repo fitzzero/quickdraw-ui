@@ -1,7 +1,7 @@
 // A screen in a skin, made ready to run: one flat list of its boxes, with everything about each
 // that never changes. It's worked out once. The twin, the layout and the painter walk this list
 // and read nothing else.
-import { find, insideOf, partOf } from "#bones/address";
+import { find, insideOf, partOf, whole } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
 import { isSmall, type Sits, sitsAt, type Way } from "#bones/place";
@@ -252,8 +252,7 @@ const isLow = ({ along, size: [, high] }: Cell, { larger = 1 }: Skin): boolean =
 
 function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cell): Draft {
   const { tree, skin, paths } = book;
-  const part = partOf(tree, node.box);
-  const box = node.box === part ? part : { ...part, ...node.box };
+  const [part, box] = [partOf(tree, node.box), whole(tree, node.box)];
   const holds = node.inside.length + node.over.length > 0;
   const addresses = [part, node.box].map((one) => paths.get(one) ?? one.name);
   const isPage = !parent && box.kind === "screen";
@@ -370,8 +369,12 @@ const holdsUsed = (tree: Tree, { needed, inside }: Node): boolean =>
 
 /** What a box shows as its name. A part of a back end also says what it is. */
 export const nameOf = ({ name, kind }: Box): string => (isPart(kind) ? `${name} · ${kind}` : name);
-/** What a box says when code gives it no words. A part of a back end has nothing but its name. */
-export const wordsOf = (box: Box): string => box.words ?? (isPart(box.kind) ? nameOf(box) : "");
+/**
+ * What a box says when code gives it no words. A part of a back end has nothing but its name. And nobody ever takes an
+ * example for the real thing.
+ */
+export const wordsOf = (box: Box): string =>
+  box.example ? "" : (box.words ?? (isPart(box.kind) ? nameOf(box) : ""));
 
 /** Kinds that show words of their own, or that somebody can use. */
 const SPEAKS = new Set<Kind | undefined>([
