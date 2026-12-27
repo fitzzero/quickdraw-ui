@@ -3,6 +3,7 @@
 import { expect, type Page, test } from "playwright/test";
 import { Board, type Beside, quiet } from "./board";
 import { FACES, press } from "./die";
+import { Trying } from "./trying";
 
 type Point = readonly [x: number, y: number];
 const [DESK, PHONE] = [
@@ -485,6 +486,27 @@ test("the editor says how many they are, and a change there changes all of them"
   await button("Scrolls").click();
   expect((await board.kept()).text.match(/70 high, scrolls/g)).toHaveLength(2);
   expect(board.errors).toEqual([]);
+});
+
+test("whoever tries a page tries the one that they press, and the others stay selected", async ({
+  page,
+}) => {
+  const trying = new Trying(await open(page));
+  const { board } = trying;
+  await board.press(await nameOf(board, "Home"));
+  await add(board, await nameOf(board, "Shop"));
+  await isAbout(board, "2 pages");
+  const before = [await board.kept(), await board.where("Home")];
+  await trying.start("Cart");
+  await page.keyboard.press("Escape");
+  await trying.isBack();
+  await isAbout(board, "2 pages");
+  expect([await board.kept(), await board.where("Home")]).toEqual(before);
+  // Enter tries what is selected. With several, nobody has said which one.
+  await board.choose("Try");
+  await page.keyboard.press("Enter");
+  await expect(board.part("say")).toHaveText("Press on a page to try it.");
+  await expect(page.locator(".over")).toHaveCount(0);
 });
 
 test("somebody else deletes one of them while a hand carries all", async ({ page }) => {
