@@ -123,6 +123,11 @@ test("at the lower left one reads how near one is, and goes nearer or further aw
   await page.mouse.wheel(0, 60);
   await page.keyboard.up("Control");
   await expect(zoom).not.toHaveText("100%");
+  // It's still that number when the menu opens beside it.
+  const near = (await zoom.textContent()) ?? "";
+  await board.button("Menu").click();
+  await expect(zoom).toHaveText(near);
+  await page.keyboard.press("Escape");
   await board.button("Whole board").click();
   expect((await board.where("Page")).high).toBeLessThan(DESK.height);
   expect(board.errors).toEqual([]);

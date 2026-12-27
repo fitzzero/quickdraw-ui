@@ -1,13 +1,13 @@
 // A board without a server. What somebody draws stays in this browser. In the address, `?new` begins with an empty
 // board, and `?demo` with a drawing that has arrows, lists, states and parts used again. Both leave alone what is kept.
 // With `?ask`, an agent asks something about the first box after five seconds, and with `?mute` it's an app that has no
-// threads. With `?name=`, the board has a name, and that stands in its upper corner.
+// threads and keeps no ink. With `?name=`, the board has a name, and that stands in its upper corner.
 import { readText, writeText } from "@fitzzero/quickdraw-ui/bones";
 import { alone, type Start, type Stroke, type Who } from "@fitzzero/quickdraw-ui/board";
-import { bones, type Ink } from "@fitzzero/quickdraw-ui/skin";
+import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { type Corners, openBoard } from "@fitzzero/quickdraw-ui/web/board";
 import OneChat from "../../drawings/one-chat";
-import { dress, inkDots, keepInk, keptInk } from "../inks";
+import { keepInk, keptInk } from "../inks";
 
 const KEPT = "quickdraw-board";
 const asked = new URLSearchParams(location.search);
@@ -63,20 +63,12 @@ function cornersOf(name: string): Corners {
 const root = document.getElementById("board");
 if (root) {
   const { talk: _talk, ...mute } = wire;
-  const [name, ink] = [asked.get("name"), keptInk()];
-  const onInk = (chosen: Ink): void => {
-    dress(chosen);
-    keepInk(chosen);
-  };
+  const name = asked.get("name");
   const board = openBoard(root, {
-    ...{ wire: asked.has("mute") ? mute : wire, skin: bones, ink, onInk },
+    ...{ skin: bones, ink: keptInk() },
+    ...(asked.has("mute") ? { wire: mute } : { wire, onInk: keepInk }),
     ...(name && { corners: cornersOf(name) }),
   });
-  dress(ink);
-  if (!name) {
-    // With a name, there is another button in that corner, and no room beside it.
-    inkDots(ink, board.setInk);
-  }
   // For the tests, and for whoever wants to try it in the console: `board.look("all")`. By `wire.seat(who)`, somebody
   // else can draw.
   Object.assign(window, { board, wire });

@@ -1,6 +1,7 @@
 // The panel of a bar: what a box can be, what the bar has no room for, or a list of pages. It opens above the bar, near
 // the thumb, or below one that stands at the top. Something else can stand above all of that, such as a field to type
 // in. The bar fills it, and knows what a press on each of them does.
+import type { Item } from "#web/board/bar";
 import { put } from "#web/board/put";
 import { EDGE, PAD } from "#web/board/style";
 
@@ -19,19 +20,19 @@ export class Choose {
     element.addEventListener("keydown", (event) => this.key(event));
   }
   /**
-   * `above` is the button of the bar that it belongs to, and `head` whatever stands above the buttons in here.
+   * `above` is the button of the bar that it belongs to. `head` stands above the buttons in here, and `below` below them.
    * With nothing in it, it isn't there.
    */
   show(
     says: string,
     all: readonly HTMLElement[],
     above: HTMLElement | undefined,
-    { head, isList = false }: { readonly head?: HTMLElement; readonly isList?: boolean } = {},
+    { head, below, isList = false }: Pick<Item, "head" | "below" | "isList"> = {},
   ): void {
     const { element } = this;
     const bar = element.parentElement;
     this.head = head;
-    put(element, head ? [head, ...all] : all);
+    put(element, [...(head ? [head] : []), ...all, ...(below ? [below] : [])]);
     element.classList.toggle("list", isList);
     element.hidden = !element.firstChild;
     if (element.hidden || !above || !bar) {
@@ -42,8 +43,9 @@ export class Choose {
     const room = bar.parentElement?.clientWidth ?? 0;
     const first = leftOf(bar) - leftOf(bar.parentElement ?? bar);
     // While somebody types in its head, it stays as wide, however many buttons there are. In a list, words stand beside
-    // each other in twos, and need twice as much room.
-    const across = head ? ACROSS : Math.min(ACROSS, all.length * (isList ? 2 : 1));
+    // each other in twos, and need twice as much room. And a row with several choices needs some of its own.
+    const count = Math.max(all.length * (isList ? 2 : 1), below ? 3 : 1);
+    const across = head ? ACROSS : Math.min(ACROSS, count);
     const wide = Math.min(across * WIDE + PAD * 2, room - EDGE * 2);
     const middle = first + above.offsetLeft + above.offsetWidth / 2;
     const left = Math.max(EDGE, Math.min(middle - wide / 2, room - EDGE - wide));

@@ -7,10 +7,6 @@
     <title>A board</title>
     <link rel="icon" href="data:," />
     <style>
-      :root {
-        --raised: light-dark(#fcfbf8, #17181c);
-        --line: light-dark(#c6c2b8, #3b3e46);
-      }
       html,
       body {
         height: 100%;
@@ -23,34 +19,10 @@
         position: fixed;
         inset: 0;
       }
-      /*
-        Between the tools and the upper corner. Nothing of the board opens there. In a small window, a page needs all of it,
-        and one chooses the ink in the lab.
-      */
-      #inks {
-        position: fixed;
-        right: calc(140px + env(safe-area-inset-right));
-        top: calc(14px + env(safe-area-inset-top));
-        padding: 2px 8px;
-        border-radius: 14px;
-        background: var(--raised);
-        box-shadow:
-          0 0 0 1px var(--line),
-          0 6px 22px #0000002e;
-      }
-      #inks:empty {
-        display: none;
-      }
-      @media (max-width: 1000px) {
-        #inks {
-          visibility: hidden;
-        }
-      }
     </style>
   </head>
   <body>
     <div id="board"></div>
-    <div id="inks" role="group" aria-label="Ink"></div>
     <script type="module" src="main.js"></script>
   </body>
 </html>

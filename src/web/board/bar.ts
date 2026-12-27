@@ -33,6 +33,8 @@ export interface Item {
    * itself, or the bar takes them. While nothing is in the list, the panel still stays open for it.
    */
   readonly head?: HTMLElement;
+  /** What stands below them in there, such as a row with several choices. It hears its presses itself, and nothing closes. */
+  readonly below?: HTMLElement;
   /** They stand in a list of words, and not each of them with its sign above it. */
   readonly isList?: boolean;
   /** Called once its panel is closed again. */
@@ -147,8 +149,17 @@ export class Bar {
   tell(id: string, says: string): void {
     const button = this.buttons.get(id);
     const item = button && this.items.get(button);
+    const { groups } = this;
     if (item && item.says !== says) {
-      this.buttonFor({ ...item, says });
+      const now = { ...item, says };
+      this.buttonFor(now);
+      // Once a panel opens, all of it is shown again.
+      this.groups = groups && {
+        ...groups,
+        always: (groups.always ?? []).map((items) =>
+          items.map((one) => (one === item ? now : one)),
+        ),
+      };
     }
   }
   /** The panel closes when what it was open for is gone. */
