@@ -37,20 +37,21 @@ function boxesOf(count: number, x = 0): Shapes {
 }
 const layersOf = (...all: Shapes[]): Layer[] => all.map((shapes, place) => ({ shapes, place }));
 
-/** What the card draws for these layers, whichever piece of the tables it stands in. */
-function drawnBy(tables: ReturnType<typeof newTables>, layers: readonly Layer[]) {
+/** The numbers with which the card draws these layers, whichever piece of the tables they stand in. */
+function drawnBy(tables: ReturnType<typeof newTables>, layers: readonly Layer[]): number[] {
   const { instances, styles, boxes, blocks } = tables;
-  const found: unknown[] = [];
+  const found: number[] = [];
   const all = [...chunksOf(layers, blocks.of(layers))];
   for (const [start, count, place] of mergeSpans(all)) {
     for (let at = start * 4; at < (start + count) * 4; at += 4) {
+      const [x = 0, y = 0] = [instances.f32[at], instances.f32[at + 1]];
       const [what = 0, more = 0] = [instances.u32[at + 2], instances.u32[at + 3]];
-      const own = [place + (more & 0xffff), more >>> 16, instances.f32[at], instances.f32[at + 1]];
       const isBox = ((more >>> 30) & 1) === 1;
-      const looks = isBox
-        ? [...boxes.u32.slice(what * 8, what * 8 + 8)]
-        : [what & 0xfffff, ...styles.u32.slice((what >>> 20) * 4, (what >>> 20) * 4 + 4)];
-      found.push([...own, ...looks]);
+      found.push(place + (more & 0xffff), more >>> 16, x, y, isBox ? -1 : what & 0xfffff);
+      const [looks, from, size] = isBox ? [boxes, what * 8, 8] : [styles, (what >>> 20) * 4, 4];
+      for (let k = from; k < from + size; k++) {
+        found.push(looks.u32[k] ?? 0);
+      }
     }
   }
   return found;
@@ -126,7 +127,9 @@ describe("what stays on the graphics card", () => {
       }
       // Some pages leave the window and come back.
       const layers = layersOf(...lists.filter(() => dice(5) > 0));
-      expect(drawnBy(kept, layers)).toEqual(drawnBy(newTables(1), layers));
+      const [drawn, wanted] = [drawnBy(kept, layers), drawnBy(newTables(1), layers)];
+      expect(drawn.length).toBe(wanted.length);
+      expect(drawn.findIndex((number, at) => number !== wanted[at])).toBe(-1);
     }
   });
 });

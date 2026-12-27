@@ -32,12 +32,14 @@ export interface Beside {
 /** The keyboard of a phone, as far as a page hears of it: one sees less of the page. Says how high it is now. */
 export async function keyboardOf(page: Page): Promise<(high: number) => Promise<void>> {
   await page.addInitScript(() => {
-    const { innerHeight } = window;
-    const seen = Object.assign(new EventTarget(), { offsetTop: 0, height: innerHeight });
+    let covered = 0;
+    const seen = Object.assign(new EventTarget(), { offsetTop: 0 });
+    // Asked anew each time, because a phone only knows how high its window is once it has read the page.
+    Object.defineProperty(seen, "height", { get: () => window.innerHeight - covered });
     Object.defineProperty(window, "visualViewport", { value: seen });
     Object.assign(window, {
       cover: (high: number) => {
-        seen.height = innerHeight - high;
+        covered = high;
         seen.dispatchEvent(new Event("resize"));
       },
     });
