@@ -35,27 +35,21 @@ test("a box glides to what it looks like below the mouse, whoever draws it", asy
   const app = await openGarden(page, "office");
   await page.clock.pauseAt(new Date(Date.now() + 60_000));
   const take = (): Promise<Buffer> => page.screenshot({ animations: "allow" });
-  // Whatever the browser lets glide stands still after 50 ms.
-  await page.evaluate(() => {
-    document.addEventListener("transitionrun", () => {
-      for (const glide of document.getAnimations()) {
-        glide.pause();
-        glide.currentTime = 50;
-      }
-    });
-  });
+  // What the mouse is on begins at 50 of the browser's 140 ms, and goes on ten thousand times slower from there. So it
+  // stands still, however long a frame takes.
+  const slowly = "transition-duration:1400000ms!important;transition-delay:-500000ms!important";
+  await page.addStyleTag({ content: `#app :is(button,[data-press]):hover{${slowly}}` });
   /** Whatever glides has arrived after these two pictures. */
   const arriveAtOnce = async (): Promise<void> => {
     await page.clock.fastForward(17);
     await page.clock.fastForward(500);
   };
-  const isHalfway = (): Promise<boolean> =>
-    page.evaluate(() => document.getAnimations().some(({ currentTime }) => currentTime === 50));
   for (const name of [/^New Chat/, /^Harbour picnic 3/]) {
     const box = app.getByRole("button", { name });
     await setPlain(page, true);
     await goTo(page, box);
-    await expect.poll(isHalfway, PATIENT).toBe(true);
+    const glides = (): Promise<number> => box.evaluate((one) => one.getAnimations().length);
+    await expect.poll(glides, PATIENT).toBeGreaterThan(0);
     const html = await take();
     await goAside(page);
     await expectBelow(box, false);
