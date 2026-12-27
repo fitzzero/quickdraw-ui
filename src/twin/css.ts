@@ -187,7 +187,7 @@ function sizesOf(cell: Cell, around: Cell | undefined): string {
   }
   return rule(me, [...outside, ...inside]) + gaps;
 }
-/** A field that grows does so by itself. In older browsers, the player does it (src/web/typed.ts). */
+/** A field that grows does so by itself. In older browsers, the player does it (src/web/fields.ts). */
 const growRules = (inside: string, { upTo, look }: Cell): string =>
   upTo === undefined
     ? ""

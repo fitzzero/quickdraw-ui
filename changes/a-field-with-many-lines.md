@@ -3,3 +3,4 @@
 - **Enter makes a new line in there, unless code gives the field `onEnter`.** Then Enter does that, and Shift+Enter makes the new line. While somebody still puts a word together, as in Japanese, Enter only ends that.
 - **On a board, the editor has "Lines" for a field:** a number, and a switch "Up to". There it's as high as it is when the page opens. On paper, such a field shows all that stands in it.
 - **Several boxes that somebody deletes on a board go together, also when the last one in a row meets its own name outside of it.** Before, a part of them could stay.
+- **The hint of a field that nobody can use keeps its color when the engine takes over,** also in a look that says nothing of its own about that.

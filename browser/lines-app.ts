@@ -19,6 +19,10 @@ import { watch } from "@fitzzero/quickdraw-ui/checks";
 import type { Screen } from "@fitzzero/quickdraw-ui/engine";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
+import office from "../garden/office";
+import quickdraw from "../garden/quickdraw";
+
+export const LOOKS = { bones, office, quickdraw } as const;
 
 /** `lines` says how many somebody has given to the last field by now. */
 const talk = (lines: number) =>
@@ -73,6 +77,7 @@ export interface App {
   readonly wrong: string[];
   /** Leaves the drawing to the browser, or to the engine again. */
   readonly setPlain: (isPlain: boolean) => void;
+  readonly wear: (look: keyof typeof LOOKS) => void;
 }
 
 const FIRST: State = {
@@ -126,6 +131,7 @@ function pageOf({ isPhone, said, sends, isHigher, texts, ...values }: State): Fi
 const app: App = {
   ...{ heard: 0, wrong: [], now: () => state, set: (change) => set(change) },
   setPlain: (isPlain) => playing.setPlain(isPlain),
+  wear: (look) => playing.wear(LOOKS[look]),
 };
 Object.assign(window, { app });
 const root = document.getElementById("app") as HTMLElement;

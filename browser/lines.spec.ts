@@ -362,6 +362,17 @@ test("100 random texts have the same lines, whoever draws them", async ({ page }
   }
 });
 
+for (const look of ["office", "quickdraw"] as const) {
+  test(`the look "${look}" shows them the same way, whoever draws them`, async ({ page }) => {
+    await open(page);
+    await page.evaluate((to) => (window as unknown as { app: App }).app.wear(to), look);
+    await set(page, { About: LONG, Plan: "One\nTwo", Message: LONG, Name: "Ada" });
+    const engine = await page.screenshot();
+    await setPlain(page, true);
+    await expectSame(page, test.info(), { html: await page.screenshot(), engine });
+  });
+}
+
 test("nobody sees a difference when the focus comes or goes", async ({ page }) => {
   await open(page);
   await page.addStyleTag({
