@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Line, Wire } from "#board/wire";
+import type { Start, Wire } from "#board/wire";
 import { surfaceWith } from "#web/board/fixture";
 import { Link } from "#web/board/link";
 import type { Panel } from "#web/board/panel";
 import { Surface } from "#web/board/surface";
+
+type Line = Parameters<Parameters<NonNullable<Wire["line"]>>[0]>[0];
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -16,14 +18,14 @@ afterEach(() => {
 
 it("waits until the board has arrived before saying there is no connection", () => {
   let hearLine: ((line: Line) => void) | undefined;
-  let hearStart: ((start: { n: number; text: string }) => void) | undefined;
+  let hearStart: ((start: Start) => void) | undefined;
   const wire: Wire = {
     page: "ada",
     follow: (onItem) => {
       hearStart = onItem;
       return () => undefined;
     },
-    send: async () => ({ ok: true as const, n: 1 }),
+    send: async () => ({ n: 1, wrong: [] }),
     hand: () => undefined,
     hands: () => () => undefined,
     line: (onLine) => {
@@ -59,7 +61,7 @@ it("waits until the board has arrived before saying there is no connection", () 
 
   // The board arrives after 2.5 s with the line up: still no stale "No connection" flash.
   hearLine?.({ isUp: true, canDraw: true });
-  hearStart?.({ n: 0, text: "Home: screen, 390 x 844\n" });
+  hearStart?.({ n: 0, text: "Home: screen, 390 x 844\n", beside: { places: {}, notes: [] } });
   link.check();
   expect(surface.strokes.hasCome).toBe(true);
   expect(kept).toEqual([]);
