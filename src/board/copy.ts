@@ -4,6 +4,7 @@
 import {
   type ActiveNote,
   applyBeside,
+  besideAfter,
   copyBesideMaps,
   type HistoryEntry,
   makeHistoryEntry,
@@ -118,7 +119,7 @@ export class Copy {
     this.liveRun = start.runs?.at(-1)?.[1];
     this.surePlaces.clear();
     this.sureNotes.clear();
-    applyBeside(start.beside, this.sure, this.surePlaces, this.sureNotes);
+    applyBeside(start.beside, this.surePlaces, this.sureNotes);
     this.waitAfterTaken = undefined;
 
     if (rolledBack) {
@@ -166,11 +167,11 @@ export class Copy {
       return refusedAnswer(before, [...answer.wrong, ...more]);
     }
     this.lastGave = gave;
-    const nextBeside = beside && followBeside(beside, gave);
+    const nextBeside = beside && besideAfter(followBeside(beside, gave), changes, answer.tree);
     const besideBack = snapshotBeside(nextBeside, this.places, this.notes);
     this.shown = answer.tree;
     moveBesideState(answer.moved, this.places, this.notes);
-    const changedBeside = applyBeside(nextBeside, answer.tree, this.places, this.notes);
+    const changedBeside = applyBeside(nextBeside, this.places, this.notes);
     if (answer.tree !== before || changedBeside || options.undoes !== undefined) {
       this.enqueueOwn(answer, nextBeside, besideBack, options);
     }
@@ -338,7 +339,7 @@ export class Copy {
       this.runAtN = this.liveRun;
     }
     moveBesideState(answer.moved, this.surePlaces, this.sureNotes);
-    applyBeside(stroke.beside, this.sure, this.surePlaces, this.sureNotes, stroke.by);
+    applyBeside(stroke.beside, this.surePlaces, this.sureNotes, stroke.by);
     const kind = this.ownKinds.get(stroke.id);
     this.ownKinds.delete(stroke.id);
     this.pushConfirmed(
@@ -510,7 +511,7 @@ export class Copy {
       const besideBack = snapshotBeside(unit.beside, this.places, this.notes);
       tree = replayed.tree;
       moveBesideState(unit.moved, this.places, this.notes);
-      const changedBeside = applyBeside(unit.beside, tree, this.places, this.notes);
+      const changedBeside = applyBeside(unit.beside, this.places, this.notes);
       one.tracked = unit.tracked;
       if (this.inFlight?.id !== one.id) {
         why ??= replayed.whyNot;

@@ -18,9 +18,9 @@ function find(id: string): HTMLElement {
   return element;
 }
 const pages = Object.entries(DRAWINGS).flatMap(([file, drawing]) => pagesOf(file, drawing, true));
-/** The chats once more, and so many that nobody sees all of them at once. */
-const MANY = "chats/300 chats";
-const ROWS = 300;
+/** The chats once more, and so many that nobody sees all of them at once. A test can ask for others. */
+const MANY = /^chats\/(\d+) chats$/;
+const SOME = [300, 1000];
 
 // --- numbers
 
@@ -127,8 +127,8 @@ function say(isDone: boolean): void {
 // --- one page, for the eye
 
 /** Every row says something else, so each needs letters of its own. */
-function manyChats(): Filled {
-  const chats = Array.from({ length: ROWS }, (_, id) => id);
+function manyChats(many: number): Filled {
+  const chats = Array.from({ length: many }, (_, id) => id);
   const row = (id: number): Fill<typeof Chats, "Chat"> => ({
     is: id % 3 === 0 ? "online" : null,
     Name: `Chat ${id}, ${"about something else ".repeat(id % 3)}`,
@@ -166,8 +166,9 @@ function inPlainWords<T>(value: T): T {
 function pageAt(address: string): Filled | undefined {
   const [key = "", ...onTop] = address.split("|");
   const [, seed] = /^random\/(\d+)$/.exec(key) ?? [];
-  if (key === MANY) {
-    return manyChats();
+  const [, many] = MANY.exec(key) ?? [];
+  if (many !== undefined) {
+    return manyChats(Number(many));
   }
   if (seed !== undefined) {
     const drawing = randomTree(Number(seed), true) as unknown as Drawing;
@@ -237,12 +238,12 @@ if (page) {
 } else {
   addEventListener("hashchange", () => location.reload());
   find("numbers").hidden = false;
-  const links = pages.map(({ key, name, from }) => [
-    key,
-    name === from ? name : `${from}: ${name}`,
-  ]);
+  const links = [
+    ...pages.map(({ key, name, from }) => [key, name === from ? name : `${from}: ${name}`]),
+    ...SOME.map((many) => [`chats/${many} chats`, `Chats: ${many} of them`]),
+  ];
   find("pages").replaceChildren(
-    ...[...links, [MANY, "Chats: 300 of them"]].map(([key = "", says = ""]) => {
+    ...links.map(([key = "", says = ""]) => {
       const [item, link] = [document.createElement("li"), document.createElement("a")];
       link.href = `#${encodeURIComponent(key)}`;
       link.textContent = says;

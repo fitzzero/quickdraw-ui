@@ -3,7 +3,7 @@
 import type { Skin } from "#skin/skin";
 import { Composer, type Scene } from "#engine/frame";
 import type { Part } from "#engine/given";
-import { layOut } from "#engine/layout";
+import { layOut, layOutRow } from "#engine/layout";
 import { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";
 import type { WebPainter } from "#web/painter";
 import { newPen } from "#web/pen";
@@ -22,6 +22,8 @@ export class Picture implements Scene {
   private readonly drawn = new WeakMap<Part, Drawn>();
   private held: Spot | undefined;
   private isLaidOut = false;
+  /** The rows of long lists that were laid out since then. */
+  private done = new WeakSet<Part>();
   /** The number of the oldest picture of letters in this frame. */
   private oldest = 0;
 
@@ -64,6 +66,7 @@ export class Picture implements Scene {
     if (!this.isLaidOut) {
       layOut(twin.part, this.ruler, { wide, high });
       this.isLaidOut = true;
+      this.done = new WeakSet();
     }
     const size = { wide: Math.round(wide * scale), high: Math.round(high * scale) };
     const clip = { left: 0, top: 0, right: size.wide, bottom: size.high, round: 0 };
@@ -97,10 +100,19 @@ export class Picture implements Scene {
     return now;
   }
   rowsOf(part: Part, at: number): readonly Part[] {
-    return this.twin.rowsAt(part, at);
+    const list = this.twin.listAt(part, at);
+    if (!list?.isLong) {
+      return list?.rows ?? [];
+    }
+    for (const row of list.seen) {
+      if (!this.done.has(row)) {
+        this.done.add(row);
+        layOutRow(row, this.ruler, part, at);
+      }
+    }
+    return list.seen;
   }
   scrolledTo(part: Part, at: number): number {
-    const { scrollTop, scrollLeft } = this.twin.scrollerAt(part, at);
-    return part.list.cells[at]?.along === 0 ? scrollLeft : scrollTop;
+    return this.twin.scrolledTo(part, at);
   }
 }

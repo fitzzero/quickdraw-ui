@@ -66,6 +66,33 @@ it("keeps the boxes of a row in a list of their own", () => {
   expect(new Set(ids).size).toBe(ids.length);
 });
 
+it("knows how far it is from one row to the next, where the drawing says how high they are", () => {
+  const home = drawing({
+    Home: screen.row({
+      Main: column.rest({
+        Chat: row.many.high(72)({ Name: text }),
+        // Less than its own padding, which is 6 above and 6 below.
+        Line: row.many.high(4)({ Name: text }),
+        // As high as its words, side by side, or in a box that is as wide as the widest of them.
+        Open: row.many({ Name: text }),
+        Strip: row({ Tag: box.many.high(30) }),
+        Card: column.at("left")({ Fact: row.many.high(30)({ Name: text }) }),
+        // This one is as wide as somebody says, so its rows don't matter for that.
+        Wide: column.at("left").wide(200)({ Point: row.many.high(30)({ Name: text }) }),
+      }),
+      Side: column({ Friend: row.many.high(56)({ Name: text }) }),
+      Menu: column.over("Main").at("top left")({ Pick: row.many.high(40)({ Name: text }) }),
+      Toast: row.many.high(40).over("Main").at("bottom right")({ Name: text }),
+    }),
+  });
+  const page = pageOf(home, "Home");
+  const pitch = (name: string): number | undefined => cell(page, name).pitch;
+  expect([pitch("Chat"), pitch("Line"), pitch("Point")]).toEqual([82, 22, 40]);
+  for (const name of ["Open", "Tag", "Fact", "Friend", "Pick", "Toast"]) {
+    expect([name, pitch(name)]).toEqual([name, undefined]);
+  }
+});
+
 it("knows where a box sits, how it runs, and what it can do", () => {
   const page = pageOf(chats, "Chats");
   expect(cell(page, "Hint").sits).toEqual(["middle", "start"]);

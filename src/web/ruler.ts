@@ -69,7 +69,10 @@ export function newRuler(twin: Twin): WebRuler {
       known.room = room;
       return Math.max(1, linesOf(part, at).lines.length);
     },
-    rows: (part, at) => twin.rowsAt(part, at),
+    rows: (part, at) => {
+      const list = twin.listAt(part, at);
+      return list?.isLong ? list.count : (list?.rows ?? []);
+    },
     bar: () => (bar ??= barOf(twin)),
   };
 }

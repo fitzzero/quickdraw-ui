@@ -78,7 +78,7 @@ it.each([1, 101, 201, 301])(
   },
 );
 
-/** Deletes a box or a page, shows a part of one somewhere else, draws, renames, moves, or takes something back. */
+/** Deletes a box or a page, shows a part of one somewhere else, draws, renames, moves, or takes that back. */
 function cutOne(page: Strokes, dice: Dice): void {
   const { shown } = page.copy;
   const all = entries(shown);
@@ -95,10 +95,12 @@ function cutOne(page: Strokes, dice: Dice): void {
   } else if (what < 0.75) {
     const box = { name, ...(what < 0.55 ? { same: two } : { high: 40 }) };
     page.make([{ do: "add", into: one, box }]);
-  } else if (what < 0.93) {
+  } else if (what < 0.88) {
     page.make([
-      what < 0.85 ? { do: "rename", box: one, name } : { do: "move", box: one, into: two },
+      what < 0.82 ? { do: "rename", box: one, name } : { do: "move", box: one, into: two },
     ]);
+  } else if (what < 0.92) {
+    page.make([], { places: { [one.split(".")[0] ?? one]: [dice.below(900), 9] } });
   } else {
     page.undo(dice.next() < 0.3);
   }
@@ -107,7 +109,9 @@ it("deletes pages while others begin to show parts of them, and in the end all s
   for (let seed = 1; seed <= 50; seed++) {
     const dice = new Dice(seed);
     const tree = withSame(dice, oddTree(dice));
-    const places = Object.fromEntries(tree.boxes.map(({ name }, k) => [name, [k * 500, 0]]));
+    // Somebody has put every other page somewhere. The rest has no place of its own yet.
+    const some = tree.boxes.filter((_, k) => k % 2 === 0);
+    const places = Object.fromEntries(some.map(({ name }, k) => [name, [k * 500, 0]]));
     const beside = { places: places as Record<string, [number, number]> };
     const table = new Table(dice, { n: 0, text: writeText(tree), beside });
     // eslint-disable-next-line no-await-in-loop -- One board after the other.

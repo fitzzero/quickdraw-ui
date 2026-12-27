@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { box, button, column, drawing, field, picture, row, screen, text } from "#draw/index";
 import { BARE, type Fixture, layPage } from "#engine/fixture";
 import { type Part, take } from "#engine/given";
-import { layOut } from "#engine/layout";
+import { layOut, layOutRow } from "#engine/layout";
 import type { Skin } from "#skin/skin";
 
 const PHONE = { wide: 400, high: 800 };
@@ -120,6 +120,43 @@ it("counts the boxes of a row from the row itself, so it can move as a whole", (
   expect(rowsAt(second as never, find("Tag", second).at).map(({ left }) => left)).toEqual([
     0, 24, 48,
   ]);
+});
+
+it("knows how high a long list is without its rows, and lays out one row as among all others", () => {
+  const tree = drawing({
+    Home: screen({
+      List: column.at("left").wide(300)({
+        Head: box.high(50),
+        // Not as wide as the list, and at its end.
+        Chat: row.many.high(72).wide(200).at("right")({
+          Name: text.rest,
+          Tags: row({ Tag: text.many }),
+        }),
+        Foot: box.high(20),
+      }),
+    }),
+  });
+  const { find, place, part, rowsAt, ruler } = layPage(tree, "Home", PHONE, { skin: ROOMY });
+  const list = find("Chat");
+  const about = ({ left, top, x, y, w, h }: Part): readonly unknown[] =>
+    [left, top, x, y, w, h].map((one) => (typeof one === "number" ? one : [...one]));
+  const rows = rowsAt(part, list.at);
+  const before = ["List", "Chat", "Foot"].map((name) => place(name));
+  const wanted = rows.map(about);
+  const isRow = (one: Part): boolean => one === part;
+  layOut(
+    part,
+    { ...ruler, rows: (one, at) => (isRow(one) ? rows.length : ruler.rows(one, at)) },
+    PHONE,
+  );
+  expect(["List", "Chat", "Foot"].map((name) => place(name))).toEqual(before);
+  for (const one of rows) {
+    // Everything but the height, which its list knows.
+    Object.assign(one, { left: 0, x: [], y: [], w: [], h: [] });
+    layOutRow(one, ruler, part, list.at);
+  }
+  expect(rows.map(about)).toEqual(wanted);
+  expect(rows[1]?.left).toBe(90);
 });
 
 it("holds back what stands in a sideways strip, also when that got too little room", () => {

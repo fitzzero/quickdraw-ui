@@ -62,6 +62,9 @@ const begin =
   (onChange) =>
     "start" in page ? open(page, onChange) : { show: () => page, close: () => undefined };
 
+/** So many rows of a long list come with each frame in which nothing else happens. */
+const MORE = 6;
+
 class Player implements Stage {
   twin: Twin;
   private readonly root: HTMLElement;
@@ -135,7 +138,11 @@ class Player implements Stage {
       page.screen,
       this.night.matches ? inDark(skin) : inLight(skin),
     );
-    return new Twin(this.root, now, page.values, checks);
+    const twin = new Twin(this.root, now, page.values, checks);
+    twin.zoom = this.zoomNow();
+    // It begins with the first rows of a long list. One may see others, or more of them.
+    twin.reach();
+    return twin;
   }
   show(start: Begin): void {
     this.opened.close();
@@ -151,12 +158,12 @@ class Player implements Stage {
   update(): void {
     if (this.isOld) {
       this.isOld = false;
-      this.follow(this.opened.show());
       if (!this.typed && !(this.isDue && this.isDrawn)) {
-        // Nothing is left to do for the next frame.
+        // Nothing is left to do for the next frame, unless there is after this.
         cancelAnimationFrame(this.asked);
         this.asked = 0;
       }
+      this.follow(this.opened.show());
     }
   }
   private follow(page: Filled): void {
@@ -175,6 +182,9 @@ class Player implements Stage {
       this.write(page);
     }
     this.hands.tops.settle();
+    if (this.twin.settle()) {
+      this.ask();
+    }
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
@@ -216,10 +226,10 @@ class Player implements Stage {
       this.ask();
     }
   }
-  /** Draws with the next frame of the screen, unless the browser does that anyway. */
+  /** Draws with the next frame of the screen. When the browser does that, rows may be missing all the same. */
   private draw(): void {
     this.isDue = true;
-    if (this.isDrawn) {
+    if (this.isDrawn || this.twin.isLong) {
       this.ask();
     }
   }
@@ -237,38 +247,53 @@ class Player implements Stage {
     // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
-    const { painter, wide, high, size } = this;
+    const { size, painter, twin, options, canDraw } = this;
     this.size = this.sizeNow();
     if (this.isDrawn && this.size !== size) {
       // The watcher comes right after this, in the same frame, and knows it exactly.
       this.ask();
       return;
     }
-    const isAsked = !this.isPlain && !this.isPrinting && !this.forced.matches;
-    const canDraw = isAsked && wide > 0 && high > 0 && painter?.isReady() === true;
-    if (canDraw && (this.isDue || !this.isDrawn)) {
-      const { twin, options } = this;
-      this.isDue = false;
-      this.pictureNow().draw(painter, wide, high);
+    const isDrawing = canDraw && (this.isDue || !this.isDrawn);
+    const isQuiet = !this.isDue && !isDrawing;
+    this.isDue = false;
+    twin.zoom = this.zoomNow();
+    // The rows that a picture needs are there before it's drawn. All others come when there is none.
+    const isWaiting = twin.reach(isQuiet ? MORE : 0);
+    if (painter && isDrawing) {
+      this.pictureNow().draw(painter, this.wide, this.high);
       options.checks?.picture(twin.part, (at) => twin.placeAt(twin.part, at));
     }
     this.turn(canDraw);
+    if (isWaiting) {
+      this.ask();
+    }
+  }
+  /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
+  private get canDraw(): boolean {
+    const { painter, wide, high } = this;
+    const isAsked = !this.isPlain && !this.isPrinting && !this.forced.matches;
+    return isAsked && wide > 0 && high > 0 && painter?.isReady() === true;
   }
   private sizeNow(): string {
     const { clientWidth, clientHeight } = this.root;
     return `${clientWidth} ${clientHeight}`;
   }
+  /** Only a page around this one can make it bigger or smaller. */
+  private zoomNow(): number {
+    const { root } = this;
+    const zoom = root.getBoundingClientRect().width / (this.wide || root.clientWidth || 1);
+    // Everything closer is how browsers round.
+    return Math.abs(zoom - 1) < 0.001 ? 1 : zoom;
+  }
   /** The picture for what the screen is like right now. */
   private pictureNow(): Picture {
-    const { twin, wide } = this;
-    const { width } = this.root.getBoundingClientRect();
-    // Only a page around this one can make it bigger or smaller. Everything closer is how browsers round.
-    const zoom = Math.abs(width / wide - 1) < 0.001 ? 1 : width / wide;
+    const { twin } = this;
+    const { zoom } = twin;
     const density = devicePixelRatio;
     const made = `${density} ${zoom}`;
     if (!this.picture || this.made !== made) {
       this.picture?.close();
-      twin.zoom = zoom;
       this.picture = new Picture(twin, twin.page.skin, density);
       this.made = made;
     }
@@ -320,8 +345,10 @@ class Player implements Stage {
     const { root, canvas, night, forced } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
-      // A long text in a field scrolls as well, and the field shows that by itself.
-      if (!(target instanceof HTMLInputElement)) {
+      // A long text in a field scrolls as well, and the field shows that by itself. And when we scrolled
+      // to keep something in its place, the picture shows that already.
+      const isField = target instanceof HTMLInputElement;
+      if (target instanceof Element && !isField && this.twin.isScrolled(target)) {
         this.draw();
       }
     };

@@ -64,13 +64,12 @@ export function watch(say: (what: string) => void): Checks {
           `all ${rows.length} rows ran again, and none of them changed. ${AS_IT_IS}`,
         );
       }
-      const at = turn++ % Math.max(1, rows.length);
-      const row = rows[at];
+      const row = rows[turn++ % Math.max(1, rows.length)];
       if (row && !isSame(freshOf(list, row), row.values)) {
         once(
           cells,
           first,
-          `row ${at + 1} would look different by now, but its item is the same. ${ONLY}`,
+          `row ${row.number + 1} would look different by now, but its item is the same. ${ONLY}`,
         );
       }
     },
