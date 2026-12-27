@@ -138,9 +138,12 @@ export async function inPictures(
     const pictures: Edges[][] = [];
     Object.assign(window, { pictures });
     const look = (): void => {
+      // Each picture has its place from the beginning. When one is late, a browser tells of two at once, in any order.
+      const edges: Edges[] = [];
+      pictures.push(edges);
       // It says where they stand once everybody has done what they do before the next picture.
       const observer = new IntersectionObserver((seen) => {
-        pictures.push(seen.map(({ boundingClientRect: { top, bottom } }) => ({ top, bottom })));
+        edges.push(...seen.map(({ boundingClientRect: { top, bottom } }) => ({ top, bottom })));
         observer.disconnect();
       });
       watched.forEach((one) => one && observer.observe(one));
@@ -155,7 +158,7 @@ export async function inPictures(
   const pictures = await page.evaluate(() => {
     const { pictures: found } = window as unknown as Watching;
     Object.assign(window, { pictures: undefined });
-    return found;
+    return found.filter((edges) => edges.length > 0);
   });
   expect(pictures.length).toBeGreaterThan(2);
   return pictures;
