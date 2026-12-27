@@ -122,7 +122,7 @@ Where several of them fit a box, the one further down in this list counts, word 
 
 - **`over` and `inOver` leave alone what one can press.** So a button looks the same inside of a dialog.
 - **A button that holds others, such as `User`, only takes the colors of `button`,** with its shadow and its light. Its room and its corners come from `row`, or from its own line in `boxes`.
-- **A `picture` with a `fill` needs an `ink` as well.** Until a picture has come, and for whoever has none, its box shows a letter in that color. Then the picture lies on the `fill`, and the edge on the picture.
+- **A `picture` with a `fill` needs an `ink` as well.** Until a picture has come, and for whoever has none, its box shows a letter in that color. Once the picture is there, the `fill` is gone, also where one sees through the picture. The edge lies on it.
 
 ## What it says about a box
 

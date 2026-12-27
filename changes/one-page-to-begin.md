@@ -1,0 +1,2 @@
+- **The README is one page now, with a small app to copy.** Everything else has a page in `docs/`: the words of a drawing, what code gives each box, looks, a board in an app, a server for boards, and speed.
+- **npm 10 and pnpm can take the package from GitHub.** Both refused it, because it had a script called `prepare`. With npm 11, it takes a few seconds where it took half a minute, and npm and pnpm only bring along what an app needs: 5 MB and not 9.

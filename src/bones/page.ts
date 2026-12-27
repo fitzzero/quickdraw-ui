@@ -1,5 +1,5 @@
 // What an agent gets with its first drawing: the short text and the small changes on one page.
-// glance/LANGUAGE.md shows the same two lists, and a test holds them together.
+// docs/short-text.md shows the same two lists, and a test holds them together.
 
 const WORDS = `One line is one box.
  1 box       Name: fact, fact. The name comes first, then the facts in any order

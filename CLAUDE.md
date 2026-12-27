@@ -1,6 +1,8 @@
 # quickdraw-ui
 
-One language for drawing an interface, and one engine that runs the drawing on the web and on iOS. [VISION.md](VISION.md) has the idea, the words and the road. [README.md](README.md) has the folders. [CONTRIBUTING.md](CONTRIBUTING.md) has the way a change gets in.
+One language for drawing an interface, and one engine that runs the drawing on the web and on iOS. [VISION.md](VISION.md) has the idea, the words and the road. [CONTRIBUTING.md](CONTRIBUTING.md) has the folders, and the way a change gets in.
+
+**All of this is for whoever changes this repository.** Whoever builds something with the package needs only [README.md](README.md), and a folder of their own.
 
 ## Commands
 
@@ -19,6 +21,8 @@ bun run look office    # what is still wrong with a look in garden/, and picture
 bun run browsers       # once: Chrome, Firefox and Safari's engine for the next one
 bun run test:browser   # the demo pages in all three. For less: -- --project "firefox*" -g "nothing moves"
 
+bun run pictures       # the film in README.md and the pictures in docs/, made anew. It needs ffmpeg
+
 bun run changes        # for whoever cuts a release: the files in changes/ go into CHANGELOG.md
 ```
 
@@ -31,6 +35,7 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **Never add `dom` to `tsconfig.shared.json`.** TypeScript suggests it when a shared file uses `document` or `window`. The file is wrong then, not the config.
 - **No dependencies at run time.** Tools go into `devDependencies`.
 - **The package is its source.** Nothing gets built, and apps compile these files themselves. So use nothing newer than TypeScript 5.9.
+- **No script called `prepare`, `build` or `install`** in `package.json`. An app takes the package from GitHub, and with one of these npm 10 and pnpm refuse it, and npm 11 loads all of our tools first. bun runs `postprepare` in a checkout, so that's where ours stand.
 - **Import `#engine/shape`,** never `../engine/shape` and never with an ending such as `.ts` or `.js`. Every other form breaks in some app's tools.
 - **Color means somebody.** Everything is drawn in one ink (`src/skin/ink.ts`), and only other people and agents have a color (`PEOPLE` in `src/web/board/tint.ts`). So a new part of a board takes its colors from `Tint`, and has none of its own. What somebody can press says so with a bright edge.
 - **A drawing file** holds its imports and `export default drawing({ ... })`, nothing else. No remarks either: the next tool that writes the file would drop them.

@@ -1,0 +1,158 @@
+# Code for a drawing
+
+[The drawing](drawing.md) says what is on a page. Code says what its boxes hold right now, and what a press does. [The small app](../README.md#use-it-in-an-app) has all of that once. The examples here are about the chat page of [the lab](lab.md): its [drawing](../demo/chats/drawing.ts), and its [whole code](../demo/chats/screen.ts).
+
+## What each box gets
+
+`fill(Drawing, "Chats", { ... })` gives a page whatever its drawing leaves open. The compiler asks for each value, and refuses one too many.
+
+| In the drawing                                         | What code gives                                                                                                     |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `title` or `text` without words, or with an `.example` | `"Ada"`. A number has to be text as well: `` `${count}` ``                                                          |
+| `button("Save")`                                       | `() => save()`. With `null`, nobody can press it right now                                                          |
+| `button` without words                                 | `{ says: "Save", onPress: save }`, and `on: true` for the tab that somebody is on                                   |
+| `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                           |
+| `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`. `onEnter` can stay away                               |
+| `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`                                                                            |
+| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures)                                               |
+| `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                 |
+| A box in which others are only there in a state        | That state: `"empty"`, several of them: `["online", "late"]`, or `null`. Beside other values it's called `is`       |
+| Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true` |
+| A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                          |
+| `same("Chats.List")`                                   | An object with all that this part needs                                                                             |
+| Anything with `.disabled`                              | Nothing                                                                                                             |
+
+**All boxes of a page stand in one object, however deep they lie,** each by its name: `{ Title: ..., New: ... }`, and not `{ Head: { Title: ... } }`. Only the rows of a list, what lies on top, and a part used again have an object of their own. When two boxes have the same name, it's their address on the page: `"Head.New"`.
+
+## A page with a state
+
+```ts
+import { each, type Fill, fill } from "@fitzzero/quickdraw-ui/draw";
+import type { Screen, Setter } from "@fitzzero/quickdraw-ui/engine";
+import Drawing from "./drawing";
+
+const ChatRow = (chat: Chat, set: Setter<State>): Fill<typeof Drawing, "Chat"> => ({
+  is: chat.isOnline ? "online" : null,
+  Name: chat.name,
+  onPress: () => set(({ chats }) => ({ chats: toTop(chats, chat.id) })),
+});
+
+const chats: Screen<State> = {
+  // What is true when the page opens.
+  start: () => ({ chats: [], draft: "" }),
+  // Live data. What it gives back runs when the page closes.
+  follow: (set) => server.onChats((chats) => set(() => ({ chats }))),
+  // What the boxes hold for a state.
+  show: ({ chats, draft }, set) =>
+    fill(Drawing, "Chats", {
+      New: () => server.newChat(),
+      List: chats.length === 0 ? "empty" : null,
+      Chat: each(chats, ChatRow, set),
+      Draft: { value: draft, onType: (text) => set(() => ({ draft: text })) },
+      Ask: null,
+    }),
+};
+```
+
+- **`show` is called again whenever the state has changed.** The page then changes where something is different, and nowhere else. `show` itself changes nothing and loads nothing: that's for a press, and for `follow`.
+- **`set` takes a function.** That one gets what is true at that moment, also when an answer comes late, and gives back only what is new.
+- **`Fill<typeof Drawing, "Chat">`** is what one box needs, by its address. So a row, a dialog or a part can be a function of its own.
+
+`play(element, chats, { skin })` from `/web` shows it in an element, which needs a size. In a document or in a shadow root, there can be one page. What it gives back has `close()`, and more that stands below.
+
+**An app that keeps its state somewhere else** hands over a page and no screen: `const page = play(element, fill(...), { skin })`, and then `page.show(fill(...))` for every change.
+
+## Lists
+
+- **An item is known by its `id`.** So a row stays the same one when it moves, with its focus. A text or a number is its own `id`.
+- **A row runs again only when its item is another one,** or the third value of `each`, which all rows share. So an item gets replaced, never changed: `{ ...chat, name }`.
+- **Whatever a row shows comes from its item, or from that third value.** For today's date, it's `each(plants, (plant, today) => ({ ... }), today)`. `set` is always the same one, so a row may also take it from around itself. When all rows need several things, put them into an object, and hand on the same one as long as nothing in it has changed.
+- **A list of more than 200 rows** wants a height for them: [Speed](speed.md#long-lists).
+
+## Pictures
+
+```ts
+const face = { src: person.photo, says: person.name };
+```
+
+- **The picture fills its box,** cut to the round corners of that. With `fit: "whole"` one sees all of it.
+- **Until it has come, and with `src: null`, the first letter of `says` stands there.** So nobody ever sees a hole, and nothing moves when it comes.
+- **`says` is also what a screen reader says.** With `""`, the picture is only there for the eye. Beside a name, write `letter: person.name` in its place: one sees the letter, and nobody hears the name twice.
+- **A logo that one sees through** gets `letter: ""` as well. Otherwise its letter shows behind it in the HTML of a build, until the page runs.
+- **A server on another address** has to allow that a page draws its pictures: `Access-Control-Allow-Origin`.
+- **How large it can be** is one of the things that [it can't do yet](../README.md#what-it-cant-do-yet).
+
+## Menus and dialogs
+
+What lies on top is there as long as code gives it something, and gone with `null`. The same button can open it and close it again, because a press only changes the state:
+
+```ts
+const turn = (): void => set(({ open }) => ({ open: open === id ? null : id }));
+```
+
+- **Give it an `onClose`,** and the page does the rest. A menu finds room for itself, closes with Escape and with a press beside it, and the arrow keys go through it. A dialog keeps the focus and gives it back. A screen reader hears at the button whether its menu is open.
+- **One menu is enough for all rows of a list.** It opens at the row that somebody has pressed, and `show` fills it for that one. [`demo/menus`](../demo/menus/screen.ts) has three kinds of them.
+
+## From one page to the next, and back
+
+`page.show(next)` puts another page into the place of this one.
+
+- **Whoever goes on begins at the start of the next page,** with the focus on its title. What both pages have stays where it is, such as the list in a sidebar.
+- **Whoever goes back is where they were,** at the same row and with the same thing in focus, when the app keeps `page.place()` with the address. That's plain data. The rows can come up to two seconds later, and others can have come above them.
+
+```ts
+function go(address: string): void {
+  history.replaceState(page.place(), "");
+  history.pushState(null, "", address);
+  page.show(pageAt(address), { at: "start" });
+}
+addEventListener("popstate", ({ state }) => {
+  page.show(pageAt(location.pathname), { at: state ?? "start" });
+});
+```
+
+## While you develop
+
+```ts
+import { watch } from "@fitzzero/quickdraw-ui/checks";
+
+play(element, chats, { skin: bones, checks: watch(console.warn) });
+```
+
+The page then says what is wrong with it: rows that run for nothing, a button without words, a menu that nobody can close, a picture that one doesn't see, and a style sheet that reaches in. Leave it out of what you ship.
+
+## In an app with style sheets of its own
+
+A rule such as `button { padding: 8px }` moves things on the page, and the engine doesn't know about it. So put the element into a shadow root:
+
+```ts
+const element = document.createElement("div");
+element.style.height = "100%";
+home.attachShadow({ mode: "open" }).append(element);
+play(element, chats, { skin: bones });
+```
+
+## A page that is there before its script
+
+A build or a server can write the page. Then people see it at once, and `play` takes it over as it is:
+
+```ts
+import { write } from "@fitzzero/quickdraw-ui/twin";
+
+const { head, body } = write(fill(Drawing, "Chats", first), bones);
+const html = `<head>${head}</head><body><div id="app" class="qd">${body}</div></body>`;
+```
+
+It has to be what `show` says for the first state, in the same skin. `write` needs no browser, and there is no script in what it writes.
+
+## A test without a browser
+
+A screen knows no browser. So a test calls the functions of the state by themselves, and reads a page as text:
+
+```ts
+const { body } = write(
+  chats.show({ chats: [ada], draft: "" }, () => undefined),
+  bones,
+);
+expect(body).toContain("Ada");
+```

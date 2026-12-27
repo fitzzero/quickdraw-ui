@@ -1,0 +1,135 @@
+// The pictures on the pages in docs/. What a picture shows stands right below it on its page, so the two never say something
+// different: this reads the code from there.
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Plugin } from "esbuild";
+import type { Browser } from "playwright";
+import type { Board } from "@fitzzero/quickdraw-ui/web/board";
+import { ffmpeg } from "./ffmpeg";
+import { openCode } from "./lab";
+
+/** The first code below a picture, as a file that one can import: `below:docs/drawing.md#sizes`. */
+const below: Plugin = {
+  name: "the code below a picture",
+  setup: ({ onResolve, onLoad }) => {
+    onResolve({ filter: /^below:/ }, ({ path }) => ({ path: path.slice(6), namespace: "below" }));
+    onLoad({ filter: /./, namespace: "below" }, ({ path }) => {
+      const [file = "", name = ""] = path.split("#");
+      const page = readFileSync(file, "utf8");
+      const [, code] = /```ts\n([\s\S]*?)```/.exec(page.slice(page.indexOf(`${name}.webp`))) ?? [];
+      if (code === undefined || !page.includes(`${name}.webp`)) {
+        throw new Error(`There is no code below ${name}.webp in ${file}.`);
+      }
+      return { contents: code, loader: "ts", resolveDir: "demo/dinner" };
+    });
+  },
+};
+
+/** Pages side by side, each in a shadow root of its own. They stand on nothing, so they look right on any ground. */
+const HTML = `<!doctype html><html lang="en"><meta charset="utf-8" /><style>
+  html { background: transparent }
+  body { display: inline-flex; gap: 20px; margin: 0; padding: 12px }
+  body > div { border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px #8888, 0 2px 10px #0003 }
+</style><body><script type="module" src="main.js"></script></body></html>`;
+const SHOW = `
+import { type Filled, play } from "../../scripts/pictures/parts";
+import type { Skin } from "@fitzzero/quickdraw-ui/skin";
+const show = (page: Filled, skin: Skin, wide: number, high: number): void => {
+  const [home, root] = [document.createElement("div"), document.createElement("div")];
+  home.style.cssText = \`width:\${wide}px;height:\${high}px\`;
+  root.style.height = "100%";
+  document.body.append(home);
+  home.attachShadow({ mode: "open" }).append(root);
+  play(root, page, { skin });
+};
+`;
+/** A drawing of a page in docs/, in the bones, once for each of these moments. */
+const drawn = (name: string, moments: readonly object[]): string => `${SHOW}
+import { sample } from "@fitzzero/quickdraw-ui/twin";
+import { bones } from "@fitzzero/quickdraw-ui/skin";
+import Drawing from "below:docs/drawing.md#${name}";
+const [{ name, wide, high }] = Drawing.boxes;
+for (const moment of ${JSON.stringify(moments)}) {
+  show({ drawing: Drawing, screen: name, values: sample(Drawing, name, moment) }, bones, wide, high);
+}`;
+const LOOKS = `${SHOW}
+import { each, fill } from "@fitzzero/quickdraw-ui/draw";
+import evening from "below:docs/looks.md#looks";
+import Drawing from "./drawing";
+import { looks } from "../../scripts/pictures/looks";
+const dishes = [["Pancakes", 3], ["Soup", 2], ["Dumplings", 1]].map(([name, votes], id) => ({ id, name, votes }));
+const page = fill(Drawing, "Dinner", {
+  Dish: each(dishes, ({ name, votes }) => ({ Name: \`\${name}\`, Votes: \`\${votes}\`, "Me too": () => undefined })),
+  Idea: { value: "", onType: () => undefined },
+});
+[...looks, evening].forEach((look) => show(page, look, 300, 330));`;
+
+interface Still {
+  readonly name: string;
+  readonly code: string;
+}
+export const STILLS: readonly Still[] = [
+  { name: "letters", code: drawn("letters", [{}]) },
+  { name: "sizes", code: drawn("sizes", [{}]) },
+  { name: "states", code: drawn("states", [{ "List/is": ["filled"] }, { "List/is": ["empty"] }]) },
+  { name: "on-top", code: drawn("on-top", [{ Menu: true }, { Sure: true }]) },
+  { name: "looks", code: LOOKS },
+];
+
+export async function still(
+  browser: Browser,
+  { name, code }: Still,
+  folder: string,
+): Promise<void> {
+  const context = await browser.newContext({
+    ...{ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: 2, colorScheme: "light" },
+  });
+  const page = await openCode(context, {
+    ...{ html: HTML, code, folder: "demo/dinner", plugins: [below] },
+  });
+  // The engine draws all of them by then, and has the letters for it.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll("body > div")].every(
+      (home) => home.shadowRoot?.querySelector("canvas")?.hidden === false,
+    ),
+  );
+  await page.waitForTimeout(300);
+  save(await page.locator("body").screenshot({ omitBackground: true }), name, folder);
+  await context.close();
+}
+function save(picture: Buffer, name: string, folder: string): void {
+  const file = join(tmpdir(), `${name}-${process.pid}.png`);
+  writeFileSync(file, picture);
+  ffmpeg(["-i", file, "-c:v", "libwebp", "-quality", "90", join(folder, `${name}.webp`)]);
+  rmSync(file);
+}
+
+/** The board of the lab with a drawing on it. One box is selected, so its editor is open. */
+export async function boardStill(browser: Browser, folder: string): Promise<void> {
+  const context = await browser.newContext({
+    ...{ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1.5, colorScheme: "light" },
+    reducedMotion: "reduce",
+  });
+  const page = await openCode(context, {
+    html: readFileSync("demo/board/index.html", "utf8"),
+    code: `history.replaceState(null, "", "?demo");\n${readFileSync("demo/board/main.ts", "utf8")}`,
+    folder: "demo/board",
+  });
+  await page.waitForTimeout(600);
+  // One page of it, and in there a list with three states.
+  const [x, y] = await page.evaluate(async () => {
+    const { board } = window as unknown as { board: Board };
+    board.look("Chats page");
+    await new Promise((then) => {
+      setTimeout(then, 600);
+    });
+    const list = board.where("Chats page.Main.List");
+    return list ? ([list.x + list.wide / 2, list.y + list.high * 0.8] as const) : [0, 0];
+  });
+  await page.mouse.click(x, y);
+  await page.mouse.move(640, 745);
+  await page.waitForTimeout(800);
+  save(await page.screenshot(), "board", folder);
+  await context.close();
+}
