@@ -126,11 +126,12 @@ export class Tops {
     if (own && key === "Tab" && isAtEnd(own[0], target, shiftKey)) {
       return this.leave(...own, shiftKey);
     }
-    // With the mouse, the focus is still at its button, or nowhere.
+    // With the mouse, the focus is still at its button, or nowhere. Something that nobody has pressed for leaves the keys
+    // alone.
     const isFrom = ([, [button]]: (typeof menus)[number]): boolean =>
-      isNowhere(target) || button === target;
-    const [menu] = own ?? menus.find(isFrom) ?? [];
-    return menu !== undefined && stepIn(this.stage.twin, menu, target, key);
+      button === target || (isNowhere(target) && this.root.contains(button ?? null));
+    const { twin } = this.stage;
+    return (own ? [own] : menus.filter(isFrom)).some(([top]) => stepIn(twin, top, target, key));
   }
   /** Tab goes on from the button of a menu, because the menu itself is written somewhere else on the page. */
   private leave(menu: Element, path: readonly Element[], isBack: boolean): boolean {

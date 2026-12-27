@@ -1,7 +1,7 @@
 // Where something stands that lies on top and belongs to another box, such as a menu at its button. It's one rule, and
 // it knows only what is so right now: the engine lays out a page with it, and a page that runs gets its numbers from it,
-// too. No browser is asked for that, because each of them stays on the side that it chose last. `standRules` in
-// src/twin/css.ts says the same once more, for a page on which nothing runs.
+// too (src/web/stands.ts). No browser is asked for that, because each of them stays on the side that it chose last. Only
+// where nothing runs, it finds a place by itself (src/twin/beside.ts).
 import type { Sits, Way } from "#bones/place";
 import type { Part } from "#engine/given";
 import type { Cell, Stand } from "#engine/page";
@@ -113,6 +113,7 @@ export interface Seen {
   readonly isSeen: boolean;
 }
 
+/** Where one sees a box right now, at the end of this way to it. `scrolledTo` says how far something is scrolled. */
 export function seenAt(
   homes: readonly Home[],
   scrolledTo: (part: Part, at: number) => number,

@@ -31,6 +31,12 @@ const drawn = (page: Page): Promise<unknown> =>
         requestAnimationFrame(() => setTimeout(then));
       }),
   );
+const scrollTo = async (page: Page, top: number): Promise<void> => {
+  await page.locator(".v").evaluate((element, to) => {
+    element.scrollTop = to;
+  }, top);
+  await drawn(page);
+};
 interface Place {
   readonly left: number;
   readonly right: number;
@@ -101,27 +107,43 @@ always("it goes above its button where there's no room below", async (page) => {
 always(
   "it goes along when the list scrolls, and isn't seen while its button isn't",
   async (page) => {
-    const view = page.locator(".v");
-    const scrollTo = async (top: number): Promise<void> => {
-      await view.evaluate((element, to) => {
-        element.scrollTop = to;
-      }, top);
-      await drawn(page);
-    };
     await more(page, 4).click();
     await expectAt(page, more(page, 4), "below");
     const before = await placeOf(menu(page));
-    await scrollTo(100);
+    await scrollTo(page, 100);
     await expectAt(page, more(page, 4), "below");
     expect((await placeOf(menu(page))).top).toBeCloseTo(before.top - 100, 1);
-    await scrollTo(1000);
+    await scrollTo(page, 1000);
     await expect(menu(page)).toHaveCount(0);
-    await scrollTo(60);
+    await scrollTo(page, 60);
     await expectAt(page, more(page, 4), "below");
     // A press beside it closes it, wherever it has gone meanwhile.
     await page.mouse.click(100, 30);
     await expect(menu(page)).toHaveCount(0);
-    await scrollTo(0);
+    await scrollTo(page, 0);
+    await expect(menu(page)).toHaveCount(0);
+  },
+  40,
+);
+
+always(
+  "whoever types in it isn't disturbed, also when its button goes out of sight",
+  async (page) => {
+    const name = menu(page).getByRole("textbox");
+    await more(page, 4).click();
+    await name.click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("!");
+    expect((await names(page))[4]).toBe("Garden!");
+    // On a phone, the page also gets smaller for the keyboard, and larger again without it.
+    await scrollTo(page, 1000);
+    await expect(name).toBeFocused();
+    await page.keyboard.type("!");
+    await expect(name).toHaveValue("Garden!!");
+    const { top, bottom } = await placeOf(menu(page));
+    expect(top).toBeGreaterThanOrEqual(8);
+    expect(bottom).toBeLessThanOrEqual(PHONE.height - 8);
+    await name.blur();
     await expect(menu(page)).toHaveCount(0);
   },
   40,
@@ -138,6 +160,8 @@ always("with the keyboard, the focus goes into it, through it, and back", async 
     await page.keyboard.press("ArrowDown");
     await expect(help).toBeFocused();
     await page.keyboard.press("ArrowDown");
+    await expect(menu(page).getByRole("textbox")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
     await expect(own("Remove")).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(own("Remove")).toBeFocused();
@@ -146,7 +170,7 @@ always("with the keyboard, the focus goes into it, through it, and back", async 
     await page.keyboard.press("End");
     await expect(own("Remove")).toBeFocused();
     await page.keyboard.press("ArrowUp");
-    await expect(help).toBeFocused();
+    await expect(menu(page).getByRole("textbox")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(menu(page)).toHaveCount(0);
     await expect(more(page, 1)).toBeFocused();
@@ -283,6 +307,21 @@ test("Tab goes on behind the button, and backwards to it", async ({ page, browse
   await page.keyboard.press("Shift+Tab");
   await expect(menu(page)).toHaveCount(0);
   await expect(more(page, 4)).toBeFocused();
+});
+
+test("one that is open from the beginning takes neither the focus nor the keys", async ({
+  page,
+}) => {
+  await page.goto("/menus/index.html?open");
+  await expectAt(page, button(page, "Sort"), "below");
+  await expect(button(page, "Sort")).toHaveAttribute("aria-expanded", "true");
+  const focused = (): Promise<string | undefined> =>
+    page.evaluate(() => document.activeElement?.tagName);
+  expect(await focused()).toBe("BODY");
+  await page.keyboard.press("ArrowDown");
+  expect(await focused()).toBe("BODY");
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toHaveCount(0);
 });
 
 test("it stays at its button in the dark", async ({ page }) => {

@@ -227,8 +227,13 @@ function tellButtons(
 ): void {
   const { tree } = book;
   const box = partOf(tree, menu.box);
+  const all = [box, menu.box];
+  // A board can have hundreds of arrows, and their names say enough about most of them.
   const opens = tree.arrows.filter(
-    ({ to, does }) => !CLOSES.test(does) && [box, menu.box].includes(entryAt(tree, to)?.box as Box),
+    ({ to, does }) =>
+      all.some(({ name }) => to.endsWith(name)) &&
+      !CLOSES.test(does) &&
+      all.includes(entryAt(tree, to)?.box as Box),
   );
   const starts = opens
     .flatMap(({ from }) => nodeAt(tree, nodes, menu, from) ?? [])

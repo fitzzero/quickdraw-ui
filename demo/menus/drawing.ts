@@ -34,6 +34,7 @@ export default drawing({
       "To the top": button("To the top").to("Plan menu", "closes"),
       Share: button("Share"),
       Help: link("What is a plan?"),
+      "Its name": field("Another name"),
       Remove: button("Remove").to("Plan menu", "closes"),
     }),
     "New plan": column.over("Plans").below("Add")({

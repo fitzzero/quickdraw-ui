@@ -69,7 +69,7 @@ export class Stands {
   /** Everything that has its place from here. */
   private readonly placed = new Map<HTMLElement, Placed>();
   /** For whatever stands at a box in a list: what somebody has pressed to open it. */
-  private readonly opened = new Map<HTMLElement, Element | undefined>();
+  private readonly opened = new WeakMap<HTMLElement, Element | undefined>();
   /** While nothing runs, a browser finds these by their names. */
   private readonly named = new Set<HTMLElement>();
 

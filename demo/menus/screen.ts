@@ -56,8 +56,12 @@ const WayRow = (way: Way, set: Setter<State>): Fill<typeof Drawing, "Way"> => ({
   onPress: () => set(({ plans }) => ({ way, plans: [...plans].sort(INTO[way]), open: null })),
 });
 
-export const plansWith = (count: number): Screen<State> => ({
-  start: () => ({ plans: plansOf(count), way: "Newest first", open: null, topic: "" }),
+/** The page with so many plans. A menu can be open from the beginning. */
+export const plansWith = (count: number, isOpen = false): Screen<State> => ({
+  start: () => ({
+    ...{ plans: plansOf(count), way: "Newest first", topic: "" },
+    open: isOpen ? "Order" : null,
+  }),
   show: ({ plans, open, topic }, set) => {
     const onClose = (): void => set(() => ({ open: null }));
     const create = (): void =>
@@ -73,6 +77,13 @@ export const plansWith = (count: number): Screen<State> => ({
               "To the top": () => set((now) => ({ plans: toTop(now.plans, open), open: null })),
               Share: null,
               Help: "#help",
+              "Its name": {
+                value: plans.find(({ id }) => id === open)?.name ?? "",
+                onType: (name) =>
+                  set((now) => ({
+                    plans: now.plans.map((plan) => (plan.id === open ? { ...plan, name } : plan)),
+                  })),
+              },
               Remove: () =>
                 set((now) => ({ plans: now.plans.filter(({ id }) => id !== open), open: null })),
               onClose,
