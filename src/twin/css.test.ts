@@ -198,7 +198,10 @@ it("shows that somebody holds down a row, but not while they press a button in i
   });
   const rules = colors(prepare(tree, "Home", bones));
   expect(rules.match(/\[data-press\]:active\{background:/g)).toHaveLength(1);
-  expect(rules.match(/\[data-press\]:active:not\(:has\(:active\)\)\{background:/g)).toHaveLength(1);
+  // A browser also calls the words active that somebody presses. So this says which boxes are meant.
+  expect(rules).toMatch(
+    /\[data-press\]:active:not\(:has\(:is\(button,[^)]*\):active\)\)\{background:/,
+  );
 });
 
 it("centers the lines of a text or title in the middle, and leaves one at the right alone", () => {

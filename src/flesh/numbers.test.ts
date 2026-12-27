@@ -15,6 +15,7 @@ import {
   read,
   RICH,
   SHADE,
+  THICK,
 } from "#flesh/numbers";
 import type { Settled } from "#skin/skin";
 
@@ -49,6 +50,19 @@ it("keeps everything that a box has in a few shapes, and finds it there again", 
   expect([2, 4, 6, 8].map((shape) => read(shapes, shape))).toEqual([all, isLit, isShaded, ground]);
   // The number of the box stands beside its kind, and its place is as before.
   expect([(shapes.words[5] ?? 0) & 0xffff, (shapes.words[5] ?? 0) >>> 20]).toEqual([7, 4095]);
+});
+
+it("keeps how thick a box is, to a sixteenth of a pixel, and also when one only sees its side", () => {
+  const shapes = new Shapes();
+  const thicks = [0, 6, 2.0625, -4];
+  for (const thick of thicks) {
+    put(shapes, RECT, 7, numbersOf(GLASS, { ...LINE, thick }));
+  }
+  // Each has its shadow before it, and that says it as well: it falls from all of the thing.
+  const read18 = Array.from({ length: shapes.count / 2 }, (_, k) => read(shapes, k * 2)[THICK]);
+  expect(read18).toEqual(thicks.flatMap((thick) => [thick, thick]));
+  // What nobody has said is nothing, and a look without any thickness has the same shapes as before.
+  expect(numbersOf(GLASS, LINE)[THICK]).toBe(0);
 });
 
 it("reads a flat box as one with flesh", () => {

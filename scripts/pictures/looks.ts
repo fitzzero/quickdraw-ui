@@ -10,7 +10,8 @@ const forDinner = (look: Skin): Skin => ({
   ...look,
   boxes: {
     Dinner: { pad: 12, gap: 10 },
-    "Dinner.Dish": { ...look.boxes?.[CHAT], pad: [6, 12], gap: 14 },
+    // Nobody presses a dish, only the button on it. So it's no thing.
+    "Dinner.Dish": { ...look.boxes?.[CHAT], pad: [9, 12], gap: 14, ...{ thick: 0 } },
   },
 });
 export const looks: readonly Skin[] = [

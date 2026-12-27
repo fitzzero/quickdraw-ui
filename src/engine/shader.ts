@@ -18,6 +18,8 @@ export interface Program {
    * numbers. A shape has 40 bytes, so everything from there on belongs to the one behind it.
    */
   readonly inputs?: readonly (readonly [byte: number, isColor: boolean])[];
+  /** It also draws everything that this one does. So whoever has it needn't wait for the other one. */
+  readonly covers?: Program;
 }
 
 /** What another program adds to the first half of this one. */

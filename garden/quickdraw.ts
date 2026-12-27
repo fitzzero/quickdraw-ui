@@ -1,4 +1,4 @@
-import { dress } from "@fitzzero/quickdraw-ui/flesh";
+import { dress } from "@fitzzero/quickdraw-ui/solid";
 import YourChats from "../drawings/your-chats";
 
 const NONE = 0;
@@ -22,8 +22,14 @@ const first = {
   ink: 0xffffffff,
   light: VIOLET,
   glow: { soft: 22, strong: 0.6 },
-  hover: { edge: { from: 0xffffffff, to: 0xb79dffff }, glow: { far: 1, soft: 34, strong: 0.95 } },
-  press: { fill: { from: 0x5326d6ff, to: 0x6d40f5ff }, glow: { soft: 14, strong: 0.7 } },
+  hover: {
+    ...{ edge: { from: 0xffffffff, to: 0xb79dffff }, glow: { far: 1, soft: 34, strong: 0.95 } },
+    ...{ rises: 4, leans: 3 },
+  },
+  press: {
+    ...{ fill: { from: 0x5326d6ff, to: 0x6d40f5ff }, glow: { soft: 14, strong: 0.7 } },
+    rises: -3,
+  },
 } as const;
 /** In a menu, a button is as quiet as a link. */
 const quiet = {
@@ -34,8 +40,9 @@ const quiet = {
   edge: NONE,
   ink: 0xb4bde2ff,
   glow: "none",
-  hover: { fill: 0x7aa2f724, edge: NONE, ink: 0xffffffff, glow: "none" },
-  press: { fill: 0x7aa2f740, edge: NONE, glow: "none" },
+  thick: 0,
+  hover: { fill: 0x7aa2f724, edge: NONE, ink: 0xffffffff, glow: "none", rises: 0, leans: 0 },
+  press: { fill: 0x7aa2f740, edge: NONE, glow: "none", rises: 0 },
 } as const;
 
 export default dress(YourChats, {
@@ -81,8 +88,12 @@ export default dress(YourChats, {
       words: { weight: 600 },
       glow: { soft: 14, strong: 0.22 },
       light: BLUE,
-      hover: { edge: lit, ink: 0xffffffff, glow: { soft: 24, strong: 0.55 } },
-      press: { fill: { from: 0x1b1e38ff, to: 0x2a2e52ff }, glow: { soft: 10, strong: 0.6 } },
+      thick: 5,
+      hover: { edge: lit, ink: 0xffffffff, glow: { soft: 24, strong: 0.55 }, rises: 4, leans: 3 },
+      press: {
+        ...{ fill: { from: 0x1b1e38ff, to: 0x2a2e52ff }, glow: { soft: 10, strong: 0.6 } },
+        rises: -3,
+      },
       off: { fill: 0x1b1d30ff, edge: 0x3a406899, ink: 0x8790b8ff, glow: "none" },
     },
     link: {
@@ -148,6 +159,7 @@ export default dress(YourChats, {
       line: 1,
       fill: { from: 0x2d325780, to: 0x1f224080 },
       edge: faint,
+      thick: 5,
     },
     "Sidebar.Face": { wide: 36, high: 36, round: 18, glow: { soft: 10, strong: 0.4 } },
     Who: { gap: 0 },
@@ -181,7 +193,7 @@ export default dress(YourChats, {
     Heading: { words: { size: 30, weight: 800, line: 38, track: -0.9 } },
     "New Chat": first,
     Create: first,
-    List: { gap: 10 },
+    List: { gap: 14 },
     Chat: {
       pad: [14, 18],
       gap: 2,
@@ -191,8 +203,15 @@ export default dress(YourChats, {
       edge: faint,
       light: BLUE,
       shadow: { far: 4, soft: 10, strong: 0.35 },
-      hover: { edge: lit, glow: { soft: 22, strong: 0.45 } },
-      press: { fill: { from: 0x1c1f39ff, to: 0x282c4fff }, glow: { soft: 10, strong: 0.5 } },
+      thick: 6,
+      hover: {
+        ...{ edge: rim, glow: { soft: 20, strong: 0.2 }, rises: 5, leans: 3 },
+        shadow: { far: 5, soft: 12, strong: 0.6 },
+      },
+      press: {
+        ...{ fill: { from: 0x1c1f39ff, to: 0x282c4fff }, glow: { soft: 10, strong: 0.5 } },
+        rises: -3,
+      },
     },
     "Chat title": { ink: 0xf3f5ffff, words: { weight: 600 } },
     About: { ink: 0xa3adcfff, words: { size: 13, line: 18 } },
