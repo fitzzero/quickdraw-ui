@@ -1,6 +1,8 @@
 # quickdraw-ui
 
-One language for drawing an interface, and one engine that runs the drawing on the web and on iOS. [VISION.md](VISION.md) has the idea, the words and the road. [README.md](README.md) has the folders. [CONTRIBUTING.md](CONTRIBUTING.md) has the way a change gets in.
+One language for drawing an interface, and one engine that runs the drawing on the web and on iOS. [VISION.md](VISION.md) has the idea, the words and the road. [CONTRIBUTING.md](CONTRIBUTING.md) has the folders, and the way a change gets in.
+
+**You build an app or a page with this package?** Then none of this is for you, and nothing of yours goes in here, not into `demo` either. Begin in an empty folder outside of this repository: [README.md](README.md) has the three files and the two commands for it. All of the following is for whoever changes the package itself.
 
 ## Commands
 
@@ -19,6 +21,8 @@ bun run look office    # what is still wrong with a look in garden/, and picture
 bun run browsers       # once: Chrome, Firefox and Safari's engine for the next one
 bun run test:browser   # the demo pages in all three. For less: -- --project "firefox*" -g "nothing moves"
 
+bun run pictures       # the film in README.md and the pictures in docs/, made anew. It needs ffmpeg
+
 bun run changes        # for whoever cuts a release: the files in changes/ go into CHANGELOG.md
 ```
 
@@ -31,12 +35,14 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **Never add `dom` to `tsconfig.shared.json`.** TypeScript suggests it when a shared file uses `document` or `window`. The file is wrong then, not the config.
 - **No dependencies at run time.** Tools go into `devDependencies`.
 - **The package is its source.** Nothing gets built, and apps compile these files themselves. So use nothing newer than TypeScript 5.9.
+- **No script called `prepare`, `build` or `install`** in `package.json`. An app takes the package from GitHub, and with one of these npm 10 and pnpm refuse it, and npm 11 loads all of our tools first. bun runs `postprepare` in a checkout, so that's where ours stand.
 - **Import `#engine/shape`,** never `../engine/shape` and never with an ending such as `.ts` or `.js`. Every other form breaks in some app's tools.
 - **Color means somebody.** Everything is drawn in one ink (`src/skin/ink.ts`), and only other people and agents have a color (`PEOPLE` in `src/web/board/tint.ts`). So a new part of a board takes its colors from `Tint`, and has none of its own. What somebody can press says so with a bright edge.
 - **A drawing file** holds its imports and `export default drawing({ ... })`, nothing else. No remarks either: the next tool that writes the file would drop them.
 - **A skin's dark side holds colors only,** and the twin keeps sizes and colors in style sheets of their own. So nothing moves when the light changes, or when the engine takes over.
 - **Two lay out a page, by one rule:** the browser with `src/twin/css.ts`, and the engine with `src/engine/layout.ts`. Whoever changes one changes the other, and `bun run test:browser` says whether they still agree.
 - **Where a menu stands at its button, one file says** (`src/engine/beside.ts`). The engine lays out with it, and a page that runs writes the same numbers into the HTML (`src/web/stands.ts`). A browser could find the place by itself, but it stays on the side that it chose last, and the engine can't know which one that is. So it only does that where nothing runs, and on paper (`src/twin/beside.ts`).
+- **Which field is for many lines, and how high that makes it, only `src/engine/lines.ts` says,** for both layouts and for the board. It's a box with a `<textarea>` in it, so whoever wants the field itself asks `twin.fields.elementAt`, and whoever looks for an `input` wants a `textarea` as well (`isField` in `src/web/focus.ts`).
 - **Two draw a look, by one table:** the browser with `src/flesh/css.ts`, and the engine with `src/flesh/shader.ts`. The numbers that both need stand in `src/flesh/numbers.ts`. Whoever changes one changes the other, and `browser/garden-picture.spec.ts` compares them.
 - **A picture that code gives is an `<img>` in the HTML, and one more piece in the store of letters** (`Pictures.show`), as large as it is on the screen and cut to its corners there. So neither the painter nor a shader knows of it. `src/web/faces.ts` loads it, and `src/engine/face.ts` says where it lies and which letter stands there until then, once for both. `browser/faces-picture.spec.ts` lays ours onto the browser's.
 - **Nothing imports `src/flesh` but a look.** Everything else asks `skin.flesh?.` (`src/engine/flesh.ts`), so an app in `bones` loads none of it. `src/web/loads.test.ts` counts.
@@ -49,6 +55,7 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **What is selected can be several at once.** So whoever does something with it asks the surface for `names`, not only for `picked`, and does it for all of them in one stroke (`src/board/several.ts`). The names are those of `src/board/at-once.ts`: a page or a box by its address, and a sentence by its number with a `"` before it.
 - **What a pull snaps to, `Snapping` says** (`src/web/board/snapping.ts`, with all numbers in `src/board/snap.ts`). Each `move` begins with `listen()`, because somebody can press Alt at any moment. The thin lines come from where the page or the box really ends up, so they never say anything else.
 - **Somebody else can draw at any moment,** also while a hand is down. So whatever keeps an address over time has a `follow` (`Act`, `Field`, `Others`, `Following`), and `Surface.settle` calls it.
+- **Where the focus goes when something goes, only `src/web/onward.ts` says,** for a press of one's own and for what others change. So no other file gives it to a field that has just come. With which step a box has come, `Twin.since` knows, and `src/web/leaving.ts` needs that as well: it says when somebody has left a field. A new way to lose the focus belongs into `browser/onward-walk.ts`, which goes through a page at random.
 - **Which state of a box somebody looks at is only their own view** (`src/board/states.ts`). No stroke and no drawing says it. Whoever lays out a page of a board hands it on in `Means.states`, also for changes that a hand only thinks about (`layAfter`), and for paper.
 - **What an arrow does on a page without code, only `stepsFrom` says** (`src/twin/steps.ts`), for the lab and for whoever tries a page. `Trial` beside it keeps what they do there, and knows no browser.
 - **While somebody tries a page, the board is away** (`src/web/board/trying.ts`): one can't see or press it, it asks for no frame, and lets go of the graphics card. So whatever is new on a board stands inside of `.board`, or it would lie over that page.
@@ -56,6 +63,7 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **A page whose drawing changes keeps the element of every box that is still there** (`src/web/stay.ts`), with the focus, the cursor and the scrolling. `browser/redrawn.spec.ts` says whether it's still what a new one would be.
 - **A row that glides takes its element along.** Where it is right now, only `src/engine/moves.ts` says, and `src/web/gliding.ts` moves the element there. So a browser that is asked for a place says where one sees the row, and a press belongs to that one. Whoever wants to know where it's going to be asks inside of `atRest`.
 - **A row glides from where one saw it to where one sees it,** and both are places on the screen. So whoever scrolls a list to hold its place moves nobody, and nobody counts how far a row is from the beginning of its list. When a list jumps to its end, for one's own message, nothing flies by.
+- **What somebody types is there at once, with all that it moves** (`grow` in `src/web/play.ts`), and only then code hears of it. So nothing glides behind a new line, and whatever is on its way already goes on from where one sees it.
 - **A hand never waits for the board.** What takes longer than a few milliseconds on a full page goes on in the next picture, as `Search` does in `src/board/land.ts`.
 - **Nothing runs while nothing changes,** and one change is one picture. Only rows that glide take as many as fit into their time, and then it's quiet again. `browser/counts.spec.ts` counts.
 - **What stays the same on a board stays on the graphics card,** for each list of shapes (`src/web/letters/blocks.ts`). So whoever changes a list begins it anew with `clear()`, and never changes only a number in it. What moves in every picture goes over the pages (`Over`), and into no list of theirs.

@@ -9,6 +9,7 @@ import {
   entries,
   type Facts,
   type Kind,
+  type Lines,
   type Place,
   PLACES,
   SIDES,
@@ -47,15 +48,19 @@ const SPEAKS = new Set<Kind | undefined>(["title", "text", "button", "link", "fi
 /** What can be on, and what can be there without being of any use. */
 const TURNS = new Set<Kind | undefined>(["button", "link", "toggle"]);
 const USED = new Set<Kind | undefined>([...TURNS, "field"]);
+/** So many lines a field has now and then, whatever else is said about it. */
+const LINES: readonly Lines[] = [2, 4, { upTo: 3 }, { upTo: 6 }];
 /** How deep boxes stand in each other. */
 const DEEPEST = 4;
 
 class Dice {
   private readonly next: () => number;
+  /** These have numbers of their own. So all pages stay as they were before there were any. */
+  private readonly nextLines: () => number;
   private readonly hasLists: boolean;
   private count = 0;
   constructor(seed: number, hasLists: boolean) {
-    this.next = numbers(seed);
+    [this.next, this.nextLines] = [numbers(seed), numbers(seed + 2_000_000)];
     this.hasLists = hasLists;
   }
   is(chance: number): boolean {
@@ -108,20 +113,30 @@ class Dice {
     const on = TURNS.has(kind) && this.is(0.4) && { on: true as const };
     const disabled = USED.has(kind) && this.is(0.25) && { disabled: true as const };
     const size = this.size([30, 20], [260, 90]);
-    return { ...about, ...(kind && { kind }), ...words, ...on, ...disabled, ...size };
+    const lines = this.lines(kind, size.high);
+    return { ...about, ...(kind && { kind }), ...words, ...on, ...disabled, ...size, ...lines };
+  }
+  /** Only a field has any, and no other height beside them. */
+  private lines(kind: Kind | undefined, high: number | undefined): Pick<Facts, "lines"> {
+    if (kind !== "field" || high !== undefined) {
+      return {};
+    }
+    const lines = LINES[Math.floor(this.nextLines() * LINES.length * 1.7)];
+    return lines === undefined ? {} : { lines };
   }
   /** Without what would contradict the box around it. */
   boxIn(around: Box, depth: number): Box {
     const { rest, ...others } = this.box(depth);
     const many = this.hasLists && depth < DEEPEST && this.is(0.14) && { many: true as const };
-    const canRest = !around.scrolls && (others.kind !== "field" || around.row);
-    if (!rest || !canRest) {
+    if (!rest || around.scrolls) {
       return { ...others, ...many };
     }
-    const { at, wide, high, ...plain } = others;
+    const { at, wide, high, lines, ...plain } = others;
     const across = around.row ? ["top", "bottom"] : ["left", "right"];
     const side = at?.split(" ").find((word) => across.includes(word)) as Place | undefined;
-    const size = around.row ? high !== undefined && { high } : wide !== undefined && { wide };
+    const size = around.row
+      ? { ...(high !== undefined && { high }), ...(lines !== undefined && { lines }) }
+      : wide !== undefined && { wide };
     return { ...plain, rest, ...(side && { at: side }), ...size, ...many };
   }
 }
@@ -218,15 +233,21 @@ const nothing = (): void => undefined;
 export function randomValues(tree: Tree, screen: string, seed: number): unknown {
   const [next, nextFace] = [numbers(seed), numbers(-seed)];
   const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
-  const ownOf = (name: string): unknown => {
+  const nextTyped = numbers(seed + 2_000_000);
+  /** What stands in a field: mostly nothing, and only in one for many lines some of them. */
+  const typedIn = ({ lines }: Box): string => {
+    const typed = SAYS[Math.floor(nextTyped() * SAYS.length * 2)] ?? "";
+    return lines === undefined ? typed.replaceAll("\n", " ") : typed.repeat(3);
+  };
+  const ownOf = (name: string, box: Box): unknown => {
     if (name === "says") {
       return one(SAYS);
     }
-    return { to: "/there", value: "", on: true }[name] ?? nothing;
+    return name === "value" ? typedIn(box) : ({ to: "/there", on: true }[name] ?? nothing);
   };
   const all = ({ box, own, states, inside }: Needed): object => ({
     ...(box.kind === "picture" && FACES[Math.floor(nextFace() * FACES.length)]),
-    ...Object.fromEntries(own.map((name) => [name, ownOf(name)])),
+    ...Object.fromEntries(own.map((name) => [name, ownOf(name, box)])),
     ...Object.fromEntries(inside.map((kid) => [kid.key, valueOf(kid)])),
     ...(states.length > 0 && { is: next() < 0.2 ? null : one(states) }),
   });

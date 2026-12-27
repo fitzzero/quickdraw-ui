@@ -262,10 +262,15 @@ always("whoever gets to the end in that moment stays there", async (page) => {
 });
 
 always("what one sends is in sight when the keyboard goes right after that", async (page) => {
-  for (const after of [0, 1, 2, 4]) {
+  // With several lines, the field below gets lower in the same moment.
+  for (const [after, more] of [0, 1, 2, 4].flatMap((k) => [
+    [k, ""] as const,
+    [k, "\nand\nmore"] as const,
+  ])) {
+    const says = `After ${after}${more}`;
     await sizeIs(page, "height", 500);
     await scrollUp(page, 1500);
-    await draft(page).fill(`After ${after}`);
+    await draft(page).fill(says);
     await button(page, "Send").evaluate(async (element: HTMLElement, count) => {
       element.click();
       for (let left = count; left > 0; left--) {
@@ -273,6 +278,6 @@ always("what one sends is in sight when the keyboard goes right after that", asy
       }
       document.getElementById("app")?.style.setProperty("height", "844px", "important");
     }, after);
-    await expectEnd(page, `After ${after}`);
+    await expectEnd(page, says);
   }
 });

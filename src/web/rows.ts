@@ -8,6 +8,8 @@ import { isUsed } from "#bones/tree";
 import { type Attributes, saidOf } from "#twin/html";
 import type { Twin } from "#web/twin";
 
+/** Whether this is the element around a row. */
+export const isRow = (element: Element): boolean => element.className === "r";
 /** The list that a row stands in, if it's a row. */
 const listOf = (row: Element): Element | null =>
   row.parentElement?.className === "r" ? row.parentElement.parentElement : null;
@@ -111,20 +113,11 @@ export function goFrom(twin: Twin, row: HTMLElement, key: string): boolean {
   return true;
 }
 
-/**
- * Who gets the focus when somebody presses this, and its row is gone after that: the same box in the row
- * that takes its place, or in the last one. Without any other row, it's the list.
- */
-export function heirOf(twin: Twin, element: Element): () => Element | null {
-  const row = element.closest(".r");
-  const list = row?.parentElement ?? null;
+/** The row that has this number in a list by now, or else its last one. In a long list, it comes right now. */
+export function rowNow(twin: Twin, list: Element, number: number): HTMLElement | undefined {
   const home = twin.boxAt(list);
-  const number = twin.boxAt(row?.firstElementChild)?.part.number ?? 0;
-  return () => {
-    const last = (home && twin.listAt(home.part, home.at)?.count) ?? 0;
-    const next = home && twin.rowTo(home, Math.min(number, last - 1));
-    return next?.parentElement?.querySelector(`.${element.className}`) ?? list;
-  };
+  const count = (home && twin.listAt(home.part, home.at)?.count) ?? 0;
+  return home && count > 0 ? twin.rowTo(home, Math.min(number, count - 1)) : undefined;
 }
 
 /** What one sees of a list, counted from its top in pixels of the page. Half a pixel more is no harm. */
@@ -147,9 +140,10 @@ export function setAll(element: Element, attributes: Attributes): boolean {
   let isOther = false;
   for (const [name, value] of Object.entries(attributes)) {
     const before = element.getAttribute(name);
-    // Which row Tab goes to is nothing that code gives.
-    const isStop = name === "tabindex" && before !== null && value !== undefined;
-    if (before !== (value ?? null) && !isStop) {
+    // Which row Tab goes to is nothing that code gives. And without this, whatever has the focus right now would lose it.
+    const isOurs = value !== undefined || element.matches(":focus");
+    const stays = name === "tabindex" && before !== null && isOurs;
+    if (before !== (value ?? null) && !stays) {
       isOther = true;
       if (value === undefined) {
         element.removeAttribute(name);

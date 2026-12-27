@@ -48,11 +48,11 @@ export function pulled(
 }
 /** What a press would be about: a box, a sentence, or an arrow. Whoever makes something doesn't mean any of them. */
 export function hoveredBy(press: Press, surface: Surface): string | undefined {
-  const { tool, noted, led, state, rule, target, at } = press;
+  const { tool, noted, led, state, sign, rule, target, at } = press;
   switch (tool.does) {
     case "select":
     case "say":
-      return state ? undefined : (rule?.path ?? noted ?? led ?? target?.path);
+      return (state ?? sign) ? undefined : (rule?.path ?? noted ?? led ?? target?.path);
     case "arrow":
       return endAt(surface, at, target);
     case "try":
@@ -77,10 +77,11 @@ export function cursorFor(press: Press, { canDraw, camera }: Surface): string {
   }
 }
 /** The word for a state stands on the edge of its box, and so can a line. One presses it there, and doesn't pull that edge. */
-function cursorToTake({ edges, led, state, rule, isDot }: Press, canDraw: boolean): string {
-  if (edges.length > 0 && !state && !rule) {
+function cursorToTake(press: Press, canDraw: boolean): string {
+  const { edges, led, state, sign, rule, isDot } = press;
+  if (edges.length > 0 && !state && !sign && !rule) {
     return cursorOf(edges);
   }
-  const canPress = led || (state && !state.isShown) || rule || isDot;
+  const canPress = led || (state && !state.isShown) || sign || rule || isDot;
   return canPress ? "pointer" : canDraw ? "" : "grab";
 }

@@ -21,8 +21,16 @@ export type Button = Press | ({ readonly onPress: Press } & Chosen);
 export type Link = string | ({ readonly to: string } & Chosen);
 export interface Field {
   readonly value: string;
-  readonly onType: (text: string) => void;
+  /** `null` says that nobody can type now. It keeps its words, the focus and the cursor. */
+  readonly onType: ((text: string) => void) | null;
   readonly onEnter?: () => void;
+  /** With this, Escape belongs to the field, and doesn't close the dialog around it. */
+  readonly onEscape?: () => void;
+  /**
+   * The focus has gone elsewhere. It doesn't come when the field is gone as well: whoever has taken that away, as with a
+   * press on "Save", knows it already.
+   */
+  readonly onLeave?: () => void;
   readonly says?: string;
 }
 export interface Toggle {

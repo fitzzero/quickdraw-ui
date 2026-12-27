@@ -59,6 +59,38 @@ it("leaves to the browser what only a browser can draw, also without the colors"
   expect(always).not.toContain(`.b${id}{`);
 });
 
+it("shows a field that nobody can use wherever it says so, also with the focus", () => {
+  const form = drawing({
+    Home: screen({
+      Name: field("Name"),
+      Say: field("Say").lines(3),
+      // Where two share the rest, a field stands one step inside of its box.
+      Bar: row({ Find: field("Find").rest, Hint: text("Hi").rest }),
+    }),
+  });
+  const off = { fill: 0x111111ff, edge: 0x222222ff, ink: 0x333333ff };
+  const skin = { ...bones, kinds: { field: { ...bones.kinds.field, off } } };
+  const one = prepare(form, "Home", skin);
+  const idOf = (name: string): number | undefined =>
+    one.cells.find(({ box: { name: own } }) => own === name)?.id;
+  const is = ":is(:disabled,[aria-disabled=true])";
+  for (const [name, state, hint] of [
+    ["Name", is, `${is}::placeholder`],
+    ["Say", `:has(>${is})`, `:has(>${is}) ::placeholder`],
+    ["Find", `:has(>${is})`, `:has(>${is}) ::placeholder`],
+  ] as const) {
+    const me = `.b${idOf(name)}`;
+    const sheet = colors(one);
+    expect(sheet, name).toContain(
+      `${me}${state}{background:#111111ff;color:#333333ff;box-shadow:inset 0 0 0 1px #222222ff}`,
+    );
+    expect(sheet, name).toContain(`${me}${hint}{color:#333333ff}`);
+    // Then the browser draws the words by itself, also while the engine draws all others.
+    const typing = `${me}:focus-within`;
+    expect(hands(one), name).toContain(`${typing}${state},${typing}${hint}{color:#333333ff}`);
+  }
+});
+
 it("has no rule that makes a browser look at the whole page for each new row", () => {
   // `a ~ b` and `a + b` do that when both sides can be any element.
   expect(`${sizes(page)}${hands(page)}${colors(page)}`).not.toMatch(/[~+][^{}]*\{/);
@@ -86,12 +118,37 @@ it("lets a button and its like stand in the middle of a row, and fill the width 
 it("scrolls the way the boxes follow each other", () => {
   const rules = sizes(page);
   // Both List and Note scroll down: Note lies on top without a scroller of its own.
-  expect(rules.match(/overflow:hidden auto/g)).toHaveLength(2);
-  expect(rules.match(/overflow:auto hidden/g)).toHaveLength(1);
+  expect(rules.match(/overflow:hidden auto;overscroll/g)).toHaveLength(2);
+  expect(rules.match(/overflow:auto hidden;overscroll/g)).toHaveLength(1);
   // The player keeps what one sees in its place. A browser with a way of its own stays out of that.
   expect(rules).toMatch(/overflow:hidden auto;[^}]*overflow-anchor:none/);
   // And Chrome gives it a layer of its own, so it never shows old rows at a new place.
   expect(rules).toMatch(/overflow:hidden auto;[^}]*will-change:scroll-position/);
+});
+
+it("lets a field grow by itself, and holds back its words at the last line", () => {
+  const notes = drawing({
+    Notes: screen({
+      Six: field("Six").lines(6),
+      Bar: row({ Say: field("Say").rest.linesUpTo(5), Go: button("Go").at("bottom") }),
+    }),
+  });
+  const long = prepare(notes, "Notes", bones);
+  const { padY, words } = long.cells.find(({ box: { name } }) => name === "Say")?.look ?? {};
+  // The box has the size, and the field in it all the room there.
+  const six = `height:${(padY ?? 0) * 2 + 6 * (words?.line ?? 0)}px`;
+  expect(ruleFor(long, "Six")).toContain(six);
+  expect(ruleFor(long, "Say")).not.toMatch(/padding|[; ]height/);
+  // On paper, it opens for all that stands in it.
+  const { id } = long.cells.find(({ box: { name } }) => name === "Six") ?? {};
+  const [rules, paper] = [sizes(long), `@media print{.b${id}{height:auto;min-${six}}}`];
+  expect(rules).toContain(paper);
+  const grows = `field-sizing:content;max-height:${(padY ?? 0) * 2 + 5 * (words?.line ?? 0)}px`;
+  expect(rules.match(/field-sizing:content;[^}]+/g)).toEqual([grows]);
+  // An empty one is one line high, however much its hint says.
+  expect(rules.match(/::placeholder\{white-space:nowrap\}/g)).toHaveLength(1);
+  // Words in the middle would jump with every new line.
+  expect(rules).not.toMatch(/>\.in\{[^}]*align-content/);
 });
 
 it("lets a whole page scroll", () => {

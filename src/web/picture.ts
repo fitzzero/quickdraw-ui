@@ -81,9 +81,18 @@ export class Picture implements Scene {
       drawn.moves = -1;
     }
   }
-  /** Boxes may have another size now, or stand elsewhere. */
-  move(): void {
-    this.isLaidOut = false;
+  /**
+   * Boxes may have another size now, or stand elsewhere. The next picture shows that. With `now`, the engine knows it at
+   * once, for whoever changes the page before that. So a row that is on its way goes on from where one sees it then.
+   */
+  move(now?: Now): void {
+    if (now && this.isLaidOut) {
+      this.layOut(now);
+      // Whatever was about to end just beyond the edge can be in sight now.
+      this.gliding.scroll();
+    } else {
+      this.isLaidOut = false;
+    }
   }
   /** The page shows other values now. */
   follow({ parts, isMoved }: Change): void {

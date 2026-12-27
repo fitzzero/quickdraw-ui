@@ -53,6 +53,7 @@ export class Opened {
       tryPage: (path) => void this.trying.open(path),
       say: (what) => this.panel?.say(what),
       hush: () => this.panel?.hush(),
+      ask: (find) => this.panel?.question.ask(this.surface, find),
       turnPages: () => this.panel?.bars.turn("pages"),
       edit: (what) => (what === "name" ? this.hands.editor.goToName() : this.hands.editor.turn()),
     });
@@ -61,6 +62,7 @@ export class Opened {
       this.hands.press(press, isByHand),
     );
     const { panel } = this;
+    surface.asked = () => panel.question.paths;
     const measure = (): ReturnType<typeof measureOf> => measureOf(this.paint, surface.view.zoom);
     this.hands = new HandsOn(surface, panel, { measure, onRoom: () => this.resize() }, signal);
     const { field } = this.hands;
@@ -183,6 +185,7 @@ export class Opened {
       this.stage?.wake();
     }
     company?.check();
+    panel.question.look();
     const { sheets, sentences, strokes, act, canDraw } = surface;
     const isBusy = field.isOpen || act !== undefined || !strokes.hasCome;
     const isEmpty = sheets.all.length + sentences.all.length === 0 && !isBusy;

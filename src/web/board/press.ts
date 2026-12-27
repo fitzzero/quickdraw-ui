@@ -38,6 +38,8 @@ export interface Press {
   readonly led?: string | undefined;
   /** The word for a state of a box. One can press it, but whoever pulls means what is below it. */
   readonly state?: Turned | undefined;
+  /** The box whose small sign is there. A press on that leads to the part which the box shows. */
+  readonly sign?: string | undefined;
   /** The line beside a box in the row that is selected. One can press it, but whoever pulls means what is below it. */
   readonly rule?: Rule | undefined;
   /** It's on the dot that an arrow comes out of. */

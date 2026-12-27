@@ -2,7 +2,7 @@
 // mouse.
 import type { Lettering } from "#board/labels";
 import { center, end, holds, other, type Point, type Rect, size, start } from "#board/rect";
-import { type Aim, turnAt, type Turned, under, wordUnder } from "#board/under";
+import { type Aim, signUnder, turnAt, type Turned, under, wordUnder } from "#board/under";
 import { onPane } from "#board/view";
 import { arrowNear } from "#web/board/arrow-words";
 import { type Grip, gripsFor, hasGrip } from "#web/board/grips";
@@ -144,6 +144,27 @@ export function stateAt(
       ? { path: sheet.name, ...beside }
       : wordUnder(sheet.laid, inPage, letters, aim);
     if (found) {
+      return found;
+    }
+  }
+  return undefined;
+}
+/** The box that shows a part, when its small sign is at this point of the window. */
+export function signAt(
+  surface: Surface,
+  at: Point,
+  reach: Reach,
+  { lettering }: Measure,
+): string | undefined {
+  const { sheets, view } = surface;
+  const point = surface.pointAt(at);
+  const [aim, letters] = [aimFor(surface, reach), { ...lettering, zoom: view.zoom }];
+  for (const sheet of [...sheets.all].reverse()) {
+    const inPage: Point = [point[0] - sheet.at[0], point[1] - sheet.at[1]];
+    const found = isFarFor(surface, reach.least, sheet)
+      ? undefined
+      : signUnder(sheet.laid, inPage, letters, aim);
+    if (found !== undefined) {
       return found;
     }
   }

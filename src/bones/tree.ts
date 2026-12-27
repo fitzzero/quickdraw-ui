@@ -54,6 +54,14 @@ export interface Near {
   readonly by?: number;
 }
 
+/** How many lines a field has: always so many. Or one at first, and up to so many while somebody writes. */
+export type Lines = number | { readonly upTo: number };
+/** How many it has at most. */
+export const mostOf = (lines: Lines): number => (typeof lines === "number" ? lines : lines.upTo);
+/** As a drawing says it: "6 lines", "up to 5 lines". */
+export const sayLines = (lines: Lines): string =>
+  `${typeof lines === "number" ? "" : "up to "}${mostOf(lines)} ${mostOf(lines) === 1 ? "line" : "lines"}`;
+
 /** What is known about a box. A fact that isn't known is no field at all. */
 export interface Facts {
   /** Without one it's a plain box. */
@@ -69,6 +77,8 @@ export interface Facts {
   readonly row?: true;
   readonly wide?: number;
   readonly high?: number;
+  /** How high a field is, for whoever writes in it. Without it, it's for one line, unless it's drawn higher than that. */
+  readonly lines?: Lines;
   /** A solid slab. */
   readonly thick?: number;
   /** It takes all the room the others leave. */
@@ -125,6 +135,13 @@ export interface Tree {
   readonly boxes: readonly Box[];
   readonly arrows: readonly Arrow[];
 }
+
+/**
+ * Whether a box at the top is a part that any page can show: it's neither a page itself, nor something of a back end, and it
+ * shows no other one.
+ */
+export const isForPages = ({ kind, same }: Box): boolean =>
+  same === undefined && kind !== "screen" && !isPart(kind);
 
 /** A box and where it is. */
 export interface Entry {

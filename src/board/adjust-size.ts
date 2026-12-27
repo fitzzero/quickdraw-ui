@@ -12,6 +12,8 @@ import { resize } from "#board/resize";
 import { placeFor } from "#board/size";
 
 export const SIZES = ["wide", "high"] as const;
+/** Everything that can say how large a box is there, but for the rest. */
+const SAY_SIZE = [["wide"], ["high", "lines"]] as const;
 /** Only those that it really says. */
 export const saidIn = (box: Box, facts: readonly (keyof Facts)[]): readonly (keyof Facts)[] =>
   facts.filter((fact) => box[fact] !== undefined);
@@ -23,7 +25,8 @@ export function sized(
   to: Exclude<By, "number"> | number,
 ): readonly Change[] {
   const there = thereIn(laid, path);
-  if (!there) {
+  if (!there || to === "lines") {
+    // So many lines are something of their own (`lined`). Here, that's only what makes it so high already.
     return [];
   }
   const { cell, home, kid } = there;
@@ -59,25 +62,25 @@ function sizeAmong(draft: Draft, home: Home, kid: Kid, way: Way, to: By): void {
     const stand = { ...still, across: "fill", isFull: true } as const;
     draft.settle(path, box, again(kid, along, stand, isRest));
   } else if (way === along) {
-    draft.set(path, {}, saidIn(box, [SIZES[way], "rest"]));
+    draft.set(path, {}, saidIn(box, [...SAY_SIZE[way], "rest"]));
   } else {
     // Without a word, it would fill the room.
     const isOpen = still.across === "fill" && !isSmallCell(cell, along);
     const stand = { ...still, across: isOpen ? "start" : still.across, isFull: false } as const;
     const { now, not = [] } = again(kid, along, stand, isRest);
-    draft.settle(path, box, { now, not: [...not, SIZES[way]] });
+    draft.settle(path, box, { now, not: [...not, ...SAY_SIZE[way]] });
   }
 }
 /** A page, or something that lies on top of one. There, a place says that it's only as large as its content. */
 function sizeAlone(draft: Draft, path: string, { cell, box }: There, way: Way, to: By): void {
-  const own = SIZES[way];
+  const own = SAY_SIZE[way];
   if (cell.up < 0) {
-    draft.set(path, {}, saidIn(box, [own]));
+    draft.set(path, {}, saidIn(box, own));
     return;
   }
   const sits = (one: Way): Sits => sitsAt(box.at, one);
   const next = to === "fill" ? "fill" : sits(way) === "fill" ? "start" : sits(way);
   const at = way === 0 ? placeFor(next, sits(1)) : placeFor(sits(0), next);
-  const gone = saidIn(box, at === undefined ? [own, "at"] : [own]);
+  const gone = saidIn(box, at === undefined ? [...own, "at"] : own);
   draft.set(path, at === undefined || at === box.at ? {} : { at }, gone);
 }

@@ -1,17 +1,14 @@
 // What lies over another box of its page or stands at it, such as a menu at its button. When somebody deletes boxes, or copies
 // several at once, that stays so. A page that has borrowed both of them doesn't say it, and then this does, if it has to.
 import type { Change } from "#bones/act";
-import { entryAt, isIn, join } from "#bones/address";
+import { entryAt, isIn, writtenIn } from "#bones/address";
 import { change } from "#bones/change";
 import { type Box, entries, type Facts, isSame, type Near, type Tree } from "#bones/tree";
-import { type Node, nodeAt, read } from "#engine/nodes";
+import { nodeAt, pathOf, read } from "#engine/nodes";
 import { doneOf, type Moved, now } from "#board/follow";
 
 type Tie = readonly [path: string, facts: Pick<Facts, "over" | "near">];
 
-/** Where one sees a box. What is in a borrowed part has such a path as well, but no address that anybody could say. */
-const pathOf = ({ within, box: { name } }: Node): string =>
-  within ? join(pathOf(within), name) : name;
 /** Whatever is tied to another box of its page, as one sees it there. */
 const tiesOn = (tree: Tree, pages: readonly Box[]): readonly Tie[] =>
   pages.flatMap((page) => {
@@ -62,6 +59,45 @@ export function tiedAgain(
     return Object.keys(facts).length > 0 ? [{ do: "set", box, facts }] : [];
   });
   return doneOf(change(after, says));
+}
+
+/**
+ * What stands at nothing any more after these changes, although its page still shows what it stood at. A part has gone to one
+ * of its pages, and no other page can say where something is that stands on that one.
+ */
+export function loosened(before: Tree, changes: readonly Change[]): readonly string[] {
+  if (!entries(before).some(({ box }) => box.near)) {
+    return [];
+  }
+  const { tree: after, moved } = change(before, changes);
+  const has = new Map(tiesOn(after, after.boxes));
+  const seen = new Set(
+    after.boxes.flatMap((page) => read(after, page, undefined).nodes.map(pathOf)),
+  );
+  return tiesOn(before, before.boxes).flatMap(([path, { near = [] }]) => {
+    const at = now(path, moved);
+    const isLoose = entryAt(after, at) && near.length > 0 && !has.get(at)?.near;
+    return isLoose && near.some(({ to }) => seen.has(now(to, moved))) ? [at] : [];
+  });
+}
+
+/**
+ * What is to be said after boxes have gone into parts, and their old places show them from there. On each page, one sees
+ * everything under the same names as before, and tied to the same.
+ */
+export function tiedAsSeen(before: Tree, after: Tree): readonly Change[] {
+  const pages = after.boxes.filter(({ name }) => before.boxes.some((one) => one.name === name));
+  const has = new Map(tiesOn(after, pages));
+  return tiesOn(before, before.boxes).flatMap(([path, was]): readonly Change[] => {
+    const is = has.get(path) ?? {};
+    const near = was.near?.map((one) => ({ ...one, to: writtenIn(after, one.to) ?? one.to }));
+    const facts = {
+      ...(was.over !== is.over &&
+        was.over !== undefined && { over: writtenIn(after, was.over) ?? was.over }),
+      ...(near && !isSame(was.near, is.near) && { near }),
+    };
+    return Object.keys(facts).length > 0 ? [{ do: "set", box: path, facts }] : [];
+  });
 }
 
 /**

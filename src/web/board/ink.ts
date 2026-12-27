@@ -1,13 +1,13 @@
 // The pen of a board. Lines end where the board's own ruler ends them, because there is no HTML. From afar,
 // the board painter turns small lines into gray bars, and then nothing.
-import { labelOf, type Lettering, linesOn, ROOM, slabFor } from "#board/labels";
+import { canWrap, labelOf, type Lettering, linesOn, ROOM, slabFor } from "#board/labels";
 import type { BoardRuler, Line } from "#board/letters";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Pen } from "#engine/part";
 import type { Rect, Shapes } from "#engine/shape";
 import type { Color, Skin } from "#skin/skin";
-import { hasSides, type Light, putLight, putSides } from "#web/board/sides";
+import { hasSides, type Light, putLight, putLitSign, putSides } from "#web/board/sides";
 import { inContext } from "#web/context";
 import type { Letters } from "#web/letters/letters";
 
@@ -75,7 +75,7 @@ export class Ink implements Pen {
     return box.same !== undefined;
   }
   write(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {
-    const { at, look, box, place } = cell;
+    const { at, look, box, place, rolls = place } = cell;
     const { kind } = box;
     const words = part.words[at] ?? "";
     if (words === "" || kind === "picture" || kind === "model") {
@@ -84,13 +84,13 @@ export class Ink implements Pen {
     const { padX, words: letters } = look;
     const isField = kind === "field";
     const whole: Line = { from: 0, to: words.length, wide: (part.w[at] ?? 0) - padX * 2 };
-    const lines = isField ? [whole] : this.ruler.linesOf(this.goal ?? part, at);
+    const lines = canWrap(cell) ? this.ruler.linesOf(this.goal ?? part, at) : [whole];
     // A field shows what it asks for. When nobody can use it, that's as gray as everything else.
     const color = isField && ink === look.ink ? this.skin.paper.hint : ink;
     for (const [k, { x, y }] of linesOn(part, cell, lines).entries()) {
       const { from, to } = lines[k] ?? whole;
       const said = inContext(words, from, to, false);
-      this.store.put({ words: said, letters, ink: color }, { x, y, place }, shapes);
+      this.store.put({ words: said, letters, ink: color }, { x, y, place: rolls }, shapes);
     }
   }
   slab(part: Part, cell: Cell): Rect {
@@ -117,6 +117,9 @@ export class Ink implements Pen {
   }
   light(part: Part, cell: Cell, light: Light, shapes: Shapes): void {
     putLight(part, cell, shapes, light, this);
+  }
+  sign(part: Part, cell: Cell, shapes: Shapes): void {
+    putLitSign(part, cell, shapes, this);
   }
   hasMore(part: Part, cell: Cell): boolean {
     return hasSides(part, cell);

@@ -213,6 +213,29 @@ it("knows the rows around those that one sees, as far as they exist", () => {
   expect(numbers(2)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 });
 
+it("knows a new item from one that only comes into sight", () => {
+  const newIn = (of: List): readonly (string | undefined)[] => {
+    const all = says(of);
+    return of.rows.flatMap((one, at) => (of.isNew(one) ? [all[at]] : []));
+  };
+  const { list, give } = listOf();
+  give(each([ada, ben], ChatRow));
+  give(each([cleo, ben, ada], ChatRow));
+  expect(newIn(list)).toEqual(["Cleo"]);
+  // The page changes again, and that has nothing to do with this list.
+  give(each(list.all as readonly Chat[], ChatRow));
+  expect(newIn(list)).toEqual(["Cleo"]);
+  give(each([ada, cleo], ChatRow));
+  expect(newIn(list)).toEqual([]);
+  // The other way round, one sees rows that weren't there before.
+  const reader = new Reader(1000);
+  reader.show([...reader.chats].reverse());
+  expect(says(reader.list)[0]).toBe("Chat 999");
+  expect(newIn(reader.list)).toEqual([]);
+  reader.show([{ id: -1, name: "New" }, ...reader.chats]);
+  expect(newIn(reader.list)).toEqual(["New"]);
+});
+
 it("puts its rows elsewhere in another skin, and keeps them", () => {
   const { list } = new Reader(1000);
   const { rows } = list;

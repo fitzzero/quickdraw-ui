@@ -1,5 +1,5 @@
 // What an agent gets with its first drawing: the short text and the small changes on one page.
-// glance/LANGUAGE.md shows the same two lists, and a test holds them together.
+// docs/short-text.md shows the same two lists, and a test holds them together.
 
 const WORDS = `One line is one box.
  1 box       Name: fact, fact. The name comes first, then the facts in any order
@@ -20,6 +20,7 @@ const WORDS = `One line is one box.
              and across it fills the box around it. But in a row, a button, link, field or switch
              keeps its own height, in the middle, and so does a picture or 3D model with a height.
              rest: all the room the others leave
+             a field is one line high. 4 lines: always so high. up to 5 lines: one line at first, and it grows
  8 many      one is drawn, any number can be there
  9 state     only in empty: there only in the state "empty" of the box around it
 10 scrolls   it can hold more than fits, and opens at its first entry.
@@ -28,8 +29,9 @@ const WORDS = `One line is one box.
 12 place     middle, left, right, top, bottom, top left, top middle, bottom middle, left middle, right middle:
              it sits there, only as big as what is inside. turned 30 left. 400 behind Home, in front of Home,
              right of Home, left of Home, above Home, below Home.
-             A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line
-13 same as   same as Home.Sidebar: the same part once more
+             A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line.
+             That can be a button in a part that Home shows, too: below Bar.More
+13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
 If one of the two is inside the other, the name alone means the outer one.
@@ -47,7 +49,8 @@ add Shop.Totals: row                              with everything that is indent
   Sum: text "Sum", rest
   Amount: text "$12"
 add Print: button, after Question                 a neighbor says where, so it needs no address
-move Confirm: to the top level                    out of the box it's in
+move Confirm: to the top level                    out of the box it's in. There, it's a part for all pages
+add Panel.Confirm: same as Confirm                so its old place still shows it
 add Save -> Confirm: closes                       if it's there already, it says this now
 `;
 

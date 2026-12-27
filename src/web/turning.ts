@@ -1,6 +1,7 @@
 // Keys that move a list, such as Page Down. With them, a browser moves what has the focus, or something around that, or
 // the whole document. But a page fills its window, so there the document can't move, and what can is a list somewhere in
 // it.
+import { isField } from "#web/focus";
 import { type Scroller, scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
@@ -36,31 +37,39 @@ export class Turning {
     const way = shiftKey ? (key === " " ? "back" : undefined) : WAYS.get(key);
     const element = target instanceof Element ? target : null;
     if (way && element && !needsIt(element, key)) {
-      const before = new Map(scrollersIn(twin).map(({ view, by }) => [view, by]));
-      setTimeout(() => {
-        const isMoved = scrollersIn(twin).some(
-          ({ view, by }) => !isClose(by, before.get(view) ?? by),
-        );
-        const isFree = !this.signal.aborted && !event.defaultPrevented && !isMoved;
-        if (isFree && !movesByItself(element) && this.turn(twin, way)) {
+      const go = (): void => {
+        const isFree = !this.signal.aborted && !event.defaultPrevented;
+        if (isFree && !movesByItself(element) && this.turn(twin, way, element)) {
           // There can be another page beside this one.
           event.preventDefault();
         }
-      });
+      };
+      if (isField(element)) {
+        // Some browsers also move what is around a field, and the cursor in it. Only while the key is going on can one stop
+        // that. The window hears of it last, and this comes after all others there.
+        const last = (now: Event): void => (now === event ? go() : undefined);
+        window.addEventListener("keydown", last, { once: true, signal: this.signal });
+      } else {
+        setTimeout(go);
+      }
     }
   }
   /**
-   * Moves the largest list that one can reach. Below a dialog, nobody reaches anything. One that is at its end already
-   * leaves the key to others.
+   * Moves the largest list that one can reach, or the one around a field that somebody is in. Below a dialog, nobody
+   * reaches anything. One that is at its end already leaves the key to others.
    */
-  private turn(twin: Twin, way: Way): boolean {
-    const [largest] = scrollersIn(twin)
-      .filter(({ view, isAcross }) => !isAcross && canMove(view) && !view.closest("[inert]"))
-      .sort((one, other) => sizeOf(other) - sizeOf(one));
-    if (!largest) {
+  private turn(twin: Twin, way: Way, element: Element): boolean {
+    const all = scrollersIn(twin).filter(
+      ({ view, isAcross }) => !isAcross && canMove(view) && !view.closest("[inert]"),
+    );
+    const around = isField(element)
+      ? all.filter(({ view }) => view.contains(element)).at(-1)
+      : undefined;
+    const found = around ?? all.sort((one, other) => sizeOf(other) - sizeOf(one))[0];
+    if (!found) {
       return false;
     }
-    const { view, isHanging, by } = largest;
+    const { view, isHanging, by } = found;
     const { clientHeight: high, scrollHeight } = view;
     const long = scrollHeight - high;
     const [first, last] = isHanging ? [-long, 0] : [0, long];
@@ -83,19 +92,21 @@ export class Turning {
 const sizeOf = ({ view }: Scroller): number => view.clientWidth * view.clientHeight;
 const isClose = (one: number, other: number): boolean => Math.abs(one - other) < CLOSE;
 
-/** Whether what has the focus uses this key itself. A field has only one line, so nobody turns a page in there. */
+/** Whether what has the focus uses this key itself. In a field, one only turns a page when it has more lines than one sees. */
 const needsIt = (element: Element, key: string): boolean =>
-  element.matches("input") ? !key.startsWith("Page") : key === " " && element.matches("button");
-/** Whether a browser moves something for that: what has the focus, something around it, or the whole document. */
+  isField(element)
+    ? !key.startsWith("Page") || canMove(element)
+    : key === " " && element.matches("button");
+/**
+ * Whether a browser moves something for that: what has the focus, something around it, or the whole document. Not all of
+ * them do so for a list around a field, so that one is up to us.
+ */
 function movesByItself(element: Element): boolean {
-  if (element.matches("input")) {
-    return false;
-  }
   const { documentElement: whole, body } = document;
   // When nothing has the focus, the body only stands for the document.
   let now = element === body ? null : element;
   for (; now && now !== whole; now = aroundOf(now)) {
-    if (canMove(now)) {
+    if (canMove(now) && !(isField(element) && now.matches(".v,.w"))) {
       return true;
     }
   }

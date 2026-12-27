@@ -32,24 +32,31 @@ type Points<B> =
               | `${Text<N>}.${Points<In[N]>}`;
       }[keyof In]
     : never;
+/** In which direction a box can take the rest of this one. In one that scrolls, there is none. */
 type RestWay<K, F> = K extends "whole"
   ? never
-  : K extends "row"
-    ? "wide"
-    : [Extract<F, "row">] extends [never]
-      ? "high"
-      : "wide";
+  : [Extract<F, "scrolls">] extends [never]
+    ? K extends "row"
+      ? "wide"
+      : [Extract<F, "row">] extends [never]
+        ? "high"
+        : "wide"
+    : "scrolls";
 type FreePlace<Way> = Way extends "wide" ? "top" | "bottom" : "left" | "right";
 type BadRest<N extends string, Way extends string, B> = [Way] extends [never]
   ? never
   : B extends Drawn<unknown, infer F, unknown>
     ? [Extract<F, "rest">] extends [never]
       ? never
-      : F extends `at ${infer P}`
-        ? P extends FreePlace<Way>
-          ? never
-          : `${N}: can't take the rest and sit at the ${P}: it's as ${Way} as all the room there is`
-        : never
+      : Way extends "scrolls"
+        ? `${N}: can't take the rest: in a box that scrolls, there is no end to the room`
+        : F extends Way
+          ? `${N}: can't take the rest and have a size: it's as ${Way} as all the room there is`
+          : F extends `at ${infer P}`
+            ? P extends FreePlace<Way>
+              ? never
+              : `${N}: can't take the rest and sit at the ${P}: it's as ${Way} as all the room there is`
+            : never
     : never;
 type Wrong<N extends string> =
   | (N extends (typeof TAKEN)[number] ? `${N}: ${typeof IS_TAKEN}` : never)

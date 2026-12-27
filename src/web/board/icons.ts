@@ -29,6 +29,8 @@ const DRAWN = {
   say: '<path d="M4 4.5h14v10h-8l-4 3.5v-3.5H4z"/>',
   next: '<path d="M4 8h10l-3-3M18 14H8l3 3"/>',
   top: '<path d="M3 12l8 4 8-4M3 15.5l8 4 8-4" opacity=".45"/><path d="M11 3l8 4-8 4-8-4z"/>',
+  /** A box that comes out of its page. */
+  lift: '<path d="M11 4H5.500A2.500 2.500 0 003 6.500v10A2.500 2.500 0 005.500 19h10a2.500 2.500 0 002.500-2.500V11"/><rect x="13" y="2.500" width="6.500" height="6.500" rx="1.700"/>',
   states:
     '<rect x="3" y="3.5" width="16" height="11" rx="2.5"/><path d="M6.5 18.5h.01M11 18.5h.01M15.5 18.5h.01" stroke-width="2.6"/>',
   many: '<rect x="3" y="3" width="16" height="6" rx="2"/><path d="M4 13h14" opacity=".6"/><path d="M4 17.5h14" opacity=".3"/>',

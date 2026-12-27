@@ -1,5 +1,6 @@
 // What is too small, cut off, broken or sticks out on the page right now, as sentences that say where. It asks the
 // HTML, which lies exactly where the engine draws. `bun run look` prints them.
+import type { FieldElement } from "#web/focus";
 
 /** So many pixels each way, a finger hits. */
 const FINGER = 44;
@@ -29,7 +30,7 @@ class Room {
   }
 
   *fingers(): Generator<string> {
-    for (const element of this.all("button,a,input,[data-press]")) {
+    for (const element of this.all("button,a,input,textarea,[data-press]")) {
       const { width, height } = element.getBoundingClientRect();
       if (width < LEAST || height < LEAST) {
         const size = `${px(width)} x ${px(height)}`;
@@ -57,8 +58,12 @@ class Room {
   }
   *hints(): Generator<string> {
     const pen = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
-    for (const field of this.all("input") as readonly HTMLInputElement[]) {
+    for (const field of this.all("input,textarea") as readonly FieldElement[]) {
       const { font, paddingLeft, paddingRight } = getComputedStyle(field);
+      if (getComputedStyle(field, "::placeholder").whiteSpace.startsWith("pre-wrap")) {
+        // There it goes on in the next line.
+        continue;
+      }
       pen.font = font;
       const wide = pen.measureText(field.placeholder).width;
       const room =
@@ -72,7 +77,7 @@ class Room {
   *edges(): Generator<string> {
     for (const element of this.all("[class^=b]")) {
       const around = this.aroundOf(element);
-      const isFree = element.closest(".v,.o") !== around.closest(".v,.o");
+      const isFree = element.closest(".v,.w,.o") !== around.closest(".v,.w,.o");
       if (this.isBox(element) && !isFree) {
         const [one, other] = [element.getBoundingClientRect(), around.getBoundingClientRect()];
         const [wide, high] = [one.right - other.right, one.bottom - other.bottom];

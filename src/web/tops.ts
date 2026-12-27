@@ -6,7 +6,7 @@
 // The browser could open a dialog itself, above everything else. But then it lies outside of its page,
 // and has to be put into its place again whenever the page moves or gets another size.
 import { handsOf } from "#engine/given";
-import { focusedIn, focusFirst, outwards } from "#web/focus";
+import { focusedIn, focusFirst, isField, isNowhere, outwards } from "#web/focus";
 import type { Stage } from "#web/hands";
 import { isAtEnd, stepIn, thingsIn } from "#web/menus";
 import { isButtonOf, standing, Stands } from "#web/stands";
@@ -27,7 +27,10 @@ export class Tops {
   isByKey = false;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
-  /** The dialogs and menus that are open, each with what opened it and everything around that. */
+  /**
+   * The dialogs and menus that are open, each with what opened it and everything around that. Behind it comes the field that
+   * a finger has left the focus in.
+   */
   private readonly open = new Map<HTMLElement, readonly Element[]>();
   private readonly stands = new Stands();
   private back: Watcher | undefined;
@@ -71,6 +74,12 @@ export class Tops {
   openedBy(spot: Spot): readonly Element[] | undefined {
     return this.open.get(this.elementOf(spot));
   }
+  /** The same by the element that lies over the page for it: what has opened it, and then everything around that. */
+  wayTo(cover: Element): readonly Element[] | undefined {
+    const [way] = [...this.open].flatMap(([top, from]) => (cover.contains(top) ? [from] : []));
+    // When it came along with a new page, all of that was on another one.
+    return way?.some((one) => one.isConnected) ? way : undefined;
+  }
   /** Whether a press on one of these elements is one beside the box. A toast that lies over it isn't beside it. */
   isBeside({ part, at }: Spot, elements: readonly (Element | null)[]): boolean {
     // That press can have led to another page, and then the box is on none any more.
@@ -103,7 +112,7 @@ export class Tops {
         open.delete(top);
       }
       for (const top of fresh) {
-        open.set(top, isStart ? [] : [...outwards(pressed ?? focused, root), ...paths]);
+        open.set(top, isStart ? [] : [...this.wayFrom(focused, paths)]);
         if (!isStart) {
           rewind(top);
         }
@@ -116,10 +125,23 @@ export class Tops {
         // Whoever closes a menu with the mouse doesn't need a ring around its button.
         (isNowhere(focused) && (this.isByKey || gone.some(([top]) => isDialog(top))))
       ) {
-        focusFirst(paths);
+        // Whoever was typing goes on there.
+        focusFirst([...paths.filter(isField), ...paths]);
       }
     }
     this.watchBack();
+  }
+  /**
+   * The way out from whatever has just opened something, when all of this has closed with it. A screen reader takes the focus
+   * from no field either. But whoever uses one is at the button, and goes on from there.
+   */
+  private *wayFrom(focused: Element | null, paths: readonly Element[]): Iterable<Element> {
+    const { pressed, root } = this;
+    yield* outwards(pressed ?? focused, root);
+    yield* paths;
+    if (pressed && !this.isByKey && isField(focused)) {
+      yield* outwards(focused, root);
+    }
   }
   /** Whether somebody has opened this menu with the keyboard. One that opens by itself leaves the focus alone. */
   private goesInto(menu: Spot | undefined): boolean {
@@ -233,11 +255,9 @@ const canClose = ({ part, at }: Spot): boolean =>
   typeof handsOf(part.given[at]).onClose === "function";
 const isDialog = (top: Element | null): top is HTMLDialogElement =>
   top instanceof HTMLDialogElement;
-/** Nothing on the page has the focus. */
-const isNowhere = (focused: Element | null): boolean => !focused || focused === document.body;
 /** Whatever can take the focus in a dialog, before any box that only scrolls. */
 const stopsIn = (dialog: Element): readonly Element[] => [
-  ...dialog.querySelectorAll('input,button,a,[tabindex]:not([tabindex="-1"],.v,.w)'),
+  ...dialog.querySelectorAll('input,textarea,button,a,[tabindex]:not([tabindex="-1"],.v,.w)'),
   ...dialog.querySelectorAll('[tabindex="0"]:is(.v,.w)'),
 ];
 function rewind(top: HTMLElement): void {

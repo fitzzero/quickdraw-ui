@@ -83,6 +83,18 @@ const mistakes: readonly Mistake[] = [
     `Property 'on' does not exist on type 'Said<"field", "says", false>'.`,
   ],
   [
+    "lines for words that nobody types",
+    `Hint: text("Hello").lines(3),`,
+    1,
+    `Property 'lines' does not exist on type 'Said<"text", "says", false>'.`,
+  ],
+  [
+    "how many lines a field has, without its brackets",
+    `Name: field("Name").lines.rest,`,
+    1,
+    `Property 'rest' does not exist on type '(count: number) => Said<"field", "says" | "high", false>'.`,
+  ],
+  [
     "a kind that doesn't exist",
     `Save: buton("Save"),`,
     1,
@@ -110,7 +122,7 @@ const mistakes: readonly Mistake[] = [
     "a word without its brackets",
     "Main: column.wide.rest,",
     1,
-    `Property 'rest' does not exist on type '(size: number) => Holder<"column", never>'.`,
+    `Property 'rest' does not exist on type '(size: number) => Holder<"column", "wide">'.`,
   ],
   [
     "brackets behind a word that has none",
@@ -233,6 +245,36 @@ const mistakes: readonly Mistake[] = [
     1,
     `Property '"Home.Side: can't take the rest and sit at the left: it's as wide as all the room there is"' is missing in type`,
   ],
+  [
+    "rest and a height in a column",
+    `Home: screen({\n  Bar: row.rest.high(64),\n}),`,
+    1,
+    `Property '"Home.Bar: can't take the rest and have a size: it's as high as all the room there is"' is missing in type`,
+  ],
+  [
+    "rest and a width in a row",
+    `Home: screen({\n  Bar: row({ Name: text.wide(80).rest }),\n}),`,
+    1,
+    `Property '"Home.Bar.Name: can't take the rest and have a size: it's as wide as all the room there is"' is missing in type`,
+  ],
+  [
+    "rest and lines in a column",
+    `Home: screen({\n  About: field("About").rest.lines(6),\n}),`,
+    1,
+    `Property '"Home.About: can't take the rest and have a size: it's as high as all the room there is"' is missing in type`,
+  ],
+  [
+    "rest in a page that scrolls",
+    `Home: screen.scrolls({\n  Hint: text.rest,\n}),`,
+    1,
+    `Property '"Home.Hint: can't take the rest: in a box that scrolls, there is no end to the room"' is missing in type`,
+  ],
+  [
+    "rest in a list that scrolls from the end",
+    `Home: screen({\n  List: column.rest.scrollsFromTheEnd({ Hint: text.rest }),\n}),`,
+    1,
+    `Property '"Home.List.Hint: can't take the rest: in a box that scrolls, there is no end to the room"' is missing in type`,
+  ],
 ];
 it.each(mistakes)("refuses %s", (_, boxes, line, says) => {
   const [first] = compile(boxes);
@@ -240,11 +282,14 @@ it.each(mistakes)("refuses %s", (_, boxes, line, says) => {
   expect(first?.line).toBe(line);
 });
 
-it("lets a box take the rest and sit at a side in the other direction", () => {
+it("lets a box take the rest and sit at a side or have a size in the other direction", () => {
   expect(
     compile(`Home: screen({
   Bar: row.rest.at("left"),
   Strip: row({ Side: column.rest.at("top"), End: box.rest.at("bottom") }),
+  Wide: row.rest.wide(280),
+  Line: row({ High: column.high(64).rest, Draft: field("Draft").rest.linesUpTo(5) }),
+  List: column.rest.scrolls({ Row: row.many({ Name: text.rest }) }),
 }),`),
   ).toEqual([]);
 });
@@ -297,7 +342,9 @@ it.each([
   // Only what somebody can use can be disabled, and a field is never on.
   ['button("Save").', `${FACTS} row column on disabled example`],
   ["toggle.row.", `${FACTS} states on disabled`],
-  ["field.", `${FACTS} row column disabled`],
+  ["field.", `${FACTS} row column disabled lines linesUpTo`],
+  ['field("Name").linesUpTo(5).', `${FACTS} row column disabled lines linesUpTo example`],
+  ["field.row.", `${FACTS} states disabled lines linesUpTo`],
   ['text("Hello").', `${FACTS} row column example`],
   // Once is enough, and without words there is none.
   ['text("Hello").wide(90).example.', `${FACTS} row column`],
@@ -363,6 +410,9 @@ it("takes what the drawing asks for, short or as an object", () => {
   // Escape, or a press beside it.
   const closing = VALUES.Ask.replace(/ }$/, ", onClose: go }");
   expect(fillChats({ Ask: closing })).toEqual([]);
+  // A field can also hear of its keys, and that somebody has left it.
+  const hearing = VALUES.Ask.replace("says", "onEnter: go, onEscape: go, onLeave: go, says");
+  expect(fillChats({ Ask: hearing })).toEqual([]);
   const others = {
     New: '{ onPress: null, says: "New chat" }',
     List: '["empty"]',
@@ -370,6 +420,15 @@ it("takes what the drawing asks for, short or as an object", () => {
     Ask: "null",
   };
   expect(fillChats(others)).toEqual([]);
+  // `null` says that nobody can use something now. For a field, that's what happens when somebody types.
+  const off = VALUES.Ask.replace("onType: go", "onType: null");
+  expect(fillChats({ Ask: off })).toEqual([]);
+  const Name = (type: string): string =>
+    `const go = (): void => undefined;
+const Off = drawing({ Off: screen({ Name: field("Name")${type}, Say: field("Say").linesUpTo(5) }) });
+fill(Off, "Off", { Name: { value: "", onType: null }, Say: { value: "", onType: null, onEnter: go } });\n`;
+  expect(check(Name(""))).toEqual([]);
+  expect(check(Name(".disabled"))).toEqual([]);
 });
 
 const TYPE = `'{ New: Button; `;
@@ -427,6 +486,12 @@ const wrongValues: readonly WrongValue[] = [
     { Ask: '{ Topic: { value: "", onType: go } }' },
     4,
     "Property 'says' is missing in type '{ value: string; onType: () => void; }' but required in type",
+  ],
+  [
+    "a field without a word about what happens when somebody types",
+    { Ask: '{ Topic: { value: "", says: "Chat title" } }' },
+    4,
+    "Property 'onType' is missing in type '{ value: string; says: string; }' but required in type",
   ],
 ];
 it.each(wrongValues)("refuses %s", (_, values, line, says) => {

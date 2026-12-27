@@ -288,3 +288,81 @@ Close -> Words only: closes
   await page.getByRole("button", { name: "Open words" }).click();
   await expect(page.locator("dialog[open] .w")).toBeFocused();
 });
+
+for (const isPlain of [false, true]) {
+  test(`above a phone's keys, a list makes room for a field that grows (drawn by the ${isPlain ? "browser" : "engine"})`, async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error.stack ?? error)));
+    page.on("console", (said) => {
+      if (said.text().includes("apart")) {
+        errors.push(said.text());
+      }
+    });
+    await page.setViewportSize(WINDOWS.phone);
+    const cover = await keyboardOf(page);
+    const people = Array.from({ length: 14 }, (_, k) => `      Person ${k + 1}: 44 high`);
+    const text = `Home: screen, 390 x 844
+  Open: button "Open"
+  Share: 340 wide, over Home, middle
+    Heading: title "Share it"
+    People: scrolls
+${people.join("\n")}
+    Message: field "Say something", up to 5 lines
+    Send: button "Send"
+
+Open -> Share: opens
+Send -> Share: closes
+`;
+    await playInApp(page, text, "Home", [390, 844]);
+    if (isPlain) {
+      await page.evaluate(() => (window as unknown as { tried: TriedLab }).tried.setPlain(true));
+      await expect(page.locator(".qd > canvas")).toBeHidden();
+    }
+    await page.getByRole("button", { name: "Open", exact: true }).click();
+    const field = page.getByRole("textbox", { name: "Say something" });
+    await expect(field).toBeFocused();
+    await cover(364);
+    const bottom = 844 - 364;
+    const things = [
+      page.getByRole("heading", { name: "Share it" }),
+      field,
+      page.getByRole("button", { name: "Send", exact: true }),
+    ];
+    const list = page.locator("dialog[open] .v");
+    const highOf = async (one: typeof field): Promise<number> =>
+      (await one.boundingBox())?.height ?? 0;
+    const expectInSight = async (says: string): Promise<void> => {
+      for (const thing of things) {
+        const box = await thing.boundingBox();
+        expect(box?.y ?? -1, says).toBeGreaterThanOrEqual(0);
+        expect((box?.y ?? 0) + (box?.height ?? 999), says).toBeLessThanOrEqual(bottom);
+      }
+      // The line that somebody writes right now is the last one, and none of it is cut off.
+      const below = await field.evaluate(
+        (one) => one.scrollHeight - one.clientHeight - one.scrollTop,
+      );
+      expect(Math.abs(below), says).toBeLessThanOrEqual(1);
+    };
+    await expect.poll(() => highOf(list)).toBeLessThan(14 * 44);
+    await expectInSight("before the first line");
+    let [wasField, wasList] = [await highOf(field), await highOf(list)];
+    for (let line = 1; line <= 5; line++) {
+      if (line > 1) {
+        await page.keyboard.press("Shift+Enter");
+      }
+      await page.keyboard.type(`Line ${line}`);
+      await expectInSight(`line ${line}`);
+      const [now, room] = [await highOf(field), await highOf(list)];
+      // The dialog is as high as it can be already. So whatever the field takes, the list gives.
+      expect(room - wasList, `line ${line}`).toBeCloseTo(wasField - now, 0);
+      expect(now > wasField, `line ${line}`).toBe(line > 1);
+      [wasField, wasList] = [now, room];
+    }
+    expect(wasList).toBeGreaterThan(0);
+    // A frame later, the engine has laid it out as well. It would say if it came to other numbers.
+    await page.waitForTimeout(200);
+    expect(errors).toEqual([]);
+  });
+}

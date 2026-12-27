@@ -72,7 +72,9 @@ export function alone(tree: Tree, paths: readonly string[]): Tree {
       { onlyIn: undefined },
     ),
   );
-  const all: Tree = { boxes: [...boxes, ...pages.map((page) => repeating(page, at))], arrows };
+  // Something in there can stand at a box of a part that doesn't come along, because nobody shows it here.
+  const others = pages.map((page) => mapBox(onItsOwn(page, page.name, comes), at));
+  const all: Tree = { boxes: [...boxes, ...others], arrows };
   const last = pages.reduce((so, page) => change(so, away(so, page.name).changes).tree, all);
   const { boxes: named, arrows: left } = change(
     last,
@@ -93,12 +95,6 @@ export function alone(tree: Tree, paths: readonly string[]): Tree {
     arrows: left,
   };
 }
-/** A page of which some part repeats something in the box itself. That's the one that goes along. */
-const repeating = (box: Box, at: (address: string) => string): Box => ({
-  ...box,
-  ...(box.same !== undefined && { same: at(box.same) }),
-  ...(box.inside && { inside: box.inside.map((one) => repeating(one, at)) }),
-});
 /** What lies over something that isn't here lies over all of this, and beside something that isn't here is nothing. */
 function onItsOwn(box: Box, top: string, isHere: (address: string) => boolean, isTop = true): Box {
   const { over, near, inside = [] } = box;

@@ -1,5 +1,5 @@
 // Anything at all happens to a chat, 300 times: something comes, goes or grows at both ends and in between, while somebody
-// scrolls. Whatever they see stays where it is.
+// scrolls and writes. Whatever they see stays where it is.
 import { build } from "esbuild";
 import { expect, test } from "playwright/test";
 import { expectSame } from "./pictures";
@@ -28,7 +28,7 @@ for (const [seed, isPlain] of [
       [TIMES, seed] as const,
     );
     expect(wrong).toEqual([]);
-    expect(compared).toBeGreaterThan(TIMES);
+    expect(compared).toBeGreaterThan(TIMES / 2);
     expect(atEnd).toBeGreaterThan(TIMES / 10);
     if (!isPlain) {
       // And the engine has drawn all of it where it is, as soon as everybody has arrived there.

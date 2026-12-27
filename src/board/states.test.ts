@@ -4,7 +4,7 @@ import { drop } from "#board/drop";
 import { MEANS } from "#board/fixture";
 import { land } from "#board/land";
 import { type Laid, layPage, numberOf, pathOf, rectOf, statesAt } from "#board/lay";
-import { inHand } from "#web/board/sheets";
+import { inHand } from "#web/board/in-hand";
 import type { Rect } from "#board/rect";
 import {
   alwaysThere,

@@ -43,6 +43,8 @@ export class List {
   /** The rows that one sees, as `see` was told. */
   seen: readonly Part[] = [];
   private given = NOTHING;
+  /** The items that these have replaced. */
+  private old: readonly Item[] = [];
   private readonly items = new WeakMap<Part, Item>();
   constructor(cells: Cells, pitch = 0) {
     this.cells = cells;
@@ -73,6 +75,11 @@ export class List {
   numberOf(id: Id): number {
     return this.all.findIndex((item) => idOf(item) === id);
   }
+  /** Whether a row shows an item that came with the last ones. In a long list, a row also comes because one sees it now. */
+  isNew(row: Part): boolean {
+    const id = this.idOf(row);
+    return !this.old.some((item) => idOf(item) === id);
+  }
 
   /** Takes what `each` gave. Says which rows have to run: new ones, and those that show something else. */
   give(given = NOTHING): readonly Part[] {
@@ -81,6 +88,7 @@ export class List {
     const isShared = shared === before.shared;
     const last = items === before.items ? undefined : items.at(-1);
     this.hasNewEnd = last !== undefined && this.numberOf(idOf(last)) < 0;
+    this.old = given.items === before.items ? this.old : this.all;
     this.given = given;
     if (isShared && given.items === before.items) {
       return [];
@@ -244,14 +252,18 @@ interface Run {
 }
 /**
  * Which of these rows went elsewhere. They stand here in their order from before, with their new numbers.
- * As many as possible stayed: those that still follow each other.
+ * As many as possible stayed: those that still follow each other. When two change places, either could have. Then it's the
+ * second one that stayed. For whoever asks from the end, with all numbers below zero, it's the first.
  */
-export function elsewhere(rows: readonly Part[]): ReadonlySet<Part> {
+export function elsewhere(
+  rows: readonly Part[],
+  numberOf = ({ number }: Part): number => number,
+): ReadonlySet<Part> {
   // For each length the best run so far: the one that ends with the lowest number.
   const runs: Run[] = [];
   for (const row of rows) {
     let length = runs.length;
-    while (length > 0 && (runs[length - 1] as Run).row.number > row.number) {
+    while (length > 0 && numberOf((runs[length - 1] as Run).row) > numberOf(row)) {
       length--;
     }
     runs[length] = { row, before: runs[length - 1] };

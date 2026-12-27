@@ -13,7 +13,7 @@ import {
 import type { Part } from "#engine/given";
 import { type Cell, isBlock, leastOf } from "#engine/page";
 import { anchorOf } from "#twin/beside";
-import { hasCursor, outwards } from "#web/focus";
+import { focusedIn, outwards } from "#web/focus";
 import type { Spot, Twin } from "#web/twin";
 
 /** The page, and every row in which something can stand at another box. */
@@ -152,7 +152,8 @@ export class Stands {
     const isSeen = homes.every((home, k) => isInSight(boxes[k] as Spans, viewsAround(home, zoom)));
     const isWhole = isSeen && homes.length === cell.stands?.length;
     const before = this.placed.get(element) ?? NOWHERE;
-    setAway(spot.part, spot.at, !isWhole && !hasCursor(root, element));
+    // Whoever is in there goes on, wherever somebody else has moved its button.
+    setAway(spot.part, spot.at, !isWhole && !element.contains(focusedIn(root)));
     if (spot.part.away.has(spot.at)) {
       this.write(element, { ...before, visibility: "hidden" });
       return;

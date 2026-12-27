@@ -10,6 +10,7 @@ import { seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import type { Place } from "#web/try";
 
+export { seenRect };
 /** A box by its address, one of its states, or the words of an arrow by its name. */
 export function whereSeen(surface: Surface, at: string): Rect | undefined {
   const box = where(surface, at);

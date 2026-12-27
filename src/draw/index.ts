@@ -35,6 +35,7 @@ export type {
   Plain,
   PlainField,
   Says,
+  SaysField,
   SaysTurned,
   SaysUsed,
   Screen,

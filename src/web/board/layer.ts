@@ -24,9 +24,16 @@ export interface AboutBox {
   readonly remark: string;
   /** The address of the part that it repeats. */
   readonly part: string | undefined;
+  readonly made: AsPart | undefined;
   readonly canStand: (spots: Spots) => boolean;
   /** The board knows another place for it. */
   readonly hasOthers: boolean;
+}
+/** What one can do with it as a part: make one out of it, or go to the pages that show it. */
+export interface AsPart {
+  readonly says: string;
+  readonly does: string;
+  readonly icon: Icon;
 }
 const isField = (target: EventTarget | null): boolean =>
   target instanceof Element && target.matches("input, textarea");
@@ -137,10 +144,16 @@ export class Layer {
   }
   /** Only these lines are there. The empty name is that of the lines between them. */
   private only(isThere: Readonly<Record<string, boolean>>, hasName = true): void {
-    this.lines.name.element.hidden = !hasName;
+    const { lines, element } = this;
+    const isPressed = lines.made.matches(":focus");
+    lines.name.element.hidden = !hasName;
     this.count.hidden = true;
     for (const [name, line] of this.byName) {
       line.hidden = isThere[name] !== true;
+    }
+    if (isPressed && isThere["made"] !== true) {
+      // It made a part, and has nothing more to do. The way to that part stands there now.
+      (isThere["part"] === true ? lines.part : element).focus({ preventScroll: true });
     }
   }
   /** An arrow is called by what it does, and it stands from one box to another. */
@@ -158,33 +171,49 @@ export class Layer {
     this.only({ words: true }, false);
   }
   /** What all of them have in common. A change there changes all of them. */
-  showSeveral({ says, names, about }: AboutSeveral): void {
+  showSeveral({ says, names, about, made }: AboutSeveral): void {
     this.head("several", says, names);
     this.copy.hidden = true;
     this.only(
       {
-        ...{ kind: about !== undefined, size: about !== undefined },
+        ...{ kind: about !== undefined, size: about !== undefined, made: made !== undefined },
         ...{ screens: about?.screens.length !== 0, flags: about?.flags.length !== 0 },
       },
       false,
     );
     [this.count.textContent, this.count.hidden] = [says, false];
+    this.showMade(made);
     if (about) {
       fillAll(this.lines, this.ways, about);
     }
   }
   show(all: AboutBox): void {
-    const { path, box, stands, isSpoken, isRow, looks, states, flags, others } = all.about;
+    const { path, box, stands, isSpoken, isRow, looks, states, flags, others, lines } = all.about;
     this.lines.name.element.setAttribute("aria-label", "Name");
     this.head(box.kind ?? "box", box.name, path);
     this.fill(all);
     this.only({
       ...{ "": true, kind: true, size: true, remark: true, flags: flags.length > 0 },
       ...{ part: all.part !== undefined, words: isSpoken },
-      ...{ rows: isRow !== undefined, looks: looks !== undefined },
+      ...{ rows: isRow !== undefined, looks: looks !== undefined, lines: lines !== undefined },
       ...{ screens: box.kind === "screen", places: stands !== undefined },
       ...{ state: states !== undefined, more: others.length > 0 },
+      made: all.made !== undefined,
     });
+    this.showMade(all.made);
+  }
+  private showMade(made: AsPart | undefined): void {
+    const { lines } = this;
+    if (made) {
+      const { says, does, icon } = made;
+      const [sign, words] = lines.made.children;
+      if (sign && lines.made.dataset["icon"] !== icon) {
+        [lines.made.dataset["icon"], sign.outerHTML] = [icon, iconOf(icon)];
+      }
+      words?.replaceChildren(says);
+      lines.made.title = does;
+      lines.made.setAttribute("aria-label", says);
+    }
   }
   private fill({ about, remark, part = "", canStand, hasOthers }: AboutBox): void {
     const { lines, ways } = this;
@@ -199,6 +228,9 @@ export class Layer {
     lines.looks.show((looks?.states ?? []).map((id) => ({ id, says: id, isOn: id === looks?.is })));
     lines.newLook.show("", "New state");
     lines.sizes.forEach((one, way) => one.show(sizes[way as 0 | 1], box.kind));
+    if (about.lines) {
+      lines.count.show(about.lines);
+    }
     const screens = Object.keys(SCREENS) as readonly Screen[];
     lines.screens.show(screens.map((id) => ({ id, says: id, isOn: isScreen(box, id) })));
     if (stands) {

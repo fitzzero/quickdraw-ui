@@ -140,6 +140,11 @@ test("in a longer document, the browser moves that", async ({ page }) => {
   await page.keyboard.press("PageDown");
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
   expect(await topOf(page, page.locator(".v"))).toBe(0);
+  // From a field, not every browser does that. But no list goes along with it.
+  await page.getByRole("textbox").first().focus();
+  await page.keyboard.press("PageDown");
+  await page.waitForTimeout(300);
+  expect(await topOf(page, page.locator(".v"))).toBe(0);
 });
 
 test("whoever presses twice gets twice as far", async ({ page }) => {
@@ -187,6 +192,7 @@ test("in a dialog that scrolls as a whole, Page Down moves it from a button or a
     Heading: title "Long dialog"
     First: button "First"
     Topic: field "Subject"
+    Story: field "Story", up to 4 lines
     Block 1: 300 high
     Block 2: 300 high
     Done: button "Done"
@@ -202,10 +208,18 @@ Done -> Ask: closes
   await expect(page.getByRole("button", { name: "First" })).toBeFocused();
   await page.keyboard.press("PageDown");
   await expect.poll(() => view.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(100);
-  await view.evaluate((el) => {
-    el.scrollTop = 0;
-  });
-  await page.getByRole("textbox", { name: "Subject" }).focus();
-  await page.keyboard.press("PageDown");
-  await expect.poll(() => view.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(100);
+  // From both kinds of fields it's one page, whether a browser moves something for them by itself or not.
+  const one = await pageOf(view);
+  for (const name of ["Subject", "Story"]) {
+    await view.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await page.getByRole("textbox", { name }).focus();
+    // With its next picture, Firefox still brings a field into sight that has just got the focus.
+    await drawn(page);
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => topOf(page, view), name).toBeCloseTo(one, 0);
+    await page.waitForTimeout(300);
+    expect(await topOf(page, view), name).toBeCloseTo(one, 0);
+  }
 });

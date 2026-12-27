@@ -15,6 +15,7 @@ import {
   resolveBox,
   seedOnNotes,
 } from "#board/line-notes";
+import { placesFor, rowOfParts } from "#board/parts-row";
 import { end, type Point, type Rect, size, spanOf } from "#board/rect";
 import { clusterRows, laySpots, type Lies, rowsFromSpots, type Spot, wordsSize } from "#board/rows";
 import {
@@ -36,7 +37,7 @@ import {
 import { splitBoardLines, splitColonFree, splitQuotedClause, unquote } from "#board/split-lines";
 import type { Beside } from "#board/wire";
 import { change } from "#bones/lines";
-import type { Box, Tree } from "#bones/tree";
+import { type Box, isForPages, type Tree } from "#bones/tree";
 import { bare, head, split } from "#bones/words";
 
 export interface Wrong {
@@ -161,7 +162,24 @@ function materializeFresh(ctx: Ctx, spot: Spot): void {
   }
 }
 
+/** A new part lies beside the others, when there is a row of them. */
+function placeFreshParts(ctx: Ctx): void {
+  const { tree, fresh, newId } = ctx;
+  const active = activeOf(ctx);
+  const boxes = new Set(tree.boxes.filter(isForPages).map(({ name }) => name));
+  const parts = [...fresh].filter(({ key }) => boxes.has(key));
+  if (parts.length === 0 || !rowOfParts(tree, active)) {
+    return;
+  }
+  const all = parts.map(({ key, wide, high }) => ({ name: key, wide, high }));
+  const { places = {} } = placesFor(tree, active, all, newId);
+  for (const spot of parts) {
+    [spot.x, spot.y] = places[spot.key] ?? [spot.x, spot.y];
+    fresh.delete(spot);
+  }
+}
 function placeRemainingFresh(ctx: Ctx): void {
+  placeFreshParts(ctx);
   if (ctx.fresh.size === 0) {
     return;
   }

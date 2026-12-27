@@ -5,6 +5,7 @@ import { endAt, FINGER } from "#web/board/aim";
 import { put } from "#web/board/make";
 import { Offer } from "#web/board/offer";
 import type { Desk, Find, Press } from "#web/board/press";
+import { goToPart } from "#web/board/uses";
 import type { Surface } from "#web/board/surface";
 import { arrowFrom } from "#web/board/take";
 import { nameAt } from "#web/board/take-several";
@@ -77,13 +78,15 @@ export class Clicks {
     }
   }
   /** What stands on the edge of a box is there for a press. Says whether this was one of those. */
-  private turns({ state, rule }: Press): boolean {
+  private turns({ state, sign, rule }: Press): boolean {
     if (state && !state.isShown) {
       this.surface.choose(state.path, state.to);
+    } else if (sign !== undefined) {
+      goToPart(this.surface, sign);
     } else if (rule) {
       this.offer.take(rule);
     }
-    return state !== undefined || rule !== undefined;
+    return (state ?? sign ?? rule) !== undefined;
   }
   private select(press: Press, when: number): void {
     const { surface, desk } = this;

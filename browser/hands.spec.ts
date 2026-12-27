@@ -148,6 +148,7 @@ test("one hears and sees what is on, and what is disabled takes neither focus no
       - switch "Blink" [checked=false] [disabled]
       - paragraph: For owners only
       - textbox "Team name" [disabled]
+      - textbox "A few words about you"
       - link "Home"
       - link "You"
       - link "Shop" [disabled]
@@ -158,11 +159,14 @@ test("one hears and sees what is on, and what is disabled takes neither focus no
   // Safari goes to buttons and links with Tab only for those who have asked it to.
   if (browserName !== "webkit") {
     const met: string[] = [];
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 7; k++) {
       await page.keyboard.press("Tab");
-      met.push(await page.locator(":focus").innerText());
+      const focused = page.locator(":focus");
+      met.push((await focused.getAttribute("placeholder")) ?? (await focused.innerText()));
     }
-    expect(met).toEqual(["Mine", "Team", "Mute", "Louder at night", "Home", "You"]);
+    expect(met).toEqual([
+      ...["Mine", "Team", "Mute", "Louder at night", "A few words about you", "Home", "You"],
+    ]);
     await page.locator(":focus").blur();
   }
   const before = await both(page);
@@ -174,7 +178,7 @@ test("one hears and sees what is on, and what is disabled takes neither focus no
     expect((await both(page)).engine.equals(before.engine), name).toBe(true);
     await page.mouse.up();
   }
-  await main.getByRole("textbox").click({ force: true });
+  await main.getByRole("textbox", { name: "Team name" }).click({ force: true });
   await page.keyboard.type("The Owls");
   expect((await both(page)).engine.equals(before.engine)).toBe(true);
   expect(page.url()).toBe(address);

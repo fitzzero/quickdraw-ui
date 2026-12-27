@@ -18,15 +18,18 @@ type Change = Pick<How, "to">;
 const ROUNDS = 6;
 /** Whatever somebody does in here is only for the page, and not for the board around it. */
 const OWN = ["keyup", "copy", "cut", "paste"] as const;
+const isTyping = (target: EventTarget | null): target is HTMLElement =>
+  target instanceof HTMLElement && target.matches("input,textarea");
 const usesKey = ({ key, target, defaultPrevented }: KeyboardEvent): boolean =>
   defaultPrevented ||
-  (key !== "Escape" && target instanceof HTMLInputElement) ||
+  (key !== "Escape" && isTyping(target)) ||
   ((key === "Enter" || key === " ") &&
     target instanceof Element &&
     Boolean(target.closest("button,a")));
 
 export class TriedPage {
   private readonly onLeave: (() => void) | undefined;
+  private readonly leastOf: Try["leastOf"];
   private readonly over = new AbortController();
   private readonly trial: Trial;
   private readonly shell: Shell;
@@ -40,13 +43,15 @@ export class TriedPage {
   private readonly places = new Places();
   /** So many pages one had come through at that time. */
   private depth: number;
+  /** How high a field was after the last letter that somebody has typed there. */
+  private readonly highs = new WeakMap<Element, number>();
 
   constructor(
     home: HTMLElement,
-    { tree, page, skin, stateOf, from, cover, onThere, onLeave }: Try,
+    { tree, page, skin, stateOf, leastOf, from, cover, onThere, onLeave }: Try,
   ) {
     const { signal } = this.over;
-    [this.skin, this.onLeave] = [skin, onLeave];
+    [this.skin, this.onLeave, this.leastOf] = [skin, onLeave, leastOf];
     this.shell = new Shell(home, { skin, cover }, onLeave, signal);
     const { edge, frame, root } = this.shell;
     const onSay = (what: string): void => edge.say(what);
@@ -116,7 +121,7 @@ export class TriedPage {
   private hold(): void {
     const [first] = this.page.cells;
     if (first) {
-      this.frame.hold(first.box);
+      this.frame.hold(first.box, this.leastOf?.(first.box.name));
     }
   }
   /**
@@ -143,7 +148,7 @@ export class TriedPage {
       for (const view of this.views.filter((one) => !views.includes(one))) {
         view.scrollTop = 0;
       }
-    } else if (now === "changed" && focused instanceof HTMLInputElement) {
+    } else if (now === "changed" && isTyping(focused)) {
       // The keyboard of a phone may have come up. One still sees where one types.
       focused.scrollIntoView({ block: "nearest" });
     }
@@ -188,9 +193,11 @@ export class TriedPage {
   // --- around the page
 
   private listen(root: ShadowRoot, signal: AbortSignal): void {
-    const { edge } = this.shell;
+    const { edge, frame } = this.shell;
     const on = (name: string, then: (event: Event) => void, capture = false): void =>
       root.addEventListener(name, then, { capture, signal });
+    // A field can get higher with what somebody writes. By now it is, because the player has heard of it before.
+    frame.page.addEventListener("input", ({ target }) => this.grow(target), { signal });
     on("keydown", (event) => this.key(event as KeyboardEvent));
     // Nothing may have the focus. Then a key goes to the whole document, and the player has seen it before.
     document.addEventListener(
@@ -203,7 +210,7 @@ export class TriedPage {
       { signal },
     );
     const keep = (event: Event): void => {
-      if (this.onLeave || event.target instanceof HTMLInputElement) {
+      if (this.onLeave || isTyping(event.target)) {
         event.stopPropagation();
       }
     };
@@ -233,6 +240,14 @@ export class TriedPage {
       true,
     );
     this.frame.room.addEventListener("pointerdown", () => edge.shut(), { signal });
+  }
+  private grow(field: EventTarget | null): void {
+    if (field instanceof HTMLTextAreaElement && this.highs.get(field) !== field.offsetHeight) {
+      this.highs.set(field, field.offsetHeight);
+      this.settle();
+      // All of it stays in sight, and so does the button beside it. A browser only cares about the line with the cursor.
+      field.scrollIntoView({ block: "nearest" });
+    }
   }
   /** Escape closes what is in front first. Without a board, unused keys still reach the page around this one. */
   private key(event: KeyboardEvent): void {

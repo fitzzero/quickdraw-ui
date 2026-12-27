@@ -29,8 +29,28 @@ export function markPicked(
     inRing("number");
     nameAgain(over, surface, picked);
   }
+  markOthers(over, surface);
   // They stand on edges as well, so the ring could lie over them.
   markStates(over, surface, words);
+  const { sign = "" } = surface;
+  const [sheet, at] = [surface.sheetNamed(sign.split(".")[0]), sign];
+  const number = sheet && !act ? sheet.glide.numberOf(at) : -1;
+  if (sheet && number >= 0) {
+    over.sign(sheet, cellAt(sheet.glide.goal.page, number));
+  }
+}
+/** So much one sees of a ring around something that isn't selected. */
+const PALE = 0x8c;
+/** What the board asks about, and the box to which somebody has gone from its part. They have a thinner ring. */
+function markOthers(over: Over, surface: Surface): void {
+  const edge = ((over.tint.hand & 0xffffff00) | PALE) >>> 0;
+  for (const path of [...surface.asked(), surface.visited ?? ""]) {
+    const rect = seenRect(surface, path);
+    if (rect) {
+      over.box(rect, { edge, line: 1.5, out: 3, round: 8 * over.view.zoom + 3 });
+      nameAgain(over, surface, path);
+    }
+  }
 }
 /** A ring lies over what stands on the edges there: that of its own box, and that of the one around it. */
 export function nameAgain(over: Over, surface: Surface, box: string): void {

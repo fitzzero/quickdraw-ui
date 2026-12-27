@@ -62,7 +62,7 @@ export class View {
     }
   }
   private scrollers(): readonly Element[] {
-    return [...this.root.querySelectorAll(".v")];
+    return [...this.root.querySelectorAll(".v,.w")];
   }
   /** From now on the engine draws it, as soon as it can, or the browser. Code runs either way. */
   start(isEngine: boolean): void {

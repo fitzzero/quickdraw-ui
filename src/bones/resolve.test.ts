@@ -134,6 +134,13 @@ const mistakes: readonly Mistake[] = [
     { name: "List", high: 300, wide: 200 },
   ],
   [
+    "the rest, and lines in the same direction",
+    [{ name: "Say", kind: "field", rest: true, lines: { upTo: 5 } }],
+    "Home.Say",
+    `"Say" can't take the rest and be up to 5 lines high`,
+    { name: "Say", kind: "field", lines: { upTo: 5 } },
+  ],
+  [
     "the rest, and a place in the same direction",
     [{ name: "List", rest: true, at: "left middle" }],
     "Home.List",
@@ -231,6 +238,25 @@ it.each(mistakes)("leaves out %s", (_, boxes, at, what, left) => {
   expect(entries(tree).find(({ path }) => path === at)?.box).toEqual(left);
   // What is left is in order.
   expect(resolve(tree)).toEqual({ tree, wrong: [] });
+});
+
+it("lets a page and a part that any page can show belong together, and never two screens", () => {
+  const bar: Box = { name: "Bar", inside: [{ name: "More", kind: "button" }] };
+  const at = (to: string): Box => ({ name: "Menu", over: "Home", near: [{ side: "below", to }] });
+  const wrongOf = (part: Box, ...inside: readonly Box[]): readonly string[] => {
+    const page: Box = { name: "Home", kind: "screen", inside };
+    const other: Box = { name: "Shop", kind: "screen", inside: [bar] };
+    return resolve({ boxes: [page, other, part], arrows: [] }).wrong.map(({ what }) => what);
+  };
+  // A menu at a button in there, and a dialog in there over the page.
+  expect(wrongOf(bar, { name: "Bar", same: "Bar" }, at("Bar.More"))).toEqual([]);
+  expect(wrongOf({ ...bar, inside: [{ name: "Sure", over: "Home" }] })).toEqual([]);
+  // The same between two screens, or with a part of a back end.
+  const wrong = [`"Menu" can't stand beside a box of another screen`];
+  expect(wrongOf(bar, at("Shop.Bar.More"))).toEqual(wrong);
+  expect(wrongOf({ ...bar, kind: "service", inside: [{ name: "Job" }] }, at("Bar.Job"))).toEqual(
+    wrong,
+  );
 });
 
 it("finds boxes that lie over, stand beside or repeat each other", () => {
@@ -334,6 +360,7 @@ it("knows when a box can take the rest", () => {
   // The other direction is free.
   expect(wrongIn(inRow, { high: 40, at: "top" })).toEqual([]);
   expect(wrongIn({}, { wide: 40, at: "right" })).toEqual([]);
+  expect(wrongIn(inRow, { kind: "field", lines: 6 })).toEqual([]);
   expect(wrongIn(inRow, { wide: 40 })).toEqual([`"Main" can't take the rest and be 40 wide`]);
   expect(wrongIn(inRow, { at: "top middle" })).toHaveLength(1);
   expect(wrongIn({ scrolls: true }, {})).toEqual([
