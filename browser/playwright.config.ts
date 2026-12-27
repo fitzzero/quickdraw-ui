@@ -25,6 +25,8 @@ export default defineConfig({
   ...(isCi && { workers: Math.max(1, availableParallelism() - 1) }),
   forbidOnly: isCi,
   timeout: 60_000,
+  // Firefox paints without a graphics card on CI, and the first picture of a page has taken longer than five seconds there.
+  expect: { timeout: isCi ? 20_000 : 5_000 },
   reporter: isCi ? [["list"], ["github"]] : [["list"]],
   use: { baseURL: server, locale: "en-US", trace: "retain-on-failure", actionTimeout: 10_000 },
   webServer: { command: "bun run dev", url: server, reuseExistingServer: true },
