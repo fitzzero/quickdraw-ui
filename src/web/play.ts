@@ -462,7 +462,8 @@ class Player implements Stage {
   }
   /** The HTML stays, and its style sheets know both sides already. */
   private changeSkin(): void {
-    this.twin = this.open(this.page);
+    this.update();
+    this.twin.wear(this.sheets.pageIn(this.page, this.skin), () => undefined);
     this.renew();
   }
   /** On paper, words are better than a picture of them, and scrolling boxes open to their full height. */

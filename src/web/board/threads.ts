@@ -226,6 +226,7 @@ export class Threads implements Talking {
     this.leave();
     this.last = talks.at;
     talks.open();
+    this.view.words.clear();
     this.show(false);
   }
   /** The keys belong to the board again. What somebody has written so far stays there. */

@@ -194,6 +194,18 @@ test("one can push the small button along the edge when it lies over something",
   await page.mouse.move(x, -400, { steps: 4 });
   await page.mouse.up();
   await expect(back).toBeInViewport({ ratio: 1 });
+  // A mouse that holds down nothing pushes nothing, also when nobody has heard that it went up.
+  await page.evaluate(() => {
+    const swallow = (event: Event): void => event.stopImmediatePropagation();
+    window.addEventListener("pointerup", swallow, { capture: true, once: true });
+  });
+  const [, top] = await middle();
+  await page.mouse.move(x, top);
+  await page.mouse.down();
+  await page.mouse.move(x, top + 100, { steps: 4 });
+  await page.mouse.up();
+  await page.mouse.move(x, top + 112, { steps: 3 });
+  expect(await middle()).toEqual([x, top + 100]);
 });
 
 test("where nobody can go back to, there is no button for that", async ({ page }) => {

@@ -118,9 +118,6 @@ export class Edge {
 function slide(element: HTMLElement): void {
   let [down, before, by] = [Number.NaN, 0, 0];
   let isPushed = false;
-  const letGo = (): void => {
-    down = Number.NaN;
-  };
   element.addEventListener("pointerdown", ({ clientY, button, pointerId, target }) => {
     [down, before, isPushed] = [button === 0 ? clientY : Number.NaN, by, false];
     if (target instanceof Element) {
@@ -128,8 +125,9 @@ function slide(element: HTMLElement): void {
       target.closest("button")?.setPointerCapture(pointerId);
     }
   });
-  element.addEventListener("pointermove", ({ clientY }) => {
-    const way = clientY - down;
+  element.addEventListener("pointermove", ({ clientY, buttons }) => {
+    // A browser doesn't always say that a hand went up. One that holds down nothing pushes nothing.
+    const way = buttons === 0 ? Number.NaN : clientY - down;
     isPushed ||= Math.abs(way) > SLACK;
     if (isPushed && !Number.isNaN(way)) {
       const most = ((element.offsetParent?.clientHeight ?? 0) - element.offsetHeight) / 2;
@@ -137,8 +135,6 @@ function slide(element: HTMLElement): void {
       element.style.setProperty("--by", `${by}px`);
     }
   });
-  element.addEventListener("pointerup", letGo);
-  element.addEventListener("pointercancel", letGo);
   const stop = (event: Event): void => {
     if (isPushed) {
       // That was no press.

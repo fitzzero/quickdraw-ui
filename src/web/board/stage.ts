@@ -67,6 +67,7 @@ export class Stage {
     onDensity(() => this.wake(), parts.signal);
     onPaper(canvas, surface, () => this.paint, parts.signal);
     const onLost = (): void => {
+      this.stopWarm();
       this.painter = undefined;
     };
     this.card = new Card(canvas, { onLost, onBack: () => this.renew(this.paint) }, parts.signal);

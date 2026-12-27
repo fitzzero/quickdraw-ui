@@ -3,7 +3,7 @@ import { Copy } from "#board/copy";
 import { Room } from "#board/room";
 import type { Beside, Sent, Start, Stroke, Who } from "#board/wire";
 import type { Change } from "#bones/act";
-import { join } from "#bones/address";
+import { isIn, join } from "#bones/address";
 import type { Where } from "#bones/edit";
 import { resolve } from "#bones/resolve";
 import { writeText } from "#bones/text";
@@ -186,6 +186,21 @@ function randomChange(d: Dice, current: Tree, fewNames: boolean): Change {
   return { do: d.chance(0.6) ? "connect" : "disconnect", arrow };
 }
 
+function moveAndRemove(d: Dice, current: Tree): readonly Change[] | undefined {
+  const inner = entries(current).filter(({ parent }) => parent !== undefined);
+  const holders = inner.filter(({ box }) => box.kind === undefined);
+  if (inner.length < 2 || holders.length === 0) {
+    return undefined;
+  }
+  const [child, holder] = [d.pick(inner), d.pick(holders)];
+  return child.path !== holder.path && !isIn(holder.path, child.path)
+    ? [
+        { do: "move", box: child.path, into: holder.path },
+        { do: "remove", box: holder.path },
+      ]
+    : undefined;
+}
+
 const PEOPLE: readonly Who[] = [
   { id: "ada", name: "Ada" },
   { id: "ben", name: "Ben" },
@@ -254,9 +269,12 @@ function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: S
       page.undo(d.chance(0.25));
       return;
     }
-    const list = d.chance(0.15)
-      ? []
-      : Array.from({ length: d.upTo(3) }, () => randomChange(d, page.shown, fewNames));
+    const pair = d.chance(0.12) ? moveAndRemove(d, page.shown) : undefined;
+    const list =
+      pair ??
+      (d.chance(0.15)
+        ? []
+        : Array.from({ length: d.upTo(3) }, () => randomChange(d, page.shown, fewNames)));
     const beside = randomBeside(d, page, k);
     if (list.length === 0 && !beside) {
       return;
@@ -528,6 +546,36 @@ function randomMarkedChange(d: Dice, page: Copy, nextMark: () => number): Change
   return { do: "remove", box: spot.path, ...(d.chance(0.5) && { ifEmpty: true as const }) };
 }
 
+interface TrackedPin {
+  readonly mark: number;
+  readonly path: string;
+  readonly at: number;
+}
+
+function recordPin(d: Dice, room: Room, pins: TrackedPin[]): void {
+  if (pins.length >= 24) {
+    return;
+  }
+  const marked = [...collectMarked(room.tree).entries()].filter(([mark]) => mark > 1);
+  if (marked.length > 0) {
+    const [mark, box] = d.pick(marked);
+    pins.push({ mark, path: box.path, at: room.n });
+  }
+}
+
+function checkPins(room: Room, pins: readonly TrackedPin[]): void {
+  const finalMarked = collectMarked(room.tree);
+  for (const pin of pins) {
+    const spot = room.follow(pin.path, pin.at);
+    expect("on" in spot ? spot.on : undefined).toBe(finalMarked.get(pin.mark)?.path);
+  }
+}
+
+function randomMarkedStroke(d: Dice, page: Copy, nextMark: () => number): readonly Change[] {
+  const pair = d.chance(0.15) ? moveAndRemove(d, page.shown) : undefined;
+  return pair ?? [randomMarkedChange(d, page, nextMark)];
+}
+
 function runOwnerRounds(
   seed: number,
   rounds: number,
@@ -551,6 +599,7 @@ function runOwnerRounds(
       | { readonly refused: string; readonly taken: boolean }
     )[][] = [[], [], []];
     const lastOwner = new Map<string, string>();
+    const pins: TrackedPin[] = [];
 
     const send = (k: number): void => {
       const sent = pages[k]?.next();
@@ -568,6 +617,7 @@ function runOwnerRounds(
       const { stroke, isTaken } = room.take(sent, who);
       if (stroke) {
         watchOwnerStroke(lastOwner, violations, stroke, before, room.tree);
+        recordPin(d, room, pins);
         for (const line of down) {
           line.push({ stroke });
         }
@@ -611,7 +661,7 @@ function runOwnerRounds(
           room.hold({ box: d.pick(inner).path, does: "types" }, who, page.page);
         }
       } else if (page && d.chance(0.3)) {
-        page.make([randomMarkedChange(d, page, nextMark)]);
+        page.make(randomMarkedStroke(d, page, nextMark));
       } else {
         d.pick([send, take, hear])(k);
       }
@@ -624,6 +674,7 @@ function runOwnerRounds(
       }
       settle();
     }
+    checkPins(room, pins);
   }
 
   return { undos, violations: Object.fromEntries(violations) };

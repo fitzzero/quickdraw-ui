@@ -93,7 +93,7 @@ export class DrawBox implements Act {
     return !this.isLine && Math.min(drawn.wide, drawn.high) * surface.view.zoom > LEAST;
   }
   get isBusy(): boolean {
-    return this.isBox && (this.searched !== this.to || this.snapping.isStale);
+    return this.isBox && (this.searched !== this.to || this.finder.isBusy || this.snapping.isStale);
   }
   move([x, y]: Point): void {
     const { corner, slack, snapping } = this;
