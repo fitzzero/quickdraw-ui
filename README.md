@@ -86,6 +86,18 @@ play(element, chats, { skin: bones });
 - **Give the rows of a long list a height,** such as `row.many.high(72)`. From 200 rows on, only those around what one sees exist then, so a list of 1,000 costs no more than one of 200. That works for rows below each other. The browser's own search only finds words in rows that exist.
 - **While you develop, let the page say what is wrong with it:** `play(element, chats, { skin: bones, checks: watch(console.warn) })`, with `watch` from `/checks`. It names rows that run for nothing, a button without words, and a style sheet that reaches in. Leave it out of what you ship.
 - **An app that keeps its state somewhere else** hands over a page instead of a screen: `const page = play(element, fill(...), { skin: bones })`, and then `page.show(fill(...))` for every change.
+- **Whoever goes back to a page is where they were,** at the same row and with the same thing in focus, when the app keeps `page.place()` with the address. That's plain data. The rows can come up to two seconds later, and others can have come above them. Whoever goes on begins at the start of the next page, with the focus on its title, and what both pages have stays where it is, such as the list in a sidebar. `page.show(next, { skin })` brings another look along, in the same picture.
+
+```ts
+function go(address: string): void {
+  history.replaceState(page.place(), "");
+  history.pushState(null, "", address);
+  page.show(pageAt(address), { at: "start" });
+}
+addEventListener("popstate", ({ state }) => {
+  page.show(pageAt(location.pathname), { at: state ?? "start" });
+});
+```
 
 `bones` is the first skin. A look says more: colors that run into each other, shadows, light, and what happens below the mouse. It's one object for one drawing:
 

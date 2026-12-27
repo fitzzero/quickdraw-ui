@@ -116,6 +116,8 @@ interface Book {
 /** A box while the list is made. */
 interface Node {
   readonly box: Box;
+  /** The same with all that it has from the part that it repeats. */
+  readonly whole: Box;
   readonly needed: Needed | undefined;
   readonly scope: number;
   /** The one it's written in. */
@@ -144,9 +146,9 @@ function listOf(book: Book, first: Box, code: Needed | undefined, around: Around
   const { nodes, objects } = read(book.tree, first, code);
   const [root] = nodes;
   for (const node of nodes) {
-    if (node.box.over !== undefined && node !== root) {
-      const { box } = find(book.tree, node.box.over);
-      // On another screen, that can be a part which is used again there.
+    if (node.whole.over !== undefined && node !== root) {
+      const { box } = find(book.tree, node.whole.over);
+      // On another screen, that can be a part which is used again there. Or it isn't there, and the page carries it.
       const carrier =
         nodes.find((one) => one.box === box) ??
         nodes.find((one) => partOf(book.tree, one.box) === box);
@@ -177,7 +179,7 @@ interface Read {
 }
 /** The boxes in the order in which they're written, and which of them have an object of their own. */
 function read(tree: Tree, first: Box, code: Needed | undefined): Read {
-  const root: Node = { ...fresh(first), needed: code, scope: 0 };
+  const root: Node = { ...fresh(tree, first), needed: code, scope: 0 };
   const nodes: [Node, ...Node[]] = [root];
   const objects = [{ up: -1, key: "", node: root }];
   const walk = (node: Node, known: readonly Needed[]): void => {
@@ -185,12 +187,12 @@ function read(tree: Tree, first: Box, code: Needed | undefined): Read {
       const needed = known.find(({ entry }) => entry.box === box);
       const isOwn = needed?.group === "part" || needed?.group === "on top";
       const scope = isOwn ? objects.length : node.scope;
-      const kid: Node = { ...fresh(box), needed, scope, within: node };
+      const kid: Node = { ...fresh(tree, box), needed, scope, within: node };
       nodes.push(kid);
       if (isOwn) {
         objects.push({ up: node.scope, key: needed.key, node: kid });
       }
-      if (box.over === undefined) {
+      if (kid.whole.over === undefined) {
         node.inside.push(kid);
       }
       if (!isList(kid)) {
@@ -203,8 +205,8 @@ function read(tree: Tree, first: Box, code: Needed | undefined): Read {
 }
 /** Whether code gives it rows. */
 const isList = ({ needed }: Node): boolean => needed?.group === "rows";
-const fresh = (box: Box): Pick<Node, "box" | "inside" | "over" | "at"> => ({
-  box,
+const fresh = (tree: Tree, box: Box): Pick<Node, "box" | "whole" | "inside" | "over" | "at"> => ({
+  ...{ box, whole: whole(tree, box) },
   inside: [],
   over: [],
   at: -1,
@@ -225,7 +227,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   const inner = {
     depth: around.depth + (cell.isBare ? 0 : 1),
     place: isScroller(cell) ? cells.filter(isScroller).length : around.place,
-    isInOver: around.isInOver || node.box.over !== undefined,
+    isInOver: around.isInOver || cell.box.over !== undefined,
     isInLow: (around.isInLow || isLow(cell, book.skin)) && !cell.box.scrolls,
     isShared: false,
     isWide: isWide || cell.size[0] >= 0,
@@ -252,7 +254,7 @@ const isLow = ({ along, size: [, high] }: Cell, { larger = 1 }: Skin): boolean =
 
 function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cell): Draft {
   const { tree, skin, paths } = book;
-  const [part, box] = [partOf(tree, node.box), whole(tree, node.box)];
+  const [part, box] = [partOf(tree, node.box), node.whole];
   const holds = node.inside.length + node.over.length > 0;
   const addresses = [part, node.box].map((one) => paths.get(one) ?? one.name);
   const isPage = !parent && box.kind === "screen";

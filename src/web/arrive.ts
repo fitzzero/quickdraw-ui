@@ -1,0 +1,211 @@
+// How somebody comes to a page. Whoever has been there before begins where they were, and the rows can come a bit later,
+// because an app has to ask for them first. For everybody else, what both pages have stays where it is, and the rest
+// begins at its start, with the focus on the title.
+import type { Tree } from "#bones/tree";
+import { focusedIn, focusFirst } from "#web/focus";
+import { hasBox, type Name, spotOf } from "#web/names";
+import { type Place, placeOn, soundPlace, type View } from "#web/place";
+import { scrollersIn } from "#web/scroller";
+import type { Twin } from "#web/twin";
+
+export type { Place } from "#web/place";
+/** The page that they come from, as it still stands there. */
+export interface From {
+  readonly twin: Twin;
+  readonly tree: Tree;
+  /** It's the same page, and only about something else now. */
+  readonly isSame: boolean;
+}
+
+/** So long a page waits for what isn't there yet, in milliseconds. */
+const LONG = 2000;
+/** Whoever does any of this is there already. From then on, nothing moves by itself any more. */
+const DOES = ["pointerdown", "keydown", "wheel"] as const;
+/** A swipe to the side is how one goes back, and it can end when the page before is there already. */
+const isSwipe = (event: Event): boolean =>
+  event instanceof WheelEvent && Math.abs(event.deltaX) > Math.abs(event.deltaY);
+
+export class Arrival {
+  private readonly root: HTMLElement;
+  /** Where somebody is on their way to, as long as something of that can still come. */
+  private place: Place | undefined;
+  /** The page has just begun, and its title gets the focus, unless something else has it. */
+  private needsTitle = false;
+  /** Whether there was a ring around what had the focus before, as for whoever uses the keyboard. */
+  private hasRing = false;
+  /** The titles of the page before. */
+  private heard: ReadonlySet<string> = new Set();
+  private over = new AbortController();
+  constructor(root: HTMLElement) {
+    this.root = root;
+  }
+  /**
+   * Somebody comes to another page, to where they were on it, or to its start. When neither is said, the page has only
+   * changed its shape, as for a narrow window. Then the focus stays, too.
+   */
+  begin(at: Place | "start" | undefined, { twin, tree, isSame }: From): void {
+    const { root } = this;
+    const [here, focused] = [this.placeOn(twin, tree), focusedIn(root)];
+    this.end();
+    if (at === "start") {
+      // Whoever types goes on with it, when that field is on the next page as well.
+      const { focus } = focused instanceof HTMLInputElement ? here : {};
+      this.place = { ...(focus && { focus }), views: isSame ? sameLists(here) : here.views };
+    } else {
+      this.place = at ? soundPlace(at) : here;
+    }
+    this.needsTitle = at !== undefined || root.contains(focused);
+    this.hasRing = focused !== null && getComputedStyle(focused).outlineStyle !== "none";
+    this.heard = new Set(titlesIn(root).map(({ textContent }) => textContent ?? ""));
+    this.over = new AbortController();
+    const { signal } = this.over;
+    const timer = setTimeout(() => this.end(), LONG);
+    signal.addEventListener("abort", () => clearTimeout(timer));
+    const done = (event: Event): void => {
+      if (!isSwipe(event)) {
+        this.end();
+      }
+    };
+    for (const name of DOES) {
+      window.addEventListener(name, done, { signal, capture: true, passive: true });
+    }
+  }
+  end(): void {
+    this.over.abort();
+    this.place = undefined;
+  }
+  /** Where somebody is. Whoever is still on their way is where they go. */
+  placeOn(twin: Twin, tree: Tree): Place {
+    return { ...placeOn(twin, tree), ...this.place };
+  }
+
+  /**
+   * After every change of the page: whatever is on it by now is where it was. Says whether something can have been
+   * scrolled.
+   */
+  arrive(twin: Twin, tree: Tree): boolean {
+    const { root, needsTitle } = this;
+    if (!this.place) {
+      return false;
+    }
+    // Only what this page has at all.
+    const has = (name: Name): boolean => hasBox(twin, tree, name);
+    const views = this.place.views.filter(({ box }) => has(box));
+    let focus = this.place.focus && has(this.place.focus) ? this.place.focus : undefined;
+    this.needsTitle = false;
+    scrollTo(views, twin, tree);
+    const focused = focusedIn(root) ?? document.body;
+    // Whoever is elsewhere in the document stays there.
+    if (focused === document.body || root.contains(focused)) {
+      if (focus && this.focus(elementOf(twin, tree, focus))) {
+        // That has arrived, and from now on it can go elsewhere.
+        focus = undefined;
+      } else if (needsTitle && !focused.closest("input,dialog")) {
+        // Whoever types in a field that is still there goes on with it, and an open dialog has the focus already.
+        this.focusTitle(twin);
+      }
+    }
+    this.place = { ...(focus && { focus }), views };
+    if (!focus && views.length === 0) {
+      this.end();
+    }
+    return true;
+  }
+  /** Says whether it has the focus after that. */
+  private focus(element: Element | undefined): boolean {
+    // What scrolls takes it one step inside of its box, and so do some fields.
+    const all = element ? [element, element.firstElementChild ?? element] : [];
+    const hasIt = (): boolean => all.some((one) => one.matches(":focus"));
+    if (!hasIt()) {
+      focusFirst(all);
+      const field = hasIt() ? focusedIn(this.root) : null;
+      if (field instanceof HTMLInputElement) {
+        // Whoever typed there goes on at the end. A browser would begin before it, or mark all of it.
+        field.setSelectionRange(field.value.length, field.value.length);
+      }
+    }
+    return hasIt();
+  }
+  /**
+   * Whoever listens hears the first title that says something new, because many pages borrow a frame with the name of the
+   * app. Without one, it's the page itself.
+   */
+  private focusTitle({ root, page }: Twin): void {
+    const [main] = root.getElementsByTagName("main");
+    const title =
+      titlesIn(root).find(({ textContent }) => !this.heard.has(textContent ?? "")) ?? main;
+    if (!title) {
+      return;
+    }
+    if (title === main) {
+      const { words, name = "" } = page.cells[0]?.box ?? {};
+      title.setAttribute("aria-label", words ?? name);
+    }
+    const canPress = title.hasAttribute("tabindex");
+    if (!canPress) {
+      // It only takes the focus for this. Nobody gets there with Tab, or with a press.
+      title.tabIndex = -1;
+    }
+    // As long as nobody has pressed anything, a browser would draw a ring around it for everybody.
+    title.style.outline = this.hasRing ? "" : "none";
+    const letGo = (): void => {
+      title.style.outline = "";
+      if (!canPress) {
+        title.removeAttribute("tabindex");
+      }
+    };
+    title.addEventListener("blur", letGo, { once: true });
+    focusFirst([title]);
+  }
+}
+
+/**
+ * The same page is about something else now. A list is still the same one when a row that one saw is still in it. All
+ * others begin at their start.
+ */
+const sameLists = ({ views }: Place): readonly View[] =>
+  views.map(({ box, sees }) => ({
+    ...{ box, by: 0 },
+    sees: sees.filter(([name]) => name.length > box.length),
+  }));
+const isSeen = (element: Element): boolean => element.getClientRects().length > 0;
+const titlesIn = (root: HTMLElement): readonly HTMLElement[] =>
+  [...root.querySelectorAll<HTMLElement>("h1,h2")].filter(
+    (one) => isSeen(one) && one.textContent?.trim(),
+  );
+function elementOf(twin: Twin, tree: Tree, name: Name): HTMLElement | undefined {
+  const { part, at } = spotOf(twin, tree, name) ?? {};
+  return part && at !== undefined ? twin.elementAt(part, at) : undefined;
+}
+
+function scrollTo(views: readonly View[], twin: Twin, tree: Tree): void {
+  const wanted = new Map(
+    views.flatMap((view) => {
+      const element = elementOf(twin, tree, view.box);
+      return element ? [[element, view] as const] : [];
+    }),
+  );
+  for (const scroller of scrollersIn(twin)) {
+    const { view } = scroller;
+    const { by = 0, sees = [] } = (view.parentElement && wanted.get(view.parentElement)) ?? {};
+    const [there, from] = nearestOf(sees, (name) => {
+      const element = elementOf(twin, tree, name);
+      return element && view.contains(element) && isSeen(element) ? element : undefined;
+    });
+    // When nothing of that is there, or not yet, the pixels are the best guess.
+    scroller.goTo(there ? scroller.by + scroller.from(there) - from : by);
+  }
+}
+/** The first of these that is still there. */
+function nearestOf(
+  sees: View["sees"],
+  find: (name: Name) => HTMLElement | undefined,
+): readonly [there: HTMLElement | undefined, from: number] {
+  for (const [name, from] of sees) {
+    const there = find(name);
+    if (there) {
+      return [there, from];
+    }
+  }
+  return [undefined, 0];
+}

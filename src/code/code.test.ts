@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
 import { runInNewContext } from "node:vm";
@@ -307,10 +315,13 @@ it("writes files that compile and need no more than the formatter", { timeout: 3
   const nextTree = makeGenerator(42);
   const dir = mkdtempSync(join(tmpdir(), "quickdraw-code-"));
   try {
+    // As in an app, which gets to the package by its name, and to nothing in there that hasn't got one.
+    mkdirSync(join(dir, "node_modules/@fitzzero"), { recursive: true });
+    symlinkSync(resolvePath("."), join(dir, "node_modules/@fitzzero/quickdraw-ui"), "dir");
     const trees = Array.from({ length: 40 }, () => nextTree());
     const paths = trees.map((tree, index) => {
       const path = join(dir, `d${index}.ts`);
-      writeFileSync(path, writeCode(tree, resolvePath("src/draw/index")));
+      writeFileSync(path, writeCode(tree));
       return path;
     });
 
