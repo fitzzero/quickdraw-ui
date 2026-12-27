@@ -10,10 +10,11 @@ import { type About, aboutBox, type By, saysBy, type There, thereIn } from "#boa
 import { flagged, inRow } from "#board/adjust-how";
 import { canStandAt, filled, placed, type Spot } from "#board/adjust-place";
 import { sized } from "#board/adjust-size";
-import { onlyIn } from "#board/adjust-state";
+import { asExample, onlyIn } from "#board/adjust-state";
 import { become } from "#board/become";
 import { MEANS, pageOf } from "#board/fixture";
 import { type Laid, layPage } from "#board/lay";
+import { write } from "#board/write";
 import { randomTree } from "../../demo/same/random";
 
 const PAGE = `Page: screen, 390 x 844
@@ -222,6 +223,31 @@ function tryAll(laid: Laid, path: string): number {
   const now = aboutBox(laid, path);
   return now ? new Tries(laid, path, now).all() : 0;
 }
+it("makes an example of what a box says, and back, and no name is made of that", () => {
+  const laid = pageOf(PAGE);
+  const words = "Page.List.Card.Words";
+  expect(about(laid, `${words}.Old crown`).example).toMatchObject({ isOn: false, isOff: false });
+  // Code would have to give the name of each thing under "Old crown".
+  const crown = after(laid, asExample(laid, `${words}.Old crown`));
+  expect(lineOf(crown, "Title")).toBe('Title: title "Old crown", example');
+  expect(about(crown, `${words}.Title`).example).toMatchObject({ isOn: true, isOff: false });
+  const cup = after(crown, write(crown.tree, `${words}.Title`, "Silver cup"));
+  expect(lineOf(cup, "Title")).toBe('Title: title "Silver cup", example');
+  expect(lineOf(after(cup, asExample(cup, `${words}.Title`)), "Silver cup")).toBe(
+    '"Silver cup": title',
+  );
+  // A name that somebody has chosen stays, whatever the words are.
+  const gold = after(laid, asExample(laid, `${words}.Gold`));
+  expect(lineOf(gold, "Gold")).toBe('Gold: text "4,210 gold", example');
+  expect(lineOf(after(gold, asExample(gold, `${words}.Gold`)), "Gold")).toBe(
+    'Gold: text "4,210 gold"',
+  );
+  // Without words there is no example, and it goes with them.
+  const none = after(gold, write(gold.tree, `${words}.Gold`, ""));
+  expect(lineOf(none, "Gold")).toBe("Gold: text");
+  expect(about(none, `${words}.Gold`).example).toMatchObject({ isOn: false, isOff: true });
+  expect(asExample(none, `${words}.Gold`)).toEqual([]);
+});
 it("does whatever one can choose, for each box of a page", () => {
   const { tree } = pageOf(PAGE);
   for (const { path } of entries(tree)) {

@@ -6,7 +6,15 @@ import type { Needed } from "#bones/needs";
 import { type Box, type Entry, isSame, type Tree } from "#bones/tree";
 import type { Drawing } from "#draw/check";
 import type { Filled } from "#draw/fill";
-import { type Choice, choices, type Picked, sample, type Values } from "#twin/sample";
+import {
+  type Choice,
+  choices,
+  isInState,
+  type Picked,
+  sample,
+  saysOf,
+  type Values,
+} from "#twin/sample";
 import { type Step, stepsFrom, topsOn, writtenAt } from "#twin/steps";
 
 /** Where a box is now that had this address before somebody changed the drawing. */
@@ -120,7 +128,7 @@ export class Trial {
   private give(one: Needed, at: string): Values {
     const { own, entry, box, group } = one;
     const press = (): void => this.press(one, at);
-    const values: Values = own.includes("says") ? { says: entry.box.name } : {};
+    const values: Values = own.includes("says") ? { says: saysOf(one) } : {};
     if (own.includes("onPress")) {
       values["onPress"] = press;
     }
@@ -147,7 +155,7 @@ export class Trial {
         this.how.onChange();
       };
     }
-    if (group === "on top" && entry.box.onlyIn === undefined) {
+    if (group === "on top" && !isInState(this.drawn, entry.box)) {
       values["onClose"] = () => this.turn(entry.path, false);
     }
     return values;

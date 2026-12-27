@@ -62,6 +62,26 @@ it("gives a page something for each thing that it needs", () => {
   expect(first).toMatchObject({ is: [], Side: { is: [] }, Hidden: { on: false } });
 });
 
+it("says the example that the drawing has, and the name of a box that has none", () => {
+  const team = drawing({
+    Team: screen({
+      Name: title("Dragons").example,
+      List: column.onlyIn("ready")({
+        Member: row.many({ Who: text("Ada").example, Role: text, Drop: button("×") }),
+      }),
+      Send: button("Send 3 files").example,
+    }),
+    Phone: screen({ Who: same("Team.Name"), List: same("Team.List") }),
+  });
+  const { Name, Member, Send } = sample(team, "Team") as Record<string, Values>;
+  expect([Name, Send]).toMatchObject([{ says: "Dragons" }, { says: "Send 3 files" }]);
+  const { row: rowOf } = Member as unknown as { readonly row: (item: number) => Values };
+  expect(rowOf(0)).toMatchObject({ Who: { says: "Ada" }, Role: { says: "Role" } });
+  // A page without code shows a part in its state, just as it does with the part itself.
+  expect(sample(team, "Phone")).toMatchObject({ is: [], Who: { says: "Dragons" } });
+  expect(choices(team, "Phone")).toMatchObject([{ key: "/is", states: ["ready"] }]);
+});
+
 it("shows what somebody picked", () => {
   const picked = values("Shop", {
     "List/is": ["loading"],

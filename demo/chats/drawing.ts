@@ -18,7 +18,7 @@ export default drawing({
     }),
     List: column.rest.scrolls({
       Chat: row.many.high(72)({
-        Name: text.rest,
+        Name: text("Ada").example.rest,
         Online: picture.at("middle").onlyIn("online"),
       }),
       Hint: text("No chats yet.").at("middle").onlyIn("empty"),

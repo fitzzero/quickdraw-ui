@@ -34,6 +34,7 @@ it("turns every word into its fact", () => {
       Again: same("Menu").rest,
       Dragon: model.over("Save").inFrontOf("Row").rightOf("Hint", 8).leftOf("Again"),
       Bell: title.above("Ask").below("Menu", 4),
+      Who: text("Ada").example.rest,
     }),
     Map: screen.behind("Home", 400).turned(30, "left"),
     Back: screen.turned(45, "right"),
@@ -80,6 +81,7 @@ it("turns every word into its fact", () => {
             { side: "below", to: "Home.Menu", by: 4 },
           ],
         },
+        { name: "Who", kind: "text", words: "Ada", example: true, rest: true },
       ],
     },
     { name: "Map", kind: "screen", near: [{ side: "behind", to: "Home", by: 400 }], turned: 30 },
@@ -139,6 +141,14 @@ it("says at once when words don't go together", () => {
   );
   // @ts-expect-error: a row is a row
   expect(() => row.column).toThrow("a box is a row or a column, not both");
+  // @ts-expect-error: without words there is no example
+  expect(() => text.example).toThrow(
+    'only what a title, a text, a button, a link, a field or a toggle says can be an example: text("Ada").example',
+  );
+  // @ts-expect-error: nobody asks code for the title of a page
+  expect(() => screen("Home").example).toThrow("only what a title, a text, ");
+  // @ts-expect-error: one example is enough
+  expect(() => text("Ada").example.example).toThrow('"example" is said twice');
   // @ts-expect-error: two boxes have one name
   expect(() => column.states({ empty: { Hint: text }, failed: { Hint: text } })).toThrow(
     '"Hint" is in another state too, give one of them another name',

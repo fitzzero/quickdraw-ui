@@ -1,7 +1,7 @@
 // For tests only: what one sees of a page, so that two drawings can be compared.
 import { MEANS } from "#board/fixture";
 import { layPage } from "#board/lay";
-import { partOf } from "#bones/address";
+import { find } from "#bones/address";
 import { type Box, entriesOf, type Tree } from "#bones/tree";
 
 interface Look {
@@ -33,12 +33,10 @@ export function lookOf(tree: Tree, page: Box): Look["seen"] {
 export function partsIn(tree: Tree, page: Box): readonly Box[] {
   const found = new Set<Box>();
   const walk = (box: Box): void => {
-    if (box.same !== undefined) {
-      const part = partOf(tree, box);
-      if (!found.has(part)) {
-        found.add(part);
-        walk(part);
-      }
+    const part = box.same === undefined ? undefined : find(tree, box.same).box;
+    if (part && !found.has(part)) {
+      found.add(part);
+      walk(part);
     }
     box.inside?.forEach(walk);
   };

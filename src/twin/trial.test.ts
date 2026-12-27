@@ -263,3 +263,27 @@ it("lets a page scroll that is longer than there is room, and still has as many 
   draw("rename Home: Start");
   expect(home()).toMatchObject({ name: "Start", scrolls: true });
 });
+
+it("says the examples of the drawing, and knows in which state a part is there that is used again", () => {
+  const { tree } = readText(`Chat: screen, 390 x 844
+  Row: many
+    Who: text "Ada", example
+    Drop: button
+  Wait: over Chat, middle, only in waiting
+    Stop: button "Stop"
+
+Other: screen, 390 x 844
+  Wait: over Other, same as Chat.Wait
+  Say: field "Write to Ada", example
+`);
+  const open = (page: string): Trial =>
+    new Trial({ tree, page, onChange: vi.fn(), onSay: vi.fn() });
+  const valuesOn = (page: string): Values => open(page).filled().values as Values;
+  const { row } = valuesOn("Chat")["Row"] as { readonly row: (item: number) => unknown };
+  expect(row(0)).toMatchObject({ Who: { says: "Ada" }, Drop: { says: "Drop" } });
+  const other = valuesOn("Other");
+  expect(other["Say"]).toMatchObject({ says: "Write to Ada", value: "" });
+  // It comes and goes with its state, also here. So nobody closes it.
+  expect(other["Wait"]).not.toHaveProperty("onClose");
+  expect(open("Other").looks).toMatchObject([{ name: "Other", all: [{ says: "waiting" }] }]);
+});

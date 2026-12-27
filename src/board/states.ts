@@ -4,7 +4,7 @@
 import { now } from "#board/follow";
 import { ownMoveOf } from "#board/since";
 import type { Change } from "#bones/act";
-import { around, entryAt, find, insideOf, isIn, join, partOf } from "#bones/address";
+import { around, entryAt, find, insideOf, isIn, join, whole } from "#bones/address";
 import { cleaned } from "#bones/names";
 import { type Box, isUsed, speaks, type Tree } from "#bones/tree";
 
@@ -40,9 +40,6 @@ export interface Given {
 
 // --- what a box shows
 
-/** A box with the facts of the part that it repeats. So that one can say in which state it's there, too. */
-const whole = (tree: Tree, box: Box): Box =>
-  box.same === undefined ? box : { ...partOf(tree, box), ...box };
 const boxAt = (tree: Tree, path: string): Box =>
   whole(tree, entryAt(tree, path)?.box ?? { name: "" });
 /** What is written in the box at this address. */

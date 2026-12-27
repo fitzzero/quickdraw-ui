@@ -27,6 +27,7 @@ const FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled"] as const;
 /** Every word but the kinds and the places. # is a number, @ the name of a state or an address. */
 const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["same as @", (same) => ({ same })],
+  ["example", () => ({ example: true })],
   ["# x #", (wide, high) => ({ wide: Number(wide), high: Number(high) })],
   ...SIZES.map((fact) => [`# ${fact}`, (size: string) => ({ [fact]: Number(size) })] as const),
   ...FLAGS.map((fact) => [fact, () => ({ [fact]: true })] as const),
@@ -76,6 +77,10 @@ export function readFact(text: string): Said | undefined {
   if (kind || word === "box") {
     return { kind, ...words };
   }
+  // `example "Ada"` says both at once.
+  if (word === "example" && quoted !== undefined) {
+    return { example: true, ...words };
+  }
   const without = WITHOUT.get(text);
   if (without) {
     return { [without]: undefined };
@@ -121,6 +126,7 @@ const SAYS: readonly Say[] = [
   ({ same }, short) => (same === undefined ? "" : `same as ${short(same, true)}`),
   ({ kind, words }) =>
     [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)].flat().join(" "),
+  ({ example }) => (example ? "example" : ""),
   saySize,
   sayThick,
   ...FLAGS.map(
