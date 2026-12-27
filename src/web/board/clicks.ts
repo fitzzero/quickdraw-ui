@@ -3,6 +3,7 @@ import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
 import { endAt, FINGER } from "#web/board/aim";
 import { put } from "#web/board/make";
+import { Offer } from "#web/board/offer";
 import type { Desk, Find, Press } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
 import { arrowFrom } from "#web/board/take";
@@ -16,12 +17,14 @@ const SPOT = 24;
 export class Clicks {
   private readonly surface: Surface;
   private readonly desk: Desk;
+  /** What a press on the line beside a box would do. */
+  readonly offer: Offer;
   private last = { path: "", when: 0 };
   /** The press with which the view went to a page. */
   private went: { readonly at: Point; readonly when: number } = { at: [0, 0], when: -TWICE };
 
   constructor(surface: Surface, desk: Desk) {
-    [this.surface, this.desk] = [surface, desk];
+    [this.surface, this.desk, this.offer] = [surface, desk, new Offer(surface)];
   }
   /** The view is on its way to a page, and this quick press in the same spot still belongs to the one for that. */
   isTooMany([x, y]: Point, now: number): boolean {
@@ -31,11 +34,8 @@ export class Clicks {
   /** `when` is in milliseconds. What comes back goes on with the hand until its next click: an arrow with one end. */
   click(press: Press, when: number, find: Find): Act | undefined {
     const { surface, desk } = this;
-    const { tool, target, noted, led, state } = press;
-    if (state) {
-      if (!state.isShown) {
-        surface.choose(state.path, state.to);
-      }
+    const { tool, target, noted, led } = press;
+    if (this.turns(press)) {
       return undefined;
     }
     const isBox = noted === undefined && led === undefined;
@@ -75,6 +75,15 @@ export class Clicks {
         break;
       default:
     }
+  }
+  /** What stands on the edge of a box is there for a press. Says whether this was one of those. */
+  private turns({ state, rule }: Press): boolean {
+    if (state && !state.isShown) {
+      this.surface.choose(state.path, state.to);
+    } else if (rule) {
+      this.offer.take(rule);
+    }
+    return state !== undefined || rule !== undefined;
   }
   private select(press: Press, when: number): void {
     const { surface, desk } = this;

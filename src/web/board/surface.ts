@@ -21,7 +21,7 @@ import {
 } from "#board/at-once";
 import { type Follow, Strokes } from "#board/strokes";
 import { arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
-import type { Act, Choice, Drawn } from "#web/board/act";
+import type { Act, Choice, Drawn, Rule } from "#web/board/act";
 import { type Looks, Sentences } from "#web/board/sentences";
 import { rectOn, saysSame, type Sheet, sheetIn, Sheets } from "#web/board/sheets";
 import { Tools } from "#web/board/tools";
@@ -93,6 +93,8 @@ export class Surface {
   /** What is below the mouse, by the same names. Or a word for a state, and what a press on it shows. */
   hovered: string | undefined;
   turning: Turned | undefined;
+  /** The line beside a box that is below the mouse. */
+  rule: Rule | undefined;
   /** The page below the mouse, or the last one that was. */
   below: string | undefined;
   /** How large the dot has to be that an arrow comes out of, for the hand that was here last. */
@@ -222,6 +224,7 @@ export class Surface {
     this.hold(this.names.map((name) => (isWords(name) ? name : to(name))));
     this.hovered = hovered && arrowNow(hovered, to);
     this.turning = turning && { ...turning, path: to(turning.path) };
+    this.rule = undefined;
     this.below = below && to(below);
     const name = led && arrowNow(led, to);
     this.led = arrowAt(shown, name) && name;

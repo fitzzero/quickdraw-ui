@@ -6,7 +6,7 @@ import { faded } from "#web/board/ink";
 import { markArrows } from "#web/board/mark-arrows";
 import { markPages } from "#web/board/mark-pages";
 import { markSentences } from "#web/board/mark-sentences";
-import { markPicked, markSeveral } from "#web/board/mark-several";
+import { markLogic, markSeveral } from "#web/board/mark-several";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
 
@@ -34,7 +34,7 @@ export function mark(
     over.ring(under, 2);
   }
   markSeveral(over, surface);
-  markPicked(over, surface, words);
+  markLogic(over, surface, words);
   const dot = dotAt(surface);
   if (dot) {
     const size = surface.dot / 2;

@@ -13,6 +13,8 @@ import type { Hint } from "#web/board/tools";
 
 // What stays of the last one: where it has put its box, and where else that could go.
 export type { Choice, Drawn } from "#web/board/choice";
+// And what a press on the line beside a box makes of it.
+export type { Rule } from "#web/board/rules";
 
 /** What this hand does, the box that it holds, what it pulls or carries, on the board, and what that has clicked into. */
 export type Tells = Pick<Hand, "does" | "box" | "draft" | "lines">;

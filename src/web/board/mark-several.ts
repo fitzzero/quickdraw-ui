@@ -9,7 +9,8 @@ import { seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { LINE } from "#web/board/titles";
 
-export { markPicked } from "#web/board/mark-picked";
+// What one sees of one box that is selected.
+export { markLogic } from "#web/board/mark-logic";
 
 /** So far outside of a box its ring is, and the line around all of them, in pixels of the window. */
 const [OUT, AROUND] = [3, 11];
