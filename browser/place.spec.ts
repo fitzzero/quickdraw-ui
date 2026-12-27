@@ -289,6 +289,8 @@ always(
   "a page with a state of its own begins anew, and stays when its window gets narrow",
   async (page) => {
     await go(page, "Own");
+    await expect(page.getByRole("main").getByRole("link")).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("heading", { name: "Your chats" })).toBeVisible();
     await scrollTo(shelves(page), 700);
     await scrollTo(list(page), 4321);
     const own = more(page, "Chat 68");
@@ -296,6 +298,7 @@ always(
     const top = await topOf(page);
     await turn(page, true);
     await expect(shelves(page)).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("heading", { name: "Your chats" })).toBeVisible();
     expect(await topOf(page)).toEqual(top);
     await expect(own).toBeFocused();
     await turn(page, false);
