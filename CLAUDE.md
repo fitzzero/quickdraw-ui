@@ -43,6 +43,7 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **A hand never waits for the board.** What takes longer than a few milliseconds on a full page goes on in the next picture, as `Search` does in `src/board/land.ts`.
 - **Nothing runs while nothing changes,** and one change is one picture. `browser/counts.spec.ts` counts.
 - **What stays the same on a board stays on the graphics card,** for each list of shapes (`src/web/letters/blocks.ts`). So whoever changes a list begins it anew with `clear()`, and never changes only a number in it. What moves in every picture goes over the pages (`Over`), and into no list of theirs.
+- **From the side of a board, height has a meaning** (`src/engine/heights.ts`): what holds others is a layer, what one can press stands out, and all else lies flat. All of it is drawn from the board up, so nothing has to ask what hides what. The front pays nothing for that. Its shader knows of no side, and the one for the side is made from its text (`src/web/letters/deep-shader.ts`).
 - **What an element says about its box stands in `saidOf`** (`src/twin/html.ts`), once for both: the page as text, and the page that runs.
 - **No CSS rule such as `* ~ *`.** With one, a browser looks at the whole page again for every new row.
 - **A new part** is a line under `exports` in `package.json`, and a budget in `size-limits.json`. Most have a folder of their own in `src`.
