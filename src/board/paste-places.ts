@@ -4,7 +4,7 @@ import { MAX_PLACES } from "#board/check";
 import { holds, type Point, spanOf } from "#board/rect";
 import { laySpots, type Lies } from "#board/rows";
 import { targetAtStep } from "#board/since";
-import { freeNear, PAGE_GAP, WORDS_GAP } from "#board/view";
+import { freeNear, freeNearFor, type Going, PAGE_GAP, type Taken, WORDS_GAP } from "#board/view";
 import type { Did } from "#bones/act";
 import { entryAt } from "#bones/address";
 import type { Tree } from "#bones/tree";
@@ -20,7 +20,6 @@ export function placesFor(
   names: readonly string[],
   [x, y]: Point,
 ): Record<string, Point> {
-  const spots = laySpots(lies);
   const sizes = names.map((name) => {
     const { wide, high } = lies.sizeOf(name, after);
     return { name, wide, high };
@@ -31,19 +30,38 @@ export function placesFor(
     return { name, x: left, y: top, ...size };
   });
   const { wide, high } = spanOf(rects);
-  const taken = spots.map((spot) => ({ ...spot, gap: spot.note ? WORDS_GAP : PAGE_GAP }));
-  const [left, top] = freeNear({ x: x - wide / 2, y: y - high / 2, wide, high }, taken);
-  // As long as nobody has put a page anywhere, all of them find their places by themselves. The new ones have some
-  // now. So the others need theirs, too, or they would go somewhere else.
-  const others = spots.filter(({ key, note }) => !note && !lies.places.has(key));
-  const isFew = others.length + names.length <= MAX_PLACES;
-  return Object.fromEntries([
-    ...(isFew ? others : []).map((one) => [
-      one.key,
-      [Math.round(one.x), Math.round(one.y)] as const,
-    ]),
-    ...rects.map((rect) => [rect.name, [left + rect.x, top + rect.y] as const]),
-  ]);
+  const [left, top] = freeNear({ x: x - wide / 2, y: y - high / 2, wide, high }, takenIn(lies));
+  return {
+    ...othersIn(lies, names.length),
+    ...Object.fromEntries(rects.map((rect) => [rect.name, [left + rect.x, top + rect.y] as const])),
+  };
+}
+const takenIn = (lies: Lies): readonly Taken[] =>
+  laySpots(lies).map((spot) => ({
+    ...spot,
+    ...{ gap: spot.note ? WORDS_GAP : PAGE_GAP, isWords: spot.note !== undefined },
+  }));
+/**
+ * As long as nobody has put a page anywhere, all of them find their places by themselves. When new ones have some, the
+ * others need theirs, too, or they would go somewhere else.
+ */
+function othersIn(lies: Lies, more: number): Record<string, Point> {
+  const others = laySpots(lies).filter(({ key, note }) => !note && !lies.places.has(key));
+  const isFew = others.length + more <= MAX_PLACES;
+  return Object.fromEntries(
+    (isFew ? others : []).map((one) => [one.key, [Math.round(one.x), Math.round(one.y)] as const]),
+  );
+}
+/** Several that keep how they lie to each other, and near where they are, but on nothing else. */
+export function settled<One extends Going>(
+  lies: Lies,
+  all: readonly One[],
+): { readonly others: Record<string, Point>; readonly laid: readonly One[] } {
+  const laid = freeNearFor(all, takenIn(lies)).map((one) => ({
+    ...one,
+    ...{ x: Math.round(one.x), y: Math.round(one.y) },
+  }));
+  return { others: othersIn(lies, all.length), laid };
 }
 
 /** What these changes are about: the first new page, or else the first new box, or the first one that changed. */

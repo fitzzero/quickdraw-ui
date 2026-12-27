@@ -26,9 +26,10 @@ export function markNames(over: Over, surface: Surface, words: Letters): void {
   const { tint } = over;
   const letters = titleLetters(words);
   const wideOf = widthsAbove(words, (says, own) => over.wideOf(says, own));
+  const { marked, hovered } = surface;
   for (const [page, ...others] of titlesOn(surface, wideOf)) {
     if (page) {
-      const isOn = [surface.picked, surface.hovered].includes(page.path);
+      const isOn = marked.includes(page.path) || hovered === page.path;
       over.words(page.words, letters, [page.rect.x, page.rect.y], isOn ? tint.hand : tint.soft);
     }
     for (const other of others) {
@@ -48,11 +49,11 @@ export function markNames(over: Over, surface: Surface, words: Letters): void {
 /** What lies on top of a page looks like that in its name as well. Faint, while nobody sees it there. */
 function markTop(
   over: Over,
-  { hovered, picked = "" }: Surface,
+  { hovered, marked }: Surface,
   { path, words, rect }: Title,
   letters: Letters,
 ): void {
-  const isOn = path === hovered || isIn(picked, path);
+  const isOn = path === hovered || marked.some((one) => isIn(one, path));
   const { rim, top, ink } = over.tint;
   const look = { edge: faded(rim, isOn ? 1 : 0.55), fill: faded(top, isOn ? 1 : 0.5) };
   over.patch(tabOf(rect), { ...look, line: 1, round: ROUND });

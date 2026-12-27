@@ -43,7 +43,7 @@ export class Offer {
     const sheet = surface.sheetNamed(picked.split(".")[0]);
     const changes = sheet ? changesFor(sheet.laid, path, { do: "size", way, to }) : [];
     if (sheet && changes.length > 0 && !surface.showing) {
-      this.shown = new Preview(changed(sheet, picked, changes), picked, sheet);
+      this.shown = new Preview(changed([sheet], changes, picked), surface, [sheet]);
       surface.plan = this.shown;
       surface.ears.wake();
     }

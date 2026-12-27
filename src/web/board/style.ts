@@ -279,7 +279,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   .choose .dots button { width: 44px; height: 44px; }
   button, .roster button, .corner a { height: 44px; }
   .part .slim { width: 44px; }
-  button.name { width: 92px; padding: 0 8px; }
+  button.name { width: 92px; padding: 0 3px 0 8px; }
   button.name svg { display: none; }
 }
 @container (max-width: ${NARROW - 1}px) {

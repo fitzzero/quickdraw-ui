@@ -6,14 +6,15 @@ import type { Point, Rect } from "#board/rect";
 import type { Follow } from "#board/strokes";
 import type { Hand } from "#board/wire";
 export type { Follow, Over };
-// What stays of the last one: where it has put its box, and where else that could go.
-export type { Choice, Drawn } from "#web/board/choice";
-// And what a press on the line beside a box makes of it.
-export type { Rule } from "#web/board/rules";
 import type { Over } from "#web/board/over";
 import type { Sentence } from "#web/board/sentences";
 import type { Sheet } from "#web/board/sheets";
 import type { Hint } from "#web/board/tools";
+
+// What stays of the last one: where it has put its box, and where else that could go.
+export type { Choice, Drawn } from "#web/board/choice";
+// And what a press on the line beside a box makes of it.
+export type { Rule } from "#web/board/rules";
 
 /** What this hand does, the box that it holds, what it pulls or carries, on the board, and what that has clicked into. */
 export type Tells = Pick<Hand, "does" | "box" | "draft" | "lines">;
@@ -47,8 +48,10 @@ export interface Act {
   readonly ghosts: readonly Ghost[];
   /** A box that hangs on the hand, as if it were a page. */
   readonly held?: Sheet | undefined;
-  /** A sentence that hangs on the hand, and not where it stands on the board. */
-  readonly words?: Sentence;
+  /** The sentences that hang on the hand, and aren't where they stand on the board. */
+  readonly words?: readonly Sentence[];
+  /** What is going to be selected, by its names. So one sees that already while the hand still pulls a frame around it. */
+  readonly takes?: readonly string[];
   /** Somebody does it with the keyboard. Says whether that was a key for it. */
   readonly key?: (key: string) => boolean;
   /** What others see of it. */

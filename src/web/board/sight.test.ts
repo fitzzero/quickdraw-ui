@@ -1,6 +1,6 @@
 // Whatever somebody talks about, or opens the editor for, comes into sight, from wherever one looks.
 import { expect, it } from "vitest";
-import { area, common, end, holds, type Point, type Rect } from "#board/rect";
+import { area, common, end, holds, type Point, type Rect, spanOf } from "#board/rect";
 import { TURNS } from "#board/turn";
 import { clearIn, reveal, type View } from "#board/view";
 import { surfaceWith } from "#web/board/fixture";
@@ -155,4 +155,17 @@ it("goes from the front exactly where it always did", () => {
   expect(surface.goal).toEqual(reveal(view, room, rect));
   bringIntoSight(surface, "Other", pane.high);
   expect(surface.goal).toEqual(reveal(view, pane, rect));
+});
+
+it("brings several into sight at once, and gets as much further away as that takes", () => {
+  const surface = surfaceWith(TEXT, PLACES);
+  surface.view = { x: 900, y: 1500, zoom: 1 };
+  const { view, pane } = surface;
+  const names = ["Page", "Other"];
+  keepInSight(surface, ...names);
+  const rects = names.map((name) => rectOn(surface.sheetNamed(name) as Sheet));
+  const { top, bottom, side } = pane;
+  const room = { ...pane, top: top + PIN, bottom: bottom + PIN, side: side + PIN };
+  expect(surface.goal).toEqual(reveal(view, room, spanOf(rects), 0));
+  expect(surface.goal?.zoom).toBeLessThan(1);
 });

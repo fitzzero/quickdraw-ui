@@ -77,17 +77,18 @@ function clearOfDie(
     (view) => !paths.some((path) => isBelowDie(surface, path, view)),
   ) as View;
 }
-/** The view nearest to this one that shows all of a box in this part of the window, and at least so wide. */
+/** The view nearest to this one that shows all of these boxes in this part of the window, and at least so wide. */
 function viewOn(
   surface: Surface,
-  path: string,
+  paths: readonly string[],
   { view, pane, least }: { readonly view: View; readonly pane: Pane; readonly least?: number },
 ): View | undefined {
-  const rect = seenRect(surface, path);
+  const [first, ...others] = paths.flatMap((path) => seenRect(surface, path) ?? []);
+  const rect = first && (others.length > 0 ? spanOf([first, ...others]) : first);
   return (
     rect &&
-    clearOfDie(surface, [path], pane, (part) =>
-      fromHere(surface, [path], { flat: reveal(view, part, rect, least), view, pane: part }),
+    clearOfDie(surface, paths, pane, (part) =>
+      fromHere(surface, paths, { flat: reveal(view, part, rect, least), view, pane: part }),
     )
   );
 }
@@ -105,7 +106,7 @@ export const lookAtBox = (surface: Surface, path: string): void =>
 
 function select(surface: Surface, path: string, pane: Pane): void {
   surface.pick(path);
-  const to = viewOn(surface, path, { view: surface.view, pane });
+  const to = viewOn(surface, [path], { view: surface.view, pane });
   if (to) {
     surface.goTo(to);
   }
@@ -154,10 +155,11 @@ function fitIn(view: View, pane: Pane, all: Rect): View {
   return { zoom, x: view.x + across / zoom, y: view.y + down / zoom };
 }
 
-/** Moves the view only as far as it takes to see this box and its pin. */
-export function keepInSight(surface: Surface, path = ""): void {
+/** Moves the view only as far as it takes to see these boxes and their pins. */
+export function keepInSight(surface: Surface, ...paths: readonly (string | undefined)[]): void {
   const { pane, goal, view } = surface;
-  const to = viewOn(surface, path, { view: goal ?? view, pane: roomIn(pane), least: 0 });
+  const all = paths.flatMap((path) => path ?? []);
+  const to = viewOn(surface, all, { view: goal ?? view, pane: roomIn(pane), least: 0 });
   if (to) {
     surface.goTo(to);
   }
@@ -171,7 +173,7 @@ const NOTHING = 0.01;
 export function showPage(surface: Surface, page: string): void {
   const { pane, goal, view } = surface;
   const from = goal ?? view;
-  const to = viewOn(surface, page, { view: from, pane, least: 0 });
+  const to = viewOn(surface, [page], { view: from, pane, least: 0 });
   if (!to) {
     return;
   }

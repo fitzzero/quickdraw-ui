@@ -1,7 +1,7 @@
 // Whether the editor is open, and what it's about. On a desk with enough room it's open from the beginning, and is there as
 // soon as something is selected. Elsewhere a button opens it.
 import { arrowAt } from "#bones/address";
-import { aboutPicked } from "#web/board/about-picked";
+import { aboutAllOf, aboutPicked } from "#web/board/about-picked";
 import type { Doing } from "#web/board/acts";
 import { Aside } from "#web/board/aside";
 import { Layer } from "#web/board/layer";
@@ -101,11 +101,11 @@ export class Editor {
    * does the same again once one is there.
    */
   private makeRoom(): void {
-    const { selected, picked, isHeld, angle } = this.doing.surface;
+    const { selected, picked, several, isHeld, angle } = this.doing.surface;
     const isNew = selected !== this.seen || angle.at !== this.from;
     if (isNew && !isHeld && angle.isAtRest) {
       [this.seen, this.from] = [selected, angle.at];
-      this.aside.go(picked, this.panel.isNarrow);
+      this.aside.go(picked === undefined ? several : [picked], this.panel.isNarrow);
     }
   }
   /** Says whether there is anything to say about it. */
@@ -122,11 +122,13 @@ export class Editor {
       this.layer.showWords(words.says);
       return true;
     }
-    const about = aboutPicked(surface);
-    if (about) {
+    const [several, about] = [aboutAllOf(surface), aboutPicked(surface)];
+    if (several) {
+      this.layer.showSeveral(several);
+    } else if (about) {
       this.layer.show(about);
     }
-    return about !== undefined;
+    return (several ?? about) !== undefined;
   }
   /** Right before a picture. On a phone, it stands above the keyboard. */
   step(): void {

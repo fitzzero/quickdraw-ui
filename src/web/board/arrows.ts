@@ -72,10 +72,11 @@ function alwaysOn(surface: Surface): (arrow: Arrow) => boolean {
  * what belongs to a back end, what is selected, and what somebody else has just drawn.
  */
 export function sharesOn(surface: Surface): (arrow: Arrow) => number {
-  const { sheets, led, picked, below, view } = surface;
-  const looked =
-    surface.sheetNamed((picked ?? below)?.split(".")[0]) ??
-    surface.sheetAt([view.x, view.y], Number.POSITIVE_INFINITY);
+  const { sheets, led, names, below, view } = surface;
+  const some = [...new Set((names.length > 0 ? names : [below]).map((one) => one?.split(".")[0]))];
+  const found = some.flatMap((name) => surface.sheetNamed(name) ?? []);
+  const middle = surface.sheetAt([view.x, view.y], Number.POSITIVE_INFINITY);
+  const looked = found.length > 0 ? found : [...(middle ? [middle] : [])];
   const isAlways = alwaysOn(surface);
   return (arrow) => {
     const { name, pages } = factsOf(arrow);
@@ -85,7 +86,7 @@ export function sharesOn(surface: Surface): (arrow: Arrow) => number {
     const isHere = (): boolean =>
       surface.showsAll ||
       sheets.all.length <= FEW ||
-      (looked && pages.includes(looked.name)) ||
+      looked.some(({ name: page }) => pages.includes(page)) ||
       isAlways(arrow);
     return name === led || (isNear && isHere()) ? 1 : surface.shareOfNew(name);
   };

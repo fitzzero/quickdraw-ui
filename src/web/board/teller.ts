@@ -89,7 +89,9 @@ export class Teller {
   }
   private get now(): Hand {
     const { surface, field } = this;
-    const { act, picked } = surface;
+    const { act, names } = surface;
+    // Of several, the others see the first one.
+    const picked = names.find((name) => surface.has(name));
     const { does = "looks", box, draft, lines = [] } = act?.tells ?? field.tells ?? { box: picked };
     return {
       ...(this.at && { at: this.pointOf(this.at) }),
