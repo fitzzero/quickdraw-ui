@@ -1,11 +1,12 @@
 // A screen in a skin, made ready to run: one flat list of its boxes, with everything about each
 // that never changes. It's worked out once. The twin, the layout and the painter walk this list
 // and read nothing else.
-import { find, insideOf, partOf } from "#bones/address";
+import { entryAt, find, insideOf, partOf } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
 import { isSmall, type Sits, sitsAt, type Way } from "#bones/place";
 import { BACK_END, type Box, entries, isPart, isUsed, type Kind, type Tree } from "#bones/tree";
+import { isIn, isList, type Node, nodeAt, read, standsBeside, wayTo } from "#engine/nodes";
 import { type Full, lookOf, type Seen, type Skin } from "#skin/skin";
 
 /** One box in the list. */
@@ -48,6 +49,12 @@ export interface Cell {
   readonly sits: readonly [across: Sits, down: Sits];
   /** In which box that scrolls it stands: 0 in none, else its number in `scrollers` and one more. */
   readonly place: number;
+  /** The boxes that it stands at, such as a menu at its button: one for each direction at most. Only what lies on top has any. */
+  readonly stands?: readonly Stand[];
+  /** The menus that somebody opens with it. That's mostly one, or one for each state. */
+  readonly menus?: readonly Menu[];
+  /** It's the only menu of its kind on the page, and a button names it. */
+  readonly isMenu?: boolean;
   /** What code gives to it, and in which object of `fill` that stands. */
   readonly needed?: Needed | undefined;
   readonly scope: number;
@@ -58,6 +65,29 @@ export interface Cell {
    * Then nobody needs all rows to know where one stands.
    */
   readonly pitch?: number | undefined;
+}
+/** A box that something on top stands at. In the direction for which there is none, it's in line with the other one. */
+export interface Stand {
+  /** It stands beside that box, or else below or above it. */
+  readonly way: Way;
+  /** To the right or below, and not before it. */
+  readonly isAfter: boolean;
+  /** How far from it. */
+  readonly by: number;
+  /**
+   * The number of that box. One in the rows of a list has several: that of the list, then its own in a row. And a row can
+   * hold a list again.
+   */
+  readonly at: readonly [number, ...number[]];
+}
+/** A menu, for its button. */
+export interface Menu {
+  /** Its number on the page. */
+  readonly id: number;
+  /** Its number in the list that its button is in. When that is in a row, and the menu isn't, there is none. */
+  readonly at: number | undefined;
+  /** There is only one of it. In the rows of a list, each of them has its own. */
+  readonly isOne: boolean;
 }
 /** An object of `fill`: the page has one, and so has a part used again and what lies on top. */
 export interface Scope {
@@ -71,6 +101,10 @@ export interface Cells {
   readonly scopes: readonly Scope[];
   /** The boxes that scroll, by their number. */
   readonly scrollers: readonly number[];
+  /** Whatever stands at another box, by its number. A menu at a box in another menu comes after that one. */
+  readonly standing: readonly number[];
+  /** Whether there is any of that, in here or in the rows of a list. */
+  readonly hasStanding: boolean;
   /** So far a shadow or light in there goes beyond it. A row that is out of sight can still be seen by that. */
   readonly reach: number;
 }
@@ -113,19 +147,6 @@ interface Book {
   readonly next: () => number;
 }
 
-/** A box while the list is made. */
-interface Node {
-  readonly box: Box;
-  readonly needed: Needed | undefined;
-  readonly scope: number;
-  /** The one it's written in. */
-  readonly within?: Node | undefined;
-  readonly inside: Node[];
-  /** What lies over it, wherever that is written. */
-  readonly over: Node[];
-  /** Its number in the list, once it has one. */
-  at: number;
-}
 /** What a box gets from those around it. */
 interface Around {
   readonly depth: number;
@@ -141,74 +162,94 @@ interface Around {
 
 /** The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. */
 function listOf(book: Book, first: Box, code: Needed | undefined, around: Around): Cells {
-  const { nodes, objects } = read(book.tree, first, code);
-  const [root] = nodes;
-  for (const node of nodes) {
-    if (node.box.over !== undefined && node !== root) {
-      const { box } = find(book.tree, node.box.over);
-      // On another screen, that can be a part which is used again there.
-      const carrier =
-        nodes.find((one) => one.box === box) ??
-        nodes.find((one) => partOf(book.tree, one.box) === box);
-      (carrier && canCarry(carrier.box) ? carrier : root).over.push(node);
-    }
-  }
+  const { nodes, objects, standing } = read(book.tree, first, code);
   const cells: Draft[] = [];
-  lineUp(book, cells, root, { ...around, place: 0 });
+  lineUp(book, cells, nodes[0], { ...around, place: 0 });
   for (const { at, within } of nodes) {
     const cell = cells[at];
     if (cell) {
       cell.within = within?.at ?? -1;
     }
   }
-  const scopes = objects.map(({ up, key, node }) => ({ up, key, cell: node.at }));
-  const reach = Math.max(...cells.map(({ look }) => look.reach ?? 0));
-  return { cells, scopes, scrollers: cells.filter(isScroller).map(({ at }) => at), reach };
+  for (const node of standing) {
+    stand(cells, node);
+    tellButtons(book, nodes, cells, node, around.depth > 0);
+  }
+  return {
+    cells,
+    scopes: objects.map(({ up, key, node }) => ({ up, key, cell: node.at })),
+    scrollers: cells.filter(isScroller).map(({ at }) => at),
+    standing: standing.map(({ at }) => at),
+    hasStanding: standing.length > 0 || cells.some(({ rows }) => rows?.hasStanding),
+    reach: Math.max(...cells.map(({ look }) => look.reach ?? 0)),
+  };
 }
 type Draft = { -readonly [K in keyof Cell]: Cell[K] };
 
-/** Something can lie over a screen and over a plain box. A button has no place for it. */
-const canCarry = ({ kind }: Box): boolean => kind === undefined || kind === "screen";
+// --- what stands at another box
 
-interface Read {
-  readonly nodes: readonly [Node, ...Node[]];
-  /** The objects of `fill`, each after the one it stands in. */
-  readonly objects: readonly { readonly up: number; readonly key: string; readonly node: Node }[];
+/** Now that every box has its number, what stands at another one can say at which. */
+function stand(cells: readonly Draft[], { at, beside }: Node): void {
+  const cell = cells[at] as Draft;
+  cell.stands = beside.flatMap(({ near: { side, by }, to: { node, names } }) => {
+    const [way = 1, isAfter = true] = wayTo(side) ?? [];
+    const { rows } = cells[node.at] as Draft;
+    const numbers = [node.at, ...(rows ? numbersIn(rows, names) : [])] as const;
+    return [{ way, isAfter, by: by ?? cell.look.apart, at: numbers }];
+  });
 }
-/** The boxes in the order in which they're written, and which of them have an object of their own. */
-function read(tree: Tree, first: Box, code: Needed | undefined): Read {
-  const root: Node = { ...fresh(first), needed: code, scope: 0 };
-  const nodes: [Node, ...Node[]] = [root];
-  const objects = [{ up: -1, key: "", node: root }];
-  const walk = (node: Node, known: readonly Needed[]): void => {
-    for (const box of insideOf(tree, node.box)) {
-      const needed = known.find(({ entry }) => entry.box === box);
-      const isOwn = needed?.group === "part" || needed?.group === "on top";
-      const scope = isOwn ? objects.length : node.scope;
-      const kid: Node = { ...fresh(box), needed, scope, within: node };
-      nodes.push(kid);
-      if (isOwn) {
-        objects.push({ up: node.scope, key: needed.key, node: kid });
-      }
-      if (box.over === undefined) {
-        node.inside.push(kid);
-      }
-      if (!isList(kid)) {
-        walk(kid, isOwn ? needed.inside : known);
-      }
+/** The numbers of a box in the rows of a list. */
+function numbersIn({ cells }: Cells, [...names]: readonly string[]): readonly number[] {
+  let at = 0;
+  for (let name = names.shift(); name !== undefined; name = names.shift()) {
+    const [around, wanted] = [at, name];
+    const next = cells.find(({ within, box }) => within === around && box.name === wanted);
+    if (next?.rows) {
+      return [next.at, ...numbersIn(next.rows, names)];
     }
-  };
-  walk(root, code?.inside ?? []);
-  return { nodes, objects };
+    at = next?.at ?? at;
+  }
+  return [at];
 }
-/** Whether code gives it rows. */
-const isList = ({ needed }: Node): boolean => needed?.group === "rows";
-const fresh = (box: Box): Pick<Node, "box" | "inside" | "over" | "at"> => ({
-  box,
-  inside: [],
-  over: [],
-  at: -1,
-});
+/**
+ * The buttons of a menu: those from which an arrow leads to it, or else the box that it stands at. A few words on top,
+ * such as a hint, are no menu. Only an arrow says that one opens them.
+ */
+function tellButtons(
+  book: Book,
+  nodes: readonly Node[],
+  cells: readonly Draft[],
+  menu: Node,
+  isRow: boolean,
+): void {
+  const { tree } = book;
+  const box = partOf(tree, menu.box);
+  const opens = tree.arrows.filter(
+    ({ to, does }) => !CLOSES.test(does) && [box, menu.box].includes(entryAt(tree, to)?.box as Box),
+  );
+  const starts = opens
+    .flatMap(({ from }) => nodeAt(tree, nodes, menu, from) ?? [])
+    .filter(({ node }) => !isIn(node, menu));
+  const usual = hasSomethingToDo(tree, box) ? menu.beside.slice(0, 1).map(({ to }) => to) : [];
+  for (const { node, names } of starts.length > 0 ? starts : usual) {
+    let button = cells[node.at] as Draft;
+    for (const at of button.rows ? numbersIn(button.rows, names) : []) {
+      button = button.rows?.cells[at] as Draft;
+    }
+    const isInRows = (cells[node.at] as Draft).rows !== undefined;
+    const own = cells[menu.at] as Draft;
+    const about = { id: own.id, at: isInRows ? undefined : menu.at, isOne: !isRow };
+    button.menus = [...(button.menus ?? []), about];
+    own.isMenu = !isRow;
+  }
+}
+/** What an arrow does that takes something away. */
+const CLOSES = /clos|hid/;
+/** Such as pressing a button. And code can let somebody press each row of a list. */
+const hasSomethingToDo = (tree: Tree, box: Box): boolean =>
+  isUsed(box.kind) ||
+  (box.many === true && box.kind === undefined) ||
+  insideOf(tree, box).some((kid) => hasSomethingToDo(tree, kid));
 
 /** Puts a box into the list, then what is inside of it, and last what lies over it. */
 function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?: Cell): void {
@@ -260,9 +301,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
   // The first box of a page is always to be seen.
   const isBare = holds && parent !== undefined && isUndrawn(box);
   const seen = { box, holds, isBare, addresses, ...around };
-  // Where many things lie on top, the whole list has the place, and each of them fills it.
-  const place = !parent && box.over !== undefined ? undefined : box.at;
-  const sits = [sitsAt(place, 0), sitsDown(box, sitsAt(place, 1), holds, around)] as const;
+  const sits = sitsOf(box, holds, around, parent !== undefined);
   const isWide = fillsAcross({ box, sits }, parent);
   return {
     id: book.next(),
@@ -295,6 +334,16 @@ const takesOver = ({ over, near }: Box, [across, down]: Cell["sits"]): boolean =
   over !== undefined &&
   near === undefined &&
   (down === "fill" || (down === "middle" && across === "middle"));
+/** Where many things lie on top, the whole list has the place, and each of them fills it. */
+function sitsOf(box: Box, holds: boolean, around: Around, hasParent: boolean): Cell["sits"] {
+  const place = !hasParent && box.over !== undefined ? undefined : box.at;
+  const [across, down] = [sitsAt(place, 0), sitsAt(place, 1)];
+  return hasParent && standsBeside(box)
+    ? [atStart(across), atStart(down)]
+    : [across, sitsDown(box, down, holds, around)];
+}
+/** What stands at another box never fills anything. Without a word, their left or upper edges are in line. */
+const atStart = (says: Sits): Sits => (says === "fill" ? "start" : says);
 /** What one presses isn't stretched to the height of a row. It stands in the middle of that. */
 const sitsDown = (box: Box, says: Sits, holds: boolean, { isInRow }: Around): Sits =>
   says === "fill" && isInRow && isSmall(box, holds) ? "middle" : says;
@@ -399,7 +448,8 @@ function namedAt(seen: Named, isPage: boolean): Cell["named"] {
   const { box, holds, isBare, isInLow } = seen;
   const { kind, words, many, over, at, wide } = box;
   if (holds) {
-    const isAtTop = over !== undefined && ["fill", "start"].includes(sitsAt(at, 1));
+    const isAtTop =
+      over !== undefined && !standsBeside(box) && ["fill", "start"].includes(sitsAt(at, 1));
     return many || isInLow || isBare || isPage ? undefined : isAtTop ? "top" : "edge";
   }
   if (words !== undefined || SPEAKS.has(kind)) {

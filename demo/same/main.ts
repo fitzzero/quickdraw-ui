@@ -8,7 +8,8 @@ import Chats from "../chats/drawing";
 import { DRAWINGS } from "../lab/drawings";
 import { pagesOf } from "../lab/pages";
 import { type Compared, Comparison } from "./compare";
-import { randomTree, randomValues } from "./random";
+import { compareMenus } from "./menus";
+import { numbers, randomMenu, randomTree, randomValues } from "./random";
 
 function find(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -27,6 +28,8 @@ const SOME = [300, 1000];
 /** How many random screens. A test can ask for others: `?screens=2000&from=1`. */
 const wanted = new URLSearchParams(location.search);
 const SCREENS = Number(wanted.get("screens") ?? 2000);
+/** How many of them have a menu at one of their boxes, each in five windows: `?screens=0&menus=200`. */
+const MENUS = Number(wanted.get("menus") ?? 200);
 const FROM = Number(wanted.get("from") ?? 1);
 /** So long at a time. In between, the browser can draw and scroll. */
 const TURN = 40;
@@ -80,6 +83,12 @@ function* work(comparison: Comparison): Generator<void> {
     const [wide, high] = seed % 3 === 0 ? [900, 600] : [390, 844];
     const values = randomValues(tree, "Page", seed);
     add(`seed ${seed}`, comparison.of(tree, "Page", values, wide, high));
+    yield;
+  }
+  for (let seed = FROM; seed < FROM + MENUS; seed++) {
+    const tree = randomMenu(seed, seed % 2 === 0);
+    const values = randomValues(tree, "Page", seed);
+    add(`menu ${seed}`, compareMenus(comparison, tree, values, numbers(seed)));
     yield;
   }
 }

@@ -3,10 +3,19 @@
 // anybody could draw them, even if nobody would.
 import { type Needed, needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
-import { type Box, type Facts, type Kind, type Place, PLACES, type Tree } from "#bones/tree";
+import {
+  type Box,
+  entries,
+  type Facts,
+  type Kind,
+  type Place,
+  PLACES,
+  SIDES,
+  type Tree,
+} from "#bones/tree";
 
 /** The same numbers for the same seed, on every machine. */
-function numbers(seed: number): () => number {
+export function numbers(seed: number): () => number {
   let state = seed;
   return () => {
     state = (state + 0x6d2b79f5) | 0;
@@ -59,6 +68,12 @@ class Dice {
   }
   list<T>(least: number, more: number, make: () => T): readonly T[] {
     return Array.from({ length: least + this.upTo(more) }, make);
+  }
+  shuffled<T>(list: readonly T[]): readonly T[] {
+    return list
+      .map((one) => [this.next(), one] as const)
+      .sort(([one], [other]) => one - other)
+      .map(([, one]) => one);
   }
 
   /** What every box can have, whatever stands around it. */
@@ -130,6 +145,34 @@ export function randomTree(seed: number, hasLists = false): Tree {
     throw new Error(`Seed ${seed} isn't a drawing: ${wrong.join(" ")}`);
   }
   return tree;
+}
+
+/** The same screen with a menu that stands at one of its boxes, wherever that is. Now and then, there's one more. */
+export function randomMenu(seed: number, hasLists = false): Tree {
+  const { boxes, arrows } = randomTree(seed, hasLists);
+  // Other numbers than those of the screen, or a small menu would always stand on a small screen.
+  const dice = new Dice(seed + 1_000_000, hasLists);
+  const [page = { name: "Page" }] = boxes;
+  const under = entries({ boxes, arrows }).filter(({ box }) => !box.kind && !box.many);
+  let inside = page.inside ?? [];
+  for (const name of dice.is(0.3) ? ["Menu", "Other"] : ["Menu"]) {
+    const { onlyIn: _onlyIn, rest: _rest, many: _many, ...box } = dice.box(2);
+    const others = entries({ boxes: [{ ...page, inside }], arrows }).slice(1);
+    const near = dice.shuffled(SIDES.slice(2)).slice(0, dice.is(0.15) ? 2 : 1);
+    const menu = {
+      ...box,
+      name,
+      over: dice.is(0.75) ? "Page" : (dice.one(under)?.path ?? "Page"),
+      near: near.map((side) => ({
+        ...{ side, to: dice.one(others).path },
+        ...(dice.is(0.3) && { by: 1 + dice.upTo(30) }),
+      })),
+    };
+    const next = resolve({ boxes: [{ ...page, inside: [...inside, menu] }], arrows });
+    // A menu can't stand at a box that it lies on, or that is in the way of it in a circle.
+    inside = next.wrong.length > 0 ? inside : (next.tree.boxes[0]?.inside ?? inside);
+  }
+  return { boxes: [{ ...page, inside }], arrows };
 }
 
 const nothing = (): void => undefined;

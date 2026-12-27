@@ -45,6 +45,8 @@ export interface Look extends Colors {
   readonly pad?: number | readonly [updown: number, sides: number];
   /** Room between the boxes in it. */
   readonly gap?: number;
+  /** Room between it and the box that it stands at, such as a menu and its button. */
+  readonly apart?: number;
   /** How thick its edge is. It's drawn inside of the box and takes no room. */
   readonly line?: number;
   /** How round its corners are. */
@@ -216,6 +218,7 @@ export interface Full {
   /** Room before its words: a toggle draws its switch there. */
   readonly lead: number;
   readonly gap: number;
+  readonly apart: number;
   readonly line: number;
   readonly round: number;
   readonly wide: number;
@@ -315,7 +318,7 @@ function looksOf(skin: Skin, seen: Seen): readonly Look[] {
 type Open = "pressed" | "off" | "on" | "more";
 type Said = Required<Omit<Look, Open>> & Pick<Look, Open>;
 const PLAIN = {
-  ...{ pad: 0, gap: 0, line: 0, round: 0, wide: 0, high: 0 },
+  ...{ pad: 0, gap: 0, apart: 6, line: 0, round: 0, wide: 0, high: 0 },
   ...{ middle: false, crossed: false, edge: 0 },
 };
 

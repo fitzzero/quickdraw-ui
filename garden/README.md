@@ -128,6 +128,7 @@ Where several of them fit a box, the one further down in this list counts, word 
 All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much one sees of it, from `00` to `ff`, and `0` is no color.
 
 - **`pad`** is the room inside: `12`, or `[8, 16]` for above and below, and for the sides. **`gap`** is the room between the boxes in it.
+- **`apart`** is how far a menu stands from its button, when the drawing puts it there. Without it, that's `6`.
 - **`wide` and `high`** are the least it gets, where the drawing gives it no size.
 - **`round`** says how round its corners are, and **`line`** how thick its edge is. The edge lies inside, and takes no room.
 - **`words`** are its letters, where they are others than those of the page, such as `{ size: 13, line: 18, caps: true }`. With **`middle: true`** they stand in the middle.

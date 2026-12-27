@@ -74,6 +74,7 @@ export function newRuler(twin: Twin): WebRuler {
       return list?.isLong ? list.count : (list?.rows ?? []);
     },
     bar: () => (bar ??= barOf(twin)),
+    scrolled: (part, at) => twin.scrolledTo(part, at),
   };
 }
 const widest = (lines: readonly Line[]): number =>

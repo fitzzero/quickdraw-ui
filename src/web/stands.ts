@@ -1,0 +1,207 @@
+// A menu stands at its button, also as HTML. A browser could find that place by itself, but it stays on the side that it
+// chose last, and not every one looks again while something scrolls. So a page that runs says it in numbers, and they come
+// from the same rule as those of the engine.
+import { isInSight, leastBeside, placeBeside, type Spans } from "#engine/beside";
+import type { Part } from "#engine/given";
+import { type Cell, isBlock, leastOf } from "#engine/page";
+import { outwards } from "#web/focus";
+import type { Spot, Twin } from "#web/twin";
+
+/** The page, and every row in which something can stand at another box. */
+function* partsOf(twin: Twin, part = twin.part): Generator<Part> {
+  const { cells, hasStanding } = part.list;
+  if (hasStanding) {
+    yield part;
+    for (const { at, rows } of cells) {
+      for (const row of rows?.hasStanding ? twin.rowsAt(part, at) : []) {
+        yield* partsOf(twin, row);
+      }
+    }
+  }
+}
+const cellOf = ({ part, at }: Spot): Cell => part.list.cells[at] as Cell;
+/** Whatever stands at another box right now. A menu at a box in another menu comes after that one. */
+export function* standing(twin: Twin): Generator<Spot> {
+  for (const part of partsOf(twin)) {
+    yield* part.list.standing.filter((at) => part.isThere[at]).map((at) => ({ part, at }));
+  }
+}
+/** Whether an element is the button of this menu, or in it. The drawing says which one that is. */
+export function isButtonOf(twin: Twin, menu: Spot, element: Element | undefined): boolean {
+  const { id } = cellOf(menu);
+  const spots = [...outwards(element ?? null, twin.root)].flatMap((one) => twin.boxAt(one) ?? []);
+  return spots.some((spot) => cellOf(spot).menus?.some((one) => one.id === id));
+}
+
+/** What a script has said about where something stands. */
+interface Placed {
+  readonly minWidth: string;
+  readonly inset: string;
+  readonly visibility: string;
+}
+/** Before it has a place. Between two edges, Safari would say something else about how high it is. */
+const NOWHERE = { inset: "0px auto auto 0px", visibility: "" };
+/** What the style sheet says for a page on which nothing runs doesn't count any more. */
+const BY_HAND = { placeSelf: "start", positionTryFallbacks: "none", positionVisibility: "always" };
+const NAMES = [
+  ...["place-self", "position-try-fallbacks", "position-visibility"],
+  ...["min-width", "inset", "visibility"],
+];
+
+export class Stands {
+  /** Everything that has its place from here. */
+  private readonly placed = new Map<HTMLElement, Placed>();
+  /** For whatever stands at a box in a list: what somebody has pressed to open it. */
+  private readonly opened = new Map<HTMLElement, Element | undefined>();
+
+  /** Whether there is anything that has to go along with a box. */
+  get isAny(): boolean {
+    return this.placed.size > 0;
+  }
+  /**
+   * Finds the row for whatever stands at a box in a list: the one that somebody has pressed to open it. It stays there
+   * until they press the button of the same menu in another row.
+   */
+  choose(twin: Twin, pressed?: Element): void {
+    for (const part of partsOf(twin)) {
+      for (const at of part.list.standing) {
+        const menu = twin.elementAt(part, at);
+        if (part.isThere[at]) {
+          const isOther = !this.opened.has(menu) || isButtonOf(twin, { part, at }, pressed);
+          this.opened.set(menu, isOther ? pressed : this.opened.get(menu));
+        } else {
+          this.opened.delete(menu);
+        }
+        settleRows(twin, { part, at }, this.opened.get(menu));
+      }
+    }
+  }
+  /** Brings everything to its place. */
+  settle(twin: Twin): void {
+    if (!twin.part.list.hasStanding && !this.isAny) {
+      return;
+    }
+    // With other colors, the page begins anew. So it may have forgotten the rows.
+    this.choose(twin);
+    const now = new Set<HTMLElement>();
+    for (const spot of standing(twin)) {
+      const element = twin.elementAt(spot.part, spot.at);
+      now.add(element);
+      this.place(twin, spot, element);
+    }
+    this.letGo((element) => !now.has(element));
+  }
+  /** These get rid of their numbers. The browser finds a place for them by itself, as on a page on which nothing runs. */
+  letGo(isGone: (element: HTMLElement) => boolean = () => true): void {
+    for (const element of [...this.placed.keys()].filter(isGone)) {
+      this.placed.delete(element);
+      for (const name of NAMES) {
+        element.style.removeProperty(name);
+      }
+    }
+  }
+  private place(twin: Twin, spot: Spot, element: HTMLElement): void {
+    const cell = cellOf(spot);
+    const { zoom } = twin;
+    const below = spansOf(twin.elementAt(spot.part, cell.up), zoom);
+    const homes = (cell.stands ?? []).map(({ at }) => homeOf(spot, at));
+    const buttons = homes.map((home) => twin.elementAt(home.part, home.at));
+    const boxes = buttons.map((one) => spansOf(one, zoom));
+    const least = leastBeside(cell, boxes, below[0][1] - below[0][0]);
+    // First how wide it is, because how high it is depends on that.
+    const minWidth = least > 0 ? `${Math.max(least, leastOf(cell, 0))}px` : "";
+    this.write(element, { ...NOWHERE, ...this.placed.get(element), minWidth });
+    const [[left, right], [top, bottom]] = spansOf(element, zoom);
+    // Behind the last row of a list there is still a gap, which nobody sees.
+    const own = [right - left, bottom - top - (isBlock(cell) ? cell.look.gap : 0)] as const;
+    const [x, y] = placeBeside(cell, boxes, own, below);
+    const isSeen = (one: Element, k: number): boolean =>
+      one.isConnected && isInSight(boxes[k] as Spans, viewsAround(one, zoom));
+    const isThere = homes.every((home) => home.part.isThere[home.at]);
+    const visibility = isThere && buttons.every(isSeen) ? "" : "hidden";
+    this.write(element, { minWidth, inset: `${y}px auto auto ${x}px`, visibility });
+  }
+  /** A browser says these numbers a bit differently when one asks it. So this knows by itself what is new. */
+  private write(element: HTMLElement, next: Placed): void {
+    const before = this.placed.get(element);
+    const isOther = (["minWidth", "inset", "visibility"] as const).some(
+      (name) => before?.[name] !== next[name],
+    );
+    if (isOther) {
+      Object.assign(element.style, BY_HAND, next);
+      this.placed.set(element, next);
+    }
+  }
+}
+
+/** Tells the page and the buttons in the rows which row a menu is open for. */
+function settleRows(twin: Twin, { part, at }: Spot, pressed: Element | undefined): void {
+  const { id, stands = [] } = cellOf({ part, at });
+  const numbers = stands.find((one) => one.at.length > 1)?.at;
+  if (!numbers) {
+    return;
+  }
+  const isThere = part.isThere[at] === true;
+  const rows = rowsWith(twin, part, numbers, pressed) ?? firstRows(twin, part, numbers);
+  const [before, now] = [part.rowsFor.get(at) ?? [], isThere ? rows : []];
+  part.rowsFor.set(at, now);
+  for (const row of new Set([...before, ...now])) {
+    const isOpen = now.includes(row);
+    if (row.open.has(id) !== isOpen) {
+      row.open[isOpen ? "add" : "delete"](id);
+      twin.tellMenus(row);
+    }
+  }
+}
+/** The rows that an element is in, from the outside in, when they are those of this list. */
+function rowsWith(
+  twin: Twin,
+  part: Part,
+  numbers: readonly number[],
+  element: Element | undefined,
+): readonly Part[] | undefined {
+  const all = [...outwards(element ?? null, twin.root)].flatMap(
+    (one) => twin.boxAt(one)?.part ?? [],
+  );
+  const parts = [...new Set(all)].reverse();
+  const from = parts.indexOf(part) + 1;
+  const rows = parts.slice(from, from + numbers.length - 1);
+  const isTheirs = ({ list }: Part, k: number): boolean =>
+    list === [part, ...rows][k]?.list.cells[numbers[k] ?? 0]?.rows;
+  return rows.length === numbers.length - 1 && rows.every(isTheirs) ? rows : undefined;
+}
+/** Nobody has pressed anything, so it's the first row that one sees. */
+function firstRows(twin: Twin, part: Part, numbers: readonly number[]): readonly Part[] {
+  const rows: Part[] = [];
+  for (const at of numbers.slice(0, -1)) {
+    const list = twin.listAt(rows.at(-1) ?? part, at);
+    const row = list?.seen[0] ?? list?.rows[0];
+    if (!row) {
+      break;
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** The box that something stands at. */
+function homeOf({ part, at }: Spot, numbers: readonly number[]): Spot {
+  const row = numbers.length > 1 ? part.rowsFor.get(at)?.at(-1) : undefined;
+  return { part: row ?? part, at: (row ? numbers.at(-1) : numbers[0]) ?? 0 };
+}
+function spansOf(element: Element, zoom: number): Spans {
+  const { left, right, top, bottom } = element.getBoundingClientRect();
+  return [
+    [left / zoom, right / zoom],
+    [top / zoom, bottom / zoom],
+  ];
+}
+/** What an element is in that scrolls. */
+function viewsAround(element: Element, zoom: number): readonly Spans[] {
+  const views: Spans[] = [];
+  const next = (one: Element): Element | null => one.parentElement?.closest(".v") ?? null;
+  for (let view = next(element); view; view = next(view)) {
+    views.push(spansOf(view, zoom));
+  }
+  return views;
+}

@@ -107,6 +107,8 @@ export class Hands {
   private click({ target, detail }: MouseEvent): void {
     const { tops, down } = this;
     this.down = null;
+    // Enter and Space press nowhere, and neither does a screen reader.
+    tops.isByKey = detail === 0;
     if (!(target instanceof Element)) {
       return;
     }
@@ -199,8 +201,11 @@ export class Hands {
     ) {
       return;
     }
-    let isDone = false;
-    if (key === "Escape") {
+    let isDone = target instanceof Element && this.tops.key(target, event);
+    if (isDone) {
+      // It went through a menu.
+    } else if (key === "Escape") {
+      this.tops.isByKey = true;
       isDone = this.tops.close(this.tops.front());
     } else if (target instanceof HTMLInputElement) {
       isDone = key === "Enter" && this.enter(target);
