@@ -131,7 +131,7 @@ test("whoever follows the agent sees its page open, once the view is there", asy
   const watched = await Watched.open(page, "Home: screen, 390 x 844");
   await watched.ben.button("Follow Ada's agent").click();
   await watched.pass(100);
-  await watched.draw([add(boxOf(TRIPS))], { Home: [0, 0], Trips: [4000, 3000] });
+  await watched.draw([add(boxOf(TRIPS))], { places: { Home: [0, 0], Trips: [4000, 3000] } });
   // It's on its way there, and the star waits where the page is going to be.
   await watched.pass(500);
   expect(await watched.seen(ALL)).toEqual([]);
@@ -152,7 +152,9 @@ test("whoever follows a quick agent sees each of its pages open", async ({ page 
   await watched.pass(100);
   const names = ["One", "Two", "Three"];
   for (const [k, name] of names.entries()) {
-    await watched.draw([add({ ...boxOf(TRIPS), name })], { [name]: [4000 * (k + 1), 0] });
+    await watched.draw([add({ ...boxOf(TRIPS), name })], {
+      places: { [name]: [4000 * (k + 1), 0] },
+    });
     // The next one comes before all of this one is there.
     const counts: number[] = [];
     for (let time = 0; time < 1900; time += 100) {
@@ -173,13 +175,15 @@ test("a page out of sight is simply there, and from afar all of it comes at once
   page,
 }) => {
   const watched = await Watched.open(page, "Home: screen, 390 x 844");
-  await watched.draw([add({ ...boxOf(TRIPS), name: "Away" })], { Home: [0, 0], Away: [9000, 0] });
+  await watched.draw([add({ ...boxOf(TRIPS), name: "Away" })], {
+    places: { Home: [0, 0], Away: [9000, 0] },
+  });
   const away = ALL.map((path) => path.replace("Trips", "Away"));
   expect(await watched.seen(away)).toEqual(away);
   await expect(watched.star).toHaveCount(0);
   await watched.ben.button("Whole board").click();
   await watched.pass(1500);
-  await watched.draw([add(boxOf(TRIPS))], { Trips: [4000, 0] });
+  await watched.draw([add(boxOf(TRIPS))], { places: { Trips: [4000, 0] } });
   expect(await watched.seen(ALL)).toEqual(ALL);
   await expect(watched.star).toHaveCount(1);
   await watched.pass(700);
@@ -195,7 +199,7 @@ test("the rest comes quickly once the agent has drawn something else", async ({ 
   const draws = async (from: number, to: number): Promise<void> => {
     for (const [k, name] of names.slice(from, to).entries()) {
       const box = { ...boxOf(TRIPS), name, wide: 120, high: 560 };
-      await watched.draw([add(box)], { [name]: [lefts[from + k] ?? 0, 0] });
+      await watched.draw([add(box)], { places: { [name]: [lefts[from + k] ?? 0, 0] } });
     }
   };
   await draws(0, 2);
@@ -261,7 +265,7 @@ async function anything(watched: Watched, dice: Dice): Promise<void> {
     const place = [dice.from(-2000, 2000), dice.from(-2000, 2000)] as const;
     const isPlaced = name !== undefined && dice.next() < 0.5;
     const by = dice.pick(["agent", "agent", "other", "Ada"] as const);
-    await watched.send(changes, isPlaced ? { [name]: place } : {}, by);
+    await watched.send(changes, isPlaced ? { places: { [name]: place } } : {}, by);
   }
   // Often the next one comes at once. And sometimes a machine is slow, and paints only one picture meanwhile.
   await (dice.next() < 0.6 ? watched.pass(16 + dice.below(200)) : watched.leap(dice.below(1500)));

@@ -203,7 +203,7 @@ const fresh = (box: Box): Pick<Node, "box" | "inside" | "over" | "at"> => ({
 function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?: Cell): void {
   const cell = cellOf(book, node, cells.length, around, parent);
   node.at = cell.at;
-  const isWide = around.isWide && (!parent || fillsAcross(cell, parent));
+  const isWide = around.isWide && fillsAcross(cell, parent);
   if (parent && isList(node)) {
     const rows = listOf(book, node.box, node.needed, { ...around, isShared: false, isWide });
     cells.push(wholeList(cell, rows, parent, around.isWide));
@@ -229,8 +229,10 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   cell.end = cells.length;
 }
 /** Whether a box is as wide as the one around it leaves room for, whatever is in it. */
-const fillsAcross = (cell: Cell, { along }: Cell): boolean =>
-  along === 0 && !isLifted(cell) ? cell.box.rest === true : cell.sits[0] === "fill";
+function fillsAcross({ box, sits }: Pick<Cell, "box" | "sits">, around: Cell | undefined): boolean {
+  const isInRow = around?.along === 0 && box.over === undefined;
+  return !around || (isInRow ? box.rest === true : sits[0] === "fill");
+}
 /** A row lower than this has room for two lines of text, but not for names and wide margins. */
 const LOW = 100;
 const isLow = ({ along, size: [, high] }: Cell): boolean => along === 0 && high >= 0 && high < LOW;
@@ -247,6 +249,8 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
   const seen = { box, holds, isBare, addresses, ...around };
   // Where many things lie on top, the whole list has the place, and each of them fills it.
   const place = !parent && box.over !== undefined ? undefined : box.at;
+  const sits = [sitsAt(place, 0), sitsAt(place, 1)] as const;
+  const isWide = fillsAcross({ box, sits }, parent);
   return {
     id: book.next(),
     at,
@@ -262,9 +266,9 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     carries: node.over.length > 0,
     isShared: around.isShared,
     isDialog: box.over !== undefined && parent?.box.kind === "screen" && canBeUsed(tree, part),
-    named: skin.names && namedAt(seen, isPage),
+    named: skin.names && namedAt({ ...seen, isWide }, isPage),
     size: isPage ? NO_SIZE : sizeOf(box),
-    sits: [sitsAt(place, 0), sitsAt(place, 1)],
+    sits,
     place: around.place,
     needed: node.needed,
     scope: node.scope,
@@ -351,9 +355,20 @@ const SPEAKS = new Set<Kind | undefined>([
   "toggle",
   ...BACK_END,
 ]);
-/** A box narrower than this has no room for its name. Without a size, a picture is as small as an icon. */
+/** A box narrower than this has no room for its name. */
 const TINY = 40;
-function namedAt({ box, holds, isBare, isInLow }: Seen, isPage: boolean): Cell["named"] {
+/**
+ * Without a size, a picture is as small as an icon. But it's large when it takes the rest, when it's high in a column
+ * that it fills, and when it covers what it lies over.
+ */
+const isIcon = ({ box: { kind, rest, high = 0, over, at }, isWide }: Named): boolean => {
+  const isHigh = rest || high >= TINY || (over !== undefined && sitsAt(at, 1) === "fill");
+  return kind === "picture" && !(isWide && isHigh);
+};
+/** `isWide`: it's as wide as the one around it leaves room for. */
+type Named = Seen & { readonly isWide: boolean };
+function namedAt(seen: Named, isPage: boolean): Cell["named"] {
+  const { box, holds, isBare, isInLow } = seen;
   const { kind, words, many, over, at, wide } = box;
   if (holds) {
     const isAtTop = over !== undefined && ["fill", "start"].includes(sitsAt(at, 1));
@@ -362,6 +377,6 @@ function namedAt({ box, holds, isBare, isInLow }: Seen, isPage: boolean): Cell["
   if (words !== undefined || SPEAKS.has(kind)) {
     return undefined;
   }
-  const isTiny = wide === undefined ? kind === "picture" : wide < TINY;
+  const isTiny = wide === undefined ? isIcon(seen) : wide < TINY;
   return isTiny ? undefined : "middle";
 }

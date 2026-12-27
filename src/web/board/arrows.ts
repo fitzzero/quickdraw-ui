@@ -1,65 +1,189 @@
-// The arrows on the board: where each of them runs, and which of them one sees. A way counts in pixels of the
-// board. So it stays the same while the view moves, and is only looked for again once a box has moved.
-import { center, type Rect } from "#board/rect";
-import { type Path, piecesOf, routes } from "#board/route";
-import { onPane } from "#board/view";
+// The arrows on the board: which of them one sees, and where each of them runs. A way counts in pixels of the board.
+// So it stays the same while the view moves, and is only looked for again once a box has moved.
+import type { Point, Rect } from "#board/rect";
+import { isAcross } from "#board/lanes";
+import { rectOf } from "#board/lay";
+import { longIn, type Path, piecesOf, route } from "#board/route";
+import { sideBySide } from "#board/side-by-side";
 import { around, arrowName } from "#bones/address";
 import { type Arrow, isSame } from "#bones/tree";
-import { isAwaited, seenOn, seenRect } from "#web/board/sheets";
+import { isAwaited, seenOn, seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
 /** An arrow with its way. */
 export interface Lead extends Arrow {
   readonly name: string;
   readonly path: Path;
+  /** The same when nobody else has to have room beside it. */
+  readonly alone: Path;
   readonly pieces: readonly Rect[];
-  /** The longest of them. Its words stand there. */
+  /** The longest of them. */
   readonly piece: Rect;
+  /** No end is on a page of an app. In a back end the arrows are the picture, so one always sees them. */
+  readonly isAlways: boolean;
+  /** So far from its beginning, and so far before its end, it runs over the page of an app. There it's quiet. */
+  readonly quiet: readonly [begin: number, end: number];
 }
 /** With no more pages than this, one sees all arrows. */
 const FEW = 3;
-/** From afar the words go first, then the arrows within a page, and last those between two pages. */
-const [READABLE, WITHIN, BETWEEN] = [0.3, 0.2, 0.06];
+/** From afar the arrows within a page go first, and then those between two pages. */
+const [WITHIN, BETWEEN] = [0.2, 0.06];
+/** Right beside the edge of its page, an arrow has nothing to be quiet for. */
+const SHORT = 24;
 
+/** What one asks about all arrows for each picture, so it's kept: its name, and those of the pages at its ends. */
+const facts = new WeakMap<Arrow, { readonly name: string; readonly pages: readonly string[] }>();
+function factsOf(arrow: Arrow): { readonly name: string; readonly pages: readonly string[] } {
+  const known = facts.get(arrow);
+  if (known) {
+    return known;
+  }
+  const pages = [arrow.from, arrow.to].map((path) => path.split(".")[0] ?? path);
+  const found = { name: arrowName(arrow), pages };
+  facts.set(arrow, found);
+  return found;
+}
 /** The names of the pages where an arrow begins and where it ends. */
-const pagesOf = ({ from, to }: Arrow): readonly (string | undefined)[] =>
-  [from, to].map((path) => path.split(".")[0]);
+export const pagesOf = (arrow: Arrow): readonly string[] => factsOf(arrow).pages;
+/** The names of the pages that belong to an app. Another drawing has another list of pages. */
+const screens = new WeakMap<Surface["sheets"]["all"], ReadonlySet<string>>();
+function screensOn({ sheets: { all } }: Surface): ReadonlySet<string> {
+  const known = screens.get(all);
+  if (known) {
+    return known;
+  }
+  // One that shows another page is what that one is.
+  const isScreen = ({ glide }: Sheet): boolean => glide.goal.page.cells[0]?.box.kind === "screen";
+  const found = new Set(all.filter(isScreen).map(({ name }) => name));
+  screens.set(all, found);
+  return found;
+}
+/** Says whether neither of its ends is on a page of an app. */
+function alwaysOn(surface: Surface): (arrow: Arrow) => boolean {
+  const own = screensOn(surface);
+  return (arrow) => !pagesOf(arrow).some((page) => own.has(page));
+}
 
-/** The last time that nothing was moving: where everything was, and the ways of all arrows. */
-const known = new WeakMap<Surface, readonly [was: unknown, all: readonly Lead[]]>();
+// --- which of them one sees
+
 /**
- * Those that one sees. With many pages, that's only what begins or ends on one of them: the page of what is
- * selected, or else the one below the mouse, or in the middle of the window. A selected arrow always shows.
+ * How much one sees of an arrow: 1 is all of it, and 0 is nothing. With many pages, that's only what begins or ends
+ * on one of them: the page of what is selected, or else the one below the mouse, or in the middle of the window. And
+ * what belongs to a back end, what is selected, and what somebody else has just drawn.
  */
-export function leadsSeen(surface: Surface): readonly Lead[] {
-  const { act, copy, sheets, led, picked, below, view, isMoving } = surface;
+export function sharesOn(surface: Surface): (arrow: Arrow) => number {
+  const { sheets, led, picked, below, view } = surface;
   const looked =
     surface.sheetNamed((picked ?? below)?.split(".")[0]) ??
     surface.sheetAt([view.x, view.y], Number.POSITIVE_INFINITY);
-  const isSeen = (arrow: Arrow): boolean => {
-    const pages = pagesOf(arrow);
+  const isAlways = alwaysOn(surface);
+  return (arrow) => {
+    const { name, pages } = factsOf(arrow);
     const isNear = view.zoom > (pages[0] === pages[1] ? WITHIN : BETWEEN);
-    const isHere = sheets.all.length <= FEW || pages.includes(looked?.name);
-    return arrowName(arrow) === led || (isNear && isHere);
+    const isHere = (): boolean =>
+      sheets.all.length <= FEW || (looked && pages.includes(looked.name)) || isAlways(arrow);
+    return name === led || (isNear && isHere()) ? 1 : surface.shareOfNew(name);
   };
+}
+export function leadsSeen(surface: Surface, shareOf = sharesOn(surface)): readonly Lead[] {
+  const isSeen = (arrow: Arrow): boolean => shareOf(arrow) > 0;
+  return leadsNow(surface, isSeen).filter(isSeen);
+}
+
+// --- where they run
+
+/** Where each page was, and how often something on it had moved. */
+type Pages = ReadonlyMap<string, readonly [at: Point, moves: number]>;
+interface Known {
+  readonly arrows: readonly Arrow[];
+  readonly pages: Pages;
+  readonly leads: readonly Lead[];
+}
+/** The last time that nothing was moving, and the last picture in which something was. */
+const [rested, last] = [new WeakMap<Surface, Known>(), new WeakMap<Surface, Known>()];
+
+function leadsNow(surface: Surface, isSeen: (arrow: Arrow) => boolean): readonly Lead[] {
+  const { act, copy, sheets, isMoving } = surface;
   // What a hand is about to do counts already, as it does with the boxes.
   const { arrows } = act?.ghosts[0]?.laid.tree ?? copy.shown;
-  const now = [arrows, sheets.all.map(({ at, glide }) => [at, glide.part.moves])];
-  let [was, leads = []] = known.get(surface) ?? [];
-  if (!isSame(was, now)) {
-    // While something moves, a hand can't wait for the ways of all of them. So it's only those that one sees, and
-    // what begins or ends on the same pages, because that can run beside them.
-    const pages = arrows.filter(isSeen).flatMap(pagesOf);
-    const near = arrows.filter((arrow) => pagesOf(arrow).some((page) => pages.includes(page)));
-    leads = leadsOf(surface, isMoving ? near : arrows);
-    if (!isMoving) {
-      known.set(surface, [now, leads]);
+  const pages: Pages = new Map(
+    sheets.all.map(({ name, at, glide }) => [name, [at, glide.part.moves]]),
+  );
+  // Those of the last picture only count while something moves, because the ones further away are still old there.
+  for (const known of [rested.get(surface), isMoving ? last.get(surface) : undefined]) {
+    if (known && othersIn(known.pages, pages).size === 0 && isSame(known.arrows, arrows)) {
+      return known.leads;
     }
   }
-  return leads.filter(isSeen);
+  const before = isMoving ? rested.get(surface) : undefined;
+  const leads = before
+    ? leadsAround(surface, arrows, before, othersIn(before.pages, pages), isSeen)
+    : leadsOf(surface, arrows);
+  (isMoving ? last : rested).set(surface, { arrows, pages, leads });
+  return leads;
 }
-function leadsOf(surface: Surface, arrows: readonly Arrow[]): readonly Lead[] {
-  const all = surface.sheets.all.flatMap(({ name }) => seenRect(surface, name) ?? []);
+/**
+ * While something moves, a hand can't wait for the ways of all of them. So it's only those that one sees there, and what
+ * begins or ends on the same pages, because that can run beside them. Of these, only what has an end on a page that has
+ * moved needs another way, and what that page now lies on.
+ */
+function leadsAround(
+  surface: Surface,
+  arrows: readonly Arrow[],
+  before: Known,
+  moved: ReadonlySet<string>,
+  isSeen: (arrow: Arrow) => boolean,
+): readonly Lead[] {
+  const near = new Set(arrows.filter((one) => isOn(one, moved) && isSeen(one)).flatMap(pagesOf));
+  const known = new Map(before.leads.map((lead) => [lead.name, lead]));
+  const carried = [...moved].flatMap((name) => seenRect(surface, name) ?? []);
+  const wayOf = (one: Arrow): Path | undefined => {
+    const way = isOn(one, moved) ? undefined : known.get(factsOf(one).name)?.alone;
+    const isCut = way && piecesOf(way).some((it) => carried.some((page) => isAcross(it, page, 1)));
+    return isCut ? undefined : way;
+  };
+  const isStill = (one: Arrow): boolean => !isOn(one, near) && known.has(factsOf(one).name);
+  return [
+    ...arrows.flatMap((one) => (isStill(one) ? (known.get(factsOf(one).name) ?? []) : [])),
+    ...leadsOf(
+      surface,
+      arrows.filter((one) => !isStill(one)),
+      wayOf,
+    ),
+  ];
+}
+const isOn = (arrow: Arrow, pages: ReadonlySet<string>): boolean =>
+  pagesOf(arrow).some((page) => pages.has(page));
+/** The names of the pages that aren't the same in both, or not in the same place. */
+function othersIn(before: Pages, now: Pages): ReadonlySet<string> {
+  const others = new Set<string>();
+  for (const [one, two] of [
+    [before, now],
+    [now, before],
+  ] as const) {
+    for (const [name, [[x, y], moves]] of one) {
+      const [at, count] = two.get(name) ?? [];
+      if (at?.[0] !== x || at[1] !== y || count !== moves) {
+        others.add(name);
+      }
+    }
+  }
+  return others;
+}
+function leadsOf(
+  surface: Surface,
+  arrows: readonly Arrow[],
+  wayOf: (arrow: Arrow) => Path | undefined = () => undefined,
+): readonly Lead[] {
+  // One that opens in a moment isn't in the way yet.
+  const rects = new Map(
+    surface.sheets.all.flatMap(({ name, at: [x, y], glide: { part } }) =>
+      part.isThere[0] ? [[name, { ...rectOf(part, 0), x, y }] as const] : [],
+    ),
+  );
+  const all = [...rects.values()];
+  const [boxes, names] = [new Map<string, readonly Rect[]>(), new Map<string, readonly Rect[]>()];
+  const always = alwaysOn(surface);
   const ends = arrows.flatMap((arrow) => {
     const [from, to] = [standFor(surface, arrow.from), standFor(surface, arrow.to)];
     // One that waits until it opens has no arrows yet. Of two that nobody sees, both can stand for the same box.
@@ -67,19 +191,45 @@ function leadsOf(surface: Surface, arrows: readonly Arrow[]): readonly Lead[] {
       return [];
     }
     const pages = pagesOf(arrow);
-    const sheet = pages[0] === pages[1] && surface.sheetNamed(pages[0]);
-    const others = sheet ? seenOn(sheet).map(({ rect }) => rect) : all;
-    return [{ arrow, pages, from: from.rect, to: to.rect, others }];
+    const [home = "", goal] = pages;
+    const sheet = home === goal ? surface.sheetNamed(home) : undefined;
+    const others = sheet ? (boxes.get(home) ?? seenOn(sheet).map(({ rect }) => rect)) : all;
+    if (sheet) {
+      boxes.set(home, others);
+    }
+    return [{ arrow, pages, from: from.rect, to: to.rect, others, isAlways: always(arrow) }];
   });
-  return routes(ends).map((path, k): Lead => {
-    const { arrow } = ends[k] as (typeof ends)[number];
+  /** What stands on both pages of an arrow, unless it's one page. Then all of it is known already. */
+  const insideOf = (pages: readonly string[]): readonly Rect[] =>
+    (pages[0] === pages[1] ? [] : pages).flatMap((name) => {
+      const found = names.get(name) ?? namedOn(surface.sheetNamed(name));
+      names.set(name, found);
+      return found;
+    });
+  const ways = ends.map(
+    (one) => wayOf(one.arrow) ?? route({ ...one, inside: insideOf(one.pages) }),
+  );
+  return sideBySide(ways, ends).map((path, k): Lead => {
+    const { arrow, pages, isAlways } = ends[k] as (typeof ends)[number];
+    const alone = ways[k] ?? path;
     const pieces = piecesOf(path);
     const piece = pieces.reduce((one, two) =>
       two.wide + two.high > one.wide + one.high ? two : one,
     );
-    return { ...arrow, name: arrowName(arrow), path, pieces, piece };
+    const quietOn = (way: Path, page: string | undefined): number => {
+      const rect = isAlways ? undefined : rects.get(page ?? "");
+      const long = rect ? longIn(way, rect) : 0;
+      return long < SHORT ? 0 : long;
+    };
+    const quiet = [quietOn(path, pages[0]), quietOn([...path].reverse(), pages[1])] as const;
+    return { ...arrow, name: factsOf(arrow).name, path, alone, pieces, piece, isAlways, quiet };
   });
 }
+/** The boxes on a page that hold nothing. Those have their name in the middle, or words. */
+const namedOn = (sheet: Sheet | undefined): readonly Rect[] =>
+  (sheet ? seenOn(sheet) : [])
+    .filter(({ cell: { at, end } }) => end === at + 1)
+    .map(({ rect }) => rect);
 /** The box itself, or while nobody sees it the nearest one around it. */
 function standFor(
   surface: Surface,
@@ -91,21 +241,4 @@ function standFor(
   }
   const isNone = path === "" || isAwaited(surface, path);
   return isNone ? undefined : standFor(surface, around(path));
-}
-/** Where something stands on the board, by its name: a box, or an arrow with its longest piece. */
-export const seenAt = (surface: Surface, name: string): Rect | undefined =>
-  seenRect(surface, name) ?? leadsSeen(surface).find((lead) => lead.name === name)?.piece;
-/** Where its words stand in the window: on its longest piece, or above that when they are longer. */
-export function wordsOf(
-  { view, pane }: Surface,
-  { piece, does }: Lead,
-  wideOf: (words: string) => number,
-): Rect | undefined {
-  if (does === "" || view.zoom < READABLE) {
-    return undefined;
-  }
-  const [x, y] = onPane(view, pane, [center(piece, 0), center(piece, 1)]);
-  const wide = wideOf(does) + 12;
-  const isLonger = piece.high === 0 && wide + 24 > piece.wide * view.zoom;
-  return { x: x - wide / 2, y: y - (isLonger ? 21 : 8), wide, high: 16 };
 }
