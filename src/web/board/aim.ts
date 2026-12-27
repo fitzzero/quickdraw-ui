@@ -13,9 +13,11 @@ import { statesAmong, titleAt, titlesOn, type WideOf } from "#web/board/titles";
 export { seenRect };
 export type { Turned };
 /** Everything here in pixels of the window. */
-interface Reach {
+export interface Reach {
   /** How far off this hand may be when it draws. */
   readonly slack: number;
+  /** So near to a line, or to the size of a neighbor, a pull clicks into that. */
+  readonly snap: number;
   /** So near beside something small, it still means that. */
   readonly near: number;
   /** A name is at least so large for it. */
@@ -44,13 +46,13 @@ type Size = Pick<Rect, "wide" | "high">;
 export const MOUSE: Reach = {
   ...{ slack: 9, near: 3, least: { wide: 44, high: 24 }, room: { wide: 90, high: 36 }, bar: 28 },
   ...{ below: 12, into: 4, grip: [7, 12], rim: 2 },
-  ...{ still: 4, dot: 20 },
+  ...{ still: 4, dot: 20, snap: 8 },
 };
 /** A finger takes an edge only by its grip. */
 export const FINGER: Reach = {
   ...{ slack: 15, near: 10, least: { wide: 64, high: 44 }, room: { wide: 80, high: 48 }, bar: 35 },
   ...{ below: 28, into: 10, grip: [16, 24], rim: Number.NEGATIVE_INFINITY },
-  ...{ still: 8, dot: 44 },
+  ...{ still: 8, dot: 44, snap: 14 },
 };
 export interface Target {
   readonly sheet: Sheet;

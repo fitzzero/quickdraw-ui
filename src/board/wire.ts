@@ -1,5 +1,6 @@
 // The seam between a board, a page and a server. Everything here runs without a browser or a
 // clock, so a test, a server, a web page and iOS all speak the same words.
+import type { Span } from "#board/rect";
 import { Room } from "#board/room";
 import { TalkRoom } from "#board/talk-room";
 import type { Change } from "#bones/act";
@@ -93,6 +94,11 @@ export interface Hand {
   readonly box?: string;
   readonly does?: "draws" | "carries" | "types" | "looks" | "thinks" | "waits";
   readonly draft?: readonly [x: number, y: number, wide: number, high: number];
+  /**
+   * What the draft has clicked into: thin lines from one point of the board to another. One with words says how long it is,
+   * such as the distance to the next page.
+   */
+  readonly lines?: readonly Span[];
   readonly words?: string;
 }
 

@@ -4,7 +4,7 @@ import { type Landing, type Last, Search } from "#board/land";
 import type { Laid } from "#board/lay";
 import { bestAt } from "#board/pressed";
 import type { Pull } from "#board/reading";
-import type { Point } from "#board/rect";
+import { between, type Point, type Rect } from "#board/rect";
 import { asThing, type Thing } from "#board/thing";
 import { type Choice, choiceOf } from "#web/board/choice";
 
@@ -30,6 +30,11 @@ export class Finder {
   get isBusy(): boolean {
     return this.search !== undefined;
   }
+  /** What the hand had pulled for the last answer. It can have gone on meanwhile. */
+  get pulled(): Rect {
+    const { from, to } = this.wanted?.pull ?? { from: [0, 0], to: [0, 0] };
+    return between(from, to);
+  }
   /** Goes on until then, and first with what it's still looking for. Nothing comes back before it's done. */
   find(wanted: Wanted, until: number): Landing | "none" | undefined {
     if (!this.search) {
@@ -43,15 +48,17 @@ export class Finder {
     this.search = undefined;
     const { at } = this.wanted ?? wanted;
     const best = at ? bestAt(this.laid, at, landings) : landings[0];
-    const made = best && asThing(this.laid, best, this.thing, at !== undefined);
+    const made = best && asThing(this.laid, best, this.thing, at);
     this.landings = made ? [made, ...landings.filter((one) => one !== best)] : [];
     return made ?? "none";
   }
-  /** For whoever wants it somewhere else. There it's the same thing. */
-  choiceFor(box: string): Choice {
+  /** For whoever wants it somewhere else. There it's the same thing. `made` is what has come of it here. */
+  choiceFor(box: string, made: Pick<Landing, "changes" | "box">): Choice {
     const { laid, thing, landings } = this;
     const choice = choiceOf(box, landings);
-    const all = choice.landings.map((one, k) => (k === 0 ? one : asThing(laid, one, thing, false)));
+    const all = choice.landings.map((one, k) =>
+      k === 0 ? { ...one, changes: made.changes, box: made.box } : asThing(laid, one, thing),
+    );
     return { ...choice, landings: all };
   }
 }

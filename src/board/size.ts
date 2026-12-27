@@ -53,7 +53,8 @@ export const placeOfSmall = (across: Sits, down: Sits): Place | undefined =>
       ? "middle"
       : placeFor(across, "fill");
 
-const LEAST = 8;
+/** No hand makes a box smaller than this. */
+export const LEAST = 8;
 /** Nobody draws to the pixel. */
 export const inSteps = (pixels: number): number => Math.max(LEAST, Math.round(pixels / 4) * 4);
 /** A size in this direction. */

@@ -2,7 +2,7 @@
 // it. It takes that at once, and never draws.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
-import { FINGER, isFull, type Target } from "#web/board/aim";
+import { FINGER, isFull, type Reach, type Target } from "#web/board/aim";
 import { Carry } from "#web/board/carry";
 import { CarryWords } from "#web/board/carry-words";
 import { DrawArrow } from "#web/board/draw-arrow";
@@ -39,7 +39,7 @@ export function take(press: Press, surface: Surface, desk: Desk, find: Find): Ac
   }
   const page = surface.sheetNamed(picked.split(".")[0]);
   if (edges.length > 0 && page) {
-    return new Stretching(surface, page, edges, from);
+    return new Stretching(surface, page, edges, from, reach);
   }
   if (!target || isGround(press, surface)) {
     return undefined;
@@ -47,14 +47,14 @@ export function take(press: Press, surface: Surface, desk: Desk, find: Find): Ac
   const { sheet, path, isName } = target;
   if (isName || path === sheet.name) {
     surface.pick(path);
-    return new PlacePage(surface, sheet, from);
+    return new PlacePage(surface, sheet, from, reach);
   }
-  return lift(surface, target, from, reach.slack);
+  return lift(surface, target, from, reach);
 }
 /** Takes a box, whatever is in it. */
-export function lift(surface: Surface, { sheet, path }: Target, from: Point, slack: number): Act {
+export function lift(surface: Surface, { sheet, path }: Target, from: Point, reach: Reach): Act {
   surface.pick(path, true);
-  return new Carry(surface, sheet, path, from, slack);
+  return new Carry(surface, sheet, path, from, reach);
 }
 /**
  * For a finger, a page from afar is as good as free ground, and so is one that fills the window. Otherwise there would
