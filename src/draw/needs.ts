@@ -23,6 +23,13 @@ export interface Field {
   readonly value: string;
   readonly onType: (text: string) => void;
   readonly onEnter?: () => void;
+  /** With this, Escape belongs to the field, and doesn't close the dialog around it. */
+  readonly onEscape?: () => void;
+  /**
+   * The focus has gone elsewhere. It doesn't come when the field is gone as well: whoever has taken that away, as with a
+   * press on "Save", knows it already.
+   */
+  readonly onLeave?: () => void;
   readonly says?: string;
 }
 export interface Toggle {

@@ -6,7 +6,7 @@
 // The browser could open a dialog itself, above everything else. But then it lies outside of its page,
 // and has to be put into its place again whenever the page moves or gets another size.
 import { handsOf } from "#engine/given";
-import { focusedIn, focusFirst, outwards } from "#web/focus";
+import { focusedIn, focusFirst, isNowhere, outwards } from "#web/focus";
 import type { Stage } from "#web/hands";
 import { isAtEnd, stepIn, thingsIn } from "#web/menus";
 import { isButtonOf, standing, Stands } from "#web/stands";
@@ -60,6 +60,11 @@ export class Tops {
   /** What has opened it. This is another list as soon as it's opened anew, for instance by its button in another row. */
   openedBy(spot: Spot): readonly Element[] | undefined {
     return this.open.get(this.elementOf(spot));
+  }
+  /** The same by the element that lies over the page for it: what has opened it, and then everything around that. */
+  wayTo(cover: Element): readonly Element[] | undefined {
+    const [way] = [...this.open].flatMap(([top, from]) => (cover.contains(top) ? [from] : []));
+    return way && way.length > 0 ? way : undefined;
   }
   /** Whether a press on one of these elements is one beside the box. A toast that lies over it isn't beside it. */
   isBeside({ part, at }: Spot, elements: readonly (Element | null)[]): boolean {
@@ -184,8 +189,6 @@ const canClose = ({ part, at }: Spot): boolean =>
   typeof handsOf(part.given[at]).onClose === "function";
 const isDialog = (top: Element | null): top is HTMLDialogElement =>
   top instanceof HTMLDialogElement;
-/** Nothing on the page has the focus. */
-const isNowhere = (focused: Element | null): boolean => !focused || focused === document.body;
 /** Whatever can take the focus in a dialog. */
 const stopsIn = (dialog: Element): readonly Element[] => [
   ...dialog.querySelectorAll("input,button,a,[tabindex]"),

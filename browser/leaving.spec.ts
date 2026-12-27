@@ -1,0 +1,249 @@
+// What else a field tells its code: that somebody has pressed Escape in it, and that they have left it.
+import { expect, type Page, test } from "playwright/test";
+import {
+  always,
+  asInSafari,
+  button,
+  expectNow,
+  field,
+  HANDS,
+  heard,
+  now,
+  open,
+  pass,
+  rowOf,
+  set,
+  slow,
+  WINDOW,
+} from "./onward";
+
+test.use({ viewport: WINDOW, hasTouch: true });
+
+const title = "Chat title";
+/** Somebody types in the title, and code has nothing new to hear. */
+async function type(page: Page): Promise<void> {
+  await button(page, "Edit").click();
+  await page.keyboard.type("Day walk");
+  await expect(field(page, title)).toBeFocused();
+  await heard(page);
+}
+/** What code has heard by now. A browser moves the focus first, and only then calls it a press. */
+async function hears(page: Page, wanted: readonly string[]): Promise<void> {
+  const all: string[] = [];
+  await expect
+    .poll(async () => {
+      await pass(page);
+      all.push(...(await heard(page)));
+      return all;
+    })
+    .toEqual(wanted);
+  await pass(page, 100);
+  expect([...all, ...(await heard(page))]).toEqual(wanted);
+}
+
+always("whoever goes elsewhere has left the field", async (page) => {
+  const goes: Readonly<Record<string, () => Promise<unknown>>> = {
+    "onto nothing": () => page.mouse.click(200, 590),
+    "with a finger": () => page.touchscreen.tap(200, 590),
+    "into another field": () => field(page, "Find").click(),
+    "with Tab": () => page.keyboard.press("Tab"),
+    "with a script": () => field(page, title).evaluate((one: HTMLElement) => one.blur()),
+  };
+  for (const [how, go] of Object.entries(goes)) {
+    await type(page);
+    await go();
+    await test.step(how, () => hears(page, ["left"]));
+    // Nobody is called back who has gone on their own.
+    await expect(field(page, title)).toBeHidden();
+    expect((await now(page)).on, how).not.toBe("Edit");
+  }
+});
+
+always("a press comes first, and then that somebody has left", async (page) => {
+  for (const press of [HANDS["the mouse"], HANDS["a finger"]]) {
+    await type(page);
+    await press(button(page, "Mute"));
+    await hears(page, ["Mute", "left"]);
+  }
+  // One can take one's time with that. Before the mouse is up again, nobody knows what comes of it.
+  await type(page);
+  await button(page, "Mute").hover();
+  await page.mouse.down();
+  await pass(page, 1000);
+  expect(await heard(page)).toEqual([]);
+  await page.mouse.up();
+  await hears(page, ["Mute", "left"]);
+});
+
+always("code hears nothing when the press has taken the field away", async (page) => {
+  for (const press of [HANDS["the mouse"], HANDS["a finger"]]) {
+    for (const name of ["Save", "Cancel"]) {
+      await type(page);
+      await press(button(page, name));
+      await hears(page, [name]);
+      await expectNow(page, { on: "Edit" });
+    }
+  }
+  // Nor when that comes a moment later, because the app asks its server first. This one answers when the test says so.
+  await type(page);
+  await slow(page, 1e9);
+  await button(page, "Save").click();
+  await hears(page, ["Save"]);
+  await expect(field(page, title)).toBeVisible();
+  await set(page, { is: "shown" });
+  await expect(field(page, title)).toBeHidden();
+  await hears(page, []);
+  // With the keys it's the same: the field goes with the one that somebody presses.
+  await slow(page, 0);
+  for (const [key, says] of [
+    ["Enter", "Enter"],
+    ["Escape", "Escape"],
+  ] as const) {
+    await type(page);
+    await page.keyboard.press(key);
+    await hears(page, [says]);
+  }
+});
+
+always("when that has come to nothing, whatever somebody does next says it", async (page) => {
+  await type(page);
+  // This server never answers.
+  await slow(page, 1e9);
+  await button(page, "Save").click();
+  await pass(page, 3000);
+  expect(await heard(page)).toEqual(["Save"]);
+  // Whoever goes back into the field hasn't left it.
+  await field(page, title).click();
+  await hears(page, []);
+  await button(page, "Save").click();
+  await hears(page, ["Save"]);
+  await field(page, "Find").focus();
+  await hears(page, ["left"]);
+});
+
+always("whatever comes with the field and goes with it belongs to it", async (page) => {
+  // A new row brings both. The first one is still there until the server has answered.
+  await set(page, { people: [{ id: "Zoe", draft: "Zoe" }] });
+  await field(page, "Name").click();
+  await slow(page, 1e9);
+  await button(page, "Done").click();
+  await hears(page, ["Done Zoe"]);
+  await set(page, { people: [{ id: "Zoe" }] });
+  await hears(page, []);
+  // What always stands in a row goes nowhere, however new that is. So whoever presses it has left the field.
+  await set(page, { things: ["Tea"] });
+  await set(page, { things: ["Tea", "Milk"] });
+  for (const thing of ["Tea", "Milk"]) {
+    const own = page.getByRole("listitem").nth(thing === "Tea" ? 0 : 1);
+    await own.getByRole("textbox").click();
+    await own.getByRole("button").click();
+    await hears(page, [`Less ${thing}`, `left ${thing}`]);
+  }
+});
+
+always("a toggle beside the field takes nothing away, so somebody has left it", async (page) => {
+  await set(page, { sure: "Cleo" });
+  await field(page, "Why").click();
+  await page.getByRole("switch").click();
+  await hears(page, ["Always", "left why"]);
+});
+
+always("the same as in Safari, where a button that one presses has no focus", async (page) => {
+  await asInSafari(page);
+  await type(page);
+  await button(page, "Save").click();
+  await hears(page, ["Save"]);
+  await expectNow(page, { on: "Edit" });
+  await type(page);
+  await button(page, "Mute").click();
+  await hears(page, ["Mute", "left"]);
+});
+
+always("Escape is for the field, and only then for the dialog around it", async (page) => {
+  const dialog = page.getByRole("dialog");
+  const openIt = async (): Promise<void> => {
+    await button(page, "More", "Cleo").click();
+    await button(page, "Ask first").click();
+    await expect(field(page, "Why")).toBeFocused();
+    await heard(page);
+  };
+  await openIt();
+  await page.keyboard.type("Because");
+  await page.keyboard.press("Escape");
+  await hears(page, ["Escape why"]);
+  await expect(field(page, "Why")).toHaveValue("");
+  await expectNow(page, { on: "Why" });
+  // From anywhere else in there, it closes the dialog. And so it does when code doesn't want to hear it.
+  await button(page, "Yes").focus();
+  await hears(page, ["left why"]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await hears(page, ["closed"]);
+  await expectNow(page, { on: "More", row: "Cleo" });
+  await set(page, { listens: false });
+  await openIt();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await hears(page, ["closed"]);
+  await expect(rowOf(page, "Cleo")).toBeVisible();
+});
+
+always(
+  "a dialog over the field only borrows the focus, and so does another window",
+  async (page) => {
+    await type(page);
+    await set(page, { sure: "Cleo" });
+    await expectNow(page, { on: "Why" });
+    await hears(page, []);
+    await page.keyboard.type("x");
+    await button(page, "No").click();
+    await hears(page, ["No"]);
+    await expectNow(page, { on: title });
+    // No test can go to another window, so this one says what a browser says then.
+    await field(page, title).evaluate((one) => {
+      one.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
+    await hears(page, []);
+    await expectNow(page, { on: title });
+  },
+);
+
+test("neither comes while somebody still puts a word together", async ({ page }) => {
+  await open(page);
+  await type(page);
+  const say = (name: "compositionstart" | "compositionend"): Promise<void> =>
+    field(page, title).evaluate((one, what) => {
+      one.dispatchEvent(new CompositionEvent(what, { bubbles: true }));
+    }, name);
+  await say("compositionstart");
+  // Escape only lets go of the word. Safari says it with the number alone.
+  for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+    await field(page, title).evaluate((one, more) => {
+      const event = { key: "Escape", bubbles: true, cancelable: true, ...more };
+      one.dispatchEvent(new KeyboardEvent("keydown", event));
+    }, init);
+  }
+  await field(page, "Find").focus();
+  await pass(page, 1000);
+  expect(await heard(page)).toEqual([]);
+  await say("compositionend");
+  await hears(page, ["left"]);
+});
+
+test("a real word out of several keys ends before somebody has left", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chrome lets a test do that");
+  await open(page);
+  await button(page, "Edit").click();
+  await heard(page);
+  const keys = await page.context().newCDPSession(page);
+  const text = "にほん";
+  await keys.send("Input.imeSetComposition", {
+    ...{ text, selectionStart: text.length, selectionEnd: text.length },
+  });
+  await hears(page, []);
+  await button(page, "Mute").click();
+  await hears(page, ["Mute", "left"]);
+});

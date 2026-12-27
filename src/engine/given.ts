@@ -156,6 +156,8 @@ export interface Hands {
   readonly value?: string;
   readonly onType?: (text: string) => void;
   readonly onEnter?: () => void;
+  readonly onEscape?: () => void;
+  readonly onLeave?: () => void;
   readonly on?: boolean;
   readonly onToggle?: (on: boolean) => void;
   readonly onClose?: Press;

@@ -100,6 +100,15 @@ export class Scroller {
       twin.scrolledTo(part, at);
     }
   }
+  /** Scrolls as far as it takes to see something in it. */
+  show(element: Element): void {
+    const [start, end] = this.edgesOf(element);
+    const from = this.from(element);
+    const beyond = from + (end - start) / this.twin.zoom - this.long;
+    if (from < 0 || beyond > 0) {
+      this.goTo(this.by + (from < 0 ? from : Math.min(from, beyond)));
+    }
+  }
   private edgesOf(element: Element): readonly [start: number, end: number] {
     const { left, right, top, bottom } = element.getBoundingClientRect();
     return this.isAcross ? [left, right] : [top, bottom];
@@ -152,3 +161,10 @@ export class Scroller {
 /** Every box that scrolls, from the outside in. */
 export const scrollersIn = (twin: Twin): readonly Scroller[] =>
   [...twin.root.querySelectorAll<HTMLElement>(".v")].map((view) => new Scroller(twin, view));
+/** Brings an element into sight, in everything around it that scrolls. Nobody takes that for a hand that scrolls. */
+export function bringIntoSight(twin: Twin, element: Element): void {
+  const isAround = ({ view }: Scroller): boolean => view !== element && view.contains(element);
+  for (const scroller of scrollersIn(twin).filter(isAround).reverse()) {
+    scroller.show(element);
+  }
+}

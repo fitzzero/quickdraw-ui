@@ -3,9 +3,11 @@
 // code gave for it. Before the event is over, the page is right: an iPhone opens its keyboard only
 // then, and a screen reader says what it finds there.
 import { type Hands as Given, handsOf } from "#engine/given";
-import { focusFirst, isMarked, outwards } from "#web/focus";
+import { type FieldElement, isField, isMarked, outwards } from "#web/focus";
+import { Leaving } from "#web/leaving";
+import { Onward } from "#web/onward";
 import { Own } from "#web/own";
-import { goFrom, heirOf, stopAt } from "#web/rows";
+import { goFrom, stopAt } from "#web/rows";
 import { Tops } from "#web/tops";
 import { Turning } from "#web/turning";
 import type { Spot, Twin } from "#web/twin";
@@ -27,7 +29,12 @@ export interface Stage {
   /** Does something while all rows are at their places, also those that one still sees on their way there. */
   readonly atRest: <T>(then: () => T) => T;
 }
+/** Whether a key is for the page. It may only help to put a word together, and Safari says so by a number. */
+const isPlainKey = ({ isComposing, keyCode, altKey, ctrlKey, metaKey }: KeyboardEvent): boolean =>
+  !isComposing && keyCode !== 229 && !altKey && !ctrlKey && !metaKey;
 const PRESSED = "button,a,[data-press]";
+/** The keys that press something, or close it. */
+const PRESSES: ReadonlySet<string> = new Set(["Enter", " ", "Escape"]);
 /** What can look otherwise when the mouse is on it. */
 const HOVERED = "button:enabled,a,input,[data-press]";
 /** So long, a finger may be the beginning of a swipe. And so long, one sees a quick tap. */
@@ -51,12 +58,18 @@ const far = ([x, y]: Point, [left, top]: Point): number => Math.hypot(x - left, 
 export class Hands {
   readonly tops: Tops;
   readonly own: Own;
+  readonly onward: Onward;
+  private readonly leaving: Leaving;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
   private readonly turning: Turning;
   /** What a finger or the mouse went down on last. */
   private down: Down | undefined;
   private isDown = false;
+  /** Somebody has used a finger last. So the keys that they press are those of a phone. */
+  private isFinger = false;
+  /** What had the focus when the key went down that somebody presses right now. */
+  private keyed: EventTarget | null = null;
   /** Where the mouse is, while it's on the page. */
   private mouse: Point | undefined;
   private readonly hovers = matchMedia("(hover: hover)");
@@ -68,6 +81,8 @@ export class Hands {
     this.own = new Own(() => stage.update(), signal);
     this.turning = new Turning(signal);
     this.tops = new Tops(root, stage);
+    this.onward = new Onward(root, stage, this.tops, this.own, signal);
+    this.leaving = new Leaving(root, stage, this.onward, (field) => this.leave(field), signal);
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
       then: (event: HTMLElementEventMap[K]) => void,
@@ -96,6 +111,7 @@ export class Hands {
     on("compositionend", ({ target }) => {
       stage.twin.composing = undefined;
       this.type(target);
+      this.leaving.wait();
     });
     for (const name of ["pointerup", "pointercancel"] as const) {
       window.addEventListener(name, (event) => this.letGo(event), { signal });
@@ -123,6 +139,16 @@ export class Hands {
       stage.hold(this.held());
     }
   }
+  /**
+   * After the page has changed, the focus goes where somebody goes on, and what they see stays where it was. Says whether
+   * rows are still missing.
+   */
+  settle(): boolean {
+    this.tops.settle();
+    const isWaiting = this.stage.twin.settle(this.own.isNow);
+    this.onward.settle();
+    return isWaiting;
+  }
   /** The box of an element. Where a field shares the rest, it stands one step inside of that. */
   private spotOf(element: Element): Spot | undefined {
     const { twin } = this.stage;
@@ -141,6 +167,7 @@ export class Hands {
     this.stage.update();
     const given = this.givenTo(element);
     if (given) {
+      this.onward.press(element);
       this.own.press(() => press(given));
     }
   }
@@ -183,19 +210,16 @@ export class Hands {
     return pressed instanceof Element ? pressed.closest(PRESSED) : undefined;
   }
   private press(element: Element): void {
-    const heir = element.matches(":focus") ? heirOf(this.stage.twin, element) : undefined;
     this.tops.pressed = element;
     const { on } = this.givenTo(element) ?? {};
     this.use(element, ({ onPress, onToggle }) => (onToggle ? onToggle(on !== true) : onPress?.()));
-    if (heir && !element.isConnected) {
-      focusFirst(outwards(heir(), this.root));
-    }
   }
 
   /** While a box is held down, it looks like it. */
   private touch(event: PointerEvent): void {
     const { target, button, isPrimary, pointerType, clientX, clientY } = event;
     const { stage } = this;
+    this.isFinger = pointerType === "touch";
     this.down =
       target instanceof Element
         ? { element: target, place: placeOf(target), hand: [clientX, clientY] }
@@ -255,14 +279,11 @@ export class Hands {
   }
   private key(event: KeyboardEvent): void {
     const { key, target } = event;
-    // It may only help to put a word together. Safari says so by a number.
-    if (
-      event.isComposing ||
-      event.keyCode === 229 ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey
-    ) {
+    if (!isPlainKey(event)) {
+      return;
+    }
+    if (this.isLeftOver(event)) {
+      event.preventDefault();
       return;
     }
     let isDone = target instanceof Element && this.tops.key(target, event);
@@ -270,9 +291,9 @@ export class Hands {
       // It went through a menu.
     } else if (key === "Escape") {
       this.tops.isByKey = true;
-      isDone = this.tops.close(this.tops.front());
-    } else if (target instanceof HTMLInputElement) {
-      isDone = key === "Enter" && this.enter(target);
+      isDone = this.tell(target, "onEscape") || this.tops.close(this.tops.front());
+    } else if (isField(target)) {
+      isDone = key === "Enter" && this.tell(target, "onEnter");
     } else if (target instanceof HTMLElement && target.matches("[data-press]")) {
       isDone = this.keyOn(target, event);
     }
@@ -282,13 +303,32 @@ export class Hands {
       this.turning.hear(this.stage.twin, event);
     }
   }
-  private enter(field: HTMLInputElement): boolean {
-    let isUsed = false;
-    this.use(field, ({ onEnter }) => {
-      isUsed = onEnter !== undefined;
-      onEnter?.();
-    });
-    return isUsed;
+  /** Whoever still holds down the key that has pressed "Edit" doesn't mean the field that has come for it. */
+  private isLeftOver({ key, target, repeat }: KeyboardEvent): boolean {
+    if (!repeat) {
+      this.keyed = target;
+      this.isFinger &&= key !== "Tab";
+    }
+    return target !== this.keyed && PRESSES.has(key);
+  }
+  /** Tells code about a key in a field. Says whether it wants to hear of that. */
+  private tell(field: EventTarget | null, name: "onEnter" | "onEscape"): boolean {
+    this.stage.update();
+    const isAsked = isField(field) && this.givenTo(field)?.[name] !== undefined;
+    if (isAsked) {
+      // A phone has its Enter on the screen, and a finger needs no ring to find what it presses next.
+      this.tops.isByKey = name === "onEscape" || !this.isFinger;
+      this.use(field, (given) => given[name]?.());
+    }
+    return isAsked;
+  }
+  /** Somebody has gone elsewhere with the focus. They have pressed nothing in this field for that. */
+  private leave(field: FieldElement): void {
+    this.stage.update();
+    const { onLeave } = this.givenTo(field) ?? {};
+    if (onLeave) {
+      this.own.press(onLeave);
+    }
   }
   /** The browser does this by itself for a button. */
   private keyOn(element: HTMLElement, { key, repeat }: KeyboardEvent): boolean {
@@ -302,6 +342,7 @@ export class Hands {
   }
   private focus(target: EventTarget | null, isIn: boolean): void {
     const { stage, tops } = this;
+    this.leaving.hear(target, isIn);
     if (isIn && target instanceof HTMLElement) {
       tops.pressed = undefined;
       stopAt(target);

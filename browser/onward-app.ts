@@ -1,0 +1,272 @@
+// The app for onward.spec.ts: whatever can go or come while somebody has the focus there. It runs in a window of its own, and
+// says there what a test can do with it. Nothing in it says where the focus goes.
+import {
+  button,
+  column,
+  drawing,
+  each,
+  field,
+  fill,
+  type Filled,
+  link,
+  row,
+  screen,
+  text,
+  title,
+  toggle,
+} from "@fitzzero/quickdraw-ui/draw";
+import { bones } from "@fitzzero/quickdraw-ui/skin";
+import { play } from "@fitzzero/quickdraw-ui/web";
+
+export interface Person {
+  readonly id: string;
+  /** What somebody types in place of the name. */
+  readonly draft?: string;
+}
+export interface State {
+  /** What the bar and the title are like: somebody only looks, or an answer is on its way, or they type. */
+  readonly is: "shown" | "asking" | "changing";
+  readonly draft: string;
+  readonly people: readonly Person[];
+  /** The one that the menu is open for, or that the dialog asks about. */
+  readonly menu: string | null;
+  readonly sure: string | null;
+  readonly why: string;
+  /** Something above the list, which one can only send away. */
+  readonly news: boolean;
+  readonly thanks: boolean;
+  /** Which page of a long form it is. */
+  readonly step: number;
+  /** A list in which all that one can use is always there. */
+  readonly things: readonly string[];
+  /** While an answer is on its way, one can stop it. */
+  readonly canStop: boolean;
+  /** A menu closes only when all else has changed the page. */
+  readonly closesLast: boolean;
+  /** Code wants to hear of Escape in a field, and when somebody has left it. */
+  readonly listens: boolean;
+}
+/** What the window has of it. */
+export interface App {
+  readonly set: (change: Partial<State>) => void;
+  /** So many milliseconds go by before anything that somebody presses has changed the page. */
+  after: number;
+  /** All that code has heard, one after another. */
+  readonly heard: string[];
+}
+
+const Desk = drawing({
+  Desk: screen({
+    Bar: row({
+      Find: field("Find").rest,
+      Tools: row.states({
+        shown: { Share: link("Share"), Edit: button("Edit") },
+        asking: { Stop: button("Stop") },
+        changing: { Save: button("Save"), Cancel: button("Cancel") },
+      }),
+      Mute: button("Mute"),
+    }),
+    News: row.onlyIn("news")({
+      What: text("The chat has a new home."),
+      Dismiss: button("Dismiss"),
+    }),
+    Thanks: text("Thanks for reading.").onlyIn("thanks"),
+    Main: column.rest.states({
+      shown: { Name: title("Night walk").example },
+      changing: { "New name": field("Chat title") },
+    }),
+    People: column.high(260).scrolls({
+      Person: row.many.high(56).states({
+        shown: { Who: text("Ada").example.rest, More: button("More"), Remove: button("Remove") },
+        changing: { "New one": field("Name").rest, Done: button("Done") },
+      }),
+      Empty: row.onlyIn("empty")({ Nobody: text("Nobody is here.").rest, Add: button("Add") }),
+    }),
+    Menu: column.wide(160).over("Desk").below("More")({
+      Rename: button("Rename"),
+      "Add one": button("Add one"),
+      "Turn around": button("Turn around"),
+      "Ask first": button("Ask first"),
+    }),
+    Sure: column.over("Desk").at("middle")({
+      Ask: title("Are you sure?"),
+      Why: field("Why"),
+      Always: toggle("Always"),
+      Yes: button("Yes"),
+      No: button("No"),
+    }),
+  }),
+  Form: screen({
+    Steps: column.rest.scrolls.states({
+      first: {
+        Read: text.high(1200),
+        Next: button("Next"),
+      },
+      second: {
+        Mail: field("Mail"),
+        Rules: text.high(1200),
+        Back: button("Back"),
+        Finish: button("Finish"),
+      },
+    }),
+  }),
+  Shop: screen({
+    Things: column.rest.scrolls({
+      Thing: row.many({ Count: field("Count").rest, Less: button("Less") }),
+    }),
+  }),
+});
+
+let state: State = {
+  ...{
+    is: "shown",
+    draft: "",
+    menu: null,
+    sure: null,
+    why: "",
+    news: false,
+    thanks: false,
+    step: 0,
+    things: [],
+  },
+  people: "Ada Ben Cleo Dan Ella Finn Gia Hugo".split(" ").map((id) => ({ id })),
+  ...{ canStop: false, closesLast: false, listens: true },
+};
+const app: App = { set, after: 0, heard: [] };
+function set(change: Partial<State>): void {
+  state = { ...state, ...change };
+  playing.show(pageNow(state));
+}
+/** Asks the server first. */
+function ask(name: string, then: (now: State) => Partial<State>): () => void {
+  return () => {
+    app.heard.push(name);
+    if (app.after > 0) {
+      setTimeout(() => set(then(state)), app.after);
+    } else {
+      set(then(state));
+    }
+  };
+}
+const hear =
+  (name: string, change: Partial<State> = {}) =>
+  (): void => {
+    app.heard.push(name);
+    set(change);
+  };
+const withPerson =
+  (id: string, change: Partial<Person> | null) =>
+  (now: State): Partial<State> => ({
+    people: now.people.flatMap((one) =>
+      one.id === id ? (change ? [{ ...one, ...change }] : []) : [one],
+    ),
+  });
+const bare =
+  (id: string) =>
+  (now: State): Partial<State> => ({
+    people: now.people.map((one) => (one.id === id ? { id } : one)),
+  });
+const back = { is: "shown", draft: "" } as const;
+const shopWith = (things: readonly string[]): Filled =>
+  fill(Desk, "Shop", {
+    Thing: each(things, (thing) => ({
+      Count: { value: "1", onType: () => undefined, onLeave: hear(`left ${thing}`) },
+      Less: hear(`Less ${thing}`),
+    })),
+  });
+const formAt = ({ step, draft }: State): Filled =>
+  fill(Desk, "Form", {
+    Steps: step === 1 ? "first" : "second",
+    ...{ Read: "Read all of this first.", Rules: "And all of that." },
+    Next: ask("Next", () => ({ step: 2 })),
+    Mail: { value: draft, onType: (words) => set({ draft: words }) },
+    Back: ask("Back", () => ({ step: 1 })),
+    Finish: ask("Finish", () => ({ step: 0 })),
+  });
+const pageNow = (now: State): Filled =>
+  now.things.length > 0 ? shopWith(now.things) : now.step > 0 ? formAt(now) : deskWith(now);
+function deskWith(now: State): Filled {
+  const { is, draft, people, menu, sure, why, news, thanks, canStop, closesLast, listens } = now;
+  return fill(Desk, "Desk", {
+    is: [...(news ? (["news"] as const) : []), ...(thanks ? (["thanks"] as const) : [])],
+    Find: { value: "", onType: () => undefined },
+    Tools: is,
+    Share: "#share",
+    Edit: () => {
+      if (canStop) {
+        set({ is: "asking" });
+      }
+      ask("Edit", () => ({ is: "changing", draft: "Night walk" }))();
+    },
+    Stop: ask("Stop", () => back),
+    Save: ask("Save", () => back),
+    Cancel: ask("Cancel", () => back),
+    Mute: hear("Mute"),
+    Dismiss: ask("Dismiss", () => ({ news: false })),
+    Main: is === "changing" ? "changing" : "shown",
+    Name: "Night walk",
+    "New name": {
+      value: draft,
+      onType: (words) => set({ draft: words }),
+      onEnter: ask("Enter", () => back),
+      onEscape: hear("Escape", back),
+      ...(listens && { onLeave: hear("left", back) }),
+    },
+    People: people.length === 0 ? "empty" : null,
+    Person: each(people, ({ id, draft: words }) => ({
+      is: words === undefined ? "shown" : "changing",
+      Who: id,
+      More: hear(`More ${id}`, { menu: id }),
+      Remove: ask(`Remove ${id}`, withPerson(id, null)),
+      "New one": {
+        value: words ?? "",
+        onType: (typed: string) => set(withPerson(id, { draft: typed })(state)),
+        onLeave: hear(`left ${id}`),
+      },
+      Done: ask(`Done ${id}`, bare(id)),
+    })),
+    Add: ask("Add", () => ({ people: [{ id: "Zoe", draft: "Zoe" }] })),
+    Menu:
+      menu === null
+        ? null
+        : {
+            Rename: () => {
+              set({ menu: null });
+              ask(`Rename ${menu}`, withPerson(menu, { draft: menu }))();
+            },
+            "Add one": () => {
+              set({ menu: closesLast ? menu : null });
+              ask("Add one", (own) => ({ people: [...own.people, { id: "Zoe", draft: "Zoe" }] }))();
+              set({ menu: null });
+            },
+            "Turn around": hear("Turn around", { menu: null, people: [...people].reverse() }),
+            "Ask first": hear("Ask first", { menu: null, sure: menu }),
+            onClose: () => set({ menu: null }),
+          },
+    Sure:
+      sure === null
+        ? null
+        : {
+            Why: {
+              value: why,
+              onType: (words) => set({ why: words }),
+              ...(listens && {
+                onEscape: hear("Escape why", { why: "" }),
+                onLeave: hear("left why"),
+              }),
+            },
+            Always: { on: false, onToggle: hear("Always") },
+            Yes: () => {
+              set({ sure: null });
+              ask(`Yes ${sure}`, withPerson(sure, null))();
+            },
+            No: hear("No", { sure: null }),
+            onClose: hear("closed", { sure: null }),
+          },
+  });
+}
+const root = document.getElementById("app") as HTMLElement;
+const playing = play(root, pageNow(state), {
+  ...{ skin: bones, isPlain: root.hasAttribute("data-plain") },
+});
+Object.assign(window, { app });

@@ -188,6 +188,7 @@ class Player implements Stage {
   private follow(page: Filled, { to, at }: How = {}): void {
     const { arrival, twin, page: last } = this;
     const [isSame, isHere] = [this.isOn(page), this.isHere(page, to)];
+    this.hands.onward.look(isHere, at !== undefined);
     // First of all: whoever asks from here on where things are finds every row at its place.
     const glide = this.remember(isSame && !at);
     if (at || !isHere) {
@@ -206,8 +207,7 @@ class Player implements Stage {
     } else {
       this.write(page);
     }
-    this.hands.tops.settle();
-    if (this.twin.settle(this.hands.own.isNow)) {
+    if (this.hands.settle()) {
       this.ask();
     }
     this.arrive(!change || change.isMoved || change.parts.size > 0);
