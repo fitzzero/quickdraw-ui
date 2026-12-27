@@ -9,6 +9,7 @@ import {
   field,
   HANDS,
   heard,
+  nothing,
   now,
   open,
   pass,
@@ -44,8 +45,8 @@ async function hears(page: Page, wanted: readonly string[]): Promise<void> {
 
 always("whoever goes elsewhere has left the field", async (page) => {
   const goes: Readonly<Record<string, () => Promise<unknown>>> = {
-    "onto nothing": () => page.mouse.click(200, 590),
-    "with a finger": () => page.touchscreen.tap(200, 590),
+    "onto nothing": () => nothing(page).click(),
+    "with a finger": () => nothing(page).tap(),
     "into another field": () => field(page, "Find").click(),
     "with Tab": () => page.keyboard.press("Tab"),
     "with a script": () => field(page, title).evaluate((one: HTMLElement) => one.blur()),

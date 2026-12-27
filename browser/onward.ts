@@ -43,6 +43,8 @@ export const expectNow = (page: Page, wanted: Partial<Now>): Promise<void> =>
 
 export const button = (page: Page, name: string, row = ""): Locator =>
   (row === "" ? page.locator("#app") : rowOf(page, row)).getByRole("button", { name, exact: true });
+/** Words that nobody can press. Where they stand is another place with the letters of another machine. */
+export const nothing = (page: Page): Locator => page.getByText("Ada", { exact: true });
 export const field = (page: Page, name: string): Locator =>
   page.getByRole("textbox", { name, exact: true });
 export const rowOf = (page: Page, name: string): Locator =>

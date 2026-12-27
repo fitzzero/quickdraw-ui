@@ -12,6 +12,7 @@ import {
   field,
   handsOf,
   HANDS,
+  nothing,
   now,
   open,
   pass,
@@ -161,7 +162,7 @@ test("somebody else takes away a row while one types in it, and nobody else gets
 always("nobody is called back who has gone on in the meantime", async (page) => {
   await slow(page, Infinity);
   const goes: Readonly<Record<string, () => Promise<unknown>>> = {
-    "presses somewhere": () => page.mouse.click(200, 590),
+    "presses somewhere": () => nothing(page).click(),
     "presses something else": () => button(page, "Mute").click(),
     "uses a key": () => page.keyboard.press("Shift"),
     "turns the wheel": async () => {
