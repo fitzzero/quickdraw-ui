@@ -32,19 +32,25 @@ export function button(says: string, className = "", icon?: Icon): HTMLButtonEle
  */
 export const hasMoved = ({ pointerType, movementX, movementY }: PointerEvent): boolean =>
   pointerType !== "touch" && (movementX !== 0 || movementY !== 0);
+/** So many milliseconds a mouse stays before the board shows anything. One that only passes by means something else. */
+export const STAYS = 70;
 /** The mouse over a button shows what a press would do. */
 export function tries<T>(one: HTMLElement, to: T, { onTry, onSet }: Wants<T>): void {
-  let isTried = false;
+  let [isTried, timer] = [false, 0];
   const leave = (): void => {
+    clearTimeout(timer);
+    timer = 0;
     if (isTried) {
       isTried = false;
       onTry(undefined);
     }
   };
   one.addEventListener("pointermove", (event) => {
-    if (!isTried && hasMoved(event) && one.getAttribute("aria-disabled") !== "true") {
-      isTried = true;
-      onTry(to);
+    if (timer === 0 && hasMoved(event) && one.getAttribute("aria-disabled") !== "true") {
+      timer = window.setTimeout(() => {
+        isTried = true;
+        onTry(to);
+      }, STAYS);
     }
   });
   one.addEventListener("pointerleave", leave);

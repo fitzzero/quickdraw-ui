@@ -2,7 +2,7 @@
 // it. It lies over everything else. While somebody only goes through it, the board can show what each of them would do.
 import type { Point, Rect } from "#board/rect";
 import { type Icon, iconOf } from "#web/board/icons";
-import { hasMoved } from "#web/board/layer-parts";
+import { hasMoved, STAYS } from "#web/board/layer-parts";
 import { EDGE } from "#web/board/style";
 
 export interface Option {
@@ -24,6 +24,9 @@ export class Popup {
   readonly element = document.createElement("div");
   private options = new Map<HTMLElement, Option>();
   private tried: Option | undefined;
+  /** What the mouse is over, and hasn't stayed at for long enough yet. */
+  private next: Option | undefined;
+  private timer = 0;
   /** Where the focus was, and whom it was opened for. */
   private before: HTMLElement | undefined;
   private owner: Element | undefined;
@@ -38,8 +41,11 @@ export class Popup {
     element.addEventListener("mousedown", (event) => event.preventDefault());
     element.addEventListener("pointerdown", (event) => event.stopPropagation());
     element.addEventListener("pointermove", (event) => {
-      if (hasMoved(event)) {
-        this.go(this.optionAt(event.target));
+      const next = this.optionAt(event.target);
+      if (hasMoved(event) && next !== this.next) {
+        clearTimeout(this.timer);
+        this.next = next;
+        this.timer = window.setTimeout(() => this.go(next), STAYS);
       }
     });
     element.addEventListener("pointerleave", () => this.go(undefined));
@@ -114,6 +120,8 @@ export class Popup {
   }
   /** The board shows what this one would do, and nothing any more of the last one. */
   private go(option: Option | undefined): void {
+    clearTimeout(this.timer);
+    this.next = option;
     if (option !== this.tried) {
       this.tried?.onTry?.(false);
       this.tried = option?.isOff ? undefined : option;
