@@ -19,7 +19,7 @@ export class Stage {
   private readonly surface: Surface;
   private readonly field: Field;
   private readonly others: Company["others"];
-  private readonly bubbles: Company["bubbles"];
+  private readonly voices: Company["voices"];
   /** Called before each picture. */
   private readonly before: () => void;
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -47,10 +47,10 @@ export class Stage {
     before: () => void,
   ) {
     [this.canvas, this.surface, this.before] = [canvas, surface, before];
-    [this.field, this.others, this.bubbles] = [
+    [this.field, this.others, this.voices] = [
       parts.field,
       parts.company.others,
-      parts.company.bubbles,
+      parts.company.voices,
     ];
     this.paint = paint;
     this.painting = new Painting(paint);
@@ -130,8 +130,8 @@ export class Stage {
       this.zoom = surface.view.zoom;
       this.restsAt = time + REST;
     }
-    // The field can be in one of them.
-    this.bubbles.place();
+    // The field can be in one of their bubbles.
+    this.voices.place();
     this.field.place();
     this.others.place();
     const [wide, high] = [pane.wide, pane.high].map((size) => Math.round(size * paint.density));

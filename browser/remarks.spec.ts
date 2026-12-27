@@ -1,5 +1,5 @@
-// Questions and remarks at a box. Ada and Ben have the same board, each in a window of their own, and somebody else
-// asks: an agent.
+// What the drawing itself says at its boxes: remarks, and on older boards a question. Ada and Ben have the same board,
+// each in a window of their own, and somebody else writes there: an agent.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Note, Room, Sent, Stroke, Who } from "#board/index";
 import { Board, keyboardOf } from "./board";
@@ -10,10 +10,6 @@ interface Seats {
     readonly hear: (stroke: Stroke) => void;
     readonly let: (canDraw: boolean) => void;
   }[];
-}
-/** What the lab's own board gives to the console. */
-interface Lab {
-  readonly board: { readonly where: (at: string) => Rect };
 }
 const AGENT: Who = { id: "agent", name: "Ada's agent", isAgent: true };
 /** Somebody who has no window here does something. */
@@ -81,19 +77,20 @@ async function open(
 }
 /** With whatever this hand is. */
 async function press(board: Board, part: Locator): Promise<void> {
+  await expect(part).toBeVisible();
   const { x, y, wide, high } = await rectOf(part);
   await board.press([x + wide / 2, y + high / 2]);
 }
-/** So long a remark is open. */
+/** So long a remark is open at least. */
 const LONG = 4000;
 const both = (boards: readonly [Board, Board], name: string): readonly [Locator, Locator] => [
   boards[0].part(name),
   boards[1].part(name),
 ];
-/** Whether the dot is at the upper right corner of this box. */
+/** Whether the folded corner is that of this box. */
 async function isAt(board: Board, name: string): Promise<boolean> {
-  const [dot, box] = [await rectOf(board.part("dots")), await board.where(name)];
-  return Math.hypot(dot.x + dot.wide - box.x - box.wide, dot.y - box.y) < 14;
+  const [corner, box] = [await rectOf(board.part("remarks")), await board.where(name)];
+  return Math.hypot(corner.x + corner.wide - box.x - box.wide, corner.y - box.y) < 2;
 }
 
 for (const hand of HANDS) {
@@ -145,24 +142,22 @@ for (const hand of HANDS) {
     await expect.poll(() => ada.isShown("Booking.Day")).toBe(true);
     await ada.type("They repeat every week");
     const words = "A weekday. They repeat every week";
-    for (const one of both([ada, ben], "bubble")) {
-      await expect(one).toContainText(words);
-      await expect(one).not.toHaveClass(/asks/);
-    }
+    const [answer, his] = both([ada, ben], "bubble");
+    await expect(answer).toContainText(words);
+    await expect(answer).not.toHaveClass(/asks/);
     const said = { says: words, on: "Booking.Day", by: "Ada", id: expect.any(String) };
     expect(await notesOf(page)).toEqual([said]);
-    // Then it's a dot, and that opens it again.
-    const [answer, dot] = [ada.part("bubble"), ada.part("dots")];
-    await expect(dot).toHaveText("A");
-    await expect(answer).toBeHidden({ timeout: LONG + 3000 });
-    expect(await isAt(ada, "Booking.Day")).toBe(true);
-    await press(ada, dot);
+    // For him, it's only a folded corner. For her it is one soon, and a press on that reads it.
+    await expect(his).toBeHidden();
+    expect(await isAt(ben, "Booking.Day")).toBe(true);
+    await expect(answer).toBeHidden({ timeout: LONG + 6000 });
+    await press(ada, ada.part("remarks"));
     await expect(answer).toBeVisible();
     // Nobody has pressed on the board since then, and the keys are for it again.
     await page.keyboard.press("Control+z");
     for (const board of [ada, ben]) {
       await expect(board.part("bubble.asks").locator("p")).toHaveText(QUESTION);
-      await expect(board.part("dots")).toBeHidden();
+      await expect(board.part("remarks")).toBeHidden();
     }
     expect(await notesOf(page)).toEqual([{ ...ASKED, on: "Booking.Day", by: "Ada's agent" }]);
     expect([ada.errors, ben.errors]).toEqual([[], []]);
@@ -170,19 +165,18 @@ for (const hand of HANDS) {
 }
 
 for (const hand of HANDS) {
-  test(`what somebody says at a box goes along with it, and comes back with it: ${hand}`, async ({
+  test(`a remark goes along with its box, and comes back with it: ${hand}`, async ({
     page,
     browserName,
   }) => {
     const [ada, ben] = await open(page, browserName, hand);
-    await ada.press(await ada.spot("Lesson.Save"));
-    await press(ada, ada.button("Say something"));
-    await expect(ada.part("words")).toBeFocused();
-    await ada.type("This is too small");
-    await expect(ben.part("bubble")).toContainText("This is too small");
-    await expect(ben.part("dots")).toHaveText("A");
-    const [note] = await notesOf(page);
-    expect(note).toMatchObject({ says: "This is too small", on: "Lesson.Save", by: "Ada" });
+    const says = "This never works";
+    await tell(page, { id: "remark", says, on: "Lesson.Save" });
+    for (const board of [ada, ben]) {
+      await expect(board.part("remarks")).toHaveAccessibleName("Ada's agent at Save");
+      expect(await isAt(board, "Lesson.Save")).toBe(true);
+      await expect(board.part("bubble")).toBeHidden();
+    }
     // The box gets another name. On this page it's the page around it, because a button shows its words.
     await ben.press(await ben.spot("Lesson", 0.5, 0.9));
     await page.keyboard.press("Enter");
@@ -199,13 +193,15 @@ for (const hand of HANDS) {
     await page.keyboard.press("Delete");
     for (const board of [ada, ben]) {
       await expect.poll(() => board.isShown("Lessons.Save")).toBe(false);
-      await expect(board.part("dots")).toHaveCount(0);
+      await expect(board.part("remarks")).toHaveCount(0);
     }
     expect(await notesOf(page)).toEqual([]);
     await page.keyboard.press("Control+z");
     await expect.poll(() => ada.isShown("Lessons.Save")).toBe(true);
-    await expect(ada.part("dots")).toHaveText("A");
+    await expect(ada.part("remarks")).toBeVisible();
     expect(await isAt(ada, "Lessons.Save")).toBe(true);
+    await press(ada, ada.part("remarks"));
+    await expect(ada.part("bubble").locator("p")).toHaveText(says);
     expect([ada.errors, ben.errors]).toEqual([[], []]);
   });
 }
@@ -243,21 +239,25 @@ for (const hand of HANDS) {
   });
 }
 
-test("the lab asks a question, and one thumb answers it above the keyboard of a phone", async ({
-  page,
-}) => {
+test("one thumb answers an older question above the keyboard of a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   const cover = await keyboardOf(page);
-  await page.goto("/board/index.html?ask");
+  await page.addInitScript(
+    (kept) => localStorage.setItem("quickdraw-board", kept),
+    JSON.stringify({ n: 0, text: PAGE, beside: { notes: [{ ...ASKED, by: "Eva" }] } }),
+  );
+  await page.goto("/board/index.html");
   const [question, field] = [page.locator(".bubble.asks"), page.locator(".words")];
-  await expect(question).toContainText("An agent", { timeout: 15_000 });
+  await expect(question).toContainText("Eva");
   const [before, bar] = [await rectOf(question), await rectOf(page.locator(".bar"))];
   expect(before.y + before.high).toBeLessThan(bar.y);
   // While somebody only gives a box its name, the question doesn't get between that and the keyboard.
-  const save = await page.evaluate(() => (window as unknown as Lab).board.where("Lesson.Save"));
+  const save = await page.evaluate(() =>
+    (window as unknown as { board: { where: (at: string) => Rect } }).board.where("Lesson.Save"),
+  );
   await page.mouse.click(save.x + save.wide / 2, save.y + save.high / 2);
   await page.keyboard.press("Enter");
-  await expect(page.locator("textarea")).toBeFocused();
+  await expect(page.locator("textarea").first()).toBeFocused();
   await cover(330);
   await page.waitForTimeout(300);
   expect(await rectOf(question)).toEqual(before);
@@ -301,6 +301,7 @@ test("words of somebody else are only words", async ({ page }) => {
   await tell(page, { ...ASKED, says }, who);
   await tell(page, { id: "remark", says, on: "Lesson.Save", by: "<i>Eve</i>" }, who);
   for (const board of [ada, ben]) {
+    await press(board, board.part("remarks").last());
     const said = board.part("bubble").locator("p");
     await expect(said).toHaveText([says, says]);
     await expect(board.part("bubble").locator("b").first()).toHaveText("<i>Eve</i>");
@@ -310,42 +311,45 @@ test("words of somebody else are only words", async ({ page }) => {
   expect(await ada.part("board").evaluate(() => document.title)).not.toBe("broken");
 });
 
-test("the mouse opens many remarks at one box, and they fold once it has gone", async ({
+test("a press reads all remarks at a box, and they fold once the mouse has gone", async ({
   page,
 }) => {
   const [ada] = await open(page);
-  for (const [k, name] of ["Mia", "Tom", "Ida"].entries()) {
-    const note = { id: name, says: `Number ${k + 1} of all that is said here`, on: "Lesson.Day" };
-    await tell(page, note, { id: name, name });
-  }
-  const [dots, bubble] = [ada.part("dots"), ada.part("bubble")];
-  await expect(dots).toHaveText("MTI");
-  await expect(bubble.locator("p")).toHaveCount(3);
-  await expect(bubble).toBeHidden({ timeout: LONG + 3000 });
-  const long = "It goes on for a while. ".repeat(20).trim();
-  await tell(page, { id: "long", says: long, on: "Lesson.Day" }, { id: "Eva", name: "Eva" });
-  await expect(dots).toHaveText("4");
-  await expect(dots).toHaveAccessibleName("Mia, Tom, Ida, Eva at Day");
+  const tells = (name: string, says: string): Promise<void> =>
+    tell(page, { id: name, says, on: "Lesson.Day" }, { id: name, name });
+  await tells("Mia", "Number 1 of all that is said here");
+  await tells("Tom", "Number 2");
+  const [corner, bubble] = [ada.part("remarks"), ada.part("bubble")];
+  await expect(corner).toHaveAccessibleName("Mia, Tom at Day");
+  await expect(corner).toHaveText("");
+  // A mouse that only comes past doesn't read.
+  const { x, y, wide, high } = await rectOf(corner);
+  await page.mouse.move(x + wide / 2, y + high / 2, { steps: 3 });
+  await expect(bubble).toBeHidden();
+  await press(ada, corner);
+  await expect(bubble.locator("p")).toHaveCount(2);
+  await expect(corner).toHaveAttribute("aria-expanded", "true");
+  // It stays for as long as the mouse is there, also on the way over to the bubble.
+  const own = await rectOf(bubble);
+  await page.mouse.move(own.x + 40, own.y + 40, { steps: 8 });
+  await page.waitForTimeout(LONG + 2500);
+  await expect(bubble).toBeVisible();
+  // After that, there's time to read it: the more there is, the longer.
+  await page.mouse.move(900, 700, { steps: 3 });
+  await page.waitForTimeout(LONG + 500);
+  await expect(bubble).toBeVisible();
+  await expect(bubble).toBeHidden({ timeout: LONG });
   // The newest one is in sight from its beginning, also below the others.
+  await tells("Eva", "It goes on for a while. ".repeat(20).trim());
+  await expect(corner).toHaveAccessibleName("Mia, Tom, Eva at Day");
+  await press(ada, corner);
   const eva = bubble.locator(".head").last();
   await expect(eva).toContainText("Eva");
   const [list, last] = [await rectOf(ada.part("said")), await rectOf(eva)];
   expect(Math.abs(last.y - list.y)).toBeLessThan(2);
-  await expect(bubble).toBeHidden({ timeout: LONG + 3000 });
-  const { x, y, wide, high } = await rectOf(dots);
-  await page.mouse.move(x + wide / 2, y + high / 2, { steps: 3 });
-  await expect(bubble).toBeVisible();
-  // It stays for as long as the mouse is there, also on the way over to the bubble.
-  await page.waitForTimeout(LONG + 500);
-  await expect(bubble).toBeVisible();
-  const own = await rectOf(bubble);
-  await page.mouse.move(own.x + 40, own.y + 40, { steps: 8 });
-  await page.waitForTimeout(LONG + 500);
-  await expect(bubble).toBeVisible();
-  await page.mouse.move(900, 700, { steps: 3 });
-  await page.waitForTimeout(LONG / 4);
-  await expect(bubble).toBeVisible();
-  await expect(bubble).toBeHidden({ timeout: LONG + 3000 });
+  // And another press closes it.
+  await press(ada, corner);
+  await expect(bubble).toBeHidden();
 });
 
 test("keys are enough to answer, and a screen reader hears a question once", async ({ page }) => {
@@ -386,8 +390,9 @@ test("keys are enough to answer, and a screen reader hears a question once", asy
   await page.keyboard.press("Enter");
   await ada.type("A weekday");
   await expect(ada.part("board")).toBeFocused();
-  await expect(ben.part("news")).toHaveText("Ada at Day: A weekday");
-  // Nobody has to hear what they have typed themselves.
+  // A remark is quiet, also for whoever can't see it.
+  await expect(ben.part("remarks")).toHaveAccessibleName("Ada at Day");
+  await expect(ben.part("news")).toHaveText(said);
   expect(await heard()).toEqual([said]);
 });
 
@@ -402,10 +407,9 @@ test("whoever may only look reads all of it, and answers nothing", async ({ page
   expect(await question.getByRole("button").allTextContents()).toEqual(["Day"]);
   await press(ada, ada.part("bubble.asks").locator("p"));
   await ada.type("A weekday");
+  await expect(ben.part("bubble")).toBeHidden();
+  await press(ben, ben.part("remarks"));
   await expect(ben.part("bubble").locator("p")).toHaveText("A weekday");
-  await expect(ben.part("bubble")).toBeHidden({ timeout: LONG + 3000 });
-  await press(ben, ben.part("dots"));
-  await expect(ben.part("bubble")).toBeVisible();
 });
 
 test("an agent asks one thing after the other, and a cross takes a question away", async ({
@@ -457,5 +461,5 @@ test("without a box, it's a sentence on the board, in sight and beside the pages
     .toMatchObject([{ says: "An app for a teacher", by: "Ada" }]);
   expect((await notesOf(page))[0]?.on).toBeUndefined();
   await expect(ada.button("Name: An app for a teacher")).toBeVisible();
-  await expect(ben.part("dots")).toHaveCount(0);
+  await expect(ben.part("remarks")).toHaveCount(0);
 });

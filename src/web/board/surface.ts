@@ -34,6 +34,17 @@ export interface Ears {
   /** Opens the list of all pages, or closes it. Only whoever has a bar has that. */
   readonly turnPages?: () => void;
 }
+/** The threads beside the drawing, as far as the board has to do with them. */
+export interface Talking {
+  /** Begins a thread at this box. */
+  readonly begin: (on: string) => void;
+  /** Its panel has the focus. So all keys are for that. */
+  readonly hasFocus: boolean;
+  /** Somebody writes a word there right now. So a press on a box means that box, and the focus stays where it is. */
+  readonly isWriting: boolean;
+  /** A press on a box, or beside all of them. Says whether it was for the word that somebody writes. */
+  readonly point: (on: string | undefined) => boolean;
+}
 export class Surface {
   readonly strokes: Strokes;
   readonly sheets = new Sheets();
@@ -64,6 +75,8 @@ export class Surface {
   choice: Choice | undefined;
   /** Whether one may draw here, or only look. */
   canDraw = true;
+  /** An app can have none. */
+  talk: Talking | undefined;
   /** How everything looks right now, and how wide words are. */
   looks: Looks;
   /** How much one sees of an arrow only because somebody else has just drawn it, from 0 to 1. */

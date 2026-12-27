@@ -1,18 +1,19 @@
-// What people and agents say at a box. A question stands beside its box until somebody answers it. A remark stands
-// there for a moment, and then it's a dot at the corner of the box, which opens it again.
+// What the drawing says at its boxes, for whoever builds it one day. A remark is quiet: a small folded corner at its box,
+// and a press on that reads it. Older boards can have a question there. It stands beside its box until somebody
+// answers.
 import type { ActiveNote } from "#board/beside";
 import { nameIn } from "#bones/address";
 import type { Follow } from "#web/board/act";
+import { Bubble, nameOf } from "#web/board/bubble";
 import { takeAway } from "#web/board/changes";
 import { bringIntoSight } from "#web/board/commands";
 import type { Field } from "#web/board/field";
 import type { Panel } from "#web/board/panel";
 import { Stands } from "#web/board/stands";
 import type { Surface } from "#web/board/surface";
-import { nameOf, Talk } from "#web/board/talk";
 
-/** So long one can read a remark before it folds, in milliseconds. */
-const LONG = 4000;
+/** So long one can read remarks before they fold, in milliseconds: at least, and more for each letter. */
+const [LONG, LETTER] = [4000, 50];
 /** Whoever pulls the mouse further than this marks words, and doesn't press. */
 const STILL = 5;
 
@@ -25,11 +26,11 @@ export class Bubbles {
   /** A screen reader says whatever comes in here. */
   private readonly news = document.createElement("div");
   /** By the address of the box. */
-  private all: ReadonlyMap<string, Talk> = new Map();
+  private all: ReadonlyMap<string, Bubble> = new Map();
   /** What was on the board when it was opened is there. Only what comes after that opens by itself. */
   private hasCome = false;
 
-  constructor(surface: Surface, field: Field, panel: Panel, signs: HTMLElement) {
+  constructor(surface: Surface, field: Field, panel: Panel, signs: readonly HTMLElement[]) {
     [this.surface, this.field, this.panel] = [surface, field, panel];
     this.stands = new Stands(surface, signs);
     const { element, news } = this;
@@ -49,7 +50,7 @@ export class Bubbles {
     // Each of them keeps its turn. But where somebody types comes first, and on a phone that's near the thumb.
     const turns = new Set([field.saying?.on ?? "", ...before.keys(), ...said.keys()]);
     this.all = new Map(
-      [...turns].filter((on) => said.has(on)).map((on) => [on, before.get(on) ?? new Talk()]),
+      [...turns].filter((on) => said.has(on)).map((on) => [on, before.get(on) ?? new Bubble()]),
     );
     const heard = [...this.all].flatMap(([on, one]) => this.fill(one, on, said.get(on) ?? []));
     if (heard.length > 0) {
@@ -90,7 +91,7 @@ export class Bubbles {
     return said;
   }
   /** Says in this talk what there is now. Comes back with what is new, unless it's one's own. */
-  private fill(one: Talk, on: string, all: readonly ActiveNote[]): readonly ActiveNote[] {
+  private fill(one: Bubble, on: string, all: readonly ActiveNote[]): readonly ActiveNote[] {
     const { hasCome, element } = this;
     const { canDraw } = this.surface;
     const { saying } = this.field;
@@ -99,7 +100,9 @@ export class Bubbles {
     const fresh = all.filter(
       ({ id, asks }) => (asks || hasCome) && !before.all.some((was) => was.id === id),
     );
-    const isOpen = before.isOpen || fresh.some(({ asks }) => !asks);
+    // Whoever has just said something sees that for a moment. What others say there is quiet.
+    const isOwn = fresh.some(({ asks, by }) => !asks && by === undefined);
+    const isOpen = before.isOpen || isOwn;
     const isAnswer = isTyped ? saying.answers : canDraw && all.some(({ asks }) => asks);
     if (!one.element.isConnected) {
       element.append(one.element);
@@ -108,11 +111,11 @@ export class Bubbles {
       ...{ on, all, isOpen, isTyped },
       hint: isAnswer ? "Answer" : isTyped ? "Say something" : "",
     });
-    if (fresh.length > 0 || (before.isTyped && !isTyped)) {
+    if (isOwn || (before.isTyped && !isTyped)) {
       this.leave(one);
     }
     // Only the server says who it was. Without a name, it's one's own words.
-    return fresh.filter(({ by }) => by !== undefined);
+    return fresh.filter(({ asks, by }) => asks && by !== undefined);
   }
   /** Somebody has given a box another name, or moved it. Its talk goes along. */
   follow(to: Follow): void {
@@ -135,23 +138,17 @@ export class Bubbles {
 
   // --- reading and folding
 
-  private open(one: Talk, isOpen: boolean): void {
+  private open(one: Bubble, isOpen: boolean): void {
     one.said = { ...one.said, isOpen };
     this.check();
   }
   /** From now on, one can read its remarks for a while. Nothing folds above somebody's own words. */
-  private leave(one: Talk): void {
+  private leave(one: Bubble): void {
     clearTimeout(one.timer);
     if (one.said.isOpen) {
-      one.timer = window.setTimeout(() => this.open(one, one.said.isTyped), LONG);
+      const long = LONG + LETTER * one.notes.reduce((sum, { says }) => sum + says.length, 0);
+      one.timer = window.setTimeout(() => this.open(one, one.said.isTyped), long);
     }
-  }
-  /** Somebody looks at it. Until they go away, it stays as it is. */
-  private hold(one: Talk, target: Element): void {
-    if (!one.said.isOpen && target.closest(".dots")) {
-      this.open(one, true);
-    }
-    clearTimeout(one.timer);
   }
 
   // --- hands and keys
@@ -161,7 +158,7 @@ export class Bubbles {
     let from: readonly [x: number, y: number] | undefined;
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
-      then: (event: HTMLElementEventMap[K], one: Talk, target: Element) => void,
+      then: (event: HTMLElementEventMap[K], one: Bubble, target: Element) => void,
     ): void =>
       element.addEventListener(
         name,
@@ -190,13 +187,14 @@ export class Bubbles {
         this.press(one, target);
       }
     });
-    // A mouse that only happens to lie there doesn't read. And whoever goes from one part to the next one stays.
-    on("pointermove", ({ pointerType }, one, target) => {
+    // Somebody looks at it. Until they go away, it stays as it is. But a mouse that only happens to lie there doesn't
+    // read.
+    on("pointermove", ({ pointerType }, one) => {
       if (pointerType !== "touch") {
-        this.hold(one, target);
+        clearTimeout(one.timer);
       }
     });
-    on("focusin", (_, one, target) => this.hold(one, target));
+    on("focusin", (_, one) => clearTimeout(one.timer));
     on("pointerout", (_, one) => this.leave(one));
     on("focusout", (_, one) => this.leave(one));
     on("wheel", (event, _, target) => {
@@ -208,7 +206,7 @@ export class Bubbles {
       }
     });
   }
-  private press(one: Talk, target: Element): void {
+  private press(one: Bubble, target: Element): void {
     const { surface, field, panel, stands } = this;
     const { isTyped } = one.said;
     const crosses = [...one.element.querySelectorAll(".away")];
@@ -221,8 +219,8 @@ export class Bubbles {
     }
     if (gone) {
       takeAway(surface, gone.id);
-    } else if (target.closest(".dots")) {
-      this.open(one, true);
+    } else if (target.closest(".remarks")) {
+      this.open(one, !one.said.isOpen || isTyped);
       this.leave(one);
     } else if (target.closest(".at")) {
       bringIntoSight(surface, one.said.on, stands.low);
