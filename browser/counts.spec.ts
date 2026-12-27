@@ -191,6 +191,7 @@ test("a mouse that only moves over a board draws nothing, and the light near a h
   await page.mouse.move(200, 300);
   await rests(page);
   await costs(page, () => page.mouse.move(700, 500, { steps: 20 }), NOTHING);
+  await page.keyboard.press("p");
   await page.mouse.down();
   await page.mouse.move(800, 600, { steps: 3 });
   await rests(page);
@@ -199,8 +200,30 @@ test("a mouse that only moves over a board draws nothing, and the light near a h
   await costs(page, () => page.mouse.move(820, 610), PICTURE);
   await page.keyboard.press("Escape");
   await page.mouse.up();
+  await page.keyboard.press("v");
   await rests(page);
   await costs(page, () => page.mouse.move(300, 300, { steps: 20 }), NOTHING);
+});
+
+test("with any tool, a mouse at rest costs nothing, also where it shows what a press would do", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(
+    (kept) => localStorage.setItem("quickdraw-board", kept),
+    JSON.stringify({ n: 0, text: "Page: screen, 390 x 844\n  Dragon: 200 high\n", beside: {} }),
+  );
+  await page.goto("/board/index.html");
+  const { width: wide, height: high } = page.viewportSize() ?? { width: 0, height: 0 };
+  for (const letter of "hpbtufiac") {
+    await page.keyboard.press(letter);
+    // In the page, and beside it.
+    for (const across of [0.5, 0.1]) {
+      await page.mouse.move(wide * across, high * 0.6, { steps: 3 });
+      await rests(page);
+      await costs(page, () => page.waitForTimeout(300), NOTHING);
+    }
+  }
 });
 
 test("a thread that is open costs nothing while nobody does anything, nor while somebody writes", async ({

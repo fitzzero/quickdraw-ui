@@ -1,40 +1,50 @@
-// Hands on the board: a mouse, a pen or fingers. There are no tools. Pulling draws in free room, and carries
-// whatever can be seen. Two fingers always push the board and zoom, and never leave anything behind.
+// Hands on the board: a mouse, a pen or fingers. What they do follows the chosen tool. Two fingers always push the board
+// and zoom, and never leave anything behind.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
-import { dotAt, edgesAt, FINGER, isFull, leadAt, MOUSE, noteAt, targetAt } from "#web/board/aim";
-import { CarryWords } from "#web/board/carry-words";
+import {
+  dotAt,
+  edgesAt,
+  endAt,
+  FINGER,
+  isFull,
+  leadAt,
+  MOUSE,
+  noteAt,
+  targetAt,
+} from "#web/board/aim";
+import { Clicks } from "#web/board/clicks";
+import { cursorFor, hoveredBy, pulled } from "#web/board/does";
 import { Pan } from "#web/board/pan";
-import { actFor, type Desk, lift, type Press } from "#web/board/press";
-import { orArrow, outOfDot } from "#web/board/pull-arrow";
-import { cursorOf } from "#web/board/stretch";
+import type { Desk, Press } from "#web/board/press";
+import { type Plan, planFor } from "#web/board/make";
 import type { Surface } from "#web/board/surface";
 import { Zoom } from "#web/board/zoom";
-
-/** Two presses in this time on the same box are one to write in it. */
-const TWICE = 420;
-/** A thumb that presses the same spot again hits it within so many pixels. */
-const SPOT = 24;
 
 export class Hand {
   private readonly canvas: HTMLElement;
   private readonly surface: Surface;
   private readonly desk: Desk;
   private readonly zoom: Zoom;
+  private readonly clicks: Clicks;
   private readonly fingers = new Map<number, Point>();
   private press: Press | undefined;
   /** Where the hand is now, until a picture has shown it. And where it was in the last one. */
   private next: Point | undefined;
   private at: Point = [0, 0];
-  private clicked = { path: "", when: 0 };
-  /** The press with which the view went to a page. */
-  private went: { readonly at: Point; readonly when: number } = { at: [0, 0], when: -TWICE };
+  /** Where a mouse is over the board that holds down nothing. */
+  private mouse: Point | undefined;
+  /** An arrow has its first end, and waits for a click on the other one. */
+  private isHalf = false;
+  /** What the hand was doing when somebody held the key that pushes the board. */
+  private paused: Act | undefined;
   /** Somebody has read that two fingers push the board. */
   private isTold = false;
 
   constructor(canvas: HTMLElement, surface: Surface, desk: Desk, signal: AbortSignal) {
     [this.canvas, this.surface, this.desk] = [canvas, surface, desk];
     this.zoom = new Zoom(surface);
+    this.clicks = new Clicks(surface, desk);
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
       then: (event: HTMLElementEventMap[K]) => void,
@@ -46,11 +56,17 @@ export class Hand {
     on("pointercancel", (event) => this.leave(event));
     on("pointerleave", () => this.hover(undefined));
     on("contextmenu", (event) => event.preventDefault(), false);
+    // The browser would make up a press of a mouse after a finger. And a quick pull would roll on for it, and swallow the
+    // next press on a button.
+    on("touchstart", (event) => event.preventDefault(), false);
     on(
       "wheel",
       (event) => {
         event.preventDefault();
-        this.zoom.wheel(event, this.pointOf(event));
+        const at = this.pointOf(event);
+        this.zoom.wheel(event, at);
+        // Something else is below the mouse now.
+        this.next = surface.showing && at;
       },
       false,
     );
@@ -79,30 +95,45 @@ export class Hand {
   /** Once for each picture: whatever the hand does, it's here now. */
   step(): void {
     const { surface, next } = this;
-    const { act } = surface;
-    if (act && (next || act.isBusy)) {
+    const { showing } = surface;
+    if (showing && (next || showing.isBusy)) {
       this.at = next ?? this.at;
       this.next = undefined;
-      surface.hand = this.at;
-      act.move(surface.pointAt(this.at));
+      surface.hand = surface.act && this.at;
+      showing.move(surface.pointAt(this.at));
     }
   }
-  /** Nothing comes of what the hand was about to do. */
-  cancel(): void {
-    this.settle();
+  /** Nothing comes of what the hand was about to do. Says whether there was anything. */
+  cancel(): boolean {
+    const wasBusy = this.surface.act !== undefined;
+    [this.press, this.isHalf, this.paused] = [undefined, false, undefined];
     this.begin(undefined);
+    return wasBusy;
   }
-  /** The press is over, or it has become something. */
-  private settle(): void {
-    clearTimeout(this.press?.timer);
-    this.press = undefined;
-    this.desk.wait();
+  /** Another tool is chosen. What the mouse would do where it is can be something else now. */
+  turn(): void {
+    if (this.isHalf) {
+      this.cancel();
+    }
+    this.hover(this.mouse);
+  }
+  /** As long as somebody holds the key for that, a hand pushes the board, also in the middle of something else. */
+  push(isDown: boolean): void {
+    const { surface, paused, fingers } = this;
+    const { act } = surface;
+    const at = this.next ?? this.at;
+    if (isDown && act && fingers.size === 1 && !(act instanceof Pan)) {
+      this.paused = act;
+      surface.act = new Pan(surface, surface.pointAt(at));
+    } else if (!isDown && paused) {
+      [surface.act, this.paused, this.next] = [paused, undefined, at];
+    }
+    surface.tools.push(isDown);
   }
   private begin(act: Act | undefined): void {
     const { surface, canvas } = this;
-    surface.act = act;
+    [surface.act, surface.plan, surface.hovered] = [act, undefined, undefined];
     surface.hand = undefined;
-    surface.hovered = undefined;
     this.next = undefined;
     canvas.style.cursor = act?.cursor ?? "";
     surface.ears.refresh();
@@ -115,31 +146,22 @@ export class Hand {
     canvas.setPointerCapture(event.pointerId);
     const at = this.pointOf(event);
     fingers.set(event.pointerId, at);
-    if (fingers.size === 1 && this.isTooMany(at, event)) {
+    this.mouse = undefined;
+    if (fingers.size === 1 && this.clicks.isTooMany(at, event.timeStamp)) {
       return;
     }
     surface.goal = undefined;
     if (fingers.size > 1) {
       this.cancel();
       this.zoom.start([...fingers.values()]);
-      return;
-    }
-    if (event.button > 0) {
-      // Another button of the mouse pushes the board, wherever it is.
+    } else if (event.button > 0) {
+      // Another button of the mouse pushes the board, whatever tool it is.
+      this.cancel();
       this.begin(new Pan(surface, surface.pointAt(at)));
-      return;
+    } else {
+      this.at = at;
+      this.press = this.find(at, this.reachOf(event));
     }
-    const reach = this.reachOf(event);
-    const timer = window.setTimeout(() => this.hold(), reach.patience);
-    this.press = { ...this.find(at, reach), at, reach, timer, isHeld: false };
-    if (reach === FINGER && this.canWait(this.press)) {
-      desk.wait(at);
-    }
-  }
-  /** The view is on its way to a page, and this quick press in the same spot still belongs to the one for that. */
-  private isTooMany([x, y]: Point, { timeStamp }: PointerEvent): boolean {
-    const { at, when } = this.went;
-    return timeStamp - when < TWICE && Math.hypot(x - at[0], y - at[1]) < SPOT;
   }
   /** How far this hand reaches. The dot that an arrow comes out of is as large as it needs that. */
   private reachOf({ pointerType }: PointerEvent): typeof MOUSE {
@@ -147,38 +169,16 @@ export class Hand {
     this.surface.dot = reach.dot;
     return reach;
   }
-  /** Whether something comes of it when a hand waits here: it draws, or it lifts a box or a page. */
-  private canWait({ target, noted, edges, isDot }: Press): boolean {
-    const isFree = target === undefined && this.surface.sheets.all.length > 0;
-    const isIn = target?.isName !== true && target?.path.includes(".") === true;
-    const isAny = isFree || isIn || target?.isFar === true;
-    return this.desk.canDraw && noted === undefined && edges.length === 0 && !isDot && isAny;
-  }
-  /** The hand has waited without moving. That lifts a box with others in it, wherever it is on it. */
-  private hold(): void {
-    const { press, surface, desk } = this;
-    if (!press || surface.act || !this.canWait(press)) {
-      return;
-    }
-    const { target, reach, at } = press;
-    navigator.vibrate?.(8);
-    if (target && !target.isFar) {
-      desk.wait();
-      this.begin(lift(surface, target, surface.pointAt(at), reach.slack));
-      this.next = at;
-    } else {
-      press.isHeld = true;
-      if (reach === FINGER) {
-        desk.wait(at, true);
-      }
-    }
-  }
 
   private move(event: PointerEvent): void {
     const { fingers, press, surface, zoom, desk } = this;
     const at = this.pointOf(event);
     if (!fingers.has(event.pointerId)) {
-      this.hover(this.reachOf(event) === MOUSE ? at : undefined);
+      const { mouse } = this;
+      // Some browsers say so once more when something else has moved near a mouse at rest.
+      if (at[0] !== mouse?.[0] || at[1] !== mouse[1]) {
+        this.hover(this.reachOf(event) === MOUSE ? at : undefined);
+      }
       return;
     }
     fingers.set(event.pointerId, at);
@@ -188,60 +188,75 @@ export class Hand {
     }
     const isFar = press && Math.hypot(at[0] - press.at[0], at[1] - press.at[1]) > press.reach.still;
     if (press && !surface.act && isFar) {
-      clearTimeout(press.timer);
-      desk.wait();
-      this.begin(this.actFor(press, at));
-      this.tell(press);
+      const act = pulled(press, at, surface, desk, () => this.pathAt(press));
+      if (act) {
+        this.begin(act);
+        this.tell(press, act);
+      }
     }
     this.next = at;
     surface.ears.wake();
   }
-  private actFor(press: Press, to: Point): Act {
-    const { surface, desk } = this;
-    if (press.isDot) {
-      return outOfDot(surface, desk.change, () => this.find(this.at, press.reach).target?.path);
-    }
-    const words = desk.canDraw ? surface.sentences.named(press.noted) : undefined;
-    return words
-      ? new CarryWords(surface, words, surface.pointAt(press.at))
-      : orArrow(actFor(press, to, surface, desk), press, surface, desk.change);
-  }
   /** On a phone, one page fills the window. Then nobody finds out alone how to push the board. */
-  private tell({ reach, target }: Press): void {
+  private tell({ reach, target }: Press, act: Act): void {
     const { surface, desk } = this;
-    if (!this.isTold && reach === FINGER && target && isFull(surface, target.sheet)) {
+    const isFree = act instanceof Pan || !target || !isFull(surface, target.sheet);
+    if (!this.isTold && reach === FINGER && !isFree) {
       this.isTold = true;
       desk.say("Two fingers push the board.");
     }
   }
+  /** Which box is below the hand now, for an arrow that ends there. */
+  private pathAt({ reach }: Press): string | undefined {
+    const at = this.next ?? this.at;
+    return endAt(this.surface, at, this.find(at, reach).target);
+  }
   /** What a hand would take here. */
-  private find(at: Point, reach: typeof MOUSE): Omit<Press, "at" | "reach" | "timer" | "isHeld"> {
+  private find(at: Point, reach: typeof MOUSE): Press {
     const { surface, desk } = this;
+    const tool = surface.tools.now;
+    const isSelecting = tool.does === "select";
     const dot = dotAt(surface);
     const isDot = dot && Math.hypot(at[0] - dot[0], at[1] - dot[1]) < reach.dot / 2;
-    const noted = isDot ? undefined : noteAt(surface, at, reach);
+    const press = { at, reach, tool, isDot, target: undefined, edges: [] };
+    const noted = isDot || !isSelecting ? undefined : noteAt(surface, at, reach);
     if (isDot || noted !== undefined) {
-      return { isDot, noted, target: undefined, edges: [] };
+      return { ...press, noted };
     }
-    const measure = desk.measure();
-    const target = targetAt(surface, at, reach, measure);
-    return {
-      ...{ noted, target, led: leadAt(surface, at, reach, target) },
-      edges: desk.canDraw ? edgesAt(surface, at, reach) : [],
-    };
+    const target = targetAt(surface, at, reach, desk.measure());
+    return isSelecting
+      ? {
+          ...{ ...press, target, led: leadAt(surface, at, reach, target) },
+          edges: surface.canTake ? edgesAt(surface, at, reach) : [],
+        }
+      : { ...press, target };
   }
   /** The mouse says what a press would do here. */
   private hover(at: Point | undefined): void {
-    const { surface, desk, canvas } = this;
+    const { surface, canvas } = this;
+    this.mouse = at;
     if (surface.act) {
+      this.next = this.isHalf ? (at ?? this.next) : this.next;
+      surface.ears.wake();
       return;
     }
-    const { target, noted, led, isDot, edges = [] } = at ? this.find(at, MOUSE) : {};
-    const hovered = noted ?? led ?? (target?.isThing ? target.path : undefined);
-    const free = hovered === undefined && !isDot && desk.canDraw ? "crosshair" : "grab";
-    canvas.style.cursor = edges.length > 0 ? cursorOf(edges) : led ? "pointer" : free;
+    const press = at && this.find(at, MOUSE);
+    canvas.style.cursor = press ? cursorFor(press, surface) : "";
+    this.plan(press);
     // Beside the pages one still looks at the last one: its arrows go through there, and a hand can take them.
-    surface.hover(hovered, target?.sheet.name);
+    surface.hover(press && hoveredBy(press, surface), press?.target?.sheet.name);
+  }
+  private plan(press: Press | undefined): void {
+    const { surface, desk } = this;
+    const { plan } = surface;
+    const isStill = press && (plan as Plan | undefined)?.isOn(press.target?.sheet);
+    if (!isStill) {
+      surface.plan = press && planFor(press, surface, desk);
+    }
+    if (surface.plan || plan) {
+      this.next = press?.at;
+      surface.ears.wake();
+    }
   }
 
   private up(event: PointerEvent): void {
@@ -256,15 +271,25 @@ export class Hand {
       }
       return;
     }
-    this.settle();
-    const { act } = surface;
+    this.press = undefined;
+    // Whoever lets go while they push the board in the middle of something is done with that as well.
+    const act = this.paused ?? surface.act;
     if (act) {
-      this.next = this.pointOf(event);
+      [surface.act, this.paused, this.isHalf, this.next] = [
+        act,
+        undefined,
+        false,
+        this.pointOf(event),
+      ];
       this.step();
       this.begin(undefined);
       act.end();
-    } else if (press && !press.isDot) {
-      this.click(press, event);
+    } else if (press) {
+      const half = this.clicks.click(press, event.timeStamp, () => this.pathAt(press));
+      if (half) {
+        this.begin(half);
+        [this.isHalf, this.next] = [true, press.at];
+      }
     }
   }
   private leave(event: PointerEvent): void {
@@ -273,36 +298,5 @@ export class Hand {
       this.zoom.end();
     }
     this.cancel();
-  }
-  private click(press: Press, { timeStamp }: PointerEvent): void {
-    const { target, noted, led } = press;
-    const { surface } = this;
-    const words = noted ?? led;
-    // While somebody writes in a thread, a press on a box is for that.
-    if (surface.talk?.point(words === undefined ? target?.path : undefined)) {
-      return;
-    }
-    if (words === undefined) {
-      this.clickBox(press, timeStamp);
-    } else {
-      const isAgain = words === surface.selected && this.desk.canDraw;
-      (isAgain ? this.desk.change : surface.note.bind(surface))(words);
-    }
-  }
-  /** One press selects. A finger needn't hurry for the next one. */
-  private clickBox({ target, reach, at }: Press, timeStamp: number): void {
-    const { surface, desk, clicked } = this;
-    const path = target?.path;
-    const isSoon = path === clicked.path && timeStamp - clicked.when < TWICE;
-    this.clicked = { path: path ?? "", when: timeStamp };
-    if (!target || path !== surface.picked || !(isSoon || reach === FINGER)) {
-      surface.pick(path);
-    } else if (target.isFar) {
-      // From here nobody could read what they write. So it goes to the page.
-      surface.visit(target.sheet);
-      this.went = { at, when: timeStamp };
-    } else if (desk.canDraw) {
-      desk.write(target.path);
-    }
   }
 }

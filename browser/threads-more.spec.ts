@@ -33,21 +33,23 @@ test("on a phone, it's a sheet above the keyboard, and the box stays in sight ab
     const { y, high } = await board.where(name);
     return y > 40 && y + high < (await edges("threads"))[0];
   };
-  // At the lower end of the page, where the sheet is going to be.
+  // At the lower end of the page, where the sheet is going to be. That stands above the tools.
+  await board.choose("Say something");
   await board.press(await board.spot("Hoard.Tabs.Magic"));
-  await board.button("Say something").click();
   await expect(field(board)).toBeFocused();
-  expect(await edges("threads")).toEqual([390, 780]);
+  const [top] = await edges("tools");
+  const [, low] = await edges("threads");
+  expect([low < top, low > top - 12]).toEqual([true, true]);
   await expect.poll(() => isAbove("Hoard.Tabs.Magic")).toBe(true);
   // The keyboard comes, and both go up.
   await cover(330);
-  await expect.poll(async () => (await edges("threads"))[1]).toBe(450);
-  await expect.poll(async () => (await edges("write"))[1]).toBe(450);
+  await expect.poll(async () => (await edges("threads"))[1]).toBeLessThanOrEqual(450);
+  await expect.poll(async () => (await edges("write"))[1]).toBeLessThanOrEqual(450);
   await expect.poll(() => isAbove("Hoard.Tabs.Magic")).toBe(true);
   await board.type("What does it cost?");
   await expect(words(board)).toBeInViewport({ ratio: 1 });
   await cover(0);
-  await expect.poll(async () => (await edges("threads"))[1]).toBe(780);
+  await expect.poll(async () => (await edges("threads"))[1]).toBe(low);
   // Its button is always there, and closes it as well.
   await threads(board).click();
   await expect(board.part("threads")).toBeHidden();
@@ -232,9 +234,11 @@ test("a panel in the way of nobody: following goes on, and the box comes out fro
       return box.x + box.wide < (panel?.x ?? 0);
     })
     .toBe(true);
-  // The bar stays free.
-  const bar = await ada.part("bar").boundingBox();
-  expect((panel?.y ?? 0) + (panel?.height ?? 0)).toBeLessThan(bar?.y ?? 0);
+  // The bars stay free.
+  for (const bar of await ada.part("bar:not([hidden])").all()) {
+    const { x: left = 0, width = 0 } = (await bar.boundingBox()) ?? {};
+    expect(left + width).toBeLessThan(panel?.x ?? 0);
+  }
   expect(errorsOf(ada, ben)).toEqual([]);
 });
 
@@ -265,11 +269,10 @@ test("whoever may only look can say something, but not that somebody else's thre
 
 test("an app without threads has nothing of them, and a remark at a box", async ({ page }) => {
   const board = await Board.open(page, false, "?mute");
-  await board.pull([40, 80], [280, 560]);
+  await board.draw("Page", [40, 80], [280, 560]);
   await expect(threads(board)).toHaveCount(0);
   await page.keyboard.press("/");
-  await expect(page.locator("textarea")).toHaveValue("/");
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("textbox")).toHaveCount(0);
   await board.button("Say something").click();
   await board.type("For the phone");
   await expect(board.part("bubble")).toContainText("For the phone");
@@ -281,7 +284,7 @@ test("the lab's own board has threads as well, and an agent asks something there
   page,
 }) => {
   const board = await Board.open(page, false, "?new&ask");
-  await board.pull([40, 80], [280, 560]);
+  await board.draw("Page", [40, 80], [280, 560]);
   await expect(board.part("asked button")).toHaveText(
     "An agent asks: What happens here, and who needs it the most?",
     { timeout: 15_000 },

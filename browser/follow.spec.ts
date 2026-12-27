@@ -155,7 +155,7 @@ test("it ends with one's own move, whatever that is", async ({ page }) => {
   await follow();
   // Whatever was selected isn't any more, or nobody would know what a key is for.
   await expect(ben.button("Delete")).toBeHidden();
-  await ben.pull(await ben.spot("Page 1", 0.1, 0.5), await ben.spot("Page 1", 0.9, 0.7));
+  await ben.draw("Box", await ben.spot("Page 1", 0.1, 0.5), await ben.spot("Page 1", 0.9, 0.7));
   await isFree(ben, "Ada");
   // The bar takes him somewhere else.
   await page.keyboard.press("Escape");

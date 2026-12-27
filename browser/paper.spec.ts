@@ -302,7 +302,7 @@ test("printing a board puts the whole board on one light sheet without the bar, 
   await page.emulateMedia({ media: "print" });
   const paper = page.locator("#board .paper");
   await expect(paper).toBeVisible();
-  await expect(page.locator("#board .bar")).toBeHidden();
+  await expect(page.locator("#board .tools")).toBeHidden();
   const stats = await paper.evaluate((canvas: HTMLCanvasElement) => {
     const context = canvas.getContext("2d");
     const data =
@@ -323,7 +323,7 @@ test("printing a board puts the whole board on one light sheet without the bar, 
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await quiet(page);
   await expect(paper).toHaveCount(0);
-  await expect(page.locator("#board .bar")).toBeVisible();
+  await expect(page.locator("#board .tools")).toBeVisible();
   await expectSame(page, info, { html: screenBefore, engine: await page.screenshot() });
 
   if (browserName === "chromium") {

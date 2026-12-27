@@ -95,18 +95,18 @@ test("each of two people has an ink, and nobody else's color looks like that", a
   // Ada is nearly blue for him. So once that's what he draws in, she gets another color.
   await dot(others, "blue").click();
   await expect
-    .poll(() => own(ben.part("bar"), "--hand"))
+    .poll(() => own(ben.part("tools"), "--hand"))
     .toBe(`${css(ink("blue").day.board.hand)}ff`);
   const after = await own(adas, "--own");
   expect(after).not.toBe(before[1]);
   expect(after).toMatch(/^#[0-9a-f]{6}ff$/);
   // For herself, nothing is another one, nor is he.
-  expect(await own(ada.part("bar"), "--hand")).toBe(`${css(ink("bone").day.board.hand)}ff`);
+  expect(await own(ada.part("tools"), "--hand")).toBe(`${css(ink("bone").day.board.hand)}ff`);
   expect(await own(bens, "--own")).toBe(before[0]);
   // And she keeps the new one while he goes back.
   await dot(others, "bone").click();
   await expect
-    .poll(() => own(ben.part("bar"), "--hand"))
+    .poll(() => own(ben.part("tools"), "--hand"))
     .toBe(`${css(ink("bone").day.board.hand)}ff`);
   expect(await own(adas, "--own")).toBe(after);
   expect([...ada.errors, ...ben.errors]).toEqual([]);
@@ -137,7 +137,7 @@ test("in the lab, every page is in it, whoever draws the page, and so is the boa
   }
   await page.getByRole("link", { name: "A board to draw on" }).click();
   await expect(dot(page, "violet")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("A box, to begin a page.")).toBeVisible();
+  await expect(page.getByText("Choose the page, and pull one here.")).toBeVisible();
   expect(await seenAt(page, [60, 200])).toEqual([css(ink("violet").day.board.fill)]);
 });
 
@@ -167,6 +167,10 @@ test("the dots near a hand are brighter while it draws, and as before once it le
   };
   await page.mouse.move(...to);
   const before = await seen();
+  // A tool alone draws nothing yet.
+  await board.choose("Arrow");
+  expect(await seen()).toEqual(before);
+  await board.choose("Page");
   await board.down(from);
   await board.move(from, to);
   const drawing = await seen();
@@ -177,6 +181,7 @@ test("the dots near a hand are brighter while it draws, and as before once it le
   expect(away).toBe(0);
   await page.keyboard.press("Escape");
   await board.up();
+  await board.choose("Select");
   expect(await seen()).toEqual(before);
   // Whoever only pushes the board draws nothing.
   await page.mouse.move(...to);
@@ -185,6 +190,14 @@ test("the dots near a hand are brighter while it draws, and as before once it le
   await page.mouse.move(...to);
   expect(await seen()).toEqual(before);
   await page.mouse.up({ button: "middle" });
+  // And whoever draws with the keyboard has no hand there, also where a tool has just shown what a press would do.
+  await board.draw("Page", [900, 160], [1100, 500]);
+  await page.mouse.move(...to);
+  await board.choose("Box");
+  await board.choose("Select");
+  const still = await seen();
+  await page.keyboard.press(">");
+  expect(await seen()).toEqual(still);
   expect(board.errors).toEqual([]);
 });
 
@@ -195,6 +208,7 @@ test("paper has the same ink by day, whatever the light is, on plain white and w
   const board = await Board.with(page, PAGE);
   await dot(page, "violet").click();
   // Somebody can print while a hand draws. That one isn't on the paper either.
+  await board.choose("Page");
   await board.down([200, 160]);
   await board.move([200, 160], [420, 380]);
   await page.evaluate(() => dispatchEvent(new Event("beforeprint")));

@@ -16,13 +16,6 @@ it("makes the name narrower first, and then the last ones go behind More", () =>
   expect(share(60, { ...PHONE, others })).toEqual({ count: 1, name: 44 });
 });
 
-it("keeps room for More when something always stands behind it", () => {
-  const others = [44, 44, 44, 44];
-  expect(share(400, { ...PHONE, others, hasMore: true })).toEqual({ count: 5, name: 92 });
-  expect(share(300, { ...PHONE, others, hasMore: true })).toEqual({ count: 5, name: 80 });
-  expect(share(250, { ...PHONE, others, hasMore: true })).toEqual({ count: 4, name: 74 });
-});
-
 it("never takes more than there is, and leaves out as few as it can, however many there are", () => {
   const [name, least, more] = [164, 92, 80];
   const wrong: string[] = [];
