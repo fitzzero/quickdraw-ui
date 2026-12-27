@@ -41,7 +41,7 @@ test("a text in the middle of a random screen centers each of its lines in both"
   await page.setViewportSize({ width: 390, height: 844 });
   await openPage(page, "random/27");
   const centered = page
-    .locator("p")
+    .locator("p:not([hidden])")
     .filter({ hasText: "Somebody left a perfectly fine umbrella in the reading room again." });
   const offsets = await centered.evaluate((element) => {
     const node = element.firstChild;
