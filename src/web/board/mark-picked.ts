@@ -2,31 +2,38 @@
 import { cellAt, numberOf } from "#board/lay";
 import { center, end, other, type Rect, start } from "#board/rect";
 import { around } from "#bones/address";
+import type { Letters } from "#skin/skin";
 import { seenRect } from "#web/board/aim";
 import { type Grip, gripsFor, hasGrip } from "#web/board/grips";
+import { markStates } from "#web/board/mark-states";
 import type { Over } from "#web/board/over";
+import { hasSides } from "#web/board/sides";
 import type { Surface } from "#web/board/surface";
 
-export function markPicked(over: Over, surface: Surface): void {
+export function markPicked(over: Over, surface: Surface, words: Letters): void {
   const { picked, act } = surface;
   // A hand that does something shows that itself.
   const rect = act || picked === undefined ? undefined : seenRect(surface, picked);
-  if (picked === undefined || !rect) {
-    return;
+  if (picked !== undefined && rect) {
+    over.box(rect, { edge: over.tint.hand, line: 2, out: 3, round: 8 * over.view.zoom + 3 });
+    for (const grip of surface.canDraw ? gripsFor(surface) : []) {
+      markGrip(over, rect, grip);
+    }
+    nameAgain(over, surface, picked);
   }
-  over.box(rect, { edge: over.tint.hand, line: 2, out: 3, round: 8 * over.view.zoom + 3 });
-  for (const grip of surface.canDraw ? gripsFor(surface) : []) {
-    markGrip(over, rect, grip);
-  }
-  nameAgain(over, surface, picked);
+  // They stand on edges as well, so the ring could lie over them.
+  markStates(over, surface, words);
 }
-/** A ring lies over the names on the edges there: that of its own box, and that of the one around it. */
+/** A ring lies over what stands on the edges there: that of its own box, and that of the one around it. */
 export function nameAgain(over: Over, surface: Surface, box: string): void {
   const sheet = surface.sheetNamed(box.split(".")[0]);
   for (const path of [box, around(box)]) {
     const page = sheet?.glide.goal.page;
     const cell = page && path.includes(".") ? cellAt(page, numberOf(page, path)) : undefined;
-    if (sheet && cell?.named === "edge") {
+    if (!sheet || !cell || cell.named === "top") {
+      continue;
+    }
+    if (cell.named === "edge" || hasSides(sheet.glide.part, cell)) {
       over.name(sheet, cell);
     }
   }

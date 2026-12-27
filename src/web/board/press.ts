@@ -1,7 +1,14 @@
 // A press, and what it becomes once the hand moves.
 import type { Point, Rect } from "#board/rect";
 import type { Act } from "#web/board/act";
-import { FINGER, type Measure, type MOUSE, pageAhead, type Target } from "#web/board/aim";
+import {
+  FINGER,
+  type Measure,
+  type MOUSE,
+  pageAhead,
+  type Target,
+  type Turned,
+} from "#web/board/aim";
 import { Carry } from "#web/board/carry";
 import { DrawBox } from "#web/board/draw-box";
 import { DrawPage } from "#web/board/draw-page";
@@ -39,6 +46,8 @@ export interface Press {
   readonly noted: string | undefined;
   /** The name of the arrow there. One can press it, but whoever pulls means what is below it. */
   readonly led?: string | undefined;
+  /** The word for a state of a box. One can press it, but whoever pulls means what is below it. */
+  readonly state?: Turned | undefined;
   /** It's on the dot that an arrow comes out of. */
   readonly isDot?: boolean | undefined;
   readonly edges: ConstructorParameters<typeof Stretching>[2];

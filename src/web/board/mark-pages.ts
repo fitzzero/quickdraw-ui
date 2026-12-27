@@ -12,13 +12,21 @@ export function markPages(over: Over, surface: Surface, words: Letters): void {
   const letters = titleLetters(words);
   const titles = titlesOn(surface, (says) => over.wideOf(says, letters));
   for (const [k, sheet] of surface.sheets.all.entries()) {
-    const [page, ...tops] = titles[k] ?? [];
+    const [page, ...others] = titles[k] ?? [];
     if (page) {
       const isOn = [surface.picked, surface.hovered].includes(page.path);
       over.words(page.words, letters, [page.rect.x, page.rect.y], isOn ? tint.hand : tint.soft);
     }
-    for (const top of tops) {
-      markTop(over, surface, top, letters);
+    for (const other of others) {
+      const { state, rect } = other;
+      if (state) {
+        const [own, ink] = state.isOn
+          ? [letters, tint.ink]
+          : [{ ...letters, weight: words.weight }, tint.soft];
+        over.words(state.words, own, [rect.x, rect.y], ink);
+      } else {
+        markTop(over, surface, other, letters);
+      }
     }
     markEnd(over, sheet);
   }

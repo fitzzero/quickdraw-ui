@@ -2,11 +2,21 @@
 // Everywhere else is free room, and there it draws.
 import { entryAt } from "#bones/address";
 import { canHold } from "#board/home";
-import { type Label, labelOf, type Lettering } from "#board/labels";
+import {
+  type Label,
+  labelOf,
+  type Lettering,
+  ROOM,
+  statesOf,
+  type Turn,
+  type Word,
+} from "#board/labels";
 import { cellAt, type Laid, pathOf, pictureOf, rectOf } from "#board/lay";
-import { holds, type Point, type Rect } from "#board/rect";
-import type { Cell } from "#engine/page";
+import { center, end, holds, type Point, type Rect } from "#board/rect";
+import type { Turned } from "#board/states";
+import { type Cell, isLifted } from "#engine/page";
 
+export type { Turned };
 export interface Under {
   /** The box there, and never a row that nobody drew. */
   readonly path: string;
@@ -80,6 +90,40 @@ function handleOf({ rect }: Label, box: Rect, { reach, least }: Aim): Rect {
   const [x, y] = [rect.x + rect.wide / 2, rect.y + rect.high / 2];
   const below = rect.y < box.y ? rect.high / 2 : high / 2;
   return { x: x - wide / 2, y: y - high / 2, wide, high: high / 2 + below };
+}
+/** What a press on the word for a state shows, if there is one at this point. It's small, so it counts from further away than one sees it. */
+export function wordUnder(
+  laid: Laid,
+  hand: Point,
+  lettering: Lettering,
+  aim: Pick<Aim, "reach" | "least">,
+): Turned | undefined {
+  const { page, part } = laid;
+  for (const cell of [...page.cells].reverse()) {
+    const turn = turnAt(statesOf(part, cell, lettering), hand, aim);
+    if (turn) {
+      return { path: pathOf(page, cell.at), ...turn };
+    }
+    if (isLifted(cell) && part.isThere[cell.at] && holds(rectOf(part, cell.at), hand)) {
+      // Whatever lies on top covers the words below it.
+      return undefined;
+    }
+  }
+  return undefined;
+}
+/** The nearest of these words, if the hand means any of them. */
+export function turnAt(
+  words: readonly Word[],
+  [x, y]: Point,
+  { reach, least }: Pick<Aim, "reach" | "least">,
+): Turn | undefined {
+  const far = ({ rect }: Word): number => Math.max(rect.x - x, 0, x - end(rect, 0));
+  const isLevel = ({ rect }: Word): boolean =>
+    Math.abs(y - center(rect, 1)) <= Math.max(rect.high, least.high) / 2;
+  const [first] = words
+    .filter((one) => one.turn && isLevel(one) && far(one) <= Math.max(reach, ROOM))
+    .sort((one, two) => far(one) - far(two));
+  return first?.turn;
 }
 const isRepeated = (laid: Laid, cell: Cell): boolean =>
   pathOf(laid.page, cell.at) !== takenAs(laid, cell);

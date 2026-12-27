@@ -98,12 +98,16 @@ function givenOn(tree: Tree, page: Page, states: States): (Given | undefined)[] 
   for (const { at } of page.cells) {
     const all = inside[at] ?? [];
     const shown = states.size > 0 ? states.get(writtenAt(at)) : undefined;
-    if (shown || all.some(({ onlyIn }) => onlyIn !== undefined)) {
-      given[at] = givenFor(all, shown);
+    const own = shown || all.some(({ onlyIn }) => onlyIn) ? givenFor(all, shown) : undefined;
+    if (own) {
+      given[at] = isAgain(page, at) ? { ...own, isAgain: true } : own;
     }
   }
   return given;
 }
+/** Whether a box is a part used again, or stands in one. */
+const isAgain = (page: Page, at: number): boolean =>
+  at >= 0 && (cellAt(page, at).box.same !== undefined || isAgain(page, cellAt(page, at).within));
 /** Where the part stands that a box repeats, or the box itself. */
 function partAt(tree: Tree, path: string, { same }: Box): string {
   const part = same === undefined ? undefined : find(tree, same);

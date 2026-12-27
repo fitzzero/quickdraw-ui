@@ -2,16 +2,17 @@
 // mouse.
 import type { Lettering } from "#board/labels";
 import { center, end, holds, other, type Point, type Rect, size, start } from "#board/rect";
-import { under } from "#board/under";
+import { type Aim, turnAt, type Turned, under, wordUnder } from "#board/under";
 import { onPane } from "#board/view";
 import type { Letters } from "#skin/skin";
 import { arrowNear } from "#web/board/arrow-words";
 import { type Grip, gripsFor, hasGrip } from "#web/board/grips";
 import { isBelow, rectOn, seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import { titleAt, titlesOn } from "#web/board/titles";
+import { statesAmong, titleAt, titlesOn } from "#web/board/titles";
 
 export { seenRect };
+export type { Turned };
 /** Everything here in pixels of the window. */
 interface Reach {
   /** How far off this hand may be when it draws. */
@@ -73,19 +74,28 @@ export interface Measure {
 const FAR = 2;
 /** Nor from where nobody can read any more what is in it, however wide it is. */
 const LEGIBLE = 0.22;
+const isFarFor = ({ view: { zoom } }: Surface, least: Size, sheet: Sheet): boolean =>
+  zoom < LEGIBLE || rectOn(sheet).wide * zoom < least.wide * FAR;
+/** The same in pixels of a page. */
+function aimFor({ view: { zoom } }: Surface, { near, least, room, bar }: Reach): Aim {
+  const [name, box] = [least, room].map((one) => ({
+    ...{ wide: one.wide / zoom, high: one.high / zoom },
+  })) as [Size, Size];
+  return { reach: near / zoom, least: name, room: box, bar: bar / zoom };
+}
 export function targetAt(
   surface: Surface,
   at: Point,
-  { near, least, room, bar, below }: Reach,
+  reach: Reach,
   { lettering, titles }: Measure,
 ): Target | undefined {
   const { sheets } = surface;
   const { zoom } = surface.view;
+  const { near, least, below } = reach;
   const point = surface.pointAt(at);
-  const isFar = (sheet: Sheet): boolean =>
-    zoom < LEGIBLE || rectOn(sheet).wide * zoom < least.wide * FAR;
-  const farPage = (reach: number): Target | undefined => {
-    const sheet = surface.sheetAt(point, reach);
+  const isFar = (sheet: Sheet): boolean => isFarFor(surface, least, sheet);
+  const farPage = (by: number): Target | undefined => {
+    const sheet = surface.sheetAt(point, by);
     return sheet && isFar(sheet)
       ? { sheet, path: sheet.name, isThing: true, isFar: true }
       : undefined;
@@ -96,10 +106,7 @@ export function targetAt(
     return onPage;
   }
   const names = titlesOn(surface, (words) => lettering.wideOf(words, titles));
-  const [name, box] = [least, room].map((one) => ({
-    ...{ wide: one.wide / zoom, high: one.high / zoom },
-  })) as [Size, Size];
-  const aim = { reach: near / zoom, least: name, room: box, bar: bar / zoom };
+  const aim = aimFor(surface, reach);
   for (const [k, sheet] of [...sheets.all.entries()].reverse()) {
     const inPage: Point = [point[0] - sheet.at[0], point[1] - sheet.at[1]];
     const found = isFar(sheet) ? undefined : under(sheet.laid, inPage, { ...lettering, zoom }, aim);
@@ -113,6 +120,35 @@ export function targetAt(
   }
   const short = sheets.all.find((sheet) => !isFar(sheet) && isBelow(sheet, point, below / zoom));
   return short ? { sheet: short, path: short.name, isThing: false } : farPage(near / zoom);
+}
+/** The word for a state at this point of the window: at the corner of a box, or beside the name of a page. */
+export function stateAt(
+  surface: Surface,
+  at: Point,
+  reach: Reach,
+  { lettering, titles }: Measure,
+): Turned | undefined {
+  const { sheets, view } = surface;
+  const point = surface.pointAt(at);
+  const names = titlesOn(surface, (words) => lettering.wideOf(words, titles));
+  const [aim, letters] = [aimFor(surface, reach), { ...lettering, zoom: view.zoom }];
+  for (const [k, sheet] of [...sheets.all.entries()].reverse()) {
+    if (isFarFor(surface, reach.least, sheet)) {
+      continue;
+    }
+    const inPage: Point = [point[0] - sheet.at[0], point[1] - sheet.at[1]];
+    const beside = turnAt(statesAmong(names[k] ?? []), at, {
+      reach: reach.near,
+      least: reach.least,
+    });
+    const found = beside
+      ? { path: sheet.name, ...beside }
+      : wordUnder(sheet.laid, inPage, letters, aim);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
 }
 /** The number of the sentence at this point of the window, as one sees it from here. */
 export function noteAt(surface: Surface, at: Point, { near, least }: Reach): string | undefined {

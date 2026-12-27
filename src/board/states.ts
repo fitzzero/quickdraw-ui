@@ -3,9 +3,9 @@
 // no drawing. These functions change nothing by themselves: they say what one looks at then, and which changes it takes.
 import { now } from "#board/follow";
 import { ownMoveOf } from "#board/since";
-import { cleaned } from "#board/write";
 import type { Change } from "#bones/act";
 import { around, entryAt, find, insideOf, isIn, join, partOf } from "#bones/address";
+import { cleaned } from "#bones/names";
 import type { Box, Tree } from "#bones/tree";
 
 /** What somebody looks at in one box. */
@@ -19,11 +19,21 @@ export interface Shown {
 export type States = ReadonlyMap<string, Shown>;
 export const NO_STATES: States = new Map();
 
+/** One of the states of this box, or none of them. */
+export interface Turned {
+  readonly path: string;
+  readonly to: string | undefined;
+}
+
 /** What the board gives to a box that has states, as code does on a page that runs. */
 export interface Given {
   /** The one that it shows. */
   readonly is: string | undefined;
   readonly states: readonly string[];
+  /** Something is always in there. So the box can also show none of its states. */
+  readonly canBeNone: boolean;
+  /** It stands in a part that is used again. So one chooses its state in that part, and not here. */
+  readonly isAgain?: boolean;
 }
 
 // --- what a box shows
@@ -44,7 +54,7 @@ export const statesIn = (all: readonly Box[]): readonly string[] => [
 /** What takes room in there, and doesn't lie on top. */
 const solidIn = (all: readonly Box[]): readonly Box[] =>
   all.filter(({ over }) => over === undefined);
-/** Whether something in there is always to be seen. Then the box can also show none of its states. */
+/** Whether something in there is always to be seen. */
 const hasAlways = (all: readonly Box[]): boolean =>
   solidIn(all).some(({ onlyIn }) => onlyIn === undefined);
 /** As long as something is always in a box, that alone is there. Only when nothing is, it shows its first state. */
@@ -54,7 +64,9 @@ const shownIn = (all: readonly Box[], { is }: Shown = {}): string | undefined =>
 export function givenFor(all: readonly Box[], shown: Shown = {}): Given | undefined {
   const { is, more = [] } = shown;
   const states = new Set([...statesIn(all), ...more, ...(is === undefined ? [] : [is])]);
-  return states.size === 0 ? undefined : { is: shownIn(all, shown), states: [...states] };
+  return states.size === 0
+    ? undefined
+    : { is: shownIn(all, shown), states: [...states], canBeNone: hasAlways(all) };
 }
 
 // --- what somebody looks at
@@ -106,6 +118,13 @@ export function seeing(tree: Tree, states: States, path: string): States {
     paths.push(...others.filter((one) => !paths.includes(one)));
   }
   return next;
+}
+/** Which box one would have to look at in another state to see this one, and in which. The outermost of them, if any. */
+export function hiddenBy(tree: Tree, states: States, path: string): Turned | undefined {
+  const homes = [...seeing(tree, states, path)].flatMap(([home, shown]) =>
+    states.get(home) === shown || shown.is === undefined ? [] : [{ path: home, to: shown.is }],
+  );
+  return homes.sort((one, two) => one.path.length - two.path.length)[0];
 }
 /** This box, or the nearest one around it that one sees. */
 export function nearestSeen(tree: Tree, states: States, path: string): string {

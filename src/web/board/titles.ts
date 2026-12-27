@@ -1,7 +1,9 @@
-// The name of a page stands above it, always as large, and beside it like small tabs the names of what lies on
-// top of the page. One reads them, and a hand takes the page by them, or presses one. So whoever draws them
-// and the hand ask the same function.
+// The name of a page stands above it, always as large. Beside it stand the states of the page, and like small tabs the
+// names of what lies on top of it. One reads them, and a hand takes the page by them, or presses one. So whoever draws
+// them and the hand ask the same function.
 import { type Heading, NAME } from "#board/heading";
+import { FAR, inLine, waysToSay, type Word } from "#board/labels";
+import { statesAt } from "#board/lay";
 import { end, type Point, type Rect } from "#board/rect";
 import { onPane, type Pane, type View } from "#board/view";
 import { nameIn } from "#bones/address";
@@ -16,6 +18,8 @@ export interface Title {
   readonly words: string;
   /** Where the words stand in the window. */
   readonly rect: Rect;
+  /** It's no name, but one of the states of the page. A press shows that one. */
+  readonly state?: Word;
 }
 const LETTERS = { size: 13, weight: 600, line: 18 } as const;
 export const titleLetters = (words: Letters): Letters => ({ ...words, ...LETTERS });
@@ -32,7 +36,7 @@ const BEYOND = 24;
 /** A page: where it is right now, how large, and what lies on top of it. */
 interface Lies extends Pick<Sheet, "name" | "at" | "tops"> {
   readonly glide: {
-    readonly part: Pick<Part, "w" | "h" | "isThere">;
+    readonly part: Pick<Part, "w" | "h" | "isThere" | "given">;
     readonly goal: { readonly part: Pick<Part, "w" | "h"> };
   };
 }
@@ -63,10 +67,11 @@ export function titlesOn(
       return [];
     }
     const titles = namesOf(sheet, rooms[k] ?? 0, view.zoom, wideOf).map(
-      ({ path, says, left, room }) => {
+      ({ path, says, left, room, state }) => {
         const words = cut(says, room, wideOf);
         const wide = Math.min(wideOf(words), room);
-        return { path, words, rect: { x: x + left, y: y - NAME, wide, high: LETTERS.line } };
+        const rect = { x: x + left, y: y - NAME, wide, high: LETTERS.line };
+        return { path, words, rect, ...(state && { state: { ...state, rect } }) };
       },
     );
     const last = titles.at(-1);
@@ -96,30 +101,66 @@ interface Named {
   readonly left: number;
   readonly room: number;
   readonly wide: number;
+  readonly state?: Word;
 }
-/** The name of a page and those of its tabs, as many as there is room for. `free` is all the room for the first one. */
+/**
+ * The name of a page, its states and the names of its tabs, as many as there is room for. `free` is all the room for the
+ * first one.
+ */
 function namesOf(
   sheet: Lies,
   free: number,
   zoom: number,
   wideOf: (words: string) => number,
 ): readonly Named[] {
-  const names: Named[] = [];
+  const { name, tops, glide } = sheet;
+  if (!glide.part.isThere[0] || free < LEAST) {
+    return [];
+  }
+  const names: Named[] = [
+    { path: name, says: name, left: 0, room: free, wide: Math.min(wideOf(name), free) },
+  ];
   const over = Math.min(free, (sizeOf(sheet, "w") + BEYOND) * zoom);
-  let left = 0;
-  for (const path of sheet.glide.part.isThere[0] ? [sheet.name, ...sheet.tops] : []) {
-    const isPage = names.length === 0;
-    const room = isPage ? free : over - left - TAB;
+  const behind = (): number => {
+    const { left, wide } = names.at(-1) as Named;
+    return left + wide + BETWEEN + TAB;
+  };
+  names.push(...statesBehind(sheet, behind(), over, zoom, wideOf));
+  for (const path of tops) {
+    const left = behind() + (names.at(-1)?.path === name ? 0 : TAB);
+    const room = over - left - TAB;
     if (room < LEAST) {
       break;
     }
-    const says = isPage ? path : nameIn(path);
-    const wide = Math.min(wideOf(says), room);
-    names.push({ path, says, left, room, wide });
-    left += wide + BETWEEN + TAB * (isPage ? 1 : 2);
+    const says = nameIn(path);
+    names.push({ path, says, left, room, wide: Math.min(wideOf(says), room) });
   }
   return names;
 }
+/** All states of a page, or the one that it shows. From afar they go, as they do at the boxes on it. */
+function statesBehind(
+  { name: path, glide }: Lies,
+  x: number,
+  over: number,
+  zoom: number,
+  wideOf: (words: string) => number,
+): readonly Named[] {
+  const given = zoom < FAR ? undefined : statesAt(glide.part, 0);
+  for (const all of given && !given.isAgain ? waysToSay(given) : []) {
+    const line = inLine(all, { x, y: 0, high: LETTERS.line }, wideOf);
+    const last = line.at(-1)?.rect;
+    if (last && end(last, 0) <= over) {
+      return line.map((state) => {
+        const { wide, x: left } = state.rect;
+        return { path, says: state.words, left, room: wide, wide, state };
+      });
+    }
+  }
+  return [];
+}
+/** Those among the names above a page that show one of its states. */
+export const statesAmong = (titles: readonly Title[]): readonly Word[] =>
+  titles.flatMap(({ state }) => state ?? []);
 /** What each board has answered last. While somebody only pushes it, all of that stays the same. */
 const known = new WeakMap<Around, readonly [was: readonly unknown[], rooms: readonly number[]]>();
 function roomsOn(around: Around): readonly number[] {

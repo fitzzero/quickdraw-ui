@@ -8,6 +8,7 @@ import { Fresh } from "#web/board/fresh";
 import { Other, QUIET } from "#web/board/other";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
+import { Unseen } from "#web/board/unseen";
 
 /** In so many milliseconds, a pointer does two thirds of its way. It says 20 times a second where it is. */
 const PACE = 60;
@@ -34,8 +35,9 @@ export class Others {
   /** Everybody who has ever come, the first one first. So nobody has another place in the row after a break. */
   private readonly known = new Map<string, Who>();
   private readonly leave: () => void;
-  /** The arrows that they have just drawn. */
+  /** The arrows that they have just drawn, and what they have drawn where one doesn't see it. */
   private readonly fresh: Fresh;
+  private readonly unseen: Unseen;
   /** Which color somebody has, by `Who.id`. Whoever was here before keeps it. */
   private readonly shades = new Map<string, number>();
   private colors: readonly Color[] = [0];
@@ -45,6 +47,7 @@ export class Others {
     [this.surface, this.heard] = [surface, heard];
     this.fresh = new Fresh(surface.ears.wake);
     surface.shareOfNew = (name) => this.fresh.shareOf(name);
+    this.unseen = new Unseen(surface, (by) => this.colorOf(by));
     this.films = new Films(surface, {
       draw: (page, at) => this.all.get(page)?.draw(at),
       isComing: heard.isComing,
@@ -106,10 +109,12 @@ export class Others {
   /** Somebody has drawn, and it's on the board. */
   drew(stroke: Stroke): void {
     this.fresh.drew(stroke);
+    this.unseen.drew(stroke);
     this.films.drew(stroke);
   }
   follow(to: Follow): void {
     this.fresh.follow(to);
+    this.unseen.follow(to);
     for (const one of this.all.values()) {
       one.follow(to);
     }
@@ -119,7 +124,8 @@ export class Others {
     const share = 1 - Math.exp(-milliseconds / PACE);
     const isFilm = this.films.step(share);
     const moves = [...this.all.values()].map((one) => one.step(share));
-    return [this.fresh.step(milliseconds), isFilm, ...moves].includes(true);
+    const fades = [this.fresh, this.unseen].map((one) => one.step(milliseconds));
+    return [...fades, isFilm, ...moves].includes(true);
   }
   place(): void {
     for (const one of this.all.values()) {
@@ -133,6 +139,7 @@ export class Others {
   }
   close(): void {
     this.fresh.close();
+    this.unseen.close();
     clearTimeout(this.timer);
     this.leave();
   }

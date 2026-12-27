@@ -3,20 +3,10 @@
 // have becomes the nearest one that it can.
 import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
-import { isUndrawn, wrongName } from "#bones/names";
+import { cleaned, isUndrawn, wrongName } from "#bones/names";
 import { type Box, speaks, type Tree } from "#bones/tree";
 import { isGiven, withoutNumber, wordFor } from "#board/labels";
 
-/** Nobody reads a longer one. */
-const MOST = 60;
-/** Without the letters that no name can have. */
-export const cleaned = (words: string): string =>
-  words
-    .replaceAll(/->|[.:,/"`\\\p{Cc}\u2028\u2029]/gu, " ")
-    .replaceAll(/\s+/g, " ")
-    .trim()
-    .slice(0, MOST)
-    .trim();
 /** The name that comes nearest to these words. Nothing comes back when nothing of them can stay. */
 export function nameFor(words: string): string | undefined {
   const clean = cleaned(words);

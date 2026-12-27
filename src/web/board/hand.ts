@@ -2,7 +2,17 @@
 // whatever can be seen. Two fingers always push the board and zoom, and never leave anything behind.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
-import { dotAt, edgesAt, FINGER, isFull, leadAt, MOUSE, noteAt, targetAt } from "#web/board/aim";
+import {
+  dotAt,
+  edgesAt,
+  FINGER,
+  isFull,
+  leadAt,
+  MOUSE,
+  noteAt,
+  stateAt,
+  targetAt,
+} from "#web/board/aim";
 import { CarryWords } from "#web/board/carry-words";
 import { Pan } from "#web/board/pan";
 import { actFor, type Desk, lift, type Press } from "#web/board/press";
@@ -15,6 +25,9 @@ import { Zoom } from "#web/board/zoom";
 const TWICE = 420;
 /** A thumb that presses the same spot again hits it within so many pixels. */
 const SPOT = 24;
+
+/** What a hand would take or press at some point. */
+type Found = Omit<Press, "at" | "reach" | "timer" | "isHeld">;
 
 export class Hand {
   private readonly canvas: HTMLElement;
@@ -100,7 +113,7 @@ export class Hand {
   private begin(act: Act | undefined): void {
     const { surface, canvas } = this;
     surface.act = act;
-    surface.hovered = undefined;
+    [surface.hovered, surface.turning] = [undefined, undefined];
     this.next = undefined;
     canvas.style.cursor = act?.cursor ?? "";
     surface.ears.refresh();
@@ -213,7 +226,7 @@ export class Hand {
     }
   }
   /** What a hand would take here. */
-  private find(at: Point, reach: typeof MOUSE): Omit<Press, "at" | "reach" | "timer" | "isHeld"> {
+  private find(at: Point, reach: typeof MOUSE): Found {
     const { surface, desk } = this;
     const dot = dotAt(surface);
     const isDot = dot && Math.hypot(at[0] - dot[0], at[1] - dot[1]) < reach.dot / 2;
@@ -223,23 +236,34 @@ export class Hand {
     }
     const measure = desk.measure();
     const target = targetAt(surface, at, reach, measure);
+    const edges = desk.canDraw ? edgesAt(surface, at, reach) : [];
     return {
-      ...{ noted, target, led: leadAt(surface, at, reach, target) },
-      edges: desk.canDraw ? edgesAt(surface, at, reach) : [],
+      ...{ noted, target, led: leadAt(surface, at, reach, target), edges },
+      state: stateAt(surface, at, reach, measure),
     };
   }
   /** The mouse says what a press would do here. */
   private hover(at: Point | undefined): void {
-    const { surface, desk, canvas } = this;
+    const { surface, canvas } = this;
     if (surface.act) {
       return;
     }
-    const { target, noted, led, isDot, edges = [] } = at ? this.find(at, MOUSE) : {};
-    const hovered = noted ?? led ?? (target?.isThing ? target.path : undefined);
-    const free = hovered === undefined && !isDot && desk.canDraw ? "crosshair" : "grab";
-    canvas.style.cursor = edges.length > 0 ? cursorOf(edges) : led ? "pointer" : free;
+    const found = at && this.find(at, MOUSE);
+    const { target, noted, led, state } = found ?? {};
+    const hovered = state
+      ? undefined
+      : (noted ?? led ?? (target?.isThing ? target.path : undefined));
+    canvas.style.cursor = this.cursorFor(found, hovered);
     // Beside the pages one still looks at the last one: its arrows go through there, and a hand can take them.
-    surface.hover(hovered, target?.sheet.name);
+    surface.hover(hovered, target?.sheet.name, state);
+  }
+  private cursorFor(found: Found | undefined, hovered: string | undefined): string {
+    const { led, state, isDot, edges = [] } = found ?? {};
+    if (edges.length > 0 && !state) {
+      return cursorOf(edges);
+    }
+    const isFree = hovered === undefined && !isDot && this.desk.canDraw;
+    return (led ?? state) ? "pointer" : isFree ? "crosshair" : "grab";
   }
 
   private up(event: PointerEvent): void {
@@ -273,8 +297,12 @@ export class Hand {
     this.cancel();
   }
   private click(press: Press, { timeStamp }: PointerEvent): void {
-    const { target, noted, led } = press;
+    const { target, noted, led, state } = press;
     const { surface } = this;
+    if (state) {
+      surface.choose(state.path, state.to);
+      return;
+    }
     const words = noted ?? led;
     // While somebody writes in a thread, a press on a box is for that.
     if (surface.talk?.point(words === undefined ? target?.path : undefined)) {

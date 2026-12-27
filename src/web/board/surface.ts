@@ -21,6 +21,7 @@ import {
   seeing,
   type States,
   tidied,
+  type Turned,
 } from "#board/states";
 import { type Follow, Strokes } from "#board/strokes";
 import { around, arrowAt, arrowNow, entryAt, nameIn } from "#bones/address";
@@ -53,6 +54,11 @@ export interface Talking {
   /** A press on a box, or beside all of them. Says whether it was for the word that somebody writes. */
   readonly point: (on: string | undefined) => boolean;
 }
+/** One of those, in the color of whoever it was, and how much one sees of that, from 0 to 1. */
+export interface News extends Turned {
+  readonly color: number;
+  readonly share: number;
+}
 const SAME: Follow = (path) => path;
 export class Surface {
   readonly strokes: Strokes;
@@ -69,8 +75,9 @@ export class Surface {
   picked: string | undefined;
   noted: string | undefined;
   led: string | undefined;
-  /** What is below the mouse, by the same names. */
+  /** What is below the mouse, by the same names. Or a word for a state, and what a press on it shows. */
   hovered: string | undefined;
+  turning: Turned | undefined;
   /** The page below the mouse, or the last one that was. */
   below: string | undefined;
   /** How large the dot has to be that an arrow comes out of, for the hand that was here last. */
@@ -90,6 +97,8 @@ export class Surface {
   looks: Looks;
   /** How much one sees of an arrow only because somebody else has just drawn it, from 0 to 1. */
   shareOfNew: (name: string) => number = () => 0;
+  /** The states in which somebody else has just drawn something that one doesn't see. */
+  news: () => readonly News[] = () => [];
 
   constructor(wire: ConstructorParameters<typeof Strokes>[0], looks: Looks, ears: Ears) {
     this.looks = looks;
@@ -196,16 +205,18 @@ export class Surface {
     this.show();
   }
   /** What the mouse is over now, and the page there. */
-  hover(hovered: string | undefined, below = this.below): void {
-    if (hovered !== this.hovered || below !== this.below) {
-      [this.hovered, this.below] = [hovered, below];
+  hover(hovered: string | undefined, below = this.below, turning?: Turned): void {
+    const { path, to } = this.turning ?? {};
+    const isOther = turning?.path !== path || turning?.to !== to;
+    if (hovered !== this.hovered || below !== this.below || isOther) {
+      [this.hovered, this.below, this.turning] = [hovered, below, turning];
       this.ears.wake();
     }
   }
 
   // --- which states one looks at
 
-  private get states(): States {
+  get states(): States {
     return this.looks.states ?? NO_STATES;
   }
   /**

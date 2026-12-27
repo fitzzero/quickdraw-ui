@@ -1,0 +1,43 @@
+// The words for states that look different for a moment: the one below the mouse, because one can press it, and those for
+// states in which somebody else has just drawn something. One doesn't see that, so the word says it.
+import { cellAt, numberOf } from "#board/lay";
+import type { Letters } from "#skin/skin";
+import { faded, type Light } from "#web/board/ink";
+import type { Over } from "#web/board/over";
+import { litAmong } from "#web/board/sides";
+import type { Surface } from "#web/board/surface";
+import { statesAmong, titleLetters, titlesOn } from "#web/board/titles";
+
+export function markStates(over: Over, surface: Surface, words: Letters): void {
+  const { hand, raised } = over.tint;
+  const { turning, act } = surface;
+  for (const { path, to, color, share } of surface.news()) {
+    const look = { fill: faded(color, share), ink: faded(raised, share) };
+    lightUp(over, surface, path, { to, isPress: false, ...look }, words);
+  }
+  if (turning && !act) {
+    const look = { fill: faded(hand, 0.14), ink: hand };
+    lightUp(over, surface, turning.path, { to: turning.to, isPress: true, ...look }, words);
+  }
+}
+function lightUp(over: Over, surface: Surface, path: string, light: Light, letters: Letters): void {
+  const sheet = surface.sheetNamed(path.split(".")[0]);
+  const page = sheet?.glide.goal.page;
+  if (!sheet || !page) {
+    return;
+  }
+  const at = numberOf(page, path);
+  if (at > 0) {
+    over.light(sheet, cellAt(page, at), light);
+    return;
+  }
+  // Those of a page stand beside its name.
+  const own = titleLetters(letters);
+  const titles = titlesOn(surface, (says) => over.wideOf(says, own));
+  const all = statesAmong(titles[surface.sheets.all.indexOf(sheet)] ?? []);
+  for (const { words, rect, isOn } of litAmong(all, light)) {
+    over.patch({ ...rect, x: rect.x - 3, wide: rect.wide + 6 }, { fill: light.fill, round: 4 });
+    const weight = isOn ? own.weight : letters.weight;
+    over.words(words, { ...own, weight }, [rect.x, rect.y], light.ink);
+  }
+}

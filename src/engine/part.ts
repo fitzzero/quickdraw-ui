@@ -14,6 +14,8 @@ export interface Pen {
   readonly write: (part: Part, cell: Cell, ink: Color, shapes: Shapes) => void;
   /** Puts the name of a box where it belongs. */
   readonly name: (part: Part, cell: Cell, shapes: Shapes) => void;
+  /** Whether it also has something to put at the edge of a box that shows no name. */
+  readonly hasMore?: (part: Part, cell: Cell) => boolean;
   /** From here on, `oldest` watches which pictures of letters are used. */
   readonly begin: () => void;
   readonly oldest: () => number;
@@ -103,7 +105,7 @@ class Drawing {
     if (isScroller(cell)) {
       edges.push(cell);
     }
-    if (cell.named) {
+    if (cell.named || this.pen.hasMore?.(this.part, cell)) {
       names.push(cell);
     }
   }

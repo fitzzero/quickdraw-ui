@@ -123,12 +123,12 @@ it("knows a new state until somebody turns to another box", () => {
     givenFor(find(tree, "List").box.inside ?? [], states.get("Page.List"));
   const news = choose(tree, NO_STATES, "Page.List", "refused");
   const states = choose(tree, news, "Page.List", "filled");
-  expect(of(states)).toEqual({ is: "filled", states: ["filled", "loading", "empty", "refused"] });
+  const all = ["filled", "loading", "empty"];
+  expect(of(states)).toMatchObject({ is: "filled", states: [...all, "refused"] });
   expect(tidied(tree, states, { picked: undefined })).toBe(states);
   expect(tidied(tree, states, { picked: "Page.List.One" })).toBe(states);
-  expect(of(tidied(tree, states, { picked: "Page" }))).toEqual({
-    ...{ is: "filled", states: ["filled", "loading", "empty"] },
-  });
+  const later = tidied(tree, states, { picked: "Page" });
+  expect(of(later)).toEqual({ is: "filled", states: all, canBeNone: true });
   expect(tidied(tree, news, { picked: "Page" })).toEqual(NO_STATES);
   // Nobody looks at a box that is gone.
   expect(tidied(treeOf("Page: screen"), states, { picked: undefined })).toEqual(NO_STATES);
@@ -204,11 +204,17 @@ Page: screen
     List
       One: only in filled
       Hint: text, only in empty`);
-  const states = choose(tree, NO_STATES, "Page.Side.List", "empty");
-  const phone = looking(tree, states);
+  const phone = looking(tree, choose(tree, NO_STATES, "Page.Side.List", "empty"));
   expect(seen(phone)).toEqual(["Phone", "Side", "List", "Hint", "Nav", "List", "Hint"]);
   const at = numberOf(phone.page, "Phone.Nav.List");
-  expect(statesAt(phone.part, at)).toEqual({ is: "empty", states: ["filled", "empty"] });
+  const states = ["filled", "empty"];
+  // One chooses it in the part itself, and not here.
+  expect(statesAt(phone.part, at)).toEqual({
+    is: "empty",
+    states,
+    canBeNone: false,
+    isAgain: true,
+  });
 });
 it("knows the state of a box that has it from the part it repeats", () => {
   const tree = treeOf(`Phone: screen
@@ -221,7 +227,7 @@ Page: screen
   Gone: text, only in deleted`);
   const { page, part } = looking(tree, NO_STATES);
   const at = numberOf(page, "Phone.Column");
-  expect(statesAt(part, at)).toEqual({ is: "open", states: ["open", "deleted"] });
+  expect(statesAt(part, at)).toMatchObject({ is: "open", states: ["open", "deleted"] });
   expect(seen(looking(tree, NO_STATES))).toEqual(["Phone", "Column", "Main", "Name"]);
   const states = seeing(tree, NO_STATES, "Phone.Column.Gone");
   expect(seen(looking(tree, states))).toEqual(["Phone", "Column", "Gone"]);

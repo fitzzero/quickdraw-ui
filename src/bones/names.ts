@@ -47,6 +47,17 @@ export function wrongState(name: string): string | undefined {
     : `a name can't start or end with a space, or go on in a new line: "${name}"`;
 }
 
+/** Nobody reads a longer one. */
+const MOST = 60;
+/** These words without what no name can have. That can leave nothing of them. */
+export const cleaned = (words: string): string =>
+  words
+    .replaceAll(/->|[.:,/"`\\\p{Cc}\u2028\u2029]/gu, " ")
+    .replaceAll(/\s+/g, " ")
+    .trim()
+    .slice(0, MOST)
+    .trim();
+
 /** Whether a text fits into the short text without quotes. */
 export const isOneLine = (text: string): boolean =>
   text === text.trim() && !/[\p{Cc}\u2028\u2029]/u.test(text);

@@ -16,7 +16,7 @@ interface Shown {
   readonly titles: readonly Title[];
 }
 const partOf = ({ wide, high }: Pick<Rect, "wide" | "high">, isThere = true) => ({
-  ...{ w: [wide], h: [high], isThere: [isThere] },
+  ...{ w: [wide], h: [high], isThere: [isThere], given: [] },
 });
 /** What stands above all pages, from so far away, and all that is around it in the window. */
 function look(
