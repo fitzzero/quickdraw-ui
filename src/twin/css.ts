@@ -311,7 +311,8 @@ const isLoose = ({ box }: Cell, way: Way): boolean => box.kind === "field" && wa
 function alongRules(cell: Cell, way: Way): string[] {
   const [size, min] = WORDS[way];
   if (cell.box.rest) {
-    const width = isLoose(cell, way) && !cell.isShared ? ["width:0"] : [];
+    // Where the field stands one step further in, it says that itself, and the box around it is as wide as its padding.
+    const width = isLoose(cell, way) && !isHollow(cell) ? ["width:0"] : [];
     return [`flex:${REST} 1 0%`, `${min}:0`, ...width];
   }
   const given = cell.size[way];

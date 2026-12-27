@@ -14,8 +14,6 @@ const [LINE, ONE] = [22, 44];
 
 const open = (page: Page, size: Size = DESK, isPlain = false): Promise<void> =>
   runApp(page, "lines-app.ts", size, isPlain);
-const set = (page: Page, change: Partial<State>): Promise<void> =>
-  page.evaluate((to) => (window as unknown as { app: App }).app.set(to), change);
 const now = (page: Page): Promise<State> =>
   page.evaluate(() => (window as unknown as { app: App }).app.now());
 const field = (page: Page, name: string): Locator =>
@@ -34,6 +32,12 @@ const drawn = (page: Page): Promise<unknown> =>
         requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(then)));
       }),
   );
+
+/** A page shows what came in with its next picture. */
+async function set(page: Page, change: Partial<State>): Promise<void> {
+  await page.evaluate((to) => (window as unknown as { app: App }).app.set(to), change);
+  await drawn(page);
+}
 
 test.beforeEach(({ page }) => {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
@@ -208,6 +212,37 @@ always("code can set something else while somebody types, and the cursor stays",
   expect((await now(page)).Message).toBe("Hi");
 });
 
+always("whoever types goes on when somebody else draws their field higher", async (page) => {
+  const name = field(page, "Your name");
+  await name.click();
+  await page.keyboard.type("Ada");
+  await page.keyboard.press("ArrowLeft");
+  await set(page, { isHigher: true });
+  // A field for many lines is another element. The cursor is in that one now, at the same letter.
+  await expect(name).toBeFocused();
+  expect(await highOf(name)).toBe(ONE + LINE * 2);
+  await page.keyboard.type("l");
+  await page.keyboard.press("Enter");
+  expect((await now(page)).Name).toBe("Adl\na");
+  await set(page, { Name: "Ada" });
+  await page.keyboard.press("End");
+  await set(page, { isHigher: false });
+  await expect(name).toBeFocused();
+  expect(await highOf(name)).toBe(ONE);
+  await page.keyboard.type("!");
+  expect((await now(page)).Name).toBe("Ada!");
+  // One that nobody has changed stays the same one, with all that stands in it.
+  await message(page).click();
+  await page.keyboard.type("Hello");
+  await page.keyboard.press("Shift+Enter");
+  await message(page).evaluate((one) => one.setAttribute("data-same", ""));
+  await set(page, { isHigher: true });
+  await expect(message(page)).toHaveValue("Hello\n");
+  await page.keyboard.type("Ada");
+  expect((await now(page)).Message).toBe("Hello\nAda");
+  expect(await highOf(message(page))).toBe(ONE + LINE);
+});
+
 always("the browser helps: one can mark, undo, and a word can be wrong", async (page) => {
   const all = await page.locator("textarea").evaluateAll((fields) =>
     fields.map((one) => [
@@ -317,7 +352,6 @@ test("100 random texts have the same lines, whoever draws them", async ({ page }
   for (let seed = 0; seed < 100; seed += 4) {
     const texts = [0, 1, 2, 3].map((more) => randomText(seed + more));
     await set(page, { texts });
-    await drawn(page);
     const engine = await page.screenshot();
     await setPlain(page, true);
     const html = await page.screenshot();
@@ -369,6 +403,9 @@ test("where a browser can't let a field grow, we do it", async ({ page }) => {
   const Message = "Somebody left a perfectly fine umbrella in the reading room again.";
   await set(page, { Message });
   expect(await highOf(one)).toBe(ONE + LINE);
+  await set(page, { isHigher: true });
+  expect(await highOf(one)).toBe(ONE + LINE);
+  await set(page, { isHigher: false });
   // With less room, the same words take more lines.
   await page.evaluate(() => {
     (document.getElementById("app") as HTMLElement).style.width = "700px";

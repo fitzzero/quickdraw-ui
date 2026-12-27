@@ -44,7 +44,7 @@ class Room {
   }
   /**
    * The elements of all boxes by their addresses, but for lists and what is in their rows. What lies on top has one more
-   * around it.
+   * around it, and a field for many lines has one in it.
    */
   elements(tree: Tree, page: string): Elements {
     const { cells } = prepare(tree, page, bones);
@@ -55,7 +55,14 @@ class Room {
     return new Map(
       cells.flatMap(({ id, at, rows }) => {
         const element = this.page.querySelector(`.b${id}`);
-        const own = element && !rows ? [element, element.closest(`.o:has(>.b${id})`)] : [];
+        const own =
+          element && !rows
+            ? [
+                element,
+                element.closest(`.o:has(>.b${id})`),
+                element.querySelector(":scope>textarea"),
+              ]
+            : [];
         return own.length > 0 ? [[pathOf(at), own.filter((one) => one !== null)] as const] : [];
       }),
     );
@@ -91,10 +98,14 @@ const FACTS: readonly Facts[] = [
   ...[{ rest: true as const }, { on: true as const }, { high: 70 }, { wide: 120 }],
   ...[{ at: "right" as const }, { words: "Something else" }, { over: PAGE }],
   ...[{ onlyIn: "one" }, { onlyIn: "two" }, { kind: "field" as const }, { kind: "text" as const }],
+  ...[
+    { kind: "field" as const, lines: 3 },
+    { kind: "field" as const, lines: { upTo: 4 } },
+  ],
 ];
 /** What a box can lose without another one in its place. */
 const LOSES = new Set([
-  ...["wide", "high", "row", "rest", "scrolls", "many", "at", "onlyIn", "over", "near"],
+  ...["wide", "high", "lines", "row", "rest", "scrolls", "many", "at", "onlyIn", "over", "near"],
 ]);
 const canLose = (fact: string): fact is keyof Facts => LOSES.has(fact);
 /** Something that somebody could do to a drawing. Not all of it is possible. */

@@ -34,6 +34,8 @@ export class TriedPage {
   private readonly places = new Places();
   /** So many pages one had come through at that time. */
   private depth: number;
+  /** How high a field was after the last letter that somebody has typed there. */
+  private readonly highs = new WeakMap<Element, number>();
 
   constructor(
     home: HTMLElement,
@@ -137,7 +139,7 @@ export class TriedPage {
       for (const view of this.views.filter((one) => !views.includes(one))) {
         view.scrollTop = 0;
       }
-    } else if (now === "changed" && focused instanceof HTMLInputElement) {
+    } else if (now === "changed" && focused?.matches("input,textarea")) {
       // The keyboard of a phone may have come up. One still sees where one types.
       focused.scrollIntoView({ block: "nearest" });
     }
@@ -182,7 +184,9 @@ export class TriedPage {
   // --- around the page
 
   private listen(root: ShadowRoot, signal: AbortSignal): void {
-    const { edge } = this.shell;
+    const { edge, frame } = this.shell;
+    // A field can get higher with what somebody writes. By now it is, because the player has heard of it before.
+    frame.page.addEventListener("input", ({ target }) => this.grow(target), { signal });
     root.addEventListener("keydown", (event) => this.key(event as KeyboardEvent), { signal });
     // Nothing may have the focus. Then a key goes to the whole document, and the player has seen it before.
     const everywhere = (event: KeyboardEvent): void => {
@@ -204,6 +208,12 @@ export class TriedPage {
       root.addEventListener(name, stay, { signal });
     }
     this.frame.room.addEventListener("pointerdown", () => edge.shut(), { signal });
+  }
+  private grow(field: EventTarget | null): void {
+    if (field instanceof HTMLTextAreaElement && this.highs.get(field) !== field.offsetHeight) {
+      this.highs.set(field, field.offsetHeight);
+      this.settle();
+    }
   }
   /** Escape closes what is in front first. */
   private key(event: KeyboardEvent): void {

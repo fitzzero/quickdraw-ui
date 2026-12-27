@@ -27,6 +27,7 @@ export default drawing({
       Hint: text("For owners only"),
       Team: field("Team name").rest.disabled,
     }),
+    About: field("A few words about you").lines(4),
     Rest: box.rest,
     Menu: row({
       Home: link("Home"),

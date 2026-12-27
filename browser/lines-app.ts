@@ -20,33 +20,36 @@ import type { Screen } from "@fitzzero/quickdraw-ui/engine";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
 
-const Talk = drawing({
-  Desk: screen.row({
-    Side: column.wide(300)({
-      About: field("A few words about you, and then about your dragon").lines(6),
-      Plan: field("Write a plan").high(100),
-      Notes: field("Notes").rest,
-      Off: field("Nobody writes here").lines(2).disabled,
-    }),
-    Main: column.rest({
-      Heading: title("Talk"),
-      Said: column.rest.scrolls({ Word: text.many }),
-      Bar: row({
-        Message: field("Write a message, and Enter sends it").rest.linesUpTo(5),
-        Send: button("Send").at("bottom"),
+/** `lines` says how many somebody has given to the last field by now. */
+const talk = (lines: number) =>
+  drawing({
+    Desk: screen.row({
+      Side: column.wide(300)({
+        About: field("A few words about you, and then about your dragon").lines(6),
+        Plan: field("Write a plan").high(100),
+        Notes: field("Notes").rest,
+        Off: field("Nobody writes here").lines(2).disabled,
       }),
-      Name: field("Your name"),
+      Main: column.rest({
+        Heading: title("Talk"),
+        Said: column.rest.scrolls({ Word: text.many }),
+        Bar: row({
+          Message: field("Write a message, and Enter sends it").rest.linesUpTo(5),
+          Send: button("Send").at("bottom"),
+        }),
+        Name: field("Your name").lines(lines),
+      }),
     }),
-  }),
-  Phone: screen({ Main: same("Desk.Main").rest, About: same("Desk.Side.About") }),
-  // Four at once, high enough for all that stands in them.
-  Texts: screen.row({
-    One: field("One").rest.high(676),
-    Two: field("Two").rest.high(676),
-    Three: field("Three").rest.high(676),
-    Four: field("Four").rest.high(676),
-  }),
-});
+    Phone: screen({ Main: same("Desk.Main").rest, About: same("Desk.Side.About") }),
+    // Four at once, high enough for all that stands in them.
+    Texts: screen.row({
+      One: field("One").rest.high(676),
+      Two: field("Two").rest.high(676),
+      Three: field("Three").rest.high(676),
+      Four: field("Four").rest.high(676),
+    }),
+  });
+const [Talk, Higher] = [talk(1), talk(3)];
 
 /** What stands in the fields, by their names. */
 export type Values = Readonly<Record<"About" | "Plan" | "Notes" | "Message" | "Name", string>>;
@@ -55,6 +58,8 @@ export interface State extends Values {
   readonly said: readonly string[];
   /** Enter sends a message. Without that, it makes a new line. */
   readonly sends: boolean;
+  /** Somebody has drawn the field for a name higher meanwhile. */
+  readonly isHigher: boolean;
   /** With these, it's the page with four fields and nothing else. */
   readonly texts?: readonly string[];
 }
@@ -73,6 +78,7 @@ export interface App {
 const FIRST: State = {
   ...{ About: "", Plan: "", Notes: "", Message: "", Name: "" },
   ...{ isPhone: document.getElementById("app")?.clientWidth === 390, said: [], sends: true },
+  isHigher: false,
 };
 let state = FIRST;
 let set: App["set"] = () => undefined;
@@ -87,7 +93,8 @@ const own: Screen<State> = {
     return pageOf(now);
   },
 };
-function pageOf({ isPhone, said, sends, texts, ...values }: State): Filled {
+function pageOf({ isPhone, said, sends, isHigher, texts, ...values }: State): Filled {
+  const Now = isHigher ? Higher : Talk;
   if (texts) {
     const at = (number: number) => ({ value: texts[number] ?? "", onType: () => undefined });
     return fill(Talk, "Texts", { One: at(0), Two: at(1), Three: at(2), Four: at(3) });
@@ -110,8 +117,8 @@ function pageOf({ isPhone, said, sends, texts, ...values }: State): Filled {
     Name: typed("Name"),
   };
   return isPhone
-    ? fill(Talk, "Phone", { Main, About: typed("About") })
-    : fill(Talk, "Desk", {
+    ? fill(Now, "Phone", { Main, About: typed("About") })
+    : fill(Now, "Desk", {
         ...Main,
         ...{ About: typed("About"), Plan: typed("Plan"), Notes: typed("Notes") },
       });

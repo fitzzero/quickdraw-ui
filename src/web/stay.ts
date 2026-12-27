@@ -1,7 +1,7 @@
 // What stays of an open page when its drawing is another one: the element of each box that is still there. So whoever
 // types, scrolls or holds down a button in that moment goes on with it, and nobody has to put anything back.
 import type { Cells, Page } from "#engine/page";
-import { focusedIn, focusFirst, moveBefore } from "#web/focus";
+import { focusedIn, focusFirst, isField, moveBefore } from "#web/focus";
 import { holdStill } from "#web/still";
 import { Twin } from "#web/twin";
 
@@ -17,13 +17,14 @@ export function stay(twin: Twin, page: Page, values: unknown, to: Follow): (now:
   const { root, fields } = twin;
   const [letGo, focused] = [holdStill(root), focusedIn(root)];
   const next = new Twin(document.createElement("div"), page, values);
-  match(
+  const [before, after] = [
     keysOf(twin.elementAt(twin.part, 0), namesOf(twin.page, to)),
     keysOf(
       next.elementAt(next.part, 0),
       namesOf(page, (path) => path),
     ),
-  );
+  ];
+  match(before, after, () => goOnIn(focused, before, after));
   return (now) => {
     letGo(NOWHERE, now.zoom);
     if (focused && focusedIn(root) !== focused && root.contains(focused)) {
@@ -35,6 +36,20 @@ export function stay(twin: Twin, page: Page, values: unknown, to: Follow): (now:
   };
 }
 const NOWHERE: ReadonlySet<Element> = new Set();
+/** A field for one line is another element than one for many. Whoever types in there goes on in the new one. */
+function goOnIn(focused: Element | null, before: Keys, after: Keys): void {
+  if (!isField(focused)) {
+    return;
+  }
+  const key = before.get(focused.matches(".in") ? (focused.parentElement ?? focused) : focused);
+  const [own] = [...after].find(([, one]) => one === key) ?? [];
+  const field = [own, own?.firstElementChild].find(isField);
+  if (key !== undefined && field && field.tagName !== focused.tagName) {
+    const { selectionStart, selectionEnd } = focused;
+    focusFirst([field]);
+    field.setSelectionRange(selectionStart, selectionEnd);
+  }
+}
 
 /** The boxes of a page by the class of their elements, each with its address there. */
 function namesOf(page: Page, to: Follow): ReadonlyMap<string, string> {
@@ -82,8 +97,11 @@ function keysOf(main: Element, names: ReadonlyMap<string, string>): Keys {
   return keys;
 }
 
-/** Makes the first page the second one, out of as many of its own elements as possible. */
-function match(before: Keys, after: Keys): void {
+/**
+ * Makes the first page the second one, out of as many of its own elements as possible. `onSwap` comes while those that go
+ * are still there, beside the new ones.
+ */
+function match(before: Keys, after: Keys, onSwap: () => void): void {
   const known = new Map([...before].map(([element, key]) => [key, element]));
   const ownOf = (made: Element): Element => {
     const own = known.get(after.get(made) ?? "");
@@ -116,6 +134,7 @@ function match(before: Keys, after: Keys): void {
     }
     settle(own, made);
   }
+  onSwap();
   // Only now, when everything that stays has left them. In a new element, something from before can stand for its own.
   for (const element of [...before.keys(), ...after.keys()]) {
     if (!used.has(element)) {
@@ -139,8 +158,11 @@ function dress(own: Element, made: Element): void {
     }
   }
 }
-/** Its words, or none where it holds other boxes. */
+/** Its words, or none where it holds other boxes. What stands in a field is no part of the drawing. */
 function say(own: Element, words: string | null): void {
+  if (isField(own)) {
+    return;
+  }
   if (words === null) {
     for (const node of [...own.childNodes]) {
       if (node instanceof Text) {

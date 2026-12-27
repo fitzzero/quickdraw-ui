@@ -1,5 +1,6 @@
 // How easy the words of the page are to read right now. It takes a picture without words, looks at every pixel behind
 // each of them, and the worst one counts. So shadows, light and everything see-through are in there as well.
+import type { FieldElement } from "#web/focus";
 
 /** A part of a line of words. */
 interface Around {
@@ -81,12 +82,17 @@ function* textsIn(root: HTMLElement): Generator<Text> {
 }
 /** What stands in a field, or its hint. Nobody tells where that is exactly. */
 function* fieldsIn(root: HTMLElement): Generator<Text> {
-  for (const field of root.querySelectorAll("input")) {
+  for (const field of root.querySelectorAll<FieldElement>("input,textarea")) {
     if (field.checkVisibility()) {
-      const { left, top, right, bottom } = field.getBoundingClientRect();
-      const { paddingLeft } = getComputedStyle(field);
+      const { left, top, right, height } = field.getBoundingClientRect();
+      const { paddingLeft, paddingTop, lineHeight } = getComputedStyle(field);
       const { color } = getComputedStyle(field, field.value === "" ? "::placeholder" : undefined);
-      const [middle, pad] = [(top + bottom) / 2, Number.parseFloat(paddingLeft)];
+      // One for many lines begins at the top.
+      const isLong = field instanceof HTMLTextAreaElement;
+      const [pad = 0, above = 0, high = 0] = [paddingLeft, paddingTop, lineHeight].map((size) =>
+        Number.parseFloat(size),
+      );
+      const middle = top + (isLong ? above + high / 2 : height / 2);
       const line = { left: left + pad, right: right - pad, top: middle - 8, bottom: middle + 8 };
       yield { element: field, color, lines: [line] };
     }
