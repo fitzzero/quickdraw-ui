@@ -10,15 +10,23 @@ import type { Over } from "#web/board/over";
 import { hasSides } from "#web/board/sides";
 import type { Surface } from "#web/board/surface";
 
-export function markPicked(over: Over, surface: Surface, words: Letters): void {
+/** `inRing` draws what else its ring says: before the bars by which one pulls it, and after them. */
+export function markPicked(
+  over: Over,
+  surface: Surface,
+  words: Letters,
+  inRing: (what: "spring" | "number") => void,
+): void {
   const { picked, act } = surface;
   // A hand that does something shows that itself.
   const rect = act || picked === undefined ? undefined : seenRect(surface, picked);
   if (picked !== undefined && rect) {
     over.box(rect, { edge: over.tint.hand, line: 2, out: 3, round: 8 * over.view.zoom + 3 });
+    inRing("spring");
     for (const grip of surface.canTake ? gripsFor(surface) : []) {
       markGrip(over, rect, grip);
     }
+    inRing("number");
     nameAgain(over, surface, picked);
   }
   // They stand on edges as well, so the ring could lie over them.

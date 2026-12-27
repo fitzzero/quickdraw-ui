@@ -4,8 +4,8 @@ import { dotAt, seenRect } from "#web/board/aim";
 import type { Field } from "#web/board/field";
 import { faded } from "#web/board/ink";
 import { markArrows } from "#web/board/mark-arrows";
+import { markLogic } from "#web/board/mark-logic";
 import { markPages } from "#web/board/mark-pages";
-import { markPicked } from "#web/board/mark-picked";
 import { markSentences } from "#web/board/mark-sentences";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
@@ -33,7 +33,7 @@ export function mark(
   if (under) {
     over.ring(under, 2);
   }
-  markPicked(over, surface, words);
+  markLogic(over, surface, words);
   const dot = dotAt(surface);
   if (dot) {
     const size = surface.dot / 2;
