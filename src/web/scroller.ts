@@ -9,6 +9,8 @@ const isRow = (thing: Element): boolean => thing.parentElement?.className === "r
 const MANY = 20;
 /** Closer than this, two places are the same. */
 const SAME = 0.01;
+/** Safari scrolls by whole pixels. When the sizes aren't whole ones, it can stop one before the end, and nobody gets any further. */
+const LAST = 1.5;
 
 /** Something in there, and how far from where one begins to see it. */
 type Seen = readonly [thing: Element, from: number];
@@ -43,7 +45,7 @@ export class Scroller {
    * back by itself.
    */
   get isAway(): boolean {
-    return this.isHanging ? this.by <= -1 : this.by > 0;
+    return this.isHanging ? this.by < -LAST : this.by > 0;
   }
   /** Scrolls it there. Nobody takes that for a hand that scrolls. */
   goTo(by: number): void {

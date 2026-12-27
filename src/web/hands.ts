@@ -36,7 +36,7 @@ export class Hands {
   readonly own: Own;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
-  private readonly turning = new Turning();
+  private readonly turning: Turning;
   /** Where a finger or the mouse went down last. */
   private down: Element | null = null;
   private isDown = false;
@@ -46,6 +46,7 @@ export class Hands {
     this.root = root;
     this.stage = stage;
     this.own = new Own(() => stage.update(), signal);
+    this.turning = new Turning(signal);
     this.tops = new Tops(root, stage);
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,

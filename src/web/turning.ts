@@ -16,10 +16,16 @@ const WAYS = new Map<string, Way>([
 const [PART, STAYS] = [0.875, 40];
 /** So long, a list can take to get there, in milliseconds. */
 const LONG = 500;
+/** Closer than this, it's there. Safari only scrolls by whole pixels, and can't always get to the very end. */
+const CLOSE = 1.5;
 
 export class Turning {
   /** Where the last key has sent a list, while that is on its way. Whoever presses twice gets twice as far. */
   private last: { readonly view: Element; readonly to: number; readonly until: number } | undefined;
+  private readonly signal: AbortSignal;
+  constructor(signal: AbortSignal) {
+    this.signal = signal;
+  }
 
   /**
    * After everybody else has heard of the key. An app can use it for something of its own, and says so as it would to a
@@ -31,14 +37,18 @@ export class Turning {
     const element = target instanceof Element ? target : null;
     if (way && element && !needsIt(element, key)) {
       setTimeout(() => {
-        if (!event.defaultPrevented && !movesByItself(element) && this.turn(twin, way)) {
+        const isFree = !this.signal.aborted && !event.defaultPrevented;
+        if (isFree && !movesByItself(element) && this.turn(twin, way)) {
           // There can be another page beside this one.
           event.preventDefault();
         }
       });
     }
   }
-  /** Moves the largest list that one can reach. Below a dialog, nobody reaches anything. */
+  /**
+   * Moves the largest list that one can reach. Below a dialog, nobody reaches anything. One that is at its end already
+   * leaves the key to others.
+   */
   private turn(twin: Twin, way: Way): boolean {
     const [largest] = scrollersIn(twin)
       .filter(({ view, isAcross }) => !isAcross && canMove(view) && !view.closest("[inert]"))
@@ -51,11 +61,15 @@ export class Turning {
     const long = scrollHeight - high;
     const [first, last] = isHanging ? [-long, 0] : [0, long];
     const now = performance.now();
-    const isOnItsWay = this.last?.view === view && now < this.last.until;
-    const from = isOnItsWay && this.last ? this.last.to : by;
+    const { last: sent } = this;
+    const isOnItsWay = sent?.view === view && now < sent.until && !isClose(sent.to, by);
+    const from = isOnItsWay ? sent.to : by;
     const page = Math.max(high * PART, high - STAYS);
     const goal = { on: from + page, back: from - page, start: first, end: last }[way];
     const to = Math.min(last, Math.max(first, goal));
+    if (!isOnItsWay && isClose(to, by)) {
+      return false;
+    }
     this.last = { view, to, until: now + LONG };
     const isCalm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     view.scrollTo({ top: to, behavior: isCalm ? "instant" : "smooth" });
@@ -63,6 +77,7 @@ export class Turning {
   }
 }
 const sizeOf = ({ view }: Scroller): number => view.clientWidth * view.clientHeight;
+const isClose = (one: number, other: number): boolean => Math.abs(one - other) < CLOSE;
 
 /** Whether what has the focus uses this key itself. A field has only one line, so nobody turns a page in there. */
 const needsIt = (element: Element, key: string): boolean =>

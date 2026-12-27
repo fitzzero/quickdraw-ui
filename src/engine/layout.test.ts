@@ -130,6 +130,15 @@ it("puts what doesn't fit before the beginning of a box that opens at its end", 
   expect(few.place("A")).toEqual([10, 10, 300, 80]);
 });
 
+it("gives equal shares to all that take the rest in such a box, wherever its height comes from", () => {
+  const some = { Some: column({ Short: text("a").rest, Long: text("x".repeat(60)).rest }) };
+  const highs = ({ place }: Fixture): readonly unknown[] => [place("Short")[3], place("Long")[3]];
+  // A browser that counts from the end knows by then how high all of it is: three lines, for two boxes.
+  expect(highs(lay({ Log: column.at("middle").scrollsFromTheEnd(some) }))).toEqual([30, 30]);
+  // Everywhere else, each of them keeps what it needs.
+  expect(highs(lay({ Log: column.at("middle").scrolls(some) }))).toEqual([20, 40]);
+});
+
 it("counts the boxes of a row from the row itself, so it can move as a whole", () => {
   const tree = drawing({
     Home: screen({

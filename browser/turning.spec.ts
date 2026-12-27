@@ -108,6 +108,29 @@ test("an app can use a key for something of its own", async ({ page }) => {
   close(await press(page, view, "Space", "PageDown"), [0, one]);
 });
 
+test("at its end, a list leaves the key to others", async ({ page }) => {
+  await openChats(page);
+  // Another page beside this one would look whether a key is still free, too.
+  const free = await page.evaluateHandle(() => {
+    const keys: string[] = [];
+    window.addEventListener("keydown", (event) => {
+      setTimeout(() => setTimeout(() => event.defaultPrevented || keys.push(event.key)));
+    });
+    return keys;
+  });
+  await press(page, page.locator(".v"), "Home", "PageDown", "End", "PageDown", "End", "PageUp");
+  expect(await free.jsonValue()).toEqual(["Home", "PageDown", "End"]);
+});
+
+test("a page that has closed right after the key moves nothing", async ({ page }) => {
+  await openTalk(page, { isPlain: true });
+  await page.evaluate(() => {
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }));
+    (window as unknown as Talk).playing.close();
+  });
+  expect(await topOf(page, messages(page))).toBe(0);
+});
+
 test("in a longer document, the browser moves that", async ({ page }) => {
   await openChats(page);
   const content =

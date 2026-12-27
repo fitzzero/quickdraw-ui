@@ -14,6 +14,7 @@ import {
   keeps,
   messages,
   type Message,
+  openTalk,
   rewrite,
   SAYS,
   scrollUp,
@@ -117,6 +118,21 @@ always("what one sends comes into sight, wherever one was", async (page) => {
   await expectEnd(page, "Thank you!");
 });
 
+test("when Safari can't scroll the last pixel, one is at the end all the same", async ({
+  page,
+}) => {
+  await openTalk(page, { isPlain: true });
+  // Neither the list nor what is in it is as high as a whole number of pixels.
+  await page.addStyleTag({
+    content: "#app{height:843.75px!important}.v .r:last-child{padding-bottom:.44px}",
+  });
+  for (const says of ["One more", LONG, "And another one"]) {
+    await write(page, says);
+    expect((await seenIn(page)).at(-1)?.says).toContain(says);
+    expect(Math.abs(await fromEnd(page))).toBeLessThan(1.01);
+  }
+});
+
 const resize = (page: Page, width: number, height: number): Promise<void> =>
   page.setViewportSize({ width, height });
 always("the room gets another size, as when the keyboard of a phone comes up", async (page) => {
@@ -134,20 +150,36 @@ always("the room gets another size, as when the keyboard of a phone comes up", a
   await drawn(page);
 });
 
-/** Presses the button for older messages. The code of the app does something more after that. */
-const afterPress = (page: Page, says: string, when: "at once" | "soon" | "later"): Promise<void> =>
+/**
+ * Presses the button for older messages. The code of the app adds something more after that: at once, after a promise or
+ * two, or once a server has said something, however soon that is.
+ */
+const afterPress = (
+  page: Page,
+  says: string,
+  when: "at once" | "soon" | "next" | "later",
+): Promise<void> =>
   page.evaluate(
     ([words, then]) => {
+      const wait = (go: () => void): void => {
+        if (then === "soon") {
+          Promise.resolve().then(go, go);
+        } else if (then === "later") {
+          setTimeout(go, 60);
+        } else {
+          // No timer is as quick as this one.
+          const { port1, port2 } = new MessageChannel();
+          port1.addEventListener("message", go);
+          port1.start();
+          port2.postMessage("");
+        }
+      };
       const heard = async (): Promise<void> => {
         if (then !== "at once") {
-          await (then === "soon"
-            ? undefined
-            : new Promise((go) => {
-                setTimeout(go, 60);
-              }));
+          await new Promise<void>(wait);
         }
         (window as unknown as Talk).set(({ messages: all }) => ({
-          messages: [...all, { id: (all.at(-1)?.id ?? 0) + 1, says: words ?? "" }],
+          messages: [...all, { id: (all.at(-1)?.id ?? 0) + 1, says: words }],
         }));
       };
       window.addEventListener("click", () => void heard(), { once: true });
@@ -162,11 +194,13 @@ always("what comes with one's own press is one's own, and nothing else is", asyn
     await afterPress(page, `It comes ${when}`, when);
     await expectEnd(page, `It comes ${when}`);
   }
-  await scrollUp(page, 1000);
-  await keeps(page, async () => {
-    await afterPress(page, "It comes later", "later");
-    await page.waitForTimeout(150);
-  });
+  for (const when of ["next", "later"] as const) {
+    await scrollUp(page, 1000);
+    await keeps(page, async () => {
+      await afterPress(page, `It comes ${when}`, when);
+      await page.waitForTimeout(150);
+    });
+  }
   // Somebody else was quicker, and the page didn't show that yet.
   await keeps(page, () =>
     page.evaluate(() => {

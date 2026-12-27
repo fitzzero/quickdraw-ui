@@ -357,7 +357,8 @@ class Layout {
     const { cell, kids, wide, high } = node;
     const { padX, padY, gap } = cell.look;
     const room = Math.max(0, wide - this.sidesOf(cell));
-    const isKnown = isSet && !hasNoEnd(cell);
+    // What scrolls has no end, so nobody knows how high all of it is. But whoever counts from its end has to know that.
+    const isKnown = isHanging(cell) || (isSet && !isScroller(cell));
     const sizes = heightsOf(node, isKnown);
     const rest = high - padY * 2 - sum(sizes) - gapsOf(node);
     const spare = kids.some(isRest) ? 0 : Math.max(0, rest);
@@ -439,11 +440,6 @@ class Layout {
   }
 }
 
-/**
- * Whether nobody knows how high all that is in it gets, before each of those has its height. A browser that counts from
- * the end has to know it.
- */
-const hasNoEnd = (cell: Cell): boolean => isScroller(cell) && !isHanging(cell);
 /** How far before a box begins what is in it. `rest` says how much room is left, and it's below zero when there's too much. */
 const before = (cell: Cell, rest: number): number => (isHanging(cell) ? Math.min(0, rest) : 0);
 
