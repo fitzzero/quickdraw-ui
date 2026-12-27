@@ -145,8 +145,10 @@ it("lets a pen put something behind a box, and at one without a name, and choose
   expect(said(drawn)).toEqual([
     ...["screen", "row", "row", "words", "button", "words", "edge", "name", "name", "name"],
   ]);
-  const kinds = [5, 6].map((k) => (drawn.shapes.words[k * SHAPE + 5] ?? 0) >>> 16);
-  expect(kinds).toEqual([BOX, CROSSED + DOTTED]);
+  const halves = (k: number): readonly number[] =>
+    [5, 6].map((shape) => (drawn.shapes.words[shape * SHAPE + k] ?? 0) >>> 16);
+  expect(halves(5)).toEqual([BOX, CROSSED]);
+  expect(halves(6).map((line) => line >= DOTTED)).toEqual([false, true]);
 });
 
 it("leaves out what isn't there, with everything in it", () => {

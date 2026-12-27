@@ -26,13 +26,20 @@ it("keeps every color, also the ones that a float would change", () => {
   });
 });
 
-it("knows the edge of a box that has gaps, also with a cross in it", () => {
+it("keeps the kind and the thickness of a box with a dotted edge", () => {
   const shapes = new Shapes();
-  const paint = { place: 0, fill: 1, edge: 2, line: 1, isDotted: true };
+  const paint = { place: 0, fill: 1, edge: 2, line: 1.5, round: 7, isDotted: true };
   shapes.box(rect, paint);
   shapes.box(rect, { ...paint, isCrossed: true });
-  const kinds = [0, 1].map((shape) => read(shapes, shape));
-  expect(kinds).toMatchObject([{ kind: [0, DOTTED] }, { kind: [0, CROSSED + DOTTED] }]);
+  shapes.box(rect, { ...paint, isCrossed: true, isDotted: false });
+  const more = [7 * 16, 24 + DOTTED];
+  expect([0, 1, 2].map((shape) => read(shapes, shape))).toMatchObject([
+    { kind: [0, BOX], more },
+    { kind: [0, CROSSED], more },
+    { kind: [0, CROSSED], more: [7 * 16, 24] },
+  ]);
+  // The kinds have four bits for themselves.
+  expect(Math.max(BOX, PICTURE, CROSSED, SOFT, DOTS)).toBeLessThan(16);
 });
 
 it("knows where a picture is in the store, and how big it is there", () => {

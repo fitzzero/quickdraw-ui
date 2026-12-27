@@ -6,6 +6,9 @@
 
 import { TIE } from "#engine/places";
 
+/** A kind has four bits. So this is what a painter adds to it for a dotted edge. */
+export const GAPS = 16;
+
 /** Places the four corners of a shape. While it moves, its soft edge needs one pixel more. */
 export const VERTEX = `#version 300 es
 precision highp float;
@@ -44,7 +47,9 @@ void main() {
   vec2 side = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   vec2 corner = mix(box.xy, box.zw, side) + (side * 2.0 - 1.0) * (1.0 - still);
   point = clamp(corner, seen.xy, max(seen.xy, seen.zw));
-  sizes = vec4(vec2(more) / 16.0 * scale, place.z, float(kind.y));
+  // The top bit of a line says that it's dotted. No picture is so high that it has that bit.
+  vec2 edges = vec2(more.x, more.y & 0x7fffu) / 16.0 * scale;
+  sizes = vec4(edges, place.z, float(kind.y) + (more.y > 0x7fffu ? ${GAPS}.0 : 0.0));
   inside = vec4(fill.abg * fill.r, fill.r);
   rim = vec4(edge.abg * edge.r, edge.r);
   gl_Position = vec4(point / screen * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
@@ -59,18 +64,18 @@ export const AWAY = `float away(vec4 area, float round) {
 }`;
 
 /**
- * Colors a filled box, its inside edge, and an optional cross from corner to corner. An edge can have gaps, but not at
- * its corners. A soft one has all of its color so far inside of its edge as its line says. Toward the edge it gets weaker,
- * first quickly and then slowly.
+ * Colors a filled box, its inside edge, and an optional cross from corner to corner. `sizes.w` is its kind, and with
+ * `GAPS` on top of that, the edge has gaps, but not at its corners. A soft one has all of its color so far inside of its
+ * edge as its line says. Toward the edge it gets weaker, first quickly and then slowly.
  */
 export const BOX = `    float outside = away(box, sizes.x);
-    float sort = mod(sizes.w, 8.0);
+    float sort = mod(sizes.w, ${GAPS}.0);
     if (sort == 3.0) {
       float far = pow(clamp(1.0 + outside / sizes.y, 0.0, 1.0), 0.625);
       color = inside * (1.0 - pow(1.0 - inside.a, 1.0 - far)) / inside.a;
     } else {
     float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
-    if (sizes.w > 7.5) {
+    if (sizes.w > ${GAPS - 0.5}) {
       float dot = max(1.0, sizes.y) * 2.0;
       vec2 straight = step(vec2(sizes.x), min(here, size - here));
       covered *= 1.0 - max(straight.x, straight.y) * step(dot, mod(here.x + here.y, dot * 2.0));

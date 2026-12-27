@@ -6,7 +6,10 @@
 // painter rounds.
 import type { Color } from "#skin/skin";
 
-/** Numbers for each shape: x, y, wide, high | u, v | place, kind | round, line | fill | edge */
+/**
+ * Numbers for each shape: x, y, wide, high | u, v | place, kind | round, line | fill | edge. A kind has four bits, and
+ * whatever else a box says about itself goes elsewhere: that its edge is dotted is the top bit of its line.
+ */
 export const SHAPE = 9;
 export const BOX = 0;
 export const PICTURE = 1;
@@ -16,10 +19,10 @@ export const CROSSED = 2;
 export const SOFT = 3;
 /** A box full of dots. Only a board has those. */
 export const DOTS = 4;
-/** With this on top of its kind, the edge of a box has gaps. All kinds stay below it. */
-export const DOTTED = 8;
 /** Corners and edges are kept in sixteenths of a pixel. */
 const PARTS = 16;
+/** With this bit in its line, the edge of a box has gaps. It's free, because no edge is 2,048 pixels thick. */
+export const DOTTED = 0x8000;
 
 /** A rectangle with round corners. Sizes are CSS pixels on the web and points on iOS. */
 export interface Shape {
@@ -95,9 +98,9 @@ export class Shapes {
   }
   box({ x, y, wide, high }: Rect, paint: Paint): void {
     const { place, fill, edge = 0, line = 0, round = 0, isCrossed, isDotted, isSoft } = paint;
-    const kind = (isCrossed ? CROSSED : BOX) + (isDotted ? DOTTED : 0);
-    const at = this.next(x, y, wide, high, place, isSoft ? SOFT : kind);
-    this.words[at + 6] = pair(Math.round(round * PARTS), Math.round(line * PARTS));
+    const at = this.next(x, y, wide, high, place, isSoft ? SOFT : isCrossed ? CROSSED : BOX);
+    const thick = Math.round(line * PARTS) | (isDotted ? DOTTED : 0);
+    this.words[at + 6] = pair(Math.round(round * PARTS), thick);
     this.words[at + 7] = fill;
     this.words[at + 8] = edge;
   }
