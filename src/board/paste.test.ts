@@ -1,6 +1,7 @@
 // What somebody pastes on a board: an agent's answer, a drawing, or any other words.
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { BOARD_PAGE } from "#board/board-page";
 import { clipHere, clipNote, clipOf } from "#board/clip";
 import { forAgent } from "#board/for-agent";
 import { type Drawn, pasted, type Target } from "#board/paste";
@@ -8,6 +9,7 @@ import { common } from "#board/rect";
 import { Dice } from "#board/robot";
 import { laySpots, type Lies } from "#board/rows";
 import { change } from "#bones/change";
+import { PAGE } from "#bones/page";
 import { readText, writeText } from "#bones/text";
 import type { Tree } from "#bones/tree";
 import NightPost from "../../drawings/night-post";
@@ -471,6 +473,26 @@ it("never breaks, whatever is in the text", () => {
 });
 
 describe("the text for an agent", () => {
+  it("shows no kind of line that pasting doesn't know", () => {
+    const lines = `${PAGE}\n${BOARD_PAGE}`.split("\n").flatMap((line) => {
+      // Behind some spaces, it says what the line does.
+      const [example] = /^(?:line up|[a-z]+)(?::| (?=["A-Z])).+?(?=\s{2,}|$)/.exec(line) ?? [];
+      return example ? [example] : [];
+    });
+    expect(lines.length).toBeGreaterThan(15);
+    for (const line of lines) {
+      const text = `\`\`\`\n${line}\n\`\`\``;
+      const { changes = [] } = paste(text);
+      const names = changes.flatMap((one) => (one.do === "add" ? [one.box.name] : []));
+      // Not all of their boxes are here. But it's never any other words, and no box that begins with the verb.
+      expect(sentence(text), line).toBeUndefined();
+      expect(
+        names.filter((name) => line.startsWith(name)),
+        line,
+      ).toEqual([]);
+    }
+  });
+
   it("has the language, all pages, their rows, and what stands beside them", () => {
     const notes = [
       { id: "a", says: "1 Buy", at: [-300, 0] as const },
