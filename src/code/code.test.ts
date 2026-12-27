@@ -136,6 +136,9 @@ function makeGenerator(seed: number): () => Tree {
       out["kind"] = pick(nonScreen);
       if (chance(0.5)) {
         out["words"] = pick(SAID);
+        if (chance(0.3)) {
+          out["example"] = true;
+        }
       }
     }
     for (const fact of ["row", "rest", "many", "scrolls"]) {
@@ -329,6 +332,8 @@ it("writes files that compile and need no more than the formatter", { timeout: 3
       strict: true,
       noEmit: true,
       skipLibCheck: true,
+      // An app can want declarations of its files. Then each type of a chain needs a name that others can see.
+      declaration: true,
     });
     const diagnostics = paths.flatMap((path) =>
       ts.getPreEmitDiagnostics(program, program.getSourceFile(path)),

@@ -12,7 +12,9 @@ const WORDS = `One line is one box.
              on: a switch that is on, or the button or link of the page one is on, such as a tab.
              disabled: a button, link, field or switch that is there but can't be used
  6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too.
-             Links, fields and switches say something as well: "Mute": switch
+             Links, fields and switches say something as well: "Mute": switch.
+             example: whatever only the app knows, such as a name, a number or a time. Who: text "Ada", example.
+             Count: text "12 people", example. In a list each row says its own. Without \`example\`, all of them say "Ada"
  7 size      280 wide, 64 high, 12 thick (a solid slab). Without a size a box is as big as what is inside,
              and across it fills the box around it. But in a row, a button, link, field or switch
              keeps its own height, in the middle, and so does a picture or 3D model with a height.

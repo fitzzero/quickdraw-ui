@@ -2,14 +2,14 @@
   "draw": 6,
   "bones": 17,
   "code": 12,
-  "board": 70,
+  "board": 72,
   "skin": 3.5,
   "flesh": 13,
   "engine": 13,
   "checks": 2,
   "twin": 12,
   "web": 34,
-  "web/board": 215,
+  "web/board": 216,
   "web/letters": 22,
   "all": 55
 }

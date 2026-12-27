@@ -142,7 +142,7 @@ In `dark`, only `fill`, `edge`, `ink` and `light` can be others, also inside of 
 
 ## The boxes
 
-This is the drawing: what each box is called, what it is, and what is already said about its size. In `boxes`, a name needs as much of what is around it as it takes to mean only one: `Chat`, but `"Your chats.Bar"`, because the phone has a `Bar`, too. And what you say about `"Your chats.Sidebar"` also counts for the one on the phone, which is the same.
+This is the drawing: what each box is called, what it is, and what is already said about its size. In `boxes`, a name needs as much of what is around it as it takes to mean only one: `Chat`, but `"Your chats.Bar"`, because the phone has a `Bar`, too. And what you say about `"Your chats.Sidebar"` also counts for the one on the phone, which is the same. Words with `example` behind them only show what could stand there: the page has others, longer and shorter ones.
 
 ```
 Your chats: screen, 1280 x 800, row
@@ -154,14 +154,14 @@ Your chats: screen, 1280 x 800, row
       "Home": link
       "Chats": link, on
       "Recent": text
-      Recent chat: link, many
+      Recent chat: link "Weekend", example, many
       "Game": link
       "High Scores": link
     User: button, row
       Face: picture, 36 x 36
       Who: rest
-        My name: text
-        My email: text
+        My name: text "Ben", example
+        My email: text "ben@example.com", example
     User menu: 200 wide, over Places, bottom left
       "Profile": link
       "Account": link
@@ -176,12 +176,12 @@ Your chats: screen, 1280 x 800, row
         "New Chat": button
       List: 800 wide, top middle
         Chat: 72 high, many, only in filled
-          Chat title: text
-          About: text
+          Chat title: text "Weekend", example
+          About: text "5 members · Dec 26", example
         Nothing yet: text "You don't have any chats yet.", top middle, only in empty
         First one: button "Create Your First Chat", top middle, only in empty
       Toast: row, over Page.Main, bottom middle
-        What happened: text, rest
+        What happened: text "“Weekend” would open here.", example, rest
         Close: button "✕"
   Name the chat: 444 wide, over Your chats, middle
     Question: title "Create New Chat"

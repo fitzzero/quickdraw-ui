@@ -12,6 +12,7 @@ import { CarrySeveral } from "#web/board/carry-several";
 import { duplicate, lineUp, remove } from "#web/board/changes";
 import { surfaceOn } from "#web/board/fixture";
 import { Frame } from "#web/board/frame";
+import { set } from "#web/board/layer-asks";
 import type { Desk, Press } from "#web/board/press";
 import { rectOn } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
@@ -391,6 +392,28 @@ it("copies, lines up and deletes all that is selected, each in one step", async 
   surface.undo();
   expect(await two.places()).toEqual(PLACES);
   expect(two.room.notes.size).toBe(2);
+});
+
+it("changes all of them in one step, and they stay selected also under another name", () => {
+  const { surface } = new Two();
+  surface.make([
+    { do: "add", into: "Me", box: { name: "Ada", kind: "text", words: "Ada" } },
+    { do: "add", into: "Me", box: { name: "Ben", kind: "text", words: "Ben" } },
+    { do: "add", into: "Me", box: { name: "Text", kind: "text", words: "Warden" } },
+  ]);
+  const before = writeText(surface.copy.shown);
+  surface.take(["Me.Ada", "Me.Ben", "Me.Text"]);
+  set(surface, { do: "flag", flag: "example" });
+  const after = writeText(surface.copy.shown);
+  expect(after.match(/Text.*example/g)).toEqual([
+    'Text 2: text "Ada", example',
+    'Text 3: text "Ben", example',
+    'Text: text "Warden", example',
+  ]);
+  expect(surface.several).toEqual(["Me.Text 2", "Me.Text 3", "Me.Text"]);
+  surface.undo();
+  expect(writeText(surface.copy.shown)).toBe(before);
+  expect(surface.several).toEqual(["Me.Ada", "Me.Ben", "Me.Text"]);
 });
 
 it("keeps to all of that with random hands, while somebody else draws", async () => {

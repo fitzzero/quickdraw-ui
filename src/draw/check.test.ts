@@ -74,13 +74,13 @@ const mistakes: readonly Mistake[] = [
     "words that nobody can use, and still they're disabled",
     `Hint: text("Hello").disabled,`,
     1,
-    `Property 'disabled' does not exist on type 'Plain<"text", "says">'.`,
+    `Property 'disabled' does not exist on type 'Said<"text", "says", false>'.`,
   ],
   [
     "a field that is on",
     `Name: field("Name").on,`,
     1,
-    `Property 'on' does not exist on type 'PlainField<"says">'.`,
+    `Property 'on' does not exist on type 'Said<"field", "says", false>'.`,
   ],
   [
     "a kind that doesn't exist",
@@ -274,10 +274,14 @@ const FACTS =
 it.each([
   ["box.", `${FACTS} row column`],
   // Only what somebody can use can be disabled, and a field is never on.
-  ['button("Save").', `${FACTS} row column on disabled`],
+  ['button("Save").', `${FACTS} row column on disabled example`],
   ["toggle.row.", `${FACTS} states on disabled`],
   ["field.", `${FACTS} row column disabled`],
-  ['text("Hello").', `${FACTS} row column`],
+  ['text("Hello").', `${FACTS} row column example`],
+  // Once is enough, and without words there is none.
+  ['text("Hello").wide(90).example.', `${FACTS} row column`],
+  ["text.", `${FACTS} row column`],
+  ['screen("Home").', `${FACTS} states row`],
   ["service.row.", `${FACTS} states`],
   ["column.", `${FACTS} states`],
   ["screen.", `${FACTS} states row`],
@@ -347,7 +351,7 @@ it("takes what the drawing asks for, short or as an object", () => {
   expect(fillChats(others)).toEqual([]);
 });
 
-const TYPE = `'{ New: Button; List: "empty" | readonly "empty"[] | null; Chat: Rows<{ Name: string; is: "online"`;
+const TYPE = `'{ New: Button; `;
 type WrongValue = [
   mistake: string,
   values: Record<string, string | undefined>,
@@ -416,6 +420,54 @@ it("says which row, part or screen doesn't exist", () => {
   expect(last("Chta")).toMatch(/is not assignable to type '"no box is called Chta"'\.$/);
 });
 
+const TEAM = `const Team = drawing({
+  Team: screen({
+    List: column.onlyIn("ready")({ Member: row.many({ Who: text("Ada").example, Role: text("Smith") }) }),
+    Send: button("Send 3 files").example,
+  }),
+  Phone: screen({ List: same("Team.List"), Main: column({ Again: same("Phone.List") }) }),
+});
+const go = (): void => undefined;
+const Row = (): Fill<typeof Team, "Member"> => ({ Who: "Ben" });
+const Member = each([1], Row);
+`;
+it.each<[forgotten: string, code: string, says: string]>([
+  [
+    "nothing",
+    'fill(Team, "Team", { is: "ready", Member, Send: { onPress: go, says: "Send" } });',
+    "",
+  ],
+  [
+    "nothing at all",
+    'fill(Team, "Phone", { is: null, List: { Member }, Main: "ready", Again: { Member } });',
+    "",
+  ],
+  [
+    "the real name in a row",
+    'export const Other = (): Fill<typeof Team, "Member"> => ({});',
+    "Property 'Who' is missing in type '{}' but required in type '{ Who: string; ",
+  ],
+  [
+    "what a button really says",
+    'fill(Team, "Team", { is: "ready", Member, Send: go });',
+    "Type '() => void' is not assignable to type '{ onPress: Press; says: string; ",
+  ],
+  [
+    "the state that a part brings along",
+    'fill(Team, "Phone", { List: { Member }, Main: "ready", Again: { Member } });',
+    "Property 'is' is missing in type '{ List: ",
+  ],
+  [
+    "the state that a part of a part brings along",
+    'fill(Team, "Phone", { is: "ready", List: { Member }, Again: { Member } });',
+    "Property 'Main' is missing in type '{ is: ",
+  ],
+])("says so when code forgets %s", (_, code, says) => {
+  const all = check(TEAM + code);
+  expect(all.map(({ line }) => line)).toEqual(says === "" ? [] : [TEAM.split("\n").length]);
+  expect(all[0]?.says ?? "").toContain(says);
+});
+
 /** Every way in which a box can need something from code. */
 const EVERYTHING = `
   Kinds: screen({
@@ -451,6 +503,29 @@ const EVERYTHING = `
   Parts: screen({
     Again: same("States.List"), Once: same("Kinds.Save"), Twice: same("Once"), Open: same("Fixed").to("Kinds"),
     Quiet: same("Fixed"), Small: same("Splash"), Late: same("States.List").onlyIn("late"), Many: same("Card").many,
+  }),
+  Examples: screen({
+    Title: title("Ada").example, Hint: text("Ada").example, Save: button("Save").example, Home: link("Home").example,
+    Search: field("Search").example, Dark: toggle("Dark").on.example, Off: button("Off").example.disabled,
+    Go: text("Go").example.to("Kinds"), Busy: button("Go").example.row({ Dot: picture.onlyIn("busy") }),
+    Late: text("Late").example.onlyIn("late"), Over: text("Saved").example.over("Examples"),
+    Who: row.many({ Name: text("Ada").wide(90).example, Age: text("34").example }), Word: text("Ada").example.many,
+    Again: same("Examples.Hint"), Dead: same("Examples.Off"), Rows: same("Examples.Who"),
+  }),
+  Lent: screen({
+    List: column({
+      Ready: column.onlyIn("ready")({ Name: text, Icon: picture }), Hint: text("None yet").onlyIn("empty"),
+      Drop: button("Drop").onlyIn("ready"), Plain: picture.onlyIn("loading"),
+    }),
+    Cards: row.many({ Price: text }), Ask: column.over("Lent")({ Yes: button("Yes") }),
+    Offline: text("Offline").over("Lent").onlyIn("offline"),
+  }),
+  Borrows: screen({
+    Small: column({ Ready: same("Lent.Ready"), Hint: same("Lent.Hint"), Drop: same("Lent.Drop") }),
+    Own: column({ Ready: same("Lent.Ready").onlyIn("mine"), Hint: same("Lent.Hint").onlyIn("none") }),
+    Third: column({ Again: same("Small.Ready"), More: same("Own.Ready"), Last: same("Third.More").onlyIn("last") }),
+    Plain: same("Lent.Plain"), Cards: same("Lent.Cards").many.onlyIn("there"),
+    Offline: same("Lent.Offline").over("Borrows"), Ask: same("Lent.Ask").over("Borrows"),
   }),
   Twins: screen({
     Save: button("Save"), One: row({ Save: button("Save"), Icon: link }),
@@ -558,5 +633,5 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect([right.length, wrong.length]).toEqual([41, 347]);
+  expect([right.length, wrong.length]).toEqual([63, 510]);
 });

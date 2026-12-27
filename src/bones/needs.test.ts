@@ -13,6 +13,7 @@ import {
   screen,
   text,
   title,
+  toggle,
 } from "#draw/index";
 
 const chats = drawing({
@@ -62,6 +63,67 @@ it("knows what code has to give to each box of a screen", () => {
     "Path(to says)",
     "Small(part onPress)",
   ]);
+});
+
+it("asks for the real words where the drawing only has an example", () => {
+  const team = drawing({
+    Team: screen({
+      Name: title("Dragons").example,
+      Count: text("12 people").example,
+      Send: button("Send 3 files").example,
+      Off: button("Send 3 files").example.disabled,
+      Path: link("Ada").example,
+      Search: field("Search in 12 chats").example,
+      Mute: toggle("Mute Ada").example,
+      List: column({
+        Member: row.many({
+          Who: text("Ada").example,
+          Role: text("Warden").example,
+          Drop: button("×"),
+        }),
+        Hint: text("Nobody but Ada").example.onlyIn("alone"),
+      }),
+      Fixed: text("Everybody here can write."),
+    }),
+    Phone: screen({ Who: same("Team.Name"), List: same("Team.List") }),
+  });
+  expect(needs(team, "Team").inside.map(say)).toEqual([
+    "Name(says)",
+    "Count(says)",
+    "Send(onPress says)",
+    "Off(says)",
+    "Path(to says)",
+    "Search(value onType says)",
+    "Mute(on onToggle says)",
+    "List(is alone)",
+    "Member(rows, Who(says), Role(says), Drop(onPress))",
+    "Hint(says maybe)",
+  ]);
+  expect(needs(team, "Phone").inside.map(say)).toEqual([
+    "Who(part says)",
+    "List(part is alone, Member(rows, Who(says), Role(says), Drop(onPress)), Hint(says maybe))",
+  ]);
+});
+
+it("asks for the state in which a part is there, also where that is used again", () => {
+  const game = drawing({
+    Desk: screen({
+      World: column.onlyIn("playing")({ Score: text }),
+      Failed: text("It didn't load.").onlyIn("failed"),
+    }),
+    Phone: screen({ World: same("Desk.World"), Failed: same("Desk.Failed") }),
+    // It says another state itself, so that one counts.
+    Watch: screen({ World: same("Desk.World").onlyIn("watching") }),
+    // A part of a part, from the first that says one.
+    Wall: screen({ One: same("Phone.World"), Two: column({ Three: same("Watch.World") }) }),
+  });
+  const all = (screenName: string): string => say(needs(game, screenName));
+  expect(all("Desk")).toBe("Desk(is playing is failed, Score(says maybe))");
+  expect(all("Phone")).toBe("Phone(is playing is failed, World(part maybe, Score(says)))");
+  expect(all("Watch")).toBe("Watch(is watching, World(part maybe, Score(says)))");
+  expect(all("Wall")).toBe(
+    "Wall(is playing, One(part maybe, Score(says)), Two(is watching), Three(part maybe, Score(says)))",
+  );
 });
 
 it("tells where a box is and what it is, also when it repeats another one", () => {

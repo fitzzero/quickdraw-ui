@@ -6,7 +6,7 @@ import type { By, Flag } from "#board/about";
 import { flagged, inRow } from "#board/adjust-how";
 import { filled, placed, type Spot } from "#board/adjust-place";
 import { sized } from "#board/adjust-size";
-import { onlyIn } from "#board/adjust-state";
+import { asExample, onlyIn } from "#board/adjust-state";
 import { become } from "#board/become";
 import type { Laid } from "#board/lay";
 import { onScreen, type Screen } from "#board/screens";
@@ -36,7 +36,7 @@ export function changesFor(laid: Laid, path: string, want: Want): readonly Chang
     case "row":
       return inRow(laid, path, want.isRow);
     case "flag":
-      return flagged(laid, path, want.flag);
+      return want.flag === "example" ? asExample(laid, path) : flagged(laid, path, want.flag);
     case "state":
       return onlyIn(laid, path, want.words);
     case "kind":

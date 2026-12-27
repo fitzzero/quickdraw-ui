@@ -3,13 +3,13 @@
 import { type About, aboutBox, type By, type Flagged, type Sized } from "#board/about";
 import { changesFor, type Want } from "#board/adjust";
 import type { Could } from "#board/become";
+import { fit } from "#board/fit";
 import { now } from "#board/follow";
 import { type Laid, layPage } from "#board/lay";
 import { isScreen, type Screen, SCREENS } from "#board/screens";
 import { lookingAfter } from "#board/states";
 import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
-import { change } from "#bones/change";
 
 /** One of them, and its page as it is right now. */
 export interface One {
@@ -78,9 +78,12 @@ export function aboutAll(all: readonly One[]): AboutAll | undefined {
     screens: isPage
       ? screens.map((screen) => ({ screen, isOn: each.every(({ box }) => isScreen(box, screen)) }))
       : [],
-    flags: first.flags.flatMap((one) => flagIn(each, one) ?? []),
+    flags: switchesOf(first).flatMap((one) => flagIn(each, one) ?? []),
   };
 }
+/** Whatever of one can be on or off. Whether its words are only an example stands beside those in the editor of one. */
+const switchesOf = ({ example, flags, isSpoken }: About): readonly Flagged[] =>
+  isSpoken ? [example, ...flags] : flags;
 function sizeOf(each: readonly About[], way: 0 | 1): AllSized {
   const all = each.map(({ sizes }) => sizes[way]);
   const [first = { now: 0, by: "number", could: [] } satisfies Sized] = all;
@@ -97,7 +100,7 @@ function sizeOf(each: readonly About[], way: 0 | 1): AllSized {
 }
 /** Only one of them can lie on top at a time, or one wouldn't see the others. So there is no switch for that. */
 function flagIn(each: readonly About[], one: Flagged): AllFlagged | undefined {
-  const all = each.map(({ flags }) => flags.find(({ flag }) => flag === one.flag));
+  const all = each.map((about) => switchesOf(about).find(({ flag }) => flag === one.flag));
   if (one.flag === "over" || all.includes(undefined)) {
     return undefined;
   }
@@ -113,8 +116,10 @@ const ROUNDS = 3;
 /** Changes all of them, one after another: each in the drawing as it is by then. All of it is one stroke. */
 export function changesForAll(all: readonly One[], want: Want): readonly Change[] {
   const flag = want.do === "flag" ? want.flag : undefined;
-  const isOnIn = ({ laid, path }: One): boolean | undefined =>
-    flag && aboutBox(laid, path)?.flags.find((one) => one.flag === flag)?.isOn;
+  const isOnIn = ({ laid, path }: One): boolean | undefined => {
+    const about = flag && aboutBox(laid, path);
+    return about && switchesOf(about).find((one) => one.flag === flag)?.isOn;
+  };
   // One that is on for only some of them gets on for all of them.
   const isAll = all.every((one) => isOnIn(one) === true);
   const isAmongOthers = all.some(({ path }) => path.includes("."));
@@ -127,8 +132,10 @@ export function changesForAll(all: readonly One[], want: Want): readonly Change[
     const isRight = !one || (flag !== undefined && isOnIn(one) === !isAll);
     const changes = isRight ? [] : changesFor(one.laid, one.path, want);
     if (one && changes.length > 0) {
-      here = after(here, one, changes);
-      done.push(...changes);
+      // The name that one of them gets can be that of another one already.
+      const fitted = fit(one.laid.tree, changes);
+      here = after(here, one, fitted);
+      done.push(...fitted.changes);
     }
   }
   return done;
@@ -137,9 +144,8 @@ export function changesForAll(all: readonly One[], want: Want): readonly Change[
 function after(
   all: readonly One[],
   { laid, path }: One,
-  changes: readonly Change[],
+  { tree, moved, changes }: ReturnType<typeof fit>,
 ): readonly One[] {
-  const { tree, moved } = change(laid.tree, changes);
   const page = pageOf(path);
   const next = path.includes(".")
     ? layPage(tree, now(page, moved), lookingAfter(laid.means, changes))

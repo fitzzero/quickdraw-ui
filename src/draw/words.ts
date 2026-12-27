@@ -14,6 +14,8 @@ import type {
 type Start = Kind | "box" | "row" | "column" | "part";
 /** What can be on. */
 type Turning = "button" | "link" | "toggle";
+/** What shows words. */
+type Speaking = "title" | "text" | "field" | Turning;
 
 declare const drawn: unique symbol;
 /** What the types know about a box: its start, facts such as "to Ask", and what is inside it. */
@@ -98,7 +100,22 @@ interface Turned<K extends Start, F extends string, H extends boolean> {
   readonly on: Next<K, F, H>;
 }
 /** The chain after one more word. */
-type Next<K extends Start, F extends string, H extends boolean> = K extends "screen"
+type Next<K extends Start, F extends string, H extends boolean> = "says" extends F
+  ? K extends Speaking
+    ? Said<K, F, H>
+    : Chained<K, F, H>
+  : Chained<K, F, H>;
+/** It has words that the screen shows. */
+type Said<K extends Speaking, F extends string, H extends boolean> = Chained<K, F, H> &
+  Worded<K, F, H>;
+export interface Worded<K extends Speaking, F extends string, H extends boolean> {
+  /**
+   * These words are only an example, such as a name in a list. One sees them where somebody draws. In a page that runs,
+   * code gives the real ones.
+   */
+  readonly example: Next<K, Exclude<F, "says">, H>;
+}
+type Chained<K extends Start, F extends string, H extends boolean> = K extends "screen"
   ? Page<F>
   : H extends true
     ? K extends "field"

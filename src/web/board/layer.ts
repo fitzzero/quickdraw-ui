@@ -154,6 +154,7 @@ export class Layer {
   showWords(says: string): void {
     this.head("text", says.split("\n")[0] ?? "");
     this.lines.words.show(says);
+    this.lines.example.show([]);
     this.only({ words: true }, false);
   }
   /** What all of them have in common. A change there changes all of them. */
@@ -187,9 +188,10 @@ export class Layer {
   }
   private fill({ about, remark, part = "", canStand, hasOthers }: AboutBox): void {
     const { lines, ways } = this;
-    const { box, kinds, isRow, looks, sizes, stands, flags, states, others } = about;
+    const { box, kinds, example, isRow, looks, sizes, stands, flags, states, others } = about;
     lines.kind.show(optionsOf(kinds, ways));
     lines.words.show(box.words ?? "", box.name);
+    lines.example.show([{ ...example, id: example.flag }]);
     lines.rows.show([
       { id: "row", says: "Row", isOn: isRow === true },
       { id: "column", says: "Column", isOn: isRow === false },

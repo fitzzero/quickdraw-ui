@@ -2,7 +2,7 @@
 // and all others repeat it from there. So a hand's delete is never refused, and everything else looks as it did
 // before.
 import type { Change } from "#bones/act";
-import { around, entriesIn, entryAt, isIn, join, nameIn } from "#bones/address";
+import { around, entriesIn, entryAt, isIn, join, nameIn, whole } from "#bones/address";
 import { change } from "#bones/change";
 import { listIn, pointingInto } from "#bones/edit";
 import type { Arrow, Box, Entry, Facts, Tree } from "#bones/tree";
@@ -100,7 +100,10 @@ function shorten(work: Work, gone: string): void {
     for (const { path, box } of all) {
       const same = endOf(box.same ?? "");
       if (same !== box.same) {
-        work.set(path, { same });
+        // One of those in between can say in which state it's there. Then this one says it itself.
+        const { onlyIn } = whole(work.tree, box);
+        const isLent = onlyIn === undefined || onlyIn === work.boxAt(same).onlyIn;
+        work.set(path, { same, ...(!isLent && path.includes(".") && { onlyIn }) });
       }
     }
     all = all.flatMap(({ path }) => usersOf(work.tree, path));
@@ -203,9 +206,12 @@ function pour(work: Work, part: string, { path: home, box: user }: Entry): void 
   connect(work, arrows, new Map([[part, home]]));
 }
 /** What a part says that nobody else can say who repeats it. In another box, it can't be a screen with words. */
-function ownOf({ kind, words, row }: Box, home: string): Facts {
+function ownOf({ kind, words, example, on, disabled, row }: Box, home: string): Facts {
   const isBox = kind === "screen" && home.includes(".");
-  const says = { ...(kind && { kind }), ...(words !== undefined && { words }) };
+  const says = {
+    ...{ ...(kind && { kind }), ...(words !== undefined && { words }) },
+    ...{ ...(example && { example }), ...(on && { on }), ...(disabled && { disabled }) },
+  };
   return { ...(!isBox && says), ...(row && { row }) };
 }
 /** In its new home, a box of a part lies over the same one as before. If that isn't there, over the page. */

@@ -55,6 +55,7 @@ it("shows what all of them have in common", () => {
   const buttons = aboutAll(on(TREE, ["Home.Bar.Buy", "Home.Bar.Later"]));
   expect(buttons?.kinds.find(({ isOn }) => isOn)?.says).toBe("Button");
   expect(buttons?.flags.map(({ flag, isOn }) => [flag, isOn])).toEqual([
+    ["example", false] as const,
     ...[["many", false] as const, ["rest", false] as const],
     ...[["on", undefined] as const, ["disabled", false] as const],
   ]);
@@ -73,7 +74,7 @@ it("leaves out what isn't the same for all of them", () => {
   // Each of them could be as wide as its content only if it has some.
   expect(mixed?.sizes[0].could).toEqual(["rest"]);
   const { flags = [] } = aboutAll(on(TREE, ["Home.Bar.Later", "Home.Hello"])) ?? {};
-  expect(flags.map(({ flag }) => flag)).toEqual(["many", "rest"]);
+  expect(flags.map(({ flag }) => flag)).toEqual(["example", "many", "rest"]);
 });
 
 it("knows nothing when one of them isn't to be seen", () => {
@@ -102,6 +103,32 @@ it("turns a switch on for all of them, and off once all of them have it", () => 
   expect(once).toContain('"Later": button, on');
   const twice = after(readText(once).tree, paths, { do: "flag", flag: "on" });
   expect(twice).not.toContain(", on");
+});
+
+it("makes examples of what all of them say, also where a name goes along", () => {
+  const { tree } = readText(`Home: screen
+  "Ada": text
+  "Ben": text
+  Role: text "Warden", example
+  Empty: text
+`);
+  const switchOf = (now: Tree, ...paths: readonly string[]): unknown =>
+    aboutAll(on(now, paths))?.flags.find(({ flag }) => flag === "example");
+  const paths = ["Home.Ada", "Home.Ben", "Home.Role"];
+  expect(switchOf(tree, ...paths)).toMatchObject({ isOn: undefined, isOff: false });
+  // Whatever says nothing has no example either.
+  expect(switchOf(tree, "Home.Ada", "Home.Empty")).toMatchObject({ isOn: false, isOff: true });
+  const once = after(tree, paths, { do: "flag", flag: "example" });
+  expect(once).toBe(`Home: screen
+  Text: text "Ada", example
+  Text 2: text "Ben", example
+  Role: text "Warden", example
+  Empty: text
+`);
+  const named = ["Home.Text", "Home.Text 2", "Home.Role"];
+  expect(switchOf(readText(once).tree, ...named)).toMatchObject({ isOn: true });
+  const back = after(readText(once).tree, named, { do: "flag", flag: "example" });
+  expect(back).toContain('  "Ada": text\n  "Ben": text\n  Role: text "Warden"\n');
 });
 
 it("goes on with the drawing as it is after the one before", () => {
