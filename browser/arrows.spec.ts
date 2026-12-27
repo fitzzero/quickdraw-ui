@@ -318,8 +318,8 @@ test("arrows that an agent has just drawn show for a while, wherever they are", 
     ["P11", "P12"],
   ] as const;
   const points: Point[] = [];
-  for (const pair of pairs) {
-    points.push(await behind(board, ...pair));
+  for (const [from, to] of pairs) {
+    points.push(await behind(board, from, to));
   }
   const seen = (): Promise<readonly boolean[]> => linesAt(board, points);
   expect(await seen()).toEqual([false, false, false]);
