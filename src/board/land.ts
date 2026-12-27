@@ -6,11 +6,10 @@ import type { Box } from "#bones/tree";
 import { stirIn } from "#board/cost";
 import type { Drawn, Try } from "#board/drawn";
 import { homesFor, isOnEdge, isOpen } from "#board/home";
-import { type Laid, layPage, numberOf, pictureOf, rectOf } from "#board/lay";
+import { type Laid, numberOf, pictureOf, rectOf } from "#board/lay";
 import { Names } from "#board/names";
-import type { Pull, Reading } from "#board/reading";
+import { layAfter, type Pull, type Reading } from "#board/reading";
 import { area, between, common, distance, type Rect, share, shrink, start } from "#board/rect";
-import { redraw } from "#board/redraw";
 import { triesIn } from "#board/tries";
 
 /** A place that a drawn box could take. */
@@ -124,8 +123,7 @@ function isInFree(laid: Laid, drawn: Rect, slack: number): boolean {
 /** Lays the page out as it would be, and says what speaks against it. */
 function landingOf(drawn: Drawn, { how, changes, box, along, extra, isLoose }: Try): Landing {
   const { laid, what, names, isFree, slack } = drawn;
-  const means = how === "on top" ? { ...laid.means, over: box } : laid.means;
-  const after = layPage(redraw(laid.tree, changes), laid.page.screen, means);
+  const after = layAfter(laid, changes, how === "on top" ? box : undefined);
   const rect = rectOf(after.part, numberOf(after.page, box));
   const made = [what.name, names.row(0), names.row(1)];
   const { mean, most, tight, broken } = stirIn(laid, after, drawn.rect, (name) =>

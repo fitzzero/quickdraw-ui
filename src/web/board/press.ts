@@ -1,6 +1,6 @@
 // A press, before it has become anything, and what whoever does something with it can ask for.
 import type { Point } from "#board/rect";
-import type { Measure, MOUSE, Target } from "#web/board/aim";
+import type { Measure, MOUSE, Target, Turned } from "#web/board/aim";
 import type { Grip } from "#web/board/grips";
 import type { Tool } from "#web/board/tools";
 
@@ -31,6 +31,8 @@ export interface Press {
   readonly noted?: string | undefined;
   /** The name of the arrow there. One can press it, but whoever pulls means what is below it. */
   readonly led?: string | undefined;
+  /** The word for a state of a box. One can press it, but whoever pulls means what is below it. */
+  readonly state?: Turned | undefined;
   /** It's on the dot that an arrow comes out of. */
   readonly isDot?: boolean | undefined;
   readonly edges: readonly Grip[];

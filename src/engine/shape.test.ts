@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { BOX, CROSSED, DOTS, PICTURE, SHAPE, Shapes, SOFT } from "#engine/shape";
+import { BOX, CROSSED, DOTS, DOTTED, PICTURE, SHAPE, Shapes, SOFT } from "#engine/shape";
 
 const rect = { x: 1.5, y: 2, wide: 3, high: 4 };
 /** The numbers of a shape, as the painter reads them. */
@@ -24,6 +24,22 @@ it("keeps every color, also the ones that a float would change", () => {
     ...{ from: [0, 0], kind: [2, BOX], more: [7 * 16, 24] },
     colors: [0x7f8080ff, 0xffffffff],
   });
+});
+
+it("keeps the kind and the thickness of a box with a dotted edge", () => {
+  const shapes = new Shapes();
+  const paint = { place: 0, fill: 1, edge: 2, line: 1.5, round: 7, isDotted: true };
+  shapes.box(rect, paint);
+  shapes.box(rect, { ...paint, isCrossed: true });
+  shapes.box(rect, { ...paint, isCrossed: true, isDotted: false });
+  const more = [7 * 16, 24 + DOTTED];
+  expect([0, 1, 2].map((shape) => read(shapes, shape))).toMatchObject([
+    { kind: [0, BOX], more },
+    { kind: [0, CROSSED], more },
+    { kind: [0, CROSSED], more: [7 * 16, 24] },
+  ]);
+  // The kinds have four bits for themselves.
+  expect(Math.max(BOX, PICTURE, CROSSED, SOFT, DOTS)).toBeLessThan(16);
 });
 
 it("knows where a picture is in the store, and how big it is there", () => {

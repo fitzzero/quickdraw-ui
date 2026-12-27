@@ -12,6 +12,8 @@ export interface Item {
   /** Its button stays the same one as long as this does. It's the sign, unless that can be another one. */
   readonly id?: string;
   readonly says: string;
+  /** What else one should know, in small letters below that. Without room for all of these, the first ones go. */
+  readonly also?: readonly string[];
   /** The key that does the same. It stands small beside the sign. */
   readonly letter?: string;
   /** One sees only its sign. A screen reader says its words, and so does the mouse. */
@@ -219,7 +221,7 @@ export class Bar {
     return heading;
   }
   private buttonFor(item: Item): HTMLButtonElement {
-    const { icon, says, isOn, isName = false, isOff = false, letter = "" } = item;
+    const { icon, says, also = [], isOn, isName = false, isOff = false, letter = "" } = item;
     const id = idOf(item);
     const button = this.buttons.get(id) ?? newButton(item);
     this.buttons.set(id, button);
@@ -229,9 +231,10 @@ export class Bar {
       button.innerHTML = `${iconOf(icon)}<span></span><kbd aria-hidden="true"></kbd>`;
     }
     const words = button.querySelector("span");
-    if (words && words.textContent !== says) {
-      words.textContent = says;
-      button.title = letter === "" ? says : `${says} (${letter})`;
+    const more = also.length > 0 ? [smallOf(also)] : [];
+    if (words && words.textContent !== `${says}${more[0]?.textContent ?? ""}`) {
+      words.replaceChildren(says, ...more);
+      button.title = letter === "" ? wholeOf(item) : `${wholeOf(item)} (${letter})`;
       if (!isName) {
         this.widths.delete(button);
       }
@@ -245,8 +248,9 @@ export class Bar {
     return button;
   }
   /** What a screen reader says, and beside the sign its key, or a lock for as long as it's kept. */
-  private mark(button: HTMLElement, { icon, says, letter = "", isKept = false }: Item): void {
-    const label = `${icon === "name" ? "Name: " : ""}${says}${isKept ? ", kept" : ""}`;
+  private mark(button: HTMLElement, item: Item): void {
+    const { icon, letter = "", isKept = false } = item;
+    const label = `${icon === "name" ? "Name: " : ""}${wholeOf(item)}${isKept ? ", kept" : ""}`;
     if (button.getAttribute("aria-label") !== label) {
       button.setAttribute("aria-label", label);
     }
@@ -347,6 +351,18 @@ export class Bar {
     return this.opened?.closest(".part") ? this.opened : this.buttons.get("more");
   }
 }
+/** The last one comes first, and the others stand to its left. Those that would begin another line don't show. */
+function smallOf(all: readonly string[]): HTMLElement {
+  const small = document.createElement("small");
+  for (const one of [...all].reverse()) {
+    const words = document.createElement("span");
+    words.textContent = one;
+    small.append(words);
+  }
+  return small;
+}
+/** In one sentence. */
+const wholeOf = ({ says, also }: Item): string => (also ? `${says}, ${also.join(" ")}` : says);
 function newButton({ isName = false, isSlim = false, isBare = false }: Item): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";

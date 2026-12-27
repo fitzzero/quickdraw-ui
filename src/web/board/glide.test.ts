@@ -1,7 +1,7 @@
 // What one sees of a page while its boxes are on their way, or wait until somebody opens them.
 import { describe, expect, it } from "vitest";
 import { pageOf } from "#board/fixture";
-import { numberOf } from "#board/lay";
+import { layPage, numberOf } from "#board/lay";
 import { Glide } from "#web/board/glide";
 
 const BEFORE = pageOf(`Home: screen, 390 x 844
@@ -50,6 +50,27 @@ describe("a page on its way", () => {
     expect(glide.part).toBe(part);
     expect(glide.step(16)).toBe(false);
   });
+});
+
+it("moves nothing when a box shows another one of its states", () => {
+  const filled = pageOf(`Home: screen, 390 x 844
+  List: 300 high
+    Row: 60 high, only in filled
+    Hint: 40 high, only in empty
+  Foot: 60 high`);
+  const states = new Map([["Home.List", { is: "empty" }]]);
+  const empty = layPage(filled.tree, "Home", { ...filled.means, states });
+  const glide = new Glide(filled);
+  for (const [laid, isThere] of [
+    [empty, [false, true]],
+    [filled, [true, false]],
+  ] as const) {
+    glide.follow(laid);
+    const rows = ["Home.List.Row", "Home.List.Hint"].map((path) => numberOf(laid.page, path));
+    expect(rows.map((row) => glide.part.isThere[row])).toEqual(isThere);
+    // Whatever goes is gone, and whatever comes is there. So it's one picture.
+    expect(glide.step(16)).toBe(false);
+  }
 });
 
 describe("boxes that wait", () => {

@@ -33,7 +33,7 @@ export interface Cell {
   readonly carries: boolean;
   /** Another box beside it takes the rest as well, so they share. */
   readonly isShared: boolean;
-  /** It lies over the whole screen, and somebody can use what is in it. */
+  /** It lies over the screen and wants all of somebody's attention. So the page below it is darker, and can't be used. */
   readonly isDialog: boolean;
   /**
    * Where its name stands: on its edge, below its edge when that lies at the edge of what is
@@ -42,6 +42,8 @@ export interface Cell {
   readonly named?: "edge" | "top" | "middle" | undefined;
   /** The size that the drawing gives it, or -1. */
   readonly size: readonly [wide: number, high: number];
+  /** So large it is at least, although it holds others. On a board, all of those can be hidden. */
+  readonly least?: number;
   /** Where nothing is said, a small box in a row stands in the middle. */
   readonly sits: readonly [across: Sits, down: Sits];
   /** In which box that scrolls it stands: 0 in none, else its number in `scrollers` and one more. */
@@ -269,7 +271,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     holdsUsed: holdsUsed(tree, node),
     carries: node.over.length > 0,
     isShared: around.isShared,
-    isDialog: box.over !== undefined && parent?.box.kind === "screen" && canBeUsed(tree, part),
+    isDialog: parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part),
     named: skin.names && namedAt({ ...seen, isWide }, isPage),
     size: isPage ? NO_SIZE : sizeOf(box),
     sits,
@@ -278,6 +280,14 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     scope: node.scope,
   };
 }
+/**
+ * Whether something on top stands in the middle, or all along a side as a drawer does. A toast at an edge, and a
+ * menu in a corner or beside its button, leave the page as it is.
+ */
+const takesOver = ({ over, near }: Box, [across, down]: Cell["sits"]): boolean =>
+  over !== undefined &&
+  near === undefined &&
+  (down === "fill" || (down === "middle" && across === "middle"));
 /** What one presses isn't stretched to the height of a row. It stands in the middle of that. */
 const sitsDown = (box: Box, says: Sits, holds: boolean, { isInRow }: Around): Sits =>
   says === "fill" && isInRow && isSmall(box, holds) ? "middle" : says;
@@ -339,8 +349,8 @@ export const isRaised = (cell: Cell): boolean => {
   return cell.carries || cell.rows !== undefined || isScroller(cell) || isSwitch;
 };
 /** The least a box gets in one direction, when the drawing gives it no size there. */
-export const leastOf = ({ size, holds, look }: Cell, way: Way): number =>
-  size[way] >= 0 || holds ? 0 : way === 0 ? look.wide : look.high;
+export const leastOf = ({ size, holds, look, least = 0 }: Cell, way: Way): number =>
+  size[way] >= 0 ? 0 : holds ? least : way === 0 ? look.wide : look.high;
 
 const canBeUsed = (tree: Tree, box: Box): boolean =>
   isUsed(box.kind) || insideOf(tree, box).some((kid) => canBeUsed(tree, kid));

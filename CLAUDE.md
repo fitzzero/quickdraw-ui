@@ -40,6 +40,7 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **After a press, the HTML is right before the event is over.** An iPhone opens its keyboard only then. So nothing between a press and the HTML waits for a frame or a promise. The picture may come with the next frame.
 - **Whatever a hand does on the board is an `Act`** (`src/web/board/act.ts`): it moves once for each picture, shows what would happen, and only its end changes the drawing. So Escape and a second finger leave nothing behind.
 - **Somebody else can draw at any moment,** also while a hand is down. So whatever keeps an address over time has a `follow` (`Act`, `Field`, `Others`, `Following`), and `Surface.settle` calls it.
+- **Which state of a box somebody looks at is only their own view** (`src/board/states.ts`). No stroke and no drawing says it. Whoever lays out a page of a board hands it on in `Means.states`, also for changes that a hand only thinks about (`layAfter`), and for paper.
 - **A hand never waits for the board.** What takes longer than a few milliseconds on a full page goes on in the next picture, as `Search` does in `src/board/land.ts`.
 - **Nothing runs while nothing changes,** and one change is one picture. `browser/counts.spec.ts` counts.
 - **What stays the same on a board stays on the graphics card,** for each list of shapes (`src/web/letters/blocks.ts`). So whoever changes a list begins it anew with `clear()`, and never changes only a number in it. What moves in every picture goes over the pages (`Over`), and into no list of theirs.

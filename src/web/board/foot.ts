@@ -88,11 +88,12 @@ export function inOne(
   clipboard: Clipboard,
 ): Groups {
   const [all, ...pages] = waysOf(surface);
-  // Whoever has gone to a page gets back with one press.
+  // Whoever has gone to a page gets back with one press, unless something else has come in that place.
   const isPage = surface.sheetNamed(surface.picked) !== undefined;
-  const others = [...(isPage ? [] : [all]), ...pages, ...copiesOf(surface, clipboard)];
+  const isBack = isPage && comes.every(({ isAway }) => isAway);
+  const others = [...(isBack ? [] : [all]), ...pages, ...copiesOf(surface, clipboard)];
   return {
-    ...{ always: [backOf(surface)], comes: [...comes, { ...all, isAway: !isPage }] },
+    ...{ always: [backOf(surface)], comes: [...comes, { ...all, isAway: !isBack }] },
     ...(about && { about: [about[0], ...about.slice(1), ...others] }),
   };
 }

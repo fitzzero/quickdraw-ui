@@ -1,11 +1,11 @@
-// Into which box each box of a pasted drawing goes, and what it's called there.
+// Into which box each box of a pasted drawing goes.
 import { clipHere, clipOf } from "#board/clip";
-import { freeName } from "#board/fit";
 import { mapBox, now } from "#board/follow";
 import { canHold } from "#board/home";
 import type { Read } from "#board/paste-read";
-import { around, entryAt, join, seek } from "#bones/address";
-import { listIn, type Where } from "#bones/edit";
+import { NO_STATES, stateNow, type States } from "#board/states";
+import { around, entryAt, seek } from "#bones/address";
+import type { Where } from "#bones/edit";
 import { pointsOf } from "#bones/resolve";
 import { readRows, rowsIn } from "#bones/text";
 import { type Box, entriesOf, isPart, isSame, type Tree } from "#bones/tree";
@@ -14,11 +14,14 @@ import { type Box, entriesOf, isPart, isSame, type Tree } from "#bones/tree";
 export interface Home {
   readonly into: string;
   readonly place?: Where;
+  /** The state that it's meant for there: the one that somebody looks at, or that of the box that it's a copy of. */
+  readonly state?: string | undefined;
 }
-/** The box that is selected, and the page below the mouse. */
+/** The box that is selected, the page below the mouse, and which states somebody looks at. */
 export interface Aim {
   readonly into?: string | undefined;
   readonly below?: string | undefined;
+  readonly states?: States | undefined;
 }
 const BOARD: Home = { into: "" };
 const pageOf = (path: string): string => path.split(".")[0] ?? path;
@@ -34,10 +37,14 @@ export function homeFor(tree: Tree, box: Box, read: Read, aim: Aim): Home {
   if (into === undefined || !there) {
     return BOARD;
   }
-  const isOpen = canHold({ box: there, holds: there.inside !== undefined });
-  return isOpen && !isAgain(tree, into, read.raw)
-    ? { into }
-    : { into: around(into), place: { after: into } };
+  const shownIn = (path: string): string | undefined =>
+    stateNow(tree, aim.states ?? NO_STATES, path);
+  const isCopy = isAgain(tree, into, read.raw);
+  if (!isCopy && canHold({ box: there, holds: there.inside !== undefined })) {
+    return { into, state: shownIn(into) };
+  }
+  const home = around(into);
+  return { into: home, place: { after: into }, state: isCopy ? there.onlyIn : shownIn(home) };
 }
 /** The box that it goes into. A part of a back end has no place on a screen. */
 function boxFor(tree: Tree, box: Box, read: Read, { into, below }: Aim): string | undefined {
@@ -67,19 +74,5 @@ function isAgain(tree: Tree, path: string, [box, ...more]: readonly Box[]): bool
   return [clipHere, clipOf].some((clip) => {
     const [own] = readRows(rowsIn(clip(tree, path)), () => {}).boxes;
     return own !== undefined && isSame(unnamed(own), unnamed(box));
-  });
-}
-
-/** The addresses that they get, with names that are free there. Those that go to the same place need two as well. */
-export function pathsFor(
-  tree: Tree,
-  boxes: readonly Box[],
-  homes: readonly Home[],
-): readonly string[] {
-  const names = boxes.map(({ name }) => name);
-  return homes.map(({ into }, k) => {
-    const others = names.flatMap((name, j) => (j !== k && homes[j]?.into === into ? { name } : []));
-    names[k] = freeName(names[k] ?? "", listIn(tree, into), others);
-    return join(into, names[k] ?? "");
   });
 }
