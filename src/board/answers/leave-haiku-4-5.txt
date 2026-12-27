@@ -1,8 +1,15 @@
-I'll add a "Leave chat" button that opens the existing confirmation dialog, and organize all pages with numbered row headings.
+I'm adding a Leave confirmation dialog to prevent accidental departures, then organizing all pages into rows with headings.
 
 ```
-add "Leave chat": button, after "Delete chat"
-add Leave chat -> Confirm: opens
+add Chat page.Details."Leave chat": button, after "Delete chat"
+add Chat page.LeaveConfirm: 444 wide, over Chat page, middle
+  Question: title "Leave this chat?"
+  Buttons: row, right
+    "Cancel": button
+    "Leave": button
+add Leave chat -> LeaveConfirm: opens
+add Cancel -> LeaveConfirm: closes
+add Leave -> Chats page: goes there
 line up "1 Chats": Chats page
 line up "2 Chat": Chat page, Chat phone
 ```

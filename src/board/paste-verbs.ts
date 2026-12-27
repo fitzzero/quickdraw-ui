@@ -2,7 +2,7 @@
 // what is forgiven: a capital, an arrow without its verb, and a name that only a later line adds.
 import { readSideAxis } from "#board/settle";
 import { splitColonFree } from "#board/split-lines";
-import { seek } from "#bones/address";
+import { isIn, seek } from "#bones/address";
 import { asksIn, isPlace } from "#bones/lines";
 import { readArrow, type WrongLine } from "#bones/text";
 import type { Tree } from "#bones/tree";
@@ -75,17 +75,80 @@ function verbOf(said: string): {
   return { word: word.replace(/\s+/, " "), verb, rest: said.slice(all.length).trim() };
 }
 
+/** The pages that are there once all of these lines are done. */
+export function pagesWith(tree: Tree, lines: readonly string[]): ReadonlySet<string> {
+  const added = lines.flatMap((said) => {
+    const [subject, about] = head(said.replace(/^add /i, ""));
+    return split(about).includes("screen") ? [bare(subject)] : [];
+  });
+  return new Set([...tree.boxes.map(({ name }) => name), ...added]);
+}
 /** One of several such lines as it was meant. `isFirst` is for one that is in no other box. */
-export function meant(said: string, isFirst: boolean): string {
+export function meant(
+  said: string,
+  isFirst: boolean,
+  tree: Tree,
+  pages: ReadonlySet<string>,
+): string {
   const { word, verb } = verbOf(said);
+  const [, arrow] = /^(?:add )?arrow:? (?=\S.* -> )(.+)$/i.exec(said) ?? [];
+  if (arrow !== undefined && !isOn(tree, said.split(" -> ")[0] ?? "")) {
+    return `add ${arrow}`;
+  }
+  if (verb !== "" && (!isFirst || ON_BOARD.has(verb))) {
+    return said;
+  }
   if (verb !== "") {
-    return isFirst && !ON_BOARD.has(verb) ? verb + said.slice(word.length) : said;
+    const rest = said.slice(word.length).trim();
+    return `${verb} ${verb === "add" ? inItsPage(rest, tree, pages) : rest}`;
   }
   const parts = split(head(said)[1]);
   const isBox = parts.length > 0 && parts.every((part) => readFact(part));
-  return readArrow(said) !== undefined || (isFirst && isBox) ? `add ${said}` : said;
+  if (readArrow(said)) {
+    return `add ${said}`;
+  }
+  return isFirst && isBox ? `add ${inItsPage(said, tree, pages)}` : said;
+}
+/** Whatever lies over a page stands in it, such as a dialog. Not everybody says that, so this adds its address. */
+function inItsPage(rest: string, tree: Tree, pages: ReadonlySet<string>): string {
+  const [subject, about] = head(rest);
+  const parts = split(about);
+  const [over] = parts.flatMap((part) => /^over (.+)$/.exec(part)?.[1] ?? []).map(bare);
+  const isElsewhere = parts.some((part) => part === "screen" || isPlace(part) || isSide(part));
+  if (over === undefined || isElsewhere || /\.| > /.test(subject)) {
+    return rest;
+  }
+  const found = seek(tree, over);
+  const page = pages.has(over) ? over : typeof found === "object" && found.path.split(".")[0];
+  return page ? `${page}.${rest}` : rest;
 }
 
+const FITS = /^"(.+)" fits \d+ boxes: (.+)$/;
+/**
+ * A dialog that has just come has a "Cancel", and so has another one on the board. An arrow to that name means the new
+ * one. `added` are the boxes that these lines add. Nothing comes back when no arrow gets any clearer.
+ */
+export function clearer(
+  lines: readonly string[],
+  wrong: readonly WrongLine[],
+  added: readonly string[],
+): readonly string[] | undefined {
+  const next = [...lines];
+  for (const { line, what } of wrong) {
+    const [, name = "", all = ""] = FITS.exec(what) ?? [];
+    const [own, ...more] = all.split(", ").filter((path) => added.some((one) => isIn(path, one)));
+    const [, start = "", said = ""] = /^(\s*add )(.+)$/.exec(lines[line - 1] ?? "") ?? [];
+    const arrow = readArrow(said);
+    if (own !== undefined && more.length === 0 && arrow) {
+      const [from, to] = [arrow.from, arrow.to].map((end) => (end === name ? own : end));
+      next[line - 1] = `${start}${from} -> ${to}${arrow.does && ": "}${arrow.does}`;
+    }
+  }
+  return next.some((line, k) => line !== lines[k]) ? next : undefined;
+}
+
+/** Nobody writes more boxes than that in each other from the inside out. */
+const ROUNDS = 10;
 /**
  * A line can name what only a later one adds. So whatever can't be done yet goes once more behind all others, for as
  * long as that helps. What is wrong in the end has the number that its line has in the text.
@@ -97,7 +160,7 @@ export function inAnyOrder<T extends { readonly wrong: readonly WrongLine[] }>(
   const inOrder = (all: readonly number[]): string => all.map((k) => lines[k]).join("\n");
   let order: readonly number[] = lines.map((_, k) => k);
   let told = tell(inOrder(order));
-  while (told.wrong.length > 0) {
+  for (let round = 0; round < ROUNDS && told.wrong.length > 0; round++) {
     const next = lateLast(order, inOrder(order), told.wrong);
     const then = tell(inOrder(next));
     if (then.wrong.length >= told.wrong.length) {

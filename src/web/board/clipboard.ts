@@ -178,6 +178,8 @@ export class Clipboard {
       panel.say(made.says);
       return;
     }
+    // The last one can have had a mistake in it.
+    panel.hush();
     const { changes, beside, picks } = made;
     if (surface.make(changes, beside, true) && picks !== undefined) {
       this.show(picks);

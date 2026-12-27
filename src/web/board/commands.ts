@@ -108,7 +108,8 @@ export function itemsOf(surface: Surface, field: Field, clipboard: Clipboard): G
     aboutArrow(surface, field) ??
     aboutPicked(surface, field, clipboard) ??
     aboutAll(surface, field, clipboard);
-  return [back, about, [others]];
+  // Only a box can have one, so without that nobody has to leave it any room.
+  return [back, about, surface.picked === undefined ? [] : [others]];
 }
 const aboutAll = (surface: Surface, field: Field, clipboard: Clipboard): Groups[1] => [
   { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },

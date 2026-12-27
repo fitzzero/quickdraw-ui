@@ -150,8 +150,9 @@ test("an agent's answer is drawn as one step, and with a wrong line it isn't", a
     'Nothing is drawn, because of line 4, `set Sav: 120 wide`: no box is called "Sav", did you mean "Save"?',
   );
   expect(await board.kept()).toEqual(before);
-  // Any other words stand where the mouse is.
+  // Any other words stand where the mouse is. What the board has said is over then.
   await paste("Ideas: a map, and a list");
+  await expect(said(board)).toHaveCount(0);
   const { text, says } = await board.kept();
   expect([text, says]).toEqual([before.text, ["Ideas: a map, and a list"]]);
   expect(board.errors).toEqual([]);

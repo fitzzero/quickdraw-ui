@@ -1,0 +1,8 @@
+I'll add a nightly archive job inside Vault. It reads old letters from Parrow and moves them to Cask, and a remark on the job lists what could go wrong.
+
+```
+add Vault.Archive: job, last
+add Vault.Archive -> Parrow: reads letters older than ten years
+add Vault.Archive -> Cask: moves them, nightly
+write "Could go wrong - a letter copied but not removed is kept twice, the age check reads the wrong clock, a failed run stays silent and old letters pile up in Parrow": at Vault.Archive
+```

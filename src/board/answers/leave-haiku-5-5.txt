@@ -1,14 +1,14 @@
-I'll add a "Leave this chat?" dialog with Stay and Leave buttons, open it from the chat's path link, and put both pages in rows under headings.
+I'll add a "Leave this chat?" dialog over the chat page, reached from its Path link, with Stay and Leave buttons. Then I'll give each page row a heading.
 
 ```
+add Leave: 444 wide, over Chat page, middle
+add Leave.Question: title "Leave this chat?"
+add Leave.Buttons: row, right
+add Leave.Buttons.Stay: button "Stay"
+add Leave.Buttons.Go: button "Leave"
+add Chat page.Bar.Path -> Leave: opens
+add Leave.Buttons.Stay -> Leave: closes
+add Leave.Buttons.Go -> Chats page: goes there
 line up "1 Chats": Chats page
 line up "2 Chat": Chat page, Chat phone
-add Leave dialog: 444 wide, over Chat page, middle
-  Question: title "Leave this chat?"
-  Buttons: row, right
-    "Stay": button
-    "Leave": button
-add Chat page.Bar.Path -> Leave dialog: opens
-add Stay -> Leave dialog: closes
-add Leave -> Chats page: goes there
 ```

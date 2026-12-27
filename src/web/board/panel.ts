@@ -113,13 +113,13 @@ export class Panel {
     this.isSaying = true;
     this.show(what);
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(
-      () => {
-        this.isSaying = false;
-        this.show(this.lasting);
-      },
-      Math.max(LONG, what.length * EACH),
-    );
+    this.timer = window.setTimeout(() => this.hush(), Math.max(LONG, what.length * EACH));
+  }
+  /** What it has said for a moment has been read, or isn't true any more. */
+  hush(): void {
+    clearTimeout(this.timer);
+    this.isSaying = false;
+    this.show(this.lasting);
   }
   /** Says something until it isn't true any more. Then nothing comes with it. */
   keep(what = ""): void {

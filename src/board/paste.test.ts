@@ -128,8 +128,40 @@ describe("an answer as agents write it", () => {
       "in another order",
       LINES.split("\n").slice(3).concat(LINES.split("\n").slice(0, 3)).join("\n"),
     ],
+    ["with a word before the arrow", LINES.replace("add Save ->", "arrow Save ->")],
   ])("%s", (_, text) => {
     expect(after(text)).toBe(done);
+  });
+
+  it("puts a dialog into the page that it lies over", () => {
+    const text = `add Ask: 440 wide, over Shop, middle
+  "Really?": title
+add Ask.Yes: button
+add Help: screen, 390 x 844
+add Hint: 200 wide, over Help, bottom
+add Below: 300 wide, over Home, right of Home`;
+    const drawn = after(text);
+    expect(drawn).toContain(`  Ask: 440 wide, over Shop, middle
+    "Really?": title
+    Yes: button
+`);
+    expect(drawn).toContain(`Help: screen, 390 x 844\n  Hint: 200 wide, over Help, bottom\n`);
+    // Whoever says where it lies on the board means that.
+    expect(drawn).toContain(`\nBelow: 300 wide, over Home`);
+  });
+
+  it("means its own boxes in an arrow when a name fits others as well", () => {
+    const text = `add Ask: 440 wide, over Shop, middle
+  "Yes": button
+  Row: row
+    Save: button
+add Yes -> Ask: closes
+add Save -> Yes`;
+    const drawn = after(text);
+    expect(drawn).toContain("Ask.Yes -> Ask: closes\n");
+    expect(drawn).toContain("Row.Save -> Ask.Yes\n");
+    // Whatever else it says about such a name could be about either of them.
+    expect(paste(`${text}\nset Yes: 120 wide`).says).toMatch(/line 7, .* "Yes" fits 2 boxes/);
   });
 
   it("is one step, says where its page lies and shows it", () => {
@@ -155,12 +187,12 @@ describe("an answer as agents write it", () => {
   });
 
   const files = readdirSync(new URL("answers", import.meta.url));
-  it("has six of two small models", () => {
-    expect(files).toHaveLength(6);
+  it("has twelve of two small models", () => {
+    expect(files).toHaveLength(12);
   });
   it.each(files)("%s", (file) => {
     const text = readFileSync(new URL(`answers/${file}`, import.meta.url), "utf8");
-    const tree = file.startsWith("mail") ? NightPost : OneChat;
+    const tree = /^(mail|archive)/.test(file) ? NightPost : OneChat;
     const { changes = [], beside, says } = paste(text, AWAY, tree);
     expect(says).toBeUndefined();
     expect(change(tree, changes).wrong).toEqual([]);

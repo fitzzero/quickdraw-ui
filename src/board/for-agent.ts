@@ -11,6 +11,8 @@ const ASK = `This is a board on which we draw an app together, as boxes: its pag
 
 First say in a sentence or two what you change. Then give all lines in one block between \`\`\` marks, with nothing in there that explains them. If one line is wrong, none of them counts. So take only the words below.
 
+A dialog, a menu or a note that lies over a page stands in that page: add Home.Sure: 440 wide, over Home, middle.
+
 A part used again is drawn only once, so what stands in it has only that one address. When Shop has "Side: same as Home.Side", there is Home.Side.Logo, but no Shop.Side.Logo. An arrow can start at Shop.Side.
 
 How a drawing is written:

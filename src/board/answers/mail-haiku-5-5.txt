@@ -1,12 +1,10 @@
-I'm adding a virus check for mail: a new Sieve service in Mill, a Quarantine store in Vault, and the paths for clean and infected mail.
+I'll add a Mail entry point, a virus scan inside Mill, and a Quarantine store in Vault. Mail goes to the scan, a clean letter continues to Gate, and an infected one is held in Quarantine.
 
 ```
-add Mill.Sieve: service, first
-add Vault.Quarantine: files
-add Reader app -> Gate: sends a mail
-add Gate -> Sieve: hands over a mail
-add Sieve -> Ombra: passes a clean letter
-add Sieve -> Quarantine: holds a letter with a virus
-add Sieve -> Gate: reports a virus
-add Gate -> Reader app: says the mail has a virus
+add Mail: external, before Reader app
+add Mill.Scan: service, first
+add Vault.Quarantine: files, after Cask
+add Mail -> Scan: sends a letter
+add Scan -> Gate: hands over a clean letter
+add Scan -> Quarantine: holds a letter with a virus
 ```
