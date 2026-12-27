@@ -77,7 +77,7 @@ const chats: Screen<State> = {
 
 - **`onEnter` can stay away.** With it, Enter does that. In a field [with many lines](drawing.md#fields-with-many-lines), Shift+Enter begins a new line then, and without it, Enter does.
 - **With `onEscape`, that key is for the field,** and doesn't close the dialog around it.
-- **`onLeave` comes when somebody has gone elsewhere,** once their press is over. When that press takes the field away, as "Save" does, it stays quiet, also when "Save" has to wait for the server. A menu that opens from the field, a dialog above it and another window only borrow the focus.
+- **`onLeave` comes when somebody has gone elsewhere,** once their press is over. When that press takes the field away, as "Save" does, it stays quiet, also when "Save" has to wait for the server. A menu that opens from the field, a dialog above it and another window only borrow the focus. And with a finger, nobody leaves a field by pressing a button.
 - **With `onType: null`, nobody can type there right now,** for instance while there is no connection. The field keeps its words, the focus and the cursor. So whoever was writing goes on as soon as there is a function again. Until then, it tells code nothing: no `onEnter`, no `onEscape`, no `onLeave`.
 - **Nobody gets pushed while a field grows.** Whoever is at the end of a chat above it stays there, and whoever has scrolled up sees the same as before.
 
@@ -137,7 +137,8 @@ const headOf = ({ title, draft }: Named, set: Setter<Named>) => {
 - **The focus goes where one goes on,** and no app writes a line for that. Whoever presses "Edit" can type: the field has the focus, all of its words are marked, and a phone opens its keys. After Enter, the focus is on "Edit" again. It's the same whenever something goes with a press: the first field that has come in its place gets the focus, or without one the first thing that one can use.
 - **It can also come a moment later,** when the app asks its server first: for two seconds at most, or until somebody presses, types or scrolls. But an iPhone only opens its keys for a field that is there when the press is over. So show it at once.
 - **What others change takes the focus from nobody.** When the box goes that has it, it waits at the nearest one that is still there. No key does anything by mistake there, and Tab goes on from there.
-- **A button that is off can't have the focus,** in any browser. So after "Send" in an empty chat field, it waits right beside that button, and Tab leads into the field. When the button is on again within two seconds, as "Save" is after an error, it has the focus again.
+- **Whoever has sent a message writes the next one:** when a press empties the field that somebody has come from, they go on in there, and with a finger they never leave it, so a phone keeps its keys open.
+- **A button that is off can't have the focus,** in any browser. So while "Save" is off because the server has the words, the focus waits right beside it. When the button is on again within two seconds, as after an error, it has the focus again.
 
 ## From one page to the next, and back
 

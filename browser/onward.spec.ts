@@ -376,37 +376,6 @@ always("whatever is there again has it again", async (page) => {
   await expectNow(page, { on: "Save", hasRing: true });
 });
 
-always(
-  "a button that is off for a while has it again, and else one is right beside it",
-  async (page) => {
-    await set(page, { things: ["Tea"] });
-    const say = field(page, "One more");
-    const press = async (): Promise<void> => {
-      await say.click();
-      await page.keyboard.type("Milk");
-      // Enter would send it.
-      await page.keyboard.press("Shift+Enter");
-      await page.keyboard.type("and more");
-      await HANDS["the keyboard"](button(page, "Send"));
-    };
-    await press();
-    await expect(button(page, "Send")).toBeDisabled();
-    await expect(say).toHaveValue("");
-    // Some browsers only take it away with their next picture.
-    await page.waitForTimeout(100);
-    await expectNow(page, { on: "a box", hasRing: false });
-    await page.keyboard.press("Tab");
-    await expect(say).toBeFocused();
-    // Now the server says no after a moment, and everything is as before.
-    await slow(page, Infinity);
-    await press();
-    await set(page, { say: "" });
-    await expect(button(page, "Send")).toBeDisabled();
-    await set(page, { say: "Milk" });
-    await expectNow(page, { on: "Send", hasRing: true });
-  },
-);
-
 always("another page keeps it at its beginning while the rest of it comes in", async (page) => {
   await button(page, "Mute").focus();
   await set(page, { step: 1 });

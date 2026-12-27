@@ -62,11 +62,9 @@ always("whoever goes elsewhere has left the field", async (page) => {
 });
 
 always("a press comes first, and then that somebody has left", async (page) => {
-  for (const press of [HANDS["the mouse"], HANDS["a finger"]]) {
-    await type(page);
-    await press(button(page, "Mute"));
-    await hears(page, ["Mute", "left"]);
-  }
+  await type(page);
+  await button(page, "Mute").click();
+  await hears(page, ["Mute", "left"]);
   // One can take one's time with that. Before the mouse is up again, nobody knows what comes of it.
   await type(page);
   await button(page, "Mute").hover();
@@ -75,6 +73,87 @@ always("a press comes first, and then that somebody has left", async (page) => {
   expect(await heard(page)).toEqual([]);
   await page.mouse.up();
   await hears(page, ["Mute", "left"]);
+});
+
+always("with a finger, nobody leaves a field by pressing a button", async (page) => {
+  await type(page);
+  await button(page, "Mute").tap();
+  await hears(page, ["Mute"]);
+  // The keys are still there, and they are still for this field.
+  await page.keyboard.type("!");
+  await expect(field(page, title)).toHaveValue("Day walk!");
+  // Another field is something else.
+  await heard(page);
+  await field(page, "Find").tap();
+  await hears(page, ["left"]);
+  await expectNow(page, { on: "Find" });
+  // A link is as good as a button here.
+  await page.getByRole("link", { name: "Share" }).tap();
+  await pass(page);
+  await expectNow(page, { on: "Find" });
+});
+
+always("a dialog that a finger opens gives the focus back to the field", async (page) => {
+  const askFor = async (name: string): Promise<void> => {
+    // The menu before it doesn't even take it.
+    await button(page, "More", name).tap();
+    await expect(button(page, "Ask first")).toBeVisible();
+    expect((await now(page)).isField).toBe(true);
+    await button(page, "Ask first").tap();
+    await expectNow(page, { on: "Why" });
+  };
+  await type(page);
+  await askFor("Cleo");
+  await button(page, "No").tap();
+  await expectNow(page, { on: title });
+  // A press beside it closes it as well.
+  await askFor("Cleo");
+  await page.touchscreen.tap(5, WINDOW.height - 5);
+  await expectNow(page, { on: title });
+  // The row goes, and nobody follows it.
+  await askFor("Cleo");
+  await button(page, "Yes").tap();
+  await expect(rowOf(page, "Cleo")).toHaveCount(0);
+  await expectNow(page, { on: title });
+  expect((await heard(page)).filter((what) => what === "left")).toEqual([]);
+  // But whoever wants to type somewhere else can do that.
+  await slow(page, Infinity);
+  await askFor("Dan");
+  await button(page, "Yes").tap();
+  await expectNow(page, { on: title });
+  await set(page, { people: [{ id: "Ada" }, { id: "Dan", draft: "Dan" }] });
+  await expectNow(page, { on: "Name", marked: "Dan" });
+});
+
+always("a dialog that somebody opens with Enter gives it back to that field", async (page) => {
+  await field(page, "Find").click();
+  await page.keyboard.type("Cleo");
+  // A screen reader presses something without the focus, and whoever uses it goes on typing.
+  await button(page, "Mute").evaluate((one: HTMLElement) => one.click());
+  await page.keyboard.press("Enter");
+  await expectNow(page, { on: "Why" });
+  await button(page, "No").click();
+  await expectNow(page, { on: "Find", isField: true });
+});
+
+test("a finger is back in the field after a dialog, and a screen reader at the button", async ({
+  page,
+}) => {
+  await page.goto("/chats/index.html");
+  const draft = page.getByRole("textbox", { name: "Write a message" });
+  const start = page.getByRole("button", { name: "New" });
+  const presses = [
+    [() => start.tap(), draft],
+    [() => start.evaluate((one: HTMLElement) => one.click()), start],
+  ] as const;
+  for (const [press, back] of presses) {
+    await draft.click();
+    await press();
+    await expect(page.getByRole("textbox", { name: "Chat title" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(back).toBeFocused();
+  }
 });
 
 always("code hears nothing when the press has taken the field away", async (page) => {

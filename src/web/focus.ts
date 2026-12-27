@@ -9,11 +9,14 @@ export function focusedIn(root: HTMLElement): Element | null {
   const { activeElement } = root.getRootNode() as Document | ShadowRoot;
   return activeElement ?? document.activeElement;
 }
-/** Whether somebody types in this element right now, or in a field in it. */
-export function hasCursor(root: HTMLElement, element: Element): boolean {
+/** The field on this page that has it. */
+export function fieldIn(root: HTMLElement): FieldElement | undefined {
   const focused = focusedIn(root);
-  return isField(focused) && element.contains(focused);
+  return isField(focused) && root.contains(focused) ? focused : undefined;
 }
+/** Whether somebody types in this element right now, or in a field in it. */
+export const hasCursor = (root: HTMLElement, element: Element): boolean =>
+  element.contains(fieldIn(root) ?? null);
 /** Nothing on the page has the focus. */
 export const isNowhere = (focused: Element | null): boolean =>
   !focused || focused === document.body;

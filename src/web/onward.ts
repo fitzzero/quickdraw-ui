@@ -1,7 +1,10 @@
 // Where the focus goes when what had it is gone. Whoever presses "Edit" wants to type, so the field that has come in its
-// place gets it, and no app writes a line for that. After "Save" it's back at "Edit", by the same rule. And what goes without
-// a press of one's own hands it to nobody by force: the focus waits right there, where no key does anything by mistake.
+// place gets it, and no app writes a line for that. After "Save" it's back at "Edit", by the same rule. Whoever has sent a
+// message writes the next one, in the same field. And what goes without a press of one's own hands it to nobody by force: the
+// focus waits right there, where no key does anything by mistake.
 import {
+  type FieldElement,
+  fieldIn,
   focusedIn,
   focusFirst,
   isField,
@@ -32,8 +35,10 @@ type Way = readonly Element[];
 interface Press {
   readonly element: Element;
   readonly until: number;
-  /** What had the focus at that moment. Not every press takes it along: a screen reader's doesn't. */
-  readonly before: Element | null;
+  /** What had the focus at that moment. Not every press takes it along: neither a finger's does, nor a screen reader's. */
+  before: Element | null;
+  /** The field that somebody has come from, if it had any words then. */
+  readonly from: FieldElement | undefined;
   /** The way out from there, and then the one from whatever has opened the menu or the dialog that it stands in. */
   ways: readonly Way[];
   /** The step of that press, or the last one before what was pressed went. Whatever has come after it is new here. */
@@ -78,6 +83,9 @@ export class Onward {
   private resting: Element | undefined;
   /** With which step somebody has pressed something last. */
   private readonly turns = new WeakMap<Element, number>();
+  /** The field that somebody comes from, and the button that they have pressed last. */
+  private from: FieldElement | undefined;
+  private button: Element | undefined;
 
   constructor(
     root: HTMLElement,
@@ -87,14 +95,9 @@ export class Onward {
     signal: AbortSignal,
   ) {
     [this.root, this.stage, this.tops, this.own] = [root, stage, tops, own];
-    const done = (event: Event): void => {
-      // Whoever only holds a key down does nothing new.
-      if (!(event instanceof KeyboardEvent && event.repeat)) {
-        this.last = undefined;
-      }
-    };
+    const hear = (event: Event): void => this.hear(event);
     for (const name of DOES) {
-      window.addEventListener(name, done, { signal, capture: true, passive: true });
+      window.addEventListener(name, hear, { signal, capture: true, passive: true });
     }
   }
 
@@ -104,7 +107,24 @@ export class Onward {
     twin.step += 1;
     this.turns.set(element, twin.step);
     const [until, before] = [performance.now() + LONG, focusedIn(this.root)];
-    this.last = { element, until, before, ways: [], known: twin.step, there: [] };
+    this.from = fieldIn(this.root) ?? this.from;
+    this.button = isField(element) ? undefined : element;
+    // One that has gone since then was no way to get here.
+    const from = this.from?.value && !isGone(this.from) ? this.from : undefined;
+    this.last = { element, until, before, from, ways: [], known: twin.step, there: [] };
+  }
+  /**
+   * Somebody does something, and code hears of it only later, or never. They come from the field that has the focus right
+   * now: before they press something, or before Tab leads them there. Whoever presses the same button once more does nothing
+   * else, and still comes from there. By then, it can be off. And whoever only holds a key down does nothing new.
+   */
+  private hear(event: Event): void {
+    const [isPress, field] = [event.type === "pointerdown", fieldIn(this.root)];
+    const isAgain = isPress
+      ? this.button?.contains(event.composedPath()[0] as Node)
+      : (event as Partial<KeyboardEvent>).repeat;
+    this.last = isAgain ? this.last : undefined;
+    this.from = field ?? (isPress && !isAgain ? undefined : this.from);
   }
   /**
    * The page is about to change. After that, nobody could say any more what was around something. Whoever comes to another
@@ -156,13 +176,16 @@ export class Onward {
   }
 
   /** Nobody has chosen what has the focus right now: it's around what somebody has pressed, or only waits there. */
-  private isFree(focused: Element, { ways, given }: Press): boolean {
-    const isWaiting = focused === given || focused === this.resting;
-    return isWaiting || focused.contains(this.root) || ways.some((way) => way.includes(focused));
+  private isFree(focused: Element, last: Press): boolean {
+    const isWaiting = focused === last.given || focused === this.resting;
+    return (
+      isWaiting || focused.contains(this.root) || (!isField(focused) && isOnWay(last, focused))
+    );
   }
   /**
    * A way ends with the page, or with what lies on top of that. From there, the next one goes on from whatever has opened it,
-   * or from what is below. When a menu has opened a dialog and is closed by now, what has opened the menu comes behind that.
+   * or from what is below. When a menu has opened a dialog and is closed by now, what has opened the menu comes behind that,
+   * and last of all a field that somebody was still typing in.
    */
   private waysFrom(element: Element | null): readonly Way[] {
     const ways: Way[] = [];
@@ -172,11 +195,15 @@ export class Onward {
       const at = path.findIndex((one) => isEnd(one) || one.matches(".o"));
       const top = path[at];
       ways.push(path.slice(0, at + 1));
-      if (!top || isEnd(top) || tops.has(top)) {
+      if (!top || tops.has(top)) {
         break;
       }
-      tops.add(top);
       const below = path.slice(at + 1);
+      if (isEnd(top)) {
+        path = below;
+        continue;
+      }
+      tops.add(top);
       const opened = below.slice(below.findIndex(isEnd) + 1);
       path = this.tops.wayTo(top) ?? (opened.length > 0 ? opened : below);
     }
@@ -211,11 +238,14 @@ export class Onward {
     }
     last.hasGone ||= isGone(last.element);
     const isElsewhere = focused !== null && !this.isFree(focused, last);
+    if (this.goesOnIn(last, focused, isElsewhere)) {
+      return true;
+    }
     if (!last.hasGone) {
       return !isElsewhere && this.isOnAgain(last);
     }
-    if (isElsewhere && focused !== last.before) {
-      // It has gone there since then, such as into a dialog.
+    if (isElsewhere && focused !== last.before && !isOnWay(last, focused)) {
+      // It has gone there since then, such as into a dialog. One that closes can only have given it back.
       this.last = undefined;
       return true;
     }
@@ -246,6 +276,33 @@ export class Onward {
       this.give(last, next);
     }
     return true;
+  }
+  /**
+   * Whether the press has emptied the field that somebody has come from. So the message is away, and they write the next one.
+   * It's never another field: nobody who only presses "Save" wants the keys of a phone to come up.
+   */
+  private goesOnIn(last: Press, focused: Element | null, isElsewhere: boolean): boolean {
+    const { from } = last;
+    const isIt = focused === from;
+    if (from?.value !== "" || isOut(from) || (isElsewhere && !isIt) || this.hasNearer(last, from)) {
+      return false;
+    }
+    if (!isIt) {
+      last.before = from;
+      focusFirst([from]);
+      this.show(from);
+    }
+    return true;
+  }
+  /**
+   * Whether a field has come where somebody has pressed something, nearer than this one. "Rename" can also empty the search
+   * that has found the name, and one still wants to rename it. A new row is something else: that's the message itself.
+   */
+  private hasNearer(last: Press, from: Element): boolean {
+    const where = last.hasGone ? this.placeOf(last.ways) : undefined;
+    const field = where && this.fieldOf(this.cameSince(last, where), where, false);
+    const box = field && where.way.find((one) => one.contains(field));
+    return box?.contains(from) === false;
   }
   /**
    * A button that is only off for a while isn't gone, and whatever comes meanwhile is no reason to go there: whoever adds one
@@ -386,6 +443,8 @@ export class Onward {
   }
 }
 
+/** Whether this is on the ways out from what somebody has pressed. */
+const isOnWay = ({ ways }: Press, one: Element): boolean => ways.some((way) => way.includes(one));
 /** What stands behind something that is gone, or before it, or else what is around both. From there, Tab goes on. */
 function besideOf(gone: Element, home: Element): Element {
   const kids = [...home.children];

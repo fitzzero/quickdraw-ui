@@ -8,9 +8,9 @@
   "engine": 16,
   "checks": 2,
   "twin": 16,
-  "web": 58,
+  "web": 59,
   "web/board": 240,
   "web/letters": 22,
-  "web/try": 67,
+  "web/try": 68,
   "all": 80
 }

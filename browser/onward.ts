@@ -21,18 +21,20 @@ export const now = (page: Page): Promise<Now> =>
   page.evaluate(() => {
     const outside = document.activeElement ?? document.body;
     const one = outside.shadowRoot?.activeElement ?? outside;
-    const isField = one instanceof HTMLInputElement;
-    const isUsed = isField || one.matches("button,a,h1,h2");
+    const isUsed = one.matches("button,a,h1,h2,input,textarea");
     const name = one.getAttribute("aria-label") ?? one.textContent ?? "";
     const row = one.closest(".r");
     const said = [...(row?.querySelectorAll("span,input") ?? [])].map((words) =>
       words instanceof HTMLInputElement ? words.value : words.textContent,
     );
+    const isField = one instanceof HTMLInputElement || one instanceof HTMLTextAreaElement;
+    const markedIn = ({ value, selectionStart, selectionEnd }: HTMLInputElement): string =>
+      value.slice(selectionStart ?? 0, selectionEnd ?? 0);
     return {
       on: one === document.body ? "nothing" : isUsed ? name : "a box",
       isField,
       row: said.find((words) => words) ?? "",
-      marked: isField ? one.value.slice(one.selectionStart ?? 0, one.selectionEnd ?? 0) : "",
+      marked: isField ? markedIn(one as HTMLInputElement) : "",
       hasRing: getComputedStyle(one).outlineStyle !== "none",
     };
   });

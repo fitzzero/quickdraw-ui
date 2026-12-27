@@ -1,4 +1,4 @@
-// The app for onward.spec.ts: whatever can go or come while somebody has the focus there. It runs in a window of its own, and
+// The app for the specs about the focus: whatever can go or come while somebody has the focus there. It runs in a window of its own, and
 // says there what a test can do with it. Nothing in it says where the focus goes.
 import {
   button,
@@ -24,6 +24,8 @@ export interface Person {
   readonly draft?: string;
 }
 export interface State {
+  /** Somebody looks for something. */
+  readonly find: string;
   /** What the bar and the title are like: somebody only looks, or an answer is on its way, or they type. */
   readonly is: "shown" | "asking" | "changing" | "saving";
   readonly draft: string;
@@ -43,6 +45,8 @@ export interface State {
   readonly isWriting: boolean;
   /** Below it, there is one to add something. */
   readonly say: string;
+  /** Nobody can send anything right now. */
+  readonly isSending: boolean;
   /** While an answer is on its way, one can stop it. */
   readonly canStop: boolean;
   /** A menu closes only when all else has changed the page. */
@@ -132,6 +136,7 @@ const Desk = drawing({
     // As in a chat: it grows with the words, and there is nothing to send while it's empty.
     Talk: row({
       Say: field("One more").rest.linesUpTo(5),
+      Keep: button("Keep").onlyIn("typed").at("bottom"),
       Send: button("Send").at("bottom"),
     }),
   }),
@@ -139,6 +144,7 @@ const Desk = drawing({
 
 let state: State = {
   ...{
+    find: "",
     is: "shown",
     draft: "",
     menu: null,
@@ -150,6 +156,7 @@ let state: State = {
     things: [],
     isWriting: false,
     say: "",
+    isSending: false,
   },
   people: "Ada Ben Cleo Dan Ella Finn Gia Hugo".split(" ").map((id) => ({ id })),
   ...{ canStop: false, closesLast: false, listens: true, isOff: false },
@@ -198,12 +205,18 @@ const withOneMore = ({ people }: State): Partial<State> => {
   return { people: [...people, { id, draft: id }] };
 };
 const sent = ({ things, say }: State): Partial<State> => ({ things: [...things, say], say: "" });
-const shopWith = ({ things, isWriting, draft, say }: State): Filled =>
+const shopWith = ({ things, isWriting, draft, say, isSending }: State): Filled =>
   fill(Desk, "Shop", {
     Say: { value: say, onType: (words) => set({ say: words }), onEnter: ask("Enter", sent) },
-    Send: say === "" ? null : ask("Send", sent),
+    Send: say === "" || isSending ? null : ask("Send", sent),
+    Talk: say === "" ? null : "typed",
+    Keep: ask("Keep", sent),
     About: isWriting ? "changing" : "shown",
-    Write: hear("Write", { isWriting: true, draft: "Tea is out.\nMilk as well." }),
+    // As for a longer one: what stands in the small field doesn't stay there.
+    Write: () => {
+      set({ say: "" });
+      hear("Write", { isWriting: true, draft: "Tea is out.\nMilk as well." })();
+    },
     Note: {
       value: draft,
       onType: (words) => set({ draft: words }),
@@ -225,11 +238,17 @@ const formAt = ({ step, draft }: State): Filled =>
   });
 const pageNow = (now: State): Filled =>
   now.things.length > 0 ? shopWith(now) : now.step > 0 ? formAt(now) : deskWith(now);
+/** Whoever has found somebody can take them away with Enter. */
+const findWith = ({ find }: State) => ({
+  value: find,
+  onType: (words: string): void => set({ find: words }),
+  onEnter: (): void => set({ sure: find }),
+});
 function deskWith(now: State): Filled {
   const { is, draft, people, menu, sure, why, news, thanks, canStop, closesLast, listens } = now;
   return fill(Desk, "Desk", {
     is: [...(news ? (["news"] as const) : []), ...(thanks ? (["thanks"] as const) : [])],
-    Find: { value: "", onType: () => undefined },
+    Find: findWith(now),
     Tools: is,
     Share: "#share",
     Edit: () => {
@@ -271,7 +290,7 @@ function deskWith(now: State): Filled {
         ? null
         : {
             Rename: () => {
-              set({ menu: null });
+              set({ menu: null, find: "" });
               ask(`Rename ${menu}`, withPerson(menu, { draft: menu }))();
             },
             "Add one": () => {

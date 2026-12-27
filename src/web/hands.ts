@@ -3,7 +3,7 @@
 // code gave for it. Before the event is over, the page is right: an iPhone opens its keyboard only
 // then, and a screen reader says what it finds there.
 import { type Hands as Given, handsOf } from "#engine/given";
-import { type FieldElement, isField, isMarked, outwards } from "#web/focus";
+import { type FieldElement, fieldIn, isField, isMarked, outwards } from "#web/focus";
 import { Leaving } from "#web/leaving";
 import { Onward } from "#web/onward";
 import { Own } from "#web/own";
@@ -100,6 +100,9 @@ export class Hands {
     on("input", ({ target }) => this.type(target));
     on("keydown", (event) => this.key(event));
     on("pointerdown", (event) => this.touch(event));
+    for (const name of ["pointerdown", "mousedown"] as const) {
+      on(name, (event) => this.keepField(event));
+    }
     // A finger is on nothing before it presses.
     on("pointerover", ({ target, pointerType }) =>
       this.over(pointerType === "touch" ? null : target),
@@ -114,9 +117,11 @@ export class Hands {
     this.look();
     on("focusin", ({ target }) => this.focus(target, true));
     on("focusout", ({ target }) => this.focus(target, false));
-    on("compositionstart", ({ target }) => {
-      stage.twin.fields.composing = target as Element;
-    });
+    for (const name of ["compositionstart", "compositionupdate"] as const) {
+      on(name, ({ target }) => {
+        stage.twin.fields.composing = target as Element;
+      });
+    }
     on("compositionend", ({ target }) => {
       stage.twin.fields.composing = undefined;
       this.type(target);
@@ -226,6 +231,8 @@ export class Hands {
   }
   private press(element: Element): void {
     this.tops.pressed = element;
+    // By now, somebody has finished the word that they were putting together. With a finger, no browser says so.
+    this.stage.twin.fields.composing = undefined;
     const { on } = this.givenTo(element) ?? {};
     this.use(element, ({ onPress, onToggle }) => (onToggle ? onToggle(on !== true) : onPress?.()));
   }
@@ -248,6 +255,20 @@ export class Hands {
       this.soon = window.setTimeout(() => stage.hold(this.held()), SOON);
     } else {
       stage.hold(this.held());
+    }
+  }
+  /**
+   * With a finger, a press on a button takes the focus from no field, as in the apps of a phone and in Safari there. Otherwise
+   * the keys would go down with every message that somebody sends. When a browser speaks of the mouse, the finger is up again.
+   * It never does that for a button that is off, and takes the focus away all the same. But whoever clicks twice on "Send" is
+   * back in the field by then. So such a button takes it from none, whatever somebody presses it with.
+   */
+  private keepField(event: MouseEvent): void {
+    const { target, type } = event;
+    const button = target instanceof Element && !isField(target) ? target.closest(PRESSED) : null;
+    const isKept = type === "mousedown" ? this.isFinger : button?.matches(":disabled");
+    if (button && isKept && fieldIn(this.root)) {
+      event.preventDefault();
     }
   }
   private over(target: EventTarget | null): void {
@@ -340,6 +361,8 @@ export class Hands {
     if (isField(field) && then && !isOff) {
       // A phone has its Enter on the screen, and a finger needs no ring to find what it presses next.
       this.tops.isByKey = name === "onEscape" || !this.isFinger;
+      // Whatever opens now has been opened from here, and not from a button that they have pressed before.
+      this.tops.pressed = undefined;
       this.use(field, then);
     }
     return then !== undefined || (isOff && name === "onEnter");
