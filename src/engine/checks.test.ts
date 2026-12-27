@@ -8,6 +8,7 @@ import {
   fill,
   type Filled,
   link,
+  picture,
   row,
   screen,
   text,
@@ -157,5 +158,33 @@ it("names a box that the browser puts somewhere else", () => {
     expect.stringMatching(
       /^Chats\.Head\.User: the browser and our layout are 16\.0 pixels apart\./,
     ),
+  ]);
+});
+
+it("says why one doesn't see a picture", () => {
+  const Team = drawing({
+    Team: screen({
+      Hall: picture.wide(400).high(90),
+      Face: picture.wide(40).high(40),
+      Rest: picture.rest,
+    }),
+  });
+  const said: string[] = [];
+  const checks = watch((what) => said.push(what));
+  const part = newPart(prepare(Team, "Team", bones));
+  const shown = { src: "https://example.com/a.png", says: "Ada" };
+  take(part, { Hall: { src: null, says: "Hall" }, Face: shown, Rest: shown });
+  checks.part(part);
+  expect(said).toEqual([]);
+  take(part, { Hall: shown, Face: shown, Rest: shown });
+  checks.part(part);
+  // The player sees how large this one is, and what its server says.
+  checks.noPicture(part, 3, "large");
+  checks.noPicture(part, 2, "closed");
+  checks.noPicture(part, 2, "closed");
+  expect(said).toEqual([
+    expect.stringMatching(/^Team\.Hall: .* because its box is more than 256 pixels wide or high$/),
+    expect.stringMatching(/^Team\.Rest: .* because its box is more than 256 pixels wide or high$/),
+    expect.stringMatching(/^Team\.Face: .* because its server .* `Access-Control-Allow-Origin`$/),
   ]);
 });

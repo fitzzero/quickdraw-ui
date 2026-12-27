@@ -14,7 +14,7 @@ import {
 import { BARE, layPage } from "#engine/fixture";
 import type { Part } from "#engine/given";
 import { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";
-import { BOX, CROSSED, DOTTED, SHAPE } from "#engine/shape";
+import { BOX, CROSSED, DOTTED, PICTURE, SHAPE } from "#engine/shape";
 import type { Skin } from "#skin/skin";
 
 const PHONE = { wide: 400, high: 800 };
@@ -211,3 +211,33 @@ it("draws boxes that lie over each other in the order of a browser", () => {
     ...["name", "name", "column", "button", "words", "name"],
   ]);
 });
+
+it("draws a picture that has come between a box and its edge, and until then its letter", () => {
+  const tree = drawing({
+    Home: screen({
+      Photo: picture.wide(80).high(80),
+      Other: picture.wide(80).high(80),
+      Hint: text("Hi"),
+    }),
+  });
+  const values = { Photo: { src: "/ada.png", says: "Ada" } };
+  const { part } = layPage(tree, "Home", PHONE, { skin: SKIN, values });
+  // Both have a cross. One of them has a letter, and the other one, that code says nothing about, its name.
+  expect(said(draw(part))).toEqual(["screen", "words", "edge", "words", "edge", "name"]);
+  const own: Pen = {
+    ...pen,
+    picture: (_part, { box, place }) =>
+      box.name === "Photo"
+        ? (shapes) => shapes.picture({ x: 0, y: 0, wide: 1, high: 1 }, PIECE, place)
+        : undefined,
+  };
+  const { shapes } = draw(part, -1, own);
+  const kinds = Array.from({ length: shapes.count }, (_, shape) => {
+    return (shapes.words[shape * SHAPE + 5] ?? 0) >>> 16;
+  });
+  // Its cross is gone, and only the edge lies on the picture.
+  expect(kinds).toEqual([BOX, BOX, PICTURE, BOX, CROSSED, BOX]);
+  expect(shapes.words[3 * SHAPE + 7]).toBe(0);
+  expect(shapes.words[3 * SHAPE + 8]).toBe(EDGE);
+});
+const PIECE = { u: 0, v: 0, wide: 1, high: 1 };

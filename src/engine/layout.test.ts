@@ -355,3 +355,22 @@ it("leaves alone what lies on top of a row", () => {
   );
   expect(find("Hint").sits).toEqual(["fill", "fill"]);
 });
+
+it("leaves no room for the words of a picture, because nobody sees them", () => {
+  const Home = drawing({
+    Home: screen({
+      Line: row({ Cat: picture("A cat in a lamp"), Hint: text("Hi") }),
+      Face: picture.high(40),
+    }),
+  });
+  const { place } = layPage(
+    Home,
+    "Home",
+    { wide: 400, high: 300 },
+    {
+      values: { Face: { src: "/ada.png", says: "Ada Lovelace, who wrote programs" } },
+    },
+  );
+  expect(place("Cat")).toEqual([0, 0, 0, 20]);
+  expect(place("Face")).toEqual([0, 20, 400, 40]);
+});
