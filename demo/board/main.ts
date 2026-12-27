@@ -1,11 +1,12 @@
-// A board without a server. What somebody draws stays in this browser. In the address, `?new` begins with
-// an empty board, and `?demo` with a drawing that has arrows. Both leave alone what is kept. With `?ask`, an agent
-// asks something about the first box after five seconds, and with `?mute` it's an app that has no threads.
+// A board without a server. What somebody draws stays in this browser. In the address, `?new` begins with an empty
+// board, and `?demo` with a drawing that has arrows, lists, states and parts used again. Both leave alone what is kept.
+// With `?ask`, an agent asks something about the first box after five seconds, and with `?mute` it's an app that has no
+// threads.
 import { readText, writeText } from "@fitzzero/quickdraw-ui/bones";
 import { alone, type Start, type Stroke, type Who } from "@fitzzero/quickdraw-ui/board";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { openBoard } from "@fitzzero/quickdraw-ui/web/board";
-import NightPost from "../../drawings/night-post";
+import OneChat from "../../drawings/one-chat";
 
 const KEPT = "quickdraw-board";
 const asked = new URLSearchParams(location.search);
@@ -28,7 +29,7 @@ function kept(): string | Start {
   }
 }
 const AGENT: Who = { id: "agent", name: "An agent", isAgent: true };
-const wire = alone(isDemo ? writeText(NightPost) : kept(), Date.now);
+const wire = alone(isDemo ? writeText(OneChat) : kept(), Date.now);
 /** Whoever begins to follow hears the whole board first. So that's what is there right now. */
 function now(): Start {
   const heard: (Start | Stroke)[] = [];

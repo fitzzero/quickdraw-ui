@@ -4,6 +4,7 @@ import { widths } from "#board/fixture";
 import { Headings } from "#board/heading";
 import { common, type Rect } from "#board/rect";
 import { Dice } from "#board/robot";
+import type { Given } from "#board/states";
 import { onPane, type Pane } from "#board/view";
 import { type Around, TAB, type Title, titleLetters, titlesOn } from "#web/board/titles";
 
@@ -15,21 +16,22 @@ interface Shown {
   readonly name: string;
   readonly titles: readonly Title[];
 }
-const partOf = ({ wide, high }: Pick<Rect, "wide" | "high">, isThere = true) => ({
-  ...{ w: [wide], h: [high], isThere: [isThere], given: [] },
+const partOf = ({ wide, high }: Pick<Rect, "wide" | "high">, isThere = true, states?: Given) => ({
+  ...{ w: [wide], h: [high], isThere: [isThere], given: states ? [states] : [] },
 });
 /** What stands above all pages, from so far away, and all that is around it in the window. */
 function look(
   { pages, words }: Board,
   zoom: number,
   topsOf: (name: string) => readonly string[] = () => [],
+  states?: Given,
 ): { readonly shown: readonly Shown[]; readonly around: readonly Rect[] } {
   const headings = new Headings(words, pages);
   const [x, y] = [PANE.wide / 2 / zoom - 1000, PANE.high / 2 / zoom - 1000];
   const view = { x, y, zoom };
   const all = pages.map((one) => ({
     ...{ name: one.name, at: [one.x, one.y] as const, tops: topsOf(one.name) },
-    glide: { part: partOf(one), goal: { part: partOf(one) } },
+    glide: { part: partOf(one, true, states), goal: { part: partOf(one) } },
   }));
   const board: Around = {
     view,
@@ -129,6 +131,37 @@ it("shows a tab only with the whole name before it, and only above its own page"
   expect(at(0.06)).toEqual(["Landing"]);
   // The name of a page may be longer than the page, but no tab hangs over its edge.
   expect(at(0.139, "What one sees while nobody is signed in")).toHaveLength(1);
+});
+
+it("has the states of its page behind its name, and the tabs behind those", () => {
+  const states: Given = {
+    ...{ is: "signed out", states: ["signed out", "signed in"], canBeNone: false },
+  };
+  const at = (zoom: number, wide = 1280): readonly (readonly string[])[] => {
+    const pages = [page("Landing", 0, 0, wide)];
+    const { shown } = look({ pages, words: [] }, zoom, () => ["Landing.Ask"], states);
+    const [titles = []] = shown.map((one) => one.titles);
+    // Nothing lies on anything else, and only a word for a state says so.
+    titles.slice(1).forEach(({ rect }, k) => {
+      const before = titles[k]?.rect;
+      expect(rect.x).toBeGreaterThanOrEqual((before?.x ?? 0) + (before?.wide ?? 0));
+    });
+    const kinds = [titles.filter(({ state }) => !state), titles.filter(({ state }) => state)];
+    return kinds.map((all) => all.map(({ words }) => words));
+  };
+  expect(at(0.5)).toEqual([
+    ["Landing", "Ask"],
+    ["signed out", "·", "signed in"],
+  ]);
+  // On a narrow page, it's the one that is shown and how many there are. Then only that, before the tab goes.
+  expect(at(0.5, 450)).toEqual([
+    ["Landing", "Ask"],
+    ["signed out", "1/2"],
+  ]);
+  expect(at(0.5, 260)).toEqual([["Landing", "Ask"], ["1/2"]]);
+  expect(at(0.5, 170)).toEqual([["Landing"], ["1/2"]]);
+  // From afar they go, as they do at the boxes. The tabs stay.
+  expect(at(0.4)).toEqual([["Landing", "Ask"], []]);
 });
 
 it("isn't there without room above its page, and a heading there goes first", () => {

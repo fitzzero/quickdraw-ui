@@ -3,8 +3,9 @@ import { expect, it } from "vitest";
 import { MEANS } from "#board/fixture";
 import { statesAt, numberOf } from "#board/lay";
 import { choose, newState, NO_STATES } from "#board/states";
+import { alone } from "#board/wire";
 import { readText, writeText } from "#bones/text";
-import { surfaceWith } from "#web/board/fixture";
+import { surfaceOn, surfaceWith } from "#web/board/fixture";
 import { lift } from "#web/board/press";
 import { Sheets } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
@@ -128,6 +129,36 @@ it("goes along with a box that gets another name or another place", () => {
   surface.make([{ do: "rename", box: "Page", name: "Home" }]);
   expect(statesOf(surface, "Home.Chats")).toEqual(["empty", "filled", "empty"]);
   expect(seen(surface, "Home")).toEqual(["Home", "Chats", "Foot"]);
+});
+it("is one's own view, and nobody else at the board sees another state for it", async () => {
+  /** A stroke only goes on its way once the one before it has been answered. */
+  const sent = (): Promise<void> =>
+    new Promise((then) => {
+      setTimeout(then);
+    });
+  const wire = alone(LIST);
+  const [mine, hers] = [surfaceOn(wire), surfaceOn(wire.seat({ id: "ada", name: "Ada" }))];
+  mine.pick("Page.List");
+  addState(mine, "Page.List", "empty");
+  // What was in there is in a state now, and that's in the drawing. Which one somebody looks at isn't.
+  expect(statesOf(hers, "Page.List")).toEqual(["filled", "filled"]);
+  expect(seen(hers)).toEqual(["Page", "List", "One", "Two", "Foot"]);
+  mine.make([{ do: "add", into: "Page.List", box: { name: "Hint", onlyIn: "empty" } }]);
+  await sent();
+  expect(statesOf(hers, "Page.List")).toEqual(["filled", "filled", "empty"]);
+  expect(seen(hers)).toEqual(["Page", "List", "One", "Two", "Foot"]);
+  expect(seen(mine)).toEqual(["Page", "List", "Hint", "Foot"]);
+  const text = writeText(mine.copy.shown);
+  hers.choose("Page.List", "empty");
+  mine.choose("Page.List", "filled");
+  expect(seen(hers)).toEqual(["Page", "List", "Hint", "Foot"]);
+  expect(seen(mine)).toEqual(["Page", "List", "One", "Two", "Foot"]);
+  expect([mine, hers].map(({ copy }) => writeText(copy.shown))).toEqual([text, text]);
+  // Somebody else puts what one has selected into another state. One goes along, and they don't.
+  mine.pick("Page.List.Two");
+  hers.make([{ do: "set", box: "Page.List.Two", facts: { onlyIn: "empty" } }]);
+  await sent();
+  expect(seen(mine)).toEqual(["Page", "List", "Two", "Hint", "Foot"]);
 });
 it("lays out only the pages on which one looks at something else", () => {
   const { tree } = readText(`Page: screen

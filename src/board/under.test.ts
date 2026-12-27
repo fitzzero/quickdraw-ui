@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
-import { pageOf, widths } from "#board/fixture";
-import { labelOf, type Lettering } from "#board/labels";
-import { cellAt, type Laid, numberOf, rectOf } from "#board/lay";
-import type { Point } from "#board/rect";
-import { under } from "#board/under";
+import { MEANS, pageOf, widths } from "#board/fixture";
+import { labelOf, type Lettering, statesOf } from "#board/labels";
+import { cellAt, type Laid, layPage, numberOf, rectOf } from "#board/lay";
+import { center, end, type Point } from "#board/rect";
+import { under, wordUnder } from "#board/under";
 import { bones } from "#skin/bones";
 
 const lettering = (zoom = 1): Lettering => ({
@@ -128,4 +128,54 @@ it("finds the name of a small box from afar, as long as one can read it", () => 
   expect(what(page, 195, 112, 0.3)).toBe("take Page.Head");
   // There it's gone, but nobody could draw in there anyway.
   expect(what(page, 195, 112, 0.04)).toBe("take Page.Head");
+});
+
+it("takes the word for a state from further away than one sees it, and a finger from 44 pixels", () => {
+  const laid = pageOf(`Page: screen, 390 x 844
+  Head: 200 high
+  List: rest
+    Row: 60 high, only in filled
+    Hint: text "None", only in empty
+`);
+  const { page, part } = laid;
+  const [filled, , empty] = statesOf(part, cellAt(page, numberOf(page, "Page.List")), lettering());
+  if (!filled || !empty) {
+    throw new Error("the list has no words");
+  }
+  const finger = { reach: 10, least: { wide: 64, high: 44 } };
+  /** What a press means that is so far above or below the middle of the word. */
+  const beside = (by: number, aim: Pick<typeof AIM, "reach" | "least">): string | undefined => {
+    const [x, y] = [center(empty.rect, 0), center(empty.rect, 1)];
+    return wordUnder(laid, [x, y + by], lettering(), aim)?.to;
+  };
+  expect([-14, -13, 13, 14].map((by) => beside(by, AIM))).toEqual([
+    ...[undefined, "empty", "empty"],
+    undefined,
+  ]);
+  expect([-22, 22].map((by) => beside(by, finger))).toEqual(["empty", "empty"]);
+  // Between two of them, it's the nearer one.
+  const [from, to] = [end(filled.rect, 0), empty.rect.x];
+  const at = (x: number): string | undefined =>
+    wordUnder(laid, [x, center(empty.rect, 1)], lettering(), finger)?.to;
+  expect([at(from + 1), at(to - 1), at(from - 5), at(from - 200)]).toEqual([
+    ...["filled", "empty", "filled"],
+    undefined,
+  ]);
+});
+
+it("takes no word through whatever lies on top of it", () => {
+  const text = (over: string): string => `Page: screen, 390 x 844
+  List: rest
+    Row: 60 high, only in filled
+    Hint: text "None", only in empty
+  Ask: 200 high, over Page, ${over}
+`;
+  const at = (over: string): string | undefined => {
+    const { tree } = pageOf(text(over));
+    const laid = layPage(tree, "Page", { ...MEANS, over: "Page.Ask" });
+    const words = statesOf(laid.part, cellAt(laid.page, 1), lettering());
+    const { rect } = words.at(-1) ?? { rect: { x: 0, y: 0, wide: 0, high: 0 } };
+    return wordUnder(laid, [center(rect, 0), center(rect, 1)], lettering(), AIM)?.to;
+  };
+  expect([at("bottom"), at("top")]).toEqual(["empty", undefined]);
 });

@@ -19,7 +19,7 @@ function pickedOn(surface: Surface): { readonly cell: Cell; readonly given?: Giv
   return page && at >= 0 ? { cell: cellAt(page, at), ...(given && { given }) } : undefined;
 }
 /** Every state of the selected box, a new one, and that this box is there in all states of the one around it. */
-export function statesOfPicked(surface: Surface, field: Field): Item {
+export function statesOfPicked(surface: Surface, field: Pick<Field, "ask">): Item {
   const { picked = "", copy } = surface;
   const { cell, given } = pickedOn(surface) ?? {};
   const isHome = cell !== undefined && canHold(cell);

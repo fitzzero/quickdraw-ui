@@ -137,26 +137,35 @@ function namesOf(
   }
   return names;
 }
-/** All states of a page, or the one that it shows. From afar they go, as they do at the boxes on it. */
+/**
+ * All states of a page, or the one that it shows. Without its tab, nobody would get to what lies on top. So the states get
+ * shorter before a tab goes, and only as long as they have half of the room. From afar they go, as they do at the boxes.
+ */
 function statesBehind(
-  { name: path, glide }: Lies,
+  { name: path, glide, tops }: Lies,
   x: number,
   over: number,
   zoom: number,
   wideOf: (words: string) => number,
 ): readonly Named[] {
   const given = zoom < FAR ? undefined : statesAt(glide.part, 0);
-  for (const all of given && !given.isAgain ? waysToSay(given) : []) {
-    const line = inLine(all, { x, y: 0, high: LETTERS.line }, wideOf);
-    const last = line.at(-1)?.rect;
-    if (last && end(last, 0) <= over) {
-      return line.map((state) => {
-        const { wide, x: left } = state.rect;
-        return { path, says: state.words, left, room: wide, wide, state };
-      });
-    }
+  if (!given || given.isAgain) {
+    return [];
   }
-  return [];
+  const tabs = tops.reduce((sum, top) => sum + BETWEEN + TAB * 2 + wideOf(nameIn(top)), 0);
+  const lines = waysToSay(given).map((all) => inLine(all, { x, y: 0, high: LETTERS.line }, wideOf));
+  const fits = (line: readonly Word[] | undefined, to: number): boolean => {
+    const last = line?.at(-1);
+    return last !== undefined && end(last.rect, 0) <= to;
+  };
+  const least = lines.at(-1);
+  const line =
+    lines.find((one) => fits(one, over - Math.min(tabs, (over - x) / 2))) ??
+    (fits(least, over) ? least : undefined);
+  return (line ?? []).map((state) => {
+    const { wide, x: left } = state.rect;
+    return { path, says: state.words, left, room: wide, wide, state };
+  });
 }
 /** Those among the names above a page that show one of its states. */
 export const statesAmong = (titles: readonly Title[]): readonly Word[] =>
