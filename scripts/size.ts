@@ -5,7 +5,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { build } from "esbuild";
+import { build, type Plugin } from "esbuild";
 
 /** In KB. */
 interface Size {
@@ -15,7 +15,17 @@ interface Size {
 type Sizes = ReadonlyMap<string, Size>;
 
 /** What an app that only shows pages in the bones never loads: tools, and looks with more than flat colors. */
-const TOOLS = new Set(["./code", "./board", "./flesh", "./web/board", "./web/letters"]);
+const TOOLS = new Set([
+  ...["./code", "./board", "./flesh", "./web/board", "./web/letters", "./web/try"],
+]);
+/** Whatever a part only asks for later, with `import()`, counts for itself. */
+const withoutLater: Plugin = {
+  name: "without what comes later",
+  setup: ({ onResolve }) =>
+    onResolve({ filter: /./ }, ({ kind, path }) =>
+      kind === "dynamic-import" ? { path, external: true } : undefined,
+    ),
+};
 
 const read = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 /** All that this repository has in a folder, by the names under which an app imports it. */
@@ -39,6 +49,7 @@ async function measure(contents: string, resolveDir: string): Promise<Size> {
     format: "esm",
     target: "es2022",
     write: false,
+    plugins: [withoutLater],
   });
   const code = result.outputFiles[0]?.contents ?? new Uint8Array();
   return {

@@ -1,15 +1,25 @@
 // What an app downloads that only shows pages.
-import { build } from "esbuild";
-import { expect, it } from "vitest";
+import { build, type Plugin } from "esbuild";
+import { expect, it, vi } from "vitest";
 
-/** All files that end up in it. What it only asks for later isn't among them. */
+// Each of these reads some hundred files.
+vi.setConfig({ testTimeout: 60_000 });
+
+/** All files that end up in it. What it only asks for later, with `import()`, isn't among them. */
 async function loadedBy(file: string): Promise<readonly string[]> {
   const { metafile } = await build({
     ...{ entryPoints: [file], bundle: true, format: "esm", target: "es2022" },
-    ...{ write: false, metafile: true },
+    ...{ write: false, metafile: true, plugins: [withoutLater] },
   });
   return Object.keys(metafile.inputs);
 }
+const withoutLater: Plugin = {
+  name: "without what comes later",
+  setup: ({ onResolve }) =>
+    onResolve({ filter: /./ }, ({ kind, path }) =>
+      kind === "dynamic-import" ? { path, external: true } : undefined,
+    ),
+};
 it("does nothing with a browser before somebody calls it, because a server loads the same files", async () => {
   const parts = await Promise.all([
     import("@fitzzero/quickdraw-ui/web"),
@@ -23,6 +33,12 @@ it("loads nothing of a board", async () => {
   const files = await loadedBy("src/web/index.ts");
   expect(files).toContain("src/web/painter.ts");
   expect(files.filter((path) => path.includes("board") || path.includes("letters"))).toEqual([]);
+});
+it("a board only asks for what runs a page once somebody wants to try one", async () => {
+  const files = await loadedBy("src/web/board/index.ts");
+  expect(files).toContain("src/web/board/trying.ts");
+  expect(files.filter((path) => /web\/(try|play|twin)/.test(path))).toEqual([]);
+  expect(await loadedBy("src/web/try.ts")).toContain("src/web/play.ts");
 });
 it("loads nothing of a look with more than flat colors, while a page only has the bones", async () => {
   const files = await loadedBy("demo/chats/main.ts");
