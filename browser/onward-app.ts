@@ -16,7 +16,7 @@ import {
   toggle,
 } from "@fitzzero/quickdraw-ui/draw";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
-import { play } from "@fitzzero/quickdraw-ui/web";
+import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 
 export interface Person {
   readonly id: string;
@@ -55,6 +55,8 @@ export interface App {
   readonly answers: (() => void)[];
   /** All that code has heard, one after another. */
   readonly heard: string[];
+  /** From now on, the page is in a shadow root, as in an app with style sheets of its own. */
+  readonly moveIn: () => void;
 }
 
 const Desk = drawing({
@@ -135,7 +137,7 @@ let state: State = {
   people: "Ada Ben Cleo Dan Ella Finn Gia Hugo".split(" ").map((id) => ({ id })),
   ...{ canStop: false, closesLast: false, listens: true },
 };
-export const app: App = { set, after: 0, answers: [], heard: [] };
+export const app: App = { set, after: 0, answers: [], heard: [], moveIn };
 function set(change: Partial<State>): void {
   state = { ...state, ...change };
   playing.show(pageNow(state));
@@ -277,7 +279,14 @@ function deskWith(now: State): Filled {
   });
 }
 const root = document.getElementById("app") as HTMLElement;
-const playing = play(root, pageNow(state), {
-  ...{ skin: bones, isPlain: root.hasAttribute("data-plain") },
-});
+const playIn = (element: HTMLElement): Playing =>
+  play(element, pageNow(state), { skin: bones, isPlain: root.hasAttribute("data-plain") });
+let playing = playIn(root);
+function moveIn(): void {
+  playing.close();
+  const element = document.createElement("div");
+  element.style.height = "100%";
+  root.attachShadow({ mode: "open" }).append(element);
+  playing = playIn(element);
+}
 Object.assign(window, { app });

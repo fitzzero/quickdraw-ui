@@ -19,7 +19,8 @@ export interface Now {
 }
 export const now = (page: Page): Promise<Now> =>
   page.evaluate(() => {
-    const one = document.activeElement ?? document.body;
+    const outside = document.activeElement ?? document.body;
+    const one = outside.shadowRoot?.activeElement ?? outside;
     const isField = one instanceof HTMLInputElement;
     const isUsed = isField || one.matches("button,a,h1,h2");
     const name = one.getAttribute("aria-label") ?? one.textContent ?? "";
@@ -68,6 +69,13 @@ export const slow = (page: Page, after: number): Promise<void> =>
   page.evaluate((by) => {
     (window as unknown as Desk).app.after = by;
   }, after);
+/** With `slow(page, Infinity)`, the server only answers now, however long a busy machine has taken for all else. */
+export const answer = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    for (const one of (window as unknown as Desk).app.answers.splice(0)) {
+      one();
+    }
+  });
 /** What code has heard since somebody asked. */
 export const heard = (page: Page): Promise<readonly string[]> =>
   page.evaluate(() => (window as unknown as Desk).app.heard.splice(0));

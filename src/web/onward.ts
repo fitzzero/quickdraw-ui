@@ -137,8 +137,12 @@ export class Onward {
     const focused = focusedIn(root);
     const isLost = isNowhere(focused) || isGone(focused as Element);
     if (!(last && this.isLed(last, isLost ? null : focused)) && isLost) {
-      // Safari gives no focus to a button that somebody presses. It's gone all the same.
-      this.rest(had.length > 0 ? had : last && isGone(last.element) ? last.ways : []);
+      // Safari gives no focus to a button that somebody presses. It's gone all the same. But whoever is somewhere else, such as
+      // in the app around this page, stays there.
+      const ways = had.length > 0 ? had : last && isGone(last.element) ? last.ways : [];
+      if (ways.length > 0) {
+        this.rest(ways);
+      }
     }
   }
   /** Whether somebody is still at this element, because they are in something that has been opened from there. */
@@ -193,8 +197,11 @@ export class Onward {
   private isLed(last: Press, focused: Element | null): boolean {
     if (isField(last.given)) {
       // It has its field. Only the words can come a moment later, when the app has to ask for them as well.
-      this.last = focused === last.given ? last : undefined;
-      this.mark(last);
+      if (focused === last.given) {
+        this.mark(last);
+      } else {
+        this.last = undefined;
+      }
       return focused !== null;
     }
     // It can also be there again, as "Save" is when the server has said no.

@@ -2,6 +2,7 @@
 import { expect, type Page, test } from "playwright/test";
 import {
   always,
+  answer,
   asInSafari,
   button,
   expectNow,
@@ -84,13 +85,13 @@ always("code hears nothing when the press has taken the field away", async (page
       await expectNow(page, { on: "Edit" });
     }
   }
-  // Nor when that comes a moment later, because the app asks its server first. This one answers when the test says so.
+  // Nor when that comes a moment later, because the app asks its server first.
   await type(page);
-  await slow(page, 1e9);
+  await slow(page, Infinity);
   await button(page, "Save").click();
   await hears(page, ["Save"]);
   await expect(field(page, title)).toBeVisible();
-  await set(page, { is: "shown" });
+  await answer(page);
   await expect(field(page, title)).toBeHidden();
   await hears(page, []);
   // With the keys it's the same: the field goes with the one that somebody presses.
@@ -108,7 +109,7 @@ always("code hears nothing when the press has taken the field away", async (page
 always("when that has come to nothing, whatever somebody does next says it", async (page) => {
   await type(page);
   // This server never answers.
-  await slow(page, 1e9);
+  await slow(page, Infinity);
   await button(page, "Save").click();
   await pass(page, 3000);
   expect(await heard(page)).toEqual(["Save"]);
@@ -125,10 +126,11 @@ always("whatever comes with the field and goes with it belongs to it", async (pa
   // A new row brings both. The first one is still there until the server has answered.
   await set(page, { people: [{ id: "Zoe", draft: "Zoe" }] });
   await field(page, "Name").click();
-  await slow(page, 1e9);
+  await slow(page, Infinity);
   await button(page, "Done").click();
   await hears(page, ["Done Zoe"]);
-  await set(page, { people: [{ id: "Zoe" }] });
+  await answer(page);
+  await expect(field(page, "Name")).toBeHidden();
   await hears(page, []);
   // What always stands in a row goes nowhere, however new that is. So whoever presses it has left the field.
   await set(page, { things: ["Tea"] });

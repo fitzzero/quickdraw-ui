@@ -1,8 +1,10 @@
 // The focus goes where one goes on: whoever presses "Rename" can type, and after "Save" the keyboard is back there.
 import { expect, type Page, test } from "playwright/test";
 import type { Setter, State as Members } from "../demo/members/screen";
+import type { App } from "./onward-app";
 import {
   always,
+  answer,
   asInSafari,
   button,
   expectNow,
@@ -10,6 +12,7 @@ import {
   handsOf,
   HANDS,
   now,
+  open,
   pass,
   rowOf,
   set,
@@ -18,6 +21,7 @@ import {
 } from "./onward";
 
 type Hatch = Window & { set: Setter<Members> };
+type Desk = Window & { readonly app: App };
 
 test.use({ viewport: WINDOW, hasTouch: true });
 
@@ -154,7 +158,7 @@ test("somebody else takes away a row while one types in it, and nobody else gets
 // --- everything else that can go or come
 
 always("nobody is called back who has gone on in the meantime", async (page) => {
-  await slow(page, 300);
+  await slow(page, Infinity);
   const goes: Readonly<Record<string, () => Promise<unknown>>> = {
     "presses somewhere": () => page.mouse.click(200, 590),
     "presses something else": () => button(page, "Mute").click(),
@@ -168,7 +172,7 @@ always("nobody is called back who has gone on in the meantime", async (page) => 
   for (const [what, go] of Object.entries(goes)) {
     await button(page, "Edit").click();
     await go();
-    await pass(page, 300);
+    await answer(page);
     await expect(field(page, "Chat title"), what).toBeVisible();
     expect((await now(page)).isField, what).toBe(false);
     await set(page, { is: "shown" });
@@ -210,12 +214,12 @@ always(
     await page.keyboard.press("Enter");
     await pass(page, 300);
     await expectNow(page, { on: "Edit", hasRing: true });
-    // First there is only a button to stop it all, and then the field. This server only answers when the test says so.
-    await slow(page, 1e9);
+    // First there is only a button to stop it all, and then the field.
+    await slow(page, Infinity);
     await set(page, { canStop: true });
     await button(page, "Edit").click();
     await expectNow(page, { on: "Stop" });
-    await set(page, { is: "changing", draft: "Night walk" });
+    await answer(page);
     await expectNow(page, { on: "Chat title", marked: "Night walk" });
   },
 );
@@ -325,7 +329,7 @@ always("whatever is there again has it again", async (page) => {
   // Or the field would close as soon as somebody goes on to "Save".
   await set(page, { listens: false });
   await button(page, "Edit").click();
-  await slow(page, 1e9);
+  await slow(page, Infinity);
   await HANDS["the keyboard"](button(page, "Save"));
   await set(page, { is: "saving" });
   await expectNow(page, { on: "a box", hasRing: false });
@@ -369,6 +373,32 @@ always("as in Safari, where a button that one presses has no focus", async (page
   await expectNow(page, { on: "Name", marked: "Dan" });
 });
 
+always(
+  "in a shadow root as well, and whoever types in the app around it stays there",
+  async (page) => {
+    await page.evaluate(() => {
+      const own = document.createElement("input");
+      own.setAttribute("aria-label", "Somewhere else");
+      document.body.append(own);
+      (window as unknown as Desk).app.moveIn();
+    });
+    await button(page, "Edit").click();
+    await expectNow(page, { on: "Chat title", marked: "Night walk" });
+    await button(page, "Save").click();
+    await expectNow(page, { on: "Edit", hasRing: false });
+    await button(page, "Remove", "Cleo").click();
+    await expectNow(page, { on: "Remove", row: "Dan" });
+    // Others change the page meanwhile, also what lies on top of it.
+    await set(page, { sure: "Dan" });
+    await expectNow(page, { on: "Why" });
+    await field(page, "Somewhere else").focus();
+    for (const change of [{ why: "x" }, { sure: null }, { people: [] }]) {
+      await set(page, change);
+      await expectNow(page, { on: "Somewhere else" });
+    }
+  },
+);
+
 always("one sees where one goes on", async (page) => {
   await set(page, { step: 1 });
   await button(page, "Next").click();
@@ -377,6 +407,30 @@ always("one sees where one goes on", async (page) => {
   await button(page, "Back").click();
   await expectNow(page, { on: "Next" });
   await expect(button(page, "Next")).toBeInViewport({ ratio: 1 });
+});
+
+test("a row that gets it on its way glides on, and nothing scrolls for that", async ({ page }) => {
+  await open(page);
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  const list = page.locator(".v").first();
+  await list.evaluate((one) => one.scrollTo(0, 30));
+  await page.clock.runFor(500);
+  const topOf = async (name: string): Promise<number> =>
+    (await rowOf(page, name).locator(":scope>*").boundingBox())?.y ?? Number.NaN;
+  const [start, end] = [await topOf("Dan"), await topOf("Cleo")];
+  await button(page, "Remove", "Cleo").press("Enter");
+  await expectNow(page, { on: "Remove", row: "Dan" });
+  const tops = [start];
+  for (let time = 0; time < 3; time++) {
+    await page.clock.runFor(60);
+    tops.push(await topOf("Dan"));
+  }
+  // Each time, it's nearer to its place, and not there yet.
+  expect(tops).toEqual([...new Set(tops)].sort((one, other) => other - one));
+  expect(tops.at(-1)).toBeGreaterThan(end + 1);
+  await page.clock.runFor(300);
+  expect(await topOf("Dan")).toBeCloseTo(end, 0);
+  expect(await list.evaluate(({ scrollTop }) => scrollTop)).toBe(30);
 });
 
 test("a key that somebody holds down has pressed once", async ({ page }) => {

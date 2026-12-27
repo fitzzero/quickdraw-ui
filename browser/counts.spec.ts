@@ -49,6 +49,26 @@ test("one change is one picture", async ({ page }) => {
   await costs(page, () => page.keyboard.press("Enter"), PICTURE);
 });
 
+test("whoever goes on in a field costs one picture, and so does the way back", async ({ page }) => {
+  // The rows below one that goes would glide otherwise.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/members/index.html?shipped");
+  await expect(page.locator("canvas")).toBeVisible();
+  // With the keyboard, because a button that the mouse holds down is a picture as well.
+  const press = (key: string) => (): Promise<void> => page.keyboard.press(key);
+  await page.getByRole("button", { name: "Rename" }).nth(2).focus();
+  await rests(page);
+  await costs(page, press("Enter"), PICTURE);
+  await expect(page.getByRole("textbox", { name: "Name" })).toBeFocused();
+  await costs(page, press("Escape"), PICTURE);
+  await expect(page.getByRole("button", { name: "Rename" }).nth(2)).toBeFocused();
+  // Its row goes, and the next one has the focus.
+  await page.getByRole("button", { name: "Remove" }).nth(2).focus();
+  await rests(page);
+  await costs(page, press("Enter"), PICTURE);
+  await expect(page.getByRole("button", { name: "Remove" }).nth(2)).toBeFocused();
+});
+
 test("a new size of the window is one picture as well", async ({ page }) => {
   await openChats(page);
   const narrower = (): Promise<void> => page.setViewportSize({ width: 360, height: 700 });
