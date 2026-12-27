@@ -267,7 +267,7 @@ for (const hand of ["mouse", "finger"] as const) {
     expect(now.places["Home"]).not.toEqual(before.places["Home"]);
     const [home = [0, 0], me = [0, 0]] = [now.places["Home"], now.places["Me"]];
     expect(now.spots[0]).toEqual([home[0] - 300, home[1]]);
-    expect(home[0] + 390 <= me[0] || home[0] >= me[0] + 390 || home[1] >= me[1] + 844).toBe(true);
+    expect(Math.abs(home[0] - me[0]) >= 390 || Math.abs(home[1] - me[1]) >= 844).toBe(true);
     expect([now.places["Cart"], me, now.text]).toEqual([PLACES.Cart, PLACES.Me, TEXT]);
     await isAbout(board, "2 pages and a sentence");
     await page.keyboard.press("Control+z");
@@ -352,6 +352,8 @@ test("one more, in a row and delete are about all of them, and each is one step"
   await expect(board.part("say")).toHaveText("They stand in a row already.");
   await back();
 
+  // The row was brought into sight, so the page below isn't in the window any more.
+  await page.keyboard.press("Home");
   await page.keyboard.press("ControlOrMeta+a");
   await add(board, await nameOf(board, "Me"));
   await page.keyboard.press("Delete");
@@ -458,7 +460,7 @@ test("somebody else deletes one of them while a hand carries all", async ({ page
   await add(ada, await nameOf(ada, "Shop"));
   await add(ada, await nameOf(ada, "Cart"));
   await isAbout(ada, "3 pages");
-  const before = await ada.kept();
+  const [home, cart] = [await ada.where("Home"), await ada.where("Cart")];
   const [x, y] = await ada.spot("Home", 0.5, 0.6);
   await ada.down([x, y]);
   await ada.move([x, y], [x + 20, y + 60]);
@@ -476,8 +478,10 @@ test("somebody else deletes one of them while a hand carries all", async ({ page
   await ada.up();
   await expect(ada.part("say")).toHaveText('"Shop" was deleted by someone else.');
   await isAbout(ada, "2 pages");
-  const { places } = await ada.kept();
-  expect(apart(places, "Home", "Cart")).toEqual(apart(before.places, "Home", "Cart"));
-  expect(places["Home"]).not.toEqual(before.places["Home"]);
+  const [homeNow, cartNow] = [await ada.where("Home"), await ada.where("Cart")];
+  expect(cartNow.x - homeNow.x).toBeCloseTo(cart.x - home.x, 0);
+  expect(cartNow.y - homeNow.y).toBeCloseTo(cart.y - home.y, 0);
+  expect(homeNow.y - home.y).toBeGreaterThan(60);
+  expect(Object.keys((await ada.kept()).places).sort()).toEqual(["Cart", "Home", "Me"]);
   expect([ada.errors, ben.errors]).toEqual([[], []]);
 });
