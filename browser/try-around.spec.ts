@@ -410,5 +410,6 @@ const htmlOf = (page: Page): Promise<readonly string[]> =>
     const board = document.querySelector("#board")?.firstElementChild?.shadowRoot;
     return `${document.documentElement.outerHTML}\n${board?.innerHTML}`
       .replaceAll(/(<canvas[^>]*?) style="[^"]*"/g, "$1")
+      .replace(/(<canvas\b[^>]*><\/canvas>)<canvas\b[^>]*><\/canvas>/, "$1")
       .split("<");
   });
