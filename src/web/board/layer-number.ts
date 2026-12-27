@@ -1,6 +1,7 @@
 // How large a box is in one direction, as one reads and changes it in the editor. One types the number, goes up and down with
 // the arrows, or pulls the letter before it to the side. And the words behind it say what makes the box so large.
-import { type By, type Sized, saysBy } from "#board/about";
+import { type By, saysBy } from "#board/about";
+import type { AllSized } from "#board/about-all";
 import type { Kind } from "#bones/tree";
 import { FieldPart } from "#web/board/layer-field";
 import { make, type Wants } from "#web/board/layer-parts";
@@ -9,6 +10,11 @@ import { type Option, type Popup, rectOf } from "#web/board/popup";
 /** So much one press of an arrow changes a number, and so much with Shift. A hand pulls it in the same steps. */
 const [STEP, FINE] = [4, 1];
 export type Size = number | Exclude<By, "number">;
+/** How large one is, or several. */
+type Shown = Omit<AllSized, "from"> & Partial<AllSized>;
+/** What it says when several aren't equally large, or not for the same reason. */
+const DIFFERENT = "different";
+const wordOf = (by: By | undefined): string => (by === "number" ? "each its own" : DIFFERENT);
 
 export class NumberPart {
   readonly element: HTMLElement;
@@ -18,7 +24,9 @@ export class NumberPart {
   private readonly says: string;
   private readonly wants: Wants<Size>;
   private options: readonly Option[] = [];
-  private now = 0;
+  /** Several needn't be equally large. Then it goes up and down from the first one. */
+  private now: number | undefined;
+  private from = 0;
   /** What the keys or a hand have brought it to so far. */
   private tried: number | undefined;
 
@@ -49,11 +57,12 @@ export class NumberPart {
     });
     this.listen(zoom);
   }
-  show({ now, by, could }: Sized, kind: Kind | undefined): void {
+  show({ now, by, could, from = now ?? 0 }: Shown, kind: Kind | undefined): void {
     const { field, says, wants } = this;
-    this.now = now;
-    field.show(`${now}`);
-    const word = saysBy(by, kind);
+    [this.now, this.from] = [now, from];
+    field.show(this.words, DIFFERENT);
+    // Each of them can have a number of its own.
+    const word = by === undefined || now === undefined ? wordOf(by) : saysBy(by, kind);
     if (this.by.textContent !== word) {
       this.by.textContent = word;
     }
@@ -61,13 +70,16 @@ export class NumberPart {
     // Where nothing else could make it so large, there is nothing to choose.
     this.by.disabled = could.length < 2;
     this.options = could.map((one): Option => {
-      const to = one === "number" ? now : one;
+      const to = one === "number" ? this.from : one;
       return {
-        ...{ says: one === "number" ? `${now}` : saysBy(one, kind), isOn: one === by },
+        ...{ says: one === "number" ? `${to}` : saysBy(one, kind), isOn: one === by },
         onTry: (isThere) => wants.onTry(isThere ? to : undefined),
         onChoose: () => wants.onSet(to),
       };
     });
+  }
+  private get words(): string {
+    return this.now === undefined ? "" : `${this.now}`;
   }
   private type(words: string): void {
     const to = Math.round(Number.parseFloat(words.replace(",", ".")));
@@ -83,11 +95,11 @@ export class NumberPart {
   }
   /** All of that is one step for whoever takes it back. */
   private settle(): void {
-    const { tried, wants, now, field } = this;
+    const { tried, wants, field } = this;
     this.tried = undefined;
     if (tried !== undefined) {
       wants.onTry(undefined);
-      field.show(`${now}`);
+      field.show(this.words, DIFFERENT);
       field.forget();
       wants.onSet(tried);
     }
@@ -102,7 +114,7 @@ export class NumberPart {
     const way = { ArrowUp: 1, ArrowDown: -1 }[event.key];
     if (way !== undefined) {
       event.preventDefault();
-      this.go((this.tried ?? this.now) + way * (event.shiftKey ? FINE : STEP));
+      this.go((this.tried ?? this.from) + way * (event.shiftKey ? FINE : STEP));
     }
   }
   private listen(zoom: () => number): void {
@@ -110,7 +122,7 @@ export class NumberPart {
     let from: { readonly x: number; readonly now: number } | undefined;
     letter.addEventListener("pointerdown", (event) => {
       letter.setPointerCapture(event.pointerId);
-      from = { x: event.clientX, now: this.now };
+      from = { x: event.clientX, now: this.from };
     });
     letter.addEventListener("pointermove", ({ clientX, shiftKey }) => {
       if (from) {

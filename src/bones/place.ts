@@ -1,5 +1,5 @@
 // What a place such as "top right" says in each direction, and how big a page is.
-import type { Box, Kind, Place } from "#bones/tree";
+import { type Box, isPart, type Kind, type Place } from "#bones/tree";
 
 /** 0 is across the screen, 1 is down. */
 export type Way = 0 | 1;
@@ -19,10 +19,12 @@ export function sitsAt(place: Place | undefined, way: Way): Sits {
   return words.includes("middle") ? "middle" : "fill";
 }
 
+/** No page or part of a back end is narrower than this. */
+export const PART_WIDE = 200;
 /** How big a page is at least. A screen without a size is a phone. */
 export const leastOf = ({
   kind,
-  wide = 390,
+  wide = isPart(kind) ? PART_WIDE : 390,
   high = kind === "screen" ? 844 : 0,
 }: Box): { readonly wide: number; readonly high: number } => ({ wide, high });
 

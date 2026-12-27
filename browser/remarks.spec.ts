@@ -75,11 +75,9 @@ async function open(
   await page.setViewportSize(WINDOWS[hand]);
   return Board.together(page, PAGE, isFinger);
 }
-/** With whatever this hand is. */
+/** With whatever this hand is, once the part stands still. */
 async function press(board: Board, part: Locator): Promise<void> {
-  await expect(part).toBeVisible();
-  const { x, y, wide, high } = await rectOf(part);
-  await board.press([x + wide / 2, y + high / 2]);
+  await board.pressOn(part);
 }
 /** So long a remark is open at least. */
 const LONG = 4000;

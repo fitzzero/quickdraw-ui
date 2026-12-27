@@ -1,0 +1,4 @@
+- **A part of a back end without a width is as wide as its name and what is in it need, and at least 200 pixels** instead of 390. Layout, the editor, rows, arrows and whoever pulls a new part agree on that size.
+- **"Whole board" and following somebody keep pages and what an agent points at clear of the die** when there is room beside it or above it.
+- **Looking from one side of the die to the next fits pages that somebody else has added or moved meanwhile,** and the way back to the front still ends where it began.
+- **When a board loses its graphics card for more than a second, or can't get a new context, it says so and asks to open the page again,** and clears the message if the card comes back. While somebody tries a page and the board lets go of the card on purpose, nothing is said.

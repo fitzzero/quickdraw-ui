@@ -22,7 +22,10 @@ export interface Tool {
   readonly thing?: Thing;
   readonly hints: readonly Hint[];
 }
-const SELECT: Tool = { icon: "pick", says: "Select", keys: "v", does: "select", hints: [] };
+const SELECT: Tool = {
+  ...{ icon: "pick", says: "Select", keys: "v", does: "select" },
+  hints: [["Shift", "takes several"]],
+};
 const HAND: Tool = {
   ...{ icon: "hand", says: "Hand", keys: "h", does: "push" },
   hints: [

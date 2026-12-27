@@ -31,7 +31,8 @@ export const LAYER_STYLE = `
 .layer .top { display: flex; align-items: center; gap: 6px; }
 .layer .top i { display: flex; }
 .layer .top > :last-child { margin-left: auto; }
-.layer .called { font-weight: 650; font-size: 14px; }
+.layer .called, .layer .count { font-weight: 650; font-size: 14px; }
+.layer .count { padding: 7px 9px; }
 .layer .address { display: flex; align-items: center; gap: 2px; margin: -7px 0 -3px; padding-left: 2px; color: var(--soft); }
 .layer .address code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11px/16px ui-monospace, monospace; }
 .layer .address svg { width: 14px; height: 14px; }
@@ -62,6 +63,7 @@ export const LAYER_STYLE = `
 .stands > div:last-child button { height: 28px; padding: 0 5px; font-size: 12px; }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .layer .chips button { height: 27px; padding: 0 10px; border-radius: 14px; box-shadow: inset 0 0 0 1px ${LINE}; }
+.layer [aria-pressed="mixed"]::after { content: "different"; color: var(--soft); font-size: 11px; }
 .looks { display: flex; flex-wrap: wrap; gap: 5px; }
 .looks > .chips { display: contents; }
 .layer .looks input { flex: 1 1 76px; height: 27px; border-radius: 14px; }

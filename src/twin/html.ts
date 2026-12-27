@@ -2,7 +2,7 @@
 // always. One that isn't there right now is hidden. This file only writes text and knows no
 // browser, so a build or a server can use it too.
 import type { Sits } from "#bones/place";
-import { isUsed } from "#bones/tree";
+import { isUsed, type Kind } from "#bones/tree";
 import { isLong } from "#engine/list";
 import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf } from "#engine/given";
 import { type Cell, type Cells, isLifted, isScroller, nameOf, type Page } from "#engine/page";
@@ -16,6 +16,8 @@ interface Writing {
   readonly rowsOf: RowsOf;
   /** The number of the page's title. All others come after it. */
   readonly title: number;
+  /** The number of the box called Main, if the page has one. */
+  readonly main: number;
   readonly isRow: boolean;
 }
 
@@ -23,11 +25,12 @@ interface Writing {
 export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf): string {
   const isTitle = (cell: Cell): boolean => cell.box.kind === "title" && !isInLifted(cells, cell);
   const title = cells.find(isTitle)?.id ?? -1;
-  return boxHtml({ part, rowsOf, title, isRow: false }, first(part.list));
+  const main = cells.find((cell) => isMain(cells, cell))?.id ?? -1;
+  return boxHtml({ part, rowsOf, title, main, isRow: false }, first(part.list));
 }
 /** One row of a list that has so many. */
 export function rowHtml(part: Part, rowsOf: RowsOf, list: Cell, count: number): string {
-  const inside = boxHtml({ part, rowsOf, title: -1, isRow: true }, first(part.list));
+  const inside = boxHtml({ part, rowsOf, title: -1, main: -1, isRow: true }, first(part.list));
   return `<div class="r" role="listitem"${written(placeOf(part, list, count))}>${inside}</div>`;
 }
 /** Which row it is, and of how many. A browser counts only those that exist. */
@@ -45,6 +48,16 @@ const isInLifted = (cells: readonly Cell[], cell: Cell): boolean => {
   const around = cells[cell.up];
   return isLifted(cell) || (around !== undefined && isInLifted(cells, around));
 };
+const isInMany = (cells: readonly Cell[], cell: Cell): boolean => {
+  const around = cells[cell.up];
+  return cell.box.many === true || (around !== undefined && isInMany(cells, around));
+};
+const isMain = (cells: readonly Cell[], cell: Cell): boolean =>
+  cell.up >= 0 &&
+  cell.box.name === "Main" &&
+  (cell.box.kind === undefined || cell.box.kind === "screen") &&
+  !isInLifted(cells, cell) &&
+  !isInMany(cells, cell);
 
 const MARKS: Readonly<Record<string, string>> = {
   "&": "&amp;",
@@ -72,20 +85,32 @@ function boxHtml(writing: Writing, cell: Cell): string {
   const inside = cell.holds ? insideOf(writing, cell) : wrap(cell, wordsIn(writing, cell));
   return `${start}${inside}</${tag}>`;
 }
-function tagOf({ id, up, box, holds, isShared }: Cell, { title, isRow }: Writing): string {
+const SIMPLE_TAGS: Partial<Record<Kind, string>> = {
+  button: "button",
+  toggle: "button",
+  link: "a",
+};
+const screenTag = (up: number, main: number): string =>
+  up >= 0 ? "section" : main < 0 ? "main" : "div";
+function tagOf({ id, up, box, holds, isShared }: Cell, { title, main, isRow }: Writing): string {
+  if (id === main) {
+    return "main";
+  }
+  if (!box.kind) {
+    return "div";
+  }
+  const simple = SIMPLE_TAGS[box.kind];
+  if (simple) {
+    return simple;
+  }
   switch (box.kind) {
     case "screen":
-      return up < 0 ? "main" : "section";
+      return screenTag(up, main);
     case "title":
       return holds ? "div" : id === title ? "h1" : "h2";
     case "text":
       // Whoever copies two rows gets two lines. Between two paragraphs, there would be an empty one.
       return holds ? "div" : isRow ? "span" : "p";
-    case "button":
-    case "toggle":
-      return "button";
-    case "link":
-      return "a";
     case "field":
       // Where it shares the rest, its room stands one step further in, as for every other box.
       return isShared || holds ? "div" : "input";

@@ -7,6 +7,7 @@ import { look } from "#web/board/commands";
 import { DrawArrow } from "#web/board/draw-arrow";
 import type { Field } from "#web/board/field";
 import { zoomBy, zoomTo } from "#web/board/foot";
+import { lyingOn } from "#web/board/lying";
 import { isFind, turnPages } from "#web/board/pages";
 import type { Surface } from "#web/board/surface";
 
@@ -74,11 +75,17 @@ function takeForView(key: string, surface: Surface): boolean {
 }
 /** The same with Ctrl, or with Cmd on a Mac. */
 function takeWithCtrl(event: KeyboardEvent, surface: Surface): boolean {
-  const { canDraw, picked } = surface;
+  const { canDraw, picked, several } = surface;
   const key = event.key.toLowerCase();
+  if (key === "a" && !event.shiftKey) {
+    surface.tools.rest();
+    surface.take(lyingOn(surface).map(({ name }) => name));
+    return true;
+  }
   const isBack = canDraw && (key === "z" || key === "y");
   // With nothing selected, this key belongs to the browser.
-  const isCopy = canDraw && key === "d" && !event.shiftKey && picked !== undefined;
+  const isSelected = picked !== undefined || several.length > 0;
+  const isCopy = canDraw && key === "d" && !event.shiftKey && isSelected;
   if (isBack) {
     surface.undo(event.shiftKey || key === "y");
   } else if (isCopy) {
@@ -87,24 +94,31 @@ function takeWithCtrl(event: KeyboardEvent, surface: Surface): boolean {
   return isBack || isCopy;
 }
 function takePlain(key: string, surface: Surface, field: Field): boolean {
-  const { tools, picked, selected, canDraw } = surface;
+  const { tools, picked, selected, isAdding, canDraw } = surface;
   if (key === "Escape") {
+    // Of several, it lets go all at once.
+    surface.isAdding = false;
     surface.pick((picked && around(picked)) || undefined);
-    return selected !== undefined;
+    return selected !== undefined || isAdding;
   }
   if (selected !== undefined && canDraw && (key === "Delete" || key === "Backspace")) {
     remove(surface);
     return true;
   }
-  if (key === "Enter" && tools.now.does === "try") {
+  return (key === "Enter" && enter(surface, field)) || tools.chooseBy(key);
+}
+/** Tries the selected page, or goes into the words of one box. Says whether there was anything to do. */
+function enter(surface: Surface, field: Field): boolean {
+  const { tools, picked, selected, several, canDraw } = surface;
+  if (tools.now.does === "try") {
     surface.ears.tryPage?.(picked);
     return true;
   }
-  if (selected !== undefined && canDraw && key === "Enter") {
-    write(surface, field);
-    return true;
+  if (selected === undefined || several.length > 0 || !canDraw) {
+    return false;
   }
-  return tools.chooseBy(key);
+  write(surface, field);
+  return true;
 }
 function write({ picked, selected = "" }: Surface, field: Field): void {
   if (picked === undefined) {

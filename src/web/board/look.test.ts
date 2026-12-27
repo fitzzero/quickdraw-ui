@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 import { anyBoard, type Board } from "#board/boards";
 import { MEANS, widths } from "#board/fixture";
-import type { Rect } from "#board/rect";
+import { common, type Rect } from "#board/rect";
 import { Dice } from "#board/robot";
 import { Room } from "#board/room";
-import { onPane, type Pane, type View } from "#board/view";
+import { onPane, type Pane, rectOnPane, type View } from "#board/view";
 import { look, lookFirst, rowsOn } from "#web/board/look";
 import { rectOn } from "#web/board/sheets";
 import { Surface } from "#web/board/surface";
@@ -104,6 +104,25 @@ it("goes no further away for a remark that is longer than a phone is wide", () =
     return surface.goal?.zoom ?? 0;
   };
   expect(zoomWith([{ says, at: [0, -120] }])).toBeCloseTo(zoomWith([]), 2);
+});
+
+it("keeps the whole board clear of the die when the pages fit beside or above it", () => {
+  const pane: Pane = { wide: 1440, high: 810, top: 86, bottom: 26, side: 24 };
+  const die: Rect = { x: 1332, y: 706, wide: 96, high: 92 };
+  const pages = [0, 1, 2].map((k) => ({
+    name: `P${k}`,
+    x: k * 580,
+    y: 0,
+    wide: 390,
+    high: 844,
+  }));
+  const surface = surfaceWith({ pages, words: [] }, pane);
+  surface.die = () => die;
+  look(surface, "all");
+  const goal = surface.goal as View;
+  for (const sheet of surface.sheets.all) {
+    expect(common(rectOnPane(goal, pane, rectOn(sheet)), die)).toBe(0);
+  }
 });
 
 /** Pages in rows, and each row has a heading at its left. */

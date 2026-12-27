@@ -29,14 +29,11 @@ interface Shown extends Held {
 interface Was {
   readonly view: View;
   readonly turn: Turn;
+  /** The window as it was before turning, and as the editor has left it now. */
+  readonly origin: Pane;
   readonly pane: Pane;
   /** How near one was from the front. No side is nearer than that. */
   readonly nearest: number;
-  /**
-   * What the bar and the like don't cover stays clear of them. And whatever was only in the window, below those or at its
-   * edges, stays in the window.
-   */
-  readonly shown: readonly Shown[];
 }
 /** A sentence can get larger when the view goes away for it. After so many rounds, nobody sees a difference. */
 const ROUNDS = 3;
@@ -48,6 +45,8 @@ export class Kept {
   share = 1;
   private readonly surface: Surface;
   private was: Was | undefined;
+  private shown: readonly Shown[] = [];
+  private stamp: readonly unknown[] = [];
   /** What came of it. When one looks from elsewhere, somebody has moved the view. */
   private last: View | undefined;
   /** The view on the way of a turn that goes on by itself. It goes straight there, so nothing gets larger in between. */
@@ -152,7 +151,8 @@ export class Kept {
   }
   /** The nearest one to this in which everything is in sight. */
   private fit(view: View, turn: Turn): View {
-    const { shown = [], pane = this.surface.pane } = this.was ?? {};
+    const shown = this.currentShown();
+    const pane = this.was?.pane ?? this.surface.pane;
     const camera = cameraFor(turn, pane);
     const isAnySaid = shown.some(({ sentences }) => sentences.size > 0);
     let found = view;
@@ -168,16 +168,31 @@ export class Kept {
   }
 
   private remember(view: View, turn: Turn, share: number): void {
-    const { surface } = this;
-    const { pane } = surface;
-    const camera = cameraFor(turn, pane);
-    const clear = shownIn(clearIn(pane), surface, view, camera);
-    const { wide, high } = pane;
-    const all = shownIn({ x: 0, y: 0, wide, high }, surface, view, camera);
-    // Mostly nothing goes on behind a bar. Then what stays clear of those stays in the window as well.
-    const shown = isAllIn(all, clear) ? [clear] : [clear, all];
-    this.was = { view, turn, pane, nearest: view.zoom / share, shown };
+    const { pane } = this.surface;
+    this.was = { view, turn, origin: pane, pane, nearest: view.zoom / share };
+    this.stamp = [];
     [this.last, this.share, this.isFlying] = [view, share, false];
+  }
+  /** What stands in the window that one began from, as the board is now. */
+  private currentShown(): readonly Shown[] {
+    const { was, surface, stamp } = this;
+    if (!was) {
+      return [];
+    }
+    const now = [
+      was.view,
+      was.turn,
+      was.origin,
+      surface.sheets.all,
+      surface.sentences.all,
+      ...surface.sheets.all.map(({ place }) => place),
+    ];
+    const isSame = now.length === stamp.length && now.every((one, k) => one === stamp[k]);
+    if (!isSame) {
+      this.shown = shownOf(was, surface);
+      this.stamp = now;
+    }
+    return this.shown;
   }
 }
 /** So much of the way from one view to the other. */
@@ -219,9 +234,18 @@ const isAllIn = (all: Shown, clear: Shown): boolean =>
     return points.length === others.length && points.every(isSame);
   });
 
+function shownOf({ view, turn, origin: pane }: Was, surface: Surface): readonly Shown[] {
+  const camera = cameraFor(turn, pane);
+  const clear = shownIn(clearIn(pane), pane, surface, view, camera);
+  const { wide, high } = pane;
+  const all = shownIn({ x: 0, y: 0, wide, high }, pane, surface, view, camera);
+  // Mostly nothing goes on behind a bar. Then what stays clear of those stays in the window as well.
+  return isAllIn(all, clear) ? [clear] : [clear, all];
+}
 function shownIn(
   room: Rect,
-  { pane, sheets, sentences }: Surface,
+  pane: Pane,
+  { sheets, sentences }: Surface,
   view: View,
   camera: Camera,
 ): Shown {

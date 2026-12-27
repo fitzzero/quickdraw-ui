@@ -7,7 +7,8 @@ export interface Chip<T extends string> {
   readonly says: string;
   /** What that means, where the word alone doesn't say so. */
   readonly means?: string;
-  readonly isOn: boolean;
+  /** Of several, it can be on for only some. */
+  readonly isOn: boolean | "different";
   readonly isOff?: boolean;
   /** It's about a color, as CSS writes that. The style shows it. */
   readonly color?: string;
@@ -36,7 +37,7 @@ export class ChipsPart<T extends string> {
         if (color !== undefined) {
           chip.style.setProperty("--own", color);
         }
-        chip.setAttribute("aria-pressed", String(isOn));
+        chip.setAttribute("aria-pressed", isOn === "different" ? "mixed" : String(isOn));
         chip.setAttribute("aria-disabled", String(isOff));
         return chip;
       }),

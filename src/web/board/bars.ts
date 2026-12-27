@@ -117,7 +117,9 @@ export class Bars {
       rect.y - OUT - high,
     );
     const below = end(rect, 1) + OUT;
-    const isAbove = above >= pane.top - LINE;
+    // Nor does it lie over the line about the tool, as long as that says something.
+    const top = Math.max(pane.top - LINE, this.tip.offsetTop + this.tip.offsetHeight);
+    const isAbove = above >= top;
     const isBelow = below <= pane.high - pane.bottom - high;
     const last = pane.wide - (pane.right ?? 0) - EDGE - wide;
     const beside = offsetLeft + offsetWidth + EDGE;

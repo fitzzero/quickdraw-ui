@@ -13,7 +13,7 @@ for (let k = 0; k < TESTS; k++) {
   test(`after any change a page is what a new one would be, and its boxes keep their elements: ${k + 1}`, async ({
     page,
   }) => {
-    await page.goto("/tried/index.html");
+    await page.goto("/tried/index.html?empty");
     const all = await page.evaluate(
       ([from, seeds, steps]) => {
         const { tried } = window as unknown as Tried;

@@ -515,7 +515,7 @@ test("from afar, arrows are thinner, with smaller heads, and paler unless select
   await board.button("Further away").click();
   await board.button("Further away").click();
   const near = await measureArrow();
-  expect(near.serviceWide).toBeGreaterThan(150);
+  expect(near.serviceWide).toBeGreaterThan(120);
 
   // Now view the whole wide back end (~30px wide services).
   await board.button("Whole board").click();

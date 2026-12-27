@@ -9,6 +9,16 @@ import type { Lies } from "#board/rows";
 import type { Change } from "#bones/act";
 import { entryAt } from "#bones/address";
 import { change } from "#bones/change";
+import type { Tree } from "#bones/tree";
+
+/** The board with the new pages in it, what each of them is called there by its name in the text, and that text's drawing. */
+export interface Now {
+  readonly after: Tree;
+  readonly called: ReadonlyMap<string, string>;
+  readonly drawn: Tree;
+}
+/** Where its pages go, and what comes along with them. So it says what of a drawing one selects then. */
+export type Lay = (now: Now) => Required<Pick<Drawn, "beside" | "takes">>;
 
 /** What such a drawing does, or what is wrong with it. Nothing comes back when it's another kind of text. */
 export function byBoxes(
@@ -16,25 +26,38 @@ export function byBoxes(
   text: string,
   isMarked: boolean,
   target: Target,
+  lay?: Lay,
 ): Drawn | Says | undefined {
   const read = readFor(lies.tree, text);
   if (!isDrawing(read, isMarked)) {
     return undefined;
   }
-  return read.wrong.length > 0 ? { says: sayWrong(text, read.wrong) } : draw(lies, read, target);
+  return read.wrong.length > 0
+    ? { says: sayWrong(text, read.wrong) }
+    : draw(lies, read, target, { lay });
 }
 
 /** The same for what was copied on a board, as it stands there. It counts when all that it names is here as well. */
-export function byOwn(lies: Lies, own: string, target: Target): Drawn | undefined {
+export function byOwn(lies: Lies, own: string, target: Target, lay?: Lay): Drawn | undefined {
   const read = readFor(lies.tree, own);
-  const made = read.wrong.length === 0 && read.raw.length > 0 && draw(lies, read, target, true);
+  const isRight = read.wrong.length === 0 && read.raw.length > 0;
+  const made = isRight && draw(lies, read, target, { lay, isOwn: true });
   return made && "changes" in made ? made : undefined;
 }
 
-function draw(lies: Lies, read: Read, { at, into, states }: Target, isOwn = false): Drawn | Says {
+interface How {
+  readonly lay?: Lay | undefined;
+  readonly isOwn?: boolean;
+}
+function draw(
+  lies: Lies,
+  read: Read,
+  { at, into, behind, states }: Target,
+  { lay, isOwn = false }: How,
+): Drawn | Says {
   const { tree } = lies;
   const { boxes, arrows } = read.tree;
-  const aim = { into, below: pageAt(lies, at), states };
+  const aim = { into, behind, below: pageAt(lies, at), states };
   const homes = boxes.map((box) => homeFor(tree, box, read, aim));
   const paths = pathsFor(tree, boxes, homes);
   const moved = new Map(boxes.map(({ name }, k) => [name, paths[k] ?? ""]));
@@ -59,6 +82,8 @@ function draw(lies: Lies, read: Read, { at, into, states }: Target, isOwn = fals
     return { says: `Nothing is drawn: ${wrong[0].what}` };
   }
   const pages = paths.filter((path) => !path.includes("."));
-  const beside = pages.length > 0 ? { places: placesFor(lies, after, pages, at) } : {};
-  return { changes, beside, ...(paths[0] !== undefined && { picks: paths[0] }) };
+  const came = pages.length > 0 ? lay?.({ after, called: moved, drawn: read.tree }) : undefined;
+  const places = came || pages.length === 0 ? {} : { places: placesFor(lies, after, pages, at) };
+  const picks = paths[0] !== undefined && { picks: paths[0] };
+  return { changes, beside: came?.beside ?? places, takes: came?.takes ?? paths, ...picks };
 }

@@ -97,7 +97,7 @@ test("a thin line says why, and Alt lets go of all of it while the hand holds st
 }) => {
   const board = await Board.with(page, PAGES, PLACES);
   await allOf(board);
-  await expect(board.part("tip")).toBeHidden();
+  await expect(board.part("tip")).toHaveText("Shift takes several");
   const { x, y, wide } = await board.where("Home");
   const between: Point = [x + wide + 14, y];
   expect(await isLined(page, between)).toBe(false);

@@ -43,13 +43,19 @@ export interface Room {
   readonly high: number;
   /** The page grows when there is more in it, as on a board: nobody can draw below a fold. */
   readonly isLeast?: boolean;
+  /** It also grows wider for what is in it, as a part of a back end without a width does. */
+  readonly canWiden?: boolean;
 }
 
 /** Puts the size and the place of every box into the part, and into the parts of its rows. */
-export function layOut(part: Part, ruler: Ruler, { wide, high, isLeast = false }: Room): void {
+export function layOut(
+  part: Part,
+  ruler: Ruler,
+  { wide, high, isLeast = false, canWiden = false }: Room,
+): void {
   const layout = new Layout(ruler);
   const page = layout.read(part, cellAt(part.list, 0));
-  layout.widen(page, wide);
+  layout.widen(page, canWiden ? Math.ceil(Math.max(wide, layout.natural(page))) : wide);
   const needed = layout.need(page);
   const isGrown = isLeast && needed > high;
   layout.place(page, 0, 0, isGrown ? needed : high, !isGrown);
@@ -162,7 +168,7 @@ class Layout {
     return padsOf(cell, 0) + (isScroller(cell) && cell.along === 1 ? this.bar : 0);
   }
   /** How wide a box is by itself. */
-  private natural(node: Node): number {
+  natural(node: Node): number {
     const { part, cell, kids } = node;
     const isOpen = takesRest(node, 0);
     if (!isOpen && cell.size[0] >= 0) {

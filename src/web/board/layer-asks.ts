@@ -1,12 +1,15 @@
 // What the editor asks for: a change of the selected box, or another of its states. While somebody only thinks about it, the
 // board shows what it would be like.
+import { changesForAll } from "#board/about-all";
 import { changesFor } from "#board/adjust";
 import { numberOf, statesAt } from "#board/lay";
 import { turnsTo } from "#board/states";
 import type { Ask } from "#web/board/layer-lines";
 import { changed, Preview, turned } from "#web/board/preview";
+import { onesOf } from "#web/board/several-items";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import { isInSight } from "#web/board/where-seen";
 
 /** The selected box, and the page that it's on. */
 function boxOf(surface: Surface): readonly [path: string, sheet: Sheet] | undefined {
@@ -24,33 +27,45 @@ export function lookAgain(surface: Surface): void {
 }
 /** The board shows what it would be like. */
 export function look(surface: Surface, ask: Ask | undefined): void {
-  const [path, sheet] = boxOf(surface) ?? [];
   surface.plan = undefined;
-  if (ask && sheet && path !== undefined) {
-    if (ask.do === "look") {
-      const state = stateFor(sheet, path, ask.at);
-      surface.plan = new Preview(turned(sheet, path, state), path, sheet);
-    } else {
-      const changes = changesFor(sheet.laid, path, ask);
-      surface.plan =
-        changes.length > 0 ? new Preview(changed(sheet, path, changes), path, sheet) : undefined;
-    }
-  }
+  surface.plan = ask && (surface.several.length > 0 ? lookAll : lookOne)(surface, ask);
   surface.ears.wake();
+}
+function lookOne(surface: Surface, ask: Ask): Preview | undefined {
+  const [path, sheet] = boxOf(surface) ?? [];
+  if (!sheet || path === undefined) {
+    return undefined;
+  }
+  if (ask.do === "look") {
+    return new Preview([turned(sheet, path, stateFor(sheet, path, ask.at))], surface, [sheet]);
+  }
+  const changes = changesFor(sheet.laid, path, ask);
+  return changes.length > 0
+    ? new Preview(changed([sheet], changes, path), surface, [sheet])
+    : undefined;
+}
+/** Only pages that one sees have to show it, from wherever one looks. */
+function lookAll(surface: Surface, ask: Ask): Preview | undefined {
+  const all = onesOf(surface);
+  const changes = ask.do === "look" ? [] : changesForAll(all, ask);
+  const pages = new Set(all.map(({ path }) => path.split(".")[0]));
+  const seen = surface.sheets.all.filter(({ name }) => pages.has(name) && isInSight(surface, name));
+  return changes.length > 0 ? new Preview(changed(seen, changes), surface, seen) : undefined;
 }
 export function set(surface: Surface, ask: Ask): void {
   const [path, sheet] = boxOf(surface) ?? [];
+  const all = onesOf(surface);
   surface.plan = undefined;
-  if (!sheet || path === undefined) {
-    return;
-  }
   if (ask.do === "look") {
-    surface.choose(path, stateFor(sheet, path, ask.at));
+    if (sheet && path !== undefined) {
+      surface.choose(path, stateFor(sheet, path, ask.at));
+    }
   } else {
-    const changes = changesFor(sheet.laid, path, ask);
+    const one = sheet && path !== undefined ? changesFor(sheet.laid, path, ask) : [];
+    const changes = all.length > 0 ? changesForAll(all, ask) : one;
     if (changes.length > 0 && surface.make(changes)) {
       // What lies on top of a page now, or doesn't any more, stays in sight.
-      surface.pick(surface.picked);
+      surface.take(surface.names);
     }
   }
   surface.ears.wake();
