@@ -226,7 +226,8 @@ class Player implements Stage {
   // --- the picture
 
   private start(): void {
-    if (this.over.signal.aborted || this.painter) {
+    // Phones have room for only a few of them. Where the browser draws, nobody needs one.
+    if (this.over.signal.aborted || this.painter || this.isPlain) {
       return;
     }
     this.painter = newPainter(this.canvas, {
@@ -415,6 +416,7 @@ class Player implements Stage {
   }
   setPlain(isPlain: boolean): void {
     this.isPlain = isPlain;
+    this.start();
     this.frame();
   }
   measure(): void {

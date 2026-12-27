@@ -1,4 +1,67 @@
-// A page that somebody tries while its drawing changes. Tests do that by hand, through `tried` in the console.
+// A page that somebody tries, without a board around it, while its drawing changes. Tests do that by hand, through `tried` in
+// the console. On its own it shows a small shop.
+import { change, readText } from "@fitzzero/quickdraw-ui/bones";
+import { now } from "@fitzzero/quickdraw-ui/board";
+import { bones } from "@fitzzero/quickdraw-ui/skin";
+import { type Try, type Tried, tryPage } from "@fitzzero/quickdraw-ui/web/try";
 import { redraw } from "./redrawn";
 
-Object.assign(window, { tried: { redraw } });
+const SHOP = `Shop: screen, 390 x 844
+  Head: row, 60 high
+    Title: title "The shop", rest
+    Bag: button "Bag"
+  Search: field "Search the shelves"
+  Goods: rest, scrolls
+    Item: row, 76 high, many, only in filled
+      Name: text "Tea from the hills", rest
+      Buy: button "Buy"
+    Empty: text "Nothing on the shelves.", only in empty
+  Foot: row
+    Call: button "Call us"
+    Help: link "Help"
+  Sure: over Shop, middle, 300 wide
+    Ask: title "Put it into the bag?"
+    Yes: button "Yes, please"
+    No: button "No"
+
+Bag: screen, 390 x 844
+  Back: button "Back"
+  List: text "One tea from the hills."
+  Gift: switch "It's a present"
+  Name: field "Your name"
+  Pay: button "Pay"
+
+Orders: database
+
+Buy -> Sure: opens
+No -> Sure: closes
+Yes -> Shop: goes back
+Shop.Bag -> Bag: opens
+Shop.Head.Bag -> Bag: goes there
+Bag.Back -> Shop: goes back
+Bag.Pay -> Orders: writes to
+`;
+let tree = readText(SHOP).tree;
+let page: Tried | undefined;
+const element = document.getElementById("page") as HTMLElement;
+const tried = {
+  redraw,
+  /** Tries a page of this drawing. */
+  open: (text: string, name: string, how: Partial<Try> = {}): void => {
+    page?.close();
+    ({ tree } = readText(text));
+    page = tryPage(element, { tree, page: name, skin: bones, ...how });
+  },
+  /** Somebody else changes the drawing. Says what they couldn't do, and whether the page is still there. */
+  draw: (lines: string): readonly [wrong: readonly string[], isThere: boolean | undefined] => {
+    const { tree: next, moved, wrong } = change(tree, lines);
+    tree = next;
+    return [wrong.map(({ what }) => what), page?.show(tree, (path) => now(path, moved))];
+  },
+  at: () => page?.at(),
+  close: () => page?.close(),
+};
+Object.assign(window, { tried });
+if (!location.search.includes("empty")) {
+  tried.open(SHOP, "Shop", { onLeave: () => page?.close() });
+}

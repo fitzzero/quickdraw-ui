@@ -71,6 +71,10 @@ export class Trial {
   get at(): string {
     return this.pages.at(-1) ?? "";
   }
+  /** So many pages one has come through to get here. */
+  get depth(): number {
+    return this.pages.length;
+  }
   /** The page, with all that somebody has done to it. */
   filled(): Filled {
     const { drawn, at } = this;

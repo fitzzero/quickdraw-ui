@@ -1,2 +1,52 @@
+// Tries a page of a drawing, although no code is behind it. The page fills an element, as large as somebody has drawn it, and
+// it works: a press follows its arrow, a field can be typed in, a switch turns, and a list scrolls. Nothing of that changes
+// the drawing. A board only loads this once somebody wants to try something.
+import type { Rect } from "#board/rect";
+import type { Tree } from "#bones/tree";
+import type { Skin } from "#skin/skin";
+import type { Follow } from "#twin/trial";
+import { TriedPage } from "#web/try/page";
+
 export { later } from "#twin/later";
 export { type Step, stepsFrom } from "#twin/steps";
+export type { Follow } from "#twin/trial";
+
+export interface Try {
+  readonly tree: Tree;
+  /** The name of a page, or the address of a box on it. Whatever lies on top and holds that box is open at first. */
+  readonly page: string;
+  readonly skin: Skin;
+  /** The state that a box shows, by its address, until somebody chooses another one here. */
+  readonly stateOf?: ((path: string) => string | undefined) | undefined;
+  /** Where the page stands in the element right now, in pixels. It grows out of there. */
+  readonly from?: Rect | undefined;
+  /** So many pixels of the upper edge something else lies over. */
+  readonly cover?: number | undefined;
+  /** The page has its room. Nobody sees any more what is below. */
+  readonly onThere?: (() => void) | undefined;
+  /** Somebody wants to go back, with the small button at the edge or with Escape. */
+  readonly onLeave?: (() => void) | undefined;
+}
+export interface Tried {
+  /**
+   * Somebody has changed the drawing. The page follows, and what one does with it right now goes on. `to` says where a box
+   * is that had another address before. What comes back says whether the page is still there.
+   */
+  readonly show: (tree: Tree, to?: Follow) => boolean;
+  /** The name of the page that one is on by now. */
+  readonly at: () => string;
+  /** Puts another skin on it. */
+  readonly wear: (skin: Skin) => void;
+  /** Ends it, and leaves nothing behind. The page goes back to the place that `find` finds, as soon as it has. */
+  readonly close: (find?: () => Promise<Rect | undefined>) => Promise<void>;
+}
+/** Shows a page in this element, which has to have a size. */
+export function tryPage(element: HTMLElement, how: Try): Tried {
+  const page = new TriedPage(element, how);
+  return {
+    show: (tree, to) => page.show(tree, to),
+    at: () => page.at,
+    wear: (skin) => page.wear(skin),
+    close: (find) => page.close(find),
+  };
+}
