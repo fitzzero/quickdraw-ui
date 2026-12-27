@@ -16,6 +16,8 @@ export interface State {
   /** So many older ones can still come. */
   readonly older: number;
   readonly draft: string;
+  /** The server hasn't said yet that it has one's own message. */
+  readonly isSending?: boolean;
 }
 
 const PEOPLE = "Ada Ben Cleo Dan Ella".split(" ");
@@ -73,12 +75,21 @@ const MessageRow = ({ who, says }: Message): Fill<typeof Drawing, "Message"> => 
   Says: says,
   Own: says,
 });
-/** The page with so many messages. `follow` is where those of others come in. */
-export const talkWith = (count: number, follow?: Follow): Screen<State> => ({
+/** The page with so many messages. `follow` is where those of others come in. Its server takes so long to keep one's own. */
+export const talkWith = (count: number, follow?: Follow, after = 0): Screen<State> => ({
   start: () => ({ messages: messagesOf(1, count), older: 60, draft: "" }),
   ...(follow && { follow }),
-  show: ({ messages, older, draft }, set: Setter<State>) => {
-    const send = (): void => set((now) => ({ ...withNew(now, now.draft), draft: "" }));
+  show: ({ messages, older, draft, isSending = false }, set: Setter<State>) => {
+    const keep = (): void =>
+      set((now) => ({ ...withNew(now, now.draft), draft: "", isSending: false }));
+    const send = (): void => {
+      if (after > 0) {
+        set(() => ({ isSending: true }));
+        setTimeout(keep, after);
+      } else {
+        keep();
+      }
+    };
     return fill(Drawing, "Talk", {
       Topic: "Harbour picnic",
       Messages: [
@@ -89,10 +100,10 @@ export const talkWith = (count: number, follow?: Follow): Screen<State> => ({
       Message: each(messages, MessageRow),
       Draft: {
         value: draft,
-        onType: (words) => set(() => ({ draft: words })),
+        onType: isSending ? null : (words) => set(() => ({ draft: words })),
         onEnter: send,
       },
-      Send: draft.trim() === "" ? null : send,
+      Send: isSending || draft.trim() === "" ? null : send,
     });
   },
 });

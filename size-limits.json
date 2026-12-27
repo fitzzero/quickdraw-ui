@@ -9,10 +9,10 @@
   "checks": 2,
   "twin": 16,
   "lab": 7,
-  "web": 56,
+  "web": 59,
   "web/board": 240,
   "web/letters": 22,
-  "web/try": 65,
-  "web/lab": 90,
-  "all": 78
+  "web/try": 68,
+  "web/lab": 93,
+  "all": 80
 }
