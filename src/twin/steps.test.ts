@@ -92,6 +92,38 @@ it("does nothing without an arrow, or when the arrow is about a whole page", () 
   expect(press("Shop", "Shop")).toEqual([]);
 });
 
+it("opens what stands at a box, also when nobody has drawn an arrow for that", () => {
+  const tree = treeOf(`Home: screen
+  Bar: row
+    More: button
+    Sort: button
+    Help: button
+  Item: row, many
+    Dots: button
+  Menu: over Home, below More, right
+    Out: button
+  Item menu: over Home, below Dots
+  Orders: over Home, below Sort
+  Side: over Home, left
+  Hint: over Home, in front of Help
+
+Home phone: screen
+  Bar: same as Home.Bar
+  Menu: same as Home.Menu
+
+Sort -> Side: opens
+`);
+  const pressIn = (screen: string, path: string): readonly Step[] =>
+    stepsFrom(tree, screen, find(tree, path));
+  expect(pressIn("Home", "Home.Bar.More")).toEqual([{ does: "show", key: "Menu" }]);
+  expect(pressIn("Home", "Home.Item.Dots")).toEqual([{ does: "show", key: "Item menu" }]);
+  expect(pressIn("Home phone", "Home.Bar.More")).toEqual([{ does: "show", key: "Menu" }]);
+  // An arrow says more. And what only lies in front of a box doesn't belong to it.
+  expect(pressIn("Home", "Home.Bar.Sort")).toEqual([{ does: "show", key: "Side" }]);
+  expect(pressIn("Home", "Home.Bar.Help")).toEqual([]);
+  expect(pressIn("Home", "Home.Menu.Out")).toEqual([]);
+});
+
 it("finds what a part means on the page for a phone, although its arrows are written for a desk", () => {
   const goods = "Shop phone.Goods";
   // This page has the same question itself, so nobody has to go to the other one for it.

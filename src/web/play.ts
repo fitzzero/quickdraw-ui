@@ -115,6 +115,7 @@ class Player implements Stage {
     root.prepend(this.canvas);
     this.hands = new Hands(root, this, this.over.signal);
     this.hands.tops.settle(true);
+    this.hands.tops.stand();
     this.listen();
     this.watcher.observe(root);
     // The browser shows the HTML first, so nobody waits for the engine to see words.
@@ -204,6 +205,8 @@ class Player implements Stage {
       this.ask();
     }
     this.arrive();
+    // Last of all, because everything else has its place by then.
+    this.hands.tops.stand();
     if (!isSame) {
       // Only now, so nobody sees it anywhere else first.
       this.renew();
@@ -306,10 +309,13 @@ class Player implements Stage {
       this.ask();
     }
   }
-  /** Draws with the next frame of the screen. When the browser does that, rows may be missing all the same. */
+  /**
+   * Draws with the next frame of the screen. When the browser does that, rows may be missing all the same, or a menu has to
+   * go along with its button.
+   */
   private draw(): void {
     this.isDue = true;
-    if (this.isDrawn || this.twin.isLong) {
+    if (this.isDrawn || this.twin.isLong || this.hands.tops.isStanding) {
       this.ask();
     }
   }
@@ -344,6 +350,7 @@ class Player implements Stage {
     } else {
       isWaiting = twin.reach(isQuiet ? MORE : 0);
     }
+    this.hands.tops.stand(this.isPrinting);
     if (painter && isDrawing) {
       const picture = this.pictureNow();
       picture.draw(painter, this.now(time ?? performance.now()));

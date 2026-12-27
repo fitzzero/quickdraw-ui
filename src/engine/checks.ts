@@ -2,6 +2,7 @@
 // it ships. It says what is wrong, where, and what to do instead: each thing once. It never throws,
 // because a fault in the data may cost a word, but never the page.
 import { wrongWords } from "#bones/resolve";
+import { isAway } from "#engine/beside";
 import { handsOf, type Part } from "#engine/given";
 import type { List } from "#engine/list";
 import type { Cell, Cells } from "#engine/page";
@@ -36,13 +37,14 @@ export function watch(say: (what: string) => void): Checks {
   return {
     part: ({ list, given, isThere, words }) => {
       for (const cell of list.cells) {
-        const { at, box, isDialog, rows } = cell;
+        const { at, box, isDialog, isMenu, rows } = cell;
         const why = isThere[at] ? wrongWords(box, words[at]) : undefined;
         if (why !== undefined) {
           once(list, cell, why);
         }
-        if (isThere[at] && isDialog && !rows && handsOf(given[at]).onClose === undefined) {
-          once(list, cell, NO_CLOSE);
+        const canClose = rows !== undefined || handsOf(given[at]).onClose !== undefined;
+        if (isThere[at] && (isDialog || isMenu) && !canClose) {
+          once(list, cell, `${NO_CLOSE} this ${isDialog ? "dialog" : "menu"}`);
         }
       }
     },
@@ -73,9 +75,11 @@ export function watch(say: (what: string) => void): Checks {
         );
       }
     },
-    picture: ({ list, isThere, x, y, w, h }, placeOf) => {
+    picture: (page, placeOf) => {
+      const { list, isThere, x, y, w, h } = page;
       const cell = list.cells[turn++ % list.cells.length];
-      if (!cell || cell.rows || !isThere[cell.at]) {
+      // An open menu whose button nobody sees can be anywhere, because nobody sees that either.
+      if (!cell || cell.rows || !isThere[cell.at] || isAway(page, cell.at)) {
         return;
       }
       const { at } = cell;
@@ -91,7 +95,7 @@ export function watch(say: (what: string) => void): Checks {
     },
   };
 }
-const NO_CLOSE = "without `onClose`, neither Escape nor a press beside it closes this dialog";
+const NO_CLOSE = "without `onClose`, neither Escape nor a press beside it closes";
 const AS_IT_IS =
   "Hand each() the items as they are. What the rows share with the page is its third value.";
 const ONLY =

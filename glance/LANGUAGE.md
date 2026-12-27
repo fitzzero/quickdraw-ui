@@ -19,7 +19,7 @@ The drawing says what is there. Code decides which state shows, how many of a li
 | 9 state                | `only in empty`                                                | `.onlyIn("empty")`, or `.states({ empty: { … } })` when all inside have one                   |
 | 10 scrolls             | `scrolls`                                                      | `.scrolls`                                                                                    |
 | 11 over                | `over Home`                                                    | `.over("Home")`                                                                               |
-| 12 place               | `top middle`, `400 behind Home`, `turned 30 left`              | `.at("top middle")`, `.behind("Home", 400)`, `.turned(30, "left")`                            |
+| 12 place               | `top middle`, `400 behind Home`, `turned 30 left`, `below Me`  | `.at("top middle")`, `.behind("Home", 400)`, `.turned(30, "left")`, `.below("Me")`            |
 | 13 the same part again | `same as Home.Sidebar`                                         | `same("Home.Sidebar")`                                                                        |
 | 14 arrow               | at the end: `Save -> Confirm: opens`                           | at the box it starts from: `.to("Confirm", "opens")`                                          |
 | 15 step                | `step "The phone first": show Phone, look at Phone`            | It belongs to presentations, and this test hasn't asked about it                              |
@@ -31,6 +31,8 @@ Words can be an example, such as "Ada" for a name in a list. One sees them where
 From one box to another there is one arrow, because two couldn't be told apart. And on each side a box stands beside one other box, so `right of` is said once, like every other fact.
 
 A place is `middle`, one of the sides `left`, `right`, `top` and `bottom`, one of the four corners such as `top left`, or the middle of a side: `top middle`, `bottom middle`, `left middle` and `right middle`. `middle` alone means both directions.
+
+What lies on top can also stand at another box, as a menu does at its button. `Menu: over Home, below More` stands right below "More", as far away as the look says, and `20 below More` as far as that. Their left edges are in line. With `right` or `middle` it's their right edges or their middles, and beside a button, with `right of` or `left of`, it's `top`, `middle` or `bottom`. Where there's no room, it goes to the other side of its button, and it never leaves the page. It goes along when somebody scrolls. While nobody sees the button, nobody sees the menu.
 
 A box called `Row` or `Column`, also with a number behind it, only puts others in order and shows nothing itself. A board makes one when somebody draws beside a box. With any other name or with a kind it's a box like all others, and so is one of many.
 
@@ -61,7 +63,8 @@ One line is one box.
 11 over      over Home: lies on Home and takes no room. It covers all of it, unless it has a size or a place
 12 place     middle, left, right, top, bottom, top left, top middle, bottom middle, left middle, right middle:
              it sits there, only as big as what is inside. turned 30 left. 400 behind Home, in front of Home,
-             right of Home, left of Home, above Home, below Home
+             right of Home, left of Home, above Home, below Home.
+             A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line
 13 same as   same as Home.Sidebar: the same part once more
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
@@ -98,6 +101,7 @@ add Save -> Confirm: closes                       if it's there already, it says
 - **Marks won against Blocks,** the other wording, with all of its words. Only one choice was clear: states. In Blocks they have a line of their own, `state empty`, and Claude's small model took it for a box. The other three models read both wordings equally well. So apart from states, the words of Blocks would do as well.
 - **`row` and `column` in typed code** came out of the first round. Nothing said that a plain box stacks its insides, and in back ends Claude's models mostly put them side by side. Gemini's never needed the word. Now nobody has to guess. The short text shows it by its lines.
 - **`example` is a word like `on`,** because it comes and goes without touching the words. Said as `example "Ada"`, it read a bit worse, and models drew less with `such as "Ada"`.
+- **A menu has a line on the page, with an example.** Without it, Claude's small model wrote `Menu: below More` and forgot that it lies `over Home`: right in 1 of 20 answers, and with the line in 46 of 50.
 - **Both read equally well.** The short text is the shortest, and typed code takes a quarter more tokens. HTML takes twice as many, and JSON four times.
 
 ## What a reader needs to be told

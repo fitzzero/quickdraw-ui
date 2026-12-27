@@ -1,7 +1,8 @@
 // What an arrow means on a page that no code fills: whoever presses a box follows it. This is the only place that knows.
-import { entryAt, find, isIn, nameIn, partAt, partOf } from "#bones/address";
+import { entryAt, find, isIn, nameIn, partAt, partOf, whole } from "#bones/address";
 import { isPair } from "#bones/names";
 import { type Arrow, type Entry, isPart, type Tree } from "#bones/tree";
+import { wayTo } from "#engine/nodes";
 import { type Choice, choices } from "#twin/sample";
 
 export type Step =
@@ -34,10 +35,19 @@ export function stepsFrom(
     return [];
   }
   const starts = startsOf(tree, from);
-  return tree.arrows
-    .filter((arrow) => starts.includes(arrow.from))
-    .flatMap((arrow) => stepAlong({ tree, screen, at }, arrow) ?? []);
+  const arrows = tree.arrows.filter((arrow) => starts.includes(arrow.from));
+  const menu = arrows.length === 0 ? menuAt(tree, screen, starts) : undefined;
+  return menu
+    ? [{ does: "show", key: menu.key }]
+    : arrows.flatMap((arrow) => stepAlong({ tree, screen, at }, arrow) ?? []);
 }
+/** What stands at one of these boxes, such as a menu at its button. That says enough, and nobody has to draw an arrow. */
+const menuAt = (tree: Tree, screen: string, boxes: readonly string[]): Choice | undefined =>
+  topsOn(tree, screen).find(({ path }) =>
+    whole(tree, find(tree, path).box).near?.some(
+      ({ side, to }) => wayTo(side) && boxes.includes(to),
+    ),
+  );
 /** A part used again has its own arrows and those of the part. */
 const startsOf = (tree: Tree, { path, box }: Entry): readonly string[] => [
   path,

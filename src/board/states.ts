@@ -7,6 +7,7 @@ import type { Change } from "#bones/act";
 import { around, entryAt, find, insideOf, isIn, join, whole } from "#bones/address";
 import { cleaned } from "#bones/names";
 import { type Box, isUsed, speaks, type Tree } from "#bones/tree";
+import { wayTo } from "#engine/nodes";
 
 /** What somebody looks at in one box. */
 export interface Shown {
@@ -146,7 +147,7 @@ export function seeing(tree: Tree, states: States, path: string): States {
   let next = states;
   const paths = [path];
   for (const at of paths) {
-    const { onlyIn, over } = boxAt(tree, at);
+    const { onlyIn, over, near = [] } = boxAt(tree, at);
     const home = around(at);
     if (home === "") {
       continue;
@@ -154,7 +155,10 @@ export function seeing(tree: Tree, states: States, path: string): States {
     if (onlyIn !== undefined && shownIn(allIn(tree, home), next.get(home)) !== onlyIn) {
       next = choose(tree, next, home, onlyIn);
     }
-    const others = [home, ...(over === undefined ? [] : [find(tree, over).path])];
+    // A menu belongs to its button as well, and stands there.
+    const buttons = near.flatMap(({ side, to }) => (wayTo(side) ? to : []));
+    const below = (over === undefined ? [] : [over, ...buttons]).map((one) => find(tree, one).path);
+    const others = [home, ...below];
     paths.push(...others.filter((one) => !paths.includes(one)));
   }
   return next;

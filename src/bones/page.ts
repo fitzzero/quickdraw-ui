@@ -25,7 +25,8 @@ const WORDS = `One line is one box.
 11 over      over Home: lies on Home and takes no room. It covers all of it, unless it has a size or a place
 12 place     middle, left, right, top, bottom, top left, top middle, bottom middle, left middle, right middle:
              it sits there, only as big as what is inside. turned 30 left. 400 behind Home, in front of Home,
-             right of Home, left of Home, above Home, below Home
+             right of Home, left of Home, above Home, below Home.
+             A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line
 13 same as   same as Home.Sidebar: the same part once more
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
