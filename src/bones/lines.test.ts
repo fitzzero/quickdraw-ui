@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { change } from "#bones/change";
+import { change } from "#bones/lines";
 import { readText, writeText } from "#bones/text";
 import { equal } from "#bones/tree";
 

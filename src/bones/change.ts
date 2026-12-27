@@ -1,9 +1,8 @@
-// Small changes to a drawing: data from a board, or lines from somebody who writes. The answer
-// says what each one did, and has what takes it back.
+// Small changes to a drawing, as data. The answer says what each one did, and has what takes it back. Lines from
+// somebody who writes are in `lines.ts`: a board never gets any, so it doesn't bring along what reads them.
 import { act, attempt, type Change, type Did, Refused, type Step } from "#bones/act";
 import { around, entriesIn, isIn, join } from "#bones/address";
-import { answerTo, asksIn } from "#bones/lines";
-import type { Fail, WrongLine } from "#bones/text";
+import type { WrongLine } from "#bones/text";
 import { entriesOf, type Tree } from "#bones/tree";
 
 export interface Answer {
@@ -24,25 +23,28 @@ export interface Answer {
 
 /**
  * Does changes one after another. One that can't be done changes nothing, and the others are done
- * all the same. Lines may name a box by a short address, but data has to name it exactly.
+ * all the same. Each has to name its box by the whole address.
  */
-export function change(tree: Tree, changes: readonly Change[] | string): Answer {
-  const [did, wrong]: [Did[], WrongLine[]] = [[], []];
-  const fail: Fail = (line, what) => {
-    wrong.push({ line, what });
-  };
+export const change = (tree: Tree, changes: readonly Change[]): Answer =>
+  inTurn(
+    tree,
+    changes.map((one, k) => [k + 1, (now) => attempt(() => act(now, one))]),
+  );
+/** One of several things to do, and the line in which somebody has asked for it. */
+type Turn = readonly [line: number, doIt: (tree: Tree) => Step | Refused | undefined];
+/** The same for whatever comes down to such changes. Each of them can also write into `wrong` by itself. */
+export function inTurn(tree: Tree, turns: readonly Turn[], wrong: WrongLine[] = []): Answer {
+  const did: Did[] = [];
   const trail = new Trail();
   let now = tree;
-  const asks = typeof changes === "string" ? asksIn(changes) : changes;
-  for (const [k, ask] of asks.entries()) {
-    const before = now;
-    const step = "do" in ask ? attempt(() => act(before, ask)) : answerTo(before, ask, fail);
+  for (const [line, doIt] of turns) {
+    const step = doIt(now);
     if (step instanceof Refused) {
-      fail("do" in ask ? k + 1 : ask.line, step.message);
+      wrong.push({ line, what: step.message });
     } else if (step) {
       const { says, done, back } = step;
       did.push({ says, done, back });
-      trail.follow(before, step);
+      trail.follow(now, step);
       now = step.tree;
     }
   }
