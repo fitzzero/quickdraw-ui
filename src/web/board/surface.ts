@@ -294,6 +294,21 @@ export class Surface {
     this.picked = this.picked && nearestSeen(shown, states, this.picked);
     this.show();
   }
+  /** Shows the states in which these boxes are there, the last one winning when two belong to the same box. */
+  see(paths: readonly string[]): void {
+    const { shown } = this.copy;
+    const states = paths.reduce((now, path) => seeing(shown, now, path), this.states);
+    if (states !== this.states) {
+      this.looks = { ...this.looks, states };
+      this.turning = undefined;
+      this.picked = this.picked && nearestSeen(shown, states, this.picked);
+      this.show();
+    }
+  }
+  /** This box, or the nearest one around it that one sees in the chosen states. */
+  seenPath(path: string): string {
+    return nearestSeen(this.copy.shown, this.states, path);
+  }
 
   // --- finding things
 

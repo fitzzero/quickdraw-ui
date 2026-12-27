@@ -133,8 +133,9 @@ export class Others {
     return [...fades, isFilm, ...moves].includes(true);
   }
   place(): void {
+    const tags: NonNullable<Parameters<Other["place"]>[1]> = [];
     for (const one of this.all.values()) {
-      one.place(this.colorOf(one.by));
+      one.place(this.colorOf(one.by), tags);
     }
   }
   mark(over: Over): void {

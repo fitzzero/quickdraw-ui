@@ -1,6 +1,6 @@
 // One page that somebody else has open at this board, or an agent: where they point, what they have selected and
 // what they are pulling. Their names are HTML and lie over the board, and the rest is painted with it.
-import type { Point } from "#board/rect";
+import type { Point, Rect } from "#board/rect";
 import type { Follow } from "#board/strokes";
 import { onPane } from "#board/view";
 import type { Hand, Who } from "#board/wire";
@@ -65,12 +65,16 @@ export class Other {
     this.draft = hand.draft && nearer(this.draft, hand.draft, share, zoom);
     return this.at !== at || this.draft !== hand.draft;
   }
-  private get rect(): ReturnType<typeof seenRect> {
+  private get shownBox(): string | undefined {
     const { box } = this.hand;
-    return box === undefined ? undefined : seenRect(this.surface, box);
+    return box === undefined ? undefined : this.surface.seenPath(box);
   }
-  /** Brings the names to where they belong in the window. */
-  place(color: Color): void {
+  private get rect(): ReturnType<typeof seenRect> {
+    const { shownBox } = this;
+    return shownBox === undefined ? undefined : seenRect(this.surface, shownBox);
+  }
+  /** Brings the names to where they belong in the window, stepping aside when another name already stands there. */
+  place(color: Color, tags: Rect[] = []): void {
     const { by, hand, at, surface, rect, tag } = this;
     const { view, pane } = surface;
     // An agent that waits points at nothing.
@@ -85,15 +89,18 @@ export class Other {
       words.textContent = says;
     }
     put(this.pointer, at && isPointing ? onPane(view, pane, at) : undefined, color);
-    put(tag, isNamed ? onPane(view, pane, [rect.x + rect.wide, rect.y]) : undefined, color);
+    const spot = isNamed
+      ? freeTag(tag, onPane(view, pane, [rect.x + rect.wide, rect.y]), tags)
+      : undefined;
+    put(tag, spot, color);
   }
   /** Paints what they have selected, and what they are pulling. */
   mark(over: Over, color: Color): void {
-    const { rect, draft, hand, surface } = this;
+    const { rect, draft, shownBox, surface } = this;
     if (rect) {
       // Around one's own ring, in case both have selected the same box.
       over.box(rect, { edge: color, line: 2, out: 6, round: 8 * over.view.zoom + 6 });
-      nameAgain(over, surface, hand.box ?? "");
+      nameAgain(over, surface, shownBox ?? "");
     }
     if (draft) {
       const [x, y, wide, high] = draft;
@@ -125,6 +132,39 @@ export function nearer<T extends readonly number[]>(
   const next = now && goal.map((to, k) => (now[k] ?? to) + (to - (now[k] ?? to)) * share);
   const isThere = !next || next.every((one, k) => Math.abs((goal[k] ?? 0) - one) * zoom < 0.5);
   return isThere ? goal : (next as unknown as T);
+}
+function freeTag(tag: HTMLElement, [rawX, rawY]: Point, tags: Rect[]): Point {
+  tag.hidden = false;
+  const [wide, high] = [tag.offsetWidth || 80, tag.offsetHeight || 18];
+  const y = Math.round(rawY);
+  let x = Math.round(rawX);
+  for (;;) {
+    const hit = hitTag(tags, x, y, wide, high);
+    if (!hit) {
+      tags.push({ x: x - wide, y: y - 5 - high, wide, high });
+      return [x, y];
+    }
+    x = hit.x - 6;
+  }
+}
+function hitTag(
+  tags: readonly Rect[],
+  x: number,
+  y: number,
+  wide: number,
+  high: number,
+): Rect | undefined {
+  for (const one of tags) {
+    if (
+      x - wide < one.x + one.wide + 6 &&
+      x > one.x - 6 &&
+      y - 5 - high < one.y + one.high + 2 &&
+      y - 5 > one.y - 2
+    ) {
+      return one;
+    }
+  }
+  return undefined;
 }
 function put(element: HTMLElement, at: Point | undefined, color: Color): void {
   element.hidden = at === undefined;
