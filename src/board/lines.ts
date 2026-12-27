@@ -1,6 +1,6 @@
 // Reads the lines in which an agent says where pages and sentences stand on a board, passes all
 // drawing lines on to `change` with their line numbers untouched, and keeps everything apart.
-import { center, end, type Point, type Rect, size, start, type Way } from "#board/rect";
+import { center, end, other, type Point, type Rect, size, start, type Way } from "#board/rect";
 import { laySpots, type Lies, rowsFromSpots, type Spot, wordsSize } from "#board/rows";
 import { PAGE_GAP, WORDS_GAP } from "#board/view";
 import type { Beside, Note } from "#board/wire";
@@ -21,6 +21,7 @@ export interface ToldBoard {
 
 const [BESIDE, BELOW, WORD_X, WORD_Y] = [90, 130, 64, 48];
 const NOTE_GAP: Point = [16, 12];
+const NOTE_STEP: Point = [24, 16];
 type Axis = readonly [way: Way, sign: 1 | -1, name: string];
 const BELOW_AXIS: Axis = [1, 1, "below"];
 const DIRS: readonly Axis[] = [
@@ -37,7 +38,7 @@ export function tellBoard(lies: Lies, lines: string, newId: () => string): ToldB
     ({ said, below }: Ask) =>
       below.length === 0 &&
       !readArrow(said) &&
-      (/^(?:line\s+up|put|write)(?:\s|:|$)/.test(said) || /^remove\s+"/.test(said)),
+      (/^(?:line\s+up|put|write)(?:\s|:|$)/i.test(said) || /^remove\s+"/i.test(said)),
   );
   const taken = new Set(asks.map((a) => a.line));
   const left = lines
@@ -127,11 +128,11 @@ function finishBeside(
 }
 
 function runLine(ctx: Ctx, text: string): readonly [string] | string {
-  if (/^line\s+up(?:\s|:|$)/.test(text)) {
-    return runLineUp(ctx, text.replace(/^line\s+up/, "").trim());
+  if (/^line\s+up(?:\s|:|$)/i.test(text)) {
+    return runLineUp(ctx, text.replace(/^line\s+up/i, "").trim());
   }
-  if (/^remove\s+"/.test(text)) {
-    const q = unquote(text.replace(/^remove\s+/, "").trim());
+  if (/^remove\s+"/i.test(text)) {
+    const q = unquote(text.replace(/^remove\s+/i, "").trim());
     if (q === undefined) {
       return 'write `remove "Words"`';
     }
@@ -140,8 +141,8 @@ function runLine(ctx: Ctx, text: string): readonly [string] | string {
       ? (ctx[0].splice(idx, 1), [`${JSON.stringify(q)} is gone`])
       : missWord(ctx[0], q);
   }
-  const isPut = /^put(?:\s|$)/.test(text);
-  const rest = text.replace(/^(?:put|write)\b/, "").trim();
+  const isPut = /^put(?:\s|:|$)/i.test(text);
+  const rest = text.replace(/^(?:put|write)\b/i, "").trim();
   if (!rest.includes(":") || (!isPut && !rest.startsWith('"'))) {
     return isPut
       ? "write `put Help: below Sign in`"
@@ -218,10 +219,8 @@ function placeSpot(
   if (s === target) {
     return `"${says ?? s.key}" cannot stand ${axis[2]} itself`;
   }
-  const [gx, gy] =
-    s.note && target.note ? [24, 16] : s.note || target.note ? [WORD_X, WORD_Y] : [BESIDE, BELOW];
   const [way, sign] = axis;
-  const g = way === 0 ? gx : gy;
+  const g = stepGap(s, target)[way];
   [s.x, s.y] = [anchor.x, anchor.y];
   moveBy(s, way, sign > 0 ? size(anchor, way) + g : -size(s, way) - g);
   settle(ctx[0], axis, [s], anchor);
@@ -232,8 +231,9 @@ function readTarget(
   spots: readonly Spot[],
   clause: string,
 ): readonly [Axis, Spot, string] | string {
-  const norm = clause.replace(/^to the (right|left) of\b/, "$1 of");
-  const axis = DIRS.find((d) => norm === d[2] || norm.startsWith(`${d[2]} `));
+  const norm = clause.replace(/^to the (right|left) of\b/i, "$1 of");
+  const low = norm.toLowerCase();
+  const axis = DIRS.find((d) => low === d[2] || low.startsWith(`${d[2]} `));
   if (!axis) {
     return `expected \`above\`, \`below\`, \`right of\` or \`left of\`, not \`${clause}\``;
   }
@@ -261,7 +261,9 @@ function originFor(spots: readonly Spot[], moving: readonly string[], old?: Spot
   if (old?.note) {
     const first = rowsFromSpots(spots).find((r) => r.says === old.note?.says)?.pages[0];
     const at = first === undefined ? undefined : pageOf(spots, first);
-    return at ? [at.x, at.y] : [old.x + old.wide + WORD_X, old.y];
+    return at && old.x + old.wide > at.x
+      ? [at.x, at.y]
+      : [old.x + old.wide + WORD_X, at?.y ?? old.y];
   }
   const skip = new Set(moving);
   let [low, left] = [-Infinity, Infinity];
@@ -314,77 +316,107 @@ function sayMiss(what: string, val: string, all: readonly string[]): string {
 const unquote = (s: string): string | undefined =>
   s.startsWith('"') && s.endsWith('"') && s.length >= 2 ? readFact(s)?.words : undefined;
 
+const stepGap = (a: Spot, b: Spot): Point =>
+  a.note && b.note ? NOTE_STEP : a.note || b.note ? [WORD_X, WORD_Y] : [BESIDE, BELOW];
+
+const clearGap = (a: Spot, b: Spot): Point =>
+  a.note && b.note ? NOTE_GAP : a.note || b.note ? WORDS_GAP : PAGE_GAP;
+
+/** Sorts what lies ahead and gives each one the nearest free place in one pass. */
 function settle(
   spots: readonly Spot[],
   [way, sign]: Axis,
   own: readonly Spot[],
   anchor?: Rect,
 ): void {
-  const pin = new Set(own);
-  if (anchor) {
-    const behind = spots.filter(
-      (b) =>
-        !pin.has(b) &&
-        (sign > 0
-          ? start(b, way) < center(anchor, way) || end(b, way) <= end(anchor, way)
-          : end(b, way) > center(anchor, way) || start(b, way) >= start(anchor, way)),
-    );
-    shiftOwn(own, behind, way, sign);
-    for (const b of behind) {
-      pin.add(b);
-    }
+  if (way === 0 && anchor) {
+    const band = spots.filter((s) => own.includes(s) || s.y < end(anchor, 1));
+    const moved = settleAxis(band, 0, sign, own, anchor);
+    settleAxis(spots, 1, 1, band, undefined, moved);
+    return;
   }
-  const wave = new Set(own);
-  for (let i = 0; i <= spots.length; i++) {
-    if (!shoveStep(spots, wave, pin, way, sign)) {
-      return;
-    }
-  }
+  settleAxis(spots, way, sign, own, anchor);
 }
 
-function shiftOwn(own: readonly Spot[], behind: readonly Spot[], way: Way, sign: 1 | -1): void {
-  for (let i = 0; i <= behind.length; i++) {
-    let shift = 0;
-    for (const a of own) {
-      for (const b of behind) {
-        const to = clearPos(a, b, way, sign);
-        if (to !== undefined) {
-          const d = to - start(a, way);
-          shift = sign > 0 ? Math.max(shift, d) : Math.min(shift, d);
-        }
-      }
-    }
-    if (shift === 0) {
-      return;
-    }
-    for (const a of own) {
-      moveBy(a, way, shift);
-    }
-  }
-}
-
-function shoveStep(
+function settleAxis(
   spots: readonly Spot[],
-  wave: Set<Spot>,
-  pin: ReadonlySet<Spot>,
   way: Way,
   sign: 1 | -1,
-): boolean {
-  let hit = false;
-  for (const a of spots) {
-    if (!wave.has(a)) {
-      continue;
+  own: readonly Spot[],
+  anchor?: Rect,
+  seed: readonly Spot[] = own,
+): readonly Spot[] {
+  const pin = new Set(own);
+  const order = (a: Rect, b: Rect): number =>
+    sign > 0 ? start(a, way) - start(b, way) : end(b, way) - end(a, way);
+  const rest = spots.filter((s) => !pin.has(s));
+  const ahead = anchor ? rest.filter((b) => isAhead(b, anchor, way, sign)) : rest;
+  const fixed = anchor ? rest.filter((b) => !isAhead(b, anchor, way, sign)) : [];
+  shiftGroup(own, fixed.sort(order), way, sign);
+  const placed = [...fixed, ...own];
+  const active = new Set(seed);
+  for (const b of ahead.sort(order)) {
+    if ([...active].some((a) => hitsAt(b, start(b, way), a, way))) {
+      const pos = nearestAfter(b, placed, way, sign);
+      moveBy(b, way, pos - start(b, way));
+      active.add(b);
     }
-    for (const b of spots) {
-      const to = pin.has(b) ? undefined : clearPos(b, a, way, sign);
-      if (to !== undefined) {
-        moveBy(b, way, to - start(b, way));
-        wave.add(b);
-        hit = true;
+    placed.push(b);
+  }
+  return [...active];
+}
+
+const isAhead = (b: Rect, anchor: Rect, way: Way, sign: 1 | -1): boolean =>
+  sign > 0
+    ? start(b, way) > center(anchor, way) && end(b, way) > end(anchor, way)
+    : end(b, way) < center(anchor, way) && start(b, way) < start(anchor, way);
+
+function shiftGroup(own: readonly Spot[], fixed: readonly Spot[], way: Way, sign: 1 | -1): void {
+  for (const b of fixed) {
+    let delta = 0;
+    for (const a of own) {
+      if (hitsAt(a, start(a, way), b, way)) {
+        const g = stepGap(a, b)[way];
+        const to = sign > 0 ? end(b, way) + g : start(b, way) - size(a, way) - g;
+        delta =
+          sign > 0 ? Math.max(delta, to - start(a, way)) : Math.min(delta, to - start(a, way));
+      }
+    }
+    if (delta !== 0) {
+      for (const a of own) {
+        moveBy(a, way, delta);
       }
     }
   }
-  return hit;
+}
+
+function nearestAfter(b: Spot, placed: readonly Spot[], way: Way, sign: 1 | -1): number {
+  let pos = start(b, way);
+  for (let pass = 0; pass < placed.length; pass++) {
+    let next = pos;
+    for (const p of placed) {
+      if (hitsAt(b, next, p, way)) {
+        const g = stepGap(b, p)[way];
+        const to = sign > 0 ? end(p, way) + g : start(p, way) - size(b, way) - g;
+        next = sign > 0 ? Math.max(next, to) : Math.min(next, to);
+      }
+    }
+    if (next === pos) {
+      return pos;
+    }
+    pos = next;
+  }
+  return pos;
+}
+
+function hitsAt(m: Spot, pos: number, b: Spot, way: Way): boolean {
+  const cross = other(way);
+  const pg = clearGap(m, b)[cross];
+  if (start(m, cross) >= end(b, cross) + pg || end(m, cross) + pg <= start(b, cross)) {
+    return false;
+  }
+  const ag = stepGap(m, b)[way];
+  return pos < end(b, way) + ag && pos + size(m, way) + ag > start(b, way);
 }
 
 const moveBy = (s: Spot, way: Way, d: number): void => {
@@ -394,17 +426,3 @@ const moveBy = (s: Spot, way: Way, d: number): void => {
     s.y += d;
   }
 };
-
-function clearPos(m: Spot, b: Spot, way: Way, sign: 1 | -1): number | undefined {
-  const [gx, gy] = m.note && b.note ? NOTE_GAP : m.note || b.note ? WORDS_GAP : PAGE_GAP;
-  if (
-    m.x >= b.x + b.wide + gx ||
-    m.x + m.wide + gx <= b.x ||
-    m.y >= b.y + b.high + gy ||
-    m.y + m.high + gy <= b.y
-  ) {
-    return undefined;
-  }
-  const g = way === 0 ? gx : gy;
-  return sign > 0 ? end(b, way) + g : start(b, way) - size(m, way) - g;
-}

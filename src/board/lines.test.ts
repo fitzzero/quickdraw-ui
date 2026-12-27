@@ -196,6 +196,89 @@ describe("tellBoard and rowsOf", () => {
     assertApart(b.lies());
   });
 
+  it("keeps a row's heading when its first page moves away, unless another page blocks it", () => {
+    const b = makeBoard(screenLines(["Help", "Login"]));
+    b.run('line up "4 X": Help, Login');
+    b.run('line up "5 Y": Help');
+    expect(sayRows(rowsOf(b.lies()))).toBe(['"4 X": Login', '"5 Y": Help'].join("\n"));
+
+    // A page standing between a sentence and a farther page blocks the farther page from taking it.
+    const blocked = makeBoard(
+      "Near: screen, 390 x 200\nFar: screen, 390 x 800",
+      {
+        places: { Near: [0, 0], Far: [600, 150] },
+        notes: [{ id: "h1", says: "Only near", at: [-200, 160] }],
+      },
+      { Near: 200, Far: 800 },
+    );
+    expect(rowsOf(blocked.lies())).toEqual([
+      { says: "Only near", pages: ["Near"] },
+      { pages: ["Far"] },
+    ]);
+
+    // Accepts capitalized board verbs without falling through to change.
+    const cap = b.run(
+      [
+        "add Blocker: screen, 390 x 844",
+        'Line up "6 Z": Blocker',
+        "Put Blocker: Right of Help",
+        'Write "Cap note": Above Login',
+        'Remove "Cap note"',
+      ].join("\n"),
+    );
+    expect(cap.wrong).toEqual([]);
+    expect(cap.treeWrong).toEqual([]);
+    assertApart(b.lies());
+  });
+
+  it("preserves order, 90 px gaps, and minimal shift across 2,000 random row insertions", () => {
+    const base = makeBoard(screenLines(["A phone", "B phone", "C phone", "D phone", "New phone"]));
+    base.run('line up "1 Row": A phone, B phone, C phone, D phone');
+    base.run("put New phone: right of A phone");
+    expect(
+      ["A phone", "New phone", "B phone", "C phone", "D phone"].map(
+        (n) => base.copy.places.get(n)?.[0],
+      ),
+    ).toEqual([0, 480, 960, 1440, 1920]);
+
+    const dice = new Dice(20260401);
+    for (let trial = 0; trial < 2000; trial++) {
+      const len = 2 + dice.below(6);
+      const rowNames = Array.from({ length: len }, (_, k) =>
+        dice.below(2) === 0 ? `P${k} phone` : `P${k}`,
+      );
+      const extra = dice.below(2) === 0 ? "Extra phone" : "Extra";
+      const b = makeBoard(screenLines([...rowNames, extra]));
+      b.run(`line up "Row ${trial}": ${rowNames.join(", ")}`);
+      const before = new Map(laySpots(b.lies()).map((s) => [s.key, [s.x, s.y] as const]));
+      const anchorAt = dice.below(len);
+      const anchor = rowNames[anchorAt] as string;
+      const side = dice.pick(["right of", "left of"] as const);
+      b.run(`put ${extra}: ${side} ${anchor}`);
+
+      const expected = [...rowNames];
+      expected.splice(side === "right of" ? anchorAt + 1 : anchorAt, 0, extra);
+      expect(rowsOf(b.lies())).toEqual([{ says: `Row ${trial}`, pages: expected }]);
+
+      const extraWide = extra.endsWith("phone") ? 390 : 1280;
+      const maxShift = extraWide + 90;
+      for (const name of rowNames) {
+        const oldPos = before.get(name) ?? [0, 0];
+        const newPos = b.copy.places.get(name) ?? [0, 0];
+        expect(newPos[1]).toBe(oldPos[1]);
+        expect(Math.abs(newPos[0] - oldPos[0])).toBeLessThanOrEqual(maxShift);
+      }
+      for (let i = 0; i + 1 < expected.length; i++) {
+        const leftName = expected[i] as string;
+        const rightName = expected[i + 1] as string;
+        const leftX = (b.copy.places.get(leftName) ?? [0, 0])[0];
+        const rightX = (b.copy.places.get(rightName) ?? [0, 0])[0];
+        const wide = leftName.endsWith("phone") ? 390 : 1280;
+        expect(rightX - (leftX + wide)).toBe(90);
+      }
+    }
+  });
+
   it("reorders an existing heading in place and leaves omitted pages where they were", () => {
     const b = makeBoard(
       screenLines(["Landing", "Sign in", "A", "B", "C", "D", "Settings", "Admin"]),
@@ -428,6 +511,58 @@ function checkUndo(
   expect(Object.fromEntries(b.copy.notes)).toEqual(Object.fromEntries(beforeNotes));
 }
 
+function rowGaps(lies: Lies, pages: readonly string[]): readonly number[] {
+  const byName = new Map(
+    laySpots(lies)
+      .filter((s) => !s.note)
+      .map((s) => [s.key, s]),
+  );
+  const gaps: number[] = [];
+  for (let i = 0; i + 1 < pages.length; i++) {
+    const l = byName.get(pages[i] as string);
+    const r = byName.get(pages[i + 1] as string);
+    if (l && r) {
+      gaps.push(r.x - (l.x + l.wide));
+    }
+  }
+  return gaps;
+}
+
+function checkRowInsertOnBoard(b: Harness, dice: Dice): void {
+  const rows = rowsOf(b.lies());
+  const targetRow = rows.find(
+    (r) =>
+      r.pages.length >= 2 &&
+      r.pages.length < b.copy.shown.boxes.length &&
+      rowGaps(b.lies(), r.pages).every((g) => g === 90),
+  );
+  if (!targetRow) {
+    return;
+  }
+  const inRow = new Set(targetRow.pages);
+  const outside = b.copy.shown.boxes.map((x) => x.name).find((n) => !inRow.has(n));
+  if (outside === undefined) {
+    return;
+  }
+  const before = new Map(laySpots(b.lies()).map((s) => [s.key, [s.x, s.y] as const]));
+  const outSpot = laySpots(b.lies()).find((s) => !s.note && s.key === outside);
+  const maxShift = (outSpot?.wide ?? 1280) + 90;
+  const at = dice.below(targetRow.pages.length);
+  const side = dice.pick(["right of", "left of"] as const);
+  b.run(`put ${outside}: ${side} ${targetRow.pages[at]}`);
+  assertApart(b.lies());
+  const expected = [...targetRow.pages];
+  expected.splice(side === "right of" ? at + 1 : at, 0, outside);
+  expect(rowGaps(b.lies(), expected)).toEqual(
+    Array.from({ length: expected.length - 1 }, () => 90),
+  );
+  for (const name of targetRow.pages) {
+    const oldX = (before.get(name) ?? [0, 0])[0];
+    const newX = (b.copy.places.get(name) ?? [0, 0])[0];
+    expect(Math.abs(newX - oldX)).toBeLessThanOrEqual(maxShift);
+  }
+}
+
 describe("500 random boards", () => {
   it("keeps everything apart and reports what line up was told across 500 seeded boards", () => {
     const dice = new Dice(20261226);
@@ -457,10 +592,12 @@ describe("500 random boards", () => {
       assertApart(b.lies());
       if (finalRow) {
         expect(rowsOf(b.lies())).toContainEqual({ says: finalRow.head, pages: finalRow.pages });
+        expect(rowGaps(b.lies(), finalRow.pages).every((g) => g === 90)).toBe(true);
       }
       if (res.stroked) {
         checkUndo(b, beforeText, beforePlaces, beforeNotes);
       }
+      checkRowInsertOnBoard(b, dice);
     }
   });
 });

@@ -95,7 +95,7 @@ export function rowsFromSpots(spots: readonly Spot[]): readonly BoardRow[] {
   const used = new Set<string>();
   return rows.map((row, i) => {
     const prevY = i > 0 ? end(spanOf(rows[i - 1] ?? row), 1) : -Infinity;
-    const head = headingFor(spanOf(row), words, used, prevY);
+    const head = headingFor(spanOf(row), words, pages, used, prevY);
     if (head) {
       used.add(head.key);
     }
@@ -114,6 +114,7 @@ export const sayRows = (rows: readonly BoardRow[]): string =>
 function headingFor(
   b: Rect,
   words: readonly Spot[],
+  pages: readonly Spot[],
   used: ReadonlySet<string>,
   prevY: number,
 ): Spot | undefined {
@@ -123,7 +124,7 @@ function headingFor(
     if (used.has(w.key)) {
       continue;
     }
-    const dl = leftScore(w, b);
+    const dl = leftScore(w, b, pages);
     if (dl !== undefined && (!left || dl < left[1])) {
       left = [w, dl];
     }
@@ -135,11 +136,16 @@ function headingFor(
   return left?.[0] ?? above?.[0];
 }
 
-function leftScore(w: Rect, b: Rect): number | undefined {
+function leftScore(w: Rect, b: Rect, pages: readonly Spot[]): number | undefined {
   const gx = b.x - end(w, 0);
-  return gx >= -8 && gx <= 420 && end(w, 1) >= b.y - 24 && w.y <= end(b, 1) - 8
-    ? Math.abs(gx) + Math.abs(w.y - b.y) * 2
-    : undefined;
+  if (gx < -8 || end(w, 1) < b.y - 24 || w.y > end(b, 1) - 8) {
+    return undefined;
+  }
+  const [top, bot] = [Math.min(w.y, b.y), Math.max(end(w, 1), end(b, 1))];
+  const blocked = pages.some(
+    (p) => end(p, 0) > end(w, 0) && p.x < b.x && end(p, 1) > top && p.y < bot,
+  );
+  return blocked ? undefined : Math.abs(gx) + Math.abs(w.y - b.y) * 2;
 }
 
 function aboveScore(w: Rect, b: Rect, prevY: number): number | undefined {
