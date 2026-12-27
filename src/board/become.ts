@@ -3,7 +3,7 @@
 import { type Change, pick } from "#bones/act";
 import { entryAt } from "#bones/address";
 import { type Changed, withFacts } from "#bones/anew";
-import { sitsAt } from "#bones/place";
+import { isSmall, sitsAt } from "#bones/place";
 import { canBeOff, canBeOn } from "#bones/resolve";
 import { BACK_END, type Box, isPart, type Kind, speaks, type Tree } from "#bones/tree";
 import { freeName } from "#board/fit";
@@ -52,7 +52,7 @@ export function become(tree: Tree, path: string, kind: Kind | undefined): readon
   }
   const said = speaks(kind)
     ? { words: wordsOf(box), ...asHighAsWords(box, parent?.box) }
-    : { words: undefined, ...(parent ? {} : sizeOfPage(box, kind)) };
+    : { words: undefined, ...(parent ? staysInRow(box, kind, parent.box) : sizeOfPage(box, kind)) };
   const after = withFacts(box, { ...said, kind });
   const news = ["kind", ...Object.keys(said)].filter(
     (fact) => box[fact as keyof Box] !== after[fact as keyof Box],
@@ -97,15 +97,28 @@ const wordsOf = (box: Box): string | undefined =>
   box.words?.trim() ? box.words : isGiven(box) ? undefined : box.name;
 
 /** What is in the way when a box is only as high as its words. */
-function asHighAsWords({ at, high, over }: Box, home: Box | undefined): Changed {
+function asHighAsWords({ at, high, over, kind }: Box, home: Box | undefined): Changed {
   const plain = { high: undefined, row: undefined, scrolls: undefined };
   if (!home?.row && over === undefined) {
     // In a column, the rest is a height.
     return { ...plain, rest: undefined };
   }
   // In a row, or on top of a page, it would fill all of that without a height. Only a place says that it doesn't.
-  const isAtTop = high !== undefined && sitsAt(at, 1) === "fill";
+  // Only what stood in the middle without a word does so again.
+  const isAtTop =
+    high !== undefined && !isSmall({ kind, over, high }, false) && sitsAt(at, 1) === "fill";
   return isAtTop ? { ...plain, at: placeFor(sitsAt(at, 0), "start") } : plain;
+}
+
+/** With a size, a small one in a row stands in the middle, and a plain box at the top. A place keeps it where it was. */
+function staysInRow({ at, ...box }: Box, kind: Kind | undefined, home: Box): Changed {
+  const { high, rest, inside } = box;
+  const [was, is] = [box, { ...box, kind }].map((one) => isSmall(one, inside !== undefined));
+  if (!home.row || high === undefined || was === is || sitsAt(at, 1) !== "fill") {
+    return {};
+  }
+  // What takes the rest can't say that it's in the middle.
+  return is || !rest ? { at: placeFor(sitsAt(at, 0), is ? "start" : "middle") } : {};
 }
 
 /** A page that is wider than this was drawn for a desk. */

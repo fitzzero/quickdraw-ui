@@ -73,6 +73,15 @@ it("lets the browser follow the rule for sizes of a drawing", () => {
   expect(rule("Note")).toContain("max-height:100%;flex:none;margin-top:auto");
 });
 
+it("lets a button and its like stand in the middle of a row, and fill the width of a column", () => {
+  for (const name of ["Find", "Dark"]) {
+    expect(ruleFor(page, name), name).toContain("align-self:center");
+    expect(ruleFor(page, name), name).toContain("max-height:100%");
+  }
+  expect(ruleFor(page, "Name")).toContain("align-self:stretch");
+  expect(ruleFor(page, "Ok")).toContain("align-self:stretch");
+});
+
 it("scrolls the way the boxes follow each other", () => {
   const rules = sizes(page);
   expect(rules.match(/overflow:hidden auto/g)).toHaveLength(1);
