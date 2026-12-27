@@ -3,7 +3,9 @@
 import { expect, type Locator, test } from "playwright/test";
 import { Board, quiet } from "./board";
 import { field, item, layer, lineOf, named } from "./editor";
+import { expectAt } from "./menus";
 import { expectSame } from "./pictures";
+import { runApp } from "./run-app";
 import { add, DESK, PHONE, type Point } from "./several";
 import { Trying } from "./trying";
 
@@ -319,6 +321,19 @@ test("whoever tries a page finds the menu at its button, also when that is in a 
   }
 });
 
+for (const isPlain of [false, true]) {
+  test(`a running page opens a menu at a button in a part (drawn by the ${isPlain ? "browser" : "engine"})`, async ({
+    page,
+  }) => {
+    await runApp(page, "parts-app.ts", [390, 600], isPlain);
+    const more = page.getByRole("button", { name: "More" });
+    await more.click();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expectAt(page, more, "below");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+  });
+}
 test("a part that somebody tries is as large as on the board", async ({ page }) => {
   const trying = await Trying.board(page, {
     text: `Home: screen, 1000 x 700, row
