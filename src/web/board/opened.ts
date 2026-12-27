@@ -7,8 +7,8 @@ import type { Options } from "#web/board/open";
 import { Inks, measureOf, newPaint, type Paint } from "#web/board/paint";
 import { Panel } from "#web/board/panel";
 import { Stage } from "#web/board/stage";
-import { NARROW, WIDE } from "#web/board/style";
 import { Surface } from "#web/board/surface";
+import { Trying } from "#web/board/trying";
 
 /** What an empty board says to whoever may draw, and to whoever may only look. */
 const [BEGIN, NOTHING] = ["Choose the page, and pull one here.", "Nothing here yet."];
@@ -22,6 +22,7 @@ export class Opened {
   private readonly stage: Stage;
   private readonly hands: HandsOn;
   private readonly company: Company;
+  private readonly trying: Trying;
   private readonly watcher = new ResizeObserver(() => this.resize());
   private readonly inks: Inks;
   private paint: Paint;
@@ -38,11 +39,16 @@ export class Opened {
     this.surface = new Surface(options.wire, this.paint, {
       wake: () => this.stage?.wake(),
       refresh: () => this.refresh(),
-      turn: () => this.hands?.hand.turn(),
+      turn: () => {
+        this.hands?.hand.turn();
+        this.trying?.prepare();
+      },
       follow: (to) => {
         this.hands.field.follow(to);
         this.company?.follow(to);
+        this.trying?.follow(to);
       },
+      tryPage: (path) => void this.trying.open(path),
       say: (what) => this.panel?.say(what),
       hush: () => this.panel?.hush(),
       turnPages: () => this.panel?.bars.turn("pages"),
@@ -68,6 +74,14 @@ export class Opened {
       this.paint,
       () => this.before(),
     );
+    const { stage, company } = this;
+    const finish = (): void => {
+      panel.bars.close();
+      company.others.films.finish();
+    };
+    const skin = (): Paint["both"] => this.paint.both;
+    const cover = options.cover?.top;
+    this.trying = new Trying({ surface, panel, stage, finish, skin, cover }, signal);
     panel.paint(this.paint.tint);
     // The bars first, because they take some of the room away.
     this.refresh();
@@ -108,6 +122,7 @@ export class Opened {
     this.company.paint(this.paint.colors);
     this.surface.renew(this.paint);
     this.stage.renew(this.paint);
+    this.trying.wear();
   }
   private resize(): void {
     const { surface, panel, company } = this;
@@ -123,9 +138,9 @@ export class Opened {
     panel.fitCorners();
     const { top, bottom } = panel.covered;
     const { covered } = company.voices;
-    const isNarrow = wide < NARROW;
+    const { isNarrow } = panel;
     // Where the tools don't stand at the top, what stands above a page stays clear of the upper corners.
-    const signs = wide < WIDE && panel.corner.offsetHeight > 0 ? 32 : 0;
+    const signs = panel.isLow && panel.corner.offsetHeight > 0 ? 32 : 0;
     // Above a page, there is its name.
     surface.pane = {
       ...{ wide, high, top: top + (isNarrow ? 38 : 46) + signs },
@@ -162,6 +177,7 @@ export class Opened {
   close(): void {
     // Whoever goes away while they type mean what they have typed.
     this.hands.field.finish();
+    this.trying.close();
     this.surface.strokes.close();
     this.over.abort();
     this.company.close();

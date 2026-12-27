@@ -23,12 +23,13 @@ export class Frame {
   readonly ground = document.createElement("div");
   /** Where nothing of the phone or of the app lies over the window. */
   readonly room = document.createElement("div");
-  private readonly calm = matchMedia("(prefers-reduced-motion: reduce)");
   private readonly coarse = matchMedia("(pointer: coarse)");
   private box: Box = { name: "" };
   /** The page is so much higher than somebody has drawn it, because there is more in it. */
   private more = 0;
   private for = "";
+  /** How it gets to the window right now. */
+  private ways: readonly Animation[] = [];
 
   constructor() {
     [this.element.className, this.ground.className, this.room.className] = [
@@ -94,29 +95,50 @@ export class Frame {
     });
   }
 
-  /** The page grows out of this place in the window, or goes back there. Whoever wants no motion gets it at once. */
+  /**
+   * The page grows out of this place in the window, or goes back there. Whoever wants no motion gets it at once. On its way,
+   * nobody presses anything in it.
+   */
   async move(place: Rect | undefined, isBack = false): Promise<void> {
-    const { element, ground, calm } = this;
-    const own = element.getBoundingClientRect();
-    if (!place || calm.matches || own.width === 0) {
-      return;
-    }
-    const { left, top } = ground.getBoundingClientRect();
-    const [dx, dy] = [place.x + left - own.left, place.y + top - own.top];
-    const there = `translate(${dx}px, ${dy}px) scale(${place.wide / own.width})`;
-    const timing: KeyframeAnimationOptions = {
-      ...{ duration: LONG, easing: EASE, fill: "both" },
-      direction: isBack ? "reverse" : "normal",
-    };
-    const ways = [
-      element.animate([{ transform: there }, { transform: "none" }], timing),
-      ground.animate([{ opacity: 0 }, { opacity: 1 }], timing),
-    ];
-    await Promise.allSettled(ways.map(({ finished }) => finished));
-    if (!isBack) {
+    const { element, ground, ways } = this;
+    if (isBack && ways.length > 0) {
+      // It's still on its way to the window. So it turns round.
       for (const way of ways) {
+        way.reverse();
+      }
+    } else {
+      const there = this.isCalm ? undefined : this.wayTo(place);
+      if (there === undefined) {
+        return;
+      }
+      const timing: KeyframeAnimationOptions = {
+        ...{ duration: LONG, easing: EASE, fill: "both" },
+        direction: isBack ? "reverse" : "normal",
+      };
+      this.ways = [
+        element.animate([{ transform: there }, { transform: "none" }], timing),
+        ground.animate([{ opacity: 0 }, { opacity: 1 }], timing),
+      ];
+    }
+    element.style.pointerEvents = "none";
+    await Promise.allSettled(this.ways.map(({ finished }) => finished));
+    if (!isBack) {
+      for (const way of this.ways) {
         way.cancel();
       }
+      element.style.pointerEvents = "";
+      this.ways = [];
     }
+  }
+  private get isCalm(): boolean {
+    return matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  private wayTo(place: Rect | undefined): string | undefined {
+    const own = this.element.getBoundingClientRect();
+    const { left, top } = this.ground.getBoundingClientRect();
+    return (
+      place &&
+      `translate(${place.x + left - own.left}px, ${place.y + top - own.top}px) scale(${place.wide / (own.width || 1)})`
+    );
   }
 }

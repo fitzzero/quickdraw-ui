@@ -102,8 +102,12 @@ export class Edge {
       Math.max(LONG, what.length * EACH),
     );
   }
+  /** None of it is needed any more. */
   end(): void {
     clearTimeout(this.timer);
+    for (const element of this.elements) {
+      element.remove();
+    }
   }
 }
 /** It may lie over something that one wants to press. So a hand can push it along the edge. */

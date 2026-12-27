@@ -79,6 +79,10 @@ function takePlain(key: string, surface: Surface, field: Field): boolean {
     remove(surface);
     return true;
   }
+  if (key === "Enter" && tools.now.does === "try") {
+    surface.ears.tryPage?.(picked);
+    return true;
+  }
   if (selected !== undefined && canDraw && key === "Enter") {
     write(surface, field);
     return true;

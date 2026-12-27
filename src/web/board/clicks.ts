@@ -42,29 +42,38 @@ export class Clicks {
     if (surface.talk?.point(isBox ? target?.path : undefined)) {
       return undefined;
     }
+    if (tool.does === "arrow") {
+      const from = endAt(surface, press.at, target);
+      if (from !== undefined) {
+        return arrowFrom(from, surface, desk, find);
+      }
+      desk.say("Press on a box, that's where the arrow begins.");
+      return undefined;
+    }
+    this.use(press, when);
+    return undefined;
+  }
+  /** One click is all that these take. */
+  private use(press: Press, when: number): void {
+    const { surface, desk } = this;
+    const { tool, target } = press;
     switch (tool.does) {
       case "select":
         this.select(press, when);
+        break;
+      case "try":
+        surface.ears.tryPage?.(target?.path);
         break;
       case "page":
       case "make":
         put(press, surface, desk);
         break;
-      case "arrow": {
-        const from = endAt(surface, press.at, target);
-        if (from !== undefined) {
-          return arrowFrom(from, surface, desk, find);
-        }
-        desk.say("Press on a box, that's where the arrow begins.");
-        break;
-      }
       case "say":
         desk.sayAt(target?.path);
         desk.made();
         break;
       default:
     }
-    return undefined;
   }
   private select(press: Press, when: number): void {
     const { surface, desk } = this;

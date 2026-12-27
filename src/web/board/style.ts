@@ -22,9 +22,11 @@ export const STYLE = `
   -webkit-tap-highlight-color: transparent; overscroll-behavior: none; container-type: size;
 }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.board.hidden { visibility: hidden; }
+.over { position: absolute; inset: 0; }
 .paper { display: none; }
 @media print {
-  .board { background: #fff; }
+  .board, .board.hidden { background: #fff; visibility: visible; }
   .board > :not(.paper) { display: none !important; }
   .paper { display: block; position: static; width: 100%; height: 100%; object-fit: contain; }
 }

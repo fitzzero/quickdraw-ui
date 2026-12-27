@@ -24,6 +24,7 @@ export function pulled(
   const pan = (): Act => new Pan(surface, surface.pointAt(at));
   switch (tool.does) {
     case "push":
+    case "try":
       return pan();
     case "select":
       return take(press, surface, desk, find) ?? pan();
@@ -47,15 +48,19 @@ export function hoveredBy(press: Press, surface: Surface): string | undefined {
       return state ? undefined : (noted ?? led ?? target?.path);
     case "arrow":
       return endAt(surface, at, target);
+    case "try":
+      return target?.sheet.name;
     default:
       return undefined;
   }
 }
 export function cursorFor(press: Press, { canDraw }: Surface): string {
-  const { tool } = press;
+  const { tool, target } = press;
   switch (tool.does) {
     case "push":
       return "grab";
+    case "try":
+      return target ? "pointer" : "grab";
     case "select":
       return cursorToTake(press, canDraw);
     case "say":

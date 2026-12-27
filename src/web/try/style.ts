@@ -20,8 +20,9 @@ export const STYLE = `
 .edge {
   position: absolute; right: env(safe-area-inset-right); top: calc(50% + var(--by, 0px)); transform: translateY(-50%);
   display: grid; border-radius: 12px 0 0 12px; background: var(--raised); touch-action: none;
-  box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
+  box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e; animation: come 0.25s;
 }
+@keyframes come { from { opacity: 0; } }
 .edge button { width: 34px; height: 40px; border-radius: 10px 0 0 10px; }
 button {
   all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; cursor: pointer;
@@ -64,6 +65,7 @@ svg {
 }
 @media (prefers-reduced-motion: reduce) {
   .said { transition: none; }
+  .edge { animation: none; }
 }
 @media print {
   :host { display: none; }

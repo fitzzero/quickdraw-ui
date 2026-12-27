@@ -1,0 +1,200 @@
+// Somebody tries a page that they have drawn. It fills the window and works like an app, on a desk and on a phone, and
+// nothing of what they do there changes the drawing.
+import { expect, type Page, test } from "playwright/test";
+import { Trying, WINDOWS } from "./trying";
+
+test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+/** The same on a desk and on a phone. */
+function onBoth(says: string, then: (page: Page, window: Window) => Promise<void>): void {
+  for (const [where, viewport] of Object.entries(WINDOWS)) {
+    test.describe(`on a ${where}`, () => {
+      test.use({ viewport });
+      test(says, ({ page }) => then(page, viewport));
+    });
+  }
+}
+type Window = (typeof WINDOWS)[keyof typeof WINDOWS];
+
+onBoth("the page fills the window, without the board around it", async (page, viewport) => {
+  const trying = await Trying.open(page);
+  const { width, height } = viewport;
+  const wide = Math.min(width, 390);
+  // It was drawn 844 pixels high. No window here has that much room.
+  expect(await page.locator(".over .qd").boundingBox()).toEqual({
+    ...{ x: (width - wide) / 2, y: 0, width: wide, height },
+  });
+  await expect(trying.board.bar("Tools")).toBeHidden();
+  await expect(trying.button("Bag")).toBeVisible();
+});
+
+onBoth(
+  "a press follows its arrow: to a dialog that opens on top, to another page, and back",
+  async (page) => {
+    const trying = await Trying.open(page);
+    const dialog = page.getByRole("dialog", { name: "Put it into the bag?" });
+    await expect(dialog).toBeHidden();
+    await trying.button("Buy").nth(1).click();
+    await expect(dialog).toBeVisible();
+    await trying.button("No").click();
+    await expect(dialog).toBeHidden();
+    // Without an arrow, nothing comes of it.
+    const before = await trying.main.innerHTML();
+    await trying.button("Sort them").click();
+    expect(await trying.main.innerHTML()).toBe(before);
+    await trying.button("Bag").click();
+    await expect(trying.button("Pay")).toBeVisible();
+    await expect(trying.button("Bag")).toHaveCount(0);
+    // A drawing has no back end. So one reads what would happen.
+    await trying.button("Pay").click();
+    await expect(page.getByText("Pay writes to Orders")).toBeVisible();
+    await trying.button("Back to the shop").click();
+    await expect(trying.button("Bag")).toBeVisible();
+  },
+);
+
+onBoth(
+  "one can type into a field, turn a switch and scroll a list, and the drawing stays as it is",
+  async (page) => {
+    const trying = await Trying.board(page);
+    const drawn = await trying.board.kept();
+    await trying.start();
+    const field = page.getByRole("textbox", { name: "Search the shelves" });
+    const sale = page.getByRole("switch", { name: "Only the sale" });
+    const list = page.getByRole("group", { name: "Goods" });
+    await field.click();
+    await page.keyboard.type("green tea");
+    await sale.click();
+    await expect(sale).toBeChecked();
+    await list.hover();
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => list.evaluate((view) => view.scrollTop)).toBe(400);
+    // Whoever goes to another page and comes back finds all of that again.
+    await trying.button("Bag").click();
+    await trying.button("Back to the shop").click();
+    await expect(field).toHaveValue("green tea");
+    await expect(sale).toBeChecked();
+    expect(await list.evaluate((view) => view.scrollTop)).toBe(400);
+    await trying.back.click();
+    await trying.isBack();
+    expect(await trying.board.kept()).toEqual(drawn);
+    // And the next time, it's all new.
+    await trying.start();
+    await expect(field).toHaveValue("");
+  },
+);
+
+onBoth(
+  "the small button, Escape and the browser's own button lead back to the board",
+  async (page) => {
+    const trying = await Trying.board(page);
+    const { board } = trying;
+    await board.press(await board.spot("Shop.Search"));
+    const before = await board.where("Shop");
+    const ways = [
+      () => trying.back.click(),
+      () => page.keyboard.press("Escape"),
+      () => page.goBack(),
+    ];
+    for (const goBack of ways) {
+      await trying.start();
+      await goBack();
+      await trying.isBack();
+      // It's as it was: one sees the same, and the same box is selected.
+      expect(await board.where("Shop")).toEqual(before);
+      await expect(board.bar("Selected")).toBeVisible();
+    }
+    // Escape closes a dialog first.
+    await trying.start();
+    await trying.button("Buy").first().click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(trying.button("Bag")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await trying.isBack();
+  },
+);
+
+onBoth("it leads back to the page that one is on by then", async (page, viewport) => {
+  const trying = await Trying.board(page);
+  const { board } = trying;
+  await board.look("Shop");
+  await trying.start();
+  await trying.button("Bag").click();
+  await trying.back.click();
+  await trying.isBack();
+  const { x, y, wide } = await board.where("Bag");
+  expect(x).toBeGreaterThanOrEqual(0);
+  expect(x + wide).toBeLessThanOrEqual(viewport.width);
+  expect(y).toBeGreaterThan(0);
+});
+
+onBoth(
+  "whatever an agent draws meanwhile is there at once, and nobody loses what they do",
+  async (page) => {
+    const trying = await Trying.open(page);
+    const field = page.getByRole("textbox", { name: "Search the shelves" });
+    const list = page.getByRole("group", { name: "Goods" });
+    await list.evaluate((view) => {
+      view.scrollTop = 300;
+    });
+    await field.click();
+    await page.keyboard.type("gren tea");
+    for (let k = 0; k < 5; k++) {
+      await page.keyboard.press("ArrowLeft");
+    }
+    await trying.draw(
+      { do: "add", into: "Shop.Head", box: { name: "Help", kind: "button" } },
+      { do: "rename", box: "Shop.Search", name: "Find" },
+      { do: "move", box: "Shop.Find", into: "Shop.Ways", place: "first" },
+    );
+    await expect(trying.button("Help")).toBeVisible();
+    // The cursor stands where it stood, so the letter that was missing gets to its place.
+    await page.keyboard.type("e");
+    await expect(field).toHaveValue("green tea");
+    await expect(field).toBeFocused();
+    expect(await list.evaluate((view) => view.scrollTop)).toBe(300);
+    // A dialog stays open, also when it has another button now.
+    await trying.button("Buy").first().click();
+    const many = page.getByRole("textbox", { name: "How many?" });
+    await many.click();
+    await page.keyboard.type("12");
+    await trying.draw(
+      { do: "add", into: "Shop.Sure", box: { name: "Yes", kind: "button" } },
+      { do: "connect", arrow: { from: "Shop.Sure.Yes", to: "Bag", does: "goes there" } },
+    );
+    await expect(trying.button("Yes")).toBeVisible();
+    await page.keyboard.type("3");
+    await expect(many).toHaveValue("123");
+    await trying.button("Yes").click();
+    await expect(trying.button("Pay")).toBeVisible();
+    expect(trying.board.errors).toEqual([]);
+  },
+);
+
+onBoth("a screen reader finds a real page, with titles, buttons and fields", async (page) => {
+  const trying = await Trying.open(page);
+  await expect(trying.main).toMatchAriaSnapshot(`
+    - main:
+      - heading "The shop" [level=1]
+      - button "Bag"
+      - textbox "Search the shelves"
+      - button "Sort them"
+      - switch "Only the sale"
+      - group "Goods":
+        - list "Item":
+          - listitem:
+            - text: Tea from the hills
+            - button "Buy"
+          - listitem:
+            - text: Tea from the hills
+            - button "Buy"
+  `);
+  // It begins to read there, and hears which page that is. Nothing of the board is in its way.
+  await expect(page.getByRole("group", { name: "Shop", exact: true })).toBeFocused();
+  await expect(page.getByRole("toolbar")).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await expect(trying.button("Bag")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("group", { name: "Bag", exact: true })).toBeFocused();
+});

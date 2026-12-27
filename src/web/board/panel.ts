@@ -46,7 +46,7 @@ export class Panel {
   ) {
     [this.gauge, this.bars] = [gauge, new Bars(onPress)];
     const { host, board, canvas, bars, hint, saying, room, corner, start } = this;
-    host.style.cssText = "display:block;width:100%;height:100%";
+    host.style.cssText = "display:block;position:relative;width:100%;height:100%";
     const style = document.createElement("style");
     style.textContent = STYLE + LAYER_STYLE;
     room.className = "gauge";
@@ -76,9 +76,10 @@ export class Panel {
     host.attachShadow({ mode: "open" }).append(style, board);
     root.append(host);
   }
-  /** What has the focus in here, if anything has. */
+  /** What of the board has the focus, if anything has. */
   get focused(): Element | null {
-    return this.host.shadowRoot?.activeElement ?? null;
+    const focused = this.host.shadowRoot?.activeElement ?? null;
+    return this.board.contains(focused) ? focused : null;
   }
   /**
    * How much of the board its bars cover above and below, along with the app at the upper end, or the phone. All that
@@ -86,13 +87,17 @@ export class Panel {
    */
   get covered(): { readonly top: number; readonly bottom: number; readonly tools: number } {
     const { board, bars, room } = this;
-    const { clientWidth, clientHeight } = board;
+    const { clientHeight } = board;
     const [tools, foot, about] = [bars.tools.element, bars.foot.element, bars.about.element];
     // There, one of these two comes in the place of the other one.
     const bottom = clientHeight - (foot.hidden ? about : foot).offsetTop;
-    return clientWidth < WIDE
+    return this.isLow
       ? { top: room.offsetTop, bottom, tools: clientHeight - tools.offsetTop }
       : { top: tools.offsetTop + tools.offsetHeight, bottom, tools: 0 };
+  }
+  /** In such a window, the tools stand near the thumb and not at the top. */
+  get isLow(): boolean {
+    return this.board.clientWidth < WIDE;
   }
   /** Panels come from below there, because they have no room beside a page. */
   get isNarrow(): boolean {
@@ -140,6 +145,21 @@ export class Panel {
   /** Somebody can press this. Only what the board says lies above it. */
   addAbove(element: HTMLElement): void {
     this.board.insertBefore(element, this.saying);
+  }
+  /** This lies over all of the board from now on, and nobody gets to what is below. */
+  lay(element: HTMLElement): void {
+    element.className = "over";
+    this.board.inert = true;
+    this.board.after(element);
+  }
+  /** One can use the board again. */
+  free(): void {
+    this.board.inert = false;
+    this.board.focus({ preventScroll: true });
+  }
+  /** Nobody sees the board, because something lies over it. */
+  hide(isHidden: boolean): void {
+    this.board.classList.toggle("hidden", isHidden);
   }
   paint(tint: Tint): void {
     writeTint(this.board, tint);

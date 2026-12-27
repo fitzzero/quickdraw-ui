@@ -1,4 +1,5 @@
 // Draws the board, one picture for each frame in which something has changed. In between it does nothing.
+import { Card } from "#web/board/card";
 import type { Company } from "#web/board/company";
 import type { Field } from "#web/board/field";
 import { mark } from "#web/board/marks";
@@ -13,6 +14,8 @@ import { type BoardPainter, newBoardPainter } from "#web/letters/painter";
 const PACE = 70;
 /** So long after the last step somebody still zooms. */
 const REST = 140;
+/** So long somebody waits at most for the board to come back. */
+const LATEST = 1500;
 
 export class Stage {
   private readonly canvas: HTMLCanvasElement;
@@ -33,6 +36,11 @@ export class Stage {
   private restsAt = 0;
   private hasDrawn = false;
   private isClosed = false;
+  /** Nobody sees the board for now. */
+  private isAway = false;
+  /** Somebody waits for the first picture after that. */
+  private onSeen: (() => void) | undefined;
+  private readonly card: Card;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -56,13 +64,10 @@ export class Stage {
     this.painter = this.newPainter();
     onDensity(() => this.wake(), parts.signal);
     onPaper(canvas, surface, () => this.paint, parts.signal);
-    canvas.addEventListener("webglcontextlost", (event) => {
-      event.preventDefault();
+    const onLost = (): void => {
       this.painter = undefined;
-    });
-    canvas.addEventListener("webglcontextrestored", () => {
-      this.renew(this.paint);
-    });
+    };
+    this.card = new Card(canvas, { onLost, onBack: () => this.renew(this.paint) }, parts.signal);
   }
   /** Whether this browser can draw it at all. */
   get canDraw(): boolean {
@@ -82,7 +87,7 @@ export class Stage {
   }
   wake(): void {
     this.stopWarm();
-    if (this.asked === 0 && !this.isClosed) {
+    if (this.asked === 0 && !this.isClosed && !this.isAway) {
       this.asked = requestAnimationFrame((time) => this.frame(time));
     }
   }
@@ -92,6 +97,31 @@ export class Stage {
     cancelAnimationFrame(this.asked);
     this.painting.close();
     this.painter?.close();
+  }
+
+  /** Nobody sees the board from here on. */
+  sleep(): void {
+    this.isAway = true;
+    this.stopWarm();
+    cancelAnimationFrame(this.asked);
+    this.asked = 0;
+    this.card.leave();
+  }
+  /**
+   * One is about to see it again. Whatever has changed since then is where it belongs at once. This comes back when there is
+   * a picture of that.
+   */
+  rise(): Promise<void> {
+    if (!this.isAway) {
+      return Promise.resolve();
+    }
+    this.isAway = false;
+    this.card.comeBack();
+    this.wake();
+    return new Promise((done) => {
+      this.onSeen = done;
+      window.setTimeout(done, LATEST);
+    });
   }
 
   private newPainter(): BoardPainter | undefined {
@@ -116,11 +146,16 @@ export class Stage {
     }
   }
 
+  /** So much time has gone by since the last picture. Whoever wants no motion gets every step at once. */
+  private pass(time: number): number {
+    const isAtOnce = this.still.matches || this.onSeen !== undefined;
+    const passed = isAtOnce ? Number.POSITIVE_INFINITY : Math.min(50, time - this.time);
+    this.time = time;
+    return passed;
+  }
   private frame(time: number): void {
     this.asked = 0;
-    // Whoever wants no motion gets every step at once.
-    const passed = this.still.matches ? Number.POSITIVE_INFINITY : Math.min(50, time - this.time);
-    this.time = time;
+    const passed = this.pass(time);
     this.before();
     const { surface, painter, canvas, paint } = this;
     const { pane } = surface;
@@ -145,6 +180,8 @@ export class Stage {
         mark(over, surface, this.field, paint.skin.words);
       });
       this.hasDrawn = true;
+      this.onSeen?.();
+      this.onSeen = undefined;
     }
     if (moves.includes(true) || isZooming || this.isWaiting) {
       this.wake();

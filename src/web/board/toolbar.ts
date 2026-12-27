@@ -5,7 +5,18 @@ import { GROUPS, MORE, type Tool } from "#web/board/tools";
 
 /** Whichever there is room for on a phone, the first ones first. Two fingers push the board there. */
 const FIRST: readonly Tool["icon"][] = [
-  ...(["pick", "page", "box", "text", "arrow", "say", "button", "field", "picture"] as const),
+  ...([
+    "pick",
+    "page",
+    "box",
+    "text",
+    "arrow",
+    "try",
+    "say",
+    "button",
+    "field",
+    "picture",
+  ] as const),
   "hand",
 ];
 const inOrder = ({ icon }: Tool): number => FIRST.indexOf(icon === "screen" ? "page" : icon);

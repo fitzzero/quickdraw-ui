@@ -14,6 +14,8 @@ export const READABLE = 5;
 
 export interface Paint {
   readonly skin: Skin;
+  /** The same for the light and for the dark, as a page wears it that somebody tries. */
+  readonly both: Skin;
   readonly tint: Tint;
   /** Those of whoever else is there. Nobody gets one that is 0. */
   readonly colors: readonly Color[];
@@ -39,7 +41,7 @@ export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement, ink?: 
   const wideOf = newWidths();
   const tint = tintOf(own, isDark);
   return {
-    ...{ skin: own, tint, colors: colorsIn(isDark, tint.hand) },
+    ...{ skin: own, both, tint, colors: colorsIn(isDark, tint.hand) },
     ...{ gauge, wideOf, light: (density) => onSheet(newPaint(skin, false, gauge, ink), density) },
     ...{ ruler: newRuler(wideOf), density: window.devicePixelRatio },
   };
