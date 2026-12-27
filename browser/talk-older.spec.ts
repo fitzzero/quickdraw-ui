@@ -10,7 +10,13 @@ test.use({ viewport: WINDOW, hasTouch: true });
 const HANDS: Readonly<Record<string, (older: Locator) => Promise<void>>> = {
   "the mouse": (older) => older.click(),
   "a finger": (older) => older.tap(),
-  Enter: (older) => older.press("Enter"),
+  Enter: async (older) => {
+    await older.focus();
+    // Safari brings what has got the focus into sight a moment later, and by then that can be something else. Nobody presses
+    // Enter that soon after Tab.
+    await older.page().waitForTimeout(100);
+    await older.press("Enter");
+  },
 };
 /** The message in the middle of what one sees, and where it stands. */
 const readIn = (page: Page) =>
