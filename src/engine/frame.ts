@@ -99,18 +99,26 @@ export class Composer {
 type Rows = readonly [list: Cell, rows: readonly Part[]];
 /**
  * Which rows come next when it's the turn of this list. Several lists can stand in one box, and on their way, the rows of one
- * can lie over those of another. So with the first of them comes whatever has to be below all others.
+ * can lie over those of another. So with the first of them comes whatever has to be below all others, and with the last one
+ * whatever lies over them.
  */
 function inTurn(lists: readonly Rows[], nth: number): readonly Rows[] {
-  const [cell, rows] = lists[nth] as Rows;
-  const [first, ...others] = lists.filter(([one]) => one.up === cell.up && !isLifted(one));
-  if (others.length === 0 || isLifted(cell)) {
-    return [[cell, rows]];
+  const own = lists[nth] as Rows;
+  const [{ up }] = own;
+  const box = isLifted(own[0]) ? [] : lists.filter(([one]) => one.up === up && !isLifted(one));
+  if (box.length < 2) {
+    return [own];
   }
-  const isBelow = ({ glide }: Part): boolean => glide?.isBelow === true;
-  return first === lists[nth]
-    ? [...others.map(([other, all]): Rows => [other, all.filter(isBelow)]), [cell, rows]]
-    : [[cell, rows.filter((row) => !isBelow(row))]];
+  const those = (all: readonly Rows[], side: number): readonly Rows[] =>
+    all.map(([cell, rows]) => [
+      cell,
+      rows.filter(({ glide }) => Math.sign(glide?.over ?? 0) === side),
+    ]);
+  return [
+    ...those(own === box[0] ? box : [], -1),
+    ...those([own], 0),
+    ...those(own === box.at(-1) ? box : [], 1),
+  ];
 }
 /** Where a page or a row is on the screen, and after it the inside of each box in it that scrolls. */
 export function viewsIn(part: Part, view: View, scene: Pick<Scene, "scrolledTo">): readonly View[] {

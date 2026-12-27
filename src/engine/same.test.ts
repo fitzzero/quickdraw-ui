@@ -178,6 +178,11 @@ it("brings a row from one list to the other one, also when it's the only one the
   expect(placesOf(half)).toEqual({ A: 0, B: 90, C: 75, D: 180 });
   expect(half.every(({ much }) => much === 1)).toBe(true);
   expect(placesOf(page.at(240))).toEqual({ A: 0, C: 50, B: 130, D: 180 });
+  // And D goes to the very top. Whichever way one goes, and into whichever list, it lies over all others.
+  expect(namesIn(half)).toBe("ACDB");
+  page.show(tasks("DAC", "B"));
+  page.at(1000);
+  expect(namesIn(page.at(1120))).toBe("ACBD");
 
   const alone = new Page(Tasks, tasks("A", ""));
   alone.show(tasks("", "A"));

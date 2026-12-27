@@ -336,8 +336,8 @@ export class Moves {
     const off = Math.round(end + by) / this.scale;
     const seen = Math.min(1, Math.max(0, (level === GONE ? 0 : 1) + much));
     this.trips.set(row, trip);
-    const isBelow = level <= STILL;
-    row.glide = { x: way === 0 ? off : 0, y: way === 1 ? off : 0, much: seen, isBelow };
+    const over = level - MOVES;
+    row.glide = { x: way === 0 ? off : 0, y: way === 1 ? off : 0, much: seen, over };
   }
   private drop(isOver: (trip: Trip) => boolean): void {
     for (const [row, trip] of this.trips) {
