@@ -5,7 +5,7 @@ import { Headings } from "#board/heading";
 import { common, type Rect } from "#board/rect";
 import { Dice } from "#board/robot";
 import { onPane, type Pane } from "#board/view";
-import { type Around, TAB, type Title, titleLetters, titlesOf } from "#web/board/titles";
+import { type Around, TAB, type Title, titleLetters, titlesOn } from "#web/board/titles";
 
 const PANE: Pane = { wide: 1600, high: 1000, top: 46, bottom: 78, side: 24 };
 const LETTERS = titleLetters({ font: "", size: 15, weight: 400, line: 22 });
@@ -38,8 +38,9 @@ function look(
     const [toX, toY] = onPane(view, PANE, [left, top]);
     return { x: toX, y: toY, wide: wide * zoom, high: high * zoom };
   };
+  const titles = titlesOn(board, wideOf);
   return {
-    shown: all.map((sheet) => ({ name: sheet.name, titles: titlesOf(sheet, board, wideOf) })),
+    shown: all.map(({ name }, k) => ({ name, titles: titles[k] ?? [] })),
     around: [...pages, ...headings.at(zoom).map(({ rect }) => rect)].map(inWindow),
   };
 }
@@ -102,6 +103,17 @@ it("reads a name to its end where there is room beside the page", () => {
   expect(saysOf(shown)[1]).toEqual(["Landing p…"]);
   const [, phone, next] = shown.map(({ titles }) => titles[0]?.rect);
   expect((next?.x ?? 0) - (phone?.x ?? 0) - (phone?.wide ?? 0)).toBeGreaterThanOrEqual(8);
+});
+
+it("leaves the room of a name that nobody could read to the one before it", () => {
+  // As on a phone with a whole row in sight. The narrow pages have 17 pixels for their names, and nobody could read
+  // anything there. Only behind the last one, there is nothing any more.
+  const pages = [0, 1950, 3900].flatMap((x, k) => [
+    page(`Desk ${k + 1}`, x, 0),
+    page(`Phone ${k + 1}`, x + 1340, 0, 390, 844),
+  ]);
+  const { shown } = look({ pages, words: [] }, 0.0287);
+  expect(saysOf(shown)).toEqual([["Desk 1"], [], ["Desk 2"], [], ["De…"], ["Phone 3"]]);
 });
 
 it("shows a tab only with the whole name before it, and only above its own page", () => {

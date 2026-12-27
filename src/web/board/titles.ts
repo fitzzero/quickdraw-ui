@@ -29,11 +29,11 @@ const BETWEEN = 8;
 /** So far beyond its page a tab may go. Further away, the next page could begin. In pixels of the board. */
 const BEYOND = 24;
 
-/** Where a page is right now, and how large. */
-interface Lies extends Pick<Sheet, "at"> {
+/** A page: where it is right now, how large, and what lies on top of it. */
+interface Lies extends Pick<Sheet, "name" | "at" | "tops"> {
   readonly glide: { readonly part: Pick<Part, "w" | "h"> };
 }
-/** The board around a page, as one sees it right now. */
+/** The board around the pages, as one sees it right now. */
 export interface Around {
   readonly view: View;
   readonly pane: Pane;
@@ -41,20 +41,27 @@ export interface Around {
   readonly sentences: { readonly from: (zoom: number) => readonly Pick<Heading, "rect">[] };
 }
 /**
- * The name of the page comes first, and may go on over the free room beside the page. Then come the tabs, as long
- * as there is room above the page. Nothing comes back for a page that is out of sight, or has no room above it.
+ * What stands above each page, in their order. The name of the page comes first, and may go on over the free room
+ * beside the page. Then come the tabs, as long as there is room above the page. There is nothing above one that is
+ * out of sight, or has no room for its name.
  */
-export function titlesOf(
-  sheet: Lies & Pick<Sheet, "name" | "tops">,
+export function titlesOn(
   around: Around,
   wideOf: (words: string) => number,
+): readonly (readonly Title[])[] {
+  const rooms = roomsOn(around);
+  return around.sheets.all.map((sheet, k) => titlesOf(sheet, rooms[k] ?? 0, around, wideOf));
+}
+function titlesOf(
+  sheet: Lies,
+  free: number,
+  { view, pane }: Around,
+  wideOf: (words: string) => number,
 ): readonly Title[] {
-  const { view, pane } = around;
   const [x, y] = onPane(view, pane, sheet.at);
-  if (x > pane.wide || y < 0 || y - NAME > pane.high) {
+  if (free < LEAST || x > pane.wide || y < 0 || y - NAME > pane.high) {
     return [];
   }
-  const free = freeBeside(sheet.at, around) * view.zoom - BETWEEN;
   const over = Math.min(free, ((sheet.glide.part.w[0] ?? 0) + BEYOND) * view.zoom);
   const titles: Title[] = [];
   let left = 0;
@@ -73,31 +80,61 @@ export function titlesOf(
   const last = titles.at(-1);
   return last && end(last.rect, 0) > 0 ? titles : [];
 }
+/** What each board has answered last. While somebody only pushes it, all of that stays the same. */
+const known = new WeakMap<Around, readonly [was: readonly unknown[], rooms: readonly number[]]>();
+/** How much room there is for the name of each page, in pixels of the window. */
+function roomsOn(around: Around): readonly number[] {
+  const { sheets, sentences, view } = around;
+  const now = [view.zoom, sentences.from(view.zoom)] as unknown[];
+  for (const { at, glide } of sheets.all) {
+    now.push(at, glide.part.w[0], glide.part.h[0]);
+  }
+  const [was = [], before = []] = known.get(around) ?? [];
+  if (was.length === now.length && was.every((one, k) => one === now[k])) {
+    return before;
+  }
+  const alone = sheets.all.map(({ at }) => freeBeside(at, around));
+  const hasName = alone.map((room) => room >= LEAST);
+  // Whoever has no room for a name leaves what there is to the one before.
+  const rooms = hasName.every(Boolean)
+    ? alone
+    : sheets.all.map(({ at }, k) => (hasName[k] ? freeBeside(at, around, hasName) : 0));
+  known.set(around, [now, rooms]);
+  return rooms;
+}
 /**
- * How far it is from here to whatever comes next, right above a page that begins here. For each picture, every name
- * asks about every page. So this takes no array apart, which is slow until a browser knows the loop well.
+ * How far it is from here to whatever comes next, right above a page that begins here. `hasName` says for each page
+ * whether it has one there, and without that, all of them do. While somebody zooms, every page asks about all others
+ * in each picture. So this takes no array apart, which is slow until a browser knows the loop well.
  */
-function freeBeside(here: Point, { view, sheets, sentences }: Around): number {
+function freeBeside(
+  here: Point,
+  { view, sheets, sentences }: Around,
+  hasName?: readonly boolean[],
+): number {
   const [x, y] = here;
   const name = NAME / view.zoom;
   const [from, to] = [y - name, y - ABOVE / view.zoom];
+  const isBeside = (top: number, bottom: number): boolean => top < to && bottom > from;
   let next = Number.POSITIVE_INFINITY;
-  for (const { at, glide } of sheets.all) {
+  for (let k = 0; k < sheets.all.length; k++) {
+    const { at, glide } = sheets.all[k] as Lies;
     const left = at[0];
-    // Another page that begins further to the right has its name there as well.
-    const isBeside = left < next && at[1] - (left > x ? name : 0) < to;
-    if (isBeside && at[1] + (glide.part.h[0] ?? 0) > from && left + (glide.part.w[0] ?? 0) > x) {
+    // A page that begins further to the right has its name there as well.
+    const above = left > x && hasName?.[k] !== false ? name : 0;
+    const isNearer = left < next && isBeside(at[1] - above, at[1] + (glide.part.h[0] ?? 0));
+    if (isNearer && left + (glide.part.w[0] ?? 0) > x) {
       next = Math.max(x, left);
     }
   }
   // A sentence can stand exactly at the upper end of the name.
   const nothing = 0.5 / view.zoom;
   for (const { rect } of sentences.from(view.zoom)) {
-    if (rect.y < to && end(rect, 1) - nothing > from && end(rect, 0) > x && rect.x < next) {
+    if (rect.x < next && isBeside(rect.y, end(rect, 1) - nothing) && end(rect, 0) > x) {
       next = Math.max(x, rect.x);
     }
   }
-  return next - x;
+  return (next - x) * view.zoom - BETWEEN;
 }
 /** So much of a name as there is room for. */
 function cut(name: string, room: number, wideOf: (words: string) => number): string {

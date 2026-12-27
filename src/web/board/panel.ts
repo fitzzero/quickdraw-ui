@@ -68,6 +68,14 @@ export class Panel {
     const bottom = offsetHeight === 0 ? 0 : board.clientHeight - offsetTop;
     return { top: room.offsetTop, bottom };
   }
+  /** So many pixels further up the bar stands, along with its panel. */
+  lift(by: number): void {
+    const { style } = this.board;
+    const keys = `${Math.round(by)}px`;
+    if (style.getPropertyValue("--keys") !== keys) {
+      style.setProperty("--keys", keys);
+    }
+  }
   /** This lies over the board, but below everything that somebody can press. */
   addBelow(element: HTMLElement): void {
     this.board.insertBefore(element, this.ring);

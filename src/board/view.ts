@@ -17,7 +17,9 @@ export interface Pane {
   readonly bottom: number;
   readonly side: number;
 }
-const [FARTHEST, NEAREST] = [0.04, 6];
+/** From so far away, a phone shows a row of ten pages, with its heading. */
+const FARTHEST = 0.02;
+const NEAREST = 6;
 const between = (least: number, value: number, most: number): number =>
   Math.max(least, Math.min(value, most));
 
@@ -42,10 +44,10 @@ export const clearIn = ({ wide, high, top, bottom, side }: Pane): Rect => ({
   ...{ x: side, y: top },
   ...{ wide: Math.max(1, wide - side * 2), high: Math.max(1, high - top - bottom) },
 });
-/** All of this in sight, as large as it fits, but not larger than it is. */
-export function lookAt(pane: Pane, { x, y, wide, high }: Rect): View {
+/** All of this in sight, as large as it fits, but not larger than it is. `most` says how near one may go. */
+export function lookAt(pane: Pane, { x, y, wide, high }: Rect, most = 1): View {
   const clear = clearIn(pane);
-  const zoom = between(FARTHEST, Math.min(clear.wide / wide, clear.high / high), 1);
+  const zoom = between(FARTHEST, Math.min(clear.wide / wide, clear.high / high), most);
   const at: Point = [clear.x + clear.wide / 2, clear.y + clear.high / 2];
   return pinned(pane, zoom, [x + wide / 2, y + high / 2], at);
 }

@@ -9,7 +9,7 @@ import { leadsSeen, wordsOf } from "#web/board/arrows";
 import { type Grip, gripsFor, hasGrip } from "#web/board/grips";
 import { isBelow, rectOn, seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import { titleAt, titlesOf } from "#web/board/titles";
+import { titleAt, titlesOn } from "#web/board/titles";
 
 export { seenRect };
 /** Everything here in pixels of the window. */
@@ -71,40 +71,48 @@ export interface Measure {
 
 /** From so far away that a page is only this many names wide, nobody draws in it. */
 const FAR = 2;
+/** Nor from where nobody can read any more what is in it, however wide it is. */
+const LEGIBLE = 0.22;
 export function targetAt(
   surface: Surface,
   at: Point,
   { near, least, room, bar, below }: Reach,
   { lettering, titles }: Measure,
 ): Target | undefined {
-  const { view, sheets } = surface;
+  const { sheets } = surface;
+  const { zoom } = surface.view;
   const point = surface.pointAt(at);
-  const wideOf = (words: string): number => lettering.wideOf(words, titles);
-  const isFar = (sheet: Sheet): boolean => rectOn(sheet).wide * view.zoom < least.wide * FAR;
-  for (const sheet of [...sheets.all].reverse()) {
-    const { zoom } = view;
-    const [x, y] = [point[0] - sheet.at[0], point[1] - sheet.at[1]];
-    const { wide, high } = rectOn(sheet);
-    if (isFar(sheet) && holds({ x: 0, y: 0, wide, high }, [x, y])) {
-      return { sheet, path: sheet.name, isThing: true, isFar: true };
-    }
-    const [name, box] = [least, room].map((one) => ({
-      ...{ wide: one.wide / zoom, high: one.high / zoom },
-    })) as [Size, Size];
-    const aim = { reach: near / zoom, least: name, room: box, bar: bar / zoom };
-    const found = under(sheet.laid, [x, y], { ...lettering, zoom }, aim);
+  const isFar = (sheet: Sheet): boolean =>
+    zoom < LEGIBLE || rectOn(sheet).wide * zoom < least.wide * FAR;
+  const farPage = (reach: number): Target | undefined => {
+    const sheet = surface.sheetAt(point, reach);
+    return sheet && isFar(sheet)
+      ? { sheet, path: sheet.name, isThing: true, isFar: true }
+      : undefined;
+  };
+  // From afar the names are as large as the pages. So whoever is on a page means that one.
+  const onPage = farPage(0);
+  if (onPage) {
+    return onPage;
+  }
+  const names = titlesOn(surface, (words) => lettering.wideOf(words, titles));
+  const [name, box] = [least, room].map((one) => ({
+    ...{ wide: one.wide / zoom, high: one.high / zoom },
+  })) as [Size, Size];
+  const aim = { reach: near / zoom, least: name, room: box, bar: bar / zoom };
+  for (const [k, sheet] of [...sheets.all.entries()].reverse()) {
+    const inPage: Point = [point[0] - sheet.at[0], point[1] - sheet.at[1]];
+    const found = isFar(sheet) ? undefined : under(sheet.laid, inPage, { ...lettering, zoom }, aim);
     if (found) {
       return { sheet, ...found };
     }
-    const title = titleAt(titlesOf(sheet, surface, wideOf), at, near);
+    const title = titleAt(names[k] ?? [], at, near);
     if (title) {
-      return { sheet, path: title.path, isThing: true, isName: true };
+      return { sheet, path: title.path, isThing: true, isName: true, isFar: isFar(sheet) };
     }
   }
-  const short = sheets.all.find(
-    (sheet) => !isFar(sheet) && isBelow(sheet, point, below / view.zoom),
-  );
-  return short && { sheet: short, path: short.name, isThing: false };
+  const short = sheets.all.find((sheet) => !isFar(sheet) && isBelow(sheet, point, below / zoom));
+  return short ? { sheet: short, path: short.name, isThing: false } : farPage(near / zoom);
 }
 /** The number of the sentence at this point of the window, as one sees it from here. */
 export function noteAt(surface: Surface, at: Point, { near, least }: Reach): string | undefined {

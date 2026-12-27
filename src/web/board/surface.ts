@@ -6,6 +6,7 @@ import { end, type Point, type Rect } from "#board/rect";
 import {
   firstView,
   freePlace,
+  lookAt,
   onBoard,
   PAGE_GAP,
   type Pane,
@@ -30,6 +31,8 @@ export interface Ears {
   readonly follow: (to: Follow) => void;
   /** Somebody has to read this. */
   readonly say: (what: string) => void;
+  /** Opens the list of all pages, or closes it. */
+  readonly turnPages: () => void;
 }
 export class Surface {
   readonly strokes: Strokes;
@@ -199,6 +202,10 @@ export class Surface {
   goTo(view: View): void {
     this.goal = view;
     this.ears.wake();
+  }
+  /** Goes to a page, as near as all of it fits in. */
+  visit(sheet: Sheet): void {
+    this.goTo(lookAt(this.pane, rectOn(sheet)));
   }
   /** Brings a page into sight. Mostly it is, and then nothing moves. */
   reveal(rect: Rect): void {

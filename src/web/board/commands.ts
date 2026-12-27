@@ -1,9 +1,7 @@
 // What the bar shows: what is selected, and what one can do with it. And the two things that are about the
 // whole board.
-import { type Rect, spanOf } from "#board/rect";
-import { lookAt, onPane, pageFrom } from "#board/view";
+import { pageFrom } from "#board/view";
 import { arrowAt, entryAt } from "#bones/address";
-import { seenRect } from "#web/board/aim";
 import type { Groups, Item } from "#web/board/bar";
 import {
   duplicate,
@@ -16,8 +14,11 @@ import {
 } from "#web/board/changes";
 import { addPage } from "#web/board/draw-page";
 import type { Field } from "#web/board/field";
-import { rectOn } from "#web/board/sheets";
+import { look } from "#web/board/look";
+import { pagesOf } from "#web/board/pages";
 import type { Surface } from "#web/board/surface";
+
+export { look, lookFirst, where } from "#web/board/look";
 
 /** Another page: as large as the last one, or as fits the window, and where there is room for it. */
 function newPage(surface: Surface): void {
@@ -30,52 +31,6 @@ function newPage(surface: Surface): void {
 }
 const sizeOf = ({ wide = 390, high = 844 }: { wide?: number; high?: number }) => ({ wide, high });
 
-/** All that lies on the board. */
-function wholeOf({ sheets, sentences }: Surface): Rect | undefined {
-  const pages = sheets.all.map((sheet) => {
-    const { x, y, wide, high } = rectOn(sheet);
-    return { x, y: y - 30, wide, high: high + 30 };
-  });
-  const all = [...pages, ...sentences.all.map(({ rect }) => rect)];
-  return all.length > 0 ? spanOf(all) : undefined;
-}
-/** Everything in sight, or one page or box of it. */
-export function look(surface: Surface, at: string, isAtOnce = false): void {
-  const sheet = surface.sheetNamed(at.split(".")[0]);
-  const rect = at === "all" ? wholeOf(surface) : sheet && rectOn(sheet);
-  if (!rect) {
-    return;
-  }
-  const view = lookAt(surface.pane, rect);
-  if (isAtOnce) {
-    surface.view = view;
-    surface.ears.wake();
-  } else {
-    surface.goTo(view);
-  }
-}
-
-export function where(surface: Surface, at: string): Rect | undefined {
-  const rect = seenRect(surface, at);
-  const { view, pane } = surface;
-  const [x, y] = rect ? onPane(view, pane, [rect.x, rect.y]) : [0, 0];
-  return rect && { x, y, wide: rect.wide * view.zoom, high: rect.high * view.zoom };
-}
-/**
- * Brings into sight what is on the board at first. That can come a bit later than the board itself. Says
- * whether it has come.
- */
-export function lookFirst(surface: Surface): boolean {
-  if (surface.pane.wide < 2 || !wholeOf(surface)) {
-    return false;
-  }
-  // Not when somebody has just drawn it. They see it already.
-  if (!surface.copy.canUndo()) {
-    look(surface, "all", true);
-  }
-  return true;
-}
-
 /**
  * What is always there, then what is about the selection, and at the end what comes and goes. What there is no
  * room for goes behind "More", the last one first. So the most important ones stand in front.
@@ -83,7 +38,7 @@ export function lookFirst(surface: Surface): boolean {
 export function itemsOf(surface: Surface, field: Field): Groups {
   const { copy } = surface;
   if (!surface.canDraw) {
-    return [[], [wholeBoard(surface)], []];
+    return [[], [wholeBoard(surface), ...pagesOf(surface)], []];
   }
   const back: readonly Item[] = [
     { icon: "undo", says: "Undo", isOff: !copy.canUndo(), onPress: () => surface.undo() },
@@ -94,14 +49,25 @@ export function itemsOf(surface: Surface, field: Field): Groups {
     onPress: () => elsewhere(surface),
   };
   const about = aboutArrow(surface, field) ?? aboutPicked(surface, field) ?? aboutAll(surface);
-  return [back, about, [others]];
+  return [back, about, [surface.sheetNamed(surface.picked) ? backToAll(surface) : others]];
 }
 const aboutAll = (surface: Surface): Groups[1] => [
   { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
   wholeBoard(surface),
+  // It comes with the fourth page. So it stands at the end, and nothing moves for it.
+  ...pagesOf(surface),
 ];
+/** Whoever has gone to a page can go back from there, and then nothing is selected, as before. */
+const backToAll = (surface: Surface): Item => ({
+  ...{ ...wholeBoard(surface), id: "back" },
+  onPress: () => {
+    surface.pick(undefined);
+    look(surface, "all");
+  },
+});
 const wholeBoard = (surface: Surface): Item => ({
-  ...{ icon: "all", says: "Whole board", isOff: wholeOf(surface) === undefined },
+  ...{ icon: "all", says: "Whole board" },
+  isOff: surface.sheets.all.length + surface.sentences.all.length === 0,
   onPress: () => look(surface, "all"),
 });
 const gone = (surface: Surface): Item => ({

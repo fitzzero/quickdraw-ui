@@ -187,7 +187,9 @@ export class Field {
     const { size, line } = sentences.letters;
     const { rect, lines } = sentences.of(note, element.value, at);
     const zoom = Math.max(LEAST / size, view.zoom);
-    const [x, y] = onPane(view, pane, at);
+    // From afar, one sees it larger than it is, so it begins somewhere else there.
+    const seen = sentences.from(view.zoom).find(({ id }) => id === note)?.rect;
+    const [x, y] = onPane(view, pane, seen ? [seen.x, seen.y] : at);
     // Behind the last letter there has to be room for the caret, and for the next letter.
     const own = lines.length > 1 ? WIDEST : Math.min(WIDEST, Math.max(200, rect.wide + size));
     this.style(

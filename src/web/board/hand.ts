@@ -2,7 +2,17 @@
 // whatever can be seen. Two fingers always push the board and zoom, and never leave anything behind.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
-import { dotAt, edgesAt, FINGER, isFull, leadAt, MOUSE, noteAt, targetAt } from "#web/board/aim";
+import {
+  dotAt,
+  edgesAt,
+  FINGER,
+  isFull,
+  leadAt,
+  MOUSE,
+  noteAt,
+  type Target,
+  targetAt,
+} from "#web/board/aim";
 import { CarryWords } from "#web/board/carry-words";
 import { Pan } from "#web/board/pan";
 import { actFor, type Desk, lift, type Press } from "#web/board/press";
@@ -260,7 +270,7 @@ export class Hand {
     }
     this.cancel();
   }
-  /** One press selects. The next one on the same box writes in it, and a finger needn't hurry for that. */
+  /** One press selects. A finger needn't hurry for the next one. */
   private click({ target, noted, led, reach }: Press, { timeStamp }: PointerEvent): void {
     const { surface, desk, clicked } = this;
     const words = noted ?? led;
@@ -272,11 +282,19 @@ export class Hand {
     const path = target?.path;
     const isSoon = path === clicked.path && timeStamp - clicked.when < TWICE;
     this.clicked = { path: path ?? "", when: timeStamp };
-    const isAgain = path !== undefined && path === surface.picked && (isSoon || reach === FINGER);
-    if (isAgain && desk.canDraw) {
-      desk.write(path);
+    if (target && path === surface.picked && (isSoon || reach === FINGER)) {
+      this.clickAgain(target);
     } else {
       surface.pick(path);
+    }
+  }
+  /** That writes in the box. But from afar nobody could read what they write, so there it goes to the page. */
+  private clickAgain({ sheet, path, isFar }: Target): void {
+    const { surface, desk } = this;
+    if (isFar) {
+      surface.visit(sheet);
+    } else if (desk.canDraw) {
+      desk.write(path);
     }
   }
 }
