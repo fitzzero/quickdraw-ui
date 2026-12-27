@@ -31,10 +31,15 @@ export function noteList(notes: Notes): readonly ActiveNote[] {
   return Array.isArray(notes) ? notes : [...(notes as ReadonlyMap<string, ActiveNote>).values()];
 }
 
-export function splitColonFree(body: string): readonly [string, string] | undefined {
+export function splitQuotedClause(body: string): readonly [string, string] | undefined {
   const qm = COLON_FREE_QUOTED.exec(body);
-  if (qm?.[1] !== undefined && qm[2] !== undefined && BOARD_SIDE.test(qm[2].trim())) {
-    return [qm[1], qm[2].trim()];
+  return qm?.[1] !== undefined && qm[2] !== undefined ? [qm[1], qm[2].trim()] : undefined;
+}
+
+export function splitColonFree(body: string): readonly [string, string] | undefined {
+  const quoted = splitQuotedClause(body);
+  if (quoted && BOARD_SIDE.test(quoted[1])) {
+    return quoted;
   }
   const pm = COLON_FREE_PLAIN.exec(body);
   if (pm?.[1] !== undefined && pm[2] !== undefined && BOARD_SIDE.test(pm[2].trim())) {
@@ -89,7 +94,9 @@ function takeDirectBoardLine(ask: Ask, state: SplitState): boolean {
     return false;
   }
   if (/^(?:line\s+up|put|write)(?:\s|:|$)/i.test(said) || /^remove\s+"/i.test(said)) {
-    const [rawSubj] = head(said.replace(/^(?:line\s+up|put|write)\b/i, "").trim());
+    const body = said.replace(/^(?:line\s+up|put|write)\b/i, "").trim();
+    const headed = head(body);
+    const [rawSubj] = headed[1] === "" ? (splitQuotedClause(body) ?? [body]) : headed;
     rememberNote(notes, unquote(rawSubj));
     tasks.push([line, said]);
     out[line - 1] = "";

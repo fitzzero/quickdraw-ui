@@ -5,6 +5,7 @@ import {
   findWord,
   findWordIndex,
   finishBeside,
+  goneNotesBeside,
   missPage,
   missQuotedSubject,
   missWord,
@@ -23,6 +24,7 @@ import {
   BELOW,
   BELOW_AXIS,
   moveBy,
+  nonPairShiftIndex,
   pageGapX,
   pairKey,
   readSideAxis,
@@ -32,7 +34,7 @@ import {
   widenRowArrows,
   WORD_X,
 } from "#board/settle";
-import { splitBoardLines, splitColonFree, unquote } from "#board/split-lines";
+import { splitBoardLines, splitColonFree, splitQuotedClause, unquote } from "#board/split-lines";
 import type { Beside } from "#board/wire";
 import { change } from "#bones/lines";
 import type { Box, Tree } from "#bones/tree";
@@ -62,12 +64,19 @@ interface Ctx extends NoteBook {
 /** Takes the lines about the board. The others go on to `change`, and keep their numbers. */
 export function tellBoard(lies: Lies, lines: string, newId: () => string): ToldBoard {
   const [tasks, others] = splitBoardLines(lies, lines);
+  const pre = others === "" ? undefined : change(lies.tree, others);
+  const [hadOn, liveOn, goneIds] = seedOnNotes(
+    lies.notes,
+    lies.tree,
+    pre ? pre.tree : lies.tree,
+    pre?.moved,
+  );
   if (tasks.length === 0 && (lies.places.size === 0 || others === "")) {
-    return { beside: {}, did: [], wrong: [], others };
+    return { beside: goneNotesBeside(goneIds), did: [], wrong: [], others };
   }
-  const [ctx, wasP, hadW, hadOn, touched] = seedSpots(lies, others, newId);
+  const [ctx, wasP, hadW, touched] = seedSpots(lies, pre, liveOn, newId);
   if (tasks.length === 0 && ctx.fresh.size === 0 && !touched) {
-    return { beside: {}, did: [], wrong: [], others };
+    return { beside: goneNotesBeside(goneIds), did: [], wrong: [], others };
   }
   const [did, wrong]: [string[], Wrong[]] = [[], []];
   for (const [line, said] of tasks) {
@@ -82,21 +91,18 @@ export function tellBoard(lies: Lies, lines: string, newId: () => string): ToldB
   return { beside: finishBeside(ctx, wasP, hadW, hadOn), did, wrong, others };
 }
 
-type Seeded = readonly [
-  Ctx,
-  ReadonlyMap<string, Point>,
-  readonly Spot[],
-  ReturnType<typeof seedOnNotes>,
-  boolean,
-];
+type Seeded = readonly [Ctx, ReadonlyMap<string, Point>, readonly Spot[], boolean];
 
-function seedSpots(lies: Lies, others: string, newId: () => string): Seeded {
+function seedSpots(
+  lies: Lies,
+  pre: ReturnType<typeof change> | undefined,
+  liveOn: Ctx["onNotes"],
+  newId: () => string,
+): Seeded {
   const before = laySpots(lies);
   const hadW = before.filter((s) => s.note !== undefined);
-  const pre = others === "" ? undefined : change(lies.tree, others);
   const [tree, mv] = [pre ? pre.tree : lies.tree, pre?.moved];
   const arrows = arrowGapsOf(tree);
-  const hadOn = seedOnNotes(lies.notes, mv);
   const beforePages = new Map(
     before.flatMap((s) => (s.note ? [] : [[mv?.get(s.key) ?? s.key, s]])),
   );
@@ -118,8 +124,8 @@ function seedSpots(lies: Lies, others: string, newId: () => string): Seeded {
     settle(active(), [0, 1, "right of"], [spot], prev, undefined, arrows);
   }
   const widened = tree.arrows !== lies.tree.arrows && widenRowArrows(active(), arrows);
-  const ctx: Ctx = { spots, fresh, onNotes: [...hadOn], moved: mv, tree, arrows, newId };
-  return [ctx, wasP, hadW, hadOn, grown.length > 0 || widened];
+  const ctx: Ctx = { spots, fresh, onNotes: liveOn, moved: mv, tree, arrows, newId };
+  return [ctx, wasP, hadW, grown.length > 0 || widened];
 }
 
 function addSeedBox(
@@ -298,10 +304,14 @@ function placeHeadingOrSpot(ctx: Ctx, clause: string, w: Spot): readonly [string
 }
 
 function runWrite(ctx: Ctx, rest: string): readonly [string] | string {
-  if (!rest.includes(":") || !rest.startsWith('"')) {
+  if (!rest.startsWith('"')) {
     return 'write `write "Everyone starts here": above Sign in`';
   }
-  const [subj, clause] = head(rest);
+  const headed = head(rest);
+  const [subj, clause] = headed[1] === "" ? (splitQuotedClause(rest) ?? ["", ""]) : headed;
+  if (clause === "") {
+    return 'write `write "Everyone starts here": above Sign in`';
+  }
   const says = unquote(subj);
   if (!says || says.trim() === "") {
     return "missing quoted sentence before `:`";
@@ -392,7 +402,7 @@ function layRowPages(ctx: Ctx, pages: readonly Spot[], rx: number, ry: number): 
       const have = right.x - end(left, 0);
       if (need > have) {
         const extra = need - have;
-        for (const p of pages.slice(j)) {
+        for (const p of pages.slice(nonPairShiftIndex(pages, i + 1, j))) {
           p.x += extra;
         }
       }

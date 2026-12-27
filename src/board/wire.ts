@@ -33,7 +33,7 @@ export interface Note {
   /**
    * It's a question, and stands at its box until somebody answers. An answer is one stroke: it takes the question away
    * and says something at the same box. When a stroke only takes the question away, nobody has answered. Only agents
-   * ask, and what one of them says without `by` is always a question.
+   * ask.
    */
   readonly asks?: true;
 }

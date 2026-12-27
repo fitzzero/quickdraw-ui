@@ -5,7 +5,7 @@ import { type Spot, wordsSize } from "#board/rows";
 import { firstLine, noteList } from "#board/split-lines";
 import { type Moved, now } from "#board/stroke";
 import type { Beside, Note } from "#board/wire";
-import { fits, nameIn, seek, short } from "#bones/address";
+import { entryAt, fits, nameIn, seek, short } from "#bones/address";
 import { entries, type Entry, isSame, type Tree } from "#bones/tree";
 import { bare, nearestOf } from "#bones/words";
 
@@ -15,13 +15,35 @@ export interface NoteBook {
   readonly newId: () => string;
 }
 
-export const seedOnNotes = (
+export function seedOnNotes(
   notes: Parameters<typeof noteList>[0],
+  beforeTree: Tree,
+  afterTree: Tree,
   mv?: Moved,
-): readonly ActiveNote[] =>
-  noteList(notes)
-    .filter((n) => n.at === undefined)
-    .map((n) => (n.on !== undefined && mv ? { ...n, on: now(n.on, mv) } : n));
+): readonly [hadOn: readonly ActiveNote[], liveOn: ActiveNote[], goneIds: readonly string[]] {
+  const hadOn: ActiveNote[] = [];
+  const liveOn: ActiveNote[] = [];
+  const goneIds: string[] = [];
+  for (const raw of noteList(notes)) {
+    if (raw.at !== undefined) {
+      continue;
+    }
+    const next = raw.on !== undefined && mv ? { ...raw, on: now(raw.on, mv) } : raw;
+    hadOn.push(next);
+    const wasOnBox = raw.on !== undefined && entryAt(beforeTree, raw.on) !== undefined;
+    const lostBox =
+      wasOnBox && (next.on === undefined || entryAt(afterTree, next.on) === undefined);
+    if (lostBox) {
+      goneIds.push(raw.id);
+    } else {
+      liveOn.push(next);
+    }
+  }
+  return [hadOn, liveOn, goneIds];
+}
+
+export const goneNotesBeside = (goneIds: readonly string[]): Beside =>
+  goneIds.length > 0 ? { notes: goneIds.map((id) => ({ id, says: null })) } : {};
 
 const matchesSays = (existing: string, query: string): boolean =>
   existing === query || firstLine(existing) === firstLine(query);

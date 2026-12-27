@@ -95,8 +95,18 @@ export function arrowGapsOf(tree: Tree): ArrowGaps {
 }
 
 export function pageGapX(left: string, right: string, arrows?: ArrowGaps): number {
-  const base = isPair(left, right) ? PAIR_GAP : BESIDE;
-  return Math.max(base, arrows?.get(pairKey(left, right)) ?? 0);
+  if (isPair(left, right)) {
+    return PAIR_GAP;
+  }
+  return Math.max(BESIDE, arrows?.get(pairKey(left, right)) ?? 0);
+}
+
+export function nonPairShiftIndex(pages: readonly Spot[], minAfter: number, j: number): number {
+  let at = j;
+  while (at > minAfter && isPair((pages[at - 1] as Spot).key, (pages[at] as Spot).key)) {
+    at--;
+  }
+  return at;
 }
 
 export function widenRowArrows(spots: readonly Spot[], arrows: ArrowGaps): boolean {
@@ -109,10 +119,13 @@ export function widenRowArrows(spots: readonly Spot[], arrows: ArrowGaps): boole
       for (let j = i + 1; j < c.pages.length; j++) {
         const left = c.pages[i] as Spot;
         const right = c.pages[j] as Spot;
+        if (isPair(left.key, right.key)) {
+          continue;
+        }
         const need = arrows.get(pairKey(left.key, right.key)) ?? 0;
         const have = right.x - end(left, 0);
         if (need > have) {
-          shiftRightFrom(c, j, need - have);
+          shiftRightFrom(c, nonPairShiftIndex(c.pages, i + 1, j), need - have);
           widened = true;
         }
       }

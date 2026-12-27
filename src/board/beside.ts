@@ -84,15 +84,13 @@ export function normalizeNote(note: Note, by?: Who): ActiveNote | undefined {
     return undefined;
   }
   const author = note.by ?? by?.name;
-  const asks =
-    note.asks ?? (note.by === undefined && note.id.startsWith("asks ") ? by?.isAgent : undefined);
   return {
     id: note.id,
     says: note.says,
     ...(note.on !== undefined && { on: note.on }),
     ...(note.at !== undefined && { at: [note.at[0] || 0, note.at[1] || 0] as const }),
     ...(author !== undefined && { by: author }),
-    ...(asks && { asks: true }),
+    ...(note.asks && { asks: true }),
   };
 }
 

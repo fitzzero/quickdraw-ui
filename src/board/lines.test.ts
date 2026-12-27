@@ -771,7 +771,139 @@ describe("tellBoard and rowsOf", () => {
     expect(m2.wrong).toEqual([]);
     expect(m2.treeWrong).toEqual([]);
     expect(rowsOf(b2.lies()).map((r) => r.says)).toEqual(["2 Second", "1 First"]);
+
+    // Colon-free `write` works both on the board and at a box.
+    const w1 = b2.run('write "Ask first" above Shop');
+    expect(w1.wrong).toEqual([]);
+    expect(
+      [...b2.copy.notes.values()].some((n) => n.says === "Ask first" && n.at !== undefined),
+    ).toBe(true);
+    const w2 = b2.run('write "Check totals" at Shop');
+    expect(w2.wrong).toEqual([]);
+    expect([...b2.copy.notes.values()].find((n) => n.says === "Check totals")?.on).toBe("Shop");
     assertApart(b2.lies());
+  });
+
+  it("keeps desk and phone pairs 60 px apart whatever arrows say between them", () => {
+    const b = makeBoard(
+      [
+        "Services: screen, 1280 x 800",
+        '  Card: button "Open"',
+        "One service: screen, 1280 x 800",
+        "  Details: 400 wide",
+        "One service phone: screen, 390 x 844",
+        '  Info: button "Info"',
+        "Services.Card -> One service: opens the selected service table",
+        "One service -> One service phone.Info: on a phone, slides in",
+      ].join("\n"),
+    );
+    b.run('line up "5 Admin": Services, One service, One service phone');
+    const servicesAt = b.copy.places.get("Services") ?? [0, 0];
+    const deskAt = b.copy.places.get("One service") ?? [0, 0];
+    const phoneAt = b.copy.places.get("One service phone") ?? [0, 0];
+    expect(deskAt[0] - (servicesAt[0] + 1280)).toBeGreaterThanOrEqual(
+      arrowGap("opens the selected service table"),
+    );
+    expect(phoneAt[0] - (deskAt[0] + 1280)).toBe(60);
+
+    // Adding an even longer arrow between the pair later still leaves the pair 60 px apart.
+    b.run(
+      "add One service phone.Info -> One service.Details: opens the details drawer over the phone screen",
+    );
+    const deskAfter = b.copy.places.get("One service") ?? [0, 0];
+    const phoneAfter = b.copy.places.get("One service phone") ?? [0, 0];
+    expect(phoneAfter[0] - (deskAfter[0] + 1280)).toBe(60);
+    assertApart(b.lies());
+  });
+
+  it("takes box remarks along when an agent removes a box, its parent, or its page, and restores both on undo", () => {
+    const ben: Who = { id: "ben", name: "Ben" };
+    const startText = [
+      "Home: screen, 1280 x 800",
+      "  Sidebar: 280 wide",
+      '    Menu: button "Menu"',
+      "Shop: screen, 1280 x 800",
+    ].join("\n");
+    const b = makeBoard(startText);
+    const benNote = { id: "asks ben-1", says: "Is that all?", on: "Home.Sidebar.Menu" };
+    const benStroke = b.room.take(
+      { id: "s-ben", page: "p-ben", at: b.room.n, changes: [], beside: { notes: [benNote] } },
+      ben,
+    );
+    if (benStroke.stroke) {
+      b.copy.hear(benStroke.stroke);
+    }
+    expect(b.copy.notes.get("asks ben-1")).toEqual({ ...benNote, by: "Ben" });
+
+    // Even a note sent by an agent with an id starting with "asks " is a remark unless `asks: true`.
+    const agentRemark = b.room.take(
+      {
+        id: "s-ag",
+        page: "p-ag",
+        at: b.room.n,
+        changes: [],
+        beside: { notes: [{ id: "asks 1234", says: "Plain remark", on: "Shop" }] },
+      },
+      AGENT,
+    );
+    if (agentRemark.stroke) {
+      b.copy.hear(agentRemark.stroke);
+    }
+    expect(b.copy.notes.get("asks 1234")).toEqual({
+      id: "asks 1234",
+      says: "Plain remark",
+      on: "Shop",
+      by: "Agent",
+    });
+
+    // Renaming the box keeps Ben's remark attached to the renamed box.
+    b.run("rename Home.Sidebar.Menu: Nav");
+    expect(b.copy.notes.get("asks ben-1")?.on).toBe("Home.Sidebar.Nav");
+
+    // Removing the box itself takes Ben's remark away in the same stroke (even with no board lines).
+    const [t1, p1, n1] = [writeText(b.copy.shown), new Map(b.copy.places), new Map(b.copy.notes)];
+    const delBox = b.run("remove Home.Sidebar.Nav");
+    expect(delBox.did).toEqual([]);
+    expect(b.copy.notes.has("asks ben-1")).toBe(false);
+
+    // Adding a brand-new Nav box does not revive Ben's deleted remark; undoing both restores box + remark.
+    b.run('add Home.Sidebar.Nav: button "Nav"');
+    expect(b.copy.notes.has("asks ben-1")).toBe(false);
+    b.copy.undo();
+    b.copy.hear(b.room.take(b.copy.next() as Sent, AGENT).stroke as never);
+    checkUndo(b, t1, p1, n1);
+    expect(b.copy.notes.get("asks ben-1")).toEqual({
+      id: "asks ben-1",
+      says: "Is that all?",
+      on: "Home.Sidebar.Nav",
+      by: "Ben",
+    });
+
+    // Removing the box around it (`Home.Sidebar`) also takes the inner remark and restores both on one undo.
+    const [t2, p2, n2] = [writeText(b.copy.shown), new Map(b.copy.places), new Map(b.copy.notes)];
+    b.run("remove Home.Sidebar");
+    expect(b.copy.notes.has("asks ben-1")).toBe(false);
+    checkUndo(b, t2, p2, n2);
+    expect(b.copy.notes.get("asks ben-1")?.on).toBe("Home.Sidebar.Nav");
+
+    // Removing the whole page (`Home`) takes the remark (also when `places` is empty) and restores both on undo.
+    const [t3, p3, n3] = [writeText(b.copy.shown), new Map(b.copy.places), new Map(b.copy.notes)];
+    b.run("remove Home");
+    expect(b.copy.notes.has("asks ben-1")).toBe(false);
+    checkUndo(b, t3, p3, n3);
+    expect(b.copy.notes.get("asks ben-1")?.on).toBe("Home.Sidebar.Nav");
+
+    const unplaced = tellBoard(
+      {
+        tree: readText("Home: screen\n  Menu: button").tree,
+        places: new Map(),
+        notes: [{ id: "n-raw", says: "Gone too", on: "Home.Menu" }],
+        sizeOf: () => ({ wide: 390, high: 844 }),
+      },
+      "remove Home.Menu",
+      () => "n99",
+    );
+    expect(unplaced.beside).toEqual({ notes: [{ id: "n-raw", says: null }] });
   });
 
   it("asks sizeOf with the updated drawing for grown pages, sizeless phones, and long new pages", () => {
