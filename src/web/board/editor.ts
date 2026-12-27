@@ -5,7 +5,9 @@ import { aboutPicked } from "#web/board/about-picked";
 import type { Doing } from "#web/board/acts";
 import { Aside } from "#web/board/aside";
 import { Layer } from "#web/board/layer";
+import { lookAgain } from "#web/board/layer-asks";
 import { waysFor } from "#web/board/layer-ways";
+import { watchMouse } from "#web/board/mouse";
 import type { Panel } from "#web/board/panel";
 
 /** With less room than this, the editor and the threads take turns, and it's closed at first. */
@@ -39,6 +41,7 @@ export class Editor {
       leave: () => panel.board.focus({ preventScroll: true }),
     });
     panel.addAbove(this.layer.element);
+    watchMouse(panel.board);
   }
   // --- open and closed
 
@@ -76,6 +79,7 @@ export class Editor {
   /** Something else is selected, or the drawing is another one. */
   refresh(): void {
     const { surface } = this.doing;
+    lookAgain(surface);
     const { selected, picked, canDraw, pane, talk, isHeld } = surface;
     const hasRoom = pane.wide >= ROOMY || !talk?.isOpen;
     // Whoever takes something and pulls it sees what is there, until they let go.

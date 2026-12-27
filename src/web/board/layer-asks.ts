@@ -14,16 +14,26 @@ function boxOf(surface: Surface): readonly [path: string, sheet: Sheet] | undefi
   const sheet = surface.sheetNamed(picked.split(".")[0]);
   return sheet && [picked, sheet];
 }
+/** What somebody only looked at is gone once it's about something else, or once somebody has drawn on that page. */
+export function lookAgain(surface: Surface): void {
+  const { plan, ears } = surface;
+  if (plan instanceof Preview && !plan.isStill(surface)) {
+    surface.plan = undefined;
+    ears.wake();
+  }
+}
 /** The board shows what it would be like. */
 export function look(surface: Surface, ask: Ask | undefined): void {
   const [path, sheet] = boxOf(surface) ?? [];
   surface.plan = undefined;
   if (ask && sheet && path !== undefined) {
     if (ask.do === "look") {
-      surface.plan = new Preview(turned(sheet, path, stateFor(sheet, path, ask.at)));
+      const state = stateFor(sheet, path, ask.at);
+      surface.plan = new Preview(turned(sheet, path, state), path, sheet);
     } else {
       const changes = changesFor(sheet.laid, path, ask);
-      surface.plan = changes.length > 0 ? new Preview(changed(sheet, path, changes)) : undefined;
+      surface.plan =
+        changes.length > 0 ? new Preview(changed(sheet, path, changes), path, sheet) : undefined;
     }
   }
   surface.ears.wake();

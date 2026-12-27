@@ -1,6 +1,7 @@
 // What the parts of the editor have in common: each of them shows how it is now, and says what somebody wants instead. The
 // mouse over one of them only asks what that would be like, and the board shows it.
 import { type Icon, iconOf } from "#web/board/icons";
+import { hasMoved } from "#web/board/mouse";
 
 /** Somebody only looks at it, or wants it to be like that. */
 export interface Wants<T> {
@@ -26,18 +27,15 @@ export function button(says: string, className = "", icon?: Icon): HTMLButtonEle
   one.setAttribute("aria-label", says);
   return one;
 }
-/**
- * Whether the mouse itself has moved. A browser also says so when something else has gone from below it, such as a list, and
- * nobody has looked for what is there now.
- */
-export const hasMoved = ({ pointerType, movementX, movementY }: PointerEvent): boolean =>
-  pointerType !== "touch" && (movementX !== 0 || movementY !== 0);
 /** So many milliseconds a mouse stays before the board shows anything. One that only passes by means something else. */
 export const STAYS = 70;
-/** The mouse over a button shows what a press would do. */
+/**
+ * The mouse over a button shows what a press would do. After a press it's still there, and that would be the opposite. So
+ * nothing more comes until it has been elsewhere.
+ */
 export function tries<T>(one: HTMLElement, to: T, { onTry, onSet }: Wants<T>): void {
-  let [isTried, timer] = [false, 0];
-  const leave = (): void => {
+  let [isTried, isPressed, timer] = [false, false, 0];
+  const end = (): void => {
     clearTimeout(timer);
     timer = 0;
     if (isTried) {
@@ -45,18 +43,24 @@ export function tries<T>(one: HTMLElement, to: T, { onTry, onSet }: Wants<T>): v
       onTry(undefined);
     }
   };
-  one.addEventListener("pointermove", (event) => {
-    if (timer === 0 && hasMoved(event) && one.getAttribute("aria-disabled") !== "true") {
+  const isOff = (): boolean => one.getAttribute("aria-disabled") === "true";
+  one.addEventListener("pointermove", () => {
+    if (timer === 0 && !isPressed && hasMoved() && !isOff()) {
       timer = window.setTimeout(() => {
-        isTried = true;
-        onTry(to);
+        // It can be gone by then, and so is whoever wanted to see that.
+        isTried = one.offsetParent !== null;
+        onTry(isTried ? to : undefined);
       }, STAYS);
     }
   });
-  one.addEventListener("pointerleave", leave);
-  one.addEventListener("click", () => {
-    leave();
-    if (one.getAttribute("aria-disabled") !== "true") {
+  one.addEventListener("pointerleave", () => {
+    end();
+    isPressed = false;
+  });
+  one.addEventListener("click", ({ detail }) => {
+    end();
+    isPressed = detail > 0;
+    if (!isOff()) {
       onSet(to);
     }
   });

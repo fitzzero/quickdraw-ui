@@ -115,6 +115,22 @@ test("the board shows a choice before it's made, and each one is one step back",
   // Something else is below the mouse now, but it hasn't moved. So nobody wants to see what that would do.
   await expect.poll(async () => (await picture()).equals(empty)).toBe(true);
   expect(await board.kept()).toEqual(before);
+  // Whoever has just pressed a button is still over it. What they have chosen stays, also when the mouse moves a bit.
+  const many = named(board, "Many");
+  await many.click();
+  await board.rest();
+  const chosen = await picture();
+  expect(chosen.equals(empty)).toBe(false);
+  const { x = 0, y = 0 } = (await many.boundingBox()) ?? {};
+  await page.mouse.move(x + 6, y + 6, { steps: 3 });
+  await page.waitForTimeout(200);
+  expect((await picture()).equals(chosen)).toBe(true);
+  // Once it has been elsewhere, it shows again what a press would do.
+  await page.mouse.move(1100, 700);
+  await many.hover();
+  await expect.poll(async () => (await picture()).equals(chosen)).toBe(false);
+  await page.mouse.move(1100, 700);
+  await page.keyboard.press("Control+z");
   for (const [does, line] of steps) {
     await does();
     expect((await lineOf(board, "Buy all")).split(", ").sort()).toEqual(line.split(", ").sort());
@@ -129,6 +145,45 @@ test("the board shows a choice before it's made, and each one is one step back",
   await named(board, "What it is: Button").click();
   await option(board, "Link").click();
   expect(await lineOf(board, "Buy all")).toBe('"Buy all": link');
+  expect(board.errors).toEqual([]);
+});
+
+test("what one only looks at is gone once it's about something else, or once somebody else draws", async ({
+  page,
+}) => {
+  const board = await edit(page, "Hoard.Dragon");
+  const picture = (): Promise<Buffer> => drawn(page);
+  const looks = async (): Promise<void> => {
+    const before = await picture();
+    await named(board, "Row").hover();
+    await expect.poll(async () => (await picture()).equals(before)).toBe(false);
+  };
+  await page.mouse.move(1100, 700);
+  await page.keyboard.press("Escape");
+  await expect(field(board, "Name")).toHaveValue("Hoard");
+  await board.rest();
+  const around = await picture();
+  await board.press(await board.spot("Hoard.Dragon", 0.5, 0.9));
+  await looks();
+  // The mouse still lies over that button, and now it's about the page.
+  await page.keyboard.press("Escape");
+  await expect(field(board, "Name")).toHaveValue("Hoard");
+  await expect.poll(async () => (await picture()).equals(around)).toBe(true);
+  // While one looks at something, somebody else draws on the same page. One sees that at once.
+  await board.press(await board.spot("Hoard.Dragon", 0.5, 0.9));
+  await looks();
+  const { wide } = await board.where("Hoard");
+  await page.evaluate(() => {
+    const { wire } = window as unknown as {
+      wire: { seat: (who: object) => { send: (sent: object) => Promise<unknown> } };
+    };
+    const { n } = JSON.parse(localStorage.getItem("quickdraw-board") ?? "{}") as { n: number };
+    const changes = [{ do: "set", box: "Hoard.Coins", facts: { high: 260 }, not: ["rest"] }];
+    return wire.seat({ id: "ben", name: "Ben" }).send({ id: "one", page: "ben", at: n, changes });
+  });
+  const high = async (): Promise<number> =>
+    Math.round(((await board.where("Hoard.Coins")).high * 390) / wide);
+  await expect.poll(high).toBe(260);
   expect(board.errors).toEqual([]);
 });
 

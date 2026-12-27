@@ -6,13 +6,22 @@ import { layPage } from "#board/lay";
 import { choose, lookingAfter, NO_STATES } from "#board/states";
 import type { Act, Ghost } from "#web/board/act";
 import type { Sheet } from "#web/board/sheets";
+import type { Surface } from "#web/board/surface";
 
 export class Preview implements Act {
   readonly cursor = "";
   readonly ghosts: readonly Ghost[];
+  private readonly path: string;
+  private readonly from: Sheet["laid"];
 
-  constructor(ghost: Ghost) {
-    this.ghosts = [ghost];
+  /** `path` is the box that it's about, on this page as it was. */
+  constructor(ghost: Ghost, path: string, { laid }: Sheet) {
+    [this.ghosts, this.path, this.from] = [[ghost], path, laid];
+  }
+  /** Whether it's still about what is selected, and nobody has drawn on that page since. */
+  isStill({ picked, sheets }: Surface): boolean {
+    const sheet = sheets.all.find(({ laid }) => laid.part === this.from.part);
+    return sheet !== undefined && picked === this.path;
   }
   move(): void {
     // The mouse is somewhere else, over the editor.

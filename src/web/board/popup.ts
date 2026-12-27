@@ -2,7 +2,8 @@
 // it. It lies over everything else. While somebody only goes through it, the board can show what each of them would do.
 import type { Point, Rect } from "#board/rect";
 import { type Icon, iconOf } from "#web/board/icons";
-import { hasMoved, STAYS } from "#web/board/layer-parts";
+import { STAYS } from "#web/board/layer-parts";
+import { hasMoved } from "#web/board/mouse";
 import { EDGE } from "#web/board/style";
 
 export interface Option {
@@ -42,7 +43,7 @@ export class Popup {
     element.addEventListener("pointerdown", (event) => event.stopPropagation());
     element.addEventListener("pointermove", (event) => {
       const next = this.optionAt(event.target);
-      if (hasMoved(event) && next !== this.next) {
+      if (hasMoved() && next !== this.next) {
         clearTimeout(this.timer);
         this.next = next;
         this.timer = window.setTimeout(() => this.go(next), STAYS);
