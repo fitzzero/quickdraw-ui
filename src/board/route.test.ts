@@ -480,3 +480,39 @@ it("draws only a part of an arrow: from so far along it to so far", () => {
     expect(rest[0]).toEqual(first.at(-1));
   }
 });
+
+it("crosses out no page name across two rows of pages, even from whole-board distance", () => {
+  const pages = {
+    Landing: rect(0, 0, 1280, 800),
+    LandingPhone: rect(1370, 0, 390, 844),
+    SignIn: rect(1920, 0, 390, 844),
+    Shelf: rect(0, 974, 1280, 800),
+    ShelfPhone: rect(1370, 974, 390, 844),
+    Basket: rect(1920, 974, 390, 844),
+  };
+  const signInBtn = rect(1160, 28, 96, 44);
+  const lookBtn = rect(24, 320, 140, 44);
+  const breadBox = rect(24, 1100, 380, 220);
+  const others = Object.values(pages);
+  const inside = [signInBtn, lookBtn, breadBox];
+  const paths = [
+    route({ from: signInBtn, to: pages.SignIn, others, inside }),
+    route({ from: lookBtn, to: pages.Shelf, others, inside }),
+    route({ from: breadBox, to: pages.Basket, others, inside }),
+  ];
+  // At whole-board zoom (~0.31), a 26px page title takes ~84 board pixels above its page.
+  const zoom = Math.min(1000 / 2310, 600 / 1818);
+  const titleHigh = Math.round(26 / zoom);
+  const pageTitles = Object.entries(pages).map(
+    ([name, p]) =>
+      [
+        name,
+        rect(p.x, p.y - titleHigh, Math.min(p.wide, Math.max(p.wide / 2, 140 / zoom)), titleHigh),
+      ] as const,
+  );
+  for (const [arrowIndex, path] of paths.entries()) {
+    for (const [name, titleRect] of pageTitles) {
+      expect(isThrough(path, titleRect), `arrow ${arrowIndex} through ${name}`).toBe(false);
+    }
+  }
+});

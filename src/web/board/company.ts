@@ -65,6 +65,10 @@ export class Company {
         if (!this.voices.has(target)) {
           this.others.films.finish();
         }
+        const { people } = this.following;
+        if (people.isOpen && !(target instanceof Node && people.element.contains(target))) {
+          people.close();
+        }
       },
       { signal, capture: true },
     );
@@ -76,6 +80,13 @@ export class Company {
           return;
         }
         this.others.films.finish();
+        if (this.following.people.isOpen) {
+          this.following.people.close();
+          panel.board.focus({ preventScroll: true });
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
         if (this.following.whom && !panel.bars.isOpen) {
           this.following.stop();
           event.preventDefault();
@@ -92,6 +103,9 @@ export class Company {
       // Whoever holds a box has to say so again.
       onBack: () => this.teller.repeat(),
     });
+  }
+  fit(wide: number): void {
+    this.following.people.fit(wide);
   }
   /** The light is another one now. */
   paint(colors: Parameters<Others["paint"]>[0]): void {

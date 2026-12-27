@@ -12,6 +12,8 @@ export interface Item {
   /** Its button stays the same one as long as this does. It's the sign, unless that can be another one. */
   readonly id?: string;
   readonly says: string;
+  /** What that is, for a screen reader. Without this, it's the name of something when it looks like one. */
+  readonly is?: string;
   /** What else one should know, in small letters below that. Without room for all of these, the first ones go. */
   readonly also?: readonly string[];
   /** The key that does the same. It stands small beside the sign. */
@@ -249,8 +251,8 @@ export class Bar {
   }
   /** What a screen reader says, and beside the sign its key, or a lock for as long as it's kept. */
   private mark(button: HTMLElement, item: Item): void {
-    const { icon, letter = "", isKept = false } = item;
-    const label = `${icon === "name" ? "Name: " : ""}${wholeOf(item)}${isKept ? ", kept" : ""}`;
+    const { icon, is = "Name", letter = "", isKept = false } = item;
+    const label = `${icon === "name" ? `${is}: ` : ""}${wholeOf(item)}${isKept ? ", kept" : ""}`;
     if (button.getAttribute("aria-label") !== label) {
       button.setAttribute("aria-label", label);
     }

@@ -78,11 +78,14 @@ export function tellBoard(lies: Lies, lines: string, newId: () => string): ToldB
   if (tasks.length === 0 && ctx.fresh.size === 0 && !touched) {
     return { beside: goneNotesBeside(goneIds), did: [], wrong: [], others };
   }
+  const failedLines = new Set(pre?.wrong.map((w) => w.line));
   const [did, wrong]: [string[], Wrong[]] = [[], []];
   for (const [line, said] of tasks) {
     const res = runLine(ctx, said);
     if (typeof res === "string") {
-      wrong.push({ line, what: res });
+      if (!failedLines.has(line) || !/^put\s/i.test(said)) {
+        wrong.push({ line, what: res });
+      }
     } else {
       did.push(res[0]);
     }

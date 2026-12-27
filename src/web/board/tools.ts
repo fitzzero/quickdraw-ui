@@ -1,8 +1,8 @@
 // The tools of a board: what a hand does for as long as one of them is chosen. This table is the only place that knows
 // them. The bar shows it, the keys come from it, and a hand asks which one it is right now.
 import { wordFor } from "#board/labels";
-import type { Thing } from "#board/thing";
-import { BACK_END, isPart, type Kind, speaks } from "#bones/tree";
+import { asks, type Thing } from "#board/thing";
+import { BACK_END, isPart, type Kind } from "#bones/tree";
 import type { Icon } from "#web/board/icons";
 
 /** What a click and a pull do: they push the board, select and carry, make something, or say something. */
@@ -34,7 +34,7 @@ const HAND: Tool = {
 const makes = (thing: Kind, keys: string): Tool => ({
   ...{ icon: thing, says: wordFor(thing), keys, does: "make", thing },
   hints: [
-    ["Click", speaks(thing) ? "and write" : "puts one there"],
+    ["Click", asks(thing) ? "and write" : "puts one there"],
     ["Pull", "one as large as you want it"],
     LOOSE,
   ],

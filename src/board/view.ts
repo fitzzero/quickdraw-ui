@@ -16,7 +16,8 @@ export interface Pane {
   readonly top: number;
   readonly bottom: number;
   readonly side: number;
-  /** Something at the right covers so much more there. */
+  /** Something at that side covers so much more there. */
+  readonly left?: number;
   readonly right?: number;
 }
 /** From so far away, a phone shows a row of ten pages, with its heading. */
@@ -48,9 +49,9 @@ export function pinned({ wide, high }: Pane, zoom: number, point: Point, at: Poi
 }
 
 /** The part of the window that nothing covers. */
-export const clearIn = ({ wide, high, top, bottom, side, right = 0 }: Pane): Rect => ({
-  ...{ x: side, y: top },
-  ...{ wide: Math.max(1, wide - side * 2 - right), high: Math.max(1, high - top - bottom) },
+export const clearIn = ({ wide, high, top, bottom, side, left = 0, right = 0 }: Pane): Rect => ({
+  ...{ x: side + left, y: top, wide: Math.max(1, wide - side * 2 - left - right) },
+  high: Math.max(1, high - top - bottom),
 });
 /** All of this in sight, as large as it fits, but not larger than it is. `most` says how near one may go. */
 export function lookAt(pane: Pane, { x, y, wide, high }: Rect, most = 1): View {

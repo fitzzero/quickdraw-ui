@@ -116,7 +116,7 @@ test("a box goes away with one key and comes into another page with the next one
   const { text } = await board.kept();
   expect(text).toContain("  List: 200 high\n    Save: button\n");
   expect(text).toContain("Save -> Shop: opens");
-  await expect(board.button("Name: Save")).toBeVisible();
+  await expect(board.button("Words: Save")).toBeVisible();
   // Each of the two is one step.
   await press(board, "Control+z");
   expect(await board.kept()).toEqual(cut);
@@ -239,7 +239,7 @@ test("the buttons do the same, and one of them copies all of it for an agent", a
     await expect(said(board)).toHaveText(REFUSED);
     await press(board, PASTE);
   }
-  await expect(board.button("Name: Save 2")).toBeVisible();
+  await expect(board.button("Words: Save 2")).toBeVisible();
   expect((await board.kept()).text).toContain("    Save: button\n    Save 2: button\n");
   expect(await chat.pasted()).toContain("Save: button");
   expect(board.errors).toEqual([]);
@@ -309,10 +309,10 @@ test("with a thread open, these keys are for whatever has the focus", async ({ p
   expect(await board.kept()).toEqual(before);
   // Back on the board, they are for the box, and the panel is still open.
   await page.keyboard.press("Escape");
-  await expect(board.button("Name: Save")).toBeVisible();
+  await expect(board.button("Words: Save")).toBeVisible();
   await press(board, COPY);
   await press(board, PASTE);
-  await expect(board.button("Name: Save 2")).toBeVisible();
+  await expect(board.button("Words: Save 2")).toBeVisible();
   await expect(board.part("threads")).toBeVisible();
   expect(board.errors).toEqual([]);
 });

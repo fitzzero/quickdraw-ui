@@ -3,6 +3,7 @@ import { ALL, isAsLarge, type Large, type Sized, sizesFor } from "#board/as-larg
 import type { Laid } from "#board/lay";
 import { type Rect, size, start, stretch, type Way } from "#board/rect";
 import { resize } from "#board/resize";
+import { LEAST } from "#board/size";
 import { Hold, type Off } from "#board/snap";
 
 /** What a hand has pulled. */
@@ -75,10 +76,10 @@ export class SizePull {
 type Sizes = readonly (readonly Large[])[];
 const of = (goals: readonly Large[] = [], isDrawn = false): readonly Large[] =>
   isDrawn ? goals.filter(({ key }) => key !== ALL) : goals;
-/** More than all of its room is still that. */
+/** More than all of its room is still that, and nothing is smaller than a box can be. */
 const within = ({ rect, ways }: Pulled, goals: Sizes): Rect =>
   ways.reduce((now, way) => {
     const all = goals[way]?.find(({ key }) => key === ALL)?.at ?? Number.POSITIVE_INFINITY;
     const first = start(now, way);
-    return stretch(now, way, first, first + Math.min(size(now, way), all));
+    return stretch(now, way, first, first + Math.max(LEAST, Math.min(size(now, way), all)));
   }, rect);

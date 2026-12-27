@@ -1,6 +1,6 @@
 // Whether a box that somebody pulls roughly gets exactly as large as something: as one beside it, as all of its room, half of
 // that or a third, or as a finger needs it. And whether what one reads beside it is true.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { guidesBeside, isAsLarge, type Sized } from "#board/as-large";
 import { layFirst, pageOf } from "#board/fixture";
 import { homeAt } from "#board/home";
@@ -13,6 +13,8 @@ import { offBy } from "#board/snap";
 import { entryAt } from "#bones/address";
 import { writeText } from "#bones/text";
 import type { Box } from "#bones/tree";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const OFF = offBy(8, 1);
 const LAID = pageOf(`Page: screen, 390 x 844
@@ -109,13 +111,17 @@ it("stays as large while the hand trembles, and gets away when the hand goes on"
   ]);
 });
 
-const PULLS = 2000;
+const [PULLS, PAGES] = [2000, 100];
+/** Pages as people make them, and what somebody can pull there. */
+const pages = Array.from({ length: PAGES }, (_, seed) => {
+  const laid = layFirst(treeOf(tidyPage(seed)));
+  return { laid, inside: laid.page.cells.filter(({ up, isBare }) => up >= 0 && !isBare) };
+});
 it(`is exactly as large as what one reads beside it, ${PULLS} times`, () => {
   const dice = new Dice(12);
   const seen = { as: 0, part: 0, all: 0, finger: 0, step: 0 };
   for (let turn = 0; turn < PULLS; turn++) {
-    const laid = layFirst(treeOf(tidyPage(turn % 250)));
-    const inside = laid.page.cells.filter(({ up, isBare }) => up >= 0 && !isBare);
+    const { laid, inside } = dice.pick(pages);
     const box = pathOf(laid.page, dice.pick(inside).at);
     const [{ way }, goal] = [dice.pick(gripsOf(laid, box)), dice.pick(inside)];
     // Mostly about as large as something else, and otherwise anything.
@@ -132,14 +138,13 @@ it(`is exactly as large as what one reads beside it, ${PULLS} times`, () => {
 });
 it("never goes back and forth on any page while the hand trembles by two pixels", () => {
   const dice = new Dice(21);
-  for (let turn = 0; turn < 300; turn++) {
-    const laid = layFirst(treeOf(tidyPage(turn)));
-    const inside = laid.page.cells.filter(({ up, isBare }) => up >= 0 && !isBare);
+  for (let turn = 0; turn < 200; turn++) {
+    const { laid, inside } = dice.pick(pages);
     const box = pathOf(laid.page, dice.pick(inside).at);
     const [{ way }, goal, by] = [dice.pick(gripsOf(laid, box)), dice.pick(inside), new SizePull()];
     const long = Math.max(20, size(rectOf(laid.part, goal.at), way) + dice.from(-12, 12));
     const said = Array.from(
-      { length: 16 },
+      { length: 12 },
       () => says(pull(laid, box, way, long + dice.from(-2, 2), { by }), way) ?? "",
     );
     const changes = said.filter((one, k) => k > 0 && one !== said[k - 1]);

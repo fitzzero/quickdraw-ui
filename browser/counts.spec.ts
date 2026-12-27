@@ -102,6 +102,16 @@ async function rests(page: Page, what: keyof Counts = "frames"): Promise<void> {
   };
   await expect.poll(isStill, { ...PATIENT, intervals: [300] }).toBe(true);
 }
+/** How often the page has been laid out so far. Only Chrome says that. */
+async function layoutsOf(page: Page, browserName: string): Promise<() => Promise<number>> {
+  const isChrome = browserName === "chromium";
+  const chrome = isChrome ? await page.context().newCDPSession(page) : undefined;
+  await chrome?.send("Performance.enable");
+  return async () => {
+    const { metrics } = (await chrome?.send("Performance.getMetrics")) ?? { metrics: [] };
+    return metrics.find(({ name }) => name === "LayoutCount")?.value ?? 0;
+  };
+}
 const NOTHING = { pictures: 0, frames: 0, writes: 0 };
 const PICTURE = { pictures: 1, frames: 1 };
 
@@ -176,13 +186,7 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   await page.mouse.move(200, 400);
   await rests(page);
   await costs(page, () => page.waitForTimeout(1000), NOTHING);
-  const isChrome = browserName === "chromium";
-  const chrome = isChrome ? await page.context().newCDPSession(page) : undefined;
-  await chrome?.send("Performance.enable");
-  const layouts = async (): Promise<number> => {
-    const { metrics } = (await chrome?.send("Performance.getMetrics")) ?? { metrics: [] };
-    return metrics.find(({ name }) => name === "LayoutCount")?.value ?? 0;
-  };
+  const layouts = await layoutsOf(page, browserName);
   const before = await layouts();
   // Each folded corner, the bubble and its line, and they only get another `transform`.
   const moved = { pictures: 1, frames: 1, writes: 22 };
@@ -286,8 +290,34 @@ test("a thread that is open costs nothing while nobody does anything, nor while 
   await costs(page, () => page.waitForTimeout(1000), NOTHING);
   await costs(page, () => page.keyboard.type("And this one"), NOTHING);
   // The pin goes along with its box, in the same picture.
-  await page.mouse.move(100, 400);
+  await page.mouse.move(700, 600);
   await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
+});
+
+test("the editor costs nothing while it's open, nor while somebody types in it, and the view goes on below it", async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(
+    (kept) => localStorage.setItem("quickdraw-board", kept),
+    JSON.stringify({ n: 0, text: "Page: screen, 390 x 844\n  Dragon: 200 high\n", beside: {} }),
+  );
+  await page.goto("/board/index.html");
+  await page.locator("canvas").click();
+  const editor = page.getByRole("form");
+  await expect(editor).toBeVisible();
+  await rests(page);
+  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  await editor.getByRole("textbox", { name: "Remark" }).click();
+  await costs(page, () => page.keyboard.type("Never two of them"), NOTHING);
+  await page.keyboard.press("Escape");
+  await page.mouse.move(700, 600);
+  await rests(page);
+  const layouts = await layoutsOf(page, browserName);
+  const before = await layouts();
+  await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
+  expect(await layouts()).toBe(before);
 });
 
 test.describe("on a board, every step at once", () => {

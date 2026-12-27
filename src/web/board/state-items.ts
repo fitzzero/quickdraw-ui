@@ -2,7 +2,7 @@
 // them is in here, so that whoever shows them only has to ask for them.
 import { canHold } from "#board/home";
 import { cellAt, numberOf, statesAt } from "#board/lay";
-import { alwaysThere, type Given, newState } from "#board/states";
+import { alwaysThere, type Given, newState, turnsTo } from "#board/states";
 import { entryAt, find } from "#bones/address";
 import type { Cell } from "#engine/page";
 import type { Item } from "#web/board/bar";
@@ -29,9 +29,8 @@ export function statesOfPicked(surface: Surface, field: Pick<Field, "ask">): Ite
     ...{ icon: "states", id, says, onPress },
   });
   const states = (given?.states ?? []).map((says): Item => {
-    const isOn = says === given?.is;
-    const to = isOn && given.canBeNone ? undefined : says;
-    return { ...itemFor(says, `state ${says}`, () => surface.choose(picked, to)), isOn };
+    const press = (): void => surface.choose(picked, given && turnsTo(given, says));
+    return { ...itemFor(says, `state ${says}`, press), isOn: says === given?.is };
   });
   const news = itemFor("New state", "new state", () =>
     field.ask(picked, "New state", (path, words) => addState(surface, path, words)),
@@ -72,7 +71,7 @@ export function manyOfPicked(surface: Surface): Item {
 // --- a part used again
 
 /** The part that the selected box repeats, by its address. */
-function partOfPicked({ picked = "", copy }: Surface): string | undefined {
+export function partOfPicked({ picked = "", copy }: Surface): string | undefined {
   const { same } = entryAt(copy.shown, picked)?.box ?? {};
   return same === undefined ? undefined : find(copy.shown, same).path;
 }
@@ -83,13 +82,19 @@ export function nameOfPicked(surface: Surface, says: string): Pick<Item, "says" 
   const how = inside.length > 0 ? "as on" : "as";
   return { says, ...(part !== undefined && { also: ["same", how, page] }) };
 }
-/** Selects the part itself and shows it. There, one can change it. A narrow window only has room for the sign. */
-export function goThere(surface: Surface): Item {
+/** Selects the part itself and shows it. There, one can change it. */
+export function goToPart(surface: Surface): void {
   const part = partOfPicked(surface);
+  if (part !== undefined) {
+    bringIntoSight(surface, part, surface.pane.high);
+  }
+}
+/** A narrow window only has room for the sign. */
+export function goThere(surface: Surface): Item {
   const isSlim = surface.pane.wide < WIDE;
   return {
     ...{ icon: "go", id: isSlim ? "go" : "go there", says: "Go there", isSlim },
-    isAway: part === undefined,
-    onPress: () => part !== undefined && bringIntoSight(surface, part, surface.pane.high),
+    isAway: partOfPicked(surface) === undefined,
+    onPress: () => goToPart(surface),
   };
 }

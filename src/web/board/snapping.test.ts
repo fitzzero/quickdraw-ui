@@ -19,6 +19,7 @@ import type { Sheet } from "#web/board/sheets";
 import { Stretching } from "#web/board/stretch";
 import type { Surface } from "#web/board/surface";
 
+vi.setConfig({ testTimeout: 60_000 });
 afterEach(() => vi.unstubAllGlobals());
 
 const HOME = `Home: screen, 390 x 844

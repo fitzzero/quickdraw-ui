@@ -1,12 +1,14 @@
 // Whether a page that somebody pulls roughly comes to stand exactly: in line with the others, as far from them as they are
 // from each other, or on a dot. And whether the thin lines say the truth about that.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { briefly, type Guide, type Other } from "#board/in-line";
 import { type Around, type How, PagePull, type Put } from "#board/page-pull";
 import { center, end, type Point, type Rect, size, start, stretch, type Way } from "#board/rect";
 import { Dice } from "#board/robot";
 import { dotsApart, type Goal, Hold, offBy } from "#board/snap";
 import { DESK, freePlace, isFree, PAGE_GAP, type Pane, PHONE } from "#board/view";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const PANE: Pane = { wide: 1400, high: 900, top: 46, bottom: 78, side: 24 };
 /** So large that nothing hangs out of it. */

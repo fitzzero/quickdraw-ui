@@ -5,7 +5,7 @@ import { Corner } from "#web/board/corner";
 import type { Panel } from "#web/board/panel";
 import { type Pinned, Pins } from "#web/board/pins";
 import { keepInSight, lookAtAny, lookAtBox } from "#web/board/sight";
-import { EDGE, NARROW } from "#web/board/style";
+import { EDGE } from "#web/board/style";
 import type { Surface, Talking } from "#web/board/surface";
 import { Talks } from "#web/board/talks";
 import { questionOf } from "#web/board/thread-list";
@@ -17,8 +17,6 @@ export interface Covered {
   readonly bottom: number;
 }
 const NOTHING: Covered = { right: 0, bottom: 0 };
-/** On a phone, the panel takes this share of what one sees: without a keyboard, and with one. */
-const [HALF, ABOVE] = [0.46, 0.58];
 
 export interface Around {
   readonly surface: Surface;
@@ -37,7 +35,7 @@ export class Threads implements Talking {
   private readonly board: Panel;
   private readonly onRoom: () => void;
   private readonly talks: Talks;
-  private isOpen = false;
+  isOpen = false;
   /** An agent asks something in this thread, and one reads that at the corner. */
   private asked: string | undefined;
   /** The thread that was open when somebody closed the panel. */
@@ -164,13 +162,9 @@ export class Threads implements Talking {
   /** On a phone, the panel stands above the keyboard, and never covers more than a part of what one sees. */
   private fit(): void {
     const { isOpen, board, view } = this;
-    const { clientWidth, clientHeight } = board.board;
     let covered = NOTHING;
-    if (isOpen && clientWidth < NARROW) {
-      const { seen } = board;
-      const high = Math.round(Math.min(clientHeight * HALF, seen * ABOVE));
-      // It stands above the tools, or above the keyboard, whichever is higher.
-      const low = Math.round(Math.max(board.covered.tools + EDGE, clientHeight - seen + EDGE));
+    if (isOpen && board.isNarrow) {
+      const { high, low } = board.sheet;
       view.element.style.setProperty("--high", `${high}px`);
       view.element.style.setProperty("--low", `${low}px`);
       covered = { right: 0, bottom: high + low };
@@ -220,12 +214,16 @@ export class Threads implements Talking {
     this.isOpen = isOpen;
     this.view.element.hidden = !isOpen;
     this.corner.hush();
-    this.refresh();
+    // The editor may have to make room for it, or comes back.
+    this.surface.ears.refresh();
     this.fit();
     this.surface.ears.wake();
   }
-  private close(): void {
-    const { talks } = this;
+  close(): void {
+    const { talks, isOpen } = this;
+    if (!isOpen) {
+      return;
+    }
     this.leave();
     this.last = talks.at;
     talks.open();

@@ -218,6 +218,8 @@ test("nobody else sees another state for it, and a word lights up for what one d
   await show(ada, "Page.List: empty");
   expect([await inList(ada), await inList(ben)]).toEqual(["Hint", "Row"]);
   const word = await ben.where("Page.List: empty");
+  // Letters get sharp a moment after the last step. From then on, it looks the same.
+  await page.waitForTimeout(250);
   const before = await pictureOf(page, word);
   const isLit = async (): Promise<boolean> => !(await pictureOf(page, word)).equals(before);
   await page.evaluate(() => {

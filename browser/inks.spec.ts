@@ -31,7 +31,7 @@ test("one press, and all of the board is in another ink, also the next time", as
   const board = await Board.with(page, PAGE);
   const before = await board.kept();
   await board.press(await board.spot("Page.Save"));
-  await expect(board.button("Name: Save")).toBeVisible();
+  await expect(board.button("Words: Save")).toBeVisible();
   const { x, y } = await board.where("Page.Save");
   // Beside the page, and in the button.
   const spots = [
@@ -51,7 +51,7 @@ test("one press, and all of the board is in another ink, also the next time", as
   }
   // It's about how things look. So nothing is drawn or gone, and what was selected still is.
   expect(await board.kept()).toEqual(before);
-  await expect(board.button("Name: Save")).toBeVisible();
+  await expect(board.button("Words: Save")).toBeVisible();
   // Out of the button, and out of the page.
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");

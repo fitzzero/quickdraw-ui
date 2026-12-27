@@ -79,9 +79,14 @@ export function sharesOn(surface: Surface): (arrow: Arrow) => number {
   const isAlways = alwaysOn(surface);
   return (arrow) => {
     const { name, pages } = factsOf(arrow);
-    const isNear = view.zoom > (pages[0] === pages[1] ? WITHIN : BETWEEN);
+    const isNear =
+      (surface.showsAll && pages[0] !== pages[1]) ||
+      view.zoom > (pages[0] === pages[1] ? WITHIN : BETWEEN);
     const isHere = (): boolean =>
-      sheets.all.length <= FEW || (looked && pages.includes(looked.name)) || isAlways(arrow);
+      surface.showsAll ||
+      sheets.all.length <= FEW ||
+      (looked && pages.includes(looked.name)) ||
+      isAlways(arrow);
     return name === led || (isNear && isHere()) ? 1 : surface.shareOfNew(name);
   };
 }

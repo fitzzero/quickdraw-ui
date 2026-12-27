@@ -47,11 +47,15 @@ export interface Ears {
   readonly turn?: () => void;
   /** Opens the list of all pages, or closes it. Only whoever has a bar has that. */
   readonly turnPages?: () => void;
+  /** Opens or closes the editor, or goes into the name of what is selected. */
+  readonly edit?: (what: "turn" | "name") => void;
 }
 /** The threads beside the drawing, as far as the board has to do with them. */
 export interface Talking {
   /** Begins a thread, at this box if there is one. */
   readonly begin: (on?: string) => void;
+  readonly isOpen: boolean;
+  readonly close: () => void;
   /** Its panel has the focus. So all keys are for that. */
   readonly hasFocus: boolean;
   /** Somebody writes a word there right now. So a press on a box means that box, and the focus stays where it is. */
@@ -92,6 +96,8 @@ export class Surface {
   act: Act | undefined;
   /** Where the hand is that does it, in the window. A keyboard has none. */
   hand: Point | undefined;
+  /** A hand is down on the board right now, whatever comes of that. Nothing else moves the view meanwhile. */
+  isHeld = false;
   /** What a press would do where the mouse is, with a tool that makes something. */
   plan: Act | undefined;
   /** What a hand does for as long as one of them is chosen. */
@@ -112,6 +118,8 @@ export class Surface {
   looks: Looks;
   /** How much one sees of an arrow only because somebody else has just drawn it, from 0 to 1. */
   shareOfNew: (name: string) => number = () => 0;
+  /** On paper, every arrow of the board is shown at once. */
+  showsAll = false;
   /** The states in which somebody else has just drawn something that one doesn't see. */
   news: () => readonly News[] = () => [];
 
@@ -126,6 +134,7 @@ export class Surface {
   forPaper(looks: Looks): Surface {
     const own = this.inView(looks);
     const paper = new Surface(this.strokes, own, QUIET);
+    paper.showsAll = true;
     paper.sheets.follow(this.copy.shown, own);
     paper.sheets.put(new Map(this.sheets.all.map(({ name, place }) => [name, place])));
     paper.sentences.follow(this.copy.notes.values(), own);

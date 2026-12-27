@@ -17,7 +17,7 @@ export interface Stretch {
   readonly ways: readonly Way[];
   /** How far off a hand may be, in pixels of the page. */
   readonly slack: number;
-  /** In these, the hand means exactly this size. */
+  /** In these, somebody means exactly this size: they have typed it, or their hand has clicked into it. Others are round. */
   readonly exact?: readonly Way[];
 }
 const SIZES = ["wide", "high"] as const;
@@ -30,8 +30,8 @@ export function resize(laid: Laid, box: string, pulled: Stretch): Reading | unde
   const { up, box: facts } = cellAt(laid.page, at);
   const draft = new Draft();
   if (up < 0) {
-    const sizes = ways.map((way) => [SIZES[way], Math.max(PAGE, sizeOf(pulled, way, STEP))]);
-    draft.set(box, Object.fromEntries(sizes));
+    const round = (pixels: number): number => Math.max(PAGE, Math.round(pixels / STEP) * STEP);
+    draft.set(box, Object.fromEntries(ways.map((way) => [SIZES[way], sizeOf(pulled, way, round)])));
     return readingOf(laid, "size", draft.changes, box);
   }
   const home = homeAt(laid, up);
@@ -49,14 +49,15 @@ export function resize(laid: Laid, box: string, pulled: Stretch): Reading | unde
       draft.settle(box, kid.box, again(kid, home.along, stand, isAlong || kid.box.rest === true));
     } else {
       const not = isAlong && facts.rest ? (["rest"] as const) : [];
-      draft.set(box, { [SIZES[way]]: sizeOf(pulled, way) }, not);
+      draft.set(box, { [SIZES[way]]: sizeOf(pulled, way, inSteps) }, not);
     }
   }
   return readingOf(laid, "size", draft.changes, box);
 }
-/** As large as somebody has pulled it, but in steps. */
-const sizeOf = ({ rect, exact }: Stretch, way: Way, step?: number): number =>
-  inSteps(size(rect, way), exact?.includes(way) ? 1 : step);
+function sizeOf({ rect, exact }: Stretch, way: Way, round: (pixels: number) => number): number {
+  const pixels = size(rect, way);
+  return exact?.includes(way) ? Math.max(1, Math.round(pixels)) : round(pixels);
+}
 /**
  * Whether only its size can say that it's as high as its row. A picture without one fills that anyway, unless
  * it stands in the middle of the row: the word for that means both directions.

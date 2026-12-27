@@ -27,7 +27,6 @@ Pay: screen, 390 x 844
   Send: button "Pay"
 Home.Go -> Shop: opens shop
 `;
-
 type Hand = "mouse" | "finger";
 /** What is there at first: nothing, pages that nobody has put anywhere, or some with states and lists. */
 function startOf(hand: Hand, run: number): string | undefined {
@@ -56,6 +55,10 @@ for (const { hand, run } of all) {
     if (text === undefined) {
       // Without a page, most of what a hand does would come to nothing.
       await board.draw("Page", [60, 90], [340, 580]);
+    }
+    if (run % 2 === (hand === "mouse" ? 1 : 0)) {
+      // With the editor beside it, or over the lower half of a phone, each hand means something else.
+      await page.keyboard.press("e");
     }
     const dice = new Dice(run + (hand === "mouse" ? 5 : 105));
     const somewhere = (): Point => [
@@ -114,14 +117,15 @@ async function expectWhatIsSaid(board: Board, info: TestInfo): Promise<void> {
   /** With many pages, one only sees the arrows of the one that the mouse was on last. */
   const look = async (): Promise<Buffer> => {
     const [first] = readText(text).tree.boxes;
-    await page.mouse.move(...(await board.spot(first?.name ?? "")));
+    if (first) {
+      await page.mouse.move(...(await board.spot(first.name)));
+    }
     await page.mouse.move(1, 1);
     return picture();
   };
   await page.keyboard.press("Home");
   const engine = await look();
-  await page.reload();
-  await board.rest();
+  await board.reload();
   // With so many pages that one couldn't tell them apart, a board begins with the first of them.
   await board.look("all");
   await expectSame(page, info, { html: await look(), engine });

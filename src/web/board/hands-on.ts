@@ -1,12 +1,12 @@
 // Everything with which somebody does something at a board: hands, keys, and the field where they type. And who has the
 // focus after that.
-import { asks } from "#board/thing";
-import { entryAt } from "#bones/address";
 import type { Measure } from "#web/board/aim";
+import { Editor } from "#web/board/editor";
 import { Field } from "#web/board/field";
+import { askFor } from "#web/board/ask";
 import { Hand } from "#web/board/hand";
+import { openMenu } from "#web/board/hand-menu";
 import { Keyboard } from "#web/board/keyboard";
-import { followAlt } from "#web/board/loose";
 import type { Panel } from "#web/board/panel";
 import type { Desk } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
@@ -15,16 +15,24 @@ export class HandsOn {
   readonly field: Field;
   readonly hand: Hand;
   readonly keyboard: Keyboard;
+  readonly editor: Editor;
   private readonly surface: Surface;
   private readonly panel: Panel;
 
-  constructor(surface: Surface, panel: Panel, measure: () => Measure, signal: AbortSignal) {
+  /** `onRoom` hears that the editor covers more or less of the window. */
+  constructor(
+    surface: Surface,
+    panel: Panel,
+    { measure, onRoom }: { readonly measure: () => Measure; readonly onRoom: () => void },
+    signal: AbortSignal,
+  ) {
     [this.surface, this.panel] = [surface, panel];
     this.field = new Field(surface, signal, (isLeft) => this.afterTyping(isLeft));
     panel.addField(this.field.element);
     this.hand = new Hand(panel.canvas, surface, this.desk(measure), signal);
     this.keyboard = new Keyboard(surface, this.field, this.hand, panel, signal);
-    followAlt(surface, signal);
+    const { field, keyboard } = this;
+    this.editor = new Editor({ surface, field, clipboard: keyboard.clipboard }, panel, onRoom);
     panel.board.addEventListener("pointerdown", () => this.takeFocus(), { signal });
   }
   private desk(measure: () => Measure): Desk {
@@ -48,6 +56,7 @@ export class HandsOn {
           field.sayAt(box);
         }
       },
+      menu: (press) => openMenu(this.editor.doing, panel, press),
       finish: () => {
         field.finish();
         panel.bars.close();
@@ -55,9 +64,8 @@ export class HandsOn {
       say: (what) => panel.say(what),
       made: (box) => {
         surface.tools.done();
-        if (box !== undefined && asks(entryAt(surface.copy.shown, box)?.box.kind)) {
-          // Before the press is over, or a phone opens no keyboard.
-          field.write(box);
+        if (box !== undefined) {
+          askFor(surface, field, box);
         }
       },
     };
@@ -106,5 +114,6 @@ export class HandsOn {
   step(): void {
     this.hand.step();
     this.keyboard.step();
+    this.editor.step();
   }
 }
