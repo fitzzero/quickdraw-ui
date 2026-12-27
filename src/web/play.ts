@@ -1,62 +1,18 @@
 // Runs a page. First it's HTML, which the browser lays out and draws. As soon as the engine can, it draws
 // the same page below, and the HTML stays on top of it, see-through. Without a graphics card, or when
 // it goes away, the HTML is the page.
-import type { Filled } from "#draw/fill";
-import type { Checks } from "#engine/checks";
 import { open, type Opened, type Screen } from "#engine/screen";
 import type { Skin } from "#skin/skin";
 import { Arrival, type Place } from "#web/arrive";
 import { Hands, type Stage } from "#web/hands";
 import { newPainter, type WebPainter } from "#web/painter";
 import { type Now, Picture, type Touched } from "#web/picture";
+import type { Filled, How, Options, Playing } from "#web/playing";
 import { Sheets } from "#web/sheets";
+import { type Follow, stay } from "#web/stay";
 import { type Spot, Twin } from "#web/twin";
 
-export interface Options {
-  readonly skin: Skin;
-  /** The browser draws the page, and the engine stays out of it. */
-  readonly isPlain?: boolean;
-  /** Called when the engine takes over, and when it lets go. */
-  readonly onDrawn?: (isDrawn: boolean) => void;
-  /** Says what is wrong while somebody develops: `watch(console.warn)`. Leave it out of what you ship. */
-  readonly checks?: Checks | undefined;
-}
-export interface Playing {
-  /**
-   * Shows the page with other values, or another page. When this comes back, the HTML is right: call it
-   * inside of a press, and the keyboard of an iPhone opens for a field that comes with it.
-   */
-  readonly show: <S extends object>(page: Filled | Screen<S>, how?: How) => void;
-  /** Where somebody is on the page right now. An app keeps that with the address, such as in `history.state`. */
-  readonly place: () => Place;
-  /** Lets the browser draw it, or the engine again. Nothing moves then. */
-  readonly setPlain: (isPlain: boolean) => void;
-  /**
-   * Puts another skin on the page. It stays as it is, with all that somebody has typed, opened or scrolled. When both
-   * skins are dressed and the engine draws, everything glides to where it belongs now.
-   */
-  readonly wear: (skin: Skin) => void;
-  /** For whoever makes the page bigger or smaller from outside. A browser tells nobody about that. */
-  readonly measure: () => void;
-  /** Ends it, and the state of its screen. The page stays in its element, as HTML that nobody looks after. */
-  readonly close: () => void;
-}
-
-/** How a page is shown. */
-export interface How {
-  /**
-   * Where somebody was on it before. It begins there, and whatever comes in the next two seconds is put right for that, as
-   * long as they do nothing themselves.
-   *
-   * Without that, another page begins at its start, and its title has the focus. What both pages have stays where it is,
-   * such as the sidebar. The same page with other values stays as it is altogether. So say `"start"` when it's about
-   * something else now, such as the next chat. A screen with a state of its own begins anew, so there it goes without
-   * saying.
-   */
-  readonly at?: Place | "start" | undefined;
-  /** Another skin that comes with it, in the same picture. */
-  readonly skin?: Skin | undefined;
-}
+export type { How, Options, Playing } from "#web/playing";
 
 /**
  * Shows a page in this element, which has to have a size. A `Screen` has a state of its own, and the
@@ -91,6 +47,8 @@ const begin =
 const MORE = 6;
 
 const NOBODY: Touched = { hovered: [], held: undefined };
+/** No box has another address than before. */
+const SAME: Follow = (path) => path;
 class Player implements Stage {
   twin: Twin;
   private readonly root: HTMLElement;
@@ -173,20 +131,24 @@ class Player implements Stage {
     return twin;
   }
   /** `isAnew` says that its state begins anew. */
-  show(start: Begin, { at, skin = this.skin }: How, isAnew: boolean): void {
+  show(start: Begin, { to, at, skin = this.skin }: How, isAnew: boolean): void {
     this.opened.close();
     this.opened = start(this.outdate);
     this.isOld = false;
     const page = this.opened.show();
-    const isSame = this.isOn(page);
-    if (isSame && skin !== this.skin) {
+    if (this.isOn(page) && skin !== this.skin) {
       this.wear(skin);
     }
     this.use(skin);
-    this.follow(page, at ?? (isAnew || !isSame ? "start" : undefined));
+    const isNext = !this.isHere(page, to) || (isAnew && !to);
+    this.follow(page, { to, at: at ?? (isNext ? "start" : undefined) });
   }
   private isOn({ drawing, screen }: Filled): boolean {
     return drawing === this.page.drawing && screen === this.page.screen;
+  }
+  /** The same page, also when it's one of another drawing. */
+  private isHere({ screen }: Filled, to = SAME): boolean {
+    return screen === to(this.page.screen);
   }
   place(): Place {
     this.update();
@@ -208,11 +170,15 @@ class Player implements Stage {
       this.follow(this.opened.show());
     }
   }
-  /** `at` says that somebody comes to this page. Without it, only what it shows has changed. */
-  private follow(page: Filled, at?: How["at"]): void {
-    const isSame = this.isOn(page);
-    if (at || !isSame) {
-      this.arrival.begin(at, { twin: this.twin, tree: this.page.drawing, isSame });
+  /** `at` says that somebody comes to this page. Without it, only what it shows has changed, or its drawing. */
+  private follow(page: Filled, { to, at }: How = {}): void {
+    const { arrival, twin, page: last } = this;
+    const [isSame, isHere] = [this.isOn(page), this.isHere(page, to)];
+    if (at || !isHere) {
+      arrival.begin(at, { twin, tree: last.drawing, isSame });
+    } else if (to) {
+      // All of it stays as it is. And a place only knows the addresses that its boxes had before.
+      arrival.end();
     }
     this.page = page;
     if (isSame) {
@@ -224,6 +190,8 @@ class Player implements Stage {
         this.picture?.move();
         this.draw();
       }
+    } else if (isHere) {
+      this.redraw(page, to);
     } else {
       this.write(page);
     }
@@ -246,10 +214,21 @@ class Player implements Stage {
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
+    this.root.replaceChildren(this.canvas);
+    this.takeOver(page);
+  }
+  /** The same page in another drawing. */
+  private redraw(page: Filled, to = SAME): void {
+    const settle = stay(this.twin, this.sheets.pageIn(page, this.skin), page.values, to);
+    this.takeOver(page);
+    settle(this.twin);
+    this.hands.look();
+  }
+  /** What stands in the element is this page from now on, or nothing yet. */
+  private takeOver(page: Filled): void {
     this.sheets.close();
     this.picture?.close();
     this.picture = undefined;
-    this.root.replaceChildren(this.canvas);
     this.twin = this.open(page);
     // Its boxes are others, and a browser says anew what the mouse is on.
     this.touched = NOBODY;
@@ -259,7 +238,8 @@ class Player implements Stage {
   // --- the picture
 
   private start(): void {
-    if (this.over.signal.aborted || this.painter) {
+    // Phones have room for only a few of them. Where the browser draws, nobody needs one.
+    if (this.over.signal.aborted || this.painter || this.isPlain) {
       return;
     }
     this.painter = newPainter(this.canvas, {
@@ -453,6 +433,7 @@ class Player implements Stage {
   }
   setPlain(isPlain: boolean): void {
     this.isPlain = isPlain;
+    this.start();
     this.frame();
   }
   measure(): void {

@@ -1,0 +1,333 @@
+// A drawing that somebody tries, although no code is behind it: on which page they are, what is open there, what they have
+// typed and turned, and what a press does. None of that is in the drawing, and nothing here changes one. It knows no
+// browser, so every player can use it.
+import { entriesIn, entryAt, find, isIn, join } from "#bones/address";
+import type { Needed } from "#bones/needs";
+import { type Box, type Entry, isSame, type Tree } from "#bones/tree";
+import type { Drawing } from "#draw/check";
+import type { Filled } from "#draw/fill";
+import {
+  type Choice,
+  choices,
+  isInState,
+  type Picked,
+  sample,
+  saysOf,
+  type Values,
+} from "#twin/sample";
+import { type Step, stepsFrom, topsOn, writtenAt } from "#twin/steps";
+
+/** Where a box is now that had this address before somebody changed the drawing. */
+export type Follow = (path: string) => string;
+/** What it begins with, and who hears of it. */
+export interface Begin {
+  readonly tree: Tree;
+  /** The name of a page, or the address of a box in it. What lies on top and holds that box is open then. */
+  readonly page: string;
+  /** The state that a box shows until somebody chooses another one here. */
+  readonly stateOf?: ((path: string) => string | undefined) | undefined;
+  /** Something looks different now. */
+  readonly onChange: () => void;
+  /** An arrow leads to where a drawing alone can't go. Somebody has to read that. */
+  readonly onSay: (what: string) => void;
+}
+/** Some looks of a page of which one can choose, such as the states of a list. */
+export interface Looks {
+  readonly name: string;
+  readonly all: readonly Look[];
+}
+export interface Look {
+  readonly says: string;
+  readonly isOn: boolean;
+  /** Shows it, or lets it go again. */
+  readonly choose: () => void;
+}
+
+/** So many rows has a list, and so many when it stands in something that scrolls. Or there would be nothing to scroll. */
+const [FEW, MANY] = [3, 20];
+
+export class Trial {
+  /** The drawing as it is now. */
+  private tree: Tree;
+  /** The same as the page shows it. It stays the same object for as long as one sees nothing else on that page. */
+  private drawn: Tree;
+  /** What that one was made of. */
+  private seen: Tree;
+  private readonly how: Begin;
+  /** The pages that one has come through. The last one is where one is. */
+  private pages: readonly string[];
+  /** The addresses of what is open on top of it. The last one is in front. */
+  private tops: readonly string[] = [];
+  /** The states that somebody has chosen here, by the address of the box or of the part that it repeats. */
+  private states = new Map<string, string | undefined>();
+  /** What stands in the fields, and how switches are turned. The keys are those that `sample` gives. */
+  private typed = new Map<string, string>();
+  private turned = new Map<string, boolean>();
+  /** Boxes with more in them than there is room for, although nobody has drawn them as something that scrolls. */
+  private long: ReadonlySet<string> = new Set();
+
+  constructor(how: Begin) {
+    const { tree } = how;
+    [this.how, this.tree, this.drawn, this.seen] = [how, tree, tree, tree];
+    this.pages = [how.page.split(".", 1)[0] ?? ""];
+    this.tops = this.holding(how.page);
+  }
+
+  // --- what one sees
+
+  /** The name of the page that one is on. */
+  get at(): string {
+    return this.pages.at(-1) ?? "";
+  }
+  /** So many pages one has come through to get here. */
+  get depth(): number {
+    return this.pages.length;
+  }
+  /** The page, with all that somebody has done to it. */
+  filled(): Filled {
+    const { drawn, at } = this;
+    const values = sample(drawn, at, this.picked, {
+      give: (one, where) => this.give(one, where),
+      rows: (list) => this.rowsIn(list),
+      // A row can show something else now, although its item is still the same one.
+      shared: {},
+    });
+    return { drawing: drawn as Drawing, screen: at, values };
+  }
+  private get picked(): Picked {
+    const { drawn, at, tops } = this;
+    const all = choices(drawn, at).flatMap(
+      ({ key, path, states }): readonly (readonly [string, Picked[string]])[] => {
+        if (!states) {
+          return tops.includes(path) ? [[key, true]] : [];
+        }
+        const [is, isChosen] = this.stateOf(path);
+        return is === undefined ? (isChosen ? [[key, []]] : []) : [[key, [is]]];
+      },
+    );
+    return Object.fromEntries(all);
+  }
+  /** The state that a box shows, and whether somebody has chosen that here. */
+  private stateOf(path: string): readonly [is: string | undefined, isChosen: boolean] {
+    const { drawn, states, how } = this;
+    const at = writtenAt(drawn, path);
+    return states.has(at) ? [states.get(at), true] : [how.stateOf?.(at), false];
+  }
+  private rowsIn({ entry }: Needed): number {
+    let one = entry.parent;
+    // In a row of another list, only what stands in there counts.
+    while (one && !one.box.many) {
+      if (one.box.scrolls && !this.long.has(one.path)) {
+        return MANY;
+      }
+      one = one.parent;
+    }
+    return FEW;
+  }
+  /** What a box gets: a press follows its arrow, a field remembers, and a switch turns. */
+  private give(one: Needed, at: string): Values {
+    const { own, entry, box, group } = one;
+    const press = (): void => this.press(one, at);
+    const values: Values = own.includes("says") ? { says: saysOf(one) } : {};
+    if (own.includes("onPress")) {
+      values["onPress"] = press;
+    }
+    if (own.includes("to")) {
+      Object.assign(values, { to: "#", onPress: press });
+    }
+    if (own.includes("onType")) {
+      values["onType"] = (text: string) => this.typed.set(at, text);
+      // Whoever reads that gets the last letter, too. So nobody has to make the whole page anew for each of them.
+      Object.defineProperty(values, "value", {
+        enumerable: true,
+        get: () => this.typed.get(at) ?? "",
+      });
+      if (this.stepsOf(one, at).length > 0) {
+        // For a field, that's what a press is for a button.
+        values["onEnter"] = press;
+      }
+    }
+    if (own.includes("onToggle")) {
+      values["on"] = this.turned.get(at) ?? box.on === true;
+      values["onToggle"] = (isOn: boolean) => {
+        this.turned.set(at, isOn);
+        press();
+        this.how.onChange();
+      };
+    }
+    if (group === "on top" && !isInState(this.drawn, entry.box)) {
+      values["onClose"] = () => this.turn(entry.path, false);
+    }
+    return values;
+  }
+
+  // --- what a press does
+
+  private press(one: Needed, at: string): void {
+    const steps = this.stepsOf(one, at);
+    const says = steps.flatMap((step) => (step.does === "say" ? [step.says] : []));
+    if (says.length > 0) {
+      this.how.onSay(says.join("\n"));
+    }
+    // Of several ways, it goes the first one.
+    const step = steps.find(({ does }) => does !== "say");
+    if (step) {
+      this.take(step);
+    }
+  }
+  /** A button without an arrow of its own follows that of the box that only holds it together with others. */
+  private stepsOf(one: Needed, at: string): readonly Step[] {
+    const { kind } = one.box;
+    const isPart = kind === "button" || kind === "link";
+    for (const from of isPart ? [one.entry, ...holdersOf(one.entry)] : [one.entry]) {
+      const steps = stepsFrom(this.tree, this.at, from, at);
+      if (steps.length > 0) {
+        return steps;
+      }
+    }
+    return [];
+  }
+  private take(step: Step): void {
+    if (step.does === "go") {
+      this.go(step.screen);
+    }
+    const path = "key" in step ? this.topNamed(step.key) : undefined;
+    if (path === undefined) {
+      this.how.onChange();
+    } else {
+      this.turn(path, step.does !== "hide" && !this.tops.includes(path));
+    }
+  }
+  /** To the page that one came from, it's one step back. */
+  private go(page: string): void {
+    const { pages } = this;
+    this.pages = pages.at(-2) === page ? pages.slice(0, -1) : [...pages, page];
+    this.tops = [];
+  }
+  /** Opens something on top of the page, or closes it. */
+  private turn(path: string, isOpen: boolean): void {
+    const others = this.tops.filter((one) => one !== path);
+    this.tops = isOpen ? [...new Set([...others, ...this.holding(path), path])] : others;
+    this.how.onChange();
+  }
+  private topNamed(key: string | undefined): string | undefined {
+    return topsOn(this.tree, this.at).find((one) => one.key === key)?.path;
+  }
+  /** What lies on top of this page and holds the box at this address. */
+  private holding(path: string): readonly string[] {
+    const holds = ({ path: top }: Choice): boolean => isIn(path, top);
+    return topsOn(this.tree, this.at)
+      .filter(holds)
+      .map((one) => one.path);
+  }
+
+  // --- what there is to choose
+
+  /** The states of the boxes on this page, and what can lie on top of it. */
+  get looks(): readonly Looks[] {
+    const { drawn, at, tops } = this;
+    const all = choices(drawn, at);
+    const closed = all.filter(({ path, states }) => !states && !tops.includes(path));
+    // What isn't there right now shows no state either.
+    const isThere = ({ key }: Choice): boolean =>
+      !closed.some((one) => key.startsWith(`${one.key}/`));
+    const states = all.filter((one) => one.states && isThere(one)).map((one) => this.statesOf(one));
+    const onTop = all
+      .filter((one) => !one.states && isThere(one))
+      .map((one): Look => {
+        const isOn = tops.includes(one.path);
+        return { says: one.name, isOn, choose: () => this.turn(one.path, !isOn) };
+      });
+    return [...states, ...(onTop.length > 0 ? [{ name: "On top", all: onTop }] : [])];
+  }
+  private statesOf({ name, path, states = [], isAlwaysInOne = false }: Choice): Looks {
+    const [now] = this.stateOf(path);
+    const is = now ?? (isAlwaysInOne ? states[0] : undefined);
+    const show = (state: string | undefined): void => {
+      this.states.set(writtenAt(this.drawn, path), state);
+      this.how.onChange();
+    };
+    const all = states.map((says): Look => {
+      const isOn = says === is;
+      // Where something is always there, one can also see that alone.
+      return { says, isOn, choose: () => show(isOn && !isAlwaysInOne ? undefined : says) };
+    });
+    return { name, all };
+  }
+
+  // --- the drawing changes
+
+  /** The drawing is another one now. Says whether this page is still there. */
+  show(tree: Tree, to: Follow = (path) => path): boolean {
+    const [before, page] = [this.at, to(this.at)];
+    if (!entryAt(tree, page)) {
+      return false;
+    }
+    const now = (key: string): string => key.split("/").map(to).join("/");
+    this.tree = tree;
+    this.pages = this.pages
+      .map(to)
+      .filter((one) => entryAt(tree, one))
+      .filter((one, k, all) => one !== all[k - 1]);
+    [this.states, this.typed, this.turned] = [
+      new Map([...this.states].map(([key, is]) => [now(key), is])),
+      new Map([...this.typed].map(([key, text]) => [now(key), text])),
+      new Map([...this.turned].map(([key, isOn]) => [now(key), isOn])),
+    ];
+    this.long = new Set([...this.long].map(to));
+    const known = topsOn(tree, page).map(({ path }) => path);
+    this.tops = this.tops.map(to).filter((path) => known.includes(path));
+    if (!isSame(seenOn(this.seen, before), seenOn(tree, page))) {
+      this.draw();
+    }
+    return true;
+  }
+  /** From now on these boxes scroll, because there is more in them than fits. */
+  lengthen(paths: readonly string[]): void {
+    this.long = new Set([...this.long, ...paths]);
+    this.draw();
+  }
+  private draw(): void {
+    const { tree, long } = this;
+    this.seen = tree;
+    this.drawn =
+      long.size === 0
+        ? tree
+        : { ...tree, boxes: tree.boxes.map((box) => scrolling(box, box.name, long)) };
+  }
+}
+/** The boxes around this one that nobody presses, because they only hold some others together. */
+function holdersOf({ parent }: Entry): readonly Entry[] {
+  const { kind, many, over } = parent?.box ?? { kind: "screen" };
+  return parent && kind === undefined && !many && over === undefined
+    ? [parent, ...holdersOf(parent)]
+    : [];
+}
+/** What one sees on a page: its boxes, the parts of other pages that it shows, and where arrows begin in all of those. */
+function seenOn(tree: Tree, page: string): readonly unknown[] {
+  const boxes = new Map<string, Box>();
+  const look = (path: string): void => {
+    const box = entryAt(tree, path)?.box;
+    if (box && !boxes.has(path)) {
+      boxes.set(path, box);
+      for (const { box: inside } of entriesIn(tree, path)) {
+        if (inside.same !== undefined) {
+          look(find(tree, inside.same).path);
+        }
+      }
+    }
+  };
+  look(page);
+  const starts = tree.arrows.flatMap(({ from }) =>
+    [...boxes.keys()].some((path) => isIn(from, path)) ? [from] : [],
+  );
+  return [[...boxes.values()], starts.sort()];
+}
+/** The same box, but those of these that are in it scroll. */
+function scrolling(box: Box, path: string, long: ReadonlySet<string>): Box {
+  if (![...long].some((one) => isIn(one, path))) {
+    return box;
+  }
+  const inside = box.inside?.map((kid) => scrolling(kid, join(path, kid.name), long));
+  return { ...box, ...(long.has(path) && { scrolls: true }), ...(inside && { inside }) };
+}

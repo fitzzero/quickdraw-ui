@@ -376,7 +376,7 @@ test("whoever may only look finds a page, too, and goes there from afar", async 
     seats[0]?.let(false);
   });
   await ada.pass?.(200);
-  expect(await ada.names("Tools")).toEqual(["Hand", "Select"]);
+  expect(await ada.names("Tools")).toEqual(["Hand", "Select", "Try"]);
   expect((await ada.names("Board")).slice(-3)).toEqual(["Whole board", "Pages", "Menu"]);
   const afar = await ada.where("Page 4");
   await ada.button("Pages").click();

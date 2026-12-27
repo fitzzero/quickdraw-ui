@@ -61,7 +61,7 @@ export async function keyboardOf(page: Page): Promise<(high: number) => Promise<
 
 /** The tools by their names, and the key of each. */
 export const KEYS = {
-  ...{ Hand: "h", Select: "v", Page: "p", Box: "b", Words: "t", Button: "u", Field: "f" },
+  ...{ Hand: "h", Select: "v", Try: "g", Page: "p", Box: "b", Words: "t", Button: "u", Field: "f" },
   ...{ Picture: "i", Arrow: "a", "Say something": "c" },
 } as const;
 export type Tool = keyof typeof KEYS;

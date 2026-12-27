@@ -205,7 +205,7 @@ test("whoever may only look stops in the middle of a stroke, and can draw again 
   await expect(ada.part("say")).toHaveText("You can only look at this board now.");
   await ada.up();
   // Of the tools, these two are left.
-  expect(await ada.names("Tools")).toEqual(["Hand", "Select"]);
+  expect(await ada.names("Tools")).toEqual(["Hand", "Select", "Try"]);
   const before = await ada.where("Page");
   // The same pull pushes the board now.
   await ada.pull(from, to);

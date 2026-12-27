@@ -1,6 +1,6 @@
 // The boxes of one page on a board: their numbers and their addresses, which of them are there right now, and what they
 // say. That depends on what somebody looks at: which state each box shows, and what lies on top.
-import { find, isIn, join, nameIn } from "#bones/address";
+import { isIn, join, nameIn, partAt } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import { type Box, speaks, type Tree } from "#bones/tree";
 import type { Rect } from "#board/rect";
@@ -108,11 +108,6 @@ function givenOn(tree: Tree, page: Page, states: States): (Given | undefined)[] 
 /** Whether a box is a part used again, or stands in one. */
 const isAgain = (page: Page, at: number): boolean =>
   at >= 0 && (cellAt(page, at).box.same !== undefined || isAgain(page, cellAt(page, at).within));
-/** Where the part stands that a box repeats, or the box itself. */
-function partAt(tree: Tree, path: string, { same }: Box): string {
-  const part = same === undefined ? undefined : find(tree, same);
-  return part ? partAt(tree, part.path, part.box) : path;
-}
 
 /** Nobody could draw in a box that is only as high as its padding. */
 const ROOMY = 72;

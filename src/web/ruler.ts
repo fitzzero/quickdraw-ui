@@ -118,8 +118,10 @@ function barOf(twin: Twin): number {
   return 100 - width / twin.zoom;
 }
 
-const range = document.createRange();
+/** Only made with the first line, because a server loads this file too, and has no document. */
+let range: Range | undefined;
 function rectsOf(node: Text, from: number, to: number): DOMRectList {
+  range ??= document.createRange();
   range.setStart(node, from);
   range.setEnd(node, to);
   return range.getClientRects();

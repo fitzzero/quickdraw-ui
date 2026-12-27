@@ -14,8 +14,10 @@ import {
 } from "#board/rect";
 import { clusterRows, type RowCluster, type Spot } from "#board/rows";
 import { PAGE_GAP, WORDS_GAP } from "#board/view";
+import { isPair } from "#bones/names";
 import type { Tree } from "#bones/tree";
 
+export { isPair };
 export const [PAIR_GAP, BESIDE, BELOW, WORD_X, WORD_Y] = [60, 160, 220, 64, 48];
 const NOTE_GAP: Point = [16, 12];
 const NOTE_STEP: Point = [24, 16];
@@ -58,14 +60,6 @@ export function readSideAxis(clause: string): readonly [Axis, string] | undefine
 export type ArrowGaps = ReadonlyMap<string, number>;
 
 export const pairKey = (a: string, b: string): string => (a < b ? `${a}\0${b}` : `${b}\0${a}`);
-
-export function isPair(left: string, right: string): boolean {
-  if (!right.startsWith(`${left} `)) {
-    return false;
-  }
-  const extra = right.slice(left.length + 1).trim();
-  return extra.length > 0 && !/\s/.test(extra);
-}
 
 export function arrowGap(does: string): number {
   const text = does.trim();

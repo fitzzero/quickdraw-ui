@@ -6,9 +6,8 @@ import { GROUPS, MORE, type Tool, Tools } from "#web/board/tools";
 
 const ALL: readonly Tool[] = [...GROUPS.flat(), ...MORE];
 const named = (says: string): Tool => ALL.find((tool) => tool.says === says) as Tool;
-const [SELECT, HAND, BOX, WORDS] = ["Select", "Hand", "Box", "Words"].map(named) as [
-  Tool,
-  Tool,
+const [SELECT, HAND, TRY, BOX, WORDS] = ["Select", "Hand", "Try", "Box", "Words"].map(named) as [
+  ...[Tool, Tool, Tool],
   Tool,
   Tool,
 ];
@@ -34,7 +33,7 @@ it("goes back to Select after one thing, unless somebody keeps the tool", () => 
   tools.choose(BOX);
   tools.choose(WORDS);
   expect([tools.now, tools.isKept]).toEqual([WORDS, false]);
-  // These two make nothing. So they stay anyway, and nobody has to hear of a second press.
+  // This one makes nothing. So it stays anyway, and nobody has to hear of a second press.
   onChange.mockClear();
   tools.choose(HAND);
   tools.choose(HAND);
@@ -52,16 +51,17 @@ it("pushes the board for as long as somebody holds the key for that", () => {
   expect(tools.now).toBe(BOX);
 });
 
-it("gives whoever may only look two of them, and takes away what they had", () => {
+it("gives whoever may only look those that change nothing, and takes away what they had", () => {
   const tools = new Tools(() => undefined);
   tools.choose(BOX);
   tools.let(false);
   expect(tools.now).toBe(SELECT);
-  expect(ALL.filter((tool) => tools.has(tool))).toEqual([HAND, SELECT]);
+  expect(ALL.filter((tool) => tools.has(tool))).toEqual([HAND, SELECT, TRY]);
   for (const letter of "pbrtufiac") {
     expect(tools.chooseBy(letter), letter).toBe(false);
   }
   expect([tools.chooseBy("h"), tools.now]).toEqual([true, HAND]);
+  expect([tools.chooseBy("g"), tools.now]).toEqual([true, TRY]);
   tools.let(true);
   expect([tools.chooseBy("B"), tools.now]).toEqual([true, BOX]);
   expect(["Enter", " ", "x", ""].map((key) => tools.chooseBy(key))).toEqual(Array(4).fill(false));

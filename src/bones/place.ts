@@ -1,5 +1,5 @@
-// What a place such as "top right" says in each direction.
-import type { Kind, Place } from "#bones/tree";
+// What a place such as "top right" says in each direction, and how big a page is.
+import type { Box, Kind, Place } from "#bones/tree";
 
 /** 0 is across the screen, 1 is down. */
 export type Way = 0 | 1;
@@ -18,6 +18,13 @@ export function sitsAt(place: Place | undefined, way: Way): Sits {
   }
   return words.includes("middle") ? "middle" : "fill";
 }
+
+/** How big a page is at least. A screen without a size is a phone. */
+export const leastOf = ({
+  kind,
+  wide = 390,
+  high = kind === "screen" ? 844 : 0,
+}: Box): { readonly wide: number; readonly high: number } => ({ wide, high });
 
 /** What one presses. In a row, nobody means a tower as high as the row. */
 const PRESSED = new Set<Kind | undefined>(["button", "field", "toggle", "link"]);
