@@ -3,13 +3,13 @@
 // it goes away, the HTML is the page.
 import type { Filled } from "#draw/fill";
 import type { Checks } from "#engine/checks";
-import { type Page, prepare } from "#engine/page";
 import { open, type Opened, type Screen } from "#engine/screen";
-import { inDark, inLight, type Skin } from "#skin/skin";
+import type { Skin } from "#skin/skin";
 import { Hands, type Stage } from "#web/hands";
 import { newPainter, type WebPainter } from "#web/painter";
 import { type Now, Picture, type Touched } from "#web/picture";
 import { Sheets } from "#web/sheets";
+import { type Follow, stay } from "#web/stay";
 import { type Spot, Twin } from "#web/twin";
 
 export interface Options {
@@ -25,8 +25,11 @@ export interface Playing {
   /**
    * Shows the page with other values, or another page. When this comes back, the HTML is right: call it
    * inside of a press, and the keyboard of an iPhone opens for a field that comes with it.
+   *
+   * It can also be the same page after somebody has changed the drawing. Then every box that is still there stays as it
+   * is, with what somebody does with it right now. `to` says where a box is that had another address before.
    */
-  readonly show: <S extends object>(page: Filled | Screen<S>) => void;
+  readonly show: <S extends object>(page: Filled | Screen<S>, to?: Follow) => void;
   /** Lets the browser draw it, or the engine again. Nothing moves then. */
   readonly setPlain: (isPlain: boolean) => void;
   /**
@@ -53,7 +56,7 @@ export function play<S extends object>(
 ): Playing {
   const player = new Player(root, begin(page), options);
   return {
-    show: (next) => player.show(begin(next)),
+    show: (next, to) => player.show(begin(next), to),
     setPlain: (isPlain) => player.setPlain(isPlain),
     wear: (skin) => player.wear(skin),
     measure: () => player.measure(),
@@ -81,7 +84,6 @@ class Player implements Stage {
   private readonly sheets: Sheets;
   private readonly hands: Hands;
   private readonly over = new AbortController();
-  private readonly night = matchMedia("(prefers-color-scheme: dark)");
   private readonly calm = matchMedia("(prefers-reduced-motion: reduce)");
   /** Somebody gives everything colors of their own, so that they can read it. */
   private readonly forced = matchMedia("(forced-colors: active)");
@@ -145,21 +147,18 @@ class Player implements Stage {
     this.sheets.open(page, this.skin);
     // Whatever somebody typed there, it isn't this page.
     this.typed = undefined;
-    const twin = new Twin(this.root, this.prepared(page), page.values, this.options.checks);
+    const shown = this.sheets.pageIn(page, this.skin);
+    const twin = new Twin(this.root, shown, page.values, this.options.checks);
     twin.zoom = this.zoomNow();
     // It begins with the first rows of a long list. One may see others, or more of them.
     twin.reach();
     return twin;
   }
-  private prepared({ drawing, screen }: Filled): Page {
-    const { skin, night } = this;
-    return prepare(drawing, screen, night.matches ? inDark(skin) : inLight(skin));
-  }
-  show(start: Begin): void {
+  show(start: Begin, to?: Follow): void {
     this.opened.close();
     this.opened = start(this.outdate);
     this.isOld = false;
-    this.follow(this.opened.show());
+    this.follow(this.opened.show(), to);
   }
   /** Something came in. With the next frame, the page shows it, whatever else comes until then. */
   private readonly outdate = (): void => {
@@ -177,7 +176,7 @@ class Player implements Stage {
       this.follow(this.opened.show());
     }
   }
-  private follow(page: Filled): void {
+  private follow(page: Filled, to: Follow = (path) => path): void {
     const { drawing, screen } = this.page;
     this.page = page;
     if (page.drawing === drawing && page.screen === screen) {
@@ -189,6 +188,8 @@ class Player implements Stage {
         this.picture?.move();
         this.draw();
       }
+    } else if (page.screen === to(screen)) {
+      this.redraw(page, to);
     } else {
       this.write(page);
     }
@@ -199,13 +200,27 @@ class Player implements Stage {
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
-    this.sheets.close();
     this.root.replaceChildren(this.canvas);
+    this.takeOver(page);
+    this.renew();
+  }
+  /** The same page in another drawing. */
+  private redraw(page: Filled, to: Follow): void {
+    const settle = stay(this.twin, this.sheets.pageIn(page, this.skin), page.values, to);
+    this.takeOver(page);
+    settle(this.twin);
+    this.hands.look();
+    this.renew();
+  }
+  /** What stands in the element is this page from now on, or nothing yet. */
+  private takeOver(page: Filled): void {
+    this.sheets.close();
+    this.picture?.close();
+    this.picture = undefined;
     this.twin = this.open(page);
     // Its boxes are others, and a browser says anew what the mouse is on.
     this.touched = NOBODY;
     this.sheets.color(!this.isDrawn);
-    this.renew();
   }
 
   // --- the picture
@@ -384,7 +399,7 @@ class Player implements Stage {
       picture?.leave(this.now(performance.now()));
     }
     this.skin = skin;
-    twin.wear(this.prepared(page), () => {
+    twin.wear(sheets.pageIn(page, skin), () => {
       sheets.close();
       sheets.open(page, skin);
       sheets.color(!this.isDrawn);
@@ -411,7 +426,7 @@ class Player implements Stage {
   // --- what happens around a page
 
   private listen(): void {
-    const { root, canvas, night, forced } = this;
+    const { root, canvas, sheets, forced } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
       // A long text in a field scrolls as well, and the field shows that by itself. And when we scrolled
@@ -422,7 +437,7 @@ class Player implements Stage {
       }
     };
     root.addEventListener("scroll", scrolled, { signal, capture: true, passive: true });
-    night.addEventListener("change", () => this.changeSkin(), { signal });
+    sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
     document.fonts.addEventListener("loadingdone", () => this.renew(), { signal });
     window.addEventListener("beforeprint", () => this.print(true), { signal });

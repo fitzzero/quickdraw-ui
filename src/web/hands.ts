@@ -55,10 +55,7 @@ export class Hands {
       this.over(pointerType === "touch" ? null : target),
     );
     on("pointerleave", () => this.over(null));
-    if (matchMedia("(hover: hover)").matches) {
-      // The mouse may have rested on a box since before this page was ours, and no browser says that again.
-      this.over([...root.querySelectorAll(":hover")].at(-1) ?? null);
-    }
+    this.look();
     on("focusin", ({ target }) => this.focus(target, true));
     on("focusout", ({ target }) => this.focus(target, false));
     on("compositionstart", ({ target }) => {
@@ -78,6 +75,19 @@ export class Hands {
       }
     };
     document.addEventListener("keydown", everywhere, { signal });
+  }
+  /**
+   * What the mouse is on, and what somebody holds down. It may have rested on a box since before this page was ours, or since
+   * before its boxes were these, and no browser says that again.
+   */
+  look(): void {
+    const { root, stage, isDown } = this;
+    if (matchMedia("(hover: hover)").matches) {
+      this.over([...root.querySelectorAll(":hover")].at(-1) ?? null);
+    }
+    if (isDown) {
+      stage.hold(this.held());
+    }
   }
   /** The box of an element. Where a field shares the rest, it stands one step inside of that. */
   private spotOf(element: Element): Spot | undefined {
