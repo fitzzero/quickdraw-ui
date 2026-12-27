@@ -236,7 +236,7 @@ test("whatever somebody has done stays as it is in another look", async ({ page 
 test("a look can come later, on a page that began with nothing but the bones", async ({
   page,
 }, info) => {
-  await openGarden(page, "board", { more: "&flat" });
+  await openGarden(page, "board");
   for (const look of ["quickdraw", "board", "office"]) {
     await openLook(page, { look, light: "dark", moment: { name: "the page", on: "desk" } }, false);
     await expectBoth(page, info);
@@ -244,7 +244,7 @@ test("a look can come later, on a page that began with nothing but the bones", a
 });
 
 test("a thousand chats are as right as 24", async ({ page }, info) => {
-  await openGarden(page, "quickdraw", { more: "&count=1000&flat" });
+  await openGarden(page, "quickdraw", { more: "&count=1000" });
   for (const [to, key] of [
     [0.5, "2"],
     [0.93, "3"],

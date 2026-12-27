@@ -5,8 +5,9 @@ import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Rect, Shapes } from "#engine/shape";
 import { Tailor } from "#flesh/dresser";
-import { mixColor, type Numbers, put, THICK } from "#flesh/numbers";
+import { type Numbers, numbersOf, put, THICK } from "#flesh/numbers";
 import type { Color, Settled } from "#skin/skin";
+import { ABOVE, knobOf, LINE } from "#solid/knob";
 import { type Come, raise } from "#solid/raise";
 import { inSteps } from "#solid/steps";
 
@@ -16,8 +17,6 @@ const RISES = THICK + 1;
 const [FALLS, SOFT] = [12, 13];
 /** With each pixel that it comes nearer, its shadow gets softer by so many. */
 const SOFTER = 1.5;
-
-const [WHITE, BLACK, SHADE] = [0xffffffff, 0x000000ff, 0x00000099];
 
 export class Carpenter extends Tailor {
   /** For each part the boxes that aren't at rest, by their numbers. */
@@ -72,17 +71,10 @@ export class Carpenter extends Tailor {
     const [all] = super.now(part, cell, to);
     // One that is on stands out as far as one that is off.
     const rises = to === look.states?.on ? 0 : this.comes(all, to)[0];
-    const { 3: ink = 0, [THICK]: thick = 0 } = all;
-    const [light, dark, edge] = [
-      mixColor(ink, WHITE, 0.25),
-      mixColor(ink, BLACK, 0.2),
-      mixColor(ink, WHITE, 0.55),
-    ];
-    put(shapes, { ...rect, y: rect.y - rises - 1 }, place, [
-      ...[light, ink, dark, edge, edge, ink],
-      ...[SHADE, 0, 0, 1, 0, 1, 1 + Math.max(0, rises), 4, 0, 0, 1, rect.high / 2],
-      sideOf(thick, rises),
-    ]);
+    const { 3: edge = 0, [THICK]: thick = 0 } = all;
+    const made = { line: LINE, round: rect.high / 2, thick: sideOf(thick, rises) };
+    const knob = numbersOf(knobOf({ ...to, edge }, rises), made);
+    put(shapes, { ...rect, y: rect.y - rises - ABOVE }, place, knob);
   }
 
   // --- a whole picture

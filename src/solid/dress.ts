@@ -4,12 +4,12 @@ import type { Drawing } from "#draw/check";
 import type { Flesh } from "#engine/flesh";
 import { dressBy, flesh, type Refused } from "#flesh/dress";
 import type { Skin, WholeLook } from "#skin/skin";
-import { sideOf } from "#solid/css";
+import { CSS } from "#solid/css";
 import { Carpenter } from "#solid/dresser";
 import { PROGRAM } from "#solid/shader";
 
 const solid: Flesh = {
-  ...{ ...flesh, program: PROGRAM, css: { ...flesh.css, side: sideOf } },
+  ...{ ...flesh, program: PROGRAM, css: CSS },
   newDresser: (paper) => new Carpenter(paper),
 };
 

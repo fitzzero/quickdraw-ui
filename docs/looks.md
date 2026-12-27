@@ -95,7 +95,7 @@ export default dress(Drawing, {
 - **All that is on it goes along:** words, pictures, and buttons, which can be things as well. What one sees is what one presses, also at its corners.
 - **With a finger, nothing comes or leans.** It only goes in while somebody presses it. For whoever wants less motion, that's all that moves, and at once.
 - **`dress` comes from `/solid` here.** A page in a look without these words loads none of that.
-- **The HTML of a page has no sides.** So on paper, in somebody's own colors and without a graphics card, all of it is flat, and works the same.
+- **The HTML has the sides as well.** So nothing jumps in when the engine takes over, and without a graphics card a page looks the same. There, nothing rises or leans, but a press goes in. On paper, all of it is flat.
 
 ## Change it while the page is open
 

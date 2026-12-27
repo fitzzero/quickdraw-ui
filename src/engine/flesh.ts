@@ -25,6 +25,8 @@ export interface Css {
   readonly behind: (paper: Paper) => string;
   /** A box in each of its states. `me` is what a rule calls it. */
   readonly box: (me: string, cell: Cell) => string;
+  /** The knob of a switch, if it has another look than a flat one. */
+  readonly knob?: (me: string, cell: Cell) => string;
   /**
    * What else belongs to a box while the engine draws the page, and its element only lies there unseen. By `me`, a rule only
    * finds it then.

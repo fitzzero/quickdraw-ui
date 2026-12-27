@@ -5,13 +5,13 @@
   "board": 78,
   "skin": 3.5,
   "flesh": 13,
-  "solid": 16,
+  "solid": 17,
   "engine": 17,
   "checks": 2,
   "twin": 16,
-  "web": 60,
+  "web": 61,
   "web/board": 240,
   "web/letters": 22,
-  "web/try": 69,
-  "all": 82
+  "web/try": 70,
+  "all": 83
 }

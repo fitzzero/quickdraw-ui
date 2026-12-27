@@ -1,10 +1,97 @@
-// What a browser has to know of a side. It draws nothing of that: a page without the engine looks as in a flat look. But
-// while the engine draws, the element lies on the picture unseen, and there the side is a part of it. So one can press a
-// thing at its side as well, and the ring around the focus goes around all of it.
+// What a browser has to know of a side. Without the engine, it draws the side itself, in flat bands. While the engine draws,
+// the element lies on the picture unseen, and there the side is a part of it. So one can press a thing at its side as well,
+// and the ring around the focus goes around all of it.
 import { isUsed } from "#bones/tree";
 import type { Css } from "#engine/flesh";
 import { canBePressed, type Cell } from "#engine/page";
+import { cssWith, type More, rule, saysOf, type Way } from "#flesh/css";
+import { flatOf, seenOf } from "#flesh/numbers";
+import { type Color, type Settled, SWITCH } from "#skin/skin";
+import { ABOVE, knobOf, LINE } from "#solid/knob";
 import { css } from "#twin/color";
+
+/**
+ * The color of the side at one height, as the shader works it out. `near` goes from 0 at its end to 1 at the face, and
+ * `shines` says how much one sees of the thin line of light at its end.
+ */
+function colorOf({ fill, edge }: Settled, near: number, shines: number): Color {
+  const [own, lit] = [typeof fill === "number" ? fill : fill.to, flatOf(edge)];
+  const light = seenOf(lit) / 255;
+  const mixed = [24, 16, 8].reduce(
+    (all, by) => {
+      const [from, more] = [seenOf(own) > 0 ? (own >>> by) & 255 : 0, (lit >>> by) & 255];
+      const side = (from + more * light * (0.8 - 0.55 * light)) * (0.5 + 0.35 * near);
+      const now = side + (more - side) * shines * (0.25 + 0.35 * light);
+      return all | (Math.min(255, Math.round(now)) << by);
+    },
+    Math.max(seenOf(own), seenOf(lit)),
+  );
+  return mixed >>> 0;
+}
+const NONE = "0 0 0 #0000";
+/** Each box says its side by this name, so that paper can leave out all of them. */
+const SIDE = "--qd-side";
+/** The line of light at its end is two pixels of the screen thick, as in the shader. */
+const LIGHT = "--qd-light";
+const lightOn = (density: number, thick: string): string =>
+  `@media(min-resolution:${density}dppx){.qd{${LIGHT}:${thick}}}`;
+/** Where one sees through a side by more than that, bands on bands would add up. */
+const CLEAR = 220;
+/**
+ * The side of a thing in a state, and how much of it one sees. A browser draws a shadow only outside of its box, and with its
+ * corners. So one without any softness is a side. The first one is the half next to the face, then comes the darker half,
+ * and last its thin line of light. Each state has as many of them, or they couldn't glide from one to the other.
+ */
+function bandsOf(state: Settled, rest: Settled, seen: number): string {
+  const band = (down: string, near: number, shines: number): string =>
+    `0 ${down} 0 ${css(colorOf(state, near, shines))}`;
+  const half = Math.round(seen / 2) - 1;
+  if (seenOf(colorOf(rest, 0, 0)) < CLEAR) {
+    return seen > 0 ? band(`${seen}px`, 0.5, 0.3) : NONE;
+  }
+  return [
+    half > 0 ? band(`${half}px`, 0.8, 0) : NONE,
+    seen < 2 ? NONE : band(`calc(${seen}px - var(${LIGHT}))`, 0.4, 0),
+    seen > 0 ? band(`${seen}px`, 0.15, 0.9) : NONE,
+  ].join(",");
+}
+/**
+ * Nothing rises here, but what somebody presses goes in, by so many pixels. A picture and a box that scrolls never do: they
+ * have no room to say that the place that they leave is still theirs.
+ */
+function depthOf({ look: { states }, isApart }: Way, { rises = 0 }: Settled): number | undefined {
+  const canGoIn = !isApart && (states?.press?.rises ?? 0) < 0;
+  return canGoIn ? Math.max(0, -rises) : undefined;
+}
+const sideIn: More = (way, state) => {
+  const { thick = 0, states } = way.look;
+  const [depth, rest] = [depthOf(way, state), states?.rest ?? state];
+  const goesIn = depth ?? 0;
+  const says =
+    depth === undefined || state === rest
+      ? []
+      : [`transform:${depth > 0 ? `translateY(${depth}px)` : "none"}`];
+  // A press at its upper edge would be lost without this: a browser follows no link when the mouse isn't on it any more.
+  const hold = ['content:""', "position:absolute", "z-index:-1", `inset:${-goesIn}px 0 0`];
+  return [
+    thick > 0 ? [`var(${SIDE})`] : [],
+    thick > 0 ? [`${SIDE}:${bandsOf(state, rest, Math.max(0, thick - goesIn))}`, ...says] : says,
+    goesIn > 0 ? hold : [],
+  ];
+};
+
+/** The knob of a switch stands on its track. One that nobody can use lies in it. */
+const knobIn: NonNullable<Css["knob"]> = (me, { look: { thick = 0, states } }) => {
+  const look = { line: LINE, round: SWITCH.high / 2 - 3, thick };
+  const way = { look, isRunning: true, isApart: false, hasWords: false, more: sideIn };
+  const of = (where: string, state: Settled | undefined): string =>
+    state ? rule(`${me}${where}::after`, saysOf(knobOf(state), way)) : "";
+  return [
+    rule(`${me}:not(:disabled)::after`, [`translate:0 ${-ABOVE}px`]),
+    of(":not(:disabled)", states?.rest),
+    of("[aria-checked=true]:not(:disabled)", states?.on),
+  ].join("");
+};
 
 /** What can be pressed as a whole. A list is as many as it has rows. */
 function isThing(cell: Cell): boolean {
@@ -18,7 +105,7 @@ function isThing(cell: Cell): boolean {
  */
 const BEHIND = 'content:"";position:absolute;z-index:-1;align-self:auto;border-radius:inherit';
 
-export const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => {
+const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => {
   const { thick = 0, states } = cell.look;
   const canMove = [states?.hover, states?.press].some((one) => one?.rises || one?.leans);
   if (!isThing(cell) || (thick === 0 && !canMove)) {
@@ -42,4 +129,19 @@ export const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => 
     ...(thick > 0 ? side : []),
     canMove && (!names || cell.named === undefined) ? hold : "",
   ].join("");
+};
+
+// It goes in just as fast as its side gets shorter, or the lower end of that would jump. Whoever wants less motion sees both
+// at once, and only its colors glide.
+const made = cssWith(sideIn, ["transform"]);
+const LIGHTS = `.qd{${LIGHT}:2px}${lightOn(1.5, "1px")}${lightOn(2.5, ".7px")}`;
+const AT_ONCE =
+  "@media(prefers-reduced-motion:reduce){.qd.qd *{transition-property:background-color,color,--qd-from,--qd-via,--qd-to}}";
+/** Nobody presses anything there. And it doesn't glide away while somebody prints. */
+const ON_PAPER = `@media print{.qd *,.qd ::after{${SIDE}:${NONE}!important;transition:none!important}}`;
+export const CSS: Css = {
+  ...made,
+  before: [made.before, LIGHTS, AT_ONCE, ON_PAPER].join("\n"),
+  knob: knobIn,
+  side: sideOf,
 };

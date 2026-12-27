@@ -13,6 +13,7 @@ import {
   pictures,
   pressed,
   raised,
+  quiet,
   said,
   see,
   set,
@@ -167,10 +168,8 @@ test("below a mouse that rests, nothing trembles, wherever that is", async ({ pa
   for (const [fromX, fromY, toX, toY] of [...ways, ...picture]) {
     await goTo(page, fromX, fromY);
     await goTo(page, toX, toY);
-    await pictures(page);
-    await page.clock.runFor(600);
     const way = `from ${fromX - left}, ${fromY - top} to ${toX - left}, ${toY - top}`;
-    expect(await pictures(page), way).toEqual([]);
+    expect(await quiet(page), way).toEqual([]);
   }
 });
 
@@ -186,14 +185,7 @@ test("nor does it below a mouse that holds something down at its very edge", asy
     await goTo(page, x, y);
     await goTo(page, atX, atY);
     await page.mouse.down();
-    await page.clock.runFor(600);
-    // A browser can take a while to say that the mouse is on something else now.
-    await see(page);
-    await page.clock.runFor(600);
-    await pictures(page);
-    await see(page);
-    await page.clock.runFor(600);
-    expect(await pictures(page), `at ${atX - left}, ${atY - top}`).toEqual([]);
+    expect(await quiet(page), `at ${atX - left}, ${atY - top}`).toEqual([]);
     await page.mouse.up();
   }
 });
@@ -209,6 +201,9 @@ test("it gives way below a press, comes up again, and has been pressed", async (
   const [, y] = await boxOf(thingOf(page, "Ben"));
   expect(y - top).toBeGreaterThan(1.5);
   expect(y - top).toBeLessThan(4.5);
+  // It stays in for as long as somebody holds it. WebKit speaks of a mouse without a button meanwhile.
+  expect(await quiet(page)).toEqual([]);
+  expect((await boxOf(thingOf(page, "Ben")))[1]).toBeCloseTo(y, 1);
   await page.mouse.up();
   await page.clock.runFor(500);
   expect(await pressed(page)).toEqual(["Ben"]);
@@ -413,142 +408,4 @@ test.describe("with a finger", () => {
     await page.clock.runFor(1000);
     expect([await raised(page), await pressed(page)]).toEqual([[], ["Dan"]]);
   });
-});
-
-// --- nothing gets stuck
-
-test("a row that glides away below the mouse goes back, and the one that comes there comes up", async ({
-  page,
-}) => {
-  await open(page);
-  const [left, top] = await boxOf(thingOf(page, "Ben"));
-  await goTo(page, left + 90, top + 30);
-  expect(await raised(page)).toEqual(["Ben"]);
-  await pictures(page);
-  await set(page, { things: ["Zoe", "Yan", ...NAMES] });
-  await page.clock.runFor(1500);
-  const all = await pictures(page);
-  // On their way, all of them are where the browser has them, too.
-  expectAlong(all);
-  expect(all.some(({ raised: names }) => names.length > 1)).toBe(true);
-  expect(await raised(page)).toEqual(["Yan"]);
-  await set(page, { things: NAMES });
-  await page.clock.runFor(1500);
-  expectAlong(await pictures(page), { gone: 1 });
-  expect(await raised(page)).toEqual(["Ben"]);
-  // It goes altogether, and so it can't stay in the air.
-  await set(page, { things: NAMES.filter((name) => name !== "Ben") });
-  await page.clock.runFor(1500);
-  const last = await pictures(page);
-  expectAlong(last, { gone: 1 });
-  expectAlong(last.slice(-1));
-  expect(await raised(page)).toEqual(["Cleo"]);
-});
-
-test("when a list scrolls below a mouse that rests, only what is there is up", async ({ page }) => {
-  await open(page);
-  const [left, top] = await boxOf(thingOf(page, "Ben"));
-  await goTo(page, left + 90, top + 30);
-  for (const [by, name] of [
-    [80, "Cleo"],
-    [240, "Ella"],
-    [120, undefined],
-    [0, "Ben"],
-  ] as const) {
-    await page
-      .locator(".v")
-      .first()
-      .evaluate((view, to) => {
-        view.scrollTop = to;
-      }, by);
-    // A browser says that it has scrolled with its next picture, whatever our clock says.
-    await expect
-      .poll(async () => {
-        await page.clock.runFor(200);
-        return raised(page);
-      })
-      .toEqual(name === undefined ? [] : [name]);
-    expectAlong(await pictures(page));
-  }
-});
-
-test("a dialog that opens over a row lets it go back, and so does another page", async ({
-  page,
-}) => {
-  await open(page);
-  const [left, top, right] = await boxOf(thingOf(page, "Ben"));
-  await goTo(page, right - 150, top + 30);
-  expect(await raised(page)).toEqual(["Ben"]);
-  await set(page, { isAsking: true });
-  await page.clock.runFor(500);
-  expect(await raised(page)).toEqual([]);
-  await set(page, { isAsking: false });
-  await page.clock.runFor(500);
-  expect(await raised(page)).toEqual(["Ben"]);
-  await set(page, { page: "Notes" });
-  await page.clock.runFor(500);
-  // There, the mouse is on a card, and on one of the buttons in that.
-  expect(await raised(page)).toEqual(["Ada", expect.stringMatching(/^Ada (red|green|blue|pink)$/)]);
-  await page.mouse.move(left + 100, 4);
-  await page.clock.runFor(500);
-  expect(await raised(page)).toEqual([]);
-});
-
-test("where the browser draws, nothing comes, and nothing is left behind", async ({ page }) => {
-  await open(page);
-  const [left, top] = await boxOf(thingOf(page, "Ben"));
-  const plain = (is: boolean): Promise<void> =>
-    page.evaluate((isIt) => (window as unknown as Hatch).app.plain(isIt), is);
-  await goTo(page, left + 90, top + 30);
-  expect(await raised(page)).toEqual(["Ben"]);
-  await plain(true);
-  await page.clock.runFor(500);
-  expect(await raised(page)).toEqual([]);
-  expect((await boxOf(thingOf(page, "Ben")))[1]).toBe(top);
-  // Without a side, there's nothing to press below it either.
-  const { y = 0, height = 0 } = (await thingOf(page, "Ben").boundingBox()) ?? {};
-  await page.mouse.click(left + 90, y + height + 3);
-  expect(await pressed(page)).toEqual([]);
-  await page.mouse.move(left + 90, top + 30);
-  await plain(false);
-  await expect
-    .poll(async () => {
-      await page.clock.runFor(200);
-      return raised(page);
-    })
-    .toEqual(["Ben"]);
-});
-
-test("from one look to another, what is up goes down as the sides get thinner, and comes with them", async ({
-  page,
-}) => {
-  await open(page);
-  const [left, top] = await boxOf(thingOf(page, "Ben"));
-  await goTo(page, left + 90, top + 30);
-  /** How far up the row is in each picture on the way to this look. */
-  const wear = async (name: "flat" | "solid"): Promise<readonly number[]> => {
-    await pictures(page);
-    await page.evaluate((skin) => (window as unknown as Hatch).app.wear(skin), name);
-    await page.clock.runFor(1000);
-    const all = await pictures(page);
-    expectAlong(all);
-    // More than a few of them, and after the last one nothing runs.
-    expect(all.length).toBeGreaterThan(9);
-    await page.clock.runFor(500);
-    expect(await pictures(page)).toEqual([]);
-    return all.map(({ drawn: [row] }) => top - (row?.[1] ?? top));
-  };
-  const down = await wear("flat");
-  expect(await raised(page)).toEqual([]);
-  const up = await wear("solid");
-  expect(await raised(page)).toEqual(["Ben"]);
-  for (const all of [[...down].reverse(), up]) {
-    const [first = Number.NaN, last = 0] = [all[0], all.at(-1)];
-    expect(first).toBeLessThan(0.5);
-    expect(last).toBeGreaterThan(4);
-    // It never turns around on its way, and never jumps.
-    const steps = all.slice(1).map((one, k) => one - (all[k] ?? 0));
-    expect(Math.min(...steps)).toBeGreaterThan(-0.01);
-    expect(Math.max(...steps)).toBeLessThan(1);
-  }
 });

@@ -118,6 +118,24 @@ export async function arrive(page: Page): Promise<void> {
   await page.clock.fastForward(1000);
   await page.clock.runFor(40);
 }
+/**
+ * Waits until nothing runs any more, and says what still does if that never ends. One thing can come after the other: a card
+ * glides below the mouse and comes up, and then a button of it is there. And a browser says some of it with its next frame
+ * only, such as that it has scrolled.
+ */
+export async function quiet(page: Page): Promise<readonly string[]> {
+  let last: readonly string[] = [];
+  for (let round = 0; round < 8; round++) {
+    await pictures(page);
+    await shown(page);
+    await arrive(page);
+    last = (await pictures(page)).map(({ raised: up }) => up.join());
+    if (round > 0 && last.length === 0) {
+      return [];
+    }
+  }
+  return last;
+}
 /** Puts the mouse there, and waits until everything has come that comes by that. */
 export async function goTo(page: Page, x: number, y: number): Promise<void> {
   await page.mouse.move(x, y);

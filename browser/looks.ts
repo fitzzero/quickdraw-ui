@@ -4,7 +4,7 @@ import { readdirSync } from "node:fs";
 import { expect, type Locator, type Page, type test, type TestInfo } from "playwright/test";
 import type { Hatch } from "../demo/garden/main";
 import type { State } from "../demo/garden/screen";
-import { expectFaces, expectSame } from "./pictures";
+import { expectFaces, expectSame, type Side } from "./pictures";
 
 /** Every file in garden/ is a look, and gets all of these tests by being there. */
 export const LOOKS = readdirSync("garden")
@@ -46,8 +46,6 @@ export interface Asked {
   readonly moment: Moment;
   /** How much larger somebody wants their words. */
   readonly text?: number;
-  /** Things keep their thickness. A page that the browser draws has none, so whoever compares the two leaves it out. */
-  readonly isSolid?: boolean;
 }
 /** A busy machine can take that long for what is done in half a second elsewhere. */
 export const PATIENT = { timeout: 20_000 };
@@ -80,13 +78,12 @@ export const expectPainted = (page: Page): Promise<void> =>
   });
 /** Shows the garden as somebody sees it at that moment. It's loaded only once for each window. */
 export async function openLook(page: Page, asked: Asked, isPlain: boolean): Promise<void> {
-  const { look, light, moment, text = 1, isSolid = false } = asked;
+  const { look, light, moment, text = 1 } = asked;
   await page.setViewportSize(SIZES[moment.on]);
   await goAside(page);
   await page.emulateMedia({ colorScheme: light, reducedMotion: "reduce" });
   if (!page.url().includes("/garden/")) {
-    const how = `${isPlain ? "&plain" : ""}${isSolid ? "" : "&flat"}`;
-    await page.goto(`/garden/index.html?look=${look}${how}`);
+    await page.goto(`/garden/index.html?look=${look}${isPlain ? "&plain" : ""}`);
     await page.waitForFunction(() => "setPlain" in window);
     // Without the first, whatever glides would have to arrive before a picture. And the ring around the focus always is
     // HTML, so it lies over everything that the engine draws.
@@ -137,15 +134,45 @@ export const LOOSE = { plain: 8, close: 90 };
 /** Also when all is painted, Firefox can go on showing an older picture of a canvas for a moment. HTML is never old. */
 const isLate = (page: Page): boolean =>
   page.context().browser()?.browserType().name() === "firefox";
+/** What the browser has drawn, and where the sides of things are in that. */
+export interface Drawn {
+  readonly html: Buffer;
+  readonly sides: readonly Side[];
+}
+/**
+ * Takes a picture of what the browser draws right now. Its sides are shadows without any softness, from the round corners of
+ * a box down. They count from the corner of the picture.
+ */
+export async function drawnNow(
+  page: Page,
+  take: () => Promise<Buffer>,
+  [x, y]: readonly [x: number, y: number] = [0, 0],
+): Promise<Drawn> {
+  const sides = await page.locator("#app *").evaluateAll(
+    (all, [across, down]) =>
+      all.flatMap((one): readonly Side[] => {
+        const { boxShadow, borderRadius } = getComputedStyle(one);
+        const hard = [...boxShadow.matchAll(/ 0px (\d+)px 0px 0px/g)].map(([, far]) => Number(far));
+        const thick = Math.max(0, ...hard);
+        const { left, right, bottom } = one.getBoundingClientRect();
+        const top = bottom - Number.parseFloat(borderRadius) - down;
+        const side = { left: left - across, right: right - across, bottom: bottom + thick - down };
+        return thick > 1 ? [{ ...side, top }] : [];
+      }),
+    [x, y] as const,
+  );
+  return { html: await take(), sides };
+}
 /** Waits until the engine's picture is this one, which the browser has drawn. */
 export async function expectSoon(
   page: Page,
   info: TestInfo,
-  html: Buffer,
+  { html, sides }: Drawn,
   take = (): Promise<Buffer> => page.screenshot(),
+  plain = LOOSE.plain,
 ): Promise<void> {
   const isThere = async (): Promise<void> =>
-    expectSame(page, info, { html, engine: await take() }, LOOSE);
+    expectSame(page, info, { html, engine: await take() }, { ...LOOSE, plain, sides });
   await expectPainted(page);
   await expect(isThere).toPass(PATIENT);
 }
@@ -167,12 +194,13 @@ export async function expectBoth(page: Page, info: TestInfo, box?: Locator): Pro
   const take = (): Promise<Buffer> => page.screenshot({ clip });
   const engine = await take();
   await setPlain(page, true);
-  const html = await take();
+  const drawn = await drawnNow(page, take, [left, top]);
   await setPlain(page, false);
   if (isLate(page)) {
-    await expectSoon(page, info, html, take);
+    await expectSoon(page, info, drawn, take);
   } else {
-    await expectSame(page, info, { html, engine }, LOOSE);
+    const { html, sides } = drawn;
+    await expectSame(page, info, { html, engine }, { ...LOOSE, sides });
   }
 }
 /** Lets the browser draw the page, or the engine again. */

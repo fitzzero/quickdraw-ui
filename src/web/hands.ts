@@ -143,12 +143,13 @@ export class Hands {
   /** Only a mouse is somewhere before it presses, or a pen. */
   private move(event: PointerEvent): void {
     const { clientX, clientY, pointerType, buttons } = event;
-    const isTouch = pointerType === "touch";
-    if (this.isDown && !isTouch && buttons === 0) {
+    const place = pointerType === "touch" ? null : ([clientX, clientY] as const);
+    // Safari also speaks of a move when only the page has changed below a mouse that rests, and then no button is down.
+    if (this.isDown && buttons === 0 && place && this.mouse && far(this.mouse, place) > 0) {
       // Somebody has let go where no browser says so, such as on a scroll bar.
       this.letGo(event);
     }
-    this.mouse = isTouch ? null : [clientX, clientY];
+    this.mouse = place;
     this.again = 0;
     this.stage.touch({ mouse: this.mouse ?? undefined });
   }

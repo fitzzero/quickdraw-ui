@@ -28,7 +28,7 @@ import {
 import { type Color, type Letters, type Off, type Skin, SWITCH } from "#skin/skin";
 import { standRules } from "#twin/beside";
 import { css } from "#twin/color";
-import { hintOf, offOf } from "#twin/off";
+import { hintOf, ITSELF, offOf } from "#twin/off";
 
 const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string =>
@@ -484,7 +484,7 @@ function colorsOf(cell: Cell, { paper: { names }, flesh }: Skin): string {
   const { id, look, box, holds } = cell;
   const me = `.b${id}`;
   if (box.kind === "toggle" && !holds) {
-    return toggleRules(me, cell);
+    return toggleRules(me, cell, flesh);
   }
   const name = nameColors(me, cell, names);
   if (flesh && !look.crossed) {
@@ -558,19 +558,24 @@ const inState = ({ look: { line } }: Cell, { fill, edge, ink }: Off): string[] =
 /** Another box that somebody can press. While they press something in it, only that one looks like it. */
 const pressRule = (me: string, cell: Cell): string => {
   const { fill, pressed } = cell.look;
-  const others = cell.holdsUsed ? ":not(:has(:active))" : "";
+  const others = cell.holdsUsed ? ITSELF : "";
   return canBePressed(cell) && pressed !== fill
     ? rule(`${me}[data-press]:active${others}`, [`background:${css(pressed)}`])
     : "";
 };
 /** A toggle has no box around it, only its switch and its words. */
-const toggleRules = (me: string, { look: { line, fill, edge, ink, pressed, off } }: Cell): string =>
-  rule(me, [`color:${css(ink)}`]) +
-  rule(`${me}::before`, [`background:${css(fill)}`, `box-shadow:${edgeOf(line, edge)}`]) +
-  rule(`${me}::after`, [`background:${css(edge)}`]) +
-  rule(`${me}[aria-checked=true]::before`, [`background:${css(pressed)}`]) +
-  rule(`${me}:disabled`, [`color:${css(off.ink)}`]) +
-  rule(`${me}:disabled::before`, [
-    ...[`background:${css(off.fill)}`, `box-shadow:${edgeOf(line, off.edge)}`],
-  ]) +
-  rule(`${me}:disabled::after`, [`background:${css(off.edge)}`]);
+function toggleRules(me: string, cell: Cell, flesh: Skin["flesh"]): string {
+  const { line, fill, edge, ink, pressed, off } = cell.look;
+  return [
+    rule(me, [`color:${css(ink)}`]),
+    rule(`${me}::before`, [`background:${css(fill)}`, `box-shadow:${edgeOf(line, edge)}`]),
+    rule(`${me}::after`, [`background:${css(edge)}`]),
+    rule(`${me}[aria-checked=true]::before`, [`background:${css(pressed)}`]),
+    rule(`${me}:disabled`, [`color:${css(off.ink)}`]),
+    rule(`${me}:disabled::before`, [
+      ...[`background:${css(off.fill)}`, `box-shadow:${edgeOf(line, off.edge)}`],
+    ]),
+    rule(`${me}:disabled::after`, [`background:${css(off.edge)}`]),
+    flesh?.css.knob?.(me, cell),
+  ].join("");
+}

@@ -3,6 +3,8 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import {
   arrive,
+  type Drawn,
+  drawnNow,
   expectBelow,
   expectPainted,
   expectSoon,
@@ -23,8 +25,7 @@ test.setTimeout(120_000);
 async function openGarden(page: Page, look: string): Promise<Locator> {
   await page.setViewportSize(SIZES.desk);
   await goAside(page);
-  // Where both have to look the same, nothing can stand out of the page.
-  await page.goto(`/garden/index.html?look=${look}&flat`);
+  await page.goto(`/garden/index.html?look=${look}`);
   const app = page.locator("#app");
   await expect(app.locator("canvas")).toBeVisible(PATIENT);
   await expectFaces(page);
@@ -53,7 +54,7 @@ test("a box glides to what it looks like below the mouse, whoever draws it", asy
     await goTo(page, box);
     const glides = (): Promise<number> => box.evaluate((one) => one.getAnimations().length);
     await expect.poll(glides, PATIENT).toBeGreaterThan(0);
-    const html = await take();
+    const html = await drawnNow(page, take);
     await goAside(page);
     await expectBelow(box, false);
     await setPlain(page, false);
@@ -97,10 +98,10 @@ test("another look takes 300 ms: it starts as one was, ends as the other is, and
     const clip = (await page.locator("#app").boundingBox()) ?? undefined;
     return page.screenshot({ ...(clip && { clip }) });
   };
-  const drawnByBrowser = async (look: string): Promise<Buffer> => {
+  const drawnByBrowser = async (look: string): Promise<Drawn> => {
     await openGarden(page, look);
     await setPlain(page, true);
-    return take();
+    return drawnNow(page, take);
   };
   const [goal, start] = [await drawnByBrowser("quickdraw"), await drawnByBrowser("office")];
   await setPlain(page, false);

@@ -26,6 +26,10 @@ export type Name = "Shop" | "Notes";
 export interface State {
   readonly page: Name;
   readonly things: readonly string[];
+  /** Those in a list of their own, below the others and in the same box. */
+  readonly later: readonly string[];
+  /** The button "New" has turned into a field. */
+  readonly isNaming: boolean;
   /** A dialog lies over the page. */
   readonly isAsking: boolean;
   /** The name of the thing that the menu is open for. */
@@ -85,7 +89,8 @@ const Shop = drawing({
     Head: row({
       Logo: picture.wide(40).high(40).to("Notes"),
       Heading: title("Shop").rest,
-      New: button("New").wide(80),
+      New: button("New").wide(80).onlyIn("quiet"),
+      Called: field("A name").wide(120).high(40).onlyIn("asks"),
     }),
     Things: column.rest.scrolls({
       Thing: row.many.high(60)({
@@ -93,6 +98,7 @@ const Shop = drawing({
         Who: text.rest,
         Done: button("Done").wide(80),
       }),
+      Later: row.many.high(60)({ Who: text.rest }),
     }),
     Menu: column.wide(120).over("Shop").below("Done").at("right")({ Share: button("Share") }),
     Ask: column.wide(240).over("Shop").at("middle")({
@@ -152,47 +158,58 @@ const SKINS = {
 } satisfies Readonly<Record<string, Skin>>;
 
 let state: State = {
-  ...{ page: "Shop", things: [], isAsking: false, menu: null },
+  ...{ page: "Shop", things: [], later: [], isNaming: false, isAsking: false, menu: null },
   ...{ note: "one\ntwo", photo: null },
 };
 const [pressed, said]: [string[], string[]] = [[], []];
 const press = (name: string) => (): void => {
   pressed.push(name);
 };
-function pageOf({ page, things, isAsking, menu, note, photo }: State): Filled {
-  return page === "Shop"
-    ? fill(Shop, page, {
-        ...{ New: press("New"), Logo: { src: photo, says: "Logo", onPress: press("Logo") } },
-        Thing: each(
-          things,
-          (name, src) => ({
-            ...{ Face: { src, says: name }, Who: name, onPress: press(name) },
-            Done: () => {
-              press(`${name} done`)();
-              app.set({ menu: name });
-            },
-          }),
-          photo,
-        ),
-        Menu:
-          menu === null ? null : { Share: press("Share"), onClose: () => app.set({ menu: null }) },
-        Ask: isAsking ? { Yes: press("Yes"), onClose: () => app.set({ isAsking: false }) } : null,
-      })
-    : fill(Shop, page, {
-        Card: each(
-          things,
-          (name, value) => ({
-            ...{ Name: name, onPress: press(name) },
-            Note: { value, onType: (next: string) => app.set({ note: next }) },
-            Tag: each(["red", "green", "blue", "pink"], (says) => ({
-              says: `${name} ${says}`,
-              onPress: press(`${name} ${says}`),
-            })),
-          }),
-          note,
-        ),
-      });
-}
+const shopOf = ({ things, later, isNaming, isAsking, menu, photo }: State): Filled =>
+  fill(Shop, "Shop", {
+    ...{
+      Head: isNaming ? "asks" : "quiet",
+      Logo: { src: photo, says: "Logo", onPress: press("Logo") },
+    },
+    New: () => {
+      press("New")();
+      app.set({ isNaming: true });
+    },
+    Called: {
+      ...{ value: "", onType: () => undefined },
+      onEscape: () => app.set({ isNaming: false }),
+    },
+    Thing: each(
+      things,
+      (name, src) => ({
+        ...{ Face: { src, says: name }, Who: name, onPress: press(name) },
+        Done: () => {
+          press(`${name} done`)();
+          app.set({ menu: name });
+        },
+      }),
+      photo,
+    ),
+    Later: each(later, (name) => ({ Who: name, onPress: press(name) })),
+    Menu: menu === null ? null : { Share: press("Share"), onClose: () => app.set({ menu: null }) },
+    Ask: isAsking ? { Yes: press("Yes"), onClose: () => app.set({ isAsking: false }) } : null,
+  });
+const notesOf = ({ things, note }: State): Filled =>
+  fill(Shop, "Notes", {
+    Card: each(
+      things,
+      (name, value) => ({
+        ...{ Name: name, onPress: press(name) },
+        Note: { value, onType: (next: string) => app.set({ note: next }) },
+        Tag: each(["red", "green", "blue", "pink"], (says) => ({
+          says: `${name} ${says}`,
+          onPress: press(`${name} ${says}`),
+        })),
+      }),
+      note,
+    ),
+  });
+const pageOf = (now: State): Filled => (now.page === "Shop" ? shopOf(now) : notesOf(now));
 
 // --- what the graphics card gets, and what the browser has
 

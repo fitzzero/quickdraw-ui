@@ -1,4 +1,4 @@
-// What a browser knows of the sides of things. The page that it draws by itself has none.
+// What a browser knows of the sides of things: of those that it draws itself, and of those that the engine has drawn.
 import { expect, it } from "vitest";
 import {
   button,
@@ -91,7 +91,80 @@ it("says nothing about what can't be pressed as a whole", () => {
   }
 });
 
-it("changes neither the sizes nor the colors of a page, and a flat look has nothing of it", () => {
+/** What a rule says in the colors of a page. */
+const saysOf = (skin: Skin, name: string, where = ""): string =>
+  colors(pageOf(skin))
+    .split("}")
+    .find((one) => one.trim().startsWith(`.b${idOf(name)}${where}{`)) ?? "";
+
+it("lets a browser draw the side itself, as hard shadows below the face", () => {
+  const paint = { fill: 0x204060ff, edge: 0xffffff80, line: 1, round: 8 } as const;
+  const own = (more: object): Skin =>
+    dress(Page, { ...LOOK, kinds: { button: { ...paint, ...more } }, boxes: {} } as WholeLook);
+  const thick = own({ thick: 6, press: { rises: -4 } });
+  /** The bands of a side. They lie behind the edge, which is a shadow inside. */
+  const shadows = (rule: string): readonly string[] =>
+    /box-shadow:inset [^;]*,var\(--qd-side\).*--qd-side:([^;]*)/.exec(rule)?.[1]?.split(",") ?? [];
+  // The half next to the face, the darker one, and the thin line at its end.
+  const [near = "", far = "", end = "", ...others] = shadows(saysOf(thick, "Save"));
+  expect([near, far, end].map((one) => one.split(" 0 ")[0])).toEqual([
+    "0 2px",
+    "0 calc(6px - var(--qd-light))",
+    "0 6px",
+  ]);
+  const lightOf = (shadow: string): number => Number.parseInt(shadow.split("#")[1] ?? "", 16) >>> 8;
+  expect(lightOf(near)).toBeGreaterThan(lightOf(far));
+  expect(lightOf(end)).toBeGreaterThan(lightOf(near));
+  expect(others).toEqual([]);
+  // A press lets it go in, and nothing else moves it.
+  const pressed = saysOf(thick, "Save", ":where(:active)");
+  expect(pressed).toContain("transform:translateY(4px)");
+  expect(shadows(pressed).map((one) => one.split(" 0 ")[0])).toEqual([
+    "0",
+    "0 calc(2px - var(--qd-light))",
+    "0 2px",
+  ]);
+  // What it leaves above by that still belongs to it, but only then.
+  expect(saysOf(thick, "Save", ":where(:active)::after")).toContain("inset:-4px 0 0");
+  expect(saysOf(thick, "Save", "::after")).toBe("");
+  // One that somebody has chosen stays in, unless the look says something else about that.
+  const chosen = ":where([aria-current],[aria-pressed=true],[aria-checked=true])";
+  expect(saysOf(thick, "Save", chosen)).toContain("transform:translateY(4px)");
+  const other = own({ thick: 6, press: { rises: -4 }, on: { fill: 0xffffffff } });
+  expect(saysOf(other, "Save", chosen)).toContain("transform:none");
+  // It glides there as its side does. And with less motion, both are there at once.
+  expect(saysOf(thick, "Save")).toMatch(/transition:[^;]*box-shadow 1ms[^;]*transform 1ms/);
+  expect(saysOf(thick, "Save")).not.toContain("transform:");
+  expect(colors(pageOf(thick))).toMatch(/reduced-motion:reduce\)\{[^}]*property:(?!.*shadow)/);
+  // Where one sees through it, there's only one band, or they would add up.
+  const clear = shadows(saysOf(own({ thick: 6, fill: 0x20406080 }), "Save"));
+  expect(clear.map((one) => one.slice(0, 7))).toEqual(["0 6px 0"]);
+  expect(saysOf(own({}), "Save")).toMatch(/box-shadow:inset [^;,]*;/);
+});
+
+it("leaves a picture and a box that scrolls where they are when somebody presses them", () => {
+  const own = { fill: 0x204060ff, thick: 4, press: { rises: -3 } } as const;
+  const skin = dress(Page, { ...LOOK, kinds: { picture: own }, boxes: { Shelf: own } });
+  for (const name of ["Face", "Shelf"]) {
+    const pressed = saysOf(skin, name, ":where([data-press]:active)");
+    expect(pressed, name).toContain("background-color");
+    expect(pressed, name).not.toContain("transform");
+    expect(saysOf(skin, name, ":where([data-press]:active)::after"), name).not.toContain("inset");
+  }
+});
+
+it("draws the knob of a switch the same way, but for one that nobody can use", () => {
+  const rule = saysOf(dress(Page, LOOK), "Loud", ":not(:disabled)::after");
+  expect(rule).toContain("translate:0 -1px");
+  expect(colors(page)).toMatch(
+    new RegExp(`\\.b${idOf("Loud")}:not\\(:disabled\\)::after\\{[^}]*--qd-side:[^;}]*0 5px 0 #`),
+  );
+  expect(colors(page)).not.toMatch(
+    new RegExp(`\\.b${idOf("Loud")}:disabled::after\\{[^}]*box-shadow`),
+  );
+});
+
+it("has nothing of its element in the sizes and colors of a page, and a flat look has none of it", () => {
   const flat = pageOf(dressFlat(Page, { ...LOOK, kinds: {}, many: {}, boxes: {} }));
   expect(sizes(page)).toBe(sizes(flat));
   expect(hands(flat)).not.toContain("canvas");

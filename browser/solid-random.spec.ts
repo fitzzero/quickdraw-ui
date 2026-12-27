@@ -1,4 +1,4 @@
-// Anything at all happens to a page with things on it, while a mouse goes over them, presses, turns its wheel and rests. After
+// Anything at all happens to a page with things on it, while a mouse goes over them, presses and rests. After
 // each step, only what is below the mouse is up, and its element is where the engine has drawn it.
 import { expect, type Page, test } from "playwright/test";
 import {
@@ -8,12 +8,11 @@ import {
   type Hatch,
   NAMES,
   open,
-  pictures,
+  quiet,
   said,
   SAME,
   see,
   set,
-  shown,
   thingOf,
   WINDOW,
 } from "./solid";
@@ -31,7 +30,8 @@ function randomFrom(seed: number): () => number {
   };
 }
 const START: State = {
-  ...{ page: "Shop", things: NAMES, isAsking: false, menu: null, note: "one\ntwo", photo: null },
+  ...{ page: "Shop", things: NAMES, later: [], isNaming: false, isAsking: false, menu: null },
+  ...{ note: "one\ntwo", photo: null },
 };
 
 /** What somebody does, or others do. Each says what it was. */
@@ -170,24 +170,6 @@ class Walk {
   }
 }
 
-/**
- * Waits until nothing runs any more, and says what still does if that never ends. One thing can come after the other: a card
- * glides below the mouse and comes up, and then a button of it is there. And a browser says some of it with its next frame
- * only, such as that it has scrolled.
- */
-async function rests(page: Page): Promise<readonly string[]> {
-  let last: readonly string[] = [];
-  for (let round = 0; round < 8; round++) {
-    await pictures(page);
-    await shown(page);
-    await arrive(page);
-    last = (await pictures(page)).map(({ raised }) => raised.join());
-    if (round > 0 && last.length === 0) {
-      return [];
-    }
-  }
-  return last;
-}
 for (const seed of [11, 12, 13]) {
   test(`${STEPS} things happen, and nothing stays up or trembles: ${seed}`, async ({ page }) => {
     test.setTimeout(150_000);
@@ -205,7 +187,7 @@ for (const seed of [11, 12, 13]) {
         await page.clock.runFor(50);
         says.push(await walk.step());
       }
-      const runs = await rests(page);
+      const runs = await quiet(page);
       const way = `after ${says.slice(-6).join(", then ")} (step ${step})`;
       const asked = [...walk.mouse, walk.canRise] as const;
       const astray = await page.evaluate(
