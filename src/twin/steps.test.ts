@@ -175,6 +175,19 @@ Paid.Search -> Bar.Find: does the same
   ]);
 });
 
+it("opens what lies on top when the arrow leads to something in it, also where that shows other parts", () => {
+  const tree = treeOf(`Home: screen
+  Go: button
+  Menu: same as Menu, over Home
+Menu
+  Face: same as Face
+Face: picture
+
+Go -> Menu.Face: shows it
+`);
+  expect(stepsFrom(tree, "Home", find(tree, "Home.Go"))).toEqual([{ does: "show", key: "Menu" }]);
+});
+
 it("opens the menu of the page for a phone, as it does on a page for a desk", () => {
   const page = (name: string, inside: string): string => `${name}: screen
 ${inside}  Menu: over ${name}, right

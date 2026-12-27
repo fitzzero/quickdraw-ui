@@ -116,7 +116,11 @@ export const topsOn = (tree: Tree, screen: string): readonly Choice[] =>
 function topAt(tree: Tree, screen: string, path: string): Choice | undefined {
   const [all, written] = [topsOn(tree, screen), writtenAt(tree, path)];
   const own = all.filter((one) => isIn(path, one.path));
-  const same = (one: Choice): boolean => isIn(written, writtenAt(tree, one.path));
+  // It stands in the part that one of them shows, or it shows that part itself.
+  const same = (one: Choice): boolean => {
+    const part = writtenAt(tree, one.path);
+    return isIn(path, part) || isIn(written, part);
+  };
   return (own.length > 0 ? own : all.filter(same)).at(-1);
 }
 /** Whether somebody presses in there. */
