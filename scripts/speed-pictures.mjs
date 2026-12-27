@@ -66,7 +66,9 @@ function watchFrames(isDrawn) {
 }
 /** One step of the wheel in each frame, right where a hand would be. It belongs to our work as well. */
 function turnWheel({ steps, isZoom }) {
-  const canvas = document.getElementById("board").firstElementChild.shadowRoot.querySelector("canvas");
+  const canvas = document
+    .getElementById("board")
+    .firstElementChild.shadowRoot.querySelector("canvas");
   const at = { clientX: innerWidth / 2 - 40, clientY: innerHeight / 2 - 60 };
   const own = window.setTimeout.bind(window);
   return new Promise((done) => {
@@ -142,9 +144,12 @@ async function measure(count) {
   const context = await browser.newContext({ viewport: WINDOW, deviceScaleFactor: DENSITY });
   const page = await context.newPage();
   await page.addInitScript(watchFrames, hasCard);
-  await page.addInitScript((kept) => {
-    localStorage.setItem("quickdraw-board", kept);
-  }, JSON.stringify(boardOf(count)));
+  await page.addInitScript(
+    (kept) => {
+      localStorage.setItem("quickdraw-board", kept);
+    },
+    JSON.stringify(boardOf(count)),
+  );
   await page.goto(`${SERVER}/board/index.html`);
   await page.waitForFunction(() => window.board?.where("Page 1") !== undefined);
   // The letters that it doesn't need yet come while nothing happens.

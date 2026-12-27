@@ -13,7 +13,8 @@ import type { Start, Stroke, Wire } from "#board/wire";
 import type { Act } from "#web/board/act";
 import { seenRect } from "#web/board/aim";
 import { Carry } from "#web/board/carry";
-import { writeIn } from "#web/board/changes";
+import { tell, turnAround, writeIn } from "#web/board/changes";
+import { DrawArrow } from "#web/board/draw-arrow";
 import { DrawBox } from "#web/board/draw-box";
 import { gripsFor } from "#web/board/grips";
 import { PlacePage } from "#web/board/place";
@@ -217,5 +218,99 @@ it("says so when the box that a hand had to do with is gone", () => {
     pull(act, surface, [[300, 600]], () => two.theirs([{ do: "remove", box: gone }]));
     expect(two.said).toEqual([`"${name}" was deleted by someone else.`]);
     expect(two.text).not.toContain(name);
+  }
+});
+
+const PAGES = `${PAGE}
+Other: screen, 390 x 844
+`;
+/** The text once all strokes have arrived. They go one after another. */
+const textOf = async (two: Two): Promise<string> => {
+  await new Promise((then) => {
+    setTimeout(then);
+  });
+  return two.text;
+};
+it("lands an arrow at its boxes, whatever they are called by then", async () => {
+  const two = new Two(PAGES);
+  const { surface } = two;
+  const asked: string[] = [];
+  const act = new DrawArrow(
+    surface,
+    "Page.Card.Photo",
+    (name) => asked.push(name),
+    () => surface.sheets.all[1]?.name,
+  );
+  expect(act.tells).toEqual({ does: "draws", box: "Page.Card.Photo" });
+  pull(act, surface, [[700, 300]], () =>
+    two.theirs([
+      { do: "rename", box: "Page", name: "Home" },
+      { do: "rename", box: "Other", name: "Next" },
+    ]),
+  );
+  expect(asked).toEqual(["Home.Card.Photo -> Next"]);
+  // One types already what it does when its boxes get other names once more.
+  two.theirs([{ do: "rename", box: "Next", name: "Last" }]);
+  expect(surface.led).toBe("Home.Card.Photo -> Last");
+  tell(surface, "Home.Card.Photo -> Last", "opens", true);
+  expect(await textOf(two)).toContain("Photo -> Last: opens");
+  turnAround(surface);
+  expect(await textOf(two)).toContain("Last -> Photo: opens");
+  expect(surface.led).toBe("Last -> Home.Card.Photo");
+  surface.undo();
+  expect(await textOf(two)).toContain("Photo -> Last: opens");
+  // The arrow and its words are one step.
+  surface.undo();
+  expect(await textOf(two)).not.toContain("->");
+  expect(two.said).toEqual([]);
+});
+
+it("turns one of two arrows around that go in both directions, and loses no words", async () => {
+  const two = new Two(`${PAGES}
+Page -> Other: opens
+Other -> Page: goes back
+`);
+  two.surface.note("Page -> Other");
+  turnAround(two.surface);
+  expect(await textOf(two)).toContain("Page -> Other: goes back");
+  expect(await textOf(two)).toContain("Other -> Page: opens");
+  expect(two.surface.led).toBe("Other -> Page");
+});
+
+it("says so when the box of an arrow is gone, or the arrow", async () => {
+  const two = new Two(PAGES);
+  const { surface } = two;
+  const act = new DrawArrow(
+    surface,
+    "Page.Card.Photo",
+    () => {},
+    () => "Other",
+  );
+  pull(act, surface, [[700, 300]], () => two.theirs([{ do: "remove", box: "Page.Card.Photo" }]));
+  expect(two.said).toEqual(['"Photo" was deleted by someone else.']);
+  const next = new DrawArrow(surface, "Page.Card", (name) => {
+    // Somebody types what it does, and meanwhile it goes away with the page.
+    two.theirs([{ do: "remove", box: "Other" }]);
+    tell(surface, name, "opens", true);
+  });
+  surface.act = next;
+  next.key("ArrowRight");
+  next.key("Enter");
+  expect(two.said[1]).toBe("This arrow was deleted by someone else.");
+  expect(await textOf(two)).not.toContain("->");
+  // The page goes away while somebody still looks for a box with the keyboard. And then the one where it lands.
+  for (const gone of ["Page", "Other"]) {
+    const other = new Two(PAGES);
+    const last = new DrawArrow(other.surface, "Page.Card", () => {});
+    other.surface.act = last;
+    // First to the photo in the card, and then to the other page.
+    last.key("ArrowRight");
+    last.key("ArrowRight");
+    other.theirs([{ do: "remove", box: gone }]);
+    last.key("ArrowDown");
+    last.key("Enter");
+    const name = gone === "Page" ? "Card" : gone;
+    expect(other.said).toEqual([`"${name}" was deleted by someone else.`]);
+    expect(await textOf(other)).not.toContain("->");
   }
 });

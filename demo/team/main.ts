@@ -9,6 +9,8 @@ import Drawing from "./drawing";
 interface Person {
   readonly id: string;
   readonly group: string;
+  /** More about them, which can take several lines. */
+  readonly about?: string;
 }
 interface Group {
   readonly id: string;
@@ -51,7 +53,7 @@ const team: Screen<State> = {
       }
       const say = (word: string): void => set(() => ({ said: `${word} ${person.id} ${code}` }));
       return {
-        Who: person.id,
+        Who: person.id + (person.about ?? ""),
         Remove: () => {
           say("Without");
           set((now) => ({ groups: without(now.groups, person) }));

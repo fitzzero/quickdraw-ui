@@ -186,34 +186,48 @@ export class Room {
     if (refused) {
       return refused;
     }
-    if (sent.at < this.sinceN || sent.at > this.n) {
-      const why =
-        sent.at > this.n
-          ? `The board went back to stroke ${this.n}; read the board again first.`
-          : `Too much has changed since stroke ${sent.at}; read the board again first.`;
-      return { wrong: [why] };
+    const lost = this.whyLost(sent.at);
+    if (lost !== undefined) {
+      return { wrong: [lost] };
     }
     const before = this.tree;
     const missed = this.missedMoves(sent.at, sent.page);
-    const { answer, wrong, beside } = takeRoomChanges(
+    const { answer, held, beside } = takeRoomChanges(
       before,
       sent.changes,
       sent.beside,
       missed,
       (box) => this.heldWhy(box, sent.page, time),
     );
+    const wrong = [...held, ...answer.wrong.map(({ what }) => what)];
     if (answer.wrong.some(({ what }) => TAKEN.test(what))) {
       return this.refuse(sent, { isTaken: true, wrong });
+    }
+    // What a hand does in one go belongs together. An agent's lines are each a thing of their own.
+    const isWhole = sent.whole || (held.length > 0 && !by.isAgent);
+    if (isWhole && wrong.length > 0) {
+      return this.refuse(sent, { wrong });
     }
     const tooBig = wrongTreeSize(before, answer.tree, answer.moved);
     if (tooBig !== undefined) {
       return this.refuse(sent, { wrong: [...wrong, tooBig] });
     }
     const besideBack = snapshotBeside(beside, this.places, this.notes);
-    if (answer.tree === before && !this.hasBesideChange(beside, by) && sent.undoes === undefined) {
+    const isOther = answer.tree !== before || this.hasBesideChange(beside, by);
+    if (!isOther && sent.undoes === undefined) {
       return this.refuse(sent, { wrong });
     }
     return { stroke: this.commit(sent, by, before, answer, beside, besideBack), wrong };
+  }
+
+  /** Why nobody can draw on the board as it was after this stroke. */
+  private whyLost(at: number): string | undefined {
+    if (at > this.n) {
+      return `The board went back to stroke ${this.n}; read the board again first.`;
+    }
+    return at < this.sinceN
+      ? `Too much has changed since stroke ${at}; read the board again first.`
+      : undefined;
   }
 
   private refuse({ id }: Sent, why: Answered): Answered {

@@ -2,9 +2,12 @@
 // always. One that isn't there right now is hidden. This file only writes text and knows no
 // browser, so a build or a server can use it too.
 import type { Sits } from "#bones/place";
-import { handsOf, type Part } from "#engine/given";
+import { isLong } from "#engine/list";
+import { handsOf, type Part, rowsOf as itemsOf } from "#engine/given";
 import { type Cell, type Cells, isLifted, isScroller, nameOf, type Page } from "#engine/page";
 
+/** So many rows of a long list are in a page as text: more than most screens show at once. */
+export const FIRST = 24;
 /** Writes the rows of a list. */
 export type RowsOf = (list: Cell, part: Part) => string;
 interface Writing {
@@ -21,11 +24,19 @@ export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf): string {
   const title = cells.find(isTitle)?.id ?? -1;
   return boxHtml({ part, rowsOf, title, isRow: false }, first(part.list));
 }
-/** One row of a list. */
-export function rowHtml(part: Part, rowsOf: RowsOf): string {
+/** One row of a list that has so many. */
+export function rowHtml(part: Part, rowsOf: RowsOf, list: Cell, count: number): string {
   const inside = boxHtml({ part, rowsOf, title: -1, isRow: true }, first(part.list));
-  return `<div class="r" role="listitem">${inside}</div>`;
+  return `<div class="r" role="listitem"${written(placeOf(part, list, count))}>${inside}</div>`;
 }
+/** Which row it is, and of how many. A browser counts only those that exist. */
+export const placeOf = ({ number }: Part, list: Cell, count: number): Attributes => {
+  const isOne = isLong(list, count);
+  return {
+    "aria-posinset": isOne ? String(number + 1) : undefined,
+    "aria-setsize": isOne ? String(count) : undefined,
+  };
+};
 
 const cellAt = ({ cells }: Cells, at: number): Cell => cells[at] as Cell;
 const first = (list: Cells): Cell => cellAt(list, 0);
@@ -152,12 +163,16 @@ export function labelOf({ list, words }: Part, dialog: Cell): string {
 
 /** By their names. `undefined` means that an element doesn't have this one. */
 export type Attributes = Readonly<Record<string, string | undefined>>;
-const written = (attributes: Attributes): string =>
-  Object.entries(attributes)
-    .map(([name, value]) =>
-      value === undefined ? "" : value === "" ? ` ${name}` : ` ${name}="${clean(value)}"`,
-    )
-    .join("");
+function written(attributes: Attributes): string {
+  let text = "";
+  for (const name of Object.keys(attributes)) {
+    const value = attributes[name];
+    if (value !== undefined) {
+      text += value === "" ? ` ${name}` : ` ${name}="${clean(value)}"`;
+    }
+  }
+  return text;
+}
 /** One that is there or isn't, and says nothing else. */
 const mark = (is: boolean): string | undefined => (is ? "" : undefined);
 
@@ -171,7 +186,16 @@ function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
     hidden: mark(part.isThere[at] !== true && !isLifted(cell)),
     ...(tag === "button" && { type: "button" }),
     ...(tag === "input" && { ...FIELD, ...valueOf(part, cell) }),
-    ...(rows ? { role: "list", "aria-label": box.name } : isAround ? {} : saidOf(part, cell)),
+    ...(rows ? listOf(part, cell) : isAround ? {} : saidOf(part, cell)),
+  };
+}
+/** A long list begins with its first rows, and with room for all others. So its scroll bar is right at once. */
+function listOf(part: Part, cell: Cell): Attributes {
+  const count = itemsOf(part, cell)?.items?.length ?? 0;
+  const room = isLong(cell, count) ? (count - FIRST) * (cell.pitch ?? 0) : 0;
+  return {
+    ...{ role: "list", "aria-label": cell.box.name },
+    style: room > 0 ? `padding-bottom:${room}px` : undefined,
   };
 }
 const FIELD: Attributes = { size: "1", autocomplete: "off" };

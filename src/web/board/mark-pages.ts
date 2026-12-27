@@ -38,9 +38,11 @@ function markTop(
   over.words(words, letters, [rect.x, rect.y], faded(ink, isOn ? 1 : 0.75));
 }
 /** Somebody drew more than fits on the screen. It ends here. */
-function markEnd(over: Over, { box, at, glide }: Sheet): void {
+function markEnd(over: Over, { at, glide }: Sheet): void {
   const [wide = 0, high = 0] = [glide.part.w[0], glide.part.h[0]];
-  const screen = box.kind === "screen" ? (box.high ?? 844) : high;
+  // One that shows another page ends where that one does.
+  const box = glide.goal.page.cells[0]?.box;
+  const screen = box?.kind === "screen" ? (box.high ?? 844) : high;
   if (high > screen + 4) {
     const line = { x: at[0], y: at[1] + screen, wide, high: 1.5 / over.view.zoom };
     over.box(line, { fill: faded(over.tint.rim, 0.67), round: 0 });

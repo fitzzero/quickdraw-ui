@@ -1,6 +1,6 @@
 // The colors of a board: those of its skin, and a few for what is around the pages.
 import type { Color, Skin } from "#skin/skin";
-import { css } from "#twin/css";
+import { css } from "#twin/color";
 
 export interface Tint {
   /** What the pages lie on, and its dots. */

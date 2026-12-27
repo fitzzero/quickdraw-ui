@@ -10,6 +10,8 @@ export interface Seen {
   readonly sheets: readonly Sheet[];
   /** Somebody zooms right now. Then nothing stands on whole pixels, or it would tremble. */
   readonly isZooming: boolean;
+  /** The zoom that this is going to end with, when the view goes somewhere by itself. */
+  readonly goal?: number | undefined;
 }
 export const clipOf = ({ wide, high }: Pane, density: number): Clip => ({
   ...{ left: 0, top: 0, right: wide * density, bottom: high * density, round: 0 },

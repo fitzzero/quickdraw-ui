@@ -23,13 +23,15 @@ export interface Part {
   /** Where a row stands in the box of all rows. */
   left: number;
   top: number;
+  /** Which row it is in its list. It's -1 once the row is gone. */
+  number: number;
 }
 export const newPart = (list: Cells): Part => ({
   list,
   values: undefined,
   ...{ given: [], isThere: [], words: [] },
   ...{ x: [], y: [], w: [], h: [] },
-  ...{ moves: 0, left: 0, top: 0 },
+  ...{ moves: 0, left: 0, top: 0, number: 0 },
 });
 
 /**

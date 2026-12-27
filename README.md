@@ -15,13 +15,13 @@ bun run dev
 
 Open http://localhost:3061. It shows every drawing of this repository as a page: swipe through them, or use the arrow keys. Above the page you pick light or dark, with the names of the boxes or without.
 
-The first page, "Chats", has code behind it and works: make a chat, send a message, watch who comes online. All others show an example. There, a press follows the arrow of the drawing, and below the page you pick its states. http://localhost:3061/chats/ is the chat page alone, which is best on a phone.
+The first page, "Chats", has code behind it and works: make a chat, send a message, watch who comes online. All others show an example. There, a press follows the arrow of the drawing, and below the page you pick its states. http://localhost:3061/chats/ is the chat page alone, which is best on a phone. With `?count=1000&costs` it has 1,000 chats, and says what a picture costs.
 
 The engine draws the page in the middle, with WebGL2. "Drawn by" gives it to the browser, which lays out the same page as plain HTML, and nothing moves.
 
-http://localhost:3061/board/ is a board to draw on, with a mouse or with fingers. Pull a rectangle to begin a page, then one for each box in it, and a line across a box to cut it in two. Type what a box is called, and "What it is" in the bar makes it a button, a title or a database. The browser keeps what you draw, and http://localhost:3061/board/?new begins with an empty board.
+http://localhost:3061/board/ is a board to draw on, with a mouse or with fingers. Pull a rectangle to begin a page, then one for each box in it, and a line across a box to cut it in two. Type what a box is called, and "What it is" in the bar makes it a button, a title or a database. A line from one page to another is an arrow, and so is what you pull out of the dot beside a selected box. The browser keeps what you draw. http://localhost:3061/board/?new begins with an empty board, and http://localhost:3061/board/?demo with a drawing that has arrows.
 
-http://localhost:3061/together/ has two people at one board, each in a window of their own. There you can cut a line, go on drawing, and put it back.
+http://localhost:3061/together/ has two people at one board, each in a window of their own. There you can cut a line, go on drawing, and put it back. With `?walk`, an agent draws one row of pages after another, and a press on its star follows it.
 
 http://localhost:3061/same/ shows how well the two agree on whatever device opens it: first in numbers, with 2,000 random screens, then as pages that blink between both.
 
@@ -41,7 +41,8 @@ http://localhost:3061/same/ shows how well the two agree on whatever device open
 | `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.  |
 | `demo`          | The lab, a board, two at one board, the working chat page, and test pages.                  |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                      |
-| `scripts`       | What an app downloads, against `size-limits.json`, and how fast a board finds a place.      |
+| `scripts`       | What an app downloads, how fast boards and long lists are, and the changelog of a release.  |
+| `changes`       | What the next release changes for an app, in one file for each pull request.                |
 | `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                    |
 
 ## How an app gets it
@@ -77,6 +78,7 @@ play(element, chats, { skin: bones });
 
 - **`show` is called again whenever the state has changed.** The page then changes where something is different, and nowhere else.
 - **A row runs again only when its item is another one,** or the third value of `each`, which all rows share. So an item gets replaced, never changed.
+- **Give the rows of a long list a height,** such as `row.many.high(72)`. From 200 rows on, only those around what one sees exist then, so a list of 1,000 costs no more than one of 200. That works for rows below each other. The browser's own search only finds words in rows that exist.
 - **While you develop, let the page say what is wrong with it:** `play(element, chats, { skin: bones, checks: watch(console.warn) })`, with `watch` from `/checks`. It names rows that run for nothing, a button without words, and a style sheet that reaches in. Leave it out of what you ship.
 - **An app that keeps its state somewhere else** hands over a page instead of a screen: `const page = play(element, fill(...), { skin: bones })`, and then `page.show(fill(...))` for every change.
 
@@ -95,6 +97,7 @@ const board = openBoard(element, { wire: alone(), skin: bones });
 - **Coming back is the app's part, and sending again is the board's.** When a line breaks, `send` rejects. Once it's back, `follow` tells the whole board again, and the board sends the same stroke once more. The server's `Room` knows it by its `id`, so nothing is there twice.
 - **`line` says whether the line is up, and whether one may draw.** Without a line, one goes on drawing, and a sign says that it's kept. Whoever may only look has no tools, from that moment on.
 - **`hand` and `hands` carry what somebody does right now:** where they point, what they have selected, and what they pull. A `Room` that hears it with `hold` lets nobody take away the box in which somebody types.
+- **Whoever else is there has a round sign at the upper right edge.** A press on it follows them, until one moves the board oneself. For that, `by` in `hands` and in each stroke says who it is: `id`, `name`, and `isAgent` for an agent.
 - **`cover: { top: 60 }`** says how much of the upper edge the app itself lies over. Nothing of the board hides behind that.
 
 An app with style sheets of its own puts the element into a shadow root. Otherwise a rule such as `button { padding: 8px }` moves things on the page, and the engine doesn't know about it.

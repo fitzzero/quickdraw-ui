@@ -5,7 +5,7 @@ import type { Follow } from "#board/strokes";
 import { onPane } from "#board/view";
 import type { Hand, Who } from "#board/wire";
 import type { Color } from "#skin/skin";
-import { css } from "#twin/css";
+import { css } from "#twin/color";
 import { seenRect } from "#web/board/aim";
 import { nameAgain } from "#web/board/mark-picked";
 import type { Over } from "#web/board/over";
@@ -15,7 +15,7 @@ import type { Surface } from "#web/board/surface";
 export const QUIET = 30_000;
 /** It points up and to the left, as the mouse does. */
 const ARROW = '<svg viewBox="0 0 16 18"><path d="M1 1l5 15 2.6-6.4L15 7z"/></svg>';
-const STAR =
+export const STAR =
   '<svg viewBox="0 0 12 12"><path d="M6 0l1.5 4.5L12 6 7.5 7.5 6 12 4.5 7.5 0 6l4.5-1.5z"/></svg>';
 
 export class Other {

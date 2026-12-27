@@ -1,4 +1,4 @@
-// The focus: who has it, and who gets it.
+// The focus: who has it, and who gets it. And the words that somebody has marked.
 
 /** The element that has it. In a shadow root, that's the one in there. */
 export function focusedIn(root: HTMLElement): Element | null {
@@ -21,4 +21,10 @@ export function* outwards(element: Element | null, root: Element): Generator<Ele
   for (let now = element; now && now !== root; now = now.parentElement) {
     yield now;
   }
+}
+/** Whether somebody has marked words in an element, or a part of them. */
+export function isMarked(element: Element): boolean {
+  const home = element.getRootNode() as Document;
+  const marked = "getSelection" in home ? home.getSelection() : document.getSelection();
+  return marked?.isCollapsed === false && marked.containsNode(element, true);
 }

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { change } from "#bones/change";
+import { change } from "#bones/lines";
 import { PAGE } from "#bones/page";
 import { readText } from "#bones/text";
 

@@ -95,6 +95,23 @@ export function normalizeNote(note: Note, by?: Who): ActiveNote | undefined {
   };
 }
 
+/**
+ * What lies beside the drawing after these changes. A page that they wanted to delete, but that is still there,
+ * keeps its place. Without such a change, `null` means that a page has no place of its own any more, as when
+ * somebody takes back that they have put it somewhere for the first time.
+ */
+export function besideAfter(beside: Beside, wanted: readonly Change[], tree: Tree): Beside {
+  const { places, ...others } = beside;
+  if (!places) {
+    return beside;
+  }
+  const isKept = (page: string): boolean =>
+    wanted.some((one) => one.do === "remove" && one.box === page) &&
+    tree.boxes.some(({ name }) => name === page);
+  const own = Object.entries(places).filter(([page, at]) => at !== null || !isKept(page));
+  return { ...others, ...(own.length > 0 && { places: Object.fromEntries(own) }) };
+}
+
 /** Applies `beside` to `places` and `notes`, and reports whether anything actually changed. */
 export function applyBeside(
   beside: Beside | undefined,

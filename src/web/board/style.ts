@@ -16,7 +16,10 @@ export const STYLE = `
   -webkit-tap-highlight-color: transparent; overscroll-behavior: none; container-type: size;
 }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-.gauge { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+.gauge {
+  position: absolute; top: max(var(--cover), env(safe-area-inset-top)); width: 0; height: 0;
+  overflow: hidden; visibility: hidden;
+}
 .gauge div { position: relative; }
 .bar, .choose {
   position: absolute; padding: 4px; border-radius: 14px; background: var(--raised);
@@ -74,6 +77,21 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .pill svg { width: 10px; height: 10px; fill: currentcolor; stroke: none; }
 .pointer .pill { margin: 13px 0 0 -4px; }
 .tag { transform: translate(-100%, calc(-100% - 5px)); }
+.people {
+  position: absolute; right: calc(8px + env(safe-area-inset-right)); display: flex; align-items: center;
+  top: calc(6px + max(var(--cover), env(safe-area-inset-top)));
+}
+.people button { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
+.people button[aria-pressed], .people button:hover { background: none; }
+.people b, .more { font-size: 13px; font-weight: 650; line-height: 28px; }
+.people b {
+  display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--own); color: inherit; box-shadow: 0 0 0 1.5px var(--raised), 0 2px 7px #00000030;
+}
+.people svg { width: 13px; height: 13px; fill: currentcolor; stroke: none; }
+.people [aria-pressed="true"] b { box-shadow: 0 0 0 2.5px var(--raised), 0 0 0 5px var(--own); }
+.people .away b { opacity: 0.45; }
+.more { padding: 0 6px; color: var(--soft); }
 [hidden] { display: none; }
 .hint {
   position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: max-content;
@@ -94,6 +112,10 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .say.on { opacity: 1; }
 @media (pointer: coarse) {
   button { height: 46px; }
+  .people button { width: 44px; height: 44px; }
+}
+@container (max-width: 900px) {
+  .people:not(:empty) ~ .say { top: calc(52px + max(var(--cover), env(safe-area-inset-top))); }
 }
 @container (max-width: 760px) {
   .bar { left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); }

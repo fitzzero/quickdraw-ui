@@ -4,6 +4,7 @@
 import {
   type ActiveNote,
   applyBeside,
+  besideAfter,
   copyBesideMaps,
   type HistoryEntry,
   makeHistoryEntry,
@@ -48,7 +49,7 @@ import { type Answer, change } from "#bones/change";
 
 type Tree = Answer["tree"];
 
-type MakeOptions = Pick<Pending, "undoes" | "kind"> & { readonly isExact?: boolean };
+type MakeOptions = Pick<Pending, "undoes" | "kind" | "whole"> & { readonly isExact?: boolean };
 
 const isStill = (path: string): string => path;
 
@@ -148,28 +149,30 @@ export class Copy {
   }
 
   /** Performs one local stroke at once and queues it as its own unit for the server. */
-  make(changes: readonly Change[], beside?: Beside, options?: MakeOptions): Answer {
+  make(changes: readonly Change[], beside?: Beside, options: MakeOptions = {}): Answer {
     const before = this.shown;
-    const bad = wrongMake(changes, beside, options?.undoes);
+    const bad = wrongMake(changes, beside, options.undoes);
     if (bad !== undefined) {
       this.lastGave = new Map();
       return refusedAnswer(before, [{ line: 1, what: bad }]);
     }
     const gave = new Map<string, string>();
-    const own = options?.isExact ? changes : fit(before, changes, gave).changes;
-    const answer = change(before, own);
+    const fitted = options.isExact ? { changes, wrong: [] } : fit(before, changes, gave);
+    const done = change(before, fitted.changes);
+    const answer = { ...done, wrong: [...fitted.wrong, ...done.wrong] };
     const tooBig = wrongTreeSize(before, answer.tree, answer.moved);
-    if (tooBig !== undefined) {
+    if (tooBig !== undefined || (options.whole && answer.wrong.length > 0)) {
       this.lastGave = new Map();
-      return refusedAnswer(before, [...answer.wrong, { line: 1, what: tooBig }]);
+      const more = tooBig === undefined ? [] : [{ line: 1, what: tooBig }];
+      return refusedAnswer(before, [...answer.wrong, ...more]);
     }
     this.lastGave = gave;
-    const nextBeside = beside && followBeside(beside, gave);
+    const nextBeside = beside && besideAfter(followBeside(beside, gave), changes, answer.tree);
     const besideBack = snapshotBeside(nextBeside, this.places, this.notes);
     this.shown = answer.tree;
     moveBesideState(answer.moved, this.places, this.notes);
     const changedBeside = applyBeside(nextBeside, this.places, this.notes);
-    if (answer.tree !== before || changedBeside || options?.undoes !== undefined) {
+    if (answer.tree !== before || changedBeside || options.undoes !== undefined) {
       this.enqueueOwn(answer, nextBeside, besideBack, options);
     }
     return answer;
@@ -415,24 +418,21 @@ export class Copy {
     answer: Answer,
     beside: Beside | undefined,
     besideBack: Beside | undefined,
-    options: MakeOptions | undefined,
+    { isExact: _isExact, ...options }: MakeOptions,
   ): void {
-    if (!options?.kind) {
-      this.retireUndos();
-    }
+    const { undoes, kind } = options;
     const id = `${this.page}:${this.session}:${++this.count}`;
-    const undoes = options?.undoes;
-    const kind = options?.kind;
     if (kind) {
       this.ownKinds.set(id, kind);
+    } else {
+      this.retireUndos();
     }
     this.mine.push({
       id,
       changes: doneOf(answer),
       tracked: trackedOfDid(answer.did),
       ...(beside && { beside }),
-      ...(undoes !== undefined && { undoes }),
-      ...(kind && { kind }),
+      ...options,
       live: makeHistoryEntry(
         id,
         this.page,
@@ -487,6 +487,7 @@ export class Copy {
       return undefined;
     }
     const lostContainers: string[] = [];
+    let why: string | undefined;
 
     let tree = this.sure;
     copyBesideMaps(this.surePlaces, this.sureNotes, this.places, this.notes);
@@ -497,22 +498,23 @@ export class Copy {
         continue;
       }
       this.replayed += 1;
-      const { tree: nextTree, unit } = replayPendingUnit(
+      const replayed = replayPendingUnit(
         tree,
-        one.tracked,
-        one.beside,
+        one,
         priors,
         applied,
         external,
         sureStepsCount,
         lostContainers,
       );
+      const { unit } = replayed;
       const besideBack = snapshotBeside(unit.beside, this.places, this.notes);
-      tree = nextTree;
+      tree = replayed.tree;
       moveBesideState(unit.moved, this.places, this.notes);
       const changedBeside = applyBeside(unit.beside, this.places, this.notes);
       one.tracked = unit.tracked;
       if (this.inFlight?.id !== one.id) {
+        why ??= replayed.whyNot;
         one.changes = doneOf({ did: unit.did });
         if (unit.beside) {
           one.beside = unit.beside;
@@ -540,7 +542,7 @@ export class Copy {
         this.inFlight?.id === one.id,
     );
     this.shown = tree;
-    return lostBoxSentence(lostContainers);
+    return why ?? lostBoxSentence(lostContainers);
   }
 
   private pushConfirmed(entry: HistoryEntry): void {

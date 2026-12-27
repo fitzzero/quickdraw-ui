@@ -2,7 +2,7 @@
 // file that knows. Another way goes in here, and into how the painter takes pictures over.
 import type { Piece, Shapes } from "#engine/shape";
 import type { Color, Letters } from "#skin/skin";
-import { css } from "#twin/css";
+import { css } from "#twin/color";
 import type { Cut } from "#web/ruler";
 import { Shelves } from "#web/shelves";
 

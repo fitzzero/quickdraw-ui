@@ -3,7 +3,7 @@
 // code gave for it. Before the event is over, the page is right: an iPhone opens its keyboard only
 // then, and a screen reader says what it finds there.
 import { type Hands as Given, handsOf } from "#engine/given";
-import { focusFirst, outwards } from "#web/focus";
+import { focusFirst, isMarked, outwards } from "#web/focus";
 import { goFrom, heirOf, stopAt } from "#web/rows";
 import { Tops } from "#web/tops";
 import type { Spot, Twin } from "#web/twin";
@@ -93,16 +93,19 @@ export class Hands {
     }
     const front = tops.front();
     const element = target.closest(PRESSED);
-    if (element && (detail === 0 || !this.isMarked(element))) {
+    // With the mouse, somebody can mark words in a row. That's no press.
+    const isMarking = detail > 0 && element?.matches("[data-press]") && isMarked(element);
+    if (element && !isMarking) {
       this.press(element);
     }
-    // It may be gone by now, for instance when the same button opens and closes it.
-    if (front && tops.isBeside(front, [target, down])) {
+    // It may be gone by now, for instance when the same button opens and closes it. And the first press of
+    // a double one may have opened it. Then the second lands beside it, and that doesn't count.
+    if (front && detail < 2 && tops.isBeside(front, [target, down])) {
       tops.close(front);
     }
   }
   private press(element: Element): void {
-    const heir = element.matches(":focus") ? heirOf(element) : undefined;
+    const heir = element.matches(":focus") ? heirOf(this.stage.twin, element) : undefined;
     this.tops.pressed = element;
     this.use(element, ({ onPress, onToggle, on }) =>
       onToggle ? onToggle(on !== true) : onPress?.(),
@@ -110,13 +113,6 @@ export class Hands {
     if (heir && !element.isConnected) {
       focusFirst(outwards(heir(), this.root));
     }
-  }
-  /** With the mouse, somebody can mark words in a row. That's no press. */
-  private isMarked(element: Element): boolean {
-    const home = this.root.getRootNode() as Document;
-    const marked = "getSelection" in home ? home.getSelection() : document.getSelection();
-    const isRow = element.matches("[data-press]");
-    return isRow && marked?.isCollapsed === false && marked.containsNode(element, true);
   }
 
   /** While a box is held down, it looks like it. */
@@ -202,7 +198,7 @@ export class Hands {
   /** The browser does this by itself for a button. */
   private keyOn(element: HTMLElement, { key, repeat }: KeyboardEvent): boolean {
     if (key !== "Enter" && key !== " ") {
-      return goFrom(element, key);
+      return goFrom(this.stage.twin, element, key);
     }
     if (!repeat) {
       element.click();

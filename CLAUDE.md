@@ -12,10 +12,12 @@ bun run format:check   # `bun run format` puts it right
 bun run lint
 bun run typecheck      # once for everything, once for the shared files without a browser
 bun run test
-bun run size           # what an app downloads for each part, against size-limits.json
+bun run size           # what an app downloads for each part, since `dev` and against its budget
 
 bun run browsers       # once: Chrome, Firefox and Safari's engine for the next one
 bun run test:browser   # the demo pages in all three. For less: -- --project "firefox*" -g "nothing moves"
+
+bun run changes        # for whoever cuts a release: the files in changes/ go into CHANGELOG.md
 ```
 
 Always `bun run <script>`. A bare `bun test` starts bun's own test runner instead of ours.
@@ -36,9 +38,10 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **Shapes count in pixels of the page.** They know neither how many pixels the screen has nor how far somebody zoomed in. Only the table of places does, and only the painter rounds.
 - **After a press, the HTML is right before the event is over.** An iPhone opens its keyboard only then. So nothing between a press and the HTML waits for a frame or a promise. The picture may come with the next frame.
 - **Whatever a hand does on the board is an `Act`** (`src/web/board/act.ts`): it moves once for each picture, shows what would happen, and only its end changes the drawing. So Escape and a second finger leave nothing behind.
-- **Somebody else can draw at any moment,** also while a hand is down. So whatever keeps an address over time has a `follow` (`Act`, `Field`, `Others`), and `Surface.settle` calls it.
+- **Somebody else can draw at any moment,** also while a hand is down. So whatever keeps an address over time has a `follow` (`Act`, `Field`, `Others`, `Following`), and `Surface.settle` calls it.
 - **A hand never waits for the board.** What takes longer than a few milliseconds on a full page goes on in the next picture, as `Search` does in `src/board/land.ts`.
 - **Nothing runs while nothing changes,** and one change is one picture. `browser/counts.spec.ts` counts.
 - **What an element says about its box stands in `saidOf`** (`src/twin/html.ts`), once for both: the page as text, and the page that runs.
 - **No CSS rule such as `* ~ *`.** With one, a browser looks at the whole page again for every new row.
-- **A new part** is a line under `exports` in `package.json`, and a limit in `size-limits.json`. Most have a folder of their own in `src`.
+- **A new part** is a line under `exports` in `package.json`, and a budget in `size-limits.json`. Most have a folder of their own in `src`.
+- **Several people build at once,** so a pull request leaves alone what all of them would touch. What changes for an app goes into a file of its own in `changes/`, never into `CHANGELOG.md`. And `size-limits.json` only changes when a budget is used up. How much larger a part got stands in the summary of the pull request's `check` job.

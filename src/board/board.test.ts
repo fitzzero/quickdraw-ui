@@ -211,6 +211,74 @@ describe("two at once (section 5 table)", () => {
     ]);
   });
 
+  it("takes back that a page got a place, also when it never had one", () => {
+    // As in a drawing that an agent has brought.
+    const text = "Home: screen, 390 x 844\nShop: screen, 390 x 844\n";
+    const at = [2000, 0] as const;
+    for (const isHeard of [false, true]) {
+      const room = new Room({ n: 0, text, beside: {} });
+      const [ada, ben] = [new Copy("p-ada", room.start()), new Copy("p-ben", room.start())];
+      const arrive = (): void => {
+        for (let sent = ada.next(); sent; sent = ada.next()) {
+          deliver(room, ada, ADA, [ada, ben], sent);
+        }
+      };
+      ada.make([], { places: { Shop: at } });
+      if (isHeard) {
+        arrive();
+      }
+      expect(ada.undo().did).toBe(true);
+      expect(ada.places.has("Shop"), `heard: ${isHeard}`).toBe(false);
+      arrive();
+      expect([room, ada, ben].map(({ places }) => places.has("Shop"))).toEqual([
+        false,
+        false,
+        false,
+      ]);
+      ada.undo(true);
+      arrive();
+      expect([room, ada, ben].map(({ places }) => places.get("Shop"))).toEqual([at, at, at]);
+    }
+  });
+
+  it("leaves a page where it is when somebody begins to need it while its owner takes it back", () => {
+    const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+    const [ada, ben] = [new Copy("p-ada", room.start()), new Copy("p-ben", room.start())];
+    const at = [2000, 0] as const;
+    const shop = { name: "Shop", kind: "screen", inside: [{ name: "Head", high: 60 }] } as const;
+    ada.make([{ do: "add", box: shop }], { places: { Shop: at } });
+    deliver(room, ada, ADA, [ada, ben]);
+    // Both at once, and Ben's stroke is there first.
+    ada.undo();
+    ben.make([{ do: "add", into: "Home", box: { name: "Head", same: "Shop.Head" } }]);
+    deliver(room, ben, BEN, [ada, ben]);
+    deliver(room, ada, ADA, [ada, ben]);
+    for (const { places } of [room, ada, ben]) {
+      expect(places.get("Shop")).toEqual(at);
+    }
+    expect(equal(ada.shown, room.tree) && equal(ben.shown, room.tree)).toBe(true);
+    expect(writeText(room.tree)).toContain("Head: same as Shop.Head");
+  });
+
+  it("does all that a hand does in one go or nothing, and each line of an agent by itself", () => {
+    const text = "Home: screen, 390 x 844\n  Title: 40 high\n  List: 300 high\n";
+    const changes: readonly Change[] = [
+      { do: "add", into: "Home", box: { name: "Row", row: true }, place: "first" },
+      { do: "move", box: "Home.Title", into: "Home.Row" },
+      { do: "set", box: "Home.List", facts: { high: 400 } },
+    ];
+    const take = (by: Who): readonly [text: string, wrong: readonly string[]] => {
+      const room = new Room({ n: 0, text, beside: {} });
+      room.hold({ box: "Home.Title", does: "types" }, BEN, "p-ben", 1000);
+      const { wrong } = room.take({ id: "1", page: "p", at: 0, changes }, by, 1500);
+      return [writeText(room.tree), wrong];
+    };
+    const wrong = ["Ben is typing in Title right now"];
+    expect(take(ADA)).toEqual([text, wrong]);
+    const done = "Home: screen, 390 x 844\n  Row: row\n  Title: 40 high\n  List: 400 high\n";
+    expect(take(AGENT)).toEqual([done, wrong]);
+  });
+
   it("6. I delete what you changed a second ago: it goes, and my undo brings it back as you left it", () => {
     const room = new Room({
       n: 0,
