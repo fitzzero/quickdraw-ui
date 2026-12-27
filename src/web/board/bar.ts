@@ -13,6 +13,8 @@ export interface Item {
   /** Its button stays the same one as long as this does. It's the sign, unless that can be another one. */
   readonly id?: string;
   readonly says: string;
+  /** What else one should know, in small letters below that. Without room for all of these, the first ones go. */
+  readonly also?: readonly string[];
   /** What a press does. */
   readonly onPress?: () => void;
   /** Or what a press opens: a panel with these. */
@@ -183,7 +185,8 @@ export class Bar {
     return heading;
   }
   private buttonFor(item: Item): HTMLButtonElement {
-    const { icon, says, isOn, isName = false, isOff = false } = item;
+    const { icon, says, also, isOn, isName = false, isOff = false } = item;
+    const whole = also ? `${says}, ${also.join(" ")}` : says;
     const id = idOf(item);
     const button = this.buttons.get(id) ?? newButton(isName);
     this.buttons.set(id, button);
@@ -193,14 +196,14 @@ export class Bar {
       button.innerHTML = `${iconOf(icon)}<span></span>`;
     }
     const words = button.lastElementChild;
-    if (words && words.textContent !== says) {
-      words.textContent = says;
-      button.title = says;
+    if (words && (button.title !== whole || words.textContent === "")) {
+      words.replaceChildren(says, ...(also ? [smallOf(also)] : []));
+      button.title = whole;
       if (!isName) {
         this.widths.delete(button);
       }
     }
-    button.setAttribute("aria-label", icon === "name" ? `Name: ${says}` : says);
+    button.setAttribute("aria-label", icon === "name" ? `Name: ${whole}` : whole);
     // One that can't be reached at all would lose the focus the moment there is nothing left to do.
     button.setAttribute("aria-disabled", String(isOff));
     if (isOn !== undefined) {
@@ -275,6 +278,16 @@ function newPart(): HTMLElement {
   const part = document.createElement("div");
   part.className = "part";
   return part;
+}
+/** The last one comes first, and the others stand to its left. Those that would begin another line don't show. */
+function smallOf(all: readonly string[]): HTMLElement {
+  const small = document.createElement("small");
+  for (const one of [...all].reverse()) {
+    const words = document.createElement("span");
+    words.textContent = one;
+    small.append(words);
+  }
+  return small;
 }
 function newButton(isName: boolean): HTMLButtonElement {
   const button = document.createElement("button");

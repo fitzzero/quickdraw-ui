@@ -113,12 +113,15 @@ Phone: screen, 390 x 844
 Other: same as Phone
 `);
   surface.pick("Phone.Menu");
-  expect(nameOfPicked(surface, "Menu")).toBe("Menu, same as on Landing");
+  expect(nameOfPicked(surface, "Menu")).toEqual({
+    says: "Menu",
+    also: ["same", "as on", "Landing"],
+  });
   expect(goThere(surface).isAway).toBe(false);
   goThere(surface).onPress?.();
   expect(surface.picked).toBe("Landing.Sidebar");
-  expect(nameOfPicked(surface, "Sidebar")).toBe("Sidebar");
+  expect(nameOfPicked(surface, "Sidebar")).toEqual({ says: "Sidebar" });
   expect(goThere(surface).isAway).toBe(true);
   surface.pick("Other");
-  expect(nameOfPicked(surface, "Other")).toBe("Other, same as Phone");
+  expect(nameOfPicked(surface, "Other").also).toEqual(["same", "as", "Phone"]);
 });

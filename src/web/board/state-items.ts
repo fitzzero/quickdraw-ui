@@ -76,13 +76,12 @@ function partOfPicked({ picked = "", copy }: Surface): string | undefined {
   return same === undefined ? undefined : find(copy.shown, same).path;
 }
 /** The name of the selected box, and where the same one stands. */
-export function nameOfPicked(surface: Surface, name: string): string {
+export function nameOfPicked(surface: Surface, says: string): Pick<Item, "says" | "also"> {
   const part = partOfPicked(surface);
-  return part === undefined ? name : `${name}, ${sameAs(part)}`;
+  const [page = "", ...inside] = part?.split(".") ?? [];
+  const how = inside.length > 0 ? "as on" : "as";
+  return { says, ...(part !== undefined && { also: ["same", how, page] }) };
 }
-/** "same as on Landing", or as a whole page. */
-const sameAs = (part: string): string =>
-  part.includes(".") ? `same as on ${part.split(".")[0]}` : `same as ${part}`;
 /** Selects the part itself and shows it. There, one can change it. */
 export function goThere(surface: Surface): Item {
   const part = partOfPicked(surface);

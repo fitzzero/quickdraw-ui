@@ -33,7 +33,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
   position: absolute; padding: 4px; border-radius: 14px; background: var(--raised);
   box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
 }
-.bar { left: max(8px, 50% - 590px); bottom: calc(12px + env(safe-area-inset-bottom) + var(--keys, 0px)); }
+.bar { left: max(8px, 50% - 632px); bottom: calc(12px + env(safe-area-inset-bottom) + var(--keys, 0px)); }
 .bar, .part { display: flex; }
 .part:not(:empty) + .part { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--edge); }
 .part:empty { display: none; }
@@ -45,6 +45,11 @@ button {
 button span { overflow: hidden; text-overflow: ellipsis; }
 button.name { width: 164px; }
 button.name span { font-weight: 600; }
+button small {
+  display: flex; flex-flow: row-reverse wrap; justify-content: flex-end; gap: 0 3px; height: 13px;
+  overflow: hidden; color: var(--soft); font-size: 11px; line-height: 13px;
+}
+button.name small span { flex: none; max-width: 100%; font-weight: 400; }
 button[aria-disabled="true"] { color: color-mix(in srgb, var(--ink) 35%, transparent); cursor: default; }
 button[aria-pressed="true"] { background: color-mix(in srgb, var(--hand) 22%, transparent); color: var(--hand); }
 button:focus-visible { outline: 2px solid var(--hand); outline-offset: -2px; }

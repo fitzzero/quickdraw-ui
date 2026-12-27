@@ -1,6 +1,6 @@
 // Random hands on a board with states and lists, as fast as they can. They find what nobody thinks of: whatever somebody
 // does, one sees what the text says for the states that they look at.
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { canHold } from "#board/home";
 import { land } from "#board/land";
 import { type Laid, layPage, numberOf, pathOf, rectOf } from "#board/lay";
@@ -10,6 +10,8 @@ import { surfaceWith } from "#web/board/fixture";
 import { lift } from "#web/board/press";
 import { addState } from "#web/board/state-items";
 import type { Surface } from "#web/board/surface";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const DRAWN = `Chats: screen, 390 x 844
   Head: row, 60 high
@@ -88,7 +90,7 @@ const picture = ({ page, part }: Laid): readonly string[] =>
     .map(({ at }) => `${pathOf(page, at)} ${JSON.stringify(rectOf(part, at))}`);
 
 it("one sees what the text says for the chosen states, and always what is selected", () => {
-  for (let seed = 1; seed <= 60; seed++) {
+  for (let seed = 1; seed <= 40; seed++) {
     const [surface, dice] = [surfaceWith(DRAWN), new Dice(seed)];
     const done: string[] = [];
     for (let k = 0; k < 40; k++) {

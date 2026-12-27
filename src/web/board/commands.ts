@@ -114,7 +114,7 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Grou
   if (!box && !words) {
     return undefined;
   }
-  const says = box ? nameOfPicked(surface, box.name) : (words?.says ?? "");
+  const name = box ? nameOfPicked(surface, box.name) : { says: words?.says ?? "" };
   const change = (): void =>
     picked === undefined ? field.change(noted ?? "") : field.write(picked, "", true);
   const what: Item = {
@@ -130,7 +130,7 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Grou
     onPress: () => onTop(surface),
   };
   return [
-    { icon: "name", says, isName: true, onPress: change },
+    { icon: "name", ...name, isName: true, onPress: change },
     what,
     saySomething(surface, field),
     gone(surface),
