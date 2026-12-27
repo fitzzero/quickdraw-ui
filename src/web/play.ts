@@ -5,7 +5,7 @@ import { open, type Opened, type Screen } from "#engine/screen";
 import { Arrival, type Place } from "#web/arrive";
 import { Faces } from "#web/faces";
 import { Hands, type Stage } from "#web/hands";
-import { newPainter, type WebPainter } from "#web/painter";
+import { isHidden, newPainter, type WebPainter } from "#web/painter";
 import { type Now, Picture, type Touched } from "#web/picture";
 import type { Filled, How, Options, Playing, Skin } from "#web/playing";
 import { Sheets } from "#web/sheets";
@@ -266,7 +266,7 @@ class Player implements Stage {
     // Phones have room for only a few of them. Where the browser draws, nobody needs one.
     clearTimeout(this.retry);
     this.retry = 0;
-    if (this.over.signal.aborted || this.painter || this.isPlain) {
+    if (this.over.signal.aborted || this.painter || this.isPlain || isHidden()) {
       return;
     }
     if (this.tries > 0) {

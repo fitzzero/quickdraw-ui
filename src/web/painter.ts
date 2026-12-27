@@ -221,14 +221,46 @@ function takePieces(
   gl.activeTexture(gl.TEXTURE0 + STORE);
   // For pictures only. It would multiply the table of places by its fourth number as well.
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  // However small a piece is, Firefox takes all of the canvas along, and needs many milliseconds for that. The few pixels
+  // alone take less than one. In other browsers, it's the other way round.
+  const context = isFirefox() ? store.getContext("2d") : null;
   for (const { u, v, wide, high } of fresh) {
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, u);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, v);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, u, v, wide, high, gl.RGBA, gl.UNSIGNED_BYTE, store);
+    if (context) {
+      const { data } = context.getImageData(u, v, wide, high);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, u, v, wide, high, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    } else {
+      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, u);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, v);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, u, v, wide, high, gl.RGBA, gl.UNSIGNED_BYTE, store);
+    }
   }
   gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
   gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+}
+
+const isFirefox = (): boolean => /Firefox\//.test(navigator.userAgent);
+let hides: boolean | undefined;
+/**
+ * People can let Firefox hide what a canvas contains, because that says something about their device. Then the graphics card
+ * gets something else than what was drawn, too, and each word would be a black bar. So there, a page has to stay HTML.
+ */
+export function isHidden(): boolean {
+  hides ??= isFirefox() && !isReadRight();
+  return hides;
+}
+/** Draws something small and looks whether it's still that. */
+function isReadRight(): boolean {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [2, 1];
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) {
+    return false;
+  }
+  context.fillStyle = "#f80";
+  context.fillRect(0, 0, 1, 1);
+  const { data } = context.getImageData(0, 0, 2, 1);
+  return [255, 136, 0, 255, 0, 0, 0, 0].every((color, k) => Math.abs(color - (data[k] ?? 0)) < 3);
 }
 
 /** A color as light. What one can see through has less of it. */
