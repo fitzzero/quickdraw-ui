@@ -2,6 +2,7 @@
 // it ships. It says what is wrong, where, and what to do instead: each thing once. It never throws,
 // because a fault in the data may cost a word, but never the page.
 import { wrongWords } from "#bones/resolve";
+import { isAway } from "#engine/beside";
 import { handsOf, type Part } from "#engine/given";
 import type { List } from "#engine/list";
 import type { Cell, Cells } from "#engine/page";
@@ -74,10 +75,11 @@ export function watch(say: (what: string) => void): Checks {
         );
       }
     },
-    picture: ({ list, isThere, away, x, y, w, h }, placeOf) => {
+    picture: (page, placeOf) => {
+      const { list, isThere, x, y, w, h } = page;
       const cell = list.cells[turn++ % list.cells.length];
       // An open menu whose button nobody sees can be anywhere, because nobody sees that either.
-      if (!cell || cell.rows || !isThere[cell.at] || away.size > 0) {
+      if (!cell || cell.rows || !isThere[cell.at] || isAway(page, cell.at)) {
         return;
       }
       const { at } = cell;

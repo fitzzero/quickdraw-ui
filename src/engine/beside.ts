@@ -95,7 +95,7 @@ export function homesOf(part: Part, at: number, numbers: readonly number[]): rea
   return homes.length === numbers.length ? homes : [];
 }
 /** Whether a box is in something that nobody sees right now, such as a menu whose own button is scrolled away. */
-function isAway(part: Part, at: number): boolean {
+export function isAway(part: Part, at: number): boolean {
   const cell = part.list.cells[at];
   return cell !== undefined && (part.away.has(at) || isAway(part, cell.up));
 }
