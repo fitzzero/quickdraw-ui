@@ -63,6 +63,11 @@ export function seenRect(
   const rect = rectOf(sheet.glide.part, at);
   return { ...rect, x: rect.x + sheet.at[0], y: rect.y + sheet.at[1] };
 }
+/** Whether nobody sees this box yet, because it only opens in a moment. */
+export function isAwaited({ sheets }: { readonly sheets: Sheets }, path: string): boolean {
+  const glide = sheets.all.find(({ name }) => name === path.split(".")[0])?.glide;
+  return glide?.isAwaited(numberOf(glide.goal.page, path)) === true;
+}
 /** Whether a page still says the same. A stroke makes it another object, also when that changes nothing. */
 export const saysSame = (one: Box | undefined, two: Box | undefined): boolean => isSame(one, two);
 

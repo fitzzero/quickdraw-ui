@@ -33,8 +33,7 @@ export function titlesOf(
   wideOf: (words: string) => number,
 ): readonly Title[] {
   const [x, y] = onPane(view, pane, at);
-  // They may go on beside their page, up to where the next one could begin.
-  const room = ((glide.part.w[0] ?? 0) + 24) * view.zoom;
+  const room = roomFor(glide) * view.zoom;
   if (room < LEAST || x > pane.wide || x + room < 0 || y < 0 || y - 30 > pane.high) {
     return [];
   }
@@ -53,6 +52,11 @@ export function titlesOf(
     }
   }
   return titles;
+}
+/** They may go on beside their page, up to where the next one could begin. While it opens, they are there already. */
+function roomFor({ part, goal }: Sheet["glide"]): number {
+  const [now, then] = [part.w[0] ?? 0, goal.part.w[0] ?? 0];
+  return part.isThere[0] ? Math.max(now, then) + 24 : 0;
 }
 /** So much of a name as there is room for. */
 function cut(name: string, room: number, wideOf: (words: string) => number): string {

@@ -40,7 +40,7 @@ export class Spread implements Scene {
     for (const sheet of sheets) {
       const { part } = sheet.glide;
       const rect = inPane(sheet, view, pane);
-      if (isIn(rect, pane)) {
+      if (part.isThere[0] && isIn(rect, pane)) {
         sheetOf.set(part, sheet);
         // A page lies on the board, so it has a shadow.
         shade(composer, rect, paint);
