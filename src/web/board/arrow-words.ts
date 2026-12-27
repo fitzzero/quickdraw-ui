@@ -1,0 +1,193 @@
+// Where the words of the arrows stand on the board. They are always as large, however far away one is. So for another
+// zoom they can have other places, but not while the view only moves.
+import { center, end, holds, type Point, type Rect, spanOf } from "#board/rect";
+import { onPane, rectOnPane } from "#board/view";
+import { HIGH, PAD, placeWords } from "#board/words-on-arrows";
+import { type Lead, leadsSeen, pagesOf } from "#web/board/arrows";
+import { seenRect } from "#web/board/sheets";
+import type { Surface } from "#web/board/surface";
+import { titleLetters } from "#web/board/titles";
+import { writtenOn } from "#web/board/written";
+
+/** From further away than this, one only sees the lines. */
+const READABLE = 0.3;
+/**
+ * So much larger or smaller the board can get before words look for another place. What is free from further away
+ * stays free on the way nearer, so it's always the next smaller step.
+ */
+const STEP = Math.log(1.05);
+const stepBelow = (zoom: number): number =>
+  Math.exp(Math.floor(Math.log(zoom) / STEP + 1e-9) * STEP);
+/** So far around all pages one still sees something when all of them are in sight: beside them, above and below. */
+const [SIDE, TOP, BOTTOM] = [24, 60, 14];
+
+interface Placed {
+  readonly leads: readonly Lead[];
+  readonly zoom: number;
+  readonly looks: Surface["looks"];
+  readonly sentences: Surface["sentences"]["all"];
+  /** What is written near them, in pixels of the window at this zoom. */
+  readonly written: readonly Rect[];
+  /** The middle of the words, on the board. */
+  readonly places: ReadonlyMap<string, Point>;
+}
+const placed = new WeakMap<Surface, Placed>();
+
+/** Where the words of the arrows stand in the window, by the names of the arrows. One without room isn't there. */
+export function wordsSeen(surface: Surface): ReadonlyMap<string, Rect> {
+  const { view, pane, led, hovered } = surface;
+  const leads = leadsSeen(surface);
+  const found = new Map<string, Rect>();
+  if (view.zoom < READABLE || leads.length === 0) {
+    return found;
+  }
+  const now = placesOf(surface, leads);
+  for (const lead of leads) {
+    const isMeant = lead.name === led || lead.name === hovered;
+    const at = now.places.get(lead.name) ?? (isMeant ? alone(surface, lead, now) : undefined);
+    if (at && lead.does !== "") {
+      const [[x, y], wide] = [onPane(view, pane, at), wideOf(surface, lead)];
+      found.set(lead.name, { x: x - wide / 2, y: y - HIGH / 2, wide, high: HIGH });
+    }
+  }
+  return found;
+}
+const wideOf = ({ looks }: Surface, { does }: Lead): number =>
+  looks.wideOf(does, titleLetters(looks.skin.words)) + PAD * 2;
+/** While the view goes somewhere by itself, what is free there counts already. So nothing jumps on the way. */
+function zoomFor({ view, goal, ahead }: Surface, before: Placed | undefined): number {
+  const there = goal ?? ahead;
+  const zoom = stepBelow(Math.min(view.zoom, there?.zoom ?? view.zoom));
+  return there && before && before.zoom <= view.zoom ? Math.max(before.zoom, zoom) : zoom;
+}
+function placesOf(surface: Surface, leads: readonly Lead[]): Placed {
+  const { looks, sentences } = surface;
+  const before = placed.get(surface);
+  const zoom = zoomFor(surface, before);
+  const isKnown =
+    before?.zoom === zoom &&
+    before.looks === looks &&
+    before.sentences === sentences.all &&
+    before.leads.length === leads.length &&
+    before.leads.every((lead, k) => lead === leads[k]);
+  if (isKnown) {
+    return before;
+  }
+  const written = writtenNear(surface, leads, zoom);
+  const pages = surface.sheets.all.map(({ name }) => ({
+    name,
+    rect: scaled(seenRect(surface, name) ?? { x: 0, y: 0, wide: 0, high: 0 }, zoom),
+  }));
+  const { x, y, wide, high } = spanOf(pages.map(({ rect }) => rect));
+  const seen = {
+    ...{ x: x - SIDE, y: y - TOP },
+    ...{ wide: wide + SIDE * 2, high: high + TOP + BOTTOM },
+  };
+  const places = new Map<string, Point>();
+  const words: Rect[] = [];
+  /** Those that one always sees come first. So their words stay when somebody looks at another page. */
+  for (const isAlways of [true, false]) {
+    // An arrow that says nothing here still has a line and a head.
+    const there = leads.filter((lead) => lead.isAlways || !isAlways);
+    const speakers = there.map(({ name, does, path, from, to, ...lead }) => {
+      const [home, goal] = pagesOf({ from, to });
+      return {
+        ...{ name, does: lead.isAlways === isAlways ? does : "" },
+        path: path.map(([left, top]): Point => [left * zoom, top * zoom]),
+        pages: pages.flatMap((page) => (home === goal && page.name === home ? [] : [page.rect])),
+      };
+    });
+    const own = placeWords(
+      speakers,
+      (does) => looks.wideOf(does, titleLetters(looks.skin.words)),
+      [...written, ...words],
+      seen,
+    );
+    for (const [k, rect] of own.entries()) {
+      if (rect) {
+        words.push(rect);
+        places.set(there[k]?.name ?? "", [center(rect, 0) / zoom, center(rect, 1) / zoom]);
+      }
+    }
+  }
+  const found = { leads, zoom, looks, sentences: sentences.all, written, places };
+  placed.set(surface, found);
+  return found;
+}
+const scaled = ({ x, y, wide, high }: Rect, by: number): Rect => ({
+  ...{ x: x * by, y: y * by, wide: wide * by, high: high * by },
+});
+/** What one can read on all pages that the words of these arrows could get to, and beside them. */
+function writtenNear(surface: Surface, leads: readonly Lead[], zoom: number): readonly Rect[] {
+  const { sheets, sentences, looks } = surface;
+  const reach = Math.max(...leads.map((lead) => wideOf(surface, lead))) + HIGH * 2;
+  const pieces = leads.flatMap((lead) => lead.pieces);
+  const near = sheets.all.filter(({ name }) => {
+    const page = seenRect(surface, name);
+    const by = reach / zoom;
+    return (
+      page &&
+      pieces.some(
+        (one) =>
+          one.x < end(page, 0) + by &&
+          one.y < end(page, 1) + by &&
+          end(one, 0) > page.x - by &&
+          end(one, 1) > page.y - by,
+      )
+    );
+  });
+  return [
+    ...near.flatMap((sheet) => {
+      const [left, top] = [sheet.at[0] * zoom, sheet.at[1] * zoom];
+      return writtenOn(sheet, zoom, looks).map((one) => ({
+        ...{ ...one, x: one.x + left, y: one.y + top },
+      }));
+    }),
+    ...sentences.all.map(({ rect }) => scaled(rect, zoom)),
+  ];
+}
+/** Nobody has room for its words. But the hand means this arrow, so they lie on top of others, or in its middle. */
+function alone({ looks }: Surface, lead: Lead, { zoom, written }: Placed): Point {
+  const letters = titleLetters(looks.skin.words);
+  const path = lead.path.map(([x, y]): Point => [x * zoom, y * zoom]);
+  const [rect] = placeWords([{ ...lead, path }], (does) => looks.wideOf(does, letters), written);
+  return rect
+    ? [center(rect, 0) / zoom, center(rect, 1) / zoom]
+    : [center(lead.piece, 0), center(lead.piece, 1)];
+}
+
+// --- finding them
+
+/** Where something is in the window, by its name: a box, or an arrow around its words, as large as its longest piece. */
+export function seenAt(surface: Surface, name: string): Rect | undefined {
+  const { view, pane } = surface;
+  const rect = seenRect(surface, name);
+  const lead = rect ? undefined : leadsSeen(surface).find((one) => one.name === name);
+  if (!lead) {
+    return rect && rectOnPane(view, pane, rect);
+  }
+  const seen = rectOnPane(view, pane, lead.piece);
+  const words = wordsSeen(surface).get(name) ?? seen;
+  const [x, y] = [center(words, 0) - seen.wide / 2, center(words, 1) - seen.high / 2];
+  return { ...seen, x, y };
+}
+/**
+ * The name of the arrow at this point of the window: by its words, or by its line, which can be so far away. Of several
+ * lines it's the nearest one.
+ */
+export function arrowNear(surface: Surface, at: Point, near: number): string | undefined {
+  for (const [name, rect] of wordsSeen(surface)) {
+    if (holds(rect, at, 2)) {
+      return name;
+    }
+  }
+  const [x, y] = surface.pointAt(at);
+  let [found, least]: [string | undefined, number] = [undefined, near / surface.view.zoom];
+  for (const { name, pieces } of near > 0 ? leadsSeen(surface) : []) {
+    for (const piece of pieces) {
+      const far = Math.max(piece.x - x, x - end(piece, 0), piece.y - y, y - end(piece, 1));
+      [found, least] = far <= least ? [name, far] : [found, least];
+    }
+  }
+  return found;
+}

@@ -61,7 +61,10 @@ export class Surface {
   choice: Choice | undefined;
   /** Whether one may draw here, or only look. */
   canDraw = true;
-  private looks: Looks;
+  /** How everything looks right now, and how wide words are. */
+  looks: Looks;
+  /** How much one sees of an arrow only because somebody else has just drawn it, from 0 to 1. */
+  shareOfNew: (name: string) => number = () => 0;
 
   constructor(wire: ConstructorParameters<typeof Strokes>[0], looks: Looks, ears: Ears) {
     this.looks = looks;

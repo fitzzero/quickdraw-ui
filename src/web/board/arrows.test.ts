@@ -1,15 +1,15 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { MEANS, widths } from "#board/fixture";
-import type * as Route from "#board/route";
 import { Room } from "#board/room";
+import type * as SideBySide from "#board/side-by-side";
 import { leadsSeen } from "#web/board/arrows";
 import type { Sheet } from "#web/board/sheets";
 import { Surface } from "#web/board/surface";
 
 /** For how many arrows somebody has looked for a way, each time. */
 const asked: number[] = [];
-vi.mock("#board/route", async (load) => {
-  const real = await load<typeof Route>();
+vi.mock("#board/side-by-side", async (load) => {
+  const real = await load<typeof SideBySide>();
   const routes: typeof real.routes = (all) => {
     asked.push(all.length);
     return real.routes(all);

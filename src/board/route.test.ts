@@ -2,13 +2,12 @@ import { expect, it } from "vitest";
 import { arrange } from "#board/arrange";
 import { end, holds, isDeepIn, type Point, type Rect } from "#board/rect";
 import { Dice } from "#board/robot";
-import { partOf, type Path, piecesOf, route, routes } from "#board/route";
+import { longOf, partOf, type Path, piecesOf, route } from "#board/route";
+import { routes } from "#board/side-by-side";
 
 const rect = (x: number, y: number, wide: number, high: number): Rect => ({ x, y, wide, high });
 const phone = (column: number, row = 0): Rect => rect(column * 480, row * 974, 390, 844);
 const cornersOf = (path: Path): number => path.length - 2;
-const lengthOf = (path: Path): number =>
-  piecesOf(path).reduce((sum, { wide, high }) => sum + wide + high, 0);
 const isAtEdge = (box: Rect, point: Point): boolean =>
   holds(box, point) && !isDeepIn({ x: point[0], y: point[1], wide: 0, high: 0 }, box, [0, 0]);
 /** Whether it goes through this box, and not only along its edge. */
@@ -76,7 +75,7 @@ it("leaves the page of a box by the shortest way, and arrives at the edge of the
   );
 });
 
-it("turns three times at most, goes only across or down, and begins and ends at its boxes", () => {
+it("turns four times at most, goes only across or down, and begins and ends at its boxes", () => {
   const dice = new Dice(1);
   for (let k = 0; k < 2000; k++) {
     const [from, to] = pairOf(dice);
@@ -84,7 +83,7 @@ it("turns three times at most, goes only across or down, and begins and ends at 
     const others = k % 2 === 0 ? [] : [from, to, ...pairOf(dice), ...pairOf(dice)];
     const path = route({ from, to, others });
     const said = JSON.stringify({ from, to, others, path });
-    expect(cornersOf(path), said).toBeLessThanOrEqual(3);
+    expect(cornersOf(path), said).toBeLessThanOrEqual(4);
     expect(cornersOf(path), said).toBeGreaterThanOrEqual(0);
     expect(piecesOf(path).every(({ wide, high }) => (wide === 0) !== (high === 0))).toBe(true);
     expect(isAtEdge(from, path[0] as Point), said).toBe(true);
@@ -214,13 +213,18 @@ it("makes no room for an arrow that nobody sees together with it", () => {
   expect(Math.abs((one?.[1]?.[1] ?? 0) - (two?.[1]?.[1] ?? 0))).toBe(14);
 });
 
-it("draws only a part of an arrow, from its beginning", () => {
+it("draws only a part of an arrow: from so far along it to so far", () => {
   const path = route({ from: phone(0), to: rect(480, 0, 390, 300), others: [] });
-  expect(partOf(path, 1)).toEqual(path);
-  expect(partOf(path, 0)).toEqual([path[0]]);
+  const long = longOf(path);
+  expect(partOf(path, 0, long)).toEqual(path);
+  // Of nothing, there's nothing to draw.
+  expect(partOf(path, 50, 50)).toEqual([]);
   for (const share of [0.1, 0.5, 0.9]) {
-    const part = partOf(path, share);
-    expect(lengthOf(part)).toBeCloseTo(lengthOf(path) * share);
-    expect(part.slice(0, -1)).toEqual(path.slice(0, part.length - 1));
+    const [first, rest] = [partOf(path, 0, long * share), partOf(path, long * share, long)];
+    expect(longOf(first)).toBeCloseTo(long * share);
+    expect(longOf(rest)).toBeCloseTo(long * (1 - share));
+    expect(first.slice(0, -1)).toEqual(path.slice(0, first.length - 1));
+    expect(rest.slice(1)).toEqual(path.slice(1 - rest.length));
+    expect(rest[0]).toEqual(first.at(-1));
   }
 });

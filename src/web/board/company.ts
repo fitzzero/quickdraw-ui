@@ -42,7 +42,10 @@ export class Company {
       },
       fly: () => this.teller.rest(),
     });
-    surface.strokes.drew = (stroke) => this.following.drew(stroke);
+    surface.strokes.drew = (stroke) => {
+      this.others.drew(stroke);
+      this.following.drew(stroke);
+    };
     this.bubbles = new Bubbles(surface, field, panel, this.following.people.element);
     // One can press what they say, so that lies above their names.
     panel.addBelow(this.others.element);

@@ -1,8 +1,9 @@
 // Everybody else at this board, each in a color of their own.
 import type { Follow } from "#board/strokes";
 import { keyOf } from "#board/whereabouts";
-import type { Hand, Who, Wire } from "#board/wire";
+import type { Hand, Stroke, Who, Wire } from "#board/wire";
 import type { Color } from "#skin/skin";
+import { Fresh } from "#web/board/fresh";
 import { Other, QUIET } from "#web/board/other";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
@@ -29,6 +30,8 @@ export class Others {
   /** Everybody who has ever come, the first one first. So nobody has another place in the row after a break. */
   private readonly known = new Map<string, Who>();
   private readonly leave: () => void;
+  /** The arrows that they have just drawn. */
+  private readonly fresh: Fresh;
   /** Which color somebody has, by `Who.id`. Whoever was here before keeps it. */
   private readonly shades = new Map<string, number>();
   private colors: readonly Color[] = [0];
@@ -36,6 +39,8 @@ export class Others {
 
   constructor(wire: Wire, surface: Surface, heard: Heard) {
     [this.surface, this.heard] = [surface, heard];
+    this.fresh = new Fresh(surface.ears.wake);
+    surface.shareOfNew = (name) => this.fresh.shareOf(name);
     this.element.className = "others";
     this.element.setAttribute("aria-hidden", "true");
     this.leave = wire.hands(({ by, page, ...hand }) => {
@@ -90,15 +95,21 @@ export class Others {
     this.colors = colors;
   }
 
+  /** Somebody has drawn, and it's on the board. */
+  drew(stroke: Stroke): void {
+    this.fresh.drew(stroke);
+  }
   follow(to: Follow): void {
+    this.fresh.follow(to);
     for (const one of this.all.values()) {
       one.follow(to);
     }
   }
-  /** One moment later. Says whether anybody is still on their way. */
+  /** One moment later. Says whether anybody is still on their way, or something that they have drawn on its way out. */
   step(milliseconds: number): boolean {
     const share = 1 - Math.exp(-milliseconds / PACE);
-    return [...this.all.values()].map((one) => one.step(share)).includes(true);
+    const moves = [...this.all.values()].map((one) => one.step(share));
+    return [this.fresh.step(milliseconds), ...moves].includes(true);
   }
   place(): void {
     for (const one of this.all.values()) {
@@ -111,6 +122,7 @@ export class Others {
     }
   }
   close(): void {
+    this.fresh.close();
     clearTimeout(this.timer);
     this.leave();
   }

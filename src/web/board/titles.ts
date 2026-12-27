@@ -25,29 +25,46 @@ const LEAST = 26;
 export const TAB = 6;
 const BETWEEN = 8;
 
+type Named = Pick<Sheet, "name" | "glide" | "tops">;
+/** They may go on beside their page, up to where the next one could begin. */
+const roomOf = ({ glide }: Named, zoom: number): number => ((glide.part.w[0] ?? 0) + 24) * zoom;
 /** Nothing comes back for a page that is too small, or out of sight. */
 export function titlesOf(
-  { name, at, glide, tops }: Pick<Sheet, "name" | "at" | "glide" | "tops">,
+  sheet: Named & Pick<Sheet, "at">,
   view: View,
   pane: Pane,
   wideOf: (words: string) => number,
 ): readonly Title[] {
-  const [x, y] = onPane(view, pane, at);
-  // They may go on beside their page, up to where the next one could begin.
-  const room = ((glide.part.w[0] ?? 0) + 24) * view.zoom;
-  if (room < LEAST || x > pane.wide || x + room < 0 || y < 0 || y - 30 > pane.high) {
+  const [x, y] = onPane(view, pane, sheet.at);
+  const isOut = x > pane.wide || x + roomOf(sheet, view.zoom) < 0 || y < 0 || y - 30 > pane.high;
+  return isOut
+    ? []
+    : titlesAbove(sheet, view.zoom, wideOf).map((title) => {
+        const { rect } = title;
+        return { ...title, rect: { ...rect, x: rect.x + x, y: rect.y + y } };
+      });
+}
+/** The same by the upper left corner of the page, wherever that is. */
+export function titlesAbove(
+  sheet: Named,
+  zoom: number,
+  wideOf: (words: string) => number,
+): readonly Title[] {
+  const { name, tops } = sheet;
+  const room = roomOf(sheet, zoom);
+  if (room < LEAST) {
     return [];
   }
   const titles: Title[] = [];
-  let left = x;
+  let left = 0;
   for (const path of [name, ...tops]) {
     const isPage = titles.length === 0;
     // With something on top, the name of the page leaves half of the room to that.
-    const own = isPage && tops.length > 0 ? room / 2 : x + room - left;
+    const own = isPage && tops.length > 0 ? room / 2 : room - left;
     if (own >= LEAST) {
       const words = cut(isPage ? name : nameIn(path), own, wideOf);
       const wide = Math.min(wideOf(words), own);
-      const rect = { x: left, y: y - ABOVE - LETTERS.line, wide, high: LETTERS.line };
+      const rect = { x: left, y: -ABOVE - LETTERS.line, wide, high: LETTERS.line };
       titles.push({ path, words, rect });
       left += wide + BETWEEN + TAB * (isPage ? 1 : 2);
     }
