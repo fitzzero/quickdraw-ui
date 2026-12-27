@@ -1,7 +1,7 @@
 // What every look in garden/ has to hold, whoever made it. Whatever doesn't comes back as a sentence that says what to
 // change. `bun run look` prints them, and the browser tests want none.
 import { readdirSync } from "node:fs";
-import type { Locator, Page, test, TestInfo } from "playwright/test";
+import { expect, type Locator, type Page, type test, type TestInfo } from "playwright/test";
 import type { Hatch } from "../demo/garden/main";
 import type { State } from "../demo/garden/screen";
 import { expectSame } from "./pictures";
@@ -49,10 +49,27 @@ export interface Asked {
 }
 /** What `window` is in the lab's page. */
 export type Hatched = Window & Hatch;
+/**
+ * Nothing there looks otherwise below the mouse, on a desk or on a phone. Firefox needs a window for WebGL, and the
+ * mouse of that screen can rest on the page as well.
+ */
+export const goAside = (page: Page): Promise<void> => page.mouse.move(200, 5);
+/**
+ * Puts the mouse on a box, until the page has heard of it. Playwright's own `hover` waits for two frames before that, and
+ * on a busy machine, Firefox takes longer for them than a test waits.
+ */
+export async function goTo(page: Page, box: Locator): Promise<void> {
+  const { x = 0, y = 0, width = 0, height = 0 } = (await box.boundingBox()) ?? {};
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await expectBelow(box, true);
+}
+export const expectBelow = (box: Locator, isBelow: boolean): Promise<void> =>
+  expect.poll(() => box.evaluate((one) => one.matches(":hover"))).toBe(isBelow);
 /** Shows the garden as somebody sees it at that moment. It's loaded only once for each window. */
 export async function openLook(page: Page, asked: Asked, isPlain: boolean): Promise<void> {
   const { look, light, moment, text = 1 } = asked;
   await page.setViewportSize(SIZES[moment.on]);
+  await goAside(page);
   await page.emulateMedia({ colorScheme: light, reducedMotion: "reduce" });
   if (!page.url().includes("/garden/")) {
     await page.goto(`/garden/index.html?look=${look}${isPlain ? "&plain" : ""}`);
@@ -102,6 +119,20 @@ export const arrive = (page: Page, takes = 140): Promise<void> =>
  * fraction.
  */
 export const LOOSE = { plain: 8, close: 90 };
+/** On a busy machine, a window of Firefox goes on showing older pictures of a canvas for a second. HTML is never old. */
+const isLate = (page: Page): boolean =>
+  page.context().browser()?.browserType().name() === "firefox";
+/** Waits until the engine's picture is this one, which the browser has drawn. */
+export async function expectSoon(
+  page: Page,
+  info: TestInfo,
+  html: Buffer,
+  take = (): Promise<Buffer> => page.screenshot(),
+): Promise<void> {
+  const isThere = async (): Promise<void> =>
+    expectSame(page, info, { html, engine: await take() }, LOOSE);
+  await expect(isThere).toPass({ timeout: 10_000 });
+}
 /** So far around a box, its light can be seen. */
 const REACH = 80;
 /**
@@ -119,11 +150,18 @@ export async function expectBoth(page: Page, info: TestInfo, box?: Locator): Pro
   };
   const take = (): Promise<Buffer> => page.screenshot(box ? { clip } : {});
   const engine = await take();
-  await page.evaluate(() => (window as unknown as Hatched).setPlain(true));
+  await setPlain(page, true);
   const html = await take();
-  await page.evaluate(() => (window as unknown as Hatched).setPlain(false));
-  await expectSame(page, info, { html, engine }, LOOSE);
+  await setPlain(page, false);
+  if (isLate(page)) {
+    await expectSoon(page, info, html, take);
+  } else {
+    await expectSame(page, info, { html, engine }, LOOSE);
+  }
 }
+/** Lets the browser draw the page, or the engine again. */
+export const setPlain = (page: Page, isPlain: boolean): Promise<void> =>
+  page.evaluate((is) => (window as unknown as Hatched).setPlain(is), isPlain);
 
 /** What somebody does with their hand. In CSS, a box asks for that, and here all of them say yes at once. */
 const HANDS = {

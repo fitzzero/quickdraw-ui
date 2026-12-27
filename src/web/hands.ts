@@ -55,6 +55,10 @@ export class Hands {
       this.over(pointerType === "touch" ? null : target),
     );
     on("pointerleave", () => this.over(null));
+    if (matchMedia("(hover: hover)").matches) {
+      // The mouse may have rested on a box since before this page was ours, and no browser says that again.
+      this.over([...root.querySelectorAll(":hover")].at(-1) ?? null);
+    }
     on("focusin", ({ target }) => this.focus(target, true));
     on("focusout", ({ target }) => this.focus(target, false));
     on("compositionstart", ({ target }) => {

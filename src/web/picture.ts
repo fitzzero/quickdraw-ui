@@ -17,6 +17,13 @@ export interface Now {
   readonly high: number;
   readonly time: number;
 }
+/** What a hand does right now. */
+export interface Touched {
+  /** The mouse is on these boxes, from the inside out. */
+  readonly hovered: readonly Spot[];
+  /** Somebody holds down this one. */
+  readonly held: Spot | undefined;
+}
 /** What a page needs in the skin that it has on. */
 interface Dressed {
   readonly ruler: WebRuler;
@@ -30,8 +37,7 @@ export class Picture implements Scene {
   private readonly composer = new Composer(this);
   private own: Dressed;
   private drawn = new WeakMap<Part, Drawn>();
-  private held: Spot | undefined;
-  private hovered: readonly Spot[] = [];
+  private touched: Touched;
   private isLaidOut = false;
   /** The rows of long lists that were laid out since then. */
   private done = new WeakSet<Part>();
@@ -46,17 +52,17 @@ export class Picture implements Scene {
   /** On that way, every box counts, and also rows that are a bit out of sight. */
   private isWhole = false;
 
-  constructor(twin: Twin, density: number) {
-    this.twin = twin;
+  constructor(twin: Twin, density: number, touched: Touched) {
+    [this.twin, this.touched] = [twin, touched];
     this.scale = density * twin.zoom;
     this.pictures = new Pictures(twin.root, density, twin.zoom);
     this.own = this.dress();
   }
   private dress(): Dressed {
-    const { twin, pictures } = this;
+    const { twin, pictures, touched } = this;
     const { skin } = twin.page;
     const [ruler, dresser] = [newRuler(twin), skin.flesh?.newDresser(skin.paper)];
-    dresser?.touch(this.hovered, this.held);
+    dresser?.touch(touched.hovered, touched.held);
     return { ruler, dresser, pen: { ...newPen(twin, ruler, pictures, skin), dresser } };
   }
   /** Something still moves by itself, so there has to be another picture. */
@@ -74,29 +80,22 @@ export class Picture implements Scene {
   move(): void {
     this.isLaidOut = false;
   }
-  /** Somebody holds down this box, or none. Says whether that's another one than before. */
-  hold(spot: Spot | undefined): boolean {
-    const { held } = this;
-    if (held?.part === spot?.part && held?.at === spot?.at) {
-      return false;
-    }
-    this.held = spot;
-    this.own.dresser?.touch(this.hovered, spot);
-    for (const one of [held, spot]) {
-      if (one) {
-        this.redraw(one.part);
+  /** A hand does something else now. Says whether one sees that. */
+  touch(touched: Touched): boolean {
+    const [before, { held }] = [this.touched.held, touched];
+    this.touched = touched;
+    const parts = new Set(this.own.dresser?.touch(touched.hovered, held));
+    if (before?.part !== held?.part || before?.at !== held?.at) {
+      for (const spot of [before, held]) {
+        if (spot) {
+          parts.add(spot.part);
+        }
       }
     }
-    return true;
-  }
-  /** The mouse is on these boxes, from the inside out. Says whether one sees that. */
-  hover(spots: readonly Spot[]): boolean {
-    this.hovered = spots;
-    const parts = this.own.dresser?.touch(spots, this.held) ?? [];
     for (const part of parts) {
       this.redraw(part);
     }
-    return parts.length > 0;
+    return parts.size > 0;
   }
 
   draw(painter: WebPainter, now: Now): void {
@@ -179,8 +178,8 @@ export class Picture implements Scene {
   // --- what the composer asks
 
   drawnOf(part: Part): Drawn {
-    const { drawn, held, twin } = this;
-    const { pen, dresser } = this.own;
+    const { drawn, twin } = this;
+    const [{ pen, dresser }, { held }] = [this.own, this.touched];
     const now = drawn.get(part) ?? newDrawn();
     drawn.set(part, now);
     if (now.moves !== part.moves || now.since < pen.gone()) {

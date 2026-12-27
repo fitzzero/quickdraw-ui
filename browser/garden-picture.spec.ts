@@ -1,16 +1,21 @@
 // Nobody should notice who draws a look: the engine's picture lies exactly on what the browser draws, for every box
 // that somebody can see, and for whatever a hand does with it.
-import { test } from "playwright/test";
+import { write } from "@fitzzero/quickdraw-ui/twin";
+import { expect, test } from "playwright/test";
+import { chatsWith } from "../demo/garden/screen";
+import Quickdraw from "../garden/quickdraw";
 import {
   arrive,
   type Asked,
   expectBoth,
+  goTo,
   hasNight,
   type Hatched,
   LOOKS,
   momentsOf,
   openLook,
   QUICK,
+  SIZES,
 } from "./looks";
 
 // Both pictures are kept when they differ, and a trace would take longer than the test.
@@ -59,7 +64,7 @@ for (const look of LOOKS) {
       app.getByRole("link", { name: "Game" }),
     ];
     for (const box of boxes) {
-      await box.hover();
+      await goTo(page, box);
       await arrive(page);
       await expectBoth(page, info, box);
       await page.mouse.down();
@@ -71,3 +76,40 @@ for (const look of LOOKS) {
     }
   });
 }
+
+test("the engine knows of a mouse that has rested on a box since before it was there", async ({
+  page,
+  deviceScaleFactor,
+}, info) => {
+  test.skip(deviceScaleFactor !== 1, "A hand looks the same there");
+  const chats = chatsWith(24, () => () => undefined);
+  const { head, body } = write(
+    chats.show(chats.start(), () => undefined),
+    Quickdraw,
+  );
+  // The HTML is there first, as a build writes it. Our code only comes when the mouse rests.
+  await page.route("**/garden/index.html*", async (route) => {
+    const response = await route.fetch();
+    const html = (await response.text())
+      .replace("</head>", `${head}</head>`)
+      .replace('<div id="app"></div>', `<div id="app" class="qd">${body}</div>`);
+    await route.fulfill({ response, body: html });
+  });
+  let letIn = (): void => undefined;
+  const rests = new Promise<void>((then) => {
+    letIn = then;
+  });
+  await page.route("**/main.js", async (route) => {
+    await rests;
+    await route.continue();
+  });
+  await page.setViewportSize(SIZES.desk);
+  await page.goto("/garden/index.html?look=quickdraw", { waitUntil: "commit" });
+  const app = page.locator("#app");
+  const box = app.getByRole("button", { name: /^Harbour picnic 3/ });
+  await expect(box).toBeVisible();
+  await goTo(page, box);
+  letIn();
+  await expect(app.locator("canvas")).toBeVisible();
+  await expectBoth(page, info, box);
+});

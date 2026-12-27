@@ -8,7 +8,7 @@ import { open, type Opened, type Screen } from "#engine/screen";
 import { inDark, inLight, type Skin } from "#skin/skin";
 import { Hands, type Stage } from "#web/hands";
 import { newPainter, type WebPainter } from "#web/painter";
-import { type Now, Picture } from "#web/picture";
+import { type Now, Picture, type Touched } from "#web/picture";
 import { Sheets } from "#web/sheets";
 import { type Spot, Twin } from "#web/twin";
 
@@ -71,6 +71,7 @@ const begin =
 /** So many rows of a long list come with each frame in which nothing else happens. */
 const MORE = 6;
 
+const NOBODY: Touched = { hovered: [], held: undefined };
 class Player implements Stage {
   twin: Twin;
   private readonly root: HTMLElement;
@@ -101,6 +102,8 @@ class Player implements Stage {
   private typed: Spot | undefined;
   private painter: WebPainter | undefined;
   private picture: Picture | undefined;
+  /** What a hand does. Every new picture hears of it from here, because a browser says it only once. */
+  private touched = NOBODY;
   /** The page looks different than in the last picture. */
   private isDue = true;
   private isPlain: boolean;
@@ -199,6 +202,8 @@ class Player implements Stage {
     this.sheets.close();
     this.root.replaceChildren(this.canvas);
     this.twin = this.open(page);
+    // Its boxes are others, and a browser says anew what the mouse is on.
+    this.touched = NOBODY;
     this.sheets.color(!this.isDrawn);
     this.renew();
   }
@@ -229,13 +234,15 @@ class Player implements Stage {
     this.picture?.redraw(part);
     this.draw();
   }
-  hold(spot: Spot | undefined): void {
-    if (this.picture?.hold(spot)) {
-      this.draw();
-    }
+  hold(held: Spot | undefined): void {
+    this.touch({ ...this.touched, held });
   }
-  hover(spots: readonly Spot[]): void {
-    if (this.picture?.hover(spots)) {
+  hover(hovered: readonly Spot[]): void {
+    this.touch({ ...this.touched, hovered });
+  }
+  private touch(touched: Touched): void {
+    this.touched = touched;
+    if (this.picture?.touch(touched)) {
       this.draw();
     }
   }
@@ -334,7 +341,7 @@ class Player implements Stage {
     const made = `${density} ${zoom}`;
     if (!this.picture || this.made !== made) {
       this.picture?.close();
-      this.picture = new Picture(twin, density);
+      this.picture = new Picture(twin, density, this.touched);
       this.made = made;
     }
     this.fit(density * zoom);

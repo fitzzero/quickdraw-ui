@@ -1,7 +1,17 @@
 // One page, three looks. Each of them has to be the same page: with the same boxes at the same places to each other,
 // and everything on it does what it did before. And nobody should notice who draws it.
 import { expect, type Locator, type Page, test } from "playwright/test";
-import { arrive, expectBoth, type Hatched, LOOKS, MOMENTS, openLook, QUICK, SIZES } from "./looks";
+import {
+  arrive,
+  expectBoth,
+  goAside,
+  type Hatched,
+  LOOKS,
+  MOMENTS,
+  openLook,
+  QUICK,
+  SIZES,
+} from "./looks";
 
 test.use(QUICK);
 test.beforeEach(({ page }) => {
@@ -31,6 +41,7 @@ async function openGarden(
   }: { size?: keyof typeof SIZES; isPlain?: boolean; more?: string } = {},
 ): Promise<void> {
   await page.setViewportSize(SIZES[size]);
+  await goAside(page);
   await page.goto(`/garden/index.html?look=${look}${isPlain ? "&plain" : ""}${more}`);
   if (isPlain) {
     await expect(app(page).getByRole("heading").first()).toBeVisible();
