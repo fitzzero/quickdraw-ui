@@ -1,6 +1,8 @@
 // The tree: one drawing as plain data. Layout, painter, board and running code read nothing
 // else. Every notation is written from it and read back into it.
 
+/** The parts of a back end. */
+export const BACK_END = ["service", "database", "files", "queue", "job", "external"] as const;
 /** What a box can be: a screen, something on a screen, or a part of a back end. */
 export const KINDS = [
   "screen",
@@ -12,17 +14,16 @@ export const KINDS = [
   "field",
   "toggle",
   "model",
-  "service",
-  "database",
-  "files",
-  "queue",
-  "job",
-  "external",
+  ...BACK_END,
 ] as const;
 export type Kind = (typeof KINDS)[number];
+export const isPart = (kind: Kind | undefined): boolean => BACK_END.some((one) => one === kind);
 /** What somebody can use. */
 export const isUsed = (kind: Kind | undefined): boolean =>
   kind === "button" || kind === "link" || kind === "field" || kind === "toggle";
+/** What shows words of its own, and not its name. */
+export const speaks = (kind: Kind | undefined): boolean =>
+  isUsed(kind) || kind === "title" || kind === "text";
 
 /** `middle` alone names both directions. Every other place says one or both by name. */
 export const PLACES = [

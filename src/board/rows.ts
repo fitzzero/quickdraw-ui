@@ -3,7 +3,7 @@
 import { arrange } from "#board/arrange";
 import type { ActiveNote } from "#board/beside";
 import { linesOf } from "#board/letters";
-import { end, meet, type Point, type Rect, spanOf } from "#board/rect";
+import { center, end, meet, type Point, type Rect, spanOf } from "#board/rect";
 import type { Tree } from "#bones/tree";
 
 export interface Size {
@@ -29,6 +29,12 @@ export interface Spot extends Rect {
   x: number;
   y: number;
   readonly note?: ActiveNote;
+}
+
+export interface RowCluster {
+  readonly head?: Spot;
+  readonly pages: readonly Spot[];
+  readonly notes: Spot[];
 }
 
 export function wordsSize(says: string): Size {
@@ -79,7 +85,13 @@ export function laySpots(lies: Lies): Spot[] {
 
 export const rowsOf = (lies: Lies): readonly BoardRow[] => rowsFromSpots(laySpots(lies));
 
-export function rowsFromSpots(spots: readonly Spot[]): readonly BoardRow[] {
+export const rowsFromSpots = (spots: readonly Spot[]): readonly BoardRow[] =>
+  clusterRows(spots).map(({ head, pages }) => {
+    const ordered = pages.map((p) => p.key);
+    return head?.note ? { says: head.note.says, pages: ordered } : { pages: ordered };
+  });
+
+export function clusterRows(spots: readonly Spot[]): readonly RowCluster[] {
   const pages = spots.filter((s) => !s.note);
   const words = spots.filter((s) => s.note !== undefined);
   const rows: Spot[][] = [];
@@ -93,15 +105,14 @@ export function rowsFromSpots(spots: readonly Spot[]): readonly BoardRow[] {
   }
   rows.sort((a, b) => spanOf(a).y - spanOf(b).y || spanOf(a).x - spanOf(b).x);
   const used = new Set<string>();
-  return rows.map((row, i) => {
-    const prevY = i > 0 ? end(spanOf(rows[i - 1] ?? row), 1) : -Infinity;
-    const head = headingFor(spanOf(row), words, pages, used, prevY);
-    if (head) {
-      used.add(head.key);
-    }
-    const ordered = [...row].sort((a, b) => a.x - b.x || a.y - b.y).map((p) => p.key);
-    return head?.note ? { says: head.note.says, pages: ordered } : { pages: ordered };
+  const heads = matchHeadings(rows, words, pages, used);
+  const clusters: RowCluster[] = rows.map((row, i) => {
+    const head = heads[i];
+    const ordered = [...row].sort((a, b) => a.x - b.x || a.y - b.y);
+    return head ? { head, pages: ordered, notes: [head] } : { pages: ordered, notes: [] };
   });
+  attachNotes(clusters, words, used);
+  return clusters;
 }
 
 export const sayRows = (rows: readonly BoardRow[]): string =>
@@ -111,29 +122,72 @@ export const sayRows = (rows: readonly BoardRow[]): string =>
     )
     .join("\n");
 
-function headingFor(
-  b: Rect,
+function attachNotes(
+  clusters: readonly RowCluster[],
   words: readonly Spot[],
-  pages: readonly Spot[],
-  used: ReadonlySet<string>,
-  prevY: number,
-): Spot | undefined {
-  let left: [Spot, number] | undefined;
-  let above: [Spot, number] | undefined;
-  for (const w of words) {
-    if (used.has(w.key)) {
-      continue;
-    }
-    const dl = leftScore(w, b, pages);
-    if (dl !== undefined && (!left || dl < left[1])) {
-      left = [w, dl];
-    }
-    const da = aboveScore(w, b, prevY);
-    if (da !== undefined && (!above || da < above[1])) {
-      above = [w, da];
+  used: Set<string>,
+): void {
+  for (let pass = 0; pass < 2; pass++) {
+    for (const w of words) {
+      if (used.has(w.key)) {
+        continue;
+      }
+      const best = nearestCluster(w, clusters);
+      if (best) {
+        best.notes.push(w);
+        used.add(w.key);
+      }
     }
   }
-  return left?.[0] ?? above?.[0];
+}
+
+function nearestCluster(w: Spot, clusters: readonly RowCluster[]): RowCluster | undefined {
+  let best: [RowCluster, number] | undefined;
+  for (const c of clusters) {
+    for (const p of [...c.pages, ...c.notes]) {
+      const gx = Math.max(0, p.x - end(w, 0), w.x - end(p, 0));
+      const gy = Math.max(0, p.y - end(w, 1), w.y - end(p, 1));
+      if ((gy === 0 && gx <= 80) || (gx <= 24 && gy <= 64)) {
+        const score = gx + gy + Math.abs(center(w, 0) - center(p, 0)) * 0.0001;
+        if (!best || score < best[1]) {
+          best = [c, score];
+        }
+      }
+    }
+  }
+  return best?.[0];
+}
+
+function matchHeadings(
+  rows: readonly (readonly Spot[])[],
+  words: readonly Spot[],
+  pages: readonly Spot[],
+  used: Set<string>,
+): readonly (Spot | undefined)[] {
+  const candidates: (readonly [rowAt: number, word: Spot, score: number])[] = [];
+  for (const [i, row] of rows.entries()) {
+    const b = spanOf(row);
+    const prevY = i > 0 ? end(spanOf(rows[i - 1] ?? row), 1) : -Infinity;
+    for (const w of words) {
+      const dl = leftScore(w, b, pages);
+      if (dl !== undefined) {
+        candidates.push([i, w, dl]);
+      }
+      const da = aboveScore(w, b, prevY);
+      if (da !== undefined) {
+        candidates.push([i, w, 100_000 + da]);
+      }
+    }
+  }
+  candidates.sort((a, b) => a[2] - b[2]);
+  const out: (Spot | undefined)[] = Array.from({ length: rows.length });
+  for (const [rowAt, word] of candidates) {
+    if (out[rowAt] === undefined && !used.has(word.key)) {
+      out[rowAt] = word;
+      used.add(word.key);
+    }
+  }
+  return out;
 }
 
 function leftScore(w: Rect, b: Rect, pages: readonly Spot[]): number | undefined {
@@ -150,7 +204,7 @@ function leftScore(w: Rect, b: Rect, pages: readonly Spot[]): number | undefined
 
 function aboveScore(w: Rect, b: Rect, prevY: number): number | undefined {
   const gy = b.y - end(w, 1);
-  return gy >= -8 && gy <= 140 && w.y >= prevY && end(w, 0) >= b.x - 40 && w.x <= end(b, 0) + 40
-    ? gy * 2 + Math.abs(w.x - b.x) * 0.25
-    : undefined;
+  const ok =
+    gy >= -8 && gy <= 64 && gy < w.y - prevY && end(w, 0) >= b.x - 40 && w.x <= end(b, 0) + 40;
+  return ok ? gy * 2 + Math.abs(w.x - b.x) * 0.25 : undefined;
 }

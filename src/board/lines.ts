@@ -1,13 +1,23 @@
 // Reads the lines in which an agent says where pages and sentences stand on a board, passes all
 // drawing lines on to `change` with their line numbers untouched, and keeps everything apart.
-import { center, end, other, type Point, type Rect, size, start, type Way } from "#board/rect";
+import { type Point, type Rect, size } from "#board/rect";
 import { laySpots, type Lies, rowsFromSpots, type Spot, wordsSize } from "#board/rows";
-import { PAGE_GAP, WORDS_GAP } from "#board/view";
+import {
+  type Axis,
+  BELOW,
+  BELOW_AXIS,
+  BESIDE,
+  DIRS,
+  hitGap,
+  moveBy,
+  settle,
+  WORD_X,
+} from "#board/settle";
 import type { Beside, Note } from "#board/wire";
 import { change } from "#bones/change";
 import { type Ask, asksIn } from "#bones/lines";
 import { readArrow, rowsIn, type WrongLine } from "#bones/text";
-import { isSame } from "#bones/tree";
+import { type Box, entries, isSame, type Tree } from "#bones/tree";
 import { bare, head, nearestOf, readFact, split } from "#bones/words";
 
 export type Wrong = WrongLine;
@@ -19,40 +29,29 @@ export interface ToldBoard {
   readonly others: string;
 }
 
-const [BESIDE, BELOW, WORD_X, WORD_Y] = [90, 130, 64, 48];
-const NOTE_GAP: Point = [16, 12];
-const NOTE_STEP: Point = [24, 16];
-type Axis = readonly [way: Way, sign: 1 | -1, name: string];
-const BELOW_AXIS: Axis = [1, 1, "below"];
-const DIRS: readonly Axis[] = [
-  [0, 1, "right of"],
-  [0, -1, "left of"],
-  BELOW_AXIS,
-  [1, -1, "above"],
-];
-type Ctx = readonly [spots: Spot[], newId: () => string];
+const SIDE_LEAD = /^(?:to the\s+(?=right of\b|left of\b)|\d+(?:\.\d+)?(?: ?px)?\s+)/i;
+const BOARD_SIDE = new RegExp(
+  `^(?:${SIDE_LEAD.source.slice(1)})?(?:right of|left of|above|below)(?:\\s+.*)?$`,
+  "i",
+);
+const TOP_LEVEL = /^(?:(?:into|in|to|at|on) )?(?:the )?top level$/i;
+
+type MovedMap = ReadonlyMap<string, string> | undefined;
+type Ctx = readonly [spots: Spot[], fresh: Set<Spot>, moved: MovedMap, newId: () => string];
 
 /** Takes the lines about the board. The others go on to `change`, and keep their numbers. */
 export function tellBoard(lies: Lies, lines: string, newId: () => string): ToldBoard {
-  const asks = asksIn(lines).filter(
-    ({ said, below }: Ask) =>
-      below.length === 0 &&
-      !readArrow(said) &&
-      (/^(?:line\s+up|put|write)(?:\s|:|$)/i.test(said) || /^remove\s+"/i.test(said)),
-  );
-  const taken = new Set(asks.map((a) => a.line));
-  const left = lines
-    .split("\n")
-    .map((l, i) => (taken.has(i + 1) ? "" : l))
-    .join("\n");
-  const others = rowsIn(left).length > 0 ? left : "";
-  if (asks.length === 0) {
+  const [tasks, others] = splitBoardLines(lies.tree, lines);
+  if (tasks.length === 0 && (lies.places.size === 0 || others === "")) {
     return { beside: {}, did: [], wrong: [], others };
   }
-  const [spots, wasP, hadW] = seedSpots(lies, others);
-  const ctx: Ctx = [spots, newId];
+  const [spots, fresh, wasP, hadW, moved, grew] = seedSpots(lies, others);
+  if (tasks.length === 0 && fresh.size === 0 && !grew) {
+    return { beside: {}, did: [], wrong: [], others };
+  }
+  const ctx: Ctx = [spots, fresh, moved, newId];
   const [did, wrong]: [string[], Wrong[]] = [[], []];
-  for (const { line, said } of asks) {
+  for (const [line, said] of tasks) {
     const res = runLine(ctx, said);
     if (typeof res === "string") {
       wrong.push({ line, what: res });
@@ -60,21 +59,176 @@ export function tellBoard(lies: Lies, lines: string, newId: () => string): ToldB
       did.push(res[0]);
     }
   }
+  placeRemainingFresh(ctx);
   return { beside: finishBeside(spots, wasP, hadW), did, wrong, others };
 }
 
-function seedSpots(
-  lies: Lies,
-  others: string,
-): readonly [Spot[], ReadonlyMap<string, Point>, readonly Spot[]] {
+type Task = readonly [number, string];
+type SplitState = readonly [out: string[], tasks: Task[], top: Set<string>, inner: Set<string>];
+
+function splitBoardLines(tree: Tree, lines: string): readonly [readonly Task[], string] {
+  const out = lines.split("\n");
+  const tasks: Task[] = [];
+  const top = new Set(tree.boxes.map((b) => b.name));
+  const inner = new Set(entries(tree).flatMap((e) => (e.parent === undefined ? [] : [e.box.name])));
+  const state: SplitState = [out, tasks, top, inner];
+  for (const ask of asksIn(lines)) {
+    const { line, said, below } = ask;
+    if (readArrow(said)) {
+      continue;
+    }
+    if (
+      below.length === 0 &&
+      (/^(?:line\s+up|put|write)(?:\s|:|$)/i.test(said) || /^remove\s+"/i.test(said))
+    ) {
+      tasks.push([line, said]);
+      out[line - 1] = "";
+      continue;
+    }
+    takeSideFromChange(ask, state);
+  }
+  const joined = out.join("\n");
+  return [tasks, rowsIn(joined).length > 0 ? joined : ""];
+}
+
+const hasInnerPath = (rawAddr: string): boolean =>
+  rawAddr.includes(".") || (!rawAddr.includes('"') && rawAddr.includes(" > "));
+
+const isIntoPart = (part: string, top: ReadonlySet<string>): boolean => {
+  if (
+    !BOARD_SIDE.test(part) &&
+    !TOP_LEVEL.test(part) &&
+    /^(?:into|in|to) (?!front of\b)/i.test(part)
+  ) {
+    return true;
+  }
+  const nb = /^(?:after|before)\s+(.+)$/i.exec(part)?.[1];
+  return nb !== undefined && !top.has(bare(nb));
+};
+
+function takeSideFromChange(ask: Ask, state: SplitState): void {
+  const [, , top] = state;
+  const m = /^(add|set|move|rename|remove)\s+/i.exec(ask.said);
+  if (!m) {
+    return;
+  }
+  const verb = (m[1] ?? "").toLowerCase();
+  const [rawAddr, about] = head(ask.said.slice(m[0].length).trim());
+  const parts = split(about);
+  const name = bare(rawAddr);
+  const inPath = hasInnerPath(rawAddr);
+  if (verb === "rename" && !inPath && top.delete(name) && parts[0]) {
+    top.add(bare(parts[0]));
+  } else if (verb === "remove" && !inPath) {
+    top.delete(name);
+  } else if (verb === "add") {
+    takeAddSide(ask, rawAddr, name, inPath, parts, state);
+  } else if (verb === "set" || verb === "move") {
+    takeEditSide(ask.line, verb, rawAddr, name, inPath, parts, state);
+  }
+}
+
+function takeAddSide(
+  ask: Ask,
+  rawAddr: string,
+  name: string,
+  inPath: boolean,
+  parts: readonly string[],
+  state: SplitState,
+): void {
+  const [, , top, inner] = state;
+  if (inPath || parts.some((p) => isIntoPart(p, top)) || name === "") {
+    if (name !== "") {
+      inner.add(leafOf(name));
+    }
+    return;
+  }
+  top.add(name);
+  for (const r of ask.below) {
+    const child = bare(head(r.text)[0]);
+    if (child !== "") {
+      inner.add(child);
+    }
+  }
+  stripSides(ask.line, "add", rawAddr, name, parts, state);
+}
+
+function takeEditSide(
+  line: number,
+  verb: string,
+  rawAddr: string,
+  name: string,
+  inPath: boolean,
+  parts: readonly string[],
+  state: SplitState,
+): void {
+  const [, , top, inner] = state;
+  const leaf = leafOf(name);
+  if (verb === "move" && parts.some((p) => isIntoPart(p, top))) {
+    top.delete(leaf);
+    if (leaf !== "") {
+      inner.add(leaf);
+    }
+    return;
+  }
+  const toTop = parts.some((p) => TOP_LEVEL.test(p));
+  if (toTop && leaf !== "") {
+    top.add(leaf);
+  }
+  if ((toTop || !inPath) && (top.has(leaf) || !inner.has(leaf))) {
+    stripSides(line, verb, rawAddr, leaf, parts, state);
+  }
+}
+
+const leafOf = (name: string): string => {
+  const clean = name.replaceAll(" > ", ".");
+  return clean.slice(clean.lastIndexOf(".") + 1);
+};
+
+function stripSides(
+  line: number,
+  verb: string,
+  rawAddr: string,
+  targetName: string,
+  parts: readonly string[],
+  [out, tasks]: SplitState,
+): void {
+  const sides = parts.filter((p) => BOARD_SIDE.test(p));
+  if (sides.length === 0) {
+    return;
+  }
+  const kept = parts.filter((p) => !BOARD_SIDE.test(p));
+  const raw = out[line - 1] ?? "";
+  const indent = raw.slice(0, raw.length - raw.trimStart().length);
+  out[line - 1] =
+    kept.length > 0
+      ? `${indent}${verb} ${rawAddr}: ${kept.join(", ")}`
+      : verb === "add"
+        ? `${indent}add ${rawAddr}`
+        : "";
+  for (const s of sides) {
+    tasks.push([line, `put ${targetName}: ${s}`]);
+  }
+}
+
+type Seeded = readonly [
+  Spot[],
+  Set<Spot>,
+  ReadonlyMap<string, Point>,
+  readonly Spot[],
+  MovedMap,
+  boolean,
+];
+
+function seedSpots(lies: Lies, others: string): Seeded {
+  const before = laySpots(lies);
+  const beforePages = new Map(before.filter((s) => !s.note).map((s) => [s.key, s]));
+  const hadW = before.filter((s) => s.note !== undefined);
   const pre = others === "" ? undefined : change(lies.tree, others);
-  const tree = pre ? pre.tree : lies.tree;
-  const mv = pre?.moved;
-  const known = new Set(lies.tree.boxes.map((b) => b.name));
+  const [tree, mv] = [pre ? pre.tree : lies.tree, pre?.moved];
+  const oldBoxes = new Map(lies.tree.boxes.map((b) => [b.name, b]));
   const back = new Map(
-    [...(mv ?? [])]
-      .filter(([a, b]) => !a.includes(".") && !b.includes("."))
-      .map(([a, b]) => [b, a]),
+    [...(mv ?? [])].flatMap(([a, b]) => (a.includes(".") || b.includes(".") ? [] : [[b, a]])),
   );
   const wasP = new Map(
     [...lies.places].map(([k, [x, y]]) => [
@@ -82,21 +236,69 @@ function seedSpots(
       [Math.round(x), Math.round(y)] as const,
     ]),
   );
-  const laid = laySpots({
-    tree,
-    places: wasP,
-    notes: lies.notes,
-    sizeOf: (name) => {
-      const old = back.get(name) ?? name;
-      if (known.has(old)) {
-        return lies.sizeOf(old);
-      }
-      const b = tree.boxes.find((one) => one.name === name);
-      return { wide: b?.wide ?? 1280, high: b?.high ?? 800 };
-    },
-  });
-  const spots = laid.map((s): Spot => ({ ...s, x: Math.round(s.x), y: Math.round(s.y) }));
-  return [spots, wasP, laid.filter((s) => s.note !== undefined)];
+  const [spots, fresh, grown]: [Spot[], Set<Spot>, (readonly [Spot, Rect])[]] = [[], new Set(), []];
+  for (const b of tree.boxes) {
+    const oldName = back.get(b.name) ?? b.name;
+    addSeedBox(b, beforePages.get(oldName), oldBoxes.get(oldName), spots, fresh, grown);
+  }
+  for (const w of hadW) {
+    spots.push({ ...w, x: Math.round(w.x), y: Math.round(w.y) });
+  }
+  for (const [spot, prev] of grown) {
+    settle(
+      spots.filter((s) => !fresh.has(s)),
+      [0, 1, "right of"],
+      [spot],
+      prev,
+    );
+  }
+  return [spots, fresh, wasP, hadW, mv, grown.length > 0];
+}
+
+function addSeedBox(
+  b: Box,
+  prev: Spot | undefined,
+  oldBox: Box | undefined,
+  spots: Spot[],
+  fresh: Set<Spot>,
+  grown: (readonly [Spot, Rect])[],
+): void {
+  if (!prev || !oldBox) {
+    const spot: Spot = { key: b.name, x: 0, y: 0, wide: b.wide ?? 1280, high: b.high ?? 800 };
+    spots.push(spot);
+    if (!b.near && b.over === undefined) {
+      fresh.add(spot);
+    }
+    return;
+  }
+  const wide = b.wide === oldBox.wide ? prev.wide : (b.wide ?? 1280);
+  const high = b.high === oldBox.high ? prev.high : (b.high ?? 800);
+  const spot: Spot = { key: b.name, x: Math.round(prev.x), y: Math.round(prev.y), wide, high };
+  spots.push(spot);
+  if (wide > prev.wide || high > prev.high) {
+    grown.push([spot, prev]);
+  }
+}
+
+const activeOf = ([spots, fresh]: Ctx): Spot[] => spots.filter((s) => !fresh.has(s));
+
+function materializeFresh(ctx: Ctx, spot: Spot): void {
+  if (ctx[1].delete(spot)) {
+    [spot.x, spot.y] = originFor(activeOf(ctx), []);
+  }
+}
+
+function placeRemainingFresh(ctx: Ctx): void {
+  if (ctx[1].size === 0) {
+    return;
+  }
+  let [x, y] = originFor(activeOf(ctx), []);
+  for (const s of ctx[0]) {
+    if (ctx[1].delete(s)) {
+      [s.x, s.y] = [x, y];
+      x += s.wide + BESIDE;
+    }
+  }
 }
 
 function finishBeside(
@@ -128,6 +330,7 @@ function finishBeside(
 }
 
 function runLine(ctx: Ctx, text: string): readonly [string] | string {
+  const [spots] = ctx;
   if (/^line\s+up(?:\s|:|$)/i.test(text)) {
     return runLineUp(ctx, text.replace(/^line\s+up/i, "").trim());
   }
@@ -136,35 +339,33 @@ function runLine(ctx: Ctx, text: string): readonly [string] | string {
     if (q === undefined) {
       return 'write `remove "Words"`';
     }
-    const idx = ctx[0].findIndex((s) => s.note?.says === q);
-    return idx >= 0
-      ? (ctx[0].splice(idx, 1), [`${JSON.stringify(q)} is gone`])
-      : missWord(ctx[0], q);
+    const idx = spots.findIndex((s) => s.note?.says === q);
+    return idx >= 0 ? (spots.splice(idx, 1), [`${JSON.stringify(q)} is gone`]) : missWord(spots, q);
   }
   const isPut = /^put(?:\s|:|$)/i.test(text);
   const rest = text.replace(/^(?:put|write)\b/i, "").trim();
   if (!rest.includes(":") || (!isPut && !rest.startsWith('"'))) {
     return isPut
-      ? "write `put Help: below Sign in`"
+      ? "write `set Help: below Sign in`"
       : 'write `write "Everyone starts here": above Sign in`';
   }
   const [subj, clause] = head(rest);
   if (isPut) {
     const name = bare(subj);
-    const p = pageOf(ctx[0], name);
+    const p = resolvePage(ctx, name);
     if (!p) {
-      return name === "" ? "write `put Help: below Sign in`" : missPage(ctx[0], name);
+      return name === "" ? "write `set Help: below Sign in`" : missPage(spots, name);
     }
-    return placeSpot(ctx, clause, p, name);
+    return placeSpot(ctx, clause, p, p.key);
   }
   const says = unquote(subj);
-  if (!says || says.trim() === "") {
-    return "missing quoted sentence before `:`";
-  }
-  return placeSpot(ctx, clause, undefined, JSON.stringify(says), says);
+  return !says || says.trim() === ""
+    ? "missing quoted sentence before `:`"
+    : placeSpot(ctx, clause, undefined, JSON.stringify(says), says);
 }
 
 function runLineUp(ctx: Ctx, rest: string): readonly [string] | string {
+  const [spots, fresh] = ctx;
   let h: string | undefined;
   let after = rest;
   if (rest.startsWith(":")) {
@@ -177,20 +378,22 @@ function runLineUp(ctx: Ctx, rest: string): readonly [string] | string {
     }
     [h, after] = [q, tail];
   }
-  const list = [...new Set(split(after).map(bare).filter(Boolean))];
-  if (list.length === 0) {
+  const rawNames = split(after).map(bare).filter(Boolean);
+  if (rawNames.length === 0) {
     return "name at least one page after `:`";
   }
-  const miss = list.find((n) => !pageOf(ctx[0], n));
+  const miss = rawNames.find((n) => !resolvePage(ctx, n));
   if (miss !== undefined) {
-    return missPage(ctx[0], miss);
+    return missPage(spots, miss);
   }
-  const old = h === undefined ? undefined : ctx[0].find((s) => s.note?.says === h);
-  const [rx, ry] = originFor(ctx[0], list, old);
+  const pages = [...new Set(rawNames.map((n) => resolvePage(ctx, n) as Spot))];
+  const list = pages.map((p) => p.key);
+  const old = h === undefined ? undefined : spots.find((s) => s.note?.says === h);
+  const [rx, ry] = originFor(activeOf(ctx), list, old);
   let x = rx;
   const own: Spot[] = [];
-  for (const name of list) {
-    const s = pageOf(ctx[0], name) as Spot;
+  for (const s of pages) {
+    fresh.delete(s);
     [s.x, s.y] = [x, ry];
     x += s.wide + BESIDE;
     own.push(s);
@@ -198,7 +401,13 @@ function runLineUp(ctx: Ctx, rest: string): readonly [string] | string {
   if (h !== undefined) {
     own.push(putWord(ctx, h, [rx - wordsSize(h).wide - WORD_X, ry]));
   }
-  settle(ctx[0], BELOW_AXIS, own, old ? { x: rx, y: ry - 2, wide: 0, high: 0 } : undefined);
+  const rowHigh = Math.max(...pages.map((p) => p.high));
+  settle(
+    activeOf(ctx),
+    old ? [0, 1, "right of"] : BELOW_AXIS,
+    own,
+    old ? { x: rx - 1, y: ry, wide: 1, high: rowHigh } : undefined,
+  );
   return [`lined up ${h === undefined ? "" : `${JSON.stringify(h)}: `}${list.join(", ")}`];
 }
 
@@ -209,29 +418,29 @@ function placeSpot(
   label: string,
   says?: string,
 ): readonly [string] | string {
-  const found = readTarget(ctx[0], clause);
+  const found = readTarget(ctx, clause);
   if (typeof found === "string") {
     return found;
   }
   const [axis, target, tLabel] = found;
+  materializeFresh(ctx, target);
   const anchor = { x: target.x, y: target.y, wide: target.wide, high: target.high };
   const s = says === undefined ? (page as Spot) : putWord(ctx, says, [0, 0]);
   if (s === target) {
     return `"${says ?? s.key}" cannot stand ${axis[2]} itself`;
   }
+  ctx[1].delete(s);
   const [way, sign] = axis;
-  const g = stepGap(s, target)[way];
+  const g = hitGap(s, target)[way];
   [s.x, s.y] = [anchor.x, anchor.y];
   moveBy(s, way, sign > 0 ? size(anchor, way) + g : -size(s, way) - g);
-  settle(ctx[0], axis, [s], anchor);
+  settle(activeOf(ctx), axis, [s], anchor, target);
   return [`${says === undefined ? `${label} is now` : `wrote ${label}`} ${axis[2]} ${tLabel}`];
 }
 
-function readTarget(
-  spots: readonly Spot[],
-  clause: string,
-): readonly [Axis, Spot, string] | string {
-  const norm = clause.replace(/^to the (right|left) of\b/i, "$1 of");
+function readTarget(ctx: Ctx, clause: string): readonly [Axis, Spot, string] | string {
+  const [spots] = ctx;
+  const norm = clause.replace(SIDE_LEAD, "");
   const low = norm.toLowerCase();
   const axis = DIRS.find((d) => low === d[2] || low.startsWith(`${d[2]} `));
   if (!axis) {
@@ -250,17 +459,25 @@ function readTarget(
     return w ? [axis, w, JSON.stringify(q)] : missWord(spots, q);
   }
   const name = bare(raw);
-  const p = pageOf(spots, name);
-  return p ? [axis, p, name] : missPage(spots, name);
+  const p = resolvePage(ctx, name);
+  return p ? [axis, p, p.key] : missPage(spots, name);
 }
 
-const pageOf = (spots: readonly Spot[], n: string): Spot | undefined =>
-  spots.find((s) => !s.note && s.key === n);
+function resolvePage([spots, , moved]: Ctx, name: string): Spot | undefined {
+  const direct = spots.find((s) => !s.note && s.key === name);
+  if (direct) {
+    return direct;
+  }
+  const mapped = moved?.get(name);
+  return mapped !== undefined && !mapped.includes(".")
+    ? spots.find((s) => !s.note && s.key === mapped)
+    : undefined;
+}
 
 function originFor(spots: readonly Spot[], moving: readonly string[], old?: Spot): Point {
   if (old?.note) {
     const first = rowsFromSpots(spots).find((r) => r.says === old.note?.says)?.pages[0];
-    const at = first === undefined ? undefined : pageOf(spots, first);
+    const at = first === undefined ? undefined : spots.find((s) => !s.note && s.key === first);
     return at && old.x + old.wide > at.x
       ? [at.x, at.y]
       : [old.x + old.wide + WORD_X, at?.y ?? old.y];
@@ -278,20 +495,14 @@ function originFor(spots: readonly Spot[], moving: readonly string[], old?: Spot
   return [Number.isFinite(left) ? left : 0, Number.isFinite(low) ? low + BELOW : 0];
 }
 
-function putWord([spots, newId]: Ctx, says: string, [x, y]: Point): Spot {
+function putWord([spots, , , newId]: Ctx, says: string, [x, y]: Point): Spot {
   const old = spots.find((s) => s.note?.says === says);
   if (old?.note) {
     [old.x, old.y] = [x, y];
     return old;
   }
   const id = newId();
-  const s: Spot = {
-    key: `"${id}`,
-    x,
-    y,
-    ...wordsSize(says),
-    note: { id, says, at: [x, y] },
-  };
+  const s: Spot = { key: `"${id}`, x, y, ...wordsSize(says), note: { id, says, at: [x, y] } };
   spots.push(s);
   return s;
 }
@@ -315,114 +526,3 @@ function sayMiss(what: string, val: string, all: readonly string[]): string {
 
 const unquote = (s: string): string | undefined =>
   s.startsWith('"') && s.endsWith('"') && s.length >= 2 ? readFact(s)?.words : undefined;
-
-const stepGap = (a: Spot, b: Spot): Point =>
-  a.note && b.note ? NOTE_STEP : a.note || b.note ? [WORD_X, WORD_Y] : [BESIDE, BELOW];
-
-const clearGap = (a: Spot, b: Spot): Point =>
-  a.note && b.note ? NOTE_GAP : a.note || b.note ? WORDS_GAP : PAGE_GAP;
-
-/** Sorts what lies ahead and gives each one the nearest free place in one pass. */
-function settle(
-  spots: readonly Spot[],
-  [way, sign]: Axis,
-  own: readonly Spot[],
-  anchor?: Rect,
-): void {
-  if (way === 0 && anchor) {
-    const band = spots.filter((s) => own.includes(s) || s.y < end(anchor, 1));
-    const moved = settleAxis(band, 0, sign, own, anchor);
-    settleAxis(spots, 1, 1, band, undefined, moved);
-    return;
-  }
-  settleAxis(spots, way, sign, own, anchor);
-}
-
-function settleAxis(
-  spots: readonly Spot[],
-  way: Way,
-  sign: 1 | -1,
-  own: readonly Spot[],
-  anchor?: Rect,
-  seed: readonly Spot[] = own,
-): readonly Spot[] {
-  const pin = new Set(own);
-  const order = (a: Rect, b: Rect): number =>
-    sign > 0 ? start(a, way) - start(b, way) : end(b, way) - end(a, way);
-  const rest = spots.filter((s) => !pin.has(s));
-  const ahead = anchor ? rest.filter((b) => isAhead(b, anchor, way, sign)) : rest;
-  const fixed = anchor ? rest.filter((b) => !isAhead(b, anchor, way, sign)) : [];
-  shiftGroup(own, fixed.sort(order), way, sign);
-  const placed = [...fixed, ...own];
-  const active = new Set(seed);
-  for (const b of ahead.sort(order)) {
-    if ([...active].some((a) => hitsAt(b, start(b, way), a, way))) {
-      const pos = nearestAfter(b, placed, way, sign);
-      moveBy(b, way, pos - start(b, way));
-      active.add(b);
-    }
-    placed.push(b);
-  }
-  return [...active];
-}
-
-const isAhead = (b: Rect, anchor: Rect, way: Way, sign: 1 | -1): boolean =>
-  sign > 0
-    ? start(b, way) > center(anchor, way) && end(b, way) > end(anchor, way)
-    : end(b, way) < center(anchor, way) && start(b, way) < start(anchor, way);
-
-function shiftGroup(own: readonly Spot[], fixed: readonly Spot[], way: Way, sign: 1 | -1): void {
-  for (const b of fixed) {
-    let delta = 0;
-    for (const a of own) {
-      if (hitsAt(a, start(a, way), b, way)) {
-        const g = stepGap(a, b)[way];
-        const to = sign > 0 ? end(b, way) + g : start(b, way) - size(a, way) - g;
-        delta =
-          sign > 0 ? Math.max(delta, to - start(a, way)) : Math.min(delta, to - start(a, way));
-      }
-    }
-    if (delta !== 0) {
-      for (const a of own) {
-        moveBy(a, way, delta);
-      }
-    }
-  }
-}
-
-function nearestAfter(b: Spot, placed: readonly Spot[], way: Way, sign: 1 | -1): number {
-  let pos = start(b, way);
-  for (let pass = 0; pass < placed.length; pass++) {
-    let next = pos;
-    for (const p of placed) {
-      if (hitsAt(b, next, p, way)) {
-        const g = stepGap(b, p)[way];
-        const to = sign > 0 ? end(p, way) + g : start(p, way) - size(b, way) - g;
-        next = sign > 0 ? Math.max(next, to) : Math.min(next, to);
-      }
-    }
-    if (next === pos) {
-      return pos;
-    }
-    pos = next;
-  }
-  return pos;
-}
-
-function hitsAt(m: Spot, pos: number, b: Spot, way: Way): boolean {
-  const cross = other(way);
-  const pg = clearGap(m, b)[cross];
-  if (start(m, cross) >= end(b, cross) + pg || end(m, cross) + pg <= start(b, cross)) {
-    return false;
-  }
-  const ag = stepGap(m, b)[way];
-  return pos < end(b, way) + ag && pos + size(m, way) + ag > start(b, way);
-}
-
-const moveBy = (s: Spot, way: Way, d: number): void => {
-  if (way === 0) {
-    s.x += d;
-  } else {
-    s.y += d;
-  }
-};

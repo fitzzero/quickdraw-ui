@@ -1,6 +1,6 @@
 // How a hand's box gets the next free name when somebody else has taken it meanwhile, and how
 // later changes in the same stroke follow that numbered name.
-import { follow, type Moved, now } from "#board/follow";
+import { follow, mapBox, type Moved, now } from "#board/follow";
 import type { Change, Did } from "#bones/act";
 import { around, entryAt, join, nameIn } from "#bones/address";
 import { change } from "#bones/change";
@@ -78,9 +78,13 @@ function fitAdd(state: FitState, one: Extract<Change, { readonly do: "add" }>): 
   }
   const siblings = listIn(state.here, into);
   const name = freeName(one.box.name, siblings);
-  let place = one.place;
+  let { box: own, place } = one;
   if (name !== one.box.name) {
-    state.gave.set(join(into, one.box.name), join(into, name));
+    const [from, to] = [join(into, one.box.name), join(into, name)];
+    state.gave.set(from, to);
+    // What lies on top of a new page still lies on that one, and not on the other page that took its name.
+    const moved = new Map([[from, to]]);
+    own = { ...mapBox(own, (address) => now(address, moved)), name };
     if (place === "first") {
       const [, base = one.box.name] = /^(.*?)(?: \d+)?$/.exec(one.box.name) ?? [];
       const prefix = base.toLowerCase();
@@ -95,7 +99,7 @@ function fitAdd(state: FitState, one: Extract<Change, { readonly do: "add" }>): 
       }
     }
   }
-  runFit(state, { ...one, box: { ...one.box, name }, ...(place !== undefined && { place }) });
+  runFit(state, { ...one, box: own, ...(place !== undefined && { place }) });
 }
 
 function fitOne(state: FitState, raw: Change): void {

@@ -1,0 +1,98 @@
+// What a box is, and what goes along when it becomes something else. That takes one press. So whatever follows
+// from it happens by itself: what the box says, how high it is, and a name that nobody has chosen.
+import { type Change, pick } from "#bones/act";
+import { entryAt } from "#bones/address";
+import { type Changed, withFacts } from "#bones/anew";
+import { sitsAt } from "#bones/place";
+import { BACK_END, type Box, isPart, type Kind, speaks, type Tree } from "#bones/tree";
+import { freeName } from "#board/fit";
+import { isGiven, wordFor } from "#board/labels";
+import { placeFor } from "#board/size";
+import { DESK, PHONE } from "#board/view";
+
+/** Something that a box could be. */
+export interface Could {
+  /** Without one, it's a plain box. */
+  readonly kind: Kind | undefined;
+  /** The word that people read for it. */
+  readonly says: string;
+  /** That's what it is now. */
+  readonly isOn: boolean;
+  /** This box can't be that. */
+  readonly isOff: boolean;
+}
+const ON_SCREEN = ["title", "text", "button", "field", "toggle", "link", "picture"] as const;
+
+/** What a box could be where it is: something on a screen, a part of a back end, or a page. */
+export function couldBe(tree: Tree, path: string): readonly Could[] {
+  const [top = path] = path.split(".", 1);
+  const [box, page] = [path, top].map((one) => entryAt(tree, one)?.box);
+  if (!box) {
+    return [];
+  }
+  const kinds: readonly (Kind | undefined)[] =
+    box === page
+      ? ["screen", undefined, ...BACK_END]
+      : [undefined, ...(page?.kind === "screen" ? ON_SCREEN : BACK_END)];
+  return kinds.map((kind) => {
+    const isOn = kind === box.kind;
+    return { kind, says: wordFor(kind), isOn, isOff: !isOn && !canBe(box, kind) };
+  });
+}
+/** With others in it, a box can't say anything itself. */
+const canBe = ({ inside }: Box, kind: Kind | undefined): boolean =>
+  inside === undefined || !speaks(kind);
+
+/** The changes, or none when it's that already, or can't be. Without a kind, it's a plain box again. */
+export function become(tree: Tree, path: string, kind: Kind | undefined): readonly Change[] {
+  const { box, parent } = entryAt(tree, path) ?? {};
+  if (!box || box.kind === kind || !canBe(box, kind) || (kind === "screen" && parent)) {
+    return [];
+  }
+  const said = speaks(kind)
+    ? { words: wordsOf(box), ...asHighAsWords(box, parent?.box) }
+    : { words: undefined, ...(parent ? {} : sizeOfPage(box, kind)) };
+  const after = withFacts(box, { ...said, kind });
+  const news = ["kind", ...Object.keys(said)].filter(
+    (fact) => box[fact as keyof Box] !== after[fact as keyof Box],
+  );
+  // The board calls a screen a page. All others are called by what they are.
+  const word = kind === "screen" ? "Page" : wordFor(kind);
+  const others = (parent?.box.inside ?? tree.boxes).filter((one) => one !== box);
+  const name = isGiven(box) ? freeName(word, others) : box.name;
+  return [
+    { do: "set", box: path, ...pick(after, news) },
+    ...(name === box.name ? [] : [{ do: "rename", box: path, name } as const]),
+  ];
+}
+/** What it says goes on. A box that somebody has named says its name, and any other one nothing yet. */
+const wordsOf = (box: Box): string | undefined =>
+  box.words?.trim() ? box.words : isGiven(box) ? undefined : box.name;
+
+/** What is in the way when a box is only as high as its words. */
+function asHighAsWords({ at, high, over }: Box, home: Box | undefined): Changed {
+  const plain = { high: undefined, row: undefined, scrolls: undefined };
+  if (!home?.row && over === undefined) {
+    // In a column, the rest is a height.
+    return { ...plain, rest: undefined };
+  }
+  // In a row, or on top of a page, it would fill all of that without a height. Only a place says that it doesn't.
+  const isAtTop = high !== undefined && sitsAt(at, 1) === "fill";
+  return isAtTop ? { ...plain, at: placeFor(sitsAt(at, 0), "start") } : plain;
+}
+
+/** A page that is wider than this was drawn for a desk. */
+const WIDE = 640;
+/**
+ * Only a screen has the size of a phone or a desk. A part of a back end is as high as what is in it, and stays
+ * wide when it was. That's how one knows which size it had, once it's a screen again.
+ */
+function sizeOfPage({ kind: was, wide = PHONE[0], high }: Box, kind: Kind | undefined): Changed {
+  if (kind === "screen" && high === undefined) {
+    const [across, down] = wide > WIDE ? DESK : PHONE;
+    return { wide: across, high: down };
+  }
+  return isPart(kind) && !isPart(was)
+    ? { high: undefined, ...(wide === PHONE[0] && { wide: undefined }) }
+    : {};
+}

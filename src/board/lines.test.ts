@@ -6,7 +6,7 @@ import { tellBoard } from "#board/lines";
 import { common } from "#board/rect";
 import { Dice } from "#board/robot";
 import { type ActiveNote, Room } from "#board/room";
-import { laySpots, type Lies, rowsOf, sayRows, type Size } from "#board/rows";
+import { clusterRows, laySpots, type Lies, rowsOf, sayRows, type Size } from "#board/rows";
 import { doneOf } from "#board/stroke";
 import type { Beside, Sent, Who } from "#board/wire";
 import { change } from "#bones/change";
@@ -145,10 +145,12 @@ describe("BOARD_PAGE", () => {
   it("explains the board lines below PAGE without asking for pixels", () => {
     const combined = `${PAGE}\n${BOARD_PAGE}`;
     expect(combined).toContain('line up "1 Start"');
-    expect(combined).toContain("put Help: below Sign in");
+    expect(combined).toContain("set Help: below Sign in");
+    expect(combined).toContain("add Reset link: screen, 390 x 844, below Sign in phone");
     expect(combined).toContain('write "Everyone starts here": above Sign in');
     expect(combined).toContain('remove "Everyone starts here"');
     expect(BOARD_PAGE).toContain("never in pixels");
+    expect(BOARD_PAGE).not.toContain("not move");
   });
 });
 
@@ -299,6 +301,142 @@ describe("tellBoard and rowsOf", () => {
     assertApart(b.lies());
   });
 
+  it("routes top-level board sides from add, set, move, and put", () => {
+    const b = makeBoard(
+      [
+        "Plants: screen, 1280 x 800",
+        '  Title: title "Plants"',
+        '  Save: button "Save"',
+        "Refund: screen, 1280 x 800",
+        "Refund phone: screen, 1280 x 800",
+      ].join("\n"),
+    );
+    b.run('line up "1 Main": Plants, Refund, Refund phone');
+
+    const t1 = tellBoard(
+      b.lies(),
+      [
+        "add Reminders: screen, 390 x 700, right of Plants",
+        '  Head: title "Reminders"',
+        '  Done: button "Done", right of Head',
+        "set MissingInner: 100 wide",
+      ].join("\n"),
+      () => "n1",
+    );
+    expect(t1.others).toBe(
+      [
+        "add Reminders: screen, 390 x 700",
+        '  Head: title "Reminders"',
+        '  Done: button "Done", right of Head',
+        "set MissingInner: 100 wide",
+      ].join("\n"),
+    );
+    expect(change(b.copy.shown, t1.others).wrong.map((w) => w.line)).toEqual([4]);
+
+    b.run(
+      [
+        "add Reminders: screen, 390 x 700, right of Plants",
+        '  Head: title "Reminders"',
+        '  Done: button "Done", right of Head',
+      ].join("\n"),
+    );
+    const remindersBox = b.copy.shown.boxes.find((x) => x.name === "Reminders");
+    expect(remindersBox?.near).toBeUndefined();
+    expect(remindersBox?.inside?.[1]?.near).toEqual([{ side: "right of", to: "Reminders.Head" }]);
+    const [px, py] = b.copy.places.get("Plants") ?? [0, 0];
+    expect(b.copy.places.get("Reminders")).toEqual([px + 1280 + 90, py]);
+
+    const t2 = b.run("set Refund phone: below Refund");
+    expect(t2.others).toBe("");
+    const [rx, ry] = b.copy.places.get("Refund") ?? [0, 0];
+    expect(b.copy.places.get("Refund phone")).toEqual([rx, ry + 800 + 130]);
+
+    const t3 = b.run("set Refund phone: 390 x 700, left of Refund");
+    expect(t3.others).toBe("set Refund phone: 390 x 700");
+    const phoneBox = b.copy.shown.boxes.find((x) => x.name === "Refund phone");
+    expect([phoneBox?.wide, phoneBox?.high, phoneBox?.near]).toEqual([390, 700, undefined]);
+    const [rx2, ry2] = b.copy.places.get("Refund") ?? [0, 0];
+    const [phx] = b.copy.places.get("Refund phone") ?? [0, 0];
+    expect(rx2 - (phx + 390)).toBe(90);
+
+    const t4 = b.run("move Refund phone: below Refund");
+    expect(t4.others).toBe("");
+    expect(b.copy.places.get("Refund phone")).toEqual([rx2, ry2 + 800 + 130]);
+
+    const t5 = b.run("put Refund phone: right of Refund");
+    expect(t5.others).toBe("");
+    expect(b.copy.places.get("Refund phone")).toEqual([rx2 + 1280 + 90, ry2]);
+  });
+
+  it("leaves 3D depth and inner-box sides in change", () => {
+    const b = makeBoard(
+      [
+        "Plants: screen, 1280 x 800",
+        '  Title: title "Plants"',
+        '  Save: button "Save"',
+        "Refund: screen, 1280 x 800",
+      ].join("\n"),
+    );
+    const inner = b.run(
+      [
+        "add Slab: 3D model, 200 x 200, 400 behind Plants, in front of Refund",
+        "set Save: below Title",
+        'add Plants.Cancel: button "Cancel", right of Save',
+      ].join("\n"),
+    );
+    expect(inner.did).toEqual([]);
+    expect(inner.beside).toEqual({});
+    const slab = b.copy.shown.boxes.find((x) => x.name === "Slab");
+    expect(slab?.near).toEqual([
+      { side: "behind", to: "Plants", by: 400 },
+      { side: "in front of", to: "Refund" },
+    ]);
+    const plantsBox = b.copy.shown.boxes.find((x) => x.name === "Plants");
+    expect(plantsBox?.inside?.[1]?.near).toEqual([{ side: "below", to: "Plants.Title" }]);
+    expect(plantsBox?.inside?.[2]?.near).toEqual([{ side: "right of", to: "Plants.Save" }]);
+  });
+
+  it("moves an untouched row, its heading, and its remarks together as one unit", () => {
+    const b = makeBoard(
+      screenLines(["A", "A phone", "B", "B phone", "C", "C phone", "Tall"]),
+      {},
+      { Tall: 1900 },
+    );
+    b.run(
+      [
+        'line up "1 First": A, A phone',
+        'line up "2 Second": B, B phone',
+        'line up "3 Third": C, C phone',
+        'write "Third note": above C',
+        'write "Side note": right of C phone',
+      ].join("\n"),
+    );
+    const before = new Map(
+      laySpots(b.lies()).map((s) => [s.note?.says ?? s.key, [s.x, s.y] as const]),
+    );
+    b.run("put Tall: right of B");
+    const after = new Map(
+      laySpots(b.lies()).map((s) => [s.note?.says ?? s.key, [s.x, s.y] as const]),
+    );
+
+    expect(sayRows(rowsOf(b.lies()))).toBe(
+      ['"1 First": A, A phone', '"2 Second": B, Tall, B phone', '"3 Third": C, C phone'].join("\n"),
+    );
+    const cBefore = before.get("C") ?? [0, 0];
+    const cAfter = after.get("C") ?? [0, 0];
+    const dy = cAfter[1] - cBefore[1];
+    expect(dy).toBeGreaterThan(1000);
+    for (const member of ["3 Third", "C", "C phone", "Third note", "Side note"]) {
+      const oldAt = before.get(member) ?? [0, 0];
+      const newAt = after.get(member) ?? [0, 0];
+      expect(newAt).toEqual([oldAt[0], oldAt[1] + dy]);
+    }
+    for (const topMember of ["1 First", "A", "A phone"]) {
+      expect(after.get(topMember)).toEqual(before.get(topMember));
+    }
+    assertApart(b.lies());
+  });
+
   it("puts pages in all four directions, beside pages or sentences, shoving obstacles on", () => {
     const b = makeBoard(screenLines(["Landing", "Your chats", "One chat", "Settings", "Help"]));
     b.run(
@@ -432,24 +570,37 @@ describe("tellBoard and rowsOf", () => {
 const DIRS = ["right of", "left of", "below", "above"] as const;
 type FinalRow = { readonly head: string; readonly pages: readonly string[] };
 
-function randomBatch(
-  dice: Dice,
-  trial: number,
-  allNames: string[],
-): readonly [readonly string[], FinalRow | undefined] {
+interface RandomBatch {
+  readonly cmds: readonly string[];
+  readonly finalRow: FinalRow | undefined;
+  readonly namedPages: ReadonlySet<string>;
+  readonly namedWords: ReadonlySet<string>;
+}
+
+function randomBatch(dice: Dice, trial: number, allNames: string[]): RandomBatch {
   const cmds: string[] = [];
+  const namedPages = new Set<string>();
+  const namedWords = new Set<string>();
   if (dice.below(3) === 0) {
     const extra = `Fresh ${trial}`;
     allNames.push(extra);
-    cmds.push(`add ${extra}: screen, ${dice.pick([390, 1280])} x ${dice.pick([800, 844])}`);
+    namedPages.add(extra);
+    const sizeSpec = `${dice.pick([390, 1280])} x ${dice.pick([800, 844, 1500])}`;
+    if (allNames.length >= 2 && dice.below(2) === 0) {
+      const anchor = dice.pick(allNames.filter((n) => n !== extra));
+      namedPages.add(anchor);
+      cmds.push(`add ${extra}: screen, ${sizeSpec}, ${dice.pick(DIRS)} ${anchor}`);
+    } else {
+      cmds.push(`add ${extra}: screen, ${sizeSpec}`);
+    }
   }
   const usedHeads: string[] = [];
   let finalRow: FinalRow | undefined;
   const steps = 1 + dice.below(4);
   for (let s = 0; s < steps; s++) {
-    [finalRow] = addRandomStep(dice, trial, s, allNames, usedHeads, cmds);
+    [finalRow] = addRandomStep(dice, trial, s, allNames, usedHeads, cmds, namedPages, namedWords);
   }
-  return [cmds, finalRow];
+  return { cmds, finalRow, namedPages, namedWords };
 }
 
 function addRandomStep(
@@ -459,10 +610,15 @@ function addRandomStep(
   allNames: readonly string[],
   usedHeads: string[],
   cmds: string[],
+  namedPages: Set<string>,
+  namedWords: Set<string>,
 ): readonly [FinalRow | undefined] {
   const kind = dice.below(5);
   if (kind <= 1) {
     const pick = dice.shuffle(allNames).slice(0, 1 + dice.below(Math.min(4, allNames.length)));
+    for (const p of pick) {
+      namedPages.add(p);
+    }
     if (dice.below(5) === 0) {
       cmds.push(`line up: ${pick.join(", ")}`);
       return [undefined];
@@ -472,21 +628,35 @@ function addRandomStep(
     if (!reuse) {
       usedHeads.push(h);
     }
+    namedWords.add(h);
     cmds.push(`line up "${h}": ${pick.join(", ")}`);
     return [reuse ? undefined : { head: h, pages: pick }];
   }
   if (kind === 2 && allNames.length >= 2) {
-    const [a, t] = dice.shuffle(allNames);
-    cmds.push(`put ${a}: ${dice.pick(DIRS)} ${t}`);
+    const [a, t] = dice.shuffle(allNames) as [string, string];
+    namedPages.add(a);
+    namedPages.add(t);
+    const verb = dice.pick(["put", "set", "move"] as const);
+    const resize = verb === "set" && dice.below(3) === 0 ? "390 x 700, " : "";
+    cmds.push(`${verb} ${a}: ${resize}${dice.pick(DIRS)} ${t}`);
   } else if (kind === 3) {
     const h = `Note ${trial}_${dice.below(3)}`;
     if (!usedHeads.includes(h)) {
       usedHeads.push(h);
     }
-    cmds.push(`write "${h}": ${dice.pick(DIRS)} ${dice.pick(allNames)}`);
+    const t = dice.pick(allNames);
+    namedWords.add(h);
+    namedPages.add(t);
+    cmds.push(`write "${h}": ${dice.pick(DIRS)} ${t}`);
   } else if (usedHeads.length > 0) {
     const gone = usedHeads.pop() as string;
+    namedWords.add(gone);
     cmds.push(`remove "${gone}"`);
+  } else {
+    const [a, t] = dice.shuffle(allNames) as [string, string];
+    namedPages.add(a);
+    namedPages.add(t);
+    cmds.push(`set ${a}: ${dice.pick(DIRS)} ${t}`);
   }
   return [undefined];
 }
@@ -563,26 +733,80 @@ function checkRowInsertOnBoard(b: Harness, dice: Dice): void {
   }
 }
 
+function seedRandomRows(b: Harness, dice: Dice, trial: number, names: readonly string[]): void {
+  if (dice.below(4) === 0) {
+    return;
+  }
+  const pool = dice.shuffle(names);
+  let i = 0;
+  let r = 0;
+  while (i < pool.length && r < 3) {
+    const take = Math.min(pool.length - i, 1 + dice.below(3));
+    const slice = pool.slice(i, i + take);
+    const head = dice.below(4) === 0 ? "" : ` "Seed ${trial}_${r}"`;
+    b.run(`line up${head}: ${slice.join(", ")}`);
+    if (dice.below(2) === 0 && slice[0] !== undefined) {
+      b.run(`write "Remark ${trial}_${r}": ${dice.pick(DIRS)} ${dice.pick(slice)}`);
+    }
+    i += take;
+    r++;
+  }
+}
+
+function assertUnnamedRowsIntact(
+  beforeSpots: ReturnType<typeof laySpots>,
+  afterLies: Lies,
+  namedPages: ReadonlySet<string>,
+  namedWords: ReadonlySet<string>,
+): void {
+  const beforeClusters = clusterRows(beforeSpots);
+  const afterSpots = laySpots(afterLies);
+  const afterByKey = new Map(afterSpots.map((s) => [s.key, s]));
+  const afterRows = rowsOf(afterLies);
+  for (const c of beforeClusters) {
+    const touched =
+      c.pages.some((p) => namedPages.has(p.key)) ||
+      c.notes.some((n) => n.note !== undefined && namedWords.has(n.note.says));
+    if (touched) {
+      continue;
+    }
+    const pageNames = c.pages.map((p) => p.key);
+    const expectedRow = c.head?.note
+      ? { says: c.head.note.says, pages: pageNames }
+      : { pages: pageNames };
+    expect(afterRows).toContainEqual(expectedRow);
+    const p0Before = c.pages[0];
+    const p0After = p0Before ? afterByKey.get(p0Before.key) : undefined;
+    if (!p0Before || !p0After) {
+      continue;
+    }
+    const dy = p0After.y - p0Before.y;
+    expect(p0After.x).toBe(p0Before.x);
+    for (const m of [...c.pages, ...c.notes]) {
+      const mAfter = afterByKey.get(m.key);
+      expect([mAfter?.x, mAfter?.y]).toEqual([m.x, m.y + dy]);
+    }
+  }
+}
+
 describe("500 random boards", () => {
-  it("keeps everything apart and reports what line up was told across 500 seeded boards", () => {
+  it("keeps everything apart and preserves every unnamed row and sentence offset across 500 seeded boards", () => {
     const dice = new Dice(20261226);
     for (let trial = 0; trial < 500; trial++) {
-      const names = Array.from({ length: 2 + dice.below(8) }, (_, k) => `Page ${k + 1}`);
+      const names = Array.from({ length: 3 + dice.below(8) }, (_, k) => `Page ${k + 1}`);
       const specs = names.map(
         (n) => `${n}: screen, ${dice.pick([390, 768, 1280])} x ${dice.pick([600, 844, 1100])}`,
       );
-      const heights = Object.fromEntries(names.map((n) => [n, dice.pick([500, 800, 844, 1350])]));
+      const heights = Object.fromEntries(names.map((n) => [n, dice.pick([500, 800, 844, 1500])]));
       const b = makeBoard(specs.join("\n"), {}, heights);
-      if (dice.below(2) === 1) {
-        const seed = dice.shuffle(names).slice(0, 1 + dice.below(names.length));
-        b.run(`line up "Seed ${trial}": ${seed.join(", ")}`);
-      }
-      const [beforeText, beforePlaces, beforeNotes] = [
+      seedRandomRows(b, dice, trial, names);
+      const [beforeText, beforePlaces, beforeNotes, beforeSpots] = [
         writeText(b.copy.shown),
         new Map(b.copy.places),
         new Map(b.copy.notes),
+        laySpots(b.lies()),
       ];
-      const [cmds, finalRow] = randomBatch(dice, trial, [...names]);
+      const { cmds, finalRow, namedPages, namedWords } = randomBatch(dice, trial, [...names]);
       if (cmds.length === 0) {
         continue;
       }
@@ -590,6 +814,7 @@ describe("500 random boards", () => {
       expect(res.wrong).toEqual([]);
       expect(res.treeWrong).toEqual([]);
       assertApart(b.lies());
+      assertUnnamedRowsIntact(beforeSpots, b.lies(), namedPages, namedWords);
       if (finalRow) {
         expect(rowsOf(b.lies())).toContainEqual({ says: finalRow.head, pages: finalRow.pages });
         expect(rowGaps(b.lies(), finalRow.pages).every((g) => g === 90)).toBe(true);
