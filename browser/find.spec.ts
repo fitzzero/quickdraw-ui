@@ -1,5 +1,5 @@
 // One's way on a large board: thirty pages in six rows, on a desk and on a phone.
-import { expect, type Page, test } from "playwright/test";
+import { expect, type Locator, type Page, test } from "playwright/test";
 import { appInRows, ROWS } from "./app";
 import { Board, keyboardOf } from "./board";
 
@@ -155,6 +155,11 @@ test("typing finds a page, and Enter goes to it", async ({ page }) => {
   expect(board.errors).toEqual([]);
 });
 
+/** Where something lies in the window. */
+async function boxOf(one: Locator) {
+  const { x, y, width, height } = (await one.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  return { x, y, width, right: x + width, bottom: y + height };
+}
 for (const { width, height } of [DESK, PHONE]) {
   test(`a long name in the list ends with dots, and cuts off no other one: ${width} pixels`, async ({
     page,
@@ -165,24 +170,32 @@ for (const { width, height } of [DESK, PHONE]) {
     const pages = names.map((name) => `${name}: screen, 390 x 844\n`);
     const board = await Board.with(page, pages.join("\n"));
     await board.button("Pages").click();
-    const list = await board.part("choose").boundingBox();
-    const [left, right] = [list?.x ?? 0, (list?.x ?? 0) + (list?.width ?? 0)];
-    const wide = new Set<number>();
+    const list = await boxOf(board.part("choose"));
     for (const name of names) {
-      const button = board.button(name);
-      const lies = await button.boundingBox();
-      wide.add(Math.round(lies?.width ?? 0));
-      expect(lies?.x, name).toBeGreaterThanOrEqual(left);
-      expect((lies?.x ?? 0) + (lies?.width ?? 0), name).toBeLessThanOrEqual(right);
+      const lies = await boxOf(board.button(name));
+      expect([lies.x >= list.x, lies.right <= list.right], name).toEqual([true, true]);
       // Whoever wants to read all of it stays there with the mouse.
-      await expect(button).toHaveAttribute("title", name);
-      const words = button.locator("span");
+      await expect(board.button(name)).toHaveAttribute("title", name);
+      const words = board.button(name).locator("span");
       await expect(words).toHaveCSS("text-overflow", "ellipsis");
       const isWhole = await words.evaluate((one) => one.scrollWidth <= one.clientWidth);
       expect(isWhole, name).toBe(name !== long);
     }
-    // Both columns are as wide, whatever the pages are called.
-    expect(wide.size).toBe(1);
+    // Both columns are as wide, whatever the pages are called. Also without a heading in between, the field has a
+    // row of its own, so that a page lies next to its phone.
+    const field = await boxOf(page.getByRole("textbox", { name: "Find a page" }));
+    expect(field.width).toBeGreaterThan(list.width * 0.9);
+    let top = field.bottom;
+    for (const [at, phone] of [
+      ["Frame", "Frame phone"],
+      [long, "Not found phone"],
+    ] as const) {
+      const [one, other] = [await boxOf(board.button(at)), await boxOf(board.button(phone))];
+      expect(one.y).toBeGreaterThanOrEqual(top);
+      expect([other.y, other.x >= one.right]).toEqual([one.y, true]);
+      expect(other.width).toBeCloseTo(one.width, 1);
+      top = one.bottom;
+    }
   });
 }
 

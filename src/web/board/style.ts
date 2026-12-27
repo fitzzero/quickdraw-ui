@@ -59,13 +59,13 @@ svg {
   font-size: 12px; line-height: 16px;
 }
 .choose button span { display: block; max-width: 100%; white-space: normal; text-align: center; }
-.choose > :not(button) { grid-column: 1 / -1; }
 .choose input {
-  all: unset; position: sticky; top: -4px; z-index: 1; box-sizing: border-box; height: 44px; padding: 0 10px;
-  background: var(--raised); color: var(--ink); font-size: 16px; caret-color: var(--hand);
+  all: unset; position: sticky; top: -4px; z-index: 1; box-sizing: border-box; width: 100%; height: 44px;
+  padding: 0 10px; background: var(--raised); color: var(--ink); font-size: 16px; caret-color: var(--hand);
   user-select: text; -webkit-user-select: text;
 }
 .choose input::placeholder { color: var(--soft); opacity: 0.8; }
+.choose > :not(button) { grid-column: 1 / -1; }
 .list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .list button { flex-direction: row; justify-content: start; height: 34px; padding: 0 10px; font-size: 14px; }
 .list button span { overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
