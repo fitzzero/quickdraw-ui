@@ -2,11 +2,11 @@
 // itself. In a page, that's a box. Beside all pages, only a page can stand there, a part of a back end, or a sentence.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
-import { putPage } from "#web/board/add-page";
-import { BESIDE, type Target } from "#web/board/aim";
+import { pageAhead } from "#web/board/aim";
 import { DrawBox, type Making } from "#web/board/draw-box";
 import { DrawPage } from "#web/board/draw-page";
 import type { Desk, Press } from "#web/board/press";
+import { PutPage } from "#web/board/put-page";
 import { PutThing } from "#web/board/put-thing";
 import type { Surface } from "#web/board/surface";
 import { standsAlone, type Tool } from "#web/board/tools";
@@ -21,7 +21,9 @@ export function pullOut(press: Press, to: Point, surface: Surface, desk: Desk): 
   const from = surface.pointAt(at);
   const { thing } = tool;
   const isPage = tool.does === "page";
-  const sheet = isPage ? undefined : (target?.sheet ?? ahead(surface, from, surface.pointAt(to)));
+  const sheet = isPage
+    ? undefined
+    : (target?.sheet ?? pageAhead(surface, from, surface.pointAt(to)));
   if (sheet) {
     return target?.isFar
       ? undefined
@@ -33,38 +35,29 @@ export function pullOut(press: Press, to: Point, surface: Surface, desk: Desk): 
     ? new DrawPage(surface, from, { slack, thing, onMade: () => desk.made(tool) })
     : undefined;
 }
-/** The page that a hand is about to pull into, from right beside it. Nobody hits an edge exactly. */
-function ahead(surface: Surface, [x, y]: Point, [toX, toY]: Point): Target["sheet"] | undefined {
-  const near = BESIDE / surface.view.zoom;
-  const far = (near * 1.5) / Math.max(1e-6, Math.hypot(toX - x, toY - y));
-  const sheet = surface.sheetAt([x + (toX - x) * far, y + (toY - y) * far]);
-  return sheet && surface.sheetAt([x, y], near) === sheet ? sheet : undefined;
-}
-
-export type Plan = PutThing;
+export type Plan = PutThing | PutPage;
 /** What a press would do there. Nothing comes back where it would make nothing. */
 export function planFor(press: Press, surface: Surface, desk: Desk): Plan | undefined {
   const { tool, target, reach } = press;
-  return tool.does === "make" && target && !target.isFar
-    ? new PutThing(surface, target.sheet, reach.slack, makingOf(tool, desk))
-    : undefined;
+  if (tool.does === "make" && target) {
+    return target.isFar
+      ? undefined
+      : new PutThing(surface, target.sheet, reach.slack, makingOf(tool, desk));
+  }
+  return standsAlone(tool) ? new PutPage(surface, tool.thing, () => desk.made(tool)) : undefined;
 }
 /** A click with such a tool. */
 export function put(press: Press, surface: Surface, desk: Desk): void {
   const { tool, target, at } = press;
-  const point = surface.pointAt(at);
   const plan = planFor(press, surface, desk);
   if (plan) {
-    plan.move(point);
+    plan.move(surface.pointAt(at));
     plan.end();
-  } else if (target && tool.does === "make") {
+  } else if (target) {
     // From here nobody sees where that would go.
     surface.visit(target.sheet);
   } else if (tool.thing === "text") {
     desk.writeOn(at);
-    desk.made(tool);
-  } else if (standsAlone(tool)) {
-    putPage(surface, point, tool.thing);
     desk.made(tool);
   } else {
     desk.say(`${tool.says}: press on a page, that's where it goes.`);

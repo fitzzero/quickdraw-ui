@@ -58,28 +58,51 @@ export class Keyboard {
     }
   }
   private key(event: KeyboardEvent): void {
-    const { surface, field, hand, panel } = this;
-    const isBoard = panel.focused === panel.board;
-    if (event.key === "?" && !field.isOpen && !panel.focused?.matches("input, textarea")) {
-      panel.bars.keys.turn();
+    if (this.keyOfAny(event.key) || this.keyOfBoard(event)) {
       event.preventDefault();
-    } else if (event.key === " " && isBoard) {
-      this.push(true);
-      event.preventDefault();
-    } else if (event.key === "Escape" && (surface.act || panel.bars.isOpen)) {
-      // One press ends one thing. What is selected stays that.
-      hand.cancel();
-      panel.bars.close();
-      if (!panel.focused) {
-        panel.board.focus({ preventScroll: true });
-      }
-      event.preventDefault();
-    } else if (isBoard || event.ctrlKey || event.metaKey) {
-      // With a button of the bar in the focus, Enter presses that one.
-      if (takeKey(event, surface, field)) {
-        event.preventDefault();
-      }
     }
+  }
+  /** These do the same wherever somebody is. Says whether it was one of them. */
+  private keyOfAny(key: string): boolean {
+    const { surface, field, hand, panel } = this;
+    const { bars, board } = panel;
+    const { tools, act } = surface;
+    const isTyping = field.isOpen || panel.focused?.matches("input, textarea") === true;
+    if (key === "?" && !isTyping) {
+      bars.keys.turn();
+      return true;
+    }
+    if (key !== "Escape") {
+      return false;
+    }
+    // One press ends one thing. What is selected stays that.
+    if (act || bars.isOpen) {
+      hand.cancel();
+      bars.close();
+      if (!panel.focused) {
+        board.focus({ preventScroll: true });
+      }
+      return true;
+    }
+    if (isTyping || tools.isSelecting) {
+      return false;
+    }
+    tools.rest();
+    return true;
+  }
+  private keyOfBoard(event: KeyboardEvent): boolean {
+    const { surface, field, panel } = this;
+    const { focused, bars, board } = panel;
+    const { key, ctrlKey, metaKey, altKey } = event;
+    if (key === " " && focused === board) {
+      this.push(true);
+      return true;
+    }
+    if (focused === board || ctrlKey || metaKey) {
+      return takeKey(event, surface, field);
+    }
+    // With a button of a bar in the focus, Enter presses that one. But a letter is still that of a tool.
+    return !altKey && bars.isButton(focused) && surface.tools.chooseBy(key);
   }
   /** Right before a picture. */
   step(): void {

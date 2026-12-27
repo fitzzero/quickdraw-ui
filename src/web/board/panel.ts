@@ -55,10 +55,19 @@ export class Panel {
     hint.className = "hint";
     saying.className = "say";
     saying.setAttribute("role", "status");
-    corner.className = "corner end";
-    corner.append(...(corners.end ? [corners.end] : []));
-    start.className = "corner start";
-    start.append(...(corners.start ? [corners.start] : []));
+    [corner.className, start.className] = ["corner end", "corner start"];
+    for (const [place, own] of [
+      [corner, corners.end],
+      [start, corners.start],
+    ] as const) {
+      place.append(...(own ? [own] : []));
+      own?.addEventListener("keydown", (event) => {
+        // What somebody types in the app's own fields isn't for the board.
+        if (event.target instanceof Element && event.target.matches("input, textarea, select")) {
+          event.stopPropagation();
+        }
+      });
+    }
     board.append(canvas, room, hint, start, corner, ...bars.elements, saying);
     host.attachShadow({ mode: "open" }).append(style, board);
     root.append(host);
@@ -69,21 +78,27 @@ export class Panel {
   }
   /**
    * How much of the board its bars cover above and below, along with the app at the upper end, or the phone. All that
-   * stands there keeps clear of both.
+   * stands there keeps clear of both. In a narrow window, `tools` is how much of that the tools take at the lower end.
    */
-  get covered(): { readonly top: number; readonly bottom: number } {
+  get covered(): { readonly top: number; readonly bottom: number; readonly tools: number } {
     const { board, bars, room } = this;
     const { clientWidth, clientHeight } = board;
-    const [tools, foot] = [bars.tools.element, bars.foot.element];
+    const [tools, foot, about] = [bars.tools.element, bars.foot.element, bars.about.element];
+    // There, one of these two comes in the place of the other one.
+    const bottom = clientHeight - (foot.hidden ? about : foot).offsetTop;
     return clientWidth < WIDE
-      ? { top: room.offsetTop, bottom: clientHeight - tools.offsetTop }
-      : { top: tools.offsetTop + tools.offsetHeight, bottom: clientHeight - foot.offsetTop };
+      ? { top: room.offsetTop, bottom, tools: clientHeight - tools.offsetTop }
+      : { top: tools.offsetTop + tools.offsetHeight, bottom, tools: 0 };
   }
   /** Down to where one sees something of the board, in its own pixels. A phone's keyboard lies over the rest. */
   get seen(): number {
     const { top, height } = this.board.getBoundingClientRect();
     const { visualViewport: seen } = window;
     return seen ? Math.min(height, seen.offsetTop + seen.height - top) : height;
+  }
+  /** The left corner takes only as much of a narrow window as the right one leaves. */
+  fitCorners(): void {
+    this.board.style.setProperty("--end", `${this.corner.offsetWidth}px`);
   }
   /** So many pixels further up the lower bars stand, along with their panels. */
   lift(by: number): void {

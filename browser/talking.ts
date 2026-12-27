@@ -81,14 +81,15 @@ export async function far(board: Board, pin: Locator, name: string): Promise<num
   const box = await board.where(name);
   return Math.hypot(x + width / 2 - box.x - box.wide, y + height / 2 - box.y);
 }
-/** Begins a word at this box: with a key, or with the bar. */
+/** Begins a word at this box: with a key, or with the tool for that. */
 export async function begin(board: Board, page: Page, name?: string): Promise<void> {
+  if (board.isFinger) {
+    await board.choose("Say something");
+  }
   if (name !== undefined) {
     await board.press(await board.spot(name));
   }
-  if (board.isFinger) {
-    await press(board, board.button("Say something"));
-  } else {
+  if (!board.isFinger) {
     await page.keyboard.press("/");
   }
   await expect(field(board)).toBeFocused();

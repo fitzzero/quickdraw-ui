@@ -1,7 +1,7 @@
 // What a click does with the chosen tool.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
-import { FINGER } from "#web/board/aim";
+import { endAt, FINGER } from "#web/board/aim";
 import { put } from "#web/board/make";
 import type { Desk, Find, Press } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
@@ -44,8 +44,14 @@ export class Clicks {
       case "make":
         put(press, surface, desk);
         break;
-      case "arrow":
-        return target && arrowFrom(surface, target.path, desk, find);
+      case "arrow": {
+        const from = endAt(surface, press.at, target);
+        if (from !== undefined) {
+          return arrowFrom(from, press, surface, desk, find);
+        }
+        desk.say("Press on a box, that's where the arrow begins.");
+        break;
+      }
       case "say":
         desk.sayAt(target?.path);
         desk.made(tool);

@@ -68,7 +68,7 @@ export class Threads implements Talking {
       drop: (path) => this.turnPin(path),
       send: () => this.talks.send(),
       again: (word) => this.talks.again(word),
-      focus: () => this.refresh(),
+      focus: () => surface.ears.refresh(),
       look: (path) => lookAtBox(surface, path),
       hover: (path) => surface.hover(path),
     });
@@ -101,13 +101,10 @@ export class Threads implements Talking {
       },
       { signal },
     );
-    // The focus stays in the field, and so does a phone's keyboard. And after a finger, the browser makes up a press of
-    // a mouse. That one would hit the pin which has just come below it.
-    for (const name of ["mousedown", "touchend"] as const) {
-      canvas.addEventListener(name, (event) => this.isWriting && event.preventDefault(), {
-        ...{ signal, passive: false },
-      });
-    }
+    // The focus stays in the field.
+    canvas.addEventListener("mousedown", (event) => this.isWriting && event.preventDefault(), {
+      signal,
+    });
     document.addEventListener("visibilitychange", () => this.refresh(), { signal });
   }
 
@@ -173,7 +170,7 @@ export class Threads implements Talking {
       const { seen } = board;
       const high = Math.round(Math.min(clientHeight * HALF, seen * ABOVE));
       // It stands above the tools, or above the keyboard, whichever is higher.
-      const low = Math.round(Math.max(board.covered.bottom + EDGE, clientHeight - seen + EDGE));
+      const low = Math.round(Math.max(board.covered.tools + EDGE, clientHeight - seen + EDGE));
       view.element.style.setProperty("--high", `${high}px`);
       view.element.style.setProperty("--low", `${low}px`);
       covered = { right: 0, bottom: high + low };
@@ -309,7 +306,8 @@ export class Threads implements Talking {
       this.slash(event);
       return;
     }
-    const isElsewhere = surface.act !== undefined || board.bars.isOpen || this.isTyping;
+    const isBusy = surface.act !== undefined || !surface.tools.isSelecting;
+    const isElsewhere = isBusy || board.bars.isOpen || this.isTyping;
     // Whoever has selected something since then means that first.
     const isPicked = surface.selected !== undefined && surface.selected !== before;
     if (isOpen && !this.hasFocus && !isElsewhere && !isPicked) {

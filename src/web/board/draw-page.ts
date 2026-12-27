@@ -6,7 +6,7 @@ import type { Reading } from "#board/reading";
 import { between, type Point, type Rect } from "#board/rect";
 import type { Thing } from "#board/thing";
 import { type Act, draftOf, type Ghost, type Tells } from "#web/board/act";
-import { addPage, pageOfPull } from "#web/board/add-page";
+import { addPage, pageOfPull, showPage } from "#web/board/add-page";
 import { isLine } from "#web/board/draw-box";
 import type { Over } from "#web/board/over";
 import type { Sheet } from "#web/board/sheets";
@@ -43,11 +43,11 @@ export class DrawPage implements Act {
     return slack > 0 && isLine(between(from, to), slack, surface.view.zoom);
   }
   move(at: Point): void {
-    const { surface, from } = this;
+    const { surface, from, alone } = this;
     this.to = at;
     const { wide, high } = between(from, at);
     const isBig = Math.min(wide, high) * surface.view.zoom > LEAST;
-    this.page = isBig && !this.isLine ? pageOfPull(surface, from, at) : undefined;
+    this.page = isBig && !this.isLine ? pageOfPull(surface, from, at, alone.thing) : undefined;
     const crossed = this.isLine
       ? surface.sheetAt([(from[0] + at[0]) / 2, (from[1] + at[1]) / 2])
       : undefined;
@@ -82,7 +82,7 @@ export class DrawPage implements Act {
       return;
     }
     if (page) {
-      over.box(page, { edge: hand, fill: (hand & 0xffffff00) | 0x14, round: 8 * over.view.zoom });
+      showPage(over, page);
     }
     over.box(drawn, { edge: over.tint.soft, line: 1, round: 4 });
   }

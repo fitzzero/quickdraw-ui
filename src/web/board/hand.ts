@@ -2,7 +2,17 @@
 // and zoom, and never leave anything behind.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
-import { dotAt, edgesAt, FINGER, isFull, leadAt, MOUSE, noteAt, targetAt } from "#web/board/aim";
+import {
+  dotAt,
+  edgesAt,
+  endAt,
+  FINGER,
+  isFull,
+  leadAt,
+  MOUSE,
+  noteAt,
+  targetAt,
+} from "#web/board/aim";
 import { Clicks } from "#web/board/clicks";
 import { cursorFor, hoveredBy, pulled } from "#web/board/does";
 import { Pan } from "#web/board/pan";
@@ -46,6 +56,9 @@ export class Hand {
     on("pointercancel", (event) => this.leave(event));
     on("pointerleave", () => this.hover(undefined));
     on("contextmenu", (event) => event.preventDefault(), false);
+    // The browser would make up a press of a mouse after a finger. And a quick pull would roll on for it, and swallow the
+    // next press on a button.
+    on("touchstart", (event) => event.preventDefault(), false);
     on(
       "wheel",
       (event) => {
@@ -187,16 +200,17 @@ export class Hand {
       desk.say("Two fingers push the board.");
     }
   }
-  /** Which box is below the hand now. */
+  /** Which box is below the hand now, for an arrow that ends there. */
   private pathAt({ reach }: Press): string | undefined {
-    return this.find(this.next ?? this.at, reach).target?.path;
+    const at = this.next ?? this.at;
+    return endAt(this.surface, at, this.find(at, reach).target);
   }
   /** What a hand would take here. */
   private find(at: Point, reach: typeof MOUSE): Press {
     const { surface, desk } = this;
     const tool = surface.tools.now;
     const isSelecting = tool.does === "select";
-    const dot = isSelecting ? dotAt(surface) : undefined;
+    const dot = dotAt(surface);
     const isDot = dot && Math.hypot(at[0] - dot[0], at[1] - dot[1]) < reach.dot / 2;
     const press = { at, reach, tool, isDot, target: undefined, edges: [] };
     const noted = isDot || !isSelecting ? undefined : noteAt(surface, at, reach);
@@ -207,7 +221,7 @@ export class Hand {
     return isSelecting
       ? {
           ...{ ...press, target, led: leadAt(surface, at, reach, target) },
-          edges: surface.canDraw ? edgesAt(surface, at, reach) : [],
+          edges: surface.canTake ? edgesAt(surface, at, reach) : [],
         }
       : { ...press, target };
   }
@@ -224,12 +238,12 @@ export class Hand {
     canvas.style.cursor = press ? cursorFor(press, surface) : "";
     this.plan(press);
     // Beside the pages one still looks at the last one: its arrows go through there, and a hand can take them.
-    surface.hover(press && hoveredBy(press), press?.target?.sheet.name);
+    surface.hover(press && hoveredBy(press, surface), press?.target?.sheet.name);
   }
   private plan(press: Press | undefined): void {
     const { surface, desk } = this;
     const { plan } = surface;
-    const isStill = press?.target && (plan as Plan | undefined)?.isOn(press.target.sheet);
+    const isStill = press && (plan as Plan | undefined)?.isOn(press.target?.sheet);
     if (!isStill) {
       surface.plan = press && planFor(press, surface, desk);
     }

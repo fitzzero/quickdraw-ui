@@ -28,7 +28,7 @@ export class HandsOn {
     return {
       measure,
       write: (path) => field.write(path),
-      change: (note, isNew) => field.change(note, "", isNew),
+      change: (note, isNew) => field.change(note, isNew),
       writeOn: (at) => {
         const [x, y] = surface.pointAt(at);
         field.writeOn([x, y - surface.sentences.letters.line / 2]);

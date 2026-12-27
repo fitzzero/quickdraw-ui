@@ -43,8 +43,6 @@ export interface Item {
   readonly isOff?: boolean;
   /** It isn't there right now. But it can come any moment, so the others leave it its room. */
   readonly isAway?: boolean;
-  /** It stands behind "More", however much room there is. */
-  readonly isMore?: boolean;
 }
 /** What is in a bar. */
 export interface Groups {
@@ -65,7 +63,7 @@ const hasPanel = ({ opens = [], head, isOff }: Item): boolean =>
   !isOff && (head !== undefined || opens.length > 0);
 const idOf = ({ id, icon }: Item): string => id ?? icon;
 /** What there is no room for is in its panel. */
-const MORE: Item = { icon: "more", says: "More" };
+const MORE: Item = { icon: "more", says: "More", isSlim: true };
 
 export class Bar {
   readonly element = document.createElement("div");
@@ -115,10 +113,8 @@ export class Bar {
     this.items.clear();
     const { always = [], about = [], comes = [] } = groups;
     const { count, name } = this.share(groups);
-    const stay = about.filter(({ isMore }) => !isMore);
-    const opens = [...stay.slice(count), ...about.filter(({ isMore }) => isMore)];
-    const more = opens.length > 0 ? [{ ...MORE, opens }] : [];
-    const own = [...stay.slice(0, count), ...more];
+    const opens = about.slice(count);
+    const own = [...about.slice(0, count), ...(opens.length > 0 ? [{ ...MORE, opens }] : [])];
     const all = [...always, own, comes.filter(({ isAway }) => !isAway)];
     for (const [k, items] of all.entries()) {
       put(
@@ -188,11 +184,8 @@ export class Bar {
     const name = widthOf(first);
     // With half of its room, one still reads how a name begins, and a thumb hits it. Any other word stays whole.
     const least = first.icon === "name" ? name / 2 : name;
-    const stay = others.filter(({ isMore }) => !isMore);
     return share(this.room - PAD * 2 - beside, {
-      ...{ name, least },
-      ...{ others: stay.map(widthOf), more: widthOf(MORE) },
-      hasMore: stay.length < others.length,
+      ...{ name, least, others: others.map(widthOf), more: widthOf(MORE) },
     });
   }
   private widthOf(item: Item): number {
@@ -231,7 +224,6 @@ export class Bar {
     if (words && words.textContent !== says) {
       words.textContent = says;
       button.title = letter === "" ? says : `${says} (${letter})`;
-      button.setAttribute("aria-label", icon === "name" ? `Name: ${says}` : says);
       if (!isName) {
         this.widths.delete(button);
       }
@@ -244,14 +236,17 @@ export class Bar {
     this.mark(button, item);
     return button;
   }
-  /** Its key, or a lock for as long as it's kept. */
-  private mark(button: HTMLElement, { says, letter = "", isKept = false }: Item): void {
+  /** What a screen reader says, and beside the sign its key, or a lock for as long as it's kept. */
+  private mark(button: HTMLElement, { icon, says, letter = "", isKept = false }: Item): void {
+    const label = `${icon === "name" ? "Name: " : ""}${says}${isKept ? ", kept" : ""}`;
+    if (button.getAttribute("aria-label") !== label) {
+      button.setAttribute("aria-label", label);
+    }
     const key = button.querySelector("kbd");
     const shown = isKept ? "lock" : letter;
     if (key && key.dataset["shown"] !== shown) {
       key.dataset["shown"] = shown;
       key.innerHTML = isKept ? iconOf("lock") : letter;
-      button.setAttribute("aria-label", isKept ? `${says}, kept` : says);
     }
   }
 

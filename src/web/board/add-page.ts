@@ -1,9 +1,13 @@
 // Puts something on the board itself: a page, or a part of a back end.
 import { wordFor } from "#board/labels";
-import type { Point, Rect } from "#board/rect";
+import { between, type Point, type Rect } from "#board/rect";
 import type { Thing } from "#board/thing";
 import { pageFrom, PHONE } from "#board/view";
+import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
+
+/** So large a part of a back end is, as long as there is nothing in it. It's never less wide than this. */
+const [EMPTY, LEAST] = [{ wide: PHONE[0], high: 90 }, 120];
 
 /** Selects it, and brings it into sight. Without a thing, it's a page. */
 export function addPage(surface: Surface, rect: Rect, thing: Thing): void {
@@ -19,16 +23,26 @@ export function addPage(surface: Surface, rect: Rect, thing: Thing): void {
     surface.reveal(rect);
   }
 }
-/** The same around this point of the board, as large as the last page, or as one that fits the window. */
-export function putPage(surface: Surface, [x, y]: Point, thing?: Thing): void {
+/** Where the next one would be around this point of the board, at the nearest place where it lies on nothing else. */
+export function placeOfNext(surface: Surface, [x, y]: Point, thing: Thing): Rect {
   const { wide, high } = sizeOfNext(surface, thing);
-  addPage(surface, surface.freePlace({ x: x - wide / 2, y: y - high / 2, wide, high }), thing);
+  return surface.freePlace({ x: x - wide / 2, y: y - high / 2, wide, high });
 }
-/** The page that somebody means who pulls this, at the nearest place where it lies on nothing else. */
-export const pageOfPull = (surface: Surface, from: Point, to: Point): Rect =>
-  surface.freePlace(pageFrom(from, to));
-/** So large a part of a back end is, as long as there is nothing in it. */
-const EMPTY = { wide: PHONE[0], high: 90 };
+/** What somebody means who pulls this, at such a place as well: the page of a phone or of a desk, or a part as wide as that. */
+export function pageOfPull(surface: Surface, from: Point, to: Point, thing: Thing): Rect {
+  const { x, y, wide } = between(from, to);
+  return surface.freePlace(
+    thing === undefined
+      ? pageFrom(from, to)
+      : { x, y, wide: Math.round(Math.max(LEAST, wide)), high: EMPTY.high },
+  );
+}
+/** Its outline, before it's there. */
+export function showPage(over: Over, page: Rect): void {
+  const { hand } = over.tint;
+  over.box(page, { edge: hand, fill: (hand & 0xffffff00) | 0x14, round: 8 * over.view.zoom });
+}
+/** A page is as large as the last one, or as one that fits the window. */
 function sizeOfNext({ pane, sheets }: Surface, thing: Thing): Pick<Rect, "wide" | "high"> {
   if (thing !== undefined) {
     return EMPTY;

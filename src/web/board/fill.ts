@@ -5,22 +5,25 @@ import { Bars } from "#web/board/bars";
 import type { Clipboard } from "#web/board/clipboard";
 import { itemsOf, where } from "#web/board/commands";
 import type { Field } from "#web/board/field";
-import { backOf, footOf } from "#web/board/foot";
+import { footOf, inOne } from "#web/board/foot";
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 import { toolsOf } from "#web/board/toolbar";
 
 export function fill(bars: Bars, surface: Surface, field: Field, clipboard: Clipboard): void {
-  const { pane, act, tools } = surface;
+  const { pane, act, tools, talk } = surface;
   const isNarrow = pane.wide < WIDE;
-  // Whoever types, or pulls something, has no hand left for that.
-  const about = field.isOpen || act ? undefined : itemsOf(surface, field, clipboard);
+  // Whoever types, or pulls something, has no hand left for that. It would only be in the way of whoever is about to draw,
+  // or points at boxes for a thread.
+  const isElsewhere = !tools.isSelecting || talk?.isWriting === true;
+  const isBusy = field.isOpen || act !== undefined || isElsewhere;
+  const about = isBusy ? undefined : itemsOf(surface, field, clipboard);
   bars.show({
     tools: toolsOf(surface, Bars.countIn(pane.wide)),
-    // There is only room for one of the two in a narrow window. But one can always take back.
+    // There is only room for one of the two in a narrow window.
     foot:
       isNarrow && about ? undefined : footOf(surface, clipboard, isNarrow, () => bars.keys.turn()),
-    about: isNarrow && about ? { ...about, always: [backOf(surface)] } : about,
+    about: isNarrow && about ? inOne(about, surface, clipboard) : about,
     tool: tools.now,
   });
   if (field.isOpen) {

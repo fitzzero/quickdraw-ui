@@ -71,7 +71,7 @@ export class Bars {
         ...hints.map(([does, comes]) => {
           const [hint, key] = [document.createElement("span"), document.createElement("kbd")];
           key.textContent = does;
-          hint.append(key, comes);
+          hint.append(key, ` ${comes}`);
           return hint;
         }),
       );
@@ -92,28 +92,36 @@ export class Bars {
     const { element } = this.about;
     element.classList.toggle("away", rect === undefined);
     if (!rect || element.hidden || pane.wide < WIDE) {
-      this.put("");
+      this.put("", "");
       return;
     }
     const { offsetWidth: wide, offsetHeight: high } = element;
-    const [left, right] = [EDGE, pane.wide - (pane.right ?? 0) - EDGE - wide];
-    const [top, bottom] = [pane.top - NAME, pane.high - pane.bottom - high];
+    const { offsetLeft, offsetTop, offsetWidth } = this.foot.element;
     const above = rect.y - OUT - high - (isPage ? NAME : 0);
     const below = end(rect, 1) + OUT;
-    const y =
-      above >= top
-        ? above
-        : below <= bottom
-          ? below
-          : Math.max(top, Math.min(rect.y + OUT, bottom));
+    const isAbove = above >= pane.top - NAME;
+    const isBelow = below <= pane.high - pane.bottom - high;
+    // Where there is no room for it at the box, it stands beside the foot. No page is down there that one has gone to.
+    const [y, left] = isAbove
+      ? [above, EDGE]
+      : isBelow
+        ? [below, EDGE]
+        : [offsetTop, offsetLeft + offsetWidth + EDGE];
+    const right = pane.wide - (pane.right ?? 0) - EDGE - wide;
     const x = Math.max(left, Math.min(rect.x + rect.wide / 2 - wide / 2, right));
-    element.classList.toggle("down", y < pane.high / 2);
-    this.put(`translate(${Math.round(x)}px, ${Math.round(y)}px)`);
+    // Its panel opens to where there is more room.
+    const isDown = y < pane.high / 2;
+    element.classList.toggle("down", isDown);
+    const off = Math.round(isDown ? y : pane.high - y - high);
+    this.put(`translate(${Math.round(x)}px, ${Math.round(y)}px)`, `${off}px`);
   }
-  private put(transform: string): void {
+  /** `off` is how far it stands from that edge of the window. */
+  private put(transform: string, off: string): void {
     if (transform !== this.stands) {
       this.stands = transform;
-      this.about.element.style.transform = transform;
+      const { style } = this.about.element;
+      style.transform = transform;
+      style.setProperty("--off", off);
     }
   }
 
@@ -121,6 +129,10 @@ export class Bars {
 
   get isOpen(): boolean {
     return this.keys.isOpen || this.all.some(({ isOpen }) => isOpen);
+  }
+  /** One of their buttons, and nothing in a panel. */
+  isButton(element: Element | null): boolean {
+    return element?.closest(".bar .part") !== null && element !== null;
   }
   /** Somebody types in one of them. */
   get isTyping(): boolean {

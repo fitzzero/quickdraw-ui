@@ -112,6 +112,7 @@ export class Opened {
       this.refresh();
     }
     panel.bars.fit(wide);
+    panel.fitCorners();
     const { top, bottom } = panel.covered;
     const { covered } = company.voices;
     const isNarrow = wide < NARROW;

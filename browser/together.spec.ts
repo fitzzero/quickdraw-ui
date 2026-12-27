@@ -61,6 +61,7 @@ test("two windows see each other's hand, and the box grow that the other one pul
   const [left, top] = await ben.spot("Page", 0.05, 0.3);
   const [right, bottom] = await ben.spot("Page", 0.3, 0.8);
   const clip = { x: left, y: top, width: right - left, height: bottom - top };
+  await ada.choose("Box");
   const pictures = [await page.screenshot({ clip })];
   await ada.down(from);
   const steps = [0.5, 1].map(
@@ -145,14 +146,14 @@ test("what a box could be goes along with what somebody else does to it", async 
   await what.click();
   await expect(button).toBeVisible();
   await letDraw(page, ADA, false);
-  await expect(ada.part("bar")).toHaveText("Whole board");
+  await expect(ada.bar("Selected")).toBeHidden();
   await letDraw(page, ADA, true);
   // And neither does anybody when the box is gone.
   await what.click();
   await expect(button).toBeVisible();
   await ben.button("Delete").click();
   await expect(button).toBeHidden();
-  await expect(ada.button("New page")).toBeVisible();
+  await expect(ada.bar("Selected")).toBeHidden();
   expect([...ada.errors, ...ben.errors]).toEqual([]);
 });
 
@@ -163,7 +164,7 @@ for (const after of [5, 45]) {
   }) => {
     const [ada, ben] = await Board.together(page, PAGE);
     const drawInto = async (from: number, to: number, name: string): Promise<void> => {
-      await ada.pull(await ada.spot("Page", 0.1, from), await ada.spot("Page", 0.9, to));
+      await ada.draw("Box", await ada.spot("Page", 0.1, from), await ada.spot("Page", 0.9, to));
       await ada.type(name);
     };
     await cutSoon(page, ADA, after);
@@ -172,7 +173,7 @@ for (const after of [5, 45]) {
     await drawInto(0.6, 0.75, "Second");
     await expect(ada.part("say")).toHaveText(NO_LINE);
     await expect(ada.part("say")).toHaveClass(/on/);
-    await ben.pull(await ben.spot("Page", 0.1, 0.85), await ben.spot("Page", 0.9, 0.95));
+    await ben.draw("Box", await ben.spot("Page", 0.1, 0.85), await ben.spot("Page", 0.9, 0.95));
     await ben.type("His");
     expect(await ada.isShown("Page.His")).toBe(false);
     await turn(page, ADA, true);
@@ -195,12 +196,14 @@ test("whoever may only look stops in the middle of a stroke, and can draw again 
 }) => {
   const [ada, ben] = await Board.together(page, PAGE);
   const [from, to] = [await ada.spot("Page", 0.1, 0.4), await ada.spot("Page", 0.9, 0.7)];
+  await ada.choose("Box");
   await ada.down(from);
   await ada.move(from, to);
   await letDraw(page, ADA, false);
   await expect(ada.part("say")).toHaveText("You can only look at this board now.");
   await ada.up();
-  await expect(ada.part("bar")).toHaveText("Whole board");
+  // Of the tools, these two are left.
+  expect(await ada.names("Tools")).toEqual(["Hand", "Select"]);
   const before = await ada.where("Page");
   // The same pull pushes the board now.
   await ada.pull(from, to);
@@ -208,8 +211,7 @@ test("whoever may only look stops in the middle of a stroke, and can draw again 
   expect(Math.round(after.x - before.x)).toBe(Math.round(to[0] - from[0]));
   expect(await ada.isShown("Page.Box")).toBe(false);
   await letDraw(page, ADA, true);
-  await expect(ada.button("New page")).toBeVisible();
-  await ada.pull(await ada.spot("Page", 0.1, 0.4), await ada.spot("Page", 0.9, 0.7));
+  await ada.draw("Box", await ada.spot("Page", 0.1, 0.4), await ada.spot("Page", 0.9, 0.7));
   await expect.poll(() => ben.isShown("Page.Box")).toBe(true);
 });
 
@@ -218,9 +220,9 @@ test("an empty board only tells those to draw who may, and nothing hides behind 
 }) => {
   const [ada, ben] = await Board.together(page);
   await letDraw(page, BEN, false);
-  await expect(ada.part("hint")).toContainText("Draw. A line, to write on.");
+  await expect(ada.part("hint")).toHaveText("Choose the page, and pull one here.");
   await expect(ben.part("hint")).toHaveText("Nothing here yet.");
-  await ada.pull([200, 200], [400, 700]);
+  await ada.draw("Page", [200, 200], [400, 700]);
   await page.keyboard.press("Home");
   // The app's own head is 44 pixels high, and the name of a page stands above it.
   expect((await ada.where("Page")).y).toBeGreaterThan(44 + 24);
@@ -250,7 +252,7 @@ test("40 random hands, two at one board, while their lines break", async ({ page
     await turn(page, whose, true);
   }
   const calm = async (whose: Whose): Promise<void> => {
-    // Beside the bar, so this only takes the focus there.
+    // Beside the bars, so this only takes the focus there.
     await boards[whose].press([whose * 701 + 680, 640]);
     for (let k = 0; k < 8; k++) {
       await page.keyboard.press("Escape");
@@ -265,7 +267,7 @@ test("40 random hands, two at one board, while their lines break", async ({ page
   const halfOf = (whose: Whose): Promise<Buffer> =>
     page.screenshot({
       clip: { x: whose * 701, y: 44, width: 699, height: 616 },
-      style: ".bar, .say, .hint, .others, .people, .bubbles { visibility: hidden }",
+      style: ".bar, .corner, .say, .tip, .hint, .others, .bubbles { visibility: hidden }",
     });
   // Whatever has happened, both see the same board once everything has arrived. Each of them also sees what the
   // other one has selected, so first nobody has anything selected any more.

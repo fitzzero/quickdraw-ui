@@ -1,6 +1,7 @@
 // What a pull does with the chosen tool, and what the mouse looks like before that.
 import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
+import { endAt } from "#web/board/aim";
 import { pullOut } from "#web/board/make";
 import { Pan } from "#web/board/pan";
 import type { Desk, Find, Press } from "#web/board/press";
@@ -29,15 +30,27 @@ export function pulled(
     case "page":
     case "make":
       return pullOut(press, to, surface, desk);
-    case "arrow":
-      return target && arrowFrom(surface, target.path, desk, find);
+    case "arrow": {
+      const from = endAt(surface, at, target);
+      return from === undefined ? undefined : arrowFrom(from, press, surface, desk, find);
+    }
     default:
       return undefined;
   }
 }
 /** What a press would be about: a box, a sentence, or an arrow. Whoever makes something doesn't mean any of them. */
-export const hoveredBy = ({ tool, noted, led, target }: Press): string | undefined =>
-  ["select", "arrow", "say"].includes(tool.does) ? (noted ?? led ?? target?.path) : undefined;
+export function hoveredBy(press: Press, surface: Surface): string | undefined {
+  const { tool, noted, led, target, at } = press;
+  switch (tool.does) {
+    case "select":
+    case "say":
+      return noted ?? led ?? target?.path;
+    case "arrow":
+      return endAt(surface, at, target);
+    default:
+      return undefined;
+  }
+}
 export function cursorFor({ tool, edges, led, isDot }: Press, { canDraw }: Surface): string {
   switch (tool.does) {
     case "push":

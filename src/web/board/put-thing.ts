@@ -31,8 +31,8 @@ export class PutThing implements Act {
     this.finder = new Finder(sheet.laid, making.thing);
   }
   /** Whether it's still about this page, as it is now. */
-  isOn(sheet: Sheet): boolean {
-    return sheet.name === this.page && saysSame(sheet.box, this.sheet.box);
+  isOn(sheet: Sheet | undefined): boolean {
+    return sheet?.name === this.page && saysSame(sheet.box, this.sheet.box);
   }
   get isBusy(): boolean {
     return this.searched !== this.at || this.finder.isBusy;

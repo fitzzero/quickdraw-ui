@@ -2,6 +2,8 @@
 import { NARROW, WIDE } from "#web/board/style";
 
 const CORNER = "max(var(--cover), env(safe-area-inset-top))";
+/** In a window that is less wide than this, five people and the word on the button would come too near to the tools. */
+const CROWDED = 1120;
 /** Between two parts of the panel. */
 const LINE = "1px solid color-mix(in srgb, var(--edge) 45%, transparent)";
 export const THREAD_STYLE = `
@@ -150,10 +152,13 @@ export const THREAD_STYLE = `
   .threads .sign { height: 32px; border-radius: 16px; }
   .threads .write .sign { padding-right: 8px; }
 }
-@container (max-width: ${WIDE - 1}px) {
+@container (max-width: ${CROWDED - 1}px) {
   .talks { width: 44px; padding: 0; justify-content: center; position: relative; }
   .talks span { display: none; }
   .talks i { position: absolute; right: 0; top: 0; }
+}
+@container (max-width: ${WIDE - 1}px) {
+  .talks { height: 44px; }
   .threads { right: 8px; top: calc(66px + ${CORNER}); bottom: calc(74px + env(safe-area-inset-bottom)); }
   .asked { right: 8px; top: calc(66px + ${CORNER}); }
 }

@@ -53,7 +53,7 @@ function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): Abou
     return undefined;
   }
   const change = (): void =>
-    picked === undefined ? field.change(noted ?? "") : field.write(picked, "", true);
+    picked === undefined ? field.change(noted ?? "") : field.write(picked, true);
   const what: Item = {
     // Its sign is another one after each press in there, but the button stays.
     ...{ id: "what", icon: box ? (box.kind ?? "box") : "text", says: "What it is", isSlim: true },

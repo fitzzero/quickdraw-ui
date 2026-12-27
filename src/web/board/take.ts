@@ -10,9 +10,22 @@ import type { Desk, Find, Press } from "#web/board/press";
 import { Stretching } from "#web/board/stretch";
 import type { Surface } from "#web/board/surface";
 
-/** An arrow from there. What it does, somebody types right after that. */
-export const arrowFrom = (surface: Surface, from: string, desk: Desk, find: Find): Act =>
-  new DrawArrow(surface, from, (name, isNew) => desk.change(name, isNew), find);
+/** An arrow from there. What a new one does, somebody types right after that. */
+export function arrowFrom(
+  from: string,
+  { tool }: Press,
+  surface: Surface,
+  desk: Desk,
+  find: Find,
+): Act {
+  const onDrawn = (name: string, isNew: boolean): void => {
+    desk.made(tool);
+    if (isNew) {
+      desk.change(name, true);
+    }
+  };
+  return new DrawArrow(surface, from, onDrawn, find);
+}
 
 /** On free ground, there is nothing to take. */
 export function take(press: Press, surface: Surface, desk: Desk, find: Find): Act | undefined {
@@ -23,7 +36,7 @@ export function take(press: Press, surface: Surface, desk: Desk, find: Find): Ac
   }
   const from = surface.pointAt(at);
   if (isDot) {
-    return arrowFrom(surface, picked, desk, find);
+    return arrowFrom(picked, press, surface, desk, find);
   }
   const words = surface.sentences.named(noted);
   if (words) {

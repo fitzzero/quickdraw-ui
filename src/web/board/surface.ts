@@ -101,6 +101,10 @@ export class Surface {
   get showing(): Act | undefined {
     return this.act ?? this.plan;
   }
+  /** A hand takes what is there: a box, an edge of what is selected, or the dot beside it. */
+  get canTake(): boolean {
+    return this.canDraw && this.tools.now.does === "select";
+  }
   /** Somebody may draw here from now on, or only look. */
   let(canDraw: boolean): void {
     this.canDraw = canDraw;

@@ -23,7 +23,11 @@ export function takeKey(event: KeyboardEvent, surface: Surface, field: Field): b
     return takeWithCtrl(event, surface);
   }
   if (event.key === ">" && picked !== undefined && canDraw) {
-    surface.act = new DrawArrow(surface, picked, (name) => field.change(name, "", true));
+    surface.act = new DrawArrow(
+      surface,
+      picked,
+      (name, isNew) => isNew && field.change(name, true),
+    );
     ears.wake();
     return true;
   }
@@ -63,10 +67,6 @@ function takeWithCtrl(event: KeyboardEvent, surface: Surface): boolean {
 function takePlain(key: string, surface: Surface, field: Field): boolean {
   const { tools, picked, selected, canDraw } = surface;
   if (key === "Escape") {
-    if (!tools.isSelecting) {
-      tools.rest();
-      return true;
-    }
     surface.pick((picked && around(picked)) || undefined);
     return selected !== undefined;
   }
