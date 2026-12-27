@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import {
   arrive,
   expectBelow,
+  expectLogo,
   expectPainted,
   expectSoon,
   goAside,
@@ -25,6 +26,7 @@ async function openGarden(page: Page, look: string): Promise<Locator> {
   await page.goto(`/garden/index.html?look=${look}`);
   const app = page.locator("#app");
   await expect(app.locator("canvas")).toBeVisible(PATIENT);
+  await expectLogo(page);
   return app;
 }
 

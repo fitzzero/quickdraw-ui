@@ -8,6 +8,7 @@ import {
   arrive,
   type Asked,
   expectBoth,
+  expectLogo,
   goTo,
   hasNight,
   type Hatched,
@@ -111,5 +112,6 @@ test("the engine knows of a mouse that has rested on a box since before it was t
   await goTo(page, box);
   letIn();
   await expect(app.locator("canvas")).toBeVisible();
+  await expectLogo(page);
   await expectBoth(page, info, box);
 });

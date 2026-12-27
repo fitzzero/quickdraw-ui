@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import {
   arrive,
   expectBoth,
+  expectLogo,
   goAside,
   type Hatched,
   LOOKS,
@@ -48,6 +49,7 @@ async function openGarden(
   } else {
     await expect(app(page).locator("canvas")).toBeVisible();
   }
+  await expectLogo(page);
 }
 // --- the bones
 

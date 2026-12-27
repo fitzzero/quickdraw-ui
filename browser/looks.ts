@@ -107,7 +107,11 @@ export async function openLook(page: Page, asked: Asked, isPlain: boolean): Prom
   if (!isPlain) {
     await page.locator("#app canvas:not([hidden])").waitFor();
   }
+  await expectLogo(page);
 }
+/** Waits for the logo to come. On a phone, it's only there while the sidebar is. */
+export const expectLogo = (page: Page): Promise<void> =>
+  expect(page.locator("#app [data-picture=coming]")).toHaveCount(0);
 
 /** Whether a look has colors of its own for the night. */
 export async function hasNight(page: Page, look: string): Promise<boolean> {
