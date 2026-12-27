@@ -132,22 +132,29 @@ interface Zone {
   readonly top: number;
   readonly low: number;
 }
-function zonesFor(all: readonly Going[], first: Rect, taken: readonly Taken[]): readonly Zone[] {
-  return all.flatMap((one) => {
+function zonesFor(all: readonly Going[], first: Rect, taken: readonly Taken[]): Zone[] {
+  const zones: Zone[] = [];
+  for (const one of all) {
     const [x, y] = [one.x - first.x, one.y - first.y];
-    return taken.flatMap((other): readonly Zone[] => {
+    for (const other of taken) {
       const gap = gapTo(one, other);
-      return gap
-        ? [
-            {
-              ...{ left: other.x - gap[0] - one.wide - x, right: end(other, 0) + gap[0] - x },
-              ...{ top: other.y - gap[1] - one.high - y, low: end(other, 1) + gap[1] - y },
-            },
-          ]
-        : [];
-    });
-  });
+      if (gap) {
+        zones.push({
+          left: other.x - gap[0] - one.wide - x,
+          right: end(other, 0) + gap[0] - x,
+          top: other.y - gap[1] - one.high - y,
+          low: end(other, 1) + gap[1] - y,
+        });
+      }
+    }
+  }
+  return zones;
 }
+/** Whether it comes so near to this point. */
+const isNear = ({ left, right, top, low }: Zone, [x, y]: Point, near: number): boolean =>
+  x + near > left && x - near < right && y + near > top && y - near < low;
+/** From above to below. */
+const inOrder = (zones: Zone[]): readonly Zone[] => zones.sort((one, two) => one.top - two.top);
 /** What is in the way up and down for one place across, from above to below: where it begins, and where it ends. */
 function inTheWay(zones: readonly Zone[], x: number): readonly number[] {
   const all: number[] = [];
@@ -195,26 +202,21 @@ export function freePlaceFor<One extends Going>(
     onBoard(view, pane, [end(clear, 0), end(clear, 1)]),
   ];
   const isAlone = all.length === 1;
+  const at: Point = [lead.x, lead.y];
+  const zones = zonesFor(all, lead, taken);
+  if (isAlone) {
+    // Of two places that are equally near, the first one counts. So it always tries them in the same order.
+    inOrder(zones);
+  } else if (!zones.some((zone) => isNear(zone, at, -NEARER))) {
+    // Nothing is in the way of several, and they may be out of sight.
+    return all;
+  }
   const whole = isAlone ? lead : spanOf(all);
-  const zones = [...zonesFor(all, lead, taken)].sort((one, two) => one.top - two.top);
   /** So far before the first of them all of it begins, and so large it is. */
   const [off, long] = [
     [whole.x - lead.x, whole.y - lead.y],
     [whole.wide, whole.high],
   ] as const;
-  const at: Point = [lead.x, lead.y];
-  /** The nearest place where a page is in sight. One that is larger than the window shows its upper left corner there. */
-  const seen = (way: 0 | 1): readonly number[] =>
-    isAlone ? [Math.max(first[way], Math.min(at[way], last[way] - long[way]))] : [];
-  /** Along one direction: where it is, in sight, and right beside everything else. The nearest ones first. */
-  const spots = (way: 0 | 1): readonly number[] => {
-    const beside = zones.flatMap(({ left, right, top, low }) =>
-      way === 0 ? [right, left] : [low, top],
-    );
-    return [...new Set([at[way], ...seen(way), ...beside])].sort(
-      (one, two) => Math.abs(one - at[way]) - Math.abs(two - at[way]),
-    );
-  };
   const hidden = (from: number, way: 0 | 1): number =>
     Math.max(0, first[way] - from - off[way], from + off[way] + long[way] - last[way]);
   const before = isAlone ? [0, 0] : ([0, 1] as const).map((way) => hidden(at[way], way));
@@ -223,15 +225,24 @@ export function freePlaceFor<One extends Going>(
     const out = Math.max(0, hidden(x, 0) - across) + Math.max(0, hidden(y, 1) - down);
     return Math.hypot(x - at[0], y - at[1]) + out + (out > 1 ? 40 / view.zoom : 0);
   };
-  const [columns, rows] = [spots(0), isAlone ? spots(1) : [at[1]]];
+  /** The nearest place where a page is in sight. One that is larger than the window shows its upper left corner there. */
+  const seen = (way: 0 | 1): readonly number[] =>
+    isAlone ? [Math.max(first[way], Math.min(at[way], last[way] - long[way]))] : [];
   let best = at;
   let least = Number.POSITIVE_INFINITY;
-  // Somebody pulls meanwhile, and there can be many pages. So it stops where nothing better can come.
-  for (const x of columns) {
-    if (Math.abs(x - at[0]) >= least) {
-      break;
+  /** Along one direction: where it is, in sight, and right beside everything else. The nearest ones first. */
+  const spots = (way: 0 | 1): readonly number[] => {
+    const every = [at[way], ...seen(way)];
+    for (const { left, right, top, low } of zones) {
+      every.push(way === 0 ? right : low, way === 0 ? left : top);
     }
-    const others = inTheWay(zones, x);
+    const farTo = (one: number): number => Math.abs(one - at[way]);
+    const near = every.filter((one) => farTo(one) < least);
+    return [...new Set(near)].sort((one, two) => farTo(one) - farTo(two));
+  };
+  const rows = isAlone ? spots(1) : [at[1]];
+  const tryAt = (x: number, near: readonly Zone[]): void => {
+    const others = inTheWay(near, x);
     // One alone can also stand as high up as something that isn't in its way. For several, that would be thousands of
     // places, and none of them is better than right above whatever is in the way, or right below it.
     for (const y of isAlone ? rows : [...rows, ...others.map(edgeOf)]) {
@@ -242,6 +253,16 @@ export function freePlaceFor<One extends Going>(
         [best, least] = cost < least ? [[x, y], cost] : [best, least];
       }
     }
+  };
+  // Somebody pulls meanwhile, and there can be many pages. Right above or below, there is always room. So that says how far
+  // away the best place can be at most, and nothing further away than that counts.
+  tryAt(at[0], inOrder(zones.filter(({ left, right }) => left < at[0] && right > at[0])));
+  const near = inOrder(zones.filter((zone) => isNear(zone, at, least)));
+  for (const x of spots(0)) {
+    if (Math.abs(x - at[0]) >= least) {
+      break;
+    }
+    tryAt(x, near);
   }
   return all.map((one) => ({
     ...one,
