@@ -48,7 +48,7 @@ interface Trip extends Pick<Sight, "list" | "way" | "isInRow"> {
   /** Which row it was in its box before that. */
   readonly number: number;
 }
-/** It's gone. It comes, or hasn't moved. It makes room for others: while one still sees through it, or later. It went elsewhere. */
+/** It's gone. It comes, or hasn't moved. It still comes, and makes room already. It only makes room. It went elsewhere. */
 const [GONE, STILL, PALE, MOVES, WENT] = [-1, 0, 1, 2, 3];
 /** Closer than this, in pixels of the page, a row is still where it was. Safari only scrolls by whole ones. */
 const CLOSE = 1.5;
