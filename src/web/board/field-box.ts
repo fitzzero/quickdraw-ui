@@ -1,6 +1,6 @@
 // How a box looks while somebody types into it, and where the field lies over it. The page lays out with the new words at
 // once, so neighbors make room and nothing jumps when typing ends.
-import { isGiven } from "#board/labels";
+import { canWrap, isGiven, topOf } from "#board/labels";
 import { cellAt, rectOf } from "#board/lay";
 import type { Rect } from "#board/rect";
 import { rectOnPane } from "#board/view";
@@ -219,32 +219,33 @@ function speakingStyle(
   isPartName: boolean,
 ): BoxStyle {
   const { view, pane, looks } = surface;
-  const { padX, padY, lead, middle, words, round } = cell.look;
-  const isSingle = isPartName || cell.box.kind === "field";
+  const { padX, lead, middle, words, round } = cell.look;
+  // These stay as large as they are, whatever somebody types.
+  const isStill = isPartName || cell.box.kind === "field";
+  const wraps = !isPartName && canWrap(cell);
   const zoom = Math.max(LEAST / words.size, view.zoom);
   const [size, line] = [words.size * zoom, words.line * zoom];
   const letters = { ...words, size, line };
   const raw = rectOf(sheet.glide.part, cell.at);
   const rawWide = Math.max(0, raw.wide - lead);
-  const roomWide = Math.max(rawWide, roomFor(sheet, cell, raw.wide, isSingle) - lead);
+  const roomWide = Math.max(rawWide, roomFor(sheet, cell, raw.wide, isStill) - lead);
   const extraPad = Math.max(0, PAD - padX * zoom);
   const padH = padX * zoom + extraPad;
   const rows = shown.split("\n");
   const textWide = Math.max(...rows.map((row) => looks.wideOf(row, letters)));
-  const rulerLines = isSingle
-    ? []
-    : sheet.glide.goal.means.ruler.linesOf(sheet.glide.goal.part, cell.at);
-  const hasSoftWrap = !isSingle && rulerLines.length > rows.length;
+  const { means, part } = sheet.glide.goal;
+  const rulerLines = wraps ? means.ruler.linesOf(part, cell.at) : [];
+  const hasSoftWrap = wraps && (isStill || rulerLines.length > rows.length);
   const baseInner = Math.max(0, rawWide - padX * 2) * zoom;
   const maxInner = Math.max(baseInner, (roomWide - padX * 2) * zoom);
-  const inner = isSingle
-    ? baseInner
-    : hasSoftWrap
-      ? baseInner + 2
+  const inner = hasSoftWrap
+    ? baseInner + 2
+    : isStill
+      ? baseInner
       : Math.max(baseInner, Math.min(maxInner, textWide) + CARET);
   const wide = inner + padH * 2;
-  const linesCount = isSingle ? 1 : Math.max(1, rulerLines.length, rows.length);
-  const topInBox = padY + Math.max(0, raw.high - padY * 2 - linesCount * words.line) / 2;
+  const linesCount = wraps ? Math.max(1, rulerLines.length, rows.length) : 1;
+  const topInBox = topOf(cell, raw.high, linesCount);
   const high = raw.high * zoom;
   const seen = rectOnPane(view, pane, {
     ...{ x: sheet.at[0] + raw.x + lead, y: sheet.at[1] + raw.y },
@@ -262,12 +263,12 @@ function speakingStyle(
     ...{ size, line, align: middle ? "center" : "left" },
     pad: `${Math.round(topInBox * zoom)}px ${Math.round(padH)}px`,
     ...{ weight: words.weight, font: words.font, round: Math.max(6, round * zoom) },
-    ...{ wraps: !isSingle, canGrowDown: !isSingle && cell.size[1] < 0 },
+    ...{ wraps, canGrowDown: !isStill && cell.size[1] < 0 },
   };
 }
 
-function roomFor(sheet: Sheet, cell: Cell, wide: number, isSingle: boolean): number {
-  if (isSingle || cell.size[0] >= 0 || cell.up < 0) {
+function roomFor(sheet: Sheet, cell: Cell, wide: number, isStill: boolean): number {
+  if (isStill || cell.size[0] >= 0 || cell.up < 0) {
     return wide;
   }
   const parent = cellAt(sheet.glide.goal.page, cell.up);

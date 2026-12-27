@@ -3,8 +3,8 @@
 import type { Change } from "#bones/act";
 import type { Way } from "#bones/place";
 import { whyNoRest } from "#bones/resolve";
-import type { Box } from "#bones/tree";
-import { type Flag, hasContent, type There, thereIn } from "#board/about";
+import { type Box, isSame, type Lines, mostOf } from "#bones/tree";
+import { aboutBox, type Flag, hasContent, type There, thereIn } from "#board/about";
 import { saidIn, sized, SIZES } from "#board/adjust-size";
 import { Draft } from "#board/draft";
 import { hasNoEnd, type Home, homeAt } from "#board/home";
@@ -35,7 +35,8 @@ function keepThere(
   way: Way,
   isEndless: boolean,
 ): void {
-  const isOpen = box[SIZES[way]] === undefined && (box.rest === true || !hasContent(cell));
+  const isSaid = box[SIZES[way]] !== undefined || (way === 1 && box.lines !== undefined);
+  const isOpen = !isSaid && (box.rest === true || !hasContent(cell));
   if (isOpen && isEndless) {
     const now = hasContent(cell) ? {} : { [SIZES[way]]: pixels(size(rect, way)) };
     draft.set(path, now, saidIn(box, ["rest"]));
@@ -43,16 +44,38 @@ function keepThere(
     draft.set(path, { rest: true });
   }
 }
-/** Whoever takes the rest does so the other way then. Nothing else may say how large it is there. */
+/**
+ * Whoever takes the rest does so the other way then. Nothing else may say how large it is there. But a field keeps its lines,
+ * and is as wide as the column anyway.
+ */
 function letGo(draft: Draft, path: string, { inside = [] }: Box, long: "wide" | "high"): void {
   const next: Box = { name: "", ...(long === "wide" && { row: true }) };
   for (const kid of inside) {
     if (kid.rest && whyNoRest(kid, next) !== undefined) {
-      draft.set(`${path}.${kid.name}`, {}, saidIn(kid, [long, "at"]));
+      const isLined = long === "high" && kid.lines !== undefined;
+      draft.set(`${path}.${kid.name}`, {}, isLined ? ["rest"] : saidIn(kid, [long, "at"]));
     }
   }
 }
 const pixels = (exact: number): number => Math.max(1, Math.round(exact));
+
+/** A field has so many lines from now on. With only one it's like most others, and says nothing about that. */
+export function lined(laid: Laid, path: string, lines: Lines): readonly Change[] {
+  const { box, home } = thereIn(laid, path) ?? {};
+  const now = aboutBox(laid, path)?.lines;
+  const draft = new Draft();
+  if (!box || !now || isSame(box.lines, lines)) {
+    return [];
+  }
+  if (mostOf(lines) > 1) {
+    draft.set(path, { lines });
+  } else if (now.count > 1) {
+    // Whatever makes it higher goes. Across the others, the rest is no height.
+    draft.set(path, {}, saidIn(box, ["lines", "high", ...(home?.along === 1 ? REST : [])]));
+  }
+  return draft.changes;
+}
+const REST = ["rest"] as const;
 
 /** The other way round than it is now. */
 export function flagged(laid: Laid, path: string, flag: Flag): readonly Change[] {
