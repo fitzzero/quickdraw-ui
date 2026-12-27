@@ -5,6 +5,7 @@ import type { Tree } from "#bones/tree";
 import { focusedIn, focusFirst } from "#web/focus";
 import { hasBox, type Name, spotOf } from "#web/names";
 import { type Place, placeOn, soundPlace, type View } from "#web/place";
+import { Rest } from "#web/rest";
 import { scrollersIn } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
@@ -26,6 +27,8 @@ const isSwipe = (event: Event): boolean =>
   event instanceof WheelEvent && Math.abs(event.deltaX) > Math.abs(event.deltaY);
 
 export class Arrival {
+  /** What somebody sees who is there. */
+  readonly rest = new Rest();
   private readonly root: HTMLElement;
   /** Where somebody is on their way to, as long as something of that can still come. */
   private place: Place | undefined;

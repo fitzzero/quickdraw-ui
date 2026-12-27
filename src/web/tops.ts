@@ -48,8 +48,7 @@ export class Tops {
     if (!spot) {
       return false;
     }
-    handsOf(this.stage.twin.givenTo(spot)).onClose?.();
-    this.stage.update();
+    this.stage.own(() => handsOf(this.stage.twin.givenTo(spot)).onClose?.());
     return true;
   }
   /** Whether a press on one of these elements is one beside the box. A toast that lies over it isn't beside it. */

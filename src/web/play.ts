@@ -75,6 +75,9 @@ class Player implements Stage {
   /** The state has changed, and the page doesn't show that yet. */
   private isOld = false;
   private readonly arrival: Arrival;
+  /** Somebody has pressed something, and that isn't over yet. */
+  private isOwn = false;
+  private pressed: ReturnType<typeof setTimeout> | undefined;
   /** A field that shows what somebody typed. By the next frame, it's what the state says. */
   private typed: Spot | undefined;
   private painter: WebPainter | undefined;
@@ -170,6 +173,22 @@ class Player implements Stage {
       this.follow(this.opened.show());
     }
   }
+  own(press: () => void): void {
+    this.isOwn = true;
+    try {
+      press();
+      this.update();
+    } finally {
+      clearTimeout(this.pressed);
+      // Some code only shows it right after the event.
+      this.pressed = setTimeout(() => {
+        if (!this.over.signal.aborted) {
+          this.update();
+        }
+        this.isOwn = false;
+      });
+    }
+  }
   /** `at` says that somebody comes to this page. Without it, only what it shows has changed, or its drawing. */
   private follow(page: Filled, { to, at }: How = {}): void {
     const { arrival, twin, page: last } = this;
@@ -181,8 +200,11 @@ class Player implements Stage {
       arrival.end();
     }
     this.page = page;
+    const { rest } = arrival;
+    let isOther = true;
     if (isSame) {
-      const { parts, isMoved } = this.twin.follow(page.values);
+      const { parts, isMoved } = this.twin.follow(page.values, rest.now);
+      isOther = isMoved || parts.size > 0;
       for (const part of parts) {
         this.change({ part });
       }
@@ -196,21 +218,34 @@ class Player implements Stage {
       this.write(page);
     }
     this.hands.tops.settle();
-    if (this.twin.settle()) {
+    if (this.twin.settle(this.isOwn)) {
       this.ask();
     }
-    this.arrive();
+    if (this.arrive() || isOther) {
+      rest.wait(this.twin);
+    }
     if (!isSame) {
       // Only now, so nobody sees it anywhere else first.
       this.renew();
     }
   }
-  /** Whoever has just come is where they belong, whatever has come in since. */
-  private arrive(): void {
-    if (this.arrival.arrive(this.twin, this.page.drawing)) {
+  /** Whoever has just come is where they belong, whatever has come in since. Says whether somebody is on their way. */
+  private arrive(): boolean {
+    const isComing = this.arrival.arrive(this.twin, this.page.drawing);
+    if (isComing) {
       this.twin.reach();
       this.draw();
     }
+    return isComing;
+  }
+  /** Something around the page has given it another shape. One still sees the same. */
+  private keep(): void {
+    const { rest } = this.arrival;
+    this.twin.zoom = this.zoomNow();
+    if (!this.arrive()) {
+      rest.hold();
+    }
+    rest.wait(this.twin);
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
@@ -322,7 +357,7 @@ class Player implements Stage {
       const picture = this.pictureNow();
       picture.draw(painter, this.now(time ?? performance.now()));
       this.isDue = picture.isMoving;
-      options.checks?.picture(twin.part, (at) => twin.placeAt(twin.part, at));
+      options.checks?.picture(twin.part, picture.placeOf);
     }
     this.turn(canDraw);
     if (isWaiting || this.isDue) {
@@ -417,6 +452,7 @@ class Player implements Stage {
     });
     picture?.wear();
     this.use(skin);
+    this.arrival.rest.wait(twin);
     this.draw();
   }
   /** Whatever comes from now on wears this skin. */
@@ -437,7 +473,7 @@ class Player implements Stage {
     this.frame();
   }
   measure(): void {
-    this.arrive();
+    this.keep();
     this.picture?.move();
     this.isDue = true;
     this.frame();
@@ -454,6 +490,7 @@ class Player implements Stage {
       const isField = target instanceof HTMLInputElement;
       if (target instanceof Element && !isField && this.twin.isScrolled(target)) {
         this.arrival.end();
+        this.arrival.rest.wait(this.twin, true);
         this.draw();
       }
     };
@@ -462,7 +499,7 @@ class Player implements Stage {
     forced.addEventListener("change", () => this.frame(), { signal });
     const lettered = (): void => {
       // Lines can break elsewhere now, so whatever is below them stands elsewhere, too.
-      this.arrive();
+      this.keep();
       this.renew();
     };
     document.fonts.addEventListener("loadingdone", lettered, { signal });
@@ -510,6 +547,8 @@ class Player implements Stage {
   close(): void {
     this.opened.close();
     this.arrival.end();
+    this.arrival.rest.end();
+    clearTimeout(this.pressed);
     this.over.abort();
     this.hands.tops.end();
     this.watcher.disconnect();

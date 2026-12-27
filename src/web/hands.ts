@@ -6,6 +6,7 @@ import { type Hands as Given, handsOf } from "#engine/given";
 import { focusFirst, isMarked, outwards } from "#web/focus";
 import { goFrom, heirOf, stopAt } from "#web/rows";
 import { Tops } from "#web/tops";
+import { Turning } from "#web/turning";
 import type { Spot, Twin } from "#web/twin";
 
 /** What the hands need of the player. */
@@ -14,6 +15,8 @@ export interface Stage {
   readonly twin: Twin;
   /** Brings the page in line with its state, if that has changed. */
   readonly update: () => void;
+  /** Somebody presses something. Whatever has come in when that is over is their own, and they see it. */
+  readonly own: (press: () => void) => void;
   /** Something in the part of this box looks different now. */
   readonly change: (spot: Spot) => void;
   /** Somebody holds down this box, or none. */
@@ -33,6 +36,7 @@ export class Hands {
   readonly tops: Tops;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
+  private readonly turning = new Turning();
   /** Where a finger or the mouse went down last. */
   private down: Element | null = null;
   private isDown = false;
@@ -103,12 +107,11 @@ export class Hands {
    * Calls something of that, as things are right now. Something may have come in since the last picture, and taken the
    * box away. What somebody has typed or seen there is read before this: afterwards, it can be something else.
    */
-  private use(element: Element, then: (given: Given) => void): void {
+  private use(element: Element, press: (given: Given) => void): void {
     this.stage.update();
     const given = this.givenTo(element);
     if (given) {
-      then(given);
-      this.stage.update();
+      this.stage.own(() => press(given));
     }
   }
 
@@ -186,7 +189,10 @@ export class Hands {
   private type(target: EventTarget | null): void {
     if (target instanceof HTMLInputElement) {
       const { value } = target;
-      this.use(target, ({ onType }) => onType?.(value));
+      this.stage.update();
+      // That's no press. Somebody can write an answer to an old message, and still sees that one.
+      this.givenTo(target)?.onType?.(value);
+      this.stage.update();
       const spot = this.spotOf(target);
       if (spot) {
         this.stage.check(spot);
@@ -219,6 +225,8 @@ export class Hands {
     }
     if (isDone) {
       event.preventDefault();
+    } else {
+      this.turning.hear(this.stage.twin, event);
     }
   }
   private enter(field: HTMLInputElement): boolean {

@@ -8,7 +8,7 @@ import { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";
 import type { WebPainter } from "#web/painter";
 import { newPen } from "#web/pen";
 import { Pictures } from "#web/pictures";
-import { newRuler, type WebRuler } from "#web/ruler";
+import { newRuler, placeAt, type WebRuler } from "#web/ruler";
 import type { Twin } from "#web/twin";
 
 /** The size of the page, in its own pixels, and what time it is. */
@@ -210,4 +210,6 @@ export class Picture implements Scene {
   scrolledTo(part: Part, at: number): number {
     return this.twin.scrolledTo(part, at);
   }
+  /** Where the browser has a box, for whoever compares the two. */
+  readonly placeOf = (at: number): readonly number[] => placeAt(this.twin, at);
 }

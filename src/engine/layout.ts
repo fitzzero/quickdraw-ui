@@ -5,7 +5,15 @@
 // it asks.
 import type { Sits, Way } from "#bones/place";
 import type { Part } from "#engine/given";
-import { type Cell, type Cells, isBlock, isLifted, isScroller, leastOf } from "#engine/page";
+import {
+  type Cell,
+  type Cells,
+  isBlock,
+  isHanging,
+  isLifted,
+  isScroller,
+  leastOf,
+} from "#engine/page";
 import type { Rect } from "#engine/shape";
 
 /** What layout can't know by itself. On the web the twin answers, on iOS CoreText. */
@@ -18,6 +26,23 @@ export interface Ruler {
   readonly rows: (part: Part, at: number) => readonly Part[] | number;
   /** How wide a scroll bar is. It takes no room on phones and Macs, and some on Windows and Linux. */
   readonly bar: () => number;
+  /**
+   * What was found out about rows before. With this, only those are laid out again in which something has changed. It
+   * belongs to the ruler, because other letters make all of them other ones.
+   */
+  readonly known?: WeakMap<Part, Known>;
+}
+/** A row as it was laid out last. */
+export interface Known {
+  readonly list: Cells;
+  readonly changes: number;
+  /** How wide it is by itself, if anybody had to know. */
+  readonly natural: number | undefined;
+  readonly wide: number;
+  /** How high it is by itself in that width, and how high it got. */
+  readonly needed: number;
+  readonly high: number;
+  readonly isSet: boolean;
 }
 /** The room for a page. */
 export interface Room {
@@ -54,7 +79,9 @@ interface Node {
   readonly cell: Cell;
   /** The one it stands in, which for a row is its list. */
   readonly around: Cell | undefined;
-  readonly kids: readonly Node[];
+  kids: readonly Node[];
+  /** A row in which nothing has changed since the last time. Nobody has read the boxes in it yet. */
+  last: Known | undefined;
   /** How high all rows of a long list are together. They aren't among the kids. */
   readonly total: number | undefined;
   /**
@@ -62,9 +89,13 @@ interface Node {
    * everything behind it along, also while it isn't there. So nothing jumps when it comes.
    */
   readonly side: Sits;
+  natural: number | undefined;
   wide: number;
+  needed: number;
   high: number;
 }
+/** What nobody knows about a box before it's laid out. */
+const NEW = { last: undefined, natural: undefined, wide: 0, needed: 0, high: 0 } as const;
 
 const cellAt = ({ cells }: Cells, at: number): Cell => cells[at] as Cell;
 const sum = (list: readonly number[]): number => list.reduce((all, one) => all + one, 0);
@@ -112,10 +143,28 @@ class Layout {
     const kids = isLong
       ? []
       : (rows?.map((row) => this.rowOf(row, cell)) ?? this.kidsOf(part, cell));
-    return { part, cell, around, kids, total, side, wide: 0, high: 0 };
+    return { ...NEW, part, cell, around, kids, total, side };
   }
   rowOf(row: Part, list: Cell): Node {
-    return this.read(row, cellAt(row.list, 0), list);
+    const cell = cellAt(row.list, 0);
+    const last = this.ruler.known?.get(row);
+    return last?.list === row.list && last.changes === row.changes
+      ? { ...NEW, part: row, cell, around: list, kids: [], total: undefined, side: "start", last }
+      : this.read(row, cell, list);
+  }
+  /** It's another one than last time after all. So everything in it counts again. */
+  private open(node: Node): void {
+    if (node.last) {
+      node.last = undefined;
+      node.kids = this.kidsOf(node.part, node.cell);
+    }
+  }
+  /** What stands in a list in a row can change without the row. So nobody keeps anything about such a row. */
+  private keep({ part, around, natural, wide, needed, high }: Node, isSet: boolean): void {
+    const { list, changes } = part;
+    if (around?.rows && !list.cells.some(({ rows }) => rows)) {
+      this.ruler.known?.set(part, { list, changes, natural, wide, needed, high, isSet });
+    }
   }
   private kidsOf(part: Part, cell: Cell): readonly Node[] {
     const kids: Node[] = [];
@@ -141,6 +190,13 @@ class Layout {
   }
   /** How wide a box is by itself. */
   private natural(node: Node): number {
+    const known = node.last?.natural;
+    if (known === undefined) {
+      this.open(node);
+    }
+    return (node.natural = known ?? this.naturalOf(node));
+  }
+  private naturalOf(node: Node): number {
     const { part, cell, kids } = node;
     const isOpen = takesRest(node, 0);
     if (!isOpen && cell.size[0] >= 0) {
@@ -162,6 +218,10 @@ class Layout {
   }
   widen(node: Node, wide: number): void {
     node.wide = wide;
+    if (node.last?.wide === wide) {
+      return;
+    }
+    this.open(node);
     const { cell, kids } = node;
     const room = Math.max(0, wide - this.sidesOf(cell));
     if (cell.along === 1) {
@@ -185,17 +245,19 @@ class Layout {
   // --- then how high each box is by itself, from the inside out
 
   need(node: Node): number {
+    return (node.high = node.needed = node.last?.needed ?? this.neededBy(node));
+  }
+  private neededBy(node: Node): number {
     const { cell, kids, total } = node;
     const sizes = kids.map((kid) => this.need(kid));
     const inside = total ?? (cell.along === 1 ? sum(sizes) + gapsOf(node) : most(sizes));
     const needed = cell.look.padY * 2 + this.wordsHigh(node) + inside;
     const isOpen = cell.rows !== undefined || takesRest(node, 1);
-    node.high = isOpen
+    return isOpen
       ? needed
       : cell.size[1] >= 0
         ? givenSize(cell, 1)
         : Math.max(leastOf(cell, 1), needed);
-    return node.high;
   }
   private wordsHigh(node: Node): number {
     const { part, cell, wide } = node;
@@ -210,6 +272,14 @@ class Layout {
 
   /** `isSet` says that the height comes from outside, and doesn't follow from what is inside. */
   place(node: Node, left: number, top: number, high: number, isSet: boolean): void {
+    if (node.last) {
+      if (node.last.high === high && node.last.isSet === isSet) {
+        return;
+      }
+      this.open(node);
+      this.widen(node, node.wide);
+      this.need(node);
+    }
     const { part, cell, wide } = node;
     node.high = high;
     stand(part, cell.at, { x: left, y: top, wide, high });
@@ -221,6 +291,7 @@ class Layout {
     if (cell.holds) {
       this.placeOver(node);
     }
+    this.keep(node, isSet);
   }
   /** The boxes of a row. */
   private placeAcross(node: Node, isSet: boolean): void {
@@ -229,7 +300,7 @@ class Layout {
     const room = Math.max(0, high - padY * 2);
     const rest = wide - this.sidesOf(cell) - sum(kids.map((kid) => kid.wide)) - gapsOf(node);
     const spare = kids.some(isRest) ? 0 : Math.max(0, rest);
-    let left = padX;
+    let left = padX + before(cell, rest);
     for (const kid of kids) {
       const { sits } = kid.cell;
       // What scrolls sideways is as high as its room, and so it holds back what is in it.
@@ -251,10 +322,12 @@ class Layout {
     const { cell, kids, wide, high } = node;
     const { padX, padY, gap } = cell.look;
     const room = Math.max(0, wide - this.sidesOf(cell));
-    const sizes = heightsOf(node, isSet && !isScroller(cell));
-    const spare = kids.some(isRest) ? 0 : Math.max(0, high - padY * 2 - sum(sizes) - gapsOf(node));
-    const isSetInside = isSet && !isScroller(cell) && !isBlock(cell);
-    let top = padY;
+    const isKnown = isSet && !hasNoEnd(cell);
+    const sizes = heightsOf(node, isKnown);
+    const rest = high - padY * 2 - sum(sizes) - gapsOf(node);
+    const spare = kids.some(isRest) ? 0 : Math.max(0, rest);
+    const isSetInside = isKnown && !isBlock(cell);
+    let top = padY + before(cell, rest);
     for (const [k, kid] of kids.entries()) {
       const size = sizes[k] ?? 0;
       const left = padX + shift(kid.cell.sits[0], room - kid.wide);
@@ -297,6 +370,14 @@ class Layout {
     }
   }
 }
+
+/**
+ * Whether nobody knows how high all that is in it gets, before each of those has its height. A browser that counts from
+ * the end has to know it.
+ */
+const hasNoEnd = (cell: Cell): boolean => isScroller(cell) && !isHanging(cell);
+/** How far before a box begins what is in it. `rest` says how much room is left, and it's below zero when there's too much. */
+const before = (cell: Cell, rest: number): number => (isHanging(cell) ? Math.min(0, rest) : 0);
 
 /** Writes down where a box stands. Whoever drew the part has to know whether anything in it moved. */
 function stand(part: Part, at: number, rect: Rect): void {

@@ -16,9 +16,11 @@ import {
   toggle,
 } from "#draw/index";
 import { BARE, type Fixture, layPage } from "#engine/fixture";
-import { type Part, take } from "#engine/given";
-import { layOut, layOutRow } from "#engine/layout";
+import { type Part, rowsOf, take } from "#engine/given";
+import { type Known, layOut, layOutRow, type Ruler } from "#engine/layout";
+import { bones } from "#skin/bones";
 import type { Skin } from "#skin/skin";
+import { randomTree, randomValues } from "../../demo/same/random";
 
 const PHONE = { wide: 400, high: 800 };
 /** With 5 pixels of room in everything that holds others, and 10 between what is in there. */
@@ -113,6 +115,21 @@ it("keeps room for a scroll bar, and never makes what scrolls longer than its bo
   expect(place("B")).toEqual([0, 80, 390, 80]);
 });
 
+it("puts what doesn't fit before the beginning of a box that opens at its end", () => {
+  const sizes = { A: box.high(80).wide(300), B: box.high(80).wide(300) };
+  const down = lay({ Log: column.high(100).scrollsFromTheEnd(sizes) }, ROOMY);
+  expect(down.place("Log")).toEqual([5, 5, 390, 100]);
+  // It ends with the padding, right at the lower edge.
+  expect(down.place("B")).toEqual([10, 20, 300, 80]);
+  expect(down.place("A")).toEqual([10, -70, 300, 80]);
+  const across = lay({ Log: row.scrollsFromTheEnd(sizes) }, ROOMY);
+  expect(across.place("B")).toEqual([90, 10, 300, 80]);
+  expect(across.place("A")).toEqual([-220, 10, 300, 80]);
+  // A few begin at the beginning, as in any other box.
+  const few = lay({ Log: column.rest.scrollsFromTheEnd(sizes) }, ROOMY);
+  expect(few.place("A")).toEqual([10, 10, 300, 80]);
+});
+
 it("counts the boxes of a row from the row itself, so it can move as a whole", () => {
   const tree = drawing({
     Home: screen({
@@ -173,6 +190,45 @@ it("knows how high a long list is without its rows, and lays out one row as amon
   }
   expect(rows.map(about)).toEqual(wanted);
   expect(rows[1]?.left).toBe(90);
+});
+
+it("lays only those rows out again that have changed, and comes to the same with that", () => {
+  const about = ({ left, top, x, y, w, h }: Part): readonly unknown[] =>
+    [left, top, x, y, w, h].map((one) => (typeof one === "number" ? one : [...one]));
+  let [count, kept] = [0, 0];
+  for (let seed = 2; seed <= 600; seed += 2) {
+    const tree = randomTree(seed, true);
+    const values = randomValues(tree, "Page", seed);
+    const { part, rowsAt, ruler } = layPage(tree, "Page", PHONE, { skin: bones, values });
+    const known = new WeakMap<Part, Known>();
+    /** Every row, and what gives it other values. */
+    const rows: (readonly [row: Part, other: () => unknown])[] = [];
+    const walk = (one: Part): void => {
+      for (const cell of one.list.cells) {
+        for (const row of rowsAt(one, cell.at)) {
+          rows.push([row, () => rowsOf(one, cell)?.row(0 as never, undefined as never)]);
+          walk(row);
+        }
+      }
+    };
+    walk(part);
+    const lay = (how: Ruler, wide: number): readonly unknown[] => {
+      layOut(part, how, { wide, high: 800 });
+      return [part, ...rows.map(([row]) => row)].map(about);
+    };
+    for (let time = 0; time < 6; time++) {
+      const others = rows.filter((_, k) => time > 0 && (k + seed + time) % 4 === 0);
+      others.forEach(([row, other]) => take(row, other()));
+      const wide = 390 - (time % 3 === 2 ? 60 : 0);
+      const before = rows.map(([row]) => known.get(row));
+      expect(lay({ ...ruler, known }, wide), `${seed}, ${time}`).toEqual(lay(ruler, wide));
+      count += rows.length;
+      kept += rows.filter(([row], k) => before[k] && known.get(row) === before[k]).length;
+    }
+  }
+  expect(count).toBeGreaterThan(3000);
+  // Most of them needn't be looked at.
+  expect(kept / count).toBeGreaterThan(0.3);
 });
 
 it("holds back what stands in a sideways strip, also when that got too little room", () => {

@@ -12,6 +12,7 @@ import {
   type Cell,
   type Cells,
   isBlock,
+  isHanging,
   isLifted,
   isScroller,
   leastOf,
@@ -196,10 +197,16 @@ const spacerRule = (inside: string, { along, look }: Cell): string =>
 /** The box keeps its edge and its name. Only what is inside of it moves. */
 function scrollerRules(
   me: string,
-  { along, look }: Cell,
+  cell: Cell,
   outside: readonly string[],
   inside: readonly string[],
 ): string {
+  const { along, look } = cell;
+  // Backwards, a browser begins at the end and stays there, without any script. What is in it doesn't turn around,
+  // because all of it stands in one element. From there up, the browser counts below zero.
+  const [flow, own] = isHanging(cell)
+    ? [["display:flex", `flex-direction:${along === 0 ? "row" : "column"}-reverse`], ["flex:none"]]
+    : [[], []];
   const view =
     along === 0
       ? ["overflow:auto hidden", "overscroll-behavior-x:contain", "scrollbar-width:none"]
@@ -234,8 +241,9 @@ function scrollerRules(
       // Whatever a browser brings into view gets as much room around it as everything else.
       ...[`border-radius:${px(look.round)}`, `scroll-padding:${px(look.padY)} ${px(look.padX)}`],
       ...view,
+      ...flow,
     ]),
-    rule(`${me}>.v>.in`, [...whole, ...inside]),
+    rule(`${me}>.v>.in`, [...own, ...whole, ...inside]),
   ].join("");
 }
 

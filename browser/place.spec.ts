@@ -1,10 +1,11 @@
 // Whoever goes back to a page is where they were: at the same row, with the same thing in focus, and in the first picture.
-import { expect, type Page, test } from "playwright/test";
+import { expect, type Locator, type Page, test } from "playwright/test";
 import { colorsAt, expectSame } from "./pictures";
 import {
   always,
   CHATS,
   go,
+  lastOf,
   link,
   list,
   more,
@@ -317,6 +318,88 @@ always(
     await expect(own).toHaveCount(0);
   },
 );
+
+always("the end of a list that opens there is a place, too", async (page) => {
+  const some = (from: number): readonly Chat[] =>
+    Array.from({ length: 10 }, (_, k) => ({
+      id: `Chat ${from + k}`,
+      more: k % 3 === 0 ? MORE : "",
+    }));
+  const seesLast = async (id: string): Promise<void> => {
+    await expect(more(page, id)).toBeInViewport({ ratio: 1 });
+    expect(await scrolledTo(list(page))).toBe(0);
+  };
+  await go(page, "Log");
+  await seesLast("Chat 199");
+  // Whoever was there comes back to it, also when others have come meanwhile. Those can come a bit later as well.
+  const end = await placeOn(page);
+  await go(page, "Chat");
+  await go(page, "Log", end, { chats: [...CHATS, ...some(200)] });
+  await seesLast("Chat 209");
+  await set(page, [...some(500), ...CHATS, ...some(200), ...some(210)]);
+  await seesLast("Chat 219");
+  // And whoever has scrolled up comes back to their row, whatever there is before it and behind it.
+  await scrollTo(list(page), -4321);
+  const [top, place] = [await topOf(page), await placeOn(page)];
+  await go(page, "Chat");
+  await go(page, "Log", place, { chats: [...some(210), ...some(700)] });
+  await set(page, [...some(300), ...some(500), ...CHATS, ...some(200), ...some(210), ...some(400)]);
+  expect(await topOf(page)).toEqual(top);
+  // Something else begins at its end.
+  await go(page, "Log", "start", { chats: OTHERS });
+  await seesLast("Chat 1199");
+});
+
+always("nobody gets pushed when the window gets another size", async (page) => {
+  const chats = CHATS.map((one, k) => (k % 3 === 0 ? { ...one, more: MORE } : one));
+  const resize = async (wide: number, high: number): Promise<void> => {
+    await page.locator("#app").evaluate((app, size) => {
+      app.style.cssText = size;
+    }, `width:${wide}px;height:${high}px`);
+    await page.waitForTimeout(150);
+  };
+  for (const [name, by] of [
+    ["Chats", 4321],
+    ["Log", -4321],
+  ] as const) {
+    await go(page, name, "start", { chats });
+    await scrollTo(list(page), by);
+    await page.waitForTimeout(250);
+    for (const [wide, high] of [
+      [640, 600],
+      [560, 420],
+      [900, 600],
+    ] as const) {
+      // What stands at the edge where nothing comes in stays right there, although lines break elsewhere now.
+      const [id] = await topOf(page);
+      const first = `Chat ${Number(id.split(" ")[1]) + 1}`;
+      const seen = name === "Chats" ? first : await lastOf(page);
+      const before = await standsAt(page, seen);
+      await resize(wide, high);
+      expect(await standsAt(page, seen), `${name}, ${wide} x ${high}`).toBe(before);
+    }
+  }
+});
+
+always("a row can open at its end as well, and there nobody gets pushed either", async (page) => {
+  await go(page, "Log");
+  const strip = page.getByRole("group", { name: "Strip", exact: true });
+  const tag = (id: string): Locator => strip.getByText(id, { exact: true });
+  await expect(tag("Chat 199")).toBeInViewport({ ratio: 1 });
+  await set(page, [...CHATS, { id: "Chat 200" }]);
+  await expect(tag("Chat 200")).toBeInViewport({ ratio: 1 });
+  await strip.evaluate((view) => {
+    view.scrollLeft = -2345;
+  });
+  const left = async (): Promise<number> => (await tag("Chat 160").boundingBox())?.x ?? 0;
+  const before = await left();
+  // Safari scrolls only by whole pixels, and words are never that wide. But nothing drifts away with that.
+  for (let k = 1; k <= 20; k++) {
+    const others = Array.from({ length: k }, (_, at) => ({ id: `Chat ${900 + at}` }));
+    await set(page, [...others, ...CHATS, ...others.map(({ id }) => ({ id: `Another ${id}` }))]);
+  }
+  expect(Math.abs((await left()) - before)).toBeLessThan(1);
+});
 
 always("whoever was typing goes on where they stopped", async (page) => {
   const field = page.getByRole("textbox", { name: "Find a lamp" });
