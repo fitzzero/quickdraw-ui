@@ -124,7 +124,7 @@ export class Surface {
       new Map([...places, ...sentences.places]),
     );
     sheets.put(found);
-    sentences.put(found);
+    sentences.put(found, sheets.all.map(rectOn));
     this.ears.refresh();
     this.ears.wake();
   }

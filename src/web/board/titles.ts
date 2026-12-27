@@ -1,9 +1,11 @@
 // The name of a page stands above it, always as large, and beside it like small tabs the names of what lies on
 // top of the page. One reads them, and a hand takes the page by them, or presses one. So whoever draws them
 // and the hand ask the same function.
+import { type Heading, NAME } from "#board/heading";
 import { end, type Point, type Rect } from "#board/rect";
 import { onPane, type Pane, type View } from "#board/view";
 import { nameIn } from "#bones/address";
+import type { Part } from "#engine/given";
 import type { Letters } from "#skin/skin";
 import type { Sheet } from "#web/board/sheets";
 
@@ -18,41 +20,80 @@ export interface Title {
 const LETTERS = { size: 13, weight: 600, line: 18 } as const;
 export const titleLetters = (words: Letters): Letters => ({ ...words, ...LETTERS });
 /** So far above its page. */
-const ABOVE = 6;
+const ABOVE = NAME - LETTERS.line;
 /** With less room than this, one couldn't read anything. */
 const LEAST = 26;
 /** The edge of a tab stands so far away from its words, and the tabs from each other. */
 export const TAB = 6;
 const BETWEEN = 8;
+/** So far beyond its page a tab may go. Further away, the next page could begin. In pixels of the board. */
+const BEYOND = 24;
 
-/** Nothing comes back for a page that is too small, or out of sight. */
+/** Where a page is right now, and how large. */
+interface Lies extends Pick<Sheet, "at"> {
+  readonly glide: { readonly part: Pick<Part, "w" | "h"> };
+}
+/** The board around a page, as one sees it right now. */
+export interface Around {
+  readonly view: View;
+  readonly pane: Pane;
+  readonly sheets: { readonly all: readonly Lies[] };
+  readonly sentences: { readonly from: (zoom: number) => readonly Pick<Heading, "rect">[] };
+}
+/**
+ * The name of the page comes first, and may go on over the free room beside the page. Then come the tabs, as long
+ * as there is room above the page. Nothing comes back for a page that is out of sight, or has no room above it.
+ */
 export function titlesOf(
-  { name, at, glide, tops }: Pick<Sheet, "name" | "at" | "glide" | "tops">,
-  view: View,
-  pane: Pane,
+  sheet: Lies & Pick<Sheet, "name" | "tops">,
+  around: Around,
   wideOf: (words: string) => number,
 ): readonly Title[] {
-  const [x, y] = onPane(view, pane, at);
-  // They may go on beside their page, up to where the next one could begin.
-  const room = ((glide.part.w[0] ?? 0) + 24) * view.zoom;
-  if (room < LEAST || x > pane.wide || x + room < 0 || y < 0 || y - 30 > pane.high) {
+  const { view, pane } = around;
+  const [x, y] = onPane(view, pane, sheet.at);
+  if (x > pane.wide || y < 0 || y - NAME > pane.high) {
     return [];
   }
+  const free = freeBeside(sheet.at, around) * view.zoom - BETWEEN;
+  const over = Math.min(free, ((sheet.glide.part.w[0] ?? 0) + BEYOND) * view.zoom);
   const titles: Title[] = [];
-  let left = x;
-  for (const path of [name, ...tops]) {
+  let left = 0;
+  for (const path of [sheet.name, ...sheet.tops]) {
     const isPage = titles.length === 0;
-    // With something on top, the name of the page leaves half of the room to that.
-    const own = isPage && tops.length > 0 ? room / 2 : x + room - left;
-    if (own >= LEAST) {
-      const words = cut(isPage ? name : nameIn(path), own, wideOf);
-      const wide = Math.min(wideOf(words), own);
-      const rect = { x: left, y: y - ABOVE - LETTERS.line, wide, high: LETTERS.line };
-      titles.push({ path, words, rect });
-      left += wide + BETWEEN + TAB * (isPage ? 1 : 2);
+    const room = isPage ? free : over - left - TAB;
+    if (room < LEAST) {
+      break;
     }
+    const words = cut(isPage ? path : nameIn(path), room, wideOf);
+    const wide = Math.min(wideOf(words), room);
+    const rect = { x: x + left, y: y - NAME, wide, high: LETTERS.line };
+    titles.push({ path, words, rect });
+    left += wide + BETWEEN + TAB * (isPage ? 1 : 2);
   }
-  return titles;
+  const last = titles.at(-1);
+  return last && end(last.rect, 0) > 0 ? titles : [];
+}
+/** How far it is from here to whatever comes next, right above a page that begins here. */
+function freeBeside([x, y]: Point, { view, sheets, sentences }: Around): number {
+  const [name, above] = [NAME / view.zoom, ABOVE / view.zoom];
+  let room = Number.POSITIVE_INFINITY;
+  const stop = (left: number, right: number, top: number, bottom: number): void => {
+    if (right > x && top < y - above && bottom > y - name) {
+      room = Math.min(room, Math.max(0, left - x));
+    }
+  };
+  for (const { at, glide } of sheets.all) {
+    const { w, h } = glide.part;
+    const [left, top] = at;
+    // Another page that begins further to the right has its name there as well.
+    stop(left, left + (w[0] ?? 0), left > x ? top - name : top, top + (h[0] ?? 0));
+  }
+  // A sentence can stand exactly at the upper end of the name.
+  const nothing = 0.5 / view.zoom;
+  for (const { rect } of sentences.from(view.zoom)) {
+    stop(rect.x, end(rect, 0), rect.y, end(rect, 1) - nothing);
+  }
+  return room;
 }
 /** So much of a name as there is room for. */
 function cut(name: string, room: number, wideOf: (words: string) => number): string {
@@ -60,8 +101,13 @@ function cut(name: string, room: number, wideOf: (words: string) => number): str
   if (whole <= room) {
     return name;
   }
-  const letters = Math.max(1, Math.floor((name.length * room) / whole) - 1);
-  return `${name.slice(0, letters).trimEnd()}…`;
+  const upTo = (letters: number): string => `${name.slice(0, letters).trimEnd()}…`;
+  // Mostly it's about so many of them. Some letters are wider than others.
+  let letters = Math.min(name.length - 1, Math.ceil((name.length * room) / whole) + 1);
+  while (letters > 1 && wideOf(upTo(letters)) > room) {
+    letters -= 1;
+  }
+  return upTo(letters);
 }
 /** The name at this point of the window. That of a page is also a handle, so it's at least so wide. */
 export function titleAt(titles: readonly Title[], [x, y]: Point, reach: number): Title | undefined {

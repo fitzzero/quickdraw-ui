@@ -8,10 +8,10 @@ import type { Surface } from "#web/board/surface";
 import { TAB, type Title, titleLetters, titlesOf } from "#web/board/titles";
 
 export function markPages(over: Over, surface: Surface, words: Letters): void {
-  const { view, pane, tint } = over;
+  const { tint } = over;
   const letters = titleLetters(words);
   for (const sheet of surface.sheets.all) {
-    const [page, ...tops] = titlesOf(sheet, view, pane, (says) => over.wideOf(says, letters));
+    const [page, ...tops] = titlesOf(sheet, surface, (says) => over.wideOf(says, letters));
     if (page) {
       const isOn = [surface.picked, surface.hovered].includes(page.path);
       over.words(page.words, letters, [page.rect.x, page.rect.y], isOn ? tint.hand : tint.soft);

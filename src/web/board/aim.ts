@@ -74,7 +74,7 @@ export function targetAt(
   { near, least, room, bar, below }: Reach,
   { lettering, titles }: Measure,
 ): Target | undefined {
-  const { view, pane, sheets } = surface;
+  const { view, sheets } = surface;
   const point = surface.pointAt(at);
   const wideOf = (words: string): number => lettering.wideOf(words, titles);
   const isFar = (sheet: Sheet): boolean => rectOn(sheet).wide * view.zoom < least.wide * FAR;
@@ -93,7 +93,7 @@ export function targetAt(
     if (found) {
       return { sheet, ...found };
     }
-    const title = titleAt(titlesOf(sheet, view, pane, wideOf), at, near);
+    const title = titleAt(titlesOf(sheet, surface, wideOf), at, near);
     if (title) {
       return { sheet, path: title.path, isThing: true, isName: true };
     }
@@ -109,13 +109,15 @@ function isBelow(sheet: Sheet, [x, y]: Point, reach: number): boolean {
   const [left, top] = sheet.at;
   return isShort(sheet.box) && holds({ x: left, y: top + high, wide, high: reach }, [x, y]);
 }
-/** The number of the sentence at this point of the window. From afar, they are small. */
+/** The number of the sentence at this point of the window, as one sees it from here. */
 export function noteAt(surface: Surface, at: Point, { near, least }: Reach): string | undefined {
   const { zoom } = surface.view;
-  const [x, y] = surface.pointAt(at);
-  const found = surface.sentences.all.filter(({ rect }) => {
-    const reach = Math.max(near, (least.high - rect.high * zoom) / 2) / zoom;
-    return holds(rect, [x, y], reach);
+  const point = surface.pointAt(at);
+  const isOnPage = surface.sheetAt(point) !== undefined;
+  const found = surface.sentences.from(zoom).filter(({ rect, by }) => {
+    // Somebody who presses on a page means that one, however near a sentence is.
+    const reach = isOnPage ? 0 : Math.max(near, (least.high - rect.high * zoom) / 2) / zoom;
+    return by > 0 && holds(rect, point, reach);
   });
   // What was written last lies on top.
   return found.at(-1)?.id;
