@@ -30,7 +30,7 @@ const KINDS = [
   ...(["pull", "pull", "pull", "pull", "pull", "line", "line", "press", "press"] as const),
   ...(["type", "key", "back", "bar", "bar", "space", "zoom", "dot", "dot", "arrow"] as const),
   ...(["word", "word", "talk", "talk", "state", "state", "state"] as const),
-  ...(["edit", "edit", "edit"] as const),
+  ...(["edit", "edit", "edit", "try", "try"] as const),
 ];
 type Kind = (typeof KINDS)[number];
 const WORDS = [
@@ -64,6 +64,18 @@ export async function anyHand(board: Board, dice: Dice, somewhere: () => Point):
     await tryAny(board, dice);
   }
   return kind;
+}
+/** Takes the tool for that, and presses any page that one sees. */
+async function open(board: Board, dice: Dice): Promise<void> {
+  const { tree } = readText((await board.kept()).text);
+  const [page] = (await board.hold(dice.pick(tree.boxes)?.name ?? "")) ?? [];
+  if (page && isIn(board, page)) {
+    await board
+      .part("tools")
+      .getByRole("button", { name: "Try", exact: true })
+      .dispatchEvent("click");
+    await board.press(page);
+  }
 }
 /** The hand has opened a page. So it presses and types whatever is there, and then goes back to the board. */
 async function tryAny(board: Board, dice: Dice): Promise<void> {
@@ -131,7 +143,7 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
 }
 /** What takes more than one step by itself. */
 const OTHERS = {
-  ...{ zoom, word: say, state: turn, edit },
+  ...{ zoom, word: say, state: turn, edit, try: open },
   talk: (board: Board, dice: Dice) => pressAny(board.part("board").locator(TALKS), dice),
 } as const;
 /** Any tool, but as often as not it stays the one that it is. */
