@@ -2,7 +2,8 @@
 // `BoardPainter`.
 import { PLACE, type Places } from "#engine/places";
 import type { Color } from "#skin/skin";
-import type { Chunk, CompiledLine } from "#web/letters/compile";
+import type { Layer } from "#web/letters/blocks";
+import type { Block, Chunk, CompiledLine } from "#web/letters/compile";
 import { BOARD_FRAGMENT, BOARD_VERTEX } from "#web/letters/shader";
 
 export const DONE = 0x91b1;
@@ -17,7 +18,7 @@ export const UNIT_MASK = 6;
 export const UNIT_COLOR = 8;
 
 export interface Uniforms {
-  readonly uBase: WebGLUniformLocation | null;
+  readonly uFrom: WebGLUniformLocation | null;
   readonly uTok: WebGLUniformLocation | null;
   readonly uScreen: WebGLUniformLocation | null;
   readonly uBarPx: WebGLUniformLocation | null;
@@ -29,16 +30,34 @@ export interface InspectedPlaces {
   readonly scales: readonly number[];
 }
 
-export function inspectPlaces(places: Places, chunks: readonly Chunk[]): InspectedPlaces {
+/** A chunk that can be seen, and its row in the table of places. */
+export interface SeenChunk {
+  readonly chunk: Chunk;
+  readonly row: number;
+}
+
+/** All chunks of these layers, from back to front. */
+export function* chunksOf(
+  layers: readonly Layer[],
+  blocks: readonly Pick<Block, "chunks">[],
+): Generator<SeenChunk> {
+  for (const [at, { place }] of layers.entries()) {
+    for (const chunk of blocks[at]?.chunks ?? []) {
+      yield { chunk, row: place + chunk.place };
+    }
+  }
+}
+
+export function inspectPlaces(places: Places, chunks: Iterable<SeenChunk>): InspectedPlaces {
   const { data, count } = places;
   let isMoving = false;
   let primaryScale = 0;
   const scales: number[] = [];
-  for (const chunk of chunks) {
-    if (chunk.lines.length === 0 || chunk.place >= count) {
+  for (const { chunk, row } of chunks) {
+    if (chunk.lines.length === 0 || row >= count) {
       continue;
     }
-    const signedScale = data[chunk.place * PLACE + 3] ?? 0;
+    const signedScale = data[row * PLACE + 3] ?? 0;
     const absScale = Math.abs(signedScale);
     if (signedScale < 0) {
       primaryScale = isMoving ? primaryScale : absScale;
@@ -68,18 +87,19 @@ function inspectRawPlaces({ data, count }: Places): InspectedPlaces {
 }
 
 export function findVisibleChunks(
-  chunks: readonly Chunk[],
+  chunks: Iterable<SeenChunk>,
   places: Places,
   wide: number,
   high: number,
-): readonly Chunk[] {
+): readonly SeenChunk[] {
   const { data, count } = places;
-  const visible: Chunk[] = [];
-  for (const chunk of chunks) {
-    if (chunk.place >= count) {
+  const visible: SeenChunk[] = [];
+  for (const seen of chunks) {
+    const { chunk, row } = seen;
+    if (row >= count) {
       continue;
     }
-    const base = chunk.place * PLACE;
+    const base = row * PLACE;
     const [px, py] = [data[base] ?? 0, data[base + 1] ?? 0];
     const scale = Math.abs(data[base + 3] ?? 0);
     const left = Math.max(0, data[base + 4] ?? 0);
@@ -92,7 +112,7 @@ export function findVisibleChunks(
       py + chunk.y1 * scale >= top &&
       py + chunk.y0 * scale <= bottom
     ) {
-      visible.push(chunk);
+      visible.push(seen);
     }
   }
   return visible;
@@ -120,16 +140,16 @@ export function isLineVisible(
   );
 }
 
-export function mergeSpans(
-  chunks: readonly Chunk[],
-): readonly (readonly [start: number, count: number])[] {
-  const spans: [number, number][] = [];
-  for (const chunk of chunks) {
-    const prev = spans.at(-1);
-    if (prev && prev[0] + prev[1] === chunk.start) {
+/** Entries that can be drawn in one go: where they begin, how many they are, and the first row of their places. */
+type Span = readonly [start: number, count: number, place: number];
+export function mergeSpans(chunks: readonly SeenChunk[]): readonly Span[] {
+  const spans: [start: number, count: number, place: number][] = [];
+  for (const { chunk, row } of chunks) {
+    const [prev, place] = [spans.at(-1), row - chunk.place];
+    if (prev && prev[0] + prev[1] === chunk.start && prev[2] === place) {
       prev[1] += chunk.count;
     } else {
-      spans.push([chunk.start, chunk.count]);
+      spans.push([chunk.start, chunk.count, place]);
     }
   }
   return spans;
@@ -191,7 +211,7 @@ export function linkProgram(gl: WebGL2RenderingContext, program: WebGLProgram): 
   gl.uniform1i(gl.getUniformLocation(program, "uMask"), UNIT_MASK);
   gl.uniform1i(gl.getUniformLocation(program, "uColor"), UNIT_COLOR);
   return {
-    uBase: gl.getUniformLocation(program, "uBase"),
+    uFrom: gl.getUniformLocation(program, "uFrom"),
     uTok: gl.getUniformLocation(program, "uTok"),
     uScreen: gl.getUniformLocation(program, "uScreen"),
     uBarPx: gl.getUniformLocation(program, "uBarPx"),

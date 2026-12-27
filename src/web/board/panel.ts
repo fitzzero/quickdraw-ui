@@ -2,7 +2,6 @@
 // They stand in a shadow root of their own.
 import type { Point } from "#board/rect";
 import { Bar } from "#web/board/bar";
-export { onPaper } from "#web/board/print";
 import { STYLE } from "#web/board/style";
 import { type Tint, writeTint } from "#web/board/tint";
 
@@ -78,6 +77,14 @@ export class Panel {
     const { top, height } = this.board.getBoundingClientRect();
     const { visualViewport: seen } = window;
     return seen ? Math.min(height, seen.offsetTop + seen.height - top) : height;
+  }
+  /** So many pixels further up the bar stands, along with its panel. */
+  lift(by: number): void {
+    const { style } = this.board;
+    const keys = `${Math.round(by)}px`;
+    if (style.getPropertyValue("--keys") !== keys) {
+      style.setProperty("--keys", keys);
+    }
   }
   /** This lies over the board, but below everything that somebody can press. */
   addBelow(element: HTMLElement): void {

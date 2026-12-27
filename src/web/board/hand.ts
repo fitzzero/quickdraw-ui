@@ -13,6 +13,8 @@ import { Zoom } from "#web/board/zoom";
 
 /** Two presses in this time on the same box are one to write in it. */
 const TWICE = 420;
+/** A thumb that presses the same spot again hits it within so many pixels. */
+const SPOT = 24;
 
 export class Hand {
   private readonly canvas: HTMLElement;
@@ -25,6 +27,8 @@ export class Hand {
   private next: Point | undefined;
   private at: Point = [0, 0];
   private clicked = { path: "", when: 0 };
+  /** The press with which the view went to a page. */
+  private went: { readonly at: Point; readonly when: number } = { at: [0, 0], when: -TWICE };
   /** Somebody has read that two fingers push the board. */
   private isTold = false;
 
@@ -109,6 +113,9 @@ export class Hand {
     canvas.setPointerCapture(event.pointerId);
     const at = this.pointOf(event);
     fingers.set(event.pointerId, at);
+    if (fingers.size === 1 && this.isTooMany(at, event)) {
+      return;
+    }
     surface.goal = undefined;
     if (fingers.size > 1) {
       this.cancel();
@@ -126,6 +133,11 @@ export class Hand {
     if (reach === FINGER && this.canWait(this.press)) {
       desk.wait(at);
     }
+  }
+  /** The view is on its way to a page, and this quick press in the same spot still belongs to the one for that. */
+  private isTooMany([x, y]: Point, { timeStamp }: PointerEvent): boolean {
+    const { at, when } = this.went;
+    return timeStamp - when < TWICE && Math.hypot(x - at[0], y - at[1]) < SPOT;
   }
   /** How far this hand reaches. The dot that an arrow comes out of is as large as it needs that. */
   private reachOf({ pointerType }: PointerEvent): typeof MOUSE {
@@ -260,8 +272,8 @@ export class Hand {
     }
     this.cancel();
   }
-  /** One press selects. The next one on the same box writes in it, and a finger needn't hurry for that. */
-  private click({ target, noted, led, reach }: Press, { timeStamp }: PointerEvent): void {
+  /** One press selects. A finger needn't hurry for the next one. */
+  private click({ target, noted, led, reach, at }: Press, { timeStamp }: PointerEvent): void {
     const { surface, desk, clicked } = this;
     const words = noted ?? led;
     if (words !== undefined) {
@@ -272,11 +284,14 @@ export class Hand {
     const path = target?.path;
     const isSoon = path === clicked.path && timeStamp - clicked.when < TWICE;
     this.clicked = { path: path ?? "", when: timeStamp };
-    const isAgain = path !== undefined && path === surface.picked && (isSoon || reach === FINGER);
-    if (isAgain && desk.canDraw) {
-      desk.write(path);
-    } else {
+    if (!target || path !== surface.picked || !(isSoon || reach === FINGER)) {
       surface.pick(path);
+    } else if (target.isFar) {
+      // From here nobody could read what they write. So it goes to the page.
+      surface.visit(target.sheet);
+      this.went = { at, when: timeStamp };
+    } else if (desk.canDraw) {
+      desk.write(target.path);
     }
   }
 }

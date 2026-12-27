@@ -5,7 +5,6 @@ import { type Color, inDark, inLight, type Skin } from "#skin/skin";
 import type { Measure } from "#web/board/aim";
 import { boardSkin, colorsIn, type Tint, tintOf } from "#web/board/tint";
 import { titleLetters } from "#web/board/titles";
-export { onDensity } from "#web/density";
 import { newWidths } from "#web/widths";
 
 /** Smaller than this on the screen, nobody can read a line of words, and it becomes a gray bar. */
@@ -18,22 +17,19 @@ export interface Paint {
   readonly colors: readonly Color[];
   readonly ruler: BoardRuler;
   readonly wideOf: Widths;
-  /**
-   * How many rings make a shadow. In the light, each may only be a bit darker than the next one, or one sees
-   * their edges. In the dark, the ground has only a few steps left down to black.
-   */
-  readonly rings: number;
   /** How many pixels of the screen one of the window has. */
   readonly density: number;
   /** Pictures of letters measure themselves in here. */
   readonly gauge: HTMLElement;
+  /** The same in the light, for paper. */
+  readonly light: (density: number) => Paint;
 }
 export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement): Paint {
   const own = boardSkin(isDark ? inDark(skin) : inLight(skin));
   const wideOf = newWidths();
   return {
-    ...{ skin: own, tint: tintOf(own, isDark), colors: colorsIn(isDark), rings: isDark ? 6 : 14 },
-    ...{ gauge, wideOf },
+    ...{ skin: own, tint: tintOf(own, isDark), colors: colorsIn(isDark) },
+    ...{ gauge, wideOf, light: (density) => ({ ...newPaint(skin, false, gauge), density }) },
     ...{ ruler: newRuler(wideOf), density: window.devicePixelRatio },
   };
 }

@@ -1,25 +1,28 @@
-// Turns a `Shapes` stream of boxes and single-letter runs into 16-byte GPU tables and contiguous
-// single-place spatial chunks, once whenever `Shapes` changes.
-import { BOX, PICTURE, SHAPE, type Shapes } from "#engine/shape";
+// Turns a list of boxes and single-letter runs into 16-byte GPU tables and contiguous single-place spatial
+// chunks.
+import { PICTURE, SHAPE, type Shapes } from "#engine/shape";
 import type { Color } from "#skin/skin";
 import { LETTERS_TAG, type Letters, type LineRun } from "#web/letters/letters";
 import type { Table } from "#web/letters/table";
 
 const CHUNK_LIMIT = 512;
+/** An entry has twelve bits for how its letter looks. */
+export const STYLE_LIMIT = 4096;
 
 export interface CompiledLine {
-  readonly id: number;
   readonly start: number;
   readonly count: number;
-  readonly place: number;
   readonly x: number;
   readonly y: number;
   readonly wide: number;
   readonly high: number;
   readonly size: number;
+  /** For which size and which store its exact pictures were all there the last time. */
+  seen: number;
 }
 
 export interface Chunk {
+  /** Counted from where the places of its list begin. */
   readonly place: number;
   readonly start: number;
   readonly count: number;
@@ -27,135 +30,43 @@ export interface Chunk {
   readonly y0: number;
   readonly x1: number;
   readonly y1: number;
+  /** The size of its largest letters. */
+  readonly size: number;
   readonly lines: readonly CompiledLine[];
   readonly glyphs: Uint32Array;
 }
 
-export interface BuiltTables {
-  readonly chunks: Chunk[];
-  readonly allGlyphs: Uint32Array;
+/** A piece of the tables. */
+export interface Room {
+  readonly start: number;
+  readonly entries: number;
+  readonly boxStart: number;
+  readonly boxes: number;
+}
+/** What a list of shapes became there. */
+export interface Block {
+  /** Which shapes that were, as they count themselves. */
+  readonly turn: number;
+  readonly count: number;
+  readonly room: Room;
+  readonly chunks: readonly Chunk[];
   readonly letterCount: number;
   readonly boxCount: number;
-  readonly lineCount: number;
 }
 
-export interface ShapeSnapshot {
-  readonly matches: (shapes: Shapes) => boolean;
-  readonly save: (shapes: Shapes) => void;
-  readonly reset: () => void;
-}
+export class BlockBuilder {
+  styleCount = 0;
 
-export function newShapeSnapshot(): ShapeSnapshot {
-  let buffer = new Uint32Array(0);
-  let length = -1;
-  return {
-    matches(shapes) {
-      const len = shapes.count * SHAPE;
-      if (len !== length) {
-        return false;
-      }
-      const { words } = shapes;
-      for (let i = 0; i < len; i++) {
-        if (words[i] !== buffer[i]) {
-          return false;
-        }
-      }
-      return true;
-    },
-    save(shapes) {
-      const len = shapes.count * SHAPE;
-      if (len > buffer.length) {
-        buffer = new Uint32Array(Math.max(len, buffer.length * 2, 1024));
-      }
-      buffer.set(shapes.words.subarray(0, len));
-      length = len;
-    },
-    reset() {
-      length = -1;
-    },
-  };
-}
-
-const shapeVersions = new WeakMap<Shapes, number>();
-const hookedShapes = new WeakSet<Shapes>();
-
-export function trackShapes(shapes: Shapes): number {
-  if (!hookedShapes.has(shapes)) {
-    hookedShapes.add(shapes);
-    shapeVersions.set(shapes, 1);
-    const bump = (): void => {
-      shapeVersions.set(shapes, (shapeVersions.get(shapes) ?? 0) + 1);
-    };
-    const origClear = shapes.clear.bind(shapes);
-    const origBox = shapes.box.bind(shapes);
-    const origPicture = shapes.picture.bind(shapes);
-    const origCopy = shapes.copy.bind(shapes);
-    shapes.clear = () => {
-      origClear();
-      bump();
-    };
-    shapes.box = (rect, paint) => {
-      origBox(rect, paint);
-      bump();
-    };
-    shapes.picture = (rect, piece, place, mask) => {
-      origPicture(rect, piece, place, mask);
-      bump();
-    };
-    shapes.copy = (from, start, end, place) => {
-      origCopy(from, start, end, place);
-      bump();
-    };
-  }
-  return shapeVersions.get(shapes) ?? 1;
-}
-
-export function buildTables(
-  shapes: Shapes,
-  letters: Letters,
-  instances: Table,
-  styles: Table,
-  boxes: Table,
-): BuiltTables {
-  const totals = countTargets(shapes, letters);
-  instances.room(Math.max(1, totals.instances));
-  boxes.room(Math.max(1, totals.boxes * 2));
-  const builder = new TableBuilder(letters, instances, styles, boxes);
-  return builder.build(shapes);
-}
-
-function countTargets(shapes: Shapes, letters: Letters): { instances: number; boxes: number } {
-  const { words, count } = shapes;
-  let instances = 0;
-  let boxes = 0;
-  for (let i = 0; i < count; i++) {
-    const at = i * SHAPE;
-    if (words[at + 8] === LETTERS_TAG) {
-      const run = letters.runs[words[at + 4] ?? 0];
-      instances += run?.units.length ?? 0;
-    } else {
-      instances++;
-      boxes++;
-    }
-  }
-  return { instances, boxes };
-}
-
-class TableBuilder {
   private readonly letters: Letters;
   private readonly instances: Table;
   private readonly styles: Table;
   private readonly boxes: Table;
   private readonly styleMap = new Map<string, number>();
-  private readonly chunks: Chunk[] = [];
-  private readonly everySeen: Uint8Array;
-  private readonly chunkSeen: Int32Array;
-  private readonly everyList: number[] = [];
+  private chunkSeen = new Int32Array(1024);
 
-  private styleCount = 0;
+  private chunks: Chunk[] = [];
   private instAt = 0;
   private boxAt = 0;
-  private lineId = 0;
   private letterCount = 0;
 
   private chunkId = 1;
@@ -165,6 +76,7 @@ class TableBuilder {
   private y0 = 1e9;
   private x1 = -1e9;
   private y1 = -1e9;
+  private chunkSize = 0;
   private chunkLines: CompiledLine[] = [];
   private chunkList: number[] = [];
 
@@ -173,13 +85,20 @@ class TableBuilder {
     this.instances = instances;
     this.styles = styles;
     this.boxes = boxes;
-    const glyphCap = Math.max(1, letters.glyphs.length);
-    this.everySeen = new Uint8Array(glyphCap);
-    this.chunkSeen = new Int32Array(glyphCap);
   }
 
-  build(shapes: Shapes): BuiltTables {
-    const { floats, words, count } = shapes;
+  reset(): void {
+    this.styleMap.clear();
+    this.styleCount = 0;
+  }
+
+  build(shapes: Shapes, { start, boxStart }: Room): Omit<Block, "room"> {
+    const { floats, words, count, turn } = shapes;
+    if (this.letters.glyphs.length > this.chunkSeen.length) {
+      this.chunkSeen = new Int32Array(this.letters.glyphs.length * 2);
+    }
+    [this.chunks, this.letterCount, this.chunkPlace] = [[], 0, -1];
+    [this.instAt, this.chunkStart, this.boxAt] = [start, start, boxStart];
     for (let i = 0; i < count; i++) {
       const at = i * SHAPE;
       const placeAndKind = words[at + 5] ?? 0;
@@ -195,15 +114,11 @@ class TableBuilder {
       }
     }
     this.flushChunk();
-    this.instances.touch(0, this.instAt);
-    this.styles.touch(0, this.styleCount);
-    this.boxes.touch(0, this.boxAt * 2);
+    this.instances.touch(start, this.instAt - start);
+    this.boxes.touch(boxStart * 2, (this.boxAt - boxStart) * 2);
     return {
-      chunks: this.chunks,
-      allGlyphs: new Uint32Array(this.everyList),
-      letterCount: this.letterCount,
-      boxCount: this.boxAt,
-      lineCount: this.lineId,
+      ...{ turn, count, chunks: this.chunks, letterCount: this.letterCount },
+      boxCount: this.boxAt - boxStart,
     };
   }
 
@@ -226,11 +141,12 @@ class TableBuilder {
       y0: this.y0,
       x1: this.x1,
       y1: this.y1,
+      size: this.chunkSize,
       lines: this.chunkLines,
       glyphs: new Uint32Array(this.chunkList),
     });
     this.chunkStart = this.instAt;
-    [this.x0, this.y0, this.x1, this.y1] = [1e9, 1e9, -1e9, -1e9];
+    [this.x0, this.y0, this.x1, this.y1, this.chunkSize] = [1e9, 1e9, -1e9, -1e9, 0];
     this.chunkLines = [];
     this.chunkList = [];
     this.chunkId++;
@@ -242,14 +158,14 @@ class TableBuilder {
     if (existing !== undefined) {
       return existing;
     }
-    const id = this.styleCount++;
+    const id = this.styleCount++ % STYLE_LIMIT;
     this.styleMap.set(key, id);
-    this.styles.room(this.styleCount);
     const sAt = id * 4;
     this.styles.u32[sAt] = ink >>> 0;
     this.styles.f32[sAt + 1] = size;
     this.styles.f32[sAt + 2] = roomRight;
     this.styles.f32[sAt + 3] = barMid;
+    this.styles.touch(id, 1);
     return id;
   }
 
@@ -293,10 +209,6 @@ class TableBuilder {
         this.chunkSeen[gid] = this.chunkId;
         this.chunkList.push(gid);
       }
-      if (this.everySeen[gid] === 0) {
-        this.everySeen[gid] = 1;
-        this.everyList.push(gid);
-      }
     }
     if (emitted === 0) {
       return;
@@ -307,16 +219,16 @@ class TableBuilder {
       x + shownWide + run.size,
       top + high + run.size * 0.5,
     );
+    this.chunkSize = Math.max(this.chunkSize, run.size);
     this.chunkLines.push({
-      id: this.lineId++,
       start: lineStart,
       count: emitted,
-      place,
       x,
       y: top,
       wide: shownWide,
       high,
       size: run.size,
+      seen: 0,
     });
   }
 
@@ -342,7 +254,7 @@ class TableBuilder {
     this.boxes.f32[bDst + 3] = (roundAndLine >>> 16) / 16;
     this.boxes.u32[bDst + 4] = words[at + 7] ?? 0;
     this.boxes.u32[bDst + 5] = words[at + 8] ?? 0;
-    this.boxes.u32[bDst + 6] = kind === BOX ? 0 : 2;
+    this.boxes.u32[bDst + 6] = kind;
     this.boxes.u32[bDst + 7] = 0;
 
     const dst = this.instAt * 4;

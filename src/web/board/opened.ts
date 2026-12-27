@@ -5,8 +5,8 @@ import { Field } from "#web/board/field";
 import { Hand } from "#web/board/hand";
 import { Keyboard } from "#web/board/keyboard";
 import type { Options } from "#web/board/open";
-import { measureOf, newPaint, onDensity, type Paint } from "#web/board/paint";
-import { onPaper, Panel } from "#web/board/panel";
+import { measureOf, newPaint, type Paint } from "#web/board/paint";
+import { Panel } from "#web/board/panel";
 import { Stage } from "#web/board/stage";
 import { Surface } from "#web/board/surface";
 
@@ -45,6 +45,7 @@ export class Opened {
         this.company?.follow(to);
       },
       say: (what) => this.panel?.say(what),
+      turnPages: () => this.panel?.bar.turn("pages"),
     });
     const { surface } = this;
     this.field = new Field(surface, signal, (isLeft) => this.afterTyping(isLeft));
@@ -61,9 +62,12 @@ export class Opened {
     this.keyboard = new Keyboard(surface, field, this.hand, panel, signal);
     this.company = new Company(options.wire, { surface, field, panel }, signal, () => this.stop());
     this.company.paint(this.paint.colors);
-    const { others, bubbles } = this.company;
-    this.stage = new Stage(panel.canvas, surface, { field, others, bubbles }, this.paint, () =>
-      this.before(),
+    this.stage = new Stage(
+      panel.canvas,
+      surface,
+      { field, company: this.company, paper: panel.paper, signal },
+      this.paint,
+      () => this.before(),
     );
     panel.paint(this.paint.tint);
     // The bar first, because it takes some of the room away.
@@ -72,10 +76,8 @@ export class Opened {
     surface.strokes.open();
     this.watcher.observe(panel.board);
     this.watcher.observe(this.company.following.people.element);
-    onDensity(() => this.renew(), signal);
     this.night.addEventListener("change", () => this.renew(), { signal });
     document.fonts.addEventListener("loadingdone", () => this.renew(), { signal });
-    onPaper(panel.paper, surface, options.skin, panel.gauge, signal);
     panel.board.addEventListener("pointerdown", () => this.takeFocus(), { signal });
     if (!this.stage.canDraw) {
       panel.say("This browser has no WebGL2, and the board needs it.");
@@ -109,7 +111,7 @@ export class Opened {
   /** Keys belong to the board while somebody has to do with it, but not to one that only came into sight. */
   private takeFocus(): void {
     const { panel, field } = this;
-    if (!field.isOpen && panel.focused !== panel.board) {
+    if (!field.isOpen && !panel.bar.isTyping && panel.focused !== panel.board) {
       panel.board.focus({ preventScroll: true });
     }
   }

@@ -9,7 +9,7 @@ import { inDark, inLight, type Skin } from "#skin/skin";
 import { Hands, type Stage } from "#web/hands";
 import { newPainter, type WebPainter } from "#web/painter";
 import { Picture } from "#web/picture";
-import { onDensity, Sheets } from "#web/sheets";
+import { Sheets } from "#web/sheets";
 import { type Spot, Twin } from "#web/twin";
 
 export interface Options {
@@ -202,7 +202,12 @@ class Player implements Stage {
     if (this.over.signal.aborted || this.painter) {
       return;
     }
-    this.painter = newPainter(this.canvas);
+    this.painter = newPainter(this.canvas, {
+      onScreen: () => {
+        this.isDue = true;
+        this.frame();
+      },
+    });
     this.wait();
   }
   private wait(): void {
@@ -359,10 +364,6 @@ class Player implements Stage {
       }
     };
     root.addEventListener("scroll", scrolled, { signal, capture: true, passive: true });
-    onDensity(() => {
-      this.isDue = true;
-      this.frame();
-    }, signal);
     night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
     document.fonts.addEventListener("loadingdone", () => this.renew(), { signal });

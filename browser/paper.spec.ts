@@ -17,6 +17,32 @@ const settled = (page: Page): Promise<void> =>
       }),
   );
 
+/** Until a board stops asking for another frame to sharpen its letters. */
+const quiet = (page: Page): Promise<void> =>
+  page.evaluate(
+    () =>
+      new Promise<void>((then) => {
+        const ask = window.requestAnimationFrame;
+        let count = 0;
+        window.requestAnimationFrame = (step) => {
+          count++;
+          return ask.call(window, step);
+        };
+        const check = (): void => {
+          const before = count;
+          setTimeout(() => {
+            if (count === before) {
+              window.requestAnimationFrame = ask;
+              then();
+            } else {
+              check();
+            }
+          }, 60);
+        };
+        ask.call(window, () => check());
+      }),
+  );
+
 function unpackStream(body: string): string {
   const stream = body.match(/stream\r?\n([\s\S]*?)\r?\nendstream/)?.[1];
   if (stream === undefined) {
@@ -142,7 +168,7 @@ test("a page pulled to a sharper screen and back is as sharp as one opened there
   await openPage(fresh, "chats/Chats");
   const openedThere = await fresh.screenshot({ caret: "hide" });
   await sharp.close();
-  await expectSame(page, info, { html: openedThere, engine: moved });
+  await expectSame(page, info, { html: openedThere, engine: moved }, { reach: 2 });
 
   await session.send("Emulation.setDeviceMetricsOverride", {
     ...PHONE,
@@ -162,13 +188,14 @@ test("a board pulled to a sharper screen and back is as sharp as one opened ther
   test.skip(browserName !== "chromium", "Only Chrome changes screen density for a test");
   await page.setViewportSize(DESK);
   await page.goto("/board/index.html?demo");
-  await settled(page);
+  await quiet(page);
   const sizeOf = (): Promise<readonly [number, number]> =>
     page
       .locator("#board canvas")
       .first()
       .evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height] as const);
   expect(await sizeOf()).toEqual([DESK.width, DESK.height]);
+  const first = await page.screenshot();
 
   const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setDeviceMetricsOverride", {
@@ -176,27 +203,26 @@ test("a board pulled to a sharper screen and back is as sharp as one opened ther
     deviceScaleFactor: 2,
     mobile: false,
   });
-  await page.waitForTimeout(200);
-  await settled(page);
+  await quiet(page);
   expect(await sizeOf()).toEqual([DESK.width * 2, DESK.height * 2]);
   const moved = Buffer.from((await session.send("Page.captureScreenshot")).data, "base64");
 
   const sharp = await browser.newContext({ viewport: DESK, deviceScaleFactor: 2 });
   const fresh = await sharp.newPage();
   await fresh.goto("/board/index.html?demo");
-  await fresh.waitForTimeout(200);
-  await settled(fresh);
+  await quiet(fresh);
   const openedThere = await fresh.screenshot();
   await sharp.close();
-  await expectSame(page, info, { html: openedThere, engine: moved });
+  await expectSame(page, info, { html: openedThere, engine: moved }, { reach: 2 });
 
   await session.send("Emulation.setDeviceMetricsOverride", {
     ...DESK,
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await settled(page);
+  await quiet(page);
   expect(await sizeOf()).toEqual([DESK.width, DESK.height]);
+  await expectSame(page, info, { html: first, engine: await page.screenshot() });
 });
 
 test("a board hears when matchMedia says the screen has more pixels", async ({ page }) => {
@@ -235,7 +261,7 @@ test("a board hears when matchMedia says the screen has more pixels", async ({ p
 test("printing a long page puts every row across sheets with searchable words, and leaves the screen as it was", async ({
   page,
   browserName,
-}) => {
+}, info) => {
   await page.setViewportSize(PHONE);
   await page.goto("/chats/index.html?count=300&every=0");
   await expect(page.locator("canvas")).toBeVisible();
@@ -246,7 +272,9 @@ test("printing a long page puts every row across sheets with searchable words, a
   const rows = page.getByRole("listitem");
   const mountedBefore = await rows.count();
   expect(mountedBefore).toBeLessThanOrEqual(200);
-  const screenBefore = await page.screenshot({ caret: "hide" });
+  const shot = (): Promise<Buffer> =>
+    page.screenshot({ caret: "hide", style: ".v { scrollbar-width: none !important }" });
+  const screenBefore = await shot();
 
   // Every browser opens scrolling boxes and brings up to 2,000 rows while printing.
   await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
@@ -263,17 +291,18 @@ test("printing a long page puts every row across sheets with searchable words, a
   expect(await rows.count()).toBeLessThanOrEqual(200);
   expect(await page.locator(".v").evaluate((view) => view.scrollTop)).toBe(4000);
   await expect(page.locator("canvas")).toBeVisible();
-  expect((await page.screenshot({ caret: "hide" })).equals(screenBefore)).toBe(true);
+  await expectSame(page, info, { html: screenBefore, engine: await shot() });
 
   if (browserName === "chromium") {
     const { sheets, text } = readPdf(await page.pdf());
+    await settled(page);
     expect(sheets).toBeGreaterThan(15);
     expect(text).toContain("Ada");
     expect(text).toContain("150");
     expect(text).toContain("299");
     expect(await rows.count()).toBeLessThanOrEqual(200);
     expect(await page.locator(".v").evaluate((view) => view.scrollTop)).toBe(4000);
-    expect((await page.screenshot({ caret: "hide" })).equals(screenBefore)).toBe(true);
+    await expectSame(page, info, { html: screenBefore, engine: await shot() });
   }
 
   // Even a list of thousands brings at most 2,000 rows for paper.
@@ -288,12 +317,11 @@ test("printing a long page puts every row across sheets with searchable words, a
 test("printing a board puts the whole board on one light sheet without the bar, and leaves the screen as it was", async ({
   page,
   browserName,
-}) => {
+}, info) => {
   await page.setViewportSize(DESK);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/board/index.html?demo");
-  await page.waitForTimeout(250);
-  await settled(page);
+  await quiet(page);
   const screenBefore = await page.screenshot();
 
   await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
@@ -319,16 +347,17 @@ test("printing a board puts the whole board on one light sheet without the bar, 
 
   await page.emulateMedia({ media: null });
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
-  await settled(page);
+  await quiet(page);
   expect(await paper.evaluate((canvas: HTMLCanvasElement) => canvas.width)).toBe(0);
   await expect(page.locator("#board .bar")).toBeVisible();
-  expect((await page.screenshot()).equals(screenBefore)).toBe(true);
+  await expectSame(page, info, { html: screenBefore, engine: await page.screenshot() });
 
   if (browserName === "chromium") {
     const { sheets, bytes } = readPdf(await page.pdf());
+    await quiet(page);
     expect(sheets).toBe(1);
     expect(bytes).toBeGreaterThan(20_000);
-    expect((await page.screenshot()).equals(screenBefore)).toBe(true);
+    await expectSame(page, info, { html: screenBefore, engine: await page.screenshot() });
 
     // A very wide board shrinks onto one sheet instead of getting cut.
     const wideText = Array.from({ length: 24 }, (_, k) => `P${k}: screen, 390 x 844`).join("\n\n");

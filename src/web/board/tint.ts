@@ -8,7 +8,7 @@ export interface Tint {
   readonly dots: Color;
   /** A page has an edge of its own, or nobody would see where it ends. */
   readonly edge: Color;
-  /** One ring of a page's shadow. There are many of them. */
+  /** The shadow of a page, where it's darkest. */
   readonly shadow: Color;
   /** What isn't said by a page: names, hints and the bar. */
   readonly raised: Color;
@@ -22,8 +22,8 @@ export interface Tint {
 }
 export const tintOf = ({ paper, kinds, over }: Skin, isDark: boolean): Tint => ({
   ...(isDark
-    ? { ground: 0x0c0b11ff, dots: 0x3a3357ff, shadow: 0x0000001c }
-    : { ground: 0xe3e7f1ff, dots: 0xb4bdd3ff, shadow: 0x1b244003 }),
+    ? { ground: 0x0c0b11ff, dots: 0x3a3357ff, shadow: 0x00000080 }
+    : { ground: 0xe3e7f1ff, dots: 0xb4bdd3ff, shadow: 0x1b244027 }),
   edge: kinds.box?.edge ?? paper.names,
   raised: paper.depths[isDark ? 1 : 0] ?? paper.ground,
   ink: paper.ink,

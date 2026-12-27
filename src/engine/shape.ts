@@ -12,6 +12,8 @@ export const BOX = 0;
 export const PICTURE = 1;
 /** A box with a cross from corner to corner. */
 export const CROSSED = 2;
+/** A box that ends softly, as a shadow does. */
+export const SOFT = 3;
 /** Corners and edges are kept in sixteenths of a pixel. */
 const PARTS = 16;
 
@@ -42,6 +44,8 @@ export interface Paint {
   readonly line?: number;
   readonly round?: number;
   readonly isCrossed?: boolean;
+  /** It has no edge. Over so many pixels as `line` says, its color gets weaker until there is nothing left of it. */
+  readonly isSoft?: boolean;
 }
 /** A piece of the painter's store of pictures, such as a line of words. It counts in the store's own pixels. */
 export interface Piece {
@@ -62,6 +66,8 @@ export class Shapes {
   floats: Float32Array;
   words: Uint32Array;
   count = 0;
+  /** How often it has begun anew. As long as this and `count` are the same, all of it is. */
+  turn = 0;
   constructor(room = 16) {
     const memory = new ArrayBuffer(room * SHAPE * 4);
     this.floats = new Float32Array(memory);
@@ -69,10 +75,11 @@ export class Shapes {
   }
   clear(): void {
     this.count = 0;
+    this.turn++;
   }
   box({ x, y, wide, high }: Rect, paint: Paint): void {
-    const { place, fill, edge = 0, line = 0, round = 0, isCrossed = false } = paint;
-    const at = this.next(x, y, wide, high, place, isCrossed ? CROSSED : BOX);
+    const { place, fill, edge = 0, line = 0, round = 0, isCrossed, isSoft } = paint;
+    const at = this.next(x, y, wide, high, place, isSoft ? SOFT : isCrossed ? CROSSED : BOX);
     this.words[at + 6] = pair(Math.round(round * PARTS), Math.round(line * PARTS));
     this.words[at + 7] = fill;
     this.words[at + 8] = edge;

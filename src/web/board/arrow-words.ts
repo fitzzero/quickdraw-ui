@@ -4,9 +4,9 @@ import { center, end, holds, type Point, type Rect, spanOf } from "#board/rect";
 import { onPane, rectOnPane } from "#board/view";
 import { HIGH, PAD, placeWords } from "#board/words-on-arrows";
 import { type Lead, leadsSeen, pagesOf } from "#web/board/arrows";
-import { seenRect } from "#web/board/sheets";
+import { rectOn, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import { titleLetters } from "#web/board/titles";
+import { titleLetters, titlesAbove } from "#web/board/titles";
 import { writtenOn } from "#web/board/written";
 
 /** From further away than this, one only sees the lines. */
@@ -15,7 +15,8 @@ const READABLE = 0.3;
  * So much larger or smaller the board can get before words look for another place. What is free from further away
  * stays free on the way nearer, so it's always the next smaller step.
  */
-const STEP = Math.log(1.05);
+const NEARER = 1.05;
+const STEP = Math.log(NEARER);
 const stepBelow = (zoom: number): number =>
   Math.exp(Math.floor(Math.log(zoom) / STEP + 1e-9) * STEP);
 /** So far around all pages one still sees something when all of them are in sight: beside them, above and below. */
@@ -51,17 +52,26 @@ export function wordsSeen(surface: Surface, leads = leadsSeen(surface)): Readonl
   }
   return found;
 }
-/** Everything that arrows and their words add around `base`, on the board. */
-export function drawnSpan(surface: Surface, base: Rect): Rect {
+/** Everything that stands on the board from here: pages with their names, sentences, and arrows with their words. */
+export function drawnSpan(surface: Surface): Rect | undefined {
+  const { sheets, sentences, view, pane } = surface;
+  const top = Math.max(30, 30 / view.zoom);
+  const pages = sheets.all.map((sheet) => {
+    const { x, y, wide, high } = rectOn(sheet);
+    return { x, y: y - top, wide, high: high + top };
+  });
+  const notes = sentences.from(view.zoom).map(({ rect }) => rect);
+  if (pages.length + notes.length === 0) {
+    return undefined;
+  }
   const leads = leadsSeen(surface);
-  const { view, pane } = surface;
   const words = [...wordsSeen(surface, leads).values()].map(({ x, y, wide, high }) => ({
     x: view.x + (x - pane.wide / 2) / view.zoom,
     y: view.y + (y - pane.high / 2) / view.zoom,
     wide: wide / view.zoom,
     high: high / view.zoom,
   }));
-  return spanOf([base, ...leads.flatMap(({ pieces }) => pieces), ...words]);
+  return spanOf([...pages, ...notes, ...leads.flatMap(({ pieces }) => pieces), ...words]);
 }
 const wideOf = ({ looks }: Surface, { does }: Lead): number =>
   looks.wideOf(does, titleLetters(looks.skin.words)) + PAD * 2;
@@ -128,33 +138,36 @@ function placesOf(surface: Surface, leads: readonly Lead[]): Placed {
 const scaled = ({ x, y, wide, high }: Rect, by: number): Rect => ({
   ...{ x: x * by, y: y * by, wide: wide * by, high: high * by },
 });
-/** What one can read on all pages that the words of these arrows could get to, and beside them. */
+/** What one can read on all pages that the words of these arrows could get to, above all pages, and beside them. */
 function writtenNear(surface: Surface, leads: readonly Lead[], zoom: number): readonly Rect[] {
   const { sheets, sentences, looks } = surface;
-  const reach = Math.max(...leads.map((lead) => wideOf(surface, lead))) + HIGH * 2;
+  const by = (Math.max(...leads.map((lead) => wideOf(surface, lead))) + HIGH * 2) / zoom;
   const pieces = leads.flatMap((lead) => lead.pieces);
-  const near = sheets.all.filter(({ name }) => {
-    const page = seenRect(surface, name);
-    const by = reach / zoom;
-    return (
-      page &&
-      pieces.some(
-        (one) =>
-          one.x < end(page, 0) + by &&
-          one.y < end(page, 1) + by &&
-          end(one, 0) > page.x - by &&
-          end(one, 1) > page.y - by,
-      )
+  const isNear = (page: Rect): boolean =>
+    pieces.some(
+      (one) =>
+        one.x < end(page, 0) + by &&
+        one.y < end(page, 1) + by &&
+        end(one, 0) > page.x - by &&
+        end(one, 1) > page.y - by,
     );
-  });
+  // Until words look for another place, one can come a bit nearer. There, other names have room, and headings are of
+  // another size. So whatever one sees at both ends of that way counts.
+  const ends = [zoom, zoom * NEARER];
+  const letters = titleLetters(looks.skin.words);
+  const names = ends.map((from) =>
+    titlesAbove(surface, from, (says) => looks.wideOf(says, letters)),
+  );
   return [
-    ...near.flatMap((sheet) => {
+    ...sheets.all.flatMap((sheet, k) => {
+      const page = seenRect(surface, sheet.name);
       const [left, top] = [sheet.at[0] * zoom, sheet.at[1] * zoom];
-      return writtenOn(sheet, zoom, looks).map((one) => ({
-        ...{ ...one, x: one.x + left, y: one.y + top },
-      }));
+      // A name can go on far beside its page, so all of them count.
+      const above = names.flatMap((all) => all[k] ?? []);
+      const inside = page && isNear(page) ? writtenOn(sheet, zoom, looks) : [];
+      return [...above, ...inside].map((one) => ({ ...one, x: one.x + left, y: one.y + top }));
     }),
-    ...sentences.all.map(({ rect }) => scaled(rect, zoom)),
+    ...ends.flatMap((from) => sentences.from(from).map(({ rect }) => scaled(rect, zoom))),
   ];
 }
 /** Nobody has room for its words. But the hand means this arrow, so they lie on top of others, or in its middle. */

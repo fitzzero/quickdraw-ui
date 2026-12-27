@@ -6,6 +6,7 @@ import { end, type Point, type Rect } from "#board/rect";
 import {
   firstView,
   freePlace,
+  lookAt,
   onBoard,
   PAGE_GAP,
   type Pane,
@@ -30,6 +31,8 @@ export interface Ears {
   readonly follow: (to: Follow) => void;
   /** Somebody has to read this. */
   readonly say: (what: string) => void;
+  /** Opens the list of all pages, or closes it. Only whoever has a bar has that. */
+  readonly turnPages?: () => void;
 }
 export class Surface {
   readonly strokes: Strokes;
@@ -66,11 +69,25 @@ export class Surface {
   /** How much one sees of an arrow only because somebody else has just drawn it, from 0 to 1. */
   shareOfNew: (name: string) => number = () => 0;
 
-  constructor(wire: ConstructorParameters<typeof Strokes>[0], looks: Looks, ears: Ears) {
+  constructor(wire: ConstructorParameters<typeof Strokes>[0] | Strokes, looks: Looks, ears: Ears) {
     this.looks = looks;
     this.ears = ears;
     this.sentences = new Sentences(looks);
-    this.strokes = new Strokes(wire, { say: ears.say, settle: (to) => this.settle(to) });
+    this.strokes =
+      "copy" in wire ? wire : new Strokes(wire, { say: ears.say, settle: (to) => this.settle(to) });
+  }
+  /** The same drawing in these colors, with nothing selected and no hand on it. */
+  forPaper(looks: Looks): Surface {
+    const own = { ...looks, over: this.looks.over };
+    const paper = new Surface(this.strokes, own, QUIET);
+    paper.sheets.follow(this.copy.shown, own);
+    paper.sheets.put(new Map(this.sheets.all.map(({ name, place }) => [name, place])));
+    paper.sentences.follow(this.copy.notes.values(), own);
+    paper.sentences.put(
+      new Map(this.sentences.all.map(({ id, rect }) => [`"${id}`, [rect.x, rect.y]])),
+      paper.sheets.all.map(rectOn),
+    );
+    return paper;
   }
   get copy(): Strokes["copy"] {
     return this.strokes.copy;
@@ -139,7 +156,7 @@ export class Surface {
       new Map([...places, ...sentences.places]),
     );
     sheets.put(found);
-    sentences.put(found);
+    sentences.put(found, sheets.all.map(rectOn));
     this.ears.refresh();
     this.ears.wake();
   }
@@ -203,6 +220,10 @@ export class Surface {
     this.goal = view;
     this.ears.wake();
   }
+  /** Goes to a page, as near as all of it fits in. */
+  visit(sheet: Sheet): void {
+    this.goTo(lookAt(this.pane, rectOn(sheet)));
+  }
   /** Brings a page into sight. Mostly it is, and then nothing moves. */
   reveal(rect: Rect): void {
     this.goTo(reveal(this.view, this.pane, rect));
@@ -236,3 +257,9 @@ export class Surface {
     return [Math.round(x), Math.round(y)];
   }
 }
+const QUIET: Ears = {
+  wake: () => undefined,
+  refresh: () => undefined,
+  follow: () => undefined,
+  say: () => undefined,
+};
