@@ -1,5 +1,6 @@
 // How big every box is, and where it sits. One rule: across, a box fills the box around it. Along,
-// it's as big as what is inside of it. A size, `rest` or a place says otherwise. The twin's CSS
+// it's as big as what is inside of it. In a row, what one presses or looks at stands in the middle
+// instead (`isSmall` in place.ts, for both layouts). A size, `rest` or a place says otherwise. The twin's CSS
 // says the same, and a test holds the two together. This file knows no browser. How big words are,
 // it asks.
 import type { Sits, Way } from "#bones/place";

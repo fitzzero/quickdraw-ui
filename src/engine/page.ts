@@ -4,7 +4,7 @@
 import { find, insideOf, partOf } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
-import { type Sits, sitsAt, type Way } from "#bones/place";
+import { isSmall, type Sits, sitsAt, type Way } from "#bones/place";
 import { BACK_END, type Box, entries, isPart, isUsed, type Kind, type Tree } from "#bones/tree";
 import { type Full, lookOf, type Seen, type Skin } from "#skin/skin";
 
@@ -42,6 +42,7 @@ export interface Cell {
   readonly named?: "edge" | "top" | "middle" | undefined;
   /** The size that the drawing gives it, or -1. */
   readonly size: readonly [wide: number, high: number];
+  /** Where nothing is said, a small box in a row stands in the middle. */
   readonly sits: readonly [across: Sits, down: Sits];
   /** In which box that scrolls it stands: 0 in none, else its number in `scrollers` and one more. */
   readonly place: number;
@@ -93,7 +94,7 @@ export function prepareFor(tree: Tree, screen: string, skin: Skin, code: Needed 
   const book = { tree, skin, paths: pathsOf(tree, skin), next: () => count++ };
   const around = {
     ...{ depth: 0, place: 0, isInOver: false, isInLow: false },
-    ...{ isShared: false, isWide: true },
+    ...{ isShared: false, isWide: true, isInRow: false },
   };
   return { screen: path, skin, ...listOf(book, box, code ?? undefined, around) };
 }
@@ -130,6 +131,8 @@ interface Around {
   readonly isShared: boolean;
   /** Its width comes from outside as well, and doesn't follow from what is in it. */
   readonly isWide: boolean;
+  /** The boxes around it go from left to right. */
+  readonly isInRow: boolean;
 }
 
 /** The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. */
@@ -218,6 +221,7 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
     isInLow: (around.isInLow || isLow(cell)) && !cell.box.scrolls,
     isShared: false,
     isWide: isWide || cell.size[0] >= 0,
+    isInRow: cell.along === 0,
   };
   for (const kid of node.inside) {
     lineUp(book, cells, kid, { ...inner, isShared: rests > 1 && kid.box.rest === true }, cell);
@@ -249,7 +253,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
   const seen = { box, holds, isBare, addresses, ...around };
   // Where many things lie on top, the whole list has the place, and each of them fills it.
   const place = !parent && box.over !== undefined ? undefined : box.at;
-  const sits = [sitsAt(place, 0), sitsAt(place, 1)] as const;
+  const sits = [sitsAt(place, 0), sitsDown(box, sitsAt(place, 1), holds, around)] as const;
   const isWide = fillsAcross({ box, sits }, parent);
   return {
     id: book.next(),
@@ -274,6 +278,9 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     scope: node.scope,
   };
 }
+/** What one presses or looks at isn't stretched to the height of a row. It stands in the middle of that. */
+const sitsDown = (box: Box, says: Sits, holds: boolean, { isInRow }: Around): Sits =>
+  says === "fill" && isInRow && isSmall(box, holds) ? "middle" : says;
 const NO_SIZE = [-1, -1] as const;
 const sizeOf = ({ wide = -1, high = -1 }: Box): Cell["size"] => [wide, high];
 /** A list as one box. What the drawing says about a size counts for each of its rows. */

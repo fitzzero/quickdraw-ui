@@ -7,7 +7,7 @@ import { isUndrawn } from "#bones/names";
 import { type Sits, sitsAt, type Way } from "#bones/place";
 import type { Box, Facts, Tree } from "#bones/tree";
 import { Draft } from "#board/draft";
-import { placeFor } from "#board/size";
+import { isSmallIn, placeFor, placeOfSmall } from "#board/size";
 
 /** What it takes to clear a row away, or nothing as long as somebody needs it. */
 export function clear(tree: Tree, path: string): readonly Change[] {
@@ -58,5 +58,6 @@ function sitsLike(row: Box, kid: Box, along: Way): Facts["at"] {
     const own = sitsAt(row.at, way);
     return own === "fill" && way !== along ? sitsAt(kid.at, way) : own;
   };
-  return placeFor(sitsIn(0), sitsIn(1));
+  const isSmallOne = isSmallIn(along, kid);
+  return (isSmallOne ? placeOfSmall : placeFor)(sitsIn(0), sitsIn(1));
 }

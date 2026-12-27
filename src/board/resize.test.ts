@@ -47,6 +47,21 @@ it("takes the rest at the end of the room, and gives it back", () => {
   expect(pulled(taken, "Page.Row.Side", { wide: 340 })).toBe("Side: 340 wide");
 });
 
+it("makes a button as high as its row again when somebody pulls it up to the edge", () => {
+  const page = pageOf(`Page: screen, 390 x 844
+  Card: row, 112 high
+    Words: rest
+    Buy: button
+    Photo: picture, 40 x 40, top
+`);
+  expect(pulled(page, "Page.Card.Buy", { high: 94 })).toBe("Buy: button, 100 high");
+  expect(pulled(page, "Page.Card.Photo", { high: 97 })).toBe("Photo: picture, 40 x 100, top");
+  // Anywhere else it gets the size of the hand, and stays in the middle.
+  expect(pulled(page, "Page.Card.Buy", { high: 71 })).toBe("Buy: button, 72 high");
+  const [down] = gripsOf(page, "Page.Card.Buy").filter(({ way }) => way === 1);
+  expect(down).toEqual({ way: 1, isEnd: true, share: 0.5 });
+});
+
 it("gets larger alone in a row or a column that is only as large as that box", () => {
   const page = pageOf(`Page: screen, 390 x 844, row
   Main: rest

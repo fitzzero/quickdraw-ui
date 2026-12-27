@@ -1,10 +1,10 @@
 // Something is about to stand beside a box, or beside several. This says which row they get, where those
 // that are there already stand in it, and who takes the rest. wrap.ts writes that down.
 import type { Way } from "#bones/place";
-import { areAlike, BIGGER, fillTogether, saidIn } from "#board/again";
+import { areAlike, BIGGER, fillTogether, isSmallCell, saidIn } from "#board/again";
 import type { Aim } from "#board/drawn";
 import { type Home, isHeld, slotIn } from "#board/home";
-import { insideOf, type Kid, type Laid, pictureOf } from "#board/lay";
+import { insideOf, type Kid, type Laid, pictureOf, saidBy } from "#board/lay";
 import { center, end, other, type Rect, size, spanOf, start, stretch } from "#board/rect";
 import { hasFree, isAtEnd, nearIn, roomIn, type Slot, type Stand, standsIn } from "#board/size";
 
@@ -79,7 +79,8 @@ const TOGETHER: Stand = { along: "fill", across: "fill", isFull: false };
 /** Where they stand in the row. When that's only as high as they are, they keep their height. */
 function standInRow([{ cell }, ...more]: Run, picture: Rect, row: Slot, slack: number): Stand {
   const { along, canGrow } = row;
-  const own = standsIn(picture, row, slack);
+  const isSmallOne = more.length === 0 && isSmallCell(cell, along);
+  const own = standsIn(picture, row, slack, isSmallOne);
   const isFull = own.isFull && !canGrow;
   if (more.length > 0) {
     return { ...own, isFull };
@@ -87,6 +88,11 @@ function standInRow([{ cell }, ...more]: Run, picture: Rect, row: Slot, slack: n
   // What it said before stays where it's still true. Once the new one is gone again, it needs that.
   const said = saidIn(cell, along);
   const isTrue = own.along === "fill" && (said === "start" || !hasFree(picture, row, slack));
+  if (isSmallOne) {
+    // Where the row is only as high as what is in it, it stands in the middle of that.
+    const across = canGrow || own.isFull ? "fill" : own.across;
+    return { along: isTrue ? said : own.along, across, isFull: false };
+  }
   // A high row is higher than what is in it. So without a height, it has to say that it stands at the top.
   const isSmall = !canGrow && !isFull && own.across === "fill" && cell.size[other(along)] < 0;
   return { along: isTrue ? said : own.along, across: isSmall ? "start" : own.across, isFull };
@@ -109,7 +115,7 @@ export function slotFor(home: Home, run: Run): Slot {
 function fitOf(aim: Aim, home: Home, run: Run, picture: Rect): Fit {
   const { along, inner, gap } = home;
   const way = other(along);
-  const { sits } = run[0].cell;
+  const sits = saidBy(run[0].cell);
   const isSingle = run.length === 1;
   if (isSingle && sits[way] === "middle" && !isUpToEdge(aim, home, picture)) {
     return "middle";

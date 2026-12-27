@@ -30,7 +30,7 @@ export function betweenTwo(drawn: Drawn, home: Home): readonly Try[] {
         kid && takers.includes(kid) ? kid : askAgain(draft, drawn, home, kid),
       );
       const slot = { ...slotIn(home, first, last), isFull, ...(takers.length === 1 && TAKEN) };
-      const facts = factsFor(rect, slot, slack);
+      const facts = factsFor(rect, slot, slack, what);
       const place = before ? { after: before.path } : after ? { before: after.path } : "last";
       const to = draft.add(path, { ...box, ...facts }, place);
       const isLoose = goesUp(facts, rect, slot);
@@ -52,7 +52,7 @@ export const goesUp = ({ at }: Facts, rect: Rect, slot: Slot): boolean =>
   !["middle", "end"].includes(sitsAt(at, slot.along)) && fitsIn(rect, slot);
 
 /** A box that has a height of its own, or nothing in it, doesn't grow. So nothing should stick out of it. */
-function sticksOut({ rect, slack }: Drawn, { cell, rect: own }: Home): number {
+export function sticksOut({ rect, slack }: Drawn, { cell, rect: own }: Home): number {
   // Only a page without a height does, even an empty one. Or the first box of a service would lie on top of it.
   const canGrow = (cell.up < 0 && isShort(cell.box)) || (cell.holds && cell.size[1] < 0);
   return canGrow ? 0 : Math.max(0, end(rect, 1) - end(own, 1) - slack) * 2;

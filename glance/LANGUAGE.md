@@ -46,7 +46,8 @@ One line is one box.
  6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too.
              Links, fields and switches say something as well: "Mute": switch
  7 size      280 wide, 64 high, 12 thick (a solid slab). Without a size a box is as big as what is inside,
-             and across it fills the box around it. rest: all the room the others leave
+             and across it fills the box around it. But in a row, a button, link, field, switch, picture
+             or 3D model keeps its own height, in the middle. rest: all the room the others leave
  8 many      one is drawn, any number can be there
  9 state     only in empty: there only in the state "empty" of the box around it
 10 scrolls   it can hold more than fits

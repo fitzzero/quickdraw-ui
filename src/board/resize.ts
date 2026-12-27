@@ -1,13 +1,13 @@
 // What pulling an edge of a box says. A size is a number, except at the end of the room: there the box takes
 // the rest, or fills the box around it.
 import type { Way } from "#bones/place";
-import { again, standsStill } from "#board/again";
+import { again, isSmallCell, standsStill } from "#board/again";
 import { Draft } from "#board/draft";
 import { type Home, homeAt, slotIn } from "#board/home";
 import { cellAt, type Kid, type Laid, numberOf, rectOf } from "#board/lay";
 import { type Reading, readingOf } from "#board/reading";
 import { end, type Rect, size, start, stretch } from "#board/rect";
-import { inSteps } from "#board/size";
+import { inSteps, wholeAcross } from "#board/size";
 
 /** Where the edges of a box are while a hand pulls one or two of them. */
 export interface Stretch {
@@ -36,7 +36,11 @@ export function resize(laid: Laid, box: string, pulled: Stretch): Reading | unde
   const kid = home.kids.find(({ cell }) => cell.at === at);
   for (const way of ways) {
     const isAlong = way === home.along;
-    if (kid && isWhole(home, kid, way, pulled)) {
+    const isFull = kid !== undefined && isWhole(home, kid, way, pulled);
+    if (kid && isFull && !isAlong && isSmallCell(kid.cell, home.along)) {
+      // Without a word, it would stand in the middle. So its size says that it's as high as the row.
+      draft.set(box, wholeAcross(home.inner, way));
+    } else if (kid && isFull) {
       const still = standsStill(kid, slotIn(home), slack);
       const stand = isAlong ? still : ({ ...still, across: "fill", isFull: true } as const);
       draft.settle(box, kid.box, again(kid, home.along, stand, isAlong || kid.box.rest === true));

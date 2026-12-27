@@ -1,5 +1,5 @@
 // What a place such as "top right" says in each direction.
-import type { Place } from "#bones/tree";
+import type { Kind, Place } from "#bones/tree";
 
 /** 0 is across the screen, 1 is down. */
 export type Way = 0 | 1;
@@ -18,3 +18,14 @@ export function sitsAt(place: Place | undefined, way: Way): Sits {
   }
   return words.includes("middle") ? "middle" : "fill";
 }
+
+/** What one presses or looks at. In a row, nobody means a tower as high as the row. */
+const SMALL = new Set<Kind | undefined>(["button", "field", "toggle", "link", "picture", "model"]);
+/**
+ * Whether a box stands in the middle of the height of a row when it says nothing about that, and is only as
+ * high as it is by itself. One with others in it fills that height, and so do words and plain boxes.
+ */
+export const isSmall = (
+  { kind, over }: { readonly kind?: Kind | undefined; readonly over?: string | undefined },
+  holds: boolean,
+): boolean => !holds && over === undefined && SMALL.has(kind);
