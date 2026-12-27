@@ -149,18 +149,18 @@ export async function expectSoon(
 const REACH = 80;
 /**
  * Fails when the engine's picture isn't the one that the browser draws of the same page. With a box, it only looks at
- * that one and at what is around it.
+ * that one and at what is around it. The switch below the page is a page of its own, with a time of its own.
  */
 export async function expectBoth(page: Page, info: TestInfo, box?: Locator): Promise<void> {
-  const { x = 0, y = 0, width = 0, height = 0 } = (await box?.boundingBox()) ?? {};
-  const size = page.viewportSize() ?? SIZES.desk;
+  const whole = (await page.locator("#app").boundingBox()) ?? { x: 0, y: 0, ...SIZES.desk };
+  const { x, y, width, height } = (await box?.boundingBox()) ?? whole;
   const [left, top] = [Math.max(0, Math.floor(x) - REACH), Math.max(0, Math.floor(y) - REACH)];
   const clip = {
     ...{ x: left, y: top },
-    width: Math.min(size.width, Math.ceil(x + width) + REACH) - left,
-    height: Math.min(size.height, Math.ceil(y + height) + REACH) - top,
+    width: Math.min(whole.width, Math.ceil(x + width) + REACH) - left,
+    height: Math.min(whole.height, Math.ceil(y + height) + REACH) - top,
   };
-  const take = (): Promise<Buffer> => page.screenshot(box ? { clip } : {});
+  const take = (): Promise<Buffer> => page.screenshot({ clip });
   const engine = await take();
   await setPlain(page, true);
   const html = await take();
