@@ -36,9 +36,16 @@ it("lights up the word below the mouse and those for something new, at the box o
   surface.news = () => [];
   surface.hover(undefined, "Page", { path: "Page.List", to: "empty" });
   expect(lit(surface)).toEqual(["List: empty"]);
+  // After the press it's the one that's shown, and that needs no light. Another press on it does nothing.
+  surface.choose("Page.List", "empty");
+  expect(lit(surface)).toEqual([]);
+  surface.hover(undefined, "Page", { path: "Page.List", to: "empty", isShown: true });
+  expect(lit(surface)).toEqual([]);
+  surface.hover(undefined, "Page", { path: "Page.List", to: "filled" });
+  expect(lit(surface)).toEqual(["List: filled"]);
   // The word goes along with its box. When that's gone, nothing is lit, also not another word of the same name.
   surface.make([{ do: "rename", box: "Page.List", name: "Chats" }]);
-  expect(lit(surface)).toEqual(["Chats: empty"]);
+  expect(lit(surface)).toEqual(["Chats: filled"]);
   surface.news = () => [news("Page.Chats", "empty")];
   surface.make([{ do: "remove", box: "Page.Chats" }]);
   expect(lit(surface)).toEqual([]);

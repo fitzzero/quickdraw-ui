@@ -284,10 +284,12 @@ test.describe("on a board, every step at once", () => {
       await middleOf("Page.List: filled"),
       await middleOf("Page.List.Row"),
     ];
-    // Letters that nobody has seen yet need a picture of their own first. From then on, they're there.
-    await page.mouse.click(...empty);
-    await page.mouse.click(...filled);
-    await rests(page);
+    // Letters that nobody has seen yet need a picture of their own first. From then on, they're there. Two quick clicks can
+    // be over before there is any picture.
+    for (const state of [empty, filled]) {
+      await page.mouse.click(...state);
+      await rests(page);
+    }
     await costs(page, () => page.mouse.move(...empty), PICTURE);
     await page.mouse.down();
     await costs(page, () => page.mouse.up(), PICTURE);

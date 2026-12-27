@@ -151,7 +151,7 @@ it("has the states of its page behind its name, and the tabs behind those", () =
   };
   expect(at(0.5)).toEqual([
     ["Landing", "Ask"],
-    ["signed out", "·", "signed in"],
+    ["signed out", "signed in"],
   ]);
   // On a narrow page, it's the one that is shown and how many there are. Then only that, before the tab goes.
   expect(at(0.5, 450)).toEqual([

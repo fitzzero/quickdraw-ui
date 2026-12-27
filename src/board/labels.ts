@@ -5,7 +5,7 @@ import type { Box, Kind } from "#bones/tree";
 import { nameOf } from "#bones/words";
 import type { Line } from "#board/letters";
 import { statesAt } from "#board/shown";
-import type { Given } from "#board/states";
+import type { Given, Turned } from "#board/states";
 import type { Part } from "#engine/given";
 import { type Cell, isLifted } from "#engine/page";
 import type { Rect } from "#engine/shape";
@@ -88,26 +88,26 @@ export interface Word {
   readonly rect: Rect;
   /** It's the state that the box shows. So it's filled like whatever one has selected, and the others are as pale as names. */
   readonly isOn: boolean;
-  /** A press on it shows this one, or none of them. A dot between two words is nothing to press. */
+  /** What a press on it shows. Without that, one can only read it. */
   readonly turn?: Turn;
 }
-export interface Turn {
-  readonly to: string | undefined;
-}
+export type Turn = Omit<Turned, "path">;
 type Says = Pick<Word, "words" | "turn"> & { readonly isOn?: boolean };
-const DOT: Says = { words: "·" };
 /**
- * All of them: "filled · loading · empty". Where there's no room for that, it's the one that the box shows, and how many
- * there are: "filled 1/3", or only "1/3". A press on that shows the next one.
+ * All of them: "filled", "loading" and "empty". Where there's no room for that, it's the one that the box shows, and how
+ * many there are: "filled" and "1/3", or only "1/3". A press on that shows the next one.
  */
 export function waysToSay({ is, states, canBeNone, isAgain }: Given): readonly (readonly Says[])[] {
   const at = is === undefined ? -1 : states.indexOf(is);
-  const press = (to: string | undefined): Pick<Says, "turn"> => (isAgain ? {} : { turn: { to } });
-  const all = states.flatMap((one, k): readonly Says[] => {
-    // Another press on the same one shows what is always there, and nothing else.
-    const says = { words: one, isOn: k === at, ...press(k === at && canBeNone ? undefined : one) };
-    return k > 0 ? [DOT, says] : [says];
-  });
+  const press = (to: string | undefined): Pick<Says, "turn"> =>
+    isAgain ? {} : { turn: { to, ...(is !== undefined && to === is && { isShown: true }) } };
+  // Another press on the same one shows what is always there, and nothing else.
+  const all = states.map(
+    (one, k): Says => ({
+      ...{ words: one, isOn: k === at },
+      ...press(k === at && canBeNone ? undefined : one),
+    }),
+  );
   if (states.length < 2) {
     return [all];
   }
@@ -122,32 +122,31 @@ export function waysToSay({ is, states, canBeNone, isAgain }: Given): readonly (
         ];
   return [all, short, [{ ...count, isOn: is !== undefined, ...next }]];
 }
-/**
- * One after another from here on, in lines that are so high. `wideOf` asks how wide words are in bold. So each has as much
- * room as it needs then, and nothing moves when it becomes the one that's shown.
- */
+/** One after another from here on, in a line that is so high, and always as far apart. */
 export function inLine(
   all: readonly Says[],
   { x, y, high }: Pick<Rect, "x" | "y" | "high">,
+  apart: number,
   wideOf: (words: string) => number,
 ): readonly Word[] {
   let left = x;
   return all.map(({ words, isOn = false, turn }) => {
     const rect = { x: left, y, wide: Math.ceil(wideOf(words)), high };
-    left += rect.wide + high * SPACE;
+    left += rect.wide + apart;
     return { words, rect, isOn, ...(turn && { turn }) };
   });
 }
-/** So much room is between two words, for each pixel that a line is high. */
-const SPACE = 0.55;
-/** What is filled behind the one that's shown, as with the tab that one is on. Letters stand in the upper part of a line. */
-export function patchOf({ rect: { x, y, wide, high } }: Pick<Word, "rect">): Rect {
-  const [beside, above] = [high * 0.35, high * 0.18];
-  return { x: x - beside, y: y - above, wide: wide + beside * 2, high: high + above * 1.4 };
-}
-/** The one that's shown is written like this. */
-export const inBold = (letters: Letters): Letters => ({ ...letters, weight: 700 });
-/** So far they stay away from the corner, because the remarks have it. And so far from whatever else stands on the edge. */
+/** So far the patch behind the one that's shown goes on beside it, above it and below it. A "p" goes below its line. */
+const [PAD, ABOVE, BELOW] = [4, 2, 3];
+/** Between two words there is room for the patches of both. */
+const APART = PAD * 2 + 2;
+export const patchOf = ({ x, y, wide, high }: Rect): Rect => ({
+  ...{ x: x - PAD, y: y - ABOVE, wide: wide + PAD * 2, high: high + ABOVE + BELOW },
+});
+/**
+ * So far a sign, or the patch of a word, stays away from the corner, because the remarks have it. And so far a word stays
+ * away from whatever else stands on the edge.
+ */
 const [ASIDE, BESIDE] = [18, ROOM * 2 + 6];
 
 /** Nothing comes back for a box without states, or when nobody could read them. Those of a page stand beside its name. */
@@ -159,10 +158,10 @@ export function statesOf(part: Part, cell: Cell, lettering: Lettering): readonly
   if (!given || letters.size * zoom < LEAST) {
     return [];
   }
-  const wideOf = (words: string): number => lettering.wideOf(words, inBold(letters));
+  const wideOf = (words: string): number => lettering.wideOf(words, letters);
   const { from, to, y } = roomOn(part, cell, lettering);
   for (const all of waysToSay(given)) {
-    const line = inLine(all, { x: 0, y, high: letters.line }, wideOf);
+    const line = inLine(all, { x: 0, y, high: letters.line }, APART, wideOf);
     const { x = 0, wide = 0 } = line.at(-1)?.rect ?? {};
     const left = to - x - wide;
     if (left >= from) {
@@ -180,7 +179,7 @@ function roomOn(
   const { x, y, wide } = rectAt(part, cell.at);
   const { line } = lettering.letters;
   const name = cell.named === "middle" ? undefined : labelOf(part, cell, lettering)?.rect;
-  let to = x + wide - ASIDE;
+  let to = x + wide - ASIDE - PAD;
   for (const one of part.list.cells.slice(cell.at + 1, cell.end)) {
     const own = rectAt(part, one.at);
     const isSame = Math.abs(own.y - y) < line && Math.abs(own.x + own.wide - x - wide) < ASIDE;
@@ -191,7 +190,7 @@ function roomOn(
     }
   }
   return {
-    ...{ from: name ? name.x + name.wide + BESIDE - ROOM : x + ROOM, to },
+    ...{ from: name ? name.x + name.wide + BESIDE - ROOM : x + ROOM + PAD, to },
     y: y + (cell.named === "top" ? UNDER : -line / 2),
   };
 }

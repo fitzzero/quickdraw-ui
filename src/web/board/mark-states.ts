@@ -1,27 +1,22 @@
 // The words for states that look different for a moment: the one below the mouse, because one can press it, and those for
 // states in which somebody else has just drawn something. One doesn't see that, so the word says it.
-import { patchOf } from "#board/labels";
 import { cellAt, numberOf } from "#board/lay";
 import type { Letters } from "#skin/skin";
-import { faded, type Light } from "#web/board/ink";
+import type { Light } from "#web/board/ink";
 import type { Over } from "#web/board/over";
-import { litAmong } from "#web/board/sides";
+import { litAmong, lookOf } from "#web/board/sides";
 import type { Surface } from "#web/board/surface";
-import { statesAmong, titleLetters, titlesOn } from "#web/board/titles";
+import { ROUND, stateLetters, statesAmong, tabOf, titlesOn, widthsAbove } from "#web/board/titles";
 
-/** The corners of whatever is filled behind a state of a page. */
-export const ROUND = 5;
 export function markStates(over: Over, surface: Surface, words: Letters): void {
-  const { hand, ground, raised } = over.tint;
+  const { hand, raised } = over.tint;
   const { turning, act } = surface;
   for (const { path, to, color, share } of surface.news()) {
-    const look = { fill: faded(color, share), ink: faded(raised, share) };
-    lightUp(over, surface, path, { to, isPress: false, ...look }, words);
+    lightUp(over, surface, path, { to, isPress: false, color, raised, share }, words);
   }
-  if (turning && !act) {
-    const shown = { fill: faded(ground, 0.25), ink: ground };
-    const look = { fill: faded(hand, 0.14), ink: hand, shown };
-    lightUp(over, surface, turning.path, { to: turning.to, isPress: true, ...look }, words);
+  if (turning && !turning.isShown && !act) {
+    const { path, to } = turning;
+    lightUp(over, surface, path, { to, isPress: true, color: hand, raised, share: 1 }, words);
   }
 }
 function lightUp(over: Over, surface: Surface, path: string, light: Light, letters: Letters): void {
@@ -39,13 +34,12 @@ function lightUp(over: Over, surface: Surface, path: string, light: Light, lette
     return;
   }
   // Those of a page stand beside its name.
-  const own = titleLetters(letters);
-  const titles = titlesOn(surface, (says) => over.wideOf(says, own));
+  const wideOf = widthsAbove(letters, (says, own) => over.wideOf(says, own));
+  const titles = titlesOn(surface, wideOf);
   const all = statesAmong(titles[surface.sheets.all.indexOf(sheet)] ?? []);
   for (const { words, rect, isOn } of litAmong(all, light)) {
-    const { fill, ink } = (isOn ? light.shown : undefined) ?? light;
-    over.patch(patchOf({ rect }), { fill, round: ROUND });
-    const weight = isOn ? own.weight : letters.weight;
-    over.words(words, { ...own, weight }, [rect.x, rect.y], ink);
+    const { fill, ink } = lookOf(light, isOn, over.tint.ground);
+    over.patch(tabOf(rect), { fill, round: ROUND });
+    over.words(words, stateLetters(letters), [rect.x, rect.y], ink);
   }
 }

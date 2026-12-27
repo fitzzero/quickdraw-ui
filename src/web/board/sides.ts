@@ -1,12 +1,13 @@
 // What stands at the right on the edge of a box, opposite to its name: the states that it can show, or the sign of a part
 // that is used again.
-import { inBold, type Lettering, patchOf, ROOM, signOf, statesOf, type Word } from "#board/labels";
+import { type Lettering, patchOf, ROOM, signOf, statesOf, type Word } from "#board/labels";
 import { cellAt, statesAt } from "#board/lay";
 import { end } from "#board/rect";
 import type { Part } from "#engine/given";
 import type { Cell, Page } from "#engine/page";
 import type { Rect, Shapes } from "#engine/shape";
 import type { Color, Skin } from "#skin/skin";
+import { faded, mixed } from "#web/board/tint";
 import type { Letters } from "#web/letters/letters";
 
 /** What it takes to draw it. */
@@ -27,10 +28,10 @@ export function putSides(part: Part, cell: Cell, shapes: Shapes, pens: Pens): vo
   if (!all) {
     return;
   }
-  // The line of the box ends beside it.
+  // The line of the box ends beside it, and as far from the patch behind a word as from a name.
   const { place } = cell;
-  const fill = fillBehind(part, cell);
-  shapes.box({ ...all, x: all.x - ROOM, wide: all.wide + ROOM * 2 }, { place, fill, round: 3 });
+  const [fill, room] = [fillBehind(part, cell), sign ? ROOM : ROOM * 2];
+  shapes.box({ ...all, x: all.x - room, wide: all.wide + room * 2 }, { place, fill, round: 3 });
   if (sign) {
     putSign(sign, { place, fill, edge: skin.paper.names }, shapes);
   } else {
@@ -58,11 +59,11 @@ function putWords(
   { lettering, store, skin }: Pens,
 ): void {
   const { ink, names, ground, ring, board } = skin.paper;
+  const { letters } = lettering;
   const canPress = all.some(({ turn }) => turn);
   for (const { words, rect, isOn } of all) {
-    const letters = isOn ? inBold(lettering.letters) : lettering.letters;
     if (isOn && canPress) {
-      shapes.box(patchOf({ rect }), { place, fill: board?.hand ?? ring, round: ROUND });
+      shapes.box(patchOf(rect), { place, fill: board?.hand ?? ring, round: ROUND });
     }
     const color = canPress ? (isOn ? ground : names) : paler(isOn ? ink : names);
     store.put({ words, letters, ink: color }, { x: rect.x, y: rect.y, place }, shapes);
@@ -75,10 +76,25 @@ export interface Light {
   /** A state, and whether that's what a press shows, or only what somebody has drawn in. */
   readonly to: string | undefined;
   readonly isPress: boolean;
-  readonly fill: Color;
-  readonly ink: Color;
-  /** The same for the one that's shown, because that is filled already. */
-  readonly shown?: Pick<Light, "fill" | "ink">;
+  /** Of one's own hand, or of whoever has drawn there. */
+  readonly color: Color;
+  /** For words on that color. */
+  readonly raised: Color;
+  /** How much one sees of it, from 0 to 1. Below the mouse, that's all of it. */
+  readonly share: number;
+}
+/** How such a word looks. Below the mouse, its patch covers the word that stands there already. */
+export function lookOf(
+  { isPress, color, raised, share }: Light,
+  isOn: boolean,
+  behind: Color,
+): { readonly fill: Color; readonly ink: Color } {
+  if (!isPress) {
+    return { fill: faded(color, share), ink: faded(raised, share) };
+  }
+  return isOn
+    ? { fill: mixed(color, raised, 0.25), ink: raised }
+    : { fill: mixed(behind, color, 0.14), ink: color };
 }
 /** Where there is no room for all words, it's the one for how many there are. */
 export function litAmong(all: readonly Word[], { to, isPress }: Light): readonly Word[] {
@@ -90,10 +106,9 @@ export function putLight(part: Part, cell: Cell, shapes: Shapes, light: Light, p
   const { place } = cell;
   const { letters } = pens.lettering;
   for (const { words, rect, isOn } of litAmong(statesOf(part, cell, pens.lettering), light)) {
-    const { fill, ink } = (isOn ? light.shown : undefined) ?? light;
-    shapes.box(patchOf({ rect }), { place, fill, round: ROUND });
-    const line = { words, letters: isOn ? inBold(letters) : letters, ink };
-    pens.store.put(line, { x: rect.x, y: rect.y, place }, shapes);
+    const { fill, ink } = lookOf(light, isOn, fillBehind(part, cell));
+    shapes.box(patchOf(rect), { place, fill, round: ROUND });
+    pens.store.put({ words, letters, ink }, { x: rect.x, y: rect.y, place }, shapes);
   }
 }
 /** For words that one can only read, because their box stands in a part that is used again. */

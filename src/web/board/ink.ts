@@ -11,11 +11,8 @@ import { hasSides, type Light, putLight, putSides } from "#web/board/sides";
 import { inContext } from "#web/context";
 import type { Letters } from "#web/letters/letters";
 
+export { faded } from "#web/board/tint";
 export type { Light };
-
-/** The same color, but one sees only so much of it. */
-export const faded = (color: Color, part: number): Color =>
-  ((color & 0xffffff00) | Math.round((color & 255) * part)) >>> 0;
 
 /** So much too large or too small a name may get on the way to another zoom, and then it's about to be noticed. */
 const OFF = Math.log(1.2);

@@ -69,5 +69,6 @@ function cursorToTake({ edges, led, state, isDot }: Press, canDraw: boolean): st
   if (edges.length > 0 && !state) {
     return cursorOf(edges);
   }
-  return led || state || isDot ? "pointer" : canDraw ? "" : "grab";
+  const canPress = led || (state && !state.isShown) || isDot;
+  return canPress ? "pointer" : canDraw ? "" : "grab";
 }

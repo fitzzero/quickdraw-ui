@@ -77,6 +77,15 @@ function wheelOf(color: Color): readonly [at: number, isGray: boolean] {
         : 4 + (red - green) / far;
   return [(at + 6) % 6, far <= most * GRAY];
 }
+/** The same color, but one sees only so much of it. */
+export const faded = (color: Color, part: number): Color =>
+  ((color & 0xffffff00) | Math.round((color & 255) * part)) >>> 0;
+/** So much of a color over another one. Nothing shines through that. */
+export const mixed = (under: Color, over: Color, part: number): Color =>
+  [24, 16, 8].reduce((color, by) => {
+    const [from, to] = [(under >>> by) & 255, (over >>> by) & 255];
+    return color | (Math.round(from + (to - from) * part) << by);
+  }, 255) >>> 0;
 /** The same for the parts of a board that are HTML. */
 export const writeTint = (element: HTMLElement, tint: Tint): void => {
   for (const [name, color] of Object.entries(tint)) {

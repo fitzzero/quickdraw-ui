@@ -23,6 +23,8 @@ export const NO_STATES: States = new Map();
 export interface Turned {
   readonly path: string;
   readonly to: string | undefined;
+  /** The box shows that one already. So a press on its word does nothing. */
+  readonly isShown?: boolean;
 }
 
 /** What the board gives to a box that has states, as code does on a page that runs. */

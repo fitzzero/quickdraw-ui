@@ -273,6 +273,8 @@ export class Surface {
     const { shown } = this.copy;
     const states = choose(shown, this.states, path, is);
     this.looks = { ...this.looks, states };
+    // With the same press, the word below the mouse has become the one that's shown.
+    this.turning = undefined;
     this.picked = this.picked && nearestSeen(shown, states, this.picked);
     this.show();
   }

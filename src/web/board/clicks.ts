@@ -32,7 +32,9 @@ export class Clicks {
     const { surface, desk } = this;
     const { tool, target, noted, led, state } = press;
     if (state) {
-      surface.choose(state.path, state.to);
+      if (!state.isShown) {
+        surface.choose(state.path, state.to);
+      }
       return undefined;
     }
     const isBox = noted === undefined && led === undefined;

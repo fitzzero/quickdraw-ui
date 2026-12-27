@@ -1,7 +1,15 @@
 // The states of a box, as small words at its corner.
 import { expect, it } from "vitest";
 import { pageOf, widths } from "#board/fixture";
-import { labelOf, type Lettering, signOf, statesOf, waysToSay, type Word } from "#board/labels";
+import {
+  labelOf,
+  type Lettering,
+  patchOf,
+  signOf,
+  statesOf,
+  waysToSay,
+  type Word,
+} from "#board/labels";
 import { cellAt, type Laid, numberOf, rectOf } from "#board/lay";
 import { end } from "#board/rect";
 import { bones } from "#skin/bones";
@@ -26,19 +34,23 @@ const list = (wide: number): Laid =>
 it("shows them at the corner that is opposite to the name, on the same line", () => {
   const laid = list(300);
   const words = wordsAt(laid, "Page.List");
-  expect(says(words)).toBe("[filled] · loading · empty");
+  expect(says(words)).toBe("[filled] loading empty");
   const { page, part } = laid;
   const [cell, box] = [cellAt(page, 1), rectOf(part, 1)];
   const name = labelOf(part, cell, lettering())?.rect;
   expect(new Set(words.map(({ rect }) => rect.y))).toEqual(new Set([name?.y]));
-  // The corner itself is for the fold that says that there are remarks.
-  expect(words.map(({ rect }) => end(rect, 0)).at(-1)).toBeCloseTo(end(box, 0) - 18);
-  // None of them lies on another one, also when it's the one in bold.
-  let free = (name?.x ?? 0) + (name?.wide ?? 0);
-  for (const { rect } of words) {
-    expect(rect.x).toBeGreaterThanOrEqual(free);
-    free = end(rect, 0);
+  // The corner itself is for the fold that says that there are remarks. So the patch of the last one ends before that.
+  expect(words.map(({ rect }) => end(patchOf(rect), 0)).at(-1)).toBeCloseTo(end(box, 0) - 18);
+  // They are always as far apart, and there is room for the patch behind each of them.
+  const rects = words.map(({ rect }) => rect);
+  const apart = rects.slice(1).map((rect, k) => rect.x - end(rects[k] ?? rect, 0));
+  expect(apart).toEqual([10, 10]);
+  const patches = [...(name ? [name] : []), ...rects.map(patchOf)];
+  for (const [k, patch] of patches.slice(1).entries()) {
+    expect(patch.x).toBeGreaterThan(end(patches[k] ?? patch, 0));
   }
+  // A "p" goes below its line, and the patch below that.
+  expect(end(patchOf(rects[0] ?? box), 1) - end(rects[0] ?? box, 1)).toBeGreaterThanOrEqual(3);
 });
 
 it("says less where there is less room, and nothing where nobody could read it", () => {
@@ -53,9 +65,9 @@ it("says less where there is less room, and nothing where nobody could read it",
     const { x } = rectOf(laid.part, 1);
     expect(words[0]?.rect.x ?? x).toBeGreaterThanOrEqual(x);
   }
-  expect(seen).toEqual(["[filled] · loading · empty", "[filled] 1/3", "[1/3]", ""]);
+  expect(seen).toEqual(["[filled] loading empty", "[filled] 1/3", "[1/3]", ""]);
   expect([1, 0.7, 0.5, 0.2].map((zoom) => wordsAt(list(300), "Page.List", zoom).length)).toEqual([
-    5, 5, 0, 0,
+    3, 3, 0, 0,
   ]);
 });
 
@@ -76,7 +88,11 @@ it("shows the next one with a press on the short form, and what is always there 
   ).toBe("2 states");
   // Without anything that is always there, one of them always shows.
   const [all = [], , short = []] = waysToSay({ ...given, is: "empty", canBeNone: false });
-  expect([all.at(-1)?.turn, short[0]?.turn]).toEqual([{ to: "empty" }, { to: "loading" }]);
+  expect([all.at(-1)?.turn, short[0]?.turn]).toEqual([
+    // A press on that one does nothing.
+    { to: "empty", isShown: true },
+    { to: "loading" },
+  ]);
 });
 
 it("leaves the corner to a box in it that has the same one", () => {
@@ -89,7 +105,7 @@ it("leaves the corner to a box in it that has the same one", () => {
     Bar: 60 high, only in signed in
 `);
   const [outer, inner] = ["Page.Column", "Page.Column.List"].map((path) => wordsAt(laid, path));
-  expect([outer, inner].map((all) => says(all ?? []))).toEqual(["signed in", "[filled] · empty"]);
+  expect([outer, inner].map((all) => says(all ?? []))).toEqual(["signed in", "[filled] empty"]);
   const [last, first] = [outer?.at(-1)?.rect, inner?.[0]?.rect];
   expect(last?.y).toBe(first?.y);
   expect((first?.x ?? 0) - (last ? end(last, 0) : 0)).toBeGreaterThanOrEqual(8);
@@ -112,6 +128,6 @@ Page: screen, 390 x 844
   expect(sign && [end(box, 0) - end(sign, 0), box.y - sign.y]).toEqual([18, sign && sign.high / 2]);
   const chats = page.cells.findIndex(({ box: { name } }) => name === "Chats");
   const words = statesOf(part, cellAt(page, chats), lettering());
-  expect(says(words)).toBe("[filled] · empty");
+  expect(says(words)).toBe("[filled] empty");
   expect(words.some(({ turn }) => turn)).toBe(false);
 });

@@ -4,12 +4,11 @@ import type { Lettering } from "#board/labels";
 import { center, end, holds, other, type Point, type Rect, size, start } from "#board/rect";
 import { type Aim, turnAt, type Turned, under, wordUnder } from "#board/under";
 import { onPane } from "#board/view";
-import type { Letters } from "#skin/skin";
 import { arrowNear } from "#web/board/arrow-words";
 import { type Grip, gripsFor, hasGrip } from "#web/board/grips";
 import { isBelow, rectOn, seenRect, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import { statesAmong, titleAt, titlesOn } from "#web/board/titles";
+import { statesAmong, titleAt, titlesOn, type WideOf } from "#web/board/titles";
 
 export { seenRect };
 export type { Turned };
@@ -65,7 +64,7 @@ export interface Target {
 /** How large words are, for whatever a hand could take by them. */
 export interface Measure {
   readonly lettering: Lettering;
-  readonly titles: Letters;
+  readonly titles: WideOf;
 }
 
 /** From so far away that a page is only this many names wide, nobody draws in it. */
@@ -103,7 +102,7 @@ export function targetAt(
   if (onPage) {
     return onPage;
   }
-  const names = titlesOn(surface, (words) => lettering.wideOf(words, titles));
+  const names = titlesOn(surface, titles);
   const aim = aimFor(surface, reach);
   for (const [k, sheet] of [...sheets.all.entries()].reverse()) {
     const inPage: Point = [point[0] - sheet.at[0], point[1] - sheet.at[1]];
@@ -128,7 +127,7 @@ export function stateAt(
 ): Turned | undefined {
   const { sheets, view } = surface;
   const point = surface.pointAt(at);
-  const names = titlesOn(surface, (words) => lettering.wideOf(words, titles));
+  const names = titlesOn(surface, titles);
   const [aim, letters] = [aimFor(surface, reach), { ...lettering, zoom: view.zoom }];
   for (const [k, sheet] of [...sheets.all.entries()].reverse()) {
     if (isFarFor(surface, reach.least, sheet)) {

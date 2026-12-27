@@ -23,12 +23,33 @@ export interface Title {
 }
 const LETTERS = { size: 13, weight: 600, line: 18 } as const;
 export const titleLetters = (words: Letters): Letters => ({ ...words, ...LETTERS });
+/** Its states are as thin as what a page says. */
+export const stateLetters = (words: Letters): Letters => ({
+  ...titleLetters(words),
+  weight: words.weight,
+});
+/** How wide something is that stands above a page: a name, or one of its states. */
+export type WideOf = (words: string, isState?: boolean) => number;
+export function widthsAbove(
+  words: Letters,
+  wideOf: (words: string, letters: Letters) => number,
+): WideOf {
+  const [names, states] = [titleLetters(words), stateLetters(words)];
+  return (says, isState = false) => wideOf(says, isState ? states : names);
+}
 /** So far above its page. */
 const ABOVE = NAME - LETTERS.line;
 /** With less room than this, one couldn't read anything. */
 const LEAST = 26;
 /** The edge of a tab stands so far away from its words, and the tabs from each other. */
 export const TAB = 6;
+/** What is behind the name of a tab, and behind the state that a page shows. */
+export const tabOf = ({ x, y, wide, high }: Rect): Rect => ({
+  ...{ x: x - TAB, y: y - 1, wide: wide + TAB * 2, high: high + 2 },
+});
+export const ROUND = 6;
+/** Between two states there is room for the patches of both. */
+const APART = TAB * 2 + 2;
 /** So high is the line above a page in which all of this stands, with the room around it. */
 export const LINE = 30;
 const BETWEEN = 8;
@@ -57,10 +78,7 @@ export interface Around {
  * beside the page. Then come the tabs, as long as there is room above the page. There is nothing above one that is
  * out of sight, has no room for its name, or only opens in a moment.
  */
-export function titlesOn(
-  around: Around,
-  wideOf: (words: string) => number,
-): readonly (readonly Title[])[] {
+export function titlesOn(around: Around, wideOf: WideOf): readonly (readonly Title[])[] {
   const { view, pane, sheets } = around;
   const rooms = roomsOn(around);
   return sheets.all.map((sheet, k) => {
@@ -87,7 +105,7 @@ export function titlesOn(
 export function titlesAbove(
   around: Pick<Around, "sheets" | "sentences">,
   zoom: number,
-  wideOf: (words: string) => number,
+  wideOf: WideOf,
 ): readonly (readonly Rect[])[] {
   const rooms = roomsFrom(around, zoom);
   return around.sheets.all.map((sheet, k) =>
@@ -109,12 +127,7 @@ interface Named {
  * The name of a page, its states and the names of its tabs, as many as there is room for. `free` is all the room for the
  * first one.
  */
-function namesOf(
-  sheet: Lies,
-  free: number,
-  zoom: number,
-  wideOf: (words: string) => number,
-): readonly Named[] {
+function namesOf(sheet: Lies, free: number, zoom: number, wideOf: WideOf): readonly Named[] {
   const { name, tops, glide } = sheet;
   if (!glide.part.isThere[0] || free < LEAST) {
     return [];
@@ -129,7 +142,8 @@ function namesOf(
   };
   names.push(...statesBehind(sheet, behind(), over, zoom, wideOf));
   for (const path of tops) {
-    const left = behind() + (names.at(-1)?.path === name ? 0 : TAB);
+    // Only the name of the page has nothing behind it.
+    const left = behind() + (names.length === 1 ? 0 : TAB);
     const room = over - left - TAB;
     if (room < LEAST) {
       break;
@@ -148,14 +162,19 @@ function statesBehind(
   x: number,
   over: number,
   zoom: number,
-  wideOf: (words: string) => number,
+  wideOf: WideOf,
 ): readonly Named[] {
   const given = zoom < FAR ? undefined : statesAt(glide.part, 0);
   if (!given || given.isAgain) {
     return [];
   }
-  const tabs = tops.reduce((sum, top) => sum + BETWEEN + TAB * 2 + wideOf(nameIn(top)), 0);
-  const lines = waysToSay(given).map((all) => inLine(all, { x, y: 0, high: LETTERS.line }, wideOf));
+  const tabs = tops.reduce(
+    (sum, top) => sum + BETWEEN + TAB * 2 + wideOf(nameIn(top)),
+    tops.length > 0 ? TAB : 0,
+  );
+  const own = (words: string): number => wideOf(words, true);
+  const start = { x, y: 0, high: LETTERS.line };
+  const lines = waysToSay(given).map((all) => inLine(all, start, APART, own));
   const fits = (line: readonly Word[] | undefined, to: number): boolean => {
     const last = line?.at(-1);
     return last !== undefined && end(last.rect, 0) <= to;

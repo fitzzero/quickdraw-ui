@@ -146,8 +146,7 @@ function statesSeen(surface: Surface, path: string): readonly Word[] {
   const { lettering, titles } = measureOf(looks, view.zoom);
   if (number === 0) {
     // Those of a page stand beside its name.
-    const names = titlesOn(surface, (words) => lettering.wideOf(words, titles));
-    return statesAmong(names[k] ?? []);
+    return statesAmong(titlesOn(surface, titles)[k] ?? []);
   }
   return statesOf(laid.part, cellAt(laid.page, number), lettering).map((word) => {
     const { rect } = word;
