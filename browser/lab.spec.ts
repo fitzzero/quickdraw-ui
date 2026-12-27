@@ -185,7 +185,9 @@ test("in a subfolder, the lab and the garden still load their faces and logo", a
   });
   await page.goto("/experimental/lab/index.html");
   await says(page, "Chats");
-  await expect.poll(() => middle(page).locator('[data-picture="there"]').count()).toBeGreaterThan(0);
+  await expect
+    .poll(() => middle(page).locator('[data-picture="there"]').count())
+    .toBeGreaterThan(0);
 
   await page.goto("/experimental/lab/chats/index.html?every=0&faces");
   await expect.poll(() => page.locator('[data-picture="there"]').count()).toBeGreaterThan(0);
