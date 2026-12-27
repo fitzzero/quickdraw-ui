@@ -41,6 +41,15 @@ it("brings a row from place 7 to 3, and those that make room for it, slow at bot
   expect(page.moves.isAny).toBe(false);
 });
 
+it("brings the one that rises over the other when two neighbors change places", () => {
+  const page = new Page(Scores, scores(NAMES));
+  page.show(scores(moved(NAMES, 2, 1)));
+  page.at(1000);
+  // B could have gone just as well. But whoever looks sees that C has more now.
+  const half = page.at(1120).map(({ says }) => says);
+  expect(half.join("")).toBe("ADEFGHBC");
+});
+
 it("goes on from where one sees it when the list changes again, and never jumps", () => {
   const page = new Page(Scores, scores(NAMES));
   const lists = [moved(NAMES, 6, 2), moved(moved(NAMES, 6, 2), 7, 0), NAMES, moved(NAMES, 0, 5)];

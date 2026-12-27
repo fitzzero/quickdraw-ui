@@ -2,7 +2,7 @@
 
 **Does an agent understand a drawing from its text alone, at first sight?** This test asks models, and their answers settle the words of the language. It needs no engine, and an app can't import it.
 
-**They do.** Four models of two families read it right in 99.6% of their answers, without any explanation. [RESULTS.md](RESULTS.md) has the numbers and [LANGUAGE.md](LANGUAGE.md) the words that came out of it.
+**They do.** Four models of two families read it right in 99.6% of their answers, without any explanation. [RESULTS.md](RESULTS.md) has the numbers, [docs/short-text.md](../docs/short-text.md) the words that came out of it, and [LANGUAGE.md](LANGUAGE.md) why it's these.
 
 ## How it works
 
@@ -127,5 +127,5 @@ bun glance/score.ts --wrong 20                     # also prints 20 answers that
 | `rescue.ts`, `mend.ts`                                                          | what can still be read of an answer with a slip in it: a forgotten bracket or tag costs one line, not everything behind it         |
 | `judge.ts`, `compare.ts`, `answers.ts`, `collect.ts`, `verdict.ts`, `report.ts` | the marking, the rules and the tables                                                                                              |
 | `run.ts`, `score.ts`, `check.ts`, `checks/`                                     | the three programs, and what the check looks at                                                                                    |
-| `LANGUAGE.md`                                                                   | the fifteen things that a drawing can say, in both notations, and why these words                                                  |
+| `LANGUAGE.md`                                                                   | why the language has these words                                                                                                   |
 | `results/`, `RESULTS.md`                                                        | the questions and the answers of each round, notes, what a builder has to know, and the page that `score.ts` writes from all of it |

@@ -110,7 +110,7 @@ const mistakes: readonly Mistake[] = [
     "a word without its brackets",
     "Main: column.wide.rest,",
     1,
-    `Property 'rest' does not exist on type '(size: number) => Holder<"column", never>'.`,
+    `Property 'rest' does not exist on type '(size: number) => Holder<"column", "wide">'.`,
   ],
   [
     "brackets behind a word that has none",
@@ -233,6 +233,30 @@ const mistakes: readonly Mistake[] = [
     1,
     `Property '"Home.Side: can't take the rest and sit at the left: it's as wide as all the room there is"' is missing in type`,
   ],
+  [
+    "rest and a height in a column",
+    `Home: screen({\n  Bar: row.rest.high(64),\n}),`,
+    1,
+    `Property '"Home.Bar: can't take the rest and have a size: it's as high as all the room there is"' is missing in type`,
+  ],
+  [
+    "rest and a width in a row",
+    `Home: screen({\n  Bar: row({ Name: text.wide(80).rest }),\n}),`,
+    1,
+    `Property '"Home.Bar.Name: can't take the rest and have a size: it's as wide as all the room there is"' is missing in type`,
+  ],
+  [
+    "rest in a page that scrolls",
+    `Home: screen.scrolls({\n  Hint: text.rest,\n}),`,
+    1,
+    `Property '"Home.Hint: can't take the rest: in a box that scrolls, there is no end to the room"' is missing in type`,
+  ],
+  [
+    "rest in a list that scrolls from the end",
+    `Home: screen({\n  List: column.rest.scrollsFromTheEnd({ Hint: text.rest }),\n}),`,
+    1,
+    `Property '"Home.List.Hint: can't take the rest: in a box that scrolls, there is no end to the room"' is missing in type`,
+  ],
 ];
 it.each(mistakes)("refuses %s", (_, boxes, line, says) => {
   const [first] = compile(boxes);
@@ -240,11 +264,14 @@ it.each(mistakes)("refuses %s", (_, boxes, line, says) => {
   expect(first?.line).toBe(line);
 });
 
-it("lets a box take the rest and sit at a side in the other direction", () => {
+it("lets a box take the rest and sit at a side or have a size in the other direction", () => {
   expect(
     compile(`Home: screen({
   Bar: row.rest.at("left"),
   Strip: row({ Side: column.rest.at("top"), End: box.rest.at("bottom") }),
+  Wide: row.rest.wide(280),
+  Line: row({ High: column.high(64).rest }),
+  List: column.rest.scrolls({ Row: row.many({ Name: text.rest }) }),
 }),`),
   ).toEqual([]);
 });

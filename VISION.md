@@ -1,6 +1,6 @@
 # Vision: draw it first, then run the drawing
 
-quickdraw-ui is one language for drawing an interface, and one engine that runs the drawing on the web and on iOS. It has just started: nothing here is ready to use.
+quickdraw-ui is one language for drawing an interface, and one engine that runs the drawing, on the web today and later on iOS. [README.md](README.md) says what works by now.
 
 ## The idea
 
