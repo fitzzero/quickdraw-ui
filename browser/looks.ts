@@ -4,7 +4,7 @@ import { readdirSync } from "node:fs";
 import { expect, type Locator, type Page, type test, type TestInfo } from "playwright/test";
 import type { Hatch } from "../demo/garden/main";
 import type { State } from "../demo/garden/screen";
-import { expectSame } from "./pictures";
+import { expectFaces, expectSame } from "./pictures";
 
 /** Every file in garden/ is a look, and gets all of these tests by being there. */
 export const LOOKS = readdirSync("garden")
@@ -107,11 +107,8 @@ export async function openLook(page: Page, asked: Asked, isPlain: boolean): Prom
   if (!isPlain) {
     await page.locator("#app canvas:not([hidden])").waitFor();
   }
-  await expectLogo(page);
+  await expectFaces(page);
 }
-/** Waits for the logo to come. On a phone, it's only there while the sidebar is. */
-export const expectLogo = (page: Page): Promise<void> =>
-  expect(page.locator("#app [data-picture=coming]")).toHaveCount(0);
 
 /** Whether a look has colors of its own for the night. */
 export async function hasNight(page: Page, look: string): Promise<boolean> {

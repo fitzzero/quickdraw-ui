@@ -1,6 +1,7 @@
 // Random screens, each from a number: rows, columns, every kind of box, sizes, `rest`, places,
 // states, lists, what scrolls, and what lies on top. They follow the rules of a drawing, so
 // anybody could draw them, even if nobody would.
+import type { Filled, Rows } from "@fitzzero/quickdraw-ui/draw";
 import { type Needed, needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
 import {
@@ -234,3 +235,26 @@ export function randomValues(tree: Tree, screen: string, seed: number): unknown 
   };
   return all(needs(tree, screen));
 }
+
+/** The same page, but code gives something to each picture as well, and always the same to one with the same address. */
+export function withFaces({ drawing, screen, values }: Filled): Filled {
+  const into = ({ box, key, inside }: Needed, value: unknown): unknown => {
+    const isPicture = box.kind === "picture" && !box.inside;
+    const own = typeof value === "function" && isPicture ? { onPress: value } : value;
+    if (own === null || (own === undefined ? !isPicture : typeof own !== "object")) {
+      return own;
+    }
+    const kids = inside.map((kid) => [kid.key, given(kid, (own as Values | undefined)?.[kid.key])]);
+    const face = isPicture ? FACES[key.length % FACES.length] : {};
+    return { ...own, ...face, ...Object.fromEntries(kids) };
+  };
+  const given = (needed: Needed, value: unknown): unknown => {
+    if (needed.group !== "rows" || !value) {
+      return into(needed, value);
+    }
+    const { row, ...rows } = value as Rows<unknown>;
+    return { ...rows, row: (...all: Parameters<typeof row>) => into(needed, row(...all)) };
+  };
+  return { drawing, screen, values: given(needs(drawing, screen), values) };
+}
+type Values = Readonly<Record<string, unknown>>;

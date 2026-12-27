@@ -8,7 +8,6 @@ import {
   arrive,
   type Asked,
   expectBoth,
-  expectLogo,
   goTo,
   hasNight,
   type Hatched,
@@ -18,6 +17,7 @@ import {
   QUICK,
   SIZES,
 } from "./looks";
+import { expectFaces } from "./pictures";
 
 // Both pictures are kept when they differ, and a trace would take longer than the test.
 test.use({ ...QUICK, trace: "off" });
@@ -112,6 +112,6 @@ test("the engine knows of a mouse that has rested on a box since before it was t
   await goTo(page, box);
   letIn();
   await expect(app.locator("canvas")).toBeVisible();
-  await expectLogo(page);
+  await expectFaces(page);
   await expectBoth(page, info, box);
 });

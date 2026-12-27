@@ -10,13 +10,14 @@ import {
   type Where,
 } from "@fitzzero/quickdraw-ui/bones";
 import { now } from "@fitzzero/quickdraw-ui/board";
+import type { Filled } from "@fitzzero/quickdraw-ui/draw";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
 import { join, nameIn } from "#bones/address";
 import { Dice } from "#board/robot";
 import { prepare } from "#engine/page";
 import { Trial } from "#twin/trial";
-import { randomMenu, randomTree } from "../same/random";
+import { randomMenu, randomTree, withFaces } from "../same/random";
 
 const PAGE = "Page";
 const nothing = (): void => undefined;
@@ -70,14 +71,17 @@ class Room {
 }
 
 /**
- * Which row Tab goes to depends on what somebody did before, so that isn't in here. And neither is where a menu stood that
- * nobody sees right now.
+ * Which row Tab goes to depends on what somebody did before, so that isn't in here. Neither is where a menu stood that
+ * nobody sees right now, nor whether a picture has come already.
  */
 function* sayAll(element: HTMLElement): Generator<string> {
   const isAway = element.style.visibility === "hidden";
   const about = [...element.attributes]
     .filter(({ name, value }) => name !== "tabindex" && !(name === "style" && value === ""))
-    .map(({ name, value }) => `${name}="${name === "style" && isAway ? "away" : value}"`);
+    .map(({ name, value }) => {
+      const isOpen = (name === "style" && isAway) || name === "data-picture";
+      return `${name}="${isOpen ? "" : value}"`;
+    });
   const words = [...element.childNodes].flatMap((node) => (node instanceof Text ? node.data : []));
   yield [element.tagName, ...about.sort(), ...words.filter((one) => one !== "")].join(" ");
   for (const kid of element.children) {
@@ -154,13 +158,14 @@ export function redraw(seed: number, steps: number): Redrawn {
   // Every other drawing has a menu that stands at one of its boxes.
   let [tree, stayed] = [(seed % 2 === 0 ? randomMenu : randomTree)(seed, true), 0];
   const trial = new Trial({ tree, page: PAGE, onChange: nothing, onSay: nothing });
-  const playing = play(open.page, trial.filled(), { skin: bones, isPlain: true });
+  const filled = (): Filled => withFaces(trial.filled());
+  const playing = play(open.page, filled(), { skin: bones, isPlain: true });
   for (let k = 0; k < steps; k++) {
     // Something else is open, or in another state.
     for (const { all } of dice.next() < 0.5 ? trial.looks : []) {
       dice.pick(all).choose();
     }
-    playing.show(trial.filled());
+    playing.show(filled());
     const one = anyChange(tree, dice);
     const { tree: next, moved, wrong: refused } = change(tree, [one]);
     const to = (path: string): string => now(path, moved);
@@ -169,14 +174,14 @@ export function redraw(seed: number, steps: number): Redrawn {
       continue;
     }
     done.push(JSON.stringify(one));
-    playing.show(trial.filled(), { to });
+    playing.show(filled(), { to });
     tree = next;
     const [same, others] = compare(before, open.elements(tree, trial.at), to);
     stayed += same;
     wrong.push(
       ...others.map((path) => `seed ${seed}: ${path} is another one after ${done.at(-1)}`),
     );
-    const other = play(fresh.page, trial.filled(), { skin: bones, isPlain: true });
+    const other = play(fresh.page, filled(), { skin: bones, isPlain: true });
     const [is, should] = [open.says, fresh.says];
     other.close();
     const at = should.findIndex((line, number) => line !== is[number]);

@@ -38,6 +38,21 @@ export async function expectSame(
   expect(pixels, `moved at ${first.join(" ")}`).toBeLessThanOrEqual(limit);
 }
 
+/** Waits until all pictures are there that code gives. A box of more than 256 pixels goes on showing its letter. */
+export const expectFaces = (page: Page): Promise<void> =>
+  expect
+    .poll(() =>
+      page
+        .locator("[data-picture=coming]")
+        .evaluateAll(
+          (boxes: HTMLElement[]) =>
+            boxes.filter(
+              ({ offsetWidth, offsetHeight }) => Math.max(offsetWidth, offsetHeight) <= 256,
+            ).length,
+        ),
+    )
+    .toBe(0);
+
 /** The colors in some places of a picture, such as "#ffffff". */
 export async function colorsAt(
   page: Page,
