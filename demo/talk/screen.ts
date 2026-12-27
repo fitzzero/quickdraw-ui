@@ -18,6 +18,8 @@ export interface State {
   /** So many older ones can still come. */
   readonly older: number;
   readonly draft: string;
+  /** The server looks for older ones right now. */
+  readonly isAsking?: boolean;
 }
 
 const PEOPLE = "Ada Ben Cleo Dan Ella".split(" ");
@@ -43,7 +45,7 @@ const messagesOf = (from: number, count: number): readonly Message[] =>
   Array.from({ length: count }, (_, at) => messageOf(from + at));
 
 /** So many older ones come at once. */
-const MANY = 20;
+const MANY = 50;
 export const withOlder = ({ messages, older }: State): Partial<State> => {
   const count = Math.min(MANY, older);
   const first = messages[0]?.id ?? 0;
@@ -78,9 +80,26 @@ const MessageRow = ({ who, says }: Message): Fill<typeof Drawing, "Message"> => 
   Says: says,
   Own: says,
 });
-/** The page with so many messages. `follow` is where those of others come in. Its server takes so long to keep one's own. */
-export const talkWith = (count: number, follow?: Follow, after = 700): Screen<State> => ({
-  start: () => ({ messages: messagesOf(1, count), coming: [], older: 60, draft: "" }),
+/** The older ones. As long as the server looks for them, nobody can ask again. */
+const askWith = (set: Setter<State>, after: number) => (): void => {
+  if (after === 0) {
+    set(withOlder);
+    return;
+  }
+  set(() => ({ isAsking: true }));
+  setTimeout(() => set((now) => ({ ...withOlder(now), isAsking: false })), after);
+};
+/**
+ * The page with so many messages. `follow` is where those of others come in. Its server takes `after` milliseconds to keep
+ * one's own, and `forOlder` to find older ones.
+ */
+export const talkWith = (
+  count: number,
+  follow?: Follow,
+  after = 700,
+  forOlder = 0,
+): Screen<State> => ({
+  start: () => ({ messages: messagesOf(1, count), coming: [], older: 120, draft: "" }),
   ...(follow && { follow }),
   show: (state, set: Setter<State>) => {
     const { messages, coming, older, draft } = state;
@@ -98,7 +117,7 @@ export const talkWith = (count: number, follow?: Follow, after = 700): Screen<St
         ...(older > 0 ? ["more" as const] : []),
         ...(messages.length + coming.length === 0 ? ["empty" as const] : []),
       ],
-      Older: () => set(withOlder),
+      Older: state.isAsking ? null : askWith(set, forOlder),
       Message: each(messages, MessageRow),
       Coming: each(coming, ({ says }) => ({ Own: says })),
       Draft: {

@@ -55,6 +55,9 @@ export interface State {
   readonly listens: boolean;
   /** Nobody can type the title right now. */
   readonly isOff: boolean;
+  /** So many lines of a talk are there. Earlier ones come in above, and nobody can ask for more until they are there. */
+  readonly lines: number;
+  readonly isAsking: boolean;
 }
 /** What the window has of it. */
 export interface App {
@@ -130,6 +133,10 @@ const Desk = drawing({
       shown: { Write: button("Write") },
       changing: { Note: field("Note").high(90).rest },
     }),
+    Past: column.high(150).scrollsFromTheEnd({
+      Earlier: button("Earlier"),
+      Line: row.many({ Said: text("Hello").example }),
+    }),
     Things: column.rest.scrolls({
       Thing: row.many({ Count: field("Count").rest, Less: button("Less") }),
     }),
@@ -160,6 +167,7 @@ let state: State = {
   },
   people: "Ada Ben Cleo Dan Ella Finn Gia Hugo".split(" ").map((id) => ({ id })),
   ...{ canStop: false, closesLast: false, listens: true, isOff: false },
+  ...{ lines: 0, isAsking: false },
 };
 export const app: App = { set, after: 0, answers: [], heard: [], moveIn };
 function set(change: Partial<State>): void {
@@ -205,8 +213,16 @@ const withOneMore = ({ people }: State): Partial<State> => {
   return { people: [...people, { id, draft: id }] };
 };
 const sent = ({ things, say }: State): Partial<State> => ({ things: [...things, say], say: "" });
-const shopWith = ({ things, isWriting, draft, say, isSending }: State): Filled =>
+const linesOf = (count: number): readonly { readonly id: number }[] =>
+  Array.from({ length: count }, (_, at) => ({ id: count - at }));
+const earlier = (): void => {
+  set({ isAsking: true });
+  ask("Earlier", ({ lines }) => ({ lines: lines + 9, isAsking: false }))();
+};
+const shopWith = ({ things, isWriting, draft, say, isSending, lines, isAsking }: State): Filled =>
   fill(Desk, "Shop", {
+    Earlier: isAsking ? null : earlier,
+    Line: each(linesOf(lines), ({ id }) => ({ Said: `Line ${id}` })),
     Say: { value: say, onType: (words) => set({ say: words }), onEnter: ask("Enter", sent) },
     Send: say === "" || isSending ? null : ask("Send", sent),
     Talk: say === "" ? null : "typed",
