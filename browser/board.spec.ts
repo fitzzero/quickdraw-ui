@@ -274,7 +274,7 @@ Phone: screen, 390 x 844
   const [x, y] = await board.spot("Desk", 0, 0);
   await board.press([x + 12, y - 14]);
   await page.keyboard.press("Delete");
-  await expect(page.getByRole("status")).toHaveText('Its Side stands on "Phone" now.');
+  await expect(page.locator(".say")).toHaveText('Its Side stands on "Phone" now.');
   expect(await board.kept()).toMatchObject({
     text: "Phone: screen, 390 x 844\n  Side: 300 high\n    Home: 40 high\n",
     places: { Phone: [500, 0] },

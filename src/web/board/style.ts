@@ -24,7 +24,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
   position: absolute; padding: 4px; border-radius: 14px; background: var(--raised);
   box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
 }
-.bar { left: max(8px, 50% - 400px); bottom: calc(12px + env(safe-area-inset-bottom)); }
+.bar { left: max(8px, 50% - 455px); bottom: calc(12px + env(safe-area-inset-bottom)); }
 .bar, .part { display: flex; }
 .part:not(:empty) + .part { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--edge); }
 .part:empty { display: none; }
@@ -128,8 +128,8 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 @media (pointer: coarse) {
   button { height: 46px; }
 }
-@container (max-width: 760px) {
-  .bar { left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); }
+@container (max-width: 900px) {
+  .bar { left: max(8px, 50% - 240px); bottom: calc(8px + env(safe-area-inset-bottom)); }
   button { height: 46px; width: 44px; padding: 0; justify-content: center; }
   button span { display: none; }
   button.name { width: 92px; padding: 0 6px; }

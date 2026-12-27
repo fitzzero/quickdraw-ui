@@ -1,7 +1,7 @@
 // Questions and remarks at a box. Ada and Ben have the same board, each in a window of their own, and somebody else
 // asks: an agent.
 import { expect, type Locator, type Page, test } from "playwright/test";
-import type { Note, Room, Stroke, Who } from "#board/index";
+import type { Note, Room, Sent, Stroke, Who } from "#board/index";
 import { Board, keyboardOf } from "./board";
 
 interface Seats {
@@ -16,18 +16,20 @@ interface Lab {
   readonly board: { readonly where: (at: string) => Rect };
 }
 const AGENT: Who = { id: "agent", name: "Ada's agent", isAgent: true };
-/** Somebody who has no window here says something. */
-const tell = (page: Page, note: Note, who = AGENT): Promise<void> =>
+/** Somebody who has no window here does something. */
+const does = (page: Page, what: Pick<Sent, "changes" | "beside">, who: Who): Promise<void> =>
   page.evaluate(
-    ([one, by]) => {
+    ([sent, by]) => {
       const { seats } = window as unknown as Seats;
       const room = seats[0]?.room;
-      const sent = { id: `${by.id} ${one.id}`, page: by.id, at: room?.n ?? 0, changes: [] };
-      const stroke = room?.take({ ...sent, beside: { notes: [one] } }, by).stroke;
+      const n = room?.n ?? 0;
+      const stroke = room?.take({ ...sent, id: `${by.id} ${n}`, page: by.id, at: n }, by).stroke;
       seats.forEach((seat) => stroke && seat.hear(stroke));
     },
-    [note, who] as const,
+    [what, who] as const,
   );
+const tell = (page: Page, note: Note, who = AGENT): Promise<void> =>
+  does(page, { changes: [], beside: { notes: [note] } }, who);
 /** What the server has, and with it everybody else. */
 const notesOf = (page: Page): Promise<readonly Note[]> =>
   page.evaluate(
@@ -136,19 +138,24 @@ for (const hand of HANDS) {
     await press(ada, ada.part("bubble.asks").locator("p"));
     await expect(ada.part("words")).toBeFocused();
     await expect(ben.part("tag")).toHaveText("Ada is typing");
+    await page.keyboard.type("A weekday. ");
+    // The page gets another name meanwhile. Her words still find their box.
+    const name = { do: "rename", box: "Lesson", name: "Booking" } as const;
+    await does(page, { changes: [name] }, AGENT);
+    await expect.poll(() => ada.isShown("Booking.Day")).toBe(true);
+    await ada.type("They repeat every week");
     const words = "A weekday. They repeat every week";
-    await ada.type(words);
     for (const one of both([ada, ben], "bubble")) {
       await expect(one).toContainText(words);
       await expect(one).not.toHaveClass(/asks/);
     }
-    const said = { says: words, on: "Lesson.Day", by: "Ada", id: expect.any(String) };
+    const said = { says: words, on: "Booking.Day", by: "Ada", id: expect.any(String) };
     expect(await notesOf(page)).toEqual([said]);
     // Then it's a dot, and that opens it again.
     const [answer, dot] = [ada.part("bubble"), ada.part("dots")];
     await expect(dot).toHaveText("A");
     await expect(answer).toBeHidden({ timeout: LONG + 3000 });
-    expect(await isAt(ada, "Lesson.Day")).toBe(true);
+    expect(await isAt(ada, "Booking.Day")).toBe(true);
     await press(ada, dot);
     await expect(answer).toBeVisible();
     // Nobody has pressed on the board since then, and the keys are for it again.
@@ -157,7 +164,7 @@ for (const hand of HANDS) {
       await expect(board.part("bubble.asks").locator("p")).toHaveText(QUESTION);
       await expect(board.part("dots")).toBeHidden();
     }
-    expect(await notesOf(page)).toEqual([{ ...ASKED, by: "Ada's agent" }]);
+    expect(await notesOf(page)).toEqual([{ ...ASKED, on: "Booking.Day", by: "Ada's agent" }]);
     expect([ada.errors, ben.errors]).toEqual([[], []]);
   });
 }
@@ -419,11 +426,17 @@ test("an agent asks one thing after the other, and a cross takes a question away
   for (const one of [hers, his]) {
     await expect(one.locator("p")).toHaveText("And then?");
   }
-  expect((await notesOf(page)).map(({ id }) => id)).toEqual(["later"]);
+  const ids = async (): Promise<readonly string[]> => (await notesOf(page)).map(({ id }) => id);
+  await expect.poll(ids).toEqual(["later"]);
   await page.keyboard.press("Control+z");
-  await expect
-    .poll(async () => (await notesOf(page)).map(({ id }) => id))
-    .toEqual(["later", "asked"]);
+  await expect.poll(ids).toEqual(["later", "asked"]);
+  // A key can do that as well. Its button goes along, and the next key is for the board again.
+  await hers.getByRole("button", { name: "Take away" }).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(ids).toEqual(["asked"]);
+  await expect(ada.part("board")).toBeFocused();
+  await page.keyboard.press("Control+z");
+  await expect.poll(ids).toEqual(["asked", "later"]);
 });
 
 test("without a box, it's a sentence on the board, in sight and beside the pages", async ({

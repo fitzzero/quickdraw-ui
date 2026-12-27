@@ -86,7 +86,7 @@ export class Field {
       this.open({ note, at: [x, y] }, one.says + more, "Write");
     }
   }
-  /** A new sentence, on a line that somebody has drawn. */
+  /** A new sentence on the board, such as on a line that somebody has drawn. */
   writeOn(at: Point): void {
     this.open({ note: this.newId, at }, "", "Write");
   }

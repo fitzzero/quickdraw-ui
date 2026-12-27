@@ -1,9 +1,9 @@
 // What one can do with what is selected. Keys and the bar do the same things.
 import { become, type Could, couldBe } from "#board/become";
 import { copyOf } from "#board/copy-of";
+import { now } from "#board/follow";
 import { gone } from "#board/gone";
 import type { Point } from "#board/rect";
-import { now } from "#board/follow";
 import { call, write } from "#board/write";
 import { entryAt } from "#bones/address";
 import { change } from "#bones/change";
@@ -144,9 +144,8 @@ export function sayAt(surface: Surface, { id, on, answers }: Saying, words: stri
   }
   if (surface.has(on)) {
     // Somebody else can have answered it meanwhile. Then these words still count.
-    const question = surface.copy.notes.has(answers ?? "")
-      ? [{ id: answers ?? "", says: null }]
-      : [];
+    const isThere = answers !== undefined && surface.copy.notes.has(answers);
+    const question = isThere ? [{ id: answers, says: null }] : [];
     surface.make([], { notes: [...question, { id, says, on }] });
   } else {
     surface.lose(on);
