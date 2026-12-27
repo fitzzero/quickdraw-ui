@@ -284,6 +284,7 @@ for (const hand of HANDS) {
   }) => {
     const [ada] = await open(page, browserName, hand);
     await agentSend(page, "raid-low", [
+      { do: "add", into: "Hoard.Dragon", box: { name: "Eye", high: 40 } },
       { do: "add", into: "Raid", box: { name: "Gate", high: 180 } },
       { do: "add", into: "Raid", box: { name: "Book", high: 80 } },
       { do: "add", into: "Raid", box: { name: "Cast", high: 56 } },
@@ -324,7 +325,7 @@ for (const hand of HANDS) {
       id: "s1",
       thread: "seen",
       says: "[1] and [2] are already in sight.",
-      on: ["Hoard.Dragon", "Hoard.Coins"],
+      on: ["Hoard.Dragon", "Hoard.Dragon.Eye"],
     });
     await expect(threads(ada)).toHaveAccessibleName("Threads, 1 new");
     await press(ada, threads(ada));
