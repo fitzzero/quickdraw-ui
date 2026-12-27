@@ -7,8 +7,8 @@ import type { Cell } from "#engine/page";
 import type { Color, Letters } from "#skin/skin";
 import { faded, type Ink } from "#web/board/ink";
 import type { Paint } from "#web/board/paint";
+import { clipOf, type Seen } from "#web/board/seen";
 import type { Sheet } from "#web/board/sheets";
-import { clipOf, type Seen } from "#web/board/spread";
 import type { Letters as LetterStore } from "#web/letters/letters";
 
 export interface Look {

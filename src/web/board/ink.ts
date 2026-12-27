@@ -43,14 +43,13 @@ export class Ink implements Pen {
   get hasZoom(): boolean {
     return this.zoom > 0;
   }
-  begin(): void {
-    this.store.oldest = this.store.next;
-  }
+  // The painter makes the picture of a letter once more when it's gone. So no page has to be drawn anew for that.
+  begin(): void {}
   oldest(): number {
-    return this.store.oldest;
+    return 0;
   }
   gone(): number {
-    return this.store.gone;
+    return 0;
   }
 
   write(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {

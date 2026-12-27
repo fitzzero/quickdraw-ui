@@ -73,27 +73,31 @@ export function titlesOf(
   const last = titles.at(-1);
   return last && end(last.rect, 0) > 0 ? titles : [];
 }
-/** How far it is from here to whatever comes next, right above a page that begins here. */
-function freeBeside([x, y]: Point, { view, sheets, sentences }: Around): number {
-  const [name, above] = [NAME / view.zoom, ABOVE / view.zoom];
-  let room = Number.POSITIVE_INFINITY;
-  const stop = (left: number, right: number, top: number, bottom: number): void => {
-    if (right > x && top < y - above && bottom > y - name) {
-      room = Math.min(room, Math.max(0, left - x));
-    }
-  };
+/**
+ * How far it is from here to whatever comes next, right above a page that begins here. For each picture, every name
+ * asks about every page. So this takes no array apart, which is slow until a browser knows the loop well.
+ */
+function freeBeside(here: Point, { view, sheets, sentences }: Around): number {
+  const [x, y] = here;
+  const name = NAME / view.zoom;
+  const [from, to] = [y - name, y - ABOVE / view.zoom];
+  let next = Number.POSITIVE_INFINITY;
   for (const { at, glide } of sheets.all) {
-    const { w, h } = glide.part;
-    const [left, top] = at;
+    const left = at[0];
     // Another page that begins further to the right has its name there as well.
-    stop(left, left + (w[0] ?? 0), left > x ? top - name : top, top + (h[0] ?? 0));
+    const isBeside = left < next && at[1] - (left > x ? name : 0) < to;
+    if (isBeside && at[1] + (glide.part.h[0] ?? 0) > from && left + (glide.part.w[0] ?? 0) > x) {
+      next = Math.max(x, left);
+    }
   }
   // A sentence can stand exactly at the upper end of the name.
   const nothing = 0.5 / view.zoom;
   for (const { rect } of sentences.from(view.zoom)) {
-    stop(rect.x, end(rect, 0), rect.y, end(rect, 1) - nothing);
+    if (rect.y < to && end(rect, 1) - nothing > from && end(rect, 0) > x && rect.x < next) {
+      next = Math.max(x, rect.x);
+    }
   }
-  return room;
+  return next - x;
 }
 /** So much of a name as there is room for. */
 function cut(name: string, room: number, wideOf: (words: string) => number): string {

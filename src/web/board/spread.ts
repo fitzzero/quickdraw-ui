@@ -1,84 +1,76 @@
-// Puts the pages that can be seen into a picture. While somebody only moves the view, no page is drawn anew.
-// It gets another row in the table of places.
-import { end, type Rect } from "#board/rect";
-import { onPane, type Pane, type View } from "#board/view";
-import { Composer, type Scene } from "#engine/frame";
-import type { Part } from "#engine/given";
-import { type Drawn, drawPart } from "#engine/part";
-import type { Clip } from "#engine/places";
+// Puts the pages that can be seen into a picture. While somebody only moves the view, no page is drawn anew. It gets
+// another row in the table of places.
+import { Composer } from "#engine/frame";
+import { drawPart, newDrawn } from "#engine/part";
+import { Shapes } from "#engine/shape";
 import type { Ink } from "#web/board/ink";
 import type { Paint } from "#web/board/paint";
+import { clipOf, inPane, type Seen } from "#web/board/seen";
 import { shade } from "#web/board/shadow";
 import type { Sheet } from "#web/board/sheets";
+import type { Layer } from "#web/letters/blocks";
 
-export interface Seen {
-  readonly view: View;
-  readonly pane: Pane;
-  readonly sheets: readonly Sheet[];
-  /** Somebody zooms right now. Then nothing stands on whole pixels, or it would tremble. */
-  readonly isZooming: boolean;
-}
-export class Spread implements Scene {
-  readonly composer = new Composer(this);
-  /** The number of the oldest picture of letters in it. */
-  oldest = 0;
-  private ink: Ink | undefined;
-  private paint: Paint | undefined;
-  private readonly sheetOf = new Map<Part, Sheet>();
+export class Spread {
+  /** It only says where things are. Each page keeps its own shapes, and nothing scrolls on a board. */
+  readonly composer = new Composer({
+    drawnOf: newDrawn,
+    rowsOf: () => [],
+    scrolledTo: () => 0,
+  });
+  /** The first has the shadows of all pages that lie on the board. Whatever is lifted has one of its own. */
+  private readonly shadows = [new Shapes()];
 
-  add(seen: Seen, paint: Paint, ink: Ink): void {
+  /** The pages with their shadows, from back to front. */
+  layOut(seen: Seen, paint: Paint, ink: Ink): readonly Layer[] {
     const { view, pane, sheets, isZooming } = seen;
-    const { composer, sheetOf } = this;
-    [this.paint, this.ink] = [paint, ink];
-    this.oldest = Number.POSITIVE_INFINITY;
-    sheetOf.clear();
+    const { composer } = this;
+    const { places } = composer;
     const { density } = paint;
     const clip = clipOf(pane, density);
-    const scale = view.zoom * density;
+    const onBoard = this.shadow(0);
+    const layers: Layer[] = [{ shapes: onBoard, place: 0 }];
+    let lifted = 0;
     for (const sheet of sheets) {
-      const { part } = sheet.glide;
-      const rect = inPane(sheet, view, pane);
-      if (isIn(rect, pane)) {
-        sheetOf.set(part, sheet);
-        // A page lies on the board, so it has a shadow.
-        shade(composer, rect, paint);
-        // At rest, a page begins on a whole pixel, and so do all lines and letters in it.
-        const [x, y] = [rect.x, rect.y].map((size) =>
-          isZooming ? size * density : Math.round(size * density),
-        ) as [number, number];
-        composer.add(part, { x, y, scale, clip, isMoving: isZooming });
+      const rect = inPane(sheet, seen);
+      if (!rect) {
+        continue;
       }
+      const [left, top] = [rect.x * density, rect.y * density];
+      const isOver = isLifted(sheet);
+      const shapes = isOver ? this.shadow(++lifted) : onBoard;
+      // A shadow counts in pixels of the window, and nobody sees whether it begins on a whole one of the screen.
+      shade(shapes, rect, places.add(left, top, density, clip, true), paint);
+      if (isOver) {
+        layers.push({ shapes, place: 0 });
+      }
+      // At rest, a page begins on a whole pixel, and so do all lines and letters in it.
+      const [x, y] = isZooming ? [left, top] : [Math.round(left), Math.round(top)];
+      layers.push({ shapes: drawn(sheet, paint, ink), place: places.count });
+      composer.place(sheet.glide.part, {
+        x,
+        y,
+        scale: view.zoom * density,
+        clip,
+        isMoving: isZooming,
+      });
     }
+    return layers;
   }
-
-  // --- what the composer asks
-
-  drawnOf(part: Part): Drawn {
-    const { sheetOf, paint, ink } = this;
-    const { drawn, glide, isHeld = false } = sheetOf.get(part) as Sheet;
-    if (paint && ink && (drawn.moves !== part.moves || drawn.since < ink.gone())) {
-      [ink.goal, ink.isHeld] = [glide.goal.part, isHeld];
-      drawPart(part, paint.skin.paper, ink, drawn, -1);
-    }
-    this.oldest = Math.min(this.oldest, drawn.since);
-    return drawn;
-  }
-  rowsOf(): readonly Part[] {
-    return [];
-  }
-  scrolledTo(): number {
-    return 0;
+  private shadow(at: number): Shapes {
+    const shapes = this.shadows[at] ?? new Shapes();
+    this.shadows[at] = shapes;
+    shapes.clear();
+    return shapes;
   }
 }
-export const clipOf = ({ wide, high }: Pane, density: number): Clip => ({
-  ...{ left: 0, top: 0, right: wide * density, bottom: high * density, round: 0 },
-});
-/** Where one sees a page right now. */
-function inPane({ glide, at }: Sheet, view: View, pane: Pane): Rect {
-  const [x, y] = onPane(view, pane, at);
-  const { w, h } = glide.part;
-  return { x, y, wide: (w[0] ?? 0) * view.zoom, high: (h[0] ?? 0) * view.zoom };
+/** The shapes of a page. They're made anew only when something in it has moved. */
+function drawn({ drawn: own, glide, isHeld = false }: Sheet, { skin }: Paint, ink: Ink): Shapes {
+  if (own.moves !== glide.part.moves) {
+    [ink.goal, ink.isHeld] = [glide.goal.part, isHeld];
+    drawPart(glide.part, skin.paper, ink, own, -1);
+  }
+  return own.shapes;
 }
-/** With its name above it. */
-const isIn = (rect: Rect, { wide, high }: Pane): boolean =>
-  rect.x < wide && rect.y < high && end(rect, 0) > 0 && end(rect, 1) > 0;
+/** It hangs on a hand or is on its way, and lies over the others meanwhile. */
+const isLifted = ({ isHeld, at, place }: Sheet): boolean =>
+  isHeld === true || at[0] !== place[0] || at[1] !== place[1];
