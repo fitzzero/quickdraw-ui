@@ -105,7 +105,12 @@ export class Stage {
     this.stopWarm();
     cancelAnimationFrame(this.asked);
     this.asked = 0;
-    this.card.leave();
+    // Whoever has just waited for the board doesn't need it any more.
+    this.onSeen?.();
+    this.onSeen = undefined;
+    if (this.card.leave()) {
+      this.painter = undefined;
+    }
   }
   /**
    * One is about to see it again. Whatever has changed since then is where it belongs at once. This comes back when there is

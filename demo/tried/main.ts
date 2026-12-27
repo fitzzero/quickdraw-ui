@@ -48,9 +48,10 @@ const tried = {
   redraw,
   /** Tries a page of this drawing. */
   open: (text: string, name: string, how: Partial<Try> = {}): void => {
-    page?.close();
+    void page?.close();
     ({ tree } = readText(text));
-    page = tryPage(element, { tree, page: name, skin: bones, ...how });
+    const onLeave = (): void => void page?.close();
+    page = tryPage(element, { tree, page: name, skin: bones, onLeave, ...how });
   },
   /** Somebody else changes the drawing. Says what they couldn't do, and whether the page is still there. */
   draw: (lines: string): readonly [wrong: readonly string[], isThere: boolean | undefined] => {
@@ -65,5 +66,5 @@ const tried = {
 export type TriedLab = typeof tried;
 Object.assign(window, { tried });
 if (!location.search.includes("empty")) {
-  tried.open(SHOP, "Shop", { onLeave: () => page?.close() });
+  tried.open(SHOP, "Shop");
 }

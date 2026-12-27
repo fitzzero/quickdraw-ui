@@ -17,7 +17,7 @@ export class Shell {
   constructor(
     home: HTMLElement,
     { skin, cover = 0 }: { readonly skin: Skin; readonly cover?: number | undefined },
-    onBack: () => void,
+    onBack: (() => void) | undefined,
     signal: AbortSignal,
   ) {
     const { host, root, frame, night } = this;

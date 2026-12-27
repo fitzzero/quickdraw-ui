@@ -33,12 +33,14 @@ export class Card {
     canvas.addEventListener("webglcontextlost", lost, { signal });
     canvas.addEventListener("webglcontextrestored", back, { signal });
   }
-  leave(): void {
+  /** Lets go of it. Says whether that's possible: a browser needn't have a way for that. */
+  leave(): boolean {
     this.isAway = true;
     if (!this.isLost) {
       this.way = this.canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context") ?? null;
       this.way?.loseContext();
     }
+    return this.way !== null;
   }
   comeBack(): void {
     this.isAway = false;

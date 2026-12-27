@@ -4,9 +4,9 @@ import type { Looks } from "#twin/trial";
 import { focusedIn, focusFirst } from "#web/focus";
 
 const SIGNS = {
-  back: '<path d="M8.500 3.500v5h-5M13.500 3.500v5h5M8.500 18.500v-5h-5M13.500 18.500v-5h5"/>',
+  back: '<path d="M8.5 3.5v5h-5M13.5 3.5v5h5M8.5 18.5v-5h-5M13.5 18.5v-5h5"/>',
   looks:
-    '<rect x="3" y="3.500" width="16" height="11" rx="2.500"/><path d="M6.500 18.500h.01M11 18.500h.01M15.500 18.500h.01" stroke-width="2.600"/>',
+    '<rect x="3" y="3.5" width="16" height="11" rx="2.5"/><path d="M6.5 18.5h.01M11 18.5h.01M15.5 18.5h.01" stroke-width="2.6"/>',
 };
 /** So long one can read what is said, and so long for each letter when that is more. */
 const [LONG, EACH] = [3200, 60];
@@ -17,23 +17,26 @@ export class Edge {
   readonly element = document.createElement("div");
   private readonly list = document.createElement("div");
   private readonly line = document.createElement("p");
+  private readonly back: HTMLButtonElement;
   private readonly more: HTMLButtonElement;
   /** What stands in the list, by its words. */
   private buttons = new Map<string, HTMLButtonElement>();
   private isOpen = false;
   private timer = 0;
 
-  constructor(onBack: () => void) {
+  /** Without a place to go back to, there is no button for that. */
+  constructor(onBack: (() => void) | undefined) {
     const { element, list, line } = this;
-    const back = newButton(SIGNS.back, "Back to the board");
+    this.back = newButton(SIGNS.back, "Back to the drawing");
     this.more = newButton(SIGNS.looks, "What else there is to see");
     [element.className, list.className, line.className] = ["edge", "looks", "said"];
     list.hidden = true;
     line.setAttribute("role", "status");
     this.more.setAttribute("aria-expanded", "false");
-    back.addEventListener("click", onBack);
+    this.back.addEventListener("click", () => onBack?.());
+    this.back.hidden = onBack === undefined;
     this.more.addEventListener("click", () => this.turn(!this.isOpen));
-    element.append(back, this.more);
+    element.append(this.back, this.more);
     slide(element);
   }
   get elements(): readonly HTMLElement[] {
@@ -64,6 +67,7 @@ export class Edge {
       button.onclick = choose;
     }
     more.hidden = words === "";
+    this.element.hidden = more.hidden && this.back.hidden;
     if (more.hidden) {
       this.turn(false);
     }

@@ -24,7 +24,7 @@ export interface Try {
   readonly cover?: number | undefined;
   /** The page has its room. Nobody sees any more what is below. */
   readonly onThere?: (() => void) | undefined;
-  /** Somebody wants to go back, with the small button at the edge or with Escape. */
+  /** Somebody wants to go back, with the small button at the edge or with Escape. Without this, there is no such button. */
   readonly onLeave?: (() => void) | undefined;
 }
 export interface Tried {

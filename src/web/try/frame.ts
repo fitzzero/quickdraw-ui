@@ -79,7 +79,7 @@ export class Frame {
     };
   }
   private place(): void {
-    const { element, page, room } = this;
+    const { element, page, room, ground } = this;
     const { wide, high, scale, isWhole } = this.size;
     const [across, down] = [wide * scale, high * scale];
     const [left, top] = [(room.clientWidth - across) / 2, (room.clientHeight - down) / 2];
@@ -88,7 +88,9 @@ export class Frame {
       ...{ left: `${Math.floor(left)}px`, top: `${Math.floor(top)}px` },
       ...{ width: `${across}px`, height: `${down}px` },
     });
-    element.classList.toggle("whole", isWhole);
+    for (const one of [element, ground]) {
+      one.classList.toggle("whole", isWhole);
+    }
     Object.assign(page.style, {
       ...{ width: `${wide}px`, height: `${high}px` },
       transform: scale === 1 ? "" : `scale(${scale})`,

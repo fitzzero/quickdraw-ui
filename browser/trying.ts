@@ -92,7 +92,7 @@ export class Trying {
   }
   /** The small button at the edge. */
   get back(): Locator {
-    return this.button("Back to the board");
+    return this.button("Back to the drawing");
   }
   button(name: string): Locator {
     return this.page.locator(".over").getByRole("button", { name, exact: true });

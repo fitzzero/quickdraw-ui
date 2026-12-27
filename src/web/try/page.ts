@@ -11,7 +11,13 @@ import type { Frame } from "#web/try/frame";
 import { Room } from "#web/try/long";
 import { Shell } from "#web/try/shell";
 
+interface Drawing {
+  readonly to?: Follow;
+  readonly isStep?: boolean;
+}
 const SAME: Follow = (path) => path;
+/** Boxes that share the rest also share what the page gets more. So once isn't always enough. */
+const ROUNDS = 6;
 /** Whatever somebody does in here is only for the page, and not for the board or the app around it. */
 const OWN = ["keyup", "copy", "cut", "paste"] as const;
 
@@ -38,10 +44,11 @@ export class TriedPage {
   ) {
     const { signal } = this.over;
     [this.skin, this.onLeave] = [skin, onLeave];
-    this.shell = new Shell(home, { skin, cover }, () => onLeave?.(), signal);
+    this.shell = new Shell(home, { skin, cover }, onLeave, signal);
     const { edge, frame, root } = this.shell;
     const onSay = (what: string): void => edge.say(what);
-    this.trial = new Trial({ tree, page, stateOf, onSay, onChange: () => this.draw() });
+    const onChange = (): void => this.draw(this.trial.filled(), { isStep: true });
+    this.trial = new Trial({ tree, page, stateOf, onSay, onChange });
     this.shown = this.trial.filled();
     this.depth = this.trial.depth;
     this.page = this.pageOf(this.shown);
@@ -73,8 +80,8 @@ export class TriedPage {
   private pageOf({ drawing, screen }: Filled): Page {
     return prepare(drawing, screen, this.skin);
   }
-  /** Shows what the trial says by now. */
-  private draw(to = SAME, next = this.trial.filled()): void {
+  /** Shows what the trial says by now. `isStep` says that whoever tries the page has done something. */
+  private draw(next: Filled, { to = SAME, isStep = false }: Drawing): void {
     const { trial, shown, scrolls } = this;
     const isOther = next.screen !== to(shown.screen);
     if (isOther) {
@@ -84,7 +91,7 @@ export class TriedPage {
       );
     }
     this.take(next, to);
-    this.settle(true);
+    this.settle(isStep);
     if (isOther) {
       this.arrive();
     }
@@ -124,28 +131,30 @@ export class TriedPage {
       this.frame.hold(first.box);
     }
   }
-  /**
-   * Gives the page its room. Whatever still doesn't fit into the window scrolls from now on. `isNew` says that one sees
-   * something else than before.
-   */
-  private settle(isNew = false): void {
+  /** Gives the page its room. Whatever still doesn't fit into the window scrolls from now on. */
+  private settle(isStep = false): void {
     const { frame, trial, views, shell } = this;
     this.hold();
     const room = new Room(this.shown.drawing, this.page, frame.page);
-    const { by, all } = room.below;
-    const long = by > 0 && frame.grow(by) ? room.below.all : all;
-    const boxes = [...long, ...room.onTop];
-    if (boxes.length > 0) {
-      trial.lengthen(boxes);
-      this.take(trial.filled());
-      for (const view of isNew ? this.views.filter((one) => !views.includes(one)) : []) {
-        // Chrome would begin at whatever has the focus.
+    let long = room.below;
+    for (let k = 0; k < ROUNDS && long.by > 0 && frame.grow(long.by); k++) {
+      long = room.below;
+    }
+    const boxes = [...long.all, ...room.onTop];
+    if (boxes.length === 0) {
+      return;
+    }
+    trial.lengthen(boxes);
+    this.take(trial.filled());
+    const { activeElement: focused } = shell.root;
+    if (isStep) {
+      // One begins at the top of what has just opened. Chrome would begin at what has the focus in there.
+      for (const view of this.views.filter((one) => !views.includes(one))) {
         view.scrollTop = 0;
       }
-      if (!isNew) {
-        // The window has become lower, for instance for the keyboard of a phone. One still sees where one types.
-        shell.root.activeElement?.scrollIntoView({ block: "nearest" });
-      }
+    } else if (focused !== frame.page) {
+      // Somebody else has drawn, or the keyboard of a phone has come up. One still sees where one types.
+      focused?.scrollIntoView({ block: "nearest" });
     }
   }
 
@@ -159,7 +168,7 @@ export class TriedPage {
       const next = trial.filled();
       // Mostly somebody has changed something elsewhere.
       if (next.screen !== shown.screen || next.drawing !== shown.drawing) {
-        this.draw(to, next);
+        this.draw(next, { to });
       }
     }
     return isThere;
@@ -214,7 +223,9 @@ export class TriedPage {
   /** Escape closes what is in front first. */
   private key(event: KeyboardEvent): void {
     event.stopPropagation();
-    if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) {
+    // It can also end a word that somebody puts together out of several keys. Safari says so by a number.
+    const isWord = event.isComposing || event.keyCode === 229;
+    if (event.key === "Escape" && !event.defaultPrevented && !isWord) {
       event.preventDefault();
       if (!this.shell.edge.shut()) {
         this.onLeave?.();

@@ -44,16 +44,26 @@ Inbox -> Open: opens
 `;
 
 /** Tries this page, without a board. */
-async function open(page: Page, text: string, name: string): Promise<Locator> {
+async function open(page: Page, text: string, name: string, isLast = false): Promise<void> {
   if (!page.url().includes("tried")) {
     await page.goto("/tried/index.html?empty");
   }
   await page.evaluate(
-    ([all, at]) => (window as unknown as { tried: TriedLab }).tried.open(all, at),
-    [text, name] as const,
+    ([all, at, hasNoWay]) => {
+      const { tried } = window as unknown as { tried: TriedLab };
+      tried.open(all, at, hasNoWay ? { onLeave: undefined } : {});
+    },
+    [text, name, isLast] as const,
   );
-  return page.getByRole("main");
 }
+/** Somebody else changes the drawing. */
+const draw = async (page: Page, lines: string): Promise<void> => {
+  const answer = await page.evaluate(
+    (all) => (window as unknown as { tried: TriedLab }).tried.draw(all),
+    lines,
+  );
+  expect(answer).toEqual([[], true]);
+};
 const button = (page: Page, name: string): Locator =>
   page.getByRole("button", { name, exact: true });
 /** Where the page is in the window. */
@@ -102,6 +112,20 @@ test("only what takes the rest scrolls, and what is above and below it stays", a
   await expect(field).toBeInViewport({ ratio: 1 });
   await page.keyboard.type(" way");
   await expect(field).toHaveValue("On my way");
+});
+
+test("whoever types still sees the field when somebody else puts something large above it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 520 });
+  await open(page, `Form: screen, 390 x 844\n  Street: field "Street"\n`, "Form");
+  const field = page.getByRole("textbox", { name: "Street" });
+  await field.click();
+  await page.keyboard.type("Main Str");
+  await draw(page, "add Form.Map: picture, 700 high, before Street");
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type("eet");
+  await expect(field).toHaveValue("Main Street");
 });
 
 test("a page gets as high as what is in it, as long as the window has room for that", async ({
@@ -153,7 +177,7 @@ test("one can push the small button along the edge when it lies over something",
   page,
 }) => {
   await open(page, CHAT, "Chat");
-  const back = button(page, "Back to the board");
+  const back = button(page, "Back to the drawing");
   const middle = async (): Promise<readonly [x: number, y: number]> => {
     const { x = 0, y = 0, width = 0, height = 0 } = (await back.boundingBox()) ?? {};
     return [x + width / 2, y + height / 2];
@@ -170,6 +194,14 @@ test("one can push the small button along the edge when it lies over something",
   await page.mouse.move(x, -400, { steps: 4 });
   await page.mouse.up();
   await expect(back).toBeInViewport({ ratio: 1 });
+});
+
+test("where nobody can go back to, there is no button for that", async ({ page }) => {
+  await open(page, CHAT, "Chat", true);
+  await expect(button(page, "Send")).toBeVisible();
+  await expect(button(page, "Back to the drawing")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Send")).toBeVisible();
 });
 
 test("while nothing happens on the page, nothing runs", async ({ page }) => {
