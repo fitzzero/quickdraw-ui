@@ -1,0 +1,1 @@
+- **No typed letter gets lost any more.** When something came in right before a letter, in the same picture, the field went back to what it had said before that. In the same way, a switch could turn to the side on which it was already.

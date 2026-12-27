@@ -57,6 +57,8 @@ export class Board {
   readonly page: Page;
   /** Whatever went wrong on the page. */
   readonly errors: string[] = [];
+  /** Once a test has stopped the clocks, time only passes by this. */
+  pass: ((milliseconds: number) => Promise<void>) | undefined;
   private readonly touch: CDPSession | undefined;
   private readonly frame: Page | Frame;
   private readonly corner: Point;
@@ -195,6 +197,10 @@ export class Board {
   }
   /** Two pictures later, everything has arrived. */
   async rest(): Promise<void> {
+    if (this.pass) {
+      await this.pass(40);
+      return;
+    }
     await this.frame.evaluate(
       () =>
         new Promise<void>((then) => {

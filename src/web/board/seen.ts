@@ -16,13 +16,14 @@ export interface Seen {
 export const clipOf = ({ wide, high }: Pane, density: number): Clip => ({
   ...{ left: 0, top: 0, right: wide * density, bottom: high * density, round: 0 },
 });
-/** Where a page is in the window. Nothing comes back for one that is out of sight. */
+/** Where a page is in the window. Nothing comes back for one that is out of sight, or only opens in a moment. */
 export function inPane(
   { glide, at }: Sheet,
   { view, pane }: Pick<Seen, "view" | "pane">,
 ): Rect | undefined {
   const [x, y] = onPane(view, pane, at);
-  const { w, h } = glide.part;
+  const { w, h, isThere } = glide.part;
   const rect = { x, y, wide: (w[0] ?? 0) * view.zoom, high: (h[0] ?? 0) * view.zoom };
-  return x < pane.wide && y < pane.high && end(rect, 0) > 0 && end(rect, 1) > 0 ? rect : undefined;
+  const isIn = x < pane.wide && y < pane.high && end(rect, 0) > 0 && end(rect, 1) > 0;
+  return isThere[0] && isIn ? rect : undefined;
 }

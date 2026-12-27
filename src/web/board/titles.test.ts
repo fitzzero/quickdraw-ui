@@ -15,6 +15,9 @@ interface Shown {
   readonly name: string;
   readonly titles: readonly Title[];
 }
+const partOf = ({ wide, high }: Pick<Rect, "wide" | "high">, isThere = true) => ({
+  ...{ w: [wide], h: [high], isThere: [isThere] },
+});
 /** What stands above all pages, from so far away, and all that is around it in the window. */
 function look(
   { pages, words }: Board,
@@ -26,7 +29,7 @@ function look(
   const view = { x, y, zoom };
   const all = pages.map((one) => ({
     ...{ name: one.name, at: [one.x, one.y] as const, tops: topsOf(one.name) },
-    glide: { part: { w: [one.wide], h: [one.high] } },
+    glide: { part: partOf(one), goal: { part: partOf(one) } },
   }));
   const board: Around = {
     view,
@@ -139,4 +142,34 @@ it("isn't there without room above its page, and a heading there goes first", ()
   const heading = [written("Chats", [0, 860])];
   expect(names(0.38, heading)).toEqual(["Above", "Below"]);
   expect(names(0.36, heading)).toEqual(["Above", ""]);
+});
+
+it("has its place while a page opens, and isn't there before that", () => {
+  const view = { x: 0, y: 0, zoom: 0.3 };
+  const full = { wide: 390, high: 844 };
+  const board = (next: ReturnType<typeof partOf>): Around => {
+    // The one that opens has a tab, and what is in it lies beside the long name of the first one.
+    const pages = [
+      ["A page with quite a long name", [0, 0], partOf(full)],
+      ["Next", [450, -300], next],
+      ["Last", [900, 0], partOf(full)],
+    ] as const;
+    const all = pages.map(([name, at, part]) => ({
+      ...{ name, at, tops: [`${name}.Menu`], glide: { part, goal: { part: partOf(full) } } },
+    }));
+    return { view, pane: PANE, sheets: { all }, sentences: { from: () => [] } };
+  };
+  const small = { wide: 20, high: 40 };
+  const [open, opening, before] = [partOf(full), partOf(small), partOf(small, false)].map((next) =>
+    titlesOn(board(next), wideOf),
+  );
+  const words = open?.map((titles) => titles.map((title) => title.words));
+  expect(words).toEqual([
+    [expect.stringMatching(/^A page.*…$/)],
+    ["Next", "Menu"],
+    ["Last", "Menu"],
+  ]);
+  // Nothing moves while it opens. Before that, only its own names are missing.
+  expect(opening).toEqual(open);
+  expect(before).toEqual([open?.[0], [], open?.[2]]);
 });

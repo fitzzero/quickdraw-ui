@@ -29,6 +29,7 @@ export class Company {
       come: () => this.teller.repeat(),
       hand: (by, hand) => this.following?.hear(by, hand),
       people: () => this.following?.refresh(),
+      isComing: (who) => this.following.isComing(who),
     });
     this.following = new Following(surface, {
       others: this.others,
@@ -42,7 +43,14 @@ export class Company {
       },
       fly: () => this.teller.rest(),
     });
-    surface.strokes.drew = (stroke) => this.following.drew(stroke);
+    surface.strokes.drew = (stroke) => {
+      this.following.drew(stroke);
+      this.others.films.drew(stroke);
+    };
+    // Whoever does something here has seen enough. It does what it always does, too.
+    panel.board.addEventListener("pointerdown", () => this.others.films.finish(), {
+      ...{ signal, capture: true },
+    });
     this.bubbles = new Bubbles(surface, field, panel, this.following.people.element);
     // One can press what they say, so that lies above their names.
     panel.addBelow(this.others.element);
@@ -52,6 +60,9 @@ export class Company {
     panel.board.addEventListener(
       "keydown",
       (event) => {
+        if (event.key === "Escape") {
+          this.others.films.finish();
+        }
         if (event.key === "Escape" && this.following.whom && !panel.bar.isOpen) {
           this.following.stop();
           event.preventDefault();

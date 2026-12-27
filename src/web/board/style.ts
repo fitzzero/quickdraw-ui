@@ -89,6 +89,8 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .others, .bubbles { position: absolute; inset: 0; pointer-events: none; }
 .pointer, .tag, .bubbles > div, .line, .dots, .bubble { position: absolute; left: 0; top: 0; }
 .pointer, .pill { display: flex; }
+.pointer { transition: opacity 0.2s, display 0.2s allow-discrete; }
+.pointer[hidden] { opacity: 0; }
 .pointer > svg { width: 16px; height: 18px; fill: var(--own); stroke: var(--raised); stroke-width: 1.4; }
 .pill {
   align-items: center; gap: 4px; max-width: 160px; box-sizing: border-box; padding: 0 7px; border-radius: 9px;
@@ -182,7 +184,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
   .bubble .slot, textarea.words { min-height: 44px; padding: 11px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .say { transition: none; }
+  .say, .pointer { transition: none; }
   .ring:not(.done) { visibility: hidden; }
 }
 `;
