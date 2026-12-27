@@ -41,7 +41,8 @@ http://localhost:3061/same/ shows how well the two agree on whatever device open
 | `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.  |
 | `demo`          | The lab, a board, two at one board, the working chat page, and test pages.                  |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                      |
-| `scripts`       | What an app downloads, against `size-limits.json`, and how fast a board finds a place.      |
+| `scripts`       | What an app downloads, how fast a board finds a place, and the changelog of a release.      |
+| `changes`       | What the next release changes for an app, in one file for each pull request.                |
 | `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                    |
 
 ## How an app gets it

@@ -12,10 +12,12 @@ bun run format:check   # `bun run format` puts it right
 bun run lint
 bun run typecheck      # once for everything, once for the shared files without a browser
 bun run test
-bun run size           # what an app downloads for each part, against size-limits.json
+bun run size           # what an app downloads for each part, since `dev` and against its budget
 
 bun run browsers       # once: Chrome, Firefox and Safari's engine for the next one
 bun run test:browser   # the demo pages in all three. For less: -- --project "firefox*" -g "nothing moves"
+
+bun run changes        # for whoever cuts a release: the files in changes/ go into CHANGELOG.md
 ```
 
 Always `bun run <script>`. A bare `bun test` starts bun's own test runner instead of ours.
@@ -41,4 +43,5 @@ Always `bun run <script>`. A bare `bun test` starts bun's own test runner instea
 - **Nothing runs while nothing changes,** and one change is one picture. `browser/counts.spec.ts` counts.
 - **What an element says about its box stands in `saidOf`** (`src/twin/html.ts`), once for both: the page as text, and the page that runs.
 - **No CSS rule such as `* ~ *`.** With one, a browser looks at the whole page again for every new row.
-- **A new part** is a line under `exports` in `package.json`, and a limit in `size-limits.json`. Most have a folder of their own in `src`.
+- **A new part** is a line under `exports` in `package.json`, and a budget in `size-limits.json`. Most have a folder of their own in `src`.
+- **Several people build at once,** so a pull request leaves alone what all of them would touch. What changes for an app goes into a file of its own in `changes/`, never into `CHANGELOG.md`. And `size-limits.json` only changes when a budget is used up. How much larger a part got stands in the summary of the pull request's `check` job.
