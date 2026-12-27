@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { MEANS, widths } from "#board/fixture";
-import { Room } from "#board/room";
+import { end, type Rect } from "#board/rect";
 import type * as SideBySide from "#board/side-by-side";
-import { leadsSeen } from "#web/board/arrows";
-import type { Sheet } from "#web/board/sheets";
-import { Surface } from "#web/board/surface";
+import { leadsSeen, sharesOn } from "#web/board/arrows";
+import { surfaceWith } from "#web/board/fixture";
+import { seenRect, type Sheet } from "#web/board/sheets";
+import type { Surface } from "#web/board/surface";
 
 /** For how many arrows somebody has looked for a way, each time. */
 const asked: number[] = [];
@@ -20,27 +20,6 @@ beforeEach(() => {
   asked.length = 0;
 });
 
-function surfaceWith(text: string): Surface {
-  const room = new Room({ n: 0, text, beside: {} });
-  const nothing = (): void => {};
-  const surface = new Surface(
-    {
-      page: "mine",
-      follow: (heard) => {
-        heard(room.start());
-        return nothing;
-      },
-      send: () => Promise.resolve({ wrong: [] }),
-      hand: nothing,
-      hands: () => nothing,
-    },
-    { ...MEANS, wideOf: widths },
-    { wake: nothing, refresh: nothing, follow: nothing, say: nothing },
-  );
-  surface.pane = { wide: 1400, high: 900, top: 46, bottom: 78, side: 24 };
-  surface.strokes.open();
-  return surface;
-}
 /** Twelve pages, and an arrow from each of them to the next one. */
 function twelve(): Surface {
   const names = Array.from({ length: 12 }, (_, k) => `P${k}`);
@@ -65,6 +44,58 @@ it("shows the arrows of the page that one looks at, and a selected one always", 
   // From very far away, there's nothing left to see of them.
   surface.view = { ...surface.view, zoom: 0.05 };
   expect(seenFrom(surface, "P5")).toEqual([]);
+});
+
+it("shows all arrows of a back end, however many pages there are", () => {
+  const pages = Array.from({ length: 12 }, (_, k) => `P${k}: screen, 390 x 844\n`);
+  const surface = surfaceWith(`${pages.join("\n")}
+Services: 200 x 300
+  Doors: service
+
+Data: 200 x 300
+  Chats: database
+
+Services.Doors -> Data.Chats: asks
+Data -> Services
+P0 -> P1
+P1 -> Data: goes there directly
+`);
+  const always = ["Services.Doors -> Data.Chats", "Data -> Services"];
+  expect(seenFrom(surface, "P7")).toEqual(always);
+  // One that comes from a screen belongs to that one, although it ends in the back end.
+  expect(seenFrom(surface, "P1")).toEqual([...always, "P0 -> P1", "P1 -> Data"]);
+});
+
+it("shows what somebody else has just drawn, wherever that is and however far away", () => {
+  const surface = twelve();
+  surface.shareOfNew = (name) => (name === "P0 -> P1" ? 0.5 : 0);
+  expect(seenFrom(surface, "P5")).toEqual(["P0 -> P1", "P4 -> P5", "P5 -> P6"]);
+  const shares = leadsSeen(surface).map(sharesOn(surface));
+  expect(shares).toEqual([0.5, 1, 1]);
+  surface.view = { ...surface.view, zoom: 0.05 };
+  expect(seenFrom(surface, "P5")).toEqual(["P0 -> P1"]);
+});
+
+it("is quiet on the page where it begins and on the one where it ends", () => {
+  const surface = surfaceWith(`One: screen, 390 x 844
+  Go: button "Go", 100 wide
+
+Two: screen, 390 x 844
+  Name: field, 100 wide, right
+
+One.Go -> Two.Name: opens
+One -> Two
+Two.Name -> Two
+`);
+  const [there, whole, within] = leadsSeen(surface);
+  const [one, go, two, name] = ["One", "One.Go", "Two", "Two.Name"].map((path) =>
+    seenRect(surface, path),
+  ) as [Rect, Rect, Rect, Rect];
+  // From the button to the edge of its page, and from the edge of the other one to the field.
+  expect(there?.quiet).toEqual([end(one, 0) - end(go, 0), name.x - two.x]);
+  // From page to page, it runs over nothing. And right beside the edge there's nothing to be quiet for.
+  expect(whole?.quiet).toEqual([0, 0]);
+  expect(within?.quiet).toEqual([0, 0]);
 });
 
 it("looks for the ways only once, and while something moves only for those around", () => {

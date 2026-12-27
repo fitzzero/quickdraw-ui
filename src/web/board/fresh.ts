@@ -58,7 +58,8 @@ export class Fresh {
     for (const one of this.all) {
       one.share -= one.isOver ? milliseconds / FADES : 0;
     }
-    this.all = this.all.filter(({ share }) => share > 0);
+    // Nobody sees the last rest of it.
+    this.all = this.all.filter(({ share }) => share > 0.01);
     return this.all.some(({ isOver }) => isOver);
   }
   close(): void {
