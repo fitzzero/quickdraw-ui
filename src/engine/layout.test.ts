@@ -155,6 +155,9 @@ it("counts the boxes of a row from the row itself, so it can move as a whole", (
   ]);
 });
 
+/** Everything that `layOut` says about a part. */
+const placesOf = ({ left, top, x, y, w, h }: Part): readonly unknown[] =>
+  [left, top, x, y, w, h].map((one) => (typeof one === "number" ? one : [...one]));
 it("knows how high a long list is without its rows, and lays out one row as among all others", () => {
   const tree = drawing({
     Home: screen({
@@ -171,11 +174,9 @@ it("knows how high a long list is without its rows, and lays out one row as amon
   });
   const { find, place, part, rowsAt, ruler } = layPage(tree, "Home", PHONE, { skin: ROOMY });
   const list = find("Chat");
-  const about = ({ left, top, x, y, w, h }: Part): readonly unknown[] =>
-    [left, top, x, y, w, h].map((one) => (typeof one === "number" ? one : [...one]));
   const rows = rowsAt(part, list.at);
   const before = ["List", "Chat", "Foot"].map((name) => place(name));
-  const wanted = rows.map(about);
+  const wanted = rows.map(placesOf);
   const isRow = (one: Part): boolean => one === part;
   layOut(
     part,
@@ -188,42 +189,44 @@ it("knows how high a long list is without its rows, and lays out one row as amon
     Object.assign(one, { left: 0, x: [], y: [], w: [], h: [] });
     layOutRow(one, ruler, part, list.at);
   }
-  expect(rows.map(about)).toEqual(wanted);
+  expect(rows.map(placesOf)).toEqual(wanted);
   expect(rows[1]?.left).toBe(90);
 });
 
+/** Every row on a page, and what gives it other values. */
+const rowsIn = (
+  part: Part,
+  { rowsAt }: Fixture,
+): readonly (readonly [part: Part, other: () => unknown])[] =>
+  part.list.cells.flatMap((cell) =>
+    rowsAt(part, cell.at).flatMap((one) => [
+      [one, () => rowsOf(part, cell)?.row(0 as never, undefined as never)] as const,
+      ...rowsIn(one, { rowsAt } as Fixture),
+    ]),
+  );
+/** The same for a page and its rows, once it's laid out in this width. */
+function placesAt(all: readonly Part[], ruler: Ruler, wide: number): readonly unknown[] {
+  layOut(all[0] as Part, ruler, { wide, high: 800 });
+  return all.map(placesOf);
+}
 it("lays only those rows out again that have changed, and comes to the same with that", () => {
-  const about = ({ left, top, x, y, w, h }: Part): readonly unknown[] =>
-    [left, top, x, y, w, h].map((one) => (typeof one === "number" ? one : [...one]));
   let [count, kept] = [0, 0];
-  for (let seed = 2; seed <= 600; seed += 2) {
+  for (const seed of Array.from({ length: 300 }, (_, k) => 2 + k * 2)) {
     const tree = randomTree(seed, true);
     const values = randomValues(tree, "Page", seed);
-    const { part, rowsAt, ruler } = layPage(tree, "Page", PHONE, { skin: bones, values });
-    const known = new WeakMap<Part, Known>();
-    /** Every row, and what gives it other values. */
-    const rows: (readonly [row: Part, other: () => unknown])[] = [];
-    const walk = (one: Part): void => {
-      for (const cell of one.list.cells) {
-        for (const row of rowsAt(one, cell.at)) {
-          rows.push([row, () => rowsOf(one, cell)?.row(0 as never, undefined as never)]);
-          walk(row);
-        }
+    const page = layPage(tree, "Page", PHONE, { skin: bones, values });
+    const [known, rows] = [new WeakMap<Part, Known>(), rowsIn(page.part, page)];
+    const all = [page.part, ...rows.map(([one]) => one)];
+    for (const time of [0, 1, 2, 3, 4, 5]) {
+      for (const [one, other] of rows.filter((_, k) => time > 0 && (k + seed + time) % 4 === 0)) {
+        take(one, other());
       }
-    };
-    walk(part);
-    const lay = (how: Ruler, wide: number): readonly unknown[] => {
-      layOut(part, how, { wide, high: 800 });
-      return [part, ...rows.map(([row]) => row)].map(about);
-    };
-    for (let time = 0; time < 6; time++) {
-      const others = rows.filter((_, k) => time > 0 && (k + seed + time) % 4 === 0);
-      others.forEach(([row, other]) => take(row, other()));
       const wide = 390 - (time % 3 === 2 ? 60 : 0);
-      const before = rows.map(([row]) => known.get(row));
-      expect(lay({ ...ruler, known }, wide), `${seed}, ${time}`).toEqual(lay(ruler, wide));
+      const before = rows.map(([one]) => known.get(one));
+      const short = placesAt(all, { ...page.ruler, known }, wide);
+      expect(short, `${seed}, ${time}`).toEqual(placesAt(all, page.ruler, wide));
       count += rows.length;
-      kept += rows.filter(([row], k) => before[k] && known.get(row) === before[k]).length;
+      kept += rows.filter(([one], k) => before[k] && known.get(one) === before[k]).length;
     }
   }
   expect(count).toBeGreaterThan(3000);

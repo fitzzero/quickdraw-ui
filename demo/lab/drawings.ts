@@ -7,6 +7,7 @@ import OneChat from "../../drawings/one-chat";
 import Settings from "../../drawings/settings";
 import YourChats from "../../drawings/your-chats";
 import Chats from "../chats/drawing";
+import Menus from "../menus/drawing";
 import Talk from "../talk/drawing";
 
 export const DRAWINGS: Readonly<Record<string, Drawing>> = {
@@ -17,4 +18,5 @@ export const DRAWINGS: Readonly<Record<string, Drawing>> = {
   settings: Settings,
   "your-chats": YourChats,
   talk: Talk,
+  menus: Menus,
 };

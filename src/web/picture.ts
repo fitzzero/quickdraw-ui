@@ -3,7 +3,7 @@
 import type { Change, Dresser, Shot, Spot } from "#engine/flesh";
 import { Composer, type Scene } from "#engine/frame";
 import type { Part } from "#engine/given";
-import { layOut, layOutRow } from "#engine/layout";
+import { layOut, layOutRow, layOutStanding } from "#engine/layout";
 import { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";
 import type { WebPainter } from "#web/painter";
 import { newPen } from "#web/pen";
@@ -99,9 +99,12 @@ export class Picture implements Scene {
   }
 
   draw(painter: WebPainter, now: Now): void {
-    const { composer, pictures, twin } = this;
-    if (!this.isLaidOut) {
-      layOut(twin.part, this.own.ruler, now);
+    const { composer, pictures, twin, own } = this;
+    if (this.isLaidOut) {
+      // Something may have been scrolled, and an open menu goes along with its button.
+      layOutStanding(twin.part, own.ruler);
+    } else {
+      layOut(twin.part, own.ruler, now);
       this.isLaidOut = true;
       this.done = new WeakSet();
     }
@@ -211,5 +214,5 @@ export class Picture implements Scene {
     return this.twin.scrolledTo(part, at);
   }
   /** Where the browser has a box, for whoever compares the two. */
-  readonly placeOf = (at: number): readonly number[] => placeAt(this.twin, at);
+  readonly placeOf = (at: number): readonly number[] => placeAt(this.twin, this.twin.part, at);
 }

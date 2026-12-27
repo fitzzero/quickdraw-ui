@@ -7,6 +7,7 @@ import {
   drawing,
   field,
   row,
+  same,
   screen,
   service,
 } from "@fitzzero/quickdraw-ui/draw";
@@ -59,14 +60,19 @@ it("says what a page can't show yet", () => {
       Note: field("Note").high(200),
       Line: row({ Find: field("Find").rest, Go: button("Go") }),
       Menu: column.over("Home").below("Line")({ Out: button("Out") }),
+      Dragon: box.over("Home").behind("Ruby"),
+      Tag: box.rightOf("Gold"),
     }),
     Gate: service,
+    // A part says for this one that it lies on top.
+    Phone: screen({ More: button("More"), Menu: same("Home.Menu").below("More") }),
   });
   expect(later(odd, "Home")).toEqual([
     "Gold and Coin: solid",
     "Ruby: solid and turned",
     "Plan and Note: a field for many lines",
-    "Menu: placed beside another box",
+    "Dragon: in front of or behind another box",
+    "Tag: placed beside another box",
   ]);
-  expect(later(odd, "Gate")).toEqual([]);
+  expect([...later(odd, "Gate"), ...later(odd, "Phone")]).toEqual([]);
 });

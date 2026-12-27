@@ -441,6 +441,14 @@ export class Twin {
       firstChild.data = words;
     }
   }
+  /** The buttons in a row say again whether the menu that they open is open for this row. */
+  tellMenus(row: Part): void {
+    for (const cell of row.list.cells) {
+      if (cell.menus) {
+        this.say(row, cell);
+      }
+    }
+  }
   /** What else an element says, such as whether a button can be pressed. Says whether it looks different. */
   private say(part: Part, cell: Cell): boolean {
     const { box, at, holds } = cell;
@@ -525,10 +533,10 @@ export class Twin {
       this.arrange(home, list, rows, fresh);
     }
   }
-  /** Whether somebody holds on to a row, with the focus or by marking words. Then it stays, wherever it is. */
+  /** Whether somebody holds on to a row, with the focus, by marking words, or by its menu. Then it stays, wherever it is. */
   private readonly isHeld = (row: Part): boolean => {
     const outside = this.outsideOf(row) as Element;
-    return outside.contains(focusedIn(this.root)) || isMarked(outside);
+    return row.open.size > 0 || outside.contains(focusedIn(this.root)) || isMarked(outside);
   };
   private outsideOf(row: Part): HTMLElement | undefined {
     return this.held.get(row)?.outside;

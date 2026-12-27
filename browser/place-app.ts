@@ -179,7 +179,8 @@ function pageOf(name: Name): Filled | typeof own {
 }
 
 const root = document.getElementById("app") as HTMLElement;
-const isPlain = new URLSearchParams(location.search).has("plain");
+const isPlain = root.hasAttribute("data-plain");
+history.replaceState(null, "", location.pathname);
 const playing = play(root, pageOf(shown), { skin: bones, isPlain });
 const seen: number[] = [];
 const look = (): void => {

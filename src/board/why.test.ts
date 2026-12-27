@@ -6,7 +6,7 @@ import { MEANS, pageOf } from "#board/fixture";
 import { layPage, type Laid } from "#board/lay";
 import { end, start } from "#board/rect";
 import { nextFor, type Why, whyIn } from "#board/why";
-import { randomTree } from "../../demo/same/random";
+import { randomMenu, randomTree } from "../../demo/same/random";
 import Lair from "../../drawings/lair";
 import Post from "../../drawings/night-post";
 import Chat from "../../drawings/one-chat";
@@ -129,8 +129,8 @@ function covers({ home: { along, inner }, ones, rooms }: Why, path: string): voi
   const last = Math.max(end(inner, along), ...ones.map(({ to }) => to));
   expect(Math.abs(at - last), `the end of ${path}`).toBeLessThan(1);
 }
-const each = (tree: Tree, then: (why: Why, path: string) => void): number => {
-  const laid = new Map(tree.boxes.map(({ name }) => [name, layPage(tree, name, MEANS)]));
+const each = (tree: Tree, then: (why: Why, path: string) => void, means = MEANS): number => {
+  const laid = new Map(tree.boxes.map(({ name }) => [name, layPage(tree, name, means)]));
   let count = 0;
   for (const { path } of entries(tree)) {
     const page = laid.get(path.split(".")[0] ?? "");
@@ -146,7 +146,16 @@ const each = (tree: Tree, then: (why: Why, path: string) => void): number => {
 it("leaves nothing out, in all of our drawings and in random ones", () => {
   const own = [Lair, Post, Chat, Settings, Chats].map((tree) => each(tree, covers));
   expect(own.reduce((sum, one) => sum + one, 0)).toBeGreaterThan(30);
+  let menus = 0;
+  const coversMenu = (why: Why, path: string): void => {
+    covers(why, path);
+    menus += path === "Page.Menu" ? 1 : 0;
+  };
   for (let seed = 0; seed < 150; seed++) {
     each(randomTree(seed), covers);
+    // The same with a menu open that stands at one of the boxes.
+    each(randomMenu(seed), coversMenu, { ...MEANS, over: "Page.Menu" });
   }
+  // The others hold nothing.
+  expect(menus).toBeGreaterThan(50);
 });

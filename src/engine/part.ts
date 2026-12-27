@@ -107,13 +107,14 @@ class Drawing {
     this.finish(later);
   }
   private walk(from: number, to: number, later: Later): void {
-    const { list, isThere } = this.part;
+    const { list, isThere, away } = this.part;
     const raised: Cell[] = [];
     for (let at = from; at < to; ) {
       const cell = list.cells[at] as Cell;
+      const isSeen = isThere[at] === true && !away.has(at);
       const isApart = at > from && (isLifted(cell) || isRaised(cell));
-      at = isApart || !isThere[at] ? cell.end : at + 1;
-      if (!isThere[cell.at]) {
+      at = isApart || !isSeen ? cell.end : at + 1;
+      if (!isSeen) {
         continue;
       }
       if (isApart) {

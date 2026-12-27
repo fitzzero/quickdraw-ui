@@ -11,7 +11,7 @@ import { newRuler, type WebRuler } from "#web/ruler";
 import { Twin } from "#web/twin";
 import { newWidths } from "#web/widths";
 
-type Place = readonly [left: number, top: number, wide: number, high: number];
+export type Place = readonly [left: number, top: number, wide: number, high: number];
 export interface Difference {
   readonly box: string;
   /** How far apart the two are, in pixels. */
@@ -53,24 +53,32 @@ export class Comparison {
     this.root.className = "qd";
     place.append(this.sheet, this.root);
   }
-  of(tree: Tree, screen: string, values: unknown, wide: number, high: number): Compared {
+  /** A page in a window of this size, as a browser shows it. */
+  open(tree: Tree, screen: string, values: unknown, wide: number, high: number): Twin {
     const { root, sheet, skin } = this;
     const page = prepare(tree, screen, skin);
     sheet.textContent = sizes(page);
-    root.style.cssText = `width:${wide}px;height:${high}px`;
+    this.resize(wide, high);
     root.replaceChildren();
-    const twin = new Twin(root, page, values);
+    return new Twin(root, page, values);
+  }
+  resize(wide: number, high: number): void {
+    this.root.style.cssText = `width:${wide}px;height:${high}px`;
+  }
+  of(tree: Tree, screen: string, values: unknown, wide: number, high: number): Compared {
+    const twin = this.open(tree, screen, values, wide, high);
     const ruler = newRuler(twin);
     layOut(twin.part, ruler, { wide, high });
-    const all = [...boxesOf(twin, twin.part, 0, 0)];
-    const worst = all.reduce<Difference | undefined>(
-      (sofar, one) => (sofar && sofar.by >= one.by ? sofar : one),
-      undefined,
-    );
-    const differences = all.filter(({ by }) => by > CLOSE);
     const texts = [...textsOf(twin, [ruler, this.board], twin.part)];
-    return { boxes: all.length, worst, differences, texts };
+    return { ...summed([...boxesOf(twin, twin.part, 0, 0)]), texts };
   }
+}
+export function summed(all: readonly Difference[]): Omit<Compared, "texts"> {
+  const worst = all.reduce<Difference | undefined>(
+    (sofar, one) => (sofar && sofar.by >= one.by ? sofar : one),
+    undefined,
+  );
+  return { boxes: all.length, worst, differences: all.filter(({ by }) => by > CLOSE) };
 }
 
 /** Every box that's there, with both of its places. */
@@ -94,7 +102,7 @@ function* boxesOf(twin: Twin, part: Part, left: number, top: number): Generator<
     yield { box: cell.box.name, by, browser, ours };
   }
 }
-const placeOf = ({ x, y, w, h }: Part, { at }: Cell): Place => [
+export const placeOf = ({ x, y, w, h }: Part, { at }: Cell): Place => [
   x[at] ?? 0,
   y[at] ?? 0,
   w[at] ?? 0,

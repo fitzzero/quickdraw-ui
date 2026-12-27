@@ -15,7 +15,7 @@ export interface Player {
  * through. It throws when the browser has no WebGL2. For a page, there is `play`.
  */
 export function createPlayer(canvas: HTMLCanvasElement): Player {
-  const painter = newPainter(canvas, { isClear: true });
+  const painter = newPainter(canvas, { isClear: true }) ?? newPainter(canvas, { isClear: true });
   if (!painter) {
     throw new Error("This browser has no WebGL2, and the player needs it.");
   }

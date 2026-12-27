@@ -46,6 +46,9 @@ const begin =
 /** So many rows of a long list come with each frame in which nothing else happens. */
 const MORE = 6;
 
+/** So many times `play` tries a fresh canvas when a busy browser refuses WebGL2 at first. */
+const [TRIES, PAUSE] = [4, 250];
+
 const NOBODY: Touched = { hovered: [], held: undefined };
 /** No box has another address than before. */
 const SAME: Follow = (path) => path;
@@ -54,7 +57,7 @@ class Player implements Stage {
   private readonly root: HTMLElement;
   private readonly options: Options;
   private skin: Skin;
-  private readonly canvas = document.createElement("canvas");
+  private canvas: HTMLCanvasElement;
   private readonly sheets: Sheets;
   private readonly hands: Hands;
   private readonly over = new AbortController();
@@ -75,9 +78,6 @@ class Player implements Stage {
   /** The state has changed, and the page doesn't show that yet. */
   private isOld = false;
   private readonly arrival: Arrival;
-  /** Somebody has pressed something, and that isn't over yet. */
-  private isOwn = false;
-  private pressed: ReturnType<typeof setTimeout> | undefined;
   /** A field that shows what somebody typed. By the next frame, it's what the state says. */
   private typed: Spot | undefined;
   private painter: WebPainter | undefined;
@@ -97,6 +97,8 @@ class Player implements Stage {
   /** For which size of the screen the canvas is made. */
   private fitted = "";
   private asked = 0;
+  private tries = 0;
+  private retry = 0;
 
   constructor(root: HTMLElement, start: Begin, options: Options) {
     this.root = root;
@@ -109,11 +111,11 @@ class Player implements Stage {
     this.opened = start(this.outdate);
     this.page = this.opened.show();
     this.twin = this.open(this.page);
-    this.canvas.setAttribute("aria-hidden", "true");
-    this.canvas.hidden = true;
+    this.canvas = this.newCanvas();
     root.prepend(this.canvas);
     this.hands = new Hands(root, this, this.over.signal);
     this.hands.tops.settle(true);
+    this.hands.tops.stand();
     this.listen();
     this.watcher.observe(root);
     // The browser shows the HTML first, so nobody waits for the engine to see words.
@@ -173,22 +175,6 @@ class Player implements Stage {
       this.follow(this.opened.show());
     }
   }
-  own(press: () => void): void {
-    this.isOwn = true;
-    try {
-      press();
-      this.update();
-    } finally {
-      clearTimeout(this.pressed);
-      // Some code only shows it right after the event.
-      this.pressed = setTimeout(() => {
-        if (!this.over.signal.aborted) {
-          this.update();
-        }
-        this.isOwn = false;
-      });
-    }
-  }
   /** `at` says that somebody comes to this page. Without it, only what it shows has changed, or its drawing. */
   private follow(page: Filled, { to, at }: How = {}): void {
     const { arrival, twin, page: last } = this;
@@ -218,12 +204,14 @@ class Player implements Stage {
       this.write(page);
     }
     this.hands.tops.settle();
-    if (this.twin.settle(this.isOwn)) {
+    if (this.twin.settle(this.hands.own.isNow)) {
       this.ask();
     }
     if (this.arrive() || isOther) {
       rest.wait(this.twin);
     }
+    // Last of all, because everything else has its place by then.
+    this.hands.tops.stand();
     if (!isSame) {
       // Only now, so nobody sees it anywhere else first.
       this.renew();
@@ -272,10 +260,26 @@ class Player implements Stage {
 
   // --- the picture
 
+  private newCanvas(): HTMLCanvasElement {
+    const canvas = document.createElement("canvas");
+    const { signal } = this.over;
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.hidden = !this.isDrawn;
+    canvas.addEventListener("webglcontextlost", (event) => this.lose(event), { signal });
+    canvas.addEventListener("webglcontextrestored", () => this.start(), { signal });
+    return canvas;
+  }
   private start(): void {
     // Phones have room for only a few of them. Where the browser draws, nobody needs one.
+    clearTimeout(this.retry);
+    this.retry = 0;
     if (this.over.signal.aborted || this.painter || this.isPlain) {
       return;
+    }
+    if (this.tries > 0) {
+      const fresh = this.newCanvas();
+      this.canvas.replaceWith(fresh);
+      [this.canvas, this.fitted] = [fresh, ""];
     }
     this.painter = newPainter(this.canvas, {
       program: this.skin.flesh?.program,
@@ -284,6 +288,12 @@ class Player implements Stage {
         this.frame();
       },
     });
+    if (this.painter) {
+      this.tries = 0;
+    } else if (this.tries < TRIES) {
+      this.tries += 1;
+      this.retry = window.setTimeout(() => this.start(), PAUSE * this.tries);
+    }
     this.wait();
   }
   private wait(): void {
@@ -315,10 +325,13 @@ class Player implements Stage {
       this.ask();
     }
   }
-  /** Draws with the next frame of the screen. When the browser does that, rows may be missing all the same. */
+  /**
+   * Draws with the next frame of the screen. When the browser does that, rows may be missing all the same, or a menu has to
+   * go along with its button.
+   */
   private draw(): void {
     this.isDue = true;
-    if (this.isDrawn || this.twin.isLong) {
+    if (this.isDrawn || this.twin.isLong || this.hands.tops.isStanding) {
       this.ask();
     }
   }
@@ -353,6 +366,7 @@ class Player implements Stage {
     } else {
       isWaiting = twin.reach(isQuiet ? MORE : 0);
     }
+    this.hands.tops.stand(this.isPrinting);
     if (painter && isDrawing) {
       const picture = this.pictureNow();
       picture.draw(painter, this.now(time ?? performance.now()));
@@ -469,6 +483,7 @@ class Player implements Stage {
   }
   setPlain(isPlain: boolean): void {
     this.isPlain = isPlain;
+    this.tries = this.tries > 0 ? 1 : 0;
     this.start();
     this.frame();
   }
@@ -482,7 +497,7 @@ class Player implements Stage {
   // --- what happens around a page
 
   private listen(): void {
-    const { root, canvas, sheets, forced } = this;
+    const { root, sheets, forced } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
       // A long text in a field scrolls as well, and the field shows that by itself. And when we scrolled
@@ -505,8 +520,6 @@ class Player implements Stage {
     document.fonts.addEventListener("loadingdone", lettered, { signal });
     window.addEventListener("beforeprint", () => this.print(true), { signal });
     window.addEventListener("afterprint", () => this.print(false), { signal });
-    canvas.addEventListener("webglcontextlost", (event) => this.lose(event), { signal });
-    canvas.addEventListener("webglcontextrestored", () => this.start(), { signal });
   }
   private lose(event: Event): void {
     // Without this, it wouldn't come back.
@@ -548,11 +561,11 @@ class Player implements Stage {
     this.opened.close();
     this.arrival.end();
     this.arrival.rest.end();
-    clearTimeout(this.pressed);
     this.over.abort();
     this.hands.tops.end();
     this.watcher.disconnect();
     cancelAnimationFrame(this.asked);
+    clearTimeout(this.retry);
     this.picture?.close();
     this.picture = undefined;
     this.painter?.close();

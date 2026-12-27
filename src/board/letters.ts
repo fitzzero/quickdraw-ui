@@ -50,6 +50,8 @@ export function newRuler(widths: Widths): BoardRuler {
     // On a board nobody gives a list its rows, and nothing has a scroll bar.
     rows: () => [],
     bar: () => 0,
+    // Whoever looks at a menu sees it, also when its button belongs to another state. Then it lies at an edge of its page.
+    stays: () => true,
   };
 }
 /** The lines of a few words that stand in no box. */

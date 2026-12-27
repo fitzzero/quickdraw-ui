@@ -5,6 +5,11 @@ export function focusedIn(root: HTMLElement): Element | null {
   const { activeElement } = root.getRootNode() as Document | ShadowRoot;
   return activeElement ?? document.activeElement;
 }
+/** Whether somebody types in this element right now, or in a field in it. */
+export function hasCursor(root: HTMLElement, element: Element): boolean {
+  const focused = focusedIn(root);
+  return focused instanceof HTMLInputElement && element.contains(focused);
+}
 /** Gives it to the first of these that takes it. */
 export function focusFirst(elements: Iterable<Element>): void {
   for (const element of elements) {
@@ -16,9 +21,13 @@ export function focusFirst(elements: Iterable<Element>): void {
     }
   }
 }
-/** An element and everything around it, up to the root of a page. */
+/**
+ * An element and everything around it, up to the root of a page, or from outside of that up to the document. That one is
+ * never in here: a browser only names it when nothing has the focus.
+ */
 export function* outwards(element: Element | null, root: Element): Generator<Element> {
-  for (let now = element; now && now !== root; now = now.parentElement) {
+  const ends: readonly Element[] = [root, document.body, document.documentElement];
+  for (let now = element; now && !ends.includes(now); now = now.parentElement) {
     yield now;
   }
 }

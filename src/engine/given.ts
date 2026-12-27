@@ -29,6 +29,15 @@ export interface Part {
   top: number;
   /** Which row it is in its list. It's -1 once the row is gone. */
   number: number;
+  /** What stands at a box that is scrolled away, such as a menu whose button nobody sees. So nobody sees it either. */
+  readonly away: Set<number>;
+  /**
+   * For whatever stands at a box in the rows of a list: the row that somebody has pressed, by the number of what stands
+   * there. When that row is in a list of another row, the outer one comes first.
+   */
+  readonly rowsFor: Map<number, readonly Part[]>;
+  /** The menus outside of this row that are open for it right now, by their numbers on the page. */
+  readonly open: Set<number>;
 }
 export const newPart = (list: Cells): Part => ({
   list,
@@ -36,6 +45,7 @@ export const newPart = (list: Cells): Part => ({
   ...{ given: [], isThere: [], words: [] },
   ...{ x: [], y: [], w: [], h: [] },
   ...{ changes: 0, moves: 0, left: 0, top: 0, number: 0 },
+  ...{ away: new Set(), rowsFor: new Map(), open: new Set() },
 });
 
 /**
@@ -81,9 +91,9 @@ function objectOf(scopes: readonly Scope[], values: unknown, scope: number): unk
   return up < 0 ? values : valueAt(objectOf(scopes, values, up), key);
 }
 
-/** Whether a box is there: it itself, the one it's in or lies over, and the one it's written in. */
+/** Whether a box is there: it itself, the one it's in or lies over, the one it's written in, and those it stands at. */
 function isShown(cells: readonly Cell[], given: readonly unknown[], cell: Cell): boolean {
-  const { at, up, within, box } = cell;
+  const { at, up, within, box, stands = [] } = cell;
   const [around, writtenIn] = [cells[up], cells[within]];
   if (!isGiven(cell, given[at])) {
     return false;
@@ -93,7 +103,8 @@ function isShown(cells: readonly Cell[], given: readonly unknown[], cell: Cell):
   }
   return (
     (!around || isShown(cells, given, around)) &&
-    (!writtenIn || within === up || isShown(cells, given, writtenIn))
+    (!writtenIn || within === up || isShown(cells, given, writtenIn)) &&
+    stands.every(({ at: [button] }) => isShown(cells, given, cells[button] as Cell))
   );
 }
 /** Whether code wants it to be there. A list without rows isn't, or it would leave a gap. */

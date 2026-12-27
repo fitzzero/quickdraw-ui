@@ -4,6 +4,7 @@
 // then, and a screen reader says what it finds there.
 import { type Hands as Given, handsOf } from "#engine/given";
 import { focusFirst, isMarked, outwards } from "#web/focus";
+import { Own } from "#web/own";
 import { goFrom, heirOf, stopAt } from "#web/rows";
 import { Tops } from "#web/tops";
 import { Turning } from "#web/turning";
@@ -15,8 +16,6 @@ export interface Stage {
   readonly twin: Twin;
   /** Brings the page in line with its state, if that has changed. */
   readonly update: () => void;
-  /** Somebody presses something. Whatever has come in when that is over is their own, and they see it. */
-  readonly own: (press: () => void) => void;
   /** Something in the part of this box looks different now. */
   readonly change: (spot: Spot) => void;
   /** Somebody holds down this box, or none. */
@@ -34,6 +33,7 @@ const SOON = 80;
 
 export class Hands {
   readonly tops: Tops;
+  readonly own: Own;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
   private readonly turning = new Turning();
@@ -45,6 +45,7 @@ export class Hands {
   constructor(root: HTMLElement, stage: Stage, signal: AbortSignal) {
     this.root = root;
     this.stage = stage;
+    this.own = new Own(() => stage.update(), signal);
     this.tops = new Tops(root, stage);
     const on = <K extends keyof HTMLElementEventMap>(
       name: K,
@@ -111,7 +112,7 @@ export class Hands {
     this.stage.update();
     const given = this.givenTo(element);
     if (given) {
-      this.stage.own(() => press(given));
+      this.own.press(() => press(given));
     }
   }
 
@@ -120,19 +121,23 @@ export class Hands {
   private click({ target, detail }: MouseEvent): void {
     const { tops, down } = this;
     this.down = null;
+    // Enter and Space press nowhere, and neither does a screen reader.
+    tops.isByKey = detail === 0;
     if (!(target instanceof Element)) {
       return;
     }
     const front = tops.front();
+    const before = front && tops.openedBy(front);
     const element = target.closest(PRESSED);
     // With the mouse, somebody can mark words in a row. That's no press.
     const isMarking = detail > 0 && element?.matches("[data-press]") && isMarked(element);
     if (element && !isMarking) {
       this.press(element);
     }
-    // It may be gone by now, for instance when the same button opens and closes it. And the first press of
-    // a double one may have opened it. Then the second lands beside it, and that doesn't count.
-    if (front && detail < 2 && tops.isBeside(front, [target, down])) {
+    // It may be gone by now, for instance when the same button opens and closes it, or open for another row. And the
+    // first press of a double one may have opened it. Then the second lands beside it, and that doesn't count.
+    const isSame = front && tops.openedBy(front) === before;
+    if (isSame && detail < 2 && tops.isBeside(front, [target, down])) {
       tops.close(front);
     }
   }
@@ -215,8 +220,11 @@ export class Hands {
     ) {
       return;
     }
-    let isDone = false;
-    if (key === "Escape") {
+    let isDone = target instanceof Element && this.tops.key(target, event);
+    if (isDone) {
+      // It went through a menu.
+    } else if (key === "Escape") {
+      this.tops.isByKey = true;
       isDone = this.tops.close(this.tops.front());
     } else if (target instanceof HTMLInputElement) {
       isDone = key === "Enter" && this.enter(target);

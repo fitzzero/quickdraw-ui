@@ -1,32 +1,17 @@
 // What a test does in the pages of place-app.ts, and what it finds there.
-import { build } from "esbuild";
-import { expect, type Locator, type Page, test } from "playwright/test";
+import { type Locator, type Page, test } from "playwright/test";
 import type { Place } from "#web/place";
 import type { App, Chat, Going, Name } from "./place-app";
+import { runApp } from "./run-app";
 
 type Shop = Window & App;
 export const CHATS: readonly Chat[] = Array.from({ length: 200 }, (_, at) => ({
   id: `Chat ${at}`,
 }));
 
-let code = "";
 /** Opens the app. `isPlain` leaves the drawing to the browser. */
-export async function open(page: Page, isPlain: boolean): Promise<void> {
-  if (!code) {
-    const { outputFiles } = await build({
-      ...{ bundle: true, format: "iife", target: "es2022", write: false },
-      entryPoints: ["browser/place-app.ts"],
-    });
-    code = outputFiles[0]?.text ?? "";
-  }
-  await page.goto(`/box/index.html${isPlain ? "?plain" : ""}`);
-  await page.setContent('<div id="app" style="width:900px;height:600px"></div>');
-  await page.addStyleTag({ content: "body{margin:0}" });
-  await page.addScriptTag({ content: code });
-  if (!isPlain) {
-    await expect(page.locator("canvas")).toBeVisible();
-  }
-}
+export const open = (page: Page, isPlain: boolean): Promise<void> =>
+  runApp(page, "place-app.ts", [900, 600], isPlain);
 /** Whoever draws the page, it does the same. */
 export function always(name: string, use: (page: Page) => Promise<void>): void {
   for (const isPlain of [false, true]) {

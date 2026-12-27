@@ -114,9 +114,9 @@ export function onTop({ part }: Laid, path: string, box: Box): readonly Change[]
   }
   return draft.changes;
 }
-/** Back to where it's written. */
+/** Back to where it's written, and no longer at another box. */
 export function backDown(path: string, box: Box): readonly Change[] {
   const draft = new Draft();
-  draft.set(path, {}, saidIn(box, ["over", "at"]));
+  draft.set(path, {}, saidIn(box, ["over", "at", "near"]));
   return draft.changes;
 }

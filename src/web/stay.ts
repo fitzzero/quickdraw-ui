@@ -62,7 +62,7 @@ function keysOf(main: Element, names: ReadonlyMap<string, string>): Keys {
   const walk = (element: Element, key: string, row: string): void => {
     keys.set(element, key);
     for (const [k, kid] of [...element.children].entries()) {
-      const { className, firstElementChild } = kid;
+      const { className, classList, firstElementChild } = kid;
       const name = names.get(className);
       if (name !== undefined) {
         walk(kid, name + row, row);
@@ -71,7 +71,8 @@ function keysOf(main: Element, names: ReadonlyMap<string, string>): Keys {
         walk(kid, `${key} row ${number}`, number);
       } else {
         // What lies on top has an element around it, and both of them come and go together.
-        const over = className === "o" ? names.get(firstElementChild?.className ?? "") : undefined;
+        const isTop = classList.contains("o");
+        const over = isTop ? names.get(firstElementChild?.className ?? "") : undefined;
         walk(kid, over === undefined ? `${key} ${className} ${k}` : `over ${over}${row}`, row);
       }
     }

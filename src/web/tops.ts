@@ -1,12 +1,15 @@
 // What lies on top of a page. While a dialog is open, nobody can reach what is below it. It takes the
-// focus, and gives it back to whatever opened it. Escape, the back button of a phone, and a press beside
-// it ask code to close it: the page only shows what the state says.
+// focus, and gives it back to whatever opened it. A menu at its button only takes it from somebody who opened it with the
+// keyboard. Escape, the back button of a phone, and a press beside it ask code to close it: the page only shows what the
+// state says.
 //
 // The browser could open a dialog itself, above everything else. But then it lies outside of its page,
 // and has to be put into its place again whenever the page moves or gets another size.
 import { handsOf } from "#engine/given";
 import { focusedIn, focusFirst, outwards } from "#web/focus";
 import type { Stage } from "#web/hands";
+import { isAtEnd, stepIn, thingsIn } from "#web/menus";
+import { isButtonOf, standing, Stands } from "#web/stands";
 import type { Spot } from "#web/twin";
 
 /** From the CloseWatcher API: some browsers tell a page about the back button. */
@@ -20,10 +23,13 @@ const watcher = (): Watcher | undefined =>
 export class Tops {
   /** What somebody pressed last, until the focus goes elsewhere. Safari gives no focus to a button. */
   pressed: Element | undefined;
+  /** The last thing that they did was with a key, or with something else that has no place on the screen. */
+  isByKey = false;
   private readonly root: HTMLElement;
   private readonly stage: Stage;
-  /** The dialogs that are open, each with what opened it and everything around that. */
-  private readonly open = new Map<HTMLDialogElement, readonly Element[]>();
+  /** The dialogs and menus that are open, each with what opened it and everything around that. */
+  private readonly open = new Map<HTMLElement, readonly Element[]>();
+  private readonly stands = new Stands();
   private back: Watcher | undefined;
   constructor(root: HTMLElement, stage: Stage) {
     this.root = root;
@@ -32,12 +38,11 @@ export class Tops {
 
   /** The foremost thing that somebody can close, unless a dialog lies in front of it. */
   front(): Spot | undefined {
-    const { twin } = this.stage;
-    for (const spot of [...twin.tops()].reverse()) {
-      if (typeof handsOf(spot.part.given[spot.at]).onClose === "function") {
+    for (const spot of [...this.stage.twin.tops()].reverse()) {
+      if (canClose(spot)) {
         return spot;
       }
-      if (twin.elementAt(spot.part, spot.at).closest(".o") instanceof HTMLDialogElement) {
+      if (isDialog(this.elementOf(spot).closest(".o"))) {
         return undefined;
       }
     }
@@ -48,8 +53,13 @@ export class Tops {
     if (!spot) {
       return false;
     }
-    this.stage.own(() => handsOf(this.stage.twin.givenTo(spot)).onClose?.());
+    handsOf(this.stage.twin.givenTo(spot)).onClose?.();
+    this.stage.update();
     return true;
+  }
+  /** What has opened it. This is another list as soon as it's opened anew, for instance by its button in another row. */
+  openedBy(spot: Spot): readonly Element[] | undefined {
+    return this.open.get(this.elementOf(spot));
   }
   /** Whether a press on one of these elements is one beside the box. A toast that lies over it isn't beside it. */
   isBeside({ part, at }: Spot, elements: readonly (Element | null)[]): boolean {
@@ -62,31 +72,89 @@ export class Tops {
 
   /** After the page has changed. When it has just begun, the focus stays where it is. */
   settle(isStart = false): void {
-    const { open, root, stage } = this;
-    const { dialogs } = stage.twin;
-    const gone = [...open].filter(([dialog]) => !dialog.open || !dialog.isConnected).reverse();
-    const fresh = dialogs.filter((dialog) => dialog.open && !open.has(dialog));
+    const { open, root, stage, pressed } = this;
+    const { twin } = stage;
+    // A menu that has its button in a row has to know which one that is, before the focus goes elsewhere. When it goes to
+    // another row, that's as if it had closed and opened again.
+    const moved = this.stands.choose(twin, pressed);
+    const menus = new Map([...standing(twin)].map((spot) => [this.elementOf(spot), spot]));
+    const now = [...twin.dialogs.filter((dialog) => dialog.open), ...menus.keys()];
+    const isGone = (top: HTMLElement): boolean =>
+      !now.includes(top) || !top.isConnected || moved.has(top);
+    const gone = [...open].filter(([top]) => isGone(top)).reverse();
+    const fresh = now.filter((top) => !open.has(top) || moved.has(top));
     // Also when none of them comes or goes: a box that is new on the page lies below them, too.
-    shield(dialogs);
+    shield(twin.dialogs);
     if (gone.length + fresh.length > 0) {
       const focused = focusedIn(root);
       // The last one that closes gives the focus back first, if what opened it can still take it.
       const paths = gone.flatMap(([, path]) => path);
-      for (const [dialog] of gone) {
-        open.delete(dialog);
+      for (const [top] of gone) {
+        open.delete(top);
       }
-      for (const dialog of fresh) {
-        open.set(dialog, isStart ? [] : [...outwards(this.pressed ?? focused, root), ...paths]);
+      for (const top of fresh) {
+        open.set(top, isStart ? [] : [...outwards(pressed ?? focused, root), ...paths]);
       }
-      const top = fresh.at(-1);
-      const isIn = (dialog: Element): boolean => dialog.contains(focused);
-      if (top && !isStart) {
-        focusFirst([...top.querySelectorAll("input,button,a,[tabindex]"), top]);
-      } else if (!focused || focused === document.body || gone.some(([dialog]) => isIn(dialog))) {
+      const taker = fresh.filter((top) => isDialog(top) || this.goesInto(menus.get(top))).at(-1);
+      if (taker && !isStart) {
+        focusFirst([...(isDialog(taker) ? stopsIn(taker) : thingsIn(taker)), taker]);
+      } else if (
+        gone.some(([top]) => top.contains(focused)) ||
+        // Whoever closes a menu with the mouse doesn't need a ring around its button.
+        (isNowhere(focused) && (this.isByKey || gone.some(([top]) => isDialog(top))))
+      ) {
         focusFirst(paths);
       }
     }
     this.watchBack();
+  }
+  /** Whether somebody has opened this menu with the keyboard. One that opens by itself leaves the focus alone. */
+  private goesInto(menu: Spot | undefined): boolean {
+    const { isByKey, pressed, stage } = this;
+    return isByKey && menu !== undefined && isButtonOf(stage.twin, menu, pressed);
+  }
+  /** Brings everything to its place that stands at a box, such as an open menu. On paper, the browser does that. */
+  stand(isPrinting = false): void {
+    this.stands[isPrinting ? "rest" : "settle"](this.stage.twin);
+  }
+  /** Whether something has to go along when a box moves. */
+  get isStanding(): boolean {
+    return this.stands.isAny;
+  }
+  /** What the keyboard does with an open menu. Says whether the key is one for that. */
+  key(target: Element, { key, shiftKey }: Pick<KeyboardEvent, "key" | "shiftKey">): boolean {
+    // Below a dialog, nobody reaches anything, and neither does a key.
+    const isShielded = (top: Element): boolean => top.closest("[inert]") !== null;
+    const menus = [...this.open].reverse().filter(([top]) => !isDialog(top) && !isShielded(top));
+    const own = menus.find(([top]) => top.contains(target));
+    if (own && key === "Tab" && isAtEnd(own[0], target, shiftKey)) {
+      return this.leave(...own, shiftKey);
+    }
+    // With the mouse, the focus is still at its button, or nowhere. Something that nobody has pressed for leaves the keys
+    // alone.
+    const isFrom = ([, [button]]: (typeof menus)[number]): boolean =>
+      this.root.contains(button ?? null) && (button === target || isNowhere(target));
+    const { twin } = this.stage;
+    return (own ? [own] : menus.filter(isFrom)).some(([top]) => stepIn(twin, top, target, key));
+  }
+  /**
+   * Tab goes on from the button of a menu, because the menu itself is written somewhere else on the page. One that code can't
+   * close stays open, so there it's as anywhere else. Otherwise Tab would come round to it again and again, and never leave
+   * the page.
+   */
+  private leave(menu: Element, path: readonly Element[], isBack: boolean): boolean {
+    const spot = [...standing(this.stage.twin)].find((one) => this.elementOf(one) === menu);
+    if (!spot || !canClose(spot)) {
+      return false;
+    }
+    this.close(spot);
+    focusFirst(path);
+    // Backwards, its button is where one ends. Forwards, the browser goes on from there, and so it does where there is none.
+    const focused = focusedIn(this.root);
+    return isBack && path.some((one) => one === focused);
+  }
+  private elementOf({ part, at }: Spot): HTMLElement {
+    return this.stage.twin.elementAt(part, at);
   }
   /** Listens to the back button for as long as there is something to close. */
   private watchBack(): void {
@@ -107,8 +175,20 @@ export class Tops {
   }
   end(): void {
     this.back?.destroy();
+    this.stands.rest(this.stage.twin);
   }
 }
+/** Whether code can take away something on top. */
+const canClose = ({ part, at }: Spot): boolean =>
+  typeof handsOf(part.given[at]).onClose === "function";
+const isDialog = (top: Element | null): top is HTMLDialogElement =>
+  top instanceof HTMLDialogElement;
+/** Nothing on the page has the focus. */
+const isNowhere = (focused: Element | null): boolean => !focused || focused === document.body;
+/** Whatever can take the focus in a dialog. */
+const stopsIn = (dialog: Element): readonly Element[] => [
+  ...dialog.querySelectorAll("input,button,a,[tabindex]"),
+];
 /** Only the foremost dialog can be reached and what lies over it, such as a toast. */
 function shield(dialogs: readonly HTMLDialogElement[]): void {
   for (const page of new Set(dialogs.map(({ parentElement }) => parentElement))) {

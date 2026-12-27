@@ -4,6 +4,7 @@ import type { Filled } from "@fitzzero/quickdraw-ui/draw";
 import type { Screen } from "@fitzzero/quickdraw-ui/engine";
 import { type Options, play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import { chatsWith, comeAndGo } from "../chats/screen";
+import { plansWith } from "../menus/screen";
 import { othersWrite, talkWith } from "../talk/screen";
 
 export interface Code {
@@ -35,4 +36,5 @@ const isStill = new URLSearchParams(location.search).has("still");
 export const CODE: Readonly<Record<string, Code>> = {
   "chats/Chats": codeOf(chatsWith(20, isStill ? undefined : comeAndGo(4000))),
   "talk/Talk": codeOf(talkWith(30, isStill ? undefined : othersWrite(8000))),
+  "menus/Plans": codeOf(plansWith(5)),
 };

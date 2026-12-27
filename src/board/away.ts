@@ -5,7 +5,15 @@ import type { Change } from "#bones/act";
 import { around, entriesIn, entryAt, isIn, join, nameIn, whole } from "#bones/address";
 import { change } from "#bones/change";
 import { listIn, pointingInto } from "#bones/edit";
-import type { Arrow, Box, Entry, Facts, Tree } from "#bones/tree";
+import {
+  type Arrow,
+  type Box,
+  entries,
+  type Entry,
+  type Facts,
+  isSame,
+  type Tree,
+} from "#bones/tree";
 import { freeName } from "#board/fit";
 import { now } from "#board/follow";
 
@@ -21,7 +29,6 @@ const LENT = [
   "at",
   "onlyIn",
 ] as const;
-type Lent = Pick<Facts, (typeof LENT)[number]>;
 
 /** How a box goes. */
 export interface Away {
@@ -43,6 +50,7 @@ export function away(tree: Tree, path: string): Away {
     letGo(work, path);
     work.do({ do: "remove", box: path });
   }
+  tieAgain(work, tree);
   if (work.isStuck) {
     // The language says why it can't be, and nothing else happens.
     return { changes: [{ do: "remove", box: path }], given: new Map() };
@@ -83,6 +91,11 @@ class Work {
   }
   boxAt(path: string): Box {
     return entryAt(this.tree, path)?.box ?? { name: nameIn(path) };
+  }
+  /** Where a box is by now. One that went into another part can have gone on together with that one. */
+  nowAt(path: string): string {
+    const to = now(path, this.given);
+    return to === path ? path : this.nowAt(to);
   }
 }
 const pageOf = (path: string): string => path.split(".")[0] ?? path;
@@ -150,10 +163,12 @@ const usersOf = (tree: Tree, part: string): readonly Entry[] =>
 
 function handOver(work: Work, { part, users }: Need): void {
   const box = work.boxAt(part);
-  // A screen can't stand in another box. So best a page gets it, or it's a box like any other from then on.
+  // A screen can't stand in another box. So best a page gets it, or it's a box like any other from then on. And a page
+  // can't lie on top.
+  const fits = ({ path }: Entry): boolean =>
+    path.includes(".") ? box.kind !== "screen" : box.over === undefined;
   const isGood = (home: Entry): boolean =>
-    (box.kind !== "screen" || !home.path.includes(".")) &&
-    users.every((other) => other === home || lentTo(other, box, home) !== undefined);
+    fits(home) && users.every((other) => other === home || lentTo(other, box, home) !== undefined);
   const home = users.find(isGood) ?? users[0];
   if (home) {
     for (const other of users.filter((one) => one !== home)) {
@@ -169,12 +184,15 @@ function handOver(work: Work, { part, users }: Need): void {
  * What a box has to say itself once the part says what its new home says. Nothing comes back when it can't:
  * a fact that the part never had can't be unsaid.
  */
-function lentTo(other: Entry, part: Box, home: Entry): Lent | undefined {
+function lentTo(other: Entry, part: Box, home: Entry): Facts | undefined {
   // Whoever stands in line would lie on top, too.
   if (home.box.over !== undefined && part.over === undefined && other.box.over === undefined) {
     return undefined;
   }
-  const says: Record<string, unknown> = {};
+  // And a page can't say for others that they lie on top.
+  const isUnsaid = other.box.over === undefined && !home.path.includes(".");
+  const over = isUnsaid ? overOn(other.path, part) : undefined;
+  const says: Record<string, unknown> = over === undefined ? {} : { over };
   for (const fact of LENT) {
     const [before, after] = [part[fact], home.box[fact] ?? part[fact]];
     if (other.box[fact] === undefined && before !== after) {
@@ -267,9 +285,9 @@ function moveTo(work: Work, from: string, { path: home, box: user }: Entry): voi
 function settle(work: Work, path: string, part: Box, user: Box): void {
   const box = work.boxAt(path);
   const [facts, not]: [Record<string, unknown>, (keyof Facts)[]] = [{}, []];
+  const lent = { ...part, near: undefined, over: overOn(path, part) };
   for (const fact of [...LENT, "over", "near"] as const) {
-    const isLent = fact !== "over" && fact !== "near";
-    const next = user[fact] ?? (isLent ? part[fact] : undefined);
+    const next = user[fact] ?? lent[fact];
     if (next === undefined && box[fact] !== undefined) {
       not.push(fact);
     } else if (next !== undefined && next !== box[fact]) {
@@ -278,6 +296,37 @@ function settle(work: Work, path: string, part: Box, user: Box): void {
   }
   work.set(path, {}, not);
   say(work, path, facts, user.rest ?? part.rest);
+}
+/** What lies on top does that on any other page, too. Only a page itself lies on nothing. */
+const overOn = (path: string, { over }: Box): string | undefined =>
+  over === undefined || !path.includes(".") ? undefined : pageOf(path);
+/**
+ * Whatever lay over another box or stood beside it still does, where both of them are on the same page by now. Such as a
+ * menu at its button.
+ */
+function tieAgain(work: Work, before: Tree): void {
+  // Where a box has taken the place of another one, that one says what was so there.
+  const all = entries(before).filter(({ path }) => !work.given.has(path));
+  for (const { path, box } of all) {
+    const [was, at] = [whole(before, box), work.nowAt(path)];
+    const is = entryAt(work.tree, at)?.box;
+    if (is && (was.over !== undefined || was.near)) {
+      const here = (address: string): readonly string[] => {
+        const to = work.nowAt(address);
+        return pageOf(to) === pageOf(at) && entryAt(work.tree, to) ? [to] : [];
+      };
+      const says = whole(work.tree, is);
+      const [over = says.over] = was.over === undefined ? [] : here(was.over);
+      const near = (was.near ?? []).flatMap((one) => here(one.to).map((to) => ({ ...one, to })));
+      const facts = {
+        ...(over !== undefined && over !== says.over && { over }),
+        ...(near.length > 0 && !isSame(near, says.near) && { near }),
+      };
+      if (Object.keys(facts).length > 0) {
+        work.try({ do: "set", box: at, facts });
+      }
+    }
+  }
 }
 /** A box says these facts, as far as they go together, and whether it takes the rest. */
 function say(work: Work, path: string, facts: Facts, rest: true | undefined): void {

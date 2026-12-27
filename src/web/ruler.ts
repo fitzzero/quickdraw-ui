@@ -2,6 +2,7 @@
 // again would only be a second opinion.
 import type { Part } from "#engine/given";
 import type { Ruler } from "#engine/layout";
+import { hasCursor } from "#web/focus";
 import type { Twin } from "#web/twin";
 
 /** A piece of a line that is drawn on its own: from which letter to which, and where it begins. */
@@ -75,14 +76,16 @@ export function newRuler(twin: Twin): WebRuler {
       return list?.isLong ? list.count : (list?.rows ?? []);
     },
     bar: () => (bar ??= barOf(twin)),
+    scrolled: (part, at) => twin.scrolledTo(part, at),
+    stays: (part, at) => hasCursor(twin.root, twin.elementAt(part, at)),
   };
 }
 /**
- * Where the browser has a box of the page: left, top, width and height, from the corner of that. What is scrolled away
+ * Where the browser has a box: left, top, width and height, from the corner of its page or row. What is scrolled away
  * counts as if it weren't.
  */
-export function placeAt(twin: Twin, at: number): readonly number[] {
-  const { part, zoom } = twin;
+export function placeAt(twin: Twin, part: Part, at: number): readonly number[] {
+  const { zoom } = twin;
   const { cells, scrollers } = part.list;
   const from = twin.elementAt(part, 0).getBoundingClientRect();
   const rect = twin.elementAt(part, at).getBoundingClientRect();
