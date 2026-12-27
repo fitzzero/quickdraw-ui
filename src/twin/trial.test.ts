@@ -137,14 +137,21 @@ it("remembers what somebody has typed and turned, for each row, and also when th
   expect(tryIt().at("Search")["value"]).toBe("");
 });
 
-it("says what a drawing can't do alone, and does nothing for a button without an arrow", () => {
-  const { trial, says, press, onChange } = tryIt();
+it("says what a drawing can't do alone, and when what one presses has no arrow yet", () => {
+  const { trial, says, at, press, draw, onChange } = tryIt();
   press("Send");
   expect(says).toEqual(["Send writes to Store"]);
   // A row leads somewhere, but this button in it doesn't say where.
   press("Row", 0, "Drop");
-  expect([trial.at, says.length]).toEqual(["Home", 1]);
+  expect([trial.at, says]).toEqual(["Home", ["Send writes to Store", '"Drop" has no arrow yet']]);
   expect(onChange).not.toHaveBeenCalled();
+  // A switch turns itself, and a link whose arrow leads to this very page has an arrow already.
+  (at("Row", 0, "Star")["onToggle"] as (on: boolean) => void)(true);
+  draw("add Home.Here: link, last", "add Home.Alone: link, last", "Home.Here -> Home: stays");
+  press("Here");
+  expect(says).toHaveLength(2);
+  press("Alone");
+  expect(says.at(-1)).toBe("Alone has no arrow yet");
 });
 
 it("has enough rows to scroll where a list stands in something that scrolls", () => {

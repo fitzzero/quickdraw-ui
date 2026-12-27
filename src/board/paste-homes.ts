@@ -15,7 +15,7 @@ export interface Home {
   readonly into: string;
   readonly place?: Where;
   /** The state that it's meant for there: the one that somebody looks at, or that of the box that it's a copy of. */
-  readonly state?: string | undefined;
+  readonly state?: Box["onlyIn"];
 }
 /** The box that is selected, the page below the mouse, and which states somebody looks at. */
 export interface Aim {

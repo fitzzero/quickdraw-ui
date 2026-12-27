@@ -119,13 +119,33 @@ it("never changes a chain that it has handed out", () => {
   expect(tree.boxes.at(2)).toEqual({ name: "Three", rest: true });
 });
 
+it("counts both states when onlyIn is said twice or inside states", () => {
+  const { boxes } = drawing({
+    Home: screen({
+      Direct: text("Wait").onlyIn("loading").onlyIn("slow"),
+      List: column.states({
+        loading: { Slow: text("Still here").onlyIn("slow"), Fast: box },
+        filled: { Row: box.many },
+      }),
+    }),
+  });
+  expect(boxes[0]?.inside).toEqual([
+    { name: "Direct", kind: "text", words: "Wait", onlyIn: ["loading", "slow"] },
+    {
+      name: "List",
+      inside: [
+        { name: "Slow", kind: "text", words: "Still here", onlyIn: ["loading", "slow"] },
+        { name: "Fast", onlyIn: "loading" },
+        { name: "Row", many: true, onlyIn: "filled" },
+      ],
+    },
+  ]);
+});
+
 // The compiler refuses nearly all of these. But a dev server strips the types without checking them.
 it("says at once when words don't go together", () => {
   expect(() => column.wide(300).wide(40)).toThrow('"wide" is said twice');
   expect(() => box.turned(-30, "left")).toThrow("turned wants a whole number above 0, not -30");
-  expect(() => column.states({ filled: { Hint: text.onlyIn("empty") } })).toThrow(
-    '"onlyIn" is said twice',
-  );
   // @ts-expect-error: a plain box holds nothing
   expect(() => box({ Hint: text })).toThrow(
     "a box that holds others is a row({ ... }) or a column({ ... })",

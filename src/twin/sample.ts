@@ -3,7 +3,7 @@
 // see: a state, or what lies on top.
 import { whole } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
-import type { Box, Tree } from "#bones/tree";
+import { type Box, statesOf, type Tree } from "#bones/tree";
 
 /** Something that a page can show in more than one way. */
 export interface Choice {
@@ -125,13 +125,15 @@ function rowOf(sampling: Sampling, one: Needed, { key, at }: Around, row: number
   return Object.assign(sampling.give(one, me.at), valuesIn(sampling, one.inside, within(me)), is);
 }
 function stateNow({ tree, picked, states }: Sampling, one: Needed, key: string): Values {
-  const [first] = one.states;
-  if (first === undefined) {
+  if (one.states.length === 0) {
     return {};
   }
   const pick = picked[`${key}/is`];
   const isPicked = pick !== undefined && pick !== true;
-  const is = isPicked ? pick : isAlwaysInOne(tree, one) ? [first] : [];
+  const first = (one.box.inside ?? [])
+    .map((kid) => statesOf(whole(tree, kid)))
+    .find((all) => all.length > 0);
+  const is = isPicked ? pick : isAlwaysInOne(tree, one) ? (first ?? []) : [];
   states.set(one.box, is);
   return { is };
 }

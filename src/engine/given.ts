@@ -2,7 +2,7 @@
 // there right now, and what they say.
 import type { Press, Rows } from "#draw/needs";
 import { type Cell, type Cells, type Scope, wordsOf } from "#engine/page";
-import { isUsed } from "#bones/tree";
+import { isUsed, statesOf } from "#bones/tree";
 
 /** A list of boxes with its values. Every array has a place for each box, by its number. */
 export interface Part {
@@ -98,7 +98,7 @@ function isShown(cells: readonly Cell[], given: readonly unknown[], cell: Cell):
   if (!isGiven(cell, given[at])) {
     return false;
   }
-  if (writtenIn && box.onlyIn !== undefined && !isIn(given[within], box.onlyIn)) {
+  if (writtenIn && !statesOf(box).every((state) => isIn(given[within], state))) {
     return false;
   }
   return (

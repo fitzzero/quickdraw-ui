@@ -56,11 +56,23 @@ const EDITS = ".layer button:not([hidden], [hidden] *)";
 const FIELDS = ".layer :is(input, textarea):not([hidden], [hidden] *)";
 /** Most of it is only words, but a number changes something in each of the fields. */
 const NUMBERS = ["0", "12", "120", "300", "9999", "empty", ""];
+const warmed = new WeakSet<Board["page"]>();
 /** Does anything at all on this board. Says what it was. */
 export async function anyHand(board: Board, dice: Dice, somewhere: () => Point): Promise<Kind> {
   const kind = dice.pick(KINDS);
   await move(board, kind, dice, somewhere);
-  if ((await board.part("over").count()) > 0) {
+  const over = board.part("over");
+  if (!warmed.has(board.page) && (await over.count()) === 0) {
+    const trying = board.bar("Tools").getByRole("button", { name: /^Try(, kept)?$/ });
+    if ((await trying.count()) > 0 && (await trying.getAttribute("aria-pressed")) === "true") {
+      await over
+        .or(board.part("say.on"))
+        .waitFor({ state: "attached", timeout: 400 })
+        .catch(() => undefined);
+    }
+  }
+  if ((await over.count()) > 0) {
+    warmed.add(board.page);
     await tryAny(board, dice);
   }
   return kind;
@@ -77,12 +89,19 @@ async function open(board: Board, dice: Dice): Promise<void> {
     await board.press(page);
   }
 }
+/** Whether the browser still has the history entry that `Trying` pushed for the open page. */
+const hasTryStep = (board: Board): Promise<boolean> =>
+  board.page.evaluate(() => {
+    const state: unknown = history.state;
+    return typeof state === "object" && state !== null && "quickdraw-over" in state;
+  });
 /** The hand has opened a page. So it presses and types whatever is there, and then goes back to the board. */
 async function tryAny(board: Board, dice: Dice): Promise<void> {
   const { page, isFinger } = board;
   const over = board.part("over");
-  const fields = over.getByRole("textbox");
-  for (let k = dice.below(8); k > 0; k--) {
+  const live = board.part("over:not([inert])");
+  const fields = live.getByRole("textbox");
+  for (let k = dice.below(8); k > 0 && (await live.count()) > 0; k--) {
     const count = await fields.count();
     if (count > 0 && dice.next() < 0.3) {
       await fields.nth(dice.below(count)).focus();
@@ -90,14 +109,15 @@ async function tryAny(board: Board, dice: Dice): Promise<void> {
       await page.keyboard.press(dice.pick(["Enter", "Tab"]));
     } else {
       // One of them is the small one that leads back.
-      await pressAny(over.locator("button:visible, a:visible, [data-press]:visible"), dice);
+      await pressAny(live.locator("button:visible, a:visible, [data-press]:visible"), dice);
     }
   }
-  if (!isFinger && (await over.count()) > 0 && dice.next() < 0.3) {
+  if (!isFinger && (await live.count()) > 0 && dice.next() < 0.3 && (await hasTryStep(board))) {
     await page.goBack();
+    await board.rest();
   }
   // Escape closes one thing after the other: a dialog, the list of what else there is to see, and then the page.
-  for (let k = 0; k < 9 && (await over.count()) > 0; k++) {
+  for (let k = 0; k < 9 && (await live.count()) > 0; k++) {
     await page.keyboard.press("Escape");
     await board.rest();
   }
