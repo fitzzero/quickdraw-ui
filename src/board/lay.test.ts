@@ -25,8 +25,17 @@ it("is as big as its screen, and grows with what is in it", () => {
     ...rect,
     high: 1024,
   });
-  // A part of a back end has no screen, so it's as high as what is in it.
+  // A part of a back end has no screen, so it's as high as what is in it, and at least 200 wide.
   expect(rectAt(pageOf("API: service, 300 wide\n  Who: 60 high"), "API").high).toBe(88);
+  expect(rectAt(pageOf("API: service"), "API").wide).toBe(200);
+  const longName = "Customer authentication and billing: service";
+  expect(rectAt(pageOf(longName), "Customer authentication and billing").wide).toBeGreaterThan(240);
+  expect(
+    rectAt(pageOf(`${longName}\n  Key: 60 high`), "Customer authentication and billing").wide,
+  ).toBeGreaterThan(240);
+  expect(
+    rectAt(pageOf("API: service\n  Row: row\n    One: 140 wide\n    Two: 140 wide"), "API").wide,
+  ).toBeGreaterThan(300);
 });
 
 it("is as big as the page that it shows", () => {

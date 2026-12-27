@@ -16,6 +16,8 @@ const PACE = 70;
 const REST = 140;
 /** So long somebody waits at most for the board to come back. */
 const LATEST = 1500;
+/** After so long without the graphics card, somebody has to hear about that. */
+const GONE_AFTER = 1000;
 /** So many times it asks for a place on another canvas, and before each time it waits so much longer. */
 const [TRIES, PAUSE] = [5, 250];
 
@@ -49,6 +51,9 @@ export class Stage {
   /** So many times it has asked for a place on another canvas since somebody has last come back. */
   private refused = 0;
   private isReplacing = false;
+  private lostTimer = 0;
+  private isSaidGone = false;
+  private readonly onGone: ((isGone: boolean) => void) | undefined;
   private readonly signal: AbortSignal;
 
   constructor(
@@ -59,6 +64,7 @@ export class Stage {
       readonly company: Company;
       readonly die: { readonly place: () => void };
       readonly signal: AbortSignal;
+      readonly onGone?: (isGone: boolean) => void;
     },
     paint: Paint,
     before: () => void,
@@ -69,7 +75,12 @@ export class Stage {
       parts.company.others,
       parts.company.voices,
     ];
-    [this.paint, this.die, this.signal] = [paint, parts.die, parts.signal];
+    [this.paint, this.die, this.signal, this.onGone] = [
+      paint,
+      parts.die,
+      parts.signal,
+      parts.onGone,
+    ];
     this.painting = new Painting(paint);
     this.painter = this.newPainter();
     onDensity(() => this.wake(), parts.signal);
@@ -86,11 +97,35 @@ export class Stage {
     const lost = (): void => {
       this.stopWarm();
       this.painter = undefined;
+      if (!this.isAway && !this.isClosed && this.lostTimer === 0 && !this.isSaidGone) {
+        this.lostTimer = window.setTimeout(() => {
+          this.lostTimer = 0;
+          if (!this.painter && !this.isAway && !this.isClosed) {
+            this.sayGone(true);
+          }
+        }, GONE_AFTER);
+      }
     };
     const back = (): void => this.renew(this.paint);
-    const refused = (): void => this.replace();
+    const refused = (): void => {
+      this.stopWarm();
+      this.painter?.close();
+      this.painter = undefined;
+      if (!this.isAway && !this.isClosed && !this.onSeen) {
+        this.sayGone(true);
+      }
+      this.replace();
+    };
     const all = { onLost: now(lost), onBack: now(back), onRefused: now(refused) };
     return new Card(canvas, all, this.signal);
+  }
+  private sayGone(isGone: boolean): void {
+    clearTimeout(this.lostTimer);
+    this.lostTimer = 0;
+    if (isGone !== this.isSaidGone) {
+      this.isSaidGone = isGone;
+      this.onGone?.(isGone);
+    }
   }
   /**
    * A browser can refuse to give a canvas its place back. On a busy machine, Firefox does that now and then, and that one
@@ -118,9 +153,14 @@ export class Stage {
       canvas.remove();
     }
     first.after(fresh);
+    this.painter?.close();
+    this.painter = undefined;
     [this.canvas, this.card] = [fresh, this.cardOf(fresh)];
     this.renew(this.paint);
     if (!this.painter) {
+      if (!this.isAway && !this.isClosed) {
+        this.sayGone(true);
+      }
       this.replace();
     }
   }
@@ -138,6 +178,9 @@ export class Stage {
     } else {
       this.painter = this.newPainter();
     }
+    if (this.painter) {
+      this.sayGone(false);
+    }
     this.wake();
   }
   wake(): void {
@@ -148,6 +191,7 @@ export class Stage {
   }
   close(): void {
     this.isClosed = true;
+    clearTimeout(this.lostTimer);
     this.stopWarm();
     cancelAnimationFrame(this.asked);
     this.painting.close();
@@ -157,6 +201,7 @@ export class Stage {
   /** Nobody sees the board from here on. */
   sleep(): void {
     this.isAway = true;
+    this.sayGone(false);
     this.stopWarm();
     cancelAnimationFrame(this.asked);
     this.asked = 0;

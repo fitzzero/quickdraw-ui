@@ -69,6 +69,9 @@ it("says how large each box is, and what makes it so large", () => {
   expect(says(laid, "Page.List")).toEqual(["366 fills", expect.stringMatching(/ takes the rest$/)]);
   expect(says(laid, "Page.List.Card.Words")[1]).toMatch(/ fills$/);
   expect(says(laid, "Page")).toEqual(["390", "844"]);
+  const part = pageOf("Orders: service\n  Key: 60 high");
+  expect(says(part, "Orders")).toEqual(["200 as its content", "88 as its content"]);
+  expect(tryAll(part, "Orders")).toBeGreaterThan(3);
   // What isn't there for a kind has no place in the editor.
   expect(about(laid, "Page.Photo")).toMatchObject({ isSpoken: false, isRow: undefined });
   expect(about(laid, "Page.Bar")).toMatchObject({ isRow: true, stands: ["fill", "start"] });

@@ -284,3 +284,47 @@ test("an open question is only there from the front, and a mouse at rest means w
   }
   expect(board.errors).toEqual([]);
 });
+
+test("fits a page that somebody else adds or moves in sight while looking from the side, and still returns to where one began", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 2000, height: 800 });
+  const [ada, ben] = await Board.together(page, PAGE);
+  // Step back once so there is room beside Page in Ada's front window.
+  await ada.button("Further away").click();
+  await ada.rest();
+  const began = await ada.where("Page");
+  await press(ada, 2);
+  await expectSide(ada, "left");
+
+  // Ben adds a second page right inside the area Ada had in sight before turning.
+  await page.evaluate(() => {
+    const { seats } = window as unknown as {
+      seats: { page: string; at: number; send: (sent: object) => Promise<unknown> }[];
+    };
+    const [, his] = seats;
+    void his?.send({
+      id: "ben-second",
+      page: his.page,
+      at: his.at,
+      changes: [{ do: "add", box: { name: "Second", kind: "screen", wide: 390, high: 844 } }],
+    });
+  });
+  await expect.poll(async () => (await ada.kept()).text).toContain("Second: screen");
+
+  // Turning to the next face fits the board as it is now (both Page and Second stay in Ada's window),
+  // and returning to the front still lands at the exact place where Ada began.
+  await press(ada, 3);
+  await expectSide(ada, "right");
+  for (const name of ["Page", "Second"]) {
+    const rect = await ada.where(name);
+    expect(rect.x, name).toBeGreaterThan(10);
+    expect(rect.x + rect.wide, name).toBeLessThan(990);
+    expect(rect.y, name).toBeGreaterThan(40);
+    expect(rect.y + rect.high, name).toBeLessThan(770);
+  }
+  await press(ada, "tip");
+  await expectSide(ada, "front");
+  expect(await ada.where("Page")).toEqual(began);
+  expect([...ada.errors, ...ben.errors]).toEqual([]);
+});

@@ -2,8 +2,8 @@
 import { expect, it } from "vitest";
 import type { Change } from "#bones/act";
 import type { Beside } from "#board/wire";
-import type { Rect } from "#board/rect";
-import { lookAt, onPane, type Pane, type View } from "#board/view";
+import { common, type Rect } from "#board/rect";
+import { lookAt, onPane, type Pane, rectOnPane, type View } from "#board/view";
 import { arrowsIn, type Lying, touchedBy, watch, watchPoint, whereIs } from "#board/whereabouts";
 
 const [WIDE, HIGH] = [390, 844];
@@ -169,4 +169,23 @@ it("goes only as far as it takes for a point of the empty board, and no nearer",
   expect(x).toBeGreaterThan(1250);
   expect(x).toBeLessThan(1376);
   expect(watchPoint(next, PANE, [5000, 100])).toBe(next);
+});
+
+it("moves a watched page or point out from under the die", () => {
+  for (const wide of [1280, 1000]) {
+    const pane: Pane = { wide, high: 800, top: 86, bottom: 26, side: 24 };
+    const die: Rect = { x: wide - 108, y: 696, wide: 96, high: 92 };
+    const third = page(1120, 0);
+    const start = lookAt(pane, { x: 0, y: -30, wide: 1510, high: 874 });
+    expect(common(rectOnPane(start, pane, third), die)).toBeGreaterThan(0);
+    const seen = watch(start, pane, [third], die);
+    expect(common(rectOnPane(seen, pane, third), die)).toBe(0);
+    expect(watch(seen, pane, [third], die)).toBe(seen);
+
+    const corner = [1480, 820] as const;
+    const pointed = watchPoint(start, pane, corner, die);
+    const [px, py] = onPane(pointed, pane, corner);
+    expect(px <= die.x - 40 || py <= die.y - 40).toBe(true);
+    expect(watchPoint(pointed, pane, corner, die)).toBe(pointed);
+  }
 });
