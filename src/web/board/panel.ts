@@ -235,18 +235,19 @@ export class Panel {
     }
   }
   /**
-   * Asks something that one press answers, for as long as it's worth asking. What the board has just said comes first. With
-   * keys, one can answer right away.
+   * Asks something that one press answers, for as long as it's worth asking. It comes with a press, so whatever the board has
+   * said before that is old by now. With keys, one can answer right away.
    */
   private ask(asked: Asked | undefined): void {
     const { says, does } = this.asked ?? {};
     this.asked = asked;
-    if (this.isSaying || (asked?.says === says && asked?.does === does)) {
-      return;
-    }
-    this.rest();
-    if (says === undefined && this.isByKeys) {
-      this.answer.focus({ preventScroll: true });
+    if (asked && says === undefined) {
+      this.hush();
+      if (this.isByKeys) {
+        this.answer.focus({ preventScroll: true });
+      }
+    } else if (!this.isSaying && (asked?.says !== says || asked?.does !== does)) {
+      this.rest();
     }
   }
   private show(what: string, asked?: Asked): void {

@@ -51,7 +51,8 @@ function sizeOf(surface: Surface, path: string): { readonly wide: number; readon
 /** For as long as `names` are selected. */
 function askAbout(surface: Surface, parts: readonly string[], names: readonly string[]): void {
   surface.ears.ask?.(() => questionFor(surface, parts, names));
-  surface.ears.refresh();
+  // One sees the boxes that it's about.
+  surface.ears.wake();
 }
 function questionFor(
   surface: Surface,
