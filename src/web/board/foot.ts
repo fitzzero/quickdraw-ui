@@ -17,7 +17,7 @@ export function zoomTo(surface: Surface, zoom: number): void {
   const { pane } = surface;
   const { x, y, wide, high } = clearIn(pane);
   const middle = [x + wide / 2, y + high / 2] as const;
-  surface.goTo(pinned(pane, zoom, surface.pointAt(middle), middle));
+  surface.goTo(pinned(pane, zoom, surface.pointAt(middle), surface.flat(middle)));
 }
 export const zoomBy = (surface: Surface, isNearer: boolean): void => {
   const { goal, view } = surface;

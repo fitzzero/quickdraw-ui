@@ -2,10 +2,11 @@
 // the board painter turns small lines into gray bars, and then nothing.
 import { labelOf, type Lettering, linesOn, ROOM } from "#board/labels";
 import type { BoardRuler, Line } from "#board/letters";
+import { slabFor } from "#board/stands-out";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Pen } from "#engine/part";
-import type { Shapes } from "#engine/shape";
+import type { Rect, Shapes } from "#engine/shape";
 import type { Color, Skin } from "#skin/skin";
 import { inContext } from "#web/context";
 import type { Letters } from "#web/letters/letters";
@@ -16,6 +17,8 @@ export const faded = (color: Color, part: number): Color =>
 
 /** So much too large or too small a name may get on the way to another zoom, and then it's about to be noticed. */
 const OFF = Math.log(1.2);
+/** From the side, the zoom is worked out from others. Then it can be the same one, but for the last digits. */
+const NOTHING = 1e-9;
 /** For which zoom names are drawn on the way to this goal: a bit ahead, so that they stay right for longer. */
 function onTheWay(names: number, zoom: number, goal: number): number {
   const way = Math.sign(goal - names);
@@ -50,7 +53,7 @@ export class Ink implements Pen {
    */
   setZoom(zoom: number, isZooming: boolean, goal = this.zoom): boolean {
     const next = isZooming && this.zoom > 0 ? onTheWay(this.zoom, zoom, goal) : zoom;
-    if (this.zoom === next) {
+    if (Math.abs(this.zoom - next) < next * NOTHING) {
       return false;
     }
     this.zoom = next;
@@ -84,6 +87,9 @@ export class Ink implements Pen {
       const said = inContext(words, from, to, false);
       this.store.put({ words: said, letters, ink: color }, { x, y, place }, shapes);
     }
+  }
+  slab(part: Part, cell: Cell): Rect {
+    return slabFor(part, cell, this.ruler, this.goal);
   }
   name(part: Part, cell: Cell, shapes: Shapes): void {
     const label = labelOf(part, cell, { ...this.lettering, isHeld: this.isHeld });

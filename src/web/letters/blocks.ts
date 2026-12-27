@@ -9,13 +9,20 @@ import type { Table } from "#web/letters/table";
 export interface Layer {
   readonly shapes: Shapes;
   readonly place: number;
+  /**
+   * From the side, the shapes of a page stand above the board, each of them as high as it says. All pages follow each
+   * other, and whatever else there is lies flat below them or over them.
+   */
+  readonly isPage?: boolean;
+  /** Something flat behind the pages can still lie at this height between their layers. */
+  readonly height?: number;
 }
 
 export class Blocks {
   private readonly letters: Letters;
   private readonly instances: Table;
   private readonly boxes: Table;
-  private readonly builder: BlockBuilder;
+  readonly builder: BlockBuilder;
   private known = new WeakMap<Shapes, Block>();
   /** From here on, both tables are free. */
   private end = 0;

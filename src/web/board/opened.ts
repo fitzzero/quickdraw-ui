@@ -57,14 +57,10 @@ export class Opened {
       onRoom: () => this.resize(),
     });
     this.company.paint(this.paint.colors);
-    this.stage = new Stage(
-      panel.canvas,
-      surface,
-      { field, company: this.company, signal },
-      this.paint,
-      () => this.before(),
-    );
-    panel.paint(this.paint.tint);
+    const die = panel.addDie(surface, signal, () => field.finish());
+    const parts = { field, company: this.company, signal, die };
+    this.stage = new Stage(panel.canvas, surface, parts, this.paint, () => this.before());
+    panel.paint(this.paint);
     // The bars first, because they take some of the room away.
     this.refresh();
     this.resize();
@@ -91,6 +87,13 @@ export class Opened {
   /** Right before a picture. */
   private before(): void {
     const { surface, company, hands, panel } = this;
+    const { act } = surface;
+    if (hands.field.isOpen || (act && !act.isLooking)) {
+      // Whoever types or draws does that from the front.
+      surface.turning.goToFront();
+    }
+    // Bubbles look for free places as if it were the front. So from the side, nobody sees them.
+    panel.board.classList.toggle("aside", surface.camera !== undefined);
     // Whoever follows somebody sees what those do, from the first page on.
     this.hasLooked ||= company.following.whom !== undefined || lookFirst(surface);
     hands.step();
@@ -102,7 +105,7 @@ export class Opened {
   }
   private renew(): void {
     this.paint = this.newPaint(this.panel.gauge);
-    this.panel.paint(this.paint.tint);
+    this.panel.paint(this.paint);
     this.company.paint(this.paint.colors);
     this.surface.renew(this.paint);
     this.stage.renew(this.paint);
@@ -116,9 +119,9 @@ export class Opened {
       this.refresh();
     }
     panel.bars.fit(wide);
-    panel.fitCorners();
-    const { top, bottom } = panel.covered;
     const { covered } = company.voices;
+    panel.fitCorners(covered.right);
+    const { top, bottom } = panel.covered;
     const isNarrow = wide < NARROW;
     // Where the tools don't stand at the top, what stands above a page stays clear of the upper corners.
     const signs = wide < WIDE && panel.corner.offsetHeight > 0 ? 32 : 0;

@@ -1,8 +1,9 @@
 // The pins of the open thread: a round sign at the corner of each box that it points at. Nothing on the board says that
 // there are other threads.
 import { nameIn } from "#bones/address";
-import { where } from "#web/board/commands";
+import { faceOf } from "#web/board/aim-aside";
 import { put } from "#web/board/put";
+import { seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
 export interface Pinned {
@@ -65,13 +66,18 @@ export class Pins {
   }
   /** Brings them to their boxes. It's called with each picture. */
   place(): void {
+    const { surface } = this;
     const taken = new Map<string, number>();
     for (const { pinned, sign } of this.all) {
       const { on } = pinned;
-      const box = where(this.surface, on);
+      const box = seenRect(surface, on);
       const before = taken.get(on) ?? 0;
       taken.set(on, before + 1);
-      const at = box && [box.x + box.wide - before * STEP, box.y].map(Math.round);
+      const beside = (before * STEP) / surface.view.zoom;
+      // From the side, a box stands above the board, and its pins with it.
+      const at =
+        box &&
+        surface.seen([box.x + box.wide - beside, box.y], faceOf(surface, on)).map(Math.round);
       const transform = at ? `translate(${at.join("px, ")}px)` : "scale(0)";
       if (sign.style.transform !== transform) {
         sign.style.transform = transform;

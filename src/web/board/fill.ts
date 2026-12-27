@@ -1,14 +1,13 @@
 // What stands in the three bars of a board right now, and beside what that of the selection does.
-import { rectOnPane } from "#board/view";
-import { wordsSeen } from "#web/board/arrow-words";
 import { Bars } from "#web/board/bars";
 import type { Clipboard } from "#web/board/clipboard";
-import { itemsOf, where } from "#web/board/commands";
+import { itemsOf } from "#web/board/commands";
 import type { Field } from "#web/board/field";
 import { footOf, inOne, inPercent } from "#web/board/foot";
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 import { toolsOf } from "#web/board/toolbar";
+import { whereSelected } from "#web/board/where-selected";
 
 export function fill(bars: Bars, surface: Surface, field: Field, clipboard: Clipboard): void {
   const { pane, act, tools, talk } = surface;
@@ -35,16 +34,4 @@ export function place(bars: Bars, surface: Surface): void {
   const { picked, pane, view } = surface;
   bars.place(whereSelected(surface), picked?.includes(".") === false, pane);
   bars.foot.tell("zoom", inPercent(view.zoom));
-}
-/** Where one sees what is selected, in the window: a box, a sentence, or the words of an arrow. */
-function whereSelected(surface: Surface): ReturnType<typeof where> {
-  const { picked, noted, led, view, pane, sentences } = surface;
-  if (picked !== undefined) {
-    return where(surface, picked);
-  }
-  if (led !== undefined) {
-    return wordsSeen(surface).get(led);
-  }
-  const words = noted && sentences.from(view.zoom).find(({ id }) => id === noted)?.rect;
-  return words ? rectOnPane(view, pane, words) : undefined;
 }

@@ -113,6 +113,10 @@ export class Tools {
   get isSelecting(): boolean {
     return this.chosen === SELECT;
   }
+  /** Whether nothing is drawn with it. So one can do that from each side. */
+  get isLooking(): boolean {
+    return ["push", "select", "say"].includes(this.chosen.does);
+  }
   /** Whether somebody may draw, or only look. */
   let(canDraw: boolean): void {
     this.canDraw = canDraw;

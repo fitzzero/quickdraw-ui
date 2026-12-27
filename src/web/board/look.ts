@@ -66,7 +66,7 @@ export function look(surface: Surface, at: string): void {
   const sheet = surface.sheetNamed(at.split(".")[0]);
   const whole = at === "all" ? wholeOf(surface) : undefined;
   if (whole) {
-    surface.goTo(whole);
+    surface.goToSee(whole);
   } else if (sheet) {
     surface.visit(sheet);
   }

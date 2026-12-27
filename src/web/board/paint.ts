@@ -4,7 +4,7 @@ import { type BoardRuler, newRuler, type Widths } from "#board/letters";
 import { type Ink, inked } from "#skin/ink";
 import { type Color, inDark, inLight, type Skin } from "#skin/skin";
 import type { Measure } from "#web/board/aim";
-import { boardSkin, colorsIn, type Tint, tintOf } from "#web/board/tint";
+import { boardSkin, colorsIn, type Sides, sidesOf, type Tint, tintOf } from "#web/board/tint";
 import { titleLetters } from "#web/board/titles";
 import { newWidths } from "#web/widths";
 
@@ -12,7 +12,10 @@ import { newWidths } from "#web/widths";
 export const READABLE = 5;
 
 export interface Paint {
+  readonly isDark: boolean;
   readonly skin: Skin;
+  /** What one sees of a slab from the side. */
+  readonly sides: Sides;
   readonly tint: Tint;
   /** Those of whoever else is there. Nobody gets one that is 0. */
   readonly colors: readonly Color[];
@@ -38,7 +41,8 @@ export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement, ink?: 
   const wideOf = newWidths();
   const tint = tintOf(own, isDark);
   return {
-    ...{ skin: own, tint, colors: colorsIn(isDark, tint.hand) },
+    ...{ isDark, skin: own, tint, colors: colorsIn(isDark, tint.hand) },
+    sides: sidesOf(tint, isDark),
     ...{ gauge, wideOf, light: (density) => onSheet(newPaint(skin, false, gauge, ink), density) },
     ...{ ruler: newRuler(wideOf), density: window.devicePixelRatio },
   };

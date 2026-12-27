@@ -1,11 +1,12 @@
 // One picture of the board: its ground, the pages that can be seen, and what a hand is doing over them.
+import type { Camera } from "#board/turn";
 import { Dots } from "#web/board/dots";
 import { Ink } from "#web/board/ink";
 import { Over } from "#web/board/over";
 import type { Paint } from "#web/board/paint";
+import { PaintingAside } from "#web/board/painting-aside";
 import { clipOf, type Seen } from "#web/board/seen";
 import { Spread } from "#web/board/spread";
-import type { Surface } from "#web/board/surface";
 import { Letters } from "#web/letters/letters";
 import type { BoardPainter } from "#web/letters/painter";
 
@@ -15,29 +16,32 @@ export class Painting {
   private readonly spread = new Spread();
   private readonly dots = new Dots();
   private readonly paint: Paint;
+  private readonly aside: PaintingAside;
 
   constructor(paint: Paint) {
     this.paint = paint;
     this.letters = new Letters(paint.gauge, paint.density);
     this.ink = new Ink(paint.ruler, this.letters, paint.skin);
+    const { spread, dots, letters, ink } = this;
+    const { places } = spread.composer;
+    this.aside = new PaintingAside({
+      ...{ spread, dots },
+      layPages: (seen) => spread.layOut(seen, paint, ink),
+      over: (shapes, seen, height) =>
+        new Over({ shapes, places }, paint, letters, ink, seen, height),
+    });
   }
 
-  /** One moment later. Says whether anything of the ground is still on its way. */
-  step({ act, hand }: Pick<Surface, "act" | "hand">, milliseconds: number): boolean {
-    // Whoever only pushes the board has nothing to tell the others.
-    return this.dots.glow.step(act?.tells && hand, milliseconds);
+  /** One moment later. Says whether the light around a hand is still on its way. */
+  step(...now: Parameters<Dots["glow"]["step"]>): boolean {
+    return this.dots.glow.step(...now);
   }
   draw(painter: BoardPainter, seen: Seen, over: (over: Over) => void): void {
     const { spread, dots, paint, letters, ink } = this;
     const { composer } = spread;
-    const { view, pane, sheets, isZooming, goal } = seen;
-    if (ink.setZoom(view.zoom, isZooming, goal)) {
-      for (const { drawn } of sheets) {
-        drawn.moves = -1;
-      }
-    }
+    const { view, pane } = seen;
+    this.begin(seen);
     const { density, tint } = paint;
-    composer.clear();
     const { x, y, all } = dots.layOut(view, pane, tint);
     const clip = clipOf(pane, density);
     const place = composer.places.add(x * density, y * density, density, clip, true);
@@ -50,6 +54,30 @@ export class Painting {
     const { shapes, places } = composer;
     const [wide, high] = [Math.round(pane.wide * density), Math.round(pane.high * density)];
     painter.paint({ layers, shapes, places, wide, high, ground: tint.ground });
+  }
+  drawAside(
+    painter: BoardPainter,
+    seen: Seen,
+    camera: Camera,
+    mark: Parameters<PaintingAside["layOut"]>[3],
+  ): void {
+    const { paint, spread, aside } = this;
+    const { density, tint } = paint;
+    this.begin(seen);
+    const { shapes, places } = spread.composer;
+    const frame = aside.layOut(seen, camera, paint, mark);
+    const [wide, high] = [seen.pane.wide, seen.pane.high].map((size) =>
+      Math.round(size * density),
+    ) as [number, number];
+    painter.paint({ ...frame, shapes, places, wide, high, ground: tint.ground });
+  }
+  private begin({ view, isZooming, goal, sheets, share = 1 }: Seen): void {
+    if (this.ink.setZoom(view.zoom / share, isZooming, goal && goal / share)) {
+      for (const { drawn } of sheets) {
+        drawn.moves = -1;
+      }
+    }
+    this.spread.composer.clear();
   }
   close(): void {
     this.letters.close();

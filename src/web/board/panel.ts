@@ -1,8 +1,10 @@
 // The parts of a board that are HTML: the canvas, its bars, the upper corners, a hint, and a line for what somebody has
 // to read. They stand in a shadow root of their own.
 import { Bars } from "#web/board/bars";
+import { Die } from "#web/board/die";
+import type { Paint } from "#web/board/paint";
 import { STYLE, WIDE } from "#web/board/style";
-import { type Tint, writeTint } from "#web/board/tint";
+import { writeTint } from "#web/board/tint";
 
 /** So long one can read what the board says, and so long for each letter when it says more than that. */
 const [LONG, EACH] = [3200, 60];
@@ -27,6 +29,8 @@ export class Panel {
   private readonly saying = document.createElement("div");
   /** The upper corner at the left. It's the app's. */
   private readonly start = document.createElement("div");
+  /** The lower corner at the right. It turns the board. */
+  private die: Die | undefined;
   /** What lies the highest of all that nobody types in. */
   private below: HTMLElement = this.hint;
   /** What stands there for as long as it's true, once the rest has been read. */
@@ -96,9 +100,11 @@ export class Panel {
     const { visualViewport: seen } = window;
     return seen ? Math.min(height, seen.offsetTop + seen.height - top) : height;
   }
-  /** The left corner takes only as much of a narrow window as the right one leaves. */
-  fitCorners(): void {
-    this.board.style.setProperty("--end", `${this.corner.offsetWidth}px`);
+  /** The left corner takes only as much of a narrow window as the right one leaves. `right` is what a panel covers. */
+  fitCorners(right: number): void {
+    const { style } = this.board;
+    style.setProperty("--end", `${this.corner.offsetWidth}px`);
+    style.setProperty("--right", `${right}px`);
   }
   /** So many pixels further up the lower bars stand, along with their panels. */
   lift(by: number): void {
@@ -121,8 +127,16 @@ export class Panel {
   addAbove(element: HTMLElement): void {
     this.board.insertBefore(element, this.saying);
   }
-  paint(tint: Tint): void {
-    writeTint(this.board, tint);
+  /** It has a corner as the others do. So the panels of the bars lie over it. */
+  addDie(...how: ConstructorParameters<typeof Die>): Die {
+    const die = new Die(...how);
+    this.die = die;
+    this.corner.after(die.element);
+    return die;
+  }
+  paint(paint: Pick<Paint, "tint" | "isDark">): void {
+    writeTint(this.board, paint.tint);
+    this.die?.paint(paint);
   }
   /** Lines in gray, in the middle of an empty board. */
   suggest(...lines: readonly string[]): void {

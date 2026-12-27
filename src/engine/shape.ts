@@ -6,8 +6,10 @@
 // painter rounds.
 import type { Color } from "#skin/skin";
 
-/** Numbers for each shape: x, y, wide, high | u, v | place, kind | round, line | fill | edge */
+/** Numbers for each shape: x, y, wide, high | u, v, or thick | place, kind and height | round, line | fill | edge */
 export const SHAPE = 9;
+/** So many bits of the number behind `place` say the kind. One more says whether it's a label, and the rest how high. */
+export const KIND_BITS = 3;
 export const BOX = 0;
 export const PICTURE = 1;
 /** A box with a cross from corner to corner. */
@@ -48,6 +50,8 @@ export interface Paint {
   readonly isCrossed?: boolean;
   /** It has no edge. Over so many pixels as `line` says, its color gets weaker until there is nothing left of it. */
   readonly isSoft?: boolean;
+  /** It's a slab, and one sees its sides from the side. This is how thick it is, in whole pixels of the page. */
+  readonly thick?: number;
 }
 /** Round dots in rows. One of them stands where their place begins. */
 export interface Dotted {
@@ -80,18 +84,26 @@ export class Shapes {
   count = 0;
   /** How often it has begun anew. As long as this and `count` are the same, all of it is. */
   turn = 0;
+  /**
+   * So high above the board stands whatever comes from here on, in whole pixels of the page. From the front, nobody
+   * sees that.
+   */
+  height = 0;
+  /** And it's only the name of a box, on its edge. From some sides, those are in the way. */
+  isLabel = false;
   constructor(room = 16) {
     const memory = new ArrayBuffer(room * SHAPE * 4);
     this.floats = new Float32Array(memory);
     this.words = new Uint32Array(memory);
   }
   clear(): void {
-    this.count = 0;
+    [this.count, this.height, this.isLabel] = [0, 0, false];
     this.turn++;
   }
   box({ x, y, wide, high }: Rect, paint: Paint): void {
-    const { place, fill, edge = 0, line = 0, round = 0, isCrossed, isSoft } = paint;
-    const at = this.next(x, y, wide, high, place, isSoft ? SOFT : isCrossed ? CROSSED : BOX);
+    const { place, fill, edge = 0, line = 0, round = 0, thick = 0 } = paint;
+    const at = this.next(x, y, wide, high, place, kindOf(paint));
+    this.words[at + 4] = thick;
     this.words[at + 6] = pair(Math.round(round * PARTS), Math.round(line * PARTS));
     this.words[at + 7] = fill;
     this.words[at + 8] = edge;
@@ -141,7 +153,8 @@ export class Shapes {
     floats[at + 2] = wide;
     floats[at + 3] = high;
     words.fill(0, at + 4, at + SHAPE);
-    words[at + 5] = pair(place, kind);
+    const above = (this.height << 1) | (this.isLabel ? 1 : 0);
+    words[at + 5] = pair(place, kind | (above << KIND_BITS));
     return at;
   }
   private grow(more: number): void {
@@ -156,5 +169,7 @@ export class Shapes {
     this.words.set(before);
   }
 }
+const kindOf = ({ isCrossed, isSoft }: Paint): number =>
+  isSoft ? SOFT : isCrossed ? CROSSED : BOX;
 /** Two whole numbers below 65,536 in one. */
 const pair = (low: number, high: number): number => ((low & 0xffff) | (high << 16)) >>> 0;

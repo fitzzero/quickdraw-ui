@@ -1,6 +1,7 @@
 // Draws the board, one picture for each frame in which something has changed. In between it does nothing.
 import type { Company } from "#web/board/company";
 import type { Field } from "#web/board/field";
+import { markAside } from "#web/board/mark-aside";
 import { mark } from "#web/board/marks";
 import { type Paint, READABLE } from "#web/board/paint";
 import { Painting } from "#web/board/painting";
@@ -20,6 +21,7 @@ export class Stage {
   private readonly field: Field;
   private readonly others: Company["others"];
   private readonly voices: Company["voices"];
+  private readonly die: { readonly place: () => void };
   /** Called before each picture. */
   private readonly before: () => void;
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -40,6 +42,7 @@ export class Stage {
     parts: {
       readonly field: Field;
       readonly company: Company;
+      readonly die: { readonly place: () => void };
       readonly signal: AbortSignal;
     },
     paint: Paint,
@@ -51,7 +54,7 @@ export class Stage {
       parts.company.others,
       parts.company.voices,
     ];
-    this.paint = paint;
+    [this.paint, this.die] = [paint, parts.die];
     this.painting = new Painting(paint);
     this.painter = this.newPainter();
     onDensity(() => this.wake(), parts.signal);
@@ -124,8 +127,10 @@ export class Stage {
     this.before();
     const { surface, painter, canvas, paint } = this;
     const { pane } = surface;
-    const moves = [this.moveView(passed), this.glide(passed), this.others.step(passed)];
-    moves.push(this.painting.step(surface, passed));
+    const moves = [
+      ...[this.moveView(passed), this.glide(passed), this.others.step(passed)],
+      ...[surface.turning.step(passed), this.shine(passed)],
+    ];
     if (surface.view.zoom !== this.zoom) {
       this.zoom = surface.view.zoom;
       this.restsAt = time + REST;
@@ -134,16 +139,14 @@ export class Stage {
     this.voices.place();
     this.field.place();
     this.others.place();
+    this.die.place();
     const [wide, high] = [pane.wide, pane.high].map((size) => Math.round(size * paint.density));
     if (wide && high && (canvas.width !== wide || canvas.height !== high)) {
       [canvas.width, canvas.height] = [wide, high];
     }
     const isZooming = time < this.restsAt && this.hasDrawn;
     if (painter?.isReady()) {
-      this.painting.draw(painter, this.seen(isZooming), (over) => {
-        this.others.mark(over);
-        mark(over, surface, this.field, paint.skin.words);
-      });
+      this.draw(painter, isZooming);
       this.hasDrawn = true;
     }
     if (moves.includes(true) || isZooming || this.isWaiting) {
@@ -151,6 +154,21 @@ export class Stage {
     } else if (painter) {
       this.warm(painter);
     }
+  }
+  private draw(painter: BoardPainter, isZooming: boolean): void {
+    const { surface, field, painting } = this;
+    const { words } = this.paint.skin;
+    const { camera } = surface;
+    if (camera) {
+      painting.drawAside(painter, this.seen(isZooming), camera, (beside, pane) => {
+        surface.within(pane, () => markAside(beside, surface, field, words));
+      });
+      return;
+    }
+    painting.draw(painter, this.seen(isZooming), (over) => {
+      this.others.mark(over);
+      mark(over, surface, field, words);
+    });
   }
   /** What a hand does isn't worked out yet, or the painter still makes its program or sharp letters. */
   private get isWaiting(): boolean {
@@ -161,11 +179,17 @@ export class Stage {
     );
   }
   private seen(isZooming: boolean): Parameters<Painting["draw"]>[1] {
-    const { view, pane, sheets, act, goal, ahead } = this.surface;
+    const { view, pane, sheets, act, goal, ahead, turning } = this.surface;
     const all = act?.held ? [...sheets.all, act.held] : sheets.all;
-    return { view, pane, sheets: all, isZooming, goal: (goal ?? ahead)?.zoom };
+    const { share } = turning;
+    return { view, pane, sheets: all, isZooming, goal: (goal ?? ahead)?.zoom, share };
   }
 
+  /** Whoever only pushes the board, or turns it, has nothing to tell the others, and throws no light. */
+  private shine(passed: number): boolean {
+    const { act, hand } = this.surface;
+    return this.painting.step(act?.tells && hand, passed);
+  }
   /** The view goes to where it should be. Says whether it's still on its way. */
   private moveView(passed: number): boolean {
     const { surface } = this;

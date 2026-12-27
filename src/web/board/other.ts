@@ -2,11 +2,11 @@
 // what they are pulling. Their names are HTML and lie over the board, and the rest is painted with it.
 import type { Point } from "#board/rect";
 import type { Follow } from "#board/strokes";
-import { onPane } from "#board/view";
 import type { Hand, Who } from "#board/wire";
 import type { Color } from "#skin/skin";
 import { css } from "#twin/color";
 import { seenRect } from "#web/board/aim";
+import { faceOf } from "#web/board/aim-aside";
 import { nameAgain } from "#web/board/mark-picked";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
@@ -72,7 +72,6 @@ export class Other {
   /** Brings the names to where they belong in the window. */
   place(color: Color): void {
     const { by, hand, at, surface, rect, tag } = this;
-    const { view, pane } = surface;
     // An agent that waits points at nothing.
     const isResting = by.isAgent && (hand.does === "waits" || hand.does === "thinks");
     const isFresh = !isResting && performance.now() - this.when < QUIET;
@@ -84,8 +83,9 @@ export class Other {
     if (words && words.textContent !== says) {
       words.textContent = says;
     }
-    put(this.pointer, at && isPointing ? onPane(view, pane, at) : undefined, color);
-    put(tag, isNamed ? onPane(view, pane, [rect.x + rect.wide, rect.y]) : undefined, color);
+    put(this.pointer, at && isPointing ? surface.seen(at) : undefined, color);
+    const corner = isNamed && surface.seen([rect.x + rect.wide, rect.y], faceOf(surface, hand.box));
+    put(tag, corner || undefined, color);
   }
   /** Paints what they have selected, and what they are pulling. */
   mark(over: Over, color: Color): void {

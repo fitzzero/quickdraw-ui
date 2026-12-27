@@ -1,6 +1,6 @@
 // The pages that lie on the board: how each of them is laid out, where it lies, and what one sees of it
 // while something in it is on its way.
-import type { Sized } from "#board/arrange";
+import { arrange, type Sized } from "#board/arrange";
 import { isShort, type Laid, layPage, type Means, numberOf, rectOf } from "#board/lay";
 import { holds, type Point, type Rect } from "#board/rect";
 import type { Follow } from "#board/strokes";
@@ -9,6 +9,7 @@ import { type Box, entriesOf, isSame, type Tree } from "#bones/tree";
 import type { Cell } from "#engine/page";
 import { type Drawn, newDrawn } from "#engine/part";
 import { Glide } from "#web/board/glide";
+import type { Sentences } from "#web/board/sentences";
 
 /** One page. */
 export interface Sheet {
@@ -132,6 +133,19 @@ export class Sheets {
       sheet.place = place;
     }
   }
+}
+/** All that is on the board goes to its place. `places` has those that somebody has given to pages. */
+export function putAll(
+  sheets: Sheets,
+  sentences: Sentences,
+  places: Iterable<readonly [name: string, at: Point]>,
+): void {
+  const found = arrange(
+    [...sheets.sizes, ...sentences.sizes],
+    new Map([...places, ...sentences.places]),
+  );
+  sheets.put(found);
+  sentences.put(found, sheets.all.map(rectOn));
 }
 function sheetOf(tree: Tree, box: Box, means: Means, isNew: boolean, was?: Sheet): Sheet {
   const parts = partsIn(tree, box);

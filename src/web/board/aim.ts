@@ -71,20 +71,22 @@ export interface Measure {
 const FAR = 2;
 /** Nor from where nobody can read any more what is in it, however wide it is. */
 const LEGIBLE = 0.22;
+export const isFar = (sheet: Sheet, zoom: number, { least }: Pick<Reach, "least">): boolean =>
+  zoom < LEGIBLE || rectOn(sheet).wide * zoom < least.wide * FAR;
 export function targetAt(
   surface: Surface,
   at: Point,
-  { near, least, room, bar, below }: Reach,
+  reach: Reach,
   { lettering, titles }: Measure,
 ): Target | undefined {
+  const { near, least, room, bar, below } = reach;
   const { sheets } = surface;
   const { zoom } = surface.view;
   const point = surface.pointAt(at);
-  const isFar = (sheet: Sheet): boolean =>
-    zoom < LEGIBLE || rectOn(sheet).wide * zoom < least.wide * FAR;
-  const farPage = (reach: number): Target | undefined => {
-    const sheet = surface.sheetAt(point, reach);
-    return sheet && isFar(sheet)
+  const isOff = (sheet: Sheet): boolean => isFar(sheet, zoom, reach);
+  const farPage = (by: number): Target | undefined => {
+    const sheet = surface.sheetAt(point, by);
+    return sheet && isOff(sheet)
       ? { sheet, path: sheet.name, isThing: true, isFar: true }
       : undefined;
   };
@@ -100,16 +102,16 @@ export function targetAt(
   const aim = { reach: near / zoom, least: name, room: box, bar: bar / zoom };
   for (const [k, sheet] of [...sheets.all.entries()].reverse()) {
     const inPage: Point = [point[0] - sheet.at[0], point[1] - sheet.at[1]];
-    const found = isFar(sheet) ? undefined : under(sheet.laid, inPage, { ...lettering, zoom }, aim);
+    const found = isOff(sheet) ? undefined : under(sheet.laid, inPage, { ...lettering, zoom }, aim);
     if (found) {
       return { sheet, ...found };
     }
     const title = titleAt(names[k] ?? [], at, near);
     if (title) {
-      return { sheet, path: title.path, isThing: true, isName: true, isFar: isFar(sheet) };
+      return { sheet, path: title.path, isThing: true, isName: true, isFar: isOff(sheet) };
     }
   }
-  const short = sheets.all.find((sheet) => !isFar(sheet) && isBelow(sheet, point, below / zoom));
+  const short = sheets.all.find((sheet) => !isOff(sheet) && isBelow(sheet, point, below / zoom));
   return short ? { sheet: short, path: short.name, isThing: false } : farPage(near / zoom);
 }
 /** The number of the sentence at this point of the window, as one sees it from here. */

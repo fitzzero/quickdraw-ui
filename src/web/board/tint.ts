@@ -35,6 +35,22 @@ export function tintOf({ paper, kinds, over }: Skin, isDark: boolean): Tint {
     ...{ top: over?.fill ?? ground, rim: over?.edge ?? ring },
   };
 }
+/** What one sees of a slab from the side: its color, and how light each of its sides is. */
+export interface Sides {
+  readonly side: Color;
+  readonly shades: readonly [left: number, right: number, top: number, bottom: number];
+}
+/** The sides are in the color of the lines, or nearly. The light comes from above and a bit from the left. */
+export const sidesOf = ({ edge, soft, raised }: Tint, isDark: boolean): Sides =>
+  isDark
+    ? { side: mixed(edge, soft, 0.22), shades: [0.9, 0.62, 1.25, 0.92] }
+    : { side: mixed(edge, raised, 0.16), shades: [0.96, 0.86, 1.06, 0.84] };
+/** So much of the second color in the first one. */
+const mixed = (one: Color, two: Color, share: number): Color =>
+  [24, 16, 8].reduce((sum, by) => {
+    const [from, to] = [(one >>> by) & 255, (two >>> by) & 255];
+    return sum + Math.round(from + (to - from) * share) * 2 ** by;
+  }, 255);
 /**
  * The colors of whoever else is there. In the light they're dark enough for light letters on them, and in the dark the
  * other way round.

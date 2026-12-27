@@ -1,0 +1,100 @@
+import { expect, it } from "vitest";
+import type { Point } from "#board/rect";
+import { Dice } from "#board/robot";
+import {
+  cameraFor,
+  flatAt,
+  FRONT,
+  LONG,
+  nearest,
+  onTheWay,
+  paneFrom,
+  shareAfter,
+  type Turn,
+  turned,
+  TURNS,
+  within,
+} from "#board/turn";
+import type { Pane } from "#board/view";
+
+const DESK: Pane = { wide: 1910, high: 956, top: 46, bottom: 78, side: 24 };
+const PHONE: Pane = { wide: 390, high: 844, top: 38, bottom: 72, side: 10 };
+const BOTH = [DESK, PHONE];
+/** Higher than any page that somebody draws. */
+const TOP = 300;
+const anyTurn = (dice: Dice): Turn => within([dice.from(-70, 70), dice.from(-70, 70)]);
+const anyPoint = (dice: Dice, { wide, high }: Pane): Point => [
+  dice.from(0, wide),
+  dice.from(0, high),
+];
+
+it("finds the way back from each point, layer and turn", () => {
+  const dice = new Dice(4);
+  for (let k = 0; k < 1000; k++) {
+    const pane = BOTH[k % 2] as Pane;
+    const [camera, at, height] = [
+      cameraFor(anyTurn(dice), pane),
+      anyPoint(dice, pane),
+      dice.from(0, TOP),
+    ];
+    const [x, y] = turned(camera, pane, flatAt(camera, pane, at, height), height);
+    expect(Math.hypot(x - at[0], y - at[1])).toBeLessThan(1e-6);
+  }
+});
+
+it("is the flat board from the front, and never far from it right beside that", () => {
+  const dice = new Dice(5);
+  for (let k = 0; k < 200; k++) {
+    const pane = BOTH[k % 2] as Pane;
+    const at = anyPoint(dice, pane);
+    expect(turned(cameraFor(FRONT, pane), pane, at)).toEqual([...at]);
+    expect(cameraFor(FRONT, pane).rise).toBe(0);
+    const camera = cameraFor([0.1, -0.1], pane);
+    const [x, y] = turned(camera, pane, at, TOP * camera.rise);
+    expect(Math.hypot(x - at[0], y - at[1])).toBeLessThan(4);
+  }
+});
+
+it("looks at each layer from above, wherever on the board that is", () => {
+  const dice = new Dice(6);
+  for (let k = 0; k < 1000; k++) {
+    const pane = BOTH[k % 2] as Pane;
+    const camera = cameraFor(anyTurn(dice), pane);
+    // The eye is above the highest layer. So a line from there meets higher layers before it meets lower ones.
+    expect(camera.eye[2]).toBeGreaterThan(TOP);
+    // And nothing that one sees is behind the eye.
+    for (const at of [
+      [0, 0],
+      [pane.wide, 0],
+      [0, pane.high],
+      [pane.wide, pane.high],
+    ] as const) {
+      const [x, y] = flatAt(camera, pane, at);
+      const away = camera.right[2] * (x - pane.wide / 2) + camera.down[2] * (y - pane.high / 2);
+      expect(1 + away).toBeGreaterThan(0.1);
+    }
+  }
+});
+
+it("has all in the flat window that one sees", () => {
+  const dice = new Dice(7);
+  for (let k = 0; k < 500; k++) {
+    const pane = BOTH[k % 2] as Pane;
+    const camera = cameraFor(anyTurn(dice), pane);
+    const flat = paneFrom(camera, pane, TOP);
+    const [x, y] = flatAt(camera, pane, anyPoint(dice, pane), dice.from(0, TOP));
+    expect(Math.abs(x - pane.wide / 2)).toBeLessThanOrEqual(flat.wide / 2);
+    expect(Math.abs(y - pane.high / 2)).toBeLessThanOrEqual(flat.high / 2);
+  }
+});
+
+it("clicks into the nearest view, and gets there in time", () => {
+  for (const turn of TURNS) {
+    expect(nearest([turn[0] + 5, turn[1] - 6])).toBe(turn);
+  }
+  const [from, to] = [TURNS[1] as Turn, TURNS[3] as Turn];
+  expect(onTheWay(from, to, shareAfter(0))).toEqual([...from]);
+  expect(onTheWay(from, to, shareAfter(LONG))).toBe(to);
+  // Whoever wants less motion gets there at once.
+  expect(onTheWay(from, to, shareAfter(Number.POSITIVE_INFINITY))).toBe(to);
+});

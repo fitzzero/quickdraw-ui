@@ -7,8 +7,11 @@ import { Pan } from "#web/board/pan";
 import type { Desk, Find, Press } from "#web/board/press";
 import { cursorOf } from "#web/board/stretch";
 import type { Surface } from "#web/board/surface";
+import { Swing } from "#web/board/swing";
 import { arrowFrom, take } from "#web/board/take";
 
+/** Pushes the board. */
+export const push = (surface: Surface, at: Point): Act => new Pan(surface, surface.pointAt(at));
 /**
  * `to` is where the hand has gone since it went down. Nothing comes back when that is nothing with this tool. Then it's
  * still a press, however far it goes.
@@ -21,12 +24,13 @@ export function pulled(
   find: Find,
 ): Act | undefined {
   const { tool, target, at } = press;
-  const pan = (): Act => new Pan(surface, surface.pointAt(at));
   switch (tool.does) {
     case "push":
-      return pan();
+      return push(surface, at);
     case "select":
-      return take(press, surface, desk, find) ?? pan();
+      return surface.camera
+        ? new Swing(surface, at)
+        : (take(press, surface, desk, find) ?? push(surface, at));
     case "page":
     case "make":
       return pullOut(press, to, surface, desk);
@@ -51,12 +55,14 @@ export function hoveredBy(press: Press, surface: Surface): string | undefined {
       return undefined;
   }
 }
-export function cursorFor({ tool, edges, led, isDot }: Press, { canDraw }: Surface): string {
+export function cursorFor({ tool, edges, led, isDot }: Press, surface: Surface): string {
   switch (tool.does) {
     case "push":
       return "grab";
-    case "select":
-      return edges.length > 0 ? cursorOf(edges) : led || isDot ? "pointer" : canDraw ? "" : "grab";
+    case "select": {
+      const free = surface.canDraw && !surface.camera ? "" : "grab";
+      return edges.length > 0 ? cursorOf(edges) : led || isDot ? "pointer" : free;
+    }
     case "say":
       return "pointer";
     default:

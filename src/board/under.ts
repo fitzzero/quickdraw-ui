@@ -84,7 +84,7 @@ function handleOf({ rect }: Label, box: Rect, { reach, least }: Aim): Rect {
 const isRepeated = (laid: Laid, cell: Cell): boolean =>
   pathOf(laid.page, cell.at) !== takenAs(laid, cell);
 /** What stands in a part that is used again can't be taken alone. So that's the whole part. */
-function takenAs({ page, tree }: Laid, cell: Cell): string {
+export function takenAs({ page, tree }: Laid, cell: Cell): string {
   const path = pathOf(page, cell.at);
   return entryAt(tree, path) || cell.up < 0
     ? path

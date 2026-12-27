@@ -235,7 +235,8 @@ test("a thread that is open costs nothing while nobody does anything, nor while 
     JSON.stringify({ n: 0, text: "Page: screen, 390 x 844\n  Dragon: 200 high\n", beside: {} }),
   );
   await page.goto("/board/index.html");
-  await page.locator("canvas").click();
+  // The first one is the board. The other one is only the die.
+  await page.locator("canvas").first().click();
   await page.keyboard.press("/");
   await page.keyboard.type("Is this right?");
   await page.keyboard.press("Enter");

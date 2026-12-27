@@ -1,5 +1,6 @@
 // What one sees of the board in one picture, and where in the window that is.
 import { end, type Rect } from "#board/rect";
+import type { Camera } from "#board/turn";
 import { onPane, type Pane, type View } from "#board/view";
 import type { Clip } from "#engine/places";
 import type { Sheet } from "#web/board/sheets";
@@ -12,6 +13,10 @@ export interface Seen {
   readonly isZooming: boolean;
   /** The zoom that this is going to end with, when the view goes somewhere by itself. */
   readonly goal?: number | undefined;
+  /** How much smaller all of it is because somebody looks from the side. The names of boxes get smaller along with it. */
+  readonly share?: number | undefined;
+  /** Somebody looks from the side. Then the window here is a flat one, and all is in it that one sees from there. */
+  readonly camera?: Camera | undefined;
 }
 export const clipOf = ({ wide, high }: Pane, density: number): Clip => ({
   ...{ left: 0, top: 0, right: wide * density, bottom: high * density, round: 0 },
