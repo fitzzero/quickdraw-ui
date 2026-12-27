@@ -12,6 +12,8 @@ import type {
 
 /** What a box starts with. A "part" repeats another box. */
 type Start = Kind | "box" | "row" | "column" | "part";
+/** What can be on. */
+type Turning = "button" | "link" | "toggle";
 
 declare const drawn: unique symbol;
 /** What the types know about a box: its start, facts such as "to Ask", and what is inside it. */
@@ -82,14 +84,35 @@ interface Words<K extends Start, F extends string, H extends boolean>
   /** An arrow to a box of this drawing: `.to("Ask", "opens")`. Where a link leads, code says. */
   to<const A extends string>(box: A, does?: string): Next<K, F | `to ${A}`, H>;
 }
+/** What can also follow a button, a link, a field or a toggle. */
+interface Usable<K extends Start, F extends string, H extends boolean> {
+  /** It's there, but nobody can use it. So code has nothing to give for it. */
+  readonly disabled: Next<K, F | "disabled", H>;
+}
+/** And what can follow a button, a link or a toggle. */
+interface Turned<K extends Start, F extends string, H extends boolean> {
+  /**
+   * A toggle that is on. Without this, it's off. For a button or a link: it's the one that somebody has chosen, such as
+   * the tab one is on. In a page, code can say something else.
+   */
+  readonly on: Next<K, F, H>;
+}
 /** The chain after one more word. */
 type Next<K extends Start, F extends string, H extends boolean> = K extends "screen"
   ? Page<F>
   : H extends true
-    ? Holder<K, F>
+    ? K extends "field"
+      ? FieldWith<F>
+      : K extends Turning
+        ? ControlWith<K, F>
+        : Holder<K, F>
     : K extends "part"
       ? Part<F>
-      : Plain<K, F>;
+      : K extends "field"
+        ? PlainField<F>
+        : K extends Turning
+          ? Control<K, F>
+          : Plain<K, F>;
 
 interface Holds<K extends Start, F extends string> {
   /** What is inside, in its order. */
@@ -105,9 +128,9 @@ export interface Holder<K extends Start, F extends string = never>
 
 interface Turns<K extends Start, F extends string> {
   /** It holds boxes, from left to right. */
-  readonly row: Holder<K, F>;
+  readonly row: Next<K, F, true>;
   /** It holds boxes, from top to bottom. */
-  readonly column: Holder<K, F>;
+  readonly column: Next<K, F, true>;
 }
 /**
  * A sentence in the place of what stands in the brackets. V is in it, because the compiler learns
@@ -125,13 +148,26 @@ export interface Plain<K extends Start, F extends string = never>
     nothing: V extends string ? Instead<V, NoWords<K>> : Instead<V, NoBoxes<K>>,
   ): V extends string ? Plain<K, F> : Drawn<K, F, V>;
 }
+/** A button, a link or a toggle that holds nothing, and one that holds boxes. */
+export interface Control<K extends Turning, F extends string>
+  extends Plain<K, F>, Usable<K, F, false>, Turned<K, F, false> {}
+export interface ControlWith<K extends Turning, F extends string>
+  extends Holder<K, F>, Usable<K, F, true>, Turned<K, F, true> {}
+/** The same for a field. That's never on. */
+export interface PlainField<F extends string>
+  extends Plain<"field", F>, Usable<"field", F, false> {}
+export interface FieldWith<F extends string> extends Holder<"field", F>, Usable<"field", F, true> {}
+
 /** A kind, which can show words. */
 export interface Says<K extends Start> extends Words<K, never, false>, Turns<K, never> {
   /** What the screen says. Without words here, code gives them. */
   <const V extends string | Boxes>(
     words: V extends string ? V : Instead<V, NoBoxes<K>>,
-  ): V extends string ? Plain<K, "says"> : Drawn<K, never, V>;
+  ): V extends string ? Next<K, "says", false> : Drawn<K, never, V>;
 }
+/** The same for what somebody can use. */
+export interface SaysUsed<K extends Start> extends Says<K>, Usable<K, never, false> {}
+export interface SaysTurned<K extends Start> extends SaysUsed<K>, Turned<K, never, false> {}
 /** A part used again. */
 export interface Part<F extends string> extends Words<"part", F, false> {
   (nothing: typeof NOTHING_OWN): Part<F>;
