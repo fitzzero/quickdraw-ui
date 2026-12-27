@@ -1,10 +1,11 @@
 // Where somebody is on a board: what they have just drawn, or what their hand is about. An agent has no hand to
 // speak of, so only its strokes say where it is. And the view in which one sees that.
+import { now as addressNow } from "#board/follow";
 import { end, meet, type Point, type Rect, spanOf } from "#board/rect";
 import { clearIn, lookAt, onPane, type Pane, type View } from "#board/view";
 import type { Hand, Stroke, Who } from "#board/wire";
 import type { Change } from "#bones/act";
-import { around, join, nameIn } from "#bones/address";
+import { around, arrowName, arrowNow, join, nameIn } from "#bones/address";
 import type { Arrow } from "#bones/tree";
 
 /** Pages and sentences, by the names that `arrange` has for them, or a point of the empty board. */
@@ -79,6 +80,20 @@ function pagesIn(changes: readonly Change[]): readonly string[] {
     }
   }
   return [...pages];
+}
+/** The arrows that changes have drawn, by the names that these have after the last one. */
+export function arrowsIn(changes: readonly Change[]): readonly string[] {
+  let names: readonly string[] = [];
+  for (const one of changes) {
+    if ("arrow" in one) {
+      const others = names.filter((name) => name !== arrowName(one.arrow));
+      names = one.do === "connect" ? [...others, arrowName(one.arrow)] : others;
+    } else if (one.do !== "add") {
+      const moved = new Map([[one.box, addressAfter(one) ?? one.box]]);
+      names = names.map((name) => arrowNow(name, (path) => addressNow(path, moved)));
+    }
+  }
+  return names;
 }
 /** Where the box of a change is after it. One that is gone is nowhere. */
 function addressAfter(one: Exclude<Change, { readonly arrow: Arrow }>): string | undefined {

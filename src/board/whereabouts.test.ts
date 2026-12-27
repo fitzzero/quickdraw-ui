@@ -4,7 +4,7 @@ import type { Change } from "#bones/act";
 import type { Beside } from "#board/wire";
 import type { Rect } from "#board/rect";
 import { lookAt, onPane, type Pane, type View } from "#board/view";
-import { type Lying, touchedBy, watch, watchPoint, whereIs } from "#board/whereabouts";
+import { arrowsIn, type Lying, touchedBy, watch, watchPoint, whereIs } from "#board/whereabouts";
 
 const [WIDE, HIGH] = [390, 844];
 const page = (x: number, y: number): Rect => ({ x, y, wide: WIDE, high: HIGH });
@@ -36,6 +36,24 @@ it("knows the pages of every kind of change, by the names that they have afterwa
   expect(touched([{ do: "move", box: "Home.List", into: "" }])).toEqual(["Home", "List"]);
   expect(touched([{ do: "connect", arrow }])).toEqual(["Done", "Home"]);
   expect(touched([{ do: "disconnect", arrow }])).toEqual(["Done", "Home"]);
+});
+
+it("knows the arrows that a stroke has drawn, by the names that they have afterwards", () => {
+  const connect = { do: "connect", arrow } as const;
+  expect(arrowsIn([connect])).toEqual(["Home.Save -> Done"]);
+  // With other words it's still the same one.
+  const other = { do: "connect", arrow: { ...arrow, does: "opens" } } as const;
+  expect(arrowsIn([connect, other])).toEqual(["Home.Save -> Done"]);
+  expect(arrowsIn([connect, { do: "disconnect", arrow }])).toEqual([]);
+  // Its page gets another name, or its button goes somewhere else.
+  expect(arrowsIn([connect, { do: "rename", box: "Home", name: "Start" }])).toEqual([
+    "Start.Save -> Done",
+  ]);
+  expect(arrowsIn([connect, { do: "move", box: "Home.Save", into: "Chat" }])).toEqual([
+    "Chat.Save -> Done",
+  ]);
+  expect(arrowsIn([{ do: "add", box: { name: "Box" } }, connect])).toEqual(["Home.Save -> Done"]);
+  expect(arrowsIn([{ do: "set", box: "Home.List", facts: { high: 40 } }])).toEqual([]);
 });
 
 it("goes along when a page gets another name, and forgets one that is gone at the end", () => {

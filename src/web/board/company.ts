@@ -45,7 +45,7 @@ export class Company {
     });
     surface.strokes.drew = (stroke) => {
       this.following.drew(stroke);
-      this.others.films.drew(stroke);
+      this.others.drew(stroke);
     };
     // Whoever does something here has seen enough. It does what it always does, too.
     panel.board.addEventListener("pointerdown", () => this.others.films.finish(), {

@@ -25,16 +25,28 @@ const LEAST = 26;
 export const TAB = 6;
 const BETWEEN = 8;
 
+type Named = Pick<Sheet, "name" | "glide" | "tops">;
 /** Nothing comes back for a page that is too small, or out of sight. */
 export function titlesOf(
-  { name, at, glide, tops }: Pick<Sheet, "name" | "at" | "glide" | "tops">,
+  sheet: Named & Pick<Sheet, "at">,
   view: View,
   pane: Pane,
   wideOf: (words: string) => number,
 ): readonly Title[] {
-  const [x, y] = onPane(view, pane, at);
-  const room = roomFor(glide) * view.zoom;
-  if (room < LEAST || x > pane.wide || x + room < 0 || y < 0 || y - 30 > pane.high) {
+  const [x, y] = onPane(view, pane, sheet.at);
+  const room = roomFor(sheet.glide) * view.zoom;
+  const isOut = x > pane.wide || x + room < 0 || y < 0 || y - 30 > pane.high;
+  return isOut ? [] : titlesAbove(sheet, view.zoom, wideOf, [x, y]);
+}
+/** The same wherever the page is. Without a place, they count from its upper left corner. */
+export function titlesAbove(
+  { name, glide, tops }: Named,
+  zoom: number,
+  wideOf: (words: string) => number,
+  [x, y]: Point = [0, 0],
+): readonly Title[] {
+  const room = roomFor(glide) * zoom;
+  if (room < LEAST) {
     return [];
   }
   const titles: Title[] = [];
