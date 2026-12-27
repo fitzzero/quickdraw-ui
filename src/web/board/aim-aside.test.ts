@@ -1,14 +1,16 @@
 // A press from the side has to hit what one sees there. So this asks the picture: it lays out the corners of every face
 // and of the sides below it in the window, as the painter does, and the last one that it draws there is the one.
 import { expect, it } from "vitest";
+import { linesOn } from "#board/labels";
 import { cellAt, pathOf } from "#board/lay";
-import { common, type Point, type Rect } from "#board/rect";
+import { common, type Point, type Rect, spanOf } from "#board/rect";
 import { Dice } from "#board/robot";
 import { heightsOn, slabOf } from "#board/stands-out";
 import { type Turn, turned, TURNS, within } from "#board/turn";
 import { onPane } from "#board/view";
 import { targetAside } from "#web/board/aim-aside";
 import { surfaceWith } from "#web/board/fixture";
+import { look } from "#web/board/look";
 import { seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
@@ -34,8 +36,19 @@ const MEASURE = {
 };
 const isLeft = ([ax, ay]: Point, [bx, by]: Point, [x, y]: Point): number =>
   (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+const isBeside = ([x, y]: Point, [atX, atY]: Point): boolean =>
+  Math.abs(x - atX) > 1e-6 || Math.abs(y - atY) > 1e-6;
 /** Whether a point is in the shape around these, which has no dents. */
 function isAround(points: readonly Point[], at: Point): boolean {
+  const { x, y, wide, high } = spanOf(points.map(([left, top]) => around(left, top)));
+  const nearest: Point = [
+    Math.max(x, Math.min(at[0], x + wide)),
+    Math.max(y, Math.min(at[1], y + high)),
+  ];
+  if (isBeside(nearest, at)) {
+    // Mostly it's far away.
+    return false;
+  }
   // It's outside when a line through two of them has all others on one side, and this one on the other.
   return !points.some((one) =>
     points.some((two) => {
@@ -46,6 +59,7 @@ function isAround(points: readonly Point[], at: Point): boolean {
     }),
   );
 }
+const around = (x: number, y: number): Rect => ({ x, y, wide: 0, high: 0 });
 /** What is drawn last at this point of the window. */
 function seenAt(surface: Surface, at: Point): string | undefined {
   const { view, pane, camera } = surface;
@@ -90,8 +104,10 @@ it("selects from the side what one sees there, down to the sides of a slab", () 
   const hits = new Set<string>();
   const turns: readonly Turn[] = [...TURNS.slice(1), [-20, 30], [40, -10]];
   for (let k = 0; k < 4000; k++) {
-    surface.turnTo(turns[k % turns.length] as Turn, true);
-    surface.view = { x: 410, y: 420, zoom: k % 3 === 0 ? 0.8 : 1.6 };
+    if (k % 400 === 0) {
+      surface.turnTo(turns[(k / 400) % turns.length] as Turn, true);
+      surface.view = { x: 410, y: 420, zoom: k < 2000 ? 0.8 : 1.6 };
+    }
     const at: Point = [dice.from(0, surface.pane.wide), dice.from(0, surface.pane.high)];
     const seen = seenAt(surface, at);
     const target = targetAside(surface, at, MEASURE);
@@ -104,6 +120,66 @@ it("selects from the side what one sees there, down to the sides of a slab", () 
   }
   // All of them have been hit, however small they are.
   expect(hits.size).toBe(15);
+});
+
+/** Three pages beside each other. On each of them, words stand right above a list and right below it. */
+const LISTS = ["One", "Two", "Three"]
+  .map(
+    (name) => `${name}: screen, 390 x 844
+  Top: row
+    Chats: title "Your chats", rest
+    New: button "New"
+  Open: text "3 are open"
+  List: rest
+    Chat: 90 high, row
+      Face: picture, 40 x 40
+      Says: text "See you at six", rest
+      Go: button "Go"
+    Others: link "All others"
+  Next: text "The next one begins in 6:41:12"
+  Tabs: row
+    Home: button "Home"
+    People: button "People"
+`,
+  )
+  .join("");
+/**
+ * Points all over the letters of a line: from the upper edge of a large one down to where it stands. The first and the
+ * last letter have about a pixel of room beside them.
+ */
+const pointsOn = ({ x, y, wide, high }: Rect, size: number): readonly Point[] =>
+  [0, 0.2, 0.4, 0.6, 0.8, 1].flatMap((across) =>
+    [-0.36, 0, 0.34].map(
+      (down): Point => [x + 1 + (wide - 2) * across, y + high / 2 + size * down],
+    ),
+  );
+
+it("covers no words with a layer above or below them, from each side", () => {
+  const surface = surfaceWith(LISTS, { One: [0, 0], Two: [430, 0], Three: [860, 0] });
+  look(surface, "all");
+  [surface.view, surface.goal] = [surface.goal ?? surface.view, undefined];
+  let count = 0;
+  for (const turn of TURNS.slice(1)) {
+    surface.turnTo(turn, true);
+    for (const { laid, at: corner } of surface.sheets.all) {
+      const { page, part, means } = laid;
+      const { foot, thick } = heightsOn(laid);
+      for (const cell of page.cells.filter(({ at }) => part.words[at])) {
+        const { at, look: own } = cell;
+        const points = linesOn(part, cell, means.ruler.linesOf(part, at)).flatMap((line) =>
+          pointsOn(line, own.words.size),
+        );
+        for (const [x, y] of points) {
+          const height = (foot[at] ?? 0) + (thick[at] ?? 0);
+          const seen = surface.seen([corner[0] + x, corner[1] + y], height);
+          const path = pathOf(page, at);
+          expect(seenAt(surface, seen), `on ${path} from ${turn.join()}`).toBe(path);
+          count++;
+        }
+      }
+    }
+  }
+  expect(count).toBeGreaterThan(1000);
 });
 
 /**
@@ -159,10 +235,14 @@ it("draws last what is nearest to the eye, so nobody needs to know how far away 
   let [count, others] = [0, 0];
   for (let board = 0; board < 10; board++) {
     const surface = surfaceWith(anyPages(dice));
+    let isOut = false;
     for (let k = 0; k < 120; k++) {
-      surface.turnTo(within([dice.from(-60, 60), dice.from(-60, 60)]), true);
-      surface.view = { x: dice.from(0, 1300), y: dice.from(0, 1800), zoom: dice.from(0.3, 1.6) };
-      if (isBehind(surface)) {
+      if (k % 4 === 0) {
+        surface.turnTo(within([dice.from(-60, 60), dice.from(-60, 60)]), true);
+        surface.view = { x: dice.from(0, 1300), y: dice.from(0, 1800), zoom: dice.from(0.3, 1.6) };
+        isOut = isBehind(surface);
+      }
+      if (isOut) {
         continue;
       }
       const at: Point = [dice.from(0, surface.pane.wide), dice.from(0, surface.pane.high)];

@@ -4,6 +4,7 @@ import { type Laid, layPage, numberOf } from "#board/lay";
 import { heightsOn } from "#board/stands-out";
 import { readText } from "#bones/text";
 import type { Tree } from "#bones/tree";
+import { STEP } from "#engine/heights";
 
 const TEXT = `Chats: screen, 390 x 844
   Head: 64 high, row
@@ -39,23 +40,23 @@ it("lets a box stand out when an arrow begins at it, but no whole page", () => {
   const chats = layPage(read(TEXT), "Chats", MEANS);
   expect(standing(chats, "Chats")).toEqual([0, 8]);
   expect(standing(chats, "Chats.Head")).toEqual([8, 14]);
-  expect(standing(chats, "Chats.List")).toEqual([22, 8]);
+  expect(standing(chats, "Chats.List")).toEqual([STEP, 8]);
 });
 
 it("counts an arrow from a part wherever that is used", () => {
   const chats = layPage(read(TEXT), "Chats", MEANS);
   for (const name of ["First", "Second"]) {
-    expect(standing(chats, `Chats.List.${name}`)).toEqual([44, 8]);
-    expect(standing(chats, `Chats.List.${name}.More`)).toEqual([52, 14]);
+    expect(standing(chats, `Chats.List.${name}`)).toEqual([STEP * 2, 8]);
+    expect(standing(chats, `Chats.List.${name}.More`)).toEqual([STEP * 2 + 8, 14]);
   }
   // Now it begins at the whole part, and then at only one of those that repeat it.
   const all = layPage(read(TEXT.replace("Row.More ->", "Row ->")), "Chats", MEANS);
-  expect(standing(all, "Chats.List.First")).toEqual([30, 14]);
-  expect(standing(all, "Chats.List.Second")).toEqual([30, 14]);
-  expect(standing(all, "Chats.List.First.More")).toEqual([58, 8]);
+  expect(standing(all, "Chats.List.First")).toEqual([STEP + 8, 14]);
+  expect(standing(all, "Chats.List.Second")).toEqual([STEP + 8, 14]);
+  expect(standing(all, "Chats.List.First.More")).toEqual([STEP * 2 + 14, 8]);
   const one = layPage(read(TEXT.replace("Row.More ->", "Chats.List.Second ->")), "Chats", MEANS);
-  expect(standing(one, "Chats.List.First")).toEqual([44, 8]);
-  expect(standing(one, "Chats.List.Second")).toEqual([30, 14]);
+  expect(standing(one, "Chats.List.First")).toEqual([STEP * 2, 8]);
+  expect(standing(one, "Chats.List.Second")).toEqual([STEP + 8, 14]);
 });
 
 it("stays the same object until something on the page stands out or doesn't any more", () => {
@@ -70,5 +71,5 @@ it("stays the same object until something on the page stands out or doesn't any 
   const less = { ...tree, arrows: [] };
   const now = heightsOn({ ...chats, tree: less });
   expect(now).not.toBe(before);
-  expect(now.foot[numberOf(chats.page, "Chats.Head")]).toBe(22);
+  expect(now.foot[numberOf(chats.page, "Chats.Head")]).toBe(STEP);
 });

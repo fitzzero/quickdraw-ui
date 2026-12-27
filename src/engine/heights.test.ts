@@ -2,7 +2,10 @@ import { expect, it } from "vitest";
 import { MEANS } from "#board/fixture";
 import { layPage } from "#board/lay";
 import { readText } from "#bones/text";
-import { heightsOf } from "#engine/heights";
+import { heightsOf, STEP } from "#engine/heights";
+
+/** The upper face of a layer that stands on the page itself. What somebody can press stands right on it. */
+const FACE = STEP + 8;
 
 /** Where each box of a page begins, and how thick it is, by its name. `pressed` are names as well. */
 function heights(
@@ -24,7 +27,8 @@ it("makes a layer of each box that holds others, one step above the one that it'
     Inner: 40 x 40
   Free: 200 high
 `);
-  expect(found).toMatchObject({ Home: [0, 8], Head: [22, 8], Inner: [44, 8], Free: [22, 8] });
+  expect(found).toMatchObject({ Home: [0, 8], Head: [STEP, 8], Free: [STEP, 8] });
+  expect(found["Inner"]).toEqual([STEP * 2, 8]);
 });
 
 it("lets everything stand out that somebody can press, right from the box that it's in", () => {
@@ -42,9 +46,11 @@ it("lets everything stand out that somebody can press, right from the box that i
 `,
     "Card",
   );
-  expect(found).toMatchObject({ Save: [30, 14], Name: [30, 8], Sound: [30, 8], More: [30, 8] });
+  expect(found).toMatchObject({ Save: [FACE, 14], Name: [FACE, 8] });
+  expect(found).toMatchObject({ Sound: [FACE, 8], More: [FACE, 8] });
   // What is in it lies on its upper face, like in any other box.
-  expect(found).toMatchObject({ Card: [8, 14], Face: [22, 0], Room: [22, 8], Free: [44, 8] });
+  expect(found).toMatchObject({ Card: [8, 14], Face: [8 + 14, 0] });
+  expect(found).toMatchObject({ Room: [STEP, 8], Free: [STEP * 2, 8] });
 });
 
 it("lets all else lie flat on the box that it's in", () => {
@@ -55,7 +61,7 @@ it("lets all else lie flat on the box that it's in", () => {
     Says: text "Hello"
     Thing: model, 40 x 40
 `);
-  expect(found).toMatchObject({ Name: [8, 0], Face: [30, 0], Says: [30, 0], Thing: [30, 0] });
+  expect(found).toMatchObject({ Name: [8, 0], Face: [FACE, 0], Says: [FACE, 0], Thing: [FACE, 0] });
 });
 
 it("doesn't count boxes that only put others in order", () => {
@@ -73,7 +79,7 @@ it("believes the drawing, and nothing in a thick box sinks into it", () => {
     Save: button "Save"
   Thing: model, 200 high, 30 thick
 `);
-  expect(found).toMatchObject({ Block: [22, 60], Save: [82, 14], Thing: [8, 30] });
+  expect(found).toMatchObject({ Block: [STEP, 60], Save: [STEP + 60, 14], Thing: [8, 30] });
 });
 
 it("keeps what lies over a page clear above it", () => {
@@ -84,6 +90,6 @@ it("keeps what lies over a page clear above it", () => {
     Yes: button "Yes"
 `);
   const [foot = 0] = found["Ask"] ?? [];
-  expect(foot).toBeGreaterThanOrEqual(30 + 14 + 22);
+  expect(foot).toBeGreaterThanOrEqual(FACE + 14 + STEP);
   expect(found["Yes"]?.[0]).toBe(foot + 8);
 });

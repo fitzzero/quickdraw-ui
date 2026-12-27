@@ -4,8 +4,11 @@
 import { isPart, isUsed } from "#bones/tree";
 import { type Cell, type Cells, isLifted } from "#engine/page";
 
-/** From the foot of one layer to the foot of the next, in pixels of the page. */
-export const STEP = 22;
+/**
+ * From the foot of one layer to the foot of the next, in pixels of the page. With four more, a slab covers words that
+ * stand right beside it.
+ */
+export const STEP = 18;
 /** How thick a layer is, and also a field, a switch and a link. A button stands out further. */
 const [THICK, BUTTON] = [8, 14];
 /** A shape has room for no more than that. */
