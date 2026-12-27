@@ -8,7 +8,9 @@
 
 **Commit messages** are [conventional](https://www.conventionalcommits.org): `feat:`, `fix:`, `docs:`, `refactor:`, `chore:`.
 
-**The changelog:** when your change makes a difference to an app that uses the package, add a line to [CHANGELOG.md](CHANGELOG.md) under `## [Unreleased]`.
+**The changelog:** when your change makes a difference to an app that uses the package, write that into a file of its own, `changes/<short-name>.md`, as one line or a few: `- **What it is.** What changes for an app.` So two pull requests never conflict there. Whoever cuts a release runs `bun run changes` on its branch, and that puts all of them into [CHANGELOG.md](CHANGELOG.md).
+
+**Sizes:** each part has a budget in `size-limits.json`, with room. Touch it only when it's used up, and say why in the pull request. The summary of the `check` job says how much larger or smaller each part got.
 
 **Nobody publishes.** The package isn't on npm yet, and `"private": true` in `package.json` makes sure of it.
 
