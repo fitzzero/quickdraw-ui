@@ -13,7 +13,7 @@
         margin: 0;
         overflow: hidden;
         overscroll-behavior: none;
-        background: light-dark(#e3e7f1, #0c0b11);
+        background: light-dark(#ebe8e1, #0a0b0d);
       }
       #board {
         position: fixed;
@@ -30,8 +30,8 @@
         font:
           14px/20px system-ui,
           sans-serif;
-        color: light-dark(#1b2440, #e3def4);
-        background: light-dark(#f7f8fce0, #1b1926e0);
+        color: light-dark(#17181b, #eceae3);
+        background: light-dark(#fcfbf8e0, #17181ce0);
       }
       h1 {
         flex: 1;
@@ -44,12 +44,38 @@
         gap: 5px;
         white-space: nowrap;
       }
+      #inks {
+        display: flex;
+      }
+      #inks button {
+        display: grid;
+        place-items: center;
+        width: 20px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        background: none;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      #inks button::before {
+        content: "";
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--own);
+      }
+      #inks [aria-pressed="true"]::before {
+        outline: 1.5px solid var(--own);
+        outline-offset: 2px;
+      }
     </style>
   </head>
   <body>
     <div id="board"></div>
     <header>
       <h1></h1>
+      <div id="inks" role="group" aria-label="Ink"></div>
       <label><input type="checkbox" checked />Line</label>
       <label><input type="checkbox" checked />May draw</label>
     </header>

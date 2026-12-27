@@ -11,7 +11,7 @@ import type { Surface } from "#web/board/surface";
 import { titleLetters } from "#web/board/titles";
 
 export function markArrows(over: Over, surface: Surface, field: Field, words: Letters): void {
-  const { hand, ground } = over.tint;
+  const { hand, arrows, ground } = over.tint;
   const letters = titleLetters(words);
   const shareOf = sharesOn(surface);
   const isMeant = ({ name }: Lead): boolean => name === surface.led || name === surface.hovered;
@@ -19,7 +19,7 @@ export function markArrows(over: Over, surface: Surface, field: Field, words: Le
   const seen = leadsSeen(surface, shareOf);
   const leads = [...seen].sort((one, two) => +isMeant(one) - +isMeant(two));
   for (const lead of leads) {
-    const color = faded(hand, shareOf(lead));
+    const color = faded(isMeant(lead) ? hand : arrows, shareOf(lead));
     drawArrow(over, lead.path, isMeant(lead) ? { color, line: 3 } : { color, quiet: lead.quiet });
   }
   // No line goes through words. Those of an arrow can only lie on others while the hand means it.
@@ -27,9 +27,9 @@ export function markArrows(over: Over, surface: Surface, field: Field, words: Le
   for (const lead of leads) {
     const [rect, share] = [places.get(lead.name), shareOf(lead)];
     if (rect && !field.isAt(lead.name)) {
-      const edge = isMeant(lead) ? hand : 0;
+      const [edge, ink] = isMeant(lead) ? [hand, hand] : [0, arrows];
       over.patch(rect, { fill: faded(ground, share), edge, round: 5 });
-      over.words(lead.does, letters, [rect.x + PAD, rect.y - 1], faded(hand, share));
+      over.words(lead.does, letters, [rect.x + PAD, rect.y - 1], faded(ink, share));
     }
   }
 }

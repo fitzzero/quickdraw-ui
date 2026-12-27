@@ -56,6 +56,8 @@ export class Surface {
   /** How large the dot has to be that an arrow comes out of, for the hand that was here last. */
   dot = 0;
   act: Act | undefined;
+  /** Where the hand is that does it, in the window. A keyboard has none. */
+  hand: Point | undefined;
   /** In the last picture, boxes were on their way, or in somebody's hand. */
   isMoving = false;
   /** Where a box was drawn right before, where it landed, and when that was. */

@@ -116,6 +116,7 @@ export class Stage {
     const { surface, painter, canvas, paint } = this;
     const { pane } = surface;
     const moves = [this.moveView(passed), this.glide(passed), this.others.step(passed)];
+    moves.push(this.painting.step(surface, passed));
     if (surface.view.zoom !== this.zoom) {
       this.zoom = surface.view.zoom;
       this.restsAt = time + REST;

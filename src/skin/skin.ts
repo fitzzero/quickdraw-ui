@@ -70,10 +70,24 @@ export interface Looks<L> {
   /** A single box, by its whole address. */
   readonly boxes?: Readonly<Record<string, L>>;
 }
+/** What is around the pages of a board. */
+export interface Ground {
+  /** What the pages lie on, and its dots. */
+  readonly fill: Color;
+  readonly dots: Color;
+  /** The shadow of a page, where it's darkest. */
+  readonly shadow: Color;
+  /** Whatever belongs to one's own hand: what it draws, and what it has selected. */
+  readonly hand: Color;
+  /** The arrows, and what they do. Without it, they're as quiet as names. */
+  readonly arrows?: Color;
+}
 /** The colors of a page that belong to no box. */
 export interface Paper {
   /** What lies behind the page. */
   readonly ground: Color;
+  /** Without it, a board takes the colors of its pages for that. */
+  readonly board?: Ground;
   /** What lies between a dialog and the page below it. */
   readonly shade: Color;
   readonly ink: Color;
@@ -220,25 +234,30 @@ function newLook(skin: Skin, seen: Seen): Full {
 }
 
 type Named<T> = Readonly<Record<string, T | undefined>>;
-/** Each look with its colors for the dark in place of those for the light. */
+/** Each look with these colors in place of its own. */
 function dye(looks: Named<Look> = {}, colors: Named<Colors> = {}): Readonly<Record<string, Look>> {
   const names = new Set([...Object.keys(looks), ...Object.keys(colors)]);
   return Object.fromEntries([...names].map((name) => [name, { ...looks[name], ...colors[name] }]));
 }
-/** The skin as it is in the dark, whatever the device says. */
-export function inDark(skin: Skin): Skin {
-  const { dark, kinds, boxes, many = {}, low = {}, inOver = {}, over = {}, ...others } = skin;
-  if (!dark) {
-    return skin;
-  }
-  const { paper, kinds: darkKinds, boxes: darkBoxes, ...layers } = dark;
+/** All colors of a skin, for the day or for the night. */
+export type Side = NonNullable<Skin["dark"]>;
+/** A skin with these colors. All of its sizes stay. */
+export function dyed(skin: Omit<Skin, "paper" | "dark">, side: Side): Skin {
+  const { kinds, boxes, many = {}, low = {}, inOver = {}, over = {}, ...others } = skin;
+  const { paper, kinds: ownKinds, boxes: ownBoxes, ...layers } = side;
   return {
     ...others,
     paper,
     ...dye({ many, low, inOver, over }, { ...layers }),
-    kinds: dye(kinds, darkKinds),
-    boxes: dye(boxes, darkBoxes),
+    kinds: dye(kinds, ownKinds),
+    // Whoever lays out a page looks for the addresses of all boxes when there are any of these.
+    ...((boxes ?? ownBoxes) && { boxes: dye(boxes, ownBoxes) }),
   };
+}
+/** The skin as it is in the dark, whatever the device says. */
+export function inDark(skin: Skin): Skin {
+  const { dark, ...light } = skin;
+  return dark ? dyed(light, dark) : skin;
 }
 /** The skin as it is in the light, whatever the device says. */
 export const inLight = ({ dark: _dark, ...light }: Skin): Skin => light;

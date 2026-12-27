@@ -9,14 +9,14 @@
     <style>
       :root {
         color-scheme: light dark;
-        --ground: light-dark(#e3e7f1, #0c0b11);
-        --raised: light-dark(#f7f8fc, #1b1926);
-        --ink: light-dark(#1b2440, #e3def4);
-        --soft: light-dark(#525e80, #a89fc6);
-        --line: light-dark(#c3cbdf, #3a3357);
-        --violet: light-dark(#3d33b8, #c5b6ff);
-        --tint: light-dark(#dedbfa, #3a3357);
-        --shadow: light-dark(#1b24402e, #00000080);
+        --ground: light-dark(#ebe8e1, #0a0b0d);
+        --raised: light-dark(#fcfbf8, #17181c);
+        --ink: light-dark(#17181b, #eceae3);
+        --soft: light-dark(#6a675f, #898d97);
+        --line: light-dark(#c6c2b8, #3b3e46);
+        --hand: light-dark(#17181b, #eceae3);
+        --tint: light-dark(#e4e1d9, #3a3d46);
+        --shadow: light-dark(#2a271f24, #00000080);
         font:
           15px/22px system-ui,
           sans-serif;
@@ -76,7 +76,7 @@
         -webkit-tap-highlight-color: transparent;
       }
       :focus-visible {
-        outline: 2px solid var(--violet);
+        outline: 2px solid var(--hand);
         outline-offset: -2px;
       }
       /* What a finger hits is 44 high. What one sees is a bit lower. */
@@ -101,8 +101,8 @@
       }
       .switch[aria-pressed="true"] span {
         background: var(--tint);
-        box-shadow: inset 0 0 0 1px var(--violet);
-        color: var(--violet);
+        box-shadow: inset 0 0 0 1px var(--hand);
+        color: var(--hand);
         font-weight: 600;
       }
       .icon span {
@@ -242,7 +242,7 @@
       }
       nav [aria-current="true"] {
         background: var(--tint);
-        color: var(--violet);
+        color: var(--hand);
         font-weight: 600;
       }
       nav small {

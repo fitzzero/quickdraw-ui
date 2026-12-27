@@ -1,6 +1,7 @@
 // What a board is painted with. It's another one when the light changes, or when the window goes to another
 // screen.
 import { type BoardRuler, newRuler, type Widths } from "#board/letters";
+import { type Ink, inked } from "#skin/ink";
 import { type Color, inDark, inLight, type Skin } from "#skin/skin";
 import type { Measure } from "#web/board/aim";
 import { boardSkin, colorsIn, type Tint, tintOf } from "#web/board/tint";
@@ -13,7 +14,7 @@ export const READABLE = 5;
 export interface Paint {
   readonly skin: Skin;
   readonly tint: Tint;
-  /** Those of whoever else is there. */
+  /** Those of whoever else is there. Nobody gets one that is 0. */
   readonly colors: readonly Color[];
   readonly ruler: BoardRuler;
   readonly wideOf: Widths;
@@ -22,11 +23,14 @@ export interface Paint {
   /** Pictures of letters measure themselves in here. */
   readonly gauge: HTMLElement;
 }
-export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement): Paint {
-  const own = boardSkin(isDark ? inDark(skin) : inLight(skin));
+/** Without an ink, the skin keeps its own colors. */
+export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement, ink?: Ink): Paint {
+  const both = ink ? inked(ink, skin) : skin;
+  const own = boardSkin(isDark ? inDark(both) : inLight(both));
   const wideOf = newWidths();
+  const tint = tintOf(own, isDark);
   return {
-    ...{ skin: own, tint: tintOf(own, isDark), colors: colorsIn(isDark) },
+    ...{ skin: own, tint, colors: colorsIn(isDark, tint.hand) },
     ...{ gauge, wideOf },
     ...{ ruler: newRuler(wideOf), density: window.devicePixelRatio },
   };

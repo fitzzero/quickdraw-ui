@@ -9,13 +9,13 @@
     <style>
       :root {
         color-scheme: light dark;
-        --ground: light-dark(#e3e7f1, #0c0b11);
-        --raised: light-dark(#f7f8fc, #1b1926);
-        --ink: light-dark(#1b2440, #e3def4);
-        --soft: light-dark(#525e80, #a89fc6);
-        --line: light-dark(#c3cbdf, #3a3357);
-        --violet: light-dark(#3d33b8, #c5b6ff);
-        --tint: light-dark(#dedbfa, #3a3357);
+        --ground: light-dark(#ebe8e1, #0a0b0d);
+        --raised: light-dark(#fcfbf8, #17181c);
+        --ink: light-dark(#17181b, #eceae3);
+        --soft: light-dark(#6a675f, #898d97);
+        --line: light-dark(#c6c2b8, #3b3e46);
+        --hand: light-dark(#17181b, #eceae3);
+        --tint: light-dark(#e4e1d9, #3a3d46);
         font:
           16px/24px system-ui,
           sans-serif;
@@ -48,7 +48,7 @@
       #numbers p a {
         display: inline-block;
         padding: 10px 0;
-        color: var(--violet);
+        color: var(--hand);
       }
       #numbers #result {
         padding: 16px 18px;
@@ -74,7 +74,7 @@
         border-radius: 12px;
         background: var(--raised);
         box-shadow: inset 0 0 0 1px var(--line);
-        color: var(--violet);
+        color: var(--hand);
         font: inherit;
         text-decoration: none;
         cursor: pointer;
@@ -82,7 +82,7 @@
       }
       #hands [aria-pressed="true"] {
         background: var(--tint);
-        box-shadow: inset 0 0 0 1px var(--violet);
+        box-shadow: inset 0 0 0 1px var(--hand);
         font-weight: 600;
       }
       #page {

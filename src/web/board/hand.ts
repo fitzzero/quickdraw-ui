@@ -83,6 +83,7 @@ export class Hand {
     if (act && (next || act.isBusy)) {
       this.at = next ?? this.at;
       this.next = undefined;
+      surface.hand = this.at;
       act.move(surface.pointAt(this.at));
     }
   }
@@ -100,6 +101,7 @@ export class Hand {
   private begin(act: Act | undefined): void {
     const { surface, canvas } = this;
     surface.act = act;
+    surface.hand = undefined;
     surface.hovered = undefined;
     this.next = undefined;
     canvas.style.cursor = act?.cursor ?? "";

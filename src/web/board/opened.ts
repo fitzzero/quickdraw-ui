@@ -29,12 +29,13 @@ export class Opened {
   private readonly company: Company;
   private readonly watcher = new ResizeObserver(() => this.resize());
   private paint: Paint;
+  private ink: Options["ink"];
   /** What was on the board when it was opened has come into sight. */
   private hasLooked = false;
 
   constructor(root: HTMLElement, options: Options) {
     const { signal } = this.over;
-    this.options = options;
+    [this.options, this.ink] = [options, options.ink];
     const gauge = document.createElement("div");
     this.paint = this.newPaint(gauge);
     this.surface = new Surface(options.wire, this.paint, {
@@ -81,7 +82,14 @@ export class Opened {
     }
   }
   private newPaint(gauge: HTMLElement): Paint {
-    return newPaint(this.options.skin, this.night.matches, gauge);
+    return newPaint(this.options.skin, this.night.matches, gauge, this.ink);
+  }
+  setInk(ink: NonNullable<Options["ink"]>): void {
+    if (ink !== this.ink && !this.over.signal.aborted) {
+      this.ink = ink;
+      this.renew();
+      this.options.onInk?.(ink);
+    }
   }
   private desk(): ConstructorParameters<typeof Hand>[2] {
     const { field, panel, surface } = this;

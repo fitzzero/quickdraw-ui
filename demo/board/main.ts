@@ -6,6 +6,7 @@ import { alone, type Note, type Start, type Stroke } from "@fitzzero/quickdraw-u
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { openBoard } from "@fitzzero/quickdraw-ui/web/board";
 import NightPost from "../../drawings/night-post";
+import { inkDots, keepInk, keptInk } from "../inks";
 
 const KEPT = "quickdraw-board";
 const asked = new URLSearchParams(location.search);
@@ -53,9 +54,11 @@ function ask(): void {
   const stroke = { id: `asked ${n}`, page: agent.page, at: n, changes: [] };
   void agent.send({ ...stroke, beside: { notes: [question] } });
 }
-const root = document.getElementById("board");
-if (root) {
-  const board = openBoard(root, { wire, skin: bones });
+const [root, inks] = [document.getElementById("board"), document.getElementById("inks")];
+if (root && inks) {
+  const ink = keptInk();
+  const board = openBoard(root, { wire, skin: bones, ink, onInk: keepInk });
+  inkDots(inks, ink, board.setInk);
   // For the tests, and for whoever wants to try it in the console: `board.look("all")`.
   Object.assign(window, { board });
   if (isKept) {

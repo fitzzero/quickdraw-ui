@@ -24,6 +24,8 @@ uniform ivec2 uFrom;
 uniform uint uTok;
 uniform vec2 uScreen;
 uniform float uBarPx;
+// From afar, an edge would fade away. So it never gets thinner than this.
+uniform float uLinePx;
 
 const float HALF = ${HALF};
 
@@ -84,7 +86,8 @@ void main() {
     seen = clip;
     inside = unpackPremul(paint.x);
     rim = unpackPremul(paint.y);
-    sizes = vec4(geom.z * scale, geom.w * scale, place.z, float(paint.z));
+    float line = geom.w > 0.0 ? max(geom.w * scale, uLinePx) : 0.0;
+    sizes = vec4(geom.z * scale, line, place.z, float(paint.z));
     vClamp = vec4(0.0);
     vMeta = ivec4(0, 0, 1, 0);
     gl_Position = project(pt);
