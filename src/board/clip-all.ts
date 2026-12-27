@@ -21,8 +21,8 @@ export interface Spread {
   readonly at: Readonly<Record<string, Point>>;
   readonly words: readonly { readonly says: string; readonly at: Point }[];
 }
-/** How such a text begins. No box can be called so, because there is no colon behind it. */
-const LEAD = "several ";
+/** How such a text begins, and then it goes on as JSON. No box is called so, because no name has quotes in it. */
+const [LEAD, BEGINS] = ["several ", 'several {"at":'];
 
 /** `all` says where one sees each page and sentence. With `isCut`, the arrows that lead to the boxes come along, too. */
 export function clipAll(
@@ -68,7 +68,7 @@ export function clipAll(
 /** What `clipAll` has written about their places, and the text behind that. */
 export function spreadIn(own: string): (Spread & { readonly rest: string }) | undefined {
   const end = own.indexOf("\n");
-  if (!own.startsWith(LEAD) || end === -1) {
+  if (!own.startsWith(BEGINS) || end === -1) {
     return undefined;
   }
   try {

@@ -177,7 +177,7 @@ const isOpen = (others: readonly number[], at: number): boolean => {
 };
 /**
  * The same for several that go together: the smallest way in which none of them lies on anything. They keep how they lie to
- * each other.
+ * each other. Some of them can be out of sight already, so for them only that counts that would go further out.
  */
 export function freePlaceFor<One extends Going>(
   all: readonly One[],
@@ -194,7 +194,8 @@ export function freePlaceFor<One extends Going>(
     onBoard(view, pane, [clear.x, clear.y]),
     onBoard(view, pane, [end(clear, 0), end(clear, 1)]),
   ];
-  const whole = all.length > 1 ? spanOf(all) : lead;
+  const isAlone = all.length === 1;
+  const whole = isAlone ? lead : spanOf(all);
   const zones = [...zonesFor(all, lead, taken)].sort((one, two) => one.top - two.top);
   /** So far before the first of them all of it begins, and so large it is. */
   const [off, long] = [
@@ -202,43 +203,38 @@ export function freePlaceFor<One extends Going>(
     [whole.wide, whole.high],
   ] as const;
   const at: Point = [lead.x, lead.y];
-  /**
-   * The nearest place where all of it is in sight. When several are larger than the window, that's right in the middle of
-   * it. A page alone shows its upper left corner there.
-   */
-  const seen = (way: 0 | 1): number => {
-    const [begins, ends] = [first[way] - off[way], last[way] - long[way] - off[way]];
-    return all.length > 1 && ends < begins
-      ? (begins + ends) / 2
-      : Math.max(begins, Math.min(at[way], ends));
-  };
+  /** The nearest place where a page is in sight. One that is larger than the window shows its upper left corner there. */
+  const seen = (way: 0 | 1): readonly number[] =>
+    isAlone ? [Math.max(first[way], Math.min(at[way], last[way] - long[way]))] : [];
   /** Along one direction: where it is, in sight, and right beside everything else. The nearest ones first. */
   const spots = (way: 0 | 1): readonly number[] => {
     const beside = zones.flatMap(({ left, right, top, low }) =>
       way === 0 ? [right, left] : [low, top],
     );
-    return [...new Set([at[way], seen(way), ...beside])].sort(
+    return [...new Set([at[way], ...seen(way), ...beside])].sort(
       (one, two) => Math.abs(one - at[way]) - Math.abs(two - at[way]),
     );
   };
   const hidden = (from: number, way: 0 | 1): number =>
     Math.max(0, first[way] - from - off[way], from + off[way] + long[way] - last[way]);
+  const before = isAlone ? [0, 0] : ([0, 1] as const).map((way) => hidden(at[way], way));
   const costOf = (x: number, y: number): number => {
-    const out = hidden(x, 0) + hidden(y, 1);
+    const [across = 0, down = 0] = before;
+    const out = Math.max(0, hidden(x, 0) - across) + Math.max(0, hidden(y, 1) - down);
     return Math.hypot(x - at[0], y - at[1]) + out + (out > 1 ? 40 / view.zoom : 0);
   };
-  const [across, down] = [spots(0), all.length > 1 ? [at[1], seen(1)] : spots(1)];
+  const [columns, rows] = [spots(0), isAlone ? spots(1) : [at[1]]];
   let best = at;
   let least = Number.POSITIVE_INFINITY;
   // Somebody pulls meanwhile, and there can be many pages. So it stops where nothing better can come.
-  for (const x of across) {
+  for (const x of columns) {
     if (Math.abs(x - at[0]) >= least) {
       break;
     }
     const others = inTheWay(zones, x);
     // One alone can also stand as high up as something that isn't in its way. For several, that would be thousands of
     // places, and none of them is better than right above whatever is in the way, or right below it.
-    for (const y of all.length > 1 ? [...down, ...others.map(edgeOf)] : down) {
+    for (const y of isAlone ? rows : [...rows, ...others.map(edgeOf)]) {
       const [beside, above] = [x - at[0], y - at[1]];
       // Squares are enough to say that it's too far, and quicker than how far it really is.
       if (beside * beside + above * above <= least * least + NEARER && isOpen(others, y)) {

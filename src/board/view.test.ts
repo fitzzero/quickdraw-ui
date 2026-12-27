@@ -151,16 +151,23 @@ it("finds a free place among many pages, however far away that is", () => {
   expect(freePlace(page(1500, 2300), hole, view, DESK)).toEqual(page(1290, 1816));
 });
 
-/** What a place costs: how far it is, and how far the view would have to go to show all of them there. */
-function costOf(all: readonly Rect[], was: readonly Rect[], view: View, pane: Pane): number {
+/** How far the view would have to go to show all of them, across and down. */
+function outOf(all: readonly Rect[], view: View, pane: Pane): Point {
   const [clear, whole] = [clearIn(pane), spanOf(all)];
   const [first, last] = [
     onBoard(view, pane, [clear.x, clear.y]),
     onBoard(view, pane, [end(clear, 0), end(clear, 1)]),
   ];
-  const out =
-    Math.max(0, first[0] - whole.x, end(whole, 0) - last[0]) +
-    Math.max(0, first[1] - whole.y, end(whole, 1) - last[1]);
+  return [
+    Math.max(0, first[0] - whole.x, end(whole, 0) - last[0]),
+    Math.max(0, first[1] - whole.y, end(whole, 1) - last[1]),
+  ];
+}
+/** What a place costs: how far it is, and how much further out of sight they are there. For one alone, all of that counts. */
+function costOf(all: readonly Rect[], was: readonly Rect[], view: View, pane: Pane): number {
+  const [now, before] = [outOf(all, view, pane), all.length > 1 ? outOf(was, view, pane) : [0, 0]];
+  const [across = 0, down = 0] = before;
+  const out = Math.max(0, now[0] - across) + Math.max(0, now[1] - down);
   const [{ x: toX = 0, y: toY = 0 } = {}, { x = 0, y = 0 } = {}] = [all[0], was[0]];
   return Math.hypot(toX - x, toY - y) + out + (out > 1 ? 40 / view.zoom : 0);
 }
@@ -228,6 +235,15 @@ it("finds the smallest way in which none of several lies on anything, and they s
     const cost = costOf(free, all, view, pane);
     expect(cost, `seed ${seed}`).toBeLessThanOrEqual(tryAll(all, taken, view, pane) + 0.02);
   }
+});
+
+it("leaves several where a hand has them when nothing is in the way, however much of them is out of sight", () => {
+  const [view, all] = [
+    { x: 0, y: 0, zoom: 1 },
+    [page(-900, -700), page(1200, 900), page(300, -200)],
+  ];
+  const far: Taken = { ...page(5000, 5000), gap: PAGE_GAP };
+  expect(freePlaceFor(all, [far], view, PHONE)).toEqual(all);
 });
 
 it("gives one of them the same place as when it goes alone", () => {

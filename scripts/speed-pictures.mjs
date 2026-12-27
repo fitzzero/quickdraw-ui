@@ -1,5 +1,5 @@
-// What a picture of a large board costs while somebody zooms, pushes the board and types a name: 48 pages with 800
-// boxes, on a processor that is slowed down 4 times. Run it by hand while nothing else runs, and `bun run dev`
+// What a picture of a large board costs while somebody zooms, pushes the board, carries ten pages at once and types a name:
+// 48 pages with 800 boxes, on a processor that is slowed down 4 times. Run it by hand while nothing else runs, and `bun run dev`
 // before it: node scripts/speed-pictures.mjs
 // With `--card`, the graphics card of this machine draws. Without one, Chrome's painter in software would take most
 // of the time. So each call that draws has nothing to draw then, and only our own work is measured.
@@ -122,6 +122,30 @@ const SCENES = {
     await page.waitForTimeout(900);
     await clear(page);
     await page.evaluate(turnWheel, { isZoom: false, steps: times(150, round(9)) });
+  },
+  // Over all the others, so there is hardly any free place near.
+  "carries ten": async (page) => {
+    await page.evaluate(() => window.board.look("all"));
+    await page.waitForTimeout(900);
+    const middleOf = async (name) => {
+      const { x, y, wide, high } = await page.evaluate((at) => window.board.where(at), name);
+      return [x + wide / 2, y + high / 2];
+    };
+    await page.keyboard.down("Shift");
+    for (const k of times(10, (one) => one)) {
+      await page.mouse.click(...(await middleOf(`Page ${k + 1}`)));
+    }
+    await page.keyboard.up("Shift");
+    const [x, y] = await middleOf("Page 3");
+    await page.mouse.move(x, y);
+    await clear(page);
+    await page.mouse.down();
+    for (const k of times(150, (one) => one)) {
+      await page.mouse.move(x + 260 * Math.sin(k / 24), y + k * 1.6);
+    }
+    await page.mouse.up();
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Escape");
   },
   [TYPING]: async (page) => {
     await page.evaluate(() => window.board.look("all"));

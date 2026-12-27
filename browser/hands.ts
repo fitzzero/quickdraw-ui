@@ -30,7 +30,7 @@ const KINDS = [
   ...(["pull", "pull", "pull", "pull", "pull", "line", "line", "press", "press"] as const),
   ...(["type", "key", "back", "bar", "bar", "space", "zoom", "dot", "dot", "arrow"] as const),
   ...(["word", "word", "talk", "talk", "state", "state", "state"] as const),
-  ...(["edit", "edit", "edit"] as const),
+  ...(["edit", "edit", "edit", "several", "several"] as const),
 ];
 type Kind = (typeof KINDS)[number];
 const WORDS = [
@@ -97,12 +97,12 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
       }
       return page.keyboard.press(dice.pick(["x", "Enter", "Escape"]));
     default:
-      return OTHERS[kind](board, dice, from);
+      return OTHERS[kind](board, dice, from, to);
   }
 }
 /** What takes more than one step by itself. */
 const OTHERS = {
-  ...{ zoom, word: say, state: turn, edit },
+  ...{ zoom, word: say, state: turn, edit, several },
   talk: (board: Board, dice: Dice) => pressAny(board.part("board").locator(TALKS), dice),
 } as const;
 /** Any tool, but as often as not it stays the one that it is. */
@@ -172,6 +172,34 @@ async function edit(board: Board, dice: Dice): Promise<void> {
     return dice.next() < 0.7 ? pressAny(listed, dice) : keyboard.press("Escape");
   }
   return undefined;
+}
+/**
+ * Takes one more or lets it go, or pulls a frame around some, and then does something with all of them. A finger has two
+ * buttons for that.
+ */
+async function several(board: Board, dice: Dice, from: Point, to: Point): Promise<void> {
+  const { keyboard } = board.page;
+  await select(board);
+  await (board.isFinger ? pressAny(board.button("Several"), dice) : keyboard.down("Shift"));
+  for (const at of [from, to]) {
+    if (dice.next() < 0.5) {
+      await board.press(at);
+    } else {
+      await board.pull(at, [at[0] + dice.from(-200, 200), at[1] + dice.from(-200, 200)], 3);
+    }
+  }
+  await (board.isFinger ? pressAny(board.button("Done"), dice) : keyboard.up("Shift"));
+  const next = dice.next();
+  if (next < 0.4) {
+    return board.pull(dice.pick([from, to]), [dice.from(20, 340), dice.from(20, 500)], 3);
+  }
+  if (next < 0.5) {
+    return keyboard.press("ControlOrMeta+a");
+  }
+  await ownClipboard(board);
+  return next < 0.8
+    ? pressAny(board.bar("Selected").getByRole("button"), dice)
+    : keyboard.press(dice.pick(["Delete", "Control+d", "Escape"]));
 }
 /** With any other tool, a press makes something, and doesn't mean what is there. */
 const select = (board: Board): Promise<void> =>
