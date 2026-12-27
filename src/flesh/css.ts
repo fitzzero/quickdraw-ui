@@ -55,11 +55,20 @@ function edgePicture(edge: Run, { line, round }: Made): string {
 const px = (size: number): string => (size === 0 ? "0" : `${size}px`);
 const haloOf = (across: string, { ink }: Shine): readonly string[] =>
   seenOf(ink) === 0 ? [] : [`${across} ${css(ink)}`];
-/** Those of a thing go around its side as well. So their middle is further down by half of that. */
-const shadowsOf = ({ glow, shadow }: Settled, { thick = 0 }: Made): readonly string[] => [
-  ...haloOf(`0 ${px(thick / 2)} ${px(glow.soft)} ${px(glow.far)}`, glow),
-  ...haloOf(`0 ${px(shadow.far + thick / 2)} ${px(shadow.soft)}`, shadow),
-];
+/**
+ * Those of a thing go around its side as well. A browser can't make one only higher. But it can move it down by half of a
+ * side, and make it larger all around by a quarter. So it's nowhere further off than that.
+ */
+const shadowsOf = ({ glow, shadow }: Settled, { thick = 0 }: Made): readonly string[] => {
+  const [down, more] = [thick / 2, thick / 4];
+  return [
+    ...haloOf(`0 ${px(down)} ${px(glow.soft)} ${px(glow.far + more)}`, glow),
+    ...haloOf(
+      `0 ${px(shadow.far + down)} ${px(shadow.soft)}${more > 0 ? ` ${px(more)}` : ""}`,
+      shadow,
+    ),
+  ];
+};
 /** The edge as a shadow inside, which takes no room. */
 const lineOf = (look: Made, { edge }: Settled): readonly string[] =>
   look.line === 0 || isRun(edge) || seenOf(edge) === 0
