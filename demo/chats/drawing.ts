@@ -18,6 +18,7 @@ export default drawing({
     }),
     List: column.rest.scrolls({
       Chat: row.many.high(72)({
+        Face: picture.wide(40).high(40).onlyIn("with faces"),
         Name: text("Ada").example.rest,
         Online: picture.at("middle").onlyIn("online"),
       }),

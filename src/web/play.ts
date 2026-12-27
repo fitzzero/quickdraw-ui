@@ -2,12 +2,12 @@
 // the same page below, and the HTML stays on top of it, see-through. Without a graphics card, or when
 // it goes away, the HTML is the page.
 import { open, type Opened, type Screen } from "#engine/screen";
-import type { Skin } from "#skin/skin";
 import { Arrival, type Place } from "#web/arrive";
+import { Faces } from "#web/faces";
 import { Hands, type Stage } from "#web/hands";
-import { newPainter, type WebPainter } from "#web/painter";
+import { isHidden, newPainter, type WebPainter } from "#web/painter";
 import { type Now, Picture, type Touched } from "#web/picture";
-import type { Filled, How, Options, Playing } from "#web/playing";
+import type { Filled, How, Options, Playing, Skin } from "#web/playing";
 import { Sheets } from "#web/sheets";
 import { type Follow, stay } from "#web/stay";
 import { type Spot, Twin } from "#web/twin";
@@ -88,6 +88,9 @@ class Player implements Stage {
   private isDue = true;
   private isPlain: boolean;
   private isDrawn = false;
+  private readonly faces: Faces;
+  /** A picture that code gives has come, and the page doesn't show it yet. */
+  private hasCome = false;
   private wide = 0;
   private high = 0;
   /** The size that the page had in the last frame. */
@@ -107,6 +110,12 @@ class Player implements Stage {
     this.isPlain = options.isPlain ?? false;
     this.sheets = new Sheets(root);
     this.arrival = new Arrival(root);
+    const come = (): void => {
+      // Many can come at the same moment. All of them are there with the next frame.
+      this.hasCome = true;
+      this.ask();
+    };
+    this.faces = new Faces(root, come, options.checks);
     root.classList.add("qd");
     this.opened = start(this.outdate);
     this.page = this.opened.show();
@@ -129,7 +138,7 @@ class Player implements Stage {
     // Whatever somebody typed there, it isn't this page.
     this.typed = undefined;
     const shown = this.sheets.pageIn(page, this.skin);
-    const twin = new Twin(this.root, shown, page.values, this.options.checks);
+    const twin = new Twin(this.root, shown, page.values, this.faces);
     twin.zoom = this.zoomNow();
     // It begins with the first rows of a long list. One may see others, or more of them.
     twin.reach();
@@ -257,7 +266,7 @@ class Player implements Stage {
     // Phones have room for only a few of them. Where the browser draws, nobody needs one.
     clearTimeout(this.retry);
     this.retry = 0;
-    if (this.over.signal.aborted || this.painter || this.isPlain) {
+    if (this.over.signal.aborted || this.painter || this.isPlain || isHidden()) {
       return;
     }
     if (this.tries > 0) {
@@ -331,6 +340,7 @@ class Player implements Stage {
       this.change(this.typed);
     }
     this.typed = undefined;
+    this.look();
     // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
@@ -360,6 +370,16 @@ class Player implements Stage {
     this.turn(canDraw);
     if (isWaiting || this.isDue) {
       this.ask();
+    }
+  }
+  /** Shows the pictures that have come. One that nobody sees right now is no reason to draw. */
+  private look(): void {
+    if (this.hasCome) {
+      this.hasCome = false;
+      for (const part of this.faces.look(this.twin)) {
+        this.picture?.redraw(part);
+        this.isDue ||= this.picture?.shows(part) === true;
+      }
     }
   }
   /**
@@ -480,7 +500,7 @@ class Player implements Stage {
   // --- what happens around a page
 
   private listen(): void {
-    const { root, sheets, forced } = this;
+    const { root, sheets, faces, forced } = this;
     const { signal } = this.over;
     const scrolled = ({ target }: Event): void => {
       // A long text in a field scrolls as well, and the field shows that by itself. And when we scrolled
@@ -492,6 +512,9 @@ class Player implements Stage {
       }
     };
     root.addEventListener("scroll", scrolled, { signal, capture: true, passive: true });
+    for (const name of ["load", "error"]) {
+      root.addEventListener(name, faces.take, { signal, capture: true });
+    }
     sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
     const lettered = (): void => {
@@ -529,6 +552,11 @@ class Player implements Stage {
     this.isPrinting = isPrinting;
     this.isDue = true;
     this.frame();
+    if (isPrinting) {
+      this.faces.measure();
+      this.hasCome = true;
+      this.look();
+    }
     if (!isPrinting && this.scrolls.length > 0) {
       for (const [view, left, top] of this.scrolls) {
         [view.scrollLeft, view.scrollTop] = [left, top];
@@ -553,6 +581,7 @@ class Player implements Stage {
     // It may not have been ready yet, and nobody waits for it now.
     this.painter = undefined;
     this.canvas.remove();
+    this.faces.close();
     this.sheets.color(true);
   }
 }

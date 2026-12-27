@@ -1,13 +1,16 @@
 // What a picture of the chat page costs while somebody uses it, with 20 chats and with 1,000, on a processor
 // that is slowed down 4 times. Run it by hand while nothing else runs, and `bun run dev` before it:
 // node scripts/speed-list.mjs
-// For other numbers of chats: node scripts/speed-list.mjs 300 1000. With `--card`, the graphics card of
-// this machine draws. Without it, Chrome's painter in software does, and that takes longer.
+// For other numbers of chats: node scripts/speed-list.mjs 300 1000. With `--faces`, it measures each of them once more
+// with faces in the rows. With `--card`, the graphics card of this machine draws. Without it, Chrome's painter in
+// software does, and that takes longer.
 import { chromium } from "playwright";
 
 const [SERVER, SLOWER, TIMES] = ["http://127.0.0.1:3061", 4, 2];
 const asked = process.argv.slice(2);
 const counts = asked.map(Number).filter((count) => count > 0);
+/** What it measures side by side: without faces, and with them. */
+const FACES = asked.includes("--faces") ? [false, true] : [false];
 const ANGLE = process.platform === "darwin" ? "metal" : "vulkan";
 const PAINTER = asked.includes("--card")
   ? ["--enable-gpu", `--use-angle=${ANGLE}`, "--ignore-gpu-blocklist"]
@@ -117,14 +120,15 @@ const browser = await chromium.launch({
   args: [...PAINTER, ...MEMORY, "--force-device-scale-factor=3"],
 });
 const all = new Map();
-async function measure(count) {
+async function measure(count, hasFaces) {
   const context = await browser.newContext({
     ...{ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 },
     ...{ hasTouch: true, isMobile: true },
   });
   const page = await context.newPage();
   await page.addInitScript(watchFrames);
-  await page.goto(`${SERVER}/chats/index.html?shipped&every=0&count=${count}`);
+  const faces = hasFaces ? "&faces" : "";
+  await page.goto(`${SERVER}/chats/index.html?shipped&every=0&count=${count}${faces}`);
   await page.locator("canvas").waitFor();
   const hand = await context.newCDPSession(page);
   await hand.send("Emulation.setCPUThrottlingRate", { rate: SLOWER });
@@ -151,7 +155,7 @@ async function measure(count) {
     await scene(hand, page);
     await sleep(100);
     const after = await now();
-    const key = `${name}|${count}`;
+    const key = `${name}|${count}${hasFaces ? " + faces" : ""}`;
     const sum = all.get(key) ?? { pictures: [], quiet: [], presses: [], rows: 0 };
     for (const what of ["pictures", "quiet", "presses"]) {
       sum[what].push(...after[what].slice(before[what].length));
@@ -163,7 +167,9 @@ async function measure(count) {
 }
 for (let time = 0; time < TIMES; time++) {
   for (const count of counts.length > 0 ? counts : [20, 1000]) {
-    await measure(count);
+    for (const hasFaces of FACES) {
+      await measure(count, hasFaces);
+    }
   }
 }
 const page = await browser.newPage();
@@ -172,10 +178,11 @@ const card = await page.evaluate(() => {
   const about = gl?.getExtension("WEBGL_debug_renderer_info");
   return about ? gl.getParameter(about.UNMASKED_RENDERER_WEBGL) : "nothing";
 });
+const WIDE = FACES.length > 1 ? 14 : 6;
 console.log(`Chrome ${browser.version()}, ${SLOWER} times slower, drawn by ${card}`);
 console.log("Our work for a picture: half are below the first number, 95% below the second.\n");
 console.log(
-  `${"scene".padEnd(18)}${"chats".padStart(6)}${"rows".padStart(6)}${"pictures".padStart(10)}` +
+  `${"scene".padEnd(18)}${"chats".padStart(WIDE)}${"rows".padStart(6)}${"pictures".padStart(10)}` +
     `${"ms, and the most".padStart(23)}${"KB of garbage".padStart(16)}   between two pictures`,
 );
 for (const [key, { pictures, quiet, presses, rows }] of all) {
@@ -185,7 +192,7 @@ for (const [key, { pictures, quiet, presses, rows }] of all) {
     presses.length > 0 ? presses.map((press, k) => both(press, pictures[k * 2])) : pictures;
   const between = `${quiet.length} frames,${cells([0.5], quiet, "took")} ms,${cells([0.5], quiet, "made")} KB`;
   console.log(
-    `${name.padEnd(18)}${count.padStart(6)}${String(rows).padStart(6)}${String(work.length).padStart(10)}` +
+    `${name.padEnd(18)}${count.padStart(WIDE)}${String(rows).padStart(6)}${String(work.length).padStart(10)}` +
       `  ${cells([0.5, 0.95, 1], work, "took")}  ${cells([0.5, 0.95], work, "made")}   ` +
       (quiet.length > 0 ? between : "nothing"),
   );

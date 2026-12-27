@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { button, column, drawing, link, row, screen, text } from "#draw/index";
+import { button, column, drawing, link, picture, row, screen, text } from "#draw/index";
 import { type Fixture, layPage } from "#engine/fixture";
 import type { Spot } from "#engine/flesh";
 import type { Part } from "#engine/given";
@@ -128,4 +128,42 @@ it("draws the edge of what scrolls later than the rest, and boxes that nobody se
   expect([edge[0], edge[3]]).toEqual([0, BLACK]);
   expect(draw(tailor, page, part, { name: "Hint", time: 0 }).all).toHaveLength(0);
   expect(draw(tailor, page, part, { name: "Hint", time: 0, isWhole: true }).all).toHaveLength(1);
+});
+
+it("draws only the shadow of a box that its picture covers, and the edge of its state over that", () => {
+  const Card = drawing({ Card: screen({ Face: picture.wide(40).high(40).to("Card") }) });
+  const look = dress(Card, {
+    ...{
+      name: "y",
+      words,
+      paper: { ...paper, shadow: BLACK, depths: [0] },
+      behind: { fill: WHITE },
+    },
+    kinds: {
+      picture: {
+        ...{ fill: WHITE, line: 2, edge: BLACK, shadow: { soft: 4, strong: 1 } },
+        hover: { edge: GRAY, ms: 100 },
+      },
+    },
+  });
+  const { part, find } = layPage(Card, "Card", { wide: 40, high: 40 }, { skin: look, values: {} });
+  const [tailor, face] = [new Tailor(look.paper), find("Face")];
+  const see = (time: number): readonly (readonly (number | undefined)[])[] => {
+    const shapes = new Shapes();
+    tailor.begin(time, false);
+    tailor.open(part);
+    tailor.box(part, face, { x: 0, y: 0, wide: 40, high: 40 }, shapes, true);
+    const next = shapes.count;
+    tailor.edge(part, face, { x: 0, y: 0, wide: 40, high: 40 }, shapes);
+    return [0, next].map((shape) => [0, 3, 6].map((k) => read(shapes, shape)[k]));
+  };
+  expect(see(0)).toEqual([
+    [0, 0, BLACK],
+    [0, BLACK, 0],
+  ]);
+  tailor.touch([{ part, at: face.at }], undefined);
+  see(1000);
+  const [, [, edge] = []] = see(1100);
+  expect(edge).toBe(GRAY);
+  expect(tailor.isMoving(part)).toBe(false);
 });

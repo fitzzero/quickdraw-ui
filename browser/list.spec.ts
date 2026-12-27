@@ -299,7 +299,7 @@ always("the row with the focus stays, and so does one with marked words", async 
   await complete(page);
   await chat(page, 25).focus();
   await page.evaluate(() => {
-    const row = document.querySelector("[aria-posinset='32'] [data-press] > *");
+    const row = document.querySelector("[aria-posinset='32'] [data-press] > :not([hidden])");
     getSelection()?.selectAllChildren(row as Element);
   });
   const marked = (): Promise<string> => page.evaluate(() => String(getSelection()));

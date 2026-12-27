@@ -109,7 +109,10 @@ export const placeOf = ({ x, y, w, h }: Part, { at }: Cell): Place => [
   h[at] ?? 0,
 ];
 
-/** All words that are there, but for those in a field. It has one line, whatever it says. */
+/**
+ * All words that are there and stand in lines. Those in a field are always one, whatever it says. And those of a picture are
+ * only heard, because one sees no more than their first letter.
+ */
 function* textsOf(
   twin: Twin,
   [page, board]: readonly [WebRuler, BoardRuler],
@@ -121,7 +124,8 @@ function* textsOf(
     for (const row of part.isThere[at] ? twin.rowsAt(part, at) : []) {
       yield* textsOf(twin, [page, board], row);
     }
-    if (part.isThere[at] && words !== "" && !holds && box.kind !== "field" && room >= LEAST) {
+    const hasLines = !holds && box.kind !== "field" && box.kind !== "picture";
+    if (part.isThere[at] && words !== "" && hasLines && room >= LEAST) {
       const isSame = endsOf(page.linesOf(part, at).lines) === endsOf(board.linesOf(part, at));
       yield { words, isSame, by: Math.abs(page.wide(part, at) - board.wide(part, at)) };
     }

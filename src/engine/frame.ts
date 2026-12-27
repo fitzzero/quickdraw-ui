@@ -24,8 +24,8 @@ export interface Painter {
 
 /** Whoever has the page says what is in it right now. */
 export interface Scene {
-  /** What a part looks like. It's only asked about parts that can be seen. */
-  readonly drawnOf: (part: Part) => Drawn;
+  /** What a part looks like, and where it lies. It's only asked about parts that can be seen. */
+  readonly drawnOf: (part: Part, view: View) => Drawn;
   readonly rowsOf: (part: Part, at: number) => readonly Part[];
   /** How far a box is scrolled, in pixels of the page. */
   readonly scrolledTo: (part: Part, at: number) => number;
@@ -60,7 +60,7 @@ export class Composer {
   add(part: Part, view: View): void {
     const { scene, shapes, places } = this;
     const { list, x, y } = part;
-    const drawn = scene.drawnOf(part);
+    const drawn = scene.drawnOf(part, view);
     const first = places.count;
     const views = this.place(part, view);
     let from = 0;

@@ -1,7 +1,7 @@
 // Random screens. They have everything in them that a drawing can have, and often too little room for it.
 import { expect, test } from "playwright/test";
 import { drawnBy, flip, openPage } from "./pages";
-import { expectSame } from "./pictures";
+import { expectFaces, expectSame } from "./pictures";
 
 const PICTURES = 40;
 
@@ -26,6 +26,7 @@ for (let seed = 1; seed <= PICTURES; seed++) {
   test(`both draw random screen ${seed} the same way`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openPage(page, `random/${seed}`);
+    await expectFaces(page);
     const engine = await page.screenshot();
     await flip(page);
     await drawnBy(page, "HTML");

@@ -7,6 +7,7 @@ import type { Place } from "#web/place";
 import type { Follow } from "#web/stay";
 
 export type { Filled } from "#draw/fill";
+export type { Skin } from "#skin/skin";
 export interface Options {
   readonly skin: Skin;
   /** The browser draws the page, and the engine stays out of it. */
