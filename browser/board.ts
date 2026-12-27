@@ -60,6 +60,18 @@ export type Tool = keyof typeof KEYS;
 /** The three bars of a board: its tools, what is about all of it, and what is about the selected box. */
 type Bar = "Tools" | "Board" | "Selected";
 
+/** In a window that is as wide as this, the editor is open from the beginning. */
+const ROOMY = 1100;
+/**
+ * Everything about what is selected stands in the small bar at it, or in the editor. Most tests are about the bar, so this
+ * closes the editor. Those of the editor itself open it again.
+ */
+const closeEditor = (frame: Page | Frame): Promise<void> =>
+  frame.evaluate((roomy) => {
+    if (innerWidth >= roomy) {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "e" }));
+    }
+  }, ROOMY);
 /**
  * Until a board has left its zoom-rest window and asks for no more frames to sharpen its letters. Before that, its edges
  * can stand between two pixels, so whoever compares pictures waits for it.
@@ -115,6 +127,7 @@ export class Board {
     const board = new Board(page, touch);
     await page.goto(`/board/index.html${query}`);
     await expect(page.getByText("Choose the page, and pull one here.")).toBeVisible();
+    await closeEditor(page);
     return board;
   }
   /** Opens a board on which somebody has already drawn this. */
@@ -129,8 +142,7 @@ export class Board {
     const kept = JSON.stringify({ n: 0, text, beside: { places, notes } });
     await page.evaluate((start) => localStorage.setItem("quickdraw-board", start), kept);
     const board = new Board(page, isFinger ? await page.context().newCDPSession(page) : undefined);
-    await page.reload();
-    await board.rest();
+    await board.reload();
     return board;
   }
   /** The same board, but from now on with a finger. */
@@ -160,9 +172,16 @@ export class Board {
       const touch = isTouch ? await page.context().newCDPSession(page) : undefined;
       const board = new Board(page, touch, { frame, corner: [x, y] });
       await board.rest();
+      await closeEditor(frame);
       return board;
     });
     return (await Promise.all(boards)) as [Board, Board];
+  }
+  /** Whatever is kept is there again, and the editor is closed. */
+  async reload(): Promise<void> {
+    await this.page.reload();
+    await this.rest();
+    await closeEditor(this.page);
   }
   get isFinger(): boolean {
     return this.touch !== undefined;

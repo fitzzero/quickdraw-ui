@@ -17,18 +17,21 @@ export interface Stretch {
   readonly ways: readonly Way[];
   /** How far off a hand may be, in pixels of the page. */
   readonly slack: number;
+  /** Somebody has typed the number, and means that one. A hand gets a round one. */
+  readonly isExact?: true;
 }
 const SIZES = ["wide", "high"] as const;
 /** No page is smaller than this, and each has a round size. */
 const [PAGE, STEP] = [200, 10];
 
 export function resize(laid: Laid, box: string, pulled: Stretch): Reading | undefined {
-  const { rect, ways, slack } = pulled;
+  const { rect, ways, slack, isExact } = pulled;
   const at = numberOf(laid.page, box);
   const { up, box: facts } = cellAt(laid.page, at);
   const draft = new Draft();
   if (up < 0) {
-    const round = (pixels: number): number => Math.max(PAGE, Math.round(pixels / STEP) * STEP);
+    const round = (pixels: number): number =>
+      isExact ? Math.max(1, Math.round(pixels)) : Math.max(PAGE, Math.round(pixels / STEP) * STEP);
     draft.set(box, Object.fromEntries(ways.map((way) => [SIZES[way], round(size(rect, way))])));
     return readingOf(laid, "size", draft.changes, box);
   }
@@ -47,7 +50,12 @@ export function resize(laid: Laid, box: string, pulled: Stretch): Reading | unde
       draft.settle(box, kid.box, again(kid, home.along, stand, isAlong || kid.box.rest === true));
     } else {
       const not = isAlong && facts.rest ? (["rest"] as const) : [];
-      draft.set(box, { [SIZES[way]]: inSteps(size(rect, way)) }, not);
+      const pixels = size(rect, way);
+      draft.set(
+        box,
+        { [SIZES[way]]: isExact ? Math.max(1, Math.round(pixels)) : inSteps(pixels) },
+        not,
+      );
     }
   }
   return readingOf(laid, "size", draft.changes, box);

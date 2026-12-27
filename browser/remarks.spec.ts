@@ -228,7 +228,7 @@ for (const hand of HANDS) {
     const day = await ada.where("Lesson.Day");
     expect(day.x + day.wide).toBeLessThan(wide);
     expect(isApart(await rectOf(question), day)).toBe(true);
-    await expect(ada.button("Name: Day")).toBeVisible();
+    await expect(ada.button("Words: Which day?")).toBeVisible();
     // This one lies on top of its page, and is hidden until somebody selects it.
     const other = { id: "other agent", name: "Ben's agent", isAgent: true } as const;
     await tell(page, { ...ASKED, id: "other", on: "Lessons.Ask.Sure" }, other);

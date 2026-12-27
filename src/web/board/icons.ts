@@ -52,6 +52,11 @@ const DRAWN = {
   /** That one is a number. */
   zoom: "",
   keys: '<rect x="2.5" y="6" width="17" height="10.5" rx="2"/><path d="M6 9.5h.01M9.3 9.5h.01M12.700 9.5h.01M16 9.5h.01M7.500 13h7"/>',
+  /** All that there is to set about something. */
+  edit: '<path d="M4 6.5h6M15 6.5h3M4 15.5h3M12 15.5h6"/><circle cx="12.5" cy="6.5" r="2.3"/><circle cx="9.500" cy="15.5" r="2.3"/>',
+  cut: '<circle cx="6" cy="16" r="2.500"/><circle cx="16" cy="16" r="2.500"/><path d="M7.500 14L15 3.500M14.500 14L7 3.500"/>',
+  close: '<path d="M6 6l10 10M16 6L6 16"/>',
+  down: '<path d="M7 9.500l4 4 4-4"/>',
   more: '<path d="M5 11h.01M11 11h.01M17 11h.01" stroke-width="3"/>',
 } as const satisfies Signs & Readonly<Record<string, string>>;
 export type Icon = keyof typeof DRAWN;

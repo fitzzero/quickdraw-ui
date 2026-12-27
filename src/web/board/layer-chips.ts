@@ -1,0 +1,40 @@
+// Some buttons beside each other in the editor, each of them on or not.
+import { button, make, tries, type Wants } from "#web/board/layer-parts";
+import { put } from "#web/board/put";
+
+export interface Chip<T extends string> {
+  readonly id: T;
+  readonly says: string;
+  /** What that means, where the word alone doesn't say so. */
+  readonly means?: string;
+  readonly isOn: boolean;
+  readonly isOff?: boolean;
+}
+export class ChipsPart<T extends string> {
+  readonly element: HTMLElement;
+  private readonly chips = new Map<T, HTMLButtonElement>();
+  private readonly wants: Wants<T>;
+
+  constructor(says: string, className: string, wants: Wants<T>) {
+    this.element = make("div", className);
+    this.element.setAttribute("role", "group");
+    this.element.setAttribute("aria-label", says);
+    this.wants = wants;
+  }
+  show(all: readonly Chip<T>[]): void {
+    put(
+      this.element,
+      all.map(({ id, says, means = "", isOn, isOff = false }) => {
+        const chip = this.chips.get(id) ?? button(says);
+        if (!this.chips.has(id)) {
+          this.chips.set(id, chip);
+          tries(chip, id, this.wants);
+        }
+        chip.title = means;
+        chip.setAttribute("aria-pressed", String(isOn));
+        chip.setAttribute("aria-disabled", String(isOff));
+        return chip;
+      }),
+    );
+  }
+}

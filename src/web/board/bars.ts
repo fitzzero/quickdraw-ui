@@ -6,6 +6,7 @@ import type { Pane } from "#board/view";
 import { AllKeys } from "#web/board/all-keys";
 import { Bar, type Groups } from "#web/board/bar";
 import type { Icon } from "#web/board/icons";
+import { Popup } from "#web/board/popup";
 import { EDGE, PAD, WIDE } from "#web/board/style";
 import { LINE } from "#web/board/titles";
 import type { Tool } from "#web/board/tools";
@@ -29,6 +30,8 @@ export class Bars {
   readonly foot: Bar;
   readonly about: Bar;
   readonly keys = new AllKeys();
+  /** A list that opens anywhere, such as at the hand. */
+  readonly popup = new Popup();
   /** One line that says what the chosen tool does. */
   readonly tip = document.createElement("div");
   private stands = "";
@@ -46,8 +49,8 @@ export class Bars {
     return [this.tools, this.foot, this.about];
   }
   get elements(): readonly HTMLElement[] {
-    const { tip, keys, all } = this;
-    return [tip, ...all.map(({ element }) => element), keys.element];
+    const { tip, keys, popup, all } = this;
+    return [tip, ...all.map(({ element }) => element), keys.element, popup.element];
   }
   show({ tools, foot, about, tool }: Shown): void {
     this.tools.show(tools);
@@ -135,7 +138,7 @@ export class Bars {
   // --- their panels
 
   get isOpen(): boolean {
-    return this.keys.isOpen || this.all.some(({ isOpen }) => isOpen);
+    return this.keys.isOpen || this.popup.isOpen || this.all.some(({ isOpen }) => isOpen);
   }
   /** One of their buttons, and nothing in a panel. */
   isButton(element: Element | null): boolean {
@@ -147,6 +150,7 @@ export class Bars {
   }
   close(): void {
     this.keys.close();
+    this.popup.close();
     this.all.forEach((bar) => bar.close());
   }
   /** Opens the panel of this button, or closes it. That's for a key of the board. */

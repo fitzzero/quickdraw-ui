@@ -68,8 +68,7 @@ for (const [hand, by] of [
         expect(await newIn(board, shape), `${tool}`).toBe(wanted);
         // It's selected, and the tool has done its work.
         await board.expectTool("Select");
-        const name = isTyped ? "Ask" : tool;
-        await expect(board.button(`Name: ${name}`)).toBeVisible();
+        await expect(board.button(isTyped ? "Words: Ask" : `Name: ${tool}`)).toBeVisible();
         for (let k = 0; k < 2 && (await board.kept()).text !== before.text; k++) {
           await page.keyboard.press("Control+z");
         }
@@ -406,8 +405,7 @@ test("a letter chooses a tool and never types, and whoever types never chooses o
   await page.keyboard.press("b");
   await board.expectTool("Box");
   await page.keyboard.press("Escape");
-  await page.reload();
-  await board.rest();
+  await board.reload();
   await page.keyboard.press("/");
   await expect(board.part("threads textarea")).toBeFocused();
   await page.keyboard.press("Escape");
