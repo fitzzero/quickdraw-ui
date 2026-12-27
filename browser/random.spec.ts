@@ -16,10 +16,28 @@ const isCi = process.env["CI"] !== undefined;
  */
 const MANY = 50;
 const [RUNS, ELSEWHERE] = isCi ? [2, 1] : [4, 2];
+const TEXT_ONLY = `Home: screen, 390 x 844
+  Head: 64 high
+  Go: button "Shop"
+Shop: screen, 390 x 844
+  Shelf: rest
+Cart: screen, 390 x 844
+  Total: text "$12"
+Pay: screen, 390 x 844
+  Send: button "Pay"
+Home.Go -> Shop: opens shop
+`;
+
+type Hand = "mouse" | "finger";
+/** What is there at first: nothing, pages that nobody has put anywhere, or some with states and lists. */
+function startOf(hand: Hand, run: number): string | undefined {
+  const isDrawn = (run % 4 === 1) === (hand === "mouse");
+  return run % 2 === 0 ? undefined : isDrawn ? DRAWN : TEXT_ONLY;
+}
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 
-const all = (["mouse", "finger"] as const).flatMap((hand) =>
+const all = (["mouse", "finger"] satisfies Hand[]).flatMap((hand) =>
   Array.from({ length: RUNS }, (_, run) => ({ hand, run })),
 );
 for (const { hand, run } of all) {
@@ -30,11 +48,12 @@ for (const { hand, run } of all) {
     test.setTimeout(150_000);
     const size = hand === "mouse" ? { width: 900, height: 660 } : { width: 390, height: 780 };
     await page.setViewportSize(size);
+    const text = startOf(hand, run);
     const isFinger = hand === "finger";
-    const board = await (run % 2 === 0
+    const board = await (text === undefined
       ? Board.open(page, isFinger)
-      : Board.with(page, DRAWN, {}, isFinger));
-    if (run % 2 === 0) {
+      : Board.with(page, text, {}, isFinger));
+    if (text === undefined) {
       // Without a page, most of what a hand does would come to nothing.
       await board.draw("Page", [60, 90], [340, 580]);
     }

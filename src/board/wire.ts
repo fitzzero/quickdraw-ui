@@ -155,7 +155,10 @@ export interface Talk {
 export interface Wire {
   /** The name of this open page. Its strokes, its hand and its undo go by it. */
   readonly page: string;
-  /** The whole board first, and again each time the line is back. After that every stroke, in order. */
+  /**
+   * The whole board first, and again each time the line is back. Whoever follows again while the line is up hears the
+   * whole board first as well, and the board does that once a stroke is missing. After that every stroke, in order.
+   */
   follow(heard: (item: Start | Stroke) => void): () => void;
   /**
    * What the server said. Without `n`, it's refused for good. It rejects when nobody knows whether the stroke
