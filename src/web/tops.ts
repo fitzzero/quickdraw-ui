@@ -32,9 +32,18 @@ export class Tops {
   private readonly stands = new Stands();
   private back: Watcher | undefined;
   private covered = "";
-  constructor(root: HTMLElement, stage: Stage) {
+  constructor(root: HTMLElement, stage: Stage, signal?: AbortSignal) {
     this.root = root;
     this.stage = stage;
+    if (signal && typeof window !== "undefined") {
+      const onView = (): void => {
+        if (this.hasChanged()) {
+          stage.measure?.();
+        }
+      };
+      window.visualViewport?.addEventListener("resize", onView, { signal });
+      window.visualViewport?.addEventListener("scroll", onView, { signal });
+    }
   }
 
   /** The foremost thing that somebody can close, unless a dialog lies in front of it. */
@@ -174,7 +183,8 @@ export class Tops {
     const isFrom = ([, [button]]: (typeof menus)[number]): boolean =>
       this.root.contains(button ?? null) && (button === target || isNowhere(target));
     const { twin } = this.stage;
-    return (own ? [own] : menus.filter(isFrom)).some(([top]) => stepIn(twin, top, target, key));
+    const step = ([top]: (typeof menus)[number]): boolean => stepIn(twin, top, target, key);
+    return this.stage.atRest(() => (own ? [own] : menus.filter(isFrom)).some(step));
   }
   /**
    * Tab goes on from the button of a menu, because the menu itself is written somewhere else on the page. One that code can't

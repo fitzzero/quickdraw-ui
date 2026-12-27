@@ -38,6 +38,8 @@ interface Known {
 export interface WebRuler extends Ruler {
   /** The lines that `layOut` has asked about. */
   readonly linesOf: (part: Part, at: number) => Lines;
+  /** Where the browser has a box of the page, for whoever compares the two. */
+  readonly placeOf: (at: number) => readonly number[];
 }
 /** It asks once and keeps the answer, until a box says something else or gets another width. */
 export function newRuler(twin: Twin): WebRuler {
@@ -61,6 +63,7 @@ export function newRuler(twin: Twin): WebRuler {
   };
   return {
     linesOf,
+    placeOf: (at) => placeAt(twin, twin.part, at),
     known: new WeakMap(),
     wide: (part, at) => (knownOf(part, at).wide ??= wideOf(part, at)),
     lines: (part, at, room) => {

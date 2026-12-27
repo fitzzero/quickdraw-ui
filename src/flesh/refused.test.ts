@@ -80,6 +80,17 @@ it("says where a word about letters belongs", () => {
   expect(caps).toContain(`Property '"caps: it's about letters, so it belongs into words"'`);
 });
 
+it("takes how long the rows of all lists are on their way, or those of one", () => {
+  expect(say("moves: 260,", "\n  many: {")).toEqual(["nothing", false]);
+  expect(say('"Your chats.List.Chat": { moves: 0 },', BOXES)).toEqual(["nothing", false]);
+  const [quick] = say('Question: { moves: "quick" },', BOXES);
+  expect(quick).toBe("Type 'string' is not assignable to type 'number'.");
+  const [dark] = say("Heading: { ink: 255, moves: 260 },", NIGHT);
+  expect(dark).toContain(`Property '"moves: only colors can be others here`);
+  const [hover] = say("Question: { hover: { moves: 260 } },", BOXES);
+  expect(hover).toContain("'moves' does not exist in type 'TouchLook'");
+});
+
 it("moves nothing in the dark, and nothing below the mouse", () => {
   const [dark, isThere] = say("Heading: { ink: 255, pad: 4 },", NIGHT);
   expect(dark).toContain(

@@ -99,7 +99,11 @@ async function keeps(page: Page, says: string, change: () => Promise<unknown>): 
   expect((await page.screenshot({ clip })).equals(before)).toBe(true);
 }
 
-test.use({ viewport: { width: 390, height: 844 } });
+// How rows glide to their places is what glide.spec.ts is about.
+test.use({
+  viewport: { width: 390, height: 844 },
+  contextOptions: { reducedMotion: "reduce" },
+});
 test.beforeEach(({ page }) => {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
   page.on("console", (message) => expect.soft(message.text()).not.toMatch(/^(Chats|Team)/));
@@ -150,6 +154,48 @@ always("nobody follows a chat that goes to the top", async (page, isPlain) => {
   await scrollTo(page, 0);
   const [top, next] = await seenIn(page);
   expect([top?.says, next?.says]).toEqual([third?.says, first?.says]);
+});
+
+/** The page looks at what one sees once it has been at rest for so long, in milliseconds. */
+const AT_REST = 100;
+always("nobody gets pushed after a scroll in the very moment of a look", async (page, isPlain) => {
+  // A test says here when that moment is.
+  await page.addInitScript((soon) => {
+    const later = window.setTimeout;
+    let next: (() => void) | undefined;
+    const wait = (run: () => void, time?: number): number => {
+      if (time !== soon) {
+        return later(run, time);
+      }
+      next = run;
+      return 0;
+    };
+    const looks = (): boolean => {
+      const run = next;
+      next = undefined;
+      run?.();
+      return run !== undefined;
+    };
+    Object.assign(window, { setTimeout: wait, looks });
+  }, AT_REST);
+  const looks = (to?: number): Promise<boolean> =>
+    list(page).evaluate((view, top = view.scrollTop) => {
+      view.scrollTop = top;
+      return (window as unknown as { looks: () => boolean }).looks();
+    }, to);
+  await openChats(page, isPlain);
+  await scrollTo(page, 3);
+  // The rows down there aren't there yet, and the browser hasn't told of this scroll either.
+  expect(await looks(41_037), "somebody waits for that").toBe(true);
+  await drawn(page);
+  await drawn(page);
+  expect(await looks(), "and looks once more after it").toBe(true);
+  const [first, second] = await seenIn(page);
+  await keeps(page, second?.says ?? "", async () => {
+    await page.getByText(first?.says ?? "", { exact: true }).click();
+    await page.mouse.move(1, 1);
+    await focused(page).blur();
+  });
 });
 
 always("nobody gets pushed in a short list, whatever its rows are like", async (page, isPlain) => {

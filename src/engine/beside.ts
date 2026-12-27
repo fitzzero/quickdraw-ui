@@ -128,8 +128,9 @@ export function seenAt(
   for (const [k, [part, at]] of [...homes.entries()].reverse()) {
     const [row] = homes[k + 1] ?? [];
     if (row) {
-      move(0, (part.x[at] ?? 0) + row.left);
-      move(1, (part.y[at] ?? 0) + row.top);
+      // It goes along with a row that is still on its way.
+      move(0, (part.x[at] ?? 0) + row.left + (row.glide?.x ?? 0));
+      move(1, (part.y[at] ?? 0) + row.top + (row.glide?.y ?? 0));
     }
     for (const scroller of scrollersOf(part, at)) {
       move(scroller.box.scrolls ? scroller.along : 1, -scrolledTo(part, scroller.at));

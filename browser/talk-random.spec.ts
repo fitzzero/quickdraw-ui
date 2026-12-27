@@ -31,7 +31,8 @@ for (const [seed, isPlain] of [
     expect(compared).toBeGreaterThan(TIMES);
     expect(atEnd).toBeGreaterThan(TIMES / 10);
     if (!isPlain) {
-      // And the engine has drawn all of it where it is.
+      // And the engine has drawn all of it where it is, as soon as everybody has arrived there.
+      await page.waitForTimeout(300);
       await drawn(page, 3);
       const engine = await page.screenshot();
       await page.evaluate(() => (window as unknown as Talk).playing.setPlain(true));
