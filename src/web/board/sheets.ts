@@ -4,7 +4,7 @@ import type { Sized } from "#board/arrange";
 import { isShort, type Laid, layPage, type Means, numberOf, rectOf } from "#board/lay";
 import { holds, type Point, type Rect } from "#board/rect";
 import type { Follow } from "#board/strokes";
-import { around, entryAt } from "#bones/address";
+import { around, entryAt, find } from "#bones/address";
 import { type Box, entriesOf, isSame, type Tree } from "#bones/tree";
 import type { Cell } from "#engine/page";
 import { type Drawn, newDrawn } from "#engine/part";
@@ -19,6 +19,8 @@ export interface Sheet {
   readonly drawn: Drawn;
   /** The addresses of all that lies on top of it, hidden or not. */
   readonly tops: readonly string[];
+  /** The parts of other pages that this one shows. */
+  readonly parts: readonly Box[];
   /** It's a box in somebody's hand, and no page. */
   readonly isHeld?: boolean;
   /** Where it belongs on the board, and where one sees it right now. */
@@ -107,12 +109,15 @@ export class Sheets {
   }
 }
 function sheetOf(tree: Tree, box: Box, means: Means, isNew: boolean, was?: Sheet): Sheet {
-  if (was && was.box === box && !isNew && !repeats(box)) {
+  const parts = partsIn(tree, box);
+  const isStill =
+    parts.length === was?.parts.length && parts.every((one, k) => one === was.parts[k]);
+  if (was && was.box === box && !isNew && isStill) {
     // The rest of the drawing can be another one all the same.
     return { ...was, laid: { ...was.laid, tree } };
   }
   const laid = layPage(tree, box.name, means);
-  const own = { name: box.name, box, laid, tops: topsOf(box) };
+  const own = { name: box.name, box, laid, tops: topsOf(box), parts };
   if (was) {
     was.glide.follow(laid);
     return { ...was, ...own };
@@ -124,8 +129,20 @@ const topsOf = (page: Box): readonly string[] =>
   entriesOf(page).flatMap(({ box, path }) =>
     box !== page && box.over !== undefined ? [path] : [],
   );
-/** A part used again can change without the page that shows it. */
-const repeats = (box: Box): boolean => entriesOf(box).some((entry) => entry.box.same !== undefined);
+/** The parts that a page repeats, and those that they repeat. They can change without the page that shows them. */
+function partsIn(tree: Tree, page: Box): readonly Box[] {
+  const found = new Set<Box>();
+  const walk = (box: Box): void => {
+    const part = box.same === undefined ? undefined : find(tree, box.same).box;
+    if (part && !found.has(part)) {
+      found.add(part);
+      walk(part);
+    }
+    box.inside?.forEach(walk);
+  };
+  walk(page);
+  return [...found];
+}
 /** A box in somebody's hand, as a page of its own. So it looks the same there as it did before. */
 export function inHand(
   { tree, means }: Laid,
@@ -140,6 +157,6 @@ export function inHand(
   const box = { ...own, wide: Math.ceil(wide), high: Math.floor(high) };
   const others = tree.boxes.filter(({ name }) => name !== box.name);
   const laid = layPage({ boxes: [box, ...others], arrows: [] }, box.name, means);
-  const sheet = { name: box.name, box, laid, tops: [], glide: new Glide(laid), drawn: newDrawn() };
-  return { ...sheet, place: NOWHERE, at: NOWHERE, isHeld: true };
+  const sheet = { name: box.name, box, laid, tops: [], parts: [], glide: new Glide(laid) };
+  return { ...sheet, drawn: newDrawn(), place: NOWHERE, at: NOWHERE, isHeld: true };
 }
