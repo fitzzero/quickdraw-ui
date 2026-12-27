@@ -1,5 +1,6 @@
-// Goes through the app of onward.spec.ts at random: somebody presses, types and uses keys, while others change the page and
-// answers come late. It runs in the page itself, so many steps take no longer than a few from outside.
+// Goes through the app of onward.spec.ts at random: somebody presses with the mouse or a finger, types and uses keys, while
+// others change the page and answers come late. It runs in the page itself, so many steps take no longer than a few from
+// outside.
 import { app, type State } from "./onward-app";
 
 /** What the window has of it. */
@@ -16,10 +17,23 @@ export interface Walker {
 const active = (): Element => document.activeElement ?? document.body;
 const isThere = (one: Element): boolean =>
   one.checkVisibility({ visibilityProperty: true }) && one.closest("[inert]") === null;
+const isOpen = (): boolean => document.querySelector("dialog[open]") !== null;
 /** Only the element that has the focus can have any of this. */
 const LENT = '[style*="outline"],[tabindex="-1"]:not(.v,dialog,[data-press])';
 /** These bring a field, and nobody has to press anything else to type into it. */
 const BRINGS = ["Edit", "Rename", "Add", "Add one", "Write"];
+const STOPS = 'button:enabled,a[href],input,textarea,[tabindex="0"]';
+/** What somebody presses with. In Safari, the mouse gives no button the focus. A screen reader only says that it's a press. */
+const HANDS = ["mouse", "Safari's mouse", "finger", "reader"] as const;
+type Field = HTMLInputElement | HTMLTextAreaElement;
+interface Press {
+  readonly name: string;
+  readonly time: number;
+  /** The field that somebody has come from, with its words then. */
+  readonly from: Field | undefined;
+  readonly words: string;
+}
+const INIT = { bubbles: true, composed: true, cancelable: true };
 
 /** The browser has done all that it does by itself, but hasn't drawn yet. */
 const soon = (): Promise<unknown> =>
@@ -30,7 +44,7 @@ const soon = (): Promise<unknown> =>
   });
 const picture = (): Promise<unknown> => new Promise(requestAnimationFrame).then(soon);
 
-const isField = (one: unknown): one is HTMLInputElement | HTMLTextAreaElement =>
+const isField = (one: unknown): one is Field =>
   one instanceof HTMLInputElement || one instanceof HTMLTextAreaElement;
 /** Whether it's a field, and one begins there as one should: with all words marked, or behind many lines. */
 const isBegun = (one: Element): boolean =>
@@ -52,24 +66,35 @@ class Walk {
   /** What has happened so far. */
   readonly story: string[] = [];
   private people: State["people"] = [..."ABCDEF"].map((id) => ({ id }));
-  private last: number;
+  private random: number;
   /** What somebody has pressed with this step. */
   private pressed: Element | undefined;
+  /** The field that they come from. */
+  private from: Field | undefined;
+  private last: Press | undefined;
+  /** What had the focus right before code has heard of that, and the field that a dialog has it from. */
+  private kept: Element | undefined;
+  private lent: Element | undefined;
+  /** They have let go of the focus themselves: with a press on a button that is off, or with Tab behind the last thing. */
+  private hasLetGo = false;
+  /** What went wrong while they did it. */
+  private wrong = "";
   constructor(seed: number) {
-    this.last = seed * 7919;
+    this.random = seed * 7919;
     app.answers.splice(0);
     app.after = this.below(3) === 0 ? Infinity : 0;
     app.set({
       ...{ is: "shown", draft: "", why: "", people: this.people, menu: null, sure: null },
-      ...{ news: false, thanks: false, step: 0, things: [], isWriting: false, canStop: false },
-      say: "",
+      ...{ news: false, thanks: false, step: 0, isWriting: false, canStop: false },
+      ...{ find: "", say: "", isSending: false, things: ["Tea"].slice(this.below(2)) },
       ...{ closesLast: this.below(2) === 0, listens: this.below(2) === 0, isOff: false },
     });
   }
   /** A whole number below that. */
   private below(most: number): number {
-    this.last = (Math.imul(this.last ^ (this.last >>> 15), 1 | this.last) + 0x6d2b79f5) | 0;
-    return ((this.last ^ (this.last >>> 13)) >>> 0) % most;
+    const now = this.random;
+    this.random = (Math.imul(now ^ (now >>> 15), 1 | now) + 0x6d2b79f5) | 0;
+    return ((this.random ^ (this.random >>> 13)) >>> 0) % most;
   }
   private pick<T>(all: readonly T[]): T | undefined {
     return all[this.below(all.length)];
@@ -77,16 +102,23 @@ class Walk {
 
   /** Says what is wrong after it. */
   async step(): Promise<string> {
-    const had = active() !== document.body;
-    this.pressed = undefined;
-    const what = this.below(9);
+    [this.pressed, this.hasLetGo] = [undefined, false];
+    const what = this.below(12);
     // Nobody presses anything that they haven't seen yet. What others do comes at any moment.
-    await (what < 6 ? picture() : undefined);
-    if (what < 4) {
+    await (what < 9 ? picture() : undefined);
+    const [was, wasOpen] = [active(), isOpen()];
+    this.from = what < 9 && isField(was) ? was : this.from;
+    const isAnswer = what === 9;
+    this.last = isAnswer ? this.last : undefined;
+    if (what < 5) {
       this.press();
-    } else if (what < 6) {
-      this.key();
     } else if (what < 7) {
+      this.key();
+    } else if (what < 8) {
+      this.tab();
+    } else if (what < 9) {
+      this.goInto();
+    } else if (isAnswer) {
       this.story.push(`one of ${app.answers.length} answers`);
       app.answers.shift()?.();
     } else {
@@ -95,7 +127,17 @@ class Walk {
     await soon();
     const now = active();
     this.story.push(`${this.story.pop()} → ${nameOf(now)}`);
-    return this.wrongAt(now, had);
+    const had = was !== document.body && !this.hasLetGo;
+    const wrong = this.wrong || this.wrongAt(now, had) || this.wrongAfter(now);
+    return wrong || this.wrongBehind(now, wasOpen);
+  }
+  /** Whoever was typing when a dialog has opened goes on there when it has closed. */
+  private wrongBehind(now: Element, wasOpen: boolean): string {
+    if (isOpen() && !wasOpen) {
+      this.lent = isField(this.kept) ? this.kept : undefined;
+    }
+    const isBack = now === this.lent || !this.lent || !isThere(this.lent);
+    return wasOpen && !isOpen() && !isBack ? "a dialog has kept the focus of a field" : "";
   }
   private wrongAt(now: Element, had: boolean): string {
     const { pressed } = this;
@@ -111,46 +153,125 @@ class Walk {
       return "something is left behind";
     }
     const brings = isPressedGone && BRINGS.includes(pressed?.textContent ?? "") && app.after === 0;
-    return brings && !isBegun(now) ? "nobody can type" : "";
+    return brings && !this.isNew(now) ? "nobody can type" : "";
+  }
+
+  /** Whether somebody begins to type there. The field that they have come from can be empty by now, but it isn't new. */
+  private isNew(now: Element): boolean {
+    return isBegun(now) && now !== this.last?.from;
+  }
+  /** The press has emptied the field that somebody has come from: at once, or with an answer right after it. */
+  private wrongAfter(now: Element): string {
+    const { name = "", time = 0, from, words } = this.last ?? {};
+    const isEmptied = !!words && from?.value === "" && isThere(from);
+    const isInDialog = now.closest("dialog") !== from?.closest("dialog");
+    // After two seconds, it's no answer any more. A busy machine can take that long.
+    const isLate = performance.now() - time > 1500;
+    const isRight =
+      now === from || isInDialog || isLate || (BRINGS.includes(name) && this.isNew(now));
+    return isEmptied && !isRight ? "nobody can write the next one" : "";
   }
 
   // --- what somebody does
 
+  /** They press this, and come from that field. Whatever they press next, they come from here. */
+  private pressIt(one: HTMLElement, field: Field | undefined, detail: number): void {
+    const [name, time] = [one.textContent ?? "", performance.now()];
+    const from = field && isThere(field) ? field : undefined;
+    // Whoever uses a screen reader is at the button, whatever has the focus.
+    [this.pressed, this.from, this.kept] = [one, undefined, detail > 0 ? active() : undefined];
+    this.last = { name, time, from, words: from?.value ?? "" };
+    one.dispatchEvent(new MouseEvent("click", { ...INIT, detail }));
+  }
   private press(): void {
-    const all = [...document.querySelectorAll<HTMLElement>("button:enabled")].filter(isThere);
-    const one = this.pick(all);
-    if (!one) {
-      return;
+    const all = [...document.querySelectorAll<HTMLButtonElement>("button")].filter(isThere);
+    const [one, hand, was] = [this.pick(this.near(all)), this.pick(HANDS), active()];
+    if (one && hand) {
+      const isReader = hand === "reader";
+      this.story.push(`press ${nameOf(one)} with a ${hand}${one.disabled ? ", but it's off" : ""}`);
+      one.scrollIntoView({ block: "nearest" });
+      if (!isReader) {
+        this.touch(one, hand);
+      }
+      if (!one.disabled) {
+        this.pressIt(one, isField(was) ? was : undefined, isReader ? 0 : 1);
+      }
     }
-    this.pressed = one;
-    this.story.push(`press ${nameOf(one)}`);
-    one.scrollIntoView({ block: "nearest" });
-    const say = (name: string): boolean =>
-      one.dispatchEvent(new MouseEvent(name, { bubbles: true, composed: true }));
-    say("pointerdown");
-    say("mousedown");
-    // In Safari, a button that somebody presses has no focus.
-    if (this.below(3) === 0) {
-      (active() as HTMLElement).blur();
-    } else {
+  }
+  /** Every other time, only what stands beside the focus: whoever has typed something mostly presses "Send". */
+  private near<T extends Element>(all: readonly T[]): readonly T[] {
+    let some: readonly T[] = [];
+    for (let box = active().parentElement; box && some.length === 0; box = box.parentElement) {
+      some = all.filter((one) => box?.contains(one));
+    }
+    return this.below(2) === 0 ? all : some;
+  }
+  /** What a browser does before it calls that a press, and where the focus goes unless somebody holds that back. */
+  private touch(one: HTMLButtonElement, hand: (typeof HANDS)[number]): void {
+    const [was, isFinger] = [active() as HTMLElement, hand === "finger"];
+    const more = { ...INIT, isPrimary: true, pointerType: isFinger ? "touch" : "mouse" };
+    const isFree = one.dispatchEvent(new PointerEvent("pointerdown", more));
+    // On a button that is off, it tells nobody about the mouse.
+    const isLeft = one.disabled ? isFree : one.dispatchEvent(new MouseEvent("mousedown", INIT));
+    if (isLeft === (isField(was) && (isFinger || one.disabled))) {
+      this.wrong = isLeft ? "a press takes the focus from a field" : "a press is held back";
+    }
+    if (isLeft && (one.disabled || hand === "Safari's mouse")) {
+      was.blur();
+      this.hasLetGo = one.disabled;
+    } else if (isLeft) {
       one.focus();
     }
-    say("mouseup");
-    one.click();
+    if (!one.disabled) {
+      one.dispatchEvent(new MouseEvent("mouseup", INIT));
+    }
+  }
+  /** Tab goes to the next thing on the page, unless a menu knows better. */
+  private tab(): void {
+    this.story.push(`Tab on ${nameOf(active())}`);
+    if (active().dispatchEvent(new KeyboardEvent("keydown", { ...INIT, key: "Tab" }))) {
+      const isNext = (one: Element): boolean =>
+        (active().compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      const all = [...document.querySelectorAll<HTMLElement>(STOPS)].filter(isThere);
+      const next = all.find(isNext);
+      (next ?? (active() as HTMLElement))[next ? "focus" : "blur"]();
+      this.hasLetGo = !next;
+    }
+  }
+  /** Somebody presses into a field, and mostly types there. */
+  private goInto(): void {
+    const all = [...document.querySelectorAll<Field>("input,textarea")].filter(isThere);
+    const one = this.pick(all);
+    if (one) {
+      this.story.push(`go into ${nameOf(one)}`);
+      const more = { ...INIT, isPrimary: true, pointerType: "mouse" };
+      one.dispatchEvent(new PointerEvent("pointerdown", more));
+      one.dispatchEvent(new MouseEvent("mousedown", INIT));
+      one.focus();
+      one.dispatchEvent(new MouseEvent("mouseup", INIT));
+      if (this.below(3) > 0) {
+        this.type(one);
+      }
+    }
+  }
+  private type(field: Field): void {
+    if (!field.readOnly) {
+      const isMany = field instanceof HTMLTextAreaElement;
+      const more = isMany ? ["One\nmore", "One\ntwo\nthree\nfour"] : [];
+      field.value = this.pick(["", "x", "Night", ...more]) as string;
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
   }
   private key(): void {
     const now = active();
     const key = this.pick(["Enter", "Escape", "ArrowDown", "x"]) as string;
     this.story.push(`key ${key} on ${nameOf(now)}`);
-    const init = { key, bubbles: true, cancelable: true, composed: true };
-    const isFree = now.dispatchEvent(new KeyboardEvent("keydown", init));
+    this.kept = now;
+    const isFree = now.dispatchEvent(new KeyboardEvent("keydown", { ...INIT, key }));
     if (isFree && key === "Enter" && now instanceof HTMLButtonElement) {
-      this.pressed = now;
-      now.click();
-    } else if (key === "x" && isField(now) && !now.readOnly) {
-      const many = now instanceof HTMLTextAreaElement ? ["One\nmore", "One\ntwo\nthree\nfour"] : [];
-      now.value = this.pick(["", "x", "Night", ...many]) as string;
-      now.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      this.pressIt(now, this.from, 0);
+    } else if (key === "x" && isField(now)) {
+      this.type(now);
     }
   }
   /** Somebody else changes something. */
