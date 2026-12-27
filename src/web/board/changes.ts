@@ -5,7 +5,7 @@ import { now } from "#board/follow";
 import { gone } from "#board/gone";
 import type { Point } from "#board/rect";
 import { call, write } from "#board/write";
-import { entryAt } from "#bones/address";
+import { arrowAt, arrowName, entryAt } from "#bones/address";
 import { change } from "#bones/change";
 import { type Choice, nextOf } from "#web/board/choice";
 import type { Surface } from "#web/board/surface";
@@ -100,8 +100,36 @@ export function onTop(surface: Surface): void {
   ]);
   surface.pick(picked);
 }
+/** Lets an arrow do something else. A new one and its words are one step for whoever takes that back. */
+export function tell(surface: Surface, name: string, words: string, isNew: boolean): void {
+  const { copy } = surface;
+  const [arrow, does] = [arrowAt(copy.shown, name), words.replaceAll(/\s+/g, " ").trim()];
+  if (!arrow) {
+    surface.ears.say("This arrow was deleted by someone else.");
+  } else if (does !== arrow.does) {
+    if (isNew) {
+      copy.undo();
+    }
+    surface.make([{ do: "connect", arrow: { ...arrow, does } }]);
+  }
+}
+/** Lets the selected arrow go the other way. One that goes there already comes back in its place. */
+export function turnAround(surface: Surface): void {
+  const { led, copy } = surface;
+  const arrow = arrowAt(copy.shown, led);
+  if (arrow) {
+    const back = { ...arrow, from: arrow.to, to: arrow.from };
+    const old = arrowAt(copy.shown, arrowName(back));
+    surface.make([
+      old ? { do: "connect", arrow: { ...arrow, does: old.does } } : { do: "disconnect", arrow },
+      { do: "connect", arrow: back },
+    ]);
+    surface.note(arrowName(back));
+  }
+}
 export function remove(surface: Surface): void {
-  const { picked, noted, copy } = surface;
+  const { picked, noted, led, copy } = surface;
+  const arrow = arrowAt(copy.shown, led);
   if (picked !== undefined) {
     const { changes, whole, says } = gone(copy.shown, picked);
     const { tree, moved } = change(copy.shown, changes);
@@ -120,6 +148,8 @@ export function remove(surface: Surface): void {
     }
   } else if (noted !== undefined) {
     takeAway(surface, noted);
+  } else if (arrow) {
+    surface.make([{ do: "disconnect", arrow }]);
   }
 }
 /** Takes away a sentence, a remark, or a question that nobody has answered. */

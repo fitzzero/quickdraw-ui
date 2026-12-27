@@ -12,16 +12,21 @@ import type { Talk } from "#web/board/talk";
 /** So high is the name above a page, with the room below it. */
 const TITLE = 26;
 
+/** While the view is on its way, only the one counts to which it goes. */
+const goalOf = ({ view, ahead = view, goal = ahead }: Surface): View => goal;
+
 export class Stands {
   /** On a phone, they cover the window from here down. */
   low = 0;
   private readonly surface: Surface;
+  /** Who else is here. These lie over the board, and over the bubbles. */
+  private readonly signs: HTMLElement;
   /** For what they have found their places. */
   private to: View | undefined;
   private pane: Pane | undefined;
 
-  constructor(surface: Surface) {
-    this.surface = surface;
+  constructor(surface: Surface, signs: HTMLElement) {
+    [this.surface, this.signs] = [surface, signs];
   }
   /**
    * Brings each of them to its place. The first one is the nearest to the thumb. `isOther` says that something else
@@ -29,8 +34,8 @@ export class Stands {
    */
   place(all: readonly Talk[], typed: Talk | undefined, seen: number, isOther: boolean): void {
     const { surface } = this;
-    // While the view is on its way, only the one counts to which it goes.
-    const { view, pane, goal = view } = surface;
+    const { view, pane } = surface;
+    const goal = goalOf(surface);
     const isStill = goal === this.to && pane === this.pane;
     if (pane !== this.pane) {
       all.forEach((one) => one.measure());
@@ -59,14 +64,18 @@ export class Stands {
   }
   /** Finds a place for each. While the view stays the same, whoever has a free one keeps it. */
   private settle(all: readonly Talk[], typed: Talk | undefined, isStill: boolean): void {
-    const { sheets, sentences, pane, view, goal = view } = this.surface;
+    const { sheets, sentences, pane } = this.surface;
+    const goal = goalOf(this.surface);
     const seen = (rect: Rect, from?: Point): Rect => rectOnPane(goal, pane, rect, from);
     // What is above that belongs to the app.
     const top = pane.top - TITLE - EDGE;
     const [wide, high] = [pane.wide - EDGE * 2, pane.high - pane.bottom - top];
     const room = { x: EDGE, y: top, wide, high };
     const pages: Rect[] = [];
+    const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = this.signs;
+    const signs = { x: offsetLeft, y: offsetTop, wide: offsetWidth, high: offsetHeight };
     const things = sentences.all.map(({ rect }) => seen(rect));
+    things.push(...(offsetWidth > 0 ? [signs] : []));
     for (const sheet of sheets.all) {
       const own = seen(rectOn(sheet));
       const page = { ...own, y: own.y - TITLE, high: own.high + TITLE };

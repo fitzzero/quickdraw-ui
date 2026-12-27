@@ -63,6 +63,18 @@ export class Over {
     const [place] = this.places;
     this.composer.shapes.box(rect, { place, fill, edge, line: edge ? line : 0, round });
   }
+  /** The edge of a box, or a cross in it, but only what lies in `seen`: the round corner of a line, or its head. */
+  part(
+    seen: Rect,
+    rect: Rect,
+    look: { readonly line: number; readonly round?: number; readonly isCrossed?: boolean },
+  ): void {
+    const { composer, density, tint } = this;
+    const [left, top] = [seen.x * density, seen.y * density];
+    const [right, bottom] = [left + seen.wide * density, top + seen.high * density];
+    const place = composer.places.add(0, 0, density, { left, top, right, bottom, round: 0 });
+    composer.shapes.box(rect, { ...look, place, fill: 0, edge: tint.hand });
+  }
   /** Around what is below the mouse. */
   ring(rect: Rect, out: number): void {
     const { tint, view } = this;

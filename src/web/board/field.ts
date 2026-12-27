@@ -3,18 +3,22 @@
 import { isGiven } from "#board/labels";
 import type { Point, Rect } from "#board/rect";
 import { onPane, rectOnPane } from "#board/view";
-import { entryAt } from "#bones/address";
+import { arrowAt, arrowNow, entryAt } from "#bones/address";
 import { speaks } from "#bones/tree";
 import type { Follow, Tells } from "#web/board/act";
-import { seenRect } from "#web/board/aim";
-import { say, sayAt, type Saying, writeIn } from "#web/board/changes";
+import { seenAt } from "#web/board/arrows";
+import { say, sayAt, type Saying, tell, writeIn } from "#web/board/changes";
 import { WIDEST } from "#web/board/sentences";
 import type { Surface } from "#web/board/surface";
 
-/** What somebody is typing: what a box says or only its name, a sentence on the board, or something at a box. */
+/**
+ * What somebody is typing: what a box says or only its name, a sentence on the board, what an arrow does, or something
+ * at a box.
+ */
 type Typed =
   | { readonly path: string; readonly isName: boolean }
   | { readonly note: string; readonly at: Point }
+  | { readonly led: string; readonly isNew: boolean }
   | Saying;
 
 /** With smaller letters, an iPhone comes closer by itself. */
@@ -46,9 +50,9 @@ export class Field {
   get isOpen(): boolean {
     return this.typed !== undefined;
   }
-  /** Whether somebody types this sentence right now. Then the field shows it. */
+  /** Whether somebody types this sentence right now, or what this arrow does. Then the field shows it. */
   isAt(note: string): boolean {
-    return this.typed !== undefined && "note" in this.typed && this.typed.note === note;
+    return Object.values(this.typed ?? {}).includes(note);
   }
   /** What others see of it. Nobody can take a box away while somebody types in it. */
   get tells(): Tells | undefined {
@@ -78,12 +82,18 @@ export class Field {
       this.element.select();
     }
   }
-  /** A sentence that is there already goes on at its end. */
-  change(note: string, more = ""): void {
-    const one = this.surface.sentences.named(note);
+  /** A sentence that is there already goes on at its end. What an arrow does is short, so that begins anew. */
+  change(note: string, more = "", isNew = false): void {
+    const { sentences, copy } = this.surface;
+    const [one, arrow] = [sentences.named(note), arrowAt(copy.shown, note)];
     if (one) {
       const { x, y } = one.rect;
       this.open({ note, at: [x, y] }, one.says + more, "Write");
+    } else if (arrow) {
+      this.open({ led: note, isNew }, more || arrow.does, "What does it do?");
+      if (more === "") {
+        this.element.select();
+      }
     }
   }
   /** A new sentence on the board, such as on a line that somebody has drawn. */
@@ -102,10 +112,13 @@ export class Field {
   }
   /** Somebody has given a box around this one another name, or moved it. */
   follow(to: Follow): void {
-    if (this.typed && "path" in this.typed) {
-      this.typed = { ...this.typed, path: to(this.typed.path) };
-    } else if (this.typed && "on" in this.typed) {
-      this.typed = { ...this.typed, on: to(this.typed.on) };
+    const { typed } = this;
+    if (typed && "path" in typed) {
+      this.typed = { ...typed, path: to(typed.path) };
+    } else if (typed && "led" in typed) {
+      this.typed = { ...typed, led: arrowNow(typed.led, to) };
+    } else if (typed && "on" in typed) {
+      this.typed = { ...typed, on: to(typed.on) };
     }
   }
   private open(typed: Typed, says: string, hint: string): void {
@@ -150,6 +163,8 @@ export class Field {
       writeIn(surface, typed.path, element.value.trim(), typed.isName);
     } else if (isKept && "note" in typed) {
       say(surface, typed.note, element.value, typed.at);
+    } else if (isKept && "led" in typed) {
+      tell(surface, typed.led, element.value, typed.isNew);
     } else if (isKept && "on" in typed) {
       sayAt(surface, typed, element.value);
     }
@@ -176,11 +191,16 @@ export class Field {
     const { typed, surface } = this;
     if (typed && "note" in typed) {
       this.placeOn(typed.at, typed.note);
-    } else if (typed && "path" in typed) {
-      const rect = seenRect(surface, typed.path);
-      if (rect) {
-        this.placeOver(typed.path, rectOnPane(surface.view, surface.pane, rect));
-      }
+      return;
+    }
+    // Something at a box stands in its bubble, and that says where.
+    if (!typed || "on" in typed) {
+      return;
+    }
+    const rect = seenAt(surface, "led" in typed ? typed.led : typed.path);
+    if (rect) {
+      const seen = rectOnPane(surface.view, surface.pane, rect);
+      this.placeOver("led" in typed ? undefined : typed.path, seen);
     }
   }
   /** A bubble has room for it here, and goes up for a phone's keyboard by itself. So the view needn't. */
@@ -203,13 +223,17 @@ export class Field {
       { size: size * zoom, line: line * zoom, align: "left" },
     );
   }
-  /** The name of a page stands above it, that of an empty box in its middle, and any other one at its edge. */
-  private placeOver(path: string, { x, y, wide, high }: Rect): void {
-    const box = entryAt(this.surface.copy.shown, path)?.box;
+  /**
+   * The name of a page stands above it, that of an empty box in its middle, and any other one at its edge. What an
+   * arrow does has no path. It stands in the middle of the longest piece, and one still sees both ends of that.
+   */
+  private placeOver(path: string | undefined, { x, y, wide, high }: Rect): void {
+    const box = entryAt(this.surface.copy.shown, path ?? "")?.box;
     const line = LEAST * 1.75;
-    const own = Math.max(120, Math.min(260, wide - 12));
+    const [least, beside] = path ? [120, 12] : [150, 70];
+    const own = Math.max(least, Math.min(260, wide - beside));
     const letters = { size: LEAST, line, align: "left" } as const;
-    if (!path.includes(".")) {
+    if (path?.includes(".") === false) {
       const rect = { x: x - PAD, y: y - line - 4, wide: Math.max(160, own), high: line };
       this.style(rect, letters);
     } else if (box?.inside) {

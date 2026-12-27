@@ -16,9 +16,8 @@ import {
   type Page,
 } from "#engine/page";
 import { type Color, type Letters, type Skin, SWITCH } from "#skin/skin";
+import { css } from "#twin/color";
 
-/** A color as CSS writes it. */
-export const css = (color: Color): string => `#${color.toString(16).padStart(8, "0")}`;
 const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string =>
   says.length === 0 ? "" : `${where}{${says.join(";")}}`;

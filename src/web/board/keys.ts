@@ -3,33 +3,47 @@
 import { around } from "#bones/address";
 import { duplicate, remove } from "#web/board/changes";
 import { look } from "#web/board/commands";
+import { DrawArrow } from "#web/board/draw-arrow";
 import type { Field } from "#web/board/field";
 import type { Surface } from "#web/board/surface";
 
 /** Says whether the key was one of the board's. */
 export function takeKey(event: KeyboardEvent, surface: Surface, field: Field): boolean {
-  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  const { canDraw, picked } = surface;
-  if (event.ctrlKey || event.metaKey) {
-    const isBack = canDraw && (key === "z" || key === "y");
-    // With nothing selected, this key belongs to the browser.
-    const isCopy = canDraw && key === "d" && !event.shiftKey && picked !== undefined;
-    if (isBack) {
-      surface.undo(event.shiftKey || key === "y");
-    } else if (isCopy) {
-      duplicate(surface);
-    }
-    return isBack || isCopy;
+  const { act, picked, canDraw, ears } = surface;
+  if (act) {
+    return act.key?.(event.key) === true;
   }
-  if (key === "Home") {
+  if (event.ctrlKey || event.metaKey) {
+    return takeWithCtrl(event, surface);
+  }
+  if (event.key === "Home") {
     look(surface, "all");
+    return true;
+  }
+  if (event.key === ">" && picked !== undefined && canDraw) {
+    surface.act = new DrawArrow(surface, picked, (name) => field.change(name, "", true));
+    ears.wake();
     return true;
   }
   return !event.altKey && takeForPicked(event.key, surface, field);
 }
+/** The same with Ctrl, or with Cmd on a Mac. */
+function takeWithCtrl(event: KeyboardEvent, surface: Surface): boolean {
+  const { canDraw, picked } = surface;
+  const key = event.key.toLowerCase();
+  const isBack = canDraw && (key === "z" || key === "y");
+  // With nothing selected, this key belongs to the browser.
+  const isCopy = canDraw && key === "d" && !event.shiftKey && picked !== undefined;
+  if (isBack) {
+    surface.undo(event.shiftKey || key === "y");
+  } else if (isCopy) {
+    duplicate(surface);
+  }
+  return isBack || isCopy;
+}
 function takeForPicked(key: string, surface: Surface, field: Field): boolean {
-  const { picked, noted, canDraw } = surface;
-  if ((picked === undefined && noted === undefined) || (!canDraw && key !== "Escape")) {
+  const { picked, selected, canDraw } = surface;
+  if (selected === undefined || (!canDraw && key !== "Escape")) {
     return false;
   }
   switch (key) {
@@ -50,10 +64,10 @@ function takeForPicked(key: string, surface: Surface, field: Field): boolean {
     }
   }
 }
-function write({ picked, noted }: Surface, field: Field, first: string): void {
-  if (picked !== undefined) {
+function write({ picked, selected = "" }: Surface, field: Field, first: string): void {
+  if (picked === undefined) {
+    field.change(selected, first);
+  } else {
     field.write(picked, first);
-  } else if (noted !== undefined) {
-    field.change(noted, first);
   }
 }

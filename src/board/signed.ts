@@ -54,21 +54,28 @@ export function signed(notes: readonly Note[], undoing: Undoing): readonly Note[
 }
 
 /** What comes back. When somebody has changed the words since then, or has taken them away, that counts. */
-function remembered(
-  { id, on = "" }: Note,
-  { timeline, undone, back, added }: Undoing,
-): Note | undefined {
-  const last = timeline
-    .filter(({ beside, besideBack }) => noteIn(beside, id)?.says !== noteIn(besideBack, id)?.says)
-    .at(-1);
+function remembered({ id, on = "" }: Note, undoing: Undoing): Note | undefined {
+  const { timeline, undone, back, added } = undoing;
+  const isLeft = isAsLeft(id, undoing);
   if (!added.some((path) => isIn(on, path))) {
-    return last === undone ? noteIn(back, id) : undefined;
+    return isLeft ? noteIn(back, id) : undefined;
   }
   // Its box comes back with this stroke, perhaps under another name. When two people delete the same box, the first
   // one has taken the words along. They come back as well then. What somebody has taken away on its own doesn't.
-  const was = noteIn(last?.besideBack, id);
-  const hasGoneAlong =
-    last === undone ||
-    last?.did.some(({ done }) => done.do === "remove" && isIn(was?.on ?? "", done.box));
-  return was && hasGoneAlong ? { ...was, on } : undefined;
+  const last = timeline.filter((one) => changes(one, id)).at(-1);
+  const at = noteIn(last?.besideBack, id)?.on ?? "";
+  const hasGoneAlong = last?.did.some(({ done }) => done.do === "remove" && isIn(at, done.box));
+  const was = noteIn((isLeft ? undone : hasGoneAlong ? last : undefined)?.besideBack, id);
+  return was && { ...was, on };
 }
+/** Whether the words are as the stroke has left them that is taken back now, or like that again. */
+function isAsLeft(id: string, { timeline, undone, there }: Undoing): boolean {
+  if (!undone || !changes(undone, id)) {
+    return false;
+  }
+  const isOver = timeline.some(({ undoes }) => undoes === undone.id);
+  return !isOver && noteIn(undone.beside, id)?.says === (there.get(id)?.says ?? null);
+}
+/** Whether a stroke has changed these words, and not only their place. */
+const changes = ({ beside, besideBack }: HistoryEntry, id: string): boolean =>
+  noteIn(beside, id)?.says !== noteIn(besideBack, id)?.says;

@@ -12,6 +12,10 @@ interface Rect {
 interface Lab {
   readonly board: { readonly where: (at: string) => Rect | undefined };
 }
+/** What the page with two windows gives to it. */
+interface Served {
+  readonly seats?: readonly { readonly room: { readonly start: () => unknown } }[];
+}
 /** What is on the board: the text of the drawing, the sentences beside it, and where all of that lies. */
 export interface Kept {
   readonly text: string;
@@ -63,13 +67,17 @@ export class Board {
     await expect(page.getByText("Draw. A line, to write on.")).toBeVisible();
     return board;
   }
-
   /** Opens a board on which somebody has already drawn this. */
-  static async with(page: Page, text: string, places: Kept["places"] = {}): Promise<Board> {
+  static async with(
+    page: Page,
+    text: string,
+    places: Kept["places"] = {},
+    isFinger = false,
+  ): Promise<Board> {
     await page.goto("/board/index.html");
     const kept = JSON.stringify({ n: 0, text, beside: { places } });
     await page.evaluate((start) => localStorage.setItem("quickdraw-board", start), kept);
-    const board = new Board(page);
+    const board = new Board(page, isFinger ? await page.context().newCDPSession(page) : undefined);
     await page.reload();
     await board.rest();
     return board;
@@ -102,11 +110,15 @@ export class Board {
 
   // --- what is there
 
+  /** With two people at the board, it's what their server has. */
   async kept(): Promise<Kept> {
     // What a hand has done is kept a moment later.
     await this.rest();
     return this.page.evaluate(() => {
-      const kept = localStorage.getItem("quickdraw-board");
+      const { seats } = window as unknown as Served;
+      const kept = seats
+        ? JSON.stringify(seats[0]?.room.start())
+        : localStorage.getItem("quickdraw-board");
       const { text = "", beside = {} } = (kept ? JSON.parse(kept) : {}) as {
         text?: string;
         beside?: {
@@ -128,6 +140,11 @@ export class Board {
       .replaceAll(/\d+ (high|wide)/g, "N $1")
       .replaceAll(/^( .*?)\d+ x \d+/gm, "$1N x N")
       .trim();
+  }
+  /** Only the lines of the text that are arrows. */
+  async arrows(): Promise<readonly string[]> {
+    const { text } = await this.kept();
+    return text.split("\n").filter((line) => line.includes(" -> "));
   }
   private async see(at: string): Promise<Rect | undefined> {
     const rect = await this.frame.evaluate(
@@ -162,6 +179,11 @@ export class Board {
   async spot(at: string, across = 0.5, down = 0.5): Promise<Point> {
     const { x, y, wide, high } = await this.where(at);
     return [x + wide * across, y + high * down];
+  }
+  /** The dot beside a selected box, that an arrow comes out of. For a finger it's at the lower corner. */
+  async dot(at: string): Promise<Point> {
+    const { x, y, wide, high } = await this.where(at);
+    return [x + wide + 18, this.isFinger ? y + high + 9 : y + high / 2];
   }
   /** Two pictures later, everything has arrived. */
   async rest(): Promise<void> {

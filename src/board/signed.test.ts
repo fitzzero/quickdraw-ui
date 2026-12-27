@@ -36,7 +36,7 @@ class Round {
     return stroke;
   }
   /** Ada does something with her own page, and `meanwhile` others do. Says what the room says no to. */
-  does(what: (page: Copy) => void, meanwhile = (): void => {}): readonly string[] {
+  does(what: (page: Copy) => void, meanwhile = (): unknown => undefined): readonly string[] {
     const { page, room } = this;
     const no: string[] = [];
     what(page);
@@ -93,14 +93,28 @@ it.each([
   expect(round.note("a")).toEqual({ ...said, ...to });
 });
 
-it("gives back the old words also when somebody has moved the new ones", () => {
+it("gives back the old words also when somebody has moved the new ones, or changed them for a moment", () => {
   const round = new Round();
+  const at = [400, -80] as const;
   round.sends(BEN, { notes: [{ id: "a", says: "A shop", at: [0, -80] }] });
   round.does((page) => page.make([], { notes: [{ id: "a", says: "My shop", at: [0, -80] }] }));
-  round.sends(CLEO, { notes: [{ id: "a", says: "My shop", at: [400, -80] }] });
-  expect(round.note("a")).toEqual({ id: "a", says: "My shop", at: [400, -80], by: "Ada" });
+  round.does((page) => page.make([], { notes: [{ id: "a", says: "Our shop", at: [0, -80] }] }));
+  round.sends(CLEO, { notes: [{ id: "a", says: "Our shop", at }] });
+  round.sends(CLEO, { notes: [{ id: "a", says: "No shop", at }] }, { id: "changed" });
+  const back = { notes: [{ id: "a", says: "Our shop", at, by: "Ada" }] };
+  round.sends(CLEO, back, { undoes: "changed" });
+  expect(round.note("a")).toEqual({ id: "a", says: "Our shop", at, by: "Ada" });
   round.does((page) => page.undo());
-  expect(round.note("a")).toEqual({ id: "a", says: "A shop", at: [0, -80], by: "Ben" });
+  expect(round.note("a")).toMatchObject({ says: "My shop", by: "Ada" });
+  round.does((page) => page.undo());
+  expect(round.note("a")).toMatchObject({ says: "A shop", by: "Ben" });
+  round.does((page) => page.undo(true));
+  round.does((page) => page.undo(true));
+  expect(round.note("a")).toMatchObject({ says: "Our shop", by: "Ada" });
+  // But what somebody else says in the same moment stays.
+  const meanwhile = (): unknown => round.sends(CLEO, { notes: [{ id: "a", says: "No shop", at }] });
+  round.does((page) => page.undo(), meanwhile);
+  expect(round.note("a")).toMatchObject({ says: "No shop", by: "Cleo" });
 });
 
 it("lets no person ask like an agent, with a name or without", () => {
@@ -204,10 +218,13 @@ it.each([
   round.sends(ADA, gone("nice"));
   lies();
   expect(round.note("nice")).toBeUndefined();
-  // And so does what she has said since then.
+  // And so does what she has said since then, also when Eve takes it away once more.
   round.sends(ADA, { notes: [{ ...NICE, says: "Not so nice" }] });
   lies();
   expect(round.note("nice")).toEqual({ ...TRUTH, says: "Not so nice" });
+  round.sends(EVE, gone("nice"));
+  lies();
+  expect(round.note("nice")).toBeUndefined();
 });
 
 it.each([

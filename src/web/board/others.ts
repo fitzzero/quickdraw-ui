@@ -1,5 +1,6 @@
 // Everybody else at this board, each in a color of their own.
 import type { Follow } from "#board/strokes";
+import { keyOf } from "#board/whereabouts";
 import type { Hand, Who, Wire } from "#board/wire";
 import type { Color } from "#skin/skin";
 import { Other, QUIET } from "#web/board/other";
@@ -9,21 +10,32 @@ import type { Surface } from "#web/board/surface";
 /** In so many milliseconds, a pointer does two thirds of its way. It says 20 times a second where it is. */
 const PACE = 60;
 
+/** Whoever has to do with them. */
+export interface Heard {
+  /** Somebody has come. They haven't heard anything of this page yet. */
+  readonly come: () => void;
+  /** Somebody's hand does something else now. */
+  readonly hand: (by: Who, hand: Hand) => void;
+  /** Somebody has come or gone. */
+  readonly people: () => void;
+}
+
 export class Others {
   readonly element = document.createElement("div");
   private readonly surface: Surface;
-  /** Somebody has come. They haven't heard anything of this page yet. */
-  private readonly onNew: () => void;
+  private readonly heard: Heard;
   /** By the name of their page. */
   private readonly all = new Map<string, Other>();
+  /** Everybody who has ever come, the first one first. So nobody has another place in the row after a break. */
+  private readonly known = new Map<string, Who>();
   private readonly leave: () => void;
   /** Which color somebody has, by `Who.id`. Whoever was here before keeps it. */
   private readonly shades = new Map<string, number>();
   private colors: readonly Color[] = [0];
   private timer = 0;
 
-  constructor(wire: Wire, surface: Surface, onNew: () => void) {
-    [this.surface, this.onNew] = [surface, onNew];
+  constructor(wire: Wire, surface: Surface, heard: Heard) {
+    [this.surface, this.heard] = [surface, heard];
     this.element.className = "others";
     this.element.setAttribute("aria-hidden", "true");
     this.leave = wire.hands(({ by, page, ...hand }) => {
@@ -32,19 +44,28 @@ export class Others {
       }
     });
   }
+  /** Everybody else who has come. Nobody is there twice, also with two windows. */
+  get people(): readonly { readonly who: Who; readonly isAway: boolean }[] {
+    const here = new Set([...this.all.values()].map(({ by }) => keyOf(by)));
+    return [...this.known].map(([key, who]) => ({ who, isAway: !here.has(key) }));
+  }
   private hear(by: Who, page: string, hand: Hand): void {
-    const { all, surface, element } = this;
+    const { all, surface, element, heard } = this;
     const known = all.get(page);
     if (Object.keys(hand).length === 0) {
       known?.remove();
       all.delete(page);
+      heard.people();
     } else {
       const one = known ?? new Other(by, surface, element);
       one.hear(hand);
       if (!known) {
         all.set(page, one);
-        this.onNew();
+        this.known.set(keyOf(by), by);
+        heard.people();
+        heard.come();
       }
+      heard.hand(by, hand);
       // A pointer goes when somebody is quiet for long, and then nothing else asks for a picture.
       clearTimeout(this.timer);
       this.timer = window.setTimeout(() => surface.ears.wake(), QUIET + 100);
@@ -52,7 +73,7 @@ export class Others {
     surface.ears.wake();
   }
   /** It comes from who they are, unless somebody else here has the same one already. */
-  private colorOf({ id }: Who): Color {
+  colorOf({ id }: Who): Color {
     const { shades, colors } = this;
     let shade = shades.get(id);
     if (shade === undefined) {

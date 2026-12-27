@@ -14,8 +14,7 @@ import {
   WORD_X,
 } from "#board/settle";
 import type { Beside, Note } from "#board/wire";
-import { change } from "#bones/change";
-import { type Ask, asksIn } from "#bones/lines";
+import { type Ask, asksIn, change } from "#bones/lines";
 import { readArrow, rowsIn, type WrongLine } from "#bones/text";
 import { type Box, entries, isSame, type Tree } from "#bones/tree";
 import { bare, head, nearestOf, readFact, split } from "#bones/words";

@@ -18,7 +18,10 @@ export const STYLE = `
   -webkit-tap-highlight-color: transparent; overscroll-behavior: none; container-type: size;
 }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-.gauge { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+.gauge {
+  position: absolute; top: max(var(--cover), env(safe-area-inset-top)); width: 0; height: 0;
+  overflow: hidden; visibility: hidden;
+}
 .gauge div { position: relative; }
 .bar, .choose, .bubble {
   position: absolute; padding: 4px; border-radius: 14px; background: var(--raised);
@@ -96,7 +99,7 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .head b { margin-right: 6px; }
 .bubble .at { display: block; text-decoration: underline; text-underline-offset: 2px; }
 .bubble .away { flex: none; margin: 0 -5px 0 auto; padding: 5px; }
-.away svg { width: 12px; height: 12px; }
+.bubble .away svg { width: 12px; height: 12px; }
 .bubble .slot, textarea.words { padding: 7px 10px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble .slot, .bubble .slot:hover {
   --hand: var(--own); display: block; width: 100%; min-width: 236px; min-height: 36px; margin-top: 8px;
@@ -107,6 +110,21 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .dots { width: auto; height: auto; gap: 2px; padding: 0; margin: -9px 0 0 9px; pointer-events: auto; }
 .dots::before { content: ""; position: absolute; inset: -7px; }
 .dots .pill { display: block; min-width: 20px; text-align: center; }
+.people {
+  position: absolute; right: calc(8px + env(safe-area-inset-right)); display: flex; align-items: center;
+  top: calc(6px + max(var(--cover), env(safe-area-inset-top)));
+}
+.people button { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
+.people button[aria-pressed], .people button:hover { background: none; }
+.people b, .more { font-size: 13px; font-weight: 650; line-height: 28px; }
+.people b {
+  display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--own); color: inherit; box-shadow: 0 0 0 1.5px var(--raised), 0 2px 7px #00000030;
+}
+.people svg { width: 13px; height: 13px; fill: currentcolor; stroke: none; }
+.people [aria-pressed="true"] b { box-shadow: 0 0 0 2.5px var(--raised), 0 0 0 5px var(--own); }
+.people .away b { opacity: 0.45; }
+.more { padding: 0 6px; color: var(--soft); }
 [hidden] { display: none; }
 .hint {
   position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: max-content;
@@ -127,8 +145,10 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 .say.on { opacity: 1; }
 @media (pointer: coarse) {
   button { height: 46px; }
+  .people button { width: 44px; height: 44px; }
 }
 @container (max-width: 900px) {
+  .people:not(:empty) ~ .say { top: calc(52px + max(var(--cover), env(safe-area-inset-top))); }
   .bar { left: max(8px, 50% - 240px); bottom: calc(8px + env(safe-area-inset-bottom)); }
   button { height: 46px; width: 44px; padding: 0; justify-content: center; }
   button span { display: none; }

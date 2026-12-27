@@ -29,9 +29,9 @@ export class Bubbles {
   /** What was on the board when it was opened is there. Only what comes after that opens by itself. */
   private hasCome = false;
 
-  constructor(surface: Surface, field: Field, panel: Panel) {
+  constructor(surface: Surface, field: Field, panel: Panel, signs: HTMLElement) {
     [this.surface, this.field, this.panel] = [surface, field, panel];
-    this.stands = new Stands(surface);
+    this.stands = new Stands(surface, signs);
     const { element, news } = this;
     [element.className, news.className] = ["bubbles", "news"];
     news.setAttribute("role", "status");

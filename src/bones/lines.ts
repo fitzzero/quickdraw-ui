@@ -3,9 +3,19 @@
 import { act, attempt, type Change, inWhich, pick, Refused, type Step } from "#bones/act";
 import { around, entryAt, fits, isIn, join, nameIn, outerOf, seek, short } from "#bones/address";
 import { none, withAddresses, withFacts, withInside } from "#bones/anew";
+import { type Answer, change as changeByData, inTurn } from "#bones/change";
 import type { Where } from "#bones/edit";
 import { boxInOrder, type Look } from "#bones/resolve";
-import { type Fail, named, readArrow, readRows, type Row, rowsIn, sayLost } from "#bones/text";
+import {
+  type Fail,
+  named,
+  readArrow,
+  readRows,
+  type Row,
+  rowsIn,
+  sayLost,
+  type WrongLine,
+} from "#bones/text";
 import {
   type Arrow,
   type Box,
@@ -41,6 +51,25 @@ const LIKE: Readonly<Record<Verb, string>> = {
   rename: "rename Save: Keep",
   remove: "remove Save",
 };
+
+/**
+ * Does changes one after another: data from a board, or lines from somebody who writes. One that can't be done
+ * changes nothing, and the others are done all the same. Lines may name a box by a short address, but data has
+ * to name it exactly.
+ */
+export function change(tree: Tree, changes: readonly Change[] | string): Answer {
+  if (typeof changes !== "string") {
+    return changeByData(tree, changes);
+  }
+  const wrong: WrongLine[] = [];
+  const failAt: Fail = (line, what) => {
+    wrong.push({ line, what });
+  };
+  const turns = asksIn(changes).map(
+    (ask) => [ask.line, (now: Tree) => answerTo(now, ask, failAt)] as const,
+  );
+  return inTurn(tree, turns, wrong);
+}
 
 /** A line that asks for something, and the rows below an "add": the boxes in the new one. */
 export interface Ask {

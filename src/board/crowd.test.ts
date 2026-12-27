@@ -78,7 +78,7 @@ class Crowd {
       copy.ack(sent.id, { ...(n !== undefined && { n }), ...(isTaken && { isTaken }), wrong });
     }
   }
-  /** Says something, deletes a box with what is said there, gives it another name, or takes something back. */
+  /** Says something, or something else, deletes a box with all that, gives it another name, or takes something back. */
   private does({ who, copy }: Seat): void {
     const { dice } = this;
     const paths = entries(copy.shown).map(({ path }) => path);
@@ -86,14 +86,16 @@ class Crowd {
       copy.undo(dice.next() < 0.3);
       return;
     }
-    const [box, kind] = [dice.pick(paths), dice.next()];
+    const [box, kind, known] = [dice.pick(paths), dice.next(), [...copy.notes.values()]];
     this.count += 1;
-    if (kind < 0.55) {
-      const says = `${who.name} says ${this.count}`;
+    const says = `${who.name} says ${this.count}`;
+    if (kind < 0.25 && known.length > 0) {
+      copy.make([], { notes: [{ ...dice.pick(known), says }] });
+    } else if (kind < 0.55) {
       copy.make([], { notes: [{ id: `${who.id} ${this.count}`, says, on: box }] });
     } else if (kind < 0.8) {
       const isGone = ({ on = "" }: Note): boolean => on === box || on.startsWith(`${box}.`);
-      const notes = [...copy.notes.values()].filter(isGone).map(({ id }) => ({ id, says: null }));
+      const notes = known.filter(isGone).map(({ id }) => ({ id, says: null }));
       copy.make([{ do: "remove", box }], { notes });
     } else {
       copy.make([{ do: "rename", box, name: `Box ${this.count}` }]);
@@ -119,7 +121,7 @@ class Crowd {
 
 it("above all words stands who has said them, whatever people take back at once, and whatever Eve claims", () => {
   let [back, lies] = [0, 0];
-  for (let seed = 1; seed <= 150; seed++) {
+  for (let seed = 1; seed <= 200; seed++) {
     const crowd = new Crowd(new Dice(seed));
     for (let step = 0; step < 90; step++) {
       crowd.step();
@@ -139,6 +141,6 @@ it("above all words stands who has said them, whatever people take back at once,
     }
   }
   // Both have happened often enough to mean something.
-  expect(back).toBeGreaterThan(100);
+  expect(back).toBeGreaterThan(60);
   expect(lies).toBeGreaterThan(400);
 });

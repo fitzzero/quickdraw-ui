@@ -2,10 +2,18 @@
 // whole board.
 import { type Rect, spanOf } from "#board/rect";
 import { lookAt, pageFrom, rectOnPane, reveal } from "#board/view";
-import { entryAt } from "#bones/address";
+import { arrowAt, entryAt } from "#bones/address";
 import { seenRect } from "#web/board/aim";
 import type { Groups, Item } from "#web/board/bar";
-import { duplicate, elsewhere, onTop, othersOf, remove, whatItCouldBe } from "#web/board/changes";
+import {
+  duplicate,
+  elsewhere,
+  onTop,
+  othersOf,
+  remove,
+  turnAround,
+  whatItCouldBe,
+} from "#web/board/changes";
 import { addPage } from "#web/board/draw-page";
 import type { Field } from "#web/board/field";
 import { rectOn } from "#web/board/sheets";
@@ -96,7 +104,9 @@ export function itemsOf(surface: Surface, field: Field): Groups {
     ...{ icon: "next", says: "Somewhere else", isAway: !othersOf(surface) },
     onPress: () => elsewhere(surface),
   };
-  return [back, aboutPicked(surface, field) ?? aboutAll(surface, field), [others]];
+  const about =
+    aboutArrow(surface, field) ?? aboutPicked(surface, field) ?? aboutAll(surface, field);
+  return [back, about, [others]];
 }
 const aboutAll = (surface: Surface, field: Field): Groups[1] => [
   { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
@@ -127,7 +137,24 @@ const wholeBoard = (surface: Surface): Item => ({
   ...{ icon: "all", says: "Whole board", isOff: wholeOf(surface) === undefined },
   onPress: () => look(surface, "all"),
 });
-/** Nothing comes back when nothing is selected. */
+const gone = (surface: Surface): Item => ({
+  ...{ icon: "gone", says: "Delete" },
+  onPress: () => remove(surface),
+});
+/** Nothing comes back when no arrow is selected. */
+function aboutArrow(surface: Surface, field: Field): Groups[1] | undefined {
+  const { led = "", copy } = surface;
+  const arrow = arrowAt(copy.shown, led);
+  const says = arrow?.does || "What does it do?";
+  return (
+    arrow && [
+      { icon: "name", says, isName: true, onPress: () => field.change(led) },
+      { icon: "turn", says: "Turn around", onPress: () => turnAround(surface) },
+      gone(surface),
+    ]
+  );
+}
+/** The same for a box and for a sentence. */
 function aboutPicked(surface: Surface, field: Field): Groups[1] | undefined {
   const { picked, noted, copy, sentences } = surface;
   const box = picked === undefined ? undefined : entryAt(copy.shown, picked)?.box;
@@ -153,7 +180,7 @@ function aboutPicked(surface: Surface, field: Field): Groups[1] | undefined {
     { icon: "name", says: box?.name ?? words?.says ?? "", isName: true, onPress: change },
     what,
     saySomething(surface, field),
-    { icon: "gone", says: "Delete", onPress: () => remove(surface) },
+    gone(surface),
     { icon: "copy", says: "Copy", isOff: !box, onPress: () => duplicate(surface) },
     top,
   ];

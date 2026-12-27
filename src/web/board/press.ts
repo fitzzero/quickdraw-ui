@@ -17,8 +17,8 @@ export interface Desk {
   readonly canDraw: boolean;
   /** Somebody wants to type the name of this box, or its words. */
   readonly write: (path: string) => void;
-  /** Somebody wants to change what this sentence says. */
-  readonly change: (note: string) => void;
+  /** Somebody wants to change what this sentence says, or what this arrow does. A new one has said nothing yet. */
+  readonly change: (note: string, isNew?: boolean) => void;
   /** Somebody has drawn a line on the empty board, to write on. */
   readonly writeOn: (line: Rect) => void;
   /** Whoever typed is done. */
@@ -37,6 +37,10 @@ export interface Press {
   readonly target: Target | undefined;
   /** The number of the sentence there. */
   readonly noted: string | undefined;
+  /** The name of the arrow there. One can press it, but whoever pulls means what is below it. */
+  readonly led?: string | undefined;
+  /** It's on the dot that an arrow comes out of. */
+  readonly isDot?: boolean | undefined;
   readonly edges: ConstructorParameters<typeof Stretching>[2];
   readonly timer: number;
   /** The hand has waited, so now a finger draws on the board and doesn't push it. */

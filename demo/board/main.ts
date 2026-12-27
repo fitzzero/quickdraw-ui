@@ -1,14 +1,16 @@
 // A board without a server. What somebody draws stays in this browser. In the address, `?new` begins with
-// an empty board, and leaves alone what is kept. With `?ask`, a question comes to the first box after five
-// seconds, as if there were an agent.
-import { readText } from "@fitzzero/quickdraw-ui/bones";
+// an empty board, and `?demo` with a drawing that has arrows. Both leave alone what is kept. With `?ask`, a
+// question comes to the first box after five seconds, as if there were an agent.
+import { readText, writeText } from "@fitzzero/quickdraw-ui/bones";
 import { alone, type Note, type Start, type Stroke } from "@fitzzero/quickdraw-ui/board";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { openBoard } from "@fitzzero/quickdraw-ui/web/board";
+import NightPost from "../../drawings/night-post";
 
 const KEPT = "quickdraw-board";
-const said = new URLSearchParams(location.search);
-const [isNew, asks] = [said.has("new"), said.has("ask")];
+const asked = new URLSearchParams(location.search);
+const [isDemo, isAsked] = [asked.has("demo"), asked.has("ask")];
+const isKept = !isDemo && !asked.has("new");
 /** Without a box, there is nothing to ask about. */
 const LESSON = `Lesson: screen, 390 x 844
   Day: field "Which day?"
@@ -17,15 +19,15 @@ const LESSON = `Lesson: screen, 390 x 844
 
 /** What was on the board the last time, or an empty one. */
 function kept(): string | Start {
-  const first = asks && !isNew ? LESSON : "";
+  const first = isAsked && isKept ? LESSON : "";
   try {
-    const text = isNew ? null : localStorage.getItem(KEPT);
+    const text = isKept ? localStorage.getItem(KEPT) : null;
     return text === null ? first : (JSON.parse(text) as Start);
   } catch {
     return first;
   }
 }
-const wire = alone(kept());
+const wire = alone(isDemo ? writeText(NightPost) : kept());
 /** Whoever begins to follow hears the whole board first. So that's what is there right now. */
 function now(): Start {
   const heard: (Start | Stroke)[] = [];
@@ -56,10 +58,10 @@ if (root) {
   const board = openBoard(root, { wire, skin: bones });
   // For the tests, and for whoever wants to try it in the console: `board.look("all")`.
   Object.assign(window, { board });
-  if (!isNew) {
+  if (isKept) {
     wire.follow(() => queueMicrotask(() => localStorage.setItem(KEPT, JSON.stringify(now()))));
   }
-  if (asks) {
+  if (isAsked) {
     setTimeout(ask, 5000);
   }
 }

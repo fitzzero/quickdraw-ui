@@ -17,6 +17,8 @@ export interface Seen {
   readonly sheets: readonly Sheet[];
   /** Somebody zooms right now. Then nothing stands on whole pixels, or it would tremble. */
   readonly isZooming: boolean;
+  /** The zoom that this is going to end with, when the view goes somewhere by itself. */
+  readonly goal?: number | undefined;
 }
 export class Spread implements Scene {
   readonly composer = new Composer(this);

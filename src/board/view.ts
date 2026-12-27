@@ -44,7 +44,7 @@ export function pinned({ wide, high }: Pane, zoom: number, point: Point, at: Poi
 }
 
 /** The part of the window that nothing covers. */
-const clearIn = ({ wide, high, top, bottom, side }: Pane): Rect => ({
+export const clearIn = ({ wide, high, top, bottom, side }: Pane): Rect => ({
   ...{ x: side, y: top },
   ...{ wide: Math.max(1, wide - side * 2), high: Math.max(1, high - top - bottom) },
 });
