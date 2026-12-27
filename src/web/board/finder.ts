@@ -48,7 +48,7 @@ export class Finder {
     this.search = undefined;
     const { at } = this.wanted ?? wanted;
     const best = at ? bestAt(this.laid, at, landings) : landings[0];
-    const made = best && asThing(this.laid, best, this.thing, at !== undefined);
+    const made = best && asThing(this.laid, best, this.thing, at);
     this.landings = made ? [made, ...landings.filter((one) => one !== best)] : [];
     return made ?? "none";
   }
@@ -57,7 +57,7 @@ export class Finder {
     const { laid, thing, landings } = this;
     const choice = choiceOf(box, landings);
     const all = choice.landings.map((one, k) =>
-      k === 0 ? { ...one, changes: made.changes, box: made.box } : asThing(laid, one, thing, false),
+      k === 0 ? { ...one, changes: made.changes, box: made.box } : asThing(laid, one, thing),
     );
     return { ...choice, landings: all };
   }

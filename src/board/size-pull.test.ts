@@ -1,6 +1,7 @@
 // Whether a box that somebody pulls roughly gets exactly as large as something: as one beside it, as all of its room, half of
 // that or a third, or as a finger needs it. And whether what one reads beside it is true.
 import { describe, expect, it, vi } from "vitest";
+import { changesFor } from "#board/adjust";
 import { guidesBeside, isAsLarge, type Sized } from "#board/as-large";
 import { layFirst, pageOf } from "#board/fixture";
 import { homeAt } from "#board/home";
@@ -11,6 +12,7 @@ import { Dice, tidyPage, treeOf } from "#board/robot";
 import { SizePull } from "#board/size-pull";
 import { offBy } from "#board/snap";
 import { entryAt } from "#bones/address";
+import { change } from "#bones/change";
 import { writeText } from "#bones/text";
 import type { Box } from "#bones/tree";
 
@@ -135,6 +137,22 @@ it(`is exactly as large as what one reads beside it, ${PULLS} times`, () => {
     }
   }
   expect(Math.min(...Object.values(seen)), JSON.stringify(seen)).toBeGreaterThan(20);
+});
+it("says the same as the editor when a box gets as wide as its room", () => {
+  let count = 0;
+  for (const { laid, inside } of pages.slice(0, 40)) {
+    for (const { at, up } of inside) {
+      const box = pathOf(laid.page, at);
+      const sized = pull(laid, box, 0, 3000);
+      if (sized?.as[0]?.key === "all") {
+        const to = homeAt(laid, up).along === 0 ? "rest" : "fill";
+        const { tree } = change(laid.tree, changesFor(laid, box, { do: "size", way: 0, to }));
+        expect(writeText(sized.reading.after.tree), box).toBe(writeText(tree));
+        count++;
+      }
+    }
+  }
+  expect(count).toBeGreaterThan(200);
 });
 it("never goes back and forth on any page while the hand trembles by two pixels", () => {
   const dice = new Dice(21);
