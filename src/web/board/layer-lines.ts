@@ -29,6 +29,8 @@ export interface Asked {
   readonly elsewhere: () => void;
   /** Goes to the part that this box repeats. */
   readonly visit: () => void;
+  /** Makes a part out of it, or goes to the next page that shows this one. */
+  readonly part: () => void;
 }
 const line = (says: string, ...parts: readonly HTMLElement[]): HTMLElement =>
   make("div", "fact", make("span", "", says), ...parts);
@@ -57,6 +59,8 @@ export class Lines {
   /** What has no line of its own, in words. */
   readonly more = make("p");
   readonly part = button("", "pick", "external");
+  /** What it takes to have it as a part, or where one sees it already. */
+  readonly made = button("", "pick", "lift");
   private readonly asked: Asked;
 
   constructor(asked: Asked) {
@@ -104,6 +108,7 @@ export class Lines {
     this.others.addEventListener("click", () => asked.elsewhere());
     this.part.title = "Go there";
     this.part.addEventListener("click", () => asked.visit());
+    this.made.addEventListener("click", () => asked.part());
   }
   /** What a part asks for, in the words of the board. */
   private asks<T>(wantFor: (to: T) => Ask): Wants<T> {
@@ -136,6 +141,7 @@ export class Lines {
       ["places", line("Stands", stands)],
       ["flags", this.flags.element],
       ["", make("hr")],
+      ["made", line("Part", this.made)],
       ["state", line("Only in", make("div", "late", state.element, always), this.states)],
       ["remark", line("Remark", this.remark.element)],
       ["more", this.more],

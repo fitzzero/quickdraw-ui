@@ -1,6 +1,6 @@
 // The boxes of a screen, or of one row, before they stand in line: which of them is in which one, what lies over what, and
 // what stands at another box. page.ts makes its list of them.
-import { find, insideOf, partOf, whole } from "#bones/address";
+import { find, insideOf, join, partOf, whole } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import type { Way } from "#bones/place";
 import type { Box, Entry, Near, Side, Tree } from "#bones/tree";
@@ -133,9 +133,9 @@ export function nodeAt(
   const names: string[] = [];
   for (let entry: Entry | undefined = find(tree, address); entry; entry = entry.parent) {
     const { box } = entry;
-    const same = nodes.filter((one) => one.box === box);
-    const all = same.length > 0 ? same : nodes.filter((one) => partOf(tree, one.box) === box);
-    const node = nearest(from, all);
+    const part = partOf(tree, box);
+    const all = nodes.filter((one) => one.box === box || partOf(tree, one.box) === part);
+    const node = nearest(from, all, entry);
     if (node) {
       return names.length === 0 || isList(node) ? { node, names } : undefined;
     }
@@ -143,17 +143,25 @@ export function nodeAt(
   }
   return undefined;
 }
-/** When a part is on a page twice, whatever is in it means the boxes of its own one. */
-function nearest(from: Node, all: readonly Node[]): Node | undefined {
+/**
+ * When a part is on a page twice, whatever is in it means the boxes of its own one. And whatever isn't means the box at this
+ * address itself, or else the first one that shows it.
+ */
+function nearest(from: Node, all: readonly Node[], { path, box }: Entry): Node | undefined {
+  const best = (some: readonly Node[]): Node | undefined =>
+    some.find((one) => pathOf(one) === path) ?? some.find((one) => one.box === box) ?? some[0];
   for (let around = from.within; around && all.length > 1; around = around.within) {
     const outer = around;
-    const near = all.find((one) => isIn(one, outer));
+    const near = best(all.filter((one) => isIn(one, outer)));
     if (near) {
       return near;
     }
   }
-  return all[0];
+  return best(all);
 }
+/** Where one sees a box. What is in a borrowed part has such a path as well, but no address that anybody could say. */
+export const pathOf = ({ within, box: { name } }: Node): string =>
+  within ? join(pathOf(within), name) : name;
 
 // --- what stands at another box
 

@@ -3,8 +3,9 @@ import { aboutBox, thereIn } from "#board/about";
 import { canStandAt } from "#board/adjust-place";
 import { othersOf } from "#web/board/changes";
 import type { AboutBox } from "#web/board/layer";
+import { asPart } from "#web/board/parts";
 import { remarkOf } from "#web/board/remark";
-import { partOfPicked } from "#web/board/state-items";
+import { partOfPicked } from "#web/board/uses";
 import type { Surface } from "#web/board/surface";
 
 export { aboutAllOf } from "#web/board/several-items";
@@ -18,7 +19,7 @@ export function aboutPicked(surface: Surface): AboutBox | undefined {
     ? {
         ...{ about, remark: remarkOf(surface, picked)?.says ?? "", part: partOfPicked(surface) },
         canStand: (spots) => canStandAt(there, spots),
-        hasOthers: othersOf(surface) !== undefined,
+        ...{ hasOthers: othersOf(surface) !== undefined, made: asPart(surface) },
       }
     : undefined;
 }

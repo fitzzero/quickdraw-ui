@@ -27,9 +27,17 @@ Whatever you select has all of it at the left: what it is, what it says and whet
 
 With Shift you take several pages, sentences or boxes one after another, or you pull a frame around them. Once a page is selected, a press anywhere on another one takes that page. Then all of them go along with one pull, and you copy, delete and change them together, or put them in a row. For a finger, "Several" in the bar beside the selected page does that.
 
+## Parts
+
+"Make a part", in the menu of a right click and at the left, takes a box out of its page. From then on it lies on the board itself, in a row "Parts" below all pages, and its page shows it from there. Nothing looks any different, and what you change in the part, every page shows.
+
+- **When other pages have the same box, the board says so.** One more press lets them show the part, too. The same means the same content, and a press in there leads to the same. Each page keeps its own name, size and place for it.
+- **A small sign at its corner says that a box shows a part.** A press on that leads there. At the left, the part says on how many pages it is, and each press shows the next one.
+- **A part is as large as on the first page that shows it,** until you pull its edge. Then all pages have that size, unless they say another one.
+
 ## Arrows
 
-An arrow has a tool of its own (`A`), and also comes out of the dot beside a selected box.
+An arrow has a tool of its own (`A`), and also comes out of the dot beside a selected box. In a part, one is enough for all pages that show it: drawn to the menu of one page, it opens the menu of each.
 
 ## Try it
 

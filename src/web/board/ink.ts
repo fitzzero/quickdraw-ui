@@ -7,7 +7,7 @@ import type { Cell } from "#engine/page";
 import type { Pen } from "#engine/part";
 import type { Rect, Shapes } from "#engine/shape";
 import type { Color, Skin } from "#skin/skin";
-import { hasSides, type Light, putLight, putSides } from "#web/board/sides";
+import { hasSides, type Light, putLight, putLitSign, putSides } from "#web/board/sides";
 import { inContext } from "#web/context";
 import type { Letters } from "#web/letters/letters";
 
@@ -117,6 +117,9 @@ export class Ink implements Pen {
   }
   light(part: Part, cell: Cell, light: Light, shapes: Shapes): void {
     putLight(part, cell, shapes, light, this);
+  }
+  sign(part: Part, cell: Cell, shapes: Shapes): void {
+    putLitSign(part, cell, shapes, this);
   }
   hasMore(part: Part, cell: Cell): boolean {
     return hasSides(part, cell);

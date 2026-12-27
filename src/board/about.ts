@@ -14,7 +14,7 @@ import {
 import { type Could, couldBe, type State, statesOf } from "#board/become";
 import { canHold, homeAt } from "#board/home";
 import { cellAt, type Laid, numberOf, statesAt } from "#board/lay";
-import { isLifted } from "#engine/page";
+import { type Cell, isLifted, lacks } from "#engine/page";
 
 export { type By, byIn, canTakeRest, hasContent, type LinesNow } from "#board/about-size";
 export { saysBy, type Sized, type There } from "#board/about-size";
@@ -70,7 +70,12 @@ export function thereIn(laid: Laid, path: string): There | undefined {
   const cell = cellAt(laid.page, at);
   const home = cell.up < 0 || isLifted(cell) ? undefined : homeAt(laid, cell.up);
   const kid = home?.kids.find((one) => one.cell.at === at);
-  return { cell, box, ...(home && kid && { home, kid }) };
+  return {
+    cell,
+    box,
+    ...(home && kid && { home, kid }),
+    ...(cell.up < 0 && { least: laid.least }),
+  };
 }
 export function aboutBox(laid: Laid, path: string): About | undefined {
   const there = thereIn(laid, path);
@@ -90,7 +95,7 @@ export function aboutBox(laid: Laid, path: string): About | undefined {
     flags: flagsOf(there, holds),
     looks: canHold(cell) ? (statesAt(laid.part, cell.at) ?? NO_LOOKS) : undefined,
     states: isPage ? undefined : statesAround(laid, path),
-    others: othersOf(box),
+    others: othersOf(box, cell),
   };
 }
 
@@ -152,9 +157,9 @@ const exampleOf = ({ words, example }: Box): Flagged => ({
   ...{ isOn: example === true, isOff: words === undefined },
 });
 /** What only a drawing in depth says, and which part this one repeats. */
-function othersOf({ thick, turned, near = [], over }: Box): readonly string[] {
+function othersOf({ thick, turned, near = [], over }: Box, cell: Cell): readonly string[] {
   const side = ({ side: where, to, by }: Near): string =>
-    `${by === undefined ? "" : `${by} `}${where} ${to}`;
+    `${by === undefined ? "" : `${by} `}${where} ${to}${lacks(cell, where) ? ", which isn't on this page" : ""}`;
   return [
     ...(thick === undefined ? [] : [`${thick} thick`]),
     ...(turned === undefined

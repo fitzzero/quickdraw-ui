@@ -98,6 +98,7 @@ export class Trying {
       ...{ tree: surface.copy.shown, page: path, skin: skin(), cover },
       from: placeSeen(surface, first),
       stateOf: (at) => stateNow(surface.copy.shown, surface.states, at),
+      leastOf: (name) => surface.sheetNamed(name)?.laid.least,
       onThere: () => {
         panel.hide(true);
         stage.sleep();

@@ -1,18 +1,20 @@
 // One page that somebody else has open at this board, or an agent: where they point, what they have selected and
 // what they are pulling. Their names are HTML and lie over the board, and the rest is painted with it.
+import { whyDrawnIn, whyHeld } from "#board/held";
 import type { Point, Rect } from "#board/rect";
 import type { Follow } from "#board/strokes";
 import type { Hand, Who } from "#board/wire";
 import type { Color } from "#skin/skin";
 import { css } from "#twin/color";
-import { seenRect } from "#web/board/aim";
 import { nameAgain } from "#web/board/mark-picked";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
-import { cornerSeen } from "#web/board/where-seen";
+import { cornerSeen, seenRect } from "#web/board/where-seen";
 
 /** After so long without a word, nobody knows any more where somebody points. In milliseconds. */
 export const QUIET = 30_000;
+/** Whoever has a box in hand says so again and again. After so long without that, they don't have it any more. */
+const HOLDS = 4000;
 /** It points up and to the left, as the mouse does. */
 const ARROW = '<svg viewBox="0 0 16 18"><path d="M1 1l5 15 2.6-6.4L15 7z"/></svg>';
 export const STAR =
@@ -55,6 +57,13 @@ export class Other {
     if (box !== undefined) {
       this.hand = { ...this.hand, box: to(box) };
     }
+  }
+  /** Why one can't change this box right now. */
+  whyHeld(path: string): string | undefined {
+    const { by, hand, surface } = this;
+    return performance.now() - this.when > HOLDS
+      ? undefined
+      : (whyHeld(by, hand, path) ?? whyDrawnIn(by, hand, seenRect(surface, path)));
   }
   /** Goes this share of the way that is left. Says whether it's still on its way. */
   step(share: number): boolean {
