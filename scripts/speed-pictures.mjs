@@ -13,8 +13,9 @@ const [isPhone, hasCard] = ["--phone", "--card"].map((word) => asked.includes(wo
 const [WINDOW, DENSITY] = isPhone
   ? [{ width: 390, height: 780 }, 3]
   : [{ width: 1440, height: 900 }, 1];
+const ANGLE = process.platform === "darwin" ? "metal" : "vulkan";
 const PAINTER = hasCard
-  ? ["--enable-gpu", "--use-angle=vulkan", "--ignore-gpu-blocklist"]
+  ? ["--enable-gpu", `--use-angle=${ANGLE}`, "--ignore-gpu-blocklist"]
   : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 
 /** The board: rows of pages with a heading at the left of each, as somebody would draw an app. */
