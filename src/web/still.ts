@@ -86,6 +86,8 @@ export class Sight {
       if (thing) {
         scroller.goTo(scroller.by + scroller.from(thing) - before);
         this.isOut ||= !scroller.shows(before);
+        // Everything else can stand anywhere by now, until somebody looks again.
+        one.seen = [[thing, before]];
       }
       one.stand = scroller.stand;
     }

@@ -155,7 +155,10 @@ for (const sizes of [
       await everyMoment(page, both, sizes, () => putAt(page, both));
     },
   );
-  test(`that's also so for the ${sizes[0]} while messages are on their way`, async ({ page }) => {
+  test(`that's also so for the ${sizes[0]} while messages are on their way`, async ({
+    page,
+    browserName,
+  }) => {
     await openTalk(page);
     await rewrite(page, WORDS);
     const [view, row] = [messages(page), messages(page).locator(".r").nth(25)];
@@ -181,10 +184,42 @@ for (const sizes of [
       );
       expect(Math.abs(now - goal), "it's on its way").toBeGreaterThan(10);
     };
+    // Now and then, Firefox forgets a wheel when a script scrolls right after it, also where nothing glides.
+    const waits = browserName === "firefox" ? [] : [16];
     // The row around it is where it goes. So that's what nobody may push.
-    await everyMoment(page, [view, row], sizes, begin, { pictures: [0], waits: [16] });
+    await everyMoment(page, [view, row], sizes, begin, { pictures: [0], waits });
   });
 }
+always(
+  "nobody gets pushed right after a change, before the page has looked again",
+  async (page) => {
+    await rewrite(page, WORDS);
+    const [view, row] = [messages(page), messages(page).locator(".r").nth(25)];
+    for (const by of [60, -60]) {
+      await sizeIs(page, "height", 844);
+      await putAt(page, [view, row]);
+      const went = await row.evaluate(async (element, far) => {
+        const picture = (): Promise<void> =>
+          new Promise((then) => {
+            requestAnimationFrame(() => setTimeout(then));
+          });
+        const topOf = (): number => element.getBoundingClientRect().top;
+        // One right below it goes. The page has held on to a single message for that, and the others stand elsewhere now.
+        (window as unknown as Talk).set(({ messages: all }) => ({
+          messages: all.filter((_, k) => k !== 27),
+        }));
+        await picture();
+        const before = topOf();
+        (element.closest(".v") as Element).scrollTop += far;
+        document.getElementById("app")?.style.setProperty("height", "500px", "important");
+        await picture();
+        await picture();
+        return before - topOf();
+      }, by);
+      expect(went).toBeCloseTo(by, 0);
+    }
+  },
+);
 places.always("in any other list, one gets as far as ever, too", async (page) => {
   await page.setViewportSize({ width: 900, height: 600 });
   const more =

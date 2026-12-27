@@ -217,9 +217,10 @@ test("whoever has scrolled up stays there, whatever else happens while some stil
   await open(page, 1000);
   const goalsOf = (places: Readonly<Record<string, Place>>): Readonly<Record<string, number>> =>
     Object.fromEntries(Object.entries(places).map(([says, { goal }]) => [says, Math.round(goal)]));
-  /** The last one that one sees goes, and others come up from below into its place. Says where all of them go. */
-  const lastGoes = async (): Promise<Readonly<Record<string, number>>> => {
-    const [says = ""] = Object.keys(await placesIn(page)).slice(-1);
+  /** One in the middle of what one sees goes, and others come into its place. Says where all of them go. */
+  const oneGoes = async (): Promise<Readonly<Record<string, number>>> => {
+    const seen = Object.keys(await placesIn(page));
+    const says = seen[Math.floor(seen.length / 2)] ?? "";
     const number = await messages(page)
       .locator(".r")
       .evaluateAll((all, words) => all.findIndex((one) => one.textContent?.includes(words)), says);
@@ -230,7 +231,7 @@ test("whoever has scrolled up stays there, whatever else happens while some stil
     expect(leftOf(places).length).toBeGreaterThan(1);
     return goalsOf(places);
   };
-  const goals = await lastGoes();
+  const goals = await oneGoes();
   await change(page, -1, 0, { id: 2000, who: "Ada", says: `New one. ${WORDS}` });
   expect(goalsOf(await placesIn(page))).toMatchObject(goals);
   // The same when it gets dark, or when the page puts on another look.
@@ -238,13 +239,13 @@ test("whoever has scrolled up stays there, whatever else happens while some stil
     () => page.emulateMedia({ colorScheme: "dark" }),
     () => page.evaluate((skin) => (window as unknown as Talk).playing.wear(skin), bones),
   ]) {
-    const before = await lastGoes();
+    const before = await oneGoes();
     await does();
     await page.clock.runFor(FRAME);
     expect(goalsOf(await placesIn(page))).toMatchObject(before);
   }
   // And when the keyboard of a phone comes up.
-  const later = await lastGoes();
+  const later = await oneGoes();
   await page.setViewportSize({ width: 390, height: 700 });
   // A browser says so with its next picture, and draws that only after everybody has done what they do.
   await expect
