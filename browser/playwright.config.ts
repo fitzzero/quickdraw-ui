@@ -36,8 +36,9 @@ export default defineConfig({
       use: {
         ...{ browserName, deviceScaleFactor: density },
         ...(browserName === "chromium" && { launchOptions: { args: chromium(density) } }),
-        // Without a graphics card, Firefox only draws in a window. `xvfb-run` gives it a screen for that.
-        headless: !(isCi && browserName === "firefox"),
+        // Firefox needs no window for WebGL, only a screen that it can ask, and on CI that's `xvfb-run`. Windows would lie
+        // on top of each other, and it nearly stops the ones that nobody can see.
+        headless: true,
       },
     })),
   ),

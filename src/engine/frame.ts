@@ -38,6 +38,8 @@ export interface View {
   readonly clip: Clip;
   /** Somebody moves it right now. Then its edges may stand between two pixels. */
   readonly isMoving?: boolean;
+  /** Rows that are so far out of sight come along as well. */
+  readonly more?: number;
   /** How much one sees of it, from 0 to 1. */
   readonly much?: number;
 }
@@ -129,7 +131,9 @@ const asItIs = (size: number): number => size;
 const whole = (size: number, { isMoving }: View): number =>
   isMoving ? size : Math.floor(size + 0.5 + TIE);
 /** Rows far away from what can be seen aren't even drawn. */
-function canBeSeen({ w, h }: Part, left: number, top: number, { scale, clip }: View): boolean {
-  const [right, bottom] = [left + (w[0] ?? 0) * scale, top + (h[0] ?? 0) * scale];
-  return left < clip.right && right >= clip.left && top < clip.bottom && bottom >= clip.top;
+function canBeSeen({ w, h, list }: Part, x: number, y: number, view: View): boolean {
+  const { scale, clip, more = 0 } = view;
+  const by = more + list.reach * scale;
+  const [right, bottom] = [x + (w[0] ?? 0) * scale + by, y + (h[0] ?? 0) * scale + by];
+  return x - by < clip.right && right >= clip.left && y - by < clip.bottom && bottom >= clip.top;
 }

@@ -95,5 +95,11 @@ declare const whole: unique symbol;
 export interface Drawing<D = unknown> extends Tree {
   readonly [whole]: D;
 }
+/** Why a short address means no single box of a drawing. Nothing, when it does. */
+export type Misfit<D, A extends string> = [Fits<Paths<Whole<D>>, A>] extends [never]
+  ? `${A}: there is no such box`
+  : [Outer<Fits<Paths<Whole<D>>, A>>] extends [never]
+    ? `${A}: two boxes are called that`
+    : never;
 /** Every whole address in a drawing, for whatever names a box: `Address<typeof Shop>`. */
 export type Address<T> = T extends Drawing<infer D> ? Paths<Whole<D>> : never;

@@ -7,9 +7,10 @@
 // list, only those around what one sees are there. In the place of the others there's nothing but room.
 import type { Rows } from "#draw/needs";
 import type { Checks } from "#engine/checks";
+import type { Spot } from "#engine/flesh";
 import { givenTo, handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
 import { List } from "#engine/list";
-import { type Cell, type Cells, isLifted, type Page } from "#engine/page";
+import { type Cell, type Cells, isLifted, nameOf, type Page } from "#engine/page";
 import { type Attributes, labelOf, pageHtml, placeOf, rowHtml, saidOf } from "#twin/html";
 import { focusedIn, focusFirst, isMarked } from "#web/focus";
 import { setStop, sightOf } from "#web/rows";
@@ -18,11 +19,7 @@ import { holdStill } from "#web/still";
 /** So many rows of a long list stand on paper at most. */
 const PRINT_MOST = 2000;
 
-/** A box, by the part that it's in and its number there. */
-export interface Spot {
-  readonly part: Part;
-  readonly at: number;
-}
+export type { Spot } from "#engine/flesh";
 /** What is different on a page now, and has to be drawn. */
 export interface Change {
   readonly parts: Set<Part>;
@@ -43,7 +40,7 @@ interface Held {
 
 export class Twin {
   readonly root: HTMLElement;
-  readonly page: Page;
+  page: Page;
   /** The page with what code gave to it. */
   readonly part: Part;
   /** All the dialogs that it can have, from the back to the front. */
@@ -296,6 +293,42 @@ export class Twin {
     return isWhole;
   }
 
+  // --- another skin
+
+  /**
+   * Every box keeps its element, and every row what it shows. `dye` is where the style sheets change. After that, one
+   * still sees the same rows.
+   */
+  wear(page: Page, dye: () => void): void {
+    const letGo = holdStill(this.root);
+    dye();
+    this.page = page;
+    this.dress(this.part, page);
+    letGo(NOBODY, this.zoom);
+    this.reach();
+  }
+  private dress(part: Part, list: Cells): void {
+    part.list = list;
+    for (const cell of list.cells) {
+      const element = this.elementAt(part, cell.at);
+      const known = this.listAt(part, cell.at);
+      if (cell.rows && known) {
+        known.wear(cell.rows, cell.pitch);
+        for (const row of known.rows) {
+          this.dress(row, cell.rows);
+        }
+        this.makeRoom(element, known);
+      } else {
+        // One skin shows the names of boxes, and another one doesn't.
+        const names = NAMED.map((place) => {
+          const name = cell.named === place ? nameOf(cell.box) : undefined;
+          return [`data-${place}`, name] as const;
+        });
+        this.setAll(element, Object.fromEntries(names));
+      }
+    }
+  }
+
   // --- keeping them right
 
   /** Shows other values. After that, `settle` makes the page right. What has to be drawn comes back. */
@@ -541,6 +574,8 @@ export class Twin {
     }
   }
 }
+/** Where a box can have its name. */
+const NAMED = ["edge", "top", "middle"] as const;
 const pixels = (room: number): string => (room > 0 ? `${room}px` : "");
 /** What a field should show. It's one line, and a browser leaves out everything that ends one. */
 const valueOf = ({ given }: Part, at: number): string =>
@@ -549,6 +584,7 @@ const valueOf = ({ given }: Part, at: number): string =>
 const canLift = ({ cells }: Cells): boolean =>
   cells.some((cell) => isLifted(cell) || (cell.rows !== undefined && canLift(cell.rows)));
 const NOTHING: Change = { parts: new Set(), isMoved: false };
+const NOBODY: ReadonlySet<Element> = new Set();
 /** Newer browsers can do that without taking the focus away. */
 function moveBefore(box: HTMLElement, element: Element, next: Element | null): void {
   if ("moveBefore" in box && element.parentElement === box) {

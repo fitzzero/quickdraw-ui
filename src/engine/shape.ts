@@ -85,6 +85,11 @@ export class Shapes {
   floats: Float32Array;
   words: Uint32Array;
   count = 0;
+  /**
+   * The number of the box that the next shapes belong to. It stands beside their kind, for whoever compares two
+   * lists. The bones leave it at 0.
+   */
+  tag = 0;
   /** How often it has begun anew. As long as this and `count` are the same, all of it is. */
   turn = 0;
   constructor(room = 16) {
@@ -94,6 +99,7 @@ export class Shapes {
   }
   clear(): void {
     this.count = 0;
+    this.tag = 0;
     this.turn++;
   }
   box({ x, y, wide, high }: Rect, paint: Paint): void {
@@ -132,14 +138,8 @@ export class Shapes {
     }
     this.count += end - start;
   }
-  private next(
-    x: number,
-    y: number,
-    wide: number,
-    high: number,
-    place: number,
-    kind: number,
-  ): number {
+  /** Room for one more shape. Says where its numbers begin. */
+  next(x: number, y: number, wide: number, high: number, place: number, kind: number): number {
     this.grow(1);
     const at = this.count * SHAPE;
     this.count++;
@@ -149,7 +149,7 @@ export class Shapes {
     floats[at + 2] = wide;
     floats[at + 3] = high;
     words.fill(0, at + 4, at + SHAPE);
-    words[at + 5] = pair(place, kind);
+    words[at + 5] = pair(place, kind + this.tag * 16);
     return at;
   }
   private grow(more: number): void {
@@ -165,4 +165,4 @@ export class Shapes {
   }
 }
 /** Two whole numbers below 65,536 in one. */
-const pair = (low: number, high: number): number => ((low & 0xffff) | (high << 16)) >>> 0;
+export const pair = (low: number, high: number): number => ((low & 0xffff) | (high << 16)) >>> 0;
