@@ -9,6 +9,7 @@ import type { Filled } from "#draw/fill";
 import {
   type Choice,
   choices,
+  filledOf,
   isInState,
   type Picked,
   sample,
@@ -24,12 +25,16 @@ export interface Begin {
   readonly tree: Tree;
   /** The name of a page, or the address of a box in it. What lies on top and holds that box is open then. */
   readonly page: string;
+  /** The addresses of what is open then, for whoever knows that better. */
+  readonly open?: readonly string[] | undefined;
   /** The state that a box shows until somebody chooses another one here. */
   readonly stateOf?: ((path: string) => string | undefined) | undefined;
   /** Something looks different now. */
   readonly onChange: () => void;
   /** An arrow leads to where a drawing alone can't go. Somebody has to read that. */
   readonly onSay: (what: string) => void;
+  /** Fields hold words from the beginning, and pictures show one. Without this, they are empty. */
+  readonly isFilled?: boolean | undefined;
 }
 /** Some looks of a page of which one can choose, such as the states of a list. */
 export interface Looks {
@@ -70,7 +75,8 @@ export class Trial {
     const { tree } = how;
     [this.how, this.tree, this.drawn, this.seen] = [how, tree, tree, tree];
     this.pages = [how.page.split(".", 1)[0] ?? ""];
-    this.tops = this.holding(how.page);
+    const isOpen = ({ path }: Choice): boolean => how.open?.includes(path) ?? isIn(how.page, path);
+    this.tops = this.topsWhere(isOpen);
   }
 
   // --- what one sees
@@ -91,21 +97,17 @@ export class Trial {
       rows: (list) => this.rowsIn(list),
       // A row can show something else now, although its item is still the same one.
       shared: {},
+      inState: ({ entry }) => {
+        const [is, isChosen] = this.stateOf(entry.path);
+        return is === undefined ? (isChosen ? [] : undefined) : [is];
+      },
     });
     return { drawing: drawn as Drawing, screen: at, values };
   }
   private get picked(): Picked {
     const { drawn, at, tops } = this;
-    const all = choices(drawn, at).flatMap(
-      ({ key, path, states }): readonly (readonly [string, Picked[string]])[] => {
-        if (!states) {
-          return tops.includes(path) ? [[key, true]] : [];
-        }
-        const [is, isChosen] = this.stateOf(path);
-        return is === undefined ? (isChosen ? [[key, []]] : []) : [[key, [is]]];
-      },
-    );
-    return Object.fromEntries(all);
+    const open = choices(drawn, at).filter(({ path, states }) => !states && tops.includes(path));
+    return Object.fromEntries(open.map(({ key }) => [key, true]));
   }
   /** The state that a box shows, and whether somebody has chosen that here. */
   private stateOf(path: string): readonly [is: string | undefined, isChosen: boolean] {
@@ -128,7 +130,8 @@ export class Trial {
   private give(one: Needed, at: string): Values {
     const { own, entry, box, group } = one;
     const press = (): void => this.press(one, at);
-    const values: Values = own.includes("says") ? { says: saysOf(one) } : {};
+    const { value: first = "", ...filled } = this.how.isFilled ? filledOf(one) : {};
+    const values: Values = { ...filled, ...(own.includes("says") && { says: saysOf(one) }) };
     if (own.includes("onPress")) {
       values["onPress"] = press;
     }
@@ -140,7 +143,7 @@ export class Trial {
       // Whoever reads that gets the last letter, too. So nobody has to make the whole page anew for each of them.
       Object.defineProperty(values, "value", {
         enumerable: true,
-        get: () => this.typed.get(at) ?? "",
+        get: () => this.typed.get(at) ?? first,
       });
       if (this.stepsOf(one, at).length > 0) {
         // For a field, that's what a press is for a button.
@@ -213,17 +216,17 @@ export class Trial {
   /** Opens something on top of the page, or closes it. */
   private turn(path: string, isOpen: boolean): void {
     const others = this.tops.filter((one) => one !== path);
-    this.tops = isOpen ? [...new Set([...others, ...this.holding(path), path])] : others;
+    // What lies on top and holds it is open as well.
+    const holding = this.topsWhere((one) => isIn(path, one.path));
+    this.tops = isOpen ? [...new Set([...others, ...holding, path])] : others;
     this.how.onChange();
   }
   private topNamed(key: string | undefined): string | undefined {
     return topsOn(this.tree, this.at).find((one) => one.key === key)?.path;
   }
-  /** What lies on top of this page and holds the box at this address. */
-  private holding(path: string): readonly string[] {
-    const holds = ({ path: top }: Choice): boolean => isIn(path, top);
+  private topsWhere(isIt: (one: Choice) => boolean): readonly string[] {
     return topsOn(this.tree, this.at)
-      .filter(holds)
+      .filter(isIt)
       .map((one) => one.path);
   }
 

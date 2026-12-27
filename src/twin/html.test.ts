@@ -309,3 +309,10 @@ it("gives <header>, <footer> and <nav> by the same rule, with Header and Footer 
   expect(noMain.startsWith('<main class="b0">')).toBe(true);
   expect(noMain.match(/<(main|header|footer|nav)\b/g)).toEqual(["<main", "<nav"]);
 });
+
+it("writes no name onto the edge of a part that is all of the page, because the page ends there", () => {
+  const Parts = drawing({ Card: column({ Side: column({ Who: text("Ada") }) }) });
+  const { body } = write(fill(Parts, "Card", {}), bones);
+  expect(body).toContain('data-edge="Side"');
+  expect(body).not.toContain("Card");
+});
