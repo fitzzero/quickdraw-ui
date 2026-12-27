@@ -396,6 +396,19 @@ it("copies, lines up and deletes all that is selected, each in one step", async 
   expect(two.room.notes.size).toBe(2);
 });
 
+it("comes near to one new page, and keeps the overview with several", () => {
+  const zoomAfter = (...names: readonly string[]): number => {
+    const { surface } = new Two();
+    surface.view = { x: 700, y: 900, zoom: 0.2 };
+    surface.take(names);
+    duplicate(surface);
+    return (surface.goal ?? surface.view).zoom;
+  };
+  // Somebody wants to draw in that one next.
+  expect(zoomAfter("Shop")).toBeGreaterThan(0.5);
+  expect(zoomAfter("Shop", "Cart")).toBe(0.2);
+});
+
 it("changes all of them in one step, and they stay selected also under another name", () => {
   const { surface } = new Two();
   surface.make([

@@ -7,7 +7,7 @@ import { freePlaceFor } from "#board/view";
 import { call, write } from "#board/write";
 import { arrowAt, arrowName, entryAt } from "#bones/address";
 import { type Choice, nextOf } from "#web/board/choice";
-import { freeSpot, lyingNow, lyingOn, takenBut } from "#web/board/lying";
+import { freeSpot, lyingNow, lyingOn, showAll, takenBut } from "#web/board/lying";
 import type { Surface } from "#web/board/surface";
 
 /** The other places for the box that somebody has just drawn, while that one is selected. */
@@ -98,9 +98,7 @@ export function duplicate(surface: Surface): void {
   const made = copyAll(copy, names, spots, newId);
   if (surface.make(made.changes, made.beside)) {
     surface.take(made.names.map((name) => (isWords(name) ? name : copy.whereIs(name))));
-    if (spots.length > 0) {
-      surface.reveal(spanOf(spots));
-    }
+    showAll(surface, spots);
   }
 }
 /** Puts the selected pages side by side, as an agent does with `line up`. */
@@ -110,7 +108,7 @@ export function lineUp(surface: Surface): void {
   if (!beside) {
     ears.say("They stand in a row already.");
   } else if (surface.make([], beside)) {
-    surface.reveal(spanOf(lyingNow(surface)));
+    showAll(surface, lyingNow(surface));
   }
 }
 /** Lays what is selected on top of its page, as a dialog lies there, or puts it back where it's written. */

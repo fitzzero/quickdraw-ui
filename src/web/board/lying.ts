@@ -1,5 +1,5 @@
 // Where all pages and sentences lie on the board, and where there is room beside them.
-import type { Point, Rect } from "#board/rect";
+import { type Point, type Rect, spanOf } from "#board/rect";
 import { type Lying, takes, wordsCalled } from "#board/several";
 import { freePlace, type Taken, WORDS_GAP } from "#board/view";
 import { rectOn } from "#web/board/sheets";
@@ -15,6 +15,15 @@ export const lyingOn = ({ sheets, sentences }: Surface): readonly Lying[] => [
 /** Those that are selected. Boxes in a page aren't among them, because they lie nowhere themselves. */
 export const lyingNow = (surface: Surface): readonly Lying[] =>
   lyingOn(surface).filter(({ name }) => surface.names.includes(name));
+/**
+ * Brings these into sight. Somebody who has a new page draws in it next, so the view comes near enough for that. Whoever has
+ * several puts them in order, and keeps the overview.
+ */
+export function showAll(surface: Surface, all: readonly Rect[]): void {
+  if (all.length > 0) {
+    surface.reveal(spanOf(all), all.length > 1 ? 0 : undefined);
+  }
+}
 /** Whatever a page can't lie on. `but` has the names of those that go somewhere else themselves. */
 export const takenBut = (surface: Surface, but = NONE): readonly Taken[] =>
   lyingOn(surface)

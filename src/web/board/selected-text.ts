@@ -2,11 +2,11 @@
 import { clipHere, clipNote, clipOf } from "#board/clip";
 import { type Clip, clipAll } from "#board/clip-all";
 import type { Drawn, Target } from "#board/paste";
-import { type Point, spanOf } from "#board/rect";
+import type { Point } from "#board/rect";
 import type { Lies } from "#board/rows";
 import { isWords } from "#board/several";
 import { entries } from "#bones/tree";
-import { lyingNow, lyingOn } from "#web/board/lying";
+import { lyingNow, lyingOn, showAll } from "#web/board/lying";
 import { homeOf } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
@@ -47,7 +47,7 @@ export function comeIntoSight(surface: Surface, { picks, takes = [] }: Drawn): v
     surface.take(all);
     const own = lyingNow(surface);
     if (own.length > 0) {
-      surface.reveal(spanOf(own));
+      showAll(surface, own);
       return;
     }
   }
