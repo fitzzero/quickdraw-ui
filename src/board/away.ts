@@ -1,0 +1,320 @@
+// Deletes a box, whatever others need of it. A part that somebody else repeats goes to the first one who does,
+// and all others repeat it from there. So a hand's delete is never refused, and everything else looks as it did
+// before.
+import type { Change } from "#bones/act";
+import { around, entriesIn, entryAt, isIn, join, nameIn } from "#bones/address";
+import { change } from "#bones/change";
+import { listIn, pointingInto } from "#bones/edit";
+import type { Arrow, Box, Entry, Facts, Tree } from "#bones/tree";
+import { freeName } from "#board/fit";
+import { now } from "#board/follow";
+
+/** What a box gets from the part that it repeats, unless it says something else itself. */
+const LENT = [
+  "wide",
+  "high",
+  "thick",
+  "turned",
+  "rest",
+  "many",
+  "scrolls",
+  "at",
+  "onlyIn",
+] as const;
+type Lent = Pick<Facts, (typeof LENT)[number]>;
+
+/** How a box goes. */
+export interface Away {
+  readonly changes: readonly Change[];
+  /** The parts in there that somebody else needs: from where they were to where they are now. */
+  readonly given: ReadonlyMap<string, string>;
+}
+/** The changes that delete this box. */
+export function away(tree: Tree, path: string): Away {
+  const work = new Work(tree);
+  shorten(work, path);
+  for (let need = needIn(work.tree, path); need; need = needIn(work.tree, path)) {
+    handOver(work, need);
+    if (work.isStuck) {
+      break;
+    }
+  }
+  if (entryAt(work.tree, path)) {
+    letGo(work, path);
+    work.do({ do: "remove", box: path });
+  }
+  if (work.isStuck) {
+    // The language says why it can't be, and nothing else happens.
+    return { changes: [{ do: "remove", box: path }], given: new Map() };
+  }
+  // One that went into another part in there has gone along with that one.
+  const given = [...work.given].filter(([, to]) => !isIn(to, path));
+  return { changes: work.changes, given: new Map(given) };
+}
+
+/** The drawing, one change after another. */
+class Work {
+  tree: Tree;
+  readonly changes: Change[] = [];
+  readonly given = new Map<string, string>();
+  /** Something couldn't be done, and all that comes after it needs that. */
+  isStuck = false;
+
+  constructor(tree: Tree) {
+    this.tree = tree;
+  }
+  /** Does it if it can be done, and says whether it was. */
+  try(one: Change): boolean {
+    const answer = this.isStuck ? undefined : change(this.tree, [one]);
+    if (!answer || answer.wrong.length > 0) {
+      return false;
+    }
+    this.tree = answer.tree;
+    this.changes.push(one);
+    return true;
+  }
+  do(one: Change): void {
+    this.isStuck = !this.try(one) || this.isStuck;
+  }
+  set(box: string, facts: Facts, not: readonly (keyof Facts)[] = []): void {
+    if (Object.keys(facts).length + not.length > 0) {
+      this.do({ do: "set", box, facts, ...(not.length > 0 && { not }) });
+    }
+  }
+  boxAt(path: string): Box {
+    return entryAt(this.tree, path)?.box ?? { name: nameIn(path) };
+  }
+}
+const pageOf = (path: string): string => path.split(".")[0] ?? path;
+/**
+ * Whoever repeats a box that only repeats another one itself does that without it from now on. So each part in
+ * there has all of its users at once.
+ */
+function shorten(work: Work, gone: string): void {
+  const endOf = (part: string): string => {
+    const { same } = work.boxAt(part);
+    return same === undefined ? part : endOf(same);
+  };
+  let all = pointingInto(work.tree, gone).filter(({ box }) => isIn(box.same ?? "", gone));
+  while (all.length > 0) {
+    for (const { path, box } of all) {
+      const same = endOf(box.same ?? "");
+      if (same !== box.same) {
+        work.set(path, { same });
+      }
+    }
+    all = all.flatMap(({ path }) => usersOf(work.tree, path));
+  }
+}
+/** A part of the box that goes, and all those who repeat it and stay. */
+interface Need {
+  readonly part: string;
+  readonly users: readonly Entry[];
+}
+/** The first part in there that somebody needs who stays, or who goes to somebody else together with such a part. */
+function needIn(tree: Tree, gone: string): Need | undefined {
+  const all = pointingInto(tree, gone).filter(({ box }) => isIn(box.same ?? "", gone));
+  const parts = new Set<string>();
+  const stays = ({ path }: Entry): boolean =>
+    !isIn(path, gone) || [...parts].some((part) => isIn(path, part));
+  for (let before = -1; before < parts.size; ) {
+    before = parts.size;
+    all.filter(stays).forEach(({ box }) => parts.add(box.same ?? ""));
+  }
+  const part = parts.size > 0 && entriesIn(tree, gone).find(({ path }) => parts.has(path))?.path;
+  if (!part) {
+    return undefined;
+  }
+  const users = all.filter((one) => one.box.same === part && stays(one));
+  // Best it goes to somebody who isn't in there themselves.
+  const isOwn = ({ path }: Entry): boolean => isIn(path, gone);
+  return { part, users: [...users.filter((one) => !isOwn(one)), ...users.filter(isOwn)] };
+}
+/** Whoever repeats exactly this box. */
+const usersOf = (tree: Tree, part: string): readonly Entry[] =>
+  pointingInto(tree, part).filter(({ box }) => box.same === part);
+
+function handOver(work: Work, { part, users }: Need): void {
+  const box = work.boxAt(part);
+  // A screen can't stand in another box. So best a page gets it, or it's a box like any other from then on.
+  const isGood = (home: Entry): boolean =>
+    (box.kind !== "screen" || !home.path.includes(".")) &&
+    users.every((other) => other === home || lentTo(other, box, home) !== undefined);
+  const home = users.find(isGood) ?? users[0];
+  if (home) {
+    for (const other of users.filter((one) => one !== home)) {
+      // What they had from the part, they say themselves now.
+      say(work, other.path, lentTo(other, box, home) ?? {}, other.box.rest ?? box.rest);
+    }
+    const hasPage = [part, home.path].some((path) => !path.includes("."));
+    (hasPage ? pour : moveTo)(work, part, home);
+    work.given.set(part, home.path);
+  }
+}
+/**
+ * What a box has to say itself once the part says what its new home says. Nothing comes back when it can't:
+ * a fact that the part never had can't be unsaid.
+ */
+function lentTo(other: Entry, part: Box, home: Entry): Lent | undefined {
+  // Whoever stands in line would lie on top, too.
+  if (home.box.over !== undefined && part.over === undefined && other.box.over === undefined) {
+    return undefined;
+  }
+  const says: Record<string, unknown> = {};
+  for (const fact of LENT) {
+    const [before, after] = [part[fact], home.box[fact] ?? part[fact]];
+    if (other.box[fact] === undefined && before !== after) {
+      if (before === undefined) {
+        return undefined;
+      }
+      says[fact] = before;
+    }
+  }
+  return says;
+}
+
+/**
+ * Gives a box that repeats a part everything that is in there. When one of the two is a page, none takes the place
+ * of the other. So each page lies where it lay on the board, also when somebody takes that back.
+ */
+function pour(work: Work, part: string, { path: home, box: user }: Entry): void {
+  const before = work.boxAt(part);
+  const arrows = arrowsAt(work.tree, part);
+  letGo(work, part);
+  // They go one by one, and none can lie over another one that is still there, or stand beside it.
+  const tied = entriesIn(work.tree, part).filter(
+    ({ path, box }) => path !== part && (box.over !== undefined || box.near),
+  );
+  for (const { path } of tied) {
+    work.set(path, {}, ["over", "near"]);
+  }
+  work.set(home, {}, ["same", ...LENT]);
+  work.set(home, ownOf(before, home));
+  for (const { name } of before.inside ?? []) {
+    work.do({ do: "move", box: join(part, name), into: home, place: "last" });
+  }
+  for (const entry of tied) {
+    tie(work, entry, part, home);
+  }
+  settle(work, home, before, user);
+  for (const { path } of usersOf(work.tree, part)) {
+    work.set(path, { same: home });
+  }
+  connect(work, arrows, new Map([[part, home]]));
+}
+/** What a part says that nobody else can say who repeats it. In another box, it can't be a screen with words. */
+function ownOf({ kind, words, row }: Box, home: string): Facts {
+  const isBox = kind === "screen" && home.includes(".");
+  const says = { ...(kind && { kind }), ...(words !== undefined && { words }) };
+  return { ...(!isBox && says), ...(row && { row }) };
+}
+/** In its new home, a box of a part lies over the same one as before. If that isn't there, over the page. */
+function tie(work: Work, { path, box }: Entry, part: string, home: string): void {
+  const moved = new Map([[part, home]]);
+  const near = (box.near ?? []).filter(({ to }) => isIn(to, part));
+  const over = box.over !== undefined && isIn(box.over, part) ? now(box.over, moved) : pageOf(home);
+  work.set(now(path, moved), {
+    ...(box.over !== undefined && { over }),
+    ...(near.length > 0 && { near: near.map((one) => ({ ...one, to: now(one.to, moved) })) }),
+  });
+}
+/** Puts a part in the place of a box that repeats it. */
+function moveTo(work: Work, from: string, { path: home, box: user }: Entry): void {
+  const { tree } = work;
+  const before = work.boxAt(from);
+  const arrows = arrowsAt(tree, home);
+  letGo(work, from);
+  const covered = loosen(work, from);
+  const [out, into] = [around(from), around(home)];
+  const others = listIn(tree, out).filter(({ name }) => name !== nameIn(from));
+  const name = freeName(before.name, others, listIn(tree, into));
+  if (name !== before.name) {
+    work.do({ do: "rename", box: from, name });
+  }
+  work.do({ do: "move", box: join(out, name), into, place: { after: home } });
+  const here = join(into, name);
+  settle(work, here, before, user);
+  // Whatever lies over the old one, or stands beside it, does so with the new one.
+  for (const { path, box } of pointingInto(work.tree, home)) {
+    const near = box.near?.map((one) => (one.to === home ? { ...one, to: here } : one));
+    work.set(path, { ...(box.over === home && { over: here }), ...(near && { near }) });
+  }
+  work.do({ do: "remove", box: home });
+  work.do({ do: "rename", box: here, name: user.name });
+  for (const box of covered) {
+    work.set(home + box, { over: pageOf(home) });
+  }
+  connect(work, arrows, new Map([[from, home]]));
+}
+/** The part says what one saw there before: its own facts, and those of the box that it takes the place of. */
+function settle(work: Work, path: string, part: Box, user: Box): void {
+  const box = work.boxAt(path);
+  const [facts, not]: [Record<string, unknown>, (keyof Facts)[]] = [{}, []];
+  for (const fact of [...LENT, "over", "near"] as const) {
+    const isLent = fact !== "over" && fact !== "near";
+    const next = user[fact] ?? (isLent ? part[fact] : undefined);
+    if (next === undefined && box[fact] !== undefined) {
+      not.push(fact);
+    } else if (next !== undefined && next !== box[fact]) {
+      facts[fact] = next;
+    }
+  }
+  work.set(path, {}, not);
+  say(work, path, facts, user.rest ?? part.rest);
+}
+/** A box says these facts, as far as they go together, and whether it takes the rest. */
+function say(work: Work, path: string, facts: Facts, rest: true | undefined): void {
+  const isAll = Object.keys(facts).length === 0 || work.try({ do: "set", box: path, facts });
+  if (!isAll) {
+    // For example, nothing can take the rest in a box that scrolls.
+    for (const [fact, value] of Object.entries(facts)) {
+      work.try({ do: "set", box: path, facts: { [fact]: value } });
+    }
+  }
+  // On a page, the rest comes before a size or a place. In a drawing, only one of them can be said.
+  if (rest && !work.boxAt(path).rest) {
+    work.try({ do: "set", box: path, facts: { rest } });
+  }
+}
+/** A part leaves those behind that it lies over or stands beside. Returns which boxes in it lay over something. */
+function loosen(work: Work, part: string): readonly string[] {
+  return entriesIn(work.tree, part).flatMap(({ path }) => {
+    const isOver = forget(work, path, (to) => !isIn(to, part));
+    return isOver && path !== part ? [path.slice(part.length)] : [];
+  });
+}
+/** What lay over something in this box from outside lies over the one around it now, and nothing stands beside it. */
+function letGo(work: Work, gone: string): void {
+  for (const { path } of pointingInto(work.tree, gone)) {
+    if (!isIn(path, gone)) {
+      forget(work, path, (to) => isIn(to, gone), around(gone));
+    }
+  }
+}
+/** What a box says about those that are gone for it isn't true any more. Says whether it lay over one of them. */
+function forget(work: Work, path: string, isGone: (to: string) => boolean, over = ""): boolean {
+  const { near = [], over: under = "" } = work.boxAt(path);
+  const stays = near.filter(({ to }) => !isGone(to));
+  const isOver = under !== "" && isGone(under);
+  const not: (keyof Facts)[] = [];
+  if (isOver && over === "") {
+    not.push("over");
+  }
+  if (near.length > 0 && stays.length === 0) {
+    not.push("near");
+  }
+  const isLess = stays.length > 0 && stays.length < near.length;
+  work.set(path, { ...(isOver && over && { over }), ...(isLess && { near: stays }) }, not);
+  return isOver;
+}
+/** The arrows that begin or end at exactly this box. */
+const arrowsAt = ({ arrows }: Tree, path: string): readonly Arrow[] =>
+  arrows.filter(({ from, to }) => from === path || to === path);
+function connect(work: Work, arrows: readonly Arrow[], moved: ReadonlyMap<string, string>): void {
+  for (const arrow of arrows) {
+    const [from, to] = [now(arrow.from, moved), now(arrow.to, moved)];
+    if (from !== to) {
+      work.try({ do: "connect", arrow: { ...arrow, from, to } });
+    }
+  }
+}

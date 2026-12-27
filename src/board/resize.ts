@@ -79,7 +79,8 @@ const TRIED = 24;
 function isWhole(home: Home, kid: Kid, way: Way, { rect, slack }: Stretch): boolean {
   const room = size(home.inner, way);
   if (way !== home.along) {
-    return size(rect, way) > room - slack;
+    // Where the box around only gets as wide as this one, there is no room that it could fill.
+    return !home.canGrow && size(rect, way) > room - slack;
   }
   const others = home.kids.filter((one) => one !== kid);
   const taken = others.reduce((sum, one) => sum + size(one.rect, way) + home.gap, 0);

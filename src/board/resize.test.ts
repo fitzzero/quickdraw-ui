@@ -1,8 +1,14 @@
 import { expect, it } from "vitest";
 import { writeText } from "#bones/text";
-import { pageOf } from "#board/fixture";
-import { type Laid, numberOf, rectOf } from "#board/lay";
+import { layFirst, pageOf } from "#board/fixture";
+import { homeAt } from "#board/home";
+import { type Laid, numberOf, pathOf, rectOf } from "#board/lay";
+import { PAGES, ROOMY } from "#board/pages";
+import { end, size, start, stretch } from "#board/rect";
 import { gripsOf, resize } from "#board/resize";
+import { treeOf, withUndrawn } from "#board/robot";
+import type { Way } from "#bones/place";
+import type { Cell } from "#engine/page";
 
 const PAGE = `Page: screen, 390 x 844
   Head: 60 high
@@ -40,6 +46,55 @@ it("takes the rest at the end of the room, and gives it back", () => {
   // Another one has taken it already.
   expect(pulled(taken, "Page.Row.Side", { wide: 340 })).toBe("Side: 340 wide");
 });
+
+it("gets larger alone in a row or a column that is only as large as that box", () => {
+  const page = pageOf(`Page: screen, 390 x 844, row
+  Main: rest
+  Column: right
+    Details: 100 wide
+    Row: row
+      Save: button, 80 x 40
+`);
+  // The left edge of the column goes 90 pixels to the left, and the lower edge of the row down.
+  expect(pulled(page, "Page.Column.Details", { wide: 190 })).toBe("Details: 192 wide");
+  expect(pulled(page, "Page.Column.Row.Save", { high: 130 })).toBe("Save: button, 80 x 132");
+  // As wide as the column was, it still says so.
+  expect(pulled(page, "Page.Column.Details", { wide: 98 })).toBe("Details: 100 wide");
+});
+
+it("gets as large as the hand says, whatever box somebody pulls", () => {
+  const all = [...withUndrawn([...PAGES, ...ROOMY]), ...PAGES, ...ROOMY].map((page) =>
+    layFirst(treeOf(page)),
+  );
+  let count = 0;
+  for (const laid of all) {
+    for (const cell of laid.page.cells.filter(({ up, isBare }) => up >= 0 && !isBare)) {
+      const [box, rect] = [pathOf(laid.page, cell.at), rectOf(laid.part, cell.at)];
+      for (const { way, isEnd } of laid.part.isThere[cell.at] ? gripsOf(laid, box) : []) {
+        if (size(rect, way) + 90 < roomFor(laid, cell, way)) {
+          const [first, last] = [start(rect, way), end(rect, way)];
+          const drawn = isEnd
+            ? stretch(rect, way, first, last + 90)
+            : stretch(rect, way, first - 90, last);
+          const after = resize(laid, box, { rect: drawn, ways: [way], slack: 12 })?.rect ?? rect;
+          const more = size(after, way) - size(rect, way);
+          expect(Math.abs(more - 90), `${box}, by ${more}`).toBeLessThan(5);
+          count += 1;
+        }
+      }
+    }
+  }
+  expect(count).toBeGreaterThan(250);
+});
+/** How large a box can get there without pushing any other one out. A hand is a bit off. */
+function roomFor(laid: Laid, { at, up }: Cell, way: Way): number {
+  const { inner, along, gap, kids, canGrow, isEndless } = homeAt(laid, up);
+  if (way === along ? isEndless : canGrow) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const others = way === along ? kids.filter(({ cell }) => cell.at !== at) : [];
+  return size(inner, way) - others.reduce((sum, one) => sum + size(one.rect, way) + gap, 0) - 12;
+}
 
 it("gives a page a round size, and never one that nobody can draw in", () => {
   const page = pageOf(PAGE);

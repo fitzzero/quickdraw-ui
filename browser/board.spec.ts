@@ -258,6 +258,34 @@ test("deleting one of two that stand beside each other leaves nothing behind", a
   expect(await board.kept()).toEqual(before);
 });
 
+test("a page goes, although another one shows a part of it, and one hears where that is", async ({
+  page,
+}) => {
+  const text = `Desk: screen, 390 x 844
+  Side: 300 high
+    Home: 40 high
+  Main: rest
+
+Phone: screen, 390 x 844
+  Side: same as Desk.Side
+`;
+  const board = await Board.with(page, text, { Desk: [0, 0], Phone: [500, 0] });
+  const before = await board.where("Phone.Side");
+  const [x, y] = await board.spot("Desk", 0, 0);
+  await board.press([x + 12, y - 14]);
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("status")).toHaveText('Its Side stands on "Phone" now.');
+  expect(await board.kept()).toMatchObject({
+    text: "Phone: screen, 390 x 844\n  Side: 300 high\n    Home: 40 high\n",
+    places: { Phone: [500, 0] },
+  });
+  expect(await board.where("Phone.Side")).toEqual(before);
+  // Its part is a box like any other there now, and one undo brings the page back.
+  expect(await board.isShown("Phone.Side.Home")).toBe(true);
+  await page.keyboard.press("Control+z");
+  expect(await board.kept()).toMatchObject({ text, places: { Desk: [0, 0], Phone: [500, 0] } });
+});
+
 test("a finger sees that it can draw after a moment, and hears once how to push a full page", async ({
   page,
   browserName,

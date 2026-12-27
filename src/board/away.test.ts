@@ -1,0 +1,544 @@
+// Deleting whatever somebody points at. It's always gone afterwards, all other pages look as they did before, and
+// one undo brings everything back.
+import { readFileSync } from "node:fs";
+import { expect, it, vi } from "vitest";
+import { entryAt, partOf } from "#bones/address";
+import { change } from "#bones/change";
+import { readText, writeText } from "#bones/text";
+import { type Box, entries, entriesOf, equal, type Tree } from "#bones/tree";
+import { away } from "#board/away";
+import { Copy } from "#board/copy";
+import { MEANS } from "#board/fixture";
+import { gone } from "#board/gone";
+import { layPage } from "#board/lay";
+import { oddTree, withSame } from "#board/drawings";
+import { Dice } from "#board/robot";
+import { Room } from "#board/room";
+import type { Sent } from "#board/wire";
+
+vi.setConfig({ testTimeout: 60_000 });
+
+interface Look {
+  /** The boxes of other pages that this one shows. As long as those are the same, it looks the same. */
+  readonly parts: readonly Box[];
+  /** By the name of what lies on top right now. */
+  readonly seen: ReadonlyMap<string, string>;
+}
+const known = new WeakMap<Box, Look>();
+/** What one sees of a page, also of what lies on top of it once somebody has to do with that. */
+function lookOf(tree: Tree, page: Box): Look["seen"] {
+  const parts = partsIn(tree, page);
+  const before = known.get(page);
+  if (before && before.parts.every((one, k) => one === parts[k])) {
+    return before.seen;
+  }
+  const tops = entriesOf(page).filter(({ box, parent }) => parent && box.over !== undefined);
+  const all = [undefined, ...tops.map(({ path }) => path)].map((over) => {
+    const laid = layPage(tree, page.name, { ...MEANS, over });
+    const { isThere, x, y, w, h, words } = laid.part;
+    const cells = laid.page.cells.map(({ look, box, named }) => [look, box.name, box.kind, named]);
+    return [over ?? "", JSON.stringify([isThere, x, y, w, h, words, cells])] as const;
+  });
+  const seen = new Map(all);
+  known.set(page, { parts, seen });
+  return seen;
+}
+/** Every part that a page repeats, and those that they repeat themselves. */
+function partsIn(tree: Tree, page: Box): readonly Box[] {
+  const found = new Set<Box>();
+  const walk = (box: Box): void => {
+    if (box.same !== undefined) {
+      const part = partOf(tree, box);
+      if (!found.has(part)) {
+        found.add(part);
+        walk(part);
+      }
+    }
+    box.inside?.forEach(walk);
+  };
+  walk(page);
+  return [...found];
+}
+/** Whether a page shows a box: its own, or one in a part that it repeats. */
+const shows = (tree: Tree, page: Box, box: Box): boolean =>
+  [page, ...partsIn(tree, page)].some((one) => entriesOf(one).some((entry) => entry.box === box));
+
+/** Deletes this box, and looks whether all is well after that. In an odd drawing, not all looks can stay. */
+function deleted(tree: Tree, path: string, isOdd = false): Tree {
+  const copy = new Copy("a", tree);
+  const { wrong } = copy.make(away(tree, path).changes);
+  expect(wrong, `delete ${path}`).toEqual([]);
+  const next = copy.shown;
+  if (next.boxes.length % 4 === 0) {
+    // It can be read again without a mistake. That takes longer than all the rest.
+    const again = readText(writeText(next));
+    expect(again.wrong, `delete ${path}`).toEqual([]);
+    expect(equal(again.tree, next), `delete ${path}`).toBe(true);
+  }
+  const box = entryAt(tree, path)?.box as Box;
+  for (const page of next.boxes) {
+    const before = tree.boxes.find(({ name }) => name === page.name) as Box;
+    // Whoever deletes something in a part means all pages that show it.
+    if (!isOdd && (path === box.name || !shows(tree, before, box))) {
+      // In a part that has just come there can be something that lies on top.
+      const now = lookOf(next, page);
+      const isSame = [...lookOf(tree, before)].every(([over, seen]) => seen === now.get(over));
+      expect(isSame, `delete ${path}: ${page.name} looks as before`).toBe(true);
+    }
+  }
+  copy.undo();
+  expect(equal(copy.shown, tree), `take back: delete ${path}`).toBe(true);
+  return next;
+}
+const APP = readText(readFileSync(new URL("app.txt", import.meta.url), "utf8")).tree;
+
+it("deletes each page of an app, although others use its parts", () => {
+  expect(APP.boxes).toHaveLength(30);
+  for (const { name } of APP.boxes) {
+    const next = deleted(APP, name);
+    expect(next.boxes.map((box) => box.name)).toEqual(
+      APP.boxes.map((box) => box.name).filter((one) => one !== name),
+    );
+  }
+});
+
+/** The drawing after somebody has deleted this box, and what the board says about it. */
+function after(text: string, path: string, isOdd = false): readonly (string | undefined)[] {
+  const { tree, wrong } = readText(text);
+  expect(wrong).toEqual([]);
+  deleted(tree, path, isOdd);
+  const { changes, says } = gone(tree, path);
+  return [writeText(change(tree, changes).tree), says];
+}
+
+it("gives a part to the first one who repeats it, with what that one says itself", () => {
+  const app = `Desk: screen, 1280 x 800, row
+  Side: 280 wide
+    Logo: picture, 32 x 32
+  Main: rest, scrolls
+Phone: screen, 390 x 844
+  Main: same as Desk.Main
+  Side: same as Desk.Side, 300 wide, over Phone, left
+Other: screen, 1280 x 800, row
+  Side: same as Desk.Side
+  More: same as Phone.Side, 200 wide
+Phone.Side -> Other: goes there
+Phone.Main -> Desk.Side: slides in
+Desk.Side.Logo -> Desk: goes there
+`;
+  expect(after(app, "Desk")).toEqual([
+    `Phone: screen, 390 x 844
+  Main: rest, scrolls
+  Side: same as Other.Side, 300 wide, over Phone, left
+
+Other: screen, 1280 x 800, row
+  Side: 280 wide
+    Logo: picture, 32 x 32
+  More: same as Other.Side, 200 wide
+
+Phone.Side -> Other: goes there
+Main -> Other.Side: slides in
+`,
+    'Its Side stands on "Other" now, and its Main on "Phone".',
+  ]);
+  // Only the box itself, although others need it.
+  expect(after(app, "Desk.Side")[1]).toBe(
+    '"Side" stands on "Other" now, where it\'s still needed.',
+  );
+});
+
+it("says itself what it had from a part that says something else now", () => {
+  const app = `Desk: screen
+  Ask: 900 wide, over Desk, middle
+    Text: text "Sure?"
+Phone: screen
+  Ask: same as Desk.Ask, 358 wide, over Phone, middle
+Other: screen
+  Ask: same as Desk.Ask, over Other, middle
+`;
+  expect(after(app, "Desk")[0]).toBe(`Phone: screen
+  Ask: 358 wide, over Phone, middle
+    Text: text "Sure?"
+
+Other: screen
+  Ask: same as Phone.Ask, 900 wide, over Other, middle
+`);
+});
+
+it("takes along what a part repeats itself, and lets go of what stays behind", () => {
+  const app = `Desk: screen
+  Icon: picture, 24 x 24
+  List: 300 high
+    Icon: same as Desk.Icon
+    Menu: 100 x 100, over Desk
+  Hint: 40 high, over Desk.List
+Phone: screen
+  List: same as Desk.List
+  Old: same as Phone.List
+`;
+  expect(after(app, "Desk")[0]).toBe(`Phone: screen
+  List: 300 high
+    Icon: picture, 24 x 24
+    Menu: 100 x 100, over Phone
+  Old: same as Phone.List
+`);
+  // Only the list goes. What lay over it lies over the page now.
+  expect(after(app, "Desk.List")[0]).toBe(`Desk: screen
+  Icon: picture, 24 x 24
+  Hint: 40 high, over Desk
+
+Phone: screen
+  List: 300 high
+    Icon: same as Desk.Icon
+    Menu: 100 x 100, over Phone
+  Old: same as Phone.List
+`);
+});
+
+it("gives everything in a page to a box that shows all of it", () => {
+  const app = `Small: screen, 390 x 844
+  Bar: 56 high, row
+    Back: button
+  List: rest, scrolls
+  Menu: 200 wide, over List, top left
+  Sure: 300 wide, over Small, middle, only in asks
+Show: screen, 1280 x 800
+  Phone: same as Small, middle
+Back -> Small: goes there
+Show -> Small: shows it
+`;
+  // In there it isn't a screen any more, and a plain box has a rim.
+  expect(after(app, "Small", true)).toEqual([
+    `Show: screen, 1280 x 800
+  Phone: 390 x 844, middle
+    Bar: 56 high, row
+      Back: button
+    List: rest, scrolls
+    Menu: 200 wide, over List, top left
+    Sure: 300 wide, over Phone, middle, only in asks
+
+Back -> Phone: goes there
+Show -> Phone: shows it
+`,
+    'Everything on "Small" stands on "Show" now, where it\'s still needed.',
+  ]);
+});
+
+it("leaves a screen a screen when another page shows it, too", () => {
+  const app = `Desk: screen, 1280 x 800, row
+  Side: 280 wide
+    User: over Desk, bottom
+  Main: rest
+Wall: screen, 1280 x 800
+  Big: same as Desk
+Again: same as Desk
+Menu: same as Desk.Side, 300 wide
+Main -> Again: goes there
+`;
+  expect(after(app, "Desk")).toEqual([
+    `Wall: screen, 1280 x 800
+  Big: same as Again
+
+Again: screen, 1280 x 800, row
+  Side: 280 wide
+    User: over Again, bottom
+  Main: rest
+Menu: same as Again.Side, 300 wide
+
+Main -> Again: goes there
+`,
+    'Everything on "Desk" stands on "Again" now, where it\'s still needed.',
+  ]);
+});
+
+it("gives a page that shows a part of another one its own", () => {
+  const app = `Desk: screen, 1280 x 800, row
+  Side: button, 280 wide, right
+    Home: link
+    User: over Desk, bottom
+  Main: rest
+Menu: same as Desk.Side, 300 wide
+Phone: screen, 390 x 844
+  Side: same as Desk.Side
+Home -> Desk.Side: opens it
+Menu -> Desk: goes there
+`;
+  expect(after(app, "Desk")).toEqual([
+    `Menu: button, 300 wide, right
+  Home: link
+  User: over Menu, bottom
+
+Phone: screen, 390 x 844
+  Side: same as Menu, 280 wide
+
+Home -> Menu: opens it
+`,
+    'Its Side stands on "Menu" now.',
+  ]);
+});
+
+it("gives a dialog that others need all that it needs itself", () => {
+  const app = `Desk: screen, 1280 x 800, row
+  Main: rest
+    World: 300 high
+    Foot: 40 high
+  Start: 380 wide, over Desk, middle
+    Small: same as Desk.Main
+    "Play": button
+Phone: screen, 390 x 844
+  World: same as Desk.Main.World, only in playing
+  Start: same as Desk.Start, over Phone, middle
+`;
+  expect(after(app, "Desk")).toEqual([
+    `Phone: screen, 390 x 844
+  World: same as Small.World, only in playing
+  Start: 380 wide, over Phone, middle
+    Small: rest
+      World: 300 high
+      Foot: 40 high
+    "Play": button
+`,
+    'Its Start stands on "Phone" now.',
+  ]);
+});
+
+it("doesn't mind what the deleted page repeats itself", () => {
+  const app = `Desk: screen
+  Side: 200 high
+  Twin: same as Phone.Side
+Phone: screen
+  Side: same as Desk.Side
+  Third: same as Desk.Twin
+`;
+  const text = `Phone: screen
+  Side: 200 high
+  Third: same as Phone.Side
+`;
+  expect(after(app, "Desk")).toEqual([text, 'Its Side stands on "Phone" now.']);
+});
+
+it("says only what goes together", () => {
+  const app = `Desk: screen "Hi", 1280 x 800
+  Main: rest
+    Hello: title
+Phone: screen, 390 x 844
+  Main: same as Desk.Main, 60 high
+Wall: screen, 1280 x 800
+  Small: same as Desk
+`;
+  // On a page, the rest comes before a size. And in another page, a screen has no words.
+  expect(after(app, "Desk", true)[0]).toBe(`Phone: screen, 390 x 844
+  Main: same as Wall.Main, 60 high
+
+Wall: screen, 1280 x 800
+  Small: 1280 x 800
+    Main: rest
+      Hello: title
+`);
+  expect(after(app.split("Wall")[0] ?? "", "Desk")[0]).toBe(`Phone: screen, 390 x 844
+  Main: rest
+    Hello: title
+`);
+});
+
+/** Two people at one board, and whoever comes first with their stroke. */
+function race(first: "Ada" | "Ben"): void {
+  const text = `Desk: screen
+  Side: 200 high
+  Main: 300 high
+
+Phone: screen
+  Side: same as Desk.Side
+`;
+  const beside = { places: { Desk: [0, 0], Phone: [500, 0] } } as const;
+  const room = new Room({ n: 0, text, beside });
+  const [ada, ben] = ["Ada", "Ben"].map((name) => new Copy(name, room.start())) as [Copy, Copy];
+  const box = { name: "Main", same: "Desk.Main" };
+  ben.make([{ do: "add", into: "Phone", box }]);
+  ada.make(away(ada.shown, "Desk").changes, { places: { Desk: null } }, { whole: true });
+  const said: (string | undefined)[] = [];
+  // Both are on their way before anybody hears of the other one.
+  const all = [ada, ben].map((copy) => ({ copy, sent: copy.next() as Sent }));
+  for (const { copy, sent } of first === "Ada" ? all : all.reverse()) {
+    const { stroke, wrong } = room.take(sent, { id: copy.page, name: copy.page });
+    if (stroke) {
+      [ada, ben].forEach((one) => said.push(one.hear(stroke)));
+    }
+    copy.ack(sent.id, { ...(stroke && { n: stroke.n }), wrong });
+    said.push(...wrong);
+  }
+  for (const { shown, places } of [ada, ben]) {
+    expect(writeText(shown)).toBe(writeText(room.tree));
+    expect(places).toEqual(room.places);
+  }
+  expect(room.places.get("Phone")).toEqual([500, 0]);
+  if (first === "Ben") {
+    // Somebody needs more of the page now. So all of it stays, also the part that would have gone to them.
+    expect(writeText(room.tree)).toBe(`${text}  Main: same as Desk.Main\n`);
+    expect(room.places.get("Desk")).toEqual([0, 0]);
+    expect(said).toContain("\"Desk\" can't go, because it's still needed by Phone.Main");
+  } else {
+    expect(room.tree.boxes.map(({ name }) => name)).toEqual(["Phone"]);
+  }
+}
+it("keeps a page as it is when somebody begins to use a part of it in the same moment", () => {
+  race("Ben");
+  race("Ada");
+});
+
+it.each([1, 2, 3, 4])("deletes all pages in any order: %i", (first) => {
+  for (let seed = first; seed <= 20; seed += 4) {
+    let tree = APP;
+    for (const { name } of new Dice(seed).shuffle(APP.boxes)) {
+      tree = deleted(tree, name);
+    }
+    expect(tree).toEqual({ boxes: [], arrows: [] });
+  }
+});
+
+it("deletes any box of an app", () => {
+  const dice = new Dice(8);
+  let tree = APP;
+  for (let k = 0; k < 200; k++) {
+    const { path } = dice.pick(entries(tree));
+    const next = deleted(tree, path);
+    // It goes on from there, and now and then from the beginning.
+    tree = k % 10 === 0 ? APP : next;
+  }
+});
+
+it("keeps all looks when many more boxes repeat something", () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const dice = new Dice(seed);
+    // Something that lies on top elsewhere can't be seen in a line, before it stands there itself.
+    const parts = entries(APP).filter(({ box, parent }) => parent && box.over === undefined);
+    let tree = APP;
+    for (let k = 0; k < 12; k++) {
+      const box = { name: `Same ${k}`, same: dice.pick(parts).path };
+      const into = dice.next() < 0.6 ? dice.pick(entries(tree)).path : "";
+      tree = change(tree, [{ do: "add", into, box }]).tree;
+    }
+    for (let k = 0; k < 8; k++) {
+      const needed = entries(tree).flatMap(({ box }) => (box.same === undefined ? [] : [box.same]));
+      const path = dice.pick(needed);
+      tree = deleted(tree, dice.next() < 0.5 ? path : (path.split(".")[0] ?? path));
+    }
+  }
+});
+
+it("lets two people delete the two boxes of a row in the same moment", () => {
+  const text = `Home: screen
+  Row: row
+    One: 40 high
+    Two: 40 high
+  Three: 40 high
+`;
+  for (const [first, second] of [
+    ["One", "Two"],
+    ["Two", "One"],
+  ]) {
+    const room = new Room({ n: 0, text, beside: {} });
+    const [ada, ben] = ["Ada", "Ben"].map((name) => new Copy(name, room.start())) as [Copy, Copy];
+    // With only one box left in it, the row goes, and the other box stands without it. That one is gone as well.
+    ada.make(gone(ada.shown, `Home.Row.${first}`).changes);
+    ben.make(gone(ben.shown, `Home.Row.${second}`).changes);
+    for (const { copy, sent } of [ada, ben].map((one) => ({
+      copy: one,
+      sent: one.next() as Sent,
+    }))) {
+      const { stroke, wrong } = room.take(sent, { id: copy.page, name: copy.page });
+      [ada, ben].forEach((one) => stroke && one.hear(stroke));
+      copy.ack(sent.id, { ...(stroke && { n: stroke.n }), wrong });
+    }
+    for (const tree of [room.tree, ada.shown, ben.shown]) {
+      expect(writeText(tree)).toBe("Home: screen\n  Three: 40 high\n");
+    }
+  }
+});
+
+/** Any drawing, and in every other one much repeats something. */
+const anyTree = (dice: Dice, seed: number): Tree =>
+  seed % 2 === 0 ? oddTree(dice) : withSame(dice, oddTree(dice));
+
+it("deletes any box of any drawing", () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const dice = new Dice(seed);
+    let tree = anyTree(dice, seed);
+    while (tree.boxes.length > 0) {
+      tree = deleted(tree, dice.pick(entries(tree)).path, true);
+    }
+  }
+});
+
+/** What is drawn, and where each page lies. */
+interface Laid {
+  readonly tree: Tree;
+  readonly places: ReadonlyMap<string, readonly [number, number]>;
+}
+function expectSame(is: Laid, meant: Laid, what: string): void {
+  expect(equal(is.tree, meant.tree), what).toBe(true);
+  expect(is.places, what).toEqual(meant.places);
+}
+/** Somebody at a board on a server. Each page lies somewhere. */
+class Seat {
+  private readonly room: Room;
+  private readonly copy: Copy;
+
+  constructor(tree: Tree) {
+    // A page can come before or after one that shows it, also in this list.
+    const places = tree.boxes.map(({ name }, k) => [name, [k * 500, k]] as const).reverse();
+    const beside = { places: Object.fromEntries(places) };
+    this.room = new Room({ n: 0, text: writeText(tree), beside });
+    this.copy = new Copy("Ada", this.room.start());
+  }
+  get now(): Laid {
+    return { tree: this.copy.shown, places: new Map(this.copy.places) };
+  }
+  /** Does something, and says what one sees right away. Once the server has answered, it's still the same. */
+  does(what: string, something: (copy: Copy) => void): Laid {
+    something(this.copy);
+    const { now } = this;
+    for (let sent = this.copy.next(); sent; sent = this.copy.next()) {
+      const { stroke, wrong } = this.room.take(sent, { id: "Ada", name: "Ada" });
+      expect(wrong, what).toEqual([]);
+      if (stroke) {
+        this.copy.hear(stroke);
+      }
+      this.copy.ack(sent.id, { ...(stroke && { n: stroke.n }), wrong });
+    }
+    expectSame(this.now, now, `${what}, and it has arrived`);
+    expectSame(this.room, now, `${what}, on the server`);
+    return now;
+  }
+  /** Deletes a box, takes that back, and does it again. */
+  deletes(path: string): void {
+    const before = this.now;
+    const beside = before.places.has(path) ? { places: { [path]: null } } : undefined;
+    const left = this.does(`delete ${path}`, (copy) =>
+      copy.make(away(copy.shown, path).changes, beside, { whole: true }),
+    );
+    // No other page has gone anywhere.
+    const others = [...before.places].filter(([page]) => page !== path);
+    expect(left.places, `delete ${path}`).toEqual(new Map(others));
+    const back = this.does(`take back: delete ${path}`, (copy) => copy.undo());
+    expectSame(back, before, `take back: delete ${path}`);
+    const again = this.does(`again: delete ${path}`, (copy) => copy.undo(true));
+    expectSame(again, left, `again: delete ${path}`);
+  }
+}
+
+it("leaves each page where it lies, and brings the deleted one back there", () => {
+  for (let seed = 1; seed <= 2; seed++) {
+    const seat = new Seat(APP);
+    for (const { name } of new Dice(seed).shuffle(APP.boxes)) {
+      seat.deletes(name);
+    }
+  }
+  for (let seed = 1; seed <= 100; seed++) {
+    const dice = new Dice(seed);
+    const seat = new Seat(anyTree(dice, seed));
+    while (seat.now.tree.boxes.length > 0) {
+      seat.deletes(dice.pick(entries(seat.now.tree)).path);
+    }
+  }
+});
