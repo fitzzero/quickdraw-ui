@@ -4,9 +4,9 @@ import type { Point } from "#board/rect";
 import type { Act } from "#web/board/act";
 import { dotAt, edgesAt, FINGER, isFull, leadAt, MOUSE, noteAt, targetAt } from "#web/board/aim";
 import { CarryWords } from "#web/board/carry-words";
-import { DrawArrow } from "#web/board/draw-arrow";
 import { Pan } from "#web/board/pan";
 import { actFor, type Desk, lift, type Press } from "#web/board/press";
+import { orArrow, outOfDot } from "#web/board/pull-arrow";
 import { cursorOf } from "#web/board/stretch";
 import type { Surface } from "#web/board/surface";
 import { Zoom } from "#web/board/zoom";
@@ -185,13 +185,12 @@ export class Hand {
   private actFor(press: Press, to: Point): Act {
     const { surface, desk } = this;
     if (press.isDot) {
-      const find = (): string | undefined => this.find(this.at, press.reach).target?.path;
-      return new DrawArrow(surface, surface.picked ?? "", desk.change, find);
+      return outOfDot(surface, desk.change, () => this.find(this.at, press.reach).target?.path);
     }
     const words = desk.canDraw ? surface.sentences.named(press.noted) : undefined;
     return words
       ? new CarryWords(surface, words, surface.pointAt(press.at))
-      : actFor(press, to, surface, desk);
+      : orArrow(actFor(press, to, surface, desk), press, surface, desk.change);
   }
   /** On a phone, one page fills the window. Then nobody finds out alone how to push the board. */
   private tell({ reach, target }: Press): void {

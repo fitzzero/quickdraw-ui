@@ -1,22 +1,10 @@
 // A hand pulls an arrow out of a box or a page, and what is below the hand shows that it would land there. With
 // the keyboard it goes from box to box.
 import { pathOf } from "#board/lay";
-import {
-  between,
-  center,
-  end,
-  other,
-  type Point,
-  type Rect,
-  shareAcross,
-  size,
-  start,
-  type Way,
-} from "#board/rect";
+import { between, center, end, other, type Point, type Rect, start, type Way } from "#board/rect";
 import { route } from "#board/route";
 import { arrowAt, arrowName } from "#bones/address";
 import type { Act, Follow, Tells } from "#web/board/act";
-import { BESIDE } from "#web/board/aim";
 import { drawArrow } from "#web/board/mark-arrows";
 import type { Over } from "#web/board/over";
 import { rectOn, seenOn, seenRect } from "#web/board/sheets";
@@ -113,31 +101,4 @@ function nextTo(surface: Surface, path: string, way: Way, isEnd: boolean): strin
     }
   }
   return best;
-}
-/**
- * What comes of a pull on the empty board that begins at one page and ends at another one. A line that goes right
- * across a page is no arrow. And one that isn't straight has to end in a page: beside it, it's a new page.
- */
-export function arrowOf(
-  surface: Surface,
-  from: Point,
-  to: Point,
-  isLine: boolean,
-  ask: Ask,
-): DrawArrow | undefined {
-  const near = BESIDE / surface.view.zoom;
-  const [home, goal] = [surface.sheetAt(from, near), surface.sheetAt(to, isLine ? near : 0)];
-  const drawn = between(from, to);
-  const way = drawn.wide > drawn.high ? 0 : 1;
-  const across = other(way);
-  // Nobody hits both edges exactly.
-  const isCrossed = (rect: Rect): boolean =>
-    shareAcross(rect, drawn, way) > 0.9 &&
-    Math.abs(center(drawn, across) - center(rect, across)) < size(rect, across) / 2;
-  if (!home || !goal || home === goal || surface.sheets.all.map(rectOn).some(isCrossed)) {
-    return undefined;
-  }
-  const arrow = new DrawArrow(surface, home.name, ask, () => goal.name);
-  arrow.move(to);
-  return arrow;
 }

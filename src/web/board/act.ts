@@ -42,7 +42,7 @@ export interface Act {
   /** Somebody does it with the keyboard. Says whether that was a key for it. */
   readonly key?: (key: string) => boolean;
   /** What others see of it. */
-  readonly tells?: Tells;
+  readonly tells?: Tells | undefined;
   /** Shows what the hand itself does, over all pages. */
   readonly show: (over: Over) => void;
   /** What the mouse looks like meanwhile. */

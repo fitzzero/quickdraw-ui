@@ -163,6 +163,34 @@ for (const hand of HANDS) {
   });
 }
 
+/** A service is only as high as what is in it. So right below its end, a hand draws the next box in there. */
+for (const hand of HANDS) {
+  test(`a line from right below a service to a database under it is an arrow: ${hand}`, async ({
+    page: tab,
+    browserName,
+  }) => {
+    test.skip(hand === "finger" && browserName !== "chromium", "Only Chrome lets a test do that");
+    await tab.setViewportSize(hand === "finger" ? PHONE : DESK);
+    const places = { Api: [0, 0], Db: [0, 300] } as const;
+    const text = 'Api: service\n  "Read": text\n\nDb: database\n';
+    const board = await Board.with(tab, text, places, hand === "finger");
+    const before = await board.kept();
+    const [api, db] = [await board.where("Api"), await board.where("Db")];
+    const from: Point = [api.x + api.wide * 0.4, api.y + api.high + 6];
+    await board.pull(from, [from[0] + 2, db.y + db.high / 2]);
+    expect(await board.arrows()).toEqual(["Api -> Db"]);
+    await board.type("writes");
+    expect(await board.arrows()).toEqual(["Api -> Db: writes"]);
+    await tab.keyboard.press("Control+z");
+    expect(await board.kept()).toEqual(before);
+    // Anything else that a hand draws there is still the next box of the service.
+    await board.pull(from, [from[0] + 90, from[1] + 50]);
+    expect(await board.shape()).toMatch(/^Api: service\n {2}"Read": text\n {2}Box: /);
+    expect(await board.arrows()).toEqual([]);
+    expect(board.errors).toEqual([]);
+  });
+}
+
 /** Where a line begins and where it ends: 0 is the left edge of that page, and 1 the right one. */
 const LINES = [
   [["One", 1.03], ["Two", 0.5], "an arrow"],

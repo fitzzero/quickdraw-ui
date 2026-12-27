@@ -70,7 +70,7 @@ export function actFor(press: Press, to: Point, surface: Surface, desk: Desk): A
     return new Stretching(surface, picked, edges, from);
   }
   if (!target) {
-    return new DrawPage(surface, from, reach.slack, desk.writeOn, desk.change);
+    return new DrawPage(surface, from, reach.slack, desk.writeOn);
   }
   const { sheet, path, isThing, isName } = target;
   if (!isThing) {

@@ -1,12 +1,10 @@
 // A hand pulls on the empty board. A rectangle becomes a page: that of a phone when it's tall, and that of a
-// desk when it's wide. A line that goes across a page cuts it, wherever it begins. And one from a page to another
-// one is an arrow.
+// desk when it's wide. A line that goes across a page cuts it, wherever it begins.
 import { cut } from "#board/cut";
 import type { Reading } from "#board/reading";
 import { between, type Point, type Rect } from "#board/rect";
 import { pageFrom } from "#board/view";
-import { type Act, draftOf, type Follow, type Ghost, type Tells } from "#web/board/act";
-import { type Ask, arrowOf, type DrawArrow } from "#web/board/draw-arrow";
+import { type Act, draftOf, type Ghost, type Tells } from "#web/board/act";
 import { isLine } from "#web/board/draw-box";
 import type { Over } from "#web/board/over";
 import type { Sheet } from "#web/board/sheets";
@@ -23,20 +21,12 @@ export class DrawPage implements Act {
   private readonly slack: number;
   /** What to do with a line that cuts nothing: somebody wants to write on it. */
   private readonly onLine: (line: Rect) => void;
-  private readonly ask: Ask;
-  private arrow: DrawArrow | undefined;
   private to: Point;
   private page: Rect | undefined;
   private reading: Reading | undefined;
 
-  constructor(
-    surface: Surface,
-    from: Point,
-    slack: number,
-    onLine: (line: Rect) => void,
-    ask: Ask,
-  ) {
-    [this.surface, this.from, this.to, this.onLine, this.ask] = [surface, from, from, onLine, ask];
+  constructor(surface: Surface, from: Point, slack: number, onLine: (line: Rect) => void) {
+    [this.surface, this.from, this.to, this.onLine] = [surface, from, from, onLine];
     this.slack = slack / surface.view.zoom;
   }
   private get isLine(): boolean {
@@ -47,13 +37,10 @@ export class DrawPage implements Act {
     this.to = at;
     const { wide, high } = between(from, at);
     const isBig = Math.min(wide, high) * surface.view.zoom > LEAST;
-    this.arrow = arrowOf(surface, from, at, this.isLine, this.ask);
-    const isPage = isBig && !this.isLine && !this.arrow;
-    this.page = isPage ? surface.freePlace(pageFrom(from, at)) : undefined;
-    const crossed =
-      this.isLine && !this.arrow
-        ? surface.sheetAt([(from[0] + at[0]) / 2, (from[1] + at[1]) / 2])
-        : undefined;
+    this.page = isBig && !this.isLine ? surface.freePlace(pageFrom(from, at)) : undefined;
+    const crossed = this.isLine
+      ? surface.sheetAt([(from[0] + at[0]) / 2, (from[1] + at[1]) / 2])
+      : undefined;
     this.reading = crossed && this.cut(crossed);
     const { reading } = this;
     this.ghosts =
@@ -64,10 +51,8 @@ export class DrawPage implements Act {
     return cut(laid, { from: on(this.from), to: on(this.to), slack: this.slack });
   }
   end(): void {
-    const { surface, page, reading, from, to, arrow } = this;
-    if (arrow) {
-      arrow.end();
-    } else if (reading) {
+    const { surface, page, reading, from, to } = this;
+    if (reading) {
       if (surface.make(reading.changes)) {
         surface.pick(surface.copy.whereIs(reading.box));
       }
@@ -77,20 +62,13 @@ export class DrawPage implements Act {
       addPage(surface, page);
     }
   }
-  follow(to: Follow): void {
-    this.arrow?.follow(to);
-  }
   get tells(): Tells {
     return { does: "draws", draft: draftOf(between(this.from, this.to)) };
   }
   show(over: Over): void {
-    const { from, to, page, arrow } = this;
+    const { from, to, page } = this;
     const { hand } = over.tint;
     const drawn = between(from, to);
-    if (arrow) {
-      arrow.show(over);
-      return;
-    }
     if (this.isLine) {
       over.line(drawn, hand);
       return;
