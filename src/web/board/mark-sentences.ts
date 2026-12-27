@@ -1,30 +1,32 @@
 // The sentences that stand beside the pages.
-import type { Letters } from "#skin/skin";
+import type { Rect } from "#board/rect";
 import type { Field } from "#web/board/field";
 import type { Over } from "#web/board/over";
-import type { Sentence } from "#web/board/sentences";
 import type { Surface } from "#web/board/surface";
 
 /** The room between the words and what is around them, in pixels of the window. */
 const OUT = 6;
 
 export function markSentences(over: Over, surface: Surface, field: Field): void {
-  const { sentences, act, noted, hovered } = surface;
-  for (const one of sentences.all) {
-    const seen = act?.words?.id === one.id ? act.words : one;
+  const { sentences, noted, hovered } = surface;
+  for (const { id, lines, by, ...one } of sentences.from(over.view.zoom)) {
     // Whoever types one sees it in the field.
-    if (!field.isAt(one.id)) {
-      write(over, seen, sentences.letters);
-      if (noted === one.id) {
-        over.box(seen.rect, { edge: over.tint.hand, line: 2, out: OUT });
-      } else if (hovered === one.id) {
-        over.ring(seen.rect, OUT);
-      }
+    if (field.isAt(id) || by === 0) {
+      continue;
+    }
+    const rect = inHand(surface, id, one.rect);
+    over.onBoard(lines, sentences.letters, [rect.x, rect.y], by);
+    if (noted === id) {
+      over.box(rect, { edge: over.tint.hand, line: 2, out: OUT });
+    } else if (hovered === id) {
+      over.ring(rect, OUT);
     }
   }
 }
-function write(over: Over, { lines, rect }: Sentence, letters: Letters): void {
-  for (const [k, { words }] of lines.entries()) {
-    over.onBoard(words, letters, [rect.x, rect.y + k * letters.line], over.tint.ink);
-  }
+/** One that somebody carries goes along with the hand, and stays as large as it was. */
+function inHand({ act, sentences }: Surface, id: string, rect: Rect): Rect {
+  const [words, was] = [act?.words, sentences.named(id)?.rect];
+  return words?.id === id && was
+    ? { ...rect, x: rect.x + words.rect.x - was.x, y: rect.y + words.rect.y - was.y }
+    : rect;
 }

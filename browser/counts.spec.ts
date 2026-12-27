@@ -19,11 +19,12 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     const counts: Counts = { pictures: 0, frames: 0, writes: 0 };
     Object.assign(window, { counts });
+    // Each picture begins with that, however many calls it takes: a board paints one layer after the other.
     const { prototype } = WebGL2RenderingContext;
-    const paint = prototype.drawArraysInstanced;
-    prototype.drawArraysInstanced = function draw(...shapes): void {
+    const begin = prototype.viewport;
+    prototype.viewport = function first(...sizes): void {
       counts.pictures++;
-      paint.apply(this, shapes);
+      begin.apply(this, sizes);
     };
     const ask = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (then) =>

@@ -105,10 +105,13 @@ const PLAIN = {
   on: true,
   onToggle: nothing,
 };
-function ownOf({ own, entry }: Needed): Record<string, unknown> {
+function ownOf({ own, entry, box }: Needed): Record<string, unknown> {
   const values: Record<string, unknown> = Object.fromEntries(
     own.map((name) => [name, name === "says" ? entry.box.name : PLAIN[name]]),
   );
+  if ("on" in values) {
+    values["on"] = box.on === true;
+  }
   if ("onType" in values) {
     // A field shows what code says. So it has to remember, or nobody could type into it.
     values["onType"] = (text: string) => {

@@ -235,7 +235,7 @@ function set({ tree, address, parts, fail }: Line): Step | undefined {
     return !isPlace(part);
   });
   const read = (some: readonly string[]): readonly Piece[] =>
-    readPieces(some, fail).flatMap((piece) => wholePiece(tree, piece, fail));
+    readPieces(some, fail, box).flatMap((piece) => wholePiece(tree, piece, fail));
   const off = others.filter(isOff).flatMap((part) => {
     const word = part.replace(OFF, "");
     const said = saidWith(word, box) ?? read([word])[0]?.said;

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { change } from "#bones/lines";
 import { readText, writeText } from "#bones/text";
 import { equal } from "#bones/tree";
@@ -516,4 +516,42 @@ add Chat.Confirm.Buttons.Cancel -> Chat.Details.Members.Member.Name`,
   expect(short.wrong).toEqual([]);
   expect(equal(short.tree, whole.tree)).toBe(true);
   expect(writeText(short.tree)).toContain("        Send: button, 64 wide\n");
+});
+
+describe("what somebody can use", () => {
+  const { tree } = readText(`Hoard: screen, 390 x 844
+  Bar: row
+    "Hoard": button, on
+    "Magic": button
+  "Wifi": switch, on
+  "Go now": button, disabled
+  "Name": field`);
+  const after = (line: string): readonly [text: string, wrong: readonly string[]] => {
+    const { tree: next, wrong } = change(tree, line);
+    const before = writeText(tree).split("\n");
+    const news = writeText(next)
+      .split("\n")
+      .filter((one) => !before.includes(one));
+    return [news.map((one) => one.trim()).join(" / "), wrong.map(({ what }) => what)];
+  };
+  it.each<[line: string, news: string, wrong?: string]>([
+    ["set Magic: on", '"Magic": button, on'],
+    ["set Hoard.Bar.Hoard: off", '"Hoard": button'],
+    ["set Hoard.Bar.Hoard: not on, disabled", '"Hoard": button, disabled'],
+    ["set Wifi: off", '"Wifi": switch'],
+    ["set Go now: enabled", '"Go now": button'],
+    ["set Go now: not disabled, on", '"Go now": button, on'],
+    ["set Name: disabled", '"Name": field, disabled'],
+    // Both go with the kind, and nobody has to say so.
+    ["set Go now: text", '"Go now": text'],
+    ["set Wifi: field", '"Wifi": field'],
+    ["set Go now: link", '"Go now": link, disabled'],
+    [
+      "set Magic: off",
+      "",
+      "`off` is left out: it isn't on. What is there but can't be used is `disabled`",
+    ],
+  ])("%s", (line, news, wrong) => {
+    expect(after(line)).toEqual([news, wrong ? [wrong] : []]);
+  });
 });

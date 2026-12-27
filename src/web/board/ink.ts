@@ -57,14 +57,13 @@ export class Ink implements Pen {
     this.lettering = { ...this.lettering, zoom: next };
     return true;
   }
-  begin(): void {
-    this.store.oldest = this.store.next;
-  }
+  // The painter makes the picture of a letter once more when it's gone. So no page has to be drawn anew for that.
+  begin(): void {}
   oldest(): number {
-    return this.store.oldest;
+    return 0;
   }
   gone(): number {
-    return this.store.gone;
+    return 0;
   }
 
   write(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {
@@ -78,7 +77,8 @@ export class Ink implements Pen {
     const isField = kind === "field";
     const whole: Line = { from: 0, to: words.length, wide: (part.w[at] ?? 0) - padX * 2 };
     const lines = isField ? [whole] : this.ruler.linesOf(this.goal ?? part, at);
-    const color = isField ? this.skin.paper.hint : ink;
+    // A field shows what it asks for. When nobody can use it, that's as gray as everything else.
+    const color = isField && ink === look.ink ? this.skin.paper.hint : ink;
     for (const [k, { x, y }] of linesOn(part, cell, lines).entries()) {
       const { from, to } = lines[k] ?? whole;
       const said = inContext(words, from, to, false);

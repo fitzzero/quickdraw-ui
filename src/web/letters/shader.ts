@@ -19,7 +19,8 @@ uniform usampler2D uE;
 uniform usampler2D uStyles;
 uniform usampler2D uBoxes;
 uniform sampler2D uPlaces;
-uniform int uBase;
+// The first entry, and the first row of its places.
+uniform ivec2 uFrom;
 uniform uint uTok;
 uniform vec2 uScreen;
 uniform float uBarPx;
@@ -46,9 +47,9 @@ vec4 project(vec2 pt) {
 }
 
 void main() {
-  int idx = uBase + gl_InstanceID;
+  int idx = uFrom.x + gl_InstanceID;
   uvec4 L = texelFetch(uL, ivec2(idx & 1023, idx >> 10), 0);
-  int placeId = int(L.w & 0xffffu);
+  int placeId = uFrom.y + int(L.w & 0xffffu);
   int itemKind = int(L.w >> 30);
 
   vec4 place = texelFetch(uPlaces, ivec2(0, placeId), 0);

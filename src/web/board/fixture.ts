@@ -4,8 +4,12 @@ import { Room } from "#board/room";
 import type { Beside } from "#board/wire";
 import { Surface } from "#web/board/surface";
 
-export function surfaceWith(text: string, places: NonNullable<Beside["places"]> = {}): Surface {
-  const room = new Room({ n: 0, text, beside: { places } });
+export function surfaceWith(
+  text: string,
+  places: NonNullable<Beside["places"]> = {},
+  notes: NonNullable<Beside["notes"]> = [],
+): Surface {
+  const room = new Room({ n: 0, text, beside: { places, notes } });
   const nothing = (): void => {};
   const surface = new Surface(
     {

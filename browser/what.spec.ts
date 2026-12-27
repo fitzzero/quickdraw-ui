@@ -167,14 +167,17 @@ for (const width of [320, 390, 1280]) {
     await board.type(long);
     await expect(board.button("Somewhere else")).toBeVisible();
     await expectWhole();
-    // That one goes when somebody selects something else, and no other button moves then.
+    // That one goes when somebody selects the page. There, one gets back to everything, and no other button moves.
+    const comes = ["Somewhere else", "Whole board"];
     const others = async (): Promise<readonly number[]> =>
       (await buttonsOf(page))
-        .filter(({ name }) => name !== "Somewhere else")
+        .filter(({ name }) => !comes.includes(name))
         .flatMap(({ left, right }) => [left, right]);
     const before = await others();
     await board.press(await board.spot("Page", 0.5, 0.95));
     await expect(board.button("Somewhere else")).toHaveCount(0);
+    await expect(board.button("Whole board")).toBeVisible();
+    await expectWhole();
     const after = await others();
     expect(after).toHaveLength(before.length);
     const moved = after.map((at, k) => Math.abs(at - (before[k] ?? 0)));
@@ -238,6 +241,45 @@ test("the keyboard can do all of it", async ({ page, browserName }) => {
   expect(await board.shape()).toContain('Keep: button "Save"');
   await page.keyboard.press("Control+d");
   expect(await board.shape()).toMatch(/Keep: button "Save".*\n {2}Keep 2: button "Save"/);
+  expect(board.errors).toEqual([]);
+});
+
+test("a switch is on, and whatever one uses can be disabled", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const board = await boxOn(page, "Mute");
+  const what = board.button("What it is");
+  await what.click();
+  await expect(board.button("Switch")).toBeVisible();
+  await expect(board.button("Disabled")).toBeHidden();
+  await what.click();
+  const becomes = async (name: string, kind: string, state = ""): Promise<void> => {
+    await become(board, name);
+    expect(await board.shape()).toContain(`\n  "Mute": ${kind}, N wide${state}, top middle`);
+    // The panel says it, too, and all of it has room beside the bar.
+    await what.click();
+    if (kind === "field") {
+      await expect(board.button("On")).toHaveCount(0);
+    } else {
+      const isOn = String(state.includes("on"));
+      await expect(board.button("On")).toHaveAttribute("aria-pressed", isOn);
+    }
+    const isDisabled = String(state.includes("disabled"));
+    await expect(board.button("Disabled")).toHaveAttribute("aria-pressed", isDisabled);
+    await expect(board.button("Disabled")).toBeInViewport({ ratio: 1 });
+    await what.click();
+  };
+  await becomes("Switch", "switch");
+  await becomes("On", "switch", ", on");
+  await becomes("Disabled", "switch", ", on, disabled");
+  const both = await board.kept();
+  // Both go along, as far as they fit.
+  await becomes("Button", "button", ", on, disabled");
+  await becomes("Field", "field", ", disabled");
+  await board.button("Undo").click();
+  await board.button("Undo").click();
+  expect(await board.kept()).toEqual(both);
+  await becomes("On", "switch", ", disabled");
+  await becomes("Disabled", "switch");
   expect(board.errors).toEqual([]);
 });
 

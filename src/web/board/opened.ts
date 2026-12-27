@@ -45,6 +45,7 @@ export class Opened {
         this.company?.follow(to);
       },
       say: (what) => this.panel?.say(what),
+      turnPages: () => this.panel?.bar.turn("pages"),
     });
     const { surface } = this;
     this.field = new Field(surface, signal, (isLeft) => this.afterTyping(isLeft));
@@ -107,7 +108,7 @@ export class Opened {
   /** Keys belong to the board while somebody has to do with it, but not to one that only came into sight. */
   private takeFocus(): void {
     const { panel, field } = this;
-    if (!field.isOpen && panel.focused !== panel.board) {
+    if (!field.isOpen && !panel.bar.isTyping && panel.focused !== panel.board) {
       panel.board.focus({ preventScroll: true });
     }
   }

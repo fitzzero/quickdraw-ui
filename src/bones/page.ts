@@ -8,7 +8,9 @@ const WORDS = `One line is one box.
  4 row       what is inside goes from left to right. Without it, from top to bottom.
              A box called Row or Column only puts others in order and shows nothing itself
  5 kind      title, text, picture, button, link, field, switch, 3D model,
-             service, database, files, queue, job, external
+             service, database, files, queue, job, external.
+             on: a switch that is on, or the button or link of the page one is on, such as a tab.
+             disabled: a button, link, field or switch that is there but can't be used
  6 words     Save: button "Save changes" is what the screen says. "Save": button has it as its name too.
              Links, fields and switches say something as well: "Mute": switch
  7 size      280 wide, 64 high, 12 thick (a solid slab). Without a size a box is as big as what is inside,

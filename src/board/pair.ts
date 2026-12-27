@@ -1,12 +1,13 @@
 // Something is about to stand beside a box, or beside several. This says which row they get, where those
 // that are there already stand in it, and who takes the rest. wrap.ts writes that down.
-import type { Way } from "#bones/place";
+import type { Sits, Way } from "#bones/place";
 import { areAlike, BIGGER, fillTogether, isSmallCell, saidIn } from "#board/again";
 import type { Aim } from "#board/drawn";
 import { type Home, isHeld, slotIn } from "#board/home";
 import { insideOf, type Kid, type Laid, pictureOf, saidBy } from "#board/lay";
 import { center, end, other, type Rect, size, spanOf, start, stretch } from "#board/rect";
 import { hasFree, isAtEnd, nearIn, roomIn, type Slot, type Stand, standsIn } from "#board/size";
+import type { Cell } from "#engine/page";
 
 /** One box, or several that follow each other. */
 export type Run = readonly [Kid, ...Kid[]];
@@ -79,23 +80,35 @@ const TOGETHER: Stand = { along: "fill", across: "fill", isFull: false };
 /** Where they stand in the row. When that's only as high as they are, they keep their height. */
 function standInRow([{ cell }, ...more]: Run, picture: Rect, row: Slot, slack: number): Stand {
   const { along, canGrow } = row;
-  const isSmallOne = more.length === 0 && isSmallCell(cell, along);
-  const own = standsIn(picture, row, slack, isSmallOne);
-  const isFull = own.isFull && !canGrow;
   if (more.length > 0) {
-    return { ...own, isFull };
+    const own = standsIn(picture, row, slack);
+    return { ...own, isFull: own.isFull && !canGrow };
   }
-  // What it said before stays where it's still true. Once the new one is gone again, it needs that.
-  const said = saidIn(cell, along);
-  const isTrue = own.along === "fill" && (said === "start" || !hasFree(picture, row, slack));
+  const isSmallOne = isSmallCell(cell, along);
+  const own = standsIn(picture, row, slack, isSmallOne);
+  const next = alongRow(cell, own.along, picture, row, slack);
   if (isSmallOne) {
     // Where the row is only as high as what is in it, it stands in the middle of that.
-    const across = canGrow || own.isFull ? "fill" : own.across;
-    return { along: isTrue ? said : own.along, across, isFull: false };
+    return { along: next, across: canGrow || own.isFull ? "fill" : own.across, isFull: false };
   }
+  const isFull = own.isFull && !canGrow;
   // A high row is higher than what is in it. So without a height, it has to say that it stands at the top.
   const isSmall = !canGrow && !isFull && own.across === "fill" && cell.size[other(along)] < 0;
-  return { along: isTrue ? said : own.along, across: isSmall ? "start" : own.across, isFull };
+  return { along: next, across: isSmall ? "start" : own.across, isFull };
+}
+/** What one says along the row. `seen` is where it's to be seen there. */
+function alongRow(cell: Cell, seen: Sits, picture: Rect, row: Slot, slack: number): Sits {
+  const { along } = row;
+  const wasSmall = isSmallCell(cell, other(along));
+  // In the row that it comes from, a small one needs its word also for the top.
+  const said = wasSmall ? saidBy(cell)[along] : saidIn(cell, along);
+  if (wasSmall && said === "fill" && seen === "end") {
+    // It stood in the middle without a word. So it only goes to the end when somebody says so.
+    return "middle";
+  }
+  // What it said before stays where it's still true. Once the new one is gone again, it needs that.
+  const isTrue = seen === "fill" && (said === "start" || !hasFree(picture, row, slack));
+  return isTrue ? said : seen;
 }
 
 /** All the room that the others leave, from where these begin. */

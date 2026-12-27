@@ -73,6 +73,8 @@ function randomFacts(dice: Dice, part: number, paths: readonly string[] = []): F
     ...[(): Facts => ({ row: true }), (): Facts => ({ rest: true }), (): Facts => ({ many: true })],
     ...[(): Facts => ({ wide: size() }), (): Facts => ({ high: size() })],
     ...[(): Facts => ({ scrolls: true }), (): Facts => ({ at: dice.pick(PLACES) })],
+    ...[(): Facts => ({ kind: dice.pick(["button", "link", "toggle"]), on: true })],
+    ...[(): Facts => ({ kind: dice.pick(["link", "field", "toggle"]), disabled: true })],
     ...[(): Facts => ({ turned: size() }), (): Facts => ({ turned: -size() })],
     ...[(): Facts => ({ onlyIn: dice.pick(NAMES) })],
     ...[(): Facts => ({ kind: dice.pick(KINDS.slice(1)) }), (): Facts => ({ kind: "service" })],
@@ -363,5 +365,5 @@ it("does the same for a line as for its data", () => {
   });
   expect(failed.slice(0, 3)).toEqual([]);
   expect(count.lines).toBeGreaterThan(2000);
-  expect(count.blocks).toBeGreaterThan(150);
+  expect(count.blocks).toBeGreaterThan(120);
 });
