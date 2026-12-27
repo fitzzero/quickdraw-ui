@@ -36,6 +36,8 @@ export function pullOut(press: Press, to: Point, surface: Surface, desk: Desk): 
     : undefined;
 }
 export type Plan = PutThing | PutPage;
+export const isPlan = (act: Act | undefined): act is Plan =>
+  act instanceof PutThing || act instanceof PutPage;
 /** What a press would do there. Nothing comes back where it would make nothing. */
 export function planFor(press: Press, surface: Surface, desk: Desk): Plan | undefined {
   const { tool, target, reach } = press;
@@ -52,7 +54,7 @@ export function planFor(press: Press, surface: Surface, desk: Desk): Plan | unde
 /** A click with such a tool. It does what one has seen before, and a finger hasn't seen anything. */
 export function put(press: Press, surface: Surface, desk: Desk): void {
   const { tool, target, at, reach } = press;
-  const seen = reach === MOUSE ? (surface.plan as Plan | undefined) : undefined;
+  const seen = reach === MOUSE && isPlan(surface.plan) ? surface.plan : undefined;
   const plan = seen?.isOn(target?.sheet) ? seen : planFor(press, surface, desk);
   if (plan) {
     plan.move(surface.pointAt(at));

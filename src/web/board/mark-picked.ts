@@ -1,5 +1,5 @@
 // What is selected: a ring around it, and where one can pull it.
-import { cellAt, numberOf } from "#board/lay";
+import { cellAt } from "#board/lay";
 import { center, end, other, type Rect, start } from "#board/rect";
 import { around } from "#bones/address";
 import type { Letters } from "#skin/skin";
@@ -30,7 +30,8 @@ export function nameAgain(over: Over, surface: Surface, box: string): void {
   for (const path of [box, around(box)]) {
     const page = sheet?.glide.goal.page;
     // The name of a page stands above it. But one that repeats another one has a sign on its edge.
-    const cell = page && path !== "" ? cellAt(page, numberOf(page, path)) : undefined;
+    const at = sheet && path !== "" ? sheet.glide.numberOf(path) : -1;
+    const cell = page && at >= 0 ? cellAt(page, at) : undefined;
     if (!sheet || !cell || cell.named === "top") {
       continue;
     }

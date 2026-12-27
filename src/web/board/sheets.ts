@@ -74,7 +74,7 @@ export function seenRect(
   page = path.split(".")[0],
 ): Rect | undefined {
   const sheet = sheetIn(sheets, page);
-  const at = sheet ? numberOf(sheet.glide.goal.page, path) : -1;
+  const at = sheet ? sheet.glide.numberOf(path) : -1;
   if (!sheet?.glide.part.isThere[at]) {
     return undefined;
   }
@@ -84,7 +84,7 @@ export function seenRect(
 /** Whether nobody sees this box yet, because it only opens in a moment. */
 export function isAwaited({ sheets }: { readonly sheets: Sheets }, path: string): boolean {
   const glide = sheets.all.find(({ name }) => name === path.split(".")[0])?.glide;
-  return glide?.isAwaited(numberOf(glide.goal.page, path)) === true;
+  return glide?.isAwaited(glide.numberOf(path)) === true;
 }
 /** Whether a page still says the same. A stroke makes it another object, also when that changes nothing. */
 export const saysSame = (one: Box | undefined, two: Box | undefined): boolean => isSame(one, two);
