@@ -130,7 +130,8 @@ function insideOf(writing: Writing, cell: Cell): string {
       const label = { "aria-label": labelOf(writing.part, kid), open: mark(isThere[at] === true) };
       over += `<dialog class="o" tabindex="-1" aria-modal="true"${written(label)}>${boxHtml(writing, kid)}</dialog>`;
     } else {
-      over += `<div class="o"${isThere[at] ? "" : " hidden"}>${boxHtml(writing, kid)}</div>`;
+      const kind = kid.stands ? "o n" : "o";
+      over += `<div class="${kind}"${isThere[at] ? "" : " hidden"}>${boxHtml(writing, kid)}</div>`;
     }
   }
   return wrap(cell, flow + (spacers.has(cell.end) ? SPACER : "")) + over;
@@ -183,6 +184,7 @@ function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
   const isAround = box.kind === "field" && tag !== "input";
   return {
     class: `b${id}`,
+    id: cell.isMenu ? idOf(id) : undefined,
     ...(named && { [`data-${named}`]: nameOf(box) }),
     hidden: mark(part.isThere[at] !== true && !isLifted(cell)),
     ...(tag === "button" && { type: "button" }),
@@ -190,6 +192,8 @@ function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
     ...(rows ? listOf(part, cell) : isAround ? {} : saidOf(part, cell)),
   };
 }
+/** By this, a button names its menu. */
+const idOf = (id: number): string => `qd-${id}`;
 /** A long list begins with its first rows, and with room for all others. So its scroll bar is right at once. */
 function listOf(part: Part, cell: Cell): Attributes {
   const count = itemsOf(part, cell)?.items?.length ?? 0;
@@ -209,24 +213,38 @@ const valueOf = ({ given }: Part, { at }: Cell): Attributes => ({
  * What an element says about its box beside the words, as far as code can change it. For a field
  * that's the input, wherever it stands.
  */
-export function saidOf({ given, words }: Part, cell: Cell): Attributes {
+export function saidOf(part: Part, cell: Cell): Attributes {
+  const { given, words } = part;
   const { at, box, holds } = cell;
   const says = words[at] ?? "";
   // Without words, the name of the box is better than nothing for whoever can't see it.
   const name = says.trim() === "" ? box.name : says;
   return isUsed(box.kind)
     ? {
-        ...usedOf(cell, given[at], name),
+        ...usedOf(part, cell, name),
         ...labelIf(box.kind === "field" || holds || name !== says, name),
       }
     : pressOf(
+        part,
         cell,
         typeof handsOf(given[at]).onPress === "function",
         says === "" ? undefined : says,
       );
 }
+/** Whether the menu of a button is open, and which one that is. The drawing says that it belongs to it. */
+function menuOf({ isThere, open }: Part, { menus }: Cell): Attributes {
+  const isOpen = menus?.some(({ id, at }) => (at === undefined ? open.has(id) : isThere[at]));
+  const alone = menus?.filter(({ isOne }) => isOne) ?? [];
+  return menus
+    ? {
+        "aria-expanded": String(isOpen === true),
+        "aria-controls": alone.map(({ id }) => idOf(id)).join(" ") || undefined,
+      }
+    : {};
+}
 /** What somebody can use says how it is right now, too. */
-function usedOf(cell: Cell, given: unknown, name: string): Attributes {
+function usedOf(part: Part, cell: Cell, name: string): Attributes {
+  const given = part.given[cell.at];
   const { onEnter, to = "" } = handsOf(given);
   const isTurned = isOn(cell, given);
   const disabled = mark(isOff(cell, given));
@@ -242,11 +260,13 @@ function usedOf(cell: Cell, given: unknown, name: string): Attributes {
         "aria-current": isTurned ? "page" : undefined,
         // Without an address, a browser takes it for words.
         ...(disabled === undefined ? NO_LINK : DEAD_LINK),
+        ...menuOf(part, cell),
       };
     default:
-      return { "aria-pressed": isTurned ? "true" : undefined, disabled };
+      return { "aria-pressed": isTurned ? "true" : undefined, ...menuOf(part, cell), disabled };
   }
 }
+const NO_MENU: Attributes = { "aria-expanded": undefined, "aria-controls": undefined };
 const DEAD_LINK: Attributes = { role: "link", "aria-disabled": "true" };
 const NO_LINK: Attributes = { role: undefined, "aria-disabled": undefined };
 /** What stands in an element is its name already. */
@@ -254,14 +274,16 @@ const labelIf = (is: boolean, name: string): Attributes => ({
   "aria-label": is ? name : undefined,
 });
 /** Whether a box can be pressed that is no button. */
-function pressOf(cell: Cell, canPress: boolean, says: string | undefined): Attributes {
+function pressOf(part: Part, cell: Cell, canPress: boolean, says: string | undefined): Attributes {
   const { box, holds, holdsUsed, up } = cell;
   const isPicture = !holds && (box.kind === "picture" || box.kind === "model");
   const isNameless = !holds && says === undefined;
+  // Nobody would find a button inside of a button.
+  const isButton = canPress && !holdsUsed;
   return {
     ...labelIf(isPicture || (canPress && isNameless), says ?? box.name),
-    // Nobody would find a button inside of a button.
-    role: canPress && !holdsUsed ? "button" : isPicture ? "img" : undefined,
+    role: isButton ? "button" : isPicture ? "img" : undefined,
+    ...(cell.menus && (isButton ? menuOf(part, cell) : NO_MENU)),
     // Of all rows, Tab goes to one, and the player says which.
     tabindex: canPress ? (up < 0 ? "-1" : "0") : undefined,
     "data-press": mark(canPress),
