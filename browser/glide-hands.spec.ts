@@ -285,12 +285,14 @@ function expectSamePlaces(one: Twin, other: Twin, says: string): void {
   });
   expect(jumps, says).toEqual([]);
 }
+/** In the last one, up to so many wait in a list of their own. With each change, those can be more or fewer. */
 const CASES = [
-  ["a list of 20", "List", 20],
-  ["a list of 300", "List", 300],
-  ["a chat", "Talk", 40],
+  ["a list of 20", "List", 20, 0],
+  ["a list of 300", "List", 300, 0],
+  ["a chat", "Talk", 40, 0],
+  ["a chat with some on their way to the server", "Talk", 40, 6],
 ] as const;
-for (const [what, name, count] of CASES) {
+for (const [what, name, count, waits] of CASES) {
   test(`whatever comes into ${what}, and whenever, each row is where one saw it`, async ({
     page,
   }) => {
@@ -318,12 +320,17 @@ for (const [what, name, count] of CASES) {
       }
       await page.clock.runFor(16 * dice.below(14));
       rows = changed(rows, dice, `New ${k}`);
-      const [before, after] = await page.evaluate((all) => {
-        const { app } = window as unknown as Hatch;
-        const was = app.twin();
-        app.set({ rows: all });
-        return [was, app.twin()] as const;
-      }, shown());
+      const all = shown();
+      const has = all.length - (waits && dice.below(waits));
+      const [before, after] = await page.evaluate(
+        (next) => {
+          const { app } = window as unknown as Hatch;
+          const was = app.twin();
+          app.set(next);
+          return [was, app.twin()] as const;
+        },
+        { rows: all.slice(0, has), coming: all.slice(has) },
+      );
       expectSamePlaces(before, after, `right after change ${k}`);
       expectSamePlaces(after, before, `right before change ${k}`);
       for (const picture of await pictures(page)) {
