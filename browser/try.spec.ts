@@ -273,3 +273,28 @@ onBoth(
     await expect(trying.button("Open it").nth(6)).toBeFocused();
   },
 );
+
+const PLACES_PAGE = `Places: screen, 1280 x 800, row
+  Sidebar: 240 wide
+    Nav: rest
+      Home: link "Home"
+  Page: rest
+    Header: row, 56 high
+      Brand: text "Quickdraw"
+    Main: rest
+      Header: row
+        Inner: text "Section bar"
+      Title: title "High scores"
+      Footer: row
+        Sub: text "Section foot"
+    Footer: row, 48 high
+      Legal: text "MIT"
+`;
+onBoth("a screen reader finds Header, Footer, Nav and Main by their roles", async (page) => {
+  const trying = await Trying.open(page, { text: PLACES_PAGE, at: "Places" });
+  const over = page.locator(".over");
+  await expect(over.getByRole("banner")).toHaveText("Quickdraw");
+  await expect(over.getByRole("navigation").getByRole("link", { name: "Home" })).toBeVisible();
+  await expect(trying.main.getByRole("heading", { name: "High scores" })).toBeVisible();
+  await expect(over.getByRole("contentinfo")).toHaveText("MIT");
+});

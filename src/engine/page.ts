@@ -130,9 +130,14 @@ export function prepareFor(tree: Tree, screen: string, skin: Skin, code: Needed 
   const { box, path } = code?.entry ?? find(tree, screen);
   let count = 0;
   const book = { tree, skin, paths: pathsOf(tree, skin), next: () => count++ };
-  const around = {
-    ...{ depth: 0, place: 0, isInOver: false, isInLow: false },
-    ...{ isShared: false, isWide: true, isInRow: false },
+  const around: Around = {
+    depth: 0,
+    place: 0,
+    isInOver: false,
+    isInLow: false,
+    isShared: false,
+    isWide: true,
+    isInRow: false,
   };
   return { screen: path, skin, ...listOf(book, box, code ?? undefined, around) };
 }
@@ -322,7 +327,7 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     up: parent?.at ?? -1,
     within: -1,
     box,
-    look: lookOf(skin, seen),
+    look: lookFor(skin, seen, sits[0]),
     along: box.row ? 0 : 1,
     holds,
     isBare,
@@ -337,6 +342,13 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     needed: node.needed,
     scope: node.scope,
   };
+}
+/** A text or title that stands in the middle of its box centers its lines, too. */
+function lookFor(skin: Skin, seen: Seen, across: Sits): Full {
+  const look = lookOf(skin, seen);
+  const { box, holds } = seen;
+  const isMiddle = !holds && (box.kind === "text" || box.kind === "title") && across === "middle";
+  return isMiddle && !look.middle ? { ...look, middle: true } : look;
 }
 /**
  * Whether something on top stands in the middle, or all along a side as a drawer does. A toast at an edge, and a
@@ -380,7 +392,8 @@ function wholeList(cell: Cell, rows: Cells, parent: Cell, isWide: boolean): Draf
     pitch: isWide ? pitchOf(cell, parent) : undefined,
     look: { ...cell.look, ...NOTHING, gap: look.gap },
     along,
-    ...{ holds: false, carries: false },
+    holds: false,
+    carries: false,
     named: undefined,
     size: NO_SIZE,
     // Along the way the list has the place that its rows want. Across, each of them sits by itself.
@@ -399,8 +412,16 @@ function pitchOf(row: Cell, { along, look }: Cell): number | undefined {
   return Math.max(size[1], isScroller(row) ? 0 : row.look.padY * 2) + look.gap;
 }
 const NOTHING = {
-  ...{ padY: 0, padX: 0, lead: 0, line: 0, round: 0, wide: 0, high: 0 },
-  ...{ fill: 0, edge: 0, crossed: false },
+  padY: 0,
+  padX: 0,
+  lead: 0,
+  line: 0,
+  round: 0,
+  wide: 0,
+  high: 0,
+  fill: 0,
+  edge: 0,
+  crossed: false,
 };
 
 /** Whether what is inside of it can be longer than the box. It scrolls the way its boxes follow each other. */
