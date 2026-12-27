@@ -71,11 +71,9 @@ export const words = (board: Board): Locator => board.part("word p");
 export const signs = (board: Board): Locator => board.part("write .sign");
 export const pins = (board: Board): Locator => board.part("pins .pin");
 export const threads = (board: Board): Locator => board.part("talks");
-/** With whatever this hand is. */
+/** With whatever this hand is, once the part stands still. */
 export async function press(board: Board, part: Locator): Promise<void> {
-  await expect(part).toBeVisible();
-  const { x, y, width, height } = (await part.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
-  await board.press([x + width / 2, y + height / 2]);
+  await board.pressOn(part);
 }
 /** How far this pin is from the upper right corner of a box. */
 export async function far(board: Board, pin: Locator, name: string): Promise<number> {
