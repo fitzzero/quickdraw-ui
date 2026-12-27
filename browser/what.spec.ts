@@ -241,6 +241,45 @@ test("the keyboard can do all of it", async ({ page, browserName }) => {
   expect(board.errors).toEqual([]);
 });
 
+test("a switch is on, and whatever one uses can be disabled", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const board = await boxOn(page, "Mute");
+  const what = board.button("What it is");
+  await what.click();
+  await expect(board.button("Switch")).toBeVisible();
+  await expect(board.button("Disabled")).toBeHidden();
+  await what.click();
+  const becomes = async (name: string, kind: string, state = ""): Promise<void> => {
+    await become(board, name);
+    expect(await board.shape()).toContain(`\n  "Mute": ${kind}, N wide${state}, top middle`);
+    // The panel says it, too, and all of it has room beside the bar.
+    await what.click();
+    if (kind === "field") {
+      await expect(board.button("On")).toHaveCount(0);
+    } else {
+      const isOn = String(state.includes("on"));
+      await expect(board.button("On")).toHaveAttribute("aria-pressed", isOn);
+    }
+    const isDisabled = String(state.includes("disabled"));
+    await expect(board.button("Disabled")).toHaveAttribute("aria-pressed", isDisabled);
+    await expect(board.button("Disabled")).toBeInViewport({ ratio: 1 });
+    await what.click();
+  };
+  await becomes("Switch", "switch");
+  await becomes("On", "switch", ", on");
+  await becomes("Disabled", "switch", ", on, disabled");
+  const both = await board.kept();
+  // Both go along, as far as they fit.
+  await becomes("Button", "button", ", on, disabled");
+  await becomes("Field", "field", ", disabled");
+  await board.button("Undo").click();
+  await board.button("Undo").click();
+  expect(await board.kept()).toEqual(both);
+  await becomes("On", "switch", ", disabled");
+  await becomes("Disabled", "switch");
+  expect(board.errors).toEqual([]);
+});
+
 test("the panel closes when somebody goes on with something else", async ({ page }) => {
   const board = await boxOn(page, "Save");
   const [what, title] = [board.button("What it is"), board.button("Title")];
