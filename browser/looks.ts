@@ -47,11 +47,13 @@ export interface Asked {
   /** How much larger somebody wants their words. */
   readonly text?: number;
 }
+/** A busy machine can take that long for what is done in half a second elsewhere. */
+export const PATIENT = { timeout: 20_000 };
 /** What `window` is in the lab's page. */
 export type Hatched = Window & Hatch;
 /**
- * Nothing there looks otherwise below the mouse, on a desk or on a phone. Firefox needs a window for WebGL, and the
- * mouse of that screen can rest on the page as well.
+ * Nothing there looks otherwise below the mouse, on a desk or on a phone. In a window, the mouse of the screen can rest on
+ * the page before a test puts its own there.
  */
 export const goAside = (page: Page): Promise<void> => page.mouse.move(200, 5);
 /**
@@ -59,12 +61,21 @@ export const goAside = (page: Page): Promise<void> => page.mouse.move(200, 5);
  * on a busy machine, Firefox takes longer for them than a test waits.
  */
 export async function goTo(page: Page, box: Locator): Promise<void> {
+  await expectPainted(page);
   const { x = 0, y = 0, width = 0, height = 0 } = (await box.boundingBox()) ?? {};
   await page.mouse.move(x + width / 2, y + height / 2);
   await expectBelow(box, true);
 }
 export const expectBelow = (box: Locator, isBelow: boolean): Promise<void> =>
-  expect.poll(() => box.evaluate((one) => one.matches(":hover"))).toBe(isBelow);
+  expect.poll(() => box.evaluate((one) => one.matches(":hover")), PATIENT).toBe(isBelow);
+/** Waits for all pictures that the engine has asked for, however long a painter in software takes. */
+export const expectPainted = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>("#app canvas");
+    const gl = canvas?.getContext("webgl2");
+    // Whoever asks for a pixel only gets it after all that.
+    gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  });
 /** Shows the garden as somebody sees it at that moment. It's loaded only once for each window. */
 export async function openLook(page: Page, asked: Asked, isPlain: boolean): Promise<void> {
   const { look, light, moment, text = 1 } = asked;
@@ -119,7 +130,7 @@ export const arrive = (page: Page, takes = 140): Promise<void> =>
  * fraction.
  */
 export const LOOSE = { plain: 8, close: 90 };
-/** On a busy machine, a window of Firefox goes on showing older pictures of a canvas for a second. HTML is never old. */
+/** Also when all is painted, Firefox can go on showing an older picture of a canvas for a moment. HTML is never old. */
 const isLate = (page: Page): boolean =>
   page.context().browser()?.browserType().name() === "firefox";
 /** Waits until the engine's picture is this one, which the browser has drawn. */
@@ -131,7 +142,8 @@ export async function expectSoon(
 ): Promise<void> {
   const isThere = async (): Promise<void> =>
     expectSame(page, info, { html, engine: await take() }, LOOSE);
-  await expect(isThere).toPass({ timeout: 10_000 });
+  await expectPainted(page);
+  await expect(isThere).toPass(PATIENT);
 }
 /** So far around a box, its light can be seen. */
 const REACH = 80;
