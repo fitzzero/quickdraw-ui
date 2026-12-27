@@ -52,8 +52,9 @@ const root = document.getElementById("board");
 if (root) {
   const { talk: _talk, ...mute } = wire;
   const board = openBoard(root, { wire: asked.has("mute") ? mute : wire, skin: bones });
-  // For the tests, and for whoever wants to try it in the console: `board.look("all")`.
-  Object.assign(window, { board });
+  // For the tests, and for whoever wants to try it in the console: `board.look("all")`. By `wire.seat(who)`, somebody
+  // else can draw.
+  Object.assign(window, { board, wire });
   if (isKept) {
     wire.follow(() => queueMicrotask(() => localStorage.setItem(KEPT, JSON.stringify(now()))));
   }

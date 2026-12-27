@@ -51,7 +51,8 @@ export class Glide {
       const was = isBare ? undefined : (places.get(keys[at] ?? "") ?? places.get(`=${box.name}`));
       if (was !== undefined && before.isThere[was]) {
         known.add(at);
-        for (const number of NUMBERS) {
+        // One that isn't there any more goes nowhere. Nobody would see it, and every step would be a picture.
+        for (const number of part.isThere[at] ? NUMBERS : []) {
           part[number][at] = before[number][was] ?? 0;
         }
       }

@@ -34,7 +34,10 @@ export function newPaint(skin: Skin, isDark: boolean, gauge: HTMLElement): Paint
   };
 }
 /** How large words are, for whatever a hand could take by them. */
-export const measureOf = ({ skin, wideOf }: Paint, zoom: number): Measure => ({
+export const measureOf = (
+  { skin, wideOf }: Pick<Paint, "skin" | "wideOf">,
+  zoom: number,
+): Measure => ({
   lettering: { letters: { ...skin.words, ...skin.names }, zoom, wideOf },
   titles: titleLetters(skin.words),
 });

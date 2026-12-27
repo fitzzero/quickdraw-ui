@@ -1,10 +1,14 @@
 // Where the view goes when it's about more than one's own hand: to the whole board, to one page, and to what one sees
 // first.
+import { statesOf, type Word } from "#board/labels";
+import { cellAt, numberOf } from "#board/lay";
 import { end, type Rect, spanOf } from "#board/rect";
 import { clusterRows, type RowCluster } from "#board/rows";
 import { lookAt, rectOnPane, reveal, type View } from "#board/view";
+import { measureOf } from "#web/board/paint";
 import { rectOn, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import { statesAmong, titlesOn } from "#web/board/titles";
 
 /** With pages that are smaller than this in the window, one couldn't tell one from the other. */
 const LEAST = 60;
@@ -119,7 +123,30 @@ export function bringIntoSight(surface: Surface, at: string, low: number): void 
     surface.goTo(reveal(view, { ...pane, bottom }, rect));
   }
 }
+/** Where a box is in the window, or the word for one of its states: "Home.List: empty". */
 export function where(surface: Surface, at: string): Rect | undefined {
+  const { view, pane } = surface;
   const rect = seenRect(surface, at);
-  return rect && rectOnPane(surface.view, surface.pane, rect);
+  return rect ? rectOnPane(view, pane, rect) : stateWhere(surface, at);
+}
+function stateWhere(surface: Surface, at: string): Rect | undefined {
+  const [, path = "", state] = /^(.*): (.*)$/.exec(at) ?? [];
+  const { sheets, looks, view, pane } = surface;
+  const page = sheets.all.findIndex(({ name }) => name === path.split(".")[0]);
+  const sheet = sheets.all[page];
+  const number = sheet ? numberOf(sheet.laid.page, path) : -1;
+  if (!sheet || number < 0) {
+    return undefined;
+  }
+  const { lettering, titles } = measureOf(looks, view.zoom);
+  // Those of a page stand beside its name.
+  const names = (): readonly Word[] =>
+    statesAmong(titlesOn(surface, (words) => lettering.wideOf(words, titles))[page] ?? []);
+  const { page: list, part } = sheet.laid;
+  const words = number === 0 ? names() : statesOf(part, cellAt(list, number), lettering);
+  const rect = words.find((one) => one.turn && one.words === state)?.rect;
+  const { x = 0, y = 0 } = rect ?? {};
+  return rect && number > 0
+    ? rectOnPane(view, pane, { ...rect, x: x + sheet.at[0], y: y + sheet.at[1] })
+    : rect;
 }

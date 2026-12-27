@@ -206,6 +206,80 @@ test("a thread that is open costs nothing while nobody does anything, nor while 
   await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
 });
 
+test.describe("on a board, every step at once", () => {
+  test.use({
+    contextOptions: { reducedMotion: "reduce" },
+    viewport: { width: 1280, height: 800 },
+  });
+
+  test("a state, a list and a word that lights up are one picture each, and nothing runs after that", async ({
+    page,
+  }) => {
+    const text = `Page: screen, 390 x 844
+  List: rest
+    Row: 60 high, only in filled, many
+    Hint: text "None", only in empty
+`;
+    await page.addInitScript(
+      (kept) => localStorage.setItem("quickdraw-board", kept),
+      JSON.stringify({ n: 0, text, beside: {} }),
+    );
+    await page.goto("/board/index.html");
+    const middleOf = (at: string): Promise<readonly [number, number]> =>
+      page.evaluate((path) => {
+        const { board } = window as unknown as {
+          board: { where: (at: string) => { x: number; y: number; wide: number; high: number } };
+        };
+        const { x, y, wide, high } = board.where(path);
+        return [x + wide / 2, y + high / 2] as const;
+      }, at);
+    await rests(page);
+    // The list shows three boxes, and stands still.
+    await costs(page, () => page.waitForTimeout(1000), NOTHING);
+    const [empty, filled, row] = [
+      await middleOf("Page.List: empty"),
+      await middleOf("Page.List: filled"),
+      await middleOf("Page.List.Row"),
+    ];
+    // Letters that nobody has seen yet need a picture of their own first. From then on, they're there.
+    await page.mouse.click(...empty);
+    await page.mouse.click(...filled);
+    await rests(page);
+    await costs(page, () => page.mouse.move(...empty), PICTURE);
+    await page.mouse.down();
+    await costs(page, () => page.mouse.up(), PICTURE);
+    await page.mouse.click(...filled);
+    await page.mouse.click(...row);
+    const many = page.getByRole("button", { name: "Many" });
+    // On its way there, the mouse leaves the row, and that's a picture as well.
+    await many.hover();
+    await rests(page);
+    for (let turn = 0; turn < 2; turn++) {
+      await costs(page, () => many.click(), PICTURE);
+    }
+    // Somebody else draws in a state that one doesn't see. The word for it is lit for three seconds, and then it goes.
+    // With a picture for every frame, that would be more than a hundred of them.
+    await page.mouse.move(100, 400);
+    await rests(page);
+    const { pictures: before } = await now(page);
+    await page.evaluate(() => {
+      const { wire } = window as unknown as {
+        wire: { seat: (who: object) => { send: (sent: object) => Promise<unknown> } };
+      };
+      const { n } = JSON.parse(localStorage.getItem("quickdraw-board") ?? "{}") as { n: number };
+      const box = { name: "Start", kind: "button", onlyIn: "empty" };
+      const changes = [{ do: "add", into: "Page.List", box }];
+      return wire.seat({ id: "ben", name: "Ben" }).send({ id: "one", page: "ben", at: n, changes });
+    });
+    await page.waitForTimeout(3500);
+    await rests(page);
+    const { pictures: after } = await now(page);
+    expect(after - before).toBeGreaterThan(1);
+    expect(after - before).toBeLessThan(10);
+    await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  });
+});
+
 test("somebody who comes in above is one picture, also when that moves the list", async ({
   page,
 }) => {

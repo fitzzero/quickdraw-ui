@@ -1,7 +1,7 @@
 // What one looks at on a board: the states of boxes, and what lies on top. All of that is one's own view.
 import { expect, it } from "vitest";
 import { MEANS } from "#board/fixture";
-import { statesAt, numberOf } from "#board/lay";
+import { numberOf, statesAt } from "#board/lay";
 import { choose, newState, NO_STATES } from "#board/states";
 import { alone } from "#board/wire";
 import { readText, writeText } from "#bones/text";

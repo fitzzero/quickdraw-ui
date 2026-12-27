@@ -1,16 +1,35 @@
 // Random hands on a board, as people have them: mostly they pull, and sometimes they press anything at all.
 import type { Locator } from "playwright/test";
 import type { Dice } from "#board/robot";
+import type { Change } from "#bones/act";
 import { readText } from "#bones/text";
 import { entries } from "#bones/tree";
 import type { Board } from "./board";
 
 export type Point = readonly [x: number, y: number];
+/** Something with states and lists to begin with. By chance, hands seldom get that far on an empty board. */
+export const DRAWN = `Chats: screen, 390 x 844
+  Head: row, 60 high
+    Title: title "Chats", rest
+    New: button
+  List: rest, scrolls
+    Row: row, 60 high, only in filled, many
+      Who: text "Ada"
+    Gray: 60 high, only in loading, many
+    Hint: text "No chats yet.", only in empty
+  Me: 60 high, only in signed in
+  Menu: 200 high, over Chats, top, only in signed in
+    Leave: link
+
+Phone: screen, 390 x 844
+  List: same as Chats.List, rest
+  Foot: 80 high
+`;
 /** Some of them come more often, as with people. */
 const KINDS = [
   ...(["pull", "pull", "pull", "pull", "pull", "line", "line", "press", "press"] as const),
   ...(["type", "key", "back", "bar", "bar", "wait", "zoom", "dot", "dot", "arrow"] as const),
-  ...(["word", "word", "talk", "talk"] as const),
+  ...(["word", "word", "talk", "talk", "state", "state", "state"] as const),
 ];
 type Kind = (typeof KINDS)[number];
 const WORDS = [
@@ -24,6 +43,7 @@ const WORDS = [
   "Row",
   "A long name for a box",
 ];
+const STATES = ["empty", "loading", "Not sent"];
 const KEYS = ["Delete", "Escape", "Enter", "Home", "Backspace"];
 /** Whatever one can press in the threads, or for them. */
 const TALKS = ".talks, .pins button, .threads button:not([hidden], [hidden] *)";
@@ -54,10 +74,6 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
     case "bar":
       await ownClipboard(board);
       return pressAny(board.part("bar").getByRole("button"), dice);
-    case "word":
-      return say(board, dice, from);
-    case "talk":
-      return pressAny(board.part("board").locator(TALKS), dice);
     case "wait":
       await board.down(from);
       await board.wait();
@@ -71,14 +87,54 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
       }
       return page.keyboard.press(dice.pick(["x", "Enter", "Escape"]));
     default:
-      return zoom(board, dice, from);
+      return OTHERS[kind](board, dice, from);
   }
 }
+/** What takes more than one step by itself. */
+const OTHERS = {
+  ...{ zoom, word: say, state: turn },
+  talk: (board: Board, dice: Dice) => pressAny(board.part("board").locator(TALKS), dice),
+} as const;
 async function pressAny(buttons: Locator, dice: Dice): Promise<void> {
   const count = await buttons.count();
   if (count > 0) {
     await buttons.nth(dice.below(count)).dispatchEvent("click", { detail: 1 });
   }
+}
+/**
+ * Presses the word for any state on the board, and comes closer for that. When it hits none, it takes any box, and gives
+ * that one a new state or says that there are many of it.
+ */
+async function turn(board: Board, dice: Dice): Promise<void> {
+  const { keyboard } = board.page;
+  const all = entries(readText((await board.kept()).text).tree);
+  const words = all.flatMap(({ path, box: { inside = [] } }) =>
+    inside.flatMap(({ onlyIn }) => (onlyIn === undefined ? [] : [`${path}: ${onlyIn}`])),
+  );
+  if (words.length > 0) {
+    const state = dice.pick(words);
+    if (!(await board.hold(state))) {
+      await board.look(state.split(/[.:]/)[0] ?? "");
+    }
+    const [word] = (await board.hold(state)) ?? [];
+    if (word && isIn(board, word)) {
+      return board.press(word);
+    }
+  }
+  const [box] = (await board.hold(dice.pick(all)?.path ?? "")) ?? [];
+  if (box && isIn(board, box)) {
+    await board.press(box);
+  }
+  if (dice.next() < 0.3) {
+    return pressAny(board.button("Many"), dice);
+  }
+  await pressAny(board.button("States"), dice);
+  if ((await board.button("New state").count()) > 0) {
+    await pressAny(board.button("New state"), dice);
+    await keyboard.type(dice.pick(STATES));
+    await keyboard.press("Enter");
+  }
+  return undefined;
 }
 /** Points at something, whatever that is, and says something about it or goes away again. */
 async function say(board: Board, dice: Dice, at: Point): Promise<void> {
@@ -111,12 +167,39 @@ const ownClipboard = (board: Board): Promise<void> =>
 async function pullOut(board: Board, dice: Dice, to: Point): Promise<void> {
   const { tree } = readText((await board.kept()).text);
   const path = dice.pick(entries(tree))?.path ?? "";
-  const { width, height } = board.page.viewportSize() ?? { width: 0, height: 0 };
-  const isIn = ([x, y]: Point): boolean => x > 10 && x < width - 10 && y > 10 && y < height - 80;
   const [box, dot] = (await board.hold(path)) ?? [];
-  if (box && dot && isIn(box) && isIn(dot)) {
+  if (box && dot && isIn(board, box) && isIn(board, dot)) {
     await board.press(box);
     await board.pull(dot, to, 3);
+  }
+}
+/** Whether a point is in the window, and not at its edge or below the bar. */
+function isIn({ page }: Board, [x, y]: Point): boolean {
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  return x > 10 && x < width - 10 && y > 10 && y < height - 80;
+}
+/** A page that lies on the board from then on, for whoever wants to select something else. */
+const ELSEWHERE = "Elsewhere";
+/**
+ * Which states somebody looks at is only in their own window, and gone with it. So before two windows can show the same,
+ * every box has to be there in all of them. These changes do that, and then `letGo` on each of the boards.
+ */
+export function inAllStates(text: string): readonly Change[] {
+  const { tree } = readText(text);
+  const late = entries(tree).filter(({ box }) => box.onlyIn !== undefined);
+  const page = { name: ELSEWHERE, kind: "screen", wide: 390, high: 844 } as const;
+  const isThere = tree.boxes.some(({ name }) => name === ELSEWHERE);
+  return [
+    ...late.map(({ path }): Change => ({ do: "set", box: path, facts: {}, not: ["onlyIn"] })),
+    ...(isThere ? [] : [{ do: "add", into: "", box: page } as const]),
+  ];
+}
+/** A state in which nothing is stays for as long as somebody has selected nothing else. */
+export async function letGo(board: Board): Promise<void> {
+  await board.look(ELSEWHERE);
+  await board.press(await board.spot(ELSEWHERE));
+  for (let k = 0; k < 2; k++) {
+    await board.page.keyboard.press("Escape");
   }
 }
 async function zoom(board: Board, dice: Dice, [x, y]: Point): Promise<void> {
