@@ -31,9 +31,20 @@ const [WITHIN, BETWEEN] = [0.2, 0.06];
 /** Right beside the edge of its page, an arrow has nothing to be quiet for. */
 const SHORT = 24;
 
+/** What one asks about all arrows for each picture, so it's kept: its name, and those of the pages at its ends. */
+const facts = new WeakMap<Arrow, { readonly name: string; readonly pages: readonly string[] }>();
+function factsOf(arrow: Arrow): { readonly name: string; readonly pages: readonly string[] } {
+  const known = facts.get(arrow);
+  if (known) {
+    return known;
+  }
+  const pages = [arrow.from, arrow.to].map((path) => path.split(".")[0] ?? path);
+  const found = { name: arrowName(arrow), pages };
+  facts.set(arrow, found);
+  return found;
+}
 /** The names of the pages where an arrow begins and where it ends. */
-export const pagesOf = ({ from, to }: Pick<Arrow, "from" | "to">): readonly string[] =>
-  [from, to].map((path) => path.split(".")[0] ?? path);
+export const pagesOf = (arrow: Arrow): readonly string[] => factsOf(arrow).pages;
 /** The names of the pages that belong to an app. Another drawing has another list of pages. */
 const screens = new WeakMap<Surface["sheets"]["all"], ReadonlySet<string>>();
 function screensOn({ sheets: { all } }: Surface): ReadonlySet<string> {
@@ -67,7 +78,7 @@ export function sharesOn(surface: Surface): (arrow: Arrow) => number {
     surface.sheetAt([view.x, view.y], Number.POSITIVE_INFINITY);
   const isAlways = alwaysOn(surface);
   return (arrow) => {
-    const [name, pages] = [arrowName(arrow), pagesOf(arrow)];
+    const { name, pages } = factsOf(arrow);
     const isNear = view.zoom > (pages[0] === pages[1] ? WITHIN : BETWEEN);
     const isHere = (): boolean =>
       sheets.all.length <= FEW || (looked && pages.includes(looked.name)) || isAlways(arrow);
@@ -128,13 +139,13 @@ function leadsAround(
   const known = new Map(before.leads.map((lead) => [lead.name, lead]));
   const carried = [...moved].flatMap((name) => seenRect(surface, name) ?? []);
   const wayOf = (one: Arrow): Path | undefined => {
-    const way = isOn(one, moved) ? undefined : known.get(arrowName(one))?.alone;
+    const way = isOn(one, moved) ? undefined : known.get(factsOf(one).name)?.alone;
     const isCut = way && piecesOf(way).some((it) => carried.some((page) => isAcross(it, page, 1)));
     return isCut ? undefined : way;
   };
-  const isStill = (one: Arrow): boolean => !isOn(one, near) && known.has(arrowName(one));
+  const isStill = (one: Arrow): boolean => !isOn(one, near) && known.has(factsOf(one).name);
   return [
-    ...arrows.flatMap((one) => (isStill(one) ? (known.get(arrowName(one)) ?? []) : [])),
+    ...arrows.flatMap((one) => (isStill(one) ? (known.get(factsOf(one).name) ?? []) : [])),
     ...leadsOf(
       surface,
       arrows.filter((one) => !isStill(one)),
@@ -212,7 +223,7 @@ function leadsOf(
       return long < SHORT ? 0 : long;
     };
     const quiet = [quietOn(path, pages[0]), quietOn([...path].reverse(), pages[1])] as const;
-    return { ...arrow, name: arrowName(arrow), path, alone, pieces, piece, isAlways, quiet };
+    return { ...arrow, name: factsOf(arrow).name, path, alone, pieces, piece, isAlways, quiet };
   });
 }
 /** The boxes on a page that hold nothing. Those have their name in the middle, or words. */

@@ -15,6 +15,8 @@ export interface Around {
   readonly frames: readonly Rect[];
   /** Names on its own two pages. A line had better not cross one out, but sometimes it can't be helped. */
   readonly names: readonly Rect[];
+  /** Those of them that stand above a page. Out there nothing runs through them, because there is always room. */
+  readonly titles: readonly Rect[];
 }
 /** So far beside a box an arrow passes it. Every page has that much room, and above it there is its name. */
 const [BESIDE, ABOVE] = [20, 45];
@@ -134,9 +136,9 @@ interface Turn {
   /** How far it has gone until there. */
   readonly far: number;
 }
-/** Whether a line there goes through a box: at this place, in this direction. */
-const isOn = (box: Rect, way: Way, at: number): boolean =>
-  at > start(box, way) && at < end(box, way);
+/** Whether a line there goes through a box: at this place, in this direction, and at least so deep. */
+const isOn = (box: Rect, way: Way, at: number, deep = 0): boolean =>
+  at > start(box, way) + deep && at < end(box, way) - deep;
 /** How far it is from this lane to the nearest of these heights. */
 const awayFrom = (lane: number, low: number, high: number): number =>
   Math.max(0, low - lane, lane - high);
@@ -147,7 +149,7 @@ export function isNameInWay({ from, to, home, goal, names }: Around): boolean {
     const [height, at, edge] = [center(box, 1), outer(box, 0, isBehind), outer(page, 0, isBehind)];
     return names.some((one) => {
       const begins = inner(one, 0, isBehind);
-      return begins >= at && begins < edge && isOn(one, 1, height);
+      return begins >= at && begins < edge && isOn(one, 1, height, 1);
     });
   };
   // Below each other, both sides are as good.
@@ -187,7 +189,7 @@ export function alongLane(
   around: Around,
   way: Way,
 ): readonly [out: number, lane: number, into: number] | undefined {
-  const { from, home, goal, blocks } = around;
+  const { from, home, goal, blocks, titles } = around;
   const across = other(way);
   const out = center(from, across);
   const [outs, ins] = turnsFor(around, way, way);
@@ -204,7 +206,7 @@ export function alongLane(
     if (detour(lane) + sure >= least) {
       break;
     }
-    const there = [...blocks, home, goal].filter((box) => isOn(box, across, lane));
+    const there = [...blocks, home, goal, ...titles].filter((box) => isOn(box, across, lane));
     const isFree = (turn: Turn): boolean => lane > turn.least && lane < turn.most;
     const [first, last] = [outs.filter(isFree), ins.filter(isFree)];
     for (const one of first) {
@@ -248,7 +250,7 @@ function turnsBeside(
   { box, page, way, isBehind }: Side,
   height: number,
 ): readonly Turn[] {
-  const { blocks, home, goal, names } = around;
+  const { blocks, home, goal, names, titles } = around;
   const across = other(way);
   const [from, edge] = [outer(box, way, isBehind), outer(page, way, isBehind)];
   const walls = [...blocks, home, goal];
@@ -259,7 +261,7 @@ function turnsBeside(
   }
   /** Where names begin that it could go through on its way out of its page. */
   const crossed = names
-    .filter((one) => isOn(one, across, height))
+    .filter((one) => isOn(one, across, height, 1))
     .map((one) => inner(one, way, isBehind))
     .filter((at) => at >= from);
   // Something stands right beside it on its own page. Then there's only the room between the two.
@@ -268,7 +270,7 @@ function turnsBeside(
   return places.map((place): Turn => {
     const at = isBehind ? place : -place;
     let [least, most] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
-    for (const wall of walls) {
+    for (const wall of [...walls, ...titles]) {
       if (isOn(wall, way, at)) {
         least = end(wall, across) <= height ? Math.max(least, end(wall, across)) : least;
         most = start(wall, across) >= height ? Math.min(most, start(wall, across)) : most;

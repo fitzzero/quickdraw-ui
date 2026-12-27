@@ -109,11 +109,11 @@ function aroundOf({ from, to, others, inside = [] }: Ends, home: Rect, goal: Rec
   const isOther = (one: Rect): boolean =>
     ![from, to].some((box) => isIn(one, box) || isIn(box, one));
   // The name of a page stands above its left half.
-  const titles = [home, goal]
+  const titles = (frames.length === 0 ? [home, goal] : [])
     .filter((page) => page !== from && page !== to)
     .map(({ x, y, wide }) => ({ x, y: y - TITLE, wide: wide / 2, high: TITLE }));
-  const names = frames.length === 0 ? [...inside.filter(isOther), ...titles] : [];
-  return { from, to, home, goal, blocks, frames, names };
+  const names = [...(frames.length === 0 ? inside.filter(isOther) : []), ...titles];
+  return { from, to, home, goal, blocks, frames, names, titles };
 }
 /** Without the points at which it goes straight on, or where it is already. */
 export function cornersOf(path: readonly Loose[]): Loose[] {

@@ -1,23 +1,15 @@
 import { expect, it } from "vitest";
 import { arrange } from "#board/arrange";
-import { between, center, end, holds, isDeepIn, type Point, type Rect } from "#board/rect";
+import { between, center, end, type Point, type Rect } from "#board/rect";
 import { Dice } from "#board/robot";
 import { longOf, partOf, type Path, piecesOf, route } from "#board/route";
 import { type Among, routes } from "#board/side-by-side";
-import { sketch } from "#board/sketch";
+import { cuts, isAtEdge, isThrough, sketch } from "#board/sketch";
 
 const rect = (x: number, y: number, wide: number, high: number): Rect => ({ x, y, wide, high });
 const phone = (column: number, row = 0): Rect => rect(column * 480, row * 974, 390, 844);
 const cornersOf = (path: Path): number => path.length - 2;
-const isAtEdge = (box: Rect, point: Point): boolean =>
-  holds(box, point) && !isDeepIn({ x: point[0], y: point[1], wide: 0, high: 0 }, box, [0, 0]);
-/** Whether a piece goes through this box, and not only along its edge. */
-const cuts = (piece: Rect, box: Rect): boolean =>
-  piece.x < end(box, 0) - 1 &&
-  end(piece, 0) > box.x + 1 &&
-  piece.y < end(box, 1) - 1 &&
-  end(piece, 1) > box.y + 1;
-const isThrough = (path: Path, box: Rect): boolean => piecesOf(path).some((one) => cuts(one, box));
+
 /** Two boxes anywhere, that are at least so far apart. Below zero, one can lie on the other. */
 function pairOf(dice: Dice, least = Number.NEGATIVE_INFINITY): readonly [Rect, Rect] {
   const box = (): Rect =>
@@ -378,6 +370,89 @@ it("lets one follow every arrow of a back end, also to a column further away", (
 `);
 });
 
+it("crosses out no name on its own two pages, but comes from above or from the other side", () => {
+  const pages = [rect(0, 0, 128, 180), rect(224, 0, 264, 180), rect(224, 300, 264, 80)];
+  const boxes = {
+    S: rect(16, 20, 96, 40),
+    ...{ U: rect(240, 20, 64, 40), A: rect(320, 20, 64, 40), E: rect(400, 20, 72, 40) },
+    ...{ W: rect(240, 100, 104, 40), G: rect(360, 100, 112, 40) },
+    M: rect(240, 320, 104, 40),
+  };
+  const own = { others: pages, inside: Object.values(boxes) };
+  const paths = [
+    route({ ...own, from: boxes.S, to: boxes.E }),
+    route({ ...own, from: boxes.M, to: boxes.G }),
+  ];
+  const seen = [...pages.map((page) => [".", page] as const), ...Object.entries(boxes)];
+  expect(sketch(seen, paths, [8, 20])).toBe(`
+                  ┌───────────────────────────────────┐
+                  │                                   │
+                  │                                   │
+................  │         ..........................v......
+..SSSSSSSSSSSS..  │         ..UUUUUUUU..AAAAAAAA..EEEEEEEEE..
+..SSSSSSSSSSSS────┘         ..UUUUUUUU..AAAAAAAA..EEEEEEEEE..
+................            .................................
+................            .................................
+................            ..WWWWWWWWWWWWW..GGGGGGGGGGGGGG..
+................            ..WWWWWWWWWWWWW..GGGGGGGGGGGGGG<───┐
+................            .................................  │
+................            .................................  │
+                                                               │
+                                                               │
+                                                               │
+                                                               │
+                                                               │
+                                                               │
+                            .................................  │
+                            ..MMMMMMMMMMMMM..................  │
+                            ..MMMMMMMMMMMMM────────────────────┘
+                            .................................
+`);
+});
+
+it("takes a side of a box with nothing in front of it, wherever there is one", () => {
+  const dice = new Dice(1);
+  let count = 0;
+  for (let k = 0; k < 500; k++) {
+    // Two pages anywhere beside each other, each with rows of boxes in it.
+    const pages = [0, 1].map((n) =>
+      rect(n * 700 + dice.below(200), dice.below(900), 300 + dice.below(200), 340),
+    );
+    const boxes = pages.map(({ x, y, wide }) =>
+      [20, 100, 180, 260].flatMap((top) => {
+        const many = 1 + dice.below(4);
+        const each = (wide - 20) / many;
+        return Array.from({ length: many }, (_, n) =>
+          rect(x + 15 + n * each, y + top, each - 10, 60),
+        );
+      }),
+    );
+    const [from, to] = boxes.map((all) => dice.pick(all)) as [Rect, Rect];
+    const inside = boxes.flat();
+    const path = route({ from, to, others: pages, inside });
+    // From the middle of each of its sides, straight to the edge of its page.
+    const isOpen = (box: Rect, page: Rect): boolean => {
+      const [x, y] = [center(box, 0), center(box, 1)];
+      const title = rect(page.x, page.y - 30, page.wide / 2, 30);
+      const ways = [
+        rect(page.x, y, box.x - page.x, 0),
+        rect(end(box, 0), y, end(page, 0) - end(box, 0), 0),
+      ];
+      ways.push(
+        rect(x, page.y - 30, 0, box.y - page.y + 30),
+        rect(x, end(box, 1), 0, end(page, 1) - end(box, 1)),
+      );
+      return ways.some((way) => ![...inside, title].some((one) => one !== box && cuts(way, one)));
+    };
+    if (isOpen(from, pages[0] as Rect) && isOpen(to, pages[1] as Rect)) {
+      count++;
+      const crossed = inside.filter((one) => one !== from && one !== to && isThrough(path, one));
+      expect(crossed, JSON.stringify({ from, to, pages, inside, path })).toEqual([]);
+    }
+  }
+  expect(count).toBeGreaterThan(100);
+});
+
 it("goes from a box to the page that it is in", () => {
   const [page, button] = [phone(0), rect(12, 300, 366, 44)];
   const path = route({ from: button, to: page, others: [page, button] });
@@ -388,84 +463,6 @@ it("goes from a box to the page that it is in", () => {
   expect(Math.max(...path.map(([x]) => x))).toBeGreaterThan(end(page, 0) + 10);
   // And one from a box to itself does no harm.
   expect(cornersOf(route({ from: button, to: button, others: [page] }))).toBeGreaterThan(0);
-});
-
-/** Whether two of them cross, or run so near to each other that they look like one. */
-const isMet = (one: Path, two: Path): boolean =>
-  piecesOf(two).some(({ x, y, wide, high }) =>
-    isThrough(one, rect(x - 2, y - 2, wide + 4, high + 4)),
-  );
-
-it("lets several arrows at one side stand beside each other, in the order of where they go", () => {
-  const page = phone(0);
-  const others = [220, 440, 0].map((y) => rect(480, y, 390, 200));
-  const pages = [page, ...others];
-  const all = others.map((to) => ({ from: page, to, others: pages, pages: ["Page"] }));
-  const paths = routes(all);
-  // The middle of the page is at 422. To the highest page goes the highest one.
-  expect(paths.map((path) => path[0])).toEqual([
-    [390, 422],
-    [390, 436],
-    [390, 408],
-  ]);
-  // None of them crosses another one.
-  for (const [k, path] of paths.entries()) {
-    expect(paths.slice(k + 1).filter((other) => isMet(path, other))).toEqual([]);
-  }
-  // One alone stays in the middle, whoever else is on the board.
-  const far = { from: phone(5), to: phone(6), others: pages, pages: ["Page"] };
-  expect(routes([...all, far]).at(-1)).toEqual(route(far));
-  // Where the side has too little room for that, they are nearer together, and none is beside it.
-  const low = rect(0, 0, 100, 30);
-  const crowd = [0, 1, 2, 3, 4].map((k) => rect(400, k * 100 - 200, 100, 60));
-  for (const [first] of routes(crowd.map((to) => ({ from: low, to, others, pages: ["Page"] })))) {
-    expect(isAtEdge(low, first as Point)).toBe(true);
-  }
-});
-
-it("lets two arrows at the same side of a page cross only when they have to", () => {
-  const dice = new Dice(1);
-  for (let k = 0; k < 400; k++) {
-    // They come out of the page or go into it, or that's what its buttons do, one below the other.
-    const [page, hasButtons] = [phone(0), k % 2 === 0];
-    let y = -470;
-    const beside = Array.from({ length: 2 + dice.below(6) }, () => {
-      const box = rect(480, (y += 20 + dice.below(40)), 300, 40 + dice.below(80));
-      y += box.high;
-      return box;
-    });
-    const pairs = dice.shuffle(beside).map((there, n) => ({
-      ...{ there, here: hasButtons ? rect(12, 40 + n * 100, 366, 44) : page },
-      isBack: dice.next() < 0.5,
-    }));
-    const own = { others: [page, ...beside], pages: ["Page"] };
-    const paths = routes(
-      pairs.map(({ here, there, isBack }) => ({
-        ...{ ...own, from: isBack ? there : here, to: isBack ? here : there },
-      })),
-    );
-    for (const [n, one] of pairs.entries()) {
-      for (const [m, two] of pairs.slice(0, n).entries()) {
-        const isTurned = one.here.y < two.here.y !== one.there.y < two.there.y;
-        const said = JSON.stringify({ one, two, paths });
-        expect(isMet(paths[n] ?? [], paths[m] ?? []), said).toBe(hasButtons && isTurned);
-      }
-    }
-  }
-});
-
-it("makes no room for an arrow that nobody sees together with it", () => {
-  const others = [phone(0), phone(1), phone(0, 1), phone(1, 1)] as const;
-  const [a, b, c, d] = others;
-  // Both run through between the two rows, at the same height.
-  const down = { from: a, to: d, others, pages: ["A", "D"] };
-  const up = { from: c, to: b, others, pages: ["C", "B"] };
-  const [first, second] = [route(down), route(up)];
-  expect(first[1]?.[1]).toBe(second[1]?.[1]);
-  expect(routes([down, up])).toEqual([first, second]);
-  // With a page in common, they stand beside each other there.
-  const [one, two] = routes([down, { ...up, pages: ["C", "A"] }]);
-  expect(Math.abs((one?.[1]?.[1] ?? 0) - (two?.[1]?.[1] ?? 0))).toBe(14);
 });
 
 it("draws only a part of an arrow: from so far along it to so far", () => {

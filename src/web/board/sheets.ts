@@ -49,13 +49,20 @@ export const seenOn = ({
       const rect = rectOf(part, cell.at);
       return { cell, rect: { ...rect, x: rect.x + x, y: rect.y + y } };
     });
+/** The pages by their names. Another drawing has another list of them. */
+const named = new WeakMap<readonly Sheet[], ReadonlyMap<string, Sheet>>();
+export function sheetIn({ all }: Pick<Sheets, "all">, name = ""): Sheet | undefined {
+  const found = named.get(all) ?? new Map(all.map((sheet) => [sheet.name, sheet]));
+  named.set(all, found);
+  return found.get(name);
+}
 /** The same for one box. `page` is the name of its page. */
 export function seenRect(
   { sheets }: { readonly sheets: Sheets },
   path: string,
   page = path.split(".")[0],
 ): Rect | undefined {
-  const sheet = sheets.all.find(({ name }) => name === page);
+  const sheet = sheetIn(sheets, page);
   const at = sheet ? numberOf(sheet.glide.goal.page, path) : -1;
   if (!sheet?.glide.part.isThere[at]) {
     return undefined;

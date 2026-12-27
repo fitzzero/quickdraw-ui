@@ -1,5 +1,6 @@
-// For tests only: boxes and arrows as a picture in text. So whoever reads a test sees what it says.
-import { end, holds, type Point, type Rect } from "#board/rect";
+// For tests only: boxes and arrows as a picture in text. So whoever reads a test sees what it says. And how the two
+// lie to each other.
+import { end, holds, isDeepIn, type Point, type Rect } from "#board/rect";
 import { type Path, piecesOf } from "#board/route";
 
 /** Up, right, down and left, and the head of an arrow that goes there. */
@@ -76,3 +77,14 @@ export function sketch(
   );
   return `\n${rows.join("\n")}\n`;
 }
+
+/** Whether a piece of an arrow goes through this box, and not only along its edge. */
+export const cuts = (piece: Rect, box: Rect): boolean =>
+  piece.x < end(box, 0) - 1 &&
+  end(piece, 0) > box.x + 1 &&
+  piece.y < end(box, 1) - 1 &&
+  end(piece, 1) > box.y + 1;
+export const isThrough = (path: Path, box: Rect): boolean =>
+  piecesOf(path).some((piece) => cuts(piece, box));
+export const isAtEdge = (box: Rect, [x, y]: Point): boolean =>
+  holds(box, [x, y]) && !isDeepIn({ x, y, wide: 0, high: 0 }, box, [0, 0]);

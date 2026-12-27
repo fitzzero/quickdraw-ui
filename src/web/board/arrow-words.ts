@@ -89,11 +89,11 @@ function placesOf(surface: Surface, leads: readonly Lead[]): Placed {
   for (const isAlways of [true, false]) {
     // An arrow that says nothing here still has a line and a head.
     const there = leads.filter((lead) => lead.isAlways || !isAlways);
-    const speakers = there.map(({ name, does, path, from, to, ...lead }) => {
-      const [home, goal] = pagesOf({ from, to });
+    const speakers = there.map((lead) => {
+      const [home, goal] = pagesOf(lead);
       return {
-        ...{ name, does: lead.isAlways === isAlways ? does : "" },
-        path: path.map(([left, top]): Point => [left * zoom, top * zoom]),
+        ...{ name: lead.name, does: lead.isAlways === isAlways ? lead.does : "" },
+        path: lead.path.map(([left, top]): Point => [left * zoom, top * zoom]),
         pages: pages.flatMap((page) => (home === goal && page.name === home ? [] : [page.rect])),
       };
     });
