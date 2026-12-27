@@ -45,6 +45,7 @@ export class Opened {
         this.company?.follow(to);
       },
       say: (what) => this.panel?.say(what),
+      turnPages: () => this.panel?.bar.turn("pages"),
     });
     const { surface } = this;
     this.field = new Field(surface, signal, (isLeft) => this.afterTyping(isLeft));
@@ -117,7 +118,8 @@ export class Opened {
    */
   private takeFocus(): void {
     const { panel, field, surface } = this;
-    if (!field.isOpen && !surface.talk?.isWriting && panel.focused !== panel.board) {
+    const isTyping = field.isOpen || panel.bar.isTyping || surface.talk?.isWriting === true;
+    if (!isTyping && panel.focused !== panel.board) {
       panel.board.focus({ preventScroll: true });
     }
   }

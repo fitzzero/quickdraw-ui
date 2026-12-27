@@ -102,6 +102,8 @@ export class TalkRoom {
       when: this.now(),
     };
     kept.words.push(word);
+    // Whoever says something more isn't done with it.
+    kept.isDone = false;
     this.all.delete(thread);
     this.all.set(thread, kept);
     this.tell();

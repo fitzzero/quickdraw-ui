@@ -9,6 +9,7 @@ import {
   field,
   open,
   pins,
+  signs,
   tell,
   TEXT,
   threads,
@@ -153,6 +154,13 @@ test("a thread gets another name, is done, and is opened again", async ({ page }
   await expect(ada.button("Done")).toHaveAttribute("aria-pressed", "false");
   await expect(ben.part("fold")).toHaveCount(0);
   await expect(ben.part("row")).toHaveCount(2);
+  // A new word opens it as well, whoever says that.
+  await ada.button("Done").click();
+  await expect(ben.part("fold")).toHaveText("1 done");
+  await tell(page, { id: "3", thread: "a", says: "One more thing" });
+  await expect(ben.part("fold")).toHaveCount(0);
+  await expect(ada.part("row b").first()).toHaveText("The dragon");
+  await ada.part("row").first().click();
   // A name that hasn't arrived isn't one.
   await turn(page, false);
   await title.fill("Lost");
@@ -230,26 +238,28 @@ test("a panel in the way of nobody: following goes on, and the box comes out fro
   expect(errorsOf(ada, ben)).toEqual([]);
 });
 
-test("whoever may only look reads all of it, and says nothing", async ({ page }) => {
+test("whoever may only look can say something, but not that somebody else's thread is done", async ({
+  page,
+}) => {
   const [ada, ben] = await open(page);
   await page.evaluate(() => (window as unknown as Bench).seats[1]?.let(false));
-  await tell(page, {
-    id: "1",
-    thread: "a",
-    says: "Is [1] right?",
-    on: ["Hoard.Dragon"],
-    asks: true,
-  });
+  await tell(page, { id: "1", thread: "a", says: "Is it right?", asks: true });
   await ben.press(await ben.spot("Hoard.Coins"));
   await page.keyboard.press("/");
-  await expect(ben.part("threads")).toBeVisible();
-  await expect(field(ben)).toBeHidden();
-  await ben.part("row").click();
-  await expect(words(ben)).toHaveText("Is 1 right?");
+  await expect(signs(ben)).toHaveText(["Coins"]);
+  await ben.press(await ben.spot("Hoard.Dragon"));
+  await ben.type("These two are too small");
+  await expect(pins(ben)).toHaveText(["1", "2"]);
+  // This one is his own.
+  await expect(ben.button("Done")).toBeVisible();
+  await expect(ben.part("title")).not.toHaveAttribute("readonly");
+  await ben.button(/^All threads/).click();
+  await ben.part("row").last().click();
   await expect(ben.button("Done")).toBeHidden();
-  await expect(pins(ben)).toHaveText(["1"]);
-  await page.keyboard.type("Hm");
-  await expect(words(ben)).toHaveCount(1);
+  await expect(ben.part("title")).toHaveAttribute("readonly");
+  await ben.type("I think so");
+  await expect(words(ben)).toHaveText(["Is it right?", "I think so"]);
+  await expect(threads(ada)).toHaveAccessibleName("Threads, 3 new");
   expect(errorsOf(ada, ben)).toEqual([]);
 });
 

@@ -124,6 +124,11 @@ it("gets another name, and can be done", async () => {
   await board.talk?.change("a", { title: " The dragon " });
   await board.talk?.change("a", { isDone: true });
   expect(now()[0]).toMatchObject({ title: "The dragon", isDone: true });
+  // A new word opens it again.
+  await say(board.seat(BEN), "2", "a", "One more thing");
+  expect(now()[0]).toMatchObject({ title: "The dragon", count: 2 });
+  expect(now()[0]).not.toHaveProperty("isDone");
+  await board.talk?.change("a", { isDone: true });
   await board.talk?.change("a", { title: "  ", isDone: false });
   expect(now()[0]).toMatchObject({ title: "The dragon" });
   expect(now()[0]).not.toHaveProperty("isDone");

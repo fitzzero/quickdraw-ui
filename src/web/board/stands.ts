@@ -72,7 +72,8 @@ export class Stands {
     const [wide, high] = [pane.wide - EDGE * 2 - (pane.right ?? 0), pane.high - pane.bottom - top];
     const room = { x: EDGE, y: top, wide, high };
     const pages: Rect[] = [];
-    const things = sentences.all.map(({ rect }) => seen(rect));
+    // From afar, a sentence is larger than it is.
+    const things = sentences.from(goal.zoom).map(({ rect }) => seen(rect));
     for (const { offsetLeft: x, offsetTop: y, offsetWidth, offsetHeight } of this.signs) {
       things.push(...(offsetWidth > 0 ? [{ x, y, wide: offsetWidth, high: offsetHeight }] : []));
     }

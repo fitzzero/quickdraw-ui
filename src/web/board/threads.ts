@@ -262,10 +262,8 @@ export class Threads implements Talking {
       talks.point(on, true);
     }
     this.show(true);
-    if (surface.canDraw) {
-      // It has to come before the press is over, or an iPhone opens no keyboard.
-      view.field.focus();
-    }
+    // It has to come before the press is over, or an iPhone opens no keyboard.
+    view.field.focus();
     keepInSight(surface, on);
   }
   point(path: string | undefined): boolean {

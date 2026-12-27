@@ -2,6 +2,7 @@
 import { waits } from "#board/reads";
 import { lineOf } from "#board/says";
 import type { Thread } from "#board/wire";
+import { isFind } from "#web/board/pages";
 import type { Talks } from "#web/board/talks";
 import { ThreadField, type Written } from "#web/board/thread-field";
 import { ThreadHead, type Ways } from "#web/board/thread-head";
@@ -39,10 +40,13 @@ export class ThreadPanel {
     style.textContent = THREAD_STYLE;
     element.append(style, head.element, list.element, words.element, doing, field.element);
     // The board has hands and keys of its own, and these belong to the panel.
-    for (const name of ["pointerdown", "pointermove", "pointerup", "keydown"] as const) {
+    for (const name of ["pointerdown", "pointermove", "pointerup"] as const) {
       element.addEventListener(name, (event) => event.stopPropagation());
     }
     element.addEventListener("keydown", (event) => {
+      if (!isFind(event)) {
+        event.stopPropagation();
+      }
       if (event.key === "Escape") {
         ways.leave();
       } else if (isLetter(event)) {
@@ -73,14 +77,18 @@ export class ThreadPanel {
       this.element.focus({ preventScroll: true });
     }
   }
-  /** `canSay` is false for whoever may only look. */
-  show(talks: Talks, canSay: boolean): void {
+  /**
+   * Whoever may only look can say something, too. But `canDraw` is what it takes to give somebody else's thread another
+   * name, or to say that it's done.
+   */
+  show(talks: Talks, canDraw: boolean): void {
     const { head, list, words, doing, field } = this;
     const { thread, all } = talks;
     const others = all.filter((one) => one !== thread);
     const news = others.reduce((sum, one) => sum + talks.newIn(one), 0);
     // One's own first words can still be on their way.
-    head.show(thread, news, canSay && (thread?.count ?? 0) > 0);
+    const canChange = (canDraw || talks.isMe(thread?.by)) && (thread?.count ?? 0) > 0;
+    head.show(thread, news, canChange);
     list.element.hidden = thread !== undefined;
     words.element.hidden = doing.hidden = thread === undefined;
     if (thread) {
@@ -90,7 +98,6 @@ export class ThreadPanel {
     } else {
       list.show(all.map((one) => rowOf(one, talks)));
     }
-    field.element.hidden = !canSay;
     field.show(
       talks.draft,
       thread ? (waits(thread) ? "Answer" : "Say something") : "Begin a thread",
@@ -99,7 +106,11 @@ export class ThreadPanel {
 }
 const isIn = (target: EventTarget | null, what: string): boolean =>
   target instanceof Element && target.closest(what) !== null;
-/** A letter that nothing else in the panel is waiting for. The space presses a button, and scrolls. */
+/**
+ * The rule for letters, and the only place for it: as long as the focus is anywhere in the panel, a letter goes into the
+ * field, unless something else there is waiting for it. The space presses a button, and scrolls. On the board, "/" is the
+ * way to the field, and every other letter belongs to the board.
+ */
 const isLetter = ({ key, ctrlKey, metaKey, altKey, target }: KeyboardEvent): boolean =>
   key.length === 1 &&
   key !== " " &&

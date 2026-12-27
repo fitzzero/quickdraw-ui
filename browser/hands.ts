@@ -59,7 +59,7 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
       return pressAny(board.part("board").locator(TALKS), dice);
     case "wait":
       await board.down(from);
-      await page.waitForTimeout(500);
+      await board.wait();
       await board.move(from, to, 3);
       return board.up();
     case "dot":

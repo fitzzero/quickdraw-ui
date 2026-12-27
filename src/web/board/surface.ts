@@ -6,6 +6,7 @@ import { end, type Point, type Rect } from "#board/rect";
 import {
   firstView,
   freePlace,
+  lookAt,
   onBoard,
   PAGE_GAP,
   type Pane,
@@ -30,6 +31,8 @@ export interface Ears {
   readonly follow: (to: Follow) => void;
   /** Somebody has to read this. */
   readonly say: (what: string) => void;
+  /** Opens the list of all pages, or closes it. Only whoever has a bar has that. */
+  readonly turnPages?: () => void;
 }
 /** The threads beside the drawing, as far as the board has to do with them. */
 export interface Talking {
@@ -150,7 +153,7 @@ export class Surface {
       new Map([...places, ...sentences.places]),
     );
     sheets.put(found);
-    sentences.put(found);
+    sentences.put(found, sheets.all.map(rectOn));
     this.ears.refresh();
     this.ears.wake();
   }
@@ -213,6 +216,10 @@ export class Surface {
   goTo(view: View): void {
     this.goal = view;
     this.ears.wake();
+  }
+  /** Goes to a page, as near as all of it fits in. */
+  visit(sheet: Sheet): void {
+    this.goTo(lookAt(this.pane, rectOn(sheet)));
   }
   /** Brings a page into sight. Mostly it is, and then nothing moves. */
   reveal(rect: Rect): void {

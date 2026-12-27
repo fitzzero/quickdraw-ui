@@ -1,12 +1,11 @@
-// What one can read on a page: the names of its boxes and the words in them, and what stands above it. The words of
-// an arrow never lie on any of that.
+// What one can read on a page: the names of its boxes and the words in them. The words of an arrow never lie on any
+// of that.
 import { labelOf, linesOn } from "#board/labels";
 import type { Rect } from "#board/rect";
 import type { Part } from "#engine/given";
 import { READABLE } from "#web/board/paint";
 import type { Looks } from "#web/board/sentences";
 import type { Sheet } from "#web/board/sheets";
-import { titleLetters, titlesAbove } from "#web/board/titles";
 
 interface Known {
   readonly moves: number;
@@ -35,14 +34,9 @@ export function writtenOn(sheet: Sheet, zoom: number, looks: Looks): readonly Re
     const lines = isRead ? linesOn(part, cell, ruler.linesOf(goal.part, at)) : [];
     return label ? [label.rect, ...lines] : lines;
   });
-  const letters = titleLetters(skin.words);
-  const above = titlesAbove(sheet, zoom, (says) => wideOf(says, letters));
-  const all = [
-    ...above.map(({ rect }) => rect),
-    ...inside.map(({ x, y, wide, high }) => ({
-      ...{ x: x * zoom, y: y * zoom, wide: wide * zoom, high: high * zoom },
-    })),
-  ];
+  const all = inside.map(({ x, y, wide, high }) => ({
+    ...{ x: x * zoom, y: y * zoom, wide: wide * zoom, high: high * zoom },
+  }));
   known.set(part, { moves, zoom, looks, all });
   return all;
 }

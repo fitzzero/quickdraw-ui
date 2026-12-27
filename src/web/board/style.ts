@@ -27,7 +27,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
   position: absolute; padding: 4px; border-radius: 14px; background: var(--raised);
   box-shadow: 0 0 0 1px var(--edge), 0 6px 22px #0000002e;
 }
-.bar { left: max(8px, 50% - 455px); bottom: calc(12px + env(safe-area-inset-bottom)); }
+.bar { left: max(8px, 50% - 455px); bottom: calc(12px + env(safe-area-inset-bottom) + var(--keys, 0px)); }
 .bar, .part { display: flex; }
 .part:not(:empty) + .part { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--edge); }
 .part:empty { display: none; }
@@ -47,7 +47,11 @@ svg {
   stroke-linecap: round; stroke-linejoin: round;
 }
 .choose {
-  box-sizing: border-box; bottom: calc(100% + 8px); overflow-y: auto;
+  box-sizing: border-box; bottom: calc(100% + 8px); overflow-y: auto; overscroll-behavior: contain;
+  max-height: calc(
+    100cqh - 100% - 28px - env(safe-area-inset-bottom) - max(var(--cover), env(safe-area-inset-top)) -
+      var(--keys, 0px)
+  );
   display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
 }
 .choose button {
@@ -55,7 +59,22 @@ svg {
   font-size: 12px; line-height: 16px;
 }
 .choose button span { display: block; max-width: 100%; white-space: normal; text-align: center; }
+.choose input {
+  all: unset; position: sticky; top: -4px; z-index: 1; box-sizing: border-box; width: 100%; height: 44px;
+  padding: 0 10px; background: var(--raised); color: var(--ink); font-size: 16px; caret-color: var(--hand);
+  user-select: text; -webkit-user-select: text;
+}
+.choose input::placeholder { color: var(--soft); opacity: 0.8; }
 .choose > :not(button) { grid-column: 1 / -1; }
+.list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.list button { flex-direction: row; justify-content: start; height: 34px; padding: 0 10px; font-size: 14px; }
+.list button span { overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.list svg { display: none; }
+.list:has(input:focus) > button:first-of-type { background: color-mix(in srgb, var(--hand) 14%, transparent); }
+.list [role="heading"] {
+  padding: 10px 10px 3px; overflow: hidden; color: var(--soft); font-size: 12px; font-weight: 600;
+  line-height: 16px; text-overflow: ellipsis; white-space: nowrap;
+}
 @media (hover: hover) {
   button:hover:not([aria-disabled="true"]) { background: color-mix(in srgb, var(--hand) 14%, transparent); }
 }
@@ -151,12 +170,12 @@ textarea::placeholder { color: var(--soft); opacity: 0.8; }
 }
 .say.on { opacity: 1; }
 @media (pointer: coarse) {
-  button { height: 46px; }
+  button, .list button { height: 46px; }
   .people button { width: 44px; height: 44px; }
 }
 @container (max-width: 900px) {
   .people:not(:empty) ~ .say { top: calc(52px + max(var(--cover), env(safe-area-inset-top))); }
-  .bar { left: max(8px, 50% - 240px); bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .bar { left: max(8px, 50% - 240px); bottom: calc(8px + env(safe-area-inset-bottom) + var(--keys, 0px)); }
   button { height: 46px; width: 44px; padding: 0; justify-content: center; }
   button span { display: none; }
   button.name { width: 92px; padding: 0 6px; }

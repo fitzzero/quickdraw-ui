@@ -21,6 +21,8 @@ const DRAWN = {
   job: '<circle cx="11" cy="11" r="7.5"/><path d="M11 6.5V11l3 2"/>',
   external: '<path d="M10 5H4v13h13v-6M13 4h5v5M18 4l-8 8"/>',
   page: '<rect x="5" y="3" width="12" height="16" rx="2.5"/><path d="M11 8v6M8 11h6"/>',
+  pages:
+    '<rect x="2.5" y="4" width="6.5" height="6" rx="1.5"/><path d="M13 5.5h6.5M13 8.5h4M13 14h6.5M13 17h4"/><rect x="2.5" y="12.5" width="6.5" height="6" rx="1.5"/>',
   name: '<path d="M4 17.5h14M6 14l1-3.4L14.6 3a1.4 1.4 0 012 0l.6.6a1.4 1.4 0 010 2L9.6 13.2z"/>',
   say: '<path d="M4 4.5h14v10h-8l-4 3.5v-3.5H4z"/>',
   next: '<path d="M4 8h10l-3-3M18 14H8l3 3"/>',
