@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { BOX, CROSSED, PICTURE, SHAPE, Shapes, SOFT } from "#engine/shape";
+import { BOX, CROSSED, DOTTED, PICTURE, SHAPE, Shapes, SOFT } from "#engine/shape";
 
 const rect = { x: 1.5, y: 2, wide: 3, high: 4 };
 /** The numbers of a shape, as the painter reads them. */
@@ -24,6 +24,15 @@ it("keeps every color, also the ones that a float would change", () => {
     ...{ from: [0, 0], kind: [2, BOX], more: [7 * 16, 24] },
     colors: [0x7f8080ff, 0xffffffff],
   });
+});
+
+it("knows the edge of a box that has gaps, also with a cross in it", () => {
+  const shapes = new Shapes();
+  const paint = { place: 0, fill: 1, edge: 2, line: 1, isDotted: true };
+  shapes.box(rect, paint);
+  shapes.box(rect, { ...paint, isCrossed: true });
+  const kinds = [0, 1].map((shape) => read(shapes, shape));
+  expect(kinds).toMatchObject([{ kind: [0, DOTTED] }, { kind: [0, CROSSED + DOTTED] }]);
 });
 
 it("knows where a picture is in the store, and how big it is there", () => {

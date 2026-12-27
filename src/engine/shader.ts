@@ -25,9 +25,11 @@ flat out vec4 piece;
 flat out vec4 inside;
 flat out vec4 rim;
 flat out vec4 sizes;
+flat out float much;
 void main() {
   vec4 place = texelFetch(places, ivec2(0, kind.x), 0);
   seen = texelFetch(places, ivec2(1, kind.x), 0);
+  much = texelFetch(places, ivec2(2, kind.x), 0).x;
   float scale = abs(place.w);
   float still = step(0.0, place.w);
   box = place.xyxy + vec4(shape.xy, shape.xy + shape.zw) * scale;
@@ -57,16 +59,23 @@ export const AWAY = `float away(vec4 area, float round) {
 }`;
 
 /**
- * Colors a filled box, its inside edge, and an optional cross from corner to corner. A soft one has all of its color
- * so far inside of its edge as its line says. Toward the edge it gets weaker, first quickly and then slowly.
+ * Colors a filled box, its inside edge, and an optional cross from corner to corner. An edge can have gaps, but not at
+ * its corners. A soft one has all of its color so far inside of its edge as its line says. Toward the edge it gets weaker,
+ * first quickly and then slowly.
  */
 export const BOX = `    float outside = away(box, sizes.x);
-    if (sizes.w == 3.0) {
+    float sort = mod(sizes.w, 4.0);
+    if (sort == 3.0) {
       float far = pow(clamp(1.0 + outside / sizes.y, 0.0, 1.0), 0.625);
       color = inside * (1.0 - pow(1.0 - inside.a, 1.0 - far)) / inside.a;
     } else {
     float covered = sizes.y > 0.0 ? clamp(0.5 + outside + sizes.y, 0.0, 1.0) : 0.0;
-    if (sizes.w == 2.0) {
+    if (sizes.w > 3.5) {
+      float dot = max(1.0, sizes.y) * 2.0;
+      vec2 straight = step(vec2(sizes.x), min(here, size - here));
+      covered *= 1.0 - max(straight.x, straight.y) * step(dot, mod(here.x + here.y, dot * 2.0));
+    }
+    if (sort == 2.0) {
       vec2 slope = vec2(size.y, size.x) / length(size);
       float down = abs(dot(here, vec2(slope.x, -slope.y)));
       float up = abs(dot(vec2(size.x - here.x, here.y), vec2(slope.x, -slope.y)));
@@ -75,10 +84,11 @@ export const BOX = `    float outside = away(box, sizes.x);
     color = mix(inside, rim, covered) * clamp(0.5 - outside, 0.0, 1.0);
     }`;
 
-/** Clips a pixel to the round corners of `seen`. */
+/** Clips a pixel to the round corners of `seen`, and lets only so much of it be seen as its place says. */
 export const CLIP = `  if (sizes.z > 0.0) {
     color *= clamp(0.5 - away(seen, sizes.z), 0.0, 1.0);
-  }`;
+  }
+  color *= much;`;
 
 /**
  * Colors a pixel by how much of it the shape covers. `away` is the distance to the edge of a box
@@ -93,6 +103,7 @@ flat in vec4 piece;
 flat in vec4 inside;
 flat in vec4 rim;
 flat in vec4 sizes;
+flat in float much;
 uniform highp sampler2D store;
 out vec4 color;
 ${AWAY}

@@ -14,6 +14,8 @@ export const PICTURE = 1;
 export const CROSSED = 2;
 /** A box that ends softly, as a shadow does. */
 export const SOFT = 3;
+/** With this on top of its kind, the edge of a box has gaps. */
+export const DOTTED = 4;
 /** Corners and edges are kept in sixteenths of a pixel. */
 const PARTS = 16;
 
@@ -44,6 +46,8 @@ export interface Paint {
   readonly line?: number;
   readonly round?: number;
   readonly isCrossed?: boolean;
+  /** Its edge is a dotted line. */
+  readonly isDotted?: boolean;
   /** It has no edge. Over so many pixels as `line` says, its color gets weaker until there is nothing left of it. */
   readonly isSoft?: boolean;
 }
@@ -78,8 +82,9 @@ export class Shapes {
     this.turn++;
   }
   box({ x, y, wide, high }: Rect, paint: Paint): void {
-    const { place, fill, edge = 0, line = 0, round = 0, isCrossed, isSoft } = paint;
-    const at = this.next(x, y, wide, high, place, isSoft ? SOFT : isCrossed ? CROSSED : BOX);
+    const { place, fill, edge = 0, line = 0, round = 0, isCrossed, isDotted, isSoft } = paint;
+    const kind = (isCrossed ? CROSSED : BOX) + (isDotted ? DOTTED : 0);
+    const at = this.next(x, y, wide, high, place, isSoft ? SOFT : kind);
     this.words[at + 6] = pair(Math.round(round * PARTS), Math.round(line * PARTS));
     this.words[at + 7] = fill;
     this.words[at + 8] = edge;
