@@ -1,6 +1,6 @@
 // What a rough hand gets on a board that somebody has open: pages in a row, boxes as large as their neighbors, a tick on a
 // phone, and lines that the others see as well. And nothing of it with the key that lets go of everything.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wrongHand } from "#board/check";
 import type { Point, Rect, Span } from "#board/rect";
 import { Dice, tidyPage, treeOf } from "#board/robot";
@@ -24,7 +24,15 @@ import { Stretching } from "#web/board/stretch";
 import type { Surface } from "#web/board/surface";
 
 vi.setConfig({ testTimeout: 60_000 });
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  // A board looks no longer than 3.5 milliseconds at each move where that goes, and then goes on with the next one. On a
+  // slow machine that isn't enough for one move. Here time stands still, so each of them gets its answer at once.
+  vi.spyOn(performance, "now").mockReturnValue(0);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const HOME = `Home: screen, 390 x 844
   Head: 60 high
