@@ -118,7 +118,7 @@ export class Opened {
       surface.pane = { ...surface.pane, wide };
       this.refresh();
     }
-    panel.bars.fit(wide);
+    panel.bars.fit(wide, company.voices.covered.right);
     company.fit(wide);
     panel.fitCorners();
     const { top, bottom } = panel.covered;

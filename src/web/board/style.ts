@@ -43,6 +43,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .part:not(:empty) + .part { margin-left: 5px; padding-left: 5px; border-left: 1px solid color-mix(in srgb, var(--edge) 45%, transparent); }
 .tools { --off: calc(14px + ${TOP}); left: 0; right: 0; top: var(--off); margin: 0 auto; }
 .tools .slim { position: relative; width: 38px; height: 38px; }
+.bar:has(> .choose:not([hidden])) { z-index: 1; }
 .tools > .choose { top: calc(100% + 8px); bottom: auto; }
 .foot { --off: calc(14px + ${LOW}); left: calc(14px + env(safe-area-inset-left)); bottom: var(--off); }
 .about { left: 0; top: 0; }
