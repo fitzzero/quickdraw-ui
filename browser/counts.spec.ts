@@ -2,6 +2,7 @@
 // changes, nothing of ours runs at all.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter, State } from "../demo/team/main";
+import { quiet } from "./board";
 
 interface Counts {
   /** Pictures that were drawn. */
@@ -10,6 +11,8 @@ interface Counts {
   frames: number;
   /** Changes to the HTML. */
   writes: number;
+  /** How often the graphics card was told to draw something. */
+  draws: number;
 }
 type Counted = Window & { counts: Counts };
 type Hatch = Window & { set: Setter<State> };
@@ -17,7 +20,7 @@ type Hatch = Window & { set: Setter<State> };
 test.use({ viewport: { width: 390, height: 844 } });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    const counts: Counts = { pictures: 0, frames: 0, writes: 0 };
+    const counts: Counts = { pictures: 0, frames: 0, writes: 0, draws: 0 };
     Object.assign(window, { counts });
     // Each picture begins with that, however many calls it takes: a board paints one layer after the other.
     const { prototype } = WebGL2RenderingContext;
@@ -25,6 +28,11 @@ test.beforeEach(async ({ page }) => {
     prototype.viewport = function first(...sizes): void {
       counts.pictures++;
       begin.apply(this, sizes);
+    };
+    const draw = prototype.drawArraysInstanced;
+    prototype.drawArraysInstanced = function drawn(...what): void {
+      counts.draws++;
+      draw.apply(this, what);
     };
     const ask = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (then) =>
@@ -60,11 +68,12 @@ async function costs(
   );
   const before = await now(page);
   const since = async (): Promise<Counts> => {
-    const { pictures, frames, writes } = await now(page);
+    const { pictures, frames, writes, draws } = await now(page);
     return {
       pictures: pictures - before.pictures,
       frames: frames - before.frames,
       writes: writes - before.writes,
+      draws: draws - before.draws,
     };
   };
   await what();
@@ -248,6 +257,63 @@ test("a thread that is open costs nothing while nobody does anything, nor while 
   // The pin goes along with its box, in the same picture.
   await page.mouse.move(100, 400);
   await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
+});
+
+/** So many pages beside each other, with a row and a button in each. */
+async function openPages(page: Page, count: number): Promise<void> {
+  const text = Array.from(
+    { length: count },
+    (_, k) => `Page ${k}: screen, 390 x 844\n  Head: 64 high, row\n    Go: button\n  List: rest\n`,
+  ).join("\n");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(
+    (kept) => localStorage.setItem("quickdraw-board", kept),
+    JSON.stringify({ n: 0, text, beside: {} }),
+  );
+  await page.goto("/board/index.html");
+  await quiet(page);
+}
+type Lab = Window & {
+  board: { where: (at: string) => { x: number; y: number; wide: number; high: number } };
+};
+test("from the side, a board at rest draws nothing either, and each move of it is one picture", async ({
+  page,
+}) => {
+  await openPages(page, 3);
+  await page.mouse.move(640, 120);
+  for (const face of ["2", "4", "3"]) {
+    // It turns for a while, and that ends. The first picture from there can take long, and it isn't the last one.
+    await page.keyboard.press(face);
+    await quiet(page);
+    await costs(page, () => page.waitForTimeout(1000), NOTHING);
+    const list = await page.evaluate(() => (window as unknown as Lab).board.where("Page 1.List"));
+    const [x, y] = [list.x + list.wide / 2, list.y + list.high / 2];
+    // What is below the mouse gets a ring, and after that it can go anywhere in there.
+    await page.mouse.move(x, y);
+    await quiet(page);
+    await costs(page, () => page.mouse.move(x + 20, y + 30, { steps: 10 }), NOTHING);
+    await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
+  }
+  await page.keyboard.press("1");
+  await quiet(page);
+  await costs(page, () => page.waitForTimeout(500), NOTHING);
+});
+
+test("from the side, a picture takes a handful of draws, however many pages there are", async ({
+  page,
+}) => {
+  const found: number[] = [];
+  for (const count of [3, 40]) {
+    await openPages(page, count);
+    await page.keyboard.press("2");
+    await quiet(page);
+    const before = await now(page);
+    await costs(page, () => page.mouse.wheel(0, 12), PICTURE);
+    found.push((await now(page)).draws - before.draws);
+    await page.evaluate(() => localStorage.clear());
+  }
+  expect(found[0]).toBeLessThanOrEqual(6);
+  expect(found[1]).toBe(found[0]);
 });
 
 test("somebody who comes in above is one picture, also when that moves the list", async ({

@@ -1,0 +1,353 @@
+// The die in the corner turns the board: by a press on one of its four faces, by a key, and by pulling it. Whoever looks
+// from the side sees everything somewhere else, and a press there still means what they see.
+import { expect, type Page, test } from "playwright/test";
+import { Board } from "./board";
+import { findColor } from "./pictures";
+
+type Point = readonly [x: number, y: number];
+const DESK = { width: 1280, height: 800 };
+const PHONE = { width: 390, height: 780 };
+test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: DESK });
+
+/** Both halves are equally high, so from the side the nearer one is higher. */
+const PAGE = `Page: screen, 390 x 844
+  Halves: rest, row
+    Left: rest
+    Right: rest
+  Foot: 90 high, row
+    Says: text "Good night", rest
+    Save: button "Save"
+`;
+/** From where somebody looks, by the number of that face. */
+const SIDES = { 2: "left", 3: "right", 4: "table" } as const;
+type Side = "front" | (typeof SIDES)[keyof typeof SIDES];
+const FACES = [2, 3, 4] as const;
+
+/** From where somebody looks at the board right now, by what is nearer to them. */
+async function sideOf(board: Board): Promise<Side> {
+  const [page, left, right] = [
+    await board.where("Page"),
+    await board.where("Page.Halves.Left"),
+    await board.where("Page.Halves.Right"),
+  ];
+  if (Math.abs(left.high / right.high - 1) > 0.01) {
+    return left.high > right.high ? "left" : "right";
+  }
+  return page.high / page.wide > 2 ? "front" : "table";
+}
+/** Where a face is on the die, in parts of its picture. The die turns only a bit, so that's the same from each side. */
+const SPOTS = { 2: [0.37, 0.5], 3: [0.63, 0.5], 4: [0.5, 0.73], tip: [0.5, 0.57] } as const;
+async function spotOf(board: Board, face: keyof typeof SPOTS): Promise<Point> {
+  const {
+    x = 0,
+    y = 0,
+    width = 0,
+    height = 0,
+  } = (await board.part("die").locator("canvas").boundingBox()) ?? {};
+  const [across, down] = SPOTS[face];
+  return [x + width * across, y + height * down];
+}
+const press = async (board: Board, face: keyof typeof SPOTS): Promise<void> =>
+  board.press(await spotOf(board, face));
+/** The switch below the die says the same. */
+async function expectSide(board: Board, side: Side): Promise<void> {
+  expect(await sideOf(board)).toBe(side);
+  const [flat, deep] = [String(side === "front"), String(side !== "front")];
+  await expect(board.button("2D")).toHaveAttribute("aria-pressed", flat);
+  await expect(board.button("3D")).toHaveAttribute("aria-pressed", deep);
+}
+
+test("each face of the die is a view, and so is its key", async ({ page }) => {
+  const board = await Board.with(page, PAGE);
+  const [kept, before] = [await board.kept(), await board.where("Page")];
+  await expectSide(board, "front");
+  for (const face of FACES) {
+    await press(board, face);
+    await expectSide(board, SIDES[face]);
+    // Its tip is the front. And so is the face from which one looks already.
+    await press(board, "tip");
+    await expectSide(board, "front");
+    await press(board, face);
+    await press(board, face);
+    await expectSide(board, "front");
+    // Above the letters, and on a number block.
+    for (const key of [`Digit${face}`, `Shift+Numpad${face}`]) {
+      await page.keyboard.press(key);
+      await expectSide(board, SIDES[face]);
+      const there = await board.where("Page");
+      // Somebody can hold it down.
+      await page.keyboard.press(key);
+      expect(await board.where("Page")).toEqual(there);
+      await page.keyboard.press(key.replace(String(face), "1"));
+      await expectSide(board, "front");
+    }
+  }
+  // From one side right to the next, and the way back ends exactly where it began.
+  for (const face of [2, 4, 3, 2] as const) {
+    await press(board, face);
+    await expectSide(board, SIDES[face]);
+  }
+  await board.button("2D").click();
+  await expectSide(board, "front");
+  expect(await board.where("Page")).toEqual(before);
+  // The side from which somebody has looked last.
+  await board.button("3D").click();
+  await expectSide(board, "left");
+  await page.keyboard.press("1");
+  expect(await board.where("Page")).toEqual(before);
+  // Whoever looks around draws nothing.
+  expect(await board.kept()).toEqual(kept);
+  await page.keyboard.press("?");
+  const line = board.part("all-keys").locator("dt", { hasText: /^1234$/ });
+  await expect(line.locator("kbd")).toHaveText(["1", "2", "3", "4"]);
+  expect(board.errors).toEqual([]);
+});
+
+test("whoever pulls the die turns the board, and it clicks into the nearest face", async ({
+  page,
+}) => {
+  const board = await Board.with(page, PAGE);
+  const before = await board.where("Page");
+  await page.keyboard.press("2");
+  const left = await board.where("Page");
+  await page.keyboard.press("1");
+  const from = await spotOf(board, "tip");
+  const pull = async (across: number, down: number): Promise<void> => {
+    await board.down(from);
+    await board.move(from, [from[0] + across, from[1] + down]);
+  };
+  await pull(30, -20);
+  // It turns along with the hand, and isn't there yet.
+  await expectSide(board, "left");
+  expect((await board.where("Page")).wide).toBeGreaterThan(left.wide + 10);
+  await board.up();
+  expect(await board.where("Page")).toEqual(left);
+  // From there to the table, all in one pull.
+  await pull(-40, 90);
+  await board.up();
+  await expectSide(board, "table");
+  // Further than it goes, and not far enough for another face.
+  await pull(0, 60);
+  await board.up();
+  await expectSide(board, "table");
+  await pull(12, -20);
+  await board.up();
+  await expectSide(board, "table");
+  await pull(0, -70);
+  await board.up();
+  await expectSide(board, "front");
+  expect(await board.where("Page")).toEqual(before);
+  // Another button of the mouse opens a menu, and turns nothing.
+  await page.mouse.move(...from);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(from[0] - 30, from[1] - 20);
+  await expectSide(board, "front");
+  await page.mouse.up({ button: "right" });
+  await page.mouse.click(...(await spotOf(board, 2)), { button: "right" });
+  await expectSide(board, "front");
+  expect(board.errors).toEqual([]);
+});
+
+/** Where one sees the only button of the board. By day, its face is all that is as white as that. */
+async function seenButton(page: Page): Promise<Awaited<ReturnType<typeof findColor>>> {
+  const picture = await page.screenshot({
+    style: ".bar, .die, .corner, .tip, .say { visibility: hidden !important }",
+  });
+  return findColor(page, picture, "#ffffff");
+}
+test("a press from the side selects what one sees there, down to the side of a slab", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  const board = await Board.with(page, PAGE);
+  const flat = await seenButton(page);
+  const [across, down] = [flat.x + flat.wide / 2, flat.y + flat.high / 2];
+  for (const face of FACES) {
+    await page.keyboard.press(String(face));
+    await board.rest();
+    const seen = await seenButton(page);
+    expect(seen.count).toBeGreaterThan(300);
+    const at: Point = [seen.x + seen.wide / 2, seen.y + seen.high / 2];
+    // It's somewhere else than from the front, and the page knows where that is.
+    expect(Math.hypot(at[0] - across, at[1] - down)).toBeGreaterThan(20);
+    const { x, y, wide, high } = await board.where("Page.Foot.Save");
+    expect(Math.hypot(x + wide / 2 - at[0], y + high / 2 - at[1])).toBeLessThan(2);
+    // It has a dark edge and round corners, so there is a bit less white.
+    expect(Math.min(wide - seen.wide, high - seen.high)).toBeGreaterThan(0);
+    expect(Math.max(wide - seen.wide, high - seen.high)).toBeLessThan(8);
+    await board.press(at);
+    await expect(board.button("Name: Save")).toBeVisible();
+    // One sees the sides that are nearer: that at the left, that at the right, and on a table the one below.
+    await page.keyboard.press("Escape");
+    await expect(board.button("Name: Foot")).toBeVisible();
+    const beside: Point =
+      face === 4
+        ? [at[0], seen.y + seen.high + 4]
+        : [face === 2 ? seen.x - 3 : seen.x + seen.wide + 3, at[1]];
+    await board.press(beside);
+    await expect(board.button("Name: Save"), `beside it from ${face}`).toBeVisible();
+    // And where it was from the front, there is something else.
+    await board.press([across, down]);
+    await expect(board.button("Name: Save")).toBeHidden();
+    await page.keyboard.press("1");
+  }
+  expect(board.errors).toEqual([]);
+});
+
+test("from the side, a hand pushes the board or turns it, and never draws", async ({ page }) => {
+  const board = await Board.with(page, PAGE);
+  const kept = await board.kept();
+  await page.keyboard.press("2");
+  await board.choose("Hand");
+  const from = await board.spot("Page");
+  await board.pull(from, [from[0] + 90, from[1] - 60]);
+  // What lies below the hand goes along with it.
+  const to = await board.spot("Page");
+  expect(Math.hypot(to[0] - from[0] - 90, to[1] - from[1] + 60)).toBeLessThan(12);
+  await page.mouse.wheel(90, -60);
+  await board.rest();
+  const back = await board.spot("Page");
+  expect(Math.hypot(back[0] - from[0], back[1] - from[1])).toBeLessThan(12);
+  await expectSide(board, "left");
+  // With "Select", a pull on the board does what one on the die does, also right on a box.
+  await board.choose("Select");
+  const box = await board.spot("Page.Halves.Left");
+  await board.pull(box, [box[0] - 280, box[1]]);
+  await expectSide(board, "right");
+  // It never rests in between, not even when somebody thinks better of it.
+  const there = await board.where("Page");
+  await board.down(box);
+  await board.move(box, [box[0] + 40, box[1] + 10]);
+  await board.rest();
+  expect(await board.where("Page")).not.toEqual(there);
+  await page.keyboard.press("Escape");
+  expect(await board.where("Page")).toEqual(there);
+  await board.up();
+  expect(await board.kept()).toEqual(kept);
+  expect(board.errors).toEqual([]);
+});
+
+test("whoever makes something or types does that from the front", async ({ page }) => {
+  const board = await Board.with(page, PAGE);
+  await page.keyboard.press("4");
+  await board.choose("Box");
+  await expectSide(board, "front");
+  await board.expectTool("Box");
+  // Turning the board puts that tool away. Saying something works from each side.
+  await page.keyboard.press("3");
+  await expectSide(board, "right");
+  await board.expectTool("Select");
+  await board.choose("Say something");
+  await expectSide(board, "right");
+  await board.choose("Select");
+  await board.press(await board.spot("Page.Foot.Save"));
+  await expect(board.button("Name: Save")).toBeVisible();
+  await expectSide(board, "right");
+  await board.type("Keep");
+  await expectSide(board, "front");
+  expect((await board.kept()).text).toContain('"Keep": button');
+  expect(board.errors).toEqual([]);
+});
+
+test("the whole board is in sight from each side, and on paper it's always the front", async ({
+  page,
+}) => {
+  const names = ["One", "Two", "Three", "Four"];
+  const text = names.map((name) => `${name}: screen, 390 x 844\n  Head: 64 high\n`).join("\n");
+  const places = Object.fromEntries(names.map((name, k) => [name, [k * 430, 0] as const]));
+  const board = await Board.with(page, text, places);
+  const rects = (): Promise<unknown> => Promise.all(names.map((name) => board.where(name)));
+  const paper = (): Promise<string> =>
+    page.evaluate(() => {
+      dispatchEvent(new Event("beforeprint"));
+      const sheet = document.getElementById("board")?.firstElementChild?.shadowRoot;
+      const picture = sheet?.querySelector<HTMLCanvasElement>(".paper")?.toDataURL() ?? "";
+      dispatchEvent(new Event("afterprint"));
+      return picture;
+    });
+  await page.keyboard.press("Home");
+  const [before, printed] = [await rects(), await paper()];
+  expect(printed.length).toBeGreaterThan(5000);
+  for (const face of FACES) {
+    await page.keyboard.press(String(face));
+    // Somebody goes to a page, and from there to all of them again.
+    await board.press(await board.spot("Two.Head"));
+    await page.mouse.wheel(300, 200);
+    await board.button("Whole board").click();
+    for (const name of names) {
+      const { x, y, wide, high } = await board.where(name);
+      expect(Math.min(x, y - 46), `${name} from ${face}`).toBeGreaterThan(0);
+      expect(x + wide, `${name} from ${face}`).toBeLessThan(DESK.width);
+      expect(y + high, `${name} from ${face}`).toBeLessThan(DESK.height - 60);
+    }
+    expect(await paper()).toBe(printed);
+  }
+  await page.keyboard.press("1");
+  expect(await rects()).toEqual(before);
+  expect(board.errors).toEqual([]);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: PHONE, hasTouch: true });
+
+  test("the die stands beside the bars, and a thumb turns it", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "Only Chrome lets a test move a finger");
+    const board = await Board.with(page, PAGE, {}, true);
+    const before = await board.where("Page");
+    /** Neither the die nor a bar lies over the other one. */
+    const expectFree = async (): Promise<void> => {
+      const { x = 0, y = 0, width = 0, height = 0 } = (await board.part("die").boundingBox()) ?? {};
+      expect(Math.min(x, PHONE.width - x - width, y, PHONE.height - y - height)).toBeGreaterThan(0);
+      for (const name of ["Tools", "Board", "Selected"] as const) {
+        const bar = (await board.bar(name).isVisible()) && (await board.bar(name).boundingBox());
+        const isApart =
+          !bar ||
+          bar.x >= x + width ||
+          bar.x + bar.width <= x ||
+          bar.y >= y + height ||
+          bar.y + bar.height <= y;
+        expect(isApart, `beside the bar "${name}"`).toBe(true);
+      }
+    };
+    await expectFree();
+    for (const face of FACES) {
+      await press(board, face);
+      expect(await sideOf(board)).toBe(SIDES[face]);
+      await press(board, "tip");
+      expect(await sideOf(board)).toBe("front");
+    }
+    const from = await spotOf(board, "tip");
+    await board.pull(from, [from[0] - 40, from[1] - 30]);
+    expect(await sideOf(board)).toBe("right");
+    await board.press(await board.spot("Page.Foot.Save"));
+    await expect(board.button("Name: Save")).toBeVisible();
+    await expectFree();
+    // One finger turns the board from there, and two push it.
+    const middle: Point = [PHONE.width / 2, 300];
+    await board.pull(middle, [middle[0] + 280, middle[1]]);
+    expect(await sideOf(board)).toBe("left");
+    const there = await board.where("Page");
+    await board.fingers(
+      [
+        [100, 300],
+        [250, 300],
+      ],
+      "touchStart",
+    );
+    await board.fingers(
+      [
+        [130, 320],
+        [280, 320],
+      ],
+      "touchMove",
+    );
+    await board.fingers([], "touchEnd");
+    const pushed = await board.where("Page");
+    expect(pushed.x).toBeGreaterThan(there.x + 15);
+    expect(await sideOf(board)).toBe("left");
+    await board.press(await spotOf(board, "tip"));
+    expect(await sideOf(board)).toBe("front");
+    expect((await board.where("Page")).high).toBeLessThanOrEqual(before.high + 1);
+    expect(board.errors).toEqual([]);
+  });
+});
