@@ -13,7 +13,7 @@ bun install
 bun run dev
 ```
 
-Open http://localhost:3061. It shows every drawing of this repository as a page: swipe through them, or use the arrow keys. Above the page you pick light or dark, with the names of the boxes or without.
+Open http://localhost:3061. It shows every drawing of this repository as a page: swipe through them, or use the arrow keys. Above the page you pick light or dark, with the names of the boxes or without. The dots at the lower edge are inks: everything is drawn in the one that you pick, and your browser keeps it.
 
 The first page, "Chats", has code behind it and works: make a chat, send a message, watch who comes online. All others show an example. There, a press follows the arrow of the drawing, and below the page you pick its states. http://localhost:3061/chats/ is the chat page alone, which is best on a phone. With `?count=1000&costs` it has 1,000 chats, and says what a picture costs.
 
@@ -34,7 +34,7 @@ http://localhost:3061/same/ shows how well the two agree on whatever device open
 | `src/bones`     | A drawing as plain data: one tree, its short text, and changes that can be taken back.      |
 | `src/code`      | Reads a drawing file and writes one, without running it, for the board and other tools.     |
 | `src/board`     | One board, many hands: where a box lands, whose stroke comes first, and a line that breaks. |
-| `src/skin`      | How things look: one typed object, in the light and in the dark. The first is `bones`.      |
+| `src/skin`      | How things look: one typed object, in the light and in the dark. `bones` come in five inks. |
 | `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.         |
 | `src/twin`      | A page as HTML and CSS: there first, and later see-through on top. It only writes text.     |
 | `src/web`       | The web player. It runs a page: the HTML, what a person does with it, and the picture.      |
@@ -102,6 +102,7 @@ const board = openBoard(element, { wire: alone(), skin: bones });
 - **A note at a box is what the drawing itself says,** for whoever builds it one day: `{ id, says: "Never works without a line", on: "Lesson.Save" }`. On the board it's a small folded corner, and a press reads it. The `Room` writes who has sent it, and no page can choose that.
 - **Whoever else is there has a round sign at the upper right edge.** A press on it follows them, until one moves the board oneself. For that, `by` in `hands` and in each stroke says who it is: `id`, `name`, and `isAgent` for an agent.
 - **People copy and paste, and the app has nothing to do for it.** Ctrl+C, Ctrl+X and Ctrl+V are for the board while it has the focus and nobody types. In a frame of another site, its buttons for that need `allow="clipboard-read; clipboard-write"`.
+- **`ink: ink("violet")` says what all of it is drawn in,** also one's own hand, and `board.setInk` changes that while the board is open. Without it, the skin keeps its own, which is `bone` for the bones: off-black on off-white. `INKS` in `/skin` has all five. `onInk` hears each time that it's another one, so that the app can keep its `name`. It's nobody else's business: the drawing stays as it is, and everybody sees it in an ink of their own. Only other people and agents have colors, and nobody gets one that looks like one's own ink.
 - **`cover: { top: 60 }`** says how much of the upper edge the app itself lies over. Nothing of the board hides behind that.
 
 An app with style sheets of its own puts the element into a shadow root. Otherwise a rule such as `button { padding: 8px }` moves things on the page, and the engine doesn't know about it.

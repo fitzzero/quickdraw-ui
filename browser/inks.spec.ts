@@ -1,6 +1,7 @@
 // The ink that everything is drawn in. One chooses it at the edge of the window, and only other people have a color.
 import { expect, type FrameLocator, type Locator, type Page, test } from "playwright/test";
-import { type Ink, ink, type InkName } from "#skin/ink";
+import type { Ink } from "#skin/ink";
+import { ink, type InkName } from "#skin/inks";
 import { Board } from "./board";
 import { colorsAt, expectSame } from "./pictures";
 

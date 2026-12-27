@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { bones } from "#skin/bones";
 import { boxes, contrast, seen, sizesOf } from "#skin/fixture";
-import { type Ink, ink, inked, type InkName, INKS } from "#skin/ink";
+import { type Ink, inked } from "#skin/ink";
+import { ink, type InkName, INKS } from "#skin/inks";
 import { inDark, inLight, lookOf, type Skin } from "#skin/skin";
 
 const NOTHING = 0;

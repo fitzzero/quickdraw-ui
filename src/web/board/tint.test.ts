@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { bones } from "#skin/bones";
 import { contrast } from "#skin/fixture";
-import { ink, inked, INKS } from "#skin/ink";
+import { inked } from "#skin/ink";
+import { ink, INKS } from "#skin/inks";
 import { type Color, inDark, inLight, type Skin } from "#skin/skin";
 import { colorsIn, type Tint, tintOf } from "#web/board/tint";
 

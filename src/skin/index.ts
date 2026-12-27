@@ -1,5 +1,6 @@
 export { bones } from "#skin/bones";
-export { type Ink, ink, inked, type InkName, INKS, type Shades } from "#skin/ink";
+export { type Ink, inked, type Shades } from "#skin/ink";
+export { ink, type InkName, INKS } from "#skin/inks";
 export {
   type Color,
   type Colors,
