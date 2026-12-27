@@ -20,24 +20,26 @@
 
 ## The folders
 
-| Folder          | What is in it                                                                               |
-| --------------- | ------------------------------------------------------------------------------------------- |
-| `drawings`      | Some drawings: a chat with its pages, a back end, solid things, and the garden's page.      |
-| `garden`        | Looks for one and the same page, each in a file of its own, and how to add another.         |
-| `src/draw`      | The words of a drawing as typed code, and `fill`, with which code gives it its data.        |
-| `src/bones`     | A drawing as plain data: one tree, its short text, and changes that can be taken back.      |
-| `src/code`      | Reads a drawing file and writes one, without running it, for the board and other tools.     |
-| `src/board`     | One board, many hands: where a box lands, whose stroke comes first, and a line that breaks. |
-| `src/skin`      | How things look: one typed object, in the light and in the dark. `bones` come in five inks. |
-| `src/flesh`     | What goes beyond flat colors: runs, shadows, light, and the way from one look to another.   |
-| `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.         |
-| `src/twin`      | A page as HTML and CSS: there first, and later see-through on top. And one without code.    |
-| `src/web`       | The web player. It runs a page: the HTML, what a person does with it, and the picture.      |
-| `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.  |
-| `src/web/try`   | A drawn page that fills the window and works, although no code is behind it.                |
-| `demo`          | [The lab](docs/lab.md): a board, two at one board, small apps, and test pages.              |
-| `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                      |
-| `scripts`       | What an app downloads, how fast boards, lists and looks are, pictures, checks, and the log. |
-| `changes`       | What the next release changes for an app, in one file for each pull request.                |
-| `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                    |
-| `docs`          | The pages for whoever uses the package, each about one thing, and their pictures.           |
+| Folder          | What is in it                                                                                |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| `drawings`      | Some drawings: a chat with its pages, a back end, solid things, and the garden's page.       |
+| `garden`        | Looks for one and the same page, each in a file of its own, and how to add another.          |
+| `src/draw`      | The words of a drawing as typed code, and `fill`, with which code gives it its data.         |
+| `src/bones`     | A drawing as plain data: one tree, its short text, and changes that can be taken back.       |
+| `src/code`      | Reads a drawing file and writes one, without running it, for the board and other tools.      |
+| `src/board`     | One board, many hands: where a box lands, whose stroke comes first, and a line that breaks.  |
+| `src/skin`      | How things look: one typed object, in the light and in the dark. `bones` come in five inks.  |
+| `src/flesh`     | What goes beyond flat colors: runs, shadows, light, and the way from one look to another.    |
+| `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.          |
+| `src/twin`      | A page as HTML and CSS: there first, and later see-through on top. And one without code.     |
+| `src/lab`       | Which parts and pages an app has, and what each can look like. An agent gets it as text.     |
+| `src/web`       | The web player. It runs a page: the HTML, what a person does with it, and the picture.       |
+| `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.   |
+| `src/web/try`   | A drawn page that fills the window and works, although no code is behind it.                 |
+| `src/web/lab`   | The lab in the browser: a list, some switches and the looks. All but the looks is a drawing. |
+| `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, small apps, and test pages.      |
+| `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                       |
+| `scripts`       | What an app downloads, how fast boards, lists and looks are, pictures, checks, and the log.  |
+| `changes`       | What the next release changes for an app, in one file for each pull request.                 |
+| `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                     |
+| `docs`          | The pages for whoever uses the package, each about one thing, and their pictures.            |

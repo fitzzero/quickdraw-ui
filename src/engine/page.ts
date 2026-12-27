@@ -532,6 +532,12 @@ const holdsUsed = (tree: Tree, { needed, inside }: Node): boolean =>
 /** What a box shows as its name. A part of a back end also says what it is. */
 export const nameOf = ({ name, kind }: Box): string => (isPart(kind) ? `${name} · ${kind}` : name);
 /**
+ * Where that stands on a page that runs. A part can be all of the page. Then its edge is where the page ends, and nobody
+ * could read a name there, so whoever shows the part says it. A board writes every name itself.
+ */
+export const nameAt = ({ named, up }: Cell): Cell["named"] =>
+  named === "edge" && up < 0 ? undefined : named;
+/**
  * What a box says when code gives it no words. A part of a back end has nothing but its name. And nobody ever takes an
  * example for the real thing.
  */

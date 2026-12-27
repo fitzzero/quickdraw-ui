@@ -29,10 +29,12 @@
     "./engine": "./src/engine/index.ts",
     "./checks": "./src/engine/checks.ts",
     "./twin": "./src/twin/index.ts",
+    "./lab": "./src/lab/index.ts",
     "./web": "./src/web/index.ts",
     "./web/board": "./src/web/board/index.ts",
     "./web/letters": "./src/web/letters/index.ts",
     "./web/try": "./src/web/try.ts",
+    "./web/lab": "./src/web/lab/index.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

@@ -1,7 +1,7 @@
 // What stands where: the words of each box, and its name. The browser has laid the words out already, so
 // the lines, and where they begin, come from the twin.
 import { isOff, type Part, rectOf } from "#engine/given";
-import { type Cell, hasOffInk, isRolling } from "#engine/page";
+import { type Cell, hasOffInk, isRolling, nameAt } from "#engine/page";
 import type { Pen } from "#engine/part";
 import type { Shapes } from "#engine/shape";
 import type { Color, Skin } from "#skin/skin";
@@ -74,12 +74,16 @@ export function newPen(twin: Twin, ruler: WebRuler, pictures: Pictures, skin: Sk
     picture: face.picture,
     // The numbers are the same as in the twin's CSS.
     name: (part, cell, shapes) => {
-      const { place, look, named, box } = cell;
+      const { place, look, box } = cell;
+      const named = nameAt(cell);
+      if (!named) {
+        return;
+      }
       const rect = rectOf(part, cell.at);
       const wide = pictures.wideOf(box.name, names) + 6;
       const left = named === "middle" ? (rect.wide - wide) / 2 : 8;
       const top = { edge: -names.line / 2, top: 2, middle: (rect.high - names.line) / 2 };
-      const patch = { x: rect.x + left, y: rect.y + top[named ?? "edge"], wide, high: names.line };
+      const patch = { x: rect.x + left, y: rect.y + top[named], wide, high: names.line };
       shapes.box(patch, { place, fill: look.fill, round: 3 });
       const line = { words: box.name, letters: names, ink: skin.paper.names };
       pictures.put(line, { x: patch.x + 3, y: patch.y, place }, shapes);

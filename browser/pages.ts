@@ -2,8 +2,8 @@
 // lie on top.
 import type { Page } from "playwright/test";
 import { choices } from "#twin/sample";
-import { DRAWINGS } from "../demo/lab/drawings";
-import { pagesOf } from "../demo/lab/pages";
+import { DRAWINGS } from "../demo/drawings";
+import { pagesOf } from "../demo/same/pages";
 
 export interface Shown {
   /** What stands behind the `#` of its address. */
@@ -12,7 +12,7 @@ export interface Shown {
   readonly height: number;
 }
 export const PAGES: readonly Shown[] = Object.entries(DRAWINGS)
-  .flatMap(([file, drawing]) => pagesOf(file, drawing, true))
+  .flatMap(([file, drawing]) => pagesOf(file, drawing))
   .flatMap(({ key, drawing, screen, wide: width, high: height }) => {
     const onTop = choices(drawing, screen).filter(({ states }) => !states);
     return ["", ...onTop.map((choice) => `|${choice.key}`)].map((more) => ({

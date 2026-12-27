@@ -117,3 +117,47 @@ test("play tries again on a fresh canvas when the browser refuses WebGL2 at firs
   await expect(page.getByText("Cleo", { exact: true })).toBeVisible();
   await expect(page.locator("canvas")).toBeVisible();
 });
+
+test("a page that the browser takes over before the engine is ready keeps its colors", async ({
+  page,
+}) => {
+  // As on a phone that takes its time for the first program. Not every browser here can say so.
+  await page.addInitScript(() => {
+    const { prototype } = WebGL2RenderingContext;
+    const { getExtension, getProgramParameter } = prototype;
+    prototype.getExtension = function extension(this: unknown, name: string): unknown {
+      const isAsked = name === "KHR_parallel_shader_compile";
+      return isAsked ? {} : Reflect.apply(getExtension, this, [name]);
+    } as typeof getExtension;
+    prototype.getProgramParameter = function parameter(program, name): unknown {
+      const isReady = document.documentElement.hasAttribute("data-ready");
+      return name === 0x91b1 ? isReady : Reflect.apply(getProgramParameter, this, [program, name]);
+    };
+  });
+  await page.goto("/team/index.html");
+  const words = page.getByText("Cleo", { exact: true });
+  const canvas = page.locator("canvas");
+  await expect(words).toBeVisible();
+  await expect(canvas).toHaveCount(1);
+  const setPlain = (isPlain: boolean): Promise<void> =>
+    page.evaluate(async (to) => {
+      const { playing } = window as unknown as {
+        readonly playing: { readonly setPlain: (isPlain: boolean) => void };
+      };
+      playing.setPlain(to);
+      for (let k = 0; k < 3; k++) {
+        await new Promise<number>((next) => {
+          requestAnimationFrame(next);
+        });
+      }
+    }, isPlain);
+  await setPlain(true);
+  await page.evaluate(() => document.documentElement.setAttribute("data-ready", ""));
+  await setPlain(true);
+  await expect(canvas).toBeHidden();
+  await expect(words).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+  // It was ready by then, or this would say nothing.
+  await setPlain(false);
+  await expect(canvas).toBeVisible();
+  await expect(words).toHaveCSS("color", "rgba(0, 0, 0, 0)");
+});
