@@ -16,12 +16,12 @@ export function mark(
   field: Pick<Field, "isAt">,
   words: Letters,
 ): void {
-  const { act, hovered, picked } = surface;
+  const { showing, hovered, picked } = surface;
   markPages(over, surface, words);
   markSentences(over, surface, field);
   markArrows(over, surface, field, words);
   const { hand } = over.tint;
-  for (const { box, page } of act?.ghosts ?? []) {
+  for (const { box, page } of showing?.ghosts ?? []) {
     const rect = box?.includes(".") ? seenRect(surface, box, page) : undefined;
     if (rect) {
       over.box(rect, { edge: hand, fill: faded(hand, 0.14), line: 2, round: 7 * over.view.zoom });
@@ -38,5 +38,5 @@ export function mark(
     const rect = { x: dot[0] - size / 2, y: dot[1] - size / 2, wide: size, high: size };
     over.patch(rect, { fill: hand, round: size });
   }
-  act?.show(over);
+  showing?.show(over);
 }

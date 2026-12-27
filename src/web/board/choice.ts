@@ -1,9 +1,14 @@
 // "Somewhere else": all places for a box that somebody has just drawn, the best one first. The board can get
 // it wrong, and then the next one is mostly right.
-import type { Landing } from "#board/land";
+import type { Landing, Last } from "#board/land";
 import type { Change } from "#bones/act";
 import { around, join } from "#bones/address";
 
+/** Where a box was drawn right before, where it landed, and when that was. */
+export interface Drawn extends Last {
+  readonly page: string;
+  readonly when: number;
+}
 export interface Choice {
   /** The address of that box. All of this is only about that one, and only while it's selected. */
   readonly box: string;

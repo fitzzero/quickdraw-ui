@@ -217,12 +217,10 @@ test("the buttons do the same, and one of them copies all of it for an agent", a
   await page.setViewportSize({ width: 390, height: 780 });
   const board = await Board.with(page, SHOP, PLACES);
   const chat = await Chat.open(page);
+  /** There is little room. So they are behind one of the two buttons with three dots. */
   const more = async (name: string): Promise<void> => {
-    const button = board.button(name);
-    if (!(await button.isVisible())) {
-      await board.button("More").click();
-    }
-    await button.click();
+    await board.button(/^(Menu|More)$/).click();
+    await board.button(name).click();
     await board.rest();
   };
   await page.bringToFront();
@@ -233,7 +231,7 @@ test("the buttons do the same, and one of them copies all of it for an agent", a
   expect(text).toContain("line up");
   await page.bringToFront();
   await board.press(await board.spot("Home.Side.Save"));
-  await more("Copy");
+  await board.button("Copy").click();
   await expect(said(board)).toHaveText("Copied.");
   await more("Paste");
   if (browserName === "webkit") {
@@ -257,10 +255,12 @@ test("a browser that keeps its clipboard for itself says so, and the key still w
   const chat = await Chat.open(page);
   await page.bringToFront();
   // Copying also works the old way.
+  await board.button("Menu").click();
   await board.button("Copy for an agent").click();
   expect(await chat.pasted()).toContain(SHOP);
   await chat.copy("Hello");
   await page.bringToFront();
+  await board.button("Menu").click();
   await board.button("Paste").click();
   await expect(said(board)).toHaveText(REFUSED);
   await press(board, PASTE);

@@ -1,10 +1,11 @@
-// The keys of a board. Most of them are about what is selected. The others take back, find a page, or show the whole
-// board. Whoever may only look has the last two of those, and Escape.
+// The keys of a board. A letter chooses a tool. The others are about what is selected, take back, find a page, or are
+// about what one sees. Whoever may only look has less of them.
 import { around } from "#bones/address";
 import { duplicate, remove } from "#web/board/changes";
 import { look } from "#web/board/commands";
 import { DrawArrow } from "#web/board/draw-arrow";
 import type { Field } from "#web/board/field";
+import { zoomBy, zoomTo } from "#web/board/foot";
 import { isFind, turnPages } from "#web/board/pages";
 import type { Surface } from "#web/board/surface";
 
@@ -21,16 +22,33 @@ export function takeKey(event: KeyboardEvent, surface: Surface, field: Field): b
   if (event.ctrlKey || event.metaKey) {
     return takeWithCtrl(event, surface);
   }
-  if (event.key === "Home") {
-    look(surface, "all");
-    return true;
-  }
   if (event.key === ">" && picked !== undefined && canDraw) {
-    surface.act = new DrawArrow(surface, picked, (name) => field.change(name, "", true));
+    surface.act = new DrawArrow(
+      surface,
+      picked,
+      (name, isNew) => isNew && field.change(name, true),
+    );
     ears.wake();
     return true;
   }
-  return !event.altKey && takeForPicked(event.key, surface, field);
+  return !event.altKey && (takeForView(event.key, surface) || takePlain(event.key, surface, field));
+}
+/** What one sees. */
+function takeForView(key: string, surface: Surface): boolean {
+  switch (key) {
+    case "Home":
+      look(surface, "all");
+      return true;
+    case "+":
+    case "-":
+      zoomBy(surface, key === "+");
+      return true;
+    case "0":
+      zoomTo(surface, 1);
+      return true;
+    default:
+      return false;
+  }
 }
 /** The same with Ctrl, or with Cmd on a Mac. */
 function takeWithCtrl(event: KeyboardEvent, surface: Surface): boolean {
@@ -46,33 +64,26 @@ function takeWithCtrl(event: KeyboardEvent, surface: Surface): boolean {
   }
   return isBack || isCopy;
 }
-function takeForPicked(key: string, surface: Surface, field: Field): boolean {
-  const { picked, selected, canDraw } = surface;
-  if (selected === undefined || (!canDraw && key !== "Escape")) {
-    return false;
+function takePlain(key: string, surface: Surface, field: Field): boolean {
+  const { tools, picked, selected, canDraw } = surface;
+  if (key === "Escape") {
+    surface.pick((picked && around(picked)) || undefined);
+    return selected !== undefined;
   }
-  switch (key) {
-    case "Delete":
-    case "Backspace":
-      remove(surface);
-      return true;
-    case "Escape":
-      surface.pick((picked && around(picked)) || undefined);
-      return true;
-    default: {
-      const isLetter = key.length === 1 && key !== " ";
-      if (isLetter || key === "Enter") {
-        // Whoever types means what is selected.
-        write(surface, field, isLetter ? key : "");
-      }
-      return isLetter || key === "Enter";
-    }
+  if (selected !== undefined && canDraw && (key === "Delete" || key === "Backspace")) {
+    remove(surface);
+    return true;
   }
+  if (selected !== undefined && canDraw && key === "Enter") {
+    write(surface, field);
+    return true;
+  }
+  return tools.chooseBy(key);
 }
-function write({ picked, selected = "" }: Surface, field: Field, first: string): void {
+function write({ picked, selected = "" }: Surface, field: Field): void {
   if (picked === undefined) {
-    field.change(selected, first);
+    field.change(selected);
   } else {
-    field.write(picked, first);
+    field.write(picked);
   }
 }

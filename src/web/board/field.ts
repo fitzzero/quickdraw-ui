@@ -65,11 +65,8 @@ export class Field {
     const { typed } = this;
     return typed && "on" in typed ? typed : undefined;
   }
-  /**
-   * What a box says, or its name, if that's all it has. `first` is the letter that somebody has typed already.
-   * With `isName`, it's the name in any case.
-   */
-  write(path: string, first = "", isName = false): void {
+  /** What a box says, or its name, if that's all it has. With `isName`, it's the name in any case. */
+  write(path: string, isName = false): void {
     const box = entryAt(this.surface.copy.shown, path)?.box;
     if (!box) {
       return;
@@ -77,23 +74,19 @@ export class Field {
     const isSpoken = speaks(box.kind) && !isName;
     // Whoever names something for the first time begins with an empty field.
     const says = isSpoken ? (box.words ?? "") : isGiven(box) ? "" : box.name;
-    this.open({ path, isName }, first || says, isSpoken ? "What it says" : box.name);
-    if (first === "") {
-      this.element.select();
-    }
+    this.open({ path, isName }, says, isSpoken ? "What it says" : box.name);
+    this.element.select();
   }
   /** A sentence that is there already goes on at its end. What an arrow does is short, so that begins anew. */
-  change(note: string, more = "", isNew = false): void {
+  change(note: string, isNew = false): void {
     const { sentences, copy } = this.surface;
     const [one, arrow] = [sentences.named(note), arrowAt(copy.shown, note)];
     if (one) {
       const { x, y } = one.rect;
-      this.open({ note, at: [x, y] }, one.says + more, "Write");
+      this.open({ note, at: [x, y] }, one.says, "Write");
     } else if (arrow) {
-      this.open({ led: note, isNew }, more || arrow.does, "What does it do?");
-      if (more === "") {
-        this.element.select();
-      }
+      this.open({ led: note, isNew }, arrow.does, "What does it do?");
+      this.element.select();
     }
   }
   /** A new sentence on the board, such as on a line that somebody has drawn. */

@@ -36,11 +36,11 @@ const isPicked = (board: Board, says: string): Promise<void> =>
   expect(board.part("bar").getByRole("button", { name: `Name: ${says}` })).toHaveCount(1);
 /** The names in the open list, and the headings above them, from above to below. */
 const listed = (board: Board): Promise<readonly string[]> =>
-  board
-    .part("choose")
-    .evaluate((list) =>
-      [...list.children].flatMap((one) => (one.matches("input") ? [] : [one.textContent])),
-    );
+  board.panel.evaluate((list) =>
+    [...list.children].flatMap((one) =>
+      one.matches("input") ? [] : [one.getAttribute("aria-label") ?? one.textContent],
+    ),
+  );
 const NAMES = ROWS.flatMap(([, pages]) => pages);
 const HEADINGS = ROWS.map(([says]) => says.split("\n")[0] ?? "");
 
@@ -104,7 +104,7 @@ for (const [hand, { width, height }] of HANDS) {
     // One more right after that still belongs to it, and takes nothing of what lies there by then.
     await board.press(at);
     const near = await board.where("High scores");
-    expect(near.wide).toBeGreaterThan(width * 0.8);
+    expect(near.wide).toBeGreaterThan(width * 0.75);
     expect([near.x > 0, near.x + near.wide < width]).toEqual([true, true]);
     await isPicked(board, "High scores");
     // Nobody types anything.
@@ -112,7 +112,7 @@ for (const [hand, { width, height }] of HANDS) {
     await board.button("Whole board").click();
     expect(await board.where("High scores")).toEqual(before);
     // Now nothing is selected, as before.
-    await expect(board.button("New page")).toBeVisible();
+    await expect(board.bar("Selected")).toBeHidden();
     expect(await board.kept()).toMatchObject({ says: ROWS.map(([says]) => says) });
     expect(board.errors).toEqual([]);
   });
@@ -126,20 +126,20 @@ for (const [hand, { width, height }] of HANDS) {
     const all = ROWS.flatMap(([, pages], k) => [HEADINGS[k], ...pages]);
     expect(await listed(board)).toEqual(all);
     // All of it stays in the window, and what there is no room for comes when somebody scrolls.
-    const list = await board.part("choose").boundingBox();
+    const list = await board.panel.boundingBox();
     expect((list?.y ?? 0) >= 8 && (list?.height ?? 0) < height).toBe(true);
     await board.button("Ada sends a message").click();
     const { x, y, wide, high } = await board.where("Ada sends a message");
     expect([x > 0, y > 0, x + wide < width, y + high < height]).toEqual(Array(4).fill(true));
     expect(high).toBeGreaterThan(400);
     await isPicked(board, "Ada sends a message");
-    await expect(board.part("choose")).toBeHidden();
+    await expect(board.panel).toHaveCount(0);
     // From there it's one press back, and the next time the list is whole again.
     await board.button("Whole board").click();
     await board.button("Pages").click();
     expect(await listed(board)).toEqual(all);
     await board.press([15, 300]);
-    await expect(board.part("choose")).toBeHidden();
+    await expect(board.panel).toHaveCount(0);
     expect(board.errors).toEqual([]);
   });
 }
@@ -158,7 +158,7 @@ test.describe("with movement", () => {
     expect([wide > far * 1.5, wide < DESK.width * 0.7], `${wide}`).toEqual([true, true]);
     await board.press(at);
     await board.pass?.(2000);
-    expect(await wideNow()).toBeGreaterThan(DESK.width * 0.8);
+    expect(await wideNow()).toBeGreaterThan(DESK.width * 0.75);
     await isPicked(board, "High scores");
     await expect(page.getByRole("textbox")).toHaveCount(0);
     // A bit later, a press there is one for the board again.
@@ -186,12 +186,12 @@ test("typing finds a page, and Enter goes to it", async ({ page }) => {
   await expect(field).toBeFocused();
   await field.fill("sco");
   await page.keyboard.press("Enter");
-  expect((await board.where("High scores")).wide).toBeGreaterThan(1000);
+  expect((await board.where("High scores")).wide).toBeGreaterThan(960);
   await isPicked(board, "High scores");
   // It was one key for one thing. Nobody types the name of the page now.
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(board.button("New page")).toBeVisible();
+  await expect(board.bar("Selected")).toBeHidden();
   expect(board.errors).toEqual([]);
 });
 
@@ -210,7 +210,7 @@ for (const { width, height } of [DESK, PHONE]) {
     const pages = names.map((name) => `${name}: screen, 390 x 844\n`);
     const board = await Board.with(page, pages.join("\n"));
     await board.button("Pages").click();
-    const list = await boxOf(board.part("choose"));
+    const list = await boxOf(board.panel);
     for (const name of names) {
       const lies = await boxOf(board.button(name));
       expect([lies.x >= list.x, lies.right <= list.right], name).toEqual([true, true]);
@@ -244,9 +244,9 @@ test("with the keyboard alone one opens the list, goes through it, and closes it
 }) => {
   const board = await openApp(page);
   const field = page.getByRole("textbox", { name: "Find a page" });
-  // From the button of the bar, as far as Tab goes. It's the last one there.
-  await board.button("Copy for an agent").focus();
-  await page.keyboard.press("Tab");
+  // With Tab one comes to the bar, and from there the arrows go along it.
+  await board.button("Redo").focus();
+  await page.keyboard.press("ArrowRight");
   await expect(board.button("Pages")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(field).toBeFocused();
@@ -274,7 +274,7 @@ test("with the keyboard alone one opens the list, goes through it, and closes it
   await expect(field).toBeFocused();
   await at("ArrowDown", "Account");
   await page.keyboard.press("Enter");
-  expect((await board.where("Account")).wide).toBeGreaterThan(1000);
+  expect((await board.where("Account")).wide).toBeGreaterThan(960);
   await isPicked(board, "Account");
 
   // Now the board has the focus, and there's a key for it, whatever is selected.
@@ -283,7 +283,7 @@ test("with the keyboard alone one opens the list, goes through it, and closes it
   await expect(field).toHaveValue("");
   expect(await listed(board)).toHaveLength(36);
   await page.keyboard.press("Escape");
-  await expect(board.part("choose")).toBeHidden();
+  await expect(board.panel).toHaveCount(0);
   await page.keyboard.press("Home");
   expect((await board.where("Account")).wide).toBeLessThan(200);
   await page.keyboard.press("Meta+k");
@@ -300,21 +300,29 @@ test("with three pages there is nothing to find, and the key belongs to the brow
   const board = await Board.with(page, three);
   await expect(board.button("Pages")).toHaveCount(0);
   await board.press([20, 20]);
-  const isTaken = page.evaluate(
-    () =>
-      new Promise((then) => {
-        window.addEventListener("keydown", (event) => then(event.defaultPrevented));
-      }),
-  );
+  // The page listens before the key comes, however quick that is.
+  await page.evaluate(() => {
+    const isTaken = new Promise<boolean>((then) => {
+      window.addEventListener("keydown", ({ key, defaultPrevented }) => {
+        if (key === "k") {
+          then(defaultPrevented);
+        }
+      });
+    });
+    Object.assign(window, { isTaken });
+  });
   await page.keyboard.press("Control+k");
-  expect(await isTaken).toBe(false);
-  // The fourth one brings it, and nothing else in the bar moves for it.
-  const all = ["Undo", "New page", "Whole board", "Say something", "Paste", "Copy for an agent"];
+  const isTaken = await page.evaluate(
+    () => (window as unknown as { isTaken: Promise<boolean> }).isTaken,
+  );
+  expect(isTaken).toBe(false);
+  // The fourth one brings it. Nothing that somebody presses twice in a row moves for it.
+  const all = ["Further away", "Nearer", "Undo", "Redo", "Whole board"];
   const stand = (): Promise<readonly number[]> =>
     Promise.all(all.map(async (name) => (await board.button(name).boundingBox())?.x ?? 0));
   const before = await stand();
-  await board.button("New page").click();
-  await page.keyboard.press("Escape");
+  await board.choose("Page");
+  await board.press([640, 700]);
   await expect(board.button("Pages")).toBeVisible();
   expect(await stand()).toEqual(before);
 });
@@ -368,7 +376,8 @@ test("whoever may only look finds a page, too, and goes there from afar", async 
     seats[0]?.let(false);
   });
   await ada.pass?.(200);
-  await expect(ada.part("bar")).toHaveText("Whole boardPages");
+  expect(await ada.names("Tools")).toEqual(["Hand", "Select"]);
+  expect((await ada.names("Board")).slice(-3)).toEqual(["Whole board", "Pages", "Menu"]);
   const afar = await ada.where("Page 4");
   await ada.button("Pages").click();
   await page.keyboard.type("4");
@@ -452,10 +461,7 @@ test("with one thumb to a page and back, and the list stays above the keyboard",
   await cover(330);
   await board.rest();
   await field.fill("sco");
-  const [bar, list] = [
-    await board.part("bar").boundingBox(),
-    await board.part("choose").boundingBox(),
-  ];
+  const [bar, list] = [await board.bar("Board").boundingBox(), await board.panel.boundingBox()];
   expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBeLessThan(450);
   expect((list?.y ?? 0) + (list?.height ?? 0)).toBeLessThan(bar?.y ?? 0);
   expect(list?.y).toBeGreaterThanOrEqual(8);
@@ -464,7 +470,7 @@ test("with one thumb to a page and back, and the list stays above the keyboard",
   await cover(0);
   await isPicked(board, "High scores");
   expect((await board.where("High scores")).wide).toBeGreaterThan(300);
-  expect((await board.part("bar").boundingBox())?.y).toBeGreaterThan(700);
+  expect((await board.bar("Tools").boundingBox())?.y).toBeGreaterThan(700);
   await board.button("Whole board").tap();
   expect((await board.where("High scores")).wide).toBeLessThan(60);
   await expect(board.button("Pages")).toBeVisible();

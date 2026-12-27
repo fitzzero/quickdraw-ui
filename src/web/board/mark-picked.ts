@@ -15,7 +15,7 @@ export function markPicked(over: Over, surface: Surface): void {
     return;
   }
   over.box(rect, { edge: over.tint.hand, line: 2, out: 3, round: 8 * over.view.zoom + 3 });
-  for (const grip of surface.canDraw ? gripsFor(surface) : []) {
+  for (const grip of surface.canTake ? gripsFor(surface) : []) {
     markGrip(over, rect, grip);
   }
   nameAgain(over, surface, picked);
