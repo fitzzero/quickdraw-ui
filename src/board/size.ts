@@ -55,7 +55,8 @@ export const placeOfSmall = (across: Sits, down: Sits): Place | undefined =>
 
 const LEAST = 8;
 /** Nobody draws to the pixel. */
-export const inSteps = (pixels: number): number => Math.max(LEAST, Math.round(pixels / 4) * 4);
+export const inSteps = (pixels: number, step = 4): number =>
+  Math.max(LEAST, Math.round(pixels / step) * step);
 /** A size in this direction. */
 export const sizeIn = (way: Way, pixels: number): Facts =>
   way === 0 ? { wide: pixels } : { high: pixels };

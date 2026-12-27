@@ -1,31 +1,39 @@
-// A hand carries a whole page by its name. That says nothing in the drawing, only where the page lies.
+// A hand carries a whole page by its name. That says nothing in the drawing, only where the page lies. It clicks into the
+// lines of the pages around it.
 import type { Point, Rect } from "#board/rect";
-import { type Act, draftOf, type Follow, type Tells } from "#web/board/act";
-import type { Over } from "#web/board/over";
+import { type Act, draftOf, type Follow, type Over, type Tells } from "#web/board/act";
 import { rectOn, type Sheet } from "#web/board/sheets";
+import { PageSnapping, type Reach } from "#web/board/snap-page";
 import type { Surface } from "#web/board/surface";
 
 export class PlacePage implements Act {
   readonly cursor = "grabbing";
   readonly ghosts = [];
   private readonly surface: Surface;
+  private readonly snapping: PageSnapping;
   private name: string;
   private readonly grip: Point;
   /** Where it goes when the hand lets go: to the nearest place where it lies on nothing else. */
   private free: Rect | undefined;
 
-  constructor(surface: Surface, { name, at }: Sheet, from: Point) {
-    [this.surface, this.name] = [surface, name];
+  constructor(surface: Surface, { name, at }: Sheet, from: Point, reach?: Reach) {
+    [this.surface, this.name, this.snapping] = [surface, name, new PageSnapping(surface, reach)];
     this.grip = [from[0] - at[0], from[1] - at[1]];
   }
+  get isBusy(): boolean {
+    return this.snapping.isStale;
+  }
   move([x, y]: Point): void {
-    const { surface, grip, name } = this;
+    const { surface, snapping, grip, name } = this;
+    snapping.listen();
     // Somebody else may have drawn in it meanwhile, and then it's another object.
     const sheet = surface.sheetNamed(name);
     if (sheet) {
-      sheet.at = [x - grip[0], y - grip[1]];
-      const rect = { ...rectOn(sheet), x: sheet.at[0], y: sheet.at[1] };
-      this.free = surface.freePlace(rect, name);
+      const raw = { ...rectOn(sheet), x: x - grip[0], y: y - grip[1] };
+      const { rect, isThere } = snapping.put(raw, "moved", name);
+      this.free = rect;
+      const { x: left, y: top } = isThere ? rect : raw;
+      sheet.at = [left, top];
     }
   }
   follow(to: Follow): void {
@@ -36,19 +44,25 @@ export class PlacePage implements Act {
     if (!surface.has(name)) {
       surface.lose(name);
     } else if (free) {
-      surface.make([], { places: { [name]: [Math.round(free.x), Math.round(free.y)] } });
+      surface.make([], { places: { [name]: [free.x, free.y] } });
     }
   }
+  get hints(): PageSnapping["hints"] {
+    return this.snapping.hints;
+  }
   get tells(): Tells {
-    const { name, surface, free } = this;
-    const sheet = surface.sheetNamed(name);
-    const [x, y] = sheet?.at ?? [0, 0];
-    return { does: "carries", box: name, ...(free && { draft: draftOf({ ...free, x, y }) }) };
+    const { name, surface, free, snapping } = this;
+    const [x, y] = surface.sheetNamed(name)?.at ?? [0, 0];
+    return {
+      ...{ does: "carries", box: name, lines: snapping.lines },
+      ...(free && { draft: draftOf({ ...free, x, y }) }),
+    };
   }
   show(over: Over): void {
-    const { free } = this;
+    const { free, snapping } = this;
     if (free) {
       over.box(free, { edge: over.tint.hand, line: 1, round: 8 * over.view.zoom });
     }
+    snapping.show(over);
   }
 }

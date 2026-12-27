@@ -24,7 +24,8 @@ export function fill(bars: Bars, surface: Surface, field: Field, clipboard: Clip
     foot:
       isNarrow && about ? undefined : footOf(surface, clipboard, isNarrow, () => bars.keys.turn()),
     about: isNarrow && about ? inOne(about, surface, clipboard) : about,
-    tool: tools.now,
+    // Whoever only selects needs no words for that, unless they have begun to pull something.
+    hints: tools.isSelecting ? (act?.hints ?? tools.now.hints) : tools.now.hints,
   });
   if (field.isOpen) {
     bars.close();

@@ -100,6 +100,7 @@ export class Other {
       const look = { edge: color, fill: (color & 0xffffff00) | 0x1a, line: 1.5, round: 6 };
       over.box({ x, y, wide, high }, look);
     }
+    over.spans(hand.lines ?? [], color);
   }
   remove(): void {
     this.pointer.remove();

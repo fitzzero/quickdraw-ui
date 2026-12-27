@@ -2,11 +2,11 @@
 // shows where it lands.
 import { drop } from "#board/drop";
 import { layPage, numberOf, rectOf } from "#board/lay";
-import type { Reading } from "#board/reading";
+import { type Reading, steady } from "#board/reading";
 import type { Point, Rect } from "#board/rect";
-import { type Act, draftOf, type Follow, type Ghost, type Tells } from "#web/board/act";
-import type { Over } from "#web/board/over";
+import { type Act, draftOf, type Follow, type Ghost, type Over, type Tells } from "#web/board/act";
 import { inHand, type Sheet } from "#web/board/sheets";
+import { BoxSnapping, type Reach, spotOf } from "#web/board/snap-box";
 import type { Surface } from "#web/board/surface";
 
 /** So near beside a page, a box still goes into it, in pixels of the window. */
@@ -17,7 +17,10 @@ export class Carry implements Act {
   ghosts: readonly Ghost[] = [];
   readonly held: Sheet | undefined;
   private at: Point;
+  /** The same, but it doesn't tremble along. That decides where the box lands. */
+  private calm: Point;
   private readonly surface: Surface;
+  private readonly snapping: BoxSnapping;
   private path: string;
   private home: string;
   /** Where the hand has taken it, and how big it was there. */
@@ -26,20 +29,24 @@ export class Carry implements Act {
   private readonly slack: number;
   private reading: Reading | undefined;
 
-  constructor(surface: Surface, sheet: Sheet, path: string, from: Point, slack: number) {
+  constructor(surface: Surface, sheet: Sheet, path: string, from: Point, reach: Reach) {
     [this.surface, this.path, this.home] = [surface, path, sheet.name];
-    this.slack = slack / surface.view.zoom;
+    this.slack = reach.slack / surface.view.zoom;
     const { laid, at } = sheet;
     this.size = rectOf(laid.part, numberOf(laid.page, path));
     this.grip = [from[0] - at[0] - this.size.x, from[1] - at[1] - this.size.y];
-    this.at = from;
+    [this.at, this.calm] = [from, from];
+    this.snapping = new BoxSnapping(surface, reach, spotOf(laid, path));
     this.held = inHand(laid, path, this.size);
     this.hang();
   }
   /** Where it hangs, on the board. */
   private get rect(): Rect {
-    const { at, grip, size } = this;
-    return { ...size, x: at[0] - grip[0], y: at[1] - grip[1] };
+    return this.rectAt(this.at);
+  }
+  private rectAt([x, y]: Point): Rect {
+    const { grip, size } = this;
+    return { ...size, x: x - grip[0], y: y - grip[1] };
   }
   private hang(): void {
     const { held, rect } = this;
@@ -50,11 +57,13 @@ export class Carry implements Act {
   move(at: Point): void {
     this.at = at;
     this.hang();
-    const { surface, home } = this;
+    this.calm = steady(this.calm, at, this.slack);
+    const { surface, home, calm, snapping } = this;
     const { zoom } = surface.view;
-    const over = surface.sheetAt(at) ?? surface.sheetAt(at, NEAR / zoom);
+    const over = surface.sheetAt(calm) ?? surface.sheetAt(calm, NEAR / zoom);
     this.reading = over && this.over(over);
     const { reading } = this;
+    snapping.land(reading);
     if (!reading || !over) {
       // Beside all pages it goes back to where it was.
       this.ghosts = [];
@@ -67,9 +76,10 @@ export class Carry implements Act {
     this.ghosts = [ghost, ...left];
   }
   private over({ laid, at: [x, y] }: Sheet): Reading | undefined {
-    const { rect, path, slack, at } = this;
+    const { path, slack, calm } = this;
+    const rect = this.rectAt(calm);
     const own = { ...rect, x: rect.x - x, y: rect.y - y };
-    return drop(laid, { box: path, at: [at[0] - x, at[1] - y], rect: own, slack });
+    return drop(laid, { box: path, at: [calm[0] - x, calm[1] - y], rect: own, slack });
   }
   follow(to: Follow): void {
     [this.path, this.home] = [to(this.path), to(this.home)];

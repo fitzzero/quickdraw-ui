@@ -8,7 +8,9 @@ import type { Icon } from "#web/board/icons";
 /** What a click and a pull do: they push the board, select and carry, make something, or say something. */
 type Does = "push" | "select" | "page" | "make" | "arrow" | "say";
 /** What somebody does with it, and what comes of that. */
-type Hint = readonly [does: string, comes: string];
+export type Hint = readonly [does: string, comes: string];
+/** Whatever somebody pulls clicks into something, unless they hold this key. */
+export const LOOSE: Hint = ["Alt", "nothing snaps"];
 export interface Tool {
   /** There is one sign for each. */
   readonly icon: Icon;
@@ -34,6 +36,7 @@ const makes = (thing: Kind, keys: string): Tool => ({
   hints: [
     ["Click", speaks(thing) ? "and write" : "puts one there"],
     ["Pull", "one as large as you want it"],
+    LOOSE,
   ],
 });
 /** Whether what it makes can lie on the board itself. A box is a page there. */
@@ -45,10 +48,7 @@ export const GROUPS: readonly (readonly Tool[])[] = [
   [
     {
       ...{ icon: "screen", says: "Page", keys: "p", does: "page" },
-      hints: [
-        ["Pull", "draws a page"],
-        ["Click", "one as large as the last one"],
-      ],
+      hints: [["Pull", "draws a page"], ["Click", "one as large as the last one"], LOOSE],
     },
     {
       ...{ icon: "box", says: "Box", keys: "br", does: "make" },
@@ -56,15 +56,13 @@ export const GROUPS: readonly (readonly Tool[])[] = [
         ["Pull", "draws a box"],
         ["A line across one", "cuts it in two"],
         ["Click", "puts one there"],
+        LOOSE,
       ],
     },
     {
       ...makes("text", "t"),
       says: "Words",
-      hints: [
-        ["Click", "and write"],
-        ["Beside the pages", "they stand on the board"],
-      ],
+      hints: [["Click", "and write"], ["Beside the pages", "they stand on the board"], LOOSE],
     },
     makes("button", "u"),
     makes("field", "f"),

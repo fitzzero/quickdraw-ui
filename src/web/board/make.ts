@@ -27,12 +27,12 @@ export function pullOut(press: Press, to: Point, surface: Surface, desk: Desk): 
   if (sheet) {
     return target?.isFar
       ? undefined
-      : new DrawBox(surface, sheet, from, reach.slack, makingOf(tool, desk));
+      : new DrawBox(surface, sheet, from, reach, makingOf(tool, desk));
   }
   // With the tool for a box, a line from beside a page cuts that as well.
   const slack = isPage || thing !== undefined ? 0 : reach.slack;
   return standsAlone(tool)
-    ? new DrawPage(surface, from, { slack, thing, onMade: (box) => desk.made(box) })
+    ? new DrawPage(surface, from, { slack, thing, onMade: (box) => desk.made(box) }, reach)
     : undefined;
 }
 export type Plan = PutThing | PutPage;
@@ -42,9 +42,11 @@ export function planFor(press: Press, surface: Surface, desk: Desk): Plan | unde
   if (tool.does === "make" && target) {
     return target.isFar
       ? undefined
-      : new PutThing(surface, target.sheet, reach.slack, makingOf(tool, desk));
+      : new PutThing(surface, target.sheet, reach, makingOf(tool, desk));
   }
-  return standsAlone(tool) ? new PutPage(surface, tool.thing, (box) => desk.made(box)) : undefined;
+  return standsAlone(tool)
+    ? new PutPage(surface, tool.thing, (box) => desk.made(box), reach)
+    : undefined;
 }
 /** A click with such a tool. */
 export function put(press: Press, surface: Surface, desk: Desk): void {

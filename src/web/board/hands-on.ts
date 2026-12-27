@@ -6,6 +6,7 @@ import type { Measure } from "#web/board/aim";
 import { Field } from "#web/board/field";
 import { Hand } from "#web/board/hand";
 import { Keyboard } from "#web/board/keyboard";
+import { followAlt } from "#web/board/loose";
 import type { Panel } from "#web/board/panel";
 import type { Desk } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
@@ -23,6 +24,7 @@ export class HandsOn {
     panel.addField(this.field.element);
     this.hand = new Hand(panel.canvas, surface, this.desk(measure), signal);
     this.keyboard = new Keyboard(surface, this.field, this.hand, panel, signal);
+    followAlt(surface, signal);
     panel.board.addEventListener("pointerdown", () => this.takeFocus(), { signal });
   }
   private desk(measure: () => Measure): Desk {

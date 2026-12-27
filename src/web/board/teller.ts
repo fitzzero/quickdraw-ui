@@ -1,6 +1,6 @@
 // What the others hear of me: where I point, what I have selected and what I'm doing. It goes out a few times
 // a second at most, and only when it's something else than before.
-import type { Point } from "#board/rect";
+import type { Point, Span } from "#board/rect";
 import type { Hand, Wire } from "#board/wire";
 import type { Field } from "#web/board/field";
 import type { Surface } from "#web/board/surface";
@@ -11,6 +11,10 @@ const OFTEN = 50;
 const AGAIN = 2000;
 /** To a tenth of a pixel. */
 const round = (value: number): number => Math.round(value * 10) / 10;
+const rounded = ([x, y, toX, toY, says]: Span): Span => {
+  const all = [round(x), round(y), round(toX), round(toY)] as const;
+  return says === undefined ? all : [...all, says];
+};
 
 export class Teller {
   private readonly wire: Wire;
@@ -86,12 +90,13 @@ export class Teller {
   private get now(): Hand {
     const { surface, field } = this;
     const { act, picked } = surface;
-    const { does = "looks", box, draft } = act?.tells ?? field.tells ?? { box: picked };
+    const { does = "looks", box, draft, lines = [] } = act?.tells ?? field.tells ?? { box: picked };
     return {
       ...(this.at && { at: this.pointOf(this.at) }),
       ...(box !== undefined && { box }),
       does,
       ...(draft && { draft: draft.map(round) as [number, number, number, number] }),
+      ...(lines.length > 0 && { lines: lines.map(rounded) }),
     };
   }
   private pointOf([x, y]: Point): Point {

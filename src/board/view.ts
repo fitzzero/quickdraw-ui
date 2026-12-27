@@ -168,3 +168,6 @@ export function freeNear(rect: Rect, all: readonly Taken[]): Point {
 const isApart = (page: Rect, one: Taken, way: 0 | 1): boolean =>
   start(page, way) >= end(one, way) + one.gap[way] - 0.01 ||
   end(page, way) <= start(one, way) - one.gap[way] + 0.01;
+/** Whether a page lies on nothing there, and is far enough from everything. */
+export const isFree = (page: Rect, all: readonly Taken[]): boolean =>
+  all.every((one) => isApart(page, one, 0) || isApart(page, one, 1));
