@@ -6,6 +6,7 @@ import { forAgent } from "#board/for-agent";
 import { type Point, spanOf } from "#board/rect";
 import type { Lies } from "#board/rows";
 import type { Lying, On } from "#board/several";
+import { tiedAmong } from "#board/ties";
 import { entryAt } from "#bones/address";
 import { writeText } from "#bones/text";
 import { entries } from "#bones/tree";
@@ -26,12 +27,13 @@ const [LEAD, BEGINS] = ["several ", 'several {"at":'];
 
 /** `all` says where one sees each page and sentence. With `isCut`, the arrows that lead to the boxes come along, too. */
 export function clipAll(
-  { shown, notes }: On,
+  { shown: board, notes }: On,
   all: readonly Lying[],
   names: readonly string[],
   sizeOf: Lies["sizeOf"],
   isCut = false,
 ): Clip {
+  const shown = tiedAmong(board, names);
   // They come in the order of the drawing, whatever order somebody has selected them in.
   const paths = entries(shown).flatMap(({ path }) => (names.includes(path) ? [path] : []));
   const tree = alone(shown, paths);

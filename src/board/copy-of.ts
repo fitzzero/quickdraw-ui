@@ -6,6 +6,7 @@ import { type Box, entries, type Tree } from "#bones/tree";
 import { freeName } from "#board/fit";
 import { mapBox, now } from "#board/follow";
 import { withoutLater } from "#board/paste-settle";
+import { tiedAgain } from "#board/ties";
 
 export interface Copies {
   readonly changes: readonly Change[];
@@ -39,7 +40,9 @@ export function copiesOf(tree: Tree, paths: readonly string[]): Copies {
     .filter(({ from }) => all.some(({ path }) => isIn(from, path)))
     .map((arrow) => ({ ...arrow, from: anew(arrow.from), to: anew(arrow.to) }));
   const connects = arrows.map((arrow) => ({ do: "connect", arrow }) as const);
-  return { boxes, changes: [...first, ...later, ...connects] };
+  const changes = [...first, ...later, ...connects];
+  // A borrowed menu says nothing about its button. So it would open at the first one.
+  return { boxes, changes: [...changes, ...tiedAgain(tree, changes, paths, boxes)] };
 }
 /** The copy of the one before it, or else the last one of all that stand side by side here and get a copy. */
 function behind(tree: Tree, path: string, boxes: ReadonlyMap<string, string>): string {

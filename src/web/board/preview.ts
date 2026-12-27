@@ -2,6 +2,7 @@
 // number goes up and down, and the board shows it. Nothing comes of that by itself.
 import type { Change } from "#bones/act";
 import { change } from "#bones/change";
+import { now } from "#board/follow";
 import { layPage } from "#board/lay";
 import { choose, lookingAfter, NO_STATES } from "#board/states";
 import type { Act, Ghost } from "#web/board/act";
@@ -21,8 +22,8 @@ export class Preview implements Act {
   }
   /** Whether it's still about that, and nobody has drawn on those pages since. */
   isStill({ selected, sheets }: Surface): boolean {
-    const now = new Set(sheets.all.map(({ laid }) => laid.part));
-    return selected === this.selected && this.parts.every((part) => now.has(part));
+    const all = new Set(sheets.all.map(({ laid }) => laid.part));
+    return selected === this.selected && this.parts.every((part) => all.has(part));
   }
   move(): void {
     // The mouse is somewhere else, over the editor.
@@ -48,7 +49,7 @@ export function changed(
     return [];
   }
   const { tree, moved } = change(first.laid.tree, changes);
-  const to = (address: string): string => moved.get(address) ?? address;
+  const to = (address: string): string => now(address, moved);
   return sheets.map(({ name, laid }) => {
     // One still looks at the same states. Otherwise the page would jump back to the first of them.
     const means = lookingAfter(laid.means, changes);

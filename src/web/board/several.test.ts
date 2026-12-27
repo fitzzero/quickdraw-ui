@@ -3,20 +3,32 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Change } from "#bones/act";
 import { writeText } from "#bones/text";
+import { numberOf } from "#board/lay";
+import type { Point, Rect } from "#board/rect";
 import { Dice } from "#board/robot";
 import { Room } from "#board/room";
 import { goneAll } from "#board/several";
+import { TURNS } from "#board/turn";
+import { onPane } from "#board/view";
 import type { Beside, Start, Stroke, Who } from "#board/wire";
+import type { Act, Over } from "#web/board/act";
 import { FINGER, MOUSE } from "#web/board/aim";
+import { faceOf } from "#web/board/aim-aside";
 import { CarrySeveral } from "#web/board/carry-several";
 import { duplicate, lineUp, remove } from "#web/board/changes";
-import { surfaceOn } from "#web/board/fixture";
+import { hoveredBy } from "#web/board/does";
+import { find } from "#web/board/find";
+import { surfaceOn, surfaceWith } from "#web/board/fixture";
 import { Frame } from "#web/board/frame";
-import { set } from "#web/board/layer-asks";
+import { look, set } from "#web/board/layer-asks";
+import { measureOf } from "#web/board/paint";
+import { PlacePage } from "#web/board/place";
 import type { Desk, Press } from "#web/board/press";
-import { rectOn } from "#web/board/sheets";
+import { changed } from "#web/board/preview";
+import { rectOn, type Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import { takeSeveral } from "#web/board/take-several";
+import { nameAt, takeSeveral } from "#web/board/take-several";
+import { whereSeen } from "#web/board/where-seen";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -222,6 +234,36 @@ describe("a pull", () => {
   });
 });
 
+it("takes a page wherever somebody presses on it with Shift, once one or a sentence is selected", () => {
+  for (const turn of TURNS) {
+    const { surface } = new Two();
+    surface.turnTo(turn, true);
+    surface.view = { x: 600, y: 422, zoom: 0.5 };
+    const press = (path: string, isShift = true): Press => {
+      const { x, y, wide, high } = whereSeen(surface, path) as Rect;
+      const near = { measure: () => measureOf(surface.looks, surface.view.zoom) } as Desk;
+      return find([x + wide / 2, y + high / 2], MOUSE, surface, near, isShift);
+    };
+    /** What one more would be there. One sees that before pressing. */
+    const more = (path: string): string | undefined => {
+      const at = press(path);
+      expect(hoveredBy(at, surface)).toBe(nameAt(at));
+      return nameAt(at);
+    };
+    // With nothing yet, and with boxes, it's the box.
+    expect(more("Shop.Pay"), turn.join()).toBe("Shop.Pay");
+    surface.pick("Home.Head");
+    expect(more("Shop.Pay")).toBe("Shop.Pay");
+    for (const names of [["Home"], ['"a'], ["Home", "Me", '"a']]) {
+      surface.take(names);
+      expect(more("Shop.Pay")).toBe("Shop");
+      expect(more("Home.List.First")).toBe("Home");
+      // Without Shift, a press is about the box, as always.
+      expect(nameAt(press("Shop.Pay", false))).toBe("Shop.Pay");
+    }
+  }
+});
+
 /** Pulls a frame from one point of the board to another one. */
 function frame(
   surface: Surface,
@@ -375,6 +417,58 @@ describe("whoever carries one of several", () => {
   });
 });
 
+/** Where a hand shows that its pages go, as they lie on the board. */
+function goals(act: Act, { view }: Surface): readonly Rect[] {
+  const all: Rect[] = [];
+  const over = { view, tint: { hand: 0 }, box: (rect: Rect) => all.push(rect), spans: () => {} };
+  act.show(over as unknown as Over);
+  return all;
+}
+it("notices what somebody else does while a hand with pages rests, and never carries another one", async () => {
+  const hands = {
+    "one page": (surface: Surface): Act => {
+      return new PlacePage(surface, surface.sheetNamed("Shop") as Sheet, [610, 10]);
+    },
+    "two pages": (surface: Surface): Act => {
+      surface.take(["Shop", "Cart"]);
+      return new CarrySeveral(surface, [610, 10]);
+    },
+  };
+  for (const [what, take] of Object.entries(hands)) {
+    const two = new Two();
+    const { surface } = two;
+    const act = take(surface);
+    surface.act = act;
+    act.move([3610, 10]);
+    const before = goals(act, surface);
+    expect([act.isBusy, before[0]?.x], what).toEqual([false, 3600]);
+    /** The hand is still there. But the board asks it once more, because somebody has drawn. */
+    const rest = (): readonly Rect[] => {
+      expect(act.isBusy, what).toBe(true);
+      act.move([3610, 10]);
+      expect(act.isBusy, what).toBe(false);
+      return goals(act, surface);
+    };
+    // Right where the first one goes.
+    two.theirs([], { places: { Me: [3700, 0] } });
+    const after = rest();
+    expect(after).toHaveLength(before.length);
+    for (const { x, y } of after) {
+      expect(x + 390 <= 3700 || x >= 4090 || y + 844 <= 0 || y >= 844, what).toBe(true);
+    }
+    two.theyDelete("Shop");
+    expect(rest(), what).toHaveLength(before.length - 1);
+    // That one is called the same, and nobody has taken it.
+    const box = { name: "Shop", kind: "screen", wide: 390, high: 844 } as const;
+    two.theirs([{ do: "add", box }], { places: { Shop: [0, 3000] } });
+    expect(rest(), what).toHaveLength(before.length - 1);
+    surface.act = undefined;
+    act.end();
+    expect((await two.places()).Shop, what).toEqual([0, 3000]);
+    expect(two.said, what).toEqual(['"Shop" was deleted by someone else.']);
+  }
+});
+
 it("copies, lines up and deletes all that is selected, each in one step", async () => {
   const two = new Two();
   const { surface } = two;
@@ -407,6 +501,53 @@ it("comes near to one new page, and keeps the overview with several", () => {
   // Somebody wants to draw in that one next.
   expect(zoomAfter("Shop")).toBeGreaterThan(0.5);
   expect(zoomAfter("Shop", "Cart")).toBe(0.2);
+});
+
+it("shows a change on every page that one sees, from wherever one looks", () => {
+  const names = Array.from({ length: 42 }, (_, k) => `Page ${k}`);
+  const text = names.map((name) => `${name}: screen, 390 x 844\n`).join("\n");
+  const places = names.map((name, k) => [name, [(k % 7) * 450, Math.floor(k / 7) * 900]] as const);
+  let missed = 0;
+  for (const turn of TURNS) {
+    const surface = surfaceWith(text, Object.fromEntries(places));
+    surface.turnTo(turn, true);
+    const { pane } = surface;
+    surface.view = { x: 1600, y: 2700, zoom: 0.8 };
+    surface.take(names);
+    look(surface, { do: "size", way: 1, to: 700 });
+    const shown = surface.plan?.ghosts.map(({ page }) => page) ?? [];
+    const isIn = (name: string, seen: (at: Point) => Point): boolean => {
+      const { x, y, wide, high } = rectOn(surface.sheetNamed(name) as Sheet);
+      const parts = [0, 0.25, 0.5, 0.75, 1];
+      return parts.some((across) =>
+        parts.some((down) => {
+          const [left, top] = seen([x + wide * across, y + high * down]);
+          return left > 0 && left < pane.wide && top > 0 && top < pane.high;
+        }),
+      );
+    };
+    const inSight = names.filter((name) => {
+      return isIn(name, (at) => surface.seen(at, faceOf(surface, name)));
+    });
+    expect(shown, turn.join()).toEqual(expect.arrayContaining(inSight));
+    // Those that nobody sees cost nothing.
+    expect(shown.length).toBeLessThan(names.length / 2);
+    const flat = names.filter((name) => isIn(name, (at) => onPane(surface.view, pane, at)));
+    missed += inSight.filter((name) => !flat.includes(name)).length;
+  }
+  expect(missed).toBeGreaterThan(0);
+});
+
+it("still shows what lies on top of a page that gets another name", () => {
+  const surface = surfaceWith(`Home: screen, 390 x 844
+  Sure: 300 x 200, over Home, middle
+    Yes: button
+`);
+  surface.pick("Home.Sure.Yes");
+  const sheet = surface.sheetNamed("Home") as Sheet;
+  const [ghost] = changed([sheet], [{ do: "rename", box: "Home", name: "Start" }]);
+  const { page, part } = ghost?.laid ?? sheet.laid;
+  expect(part.isThere[numberOf(page, "Start.Sure.Yes")]).toBe(true);
 });
 
 it("changes all of them in one step, and they stay selected also under another name", () => {

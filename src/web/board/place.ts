@@ -12,6 +12,8 @@ export class PlacePage implements Act {
   private readonly surface: Surface;
   private readonly snapping: PageSnapping;
   private name: string;
+  /** Somebody else has taken it away. A new one that is called the same isn't in this hand. */
+  private isLost = false;
   private readonly grip: Point;
   /** Where it goes when the hand lets go: to the nearest place where it lies on nothing else. */
   private free: Rect | undefined;
@@ -30,7 +32,8 @@ export class PlacePage implements Act {
     const { surface, snapping, grip, name } = this;
     snapping.listen();
     // Somebody else may have drawn in it meanwhile, and then it's another object.
-    const sheet = surface.sheetNamed(name);
+    const sheet = this.isLost ? undefined : surface.sheetNamed(name);
+    this.free = undefined;
     if (sheet) {
       const raw = { ...rectOn(sheet), x: x - grip[0], y: y - grip[1] };
       const { rect, isThere } = snapping.put(raw, "moved", new Set([name]));
@@ -41,10 +44,11 @@ export class PlacePage implements Act {
   }
   follow(to: Follow): void {
     this.name = to(this.name);
+    this.isLost ||= !this.surface.has(this.name);
   }
   end(): void {
     const { free, name, surface } = this;
-    if (!surface.has(name)) {
+    if (this.isLost) {
       surface.lose(name);
     } else if (free) {
       surface.make([], { places: { [name]: [free.x, free.y] } });

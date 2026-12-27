@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
 import type { Tree } from "#bones/tree";
+import { clipOf } from "#board/clip";
 import { clipAll, spreadIn } from "#board/clip-all";
 import type { ActiveNote } from "#board/beside";
 import { goneTogether } from "#board/gone-together";
@@ -155,6 +156,30 @@ it("takes boxes of one page along, and two with the same name are still two", ()
     Price: text "5"
   Badge: 20 x 20, over Shop.Card, top right
 `);
+});
+
+it("says of a borrowed box on top that it lies on its page, alone and among several", () => {
+  const { tree } = readText(`Desk: screen, 1280 x 800
+  Sure: 300 wide, over Desk, middle
+    Yes: button
+
+Phone: screen, 390 x 844
+  Hello: title
+  Sure: same as Desk.Sure
+`);
+  const sure = "Sure: 300 wide, over Phone, middle\n  Yes: button\n";
+  expect(clipOf(tree, "Phone.Sure")).toBe(sure);
+  const { plain } = clipAll(
+    { shown: tree, notes: new Map() },
+    [],
+    ["Phone.Sure", "Phone.Hello"],
+    sizeOf,
+  );
+  expect(plain).toBe(`Hello: title\n${sure}`);
+  // So on another board it lies on top as well, and doesn't stand in line.
+  const { tree: other } = readText("Me: screen, 390 x 844\n");
+  const { changes } = paste(lies(other), plain, undefined, { into: "Me" });
+  expect(writeText(change(other, changes).tree)).toContain("  Sure: 300 wide, over Me, middle\n");
 });
 
 it("deletes several, and what only they need of each other goes along", () => {

@@ -4,12 +4,12 @@ import { changesForAll } from "#board/about-all";
 import { changesFor } from "#board/adjust";
 import { numberOf, statesAt } from "#board/lay";
 import { turnsTo } from "#board/states";
-import { rectOnPane } from "#board/view";
 import type { Ask } from "#web/board/layer-lines";
 import { changed, Preview, turned } from "#web/board/preview";
 import { onesOf } from "#web/board/several-items";
-import { rectOn, type Sheet } from "#web/board/sheets";
+import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import { isInSight } from "#web/board/where-seen";
 
 /** The selected box, and the page that it's on. */
 function boxOf(surface: Surface): readonly [path: string, sheet: Sheet] | undefined {
@@ -44,16 +44,12 @@ function lookOne(surface: Surface, ask: Ask): Preview | undefined {
     ? new Preview(changed([sheet], changes, path), surface, [sheet])
     : undefined;
 }
-/** Only pages that one sees have to show it. */
+/** Only pages that one sees have to show it, from wherever one looks. */
 function lookAll(surface: Surface, ask: Ask): Preview | undefined {
   const all = onesOf(surface);
   const changes = ask.do === "look" ? [] : changesForAll(all, ask);
   const pages = new Set(all.map(({ path }) => path.split(".")[0]));
-  const { sheets, view, pane } = surface;
-  const seen = sheets.all.filter((sheet) => {
-    const { x, y, wide, high } = rectOnPane(view, pane, rectOn(sheet));
-    return pages.has(sheet.name) && x < pane.wide && y < pane.high && x + wide > 0 && y + high > 0;
-  });
+  const seen = surface.sheets.all.filter(({ name }) => pages.has(name) && isInSight(surface, name));
   return changes.length > 0 ? new Preview(changed(seen, changes), surface, seen) : undefined;
 }
 export function set(surface: Surface, ask: Ask): void {

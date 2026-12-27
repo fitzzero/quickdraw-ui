@@ -1,5 +1,5 @@
 // Where in the window one sees something, from wherever one looks.
-import { type Point, type Rect, spanOf } from "#board/rect";
+import { end, type Point, type Rect, spanOf } from "#board/rect";
 import { idIn, isWords } from "#board/several";
 import { rectOnPane } from "#board/view";
 import { STEP } from "#engine/heights";
@@ -15,6 +15,12 @@ export function whereSeen(surface: Surface, at: string): Rect | undefined {
   const box = where(surface, at);
   // The words of an arrow are as high as the first layer of a page.
   return from(surface, box ?? wordsSeen(surface).get(at), box ? heightOf(surface, at) : STEP);
+}
+/** Whether the window shows any of a page, or of a box. */
+export function isInSight(surface: Surface, at: string): boolean {
+  const { wide, high } = surface.pane;
+  const rect = whereSeen(surface, at);
+  return !!rect && rect.x < wide && rect.y < high && end(rect, 0) > 0 && end(rect, 1) > 0;
 }
 /** Where a page would be from the front, and what looking from here does to that. So something else can lie right on it. */
 export function placeSeen(surface: Surface, page: string): Place | undefined {

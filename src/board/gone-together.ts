@@ -1,18 +1,21 @@
 // Several boxes or pages that a hand deletes at once. What one of them has given to another one goes along with that.
 import { now } from "#board/follow";
 import { type Given, goes, gone, type Gone, whereTo } from "#board/gone";
+import { tiedAgain } from "#board/ties";
 import type { Change } from "#bones/act";
 import { entryAt, isIn } from "#bones/address";
 import { change } from "#bones/change";
 import { pointingInto } from "#bones/edit";
 import type { Tree } from "#bones/tree";
 
-/** The same for several at once. What only they need of each other goes along with them. */
+/** The same for one or for several at once. A menu that stays stands at its button after that, if that one is still there. */
 export function goneTogether(tree: Tree, paths: readonly string[]): Gone {
   const [only, ...more] = paths;
-  if (only !== undefined && more.length === 0) {
-    return gone(tree, only);
-  }
+  const all = only !== undefined && more.length === 0 ? gone(tree, only) : inTurn(tree, paths);
+  return { ...all, changes: [...all.changes, ...tiedAgain(tree, all.changes, paths)] };
+}
+/** One after another. What only they need of each other goes along with them. */
+function inTurn(tree: Tree, paths: readonly string[]): Gone {
   const changes: Change[] = [];
   let whole: true | undefined;
   let [here, left] = [tree, usersFirst(tree, paths)];

@@ -15,6 +15,17 @@ export class PageSnapping extends Snapping {
   private readonly page = new PagePull();
   /** The right edge of a part that is only being drawn. */
   private readonly edge = new PagePull();
+  /** So many strokes there were at the last move. */
+  private strokes = this.surface.copy.n;
+
+  override listen(): void {
+    super.listen();
+    this.strokes = this.surface.copy.n;
+  }
+  /** Somebody else can put a page where there was room, or take one away, also while the hand rests. */
+  override get isStale(): boolean {
+    return super.isStale || this.strokes !== this.surface.copy.n;
+  }
 
   /**
    * Where a page goes that the hand has here. `but` is its name, if it's there already. Of several that go together, `but`

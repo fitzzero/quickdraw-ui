@@ -21,6 +21,8 @@ export class CarrySeveral implements Act {
   private readonly from: Point;
   /** Where each of them was when the hand took them. */
   private was: ReadonlyMap<string, Point>;
+  /** The first page of them that somebody else has taken away. */
+  private lost: string | undefined;
   /** Where one sees them, and where they go when the hand lets go. */
   private seen: readonly Lying[] = [];
   private free: readonly Lying[] = [];
@@ -34,8 +36,8 @@ export class CarrySeveral implements Act {
     this.put([0, 0]);
   }
   /**
-   * Those that are still there, each from the corner of all of them on, and that corner. Somebody else may have drawn in one
-   * meanwhile, or taken it away. A sentence goes along with the pages, and only those stand in line with anything.
+   * Each of them from the corner of all of them on, and that corner. Somebody else may have drawn in one meanwhile. A sentence
+   * goes along with the pages, and only those stand in line with anything.
    */
   private get own(): { readonly whole: Rect; readonly parts: readonly Lying[] } | undefined {
     const all = lyingOn(this.surface).flatMap((one): readonly Lying[] => {
@@ -90,18 +92,28 @@ export class CarrySeveral implements Act {
       }
     }
   }
+  /** One that is gone doesn't come back, or it would be another page that has got its name. */
   follow(to: Follow): void {
-    this.was = new Map([...this.was].map(([name, at]) => [isWords(name) ? name : to(name), at]));
+    const { surface } = this;
+    const still = new Map<string, Point>();
+    for (const [was, at] of this.was) {
+      const name = isWords(was) ? was : to(was);
+      if (isWords(name) ? surface.copy.notes.has(idIn(name)) : surface.has(name)) {
+        still.set(name, at);
+      } else if (!isWords(name)) {
+        this.lost ??= name;
+      }
+    }
+    this.was = still;
   }
   end(): void {
-    const { surface, free, was } = this;
-    const [gone] = [...was.keys()].filter((name) => !isWords(name) && !surface.has(name));
-    if (gone !== undefined) {
-      surface.lose(gone);
+    const { surface, free, was, lost } = this;
+    if (lost !== undefined) {
+      surface.lose(lost);
     }
     const beside = placed(
       surface.copy.notes,
-      free.filter(({ name }) => isWords(name) || surface.has(name)),
+      free.filter(({ name }) => was.has(name)),
     );
     if (beside) {
       surface.make([], beside);

@@ -1,6 +1,6 @@
 // A pull that is about several at once: it carries all that are selected, or draws a frame around some more. With a mouse, free
 // ground is for that. A finger still pushes the board there, unless somebody has pressed "Several".
-import { isWords, joined, wordsCalled } from "#board/several";
+import { isOnBoard, isWords, joined, wordsCalled } from "#board/several";
 import { isIn } from "#bones/address";
 import type { Act } from "#web/board/act";
 import { FINGER, isFull } from "#web/board/aim";
@@ -22,8 +22,7 @@ export function isAmong({ several }: Surface, press: Pick<Press, "noted" | "targ
   );
 }
 /** Boxes stand in the order of their page. Only what lies on the board itself can be carried all at once. */
-const canCarry = ({ several }: Surface): boolean =>
-  several.length > 0 && !several.some((name) => !isWords(name) && name.includes("."));
+const canCarry = ({ several }: Surface): boolean => several.length > 0 && several.every(isOnBoard);
 
 /** On a page that somebody is so near to, they mean what is in there. */
 const pageIn = ({ target }: Press): string | undefined =>

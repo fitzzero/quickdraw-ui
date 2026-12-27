@@ -2,7 +2,7 @@
 import { away } from "#board/away";
 import { freeName } from "#board/fit";
 import { mapBox, now } from "#board/follow";
-import { entriesIn, entryAt, isIn } from "#bones/address";
+import { entriesIn, entryAt, isIn, whole } from "#bones/address";
 import { withFacts, withInside } from "#bones/anew";
 import { change } from "#bones/change";
 import { writeText, writeWith } from "#bones/text";
@@ -78,9 +78,12 @@ export function alone(tree: Tree, paths: readonly string[]): Tree {
     last,
     names.map((name, k) => ({ do: "rename", box: first[k] ?? name, name })),
   ).tree;
-  // Whoever reads it sees that it lies on top of a page. Wherever somebody pastes it, there is one again.
-  const overOf = ({ box: { over } }: Entry): string | undefined =>
-    over !== undefined && !isOwn(over) ? pageOf(over) : undefined;
+  // Whoever reads it sees that it lies on top of a page. Wherever somebody pastes it, there is one again. A borrowed box doesn't
+  // say so itself, and it lies on the page that borrows it.
+  const overOf = ({ box, path }: Entry): string | undefined => {
+    const { over } = path.includes(".") ? whole(tree, box) : box;
+    return over === undefined || isOwn(over) ? undefined : pageOf(box.over ?? path);
+  };
   return {
     boxes: named.map((one, k) => {
       const entry = own[k];

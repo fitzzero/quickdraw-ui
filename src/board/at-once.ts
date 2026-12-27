@@ -25,6 +25,8 @@ export const idIn = (name: string): string => name.slice(MARK.length);
 /** What lies on the board itself goes together, and so do the boxes of one page. */
 const sortOf = (name: string): string =>
   isWords(name) || !name.includes(".") ? "" : name.slice(0, name.indexOf("."));
+/** Whether it's a page or a sentence, and not a box in a page. */
+export const isOnBoard = (name: string): boolean => sortOf(name) === "";
 const isWithin = (name: string, outer: string): boolean =>
   !isWords(name) && !isWords(outer) && isIn(name, outer);
 
