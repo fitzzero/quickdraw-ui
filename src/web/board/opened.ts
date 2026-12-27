@@ -42,6 +42,7 @@ export class Opened {
         this.company?.follow(to);
       },
       say: (what) => this.panel?.say(what),
+      hush: () => this.panel?.hush(),
       turnPages: () => this.panel?.bars.turn("pages"),
     });
     const { surface } = this;

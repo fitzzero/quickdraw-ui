@@ -9,18 +9,27 @@ export {
   trackedOfDid,
   transportAt,
 } from "#board/transport";
+import {
+  type ActiveNote,
+  applyBeside,
+  type HistoryEntry,
+  makeHistoryEntry,
+  moveBesideState,
+  snapshotBeside,
+} from "#board/beside";
 import { doneIdAt, runOf } from "#board/room";
 import { mapChange } from "#board/follow";
-import { type Moved, now } from "#board/stroke";
+import { doneOf, type Moved, now } from "#board/stroke";
 import {
   type AppliedStep,
   type PriorStep,
   priorOfDone,
+  replayPendingUnit,
   serverAddedPathsOf,
   type TrackedChange,
+  trackedOfDid,
   transportAt,
 } from "#board/transport";
-import type { HistoryEntry } from "#board/beside";
 import type { Beside, Sent, Start } from "#board/wire";
 import type { Change, Did } from "#bones/act";
 import { nameIn } from "#bones/address";
@@ -143,11 +152,112 @@ export interface Pending {
   changes: readonly Change[];
   tracked: TrackedChange[];
   beside?: Beside;
+  readonly seen?: ReadonlyMap<string, readonly [number, number]>;
   readonly undoes?: string;
   readonly whole?: true;
   readonly kind?: "undo" | "redo";
   confirmedN?: number;
   live?: HistoryEntry | undefined;
+}
+
+/** Collects a refused stroke and every queued undo or redo that depends on it. */
+export function droppedOfMine(mine: readonly Pending[], id: string): ReadonlySet<string> {
+  const dropped = new Set([id]);
+  for (const one of mine) {
+    if (one.undoes !== undefined && dropped.has(one.undoes)) {
+      dropped.add(one.id);
+    }
+  }
+  return dropped;
+}
+
+/** Records a dropped stroke's address priors without replaying its changes onto `sure`. */
+export function pushDroppedPriors(
+  one: Pending,
+  isRoot: boolean,
+  priors: (PriorStep | undefined)[],
+  applied: AppliedStep[],
+): void {
+  for (const t of one.tracked) {
+    priors.push(isRoot ? t.prior : t.prior?.inv ? { inv: t.prior.inv } : undefined);
+    applied.push({});
+  }
+}
+
+/** Keeps waiting strokes that still do something or are currently on the wire. */
+export const keepPending = (
+  mine: readonly Pending[],
+  inFlightId: string | undefined,
+  dropped?: ReadonlySet<string>,
+): Pending[] =>
+  mine.filter(
+    (one) =>
+      !dropped?.has(one.id) &&
+      (one.changes.length > 0 ||
+        one.beside !== undefined ||
+        one.undoes !== undefined ||
+        inFlightId === one.id),
+  );
+
+/** Builds a new `Pending` entry from a locally applied `Answer`. */
+export const makePendingEntry = (
+  id: string,
+  page: string,
+  answer: { readonly did: readonly Did[]; readonly moved: Moved },
+  beside: Beside | undefined,
+  besideBack: Beside | undefined,
+  options: Pick<Pending, "undoes" | "kind" | "whole" | "seen">,
+): Pending => ({
+  id,
+  changes: doneOf(answer),
+  tracked: trackedOfDid(answer.did),
+  ...(beside && { beside }),
+  ...options,
+  live: makeHistoryEntry(
+    id,
+    page,
+    answer.did,
+    answer.moved,
+    beside,
+    besideBack,
+    options.undoes,
+    options.kind,
+  ),
+});
+
+/** Updates `places`, `notes`, and `one` with the outcome of `replayPendingUnit`. */
+export function applyReplayedPending(
+  page: string,
+  one: Pending,
+  { tree, unit }: ReturnType<typeof replayPendingUnit>,
+  beforeTree: Tree,
+  places: Map<string, readonly [number, number]>,
+  notes: Map<string, ActiveNote>,
+  inFlightId: string | undefined,
+): Tree {
+  const besideBack = snapshotBeside(unit.beside, places, notes, beforeTree, one.seen);
+  moveBesideState(unit.moved, places, notes);
+  const changedBeside = applyBeside(unit.beside, places, notes);
+  one.tracked = unit.tracked;
+  if (inFlightId !== one.id) {
+    one.changes = doneOf({ did: unit.did });
+    if (unit.beside) {
+      one.beside = unit.beside;
+    } else if (!changedBeside) {
+      delete one.beside;
+    }
+  }
+  one.live = makeHistoryEntry(
+    one.id,
+    page,
+    unit.did,
+    unit.moved,
+    unit.beside,
+    besideBack,
+    one.undoes,
+    one.kind,
+  );
+  return tree;
 }
 
 /** A waiting stroke as it goes to the server. `at` is the last one that this page knows. */
