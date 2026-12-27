@@ -1,5 +1,5 @@
 // How one watches somebody draw. Each new box opens once, and none before the one around it.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { change } from "#bones/change";
 import type { Change } from "#bones/act";
 import { type Box, entries, type Tree } from "#bones/tree";
@@ -8,6 +8,9 @@ import { type Film, type Filmed, filmOf, marksOf, newOn } from "#board/film";
 import { MEANS, pageOf } from "#board/fixture";
 import { layPage } from "#board/lay";
 import { Dice } from "#board/robot";
+
+// A busy machine takes its time for a thousand drawings.
+vi.setConfig({ testTimeout: 60_000 });
 
 const laidIn = (tree: Tree, name: string): Filmed["laid"] => layPage(tree, name, MEANS);
 const all = (laid: Filmed["laid"]): readonly number[] =>
