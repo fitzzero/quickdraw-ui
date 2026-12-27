@@ -23,7 +23,7 @@ const beside = (side: Side): readonly (readonly [says: string, means: Means])[] 
 /** These three are said as a number and their own name. */
 const SIZES = ["wide", "high", "thick"] as const;
 /** These are there or not. */
-const FLAGS = ["row", "rest", "many", "scrolls"] as const;
+const FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled"] as const;
 /** Every word but the kinds and the places. # is a number, @ the name of a state or an address. */
 const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["same as @", (same) => ({ same })],
@@ -58,6 +58,12 @@ function unquote(text: string): string {
 /** A name or an address without quotes. No name has any, but somebody may have put them around it. */
 export const bare = (address: string): string => address.replaceAll('"', "");
 
+/** These say that something isn't so. No drawing needs them, but whoever writes may say it all the same. */
+const WITHOUT = new Map<string, (typeof FLAGS)[number]>([
+  ["column", "row"],
+  ["off", "on"],
+  ["enabled", "disabled"],
+]);
 /** Reads one fact. Nothing comes back when nobody knows the word. */
 export function readFact(text: string): Said | undefined {
   const [, word = text, quoted] = QUOTED.exec(text) ?? [];
@@ -70,8 +76,9 @@ export function readFact(text: string): Said | undefined {
   if (kind || word === "box") {
     return { kind, ...words };
   }
-  if (text === "column") {
-    return { row: undefined };
+  const without = WITHOUT.get(text);
+  if (without) {
+    return { [without]: undefined };
   }
   // "at bottom" is how typed code says it.
   const at = PLACES.find((place) => place === text.replace(/^at (?:the )?/, ""));
@@ -158,16 +165,20 @@ export interface Piece {
   readonly text: string;
   readonly said: Said;
 }
-/** Reads the parts of a line. What nobody knows is left out, and so is what contradicts another part. */
+/**
+ * Reads the parts of a line. What nobody knows is left out, and so is what contradicts another part. `was` is what is
+ * known about its box already.
+ */
 export function readPieces(
   parts: readonly string[],
   fail: (what: string) => void,
+  was: Facts = {},
 ): readonly Piece[] {
   const before = new Map<string, unknown>();
   const isOther = ([slot, value]: readonly [string, unknown]): boolean =>
     before.has(slot) && !isSame(before.get(slot), value);
   let isState = false;
-  return parts.flatMap((text) => {
+  const pieces = parts.flatMap((text) => {
     const said = readFact(text);
     isState = said ? said.onlyIn !== undefined : isState;
     const slots = slotsOf(said ?? {});
@@ -181,6 +192,13 @@ export function readPieces(
     }
     return [{ text, said }];
   });
+  const { kind = was.kind } = together(pieces);
+  // A switch is off, or a tab that was on. Whoever says it about something else means that it's dead.
+  const isLost = ({ text }: Piece): boolean => text === "off" && kind !== "toggle" && !was.on;
+  if (pieces.some(isLost)) {
+    fail(leftOut("off", "it isn't on. What is there but can't be used is `disabled`"));
+  }
+  return pieces.filter((one) => !isLost(one));
 }
 /** All that is said once. Every side is a slot of its own, so a box can stand between two others. */
 const slotsOf = ({ near = [], ...facts }: Said): readonly (readonly [string, unknown])[] => [

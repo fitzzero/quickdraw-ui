@@ -4,6 +4,7 @@ import {
   column,
   drawing,
   each,
+  field,
   fill,
   type Filled,
   link,
@@ -13,9 +14,20 @@ import {
   service,
   text,
   title,
+  toggle,
 } from "#draw/index";
-import { canPress, givenTo, handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
-import { type Cells, prepare } from "#engine/page";
+import {
+  canPress,
+  givenTo,
+  handsOf,
+  isOff,
+  isOn,
+  newPart,
+  type Part,
+  rowsOf,
+  take,
+} from "#engine/given";
+import { type Cell, type Cells, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 
 function partOf({ drawing: tree, screen: address, values }: Filled): Part {
@@ -185,12 +197,53 @@ it("reads a single value as what it means for a box that can be used", () => {
   expect(handsOf(nothing)).toEqual({ onPress: nothing });
   expect(handsOf(null)).toEqual({ onPress: null });
   expect(handsOf("/home")).toEqual({ to: "/home" });
-  const field = { value: "Hi", onType: nothing };
-  expect(handsOf(field)).toBe(field);
+  const name = { value: "Hi", onType: nothing };
+  expect(handsOf(name)).toBe(name);
   expect(handsOf(undefined)).toEqual({});
 });
 
 it("knows whether something can be pressed", () => {
   const some = [nothing, { onPress: nothing }, null, { onPress: null }, undefined];
   expect(some.map(canPress)).toEqual([true, true, false, false, true]);
+});
+
+it("lets code count more than the drawing, for whether something can be used, and is on", () => {
+  const all = drawing({
+    Home: screen({
+      Save: button("Save"),
+      Dead: button("Dead").disabled,
+      Trips: link("Trips").disabled,
+      Name: field("Name").disabled,
+      Dark: toggle("Dark").on.disabled,
+      Tab: button("Tab").on,
+      Icon: button.disabled,
+      Hint: text("Hi"),
+    }),
+  });
+  const { cells } = prepare(all, "Home", bones);
+  const cell = (name: string): Cell => cells.find(({ box }) => box.name === name) as Cell;
+  const is = (name: string, given?: unknown): readonly [isOff: boolean, isOn: boolean] => [
+    isOff(cell(name), given),
+    isOn(cell(name), given),
+  ];
+  const [go, off, live] = [(): void => undefined, [true, false], [false, false]];
+  expect(is("Save")).toEqual(live);
+  expect(is("Save", null)).toEqual(off);
+  for (const name of ["Dead", "Trips", "Name", "Icon"]) {
+    expect(is(name), name).toEqual(off);
+  }
+  expect(is("Dark")).toEqual([true, true]);
+  // As soon as code gives it something to do, it isn't dead any more.
+  expect(is("Dead", go)).toEqual(live);
+  expect(is("Trips", "/trips")).toEqual(live);
+  expect(is("Name", { value: "", onType: go })).toEqual(live);
+  expect(is("Dark", { on: false, onToggle: go })).toEqual(live);
+  // Its words alone are nothing to do.
+  expect(is("Icon", { says: "Save" })).toEqual(off);
+  expect(is("Icon", "Save")).toEqual(off);
+  // For a tab, the drawing says it, unless code does.
+  expect(is("Tab", go)).toEqual([false, true]);
+  expect(is("Tab", { onPress: go, on: false })).toEqual(live);
+  expect(is("Save", { onPress: go, on: true })).toEqual([false, true]);
+  expect(is("Hint", null)).toEqual(live);
 });

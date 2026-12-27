@@ -4,6 +4,7 @@ import { type Change, pick } from "#bones/act";
 import { entryAt } from "#bones/address";
 import { type Changed, withFacts } from "#bones/anew";
 import { sitsAt } from "#bones/place";
+import { canBeOff, canBeOn } from "#bones/resolve";
 import { BACK_END, type Box, isPart, type Kind, speaks, type Tree } from "#bones/tree";
 import { freeName } from "#board/fit";
 import { isGiven, wordFor } from "#board/labels";
@@ -65,6 +66,32 @@ export function become(tree: Tree, path: string, kind: Kind | undefined): readon
     ...(name === box.name ? [] : [{ do: "rename", box: path, name } as const]),
   ];
 }
+/** How something is that somebody can use: on, or disabled. Each of them is there or not. */
+export type State = "on" | "disabled";
+export interface CouldBe {
+  readonly state: State;
+  /** The word that people read for it. */
+  readonly says: string;
+  readonly isOn: boolean;
+}
+export function statesOf({ on, disabled, ...box }: Box): readonly CouldBe[] {
+  return [
+    ...(canBeOn(box) ? [{ state: "on", says: "On", isOn: on === true } as const] : []),
+    ...(canBeOff(box)
+      ? [{ state: "disabled", says: "Disabled", isOn: disabled === true } as const]
+      : []),
+  ];
+}
+/** The other way round than it is now. */
+export function turn(box: Box, path: string, state: State): Change {
+  const is = box[state] === true;
+  return {
+    do: "set",
+    box: path,
+    ...(is ? { facts: {}, not: [state] } : { facts: { [state]: true } }),
+  };
+}
+
 /** What it says goes on. A box that somebody has named says its name, and any other one nothing yet. */
 const wordsOf = (box: Box): string | undefined =>
   box.words?.trim() ? box.words : isGiven(box) ? undefined : box.name;

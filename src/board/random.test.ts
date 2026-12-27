@@ -97,7 +97,7 @@ function resized(before: Laid, after: Laid): readonly string[] {
 
 it("gives everything back when the new box goes again, and with it a row that nobody drew", () => {
   let [rows, same] = [0, 0];
-  for (let seed = 1; seed <= 250; seed++) {
+  for (let seed = 1; seed <= 1000; seed++) {
     const { laid, dice, point } = start(seed);
     const from = point();
     const to: Point = [from[0] + dice.from(20, 210), from[1] + dice.from(20, 210)];
