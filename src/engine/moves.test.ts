@@ -1,133 +1,11 @@
 // Where one sees each row while its list changes. All of it is read from the table of places, so it's what a painter gets.
 import { expect, it } from "vitest";
-import type { Tree } from "#bones/tree";
 import { column, drawing, each, row, screen, text, title } from "#draw/index";
 import { seenAt } from "#engine/beside";
 import { BARE } from "#engine/fixture";
-import { Composer, type View } from "#engine/frame";
-import { newPart, type Part, rowsOf, take } from "#engine/given";
-import { layOut, layOutRow, type Ruler } from "#engine/layout";
-import { List } from "#engine/list";
-import { Moves } from "#engine/moves";
-import { type Cell, prepare } from "#engine/page";
-import { newDrawn } from "#engine/part";
-import { PLACE } from "#engine/places";
+import type { Part } from "#engine/given";
+import { Page, type Seen } from "#engine/moves-fixture";
 import type { Skin } from "#skin/skin";
-
-const [WIDE, HIGH, LETTER] = [300, 400, 8];
-
-/** Where one sees a row, and how much of it. */
-interface Seen {
-  readonly says: string;
-  readonly at: number;
-  readonly much: number;
-}
-/** A page as a player has it, only without a browser. */
-class Page {
-  readonly part: Part;
-  readonly moves: Moves;
-  readonly view: View;
-  /** How far the box that scrolls is scrolled. */
-  scrolled = 0;
-  private readonly lists = new Map<Part, Map<number, List>>();
-  constructor(tree: Tree, values: unknown, { skin = BARE, scale = 1 } = {}) {
-    this.part = newPart(prepare(tree, "Home", skin));
-    this.view = {
-      ...{ x: 0, y: 0, scale },
-      clip: { left: 0, top: 0, right: WIDE * scale, bottom: HIGH * scale, round: 0 },
-    };
-    const listAt = (part: Part, at: number): List | undefined => this.lists.get(part)?.get(at);
-    this.moves = new Moves({ listAt, scrolledTo: () => this.scrolled }, scale);
-    this.fill(this.part, values);
-    this.reach();
-    this.layOut();
-  }
-  /** Shows other values, and brings the page `scrolled` that far, so that nobody gets pushed. */
-  show(values: unknown, scrolled = this.scrolled): void {
-    const glide = this.moves.remember(this.part, this.view);
-    this.fill(this.part, values);
-    this.scrolled = scrolled;
-    this.reach();
-    glide(() => this.layOut());
-  }
-  /** What a painter gets at this time, from the back to the front. */
-  at(time: number): readonly Seen[] {
-    this.moves.step(time);
-    return this.seen();
-  }
-  seen(): readonly Seen[] {
-    const rows: { readonly part: Part; readonly first: number }[] = [];
-    const composer = new Composer({
-      rowsOf: (part, at) => this.rowsAt(part, at),
-      scrolledTo: () => this.scrolled,
-      drawnOf: (part) => {
-        rows.push({ part, first: composer.places.count });
-        const drawn = newDrawn();
-        for (const { at, rows: own } of part.list.cells) {
-          if (own && part.isThere[at]) {
-            drawn.cuts.push({ before: 0, at });
-          }
-        }
-        return drawn;
-      },
-    });
-    composer.add(this.part, this.view);
-    const { data } = composer.places;
-    return rows.slice(1).map(({ part, first }) => ({
-      says: part.words.find((words) => words) ?? "",
-      at: data[first * PLACE + 1] ?? 0,
-      much: Math.round((data[first * PLACE + 8] ?? 0) * 1000) / 1000,
-    }));
-  }
-  listOf(name: string, part = this.part): List {
-    const { at } = part.list.cells.find(({ box, rows }) => rows && box.name === name) as Cell;
-    return this.lists.get(part)?.get(at) as List;
-  }
-  private rowsAt(part: Part, at: number): readonly Part[] {
-    const list = this.lists.get(part)?.get(at) as List;
-    const rows = this.moves.inOrder(list, list.isLong ? list.around(0) : list.rows);
-    for (const one of rows.filter(({ number }) => list.isLong && number >= 0)) {
-      layOutRow(one, this.ruler, part, at);
-    }
-    return rows;
-  }
-  private fill(part: Part, values: unknown): void {
-    take(part, values);
-    const lists = this.lists.get(part) ?? new Map<number, List>();
-    this.lists.set(part, lists);
-    for (const cell of part.list.cells.filter(({ rows }) => rows)) {
-      const list = lists.get(cell.at) ?? new List(cell.rows as never, cell.pitch);
-      lists.set(cell.at, list);
-      for (const one of list.give(part.isThere[cell.at] ? rowsOf(part, cell) : undefined)) {
-        this.fill(one, list.valuesOf(one));
-      }
-    }
-  }
-  private reach(): void {
-    for (const list of this.lists.get(this.part)?.values() ?? []) {
-      if (list.isLong) {
-        const { scrolled } = this;
-        const fresh = list.see(scrolled, scrolled + HIGH, 0, ({ glide }) => glide !== undefined);
-        for (const one of fresh) {
-          this.fill(one, list.valuesOf(one));
-        }
-      }
-    }
-  }
-  private layOut(): void {
-    layOut(this.part, this.ruler, { wide: WIDE, high: HIGH });
-  }
-  private readonly ruler: Ruler = {
-    wide: (part, at) => (part.words[at] ?? "").length * LETTER,
-    lines: (part, at, wide) =>
-      Math.max(1, Math.ceil(((part.words[at] ?? "").length * LETTER) / Math.max(1, wide))),
-    rows: (part, at) => {
-      const list = this.lists.get(part)?.get(at);
-      return list?.isLong ? list.count : (list?.rows ?? []);
-    },
-    bar: () => 0,
-  };
-}
 
 /** Eight rows of 50 fill what one sees. */
 const Scores = drawing({
@@ -402,6 +280,19 @@ it("moves a row with all that is in it, and each row in it only as far as it mov
   expect(places(0)).toMatchObject({ "G:": 170, X: 190, Z: 290 });
   expect(places(120)).toMatchObject({ "G:": 195, X: 215, Z: 290 });
   expect(places(240)).toMatchObject({ "G:": 220, X: 240, Z: 290 });
+});
+
+it("brings all that is in a row along at once, when a look says that for the row", () => {
+  const skin: Skin = { ...BARE, boxes: { "Home.All.Group": { moves: 0 } } };
+  const page = new Page(Groups, groups("K:ABC", "G:XYZ"), { skin });
+  page.show(groups("G:XZY", "K:ABC"));
+  // Only Y and Z change places, and they do that where their group is now.
+  expect(placesOf(page.at(0))).toEqual({
+    ...{ "G:": 0, X: 20, Y: 70, Z: 120 },
+    ...{ "K:": 170, A: 190, B: 240, C: 290 },
+  });
+  expect(placesOf(page.at(120))).toMatchObject({ "G:": 0, X: 20, Y: 95, Z: 95, "K:": 170 });
+  expect(placesOf(page.at(240))).toMatchObject({ "G:": 0, X: 20, Z: 70, Y: 120, "K:": 170 });
 });
 
 it("doesn't move a group whose beginning is out of sight, when it grows there", () => {

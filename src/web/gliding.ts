@@ -35,6 +35,10 @@ export class Gliding {
   get isAny(): boolean {
     return this.moves.isAny;
   }
+  /** While this holds, the picture also needs rows that are a bit out of sight. */
+  get isInRows(): boolean {
+    return this.moves.isInRows;
+  }
   /**
    * Keeps where one sees all rows, right before the page changes. What comes back is called after that, and lets them glide
    * from there. It gets nothing to call when nothing can have moved. In between, all of them are at their places.

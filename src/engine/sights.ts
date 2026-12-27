@@ -18,11 +18,15 @@ export interface Place {
 /** A list as one sees it at one moment. */
 export interface Sight {
   readonly list: List;
+  /** What it's in: the page, or a row of another list. */
+  readonly part: Part;
+  readonly isInRow: boolean;
   readonly way: Way;
   /** What one sees of it: from here to there. */
   readonly from: number;
   readonly to: number;
-  /** Where the box around it begins. */
+  /** Where that part begins, and in it the box around the list. */
+  readonly start: number;
   readonly home: number;
   /** Where a row belongs. `before` says how many pixels of the page are before it in the list, if it isn't laid out like that. */
   readonly placeOf: (row: Part, before?: number) => Place;
@@ -32,23 +36,28 @@ export const isIn = ({ from, to }: Pick<Sight, "from" | "to">, { at, long }: Pla
   Math.max(at, from) < Math.min(at + long, to);
 
 /** Of all lists that are there. Those in a row come after the one that it's in, and go along with where one sees it. */
-export function* sightsIn(lists: Lists, part: Part, view: View): Generator<Sight> {
+export function* sightsIn(lists: Lists, part: Part, view: View, isInRow = false): Generator<Sight> {
   const views = viewsIn(part, view, lists);
   for (const cell of part.list.cells) {
     const list = part.isThere[cell.at] ? lists.listAt(part, cell.at) : undefined;
     if (list) {
-      yield sightOf(list, part, cell, views);
+      yield { ...sightOf(list, part, cell, views), isInRow };
       const around = views[cell.place] ?? view;
       for (const row of hasLists(list) ? list.rows : []) {
         const [x, y] = standsIn(row, part, cell, around);
-        yield* sightsIn(lists, row, { ...around, x, y });
+        yield* sightsIn(lists, row, { ...around, x, y }, true);
       }
     }
   }
 }
 const hasLists = ({ cells }: List): boolean => cells.cells.some(({ rows }) => rows);
 
-function sightOf(list: List, part: Part, cell: Cell, views: readonly View[]): Sight {
+function sightOf(
+  list: List,
+  part: Part,
+  cell: Cell,
+  views: readonly View[],
+): Omit<Sight, "isInRow"> {
   const { at, along: way, up, place } = cell;
   const around = views[place] as View;
   const { clip, scale } = around;
@@ -63,7 +72,7 @@ function sightOf(list: List, part: Part, cell: Cell, views: readonly View[]): Si
   const isSeen = way === 1 ? isIn(across, spanOf(at, 0)) : isIn(down, spanOf(at, 1));
   const [corner, starts] = [spanOf(at, way).at, startsIn(cell)];
   return {
-    ...{ list, way, home: spanOf(up, way).at },
+    ...{ list, part, way, start: spanOf(0, way).at, home: spanOf(up, way).at },
     ...(isSeen ? (way === 1 ? down : across) : { from: 0, to: 0 }),
     placeOf: ({ left, top, w, h }, before = way === 1 ? top : left) => ({
       at: starts(corner + before * scale, around),

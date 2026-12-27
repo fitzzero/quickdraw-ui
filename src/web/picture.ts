@@ -127,7 +127,8 @@ export class Picture implements Scene {
       [this.isWhole, this.drawn] = [isWhole, new WeakMap()];
     }
     const page = this.viewOf(now);
-    const view = { ...page, isMoving: isWhole, more: isWhole ? page.clip.bottom : 0 };
+    const more = isWhole || this.gliding.isInRows ? page.clip.bottom : 0;
+    const view = { ...page, isMoving: isWhole, more };
     this.own.dresser?.begin(now.time, isWhole);
     const before = this.moving;
     this.moving = new Set();
