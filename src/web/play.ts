@@ -69,7 +69,7 @@ class Player implements Stage {
   private readonly watcher = new ResizeObserver(([entry]) => {
     const { width = 0, height = 0 } = entry?.contentRect ?? {};
     [this.wide, this.high] = [width, height];
-    this.size = this.sizeNow();
+    [this.size, this.heard] = [this.sizeNow(), this.sizeNow()];
     // Right now and not with the next frame, so the picture never has another size than the page.
     this.measure();
   });
@@ -90,8 +90,9 @@ class Player implements Stage {
   private isDrawn = false;
   private wide = 0;
   private high = 0;
-  /** The size that the page had in the last frame. */
+  /** The size that the page had in the last frame, and the one that the watcher has told. */
   private size = "";
+  private heard = "";
   /** For which density, and for which zoom, the picture is made. */
   private made = "";
   /** For which size of the screen the canvas is made. */
@@ -106,7 +107,7 @@ class Player implements Stage {
     this.skin = options.skin;
     this.isPlain = options.isPlain ?? false;
     this.sheets = new Sheets(root);
-    this.arrival = new Arrival(root);
+    this.arrival = new Arrival(root, () => this.isResized);
     root.classList.add("qd");
     this.opened = start(this.outdate);
     this.page = this.opened.show();
@@ -231,7 +232,7 @@ class Player implements Stage {
     const { rest } = this.arrival;
     this.twin.zoom = this.zoomNow();
     if (!this.arrive()) {
-      rest.hold();
+      rest.hold(this.twin);
     }
     rest.wait(this.twin);
   }
@@ -403,6 +404,10 @@ class Player implements Stage {
     const { clientWidth, clientHeight } = this.root;
     return `${clientWidth} ${clientHeight}`;
   }
+  /** The page has another size already, and the watcher only tells that with the next picture. */
+  private get isResized(): boolean {
+    return this.heard !== this.sizeNow();
+  }
   /** Only a page around this one can make it bigger or smaller. */
   private zoomNow(): number {
     const { root } = this;
@@ -503,7 +508,9 @@ class Player implements Stage {
       // A long text in a field scrolls as well, and the field shows that by itself. And when we scrolled
       // to keep something in its place, the picture shows that already.
       const isField = target instanceof HTMLInputElement;
-      if (target instanceof Element && !isField && this.twin.isScrolled(target)) {
+      // A browser also scrolls when there is less room, or more. Right after that, the page brings back what one saw.
+      const isHand = !this.isResized && target instanceof Element && this.twin.isScrolled(target);
+      if (isHand && !isField) {
         this.arrival.end();
         this.arrival.rest.wait(this.twin, true);
         this.draw();

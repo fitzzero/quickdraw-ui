@@ -28,7 +28,7 @@ const isSwipe = (event: Event): boolean =>
 
 export class Arrival {
   /** What somebody sees who is there. */
-  readonly rest = new Rest();
+  readonly rest: Rest;
   private readonly root: HTMLElement;
   /** Where somebody is on their way to, as long as something of that can still come. */
   private place: Place | undefined;
@@ -39,8 +39,9 @@ export class Arrival {
   /** The titles of the page before. */
   private heard: ReadonlySet<string> = new Set();
   private over = new AbortController();
-  constructor(root: HTMLElement) {
+  constructor(root: HTMLElement, isResized: () => boolean) {
     this.root = root;
+    this.rest = new Rest(isResized);
   }
   /**
    * Somebody comes to another page, to where they were on it, or to its start. When neither is said, the page has only

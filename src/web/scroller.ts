@@ -40,6 +40,10 @@ export class Scroller {
   private set by(by: number) {
     this.view[this.isAcross ? "scrollLeft" : "scrollTop"] = by;
   }
+  /** How much of it one sees. */
+  get long(): number {
+    return this.isAcross ? this.view.clientWidth : this.view.clientHeight;
+  }
   /**
    * Whether one is anywhere else than where it opens. On some phones, one can pull it a bit beyond that, and then it goes
    * back by itself.

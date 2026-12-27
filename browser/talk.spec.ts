@@ -11,6 +11,7 @@ import {
   drawn,
   expectEnd,
   fromEnd,
+  inPictures,
   keeps,
   messages,
   type Message,
@@ -148,6 +149,93 @@ always("the room gets another size, as when the keyboard of a phone comes up", a
   await keeps(page, () => resize(page, 390, 500), 0);
   await keeps(page, () => resize(page, 390, 844), 0);
   await drawn(page);
+});
+
+/** The room is so high from now on, one after another: with each of the next pictures, or after so many milliseconds. */
+const roomIs = (page: Page, highs: readonly number[], after?: number): Promise<void> =>
+  page.evaluate(
+    async ([all, wait]) => {
+      const room = document.getElementById("app");
+      for (const high of all) {
+        await new Promise<unknown>((then) => {
+          if (wait === undefined) {
+            requestAnimationFrame(then);
+          } else {
+            setTimeout(then, wait);
+          }
+        });
+        room?.style.setProperty("height", `${high}px`, "important");
+      }
+    },
+    [highs, after] as const,
+  );
+/** Somebody pulls the edge of the window up and down again. */
+const PULLED = Array.from({ length: 20 }, (_, k) => 844 - Math.min(k + 1, 19 - k) * 31);
+/** How high above the end one has scrolled: a bit, far, and up to the very first messages. */
+const HIGH = [300, 1234, 100_000];
+always("somebody pulls the edge of the window, with another size in each picture", async (page) => {
+  for (const high of HIGH) {
+    await scrollUp(page, high);
+    await keeps(page, () => roomIs(page, PULLED), 0);
+  }
+  await scrollUp(page, 0);
+  // Whoever is at the end stays there, in each of them.
+  const both = [messages(page).locator(".r").last(), messages(page)];
+  const pictures = await inPictures(page, both, () => roomIs(page, PULLED));
+  const below = pictures.map(([last, view]) =>
+    Math.round((view?.bottom ?? 0) - (last?.bottom ?? 0)),
+  );
+  expect(new Set(below).size, below.join()).toBe(1);
+  expect(new Set(pictures.map(([, view]) => view?.bottom)).size).toBeGreaterThan(8);
+});
+test("the same on a machine that is six times as slow", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Only Chrome lets a test do that");
+  await openTalk(page);
+  await scrollUp(page, 1234);
+  const slow = await page.context().newCDPSession(page);
+  await slow.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await keeps(page, () => roomIs(page, PULLED), 0);
+  await keeps(page, () => roomIs(page, [500, 844], 100), 0);
+  // Now the window itself, as quickly as a test can do that.
+  const pull = async (): Promise<void> => {
+    for (const high of PULLED) {
+      await resize(page, 390, high);
+    }
+  };
+  await keeps(page, pull, 0);
+});
+always("in a lower window, one holds on to a message that is still in sight", async (page) => {
+  await rewrite(page, Object.fromEntries(Array.from({ length: 60 }, (_, k) => [k + 1, LONG])));
+  await scrollUp(page, 1234);
+  await page.evaluate(async () => {
+    const room = document.getElementById("app");
+    room?.style.setProperty("height", "444px", "important");
+    await new Promise(requestAnimationFrame);
+  });
+  await drawn(page, 1);
+  // The last one that begins above the lower edge. Narrower lines need more room, and all others move for that.
+  const at = await messages(page).evaluate((view) => {
+    const { bottom } = view.getBoundingClientRect();
+    const rows = [...view.querySelectorAll(".r")];
+    return rows.filter((row) => row.getBoundingClientRect().top < bottom).length - 1;
+  });
+  const pictures = await inPictures(page, [messages(page).locator(".r").nth(at)], () =>
+    page.evaluate(async () => {
+      const room = document.getElementById("app");
+      for (let k = 1; k <= 20; k++) {
+        await new Promise(requestAnimationFrame);
+        room?.style.setProperty("width", `${390 - k * 7}px`, "important");
+      }
+    }),
+  );
+  const tops = pictures.map(([one]) => Math.round(one?.top ?? 0));
+  expect(new Set(tops).size, tops.join()).toBe(1);
+});
+always("another size comes right when everything is at rest again", async (page) => {
+  await scrollUp(page, 1234);
+  for (let after = 80; after <= 130; after += 5) {
+    await keeps(page, () => roomIs(page, [500, 844], after), 0);
+  }
 });
 
 /**

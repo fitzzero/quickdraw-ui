@@ -119,6 +119,47 @@ export const seenIn = (page: Page): Promise<readonly Seen[]> =>
       return isWhole ? [{ at, says: row.innerText, clip: { x, y, width, height } }] : [];
     });
   });
+interface Edges {
+  readonly top: number;
+  readonly bottom: number;
+}
+type Watching = Window & { pictures: Edges[][] };
+/**
+ * Does something, and says where these elements were in each picture meanwhile. It's the picture that counts: between two of
+ * them, a browser can know of another size of the window already, and nobody sees anything of that.
+ */
+export async function inPictures(
+  page: Page,
+  all: readonly Locator[],
+  does: () => Promise<unknown>,
+): Promise<readonly (readonly Edges[])[]> {
+  const elements = await Promise.all(all.map((one) => one.elementHandle()));
+  await page.evaluate((watched) => {
+    const pictures: Edges[][] = [];
+    Object.assign(window, { pictures });
+    const look = (): void => {
+      // It says where they stand once everybody has done what they do before the next picture.
+      const observer = new IntersectionObserver((seen) => {
+        pictures.push(seen.map(({ boundingClientRect: { top, bottom } }) => ({ top, bottom })));
+        observer.disconnect();
+      });
+      watched.forEach((one) => one && observer.observe(one));
+      if ((window as unknown as Watching).pictures === pictures) {
+        requestAnimationFrame(look);
+      }
+    };
+    requestAnimationFrame(look);
+  }, elements);
+  await does();
+  await drawn(page, 3);
+  const pictures = await page.evaluate(() => {
+    const { pictures: found } = window as unknown as Watching;
+    Object.assign(window, { pictures: undefined });
+    return found;
+  });
+  expect(pictures.length).toBeGreaterThan(2);
+  return pictures;
+}
 /**
  * Does something. In no picture after it, a message that one has seen as a whole stands anywhere else, and it looks the
  * same.
@@ -128,30 +169,11 @@ export async function keeps(page: Page, does: () => Promise<unknown>, nth = 1): 
   expect(found, "one sees a message").toBeDefined();
   const { at, clip } = found as Seen;
   const before = await page.screenshot({ clip });
-  const row = await messages(page).locator(".r").nth(at).elementHandle();
-  await page.evaluate((element) => {
-    const places: number[] = [];
-    Object.assign(window, { places });
-    const look = (): void => {
-      // After the picture, when everybody has done what they do before it.
-      setTimeout(() => places.push(element?.getBoundingClientRect().y ?? Number.NaN));
-      if ((window as unknown as { places: number[] }).places === places) {
-        requestAnimationFrame(look);
-      }
-    };
-    look();
-  }, row);
-  await does();
-  await drawn(page, 3);
-  const places = await page.evaluate(() => {
-    const { places: all } = window as unknown as { places: number[] };
-    Object.assign(window, { places: undefined });
-    return all;
-  });
-  expect(places.length).toBeGreaterThan(2);
-  for (const y of places) {
-    expect(y).toBeCloseTo(clip.y, 1);
-  }
+  const row = messages(page).locator(".r>*").nth(at);
+  const pictures = await inPictures(page, [row], does);
+  expect(pictures.map(([one]) => Math.round((one?.top ?? 0) * 10) / 10)).toEqual(
+    pictures.map(() => Math.round(clip.y * 10) / 10),
+  );
   await expectSame(page, test.info(), { html: before, engine: await page.screenshot({ clip }) });
 }
 /** Whether one sees the last message, whole, and right above the lower edge of the list. */

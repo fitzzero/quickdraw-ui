@@ -22,6 +22,8 @@ const NOTHING: Moved = { went: new Set(), came: new Set() };
 
 /** What one sees in every box that one has scrolled, as it was when this was made. */
 export class Sight {
+  /** In a smaller window, something that it has held on to is out of sight by now. */
+  isOut = false;
   private readonly twin: Twin;
   private readonly views: readonly {
     readonly scroller: Scroller;
@@ -55,6 +57,7 @@ export class Sight {
       const [thing, before = 0] = seen.find(([one]) => isStill(one)) ?? [];
       if (thing) {
         scroller.goTo(scroller.by + scroller.from(thing) - before);
+        this.isOut ||= before >= scroller.long;
       }
     }
   }

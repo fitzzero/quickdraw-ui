@@ -10,6 +10,11 @@ export class Rest {
   /** Nothing has changed since somebody looked. */
   private isFresh = false;
   private soon: ReturnType<typeof setTimeout> | undefined;
+  /** Whether the page has another size already, and only hears of that with the next picture. */
+  private readonly isResized: () => boolean;
+  constructor(isResized: () => boolean) {
+    this.isResized = isResized;
+  }
   /** Something has changed. When somebody has scrolled, what they saw before that is of no use any more. */
   wait(twin: Twin, hasScrolled = false): void {
     this.isFresh = false;
@@ -18,6 +23,11 @@ export class Rest {
     }
     clearTimeout(this.soon);
     this.soon = setTimeout(() => {
+      if (this.isResized()) {
+        // Everything has been pushed by that, and nobody has seen it there. So what one saw before still counts.
+        this.wait(twin);
+        return;
+      }
       this.sight = new Sight(twin);
       this.isFresh = true;
     }, SOON);
@@ -26,8 +36,12 @@ export class Rest {
   get now(): Sight | undefined {
     return this.isFresh && this.sight?.isStill ? this.sight : undefined;
   }
-  hold(): void {
+  hold(twin: Twin): void {
     this.sight?.hold();
+    if (this.sight?.isOut) {
+      // From now on, it's something that one still sees. Lines can break elsewhere in between.
+      this.sight = new Sight(twin);
+    }
   }
   end(): void {
     clearTimeout(this.soon);
