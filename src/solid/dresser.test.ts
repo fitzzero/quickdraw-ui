@@ -32,7 +32,7 @@ const skin = dress(Page, {
       hover: { fill: GRAY, rises: 4, leans: 3, ms: 100 },
       press: { rises: -3, leans: 8 },
     },
-    toggle: { edge: GRAY, thick: 3, hover: { rises: 1 }, press: { rises: -2 } },
+    toggle: { fill: WHITE, edge: GRAY, thick: 3, hover: { rises: 1 }, press: { rises: -2 } },
     picture: { fill: WHITE, thick: 4, press: { rises: -6 } },
   },
   many: { fill: WHITE, thick: 6, hover: { rises: 5, leans: 3 } },
@@ -187,9 +187,11 @@ it("lets the knob of a switch stand on its track, and go in while somebody press
     const shapes = new Shapes();
     carpenter.begin(time, false);
     carpenter.open(part);
-    carpenter.knob(part, cell, { x: 3, y: 10, wide: 14, high: 14 }, shapes);
-    // Its shadow and its light are one shape each.
-    const shape = Array.from({ length: shapes.count }, (_, k) => k).find((k) => k % 2 === 0) ?? 0;
+    const track = { x: 0, y: 7, wide: 36, high: 20 };
+    carpenter.toggle(part, cell, { track, knob: { x: 3, y: 10, wide: 14, high: 14 } }, shapes);
+    // The track comes first, and has no side. A box takes two shapes.
+    expect(read(shapes, 0)[THICK]).toBe(0);
+    const shape = 2;
     return [shapes.floats[shape * 10 + 1], read(shapes, shape)[THICK]];
   };
   expect(see(0)).toEqual([9, 3]);

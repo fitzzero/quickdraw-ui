@@ -1,6 +1,6 @@
 // What a dressed box says in CSS. That it looks like what the engine draws is for browser/garden.spec.ts.
 import { expect, it } from "vitest";
-import { button, column, drawing, field, picture, row, screen, text } from "#draw/index";
+import { button, column, drawing, field, picture, row, screen, text, toggle } from "#draw/index";
 import { prepare } from "#engine/page";
 import { asLook, dress } from "#flesh/dress";
 import { bones } from "#skin/bones";
@@ -16,6 +16,7 @@ const Page = drawing({
     Card: row.many({ Name: text }),
     List: column.scrolls({ Hint: text("Hi") }),
     Name: field("Name"),
+    Mute: toggle("Mute"),
   }),
 });
 const { paper, words } = asLook(bones);
@@ -138,4 +139,34 @@ it("puts dots on what the page lies on", () => {
   expect(all).toContain(
     "background:radial-gradient(circle,#444444ff 1px,transparent 2px) 0 0/28px 28px,linear-gradient(to bottom,#111111ff,#222222ff,#333333ff) #222222ff",
   );
+});
+
+it("says about a switch what its track, its knob and its words look like, in each state", () => {
+  const rules = rulesOf("Mute", {
+    kinds: {
+      toggle: {
+        ...{ line: 1, fill: 0x111111ff, edge: 0x222222ff },
+        press: { fill: 0x333333ff },
+        on: { fill: 0x444444ff, edge: 0x555555ff, ink: 0x666666ff },
+        off: { edge: 0x777777ff },
+      },
+    },
+  });
+  const all = (when = ""): readonly (string | undefined)[] =>
+    ["", "::before", "::after"].map((part) => saysOf(rules, `${when}${part}`));
+  const [own, track, knob] = all();
+  expect(own).toMatch(/transition:.*transition-duration:140ms/);
+  expect(track).toContain("background-color:#111111");
+  expect(knob).toContain("background:#222222");
+  // Holding it down is one thing, and being on another one.
+  const [quick, held, heldKnob] = all(":where(:active)");
+  expect(quick).toContain("transition-duration:70ms");
+  expect(held).toContain("background-color:#333333");
+  expect(heldKnob).toContain("background:#222222");
+  const [inked, on, onKnob] = all(":where([aria-current],[aria-pressed=true],[aria-checked=true])");
+  expect(inked).toContain("color:#666666");
+  expect(on).toMatch(/background-color:#444444.*#555555/);
+  expect(onKnob).toContain("background:#555555");
+  expect(all(":where(:disabled)")[2]).toContain("background:#777777");
+  expect(rules.join("")).toMatch(/::before,\.b\d+::after\{transition:inherit\}/);
 });

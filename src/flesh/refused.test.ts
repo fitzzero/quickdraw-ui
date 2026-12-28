@@ -82,6 +82,17 @@ it("refuses an order of all boxes, and a kind that no drawing knows", () => {
   expect(card).toContain(`Property '"card: a look has no such word`);
 });
 
+it("says what a look calls a word of a skin", () => {
+  const PRESS = "in a look, that is press: { fill: … }, or on: { fill: … } for a switch that is on";
+  const [pressed, isThere] = say("Question: { ink: 255, pressed: 255 },", BOXES);
+  expect(pressed).toContain(`Property '"pressed: ${PRESS}"' is missing in type`);
+  expect(isThere).toBe(true);
+  // Alone in its box, TypeScript finds it by itself.
+  expect(say("Question: { pressed: 255 },", BOXES)[0]).toContain("Did you mean to write 'press'?");
+  const [ground] = say("ground: 255,", "\n  paper: {");
+  expect(ground).toContain(`"ground: in a look, that is behind: { fill: … }, beside paper"`);
+});
+
 it("says where a word about letters belongs", () => {
   const [caps] = say("caps: true,", "\n    title: {");
   expect(caps).toContain(`Property '"caps: it's about letters, so it belongs into words"'`);

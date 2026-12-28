@@ -23,6 +23,9 @@ function plainly(says: string): string {
   const why = /^(?:font|size|weight|track|caps)$/.test(word ?? "")
     ? "it's about letters, so it belongs into words"
     : "a look has no such word, because it can't touch the bones";
+  if (word === "pressed") {
+    return "pressed: in a look, that is press: { fill: … }, or on: { fill: … } for a switch that is on";
+  }
   return own ?? (word === undefined ? (says.split("\n")[0] as string) : `${word}: ${why}`);
 }
 /** With a digit too many or too few, a color is another one. The compiler only sees that it's a number. */

@@ -188,14 +188,20 @@ it("leaves a picture and a box that scrolls where they are when somebody presses
 });
 
 it("draws the knob of a switch the same way, but for one that nobody can use", () => {
-  const rule = saysOf(dress(Page, LOOK), "Loud", ":not(:disabled)::after");
-  expect(rule).toContain("translate:0 -1px");
-  expect(colors(page)).toMatch(
-    new RegExp(`\\.b${idOf("Loud")}:not\\(:disabled\\)::after\\{[^}]*--qd-side:[^;}]*0 5px 0 #`),
-  );
-  expect(colors(page)).not.toMatch(
-    new RegExp(`\\.b${idOf("Loud")}:disabled::after\\{[^}]*box-shadow`),
-  );
+  const skin = dress(Page, {
+    ...LOOK,
+    kinds: { toggle: { ...THICK, edge: 0x808080ff, press: { rises: -2 }, on: { fill: 0xff } } },
+  });
+  const knob = (where = ""): string => saysOf(skin, "Loud", `${where}::after`);
+  expect(knob()).toContain("translate:0 -1px");
+  expect(knob()).toMatch(/--qd-side:[^;}]*0 5px 0 #/);
+  // It goes in while somebody presses, and its side gets shorter by that. One that is on stands out again.
+  expect(knob(":where(:active)")).toMatch(/--qd-side:[^;}]*0 3px 0 #.*transform:translateY\(2px\)/);
+  const on = ":where([aria-current],[aria-pressed=true],[aria-checked=true])";
+  expect(knob(on)).toMatch(/--qd-side:[^;}]*0 5px 0 #.*transform:none/);
+  expect(knob(":where(:disabled)")).toMatch(/box-shadow:none;translate:none;transform:none/);
+  // Its track lies flat.
+  expect(saysOf(skin, "Loud", "::before")).not.toContain("--qd-side");
 });
 
 it("has nothing of its element in the sizes and colors of a page, and a flat look has none of it", () => {
