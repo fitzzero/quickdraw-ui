@@ -142,9 +142,11 @@ Phone: screen, 390 x 844
 it("says where a part used again comes from, and leads there", () => {
   const surface = surfaceWith(`Landing: screen, 1280 x 800, row
   Sidebar: 240 wide
-    Chats: link
+    Chats: link, only in signed in
+    Sign in: link, only in signed out
 Phone: screen, 390 x 844
   Menu: same as Landing.Sidebar
+  Out: same as Landing.Sidebar, as signed out
 Other: same as Phone
 `);
   surface.pick("Phone.Menu");
@@ -159,6 +161,8 @@ Other: same as Phone
   expect(goThere(surface).isAway).toBe(true);
   surface.pick("Other");
   expect(nameOfPicked(surface, "Other").also).toEqual(["same", "as", "Phone"]);
+  surface.pick("Phone.Out");
+  expect(nameOfPicked(surface, "Out").also).toEqual(["same", "as on", "Landing, signed out"]);
 });
 
 it("shares one place with everything else that comes and goes in a narrow window", () => {

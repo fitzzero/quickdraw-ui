@@ -3,7 +3,7 @@ import { expect, type Locator } from "playwright/test";
 import type { Dice } from "#board/robot";
 import type { Change } from "#bones/act";
 import { readText } from "#bones/text";
-import { entries } from "#bones/tree";
+import { entries, isForPages } from "#bones/tree";
 import type { Board } from "./board";
 
 export type Point = readonly [x: number, y: number];
@@ -38,7 +38,7 @@ const KINDS = [
   ...(["type", "key", "back", "bar", "bar", "space", "zoom", "dot", "dot", "arrow"] as const),
   ...(["word", "word", "talk", "talk", "state", "state", "state"] as const),
   ...(["edit", "edit", "edit", "several", "several", "try", "try"] as const),
-  ...(["carry", "carry"] as const),
+  ...(["carry", "carry", "look"] as const),
 ];
 type Kind = (typeof KINDS)[number];
 const WORDS = [
@@ -171,7 +171,7 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
 }
 /** What takes more than one step by itself. */
 const OTHERS = {
-  ...{ zoom, word: say, state: turn, edit, several, try: open, carry },
+  ...{ zoom, word: say, state: turn, edit, several, try: open, carry, look: pullLook },
   talk: (board: Board, dice: Dice) => pressAny(board.part("board").locator(TALKS), dice),
 } as const;
 /** Any tool, but as often as not it stays the one that it is. */
@@ -363,6 +363,23 @@ async function carry(board: Board, dice: Dice, _from: Point, to: Point): Promise
   const [box] = (await board.hold(path)) ?? [];
   if (box && isIn(board, box)) {
     await board.pull(box, to, 3);
+  }
+}
+/** Pulls the first look of any part out of its place beside it. When something else stands there, it's a pull as any other. */
+async function pullLook(board: Board, dice: Dice, _from: Point, to: Point): Promise<void> {
+  await select(board);
+  const parts = readText((await board.kept()).text).tree.boxes.filter(isForPages);
+  const { name } = dice.pick(parts) ?? {};
+  if (name === undefined) {
+    return;
+  }
+  if (!(await board.hold(name))) {
+    await board.look(name);
+  }
+  const { x, y, wide, high } = await board.where(name);
+  const look = [x + wide * 1.2, y + high * 0.2] as const;
+  if (isIn(board, look)) {
+    await board.pull(look, to, 3);
   }
 }
 /** Whether a point is in the window, and not at its edge or below the bar. */

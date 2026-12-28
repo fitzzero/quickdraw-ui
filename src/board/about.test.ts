@@ -18,7 +18,7 @@ import {
 import { flagged, inRow, lined } from "#board/adjust-how";
 import { canStandAt, filled, placed, type Spot } from "#board/adjust-place";
 import { sized } from "#board/adjust-size";
-import { asExample, onlyIn } from "#board/adjust-state";
+import { asExample, onlyIn, shownAs } from "#board/adjust-state";
 import { become } from "#board/become";
 import { MEANS, pageOf } from "#board/fixture";
 import { type Laid, layPage } from "#board/lay";
@@ -360,6 +360,64 @@ it("makes an example of what a box says, and back, and no name is made of that",
   expect(lineOf(none, "Gold")).toBe("Gold: text");
   expect(about(none, `${words}.Gold`).example).toMatchObject({ isOn: false, isOff: true });
   expect(asExample(none, `${words}.Gold`)).toEqual([]);
+});
+const PARTS = `Page: screen, 900 x 600, row
+  Side: same as Side
+  Bar: same as Bar
+  Main: rest
+Side: 240 wide
+  Chats: rest
+    Chat: link, many, only in filled
+    Gray: 20 high, many, only in loading
+    None: text, only in empty
+  You
+    Me: button, only in signed in
+    Sign in: button, only in signed out
+    Wait: text "One moment", only in loading
+    Still: text "Still here", only in loading, only in slow
+Bar: 40 high
+`;
+it("says in which states one always sees a part, and takes another one", () => {
+  const laid = pageOf(PARTS);
+  const states = ["filled", "loading", "empty", "signed in", "signed out", "slow"];
+  const shows = (now: Laid): readonly string[] =>
+    (about(now, "Page.Side").shows ?? []).flatMap((one) => (one.isOn ? [one.state] : []));
+  expect(about(laid, "Page.Side").shows?.map(({ state }) => state)).toEqual(states);
+  expect(shows(laid)).toEqual([]);
+  // A part without states has nothing to choose, and neither has any other box.
+  expect([about(laid, "Page.Bar").shows, about(laid, "Page.Main").shows]).toEqual([
+    undefined,
+    undefined,
+  ]);
+  let now = laid;
+  for (const [press, line] of [
+    ["signed out", "Side: same as Side, as signed out"],
+    // That one is about the chats, so both of them hold.
+    ["empty", "Side: same as Side, as signed out, as empty"],
+    // And that one is about both, so it takes the place of both.
+    ["loading", "Side: same as Side, as loading"],
+    ["slow", "Side: same as Side, as loading, as slow"],
+    ["loading", "Side: same as Side, as slow"],
+    ["signed in", "Side: same as Side, as signed in"],
+    ["signed in", "Side: same as Side"],
+    ["filled", "Side: same as Side, as filled"],
+    ["", "Side: same as Side"],
+  ] as const) {
+    now = after(now, shownAs(now, "Page.Side", press));
+    expect(lineOf(now, "Side")).toBe(line);
+  }
+  expect(shownAs(now, "Page.Side", "")).toEqual([]);
+  expect(shownAs(now, "Page.Main", "empty")).toEqual([]);
+});
+it("goes on saying a state that nobody draws any more, so that one can take it away", () => {
+  const { tree } = pageOf(PARTS.replace("same as Side\n", "same as Side, as signed out\n"));
+  const { tree: next } = change(tree, [{ do: "remove", box: "Side.You.Sign in" }]);
+  const laid = layPage(next, "Page", MEANS);
+  const lost = about(laid, "Page.Side").shows?.at(-1);
+  expect(lost).toEqual({ state: "signed out", isOn: true, isLost: true });
+  expect(lineOf(after(laid, shownAs(laid, "Page.Side", "signed out")), "Side")).toBe(
+    "Side: same as Side",
+  );
 });
 it("does whatever one can choose, for each box of a page", () => {
   const { tree } = pageOf(PAGE);

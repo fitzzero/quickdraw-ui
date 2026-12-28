@@ -9,7 +9,7 @@ import type { Item } from "#web/board/bar";
 import type { Field } from "#web/board/field";
 import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
-import { goToPart, partOfPicked } from "#web/board/uses";
+import { goToPart, partOfPicked, statesOfPart } from "#web/board/uses";
 
 /** The selected box on its page, with the facts of the part that it repeats, and what one knows about its states. */
 function pickedOn(surface: Surface): { readonly cell: Cell; readonly given?: Given } | undefined {
@@ -80,12 +80,13 @@ export function manyOfPicked(surface: Surface): Item {
 
 // --- a part used again
 
-/** The name of the selected box, and where the same one stands. */
+/** The name of the selected box, where the same one stands, and in which state one always sees it here. */
 export function nameOfPicked(surface: Surface, says: string): Pick<Item, "says" | "also"> {
   const part = partOfPicked(surface);
   const [page = "", ...inside] = part?.split(".") ?? [];
   const how = inside.length > 0 ? "as on" : "as";
-  return { says, ...(part !== undefined && { also: ["same", how, page] }) };
+  const what = [page, ...statesOfPart(surface)].join(", ");
+  return { says, ...(part !== undefined && { also: ["same", how, what] }) };
 }
 /** A narrow window only has room for the sign. */
 export function goThere(surface: Surface): Item {
