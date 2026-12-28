@@ -368,12 +368,15 @@ export class Stage {
   }
   /** Boxes go to where they belong. While a hand is down, that's where they would be after it. */
   private glide(passed: number): boolean {
-    const { sheets, act, showing } = this.surface;
+    const { sheets, act, showing, playing } = this.surface;
+    // As with the view: only a step of a walk is one picture. On the board, the bar of what is selected goes to its box with
+    // the picture after this one. Without that, it would lie over the box, and nobody could take it.
+    const isAtOnce = playing !== undefined && passed === Number.POSITIVE_INFINITY;
     let isMoving = false;
     for (const sheet of sheets.all) {
       const ghost = showing?.ghosts.find(({ page }) => page === sheet.name);
       sheet.glide.follow(ghost?.laid ?? sheet.laid, ghost);
-      isMoving = sheet.glide.step(passed) || isMoving;
+      isMoving = (sheet.glide.step(passed) && !isAtOnce) || isMoving;
       isMoving = (!act && goTo(sheet, passed)) || isMoving;
     }
     this.surface.isMoving = isMoving || act !== undefined;
