@@ -61,14 +61,13 @@ export class Carpenter extends Tailor {
     const { [THICK]: thick = 0 } = all;
     return thick > 0 ? all.map((one, k) => (k === THICK ? -thick : one)) : super.covered(all);
   }
-  /** It stands on its track, and goes into that while somebody presses. */
-  knob(part: Part, cell: Cell, rect: Rect, shapes: Shapes): void {
+  /** It stands on its track, and goes into that while somebody presses. One that nobody can use lies in it. */
+  protected override knob(cell: Cell, rect: Rect, to: Settled, all: Numbers, shapes: Shapes): void {
     const { place, look } = cell;
-    const to = this.stateOf(part, cell);
-    if (!to) {
+    if (to === look.states?.off) {
+      super.knob(cell, rect, to, all, shapes);
       return;
     }
-    const [all] = super.now(part, cell, to);
     // One that is on stands out as far as one that is off.
     const rises = to === look.states?.on ? 0 : this.comes(all, to)[0];
     const { 3: edge = 0, [THICK]: thick = 0 } = all;

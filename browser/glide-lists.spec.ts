@@ -118,7 +118,10 @@ test("a row goes into the other list and back, and on its way it lies over all o
     for (let time = 0; time < TAKES; time += 16) {
       await page.clock.runFor(16);
       const y = await topOf(page, "Ada");
-      expect((await lookAt(y)).equals(looks), `${time} ms after ${from}`).toBe(true);
+      // For a moment, Firefox can go on showing the picture before. Time stands still here, so a wrong one would stay wrong.
+      await expect
+        .poll(async () => (await lookAt(y)).equals(looks), `${time} ms after ${from}`)
+        .toBe(true);
       for (const at of [y + 3, y + 46]) {
         await page.mouse.click(200, at);
         crossed.push(...(await pressed(page)));

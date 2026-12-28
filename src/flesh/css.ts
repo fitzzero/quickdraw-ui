@@ -4,7 +4,16 @@ import { isUsed } from "#bones/tree";
 import type { Css } from "#engine/flesh";
 import { canBePressed, type Cell, hasOffInk, isFace, isScroller } from "#engine/page";
 import { flatOf, seenOf } from "#flesh/numbers";
-import type { Color, Full, Paper, Run, Settled, Shine, States } from "#skin/skin";
+import {
+  type Color,
+  type Full,
+  type Paper,
+  type Run,
+  type Settled,
+  type Shine,
+  type States,
+  SWITCH,
+} from "#skin/skin";
 import { css } from "#twin/color";
 import { hintOf, ITSELF, offOf } from "#twin/off";
 import { SHOWS } from "#twin/shown";
@@ -139,6 +148,8 @@ function statesOf(cell: Cell, states: States): readonly When[] {
   ];
 }
 const ON = "[aria-current],[aria-pressed=true],[aria-checked=true]";
+const runsIn = (states: readonly (Settled | undefined)[]): boolean =>
+  states.some((state) => state && isRun(state.fill));
 
 const boxRules = (me: string, cell: Cell, more: More, gliding: string): string => {
   const { look, box, holds } = cell;
@@ -148,9 +159,7 @@ const boxRules = (me: string, cell: Cell, more: More, gliding: string): string =
   }
   const { rest, hover, press, off, ms: times } = states;
   const others = statesOf(cell, states).filter(({ state }) => state !== undefined);
-  const isRunning = [rest, ...others.map(({ state }) => state)].some(
-    (state) => state && isRun(state.fill),
-  );
+  const isRunning = runsIn([rest, ...others.map(({ state }) => state)]);
   const canShow = isFace(cell);
   const isApart = isScroller(cell) || canShow;
   const way: Way = { look, isRunning, isApart, hasWords: !holds, more };
@@ -175,6 +184,43 @@ const boxRules = (me: string, cell: Cell, more: More, gliding: string): string =
     box.kind === "field" && !holds && hasOffInk(cell)
       ? rule(hintOf(`${me}${offOf(cell)}`, cell), [`color:${css(off.ink)}`])
       : "",
+  ].join("");
+};
+/** What the knob of a switch says in each of its states. It has the color of the edge around its track. */
+export type Knob = (look: Full) => (state: Settled) => readonly string[];
+export const flatKnob = ({ edge }: Settled): readonly string[] => [
+  `background:${css(flatOf(edge))}`,
+];
+/**
+ * A switch has no box around it. What a look says about it is about its track, its knob and its words, and all three glide
+ * together.
+ */
+const switchRules = (me: string, cell: Cell, knob: Knob, gliding: string): string => {
+  const { look } = cell;
+  const { states } = look;
+  if (!states) {
+    return "";
+  }
+  const { rest, hover, press, ms: times } = states;
+  const others = statesOf(cell, states).filter(({ state }) => state !== undefined);
+  const track: Way = {
+    look: { line: look.line, round: SWITCH.high / 2, states },
+    isRunning: runsIn([rest, ...others.map(({ state }) => state)]),
+    ...{ isApart: false, hasWords: false, more: FLAT },
+  };
+  const knobIn = knob(look);
+  const all = (where: string, state: Settled, more: readonly string[] = []): string =>
+    rule(`${me}${where}`, [`color:${css(state.ink)}`, ...more]) +
+    rule(`${me}${where}::before`, saysOf(state, track)) +
+    rule(`${me}${where}::after`, knobIn(state));
+  const canGlide = (hover ?? press) !== undefined;
+  return [
+    all("", rest, canGlide ? [gliding, taking(times[0])] : []),
+    canGlide ? rule(`${me}::before,${me}::after`, ["transition:inherit"]) : "",
+    ...others.map(({ is, state = rest, ms, needsMouse }) => {
+      const says = all(`:where(${is})`, state, ms === undefined ? [] : [taking(ms)]);
+      return needsMouse ? `@media(hover:hover){${says}}` : says;
+    }),
   ].join("");
 };
 /** Only the edge of a box, over what lies in it. `isAnew` says that it had another one before. */
@@ -205,13 +251,15 @@ const KNOWN = [
   ),
   ".qd.still *{transition:none}",
 ].join("\n");
+const FLAT: More = () => [[], [], []];
 /** `moves` is what else glides from one state of a box to another, beside its colors and shadows. */
-export const cssWith = (more: More, moves: readonly string[] = []): Css => {
+export const cssWith = (more: More, knob: Knob, moves: readonly string[] = []): Css => {
   const gliding = glidingWith(moves);
   return {
     behind: (paper) => behindRule(paper),
     box: (me, cell) => boxRules(me, cell, more, gliding),
+    toggle: (me, cell) => switchRules(me, cell, knob, gliding),
     before: KNOWN,
   };
 };
-export const CSS = cssWith(() => [[], [], []]);
+export const CSS = cssWith(FLAT, () => flatKnob);

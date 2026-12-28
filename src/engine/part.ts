@@ -209,7 +209,7 @@ class Drawing {
     const { fill: own, edge, ink: flat } = colorsOf(part, cell);
     let ink = flat;
     if (box.kind === "toggle" && !holds) {
-      this.toggle(cell, isOff(cell, part.given[at]));
+      ink = this.toggle(cell, flat);
     } else if (pen.dresser && !look.crossed) {
       ink = pen.dresser.box(part, cell, this.rectOf(at), shapes);
     } else {
@@ -263,26 +263,31 @@ class Drawing {
     return around && fill % 256 < 255 ? this.below(around) : fill;
   }
   /** Its switch. The words beside it are written like all others, and lie on the box that it's in. */
-  private toggle(cell: Cell, isDead: boolean): void {
+  private toggle(cell: Cell, ink: Color): Color {
     const { at, look, place } = cell;
     const { x, y, high } = this.rectOf(at);
     const { shapes } = this.drawn;
-    const isTurned = isOn(cell, this.part.given[at]);
+    const { dresser } = this.pen;
+    const given = this.part.given[at];
+    const isTurned = isOn(cell, given);
     const top = y + (high - SWITCH.high) / 2;
-    const { fill: empty, edge } = isDead ? look.off : look;
-    const fill = isTurned && !isDead ? look.pressed : empty;
-    const whole = { x, y: top, wide: SWITCH.wide, high: SWITCH.high };
-    this.slab(cell, whole, { place, fill, edge, line: look.line, round: SWITCH.high / 2 });
+    const track = { x, y: top, wide: SWITCH.wide, high: SWITCH.high };
     const size = SWITCH.high - KNOB * 2;
     const left = isTurned ? SWITCH.wide - size - KNOB : KNOB;
     const knob = { x: x + left, y: top + KNOB, wide: size, high: size };
-    const { dresser } = this.pen;
-    if (dresser?.knob && !isDead) {
-      dresser.knob(this.part, cell, knob, shapes);
-    } else {
-      shapes.box(knob, { place, fill: edge, round: size / 2 });
+    if (dresser) {
+      const own = dresser.toggle(this.part, cell, { track, knob }, shapes);
+      shapes.height = this.heights.foot[at] ?? 0;
+      return own;
     }
+    // On a board, there's nobody who draws more than flat colors, also when the look has them.
+    const isDead = isOff(cell, given);
+    const { fill: empty, edge } = isDead ? look.off : isTurned && look.states ? look.on : look;
+    const fill = isTurned && !isDead && !look.states ? look.pressed : empty;
+    this.slab(cell, track, { place, fill, edge, line: look.line, round: SWITCH.high / 2 });
+    shapes.box(knob, { place, fill: edge, round: size / 2 });
     shapes.height = this.heights.foot[at] ?? 0;
+    return ink;
   }
 }
 /** The room around the knob of a switch. */
