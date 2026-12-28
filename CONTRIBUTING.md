@@ -40,7 +40,7 @@
 | `src/web/lab`   | The lab in the browser: a list, some switches and the looks. All but the looks is a drawing. |
 | `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, small apps, and test pages.      |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                       |
-| `scripts`       | Sizes, how fast boards, lists and looks are, pictures, checks, the log and the public page. |
+| `scripts`       | Sizes, the speed of boards, lists and looks, pictures, checks, the log and the public page.  |
 | `changes`       | What the next release changes for an app, in one file for each pull request.                 |
 | `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                     |
 | `docs`          | The pages for whoever uses the package, each about one thing, and their pictures.            |
