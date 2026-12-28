@@ -48,10 +48,11 @@
     "test:browser": "playwright test --config browser/playwright.config.ts",
     "browsers": "playwright install",
     "size": "node scripts/size.ts",
+    "site": "node scripts/site.ts",
     "look": "bun scripts/look.ts",
     "pictures": "bun scripts/pictures.ts",
     "changes": "node scripts/changes.ts",
-    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run size",
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run size && bun run site",
     "postprepare": "husky && conveyor-skills link"
   },
   "devDependencies": {

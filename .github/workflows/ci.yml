@@ -52,6 +52,9 @@ jobs:
       # The summary of this job says how much larger or smaller each part got.
       - run: bun run size
 
+      # The public page. Only pages.yml sends it out, with a release.
+      - run: bun run site
+
   # The demo pages in Chrome, Firefox and Safari's engine: is a page the same page, whether the
   # browser lays it out and draws it, or our engine? Several machines share each of them, side by side.
   browser-shards:
