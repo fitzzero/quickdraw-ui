@@ -2,7 +2,7 @@
 // they follow a hand that is still down.
 import { expect, type Page, test } from "playwright/test";
 import { Board, quiet } from "./board";
-import { drawn, edit, layer, named } from "./editor";
+import { edit, layer, named } from "./editor";
 import { colorsAt, expectSame } from "./pictures";
 import { DESK, PHONE, type Point } from "./several";
 
@@ -151,7 +151,7 @@ for (const hand of ["the mouse", "a finger"]) {
     const from = await middleOf(board, "signed out");
     if (!isFinger) {
       await page.mouse.move(...from);
-      await expect(board.part("hint")).toContainText("puts it into a page");
+      await expect(board.part("tip")).toContainText("puts it into a page");
     }
     await board.down(from);
     const to = await board.spot("Welcome", 0.5, 0.6);
@@ -309,8 +309,11 @@ Bar: row, 72 high
   // A mouse that only goes over one shows that, and nothing comes of it.
   await page.mouse.move(1100, 700);
   await quiet(page);
-  const before = await drawn(page);
-  const isAsBefore = async (): Promise<boolean> => (await drawn(page)).equals(before);
+  const { x, y, wide, high } = await board.where("Magic.Bar");
+  const clip = { x: x + 4, y: y + 4, width: wide - 8, height: high - 8 };
+  const drawn = (): Promise<Buffer> => page.screenshot({ clip });
+  const before = await drawn();
+  const isAsBefore = async (): Promise<boolean> => (await drawn()).equals(before);
   await named(board, "signed out").hover();
   await expect.poll(isAsBefore).toBe(false);
   await page.mouse.move(1100, 700);

@@ -85,19 +85,28 @@ function forLook({ library, canDraw }: Surface): readonly Hint[] {
  * And without a keyboard, nobody has Shift.
  */
 export function hintsOf(surface: Surface): readonly Hint[] {
-  const { act, tools, isAdding, several, selected, pane, sheets, sentences } = surface;
+  const { act, tools, isAdding } = surface;
   if (!tools.isSelecting) {
     return tools.now.hints;
   }
   if (act || tools.now !== tools.chosen) {
     return act ? (act.hints ?? []) : tools.now.hints;
   }
+  const look = forLook(surface);
+  return isAdding ? TAPS : look.length > 0 ? look : withShift(surface);
+}
+function withShift({
+  tools,
+  several,
+  selected,
+  pane,
+  sheets,
+  sentences,
+}: Surface): readonly Hint[] {
   const hasShift = pane.wide >= WIDE && matchMedia("(pointer: fine)").matches;
-  if (isAdding || !hasShift) {
-    return isAdding ? TAPS : [];
-  }
   const isEmpty = sheets.all.length + sentences.all.length === 0;
-  const usual = selected === undefined && !isEmpty ? tools.now.hints : [];
-  const own = several.length > 0 ? MORE : forLook(surface);
-  return own.length > 0 ? own : usual;
+  if (!hasShift || (several.length === 0 && (selected !== undefined || isEmpty))) {
+    return [];
+  }
+  return several.length > 0 ? MORE : tools.now.hints;
 }

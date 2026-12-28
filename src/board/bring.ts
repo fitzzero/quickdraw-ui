@@ -41,8 +41,10 @@ export class Bringing {
       return undefined;
     }
     const held = handWith(laid.tree, taken);
-    if (rail) {
-      return this.beside(rail, entryAt(held.tree, held.path)?.box, carry.slack, isLate);
+    const found =
+      rail && this.beside(rail, entryAt(held.tree, held.path)?.box, carry.slack, isLate);
+    if (found) {
+      return found;
     }
     const reading = drop({ ...laid, tree: held.tree }, { ...carry, box: held.path });
     return reading && { ...reading, changes: forAll(held, reading.changes) };

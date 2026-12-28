@@ -59,7 +59,10 @@ export class Popup {
   isFor(owner: Element): boolean {
     return this.isOpen && this.owner === owner;
   }
-  /** `at` is a point of the window, or what it opens below. `isByHand` is false for a key: that one goes on in there. */
+  /**
+   * `at` is a point of the window, or what it opens below. `isByHand` is false for a key: that one goes on in there. With
+   * nothing in it, it doesn't open.
+   */
   open(
     says: string,
     all: readonly Option[],
@@ -68,6 +71,9 @@ export class Popup {
   ): void {
     const { element } = this;
     this.close();
+    if (all.length === 0) {
+      return;
+    }
     const { activeElement } = element.getRootNode() as ShadowRoot;
     this.before = activeElement instanceof HTMLElement ? activeElement : undefined;
     this.owner = owner;

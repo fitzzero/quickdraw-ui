@@ -55,7 +55,7 @@ export abstract class Hanging implements Act {
   protected abstract land(laid: Laid, hung: Hung): Reading | undefined;
   /** What else looks different then. */
   protected abstract beside(page: string, reading: Reading): readonly Ghost[];
-  /** What others hear of it. */
+  /** Others hear of this box, and nobody else can change it meanwhile. */
   protected abstract readonly box: string | undefined;
 
   /** Where it hangs, on the board. */

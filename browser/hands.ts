@@ -60,7 +60,7 @@ const TOOLS = [..."bbbbpputufiaacchvrgg"];
 const TALKS = ".talks, .pins button, .threads button:not([hidden], [hidden] *)";
 const WAYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 /** What one can press in the editor, and where one types. Some of its lines aren't there for every kind. */
-const EDITS = ".layer button:not([hidden], [hidden] *)";
+const EDITS = ".layer button:not([hidden], [hidden] *, :disabled)";
 const FIELDS = ".layer :is(input, textarea):not([hidden], [hidden] *)";
 /** Most of it is only words, but a number changes something in each of the fields. */
 const NUMBERS = ["0", "12", "120", "300", "9999", "empty", ""];
