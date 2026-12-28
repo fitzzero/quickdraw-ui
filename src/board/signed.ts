@@ -6,10 +6,11 @@ import { isIn } from "#bones/address";
 /** Whether a note says who it's from, or that it's a question. */
 const isSigned = ({ by, asks }: Note): boolean => by !== undefined || asks !== undefined;
 /** The same words there, with the name above these ones. Without one, they get the name of whoever sends them. */
-const signedAs = ({ id, says, on, at }: Note, { by, asks }: Partial<Note> = {}): Note => ({
+const signedAs = ({ id, says, on, at, step }: Note, { by, asks }: Partial<Note> = {}): Note => ({
   ...{ id, says },
   ...(on !== undefined && { on }),
   ...(at !== undefined && { at }),
+  ...(step && { step }),
   ...(by !== undefined && { by }),
   ...(asks && { asks }),
 });

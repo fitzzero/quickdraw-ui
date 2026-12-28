@@ -27,7 +27,7 @@ export interface Around {
   readonly onRoom: () => void;
 }
 export class Threads implements Talking {
-  covered = NOTHING;
+  private fitted = NOTHING;
   readonly pins: Pins;
   readonly corner: Corner;
   readonly view: ThreadPanel;
@@ -108,13 +108,20 @@ export class Threads implements Talking {
 
   // --- what one sees
 
+  /** While somebody walks through the drawing, the panel is away. After that, it's as it was. */
+  private get isResting(): boolean {
+    return this.surface.playing !== undefined;
+  }
+  get covered(): Covered {
+    return this.isResting ? NOTHING : this.fitted;
+  }
   /** Something about the threads is different now, or about the boxes. */
   refresh(): void {
     const { talks, view, corner, pins, surface, isOpen } = this;
     if (!talks) {
       return;
     }
-    if (isOpen && document.visibilityState === "visible") {
+    if (isOpen && !this.isResting && document.visibilityState === "visible") {
       talks.read();
     }
     if (this.asked !== undefined && !talks.isWaiting(this.asked)) {
@@ -161,7 +168,10 @@ export class Threads implements Talking {
   }
   /** On a phone, the panel stands above the keyboard, and never covers more than a part of what one sees. */
   private fit(): void {
-    const { isOpen, board, view } = this;
+    const { isOpen, board, view, isResting } = this;
+    if (isResting) {
+      return;
+    }
     let covered = NOTHING;
     if (isOpen && board.isNarrow) {
       const { high, low } = board.sheet;
@@ -171,8 +181,9 @@ export class Threads implements Talking {
     } else if (isOpen) {
       covered = { right: view.element.offsetWidth + EDGE, bottom: 0 };
     }
-    if (covered.right !== this.covered.right || covered.bottom !== this.covered.bottom) {
-      this.covered = covered;
+    const { fitted } = this;
+    if (covered.right !== fitted.right || covered.bottom !== fitted.bottom) {
+      this.fitted = covered;
       this.onRoom();
       if (this.isWriting) {
         keepInSight(this.surface, this.talks.draft.on.at(-1));
@@ -308,7 +319,7 @@ export class Threads implements Talking {
     const isElsewhere = isBusy || board.bars.isOpen || this.isTyping;
     // Whoever has selected something since then means that first.
     const isPicked = surface.selected !== undefined && surface.selected !== before;
-    if (isOpen && !this.hasFocus && !isElsewhere && !isPicked) {
+    if (isOpen && !this.isResting && !this.hasFocus && !isElsewhere && !isPicked) {
       this.close();
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -316,8 +327,9 @@ export class Threads implements Talking {
   }
   private slash(event: KeyboardEvent): void {
     const { key, ctrlKey, metaKey, altKey } = event;
-    const { surface, talks, isOpen } = this;
-    if (key !== "/" || ctrlKey || metaKey || altKey || this.isTyping || surface.act) {
+    const { surface, talks, isOpen, isResting } = this;
+    const isBusy = isResting || this.isTyping || surface.act !== undefined;
+    if (key !== "/" || ctrlKey || metaKey || altKey || isBusy) {
       return;
     }
     if (!isOpen) {

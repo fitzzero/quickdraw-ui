@@ -44,12 +44,14 @@ export {
 } from "#board/stroke";
 export type { States } from "#board/states";
 export { TalkRoom } from "#board/talk-room";
+export { type Step, stepsOf } from "#board/walk";
 export {
   alone,
   type Beside,
   type Hand,
   type MovedStroke,
   type Note,
+  type NoteStep,
   type Pin,
   type Sent,
   type Start,

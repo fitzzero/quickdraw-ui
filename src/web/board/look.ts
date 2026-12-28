@@ -54,10 +54,13 @@ function viewOf(
     view = next;
   }
 }
-/** Everything that lies on the board. There is none on an empty one. */
-function wholeOf(surface: Surface): View | undefined {
+/** Everything that lies on the board, but for the pages that aren't there yet. There is none on an empty one. */
+export function wholeOf(
+  surface: Surface,
+  isThere: (sheet: Surface["sheets"]["all"][number]) => boolean = () => true,
+): View | undefined {
   const { sheets, sentences, pane } = surface;
-  const all = sheets.all.map((sheet) => rectWithLooks(surface, sheet));
+  const all = sheets.all.filter(isThere).map((sheet) => rectWithLooks(surface, sheet));
   const pages = all.map(({ x, y, wide, high }) => ({ x, y: y - 30, wide, high: high + 30 }));
   const ids = sentences.all.map(({ id }) => id);
   const die = surface.die();

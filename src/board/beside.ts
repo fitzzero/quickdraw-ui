@@ -2,8 +2,9 @@
 // both use it).
 import { arrange } from "#board/arrange";
 import { MAX_PLACES } from "#board/check";
+import { followNote, mapNote, type Moved, now, onlyThere } from "#board/follow";
 import { nowSince, type StepSince } from "#board/since";
-import { type Moved, now, takeBack } from "#board/stroke";
+import { takeBack } from "#board/stroke";
 import type { Beside, Note, Who } from "#board/wire";
 import type { Change, Did } from "#bones/act";
 import { around, entryAt, isIn } from "#bones/address";
@@ -175,6 +176,7 @@ export function normalizeNote(note: Note, by?: Who): ActiveNote | undefined {
     ...(note.at !== undefined && { at: [note.at[0] || 0, note.at[1] || 0] as const }),
     ...(author !== undefined && { by: author }),
     ...(note.asks && { asks: true }),
+    ...(note.step && { step: note.step }),
   };
 }
 
@@ -250,12 +252,11 @@ export function moveBesideState(
   for (const [path, place] of nextPlaces) {
     places.set(path, place);
   }
+  const there = onlyThere(moved);
   for (const [id, note] of notes) {
-    if (note.on !== undefined) {
-      const to = now(note.on, moved);
-      if (to !== note.on) {
-        notes.set(id, { ...note, on: to });
-      }
+    const next = followNote(note, there);
+    if (next !== note) {
+      notes.set(id, next);
     }
   }
 }
@@ -297,7 +298,7 @@ function restoredNote(
   here: (path: string) => string,
   current: ActiveNote | undefined,
 ): Note | undefined {
-  const restored: Note = prev.on === undefined ? prev : { ...prev, on: here(prev.on) };
+  const restored = mapNote(prev, here);
   const canStand =
     restored.says === null || restored.on === undefined || Boolean(entryAt(afterTree, restored.on));
   return canStand && !isSame(current, normalizeNote(restored)) ? restored : undefined;

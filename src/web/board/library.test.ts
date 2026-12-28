@@ -369,3 +369,25 @@ it("never lies on anything, on 300 boards", () => {
   }
   expect(Math.min(count, crowded * 20)).toBeGreaterThan(1000);
 });
+
+it("rests while somebody walks through the drawing", () => {
+  const surface = open();
+  const count = rest(surface).length;
+  expect(count).toBeGreaterThan(1);
+  look(surface, "all");
+  const { goal } = surface;
+  const nothing = {
+    states: surface.states,
+    over: undefined,
+    looks: [""],
+    news: [],
+    later: new Set<string>(),
+  };
+  surface.play(nothing);
+  expect(rest(surface)).toEqual([]);
+  // The whole board is only what is drawn there. All looks stand at the right of that.
+  look(surface, "all");
+  expect(surface.goal?.x).toBeLessThan(goal?.x ?? 0);
+  surface.play(undefined);
+  expect(rest(surface).length).toBe(count);
+});

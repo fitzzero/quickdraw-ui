@@ -243,3 +243,22 @@ it("has its place while a page opens, and isn't there before that", () => {
   expect(opening).toEqual(open);
   expect(before).toEqual([open?.[0], [], open?.[2]]);
 });
+
+it("has no tab yet for what comes with a later step, and the others stand where they are", () => {
+  const tops = ["Home.Ask", "Home.Menu"];
+  const part = partOf({ wide: 390, high: 844 });
+  const sheet = { name: "Home", at: [0, 0] as const, tops, glide: { part, goal: { part } } };
+  const above = (later?: ReadonlySet<string>): readonly Title[] => {
+    const board: Around = {
+      ...{ view: { x: 195, y: 422, zoom: 1 }, pane: PANE, sheets: { all: [sheet] } },
+      ...{ sentences: { from: () => [] }, playing: later && { later } },
+    };
+    return titlesOn(board, wideOf)[0] ?? [];
+  };
+  const all = above();
+  expect(all.map(({ words }) => words)).toEqual(["Home", "Ask", "Menu"]);
+  expect(above(new Set())).toEqual(all);
+  expect(above(new Set(["Home.Ask"]))).toEqual([all[0], all[2]]);
+  // What is in a box that isn't there isn't there either.
+  expect(above(new Set(["Home"]))).toEqual([]);
+});

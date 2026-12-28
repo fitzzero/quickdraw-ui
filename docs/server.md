@@ -60,6 +60,7 @@ function onStroke(sent: Sent, who: Who): Answer {
 - **Each thread points at boxes with pins of its own,** 1, 2, 3, and one sees those only while it's open. The server counts them, and lets them go along when a box gets another name or another place. It also says whose matter a thread is (`with`), so that only one agent answers.
 - **An agent asks something with a word that has `asks: true`.** The next word in that thread is the answer.
 - **A note at a box is what the drawing itself says,** for whoever builds it one day: `{ id, says: "Never works without a line", on: "Lesson.Save" }`. On the board it's a small folded corner, and a press reads it.
+- **A note with a `step` is one step of [the walk through the drawing](board.md#steps-to-walk-through).** It stands at no box and at no place.
 
 ## An agent at the board
 

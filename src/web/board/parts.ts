@@ -3,6 +3,7 @@ import { showThere } from "#board/alike";
 import { numberOf, rectOf } from "#board/lay";
 import { canLiftSome, elsewhereOf, liftAll, saysElsewhere } from "#board/lift-all";
 import { besideParts, notesIn } from "#board/parts-row";
+import { stepsThatStay } from "#board/walk";
 import { newNote } from "#web/board/changes";
 import type { AsPart } from "#web/board/layer";
 import { lyingOn } from "#web/board/lying";
@@ -23,7 +24,7 @@ export function makeParts(surface: Surface): void {
     wasThere ? [] : [{ name: part, ...sizeOf(surface, from) }],
   );
   const { places, notes } = besideParts(copy, lyingOn(surface), fresh, () => newNote(surface));
-  const said = [...(notes ?? []), ...notesIn(copy, moved)];
+  const said = [...(notes ?? []), ...notesIn(copy, moved), ...stepsThatStay(copy, changes)];
   const beside = { ...(places && { places }), ...(said.length > 0 && { notes: said }) };
   if (!surface.make(changes, beside, true)) {
     return;

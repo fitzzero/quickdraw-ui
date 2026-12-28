@@ -1,5 +1,7 @@
 // One press makes a part out of a box, another one lets other pages show it, and one goes from there to all of them.
 import { expect, it } from "vitest";
+import { asNotes } from "#board/fixture";
+import { type Moment, momentAt, type Step, stepsOf } from "#board/walk";
 import { writeText } from "#bones/text";
 import { Question } from "#web/board/asked";
 import { surfaceWith } from "#web/board/fixture";
@@ -178,6 +180,39 @@ it("takes along what somebody has said at a box that is in the part now", () => 
     Larger: "Card.Go",
     "Too far right": "Cart.Person",
   });
+});
+
+it("leaves a step at the box on its page, and at the arrows that begin or end there", () => {
+  const arrows = `
+Home.Card.Go -> Shop: opens
+Home.Foot -> Home.Card: shows
+Home.Card -> Cart: goes`;
+  const steps: readonly Step[] = [
+    { id: "a", n: 1, says: "A card.", shows: ["Home.Card"], looks: ["Home"] },
+    { id: "b", n: 2, says: "A button.", shows: ["Home.Card.Go"], looks: ["Home.Card"] },
+    { id: "c", n: 3, says: "Leads on.", shows: ["Home.Card.Go -> Shop", "Home.Foot -> Home.Card"] },
+    { id: "d", n: 4, says: "And on.", shows: ["Home.Card -> Cart"], looks: [""] },
+    { id: "e", n: 5, says: "Another one.", looks: ["Shop.Card.Go"] },
+  ];
+  const { surface } = open(TEXT + arrows, asNotes(steps));
+  const now = (): readonly Step[] => stepsOf(surface.copy.notes.values());
+  const momentOf = (k: number): Moment => momentAt(surface.copy.shown, now(), k);
+  surface.pick("Home.Card");
+  makeParts(surface);
+  expect(textOf(surface)).toContain("Card: same as Card");
+  expect(now().map(({ shows, looks }) => [shows, looks])).toEqual([
+    [["Home.Card"], ["Home"]],
+    [["Home.Card.Go"], ["Home.Card"]],
+    // An arrow begins in the part now, and one that comes from elsewhere still leads to the old place.
+    [["Card.Go -> Shop", "Home.Foot -> Home.Card"], undefined],
+    [["Card -> Cart"], [""]],
+    [undefined, ["Shop.Card.Go"]],
+  ]);
+  // All of that is on the board.
+  expect([0, 1, 2, 3, 4].map((k) => momentOf(k).news.length)).toEqual([1, 1, 2, 1, 0]);
+  expect(momentOf(1).looks).toEqual(["Home.Card"]);
+  surface.undo();
+  expect(now()).toEqual(steps);
 });
 
 it("goes from a box to its part, and from there to each page that shows it", () => {

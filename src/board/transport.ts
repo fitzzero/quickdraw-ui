@@ -2,8 +2,8 @@
 // through what others did on the board, and forward again through own steps as they stand now.
 import { fit } from "#board/fit";
 import { besideAfter } from "#board/beside";
-import { type MapAddress, mapChange, type Moved, now } from "#board/follow";
-import type { Beside } from "#board/wire";
+import { type MapAddress, mapChange, mapNote, type Moved, now } from "#board/follow";
+import type { Beside, Note } from "#board/wire";
 import type { Change, Did } from "#bones/act";
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
 import { type Answer, change } from "#bones/change";
@@ -169,6 +169,20 @@ export function sanitizeMappedChange(mapped: Change): Change | undefined {
   }
 }
 
+/** The same without the boxes that were to come and don't. */
+function withoutGone({ on, step, ...note }: Note): Note {
+  const there = (names: readonly string[]): readonly string[] =>
+    names.filter((name) => !isGone(name));
+  const { n, shows, looks } = step ?? { n: 0 };
+  return {
+    ...note,
+    ...(on !== undefined && !isGone(on) && { on }),
+    ...(step && {
+      step: { n, ...(shows && { shows: there(shows) }), ...(looks && { looks: there(looks) }) },
+    }),
+  };
+}
+
 export function transportBesideAt(
   at: number,
   beside: Beside,
@@ -185,17 +199,7 @@ export function transportBesideAt(
         return isGone(nextPath) ? [] : [[nextPath, spot] as const];
       })
     : undefined;
-  const notes = beside.notes?.map((note) => {
-    if (note.on === undefined) {
-      return note;
-    }
-    const on = map(note.on);
-    if (isGone(on)) {
-      const { on: _dropped, ...rest } = note;
-      return rest;
-    }
-    return { ...note, on };
-  });
+  const notes = beside.notes?.map((note) => withoutGone(mapNote(note, map)));
   return {
     ...(rawPlaces && { places: Object.fromEntries(rawPlaces) }),
     ...(notes && { notes }),

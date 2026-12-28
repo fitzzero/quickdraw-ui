@@ -184,3 +184,43 @@ describe("boxes that wait", () => {
     expect(next.part.isThere.every(Boolean)).toBe(true);
   });
 });
+
+describe("boxes that come with a later step of a walk", () => {
+  const later = new Set(["Home.Foot"]);
+  it("aren't there, with all that is in them, until it's their step", () => {
+    const glide = new Glide(AFTER);
+    expect(glide.leave(later)).toEqual([]);
+    expect([glide.part.isThere[FOOT], glide.part.isThere[SAVE]]).toEqual([false, false]);
+    // Nothing else has moved for that, and nobody waits for them.
+    expect(glide.part.y[at("Home.Head")]).toBe(AFTER.part.y[at("Home.Head")]);
+    expect([glide.isWaiting, glide.step(16)]).toEqual([false, false]);
+    // Whoever opens new boxes, such as the film of an agent, doesn't open these.
+    glide.open(FOOT);
+    glide.finish();
+    expect(glide.part.isThere[FOOT]).toBe(false);
+    expect(glide.leave(new Set())).toEqual([FOOT, SAVE]);
+    expect(glide.isWaiting).toBe(true);
+    glide.open(FOOT);
+    glide.open(SAVE);
+    rest(glide);
+    expect(glide.part.words[SAVE]).toBe("Save");
+    // And back again.
+    glide.leave(later);
+    expect(glide.part.isThere[SAVE]).toBe(false);
+  });
+  it("stay away when somebody draws on the page meanwhile", () => {
+    const glide = new Glide(BEFORE);
+    glide.leave(later);
+    glide.follow(AFTER);
+    expect([glide.part.isThere[FOOT], glide.part.isThere[at("Home.Head")]]).toEqual([false, true]);
+  });
+});
+it("is there with one picture for whoever wants no motion", () => {
+  const glide = added();
+  glide.hide([FOOT, SAVE]);
+  glide.open(FOOT);
+  glide.open(SAVE);
+  // Something has moved, and what stands beside it on the board goes along with the next picture.
+  expect(glide.step(Number.POSITIVE_INFINITY)).toBe(true);
+  expect({ ...glide.part, moves: 0 }).toEqual({ ...AFTER.part, moves: 0, given: [] });
+});
