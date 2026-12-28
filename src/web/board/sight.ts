@@ -84,12 +84,15 @@ function viewOn(
   { view, pane, least }: { readonly view: View; readonly pane: Pane; readonly least?: number },
 ): View | undefined {
   const [first, ...others] = paths.flatMap((path) => seenRect(surface, path) ?? []);
-  const rect = first && (others.length > 0 ? spanOf([first, ...others]) : first);
-  return (
-    rect &&
-    clearOfDie(surface, paths, pane, (part) =>
-      fromHere(surface, paths, { flat: reveal(view, part, rect, least), view, pane: part }),
-    )
+  if (!first) {
+    return undefined;
+  }
+  const own = spanOf([first, ...others]);
+  // Whoever goes to a part sees its looks as well.
+  const page = others.length > 0 ? undefined : surface.sheetNamed(paths[0]);
+  const rect = (page && surface.library?.rectToSee(page, pane)) ?? own;
+  return clearOfDie(surface, paths, pane, (part) =>
+    fromHere(surface, paths, { flat: reveal(view, part, rect, least, own), view, pane: part }),
   );
 }
 /**

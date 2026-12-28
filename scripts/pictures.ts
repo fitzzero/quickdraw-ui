@@ -3,7 +3,7 @@
 // With names, it only makes those: bun run pictures states film
 import { chromium } from "playwright";
 import { film } from "./pictures/film";
-import { boardStill, labStill, STILLS, still } from "./pictures/stills";
+import { boardStill, labStill, partStill, STILLS, still } from "./pictures/stills";
 
 const FOLDER = "docs/pictures";
 /** The engine's painter in software, as in the tests. */
@@ -14,6 +14,7 @@ const all = new Map([
   ...STILLS.map((one) => [one.name, () => still(browser, one, FOLDER)] as const),
   ["board", () => boardStill(browser, FOLDER)] as const,
   ["lab", () => labStill(browser, FOLDER)] as const,
+  ["looks-of-a-part", () => partStill(browser, FOLDER)] as const,
   ["film", () => film(browser, FOLDER)] as const,
 ]);
 try {

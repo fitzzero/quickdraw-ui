@@ -1,18 +1,20 @@
-// Where the parts lie on a board: all of them in one row below the pages, with a heading. One knows that row by what lies in
-// it, so somebody can move it and call it whatever they like.
+// Where the parts lie on a board: below the pages, each in a line of its own with all of its looks, and with a heading at the
+// first one. One knows them by what they are, so somebody can move them and call that whatever they like. On older boards, they
+// lie side by side in one row. That stays as it is, and a new one lies below it.
 import { type Moved, now } from "#board/follow";
-import { end, type Point, type Rect } from "#board/rect";
+import { common, end, type Point, type Rect, spanOf } from "#board/rect";
 import { clusterRows, type RowCluster, type Size, type Spot, wordsSize } from "#board/rows";
 import { BELOW, WORD_X } from "#board/settle";
 import { idIn, type Lying, type On } from "#board/several";
+import { mostLooks, roomFor, shelvesFor } from "#board/shelf";
 import type { Beside, Note } from "#board/wire";
 import { isIn } from "#bones/address";
 import { pointingInto } from "#bones/edit";
 import { isForPages, type Tree } from "#bones/tree";
 
 const PARTS = "Parts";
-/** The room between two parts. */
-const APART = 90;
+/** The room between two parts, one below the other. The name of the second one stands in there. */
+const [APART, NAME] = [110, 30];
 
 const isHeaded = ({ head }: RowCluster): boolean => head?.note?.says.trim() === PARTS;
 /** The row in which most of the parts lie, and hardly anything else. The lowest one, if there are several. */
@@ -60,7 +62,7 @@ export function notesIn({ notes }: Pick<On, "notes">, moved: Moved): readonly No
     return isThere ? { id: note.id, says: null } : { ...note, on };
   });
 }
-/** Puts new parts at the end of that row. The first one gets it going, below everything that is on the board. */
+/** Puts new parts below that row, one below the other. The first one gets it going, below everything that is on the board. */
 export function placesFor(
   tree: Tree,
   spots: readonly Spot[],
@@ -70,22 +72,21 @@ export function placesFor(
   const names = new Set(parts.map(({ name }) => name));
   const others = spots.filter(({ key }) => !names.has(key));
   const row = rowOfParts(tree, others);
-  const [at, notes] = row ? [endOf(row), []] : beginning(others, newId);
-  const band = Math.max(1, ...(row?.pages ?? []).map(({ high }) => high));
-  let [x] = at;
-  const [, y] = at;
+  const [[x, top], notes] = row ? [below(row), []] : beginning(others, newId);
+  const taken = withLooks(tree, others);
+  let y = top;
   const places = parts.map(({ name, wide, high }) => {
-    x = freeFrom({ x, y, wide, high: Math.min(high, band) }, others);
-    const place = [name, [x, y] as const] as const;
-    x += Math.ceil(wide) + APART;
-    return place;
+    const size = { wide: Math.ceil(wide), high: Math.ceil(high) };
+    const free = freeFrom({ x, y, ...roomFor(size, looksOf(tree, name, size)) }, taken);
+    y = free.y + free.high + APART;
+    return [name, [x, free.y] as const] as const;
   });
   return { places: Object.fromEntries(places), ...(notes.length > 0 && { notes }) };
 }
-const endOf = ({ pages }: RowCluster): Point => {
-  const top = Math.min(...pages.map(({ y }) => y));
-  return [Math.ceil(Math.max(...pages.map((page) => end(page, 0)))) + APART, Math.round(top)];
-};
+const below = ({ pages }: RowCluster): Point => [
+  Math.round(Math.min(...pages.map((page) => page.x))),
+  Math.ceil(Math.max(...pages.map((page) => end(page, 1)))) + APART,
+];
 function beginning(
   others: readonly Spot[],
   newId: () => string,
@@ -101,14 +102,22 @@ function beginning(
   const { wide } = wordsSize(PARTS);
   return [[x, y], [{ id: newId(), says: PARTS, at: [x - WORD_X - wide, y] }]];
 }
-/** To the right until nothing is in the way. Whatever lies further down makes room by itself. */
-function freeFrom(rect: Rect, others: readonly Rect[]): number {
-  const other = others.find(
-    (one) =>
-      rect.x < end(one, 0) + APART / 2 &&
-      end(rect, 0) + APART / 2 > one.x &&
-      rect.y < end(one, 1) &&
-      end(rect, 1) > one.y,
-  );
-  return other ? freeFrom({ ...rect, x: Math.ceil(end(other, 0)) + APART }, others) : rect.x;
+/** Further down until nothing is in the way. */
+function freeFrom(rect: Rect, others: readonly Rect[]): Rect {
+  const [wide, high] = [rect.wide + APART / 2, rect.high + APART / 2];
+  const other = others.find((one) => common({ ...rect, y: rect.y - NAME, wide, high }, one) > 0);
+  return other ? freeFrom({ ...rect, y: Math.ceil(end(other, 1)) + APART }, others) : rect;
+}
+
+/** So many looks a part can have. Each of them is about as large as the part itself. */
+function looksOf(tree: Tree, name: string, size: Size): readonly Size[] {
+  const box = tree.boxes.find((one) => one.name === name);
+  return Array.from({ length: box && isForPages(box) ? mostLooks(box) : 0 }, () => size);
+}
+/** What each of them takes there, a part with all of its looks. Nobody has given those a place, but they need one. */
+function withLooks(tree: Tree, spots: readonly Spot[]): readonly Rect[] {
+  const all = spots.map((spot) => ({ ...spot, name: spot.key }));
+  const parts = all.map((one) => ({ ...one, looks: looksOf(tree, one.name, one) }));
+  const shelves = shelvesFor(parts, all);
+  return all.map((one) => spanOf([one, ...(shelves.get(one.name)?.rects ?? [])]));
 }

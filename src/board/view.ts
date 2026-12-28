@@ -2,6 +2,8 @@
 // goes where it's in sight, and the view moves only as far as it has to.
 import { end, type Point, type Rect, spanOf, start } from "#board/rect";
 
+export type { Point, Rect };
+
 export interface View {
   /** The point of the board in the middle of the window. */
   readonly x: number;
@@ -69,14 +71,15 @@ export const firstView = (pane: Pane): View => {
 const [LEAST, NOTICED] = [300, 1.25];
 /**
  * The view that is nearest to this one and shows all of a page, large enough to draw in it. Mostly it's
- * the same one. Something else needn't be so large, and `least` says how wide it has to be.
+ * the same one. Something else needn't be so large, and `least` says how wide it has to be. When one sees more than
+ * what one draws in, such as a part with its looks, `own` is only that.
  */
-export function reveal(view: View, pane: Pane, page: Rect, least = LEAST): View {
+export function reveal(view: View, pane: Pane, page: Rect, least = LEAST, own = page): View {
   const clear = clearIn(pane);
   const { zoom } = view;
   const [wide, high] = [page.wide * zoom, page.high * zoom];
   const best = lookAt(pane, page);
-  const isSmall = wide < least && best.zoom > zoom * NOTICED;
+  const isSmall = own.wide * zoom < least && best.zoom > zoom * NOTICED;
   if (isSmall || wide > clear.wide + 1 || high > clear.high + 1) {
     return best;
   }

@@ -75,7 +75,7 @@ export function drawOnPaper(paper: HTMLCanvasElement, live: Surface, base: Paint
   const target = paper.getContext("2d");
   if (target) {
     if (painter) {
-      const seen = { view, pane, sheets: surface.sheets.all, isZooming: false };
+      const seen = { view, pane, sheets: surface.inPicture, isZooming: false };
       painting.draw(painter, seen, (over) => mark(over, surface, NO_FIELD, paint.skin.words));
       target.drawImage(drawn, 0, 0);
     } else {

@@ -29,8 +29,8 @@ export type RowsOf = (list: Cell, part: Part) => string;
 interface Writing {
   readonly part: Part;
   readonly rowsOf: RowsOf;
-  /** The number of the page's title. All others come after it. */
-  readonly title: number;
+  /** The main title of the page. All others come after it. */
+  readonly title: Cell | undefined;
   /** Which boxes stand for `<main>`, `<header>`, `<footer>` and `<nav>`, by their number. */
   readonly places: ReadonlyMap<number, string>;
   readonly isRow: boolean;
@@ -39,14 +39,13 @@ const NO_PLACES: ReadonlyMap<number, string> = new Map();
 
 /** What goes into the element that holds the page. */
 export function pageHtml({ cells }: Page, part: Part, rowsOf: RowsOf): string {
-  const isTitle = (cell: Cell): boolean => cell.box.kind === "title" && !isInLifted(cells, cell);
-  const title = cells.find(isTitle)?.id ?? -1;
+  const title = mainTitleOf(part);
   return boxHtml({ part, rowsOf, title, places: placesOf(cells), isRow: false }, first(part.list));
 }
 /** One row of a list that has so many. `room` is for others above it that aren't there, in pixels. */
 export function rowHtml(part: Part, rowsOf: RowsOf, list: Cell, count: number, room = 0): string {
   const inside = boxHtml(
-    { part, rowsOf, title: -1, places: NO_PLACES, isRow: true },
+    { part, rowsOf, title: undefined, places: NO_PLACES, isRow: true },
     first(part.list),
   );
   const about = {
@@ -70,6 +69,35 @@ const isInLifted = (cells: readonly Cell[], cell: Cell): boolean => {
   const around = cells[cell.up];
   return isLifted(cell) || (around !== undefined && isInLifted(cells, around));
 };
+const isTitle = ({ box, holds }: Cell): boolean => box.kind === "title" && !holds;
+/** One that somebody can press is a button for whoever listens, and no title. */
+const isHeard = (part: Part, cell: Cell): boolean => saidOf(part, cell)["role"] === undefined;
+/** The first title that is there right now, but for those in what lies on top. Rows are parts of their own. */
+function mainTitleOf(part: Part): Cell | undefined {
+  const { cells } = part.list;
+  return cells.find(
+    (cell) =>
+      isTitle(cell) &&
+      part.isThere[cell.at] === true &&
+      !isInLifted(cells, cell) &&
+      isHeard(part, cell),
+  );
+}
+/**
+ * What `aria-level` says for each title of a page, by the number of its box. While the page runs, another one can become
+ * the main title, but an element can't change its tag. Where that is right already, there is nothing to say.
+ */
+export function levelsOf(
+  part: Part,
+  tagAt: (at: number) => string,
+): readonly (readonly [at: number, level: string | undefined])[] {
+  const main = mainTitleOf(part);
+  return part.list.cells.filter(isTitle).map((cell) => {
+    const level = cell === main ? "1" : "2";
+    const isRight = tagAt(cell.at) === `h${level}` || !isHeard(part, cell);
+    return [cell.at, isRight ? undefined : level];
+  });
+}
 const isInMany = (cells: readonly Cell[], cell: Cell): boolean => {
   const around = cells[cell.up];
   return cell.box.many === true || (around !== undefined && isInMany(cells, around));
@@ -158,7 +186,7 @@ function tagOf(cell: Cell, { title, places, isRow }: Writing): string {
     case "screen":
       return up >= 0 ? "section" : "div";
     case "title":
-      return holds ? "div" : id === title ? "h1" : "h2";
+      return holds ? "div" : cell === title ? "h1" : "h2";
     case "text":
       // Whoever copies two rows gets two lines. Between two paragraphs, there would be an empty one.
       return holds ? "div" : isRow ? "span" : "p";

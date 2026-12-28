@@ -411,9 +411,9 @@ ${shown}    List: rest
   const before = await board.kept();
   await choose(board, "Page 7.Side", "Make a part");
   await says(board, "The same is on 29 other pages.");
-  // It lies in the row in which all other parts lie, and that needs no heading.
+  // It lies below the last row of the others, which are 56 pixels high, and that needs no heading.
   const { places: now, says: sentences } = await board.kept();
-  expect([now["Side"]?.[1], sentences]).toEqual([6400, []]);
+  expect([now["Side"], sentences]).toEqual([[0, 6400 + 56 + 110], []]);
   await answer(board).click();
   await isSilent(board);
   const { text } = await board.kept();

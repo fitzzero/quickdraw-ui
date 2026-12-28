@@ -19,6 +19,7 @@ export function mark(
   words: Letters,
 ): void {
   const { showing, hovered, names } = surface;
+  surface.library?.mark(over, words);
   markPages(over, surface, words);
   markSentences(over, surface, field);
   markArrows(over, surface, field, words);

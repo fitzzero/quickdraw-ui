@@ -17,7 +17,7 @@ import {
   isLifted,
   type Page,
 } from "#engine/page";
-import { labelOf, namesOf, pageHtml, placeOf, rowHtml, saidOf } from "#twin/html";
+import { labelOf, levelsOf, namesOf, pageHtml, placeOf, rowHtml, saidOf } from "#twin/html";
 import type { Faces } from "#web/faces";
 import { Fields } from "#web/fields";
 import { focusedIn, focusFirst, GONE, isMarked, moveBefore } from "#web/focus";
@@ -101,6 +101,7 @@ export class Twin {
       root.insertAdjacentHTML("beforeend", pageHtml(page, this.part, this.rowsHtml));
       this.join(this.part, this.main);
     }
+    this.rank();
     this.dialogs = page.cells
       .map((cell) => this.coverOf(this.part, cell))
       .filter((cover) => cover instanceof HTMLDialogElement);
@@ -354,6 +355,7 @@ export class Twin {
     this.step += 1;
     this.sight = sight;
     this.followPart(this.part, values, change);
+    this.rank();
     // Code can write into a field that grows.
     change.isMoved = this.fields.hasGrown() || change.isMoved;
     return change;
@@ -434,6 +436,13 @@ export class Twin {
       if (cell.isDialog && changed.length > 0) {
         this.coverOf(part, cell).setAttribute("aria-label", labelOf(part, cell));
       }
+    }
+  }
+  /** The first title that is there is the main one. It can lose that without a change of its own, so this looks at all. */
+  private rank(): void {
+    const { part } = this;
+    for (const [at, level] of levelsOf(part, (one) => this.elementAt(part, one).localName)) {
+      setAll(this.elementAt(part, at), { "aria-level": level });
     }
   }
   /** Whether a box is there, and its words. */

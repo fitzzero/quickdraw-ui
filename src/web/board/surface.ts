@@ -1,7 +1,16 @@
 // The board as this window has it: what is drawn, what is selected, and what one sees of it. Whatever hands,
 // keys and the bar do goes through here.
-import type { Point, Rect } from "#board/rect";
-import { firstView, lookAt, onBoard, onPane, type Pane, reveal, type View } from "#board/view";
+import {
+  firstView,
+  lookAt,
+  onBoard,
+  onPane,
+  type Pane,
+  type Point,
+  type Rect,
+  reveal,
+  type View,
+} from "#board/view";
 import {
   choose,
   followed,
@@ -22,6 +31,7 @@ import {
 import { type Follow, Strokes } from "#board/strokes";
 import { arrowAt, arrowNow, entryAt, nameIn, repeatedOn } from "#bones/address";
 import type { Act, Choice, Drawn, Rule } from "#web/board/act";
+import type { Library } from "#web/board/library";
 import { type Looks, Sentences } from "#web/board/sentences";
 import { rectOn, saysSame, type Sheet, sheetIn, Sheets } from "#web/board/sheets";
 import { Tools } from "#web/board/tools";
@@ -147,6 +157,9 @@ export class Surface {
   visited: string | undefined;
   /** Why nobody can change this box right now: somebody else is at work in it. */
   whyHeld: (path: string) => string | undefined = () => undefined;
+  /** All looks of the parts, beside them. It comes a moment after the board, and one can turn it off for oneself. */
+  library: Library | undefined;
+  showsLooks = true;
   /** What the die covers of the window. Whatever comes into sight stands clear of that. */
   die: () => Rect | undefined = () => undefined;
 
@@ -169,10 +182,15 @@ export class Surface {
       new Map(this.sentences.all.map(({ id, rect }) => [`"${id}`, [rect.x, rect.y]])),
       paper.sheets.all.map(rectOn),
     );
+    this.library?.goTo(paper);
     return paper;
   }
   get copy(): Strokes["copy"] {
     return this.strokes.copy;
+  }
+  /** All that a picture of the board shows as a page, from below to above. */
+  get inPicture(): readonly Sheet[] {
+    return [...(this.library?.all ?? []), ...this.sheets.all];
   }
   /** What the pages make room for: whatever a hand does, or what a press would do. */
   get showing(): Act | undefined {
@@ -475,7 +493,8 @@ export class Surface {
   }
   /** Goes to a page, as near as all of it fits in. */
   visit(sheet: Sheet): void {
-    this.goToSee(lookAt(this.pane, rectOn(sheet)));
+    const { pane, library } = this;
+    this.goToSee(lookAt(pane, library?.rectToSee(sheet, pane) ?? rectOn(sheet)));
   }
   /**
    * Brings a page into sight. Mostly it is, and then nothing moves. When it's less than `least` pixels wide in the

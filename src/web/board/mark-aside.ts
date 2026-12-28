@@ -17,6 +17,7 @@ export function markAside(
   words: Letters,
 ): void {
   markNames(onBoard, surface, words);
+  surface.library?.mark(onBoard, words);
   markSentences(onBoard, surface, field);
   markArrows(between, surface, field, words, letters);
   const { hovered, marked, act } = surface;

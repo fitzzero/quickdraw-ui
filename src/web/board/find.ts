@@ -35,7 +35,20 @@ export function find(
 ): Press {
   const isAdding = surface.tools.now.does === "select" && (isShift || surface.isAdding);
   const press = pressAt(at, reach, surface, desk, isAdding);
-  return isAdding ? { ...press, target: oneMore(surface, press.target) } : press;
+  return isAdding
+    ? { ...press, target: oneMore(surface, press.target) }
+    : { ...press, look: lookAt(surface, press) };
+}
+/** One look of a part: the picture that is there, below everything else, or the next one, by the words above the part. */
+function lookAt(surface: Surface, { at, tool, target, noted, led }: Press): Press["look"] {
+  const { library } = surface;
+  if (tool.does !== "select" || (noted ?? led) !== undefined) {
+    return undefined;
+  }
+  if (target) {
+    return target.isLooks ? library?.next(target.sheet) : undefined;
+  }
+  return library?.at(surface.pointAt(at));
 }
 /** With `isAdding`, there is nothing else that one could do with a box. */
 function pressAt(

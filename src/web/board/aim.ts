@@ -62,6 +62,8 @@ export interface Target {
   readonly isName?: boolean;
   /** The page is so far away that a hand can only mean all of it. */
   readonly isFar?: boolean;
+  /** It's what stands above a part about its looks. A press shows the next one. */
+  readonly isLooks?: boolean;
 }
 /** How large words are, for whatever a hand could take by them. */
 export interface Measure {
@@ -114,7 +116,8 @@ export function targetAt(
     }
     const title = titleAt(names[k] ?? [], at, near);
     if (title) {
-      return { sheet, path: title.path, isThing: true, isName: true, isFar: isFar(sheet) };
+      const { path, isLooks } = title;
+      return { sheet, path, isThing: true, isName: true, isFar: isFar(sheet), isLooks };
     }
   }
   const short = sheets.all.find((sheet) => !isFar(sheet) && isBelow(sheet, point, below / zoom));

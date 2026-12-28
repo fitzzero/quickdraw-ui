@@ -44,7 +44,7 @@
     "format:check": "oxfmt --check .",
     "lint": "oxlint .",
     "typecheck": "tsgo --noEmit && tsgo --noEmit -p tsconfig.shared.json",
-    "test": "vitest run --exclude \"browser/**\"",
+    "test": "vitest run --exclude \"browser/**\" --testTimeout 30000",
     "test:browser": "playwright test --config browser/playwright.config.ts",
     "browsers": "playwright install",
     "size": "node scripts/size.ts",

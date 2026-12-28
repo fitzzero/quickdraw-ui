@@ -33,8 +33,12 @@ export function markNames(over: Over, surface: Surface, words: Letters): void {
       over.words(page.words, letters, [page.rect.x, page.rect.y], isOn ? tint.hand : tint.soft);
     }
     for (const other of others) {
-      const { state, rect } = other;
-      if (state) {
+      const { state, rect, isLooks } = other;
+      if (isLooks) {
+        const isOver = surface.library?.hovered?.name === other.path;
+        const ink = isOver ? tint.hand : tint.soft;
+        over.words(other.words, stateLetters(words), [rect.x, rect.y], ink);
+      } else if (state) {
         if (state.isOn) {
           over.patch(tabOf(rect), { fill: tint.hand, round: ROUND });
         }

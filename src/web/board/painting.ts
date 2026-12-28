@@ -74,8 +74,9 @@ export class Painting {
   }
   private begin({ view, isZooming, goal, sheets, share = 1 }: Seen): void {
     if (this.ink.setZoom(view.zoom / share, isZooming, goal && goal / share)) {
-      for (const { drawn } of sheets) {
-        drawn.moves = -1;
+      for (const { drawn, picture } of sheets) {
+        // The names of boxes are as large from everywhere. A picture of a part has none, so it stays as it is.
+        drawn.moves = picture ? drawn.moves : -1;
       }
     }
     this.spread.composer.clear();

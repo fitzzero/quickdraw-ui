@@ -4,7 +4,7 @@ import { center, end, holds, type Point, type Rect, spanOf } from "#board/rect";
 import { onPane, rectOnPane } from "#board/view";
 import { HIGH, PAD, placeWords } from "#board/words-on-arrows";
 import { type Lead, leadsSeen, pagesOf } from "#web/board/arrows";
-import { rectOn, seenRect } from "#web/board/sheets";
+import { rectWithLooks, seenRect } from "#web/board/lying";
 import type { Surface } from "#web/board/surface";
 import { titleLetters, titlesAbove, widthsAbove } from "#web/board/titles";
 import { writtenOn } from "#web/board/written";
@@ -57,7 +57,7 @@ export function drawnSpan(surface: Surface): Rect | undefined {
   const { sheets, sentences, view, pane } = surface;
   const top = Math.max(30, 30 / view.zoom);
   const pages = sheets.all.map((sheet) => {
-    const { x, y, wide, high } = rectOn(sheet);
+    const { x, y, wide, high } = rectWithLooks(surface, sheet);
     return { x, y: y - top, wide, high: high + top };
   });
   const notes = sentences.from(view.zoom).map(({ rect }) => rect);
