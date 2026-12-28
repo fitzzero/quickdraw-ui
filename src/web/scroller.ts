@@ -48,7 +48,7 @@ export class Scroller {
     const { part, at = 0 } = twin.boxAt(view.parentElement) ?? {};
     const cell = part?.list.cells[at];
     [this.twin, this.view] = [twin, view];
-    this.isAcross = cell?.along === 0;
+    this.isAcross = cell?.box.scrolls !== undefined && cell.along === 0;
     this.isHanging = cell !== undefined && isHanging(cell);
   }
   /** So many pixels one is away from where it opens. */
@@ -158,7 +158,9 @@ export class Scroller {
    */
   seen(toHold = false): readonly Seen[] {
     const { view } = this;
-    const things = [...view.querySelectorAll(THINGS)].filter((one) => one.closest(".v") === view);
+    const things = [...view.querySelectorAll(THINGS)].filter(
+      (one) => one.closest(".v,.w") === view,
+    );
     const edges = this.edgesOf(view);
     const [start, end] = edges;
     const { at: last, by: left = 0 } = owed.get(view) ?? {};
@@ -211,7 +213,7 @@ export class Scroller {
 }
 /** Every box that scrolls, from the outside in. */
 export const scrollersIn = (twin: Twin): readonly Scroller[] =>
-  [...twin.root.querySelectorAll<HTMLElement>(".v")].map((view) => new Scroller(twin, view));
+  [...twin.root.querySelectorAll<HTMLElement>(".v,.w")].map((view) => new Scroller(twin, view));
 /** Everything around an element that scrolls, from the outside in. */
 const scrollersAround = (twin: Twin, element: Element): readonly Scroller[] =>
   scrollersIn(twin).filter(({ view }) => view !== element && view.contains(element));

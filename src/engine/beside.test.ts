@@ -147,7 +147,7 @@ it("goes along when its box is scrolled, and to the other side when there's no m
         Below: box.high(900),
       }),
       Foot: box.high(100),
-      Menu: menu.below("More")({ Item: button("Item") }),
+      Menu: menu.below("More")({ Item: button("Item").high(90) }),
     },
     { scrolled },
   );
@@ -306,7 +306,7 @@ it("goes along to a page that repeats its part, and means the button there", () 
   const values = { "User menu": { Out: () => undefined }, Drawer: { User: () => undefined } };
   const phone = layPage(tree, "Phone", PHONE, { values });
   expect(phone.place("User")).toEqual([0, 760, 200, 40]);
-  expect(phone.place("User menu")).toEqual([0, 760 - GAP - 80, 150, 80]);
+  expect(phone.place("User menu")).toEqual([0, 760 - GAP - 20, 150, 20]);
   // The drawer is closed, so nobody sees its button.
   const closed = layPage(tree, "Phone", PHONE, { values: { ...values, Drawer: null } });
   expect(closed.part.isThere[closed.find("User menu").at]).toBe(false);
@@ -328,10 +328,10 @@ it("stands at its button on a page that borrows both, without another word", () 
   const pageOf = (name: string): Fixture =>
     layPage(tree, name, PHONE, { values: sample(tree, name, { Users: true }) });
   const [phone, watch] = [pageOf("Phone"), pageOf("Watch")];
-  expect(phone.place("Users")).toEqual([400 - 160, 140 + GAP, 160, 90]);
+  expect(phone.place("Users")).toEqual([400 - 160, 140 + GAP, 160, 60]);
   // A borrowed button can't have anything in it, either.
   expect(watch.find("Users").up).toBe(0);
-  expect(watch.place("Users")).toEqual([0, 40 + GAP, 160, 90]);
+  expect(watch.place("Users")).toEqual([0, 40 + GAP, 160, 60]);
   // And a borrowed list is something that one can choose from.
   for (const { find } of [phone, watch]) {
     expect(find("User").menus?.map(({ at: own }) => own)).toEqual([find("Users").at]);

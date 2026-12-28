@@ -77,7 +77,7 @@ class Room {
   *edges(): Generator<string> {
     for (const element of this.all("[class^=b]")) {
       const around = this.aroundOf(element);
-      const isFree = element.closest(".v,.o") !== around.closest(".v,.o");
+      const isFree = element.closest(".v,.w,.o") !== around.closest(".v,.w,.o");
       if (this.isBox(element) && !isFree) {
         const [one, other] = [element.getBoundingClientRect(), around.getBoundingClientRect()];
         const [wide, high] = [one.right - other.right, one.bottom - other.bottom];
