@@ -25,8 +25,8 @@ export interface Css {
   readonly behind: (paper: Paper) => string;
   /** A box in each of its states. `me` is what a rule calls it. */
   readonly box: (me: string, cell: Cell) => string;
-  /** The knob of a switch, if it has another look than a flat one. */
-  readonly knob?: (me: string, cell: Cell) => string;
+  /** The same for a switch: its track, its knob and its words. */
+  readonly toggle: (me: string, cell: Cell) => string;
   /**
    * What else belongs to a box while the engine draws the page, and its element only lies there unseen. By `me`, a rule only
    * finds it then.
@@ -39,6 +39,11 @@ export interface Spot {
   readonly part: Part;
   readonly at: number;
 }
+/** Where the two things are that one sees of a switch. */
+export interface Switch {
+  readonly track: Rect;
+  readonly knob: Rect;
+}
 /** Draws the boxes of a page. Some of them can be on their way from one state to another. */
 export interface Dresser {
   /**
@@ -46,8 +51,8 @@ export interface Dresser {
    * its shadow and its light, because a picture lies on it.
    */
   readonly box: (part: Part, cell: Cell, rect: Rect, shapes: Shapes, isCovered?: boolean) => Color;
-  /** The knob of a switch, if it has another look than a flat one. */
-  readonly knob?: (part: Part, cell: Cell, rect: Rect, shapes: Shapes) => void;
+  /** The same for a switch, which has no box around it. */
+  readonly toggle: (part: Part, cell: Cell, rects: Switch, shapes: Shapes) => Color;
   /** Only its edge. That of what scrolls lies over its rows, and that of a picture over the picture. */
   readonly edge: (part: Part, cell: Cell, rect: Rect, shapes: Shapes) => void;
   /**

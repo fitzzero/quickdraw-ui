@@ -63,7 +63,7 @@ async function sizesBefore(): Promise<Sizes> {
   const folder = mkdtempSync(join(tmpdir(), "size-"));
   try {
     const base = execFileSync("git", ["merge-base", "HEAD", "origin/dev"], { encoding: "utf8" });
-    const files = ["package.json", "tsconfig.json", "src"];
+    const files = ["package.json", "src"];
     const input = execFileSync("git", ["archive", base.trim(), ...files], { maxBuffer: 2 ** 28 });
     execFileSync("tar", ["-x", "-C", folder], { input });
     return await sizesIn(folder);

@@ -1,0 +1,17 @@
+# bun and pnpm load a package from GitHub as an archive, and take all that is in there. npm only takes what `files` in
+# package.json names. So the archive has just that as well, and scripts/docs.test.ts compares the two.
+/* export-ignore
+/package.json -export-ignore
+/README.md -export-ignore
+/LICENSE -export-ignore
+
+/src -export-ignore
+/src/**/*.test.ts export-ignore
+
+/docs -export-ignore
+/docs/* export-ignore
+/docs/*.md -export-ignore
+
+/garden -export-ignore
+/garden/* export-ignore
+/garden/README.md -export-ignore

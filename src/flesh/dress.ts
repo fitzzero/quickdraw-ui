@@ -54,14 +54,21 @@ type Said<L> = { readonly [K in keyof L]-?: undefined extends L[K] ? never : K }
 type Elsewhere<K> = [K] extends [never]
   ? unknown
   : Missing<`${Text<K>}: a flat look has no such word. Take dress from @fitzzero/quickdraw-ui/solid`>;
+/** What a skin has as well, but a look calls something else. */
+interface Renamed {
+  readonly pressed: "in a look, that is press: { fill: … }, or on: { fill: … } for a switch that is on";
+  readonly ground: "in a look, that is behind: { fill: … }, beside paper";
+}
 type Strange<K> = [K] extends [never]
   ? unknown
   : Missing<
-      K extends keyof BoxLook | keyof TouchLook
-        ? `${K}: only colors can be others here, or something would move`
-        : K extends keyof Letters
-          ? `${K}: it's about letters, so it belongs into words`
-          : `${Text<K>}: a look has no such word, because it can't touch the bones`
+      K extends keyof Renamed
+        ? `${K}: ${Renamed[K]}`
+        : K extends keyof BoxLook | keyof TouchLook
+          ? `${K}: only colors can be others here, or something would move`
+          : K extends keyof Letters
+            ? `${K}: it's about letters, so it belongs into words`
+            : `${Text<K>}: a look has no such word, because it can't touch the bones`
     >;
 /** Addresses that fit no box of the drawing, or two of them. */
 type Lost<L, D> = L extends { readonly boxes: infer B }
@@ -122,6 +129,16 @@ export function asLook({ paper, dark, name, words, names, ...looks }: Skin): Who
     ...(pressed !== undefined && { press: { fill: pressed } }),
     ...{ ...(off && { off }), ...(on && { on }) },
   });
+  // What a skin calls pressed is for a switch what it looks like while it's on. Holding it down changes nothing in the bones.
+  const turned = ({ pressed, ...look }: Look): BoxLook => ({
+    ...wide(look),
+    ...(pressed !== undefined && !look.on && { on: { fill: pressed } }),
+  });
+  const all = (own: Partial<Looks<Look>>): Looks<BoxLook> => {
+    const { kinds, ...others } = each(own, wide);
+    const toggle = own.kinds?.toggle;
+    return { ...others, kinds: { ...kinds, ...(toggle && { toggle: turned(toggle) }) } };
+  };
   // Without the color of the page itself: that's what lies behind it now. And there's no board around it.
   const sheet = ({ ground: _ground, board: _board, depths, ...others }: Paper): LookPaper => ({
     ...others,
@@ -129,12 +146,12 @@ export function asLook({ paper, dark, name, words, names, ...looks }: Skin): Who
   });
   const night = dark && {
     ...{ paper: sheet(dark.paper), behind: { fill: dark.paper.ground } },
-    ...(each(dark, wide) as Looks<DarkLook>),
+    ...(all(dark) as Looks<DarkLook>),
   };
   return {
     ...{ name, words, paper: sheet(paper), behind: { fill: paper.ground } },
     ...(names && { names }),
-    ...each(looks, wide),
+    ...all(looks),
     ...(night && { dark: night }),
   };
 }

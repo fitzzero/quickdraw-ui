@@ -217,15 +217,17 @@ describe("an app outside of this repository", () => {
   // The small app, and what docs/lab.md has for it: its lab, and all its looks as text.
   const LAB = blocksIn(read("docs/lab.md")).filter(([language]) => language === "ts");
   const files = ["main.ts", ...LAB.map((_, at) => `lab-${at}.ts`)].map((name) => join(home, name));
+  let packed: readonly string[] = [];
   beforeAll(() => {
     // Exactly the files that npm takes out of a repository on GitHub.
     const said = execFileSync("npm", ["pack", "--dry-run", "--json"], { encoding: "utf8" });
     // Up to npm 11 it's a list, and from then on an object with names.
-    const [packed] = Object.values(
+    const [taken] = Object.values(
       JSON.parse(said) as Record<string, { files: readonly { path: string }[] }>,
     ).map((one) => one.files);
     const inside = join(home, "node_modules/@fitzzero/quickdraw-ui");
-    packed?.forEach(({ path }) => cpSync(path, join(inside, path)));
+    packed = taken?.map(({ path }) => path) ?? [];
+    packed.forEach((path) => cpSync(path, join(inside, path)));
     ["drawing.ts", "main.ts"].forEach((name) => cpSync(`demo/dinner/${name}`, join(home, name)));
     LAB.forEach(([, code], at) => writeFileSync(join(home, `lab-${at}.ts`), code));
   });
@@ -246,6 +248,22 @@ describe("an app outside of this repository", () => {
     const said = ts.getPreEmitDiagnostics(program).map(({ messageText }) => messageText);
     expect(Object.keys(own)).toEqual(["module", "moduleResolution", "target"]);
     expect([...errors, ...said]).toEqual([]);
+  });
+  it("gets the same files from bun and pnpm, which take the whole archive that GitHub makes", () => {
+    const git = (input: string, ...asked: readonly string[]): readonly string[] =>
+      execFileSync("git", asked, { encoding: "utf8", input }).split("\0").filter(Boolean);
+    const known = git("", "ls-files", "-z", "-co", "--exclude-standard").filter((path) =>
+      existsSync(path),
+    );
+    /** The file and all folders around it. When one of these stays away, so does the file. */
+    const wayTo = (path: string): readonly string[] =>
+      path.split("/").map((_, k, all) => all.slice(0, k + 1).join("/"));
+    const paths = [...new Set(known.flatMap(wayTo))].join("\0");
+    const said = git(paths, "check-attr", "-z", "--stdin", "export-ignore");
+    // Each answer is three words: the path, the attribute, and its value.
+    const away = new Set(said.filter((_, k) => k % 3 === 0 && said[k + 2] === "set"));
+    const kept = known.filter((path) => !wayTo(path).some((one) => away.has(one)));
+    expect([...kept].sort()).toEqual([...packed].sort());
   });
   it("takes the package from GitHub as it is", () => {
     // With one of these, npm fetches all of our tools before it hands over a package from git, npm 10 even fails, and

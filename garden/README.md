@@ -105,44 +105,10 @@ export default dress(YourChats, {
 });
 ```
 
-## Where a look says something
+**All words of a look stand in [Looks](../docs/looks.md#where-a-look-says-something),** which is the page for whoever writes one for an app: what `kinds`, `boxes` and all others are for, what one can say about a box, and how a look gets a side for the night. Two things are special about this page:
 
-- **`name`** is what the switch calls it.
-- **`words`** are the letters of the whole page: `font`, `size`, `weight`, and in `line` how high a line is. If you like, `track` for more room between two letters, and `caps: true` for capitals only. Nothing loads a font, so name some that devices have, and end with `sans-serif` or `serif`.
-- **`behind`** is what the page lies on: a `fill`, and if you like `dots: { every: 32, size: 1, ink: 0x14281f40 }`.
-- **`paper`** has the colors that belong to no box: `ink` for words, `hint` in an empty field, `ring` around what has the focus, `mark` over words that somebody marks, `shade` between a dialog and the page below it, `shadow` for all shadows, and `names` for the names of boxes, which only a drawing shows. `depths: [0]` says that a box has no fill of its own.
-- **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link` and `field`.
-- **`many`** is for one of many: each chat in the list, and also each recent chat in the sidebar.
-- **`inOver`** is for what is inside of something that lies on top.
-- **`over`** is for what lies on top: the dialog, the menu, the drawer of the phone, the note.
-- **`boxes`** is for a single box, by its name.
-- **`dark`** is the look at night. It has a `paper` of its own, and a `behind`, in which `dots` is only their color. Of the others it has only what gets another color there. Without `dark`, the page looks the same by day and by night.
-
-Where several of them fit a box, the one further down in this list counts, word by word. Three things are easy to miss:
-
-- **`over` and `inOver` leave alone what one can press.** So a button looks the same inside of a dialog.
-- **A button that holds others, such as `User`, only takes the colors of `button`,** with its shadow and its light. Its room, its corners and how thick it is come from `row`, or from its own line in `boxes`.
-- **A `picture` with a `fill` needs an `ink` as well.** Until a picture has come, and for whoever has none, its box shows a letter in that color. Once the picture is there, the `fill` is gone, also where one sees through the picture. The edge lies on it.
-
-## What it says about a box
-
-All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much one sees of it, from `00` to `ff`, and `0` is no color.
-
-- **`pad`** is the room inside: `12`, or `[8, 16]` for above and below, and for the sides. **`gap`** is the room between the boxes in it.
-- **`apart`** is how far a menu stands from its button, when the drawing puts it there. Without it, that's `6`.
-- **`wide` and `high`** are the least it gets, where the drawing gives it no size.
-- **`round`** says how round its corners are, and **`line`** how thick its edge is. The edge lies inside, and takes no room.
-- **`words`** are its letters, where they are others than those of the page, such as `{ size: 13, line: 18, caps: true }`. With **`middle: true`** they stand in the middle.
-- **`fill` and `edge`** are a color, or two or three that run into each other: `{ from, via, to, goes }`. `via` can stay away, and `goes` is `"down"`, `"right"`, `"down right"` or `"up right"`. **`ink`** is the color of its words.
-- **`shadow`** is `{ far, soft, strong }`: how far down it falls, over how many pixels it ends, and how much one sees of it, from 0 to 1. Or `"none"`.
-- **`glow`** is the same for light around it, and **`light`** is the color of that.
-- **`moves`** is for one of many: in so many milliseconds it glides to its new place when its list changes, or fades in or out when it comes or goes. Without it, that's `240`, and with `0` all of it is at once. In `many` it's for all lists, and in `boxes` for those of one.
-- **`crossed: true`** draws a cross from corner to corner, for a picture that isn't there yet.
-- **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds.
-- **`thick`** makes a thing of a box: one sees so many pixels of its side, below its lower edge. Leave that much room there. In `hover` and `press`, **`rises`** says how many pixels it comes toward the hand, or goes into the page with a number below zero, and **`leans`** by how many degrees at most it leans toward the mouse. All that is in it goes along. For these three words, take `dress` from `@fitzzero/quickdraw-ui/solid`.
-- **`on` and `off`** say the same for the place one is at, such as the link "Chats", and for what nobody can use right now, such as "Create" without a name.
-
-In `dark`, only `fill`, `edge`, `ink` and `light` can be others, also inside of `hover`, `press`, `on` and `off`. So nothing moves when it gets dark. And no box gets another size or place below the mouse: whatever `rises` only looks nearer.
+- **`many`** is each chat in the list, and also each recent chat in the sidebar. **`over`** is the dialog, the menu, the drawer of the phone, and the note.
+- **`User` is a button that holds others.** So it takes the colors of `button`, but its room, its corners and how thick its edge is come from `row`, or from its own line in `boxes`.
 
 ## The boxes
 
