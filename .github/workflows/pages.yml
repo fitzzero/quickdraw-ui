@@ -1,0 +1,58 @@
+name: Pages
+
+# The demos as a public page: https://fitzzero.github.io/quickdraw-ui/
+# `main` only changes with a release, so the page is always the last one. Each pull request builds it as well, in ci.yml.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One after the other, and never half of one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # By hand, one can choose any branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - run: bun install --frozen-lockfile --ignore-scripts
+
+      - run: bun run site
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  # Only this job may change the page, and none of our code runs in it.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -95,7 +95,7 @@ That's each look as [short text](short-text.md), with only what is there in that
 
 ## The lab of this repository
 
-Whoever has a checkout of this repository finds its own lab at http://localhost:3061 after `bun run dev`, with every drawing in it. These pages are beside it. Each is a folder in `demo`, and the browser tests open the same ones.
+The lab of this repository is at https://fitzzero.github.io/quickdraw-ui/, with every drawing in it, as of the last release. Whoever has a checkout finds it at http://localhost:3061 after `bun run dev`. These pages are beside it. Each is a folder in `demo`, and the browser tests open the same ones. On the public page they have the same names, such as https://fitzzero.github.io/quickdraw-ui/dinner/. Nothing that you do there leaves your browser.
 
 | Page                            | What it shows                                                                                                                                                                                                                                      |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
