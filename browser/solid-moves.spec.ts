@@ -77,6 +77,39 @@ test("a row that goes on in another list is still up, and one that glides away c
   expect(names.filter((name) => name.includes("Zoe")).length).toBeGreaterThan(2);
 });
 
+test("a row that somebody presses with a key goes elsewhere with them, and one sees all of it there", async ({
+  page,
+}) => {
+  await open(page);
+  const leo = thingOf(page, "Leo");
+  await leo.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(leo).toBeFocused();
+  await page.clock.runFor(200);
+  const view = page.locator(".v").first();
+  const [left, first] = await boxOf(view);
+  // The mouse rests where the first row is going to be. Right now, another one is there.
+  await goTo(page, left + 90, first + 40);
+  await pictures(page);
+  await page.keyboard.press("Enter");
+  await set(page, { things: ["Leo", ...NAMES.slice(0, -1)] });
+  await page.clock.runFor(1500);
+  expectAlong(await pictures(page));
+  await expect(leo).toBeFocused();
+  expect(await raised(page)).toEqual(["Leo"]);
+  // It's up, and the list doesn't cut it off: neither above nor its side below.
+  const [, top] = await boxOf(leo);
+  expect(top).toBeGreaterThan(first);
+  // At the other end, the same.
+  await page.keyboard.press("Enter");
+  await set(page, { things: [...NAMES.slice(0, -1), "Leo"] });
+  await page.clock.runFor(1500);
+  await expect(leo).toBeFocused();
+  const [, , , bottom] = await boxOf(leo);
+  expect(bottom + 6).toBeLessThanOrEqual((await boxOf(view))[3]);
+});
+
 test("a button that turns into a field when it's pressed leaves nothing in the air", async ({
   page,
 }) => {

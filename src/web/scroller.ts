@@ -42,12 +42,16 @@ export class Scroller {
   /** It opens at its end. That's 0 there, and whatever comes before it is below zero. */
   readonly isHanging: boolean;
   private readonly twin: Twin;
+  /** The same as its `scroll-padding`. */
+  private readonly room: number;
   constructor(twin: Twin, view: HTMLElement) {
     const { part, at = 0 } = twin.boxAt(view.parentElement) ?? {};
     const cell = part?.list.cells[at];
     [this.twin, this.view] = [twin, view];
     this.isAcross = cell?.box.scrolls !== undefined && cell.along === 0;
     this.isHanging = cell !== undefined && isHanging(cell);
+    const { padX = 0, padY = 0 } = cell?.look ?? {};
+    this.room = this.isAcross ? padX : padY;
   }
   /** So many pixels one is away from where it opens. */
   get by(): number {
@@ -119,13 +123,19 @@ export class Scroller {
       twin.scrolledTo(part, at);
     }
   }
-  /** Scrolls as far as it takes to see something in it. */
+  /**
+   * Scrolls as far as it takes to see something in it. When it has to, that gets as much room around it as a browser gives
+   * it. Otherwise its edge would lie on ours, and one couldn't see its side, or that it comes toward the hand.
+   */
   show(element: Element): void {
     const [start, end] = this.edgesOf(element);
     const from = this.from(element);
     const beyond = from + (end - start) / this.twin.zoom - this.long;
-    if (from < 0 || beyond > 0) {
-      this.goTo(this.by + (from < 0 ? from : Math.min(from, beyond)));
+    if (from < 0) {
+      // Not so much that its end goes out of sight for that.
+      this.goTo(this.by + Math.max(from - this.room, Math.min(from, beyond)));
+    } else if (beyond > 0) {
+      this.goTo(this.by + Math.min(from, beyond + this.room));
     }
   }
   private edgesOf(element: Element): readonly [start: number, end: number] {
