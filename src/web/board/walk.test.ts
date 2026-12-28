@@ -361,8 +361,9 @@ describe("the board", () => {
     ] as const) {
       walk.go(k);
       const glides = surface.sheets.all.map(({ glide }) => glide);
-      const moves = [walk.step(now), surface.move(now), ...glides.map((one) => one.step(now))];
-      expect(moves).not.toContain(true);
+      expect([walk.step(now), surface.move(now)]).toEqual([false, false]);
+      // A box says that it has moved. That there is no picture after this one during a walk, the stage says.
+      glides.forEach((one) => one.step(now));
       expect([isIn(surface, page), glides.some(({ isWaiting }) => isWaiting)]).toEqual([
         true,
         false,

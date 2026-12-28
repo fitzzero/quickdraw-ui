@@ -220,6 +220,7 @@ it("is there with one picture for whoever wants no motion", () => {
   glide.hide([FOOT, SAVE]);
   glide.open(FOOT);
   glide.open(SAVE);
-  expect(glide.step(Number.POSITIVE_INFINITY)).toBe(false);
+  // Something has moved, and what stands beside it on the board goes along with the next picture.
+  expect(glide.step(Number.POSITIVE_INFINITY)).toBe(true);
   expect({ ...glide.part, moves: 0 }).toEqual({ ...AFTER.part, moves: 0, given: [] });
 });

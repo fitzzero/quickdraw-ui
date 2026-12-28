@@ -112,9 +112,8 @@ export class Glide {
       this.speak();
     }
     part.moves += isMoving ? 1 : 0;
-    // After all of the way in one go, nothing is left for another picture.
-    this.isThere = !isMoving || share === 1;
-    return !this.isThere;
+    this.isThere = !isMoving;
+    return isMoving;
   }
   /** So much of the way that is left it does in this time. */
   private shareIn(milliseconds: number): number {
