@@ -1,1 +1,0 @@
-- **A board to try, with nothing to install.** https://fitzzero.github.io/quickdraw-ui/board/ is an empty one, and [the lab](https://fitzzero.github.io/quickdraw-ui/) and all demos are beside it. The page is always the last release, and what somebody draws there stays in their browser.
