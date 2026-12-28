@@ -4,6 +4,7 @@
 import { expect, type Page, test } from "playwright/test";
 import { open, set, TAKES, WINDOW } from "./glide";
 import { photoOf } from "./pictures";
+import { scrollThere } from "./talk";
 
 test.use({ viewport: WINDOW });
 
@@ -23,11 +24,12 @@ const wordsIn = (page: Page): Promise<Readonly<Record<string, number>>> =>
   });
 /** Scrolls the list so far from its beginning, and waits until the page has looked at that. */
 async function scrollTo(page: Page, by: number): Promise<void> {
-  await page.locator(".v").evaluate((view, to) => {
-    const isFromEnd = getComputedStyle(view).flexDirection === "column-reverse";
-    view.scrollTop = isFromEnd ? to + view.clientHeight - view.scrollHeight : to;
-  }, by);
-  await page.waitForTimeout(100);
+  const view = page.locator(".v");
+  const start = await view.evaluate((one) => {
+    const isFromEnd = getComputedStyle(one).flexDirection === "column-reverse";
+    return isFromEnd ? one.clientHeight - one.scrollHeight : 0;
+  });
+  await scrollThere(view, start + by);
   await page.clock.runFor(500);
 }
 /** Does something. In each picture from then on, all from these words down is what it was, to the last pixel. */

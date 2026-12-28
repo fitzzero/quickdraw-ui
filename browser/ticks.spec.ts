@@ -2,7 +2,7 @@
 // with a key, goes along.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import { runApp } from "./run-app";
-import { drawn } from "./talk";
+import { drawn, scrollAndRest } from "./talk";
 import type { App } from "./ticks-app";
 
 type Shown = Window & { app: App };
@@ -34,14 +34,7 @@ async function focus(what: Locator): Promise<void> {
   await what.focus();
   await what.page().waitForTimeout(150);
 }
-const scrollTo = async (page: Page, by: number): Promise<void> => {
-  await page.locator(".v").evaluate((view, top) => {
-    view.scrollTop = top;
-  }, by);
-  // At rest, the page takes a look at what one sees.
-  await page.waitForTimeout(250);
-  await drawn(page);
-};
+const scrollTo = (page: Page, by: number): Promise<void> => scrollAndRest(page.locator(".v"), by);
 const scrolled = (page: Page): Promise<number> =>
   page.locator(".v").evaluate(({ scrollTop }) => scrollTop);
 /** Somebody else does it. */
