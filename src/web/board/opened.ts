@@ -52,7 +52,7 @@ export class Opened {
         this.trying?.follow(to);
         this.walking?.walk.follow(to);
       },
-      turnStep: (by) => this.walking.turn(by),
+      turnStep: (by) => this.walking.walk.turn(by),
       tryPage: (path) => void this.trying.open(path),
       say: (what) => this.panel?.say(what),
       hush: () => this.panel?.hush(),

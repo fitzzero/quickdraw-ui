@@ -363,7 +363,10 @@ export class Surface {
   }
   /** One is at this step now. Or on the board again, and looks at these states there. */
   play(playing: Playing | undefined, states = this.states): void {
-    [this.playing, this.looks] = [playing, { ...this.looks, states }];
+    this.playing = playing;
+    if (states !== this.states) {
+      this.looks = { ...this.looks, states };
+    }
     this.show();
   }
 
@@ -580,7 +583,11 @@ export class Surface {
     this.view = firstView(this.pane);
   }
 }
-/** Nearer to its goal after so many milliseconds, or there when nobody would see the rest. */
+/** Nobody would see the rest of the way. */
+export const isNear = (view: View, goal: View): boolean =>
+  Math.hypot(goal.x - view.x, goal.y - view.y) * goal.zoom < 0.4 &&
+  Math.abs(goal.zoom / view.zoom - 1) < 0.001;
+/** Nearer to its goal after so many milliseconds, and in the end it's the goal itself. */
 function glided(view: View, goal: View, passed: number): View {
   const share = 1 - Math.exp(-passed / PACE);
   const next: View = {
@@ -588,8 +595,7 @@ function glided(view: View, goal: View, passed: number): View {
     y: view.y + (goal.y - view.y) * share,
     zoom: view.zoom * (goal.zoom / view.zoom) ** share,
   };
-  const away = Math.hypot(goal.x - next.x, goal.y - next.y) * goal.zoom;
-  return away < 0.4 && Math.abs(goal.zoom / next.zoom - 1) < 0.001 ? goal : next;
+  return isNear(next, goal) ? goal : next;
 }
 const QUIET: Ears = {
   wake: () => undefined,

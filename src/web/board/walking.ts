@@ -84,10 +84,6 @@ export class Walking {
     });
   }
 
-  /** One step on, one back, or to the one where somebody is or was last. */
-  turn(by: -1 | 0 | 1): void {
-    this.walk.go(this.walk.at + by);
-  }
   /** Goes to this step. The first one is 1, and without one it's back to the board. */
   goTo(step?: number): void {
     if (!this.hasBegun) {
@@ -124,14 +120,12 @@ export class Walking {
     }
     const { key, shiftKey, ctrlKey, metaKey, altKey, repeat, target } = event;
     const isPress = target instanceof HTMLButtonElement && (key === "Enter" || key === " ");
-    const does = KEYS[key];
+    const does = KEYS[key === " " && shiftKey ? "PageUp" : key];
     if (!does || ctrlKey || metaKey || altKey || isPress) {
       return false;
     }
-    if (key === " " && shiftKey) {
-      walk.back();
-    } else if (!repeat) {
-      // Whoever holds one down would fly by everything.
+    // Whoever holds one down would fly by everything.
+    if (!repeat) {
       does(walk);
     }
     return true;

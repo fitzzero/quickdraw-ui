@@ -51,6 +51,19 @@ An arrow has a tool of its own (`A`), and also comes out of the dot beside a sel
 
 With "Try" (`G`), a press on a page makes it fill the window, and it works like an app: a button follows its arrow, a field can be typed in, a switch turns, and a list scrolls. Whatever others draw meanwhile is there at once, and nothing that you do there changes the drawing. The small button at the right edge leads back to the board, and so do Escape and the back button of a phone.
 
+## Walk through it
+
+Some boards have steps, like a talk: a few words for each, and what they are about. Today an app writes them [beside the drawing](board.md#steps-to-walk-through). Then there is a button at the lower left, "Walk through it". All bars go away, the words stand at the lower edge, and what comes later isn't there yet.
+
+<img src="pictures/walk.webp" width="830" alt="The sixth of nine steps on a board. One sees a server with a door and a database, and the place for a third box is still empty. Below that stand the words of the step, &quot;The server writes it down first. Only then anybody else hears of it.&quot;, with a button to go back, &quot;6 of 9&quot;, and one to go on." />
+
+- **A click goes on,** and so do →, Space, Enter and a clicker for talks. ← goes back, and Escape or the cross ends it. With a finger, a tap goes on and a swipe goes both ways.
+- **The view flies to what the step is about.** Whoever presses three times flies once. With less motion in the settings of your computer or phone, it's simply there.
+- **Look around whenever you like,** with a pull, the wheel or two fingers. "3 of 9" becomes "Back to step 3" then, and the next step goes on from there.
+- **Afterwards everything is as it was:** the tool that you had, the states that you looked at, and the threads. The button goes on at the step where you were.
+
+Nobody can draw while they walk. But whatever others draw meanwhile is there at once, and the steps go along with it.
+
 ## Look around
 
 - **The die in the lower right corner turns the board:** press one of its four faces, pull it, or use the keys `1` to `4`. From the side, the layers of a page come apart, so one sees what lies in what.

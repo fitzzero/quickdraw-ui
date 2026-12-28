@@ -1,7 +1,7 @@
 // What one sees of a page while it changes: each box on its way from where it was to where it belongs.
 import { type Moved, now } from "#board/follow";
-import { type Laid, numberOf, pathOf } from "#board/lay";
-import { writtenIn } from "#bones/address";
+import { isAgain, type Laid, numberOf, pathOf } from "#board/lay";
+import { nameIn, writtenIn } from "#bones/address";
 import { newPart, type Part } from "#engine/given";
 import type { Page } from "#engine/page";
 
@@ -192,13 +192,20 @@ export class Glide {
   }
 }
 const NOTHING_LATER: ReadonlySet<string> = new Set();
+/** The last names of these addresses. All pages ask for the same ones. */
+const lastNames = new WeakMap<ReadonlySet<string>, ReadonlySet<string>>();
 /** The numbers of these boxes, and of all that is in them. What stands in a part is also called as it is there. */
 function laterOn({ tree, page }: Laid, names: ReadonlySet<string>): ReadonlySet<number> {
   const found = new Set<number>();
-  for (const { at, up, within } of page.cells) {
+  // Each step asks this for all boxes of the board, and only few of them have such a name at all.
+  const lasts = lastNames.get(names) ?? new Set([...names].map(nameIn));
+  lastNames.set(names, lasts);
+  const isOne = (at: number): boolean => {
     const path = pathOf(page, at);
-    const isOwn = names.has(path) || names.has(writtenIn(tree, path) ?? path);
-    if (isOwn || found.has(up) || found.has(within)) {
+    return names.has(path) || (isAgain(page, at) && names.has(writtenIn(tree, path) ?? path));
+  };
+  for (const { at, up, within, box } of page.cells) {
+    if (found.has(up) || found.has(within) || (lasts.has(box.name) && isOne(at))) {
       found.add(at);
     }
   }

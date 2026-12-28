@@ -1,16 +1,11 @@
 // Walking through a board without a browser: hands, the view, and what others draw meanwhile.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { asNotes, MEANS, widths } from "#board/fixture";
 import { FRONT, TURNS } from "#board/turn";
-import { lookAt, type View } from "#board/view";
+import type { View } from "#board/view";
 import type { Step } from "#board/walk";
-import { alone } from "#board/wire";
-import { Hand } from "#web/board/hand";
-import { measureOf } from "#web/board/paint";
-import type { Desk } from "#web/board/press";
 import { rectOn } from "#web/board/sheets";
-import { Surface } from "#web/board/surface";
-import { Walk } from "#web/board/walk";
+import type { Surface } from "#web/board/surface";
+import { clock, newWindow, type Places, type Walked, walkOn, WHEEL } from "#web/board/walk-fixture";
 
 const TEXT = Array.from(
   { length: 6 },
@@ -23,136 +18,24 @@ const STEPS: readonly Step[] = [
   { id: "d", n: 4, says: "Far away.", shows: ["P5.Card", "P5.Foot"], looks: ["P5"] },
   { id: "e", n: 5, says: "Right beside it.", looks: ["P4"] },
 ];
-class Canvas extends EventTarget {
-  readonly style = { cursor: "" };
-  setPointerCapture(): void {}
-  getBoundingClientRect(): { left: number; top: number } {
-    return { left: 0, top: 0 };
-  }
-}
-let time = 0;
+const PLACES = Object.fromEntries([0, 1, 2, 3, 4, 5].map((k) => [`P${k}`, [k * 480, 0] as const]));
+const open = (steps = STEPS, text = TEXT, places: Places = PLACES): Walked =>
+  walkOn(text, places, steps);
 beforeEach(() => {
-  time = 0;
-  vi.stubGlobal("window", Object.assign(new EventTarget(), { setTimeout: () => 0 }));
-  vi.stubGlobal("WheelEvent", { DOM_DELTA_LINE: 1 });
-  vi.spyOn(performance, "now").mockImplementation(() => time);
+  clock.time = 0;
+  vi.stubGlobal("window", newWindow());
+  vi.stubGlobal("WheelEvent", WHEEL);
+  vi.spyOn(performance, "now").mockImplementation(() => clock.time);
 });
-function open(steps = STEPS) {
-  const nothing = (): void => {};
-  const wire = alone({
-    n: 0,
-    text: TEXT,
-    beside: {
-      places: Object.fromEntries([0, 1, 2, 3, 4, 5].map((k) => [`P${k}`, [k * 480, 0] as const])),
-      notes: asNotes(steps),
-    },
-  });
-  let walk: Walk | undefined;
-  const heard: string[] = [];
-  const surface = new Surface(
-    wire,
-    { ...MEANS, wideOf: widths },
-    {
-      ...{ wake: nothing, follow: nothing, say: nothing },
-      refresh: () => walk?.check(),
-      turnStep: (by) => walk?.go(walk.at + by),
-    },
-  );
-  surface.pane = { wide: 1400, high: 900, top: 46, bottom: 78, side: 24 };
-  // The words take some of the window away, and it comes back after that.
-  const room = (): void => {
-    const bottom = walk?.isOn ? 150 : 78;
-    if (bottom !== surface.pane.bottom) {
-      surface.pane = { ...surface.pane, bottom };
-      walk?.check();
-    }
-  };
-  walk = new Walk(surface, {
-    onTurn: nothing,
-    onChange: () => {
-      room();
-      heard.push(`${walk?.at}${walk?.isOn ? "" : " off"}${walk?.hasLeft ? " left" : ""}`);
-    },
-  });
-  surface.strokes.open();
-  const canvas = new Canvas();
-  const desk = {
-    measure: () => measureOf({ skin: MEANS.skin, wideOf: widths }, surface.view.zoom),
-    finish: nothing,
-    menu: () => heard.push("menu"),
-    say: nothing,
-    sayOnce: nothing,
-    made: nothing,
-  } as unknown as Desk;
-  const hand = new Hand(
-    canvas as unknown as HTMLElement,
-    surface,
-    desk,
-    new AbortController().signal,
-  );
-  /** So many pictures, or until everything rests. */
-  const pass = (count = 400): number => {
-    for (let k = 0; k < count; k++) {
-      time += 16;
-      hand.step();
-      const moves = [
-        (walk as Walk).step(16),
-        surface.move(16),
-        surface.angle.step(16),
-        ...surface.sheets.all.map(({ glide }) => glide.step(16)),
-      ];
-      if (!moves.includes(true)) {
-        return k;
-      }
-    }
-    return count;
-  };
-  const say = (name: string, x: number, y: number, more: object = {}): void => {
-    canvas.dispatchEvent(
-      Object.assign(new Event(name, { cancelable: true }), {
-        pointerId: 1,
-        pointerType: "mouse",
-        button: 0,
-        clientX: x,
-        clientY: y,
-        shiftKey: false,
-        ...more,
-      }),
-    );
-  };
-  const pull = (
-    from: readonly [number, number],
-    to: readonly [number, number],
-    more: object = {},
-    pictures = 6,
-  ): void => {
-    say("pointerdown", ...from, more);
-    for (let k = 1; k <= pictures; k++) {
-      say(
-        "pointermove",
-        from[0] + ((to[0] - from[0]) * k) / pictures,
-        from[1] + ((to[1] - from[1]) * k) / pictures,
-        more,
-      );
-      pass(1);
-    }
-    say("pointerup", ...to, more);
-  };
-  const click = (more: object = {}): void => {
-    say("pointerdown", 600, 300, more);
-    say("pointerup", 600, 300, more);
-  };
-  return { surface, walk: walk as Walk, pass, say, pull, click, wire, heard };
-}
 const isIn = (surface: Surface, page: string): boolean => {
-  const sheet = surface.sheetNamed(page);
-  const { x, y, wide, high } = rectOn(sheet as never);
-  return [
+  const { x, y, wide, high } = rectOn(surface.sheetNamed(page) as never);
+  const corners = [
     [x, y],
     [x + wide, y + high],
-  ].every((at) => {
-    const [left, top] = surface.seen(at as unknown as readonly [number, number]);
-    return left > 0 && left < 1400 && top > 0 && top < 900;
+  ] as const;
+  return corners.every((at) => {
+    const [left, top] = surface.seen(at);
+    return left > 0 && left < surface.pane.wide && top > 0 && top < surface.pane.high;
   });
 };
 const TOUCH = { pointerType: "touch" };
@@ -238,6 +121,168 @@ describe("hands", () => {
     expect(surface.sheets.all.every(({ glide }) => glide.part.isThere.every(Boolean))).toBe(true);
   });
 });
+describe("other hands", () => {
+  it("only push the board with another button, and a press with that is nothing", () => {
+    const { walk, pass, click, pull, heard } = open();
+    walk.go(1);
+    pass();
+    click({ button: 2 });
+    click({ button: 1 });
+    pass();
+    expect([walk.at, walk.hasLeft, heard.includes("menu")]).toEqual([1, false, false]);
+    pull([700, 400], [600, 300], { button: 2 });
+    pass();
+    expect([walk.at, walk.hasLeft]).toEqual([1, true]);
+  });
+  it("don't stop a flight with a press, but with a pull, and with two fingers", () => {
+    const { surface, walk, pass, say, pull } = open();
+    walk.go(1);
+    pass();
+    walk.go(3);
+    pass(10);
+    say("pointerdown", 600, 300);
+    pass(2);
+    expect(surface.goal).toBeDefined();
+    say("pointerup", 600, 300);
+    expect(walk.at).toBe(4);
+    pass(4);
+    pull([700, 400], [640, 400]);
+    const { view } = surface;
+    pass();
+    expect([surface.view, walk.hasLeft, walk.at]).toEqual([view, true, 4]);
+    walk.go(0);
+    pass(6);
+    say("pointerdown", 500, 300, TOUCH);
+    say("pointerdown", 700, 300, { ...TOUCH, pointerId: 2 });
+    say("pointermove", 760, 300, { ...TOUCH, pointerId: 2 });
+    const pinched = surface.view;
+    pass();
+    expect([surface.view, surface.goal, walk.hasLeft]).toEqual([pinched, undefined, true]);
+    say("pointerup", 760, 300, { ...TOUCH, pointerId: 2 });
+    say("pointerup", 500, 300, TOUCH);
+    expect([walk.at, walk.isOn]).toEqual([0, true]);
+  });
+  it("swipe across the window also from the side", () => {
+    const { surface, walk, pass, pull, say } = open();
+    walk.go(1);
+    pass();
+    surface.turnTo(TURNS[1] ?? FRONT);
+    pass();
+    const { view } = surface;
+    const seen = (): number => surface.seen([480 + 195, 422])[1];
+    const before = seen();
+    say("pointerdown", 600, 300, TOUCH);
+    say("pointermove", 550, 300, TOUCH);
+    pass(1);
+    expect(surface.view).not.toBe(view);
+    // It goes along to the side, and neither up nor down.
+    expect(Math.abs(seen() - before)).toBeLessThan(1);
+    clock.time += 1000;
+    say("pointerup", 550, 300, TOUCH);
+    pass();
+    expect([surface.view, walk.hasLeft, walk.at]).toEqual([view, false, 1]);
+    // Nobody has moved the view with that. So the way back to the front ends where it began.
+    const front = walk.viewOf(1);
+    surface.turnTo(FRONT);
+    pass();
+    expect([surface.view, walk.hasLeft]).toEqual([front, false]);
+    surface.turnTo(TURNS[1] ?? FRONT);
+    pass();
+    // Whoever has looked around stays there after a short one.
+    say("wheel", 600, 300, { deltaX: 0, deltaY: 200, deltaMode: 0 });
+    pass();
+    const around = surface.view;
+    pull([600, 300], [580, 300], TOUCH, 80);
+    pass();
+    expect([surface.view, walk.hasLeft, walk.at]).toEqual([around, true, 1]);
+    pull([600, 300], [480, 300], TOUCH);
+    expect(walk.at).toBe(2);
+  });
+  it("stay with what they have while the page moves away below them, and then the view goes there", async () => {
+    const { surface, walk, pass, say, wire } = open();
+    walk.go(1);
+    pass();
+    const ada = wire.seat({ id: "ada", name: "Ada" });
+    say("pointerdown", 600, 300, TOUCH);
+    say("pointermove", 570, 300, TOUCH);
+    pass(1);
+    const { view } = surface;
+    const places = { P1: [480, 5000] } as const;
+    await ada.send({ id: "x", page: ada.page, at: 0, changes: [], beside: { places } });
+    pass(4);
+    expect([surface.view, surface.goal, isIn(surface, "P1")]).toEqual([view, undefined, false]);
+    clock.time += 1000;
+    say("pointerup", 570, 300, TOUCH);
+    pass();
+    expect([walk.at, walk.hasLeft, isIn(surface, "P1")]).toEqual([1, false, true]);
+  });
+});
+describe("what is around a walk", () => {
+  const CHAT = `Ada: screen, 390 x 844
+  List: rest
+    Row: 60 high, only in filled, many
+    Hint: text "Nothing yet", only in empty
+  Ask: 200 wide, over Ada, middle
+Ben: screen, 390 x 844`;
+  const steps: readonly Step[] = [
+    { id: "a", n: 1, says: "All.", looks: [""] },
+    { id: "b", n: 2, says: "Empty.", looks: ["Ada.List.empty"] },
+    { id: "c", n: 3, says: "A question.", shows: ["Ada.Ask"], looks: ["Ada.Ask"] },
+    { id: "d", n: 4, says: "Ben.", looks: ["Ben"] },
+    { id: "e", n: 5, says: "And all of it.", looks: [""] },
+  ];
+  it("is the same again after it: which states one looks at, and all that is there", async () => {
+    const { surface, walk, pass, wire, heard } = open(steps, CHAT, { Ada: [0, 0], Ben: [600, 0] });
+    surface.choose("Ada.List", "empty");
+    surface.pick("Ada.List.Hint");
+    const { states } = surface;
+    walk.go(0);
+    expect([surface.selected, [...surface.states]]).toEqual([undefined, []]);
+    expect(heard[0]).toBe("begins");
+    // Somebody gives the box another name meanwhile.
+    const ben = wire.seat({ id: "ben", name: "Ben" });
+    const changes = [{ do: "rename", box: "Ada", name: "Eva" }] as const;
+    await ben.send({ id: "x", page: ben.page, at: 0, changes });
+    walk.go(2);
+    pass();
+    expect(surface.looks.over).toBe("Eva.Ask");
+    walk.leave();
+    expect(heard.filter((one) => one === "begins" || one === "ends")).toEqual(["begins", "ends"]);
+    expect([...surface.states]).toEqual([["Eva.List", [...states.values()][0]]]);
+    expect([surface.looks.over, surface.canDraw, surface.goal]).toEqual([
+      undefined,
+      true,
+      undefined,
+    ]);
+  });
+  it("begins with the whole board, and ends with it, also where two pages look as large as one", () => {
+    const { surface, walk, pass } = open(steps, CHAT, { Ada: [0, 0], Ben: [1250, 0] });
+    surface.pane = { wide: 1120, high: 700, top: 46, bottom: 78, side: 24 };
+    for (const k of [0, 1, 2, 3]) {
+      walk.go(k);
+      pass();
+    }
+    expect([isIn(surface, "Ada"), isIn(surface, "Ben")]).toEqual([false, true]);
+    walk.go(4);
+    pass();
+    expect([isIn(surface, "Ada"), isIn(surface, "Ben")]).toEqual([true, true]);
+  });
+  it("takes no words along that nobody has written: without steps, nothing begins", () => {
+    const { walk, heard } = open([]);
+    walk.go(0);
+    walk.next();
+    walk.leave();
+    expect([walk.isOn, heard]).toEqual([false, []]);
+  });
+  it("begins from the front, wherever one looked from", () => {
+    const { surface, walk, pass } = open();
+    surface.turnTo(TURNS[2] ?? FRONT);
+    pass();
+    walk.go(1);
+    pass();
+    expect([surface.camera, isIn(surface, "P1"), walk.hasLeft]).toEqual([undefined, true, false]);
+  });
+});
 describe("the board", () => {
   it("can be turned, and one is still at the step", () => {
     const { surface, walk, pass } = open();
@@ -304,11 +349,25 @@ describe("the board", () => {
     // The page beside the last one was in sight already. So nothing has moved.
     expect(two.pass()).toBeLessThan(2);
   });
-  it("takes no picture at rest", () => {
-    const { walk, pass } = open();
+  it("takes no picture at rest, and one for each step without motion", () => {
+    const { surface, walk, pass } = open();
     walk.go(3);
     pass();
     expect(pass()).toBe(0);
-    expect(lookAt).toBeDefined();
+    const now = Number.POSITIVE_INFINITY;
+    for (const [k, page] of [
+      [1, "P1"],
+      [3, "P5"],
+    ] as const) {
+      walk.go(k);
+      const glides = surface.sheets.all.map(({ glide }) => glide);
+      const moves = [walk.step(now), surface.move(now), ...glides.map((one) => one.step(now))];
+      expect(moves).not.toContain(true);
+      expect([isIn(surface, page), glides.some(({ isWaiting }) => isWaiting)]).toEqual([
+        true,
+        false,
+      ]);
+      expect(pass()).toBe(0);
+    }
   });
 });

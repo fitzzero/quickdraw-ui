@@ -74,7 +74,10 @@ export class Caption {
     const { element, heard, says, every, back, next, count, room } = this;
     const [words, where] = [moment?.says ?? "", `${at + 1} of ${steps.length}`];
     element.hidden = !isOn;
-    tell(says, words);
+    if (says.textContent !== words) {
+      // Whoever has scrolled the last ones begins with the first line again.
+      [says.scrollTop, says.textContent] = [0, words];
+    }
     tell(heard, isOn ? `${where}. ${words}` : "");
     tell(count, hasLeft ? `Back to step ${at + 1}` : where);
     turnOff(count, !hasLeft);

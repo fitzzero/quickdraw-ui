@@ -5,6 +5,7 @@ import {
   MAX_DOES,
   MAX_LINES,
   MAX_NAME,
+  MAX_NAMED,
   MAX_NOTES,
   MAX_PLACES,
   MAX_STROKE_BOXES,
@@ -351,6 +352,39 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
       says: "hi",
     }));
     expect(wrongSent(baseSent([], { beside: { notes: hugeNotes } }))).toBeDefined();
+  });
+
+  it("takes a step with addresses, and refuses one that is something else, too", () => {
+    const step = (is: unknown, note: object = {}): string | undefined =>
+      wrongSent(
+        baseSent([], { beside: { notes: [{ id: "s", says: "Hi", step: is, ...note }] } as never }),
+      );
+    for (const one of [
+      { n: 1 },
+      { n: -0.5, shows: [], looks: [""] },
+      { n: 2, shows: ["Home", "Home.List.empty", "Home.Save -> Done"], looks: ["Home.List"] },
+    ]) {
+      expect(step(one), JSON.stringify(one)).toBeUndefined();
+    }
+    for (const one of [
+      ...["one", null, [], {}, { n: "1" }, { n: Number.NaN }, { n: 1, view: [0, 0] }],
+      ...[
+        { n: 1, shows: "Home" },
+        { n: 1, shows: [1] },
+        { n: 1, shows: [""] },
+      ],
+      ...[
+        { n: 1, shows: ["A -> B -> C"] },
+        { n: 1, shows: ["Home -> "] },
+        { n: 1, looks: ["A -> B"] },
+      ],
+      { n: 1, looks: Array.from({ length: MAX_NAMED + 1 }, () => "Home") },
+    ]) {
+      expect(step(one), JSON.stringify(one)).toBeDefined();
+    }
+    // It has no place on the board.
+    expect(step({ n: 1 }, { on: "Home" })).toMatch(/at no box/);
+    expect(step({ n: 1 }, { at: [0, 0] })).toMatch(/at no place/);
   });
 
   it("accepts every valid kind, place, side, and an empty Hand {} as page departure", () => {

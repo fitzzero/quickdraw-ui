@@ -19,6 +19,11 @@ const GONE_AFTER = 1000;
 /** So many times it asks for a place on another canvas, and before each time it waits so much longer. */
 const [TRIES, PAUSE] = [5, 250];
 
+/** The walk through the drawing, in each picture: before anything moves, and after that. */
+interface Walks {
+  readonly step: (passed: number) => boolean;
+  readonly look: () => void;
+}
 export class Stage {
   /** The one that it draws on, and the first one, which hands press. Mostly they are the same. */
   private canvas: HTMLCanvasElement;
@@ -28,7 +33,7 @@ export class Stage {
   private readonly others: Company["others"];
   private readonly voices: Company["voices"];
   private readonly die: { readonly place: () => void };
-  private readonly walk: { readonly step: (passed: number) => boolean } | undefined;
+  private readonly walk: Walks | undefined;
   /** Called before each picture. */
   private readonly before: () => void;
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -62,7 +67,7 @@ export class Stage {
       readonly field: Field;
       readonly company: Company;
       readonly die: { readonly place: () => void };
-      readonly walk?: { readonly step: (passed: number) => boolean };
+      readonly walk?: Walks;
       readonly signal: AbortSignal;
       readonly onGone?: (isGone: boolean) => void;
     },
@@ -282,6 +287,7 @@ export class Stage {
       ...[surface.angle.step(passed), this.shine(passed)],
       surface.library?.step(passed),
     ];
+    this.walk?.look();
     if (surface.view.zoom !== this.zoom) {
       this.zoom = surface.view.zoom;
       this.restsAt = time + REST;

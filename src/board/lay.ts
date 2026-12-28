@@ -11,7 +11,16 @@ import { further, layOut } from "#engine/layout";
 import type { Cell, Page } from "#engine/page";
 import type { Skin } from "#skin/skin";
 
-export { cellAt, insideOf, numberOf, pathOf, rectOf, stateAt, statesAt } from "#board/shown";
+export {
+  cellAt,
+  insideOf,
+  isAgain,
+  numberOf,
+  pathOf,
+  rectOf,
+  stateAt,
+  statesAt,
+} from "#board/shown";
 export { leastOf, PART_WIDE } from "#bones/place";
 
 /** What it takes to show a page: how boxes look, how big words are, and what somebody looks at. */

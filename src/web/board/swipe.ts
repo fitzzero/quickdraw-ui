@@ -53,9 +53,10 @@ export class Swipe implements Act {
       this.surface.ears.turnStep?.(by);
     }
   }
-  /** Nothing comes of it, so one sees what one saw before. */
+  /** Nothing comes of it, so one sees what one saw before. At a step, that's what the step looks at. */
   leave(): void {
     this.surface.goTo(this.back);
+    this.surface.ears.turnStep?.(0);
   }
   show(): void {
     // Nothing lies over the board for that.

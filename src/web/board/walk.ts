@@ -19,7 +19,7 @@ import {
 } from "#board/walk";
 import { wholeOf } from "#web/board/look";
 import { rectOn } from "#web/board/sheets";
-import type { Surface } from "#web/board/surface";
+import { isNear, type Surface } from "#web/board/surface";
 
 /** After this part of the flight, whatever is new opens, one after another: so far apart, and all of it in this time. */
 const OPENS = { after: 0.42, each: 95, all: 420 } as const;
@@ -107,6 +107,12 @@ export class Walk {
   }
   back(): void {
     this.go(this.at - 1);
+  }
+  /** One step on, one back, or to the one where one is or was last. Whoever has looked around since then stays there. */
+  turn(by: -1 | 0 | 1): void {
+    if (by !== 0 || !this.hasLeft) {
+      this.go(this.at + by);
+    }
   }
   /** One is on the board again, and everything is there. The view stays with the step. */
   leave(): void {
@@ -201,16 +207,18 @@ export class Walk {
   /** In a flight. Or it's there at once, for a link to this step, and in another window. */
   private goThere(isAtOnce: boolean): void {
     const { surface } = this;
-    const front = this.viewOf(this.at);
-    const isThere = isSame(this.front, front) && (surface.goal ?? surface.view) === this.view;
-    [this.front, this.isLate] = [front, false];
+    [this.front, this.isLate] = [this.viewOf(this.at), false];
     this.restart();
-    if (!isThere) {
-      const to = surface.angle.viewFor(front);
+    const to = surface.angle.viewFor(this.front);
+    if (surface.goal === undefined && isNear(surface.view, to)) {
+      // Nothing moves. But from the side, only this very view is the one that the way back begins with.
+      surface.view = to;
+    } else if (surface.goal !== to) {
       const flight = flightOf(surface.view, to, surface.pane, surface.speed);
       surface.goTo(to, flight);
-      [this.view, this.opens] = [to, flight.long * OPENS.after];
+      this.opens = flight.long * OPENS.after;
     }
+    this.view = to;
     if (isAtOnce) {
       surface.move(Number.POSITIVE_INFINITY);
     }
@@ -226,16 +234,20 @@ export class Walk {
     if (this.isLate && !this.hasLeft && !surface.isHeld) {
       this.goThere(false);
     }
+    return this.cues.length > 0;
+  }
+  /** Once all of that has moved: whether the view is still where the step has brought it. */
+  look(): void {
+    const { surface, isOn, hasLeft } = this;
     const now = surface.goal ?? surface.view;
     if (surface.angle.isStill) {
       // Whoever only turns the board is still at the step.
       this.view = now;
     }
-    if (now !== this.view && !surface.act && !this.hasLeft) {
+    if (isOn && !hasLeft && !surface.act && now !== this.view) {
       this.hasLeft = true;
       this.heard.onChange();
     }
-    return this.cues.length > 0;
   }
   /** The clock begins anew, also for whatever still waits. */
   private restart(): void {

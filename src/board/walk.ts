@@ -12,11 +12,12 @@ import {
   entryAt,
   insideOf,
   join,
+  partAt,
   writtenAt,
   writtenIn,
 } from "#bones/address";
 import { change } from "#bones/change";
-import { isSame, type Tree } from "#bones/tree";
+import { type Box, isSame, type Tree } from "#bones/tree";
 
 export interface Step extends NoteStep {
   /** The number of its remark. */
@@ -58,23 +59,31 @@ export const endsOf = (name: string): readonly string[] => name.split(" -> ");
  */
 export function momentAt(tree: Tree, steps: readonly Step[], at: number): Moment {
   const { own, firsts } = known(tree, steps);
-  const so = own.slice(0, at + 1);
-  // A step that names nothing is still about the same as the one before.
-  const about = so.filter(({ shows, looks }) => shows.length + looks.length > 0).at(-1);
-  const seen = lookingAt(tree, [...(about?.shows ?? []), ...(about?.looks ?? [])].flatMap(endsOf));
+  const { says, shows, looks, about, sees } = own[at] ?? BEGINNING;
+  const seen = lookingAt(tree, about.flatMap(endsOf));
+  let later: ReadonlySet<string> | undefined = undefined;
   return {
-    ...{ says: so.filter(({ says }) => says !== "").at(-1)?.says ?? "", ...seen },
-    later: laterAt(tree, firsts, at, seen.states),
-    ...{ news: own[at]?.shows ?? [], isSaid: (own[at]?.looks.length ?? 0) > 0 },
-    looks: looksAt(tree, so),
+    ...{ says, ...seen, news: shows, isSaid: looks.length > 0, looks: sees },
+    // It takes the longest, and whoever only wants to know where a step looks mostly needs none of it.
+    get later(): ReadonlySet<string> {
+      later ??= laterAt(tree, firsts, at, seen.states);
+      return later;
+    },
   };
 }
 /** A step with all that is still on the board. What has gone can come back, so the step itself doesn't forget it. */
 interface Own {
+  /** Without words of its own, those of the step before. */
   readonly says: string;
   readonly shows: readonly string[];
   readonly looks: readonly string[];
+  /** One that names nothing is still about the same as the one before. */
+  readonly about: readonly string[];
+  /** What the view looks at. */
+  readonly sees: readonly string[];
 }
+/** Before the first step, one sees the whole board. */
+const BEGINNING: Own = { says: "", shows: [], looks: [], about: [], sees: [ALL] };
 interface Known {
   readonly tree: Tree;
   readonly own: readonly Own[];
@@ -93,14 +102,26 @@ function known(tree: Tree, steps: readonly Step[]): Known {
   if (before?.tree === tree) {
     return before;
   }
-  const own = steps.map(({ says, shows = [], looks = [] }): Own => {
-    const there = (names: readonly string[]): readonly string[] =>
-      names.filter((name) => isThere(tree, name));
-    return { says, shows: there(shows), looks: there(looks) };
-  });
+  const own: Own[] = [];
+  for (const step of steps) {
+    own.push(ownOf(tree, step, own.at(-1) ?? BEGINNING));
+  }
   const found = { tree, own, firsts: firstsOf(own) };
   last.set(steps, found);
   return found;
+}
+/** Each step goes on from the one before it. */
+function ownOf(tree: Tree, { says, shows = [], looks = [] }: Step, before: Own): Own {
+  const there = (names: readonly string[]): readonly string[] =>
+    names.filter((name) => isThere(tree, name));
+  const own = { shows: there(shows), looks: there(looks) };
+  const about = [...own.shows, ...own.looks];
+  return {
+    ...own,
+    says: says === "" ? before.says : says,
+    about: about.length > 0 ? about : before.about,
+    sees: own.looks.length > 0 ? own.looks : stillSeen(tree, before.sees, about.flatMap(endsOf)),
+  };
 }
 
 // --- what a name in a step means
@@ -196,16 +217,23 @@ function laterAt(
   states: States,
 ): ReadonlySet<string> {
   const later = new Set([...shown].flatMap(([name, first]) => (first > at ? [name] : [])));
-  const waits = (path: string): boolean =>
-    later.has(path) || later.has(writtenIn(tree, path) ?? path);
   // What lies on top, or belongs to a state that one doesn't look at, isn't to be seen on the page anyway.
   const isSeen = (path: string): boolean =>
     !isOnTopOf(tree, path) && statesFor(tree, states, path) === states;
-  for (const page of later.size > 0 ? tree.boxes : []) {
-    const inside = insideOf(tree, page).map(({ name }) => join(page.name, name));
-    const isBare = inside.some(waits) && !inside.some((path) => !waits(path) && isSeen(path));
-    if (isBare && (pages.get(page.name) ?? at + 1) > at) {
-      later.add(page.name);
+  const named = new Set([...later].map((name) => name.split(".", 1)[0]));
+  for (const page of tree.boxes) {
+    const isFirst = (pages.get(page.name) ?? at + 1) > at;
+    if (isFirst && (page.same !== undefined || named.has(page.name))) {
+      const homes = [page.name, partAt(tree, page.name, page)];
+      const waits = ({ name }: Box): boolean => homes.some((home) => later.has(join(home, name)));
+      const inside = insideOf(tree, page);
+      const others = inside.filter((box) => !waits(box));
+      if (
+        others.length < inside.length &&
+        !others.some(({ name }) => isSeen(join(page.name, name)))
+      ) {
+        later.add(page.name);
+      }
     }
   }
   return later;
@@ -240,17 +268,15 @@ function lookingAt(tree: Tree, names: readonly string[]): Pick<Moment, "states" 
   return { states, over };
 }
 /** Without a word about that, the view stays with what it looks at, as long as all that comes is in there. */
-const looksAt = (tree: Tree, so: readonly Own[]): readonly string[] =>
-  so.reduce<readonly string[]>(
-    (before, { shows, looks }) => {
-      const come = shows.flatMap(endsOf);
-      const isAmong = come.every((one) =>
-        before.some((look) => look === ALL || outwards(one).includes(look)),
-      );
-      return looks.length > 0 ? looks : isAmong ? before : aroundTops(tree, come);
-    },
-    [ALL],
-  );
+function stillSeen(
+  tree: Tree,
+  sees: readonly string[],
+  come: readonly string[],
+): readonly string[] {
+  const isIn = (one: string): boolean =>
+    sees.some((look) => look === ALL || outwards(one).includes(look));
+  return come.every(isIn) ? sees : aroundTops(tree, come);
+}
 /** Whoever looks at something that lies on top of a page wants to see that page, too. */
 export const aroundTops = (tree: Tree, names: readonly string[]): readonly string[] => [
   ...new Set(
