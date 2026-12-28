@@ -1,4 +1,5 @@
-// What garden/README.md tells somebody who adds a look. They may know nothing else, so all of it has to be true.
+// What garden/README.md and docs/looks.md tell somebody who writes a look. They may know nothing else, so all of it has to
+// be true.
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { writeText } from "#bones/text";
@@ -7,6 +8,7 @@ import YourChats from "../../drawings/your-chats";
 import { Compiler } from "../../scripts/compiler";
 
 const PAGE = readFileSync("garden/README.md", "utf8");
+const WORDS_PAGE = readFileSync("docs/looks.md", "utf8");
 
 it("shows the boxes as they're drawn", () => {
   // An arrow is nothing that one could see.
@@ -20,11 +22,11 @@ it("shows a whole look that the compiler takes", () => {
   expect(new Compiler("garden/only-in-this-test.ts").check(code)).toEqual([]);
 });
 
-/** Whoever adds a word also writes it on the page. Nothing here lies in a low row. */
-type Word = keyof BoxLook | keyof LookPaper | keyof TouchLook | Exclude<keyof WholeLook, "low">;
+/** Whoever adds a word also writes it on the page. */
+type Word = keyof BoxLook | keyof LookPaper | keyof TouchLook | keyof WholeLook;
 const WORDS: Readonly<Record<Word, true>> = {
   ...{ name: true, words: true, names: true, behind: true, paper: true, dark: true },
-  ...{ kinds: true, many: true, inOver: true, over: true, boxes: true },
+  ...{ kinds: true, many: true, low: true, inOver: true, over: true, boxes: true },
   ...{ ink: true, hint: true, ring: true, mark: true, shade: true, shadow: true, depths: true },
   ...{ pad: true, gap: true, apart: true, wide: true, high: true },
   ...{ round: true, line: true, middle: true, moves: true },
@@ -33,6 +35,6 @@ const WORDS: Readonly<Record<Word, true>> = {
   ...{ thick: true, rises: true, leans: true },
 };
 it("has every word that a look can say", () => {
-  const missing = Object.keys(WORDS).filter((word) => !new RegExp(`\`${word}\\b`).test(PAGE));
+  const missing = Object.keys(WORDS).filter((word) => !new RegExp(`\`${word}\\b`).test(WORDS_PAGE));
   expect(missing).toEqual([]);
 });

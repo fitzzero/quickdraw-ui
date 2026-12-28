@@ -511,7 +511,7 @@ function colorsOf(cell: Cell, { paper: { names }, flesh }: Skin): string {
   const { id, look, box, holds } = cell;
   const me = `.b${id}`;
   if (box.kind === "toggle" && !holds) {
-    return toggleRules(me, cell, flesh);
+    return flesh ? flesh.css.toggle(me, cell) : toggleRules(me, cell);
   }
   const name = nameColors(me, cell, names);
   if (flesh && !look.crossed) {
@@ -591,7 +591,7 @@ const pressRule = (me: string, cell: Cell): string => {
     : "";
 };
 /** A toggle has no box around it, only its switch and its words. */
-function toggleRules(me: string, cell: Cell, flesh: Skin["flesh"]): string {
+function toggleRules(me: string, cell: Cell): string {
   const { line, fill, edge, ink, pressed, off } = cell.look;
   return [
     rule(me, [`color:${css(ink)}`]),
@@ -603,6 +603,5 @@ function toggleRules(me: string, cell: Cell, flesh: Skin["flesh"]): string {
       ...[`background:${css(off.fill)}`, `box-shadow:${edgeOf(line, off.edge)}`],
     ]),
     rule(`${me}:disabled::after`, [`background:${css(off.edge)}`]),
-    flesh?.css.knob?.(me, cell),
   ].join("");
 }

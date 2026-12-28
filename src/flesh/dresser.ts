@@ -1,6 +1,6 @@
 // Draws the boxes of a page with flesh, and knows which of them the mouse is on. A box glides from one state to the
 // next, and it can turn around on its way. There's no clock in here: the player says what time it is.
-import type { Dresser, Spot } from "#engine/flesh";
+import type { Dresser, Spot, Switch } from "#engine/flesh";
 import { isOff, isOn, type Part } from "#engine/given";
 import { type Cell, isScroller } from "#engine/page";
 import type { Rect, Shapes } from "#engine/shape";
@@ -12,10 +12,11 @@ import {
   mixColor,
   type Numbers,
   numbersOf,
+  LINE,
   put,
   THICK,
 } from "#flesh/numbers";
-import type { Color, Paper, Settled } from "#skin/skin";
+import { type Color, type Paper, type Settled, SWITCH } from "#skin/skin";
 
 /** A box and the state that it goes to, or has reached. */
 interface Glide {
@@ -87,6 +88,23 @@ export class Tailor implements Dresser {
     }
     return ink;
   }
+  toggle(part: Part, cell: Cell, { track, knob }: Switch, shapes: Shapes): Color {
+    const { look, place } = cell;
+    const to = this.stateOf(part, cell);
+    if (!to) {
+      return look.ink;
+    }
+    // Its knob has the color of the edge, also where the track has none. So on the way, there always is one.
+    const made = { ...look, line: 1, round: SWITCH.high / 2 };
+    const [all, ink] = this.glide(part, { ...cell, look: made }, to);
+    // Whatever has a side and goes in is the knob.
+    const flat = all.map((one, k) => (k === LINE ? look.line : k === THICK ? 0 : one));
+    if (this.isWhole || canSee(flat)) {
+      put(shapes, track, place, flat);
+    }
+    this.knob(cell, knob, to, all, shapes);
+    return ink;
+  }
   edge(part: Part, cell: Cell, rect: Rect, shapes: Shapes): void {
     const { look, place } = cell;
     const state = this.stateOf(part, cell);
@@ -99,6 +117,11 @@ export class Tailor implements Dresser {
     if (this.isWhole || canSee(own)) {
       put(shapes, rect, place, own);
     }
+  }
+  /** The knob of a switch on its way to this state, which has these numbers right now. */
+  protected knob({ place }: Cell, rect: Rect, _to: Settled, all: Numbers, shapes: Shapes): void {
+    const { [VIA]: fill = 0 } = all;
+    shapes.box(rect, { place, fill, round: rect.high / 2 });
   }
   /** What one sees of a box when a picture lies on it. */
   protected covered(all: Numbers): Numbers {
@@ -135,7 +158,10 @@ export class Tailor implements Dresser {
     );
   }
   /** What a box looks like at this moment, and its words. */
-  protected now(part: Part, { at, look }: Cell, to: Settled): readonly [Numbers, Color] {
+  protected now(part: Part, cell: Cell, to: Settled): readonly [Numbers, Color] {
+    return this.glide(part, cell, to);
+  }
+  private glide(part: Part, { at, look }: Cell, to: Settled): readonly [Numbers, Color] {
     const { states } = look;
     const goal = this.numbersFor(to, look);
     if (!states || (!states.hover && !states.press)) {
@@ -160,6 +186,8 @@ export class Tailor implements Dresser {
     return ms === 0 ? 1 : Math.min(1, Math.max(0, (this.time - start) / ms));
   }
 }
+/** The middle color of an edge. */
+const VIA = 4;
 const withoutEdge = (all: Numbers): Numbers => all.map((one, k) => (k > 2 && k < 6 ? 0 : one));
 /** Only its shadow and its light. */
 const onlyAround = (all: Numbers): Numbers => all.map((one, k) => (k < 6 ? 0 : one));

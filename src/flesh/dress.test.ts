@@ -1,6 +1,6 @@
 // What comes out of `dress` is a skin like any other, and the engine reads it like one.
 import { expect, it } from "vitest";
-import { button, column, drawing, row, same, screen, text } from "#draw/index";
+import { button, column, drawing, row, same, screen, text, toggle } from "#draw/index";
 import { type Cell, prepare } from "#engine/page";
 import { asLook, dress } from "#flesh/dress";
 import { bones } from "#skin/bones";
@@ -24,7 +24,10 @@ const flatOf = ({ states: _states, reach: _reach, off, on, ...flat }: Full): obj
 });
 const colorsOf = ({ fill, edge, ink }: Off): Off => ({ fill, edge, ink });
 const looksOf = (skin: Skin): readonly object[] =>
-  prepare(Settings, "Settings", skin).cells.map(({ look }) => flatOf(look));
+  // For a switch, a look has another word for what is pressed in a skin: see below.
+  prepare(Settings, "Settings", skin).cells.map(({ box, look }) =>
+    flatOf(box.kind === "toggle" ? { ...look, pressed: 0 } : look),
+  );
 /** The boxes of a page, those in its rows too. */
 const allOf = (skin: Skin, address = "Home"): readonly Cell[] =>
   prepare(Page, address, skin).cells.flatMap((cell) => [cell, ...(cell.rows?.cells ?? [])]);
@@ -38,6 +41,17 @@ it("keeps the bones as they are when somebody makes a look of them", () => {
     // Only the page itself is another one: it's see-through, because something lies behind it.
     expect(looksOf(after).slice(1)).toEqual(looksOf(before).slice(1));
     expect(after.paper).toMatchObject({ ground: before.paper.ground, ink: before.paper.ink });
+  }
+});
+it("knows that what a skin calls pressed is on for a switch, and not held down", () => {
+  const Switch = drawing({ Home: screen({ Mute: toggle("Mute") }) });
+  const look = dress(Switch, asLook(bones));
+  for (const own of [inLight, inDark]) {
+    const [was, now] = [own(bones), own(look)].map(
+      (skin) => prepare(Switch, "Home", skin).cells[1]?.look,
+    );
+    expect(now?.on).toMatchObject({ fill: was?.pressed, edge: was?.edge });
+    expect(now?.states?.press).toBeUndefined();
   }
 });
 it("finds a box by as much of its address as it takes, wherever it's used again", () => {

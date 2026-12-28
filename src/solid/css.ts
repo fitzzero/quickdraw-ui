@@ -4,7 +4,7 @@
 import { isUsed } from "#bones/tree";
 import type { Css } from "#engine/flesh";
 import { canBePressed, type Cell, isFace, isScroller } from "#engine/page";
-import { cssWith, type More, rule, saysOf, type Way } from "#flesh/css";
+import { cssWith, flatKnob, type Knob, type More, saysOf, type Way } from "#flesh/css";
 import { flatOf, seenOf } from "#flesh/numbers";
 import { type Color, type Settled, SWITCH } from "#skin/skin";
 import { ABOVE, knobOf, LINE } from "#solid/knob";
@@ -82,17 +82,24 @@ const sideIn: More = (way, state) => {
   ];
 };
 
-/** The knob of a switch stands on its track. One that nobody can use lies in it. */
-const knobIn: NonNullable<Css["knob"]> = (me, { look: { thick = 0, states } }) => {
-  const look = { line: LINE, round: SWITCH.high / 2 - 3, thick };
+/** The knob of a switch stands on its track, and goes in while somebody presses. One that nobody can use lies in it. */
+const knobIn: Knob = ({ thick = 0, states }) => {
+  if (!states) {
+    return flatKnob;
+  }
+  const { rest, press, on, off } = states;
+  // One that is on stands out as far as one that is off.
+  const asKnob = (state: Settled): Settled => ({
+    ...knobOf(state),
+    rises: state === on ? 0 : (state.rises ?? 0),
+  });
+  const own = { ...states, rest: asKnob(rest), press: press && asKnob(press) };
+  const look = { line: LINE, round: SWITCH.high / 2 - 3, thick, states: own };
   const way = { look, isRunning: true, isApart: false, hasWords: false, more: sideIn };
-  const of = (where: string, state: Settled | undefined): string =>
-    state ? rule(`${me}${where}::after`, saysOf(knobOf(state), way)) : "";
-  return [
-    rule(`${me}:not(:disabled)::after`, [`translate:0 ${-ABOVE}px`]),
-    of(":not(:disabled)", states?.rest),
-    of("[aria-checked=true]:not(:disabled)", states?.on),
-  ].join("");
+  return (state) =>
+    state === off
+      ? [...flatKnob(state), "box-shadow:none", "translate:none", "transform:none"]
+      : [...saysOf(state === rest ? own.rest : asKnob(state), way), `translate:0 ${-ABOVE}px`];
 };
 
 /** What can be pressed as a whole. A list is as many as it has rows. */
@@ -140,7 +147,7 @@ const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => {
 
 // It goes in just as fast as its side gets shorter, or the lower end of that would jump. Whoever wants less motion sees both
 // at once, and only its colors glide.
-const made = cssWith(sideIn, ["transform"]);
+const made = cssWith(sideIn, knobIn, ["transform"]);
 const LIGHTS = `.qd{${LIGHT}:2px}${lightOn(1.5, "1px")}${lightOn(2.5, ".7px")}`;
 const AT_ONCE =
   "@media(prefers-reduced-motion:reduce){.qd.qd *{transition-property:background-color,color,--qd-from,--qd-via,--qd-to}}";
@@ -151,6 +158,5 @@ const FORCED = "@media(forced-colors:active){.qd ::after{outline:none!important}
 export const CSS: Css = {
   ...made,
   before: [made.before, LIGHTS, AT_ONCE, ON_PAPER, FORCED].join("\n"),
-  knob: knobIn,
   side: sideOf,
 };
