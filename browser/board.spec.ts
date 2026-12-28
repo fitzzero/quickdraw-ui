@@ -1,6 +1,7 @@
 // The board of the lab, used by hand: what becomes of whatever somebody draws there, and what one can take.
 import { expect, type Page, test } from "playwright/test";
 import { Board, keyboardOf } from "./board";
+import { photoOf } from "./pictures";
 
 const DESK = { width: 1240, height: 800 };
 const PHONE = { width: 390, height: 780 };
@@ -128,12 +129,12 @@ test("a box goes to another page, one sees where before, and one undo puts it ba
   const [before, rect] = [await board.kept(), await board.where("Page.Photo")];
   const other = await board.where("Page 2");
   const clip = { x: other.x, y: other.y, width: other.wide, height: other.high };
-  const empty = await page.screenshot({ clip });
+  const empty = await photoOf(page, { clip });
   const [from, to] = [await board.spot("Page.Photo"), await board.spot("Page 2", 0.5, 0.2)];
   await board.down(from);
   await board.move(from, to);
   await board.rest();
-  expect((await page.screenshot({ clip })).equals(empty)).toBe(false);
+  expect((await photoOf(page, { clip })).equals(empty)).toBe(false);
   expect(await board.kept()).toEqual(before);
   await board.up();
   expect(await board.shape()).toBe(`Page: screen, 390 x 844

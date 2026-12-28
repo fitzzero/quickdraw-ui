@@ -3,6 +3,7 @@
 // gone. Whoever reads doesn't see any word move by that, not even by a pixel.
 import { expect, type Page, test } from "playwright/test";
 import { open, set, TAKES, WINDOW } from "./glide";
+import { photoOf } from "./pictures";
 
 test.use({ viewport: WINDOW });
 
@@ -35,7 +36,7 @@ async function keeps(page: Page, says: string, does: () => Promise<unknown>): Pr
   const from = Math.max(20, Math.ceil(before[says] ?? Number.NaN));
   // Without the edges of the rows, because the corners of this one are somewhere else now.
   const clip = { x: 36, y: from, width: 320, height: WINDOW.height - from };
-  const looks = await page.screenshot({ clip });
+  const looks = await photoOf(page, { clip });
   await does();
   for (let time = 0; time <= TAKES + 32; time += 32) {
     const now = await wordsIn(page);
@@ -43,7 +44,7 @@ async function keeps(page: Page, says: string, does: () => Promise<unknown>): Pr
       expect(Math.abs((now[words] ?? Number.NaN) - y), `${words} after ${time}`).toBeLessThan(0.6);
     }
     await page.clock.runFor(32);
-    expect((await page.screenshot({ clip })).equals(looks), `the picture at ${time}`).toBe(true);
+    expect((await photoOf(page, { clip })).equals(looks), `the picture at ${time}`).toBe(true);
   }
 }
 for (const isPlain of [false, true]) {

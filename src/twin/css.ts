@@ -29,6 +29,7 @@ import { type Color, type Letters, type Off, type Skin, SWITCH } from "#skin/ski
 import { standRules } from "#twin/beside";
 import { css } from "#twin/color";
 import { hintOf, ITSELF, offOf } from "#twin/off";
+import { SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string =>
@@ -135,12 +136,12 @@ const BASE = [
 
 /**
  * A picture that code gives lies on all of its box, and has its corners. Below it stands a letter, until the player says
- * that the picture is there. As long as it's still coming, or never does, nobody sees what a browser would show for that.
+ * that one sees the picture. As long as it's still coming, or never does, nobody sees what a browser would show for that.
  */
 const FACES = [
   ".qd [data-letter]{display:flex;justify-content:center}",
   '.qd [data-letter]::before{content:attr(data-letter) / "";position:absolute;align-self:center;letter-spacing:normal;white-space:nowrap;pointer-events:none}',
-  ".qd [data-picture=there]::before{content:none}",
+  `.qd ${SHOWS}::before{content:none}`,
   ".qd img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:inherit;object-fit:cover;opacity:0}",
   ".qd img[data-fit]{object-fit:contain}",
 ];
@@ -504,7 +505,7 @@ export function colors(page: Page): string {
 const SEEN = [
   ".qd img{opacity:1}",
   ".qd [data-picture=coming] img{opacity:0}",
-  ".qd [data-picture=there]{background:none!important}",
+  `.qd ${SHOWS}{background:none!important}`,
 ];
 function colorsOf(cell: Cell, { paper: { names }, flesh }: Skin): string {
   const { id, look, box, holds } = cell;

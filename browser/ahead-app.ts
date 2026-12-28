@@ -38,6 +38,8 @@ interface State {
   readonly isAsking: boolean;
   /** Without any, they're still on their way. */
   readonly lamps: readonly number[] | undefined;
+  /** One sees through the middle of the logo. */
+  readonly isRing: boolean;
 }
 /** What the window has of it. */
 export interface App {
@@ -54,17 +56,20 @@ export interface App {
 
 const root = document.getElementById("app") as HTMLElement;
 const nothing = (): void => undefined;
-const drawn = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><path fill="#c2410c" d="M0 0h48v48H0z"/></svg>`;
-const Logo = { src: `data:image/svg+xml,${encodeURIComponent(drawn)}`, says: "Lamps" };
-const Head = { Logo };
+const drawn = (path: string) => ({
+  src: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><path fill="#c2410c" fill-rule="evenodd" d="${path}"/></svg>`)}`,
+  says: "Lamps",
+});
+const [FULL, RING] = [drawn("M0 0h48v48H0z"), drawn("M0 0h48v48H0zM6 6v36h36V6z")];
 let state: State = {
-  ...{ page: "Home", draft: "", isAsking: false },
+  ...{ page: "Home", draft: "", isAsking: false, isRing: false },
   lamps: Array.from({ length: 100 }, (_, at) => at),
 };
 let change: (more: Partial<State>) => void = nothing;
-function pageOf({ page, draft, isAsking, lamps }: State): Filled {
+function pageOf({ page, draft, isAsking, lamps, isRing }: State): Filled {
+  const Logo = isRing ? RING : FULL;
   if (page === "Other") {
-    return fill(Shop, page, { Head });
+    return fill(Shop, page, { Head: { Logo } });
   }
   return fill(Shop, page, {
     ...{ Logo, Find: { value: draft, onType: (now) => change({ draft: now }) } },
