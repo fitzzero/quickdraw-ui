@@ -3,7 +3,7 @@ import { Dice } from "#board/robot";
 import { entries, equal, KINDS, PLACES, SIDES, type Arrow, type Box, type Tree } from "#bones/tree";
 import { change } from "#bones/lines";
 import { NEEDS_WORDS, ONLY_FIELD, ONLY_SPOKEN, resolve } from "#bones/resolve";
-import { readText, writeText } from "#bones/text";
+import { readText, type WrongLine, writeText } from "#bones/text";
 
 const { tree: chat } = readText(`Chat: screen, 1280 x 800, row
   Main: rest
@@ -820,9 +820,17 @@ function randomPointers(dice: Dice, box: Box, others: readonly string[]): Partia
     ...(dice.next() < 0.1 && {
       near: [{ side: dice.pick(SIDES), to: dice.pick(others), ...(by !== undefined && { by }) }],
     }),
-    ...(!box.kind && !box.inside && dice.next() < 0.2 && { same: dice.pick(others) }),
+    ...(!box.kind &&
+      !box.inside &&
+      dice.next() < 0.2 && {
+        same: dice.pick(others),
+        ...(dice.next() < 0.5 && { as: dice.pick([...RANDOM_STATES, ["empty", "ready"]]) }),
+      }),
   };
 }
+/** What is lost. That nobody has drawn the state in which somebody wants to see a part is only a hint. */
+const lostIn = (wrong: readonly WrongLine[]): readonly WrongLine[] =>
+  wrong.filter(({ what }) => !/^nothing in .+ is only in /.test(what));
 
 function rewriteWithChatWords(text: string, dice: Dice): string {
   return text
@@ -886,13 +894,13 @@ it("reads 1,000 random drawings back the same, both as the board writes them and
     const tree = randomDrawing(dice);
     const own = writeText(tree);
     const readOwn = readText(own);
-    expect(readOwn.wrong, `own seed ${seed}`).toEqual([]);
+    expect(lostIn(readOwn.wrong), `own seed ${seed}`).toEqual([]);
     expect(readOwn.tree.boxes, `own boxes seed ${seed}`).toEqual(tree.boxes);
     expect(equal(readOwn.tree, tree), `own equal seed ${seed}`).toBe(true);
 
     const chatText = rewriteWithChatWords(own, dice);
     const readChat = readText(chatText);
-    expect(readChat.wrong, `chat seed ${seed}:\n${chatText}`).toEqual([]);
+    expect(lostIn(readChat.wrong), `chat seed ${seed}:\n${chatText}`).toEqual([]);
     expect(readChat.tree.boxes, `chat boxes seed ${seed}:\n${chatText}`).toEqual(tree.boxes);
     expect(equal(readChat.tree, tree), `chat equal seed ${seed}:\n${chatText}`).toBe(true);
   }

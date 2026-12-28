@@ -1,6 +1,7 @@
 // The words of the short text: what each one means, and how a box is said with them. What reads
 // and what writes stand here together, and a test sends every word there and back.
 import {
+  asOf,
   type Facts,
   isSame,
   type Kind,
@@ -52,6 +53,7 @@ const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["turned # left", (turned) => ({ turned: Number(turned) })],
   ["turned # right", (turned) => ({ turned: -Number(turned) })],
   ["only in @", (onlyIn) => ({ onlyIn })],
+  ["as @", (as) => ({ as })],
 ];
 /** Other ways chats write these. Read as the board's own words, and never suggested for typos. */
 const OTHER_WORDS: readonly (readonly [says: string, means: Means])[] = [
@@ -85,10 +87,11 @@ function unquote(text: string): string {
 export const bare = (address: string): string => address.replaceAll('"', "");
 
 /** These say that something isn't so. No drawing needs them, but whoever writes may say it all the same. */
-const WITHOUT = new Map<string, (typeof FLAGS)[number]>([
+const WITHOUT = new Map<string, keyof Facts>([
   ["column", "row"],
   ["off", "on"],
   ["enabled", "disabled"],
+  ["as usual", "as"],
 ]);
 /** Reads one fact. Nothing comes back when nobody knows the word. */
 export function readFact(text: string): Said | undefined {
@@ -160,6 +163,10 @@ const saySize: Say = (box, short) =>
 /** Everything that a line can say about its box, always in this order. "" when it doesn't. */
 const SAYS: readonly Say[] = [
   ({ same }, short) => (same === undefined ? "" : `same as ${short(same, true)}`),
+  ({ as }) =>
+    asOf({ as })
+      .map((one) => `as ${one}`)
+      .join(", "),
   ({ kind, words }) =>
     [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)].flat().join(" "),
   ({ example }) => (example ? "example" : ""),
@@ -250,20 +257,24 @@ export function readPieces(
 const slotsOf = ({
   near = [],
   onlyIn,
+  as,
   ...facts
 }: Said): readonly (readonly [string, unknown])[] => [
   ...Object.entries(facts),
   ...statesOf({ onlyIn }).map((one) => [`only in ${one}`, one] as const),
+  ...asOf({ as }).map((one) => [`as ${one}`, one] as const),
   ...near.map((one) => [one.side, one] as const),
 ];
 /** What several parts of a line say. */
 export function together(pieces: readonly Piece[]): Said {
   const near = new Map(pieces.flatMap(({ said }) => said.near ?? []).map((one) => [one.side, one]));
   const states = packedStates(pieces.flatMap(({ said }) => statesOf(said)));
+  const as = packedStates(pieces.flatMap(({ said }) => asOf(said)));
   const all = Object.fromEntries(pieces.flatMap(({ said }) => Object.entries(said))) as Said;
   return {
     ...all,
     ...(states !== undefined && { onlyIn: states }),
+    ...(as !== undefined && { as }),
     ...(near.size > 0 && { near: [...near.values()] }),
   };
 }

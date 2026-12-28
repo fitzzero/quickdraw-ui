@@ -1,8 +1,9 @@
 // The boxes of a screen, or of one row, before they stand in line: which of them is in which one, what lies over what, and
 // what stands at another box. page.ts makes its list of them.
-import { find, insideOf, join, partOf, whole } from "#bones/address";
+import { find, join, partOf, whole } from "#bones/address";
 import type { Needed } from "#bones/needs";
 import type { Way } from "#bones/place";
+import { asIn, type Inner, insideAs } from "#bones/shown-as";
 import type { Box, Entry, Near, Side, Tree } from "#bones/tree";
 
 /** A box while the list is made. */
@@ -10,6 +11,12 @@ export interface Node {
   readonly box: Box;
   /** The same with all that it has from the part that it repeats. */
   readonly whole: Box;
+  /** The states that count in there, whatever code says. */
+  readonly as: readonly string[];
+  /** Some of those are its own, so it's always in them. */
+  isSet: boolean;
+  /** It's only there in a state, but always in that one here. */
+  readonly isAlways: boolean;
   readonly needed: Needed | undefined;
   readonly scope: number;
   /** The one it's written in. */
@@ -37,8 +44,14 @@ export interface Read {
   /** Whatever stands at another box. A menu at a box in another menu comes after that one. */
   readonly standing: readonly Node[];
 }
-export function read(tree: Tree, first: Box, code: Needed | undefined): Read {
-  const { nodes, objects } = written(tree, first, code);
+/** `as` says which states count around the first box: it can be a row in a part that one always sees in one of them. */
+export function read(
+  tree: Tree,
+  first: Box,
+  code: Needed | undefined,
+  as: readonly string[] = [],
+): Read {
+  const { nodes, objects } = written(tree, first, code, as);
   const [root, ...others] = nodes;
   const tops = others.filter((node) => node.whole.over !== undefined);
   for (const node of tops) {
@@ -59,16 +72,24 @@ export function read(tree: Tree, first: Box, code: Needed | undefined): Read {
   return { nodes, objects, standing: inTurn(standing) };
 }
 /** The boxes in the order in which they're written, and which of them have an object of their own. */
-function written(tree: Tree, first: Box, code: Needed | undefined): Omit<Read, "standing"> {
-  const root: Node = { ...fresh(tree, first), needed: code, scope: 0 };
+function written(
+  tree: Tree,
+  first: Box,
+  code: Needed | undefined,
+  around: readonly string[],
+): Omit<Read, "standing"> {
+  const start = { box: first, whole: whole(tree, first), isAlways: false };
+  const root: Node = { ...fresh(start, around), needed: code, scope: 0 };
   const nodes: [Node, ...Node[]] = [root];
   const objects = [{ up: -1, key: "", node: root }];
   const walk = (node: Node, known: readonly Needed[]): void => {
-    for (const box of insideOf(tree, node.box)) {
-      const needed = known.find(({ entry }) => entry.box === box);
+    const { all, isSet } = insideAs(tree, node.box, node.as);
+    node.isSet = isSet;
+    for (const one of all) {
+      const needed = known.find(({ entry }) => entry.box === one.box);
       const isOwn = needed?.group === "part" || needed?.group === "on top";
       const scope = isOwn ? objects.length : node.scope;
-      const kid: Node = { ...fresh(tree, box), needed, scope, within: node };
+      const kid: Node = { ...fresh(one, node.as), needed, scope, within: node };
       nodes.push(kid);
       if (isOwn) {
         objects.push({ up: node.scope, key: needed.key, node: kid });
@@ -87,10 +108,10 @@ function written(tree: Tree, first: Box, code: Needed | undefined): Omit<Read, "
 /** Whether code gives it rows. */
 export const isList = ({ needed }: Node): boolean => needed?.group === "rows";
 const fresh = (
-  tree: Tree,
-  box: Box,
-): Pick<Node, "box" | "whole" | "inside" | "over" | "beside" | "at"> => ({
-  ...{ box, whole: whole(tree, box) },
+  one: Inner,
+  around: readonly string[],
+): Omit<Node, "needed" | "scope" | "within" | "carrier"> => ({
+  ...{ ...one, as: asIn(one.whole, around), isSet: false },
   inside: [],
   over: [],
   beside: [],

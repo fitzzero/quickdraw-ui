@@ -20,7 +20,7 @@ One drawing, two notations. [Typed code](drawing.md) is what a repository keeps,
 | 10 scrolls             | `scrolls`, `scrolls from the end`                              | `.scrolls`, `.scrollsFromTheEnd`                                                              |
 | 11 over                | `over Home`                                                    | `.over("Home")`                                                                               |
 | 12 place               | `top middle`, `400 behind Home`, `turned 30 left`, `below Me`  | `.at("top middle")`, `.behind("Home", 400)`, `.turned(30, "left")`, `.below("Me")`            |
-| 13 the same part again | `same as Home.Sidebar`                                         | `same("Home.Sidebar")`                                                                        |
+| 13 the same part again | `same as Home.Sidebar`, `same as Sidebar, as signed out`       | `same("Home.Sidebar")`, `same("Sidebar").as("signed out")`                                    |
 | 14 arrow               | at the end: `Save -> Confirm: opens`                           | at the box it starts from: `.to("Confirm", "opens")`                                          |
 
 The names of two kinds are others in typed code: a switch is a `toggle` there, because `switch` is taken, and a 3D model is a `model`, because a name can't start with a number. [The words of a drawing](drawing.md) says what each word means.
@@ -58,7 +58,8 @@ One line is one box.
              right of Home, left of Home, above Home, below Home.
              A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line.
              That can be a button in a part that Home shows, too: below Bar.More
-13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages
+13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages.
+             same as Sidebar, as signed out: here it always shows that part in its state "signed out"
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
 If one of the two is inside the other, the name alone means the outer one.

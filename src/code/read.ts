@@ -1,7 +1,9 @@
 // Reads a drawing file. TypeScript's own parser takes it apart, and only our own words run:
 // whatever else stands in the file never does.
 import type * as TypeScript from "typescript";
-import { inOrder } from "#bones/resolve";
+import { seek } from "#bones/address";
+import { hintTo } from "#bones/hints";
+import { inOrder, type Lost } from "#bones/resolve";
 import type { ReadLines, WrongLine } from "#bones/text";
 import { type Arrow, type Box, PLACES, type Tree } from "#bones/tree";
 import { nearestOf } from "#bones/words";
@@ -65,6 +67,7 @@ const TAKES: Readonly<Record<string, Spec>> = Object.assign(Object.create(null),
   over: { min: 1, checks: [WORDS] },
   at: { min: 1, checks: [PLACE] },
   onlyIn: { min: 1, checks: [WORDS] },
+  as: { min: 1, checks: [WORDS] },
   turned: { min: 2, checks: [NUMBER, SIDE] },
   to: { min: 1, checks: [WORDS, WORDS] },
   ...Object.fromEntries(
@@ -387,9 +390,10 @@ export function readCode(ts: Ts, code: string): ReadLines {
   const inside = reader.whole();
   const lines = new Map<Box | Arrow, number>();
   const raw = treeWithLines(inside ? reader.boxes(inside) : {}, lines);
-  const tree = inOrder(raw, ({ what, of }) => {
+  const tell = ({ what, of }: Lost): void => {
     reader.wrong.push({ line: lines.get(of) ?? 1, what });
-  });
+  };
+  const tree = inOrder(raw, tell, seek, hintTo(tell));
   return { tree, wrong: [...reader.wrong].sort((a, b) => a.line - b.line) };
 }
 

@@ -123,9 +123,11 @@ function cleanBoxPointers(box: Box): Box {
   const same = isGone(box.same) ? undefined : box.same;
   const near = box.near?.filter((one) => !isGone(one.to));
   const inside = box.inside?.map(cleanBoxPointers);
-  const { over: _o, same: _s, near: _n, inside: _i, ...rest } = box;
+  const { over: _o, same: _s, near: _n, inside: _i, as, ...rest } = box;
   return {
     ...rest,
+    // Without its part, a box is in no state of that.
+    ...(as !== undefined && !isGone(box.same) && { as }),
     ...(over !== undefined && { over }),
     ...(same !== undefined && { same }),
     ...(near && near.length > 0 && { near }),

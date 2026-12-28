@@ -20,6 +20,7 @@
 | Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`      |
 | A row, a text or a picture with an arrow               | `onPress`, as for a button                                                                                               |
 | `same("Chats.List")`                                   | An object with all that this part needs                                                                                  |
+| `same("Sidebar").as("signed out")`                     | The same, but no `is` for that state, and nothing for a box that is only there in another one                            |
 | Anything with `.disabled`                              | Nothing                                                                                                                  |
 
 **All boxes of a page stand in one object, however deep they lie,** each by its name: `{ Title: ..., New: ... }`, and not `{ Head: { Title: ... } }`. Only the rows of a list, what lies on top, and a part used again have an object of their own. When two boxes have the same name, it's their address on the page: `"Head.New"`.

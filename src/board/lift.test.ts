@@ -7,7 +7,7 @@ import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
 import { entries, equal, type Tree } from "#bones/tree";
 import { Copy } from "#board/copy";
-import { oddTree, withSame } from "#board/drawings";
+import { lostIn, oddTree, withSame } from "#board/drawings";
 import { canLift, lift } from "#board/lift";
 import { lookAt, lookOf } from "#board/looks";
 import { othersIn } from "#board/presses";
@@ -27,7 +27,7 @@ function lifted(tree: Tree, path: string): Tree {
   );
   expect(entryAt(next, path)?.box.same, `lift ${path}`).toBe(part);
   const again = readText(writeText(next));
-  expect(again.wrong, `lift ${path}`).toEqual([]);
+  expect(lostIn(again.wrong), `lift ${path}`).toEqual([]);
   expect(equal(again.tree, next), `lift ${path}`).toBe(true);
   for (const page of tree.boxes) {
     const others = [...lookOf(tree, page)].filter(

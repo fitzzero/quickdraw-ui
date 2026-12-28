@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { entryAt } from "#bones/address";
-import { change } from "#bones/change";
+import { change } from "#bones/lines";
 import { readText, writeText } from "#bones/text";
 import { type Box, entries, entriesOf, equal, type Tree } from "#bones/tree";
 import { away } from "#board/away";
@@ -11,7 +11,7 @@ import { Copy } from "#board/copy";
 import { gone } from "#board/gone";
 import { partsOn } from "#board/as-shown";
 import { lookOf } from "#board/looks";
-import { oddTree, withSame } from "#board/drawings";
+import { lostIn, oddTree, SIGNED, withSame } from "#board/drawings";
 import { Dice } from "#board/robot";
 import { Room } from "#board/room";
 import type { Sent } from "#board/wire";
@@ -31,7 +31,7 @@ function deleted(tree: Tree, path: string, isOdd = false): Tree {
   if (next.boxes.length % 4 === 0) {
     // It can be read again without a mistake. That takes longer than all the rest.
     const again = readText(writeText(next));
-    expect(again.wrong, `delete ${path}`).toEqual([]);
+    expect(lostIn(again.wrong), `delete ${path}`).toEqual([]);
     expect(equal(again.tree, next), `delete ${path}`).toBe(true);
   }
   const box = entryAt(tree, path)?.box as Box;
@@ -122,6 +122,65 @@ Other: screen
 Other: screen
   Ask: same as Phone.Ask, 900 wide, over Other, middle
 `);
+});
+
+it("gives a part to the one who sees it as usual, and the others go on seeing it in one state", () => {
+  expect(after(SIGNED, "Side")).toEqual([
+    `Home: screen, 1280 x 800, row
+  Side: 280 wide
+    List: rest
+      Bed: link, many, only in filled
+      Hint: text "No beds yet.", only in empty
+    Me: button, 40 high, only in signed in
+    Sign in: button, 64 high, only in signed out
+    Card: same as Card
+  Main: rest
+
+Welcome: screen, 1280 x 800, row
+  Side: same as Home.Side, as signed out
+  Main: rest
+
+Late: screen, 1280 x 800, row
+  Side: same as Home.Side, as signed out
+  Main: rest
+Card: 200 x 90
+  Name: text, only in signed in
+  Who: text "Nobody", 30 high, only in signed out
+
+Me -> Home: goes there
+Sign in -> Home: opens
+`,
+    'Everything on "Side" stands on "Home" now, where it\'s still needed.',
+  ]);
+});
+it("keeps only what one has seen there when nobody sees the part in another state", () => {
+  const { tree } = change(readText(SIGNED).tree, "remove Home.Side");
+  expect(after(writeText(tree), "Side")[0]).toBe(`Home: screen, 1280 x 800, row
+  Main: rest
+
+Welcome: screen, 1280 x 800, row
+  Side: 280 wide
+    List: rest
+      Bed: link, many, only in filled
+      Hint: text "No beds yet.", only in empty
+    Sign in: button, 64 high
+    Card: same as Card, as signed out
+  Main: rest
+
+Late: screen, 1280 x 800, row
+  Side: same as Welcome.Side
+  Main: rest
+Card: 200 x 90
+  Name: text, only in signed in
+  Who: text "Nobody", 30 high, only in signed out
+
+Sign in -> Home: opens
+`);
+});
+it("passes on in which state one always sees a part", () => {
+  const app = SIGNED.replace("Card: 200 x 90", "Stub: same as Card, as signed out\nCard: 200 x 90");
+  const some = app.replace("  Main: rest\nWelcome", "  Main: same as Stub, rest\nWelcome");
+  expect(after(some, "Stub")[0]).toContain("  Main: same as Card, as signed out, rest\n");
 });
 
 it("leaves what a page has borrowed on top of it, and a menu at its button", () => {

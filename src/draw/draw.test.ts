@@ -142,6 +142,30 @@ it("counts both states when onlyIn is said twice or inside states", () => {
   ]);
 });
 
+it("shows a part always in one state, or in several", () => {
+  const { boxes } = drawing({
+    Home: screen({
+      One: same("Side").wide(200).as("signed out"),
+      Two: same("Side").as("signed out").as("empty").as("empty"),
+    }),
+    Side: column({
+      List: column.states({ filled: { Bed: text }, empty: { Hint: text } }),
+      Go: button.onlyIn("signed out"),
+    }),
+  });
+  expect(boxes[0]?.inside).toEqual([
+    { name: "One", same: "Side", as: "signed out", wide: 200 },
+    { name: "Two", same: "Side", as: ["signed out", "empty"] },
+  ]);
+  // Somebody on a board can take away the last box of a state. That stops no app, and the compiler says where it is.
+  const { boxes: later } = drawing({
+    // @ts-expect-error: nothing in that part is only in signed of
+    Home: screen({ One: same("Side").as("signed of") }),
+    Side: row,
+  });
+  expect(later[0]?.inside).toEqual([{ name: "One", same: "Side", as: "signed of" }]);
+});
+
 // The compiler refuses nearly all of these. But a dev server strips the types without checking them.
 it("says at once when words don't go together", () => {
   expect(() => column.wide(300).wide(40)).toThrow('"wide" is said twice');
@@ -163,6 +187,10 @@ it("says at once when words don't go together", () => {
   // @ts-expect-error: a part used again is what it is
   expect(() => same("Menu")({ Hint: text })).toThrow(
     "a part used again can't hold anything of its own",
+  );
+  // @ts-expect-error: what a box shows of itself is up to its own boxes
+  expect(() => row.as("signed out")).toThrow(
+    "only a part that is used again can always be in one state, as signed out",
   );
   // @ts-expect-error: a row is a row
   expect(() => row.column).toThrow("a box is a row or a column, not both");

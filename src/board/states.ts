@@ -4,9 +4,10 @@
 import { now } from "#board/follow";
 import { ownMoveOf } from "#board/since";
 import type { Change } from "#bones/act";
-import { around, entryAt, find, insideOf, isIn, join, whole } from "#bones/address";
+import { around, entryAt, find, isIn, join, whole } from "#bones/address";
 import { cleaned } from "#bones/names";
-import { type Box, isUsed, speaks, statesOf, type Tree } from "#bones/tree";
+import { insideAs } from "#bones/shown-as";
+import { asOf, type Box, isUsed, speaks, statesOf, type Tree } from "#bones/tree";
 import { wayTo } from "#engine/nodes";
 
 /** What somebody looks at in one box. */
@@ -45,9 +46,11 @@ const boxAt = (tree: Tree, path: string): Box =>
   whole(tree, entryAt(tree, path)?.box ?? { name: "" });
 /** Whether a box lies on top of its page. Where it's a part used again, that part can say so. */
 export const isOnTop = (tree: Tree, path: string): boolean => boxAt(tree, path).over !== undefined;
-/** What is written in the box at this address. */
-const allIn = (tree: Tree, path: string): readonly Box[] =>
-  insideOf(tree, boxAt(tree, path)).map((one) => whole(tree, one));
+/** What is written in the box at this address. Where it always shows a part in one state, that's without all others. */
+function allIn(tree: Tree, path: string): readonly Box[] {
+  const box = boxAt(tree, path);
+  return insideAs(tree, box, asOf(box)).all.map((one) => one.whole);
+}
 
 /** The states that the drawing knows, out of what is written in a box. What lies on top can be one, too. */
 export const statesIn = (all: readonly Box[]): readonly string[] => [

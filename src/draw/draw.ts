@@ -5,11 +5,13 @@ import {
   canBeOff,
   canBeOn,
   canHaveLines,
+  ONLY_AGAIN,
   ONLY_FIELD,
   resolve,
   wrongSize,
 } from "#bones/resolve";
 import {
+  asOf,
   type Arrow,
   type Box,
   type Facts,
@@ -108,6 +110,14 @@ const WORDS = Object.create(null, {
     return add(from, { turned: side === "left" ? degrees : -degrees });
   }),
   onlyIn: given((from, onlyIn: string) => withState(from, onlyIn)),
+  as: given((from, as: string) => {
+    const { facts, ...said } = from[SAID];
+    if (facts.same === undefined) {
+      throw new Error(ONLY_AGAIN);
+    }
+    const all = packedStates([...asOf(facts), as]);
+    return chain({ ...said, facts: { ...facts, ...(all !== undefined && { as: all }) } });
+  }),
   to: given((from, to: string, does?: string) => {
     const said = from[SAID];
     return chain({ ...said, to: [...said.to, { to, does: does ?? "" }] });

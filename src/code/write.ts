@@ -1,6 +1,6 @@
 // Writes a drawing as typed code, the way the formatter leaves it.
 import { short } from "#bones/address";
-import { type Box, entries, type Lines, type Side, statesOf, type Tree } from "#bones/tree";
+import { asOf, type Box, entries, type Lines, type Side, statesOf, type Tree } from "#bones/tree";
 
 const BESIDE: Readonly<Record<Side, string>> = {
   behind: "behind",
@@ -52,6 +52,7 @@ function chainOf(box: Box, shorten: Shorten): Word[] {
   const over = box.over === undefined ? undefined : shorten(box.over);
   return [
     startWord(box, way, shorten),
+    ...asOf(box).map((one) => say("as", one)),
     ...flag(box.example, "example"),
     ...wayWord(box, way),
     ...flag(box.rest, "rest"),

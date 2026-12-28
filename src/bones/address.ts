@@ -169,23 +169,6 @@ export function partAt(tree: Tree, path: string, { same }: Box): string {
 export const writtenAt = (tree: Tree, path: string): string =>
   partAt(tree, path, find(tree, path).box);
 
-/** The parts that a page repeats, and those that they repeat themselves. */
-export function repeatedOn(tree: Tree, page: Box): readonly Entry[] {
-  const found = new Map<string, Entry>();
-  const walk = (box: Box): void => {
-    const part = box.same === undefined ? undefined : find(tree, box.same);
-    if (part && !found.has(part.path)) {
-      found.set(part.path, part);
-      walk(part.box);
-    }
-    box.inside?.forEach(walk);
-  };
-  walk(page);
-  return [...found.values()];
-}
-/** Whether one sees the box at this address on a page: it stands there, or in something that the page repeats. */
-export const isSeenOn = (tree: Tree, page: Box, path: string): boolean =>
-  isIn(path, page.name) || repeatedOn(tree, page).some((one) => isIn(path, one.path));
 /** Where a box is written that one sees at this path on a page. In something that the page repeats, that's in there. */
 export function writtenIn(tree: Tree, seen: string): string | undefined {
   const [page = "", ...names] = seen.split(".");

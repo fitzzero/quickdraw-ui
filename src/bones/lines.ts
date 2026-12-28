@@ -4,7 +4,6 @@ import { act, attempt, type Change, type Did, inWhich, pick, Refused, type Step 
 import { around, entryAt, fits, isIn, join, nameIn, outerOf, seek, short } from "#bones/address";
 import { none, withAddresses, withFacts, withInside } from "#bones/anew";
 import { type Answer, change as changeByData, inTurn } from "#bones/change";
-import type { Where } from "#bones/edit";
 import {
   ALIAS,
   arrowLine,
@@ -18,7 +17,8 @@ import {
   type Verb,
   VERBS,
 } from "#bones/line-verbs";
-import { boxInOrder, type Look } from "#bones/resolve";
+import { hintTo, unknownState } from "#bones/hints";
+import { boxInOrder, type Fail as LostTo, type Look } from "#bones/resolve";
 import {
   type Fail,
   named,
@@ -257,9 +257,11 @@ function add(line: Line): Step | undefined {
   const { boxes, lineOf } = readRows(below, failAt);
   const raw = withInside(own, boxes);
   const target = spot.into ?? "";
-  const box = boxInOrder(tree, target, raw, lookFrom(join(target, raw.name)), (lost) => {
+  const tell: LostTo = (lost) => {
     failAt(lost.of === raw ? line.line : lineOf(lost.of), sayLost(lost));
-  });
+  };
+  const find = lookFrom(join(target, raw.name));
+  const box = boxInOrder(tree, target, raw, find, tell, hintTo(tell));
   return box && act(tree, { do: "add", ...spot, box });
 }
 /** The box that a new one goes into, and the name of the new one as it was written. */
@@ -314,11 +316,19 @@ function set({ tree, address, parts, fail }: Line): Step | undefined {
     return said && !isOther ? [said] : [];
   });
   const pieces = read(others.filter((part) => !isOff(part)));
-  return eachThatCan(pieces, fail, (some) =>
+  const step = eachThatCan(pieces, fail, (some) =>
     some.length + off.length === 0
       ? undefined
       : act(tree, { do: "set", box: path, ...changeOf(box, some, off) }),
   );
+  const after = step && entryAt(step.tree, path)?.box;
+  const isAbout = pieces.some(({ said }) => said.as !== undefined);
+  const why = after && isAbout ? unknownState(step.tree, after) : undefined;
+  if (why !== undefined) {
+    // It's done all the same, because somebody can still draw that state.
+    fail(why);
+  }
+  return step;
 }
 /** Takes a fact away: "not many". */
 const OFF = /^not? /;
@@ -418,7 +428,7 @@ export const isPlace = (part: string): boolean =>
 
 /** Where a box goes, and what else the line says. */
 interface Spot {
-  readonly spot: { readonly into?: string; readonly place?: Where };
+  readonly spot: Pick<Extract<Change, { readonly do: "add" }>, "into" | "place">;
   readonly others: readonly string[];
 }
 interface Known {

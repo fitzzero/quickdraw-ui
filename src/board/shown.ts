@@ -95,9 +95,10 @@ function givenOn(tree: Tree, page: Page, states: States): (Given | undefined)[] 
     }
   }
   const given: (Given | undefined)[] = [];
-  for (const { at } of page.cells) {
+  for (const { at, isSet } of page.cells) {
     const all = inside[at] ?? [];
-    const shown = states.size > 0 ? states.get(writtenAt(at)) : undefined;
+    // Where one always sees a part in the same state, it doesn't matter what somebody looks at in the part itself.
+    const shown = states.size > 0 && !isSet ? states.get(writtenAt(at)) : undefined;
     const own = shown || all.some(({ onlyIn }) => onlyIn) ? givenFor(all, shown) : undefined;
     if (own) {
       given[at] = isAgain(page, at) ? { ...own, isAgain: true } : own;
@@ -166,12 +167,10 @@ function topsFor(page: Page, over: string | undefined): readonly string[] {
   return paths;
 }
 /** A state can be nothing but something on top, such as "Connection lost". Then that's what one sees of it. */
-const isAllOfState = (page: Page, part: Part, { within, box }: Cell): boolean => {
-  const now = stateAt(part, within);
-  return (
-    now !== undefined &&
-    statesOf(box).includes(now) &&
-    insideOf(page, within).every((kid) => !statesOf(kid.box).includes(now))
-  );
+const isAllOfState = (page: Page, part: Part, cell: Cell): boolean => {
+  const now = stateAt(part, cell.within);
+  const isOfIt = ({ box, isAlways }: Cell): boolean =>
+    isAlways === true || (now !== undefined && statesOf(box).includes(now));
+  return isOfIt(cell) && !insideOf(page, cell.within).some(isOfIt);
 };
 const saysOf = (box: Box): string => box.words ?? (speaks(box.kind) ? box.name : wordsOf(box));

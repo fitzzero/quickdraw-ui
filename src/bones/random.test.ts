@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { entryAt, isIn, short } from "#bones/address";
 import { type Change, change, type Where } from "#bones/index";
 import { resolve } from "#bones/resolve";
-import { readText, sayArrow, sayBox, writeText } from "#bones/text";
+import { readText, sayArrow, sayBox, type WrongLine, writeText } from "#bones/text";
 import {
   type Arrow,
   type Box,
@@ -31,6 +31,8 @@ const NAMES = [
 /** With so few, an address often fits several boxes. */
 const FEW = NAMES.slice(0, 4);
 const WORDS = ["Save", 'Say "hi"', "a, b: c", "x -> y", "a\nb", "\\", '"', "", "\t", "日本"];
+/** One can say that a part is in a state that nobody has drawn yet. */
+const STATES: readonly NonNullable<Facts["as"]>[] = ["busy", "signed out", ["busy", "as usual"]];
 const DOES = ["", "opens", "goes there: now", "a -> b", 'says "hi", then stops', '"quoted"'];
 
 /** The same numbers for the same seed (mulberry32). */
@@ -88,6 +90,7 @@ function randomFacts(dice: Dice, part: number, paths: readonly string[] = []): F
     () => ({ over: dice.pick(paths) }),
     () => ({ near: near() ?? [] }),
     () => ({ same: dice.pick(paths) }),
+    () => ({ same: dice.pick(paths), as: dice.pick(STATES) }),
   ];
   const some = [...all, ...(paths.length === 0 ? [] : pointing)];
   return Object.assign({}, ...some.flatMap((make) => dice.maybe(part, make))) as Facts;
@@ -173,10 +176,14 @@ const TREES = (() => {
   return dice.some(1000, () => [randomTree(dice, NAMES), randomTree(dice, FEW)]).flat();
 })();
 
+/** That nobody has drawn the state in which somebody wants to see a part is only a hint. It stays in the drawing. */
+const lostIn = (wrong: readonly WrongLine[]): readonly WrongLine[] =>
+  wrong.filter(({ what }) => !/^nothing in .+ is only in /.test(what));
+
 it("goes to text and back, 2,000 times", () => {
   const lost = TREES.filter((tree) => {
     const { tree: back, wrong } = readText(writeText(tree));
-    return wrong.length > 0 || !isSame(back.boxes, tree.boxes) || !equal(back, tree);
+    return lostIn(wrong).length > 0 || !isSame(back.boxes, tree.boxes) || !equal(back, tree);
   });
   expect(lost.map(writeText)).toEqual([]);
 });
@@ -366,7 +373,7 @@ it("does the same for a line as for its data", () => {
     }
     count[line.includes("\n") ? "blocks" : "lines"] += 1;
     const answer = change(tree, line);
-    return equal(answer.tree, goal) && answer.wrong.length === 0
+    return equal(answer.tree, goal) && lostIn(answer.wrong).length === 0
       ? []
       : [{ line, wrong: answer.wrong, tree: writeText(tree) }];
   });

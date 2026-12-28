@@ -113,6 +113,28 @@ for (const hand of ["the mouse", "a finger"]) {
   });
 }
 
+test("a page that always shows a part in one state isn't about what one looks at in that part", async ({
+  page,
+}) => {
+  const always = "Welcome: screen, 390 x 844\n  Side: same as Side, as signed out\n";
+  const board = await Board.with(page, `${always}${TEXT}`, { ...PLACES, Welcome: [500, 0] });
+  /** Which of them one sees on each page. */
+  const seen = async (): Promise<readonly string[]> => {
+    const all = ["Home", "Welcome"].flatMap((one) =>
+      ["Me", "In", "Wait"].map((name) => `${one}.Side.User.${name}`),
+    );
+    const shownNow = await Promise.all(all.map((path) => board.isShown(path)));
+    return all.filter((_, k) => shownNow[k]);
+  };
+  await expect.poll(seen).toEqual(["Home.Side.User.Me", "Welcome.Side.User.In"]);
+  await board.look("Side");
+  await quiet(page);
+  await expect.poll(() => isThere(board, "loading")).toBe(true);
+  await board.press(await middleOf(board, "loading"));
+  await expect.poll(seen).toEqual(["Home.Side.User.Wait", "Welcome.Side.User.In"]);
+  expect(board.errors).toEqual([]);
+});
+
 test("they follow a hand that is still down, and what it leaves alone stays as it was", async ({
   page,
 }) => {

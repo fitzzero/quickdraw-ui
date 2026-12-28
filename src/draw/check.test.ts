@@ -226,6 +226,18 @@ const mistakes: readonly Mistake[] = [
     1,
     `Property '"Home.Hint -> Save: two boxes are called that"' is missing in type`,
   ],
+  [
+    "a part in a state that it doesn't know",
+    `Home: screen({ Side: same("Side").as("signed of") }),\nSide: row({ In: link.onlyIn("signed out") }),`,
+    1,
+    `Property '"Home.Side: nothing in that part is only in signed of"' is missing in type`,
+  ],
+  [
+    "a box of its own that is always in one state",
+    `Home: screen({ Side: row.as("signed out") }),`,
+    1,
+    `Property 'as' does not exist on type 'Holder<"row", never>'.`,
+  ],
   // It starts with one of them. Fixing that one brings up the other.
   [
     "two arrows into nowhere",
@@ -353,7 +365,7 @@ it.each([
   ["service.row.", `${FACTS} states`],
   ["column.", `${FACTS} states`],
   ["screen.", `${FACTS} states row`],
-  ['same("Menu").', FACTS],
+  ['same("Menu").', `${FACTS} as`],
   // After its boxes there is nothing more to say.
   ["column({}).", ""],
   ["words.", Object.keys(words).join(" ")],
@@ -695,6 +707,18 @@ const EVERYTHING = `
     Late: same("Faces.Pair").onlyIn("late"), Hint: same("Faces.Hint"), Toast: same("Faces.Toast"), Row: same("Faces.Row"),
     Wide: column.over("Lends")({ Inner: same("Faces.Pair") }), Rows: row.many({ Both: same("Faces.Pair") }),
   }),
+  As: screen({
+    Off: same("States.List").as("empty"), Bad: same("States.List").as("failed"), All: same("States.List").as("filled").as("failed"),
+    Go: same("States.List").as("empty").to("Kinds"), Late: same("States.List").as("failed").onlyIn("late"),
+    Many: same("States.List").as("failed").many, Over: same("States.List").as("failed").over("As"), Lies: same("States.List").as("empty").over("As"),
+    Wide: column.over("As").onlyIn("late")({ In: same("States.List").as("failed") }), Rows: row.many({ In: same("States.List").as("failed") }),
+    Deep: same("Borrows.Small").as("ready"), Own: same("Borrows.Own").as("mine"), First: same("Bad"), Second: same("First").as("filled"),
+    Kept: same("As.Pair").as("empty"), Pair: column({ One: same("States.List"), Two: same("States.List").as("failed") }),
+    Top: same("As.Tops").as("asked"), Tops: column({
+      Ask: column.over("As").onlyIn("asked")({ Yes: button("Yes") }), Said: text("Saved").over("As").onlyIn("asked"),
+      Icon: picture.onlyIn("asked"), Other: button("Go").onlyIn("done"), Lower: same("As.Pair"),
+    }),
+  }),
   Named: screen({
     Left: row({ Face: picture, Save: picture }), Right: row({ Face: picture, Save: button("Save") }),
     Face: button("Face"), End: picture, Last: row({ End: button("End") }),
@@ -803,7 +827,7 @@ const pictures = (isPressed: boolean): readonly (readonly [value: string, isRigh
   ];
 };
 
-it("asks for the same as running code, no more and no less", { timeout: 30_000 }, () => {
+it("asks for the same as running code, no more and no less", { timeout: 60_000 }, () => {
   const tree = runInNewContext(`drawing({${EVERYTHING}})`, { ...words }) as Tree;
   const right: string[] = [];
   const wrong: string[] = [];
@@ -832,5 +856,5 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect([right.length, wrong.length]).toEqual([234, 833]);
+  expect([right.length, wrong.length]).toEqual([277, 1124]);
 });

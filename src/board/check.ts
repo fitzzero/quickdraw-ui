@@ -83,10 +83,10 @@ function checkSpan(value: unknown): string | undefined {
   );
 }
 
-const checkState = (v: unknown): string | undefined =>
+const checkState = (label: string, v: unknown): string | undefined =>
   typeof v === "string" && v.length <= MAX_NAME && !hasBadChars(v)
     ? wrongState(v)
-    : `onlyIn must be a state name of at most ${MAX_NAME} letters`;
+    : `${label} must be a state name of at most ${MAX_NAME} letters`;
 
 const checkTrue = (label: string, v: unknown): string | undefined =>
   v === true ? undefined : `${label} can only be true`;
@@ -127,6 +127,17 @@ function checkNearItem(value: unknown, seen: Set<string>): string | undefined {
   );
 }
 
+/** One state, or a list of several. */
+function checkStates(label: string, value: unknown): string | undefined {
+  const check = (v: unknown): string | undefined => checkState(label, v);
+  if (!isPlainArray(value)) {
+    return check(value);
+  }
+  return value.length < 2
+    ? `${label} as a list needs at least 2 states`
+    : checkList(value, MAX_NOT, `${label} can list at most ${MAX_NOT} states`, check);
+}
+
 function checkNearList(value: unknown): string | undefined {
   const seen = new Set<string>();
   return checkList(
@@ -165,12 +176,8 @@ const FACT_CHECKS: {
   near: checkNearList,
   turned: checkTurned,
   same: (v) => checkAddress("same", v),
-  onlyIn: (v) =>
-    isPlainArray(v)
-      ? v.length < 2
-        ? "onlyIn as a list needs at least 2 states"
-        : checkList(v, MAX_NOT, `onlyIn can list at most ${MAX_NOT} states`, checkState)
-      : checkState(v),
+  as: (v) => checkStates("as", v),
+  onlyIn: (v) => checkStates("onlyIn", v),
 };
 
 function checkFactsObject(obj: Dict, skipBoxKeys = false): string | undefined {

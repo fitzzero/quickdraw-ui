@@ -105,7 +105,8 @@ function valueOf(sampling: Sampling, one: Needed, me: Around): unknown {
   const { box, parent } = one.entry;
   const { picked, states, give, shared } = sampling;
   if (one.group === "rows") {
-    const isEmpty = parent && states.get(parent.box)?.includes("empty");
+    const around = one.around ?? (parent && states.get(parent.box));
+    const isEmpty = around?.includes("empty");
     const row = (number: number): Values => rowOf(sampling, one, me, number);
     return { items: isEmpty ? [] : ROWS.slice(0, sampling.rows(one)), shared, row };
   }

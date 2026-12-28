@@ -1,7 +1,8 @@
 // Where one sees a part on the pages of its drawing. There, it's as large as it is meant to be.
 import { freeName } from "#board/fit";
 import { NO_STATES, seeing } from "#board/states";
-import { find, insideOf, isIn, join, nameIn, partAt, whole } from "#bones/address";
+import { find, isIn, join, nameIn, partAt, whole } from "#bones/address";
+import { asIn, insideAs } from "#bones/shown-as";
 import type { Box, Tree } from "#bones/tree";
 import { type Cell, isLifted, type Page } from "#engine/page";
 import { type Alone, type Device, PHONE, SIZES, UNSAID } from "#lab/alone";
@@ -24,7 +25,7 @@ export function* placesOf({ tree, path }: Alone, device: Device): Generator<Plac
   const pages = tree.boxes.filter(isFor).map(({ name }) => name);
   const isHome = (page: string): boolean => isIn(path, page);
   for (const page of [...pages.filter(isHome), ...pages.filter((one) => !isHome(one))]) {
-    for (const { at, through } of waysTo(tree, path, { at: page, through: [page] })) {
+    for (const { at, through } of waysTo(tree, path, { at: page, through: [page], as: [] })) {
       const isOnTop = (one: string): boolean => whole(tree, find(tree, one).box).over !== undefined;
       const states = through.reduce((so, one) => seeing(tree, so, one), NO_STATES);
       yield { tree, page, at, states, open: through.filter(isOnTop) };
@@ -42,6 +43,8 @@ interface Way {
   readonly at: string;
   /** Where all boxes are written that one comes through on the way there. The last one is that box itself. */
   readonly through: readonly string[];
+  /** The states in which one always sees all that is around it. */
+  readonly as: readonly string[];
 }
 /** All ways to a box on a page. What the page repeats can have it in there, also more than once. */
 function* waysTo(tree: Tree, path: string, way: Way): Generator<Way> {
@@ -52,9 +55,14 @@ function* waysTo(tree: Tree, path: string, way: Way): Generator<Way> {
     return;
   }
   const { box } = find(tree, written);
-  const inside = partAt(tree, written, box);
-  for (const { name } of insideOf(tree, box)) {
-    yield* waysTo(tree, path, { at: join(at, name), through: [...through, join(inside, name)] });
+  const [inside, as] = [partAt(tree, written, box), asIn(whole(tree, box), way.as)];
+  for (const { box: kid } of insideAs(tree, box, as).all) {
+    const { name } = kid;
+    yield* waysTo(tree, path, {
+      at: join(at, name),
+      through: [...through, join(inside, name)],
+      as,
+    });
   }
 }
 /** Whether it's that box, or one that repeats it. */

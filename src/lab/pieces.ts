@@ -1,7 +1,8 @@
 // What an app is made of: its parts and its pages, by the drawing that each of them comes from. Nobody writes a list of
 // them. A part is whatever more than one page shows, wherever it stands.
-import { nameIn, repeatedOn, short } from "#bones/address";
+import { nameIn, short } from "#bones/address";
 import { isPair } from "#bones/names";
+import { repeatedOn } from "#bones/shown-as";
 import { type Box, entriesOf, isForPages, isPart, isSame, type Tree } from "#bones/tree";
 
 /** A page of one of the drawings. */

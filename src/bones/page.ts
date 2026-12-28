@@ -31,7 +31,8 @@ const WORDS = `One line is one box.
              right of Home, left of Home, above Home, below Home.
              A menu opens at its button: Menu: over Home, below More, right. Then their right edges are in line.
              That can be a button in a part that Home shows, too: below Bar.More
-13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages
+13 same as   same as Home.Sidebar: the same part once more. A box at the top that is no screen is a part for all pages.
+             same as Sidebar, as signed out: here it always shows that part in its state "signed out"
 14 arrow     at the end, one a line. Save -> Confirm: opens. What stands behind the colon is free
 A name has no . : , or quotes in it and is used once among neighbors. Where it fits two boxes, use the address.
 If one of the two is inside the other, the name alone means the outer one.

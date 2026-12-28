@@ -1,10 +1,11 @@
 // All looks of a part as text, for whoever can't see a picture, or doesn't want to pay for one. Each is written as a drawing
 // is, but with only what is there in that look.
 import { stateNow } from "#board/states";
-import { join, partOf, whole, writtenAt } from "#bones/address";
+import { join, whole, writtenAt } from "#bones/address";
 import { withFacts } from "#bones/anew";
+import { asIn, type Inner, insideAs, statesWithin } from "#bones/shown-as";
 import { writeText } from "#bones/text";
-import type { Box, Tree } from "#bones/tree";
+import { type Box, packedStates, statesOf, type Tree } from "#bones/tree";
 import type { Asked } from "#lab/address";
 import { aloneFor, isOtherPart, looksFor } from "#lab/alone";
 import type { Look } from "#lab/looks";
@@ -47,36 +48,41 @@ interface In {
 function textOf(within: In, name: string): string {
   const { tree, places } = within;
   const top = tree.boxes.find((one) => one.name === name) ?? { name };
-  const box = placed(seen(within, top, { written: name, path: name }), places);
+  const box = placed(seen(within, top, { written: name, path: name, as: [] }), places);
   return writeText({ boxes: [withFacts(box, { over: undefined, near: undefined })], arrows: [] });
 }
 interface Where {
   readonly written: string;
   readonly path: string;
+  /** The states in which one always sees all that is around it. */
+  readonly as: readonly string[];
 }
 /** The box with what is there in this look. Whoever reads it needn't know which state that takes. */
-function seen(within: In, box: Box, { written, path }: Where): Box {
+function seen(within: In, box: Box, { written, path, as: around }: Where): Box {
   const { tree, isOther, look, places } = within;
   const at = writtenAt(tree, written);
   places.set(written, path).set(at, path);
-  const all = withFacts(whole(tree, box), { onlyIn: undefined, same: undefined });
+  const all = whole(tree, box);
+  const as = asIn(all, around);
   if (box.same !== undefined && isOther(at)) {
-    // Its page says how large it is there, and where it stands. The part says all else.
+    // Its page says how large it is there, where it stands, and in which state one always sees it. The part says all else.
     const { name, wide, high, rest, over } = box;
-    return withFacts({ name, same: at }, { wide, high, rest, over, at: box.at });
+    const own = packedStates(as.filter((state) => statesWithin(tree, box).includes(state)));
+    return withFacts({ name, same: at }, { as: own, wide, high, rest, over, at: box.at });
   }
   const is = stateNow(tree, look.states, at);
-  const isThere = (kid: Box): boolean => {
-    const { over, onlyIn } = whole(tree, kid);
-    const states = onlyIn === undefined ? [] : [onlyIn].flat();
-    const isOpen = over === undefined || look.open.includes(join(at, kid.name));
-    return states.length === 0 ? isOpen : states.every((one) => one === is);
+  const isThere = ({ box: kid, whole: known, isAlways }: Inner): boolean => {
+    const states = statesOf(known);
+    const isOpen = known.over === undefined || look.open.includes(join(at, kid.name));
+    return states.length === 0 ? isAlways || isOpen : states.every((one) => one === is);
   };
-  const inside = (partOf(tree, box).inside ?? []).filter(isThere).map((kid) => {
-    const { name } = kid;
-    return seen(within, kid, { written: join(at, name), path: join(path, name) });
-  });
-  const { inside: _inside, ...facts } = all;
+  const inside = insideAs(tree, box, as)
+    .all.filter(isThere)
+    .map(({ box: kid }) => {
+      const { name } = kid;
+      return seen(within, kid, { written: join(at, name), path: join(path, name), as });
+    });
+  const { inside: _inside, onlyIn: _state, same: _same, as: _as, ...facts } = all;
   return { ...facts, name: box.name, ...(inside.length > 0 && { inside }) };
 }
 /** Whatever lies over another one, or stands at it, still does, unless that one isn't there. */

@@ -228,7 +228,7 @@ it("knows what one still sees when something is in another state", () => {
   expect(nearestSeen(MENU, NO_STATES, "Page.Menu.Leave")).toBe("Page");
 });
 
-// --- parts used again, and other addresses
+// --- parts used again
 
 it("shows in a part used again what one looks at in that part", () => {
   const tree = treeOf(`Phone: screen
@@ -267,6 +267,80 @@ Page: screen
   const states = seeing(tree, NO_STATES, "Phone.Column.Gone");
   expect(seen(looking(tree, states))).toEqual(["Phone", "Column", "Gone"]);
 });
+
+// --- a part that a page always shows in one state
+
+const SIDE = `Welcome: screen
+  Side: same as Side, as signed out
+Home: screen
+  Side: same as Side
+Side
+  User
+    Me: button, only in signed in
+    Sign in: link, only in signed out
+    Wait: text, only in loading
+  Chats
+    Chat: link, only in filled
+    Hint: text, only in empty
+`;
+it("goes on showing it like that, whatever somebody looks at in the part itself", () => {
+  const tree = treeOf(SIDE);
+  const isAsEver = (states: States): void => {
+    const { page, part } = looking(tree, states);
+    expect(seen({ page, part } as Laid).slice(0, 4)).toEqual([
+      "Welcome",
+      "Side",
+      "User",
+      "Sign in",
+    ]);
+    // There is nothing to choose, so no word for a state stands at that box either.
+    expect(statesAt(part, numberOf(page, "Welcome.Side.User"))).toBeUndefined();
+  };
+  isAsEver(NO_STATES);
+  expect(seen(looking(tree, NO_STATES, "Home"))).toContain("Me");
+  for (const state of ["signed in", "loading", "in a new one"]) {
+    const states = choose(tree, NO_STATES, "Side.User", state);
+    isAsEver(states);
+    expect(seen(looking(tree, states, "Home"))).not.toContain("Sign in");
+  }
+  // All else in there still does as one looks at it.
+  const states = choose(tree, NO_STATES, "Side.Chats", "empty");
+  expect(seen(looking(tree, states))).toEqual([
+    ...["Welcome", "Side", "User", "Sign in", "Chats", "Hint"],
+  ]);
+});
+it("shows it as usual once nobody draws that state any more, and like before after a step back", () => {
+  const tree = treeOf(SIDE);
+  const { tree: after, did } = change(tree, [{ do: "remove", box: "Side.User.Sign in" }]);
+  expect(seen(looking(after, NO_STATES))).toEqual([
+    ...["Welcome", "Side", "User", "Me", "Chats", "Chat"],
+  ]);
+  expect(statesAt(looking(after, NO_STATES).part, 2)).toMatchObject({ is: "signed in" });
+  const { tree: back } = change(after, did[0]?.back ?? []);
+  expect(back).toEqual(tree);
+  expect(seen(looking(back, NO_STATES))).toContain("Sign in");
+});
+it("opens what is only there on top in that state", () => {
+  const tree = treeOf(`Page: screen
+  Part: same as Part, as offline
+Part
+  One: only in filled
+  Note: text "Connection lost", over Part, bottom, only in offline
+  Menu: over Part, middle
+Both: screen
+  Part: same as Slow, as offline
+Slow
+  Wait: text, only in offline
+  Note: text "Connection lost", over Slow, bottom, only in offline`);
+  expect(seen(looking(tree, NO_STATES))).toEqual(["Page", "Part", "Note"]);
+  // Where something else says it as well, one opens it to see it, as in the part itself.
+  expect(seen(looking(tree, NO_STATES, "Both"))).toEqual(["Both", "Part", "Wait"]);
+  const states = choose(tree, NO_STATES, "Slow", "offline");
+  expect(seen(looking(tree, states, "Slow"))).toEqual(["Slow", "Wait"]);
+});
+
+// --- other addresses
+
 it("goes along when a box gets another address", () => {
   const tree = treeOf(STATES);
   const states = choose(tree, NO_STATES, "Page.List", "empty");

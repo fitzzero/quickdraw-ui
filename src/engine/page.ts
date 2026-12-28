@@ -1,10 +1,11 @@
 // A screen in a skin, made ready to run: one flat list of its boxes, with everything about each
 // that never changes. It's worked out once. The twin, the layout and the painter walk this list
 // and read nothing else.
-import { entryAt, find, insideOf, partOf, whole } from "#bones/address";
+import { entryAt, find, partOf } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import { type Needed, needs } from "#bones/needs";
 import { isSmall, type Sits, sitsAt, type Way } from "#bones/place";
+import { asIn, insideAs } from "#bones/shown-as";
 import {
   BACK_END,
   type Box,
@@ -73,6 +74,10 @@ export interface Cell {
   readonly menus?: readonly Menu[];
   /** It's the only menu of its kind on the page, and a button names it. */
   readonly isMenu?: boolean;
+  /** One always sees it in the same states of its own, as in `same as Sidebar, as signed out`. */
+  readonly isSet?: boolean;
+  /** It's only there in a state, but always in that one here. So its box says none. */
+  readonly isAlways?: boolean;
   /** What code gives to it, and in which object of `fill` that stands. */
   readonly needed?: Needed | undefined;
   readonly scope: number;
@@ -184,8 +189,14 @@ interface Around {
 }
 
 /** The boxes of a screen, or of one row: as they're written, then what lies over what, then in line. */
-function listOf(book: Book, first: Box, code: Needed | undefined, around: Around): Cells {
-  const { nodes, objects, standing } = read(book.tree, first, code);
+function listOf(
+  book: Book,
+  first: Box,
+  code: Needed | undefined,
+  around: Around,
+  as?: readonly string[],
+): Cells {
+  const { nodes, objects, standing } = read(book.tree, first, code, as);
   const cells: Draft[] = [];
   lineUp(book, cells, nodes[0], { ...around, place: 0 });
   for (const { at, within } of nodes) {
@@ -261,7 +272,8 @@ function tellButtons(
   const starts = opens
     .flatMap(({ from }) => nodeAt(tree, nodes, menu, from) ?? [])
     .filter(({ node }) => !isIn(node, menu));
-  const usual = hasSomethingToDo(tree, box) ? menu.beside.slice(0, 1).map(({ to }) => to) : [];
+  const isUseful = hasIn(tree, menu, isSomethingToDo);
+  const usual = isUseful ? menu.beside.slice(0, 1).map(({ to }) => to) : [];
   for (const { node, names } of starts.length > 0 ? starts : usual) {
     let button = cells[node.at] as Draft;
     for (const at of button.rows ? numbersIn(button.rows, names) : []) {
@@ -277,14 +289,18 @@ function tellButtons(
 /** What an arrow does that takes something away. */
 const CLOSES = /clos|hid/;
 /** Such as pressing a button. And code can let somebody press each row of a list. */
-function hasSomethingToDo(tree: Tree, box: Box): boolean {
-  const { kind, many } = whole(tree, box);
-  return (
-    isUsed(kind) ||
-    (many === true && kind === undefined) ||
-    insideOf(tree, box).some((kid) => hasSomethingToDo(tree, kid))
+const isSomethingToDo = ({ kind, many }: Box): boolean =>
+  isUsed(kind) || (many === true && kind === undefined);
+/** Whether a box is one of these, or something that one can see in it, also in the parts that it shows. */
+const hasIn = (
+  tree: Tree,
+  { box, whole: all, as }: Pick<Node, "box" | "whole" | "as">,
+  isOne: (all: Box) => boolean,
+): boolean =>
+  isOne(all) ||
+  insideAs(tree, box, as).all.some((kid) =>
+    hasIn(tree, { ...kid, as: asIn(kid.whole, as) }, isOne),
   );
-}
 
 /** Puts a box into the list, then what is inside of it, and last what lies over it. */
 function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?: Cell): void {
@@ -292,7 +308,8 @@ function lineUp(book: Book, cells: Draft[], node: Node, around: Around, parent?:
   node.at = cell.at;
   const isWide = around.isWide && fillsAcross(cell, parent);
   if (parent && isList(node)) {
-    const rows = listOf(book, node.box, node.needed, { ...around, isShared: false, isWide });
+    const inRow = { ...around, isShared: false, isWide };
+    const rows = listOf(book, node.box, node.needed, inRow, node.as);
     cells.push(wholeList(cell, rows, parent, around.isWide));
     return;
   }
@@ -367,18 +384,20 @@ function cellOf(book: Book, node: Node, at: number, around: Around, parent?: Cel
     holdsUsed: holdsUsed(tree, node),
     carries: node.over.length > 0,
     isShared: around.isShared,
-    isDialog: isDialogOf(tree, part, box, sits, parent),
+    isDialog: isDialogOf(tree, node, sits, parent),
     scrolls: scrollsOf(node, holds, parent !== undefined),
     shrinks: box.scrolls !== undefined && holds && !box.row,
     named: skin.names && namedAt({ ...seen, isWide, isBeside }, isPage),
     sits,
     place: around.place,
+    ...(node.isSet && { isSet: true }),
+    ...(node.isAlways && { isAlways: true }),
     needed: node.needed,
     scope: node.scope,
   };
 }
-const isDialogOf = (tree: Tree, part: Box, box: Box, sits: Cell["sits"], parent?: Cell): boolean =>
-  parent?.box.kind === "screen" && takesOver(box, sits) && canBeUsed(tree, part);
+const isDialogOf = (tree: Tree, node: Node, sits: Cell["sits"], parent?: Cell): boolean =>
+  parent?.box.kind === "screen" && takesOver(node.whole, sits) && canBeUsed(tree, node);
 /** Without a box in it that scrolls, an overlay scrolls as a whole when the window gets too small. */
 const scrollsOf = (node: Node, holds: boolean, hasParent: boolean): boolean =>
   (node.whole.scrolls !== undefined && holds) ||
@@ -564,10 +583,10 @@ export const leastOf = ({ size, holds, look, least = 0 }: Cell, way: Way): numbe
   size[way] >= 0 ? 0 : holds ? least : way === 0 ? look.wide : look.high;
 
 /** Whether somebody can use a box, or something in it. A button can be a part from elsewhere. */
-const canBeUsed = (tree: Tree, box: Box): boolean =>
-  isUsed(whole(tree, box).kind) || insideOf(tree, box).some((kid) => canBeUsed(tree, kid));
+const canBeUsed = (tree: Tree, node: Node): boolean =>
+  hasIn(tree, node, ({ kind }) => isUsed(kind));
 const holdsUsed = (tree: Tree, { needed, inside }: Node): boolean =>
-  needed !== undefined && inside.some(({ box }) => canBeUsed(tree, box));
+  needed !== undefined && inside.some((kid) => canBeUsed(tree, kid));
 
 /** What a box shows as its name. A part of a back end also says what it is. */
 export const nameOf = ({ name, kind }: Box): string => (isPart(kind) ? `${name} · ${kind}` : name);

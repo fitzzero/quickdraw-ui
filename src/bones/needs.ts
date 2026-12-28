@@ -1,7 +1,8 @@
 // What code has to give to a drawing, for running code. The types in draw/needs.ts say the same
 // to the compiler, and a test holds the two together.
 import { find, whole } from "#bones/address";
-import { type Box, type Entry, type Kind, speaks, statesOf, type Tree } from "#bones/tree";
+import { asIn, insideAs, statesOfAll } from "#bones/shown-as";
+import { type Box, type Entry, type Kind, speaks, type Tree } from "#bones/tree";
 
 /** A value that a box needs itself, under the name that `fill` gives it. */
 export type Own = "says" | "onPress" | "to" | "value" | "onType" | "on" | "onToggle";
@@ -21,6 +22,8 @@ export interface Needed {
   readonly own: readonly Own[];
   /** The states that the boxes in it know. Code says as `is` which one it's in. */
   readonly states: readonly string[];
+  /** The states in which one always sees the box around it here. Nobody asks code for those. */
+  readonly around?: readonly string[];
   /** Only a state shows it, so its value may be `undefined`. */
   readonly isMaybe: boolean;
   /**
@@ -42,16 +45,17 @@ export function needs(tree: Tree, address: string): Needed {
   const entry = find(tree, address);
   const before = known.get(tree) ?? new Map<string, Needed>();
   known.set(tree, before);
-  const found = before.get(entry.path) ?? inObject(tree, entry, false);
+  const found =
+    before.get(entry.path) ?? inObject(tree, entry, false, asIn(whole(tree, entry.box), []));
   before.set(entry.path, found);
   return found;
 }
 
-/** What a box needs together with everything inside it. */
-function inObject(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
+/** What a box needs together with everything inside it. `as` says which states count there, whatever code says. */
+function inObject(tree: Tree, entry: Entry, isMaybe: boolean, as: readonly string[]): Needed {
   const part = parts(tree, entry).at(-1) ?? entry;
-  const inside = named(shared(tree, part, false).filter(isNeeded), part);
-  const needed = { ...alone(tree, entry, isMaybe), inside };
+  const inside = named(shared(tree, part, false, as).filter(isNeeded), part);
+  const needed = { ...alone(tree, entry, isMaybe, as), inside };
   const { group, box } = needed;
   const isMine =
     group === "on top"
@@ -75,22 +79,27 @@ function named(found: readonly Needed[], { path }: Entry): readonly Needed[] {
   return all.filter((one) => !isPictures(one) || count(others, one.key) === 0);
 }
 /** What the boxes inside another one put into the object around them, however deep they are. */
-function shared(tree: Tree, { box, path }: Entry, isMaybe: boolean): readonly Needed[] {
-  return (box.inside ?? []).flatMap((kid) => {
+function shared(
+  tree: Tree,
+  { box, path }: Entry,
+  isMaybe: boolean,
+  as: readonly string[],
+): readonly Needed[] {
+  const { all: inside, isSet } = insideAs(tree, box, as);
+  return inside.flatMap(({ box: kid, whole: all }) => {
     const entry = find(tree, `${path}.${kid.name}`);
-    const all = whole(tree, kid);
     const maybe = isMaybe || all.onlyIn !== undefined;
+    const own = asIn(all, as);
     return groupOf(all) === undefined
-      ? [alone(tree, entry, maybe), ...shared(tree, entry, maybe)]
-      : [inObject(tree, entry, maybe)];
+      ? [alone(tree, entry, maybe, own), ...shared(tree, entry, maybe, own)]
+      : [{ ...inObject(tree, entry, maybe, own), ...(isSet && { around: as }) }];
   });
 }
 /** What a box needs without the boxes inside it. */
-function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
+function alone(tree: Tree, entry: Entry, isMaybe: boolean, as: readonly string[]): Needed {
   const all = parts(tree, entry);
   const { box } = all.at(-1) ?? entry;
   const isStart = all.some(({ path }) => tree.arrows.some(({ from }) => from === path));
-  const states = new Set((box.inside ?? []).flatMap((kid) => statesOf(whole(tree, kid))));
   const group = groupOf(whole(tree, entry.box));
   const needed = {
     key: entry.box.name,
@@ -98,7 +107,7 @@ function alone(tree: Tree, entry: Entry, isMaybe: boolean): Needed {
     box,
     // An arrow from a whole screen is no press. But a small one inside another page can be pressed.
     own: entry.box.kind === "screen" ? [] : ownOf(box, isStart),
-    states: [...states],
+    states: statesOfAll(insideAs(tree, box, as).all),
     isMaybe,
     ...(group && { group }),
     inside: [],

@@ -13,8 +13,18 @@ import {
   wrongBeside,
   wrongDoes,
 } from "#bones/resolve";
+import { statesWithin } from "#bones/shown-as";
 import { sayArrow, sayBox } from "#bones/text";
-import { type Arrow, type Box, type Entry, type Facts, isSame, type Tree } from "#bones/tree";
+import {
+  type Arrow,
+  asOf,
+  type Box,
+  type Entry,
+  type Facts,
+  isSame,
+  packedStates,
+  type Tree,
+} from "#bones/tree";
 import { sayNews, type Shorten } from "#bones/words";
 
 /**
@@ -116,7 +126,7 @@ function add(tree: Tree, { into = "", box: given, place }: Of<"add">): Step {
 function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">): Step {
   const { box, parent } = must(tree, path);
   const said: Changed = { ...facts, ...none(not) };
-  const after = tidy(makeRoom(replace(box, said), said, parent?.box));
+  const after = tidy(makeRoom(replace(tree, box, said), said, parent?.box));
   const next = insert(tree, {
     from: path,
     into: around(path),
@@ -125,7 +135,9 @@ function set(tree: Tree, { box: path, facts, not = [] }: Of<"set">): Step {
   });
   // Everything that is different now, also what had to go. So both ways are exact.
   const names = Object.keys({ ...box, ...after }) as (keyof Box)[];
-  const touched = names.filter((name) => !isSame(box[name], after[name]));
+  // Which states another part knows can be different by then. So in which one it is goes along with that part.
+  const isAlong = (name: string): boolean => name === "as" && box.same !== after.same;
+  const touched = names.filter((name) => isAlong(name) || !isSame(box[name], after[name]));
   const news = sayNews(box, after, shortIn(next));
   return {
     tree: next,
@@ -279,10 +291,10 @@ function tidy(box: Box): Box {
 /** What a part used again can't say for itself. */
 const OWN = none(["kind", "words", "example", "row", "lines", "on", "disabled"]);
 /** The box with other facts. An old one that can't stand beside a new one goes. */
-function replace(box: Box, said: Changed): Box {
+function replace(tree: Tree, box: Box, said: Changed): Box {
   const next = withFacts(box, said);
   if (said.same !== undefined) {
-    return withFacts(next, { ...OWN, ...said });
+    return withFacts(next, { ...OWN, as: statesFor(tree, next), ...said });
   }
   const isOwn = (said.kind ?? said.words ?? said.row) !== undefined;
   // Without its kind, a box can't say anything any more, and without words there is no example. And only some kinds can
@@ -293,7 +305,14 @@ function replace(box: Box, said: Changed): Box {
   const disabled = canBeOff(next) ? next.disabled : said.disabled;
   const lines = canHaveLines(next) ? next.lines : said.lines;
   const same = isOwn ? undefined : next.same;
-  return withFacts(next, { same, words, example, on, disabled, lines });
+  const as = same === undefined ? said.as : next.as;
+  return withFacts(next, { same, as, words, example, on, disabled, lines });
+}
+/** Another part has other states. So it's always in one from now on only when that part knows it as well. */
+function statesFor(tree: Tree, box: Box): Facts["as"] {
+  const part = box.as === undefined ? undefined : entryAt(tree, box.same ?? "")?.box;
+  const known = part ? statesWithin(tree, part) : [];
+  return packedStates(asOf(box).filter((state) => known.includes(state)));
 }
 const IN_ROW = ["wide", "at"] as const;
 const IN_COLUMN = ["high", "lines", "at"] as const;

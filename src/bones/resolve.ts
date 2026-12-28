@@ -6,6 +6,7 @@ import { circlesOf } from "#bones/circles";
 import { isOneLine, wrongName, wrongState } from "#bones/names";
 import { sitsAt } from "#bones/place";
 import {
+  asOf,
   type Arrow,
   type Box,
   type Entry,
@@ -54,12 +55,14 @@ export type Fail = (lost: Lost) => void;
 export type Look = (tree: Tree, address: string, from: Entry) => Entry | string;
 /** The same for the end of an arrow as well, which has no box that it's from. */
 export type Seek = (tree: Tree, address: string) => Entry | string;
+/** Looks at each box once all of them are in order. `of` is how somebody has written it. */
+export type Each = (tree: Tree, one: Entry, of: Box) => void;
 
 /**
  * The same for somebody who has to know where each mistake was written, such as in which line. With a `look` of its
  * own, an address can also mean a box somewhere else.
  */
-export function inOrder(raw: Tree, fail: Fail, look: Seek = seek): Tree {
+export function inOrder(raw: Tree, fail: Fail, look: Seek = seek, each?: Each): Tree {
   const notes = { fail, written: new Map<string, Box>() };
   const boxes = sound(raw.boxes, "", notes);
   // From here on no two boxes have the same address, so they can be looked up.
@@ -68,6 +71,9 @@ export function inOrder(raw: Tree, fail: Fail, look: Seek = seek): Tree {
     boxes: swap(boxes, "", pointing(tree, entries(tree), look, notes)),
     arrows: wholeArrows(tree, raw.arrows, fail, look),
   };
+  if (each) {
+    eachOf(next, entries(next), notes, each);
+  }
   const isTheSame = next.boxes === raw.boxes && next.arrows === raw.arrows;
   return isTheSame ? raw : next;
 }
@@ -78,6 +84,7 @@ export function boxInOrder(
   raw: Box,
   look: Look,
   fail: Fail,
+  each?: Each,
 ): Box | undefined {
   const notes = { fail, written: new Map<string, Box>() };
   const [box] = sound([raw], into, notes, entryAt(tree, into)?.box);
@@ -86,9 +93,16 @@ export function boxInOrder(
   }
   // It already stands in there while its addresses are looked up, because they can mean its own boxes.
   const next = within(tree, into, (list) => [...list, box]);
-  return swap([box], into, pointing(next, entriesIn(next, join(into, box.name)), look, notes))[0];
+  const path = join(into, box.name);
+  const [done] = swap([box], into, pointing(next, entriesIn(next, path), look, notes));
+  if (done && each) {
+    const there = within(tree, into, (list) => [...list, done]);
+    eachOf(there, entriesIn(there, path), notes, each);
+  }
+  return done;
 }
-
+const eachOf = (tree: Tree, all: readonly Entry[], { written }: Notes, each: Each): void =>
+  all.forEach((one) => each(tree, one, written.get(one.path) ?? one.box));
 /** Knows how each box was written, and tells what is left out of it. */
 interface Notes {
   readonly fail: Fail;
@@ -108,8 +122,7 @@ function sound(boxes: readonly Box[], into: string, notes: Notes, around?: Box):
     }
     names.set(box.name.toLowerCase(), box.name);
     notes.written.set(path, box);
-    let own =
-      box.onlyIn === undefined ? box : withFacts(box, { onlyIn: packedStates(statesOf(box)) });
+    let own = withFacts(box, { onlyIn: packedStates(box.onlyIn), as: packedStates(box.as) });
     for (const [why, gone] of wrongFacts(own, around)) {
       notes.fail({ box: path, what: why, of: box, gone });
       own = withFacts(own, none(Object.keys(gone)));
@@ -184,6 +197,7 @@ function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
   yield* wrongFlags(box);
   yield* wrongRest(box, around);
   yield* wrongOnlyIn(box, around);
+  yield* wrongAs(box);
   // Without its words, nothing is an example any more.
   const said = { words, ...(example && { example }) };
   if (kind === "screen" && around) {
@@ -210,6 +224,20 @@ function* wrongOnlyIn({ name, onlyIn }: Box, around: Box | undefined): Generator
     states.length === 0 ? undefined : around ? states.map(wrongState).find(Boolean) : always;
   if (why !== undefined) {
     yield [why, { onlyIn }];
+  }
+}
+export const ONLY_AGAIN =
+  "only a part that is used again can always be in one state, as signed out";
+const NOT_USUAL = "`as usual` takes such a state away again, so none can be called that here";
+/** What a box shows of itself is up to its own boxes. Only another place can say how one sees it there. */
+function* wrongAs(box: Box): Generator<Mistake> {
+  const { as, same } = box;
+  if (as !== undefined) {
+    const wrong = asOf(box).map((one) => (one === "usual" ? NOT_USUAL : wrongState(one)));
+    const why = same === undefined ? ONLY_AGAIN : wrong.find(Boolean);
+    if (why !== undefined) {
+      yield [why, { as }];
+    }
   }
 }
 /** Why these can't be the words of a box, if they can't. They stand in the drawing, or come from code. */

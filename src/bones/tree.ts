@@ -99,6 +99,8 @@ export interface Facts {
   readonly turned?: number;
   /** The address of the part it repeats. */
   readonly same?: string;
+  /** How one always sees that part here, such as "signed out": in this state, or in all of these. */
+  readonly as?: string | readonly string[];
   /** It's there only in this state of the box around it, or when all of these hold. */
   readonly onlyIn?: string | readonly string[];
 }
@@ -109,8 +111,12 @@ export const statesOf = ({
 }: {
   readonly onlyIn?: Facts["onlyIn"] | undefined;
 }): readonly string[] => [onlyIn ?? []].flat();
-/** As `onlyIn` keeps them: one state as its name, several as a list. */
-export function packedStates(all: readonly string[]): Facts["onlyIn"] {
+/** The states in which a box always shows the part that it repeats. */
+export const asOf = ({ as }: { readonly as?: Facts["as"] | undefined }): readonly string[] =>
+  [as ?? []].flat();
+/** As `onlyIn` and `as` keep them: one state as its name, several as a list. One like that comes back as it is. */
+export function packedStates(said: Facts["onlyIn"] = []): Facts["onlyIn"] {
+  const all = typeof said === "string" ? [said] : said;
   const states = [...new Set(all)];
   return states.length <= 1 ? states[0] : states.length === all.length ? all : states;
 }

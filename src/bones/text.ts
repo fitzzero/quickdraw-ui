@@ -1,7 +1,8 @@
 // The short text of a drawing: one line is one box, and the arrows stand at the end. It's for
 // talking and for the board. A repository keeps a drawing as typed code.
-import { short, wrongLevel } from "#bones/address";
+import { seek, short, wrongLevel } from "#bones/address";
 import { withFacts } from "#bones/anew";
+import { hintTo } from "#bones/hints";
 import { HAS_A_MARK, wrongName } from "#bones/names";
 import { inOrder, type Lost } from "#bones/resolve";
 import { type Arrow, type Box, entries, entriesOf, type Tree } from "#bones/tree";
@@ -64,7 +65,8 @@ export function readText(text: string): ReadLines {
     wrong.push({ line, what });
   };
   const { boxes, arrows, lineOf } = readRows(rowsIn(text), fail);
-  const tree = inOrder({ boxes, arrows }, (lost) => fail(lineOf(lost.of), sayLost(lost)));
+  const tell = (lost: Lost): void => fail(lineOf(lost.of), sayLost(lost));
+  const tree = inOrder({ boxes, arrows }, tell, seek, hintTo(tell));
   return { tree, wrong: wrong.sort((a, b) => a.line - b.line) };
 }
 /** Hears what is wrong in a line. */
