@@ -1,6 +1,7 @@
 // What the tests of things with a thickness have in common. The clock stands still in all of them, so one picture comes
 // after the other, and each of them is there to be looked at.
 import { expect, type Locator, type Page } from "playwright/test";
+import { photoOf } from "./pictures";
 import { runApp } from "./run-app";
 import type { App, Box, Differ, Ink, Picture, State } from "./solid-app";
 
@@ -48,7 +49,7 @@ export async function boxOf(one: Locator): Promise<Box> {
  */
 export const paintsDepth = (browserName: string): boolean => browserName !== "webkit";
 /** Waits until a browser has shown all that is drawn. Its own frames don't go by our clock. */
-export async function shown(page: Page): Promise<void> {
+async function shown(page: Page): Promise<void> {
   await page.evaluate(async () => {
     // Without a graphics card, all that is to be drawn can take longer than a frame. Asking for a pixel waits for that.
     const gl = document
@@ -67,10 +68,10 @@ export async function shown(page: Page): Promise<void> {
     }
   });
 }
-/** A picture of the window, with the last one of the engine in it. */
+/** A photo of the window, with the last picture of the engine in it, however long a painter in software takes for that. */
 export async function see(page: Page): Promise<Buffer> {
   await shown(page);
-  return page.screenshot();
+  return photoOf(page);
 }
 const lettersOf = (picture: Buffer): string => picture.toString("base64");
 /** Where one sees something in this color, such as the ring around the focus or marked words. */
