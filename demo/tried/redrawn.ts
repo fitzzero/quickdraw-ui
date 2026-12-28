@@ -84,18 +84,26 @@ class Room {
 function* sayAll(element: HTMLElement): Generator<string> {
   const isAway = element.style.visibility === "hidden";
   const about = [...element.attributes]
-    .filter(({ name, value }) => name !== "tabindex" && !(name === "style" && value === ""))
+    .filter(
+      ({ name, value }) =>
+        !["aria-level", "tabindex"].includes(name) && !(name === "style" && value === ""),
+    )
     .map(({ name, value }) => {
       const isOpen = (name === "style" && isAway) || name === "data-picture";
       return `${name}="${isOpen ? "" : value}"`;
     });
   const words = [...element.childNodes].flatMap((node) => (node instanceof Text ? node.data : []));
-  yield [element.tagName, ...about.sort(), ...words.filter((one) => one !== "")].join(" ");
+  yield [tagOf(element), ...about.sort(), ...words.filter((one) => one !== "")].join(" ");
   for (const kid of element.children) {
     yield* sayAll(kid as HTMLElement);
   }
-  yield `end of ${element.tagName}`;
+  yield `end of ${tagOf(element)}`;
 }
+/** Which title is the main one, a new page says with its tag, and one that has changed in `aria-level`. */
+const tagOf = (element: Element): string => {
+  const level = element.getAttribute("aria-level");
+  return level !== null && element.matches("h1,h2") ? `H${level}` : element.tagName;
+};
 
 const FACTS: readonly Facts[] = [
   ...[{ row: true as const }, { scrolls: true as const }, { many: true as const }],
@@ -140,6 +148,9 @@ function anyChange(tree: Tree, dice: Dice): Change {
   ]);
 }
 
+/** Any title can become the main one, and keeps its element. */
+const isAlike = (one: Element, other: Element): boolean =>
+  one.tagName === other.tagName || [one, other].every((title) => title.matches("h1,h2"));
 type Elements = ReadonlyMap<string, readonly Element[]>;
 /** How many boxes have kept their elements, and which of them have got another one although they are still there. */
 function compare(
@@ -151,7 +162,7 @@ function compare(
     elements.map((element, at) => ({ path, element, is: after.get(to(path))?.[at] })),
   );
   const there = pairs.filter(
-    ({ path, element, is }) => is?.tagName === element.tagName && nameIn(to(path)) !== "",
+    ({ path, element, is }) => is && isAlike(is, element) && nameIn(to(path)) !== "",
   );
   const others = there.filter(({ element, is }) => is !== element);
   return [there.length, others.map(({ path }) => path)];

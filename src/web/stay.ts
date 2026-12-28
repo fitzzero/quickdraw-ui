@@ -104,7 +104,7 @@ function match(before: Keys, after: Keys, onSwap: () => void): void {
   const known = new Map([...before].map(([element, key]) => [key, element]));
   const ownOf = (made: Element): Element => {
     const own = known.get(after.get(made) ?? "");
-    return own?.tagName === made.tagName ? own : made;
+    return own && isAlike(own, made) ? own : made;
   };
   const used = new Set<Element>();
   const words: (() => void)[] = [];
@@ -144,6 +144,10 @@ function match(before: Keys, after: Keys, onSwap: () => void): void {
     write();
   }
 }
+/** Whether one can become the other. Which title is the main one, the next twin says in `aria-level`. */
+const isAlike = (own: Element, made: Element): boolean =>
+  own.tagName === made.tagName || (own.matches(TITLE) && made.matches(TITLE));
+const TITLE = "h1,h2";
 /** Gives an element all that the other one says about itself. */
 function dress(own: Element, made: Element): void {
   for (const { name } of [...own.attributes]) {
