@@ -7,11 +7,11 @@ What changes for an app that uses this package, the newest first.
 ### In short
 
 - **A page really runs now:** it's there before its script comes, and whoever scrolls, presses or types meanwhile loses nothing of that.
-- **It has what most pages need:** menus that open at their buttons, faces and pictures, fields with many lines, and dialogs that end at the window.
+- **It has what most pages need:** menus that open at their buttons, faces and pictures, fields with many lines, dialogs that end at the window, and a focus that goes on by itself.
 - **Chats and long lists hold their place:** a list can open at its newest entry, rows glide to where they go, and nobody gets pushed while they read.
-- **The focus goes on by itself** to where somebody goes on, and it's never lost because somebody else has changed something.
 - **A look dresses a page** with one object: colors that run into each other, shadow, light, and buttons that rise, lean and give way like real things.
 - **The lab shows any app,** each part and each page in all its looks side by side, and nobody writes a list of them.
+- **Anybody can draw on a board by a link,** with nothing to install: https://fitzzero.github.io/quickdraw-ui/board/
 - **On a board one draws with a tool for each thing,** takes several at once, makes a part out of a box with one press, and sees each state and each row of a list.
 - **"Try" runs a drawn page right on the board,** and a small die turns the board, so one sees what lies in what.
 - **People and agents work on a board together:** they talk in threads, follow each other, and take a board into any chat and back.
@@ -64,6 +64,7 @@ What changes for an app that uses this package, the newest first.
 
 ### Everything
 
+- **A board to try, with nothing to install.** https://fitzzero.github.io/quickdraw-ui/board/ is an empty one, and [the lab](https://fitzzero.github.io/quickdraw-ui/) and all demos are beside it. The page is always the last release, and what somebody draws there stays in their browser.
 - **A hand can pull a box that is called like the part it shows,** and that's what "Make a part" leaves on a page. Before, such a box stayed where it was.
 - **A look says what a switch looks like while it's on.** `on: { fill, edge }` is for its track and its knob, as `on` is for a link, and `press` is for holding it down. The track can have everything that a look says about a box: colors that run into each other, a shadow, light, and `hover`.
 - **What one can press can be a real thing.** Three words in a look say so, with `dress` from the new `@fitzzero/quickdraw-ui/solid`: `thick` is how much one sees of its side, `rises` how far it comes toward the mouse or goes in below a press, and `leans` how far it turns to the mouse at most. All that is on it goes along: words, pictures and other buttons. Its element does, too, so what one sees is what one presses, and the ring around the focus, marked words and the cursor in a field are where they belong. With a finger nothing leans, and whoever wants less motion only sees it go in. The HTML of a page has the sides, too, so nothing jumps in when the engine takes over. The `dress` from `/flesh` doesn't know these words and says where to get them, and a page in a look without them loads none of it. `docs/looks.md` has an example.

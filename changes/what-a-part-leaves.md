@@ -1,2 +1,0 @@
-- **A hand can pull a box that is called like the part it shows,** and that's what "Make a part" leaves on a page. Before, such a box stayed where it was.
-- **A service that somebody copies out of a back end comes alone,** also when something stands beside it that shows the same as something in it. Before, everything around it came along.
