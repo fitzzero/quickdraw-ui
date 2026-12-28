@@ -15,6 +15,7 @@ import { lyingOn } from "#web/board/lying";
 import type { Picture } from "#web/board/picture";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
+import { goToPart } from "#web/board/uses";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -167,6 +168,30 @@ it("lets a hand go first, and then lays out whichever has waited longest", () =>
   expect(seen).toEqual(["", "signed out", "loading", "", "signed out", "loading"]);
 });
 
+it("shows another part in there as one looks at it right now, and never says that this is another look", () => {
+  const bill = `Bill: 200 x 100
+  Now: rest
+    Pay: button, only in open
+    Paid: text, only in paid
+`;
+  const surface = open(
+    `${TEXT.replace("  Links: rest\n", "  Bill: same as Bill\n  Links: rest\n")}${bill}`,
+    {
+      ...PLACES,
+      Bill: [0, 2000],
+    },
+  );
+  const ofSide = (): readonly Picture[] => rest(surface).filter(({ name }) => name === "Side");
+  expect(saysOf(ofSide())).toEqual(["", "signed out", "loading"]);
+  expect(ofSide().map((one) => namesIn(one).includes("Paid"))).toEqual([false, false, false]);
+  surface.choose("Bill.Now", "paid");
+  expect(ofSide().map((one) => namesIn(one).includes("Paid"))).toEqual([true, true, true]);
+  expect(saysOf(rest(surface).filter(({ isShown }) => isShown))).toEqual(["", "paid"]);
+  // And a press on one leaves it like that.
+  press(surface, "signed out");
+  expect(namesIn(sideOf(surface))).toContain("Paid");
+});
+
 it("keeps them while their part gets another name, and lets them go along with it", () => {
   const surface = open();
   const [first] = surface.library?.all ?? [];
@@ -255,6 +280,25 @@ it("is in sight along with its part, unless that gets too small to draw in", () 
   const side = lyingOn(five).find(({ name }) => name === "Side") as Rect;
   expect(isInSight(five.goal as View, PHONE, side)).toBe(true);
   expect(five.goal?.zoom).toBeGreaterThan(0.9);
+});
+
+it("comes into sight for whoever presses the small sign, near enough to draw in the part", () => {
+  const surface = open();
+  surface.pane = DESK;
+  const wideFrom = (zoom: number): readonly [wide: number, areThere: boolean] => {
+    surface.view = { x: 195, y: 422, zoom };
+    goToPart(surface, "Home.Side");
+    const view = surface.goal as View;
+    const all = rest(surface).map(({ rect }) => rect !== undefined && isInSight(view, DESK, rect));
+    return [view.zoom * 280, all.length === 3 && all.every(Boolean)];
+  };
+  // From further away, the part with its looks is wide enough, but nobody could draw in the part itself.
+  for (const zoom of [0.1, 0.3, 0.55]) {
+    const [wide, areThere] = wideFrom(zoom);
+    expect([wide > 260, areThere]).toEqual([true, true]);
+  }
+  // Whoever is near already stays as near.
+  expect(wideFrom(0.9)).toEqual([0.9 * 280, true]);
 });
 
 it("has its place in the first view of a board, before anybody has worked them out", () => {
