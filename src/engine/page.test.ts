@@ -17,9 +17,17 @@ import {
   text,
   title,
 } from "#draw/index";
-import { type Cell, type Cells, isLifted, isScroller, type Page, prepare } from "#engine/page";
+import {
+  type Cell,
+  type Cells,
+  isInHanging,
+  isLifted,
+  isScroller,
+  type Page,
+  prepare,
+} from "#engine/page";
 import { bones } from "#skin/bones";
-import { withoutNames } from "#skin/skin";
+import { larger, withoutNames } from "#skin/skin";
 
 const pageOf = (tree: Tree, address: string): Page => prepare(tree, address, bones);
 const names = ({ cells }: Cells): readonly string[] => cells.map(({ box: { name } }) => name);
@@ -66,15 +74,79 @@ it("keeps the boxes of a row in a list of their own", () => {
   expect(new Set(ids).size).toBe(ids.length);
 });
 
+it("knows how far it is from one row to the next, where the drawing says how high they are", () => {
+  const home = drawing({
+    Home: screen.row({
+      Main: column.rest({
+        Chat: row.many.high(72)({ Name: text }),
+        // Less than its own padding, which is 6 above and 6 below.
+        Line: row.many.high(4)({ Name: text }),
+        // As high as its words, side by side, or in a box that is as wide as the widest of them.
+        Open: row.many({ Name: text }),
+        Strip: row({ Tag: box.many.high(30) }),
+        Card: column.at("left")({ Fact: row.many.high(30)({ Name: text }) }),
+        // This one is as wide as somebody says, so its rows don't matter for that.
+        Wide: column.at("left").wide(200)({ Point: row.many.high(30)({ Name: text }) }),
+      }),
+      Side: column({ Friend: row.many.high(56)({ Name: text }) }),
+      Menu: column.over("Main").at("top left")({ Pick: row.many.high(40)({ Name: text }) }),
+      Toast: row.many.high(40).over("Main").at("bottom right")({ Name: text }),
+    }),
+  });
+  const page = pageOf(home, "Home");
+  const pitch = (name: string): number | undefined => cell(page, name).pitch;
+  expect([pitch("Chat"), pitch("Line"), pitch("Point")]).toEqual([82, 22, 40]);
+  for (const name of ["Open", "Tag", "Fact", "Friend", "Pick", "Toast"]) {
+    expect([name, pitch(name)]).toEqual([name, undefined]);
+  }
+});
+
 it("knows where a box sits, how it runs, and what it can do", () => {
   const page = pageOf(chats, "Chats");
   expect(cell(page, "Hint").sits).toEqual(["middle", "start"]);
   expect(cell(page, "Head")).toMatchObject({ along: 0, size: [-1, 56], sits: ["fill", "fill"] });
   // The size of a screen is what its drawing assumes. The window has the last word.
   expect(cell(page, "Chats").size).toEqual([-1, -1]);
-  expect(page.cells.filter(isScroller).map(({ box: { name } }) => name)).toEqual(["List"]);
+  expect(page.cells.filter(isScroller).map(({ box: { name } }) => name)).toEqual(["List", "Ask"]);
   // Somebody can type into Ask. Saved only says something.
   expect([cell(page, "Ask").isDialog, cell(page, "Saved").isDialog]).toEqual([true, false]);
+});
+
+it("is a dialog in the middle and along a side, and not at an edge or beside its button", () => {
+  const all = drawing({
+    Home: screen({
+      Go: button("Go"),
+      List: column.rest,
+      Middle: column.over("Home").at("middle")({ A: button("A") }),
+      Whole: column.over("Home")({ B: button("B") }),
+      Left: column.over("Home").at("left")({ C: button("C") }),
+      Right: column.over("Home").at("right")({ D: button("D") }),
+      Top: row.over("Home").at("top")({ E: button("E") }),
+      Bottom: row.over("Home").at("bottom")({ F: button("F") }),
+      Corner: column.over("Home").at("top right")({ G: button("G") }),
+      Under: column.over("Home").at("top middle")({ H: button("H") }),
+      Beside: column.over("Home").at("left middle")({ I: button("I") }),
+      Menu: column.over("Home").below("Go")({ J: button("J") }),
+      Inner: column.over("List").at("middle")({ K: button("K") }),
+    }),
+  });
+  const { cells } = pageOf(all, "Home");
+  const dialogs = cells.filter(({ isDialog }) => isDialog).map(({ box: { name } }) => name);
+  expect(dialogs).toEqual(["Middle", "Whole", "Left", "Right"]);
+});
+
+it("counts a button that is used again, for a dialog and for a row that one can press", () => {
+  const tree = drawing({
+    Desk: screen({ Yes: button("Yes") }),
+    Phone: screen({
+      Chat: row.many({ Name: text, Go: same("Desk.Yes") }),
+      Ask: column.over("Phone").at("middle")({ Question: text("Sure?"), Go: same("Desk.Yes") }),
+      Said: column.over("Phone").at("middle")({ Answer: text("Yes.") }),
+    }),
+  });
+  const page = pageOf(tree, "Phone");
+  expect([cell(page, "Ask").isDialog, cell(page, "Said").isDialog]).toEqual([true, false]);
+  expect(cell(page, "Chat").rows?.cells[0]?.holdsUsed).toBe(true);
 });
 
 const shop = drawing({
@@ -88,6 +160,25 @@ const shop = drawing({
     Toast: text.many.over("Shop").at("bottom right"),
   }),
   Phone: screen({ Again: same("Shop.Main").rest }),
+});
+
+it("lays something over a part also where that is used again", () => {
+  const tree = drawing({
+    Desk: screen({
+      Main: column.rest({
+        Save: button("Save"),
+        Toast: row.over("Desk.Main").at("bottom")({ Close: button("Close") }),
+      }),
+    }),
+    Phone: screen({ Bar: row.high(56), Main: same("Desk.Main").rest }),
+  });
+  for (const address of ["Desk", "Phone"]) {
+    const page = pageOf(tree, address);
+    const toast = cell(page, "Toast");
+    expect(page.cells[toast.up]?.box.name, address).toBe("Main");
+    // Over a whole screen, it would be a dialog.
+    expect(toast.isDialog, address).toBe(false);
+  }
 });
 
 it("puts what lies over a box behind it, wherever it's written", () => {
@@ -150,6 +241,25 @@ it("shows a name where it helps", () => {
   expect(silent.cells.some((one) => one.named)).toBe(false);
 });
 
+it("shows the name of a picture that is large without a width, and not that of an icon", () => {
+  const game = drawing({
+    Game: screen({
+      Dragon: picture.rest,
+      Band: picture.high(200),
+      ...{ Icon: picture, Low: picture.high(20), Aside: picture.high(200).at("left") },
+      Bar: row.high(120)({ Hoard: picture.rest, Coin: picture.high(80), Gold: picture.wide(64) }),
+      Night: picture.over("Game"),
+      Moon: picture.over("Game").at("top"),
+    }),
+  });
+  const { cells } = pageOf(game, "Game");
+  const pictures = cells.filter((one) => one.box.kind === "picture");
+  const isNamed = (is: boolean): readonly string[] =>
+    pictures.filter(({ named }) => (named !== undefined) === is).map((one) => one.box.name);
+  expect(isNamed(true)).toEqual(["Dragon", "Band", "Hoard", "Gold", "Night"]);
+  expect(isNamed(false)).toEqual(["Icon", "Low", "Aside", "Coin", "Moon"]);
+});
+
 it("shows nothing of a box that only puts others in order", () => {
   const home = drawing({
     Home: screen({
@@ -185,16 +295,51 @@ it("knows in which box that scrolls each box stands", () => {
       Strip: row.scrolls({ Tag: text("Tag") }),
       List: column.scrolls({ Chat: row.many.scrolls({ Name: text }) }),
       Ask: column.over("Home")({ Go: button("Go") }),
+      Pick: column.over("Home")({
+        Choices: column.scrolls({ One: text("One") }),
+        Ok: button("Ok"),
+      }),
     }),
   });
   const page = pageOf(home, "Home");
   const places = (list: Cells): Record<string, number> =>
     Object.fromEntries(list.cells.map((one) => [one.box.name, one.place]));
-  expect(page.scrollers.map((at) => page.cells[at]?.box.name)).toEqual(["Home", "Strip", "List"]);
-  // What lies on top of a page doesn't scroll with it.
-  expect(places(page)).toEqual({ Home: 0, Strip: 1, Tag: 2, List: 1, Chat: 3, Ask: 0, Go: 0 });
+  expect(page.scrollers.map((at) => page.cells[at]?.box.name)).toEqual([
+    "Home",
+    "Strip",
+    "List",
+    "Ask",
+    "Choices",
+  ]);
+  // What lies on top doesn't scroll with the page; without a scroller in it, the whole of it scrolls.
+  expect(places(page)).toEqual({
+    Home: 0,
+    Strip: 1,
+    Tag: 2,
+    List: 1,
+    Chat: 3,
+    Ask: 0,
+    Go: 4,
+    Pick: 0,
+    Choices: 0,
+    One: 5,
+    Ok: 0,
+  });
   // A row counts for itself.
   expect(places(cell(page, "Chat").rows as Cells)).toEqual({ Chat: 0, Name: 1 });
+});
+
+it("knows which boxes stand in one that opens at its end", () => {
+  const home = drawing({
+    Home: screen({
+      Log: column.scrollsFromTheEnd({ Line: text.many, Tags: row.scrolls({ Tag: text.many }) }),
+      List: column.scrolls({ Chat: text.many }),
+    }),
+  });
+  const page = pageOf(home, "Home");
+  const last = page.cells.filter((one) => isInHanging(page, one)).map((one) => one.box.name);
+  // The tags open at their beginning, wherever they stand themselves.
+  expect(last).toEqual(["Line", "Tags"]);
 });
 
 it("makes a page of a drawing that no code gives anything", () => {
@@ -207,4 +352,49 @@ it("makes a page of a drawing that no code gives anything", () => {
   // It looks as it does in the app.
   const inApp = cell(pageOf(chats, "Chats"), "Chat").rows?.cells[0];
   expect(cell(page, "Chat").look).toEqual(inApp?.look);
+});
+
+it("lets boxes grow with larger words, also where the drawing says how high they are", () => {
+  const tree = drawing({
+    Home: screen({
+      Bar: row.high(64)({ Logo: picture.wide(40).high(40), Save: button.wide(90) }),
+      Chat: row.many.high(80)({ Side: column({ Name: text }) }),
+    }),
+  });
+  const sizes = (by: number): unknown => {
+    const page = prepare(tree, "Home", larger(bones, by));
+    const { rows, pitch } = cell(page, "Chat");
+    const side = rows?.cells.find(({ box: { name } }) => name === "Side");
+    // Whatever holds others in a low row has little room. It's as low as before, for its words.
+    const isLow = side?.look.padY === bones.low?.pad?.[0 as never];
+    return [cell(page, "Bar").size, cell(page, "Logo").size, cell(page, "Save").size, pitch, isLow];
+  };
+  const gap = (bones.kinds.screen?.gap ?? 0) as number;
+  expect(sizes(1)).toEqual([[-1, 64], [40, 40], [90, -1], 80 + gap, sizes.length === 1]);
+  expect(sizes(1.5)).toEqual([[-1, 96], [40, 40], [90, -1], 120 + gap, sizes.length === 1]);
+});
+
+it("puts the lines of a text or a title in the middle when the box sits in the middle across", () => {
+  const tree = drawing({
+    Empty: screen({
+      Heading: title("This chat is gone").at("top middle"),
+      Gone: text("This chat was deleted, or you are not a member of it").at("top middle"),
+      Centered: text("Nothing here yet").at("middle"),
+      Low: text("Try another link").at("bottom middle"),
+      Right: text("Sent a moment ago").at("top right"),
+      Left: text("Pinned at the side").at("left"),
+      Plain: text("Regular paragraph"),
+      Group: column.at("top middle")({ Inside: text("Inside a centered box") }),
+    }),
+  });
+  const page = pageOf(tree, "Empty");
+  const middleOf = (name: string): boolean => cell(page, name).look.middle;
+  expect(["Heading", "Gone", "Centered", "Low"].map(middleOf)).toEqual([true, true, true, true]);
+  expect(["Right", "Left", "Plain", "Group", "Inside"].map(middleOf)).toEqual([
+    false,
+    false,
+    false,
+    false,
+    false,
+  ]);
 });

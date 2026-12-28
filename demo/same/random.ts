@@ -1,12 +1,23 @@
 // Random screens, each from a number: rows, columns, every kind of box, sizes, `rest`, places,
 // states, lists, what scrolls, and what lies on top. They follow the rules of a drawing, so
 // anybody could draw them, even if nobody would.
+import type { Filled, Rows } from "@fitzzero/quickdraw-ui/draw";
 import { type Needed, needs } from "#bones/needs";
 import { resolve } from "#bones/resolve";
-import { type Box, type Facts, type Kind, type Place, PLACES, type Tree } from "#bones/tree";
+import {
+  type Box,
+  entries,
+  type Facts,
+  type Kind,
+  type Lines,
+  type Place,
+  PLACES,
+  SIDES,
+  type Tree,
+} from "#bones/tree";
 
 /** The same numbers for the same seed, on every machine. */
-function numbers(seed: number): () => number {
+export function numbers(seed: number): () => number {
   let state = seed;
   return () => {
     state = (state + 0x6d2b79f5) | 0;
@@ -34,15 +45,22 @@ const KINDS: readonly (Kind | undefined)[] = [
   ...(["link", "field", "toggle", "picture", "service", undefined] as const),
 ];
 const SPEAKS = new Set<Kind | undefined>(["title", "text", "button", "link", "field", "toggle"]);
+/** What can be on, and what can be there without being of any use. */
+const TURNS = new Set<Kind | undefined>(["button", "link", "toggle"]);
+const USED = new Set<Kind | undefined>([...TURNS, "field"]);
+/** So many lines a field has now and then, whatever else is said about it. */
+const LINES: readonly Lines[] = [2, 4, { upTo: 3 }, { upTo: 6 }];
 /** How deep boxes stand in each other. */
 const DEEPEST = 4;
 
 class Dice {
   private readonly next: () => number;
+  /** These have numbers of their own. So all pages stay as they were before there were any. */
+  private readonly nextLines: () => number;
   private readonly hasLists: boolean;
   private count = 0;
   constructor(seed: number, hasLists: boolean) {
-    this.next = numbers(seed);
+    [this.next, this.nextLines] = [numbers(seed), numbers(seed + 2_000_000)];
     this.hasLists = hasLists;
   }
   is(chance: number): boolean {
@@ -56,6 +74,12 @@ class Dice {
   }
   list<T>(least: number, more: number, make: () => T): readonly T[] {
     return Array.from({ length: least + this.upTo(more) }, make);
+  }
+  shuffled<T>(list: readonly T[]): readonly T[] {
+    return list
+      .map((one) => [this.next(), one] as const)
+      .sort(([one], [other]) => one - other)
+      .map(([, one]) => one);
   }
 
   /** What every box can have, whatever stands around it. */
@@ -77,7 +101,7 @@ class Dice {
     const about = { name: `B${number}`, ...this.facts() };
     if (depth < DEEPEST && this.is(0.5)) {
       const row = this.is(0.45) && { row: true as const };
-      const scrolls = this.is(0.12) && { scrolls: true as const };
+      const scrolls = this.is(0.12) && scrollsBy(number);
       // Some only put others in order, and show nothing themselves.
       const name = number % 3 === 0 && { name: `${row ? "Row" : "Column"} ${number}` };
       const whole = { ...about, ...name, ...row, ...scrolls, ...this.size([60, 40], [300, 200]) };
@@ -86,31 +110,48 @@ class Dice {
     const kind = this.one(KINDS);
     const isSaying = SPEAKS.has(kind) && (this.is(0.7) || kind === "field");
     const words = isSaying && { words: this.one(SAYS) };
-    return { ...about, ...(kind && { kind }), ...words, ...this.size([30, 20], [260, 90]) };
+    const on = TURNS.has(kind) && this.is(0.4) && { on: true as const };
+    const disabled = USED.has(kind) && this.is(0.25) && { disabled: true as const };
+    const size = this.size([30, 20], [260, 90]);
+    const lines = this.lines(kind, size.high);
+    return { ...about, ...(kind && { kind }), ...words, ...on, ...disabled, ...size, ...lines };
+  }
+  /** Only a field has any, and no other height beside them. */
+  private lines(kind: Kind | undefined, high: number | undefined): Pick<Facts, "lines"> {
+    if (kind !== "field" || high !== undefined) {
+      return {};
+    }
+    const lines = LINES[Math.floor(this.nextLines() * LINES.length * 1.7)];
+    return lines === undefined ? {} : { lines };
   }
   /** Without what would contradict the box around it. */
   boxIn(around: Box, depth: number): Box {
     const { rest, ...others } = this.box(depth);
     const many = this.hasLists && depth < DEEPEST && this.is(0.14) && { many: true as const };
-    const canRest = !around.scrolls && (others.kind !== "field" || around.row);
-    if (!rest || !canRest) {
+    if (!rest || around.scrolls) {
       return { ...others, ...many };
     }
-    const { at, wide, high, ...plain } = others;
+    const { at, wide, high, lines, ...plain } = others;
     const across = around.row ? ["top", "bottom"] : ["left", "right"];
     const side = at?.split(" ").find((word) => across.includes(word)) as Place | undefined;
-    const size = around.row ? high !== undefined && { high } : wide !== undefined && { wide };
+    const size = around.row
+      ? { ...(high !== undefined && { high }), ...(lines !== undefined && { lines }) }
+      : wide !== undefined && { wide };
     return { ...plain, rest, ...(side && { at: side }), ...size, ...many };
   }
 }
 type Size = readonly [wide: number, high: number];
+/** Every other one opens at its end. */
+const scrollsBy = (number: number): Pick<Facts, "scrolls"> => ({
+  scrolls: number % 2 === 0 || "from the end",
+});
 
 export function randomTree(seed: number, hasLists = false): Tree {
   const dice = new Dice(seed, hasLists);
   const page = {
     ...({ name: "Page", kind: "screen" } as const),
     ...(dice.is(0.35) && { row: true as const }),
-    ...(dice.is(0.12) && { scrolls: true as const }),
+    ...(dice.is(0.12) && scrollsBy(seed)),
   };
   const flow = dice.list(1, 5, () => dice.boxIn(page, 1));
   const under = flow.filter(({ kind, many, onlyIn }) => !kind && !many && !onlyIn);
@@ -126,19 +167,87 @@ export function randomTree(seed: number, hasLists = false): Tree {
   return tree;
 }
 
+/** The same screen with a menu that stands at one of its boxes, wherever that is. Now and then, there's one more. */
+export function randomMenu(seed: number, hasLists = false): Tree {
+  const { boxes, arrows } = randomTree(seed, hasLists);
+  // Other numbers than those of the screen, or a small menu would always stand on a small screen.
+  const dice = new Dice(seed + 1_000_000, hasLists);
+  const [page = { name: "Page" }] = boxes;
+  const under = entries({ boxes, arrows }).filter(({ box }) => !box.kind && !box.many);
+  let inside = page.inside ?? [];
+  for (const name of dice.is(0.3) ? ["Menu", "Other"] : ["Menu"]) {
+    const { onlyIn: _onlyIn, rest: _rest, many: _many, ...box } = dice.box(2);
+    const others = entries({ boxes: [{ ...page, inside }], arrows }).slice(1);
+    const near = dice.shuffled(SIDES.slice(2)).slice(0, dice.is(0.15) ? 2 : 1);
+    const menu = {
+      ...box,
+      name,
+      over: dice.is(0.75) ? "Page" : (dice.one(under)?.path ?? "Page"),
+      near: near.map((side) => ({
+        ...{ side, to: dice.one(others).path },
+        ...(dice.is(0.3) && { by: 1 + dice.upTo(30) }),
+      })),
+    };
+    const next = resolve({ boxes: [{ ...page, inside: [...inside, menu] }], arrows });
+    // A menu can't stand at a box that it lies on, or that is in the way of it in a circle.
+    inside = next.wrong.length > 0 ? inside : (next.tree.boxes[0]?.inside ?? inside);
+  }
+  return { boxes: [{ ...page, inside }], arrows };
+}
+
+/**
+ * The same page, but it scrolls, and so does every box in it that takes the rest. Nobody can draw that. But whoever tries a
+ * page in a low window gets it.
+ */
+export function scrolling({ boxes, arrows }: Tree): Tree {
+  const change = (box: Box, isPage = false): Box => {
+    const isLong = !box.row && box.inside && (isPage || (box.rest && !box.many));
+    return {
+      ...box,
+      ...(isLong && { scrolls: box.scrolls ?? true }),
+      ...(box.inside && { inside: box.inside.map((one) => change(one)) }),
+    };
+  };
+  return { boxes: boxes.map((box) => change(box, true)), arrows };
+}
+
+/** A flag whose left third has a color of its own. The address holds all of it, so it needs no server. */
+const flag = ([left, right]: readonly [string, string], wide: number, high: number): string => {
+  const [size, third] = [`viewBox="0 0 ${wide} ${high}"`, wide / 3];
+  const all = `<path fill="${left}" d="M0 0H${wide}V${high}H0z"/>`;
+  const last = `<path fill="${right}" d="M${third} 0H${wide}V${high}H${third}z"/>`;
+  const drawn = `<svg xmlns="http://www.w3.org/2000/svg" ${size}>${all}${last}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(drawn)}`;
+};
+/** What code gives to a picture: nothing, only what it says, or a flag that is wider or higher than its box. */
+const FACES = [
+  {},
+  { src: null, says: SAYS[1] },
+  { src: null, says: "" },
+  { src: flag(["#2b7a78", "#def2f1"], 30, 20), says: SAYS[6] },
+  { src: flag(["#5c4b7d", "#f0e6ff"], 10, 30), says: "", fit: "whole" },
+] as const;
+
 const nothing = (): void => undefined;
 /** Values for a screen, as code would give them. */
 export function randomValues(tree: Tree, screen: string, seed: number): unknown {
-  const next = numbers(seed);
+  const [next, nextFace] = [numbers(seed), numbers(-seed)];
   const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
-  const ownOf = (name: string): unknown => {
+  const nextTyped = numbers(seed + 2_000_000);
+  /** What stands in a field: mostly nothing, and only in one for many lines some of them. */
+  const typedIn = ({ lines }: Box): string => {
+    const typed = SAYS[Math.floor(nextTyped() * SAYS.length * 2)] ?? "";
+    return lines === undefined ? typed.replaceAll("\n", " ") : typed.repeat(3);
+  };
+  const ownOf = (name: string, box: Box): unknown => {
     if (name === "says") {
       return one(SAYS);
     }
-    return { to: "/there", value: "", on: true }[name] ?? nothing;
+    return name === "value" ? typedIn(box) : ({ to: "/there", on: true }[name] ?? nothing);
   };
-  const all = ({ own, states, inside }: Needed): object => ({
-    ...Object.fromEntries(own.map((name) => [name, ownOf(name)])),
+  const all = ({ box, own, states, inside }: Needed): object => ({
+    ...(box.kind === "picture" && FACES[Math.floor(nextFace() * FACES.length)]),
+    ...Object.fromEntries(own.map((name) => [name, ownOf(name, box)])),
     ...Object.fromEntries(inside.map((kid) => [kid.key, valueOf(kid)])),
     ...(states.length > 0 && { is: next() < 0.2 ? null : one(states) }),
   });
@@ -151,3 +260,26 @@ export function randomValues(tree: Tree, screen: string, seed: number): unknown 
   };
   return all(needs(tree, screen));
 }
+
+/** The same page, but code gives something to each picture as well, and always the same to one with the same address. */
+export function withFaces({ drawing, screen, values }: Filled): Filled {
+  const into = ({ box, key, inside }: Needed, value: unknown): unknown => {
+    const isPicture = box.kind === "picture" && !box.inside;
+    const own = typeof value === "function" && isPicture ? { onPress: value } : value;
+    if (own === null || (own === undefined ? !isPicture : typeof own !== "object")) {
+      return own;
+    }
+    const kids = inside.map((kid) => [kid.key, given(kid, (own as Values | undefined)?.[kid.key])]);
+    const face = isPicture ? FACES[key.length % FACES.length] : {};
+    return { ...own, ...face, ...Object.fromEntries(kids) };
+  };
+  const given = (needed: Needed, value: unknown): unknown => {
+    if (needed.group !== "rows" || !value) {
+      return into(needed, value);
+    }
+    const { row, ...rows } = value as Rows<unknown>;
+    return { ...rows, row: (...all: Parameters<typeof row>) => into(needed, row(...all)) };
+  };
+  return { drawing, screen, values: given(needs(drawing, screen), values) };
+}
+type Values = Readonly<Record<string, unknown>>;

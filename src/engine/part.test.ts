@@ -14,7 +14,7 @@ import {
 import { BARE, layPage } from "#engine/fixture";
 import type { Part } from "#engine/given";
 import { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";
-import { CROSSED, SHAPE } from "#engine/shape";
+import { BOX, CROSSED, DOTTED, PICTURE, SHAPE } from "#engine/shape";
 import type { Skin } from "#skin/skin";
 
 const PHONE = { wide: 400, high: 800 };
@@ -57,9 +57,9 @@ const pen: Pen = {
 };
 const [WORDS, NAME] = [color(30), color(31)];
 
-function draw(part: Part, pressed = -1): Drawn {
+function draw(part: Part, pressed = -1, own: Pen = pen, from = 0): Drawn {
   const drawn = newDrawn();
-  drawPart(part, SKIN.paper, pen, drawn, pressed);
+  drawPart(part, SKIN.paper, own, drawn, pressed, from);
   return drawn;
 }
 /** What each shape is, by its colors. An edge counts when it's thicker than nothing. */
@@ -96,11 +96,59 @@ it("draws from back to front, in the order of a browser", () => {
     ...["screen", "row", "words", "button", "words", "words", "column"],
     // Its edge, over all of its rows. Then the names.
     ...["edge", "name", "name"],
-    // The dialog lies over all of that, with its own name on top.
-    ...["shade", "column edge", "words", "button", "words", "name"],
+    // The dialog lies over all of that, with its edge over what scrolls in it and its name on top.
+    ...["shade", "column", "words", "button", "words", "edge", "name"],
   ]);
   // The rows go between the fill of the list and its edge.
   expect(drawn.cuts).toEqual([{ before: 7, at: part.list.cells.find(({ rows }) => rows)?.at }]);
+});
+
+it("draws one box by itself, with what is in it", () => {
+  const { part } = layPage(home, "Home", PHONE, {
+    skin: SKIN,
+    values: { New: () => undefined, Chat: chat, Ask: ask },
+  });
+  const numberOf = (name: string): number =>
+    part.list.cells.findIndex(({ box }) => box.name === name);
+  expect(said(draw(part, -1, pen, numberOf("Head")))).toEqual([
+    ...["row", "words", "button", "words", "name"],
+  ]);
+  // Without a dialog around them, those in it have no shade.
+  expect(said(draw(part, -1, pen, numberOf("Create")))).toEqual(["button", "words"]);
+  // They stand where they stand on their page.
+  const [alone, whole] = [draw(part, -1, pen, numberOf("New")), draw(part)];
+  expect(alone.shapes.floats[1]).toBe(whole.shapes.floats[3 * SHAPE + 1]);
+});
+
+it("lets a pen put something behind a box, and at one without a name, and choose its edge", () => {
+  const tree = drawing({
+    Home: screen({
+      Low: row.high(50)({ In: row({ Go: button("Go") }), Out: picture.wide(40).high(40) }),
+    }),
+  });
+  const { part } = layPage(tree, "Home", PHONE, { skin: SKIN, values: { Go: ask.Create } });
+  const own: Pen = {
+    ...pen,
+    behind: (_part, { box, place }, shapes) => {
+      if (box.name === "Go") {
+        shapes.box({ x: 0, y: 0, wide: 1, high: 1 }, { place, fill: WORDS });
+      }
+    },
+    // Boxes in a low row show no name.
+    hasMore: (_part, { box }) => box.name === "In",
+    isDotted: ({ box }) => box.name === "Out",
+  };
+  const [plain, drawn] = [draw(part), draw(part, -1, own)];
+  expect(said(plain)).toEqual([
+    ...["screen", "row", "row", "button", "words", "edge", "name", "name"],
+  ]);
+  expect(said(drawn)).toEqual([
+    ...["screen", "row", "row", "words", "button", "words", "edge", "name", "name", "name"],
+  ]);
+  const halves = (k: number): readonly number[] =>
+    [5, 6].map((shape) => (drawn.shapes.words[shape * SHAPE + k] ?? 0) >>> 16);
+  expect(halves(5)).toEqual([BOX, CROSSED]);
+  expect(halves(6).map((line) => line >= DOTTED)).toEqual([false, true]);
 });
 
 it("leaves out what isn't there, with everything in it", () => {
@@ -125,14 +173,14 @@ it("shows how a button and a switch stand", () => {
   const page = (canGo: boolean, on: boolean): Part =>
     layPage(tree, "Home", PHONE, { skin: SKIN, values: values(canGo, on) }).part;
   const [on, off] = [draw(page(true, true)), draw(page(false, false))];
-  // The photo, then the switch with its knob and its words, and last the photo's name.
-  const rest = ["edge", "words", "name"];
-  expect(said(on)).toEqual(["screen", "button", "words", "edge", "pressed edge", ...rest]);
-  expect(said(off)).toEqual(["screen", "off", "words", "edge", "toggle edge", ...rest]);
+  // The switch with its knob and its words, then the photo, and last the photo's name.
+  const rest = ["edge", "words", "edge", "name"];
+  expect(said(on)).toEqual(["screen", "button", "words", "pressed edge", ...rest]);
+  expect(said(off)).toEqual(["screen", "off", "words", "toggle edge", ...rest]);
   // The knob goes from one side to the other.
-  const knob = ({ shapes }: Drawn): number => shapes.floats[5 * SHAPE] ?? 0;
+  const knob = ({ shapes }: Drawn): number => shapes.floats[4 * SHAPE] ?? 0;
   expect([knob(off), knob(on)]).toEqual([3, 19]);
-  expect((on.shapes.words[3 * SHAPE + 5] ?? 0) >>> 16).toBe(CROSSED);
+  expect((on.shapes.words[6 * SHAPE + 5] ?? 0) >>> 16).toBe(CROSSED);
   // Number 1 is the button, and somebody holds it down.
   expect(said(draw(page(true, true), 1))[1]).toBe("pressed");
 });
@@ -163,3 +211,33 @@ it("draws boxes that lie over each other in the order of a browser", () => {
     ...["name", "name", "column", "button", "words", "name"],
   ]);
 });
+
+it("draws a picture that has come between a box and its edge, and until then its letter", () => {
+  const tree = drawing({
+    Home: screen({
+      Photo: picture.wide(80).high(80),
+      Other: picture.wide(80).high(80),
+      Hint: text("Hi"),
+    }),
+  });
+  const values = { Photo: { src: "/ada.png", says: "Ada" } };
+  const { part } = layPage(tree, "Home", PHONE, { skin: SKIN, values });
+  // Both have a cross. One of them has a letter, and the other one, that code says nothing about, its name.
+  expect(said(draw(part))).toEqual(["screen", "words", "edge", "words", "edge", "name"]);
+  const own: Pen = {
+    ...pen,
+    picture: (_part, { box, place }) =>
+      box.name === "Photo"
+        ? (shapes) => shapes.picture({ x: 0, y: 0, wide: 1, high: 1 }, PIECE, place)
+        : undefined,
+  };
+  const { shapes } = draw(part, -1, own);
+  const kinds = Array.from({ length: shapes.count }, (_, shape) => {
+    return (shapes.words[shape * SHAPE + 5] ?? 0) >>> 16;
+  });
+  // Its cross is gone, and only the edge lies on the picture.
+  expect(kinds).toEqual([BOX, BOX, PICTURE, BOX, CROSSED, BOX]);
+  expect(shapes.words[3 * SHAPE + 7]).toBe(0);
+  expect(shapes.words[3 * SHAPE + 8]).toBe(EDGE);
+});
+const PIECE = { u: 0, v: 0, wide: 1, high: 1 };

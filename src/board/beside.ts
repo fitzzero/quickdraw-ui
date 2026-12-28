@@ -1,10 +1,12 @@
 // Places, remarks, and shared undo planning over one ordered stroke timeline (`Room` and `Copy`
 // both use it).
+import { arrange } from "#board/arrange";
+import { MAX_PLACES } from "#board/check";
 import { nowSince, type StepSince } from "#board/since";
 import { type Moved, now, takeBack } from "#board/stroke";
 import type { Beside, Note, Who } from "#board/wire";
 import type { Change, Did } from "#bones/act";
-import { entryAt, isIn } from "#bones/address";
+import { around, entryAt, isIn } from "#bones/address";
 import { change } from "#bones/change";
 import { isSame, type Tree } from "#bones/tree";
 
@@ -59,23 +61,105 @@ export function copyBesideMaps(
   }
 }
 
+/** Whether `beside` places at least one page or sentence on the board. */
+export const givesPlace = (beside: Beside | undefined): boolean =>
+  Object.values(beside?.places ?? {}).some((at) => at !== null) ||
+  (beside?.notes?.some((note) => note.says !== null && note.at !== undefined) ?? false);
+
+function defaultPlaces(
+  tree: Tree,
+  places: ReadonlyMap<string, readonly [number, number]>,
+  notes: ReadonlyMap<string, ActiveNote>,
+): ReadonlyMap<string, readonly [number, number]> {
+  const known = new Map(places);
+  const words = [...notes.values()].flatMap(({ id, at }) => {
+    if (!at) {
+      return [];
+    }
+    known.set(`"${id}`, at);
+    return [{ name: `"${id}`, wide: 24, high: 30, isWords: true as const }];
+  });
+  const pages = tree.boxes.map(
+    ({ name, kind, wide = 390, high = kind === "screen" ? 844 : 0 }) => ({ name, wide, high }),
+  );
+  return arrange([...pages, ...words], known);
+}
+
+/**
+ * When a stroke gives a place to one page or sentence, gives every unplaced page the place where
+ * one has seen it so far, so nothing else on the board jumps.
+ */
+export function withUnplaced(
+  before: Tree,
+  places: ReadonlyMap<string, readonly [number, number]>,
+  beside: Beside | undefined,
+  seen: ReadonlyMap<string, readonly [number, number]> | undefined,
+): Beside | undefined {
+  if (!beside || !seen || !givesPlace(beside)) {
+    return beside;
+  }
+  const given = beside.places ?? {};
+  const missing = before.boxes.filter(({ name }) => !places.has(name) && !(name in given));
+  if (missing.length === 0 || Object.keys(given).length + missing.length > MAX_PLACES) {
+    return beside;
+  }
+  const filled = Object.fromEntries(
+    missing.map(({ name }) => [name, seen.get(name) ?? ([0, 0] as const)]),
+  );
+  return { ...beside, places: { ...filled, ...given } };
+}
+
+function spotsBefore(
+  given: NonNullable<Beside["places"]>,
+  places: ReadonlyMap<string, readonly [number, number]>,
+  notes: ReadonlyMap<string, ActiveNote>,
+  before: Tree | undefined,
+  seen: ReadonlyMap<string, readonly [number, number]> | undefined,
+): ReadonlyMap<string, readonly [number, number]> | undefined {
+  if (!before || before.boxes.length === 0) {
+    return undefined;
+  }
+  const allPlaced =
+    seen !== undefined ||
+    before.boxes.every(({ name }) => places.has(name) || (given[name] ?? null) !== null);
+  const hasNewAnchor = before.boxes.some(
+    ({ name }) => !places.has(name) && (given[name] ?? null) !== null,
+  );
+  return allPlaced && hasNewAnchor ? (seen ?? defaultPlaces(before, places, notes)) : undefined;
+}
+
 /** Snapshot of the places and remarks a `Beside` is about to touch, so undo can restore them. */
 export function snapshotBeside(
   beside: Beside | undefined,
   places: ReadonlyMap<string, readonly [number, number]>,
   notes: ReadonlyMap<string, ActiveNote>,
+  before?: Tree,
+  seen?: ReadonlyMap<string, readonly [number, number]>,
 ): Beside | undefined {
   if (!beside) {
     return undefined;
   }
-  const oldPlaces =
-    beside.places &&
-    Object.fromEntries(Object.keys(beside.places).map((path) => [path, places.get(path) ?? null]));
+  const existing = new Set(before?.boxes.map(({ name }) => name));
+  const spots = beside.places && spotsBefore(beside.places, places, notes, before, seen);
+  const oldEntries = Object.entries(beside.places ?? {}).flatMap(([path, next]) => {
+    const prev = places.get(path);
+    if (prev !== undefined) {
+      return [[path, prev] as const];
+    }
+    if (spots && next !== null && existing.has(path)) {
+      const was = spots.get(path);
+      return isSame(was, [next[0] || 0, next[1] || 0]) ? [] : [[path, was ?? null] as const];
+    }
+    return [[path, null] as const];
+  });
+  const oldPlaces = oldEntries.length > 0 ? Object.fromEntries(oldEntries) : undefined;
   const oldNotes = beside.notes?.map(({ id }): Note => {
     const prev = notes.get(id);
     return prev ? { ...prev } : { id, says: null };
   });
-  return { ...(oldPlaces && { places: oldPlaces }), ...(oldNotes && { notes: oldNotes }) };
+  return !oldPlaces && !oldNotes
+    ? undefined
+    : { ...(oldPlaces && { places: oldPlaces }), ...(oldNotes && { notes: oldNotes }) };
 }
 
 /** Normalizes a note as it lives on the board, attributing it to `by` when no author is named. */
@@ -84,15 +168,31 @@ export function normalizeNote(note: Note, by?: Who): ActiveNote | undefined {
     return undefined;
   }
   const author = note.by ?? by?.name;
-  const asks = note.asks ?? (note.by === undefined ? by?.isAgent : undefined);
   return {
     id: note.id,
     says: note.says,
     ...(note.on !== undefined && { on: note.on }),
     ...(note.at !== undefined && { at: [note.at[0] || 0, note.at[1] || 0] as const }),
     ...(author !== undefined && { by: author }),
-    ...(asks && { asks: true }),
+    ...(note.asks && { asks: true }),
   };
+}
+
+/**
+ * What lies beside the drawing after these changes. A page that they wanted to delete, but that is still there,
+ * keeps its place. Without such a change, `null` means that a page has no place of its own any more, as when
+ * somebody takes back that they have put it somewhere for the first time.
+ */
+export function besideAfter(beside: Beside, wanted: readonly Change[], tree: Tree): Beside {
+  const { places, ...others } = beside;
+  if (!places) {
+    return beside;
+  }
+  const isKept = (page: string): boolean =>
+    wanted.some((one) => one.do === "remove" && one.box === page) &&
+    tree.boxes.some(({ name }) => name === page);
+  const own = Object.entries(places).filter(([page, at]) => at !== null || !isKept(page));
+  return { ...others, ...(own.length > 0 && { places: Object.fromEntries(own) }) };
 }
 
 /** Applies `beside` to `places` and `notes`, and reports whether anything actually changed. */
@@ -224,6 +324,36 @@ function undoNotes(
   return next.length > 0 ? next : undefined;
 }
 
+function releaseAnchors(
+  mine: Beside["places"],
+  back: Beside["places"],
+  nextPlaces: Record<string, readonly [number, number] | null> | undefined,
+  nextNotes: readonly Note[] | undefined,
+  here: (path: string) => string,
+  places: ReadonlyMap<string, readonly [number, number]>,
+  notes: ReadonlyMap<string, ActiveNote>,
+): Record<string, readonly [number, number] | null> | undefined {
+  if (!mine) {
+    return nextPlaces;
+  }
+  const leftNotes = new Map(notes);
+  applyBeside(nextNotes && { notes: nextNotes }, new Map(), leftNotes);
+  if ([...leftNotes.values()].some((n) => n.at !== undefined)) {
+    return nextPlaces;
+  }
+  const anchors = new Map(
+    Object.entries(mine).flatMap(([k, at]) =>
+      at && !(k in (back ?? {})) ? [[here(k), at] as const] : [],
+    ),
+  );
+  const left = new Map(places);
+  applyBeside(nextPlaces && { places: nextPlaces }, left, new Map());
+  if (anchors.size === 0 || [...left].some(([k, at]) => !isSame(at, anchors.get(k)))) {
+    return nextPlaces;
+  }
+  return { ...nextPlaces, ...Object.fromEntries([...left.keys()].map((k) => [k, null])) };
+}
+
 /** Works out which parts of `besideBack` still belong to `mine` and still change the board. */
 export function undoBeside(
   afterTree: Tree,
@@ -238,10 +368,13 @@ export function undoBeside(
   if (!besideBack) {
     return undefined;
   }
-  // What this stroke itself has removed comes back right now, under the name that it had.
-  const isGone = (path: string): boolean =>
-    did.some(({ done }) => done.do === "remove" && isIn(path, done.box));
-  const here = (path: string): string => (isGone(path) ? path : nowSince(path, later));
+  // What this stroke itself has removed comes back right now, under the name that it had. But somebody can have
+  // renamed or moved the box around it since then.
+  const here = (path: string): string => {
+    const gone = did.find(({ done }) => done.do === "remove" && isIn(path, done.box))?.done;
+    const known = gone?.do === "remove" ? around(gone.box) : path;
+    return known === "" ? path : nowSince(known, later) + path.slice(known.length);
+  };
   const addedPages = new Set(
     did.flatMap(({ done }) =>
       done.do === "add" && (done.into === undefined || done.into === "")
@@ -249,7 +382,7 @@ export function undoBeside(
         : [],
     ),
   );
-  const nextPlaces = undoPlaces(
+  const rawPlaces = undoPlaces(
     afterTree,
     addedPages,
     mineBeside?.places,
@@ -259,6 +392,15 @@ export function undoBeside(
     stays,
   );
   const nextNotes = undoNotes(afterTree, mineBeside?.notes, besideBack.notes, here, notes);
+  const nextPlaces = releaseAnchors(
+    mineBeside?.places,
+    besideBack.places,
+    rawPlaces,
+    nextNotes,
+    here,
+    places,
+    notes,
+  );
   if (!nextPlaces && !nextNotes) {
     return undefined;
   }

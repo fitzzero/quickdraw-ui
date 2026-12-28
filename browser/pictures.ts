@@ -1,10 +1,32 @@
 // Compares two pictures of a page: did anything move?
 import { writeFile } from "node:fs/promises";
-import { expect, type JSHandle, type Page, type TestInfo } from "playwright/test";
+import {
+  expect,
+  type JSHandle,
+  type Page,
+  type PageScreenshotOptions,
+  type TestInfo,
+} from "playwright/test";
+
+/**
+ * A photo of a page whose clock stands still, with all that has been drawn by now. Firefox only hands a canvas on with the next
+ * picture of its real screen, and nobody waits for that one here: `requestAnimationFrame` belongs to the clock that the test has
+ * stopped. So without this, a quick step now and then shows the picture before. The time of an animation goes on all the same.
+ */
+export async function photoOf(page: Page, how?: PageScreenshotOptions): Promise<Buffer> {
+  await page.evaluate(async () => {
+    // It ends with one picture of the screen, and only the one after that comes when everything is handed on.
+    for (let left = 2; left > 0; left--) {
+      await document.body.animate([], 1).finished;
+    }
+  });
+  return page.screenshot(how);
+}
 
 interface Moved {
   /** Pixels that have nothing like them in the other picture, one pixel around the same place. */
   readonly pixels: number;
+  readonly total: number;
   /** Where the first ones are. */
   readonly first: readonly string[];
 }
@@ -14,26 +36,65 @@ interface Moved {
  */
 const CLOSE = 64;
 
+/** Where a thing has its side, in pixels of the page, from the corner of the picture. */
+export interface Side {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+/**
+ * A browser draws a side in flat bands, and the engine lets their colors run. So there, a color can be that far off. But it
+ * has to be there: without a side, one would see the page.
+ */
+const BANDS = 110;
+interface Loosely {
+  readonly reach?: number;
+  readonly close?: number;
+  readonly allow?: number;
+  readonly plain?: number;
+  readonly sides?: readonly Side[];
+}
+
 /**
  * Fails when anything is more than one pixel of the screen away from where it is in the other picture,
  * or has another color. Then both pictures are kept beside the test's trace. `reach` is for more
- * pixels than one.
+ * pixels than one, and `plain` for how far a color may be off where nothing is soft.
  */
 export async function expectSame(
   page: Page,
   info: TestInfo,
   pictures: { readonly html: Buffer; readonly engine: Buffer },
-  { reach = 1, close = CLOSE } = {},
+  { reach = 1, close = CLOSE, allow = 0, plain = 4, sides = [] }: Loosely = {},
 ): Promise<void> {
   const html = await read(page, pictures.html);
   const engine = await read(page, pictures.engine);
-  const { pixels, first } = await page.evaluate(findMoved, { html, engine, reach, close });
-  if (pixels > 0) {
+  const asked = { html, engine, reach, close, plain, sides, bands: BANDS };
+  const { pixels, total, first } = await page.evaluate(findMoved, asked);
+  const limit = Math.floor(total * allow);
+  if (pixels > limit) {
     await writeFile(info.outputPath("html.png"), pictures.html);
     await writeFile(info.outputPath("engine.png"), pictures.engine);
   }
-  expect(pixels, `moved at ${first.join(" ")}`).toBe(0);
+  expect(pixels, `moved at ${first.join(" ")}`).toBeLessThanOrEqual(limit);
 }
+
+/** The boxes whose picture the engine doesn't have yet, also where the browser shows it already. */
+const WAITING = "[data-picture=coming],[data-picture=shown]";
+/** Waits until all pictures are there that code gives. A box of more than 256 pixels goes on showing its letter. */
+export const expectFaces = (page: Page): Promise<void> =>
+  expect
+    .poll(() =>
+      page
+        .locator(WAITING)
+        .evaluateAll(
+          (boxes: HTMLElement[]) =>
+            boxes.filter(
+              ({ offsetWidth, offsetHeight }) => Math.max(offsetWidth, offsetHeight) <= 256,
+            ).length,
+        ),
+    )
+    .toBe(0);
 
 /** The colors in some places of a picture, such as "#ffffff". */
 export async function colorsAt(
@@ -53,6 +114,28 @@ export async function colorsAt(
   );
 }
 
+/** Where a picture has exactly this color, such as "#ffffff": the box around all of it, and how many pixels that is. */
+export async function findColor(
+  page: Page,
+  picture: Buffer,
+  color: string,
+): Promise<{ x: number; y: number; wide: number; high: number; count: number }> {
+  const image = await read(page, picture);
+  return image.evaluate(({ data, width }, wanted) => {
+    const [red, green, blue] = [1, 3, 5].map((at) => Number.parseInt(wanted.slice(at, at + 2), 16));
+    let [left, top, right, bottom, count] = [width, data.length, -1, -1, 0];
+    for (let at = 0; at < data.length; at += 4) {
+      if (data[at] === red && data[at + 1] === green && data[at + 2] === blue) {
+        const [x, y] = [(at / 4) % width, Math.floor(at / 4 / width)];
+        [left, right] = [Math.min(left, x), Math.max(right, x)];
+        [top, bottom] = [Math.min(top, y), y];
+        count++;
+      }
+    }
+    return { x: left, y: top, wide: right + 1 - left, high: bottom + 1 - top, count };
+  }, color);
+}
+
 /** A browser can read a picture, so nothing else has to. */
 const read = (page: Page, picture: Buffer): Promise<JSHandle<ImageData>> =>
   page.evaluateHandle(async (letters) => {
@@ -70,11 +153,17 @@ function findMoved({
   engine: other,
   reach,
   close,
+  plain,
+  sides,
+  bands,
 }: {
   html: ImageData;
   engine: ImageData;
   reach: number;
   close: number;
+  plain: number;
+  sides: readonly Side[];
+  bands: number;
 }): Moved {
   const { width, height } = one;
   /** The darkest and the lightest of a color around a pixel. */
@@ -88,11 +177,18 @@ function findMoved({
     }
     return [least, most];
   };
+  const isSide = (x: number, y: number): boolean => {
+    const [right, down] = [x / devicePixelRatio, y / devicePixelRatio];
+    return sides.some(
+      (side) =>
+        right >= side.left - 1 && right <= side.right && down >= side.top && down <= side.bottom,
+    );
+  };
   /** Whether two pixels can be the same thing, of which one stands a bit further. */
   const isSame = (x: number, y: number, color: number): boolean => {
     const at = (y * width + x) * 4 + color;
     const [a = 0, b = 0] = [one.data[at], other.data[at]];
-    if (Math.abs(a - b) <= 4) {
+    if (Math.abs(a - b) <= plain || (Math.abs(a - b) <= bands && isSide(x, y))) {
       return true;
     }
     const [[leastA, mostA], [leastB, mostB]] = [
@@ -116,7 +212,7 @@ function findMoved({
       look(x, y);
     }
   }
-  return { pixels: found.length, first: found.slice(0, 8) };
+  return { pixels: found.length, total: width * height, first: found.slice(0, 8) };
 }
 
 /** Share of inked text pixels off by more than a tenth (26 of 255), and how many keep an emoji's own color. */
@@ -150,7 +246,7 @@ function countOffInked({
       Math.abs((a[at + 1] ?? 0) - (b[at + 1] ?? 0)),
       Math.abs((a[at + 2] ?? 0) - (b[at + 2] ?? 0)),
     );
-  // `🧦` is orange-red, while the skin's inks are blue-violet or slate.
+  // `🧦` is orange-red, and the bones have no color at all.
   const isWarm = (data: Uint8ClampedArray, at: number, ink: number): boolean =>
     ink > 30 && (data[at] ?? 0) - (data[at + 2] ?? 0) > 40;
   let [inked, off, colorful, browserColorful] = [0, 0, 0, 0];
@@ -164,4 +260,51 @@ function countOffInked({
     }
   }
   return { share: off / Math.max(1, inked), colorful, browserColorful };
+}
+
+/** How far a part of a picture is from the other one, on average, when that is moved by so many pixels of the screen. */
+export interface Shift {
+  readonly across: number;
+  readonly down: number;
+  readonly off: number;
+}
+/** Tries it moved by a pixel in each direction, and not at all. What fits best comes first. `clip` is in pixels of the page. */
+export async function shifted(
+  page: Page,
+  pictures: { readonly html: Buffer; readonly engine: Buffer },
+  clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+): Promise<readonly Shift[]> {
+  const [html, engine] = [await read(page, pictures.html), await read(page, pictures.engine)];
+  return page.evaluate(tryShifts, { html, engine, clip });
+}
+function tryShifts({
+  html,
+  engine,
+  clip,
+}: {
+  html: ImageData;
+  engine: ImageData;
+  clip: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+}): readonly Shift[] {
+  const by = devicePixelRatio;
+  const [left, top] = [Math.round(clip.x * by) + 1, Math.round(clip.y * by) + 1];
+  const right = Math.min(html.width, Math.round((clip.x + clip.width) * by)) - 1;
+  const bottom = Math.min(html.height, Math.round((clip.y + clip.height) * by)) - 1;
+  const offBy = (across: number, down: number): number => {
+    let [sum, count] = [0, 0];
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) {
+        const [a, b] = [(y * html.width + x) * 4, ((y + down) * html.width + x + across) * 4];
+        for (let color = 0; color < 3; color++) {
+          sum += Math.abs((html.data[a + color] ?? 0) - (engine.data[b + color] ?? 0));
+        }
+        count += 3;
+      }
+    }
+    return sum / count;
+  };
+  const steps = [-1, 0, 1];
+  return steps
+    .flatMap((down) => steps.map((across) => ({ across, down, off: offBy(across, down) })))
+    .sort((one, other) => one.off - other.off);
 }

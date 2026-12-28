@@ -1,11 +1,24 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
-import type { Press, Rows } from "#draw/needs";
-import { type Cell, type Cells, type Scope, wordsOf } from "#engine/page";
+import type { Field, Press, Rows } from "#draw/needs";
+import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
+import type { Rect } from "#engine/shape";
+import { isUsed, statesOf } from "#bones/tree";
 
+/** How far something is from its place, in pixels of the page, and how much one sees of it, from 0 to 1. */
+export interface Glide {
+  readonly x: number;
+  readonly y: number;
+  readonly much: number;
+  /** It lies over all that have a lower one. At rest, that's 0. */
+  readonly level?: number;
+}
+/** It's at its place, and one sees all of it. */
+export const HERE: Glide = { x: 0, y: 0, much: 1 };
 /** A list of boxes with its values. Every array has a place for each box, by its number. */
 export interface Part {
-  readonly list: Cells;
+  /** They're others when the page puts on another skin. */
+  list: Cells;
   /** What `fill` got, or what the function of a row gave. */
   values: unknown;
   /** What code gave to each box. */
@@ -18,18 +31,40 @@ export interface Part {
   readonly y: number[];
   readonly w: number[];
   readonly h: number[];
+  /** How often a box came, went, or got other words, or a field another height by them. */
+  changes: number;
   /** How often `layOut` found another place or size for a box. Whoever drew it before that does it again. */
   moves: number;
   /** Where a row stands in the box of all rows. */
   left: number;
   top: number;
+  /** Which row it is in its list. It's -1 once the row is gone. */
+  number: number;
+  /** Where one sees a row that is on its way, counted from there. Without it, it has arrived. */
+  glide: Glide | undefined;
+  /** What stands at a box that is scrolled away, such as a menu whose button nobody sees. So nobody sees it either. */
+  readonly away: Set<number>;
+  /**
+   * For whatever stands at a box in the rows of a list: the row that somebody has pressed, by the number of what stands
+   * there. When that row is in a list of another row, the outer one comes first.
+   */
+  readonly rowsFor: Map<number, readonly Part[]>;
+  /** The menus outside of this row that are open for it right now, by their numbers on the page. */
+  readonly open: Set<number>;
 }
 export const newPart = (list: Cells): Part => ({
   list,
   values: undefined,
   ...{ given: [], isThere: [], words: [] },
   ...{ x: [], y: [], w: [], h: [] },
-  ...{ moves: 0, left: 0, top: 0 },
+  ...{ changes: 0, moves: 0, left: 0, top: 0, number: 0, glide: undefined },
+  ...{ away: new Set(), rowsFor: new Map(), open: new Set() },
+});
+
+/** Where a box stands in its part, once that is laid out. */
+export const rectOf = ({ x, y, w, h }: Part, at: number): Rect => ({
+  ...{ x: x[at] ?? 0, y: y[at] ?? 0 },
+  ...{ wide: w[at] ?? 0, high: h[at] ?? 0 },
 });
 
 /**
@@ -53,11 +88,12 @@ export function take(part: Part, values: unknown): readonly number[] {
       words[at] = says;
     }
   }
+  part.changes += Math.min(1, changed.length);
   return changed;
 }
 
 type Values = Readonly<Record<string, unknown>>;
-const isObject = (value: unknown): value is Values =>
+export const isObject = (value: unknown): value is Values =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const valueAt = (object: unknown, key: string): unknown =>
   isObject(object) ? object[key] : undefined;
@@ -74,19 +110,20 @@ function objectOf(scopes: readonly Scope[], values: unknown, scope: number): unk
   return up < 0 ? values : valueAt(objectOf(scopes, values, up), key);
 }
 
-/** Whether a box is there: it itself, the one it's in or lies over, and the one it's written in. */
+/** Whether a box is there: it itself, the one it's in or lies over, the one it's written in, and those it stands at. */
 function isShown(cells: readonly Cell[], given: readonly unknown[], cell: Cell): boolean {
-  const { at, up, within, box } = cell;
+  const { at, up, within, box, stands = [] } = cell;
   const [around, writtenIn] = [cells[up], cells[within]];
   if (!isGiven(cell, given[at])) {
     return false;
   }
-  if (writtenIn && box.onlyIn !== undefined && !isIn(given[within], box.onlyIn)) {
+  if (writtenIn && !statesOf(box).every((state) => isIn(given[within], state))) {
     return false;
   }
   return (
     (!around || isShown(cells, given, around)) &&
-    (!writtenIn || within === up || isShown(cells, given, writtenIn))
+    (!writtenIn || within === up || isShown(cells, given, writtenIn)) &&
+    stands.every(({ at: [button] }) => isShown(cells, given, cells[button] as Cell))
   );
 }
 /** Whether code wants it to be there. A list without rows isn't, or it would leave a gap. */
@@ -119,8 +156,10 @@ export interface Hands {
   readonly onPress?: Press;
   readonly to?: string;
   readonly value?: string;
-  readonly onType?: (text: string) => void;
+  readonly onType?: Field["onType"];
   readonly onEnter?: () => void;
+  readonly onEscape?: () => void;
+  readonly onLeave?: () => void;
   readonly on?: boolean;
   readonly onToggle?: (on: boolean) => void;
   readonly onClose?: Press;
@@ -137,3 +176,25 @@ export function handsOf(given: unknown): Hands {
 }
 /** Whether a box can be pressed right now. `null` says that it can't. */
 export const canPress = (given: unknown): boolean => handsOf(given).onPress !== null;
+/**
+ * Whether nobody can use a box right now that is there for that. Code says so with `null`. And whatever the drawing
+ * calls disabled stays that, until code gives it something to do.
+ */
+export function isOff({ box, needed }: Cell, given: unknown): boolean {
+  if (!isUsed(box.kind)) {
+    return false;
+  }
+  // Alone, a text can also be the words that the drawing leaves out.
+  const { onPress, to, onType, onToggle } =
+    needed?.own[0] === "says" && !isObject(given) ? {} : handsOf(given);
+  const isByCode = onPress === null || onType === null;
+  return isByCode || (box.disabled === true && !(onPress ?? to ?? onType ?? onToggle));
+}
+/** Whether a switch is on, or a button or a link the one that somebody has chosen. Code counts more than the drawing. */
+export const isOn = ({ box }: Cell, given: unknown): boolean =>
+  (handsOf(given).on ?? box.on) === true;
+/** What stands in a field. One line has no other one below it, and a browser leaves out whatever ends one by itself. */
+export function typedIn(cell: Cell, given: unknown): string {
+  const { value = "" } = handsOf(given);
+  return isRolling(cell) ? value.replaceAll(/\r\n?/g, "\n") : value.replaceAll(/[\r\n]/g, "");
+}

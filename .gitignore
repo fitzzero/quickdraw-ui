@@ -3,6 +3,9 @@ node_modules/
 # esbuild makes them from the main.ts beside them
 demo/**/main.js
 
+# The public page, as `bun run site` makes it
+/site/
+
 # The glance test: names that must not get into this repository, and what its runner
 # remembers between two starts
 glance/private-names.txt

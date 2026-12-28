@@ -1,6 +1,6 @@
 // How only my own changes of a stroke are taken back while leaving what others changed since.
 export { backOf, doneOf, follow, followBeside, type Moved, now } from "#board/follow";
-export type { Since, StepSince } from "#board/since";
+export { followStep, nowSince, type Since, type Spot, type StepSince } from "#board/since";
 import { type MapAddress, mapChange, type Moved, now } from "#board/follow";
 import {
   movedOf,
@@ -140,8 +140,7 @@ interface DeadBox {
 }
 
 function reviveDead({ box, suffix, strokeId }: DeadBox, later: StepSince): string | undefined {
-  const again = rebornIn(box, strokeId, later);
-  return again && again + suffix;
+  return rebornIn(box, strokeId, later, suffix);
 }
 
 function stepLaterStroke(

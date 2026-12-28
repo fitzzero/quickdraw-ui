@@ -5,10 +5,11 @@ import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { type Picked, sample } from "@fitzzero/quickdraw-ui/twin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import Chats from "../chats/drawing";
-import { DRAWINGS } from "../lab/drawings";
-import { pagesOf } from "../lab/pages";
+import { DRAWINGS } from "../drawings";
+import { pagesOf } from "./pages";
 import { type Compared, Comparison } from "./compare";
-import { randomTree, randomValues } from "./random";
+import { compareMenus } from "./menus";
+import { numbers, randomMenu, randomTree, randomValues, scrolling } from "./random";
 
 function find(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -17,16 +18,18 @@ function find(id: string): HTMLElement {
   }
   return element;
 }
-const pages = Object.entries(DRAWINGS).flatMap(([file, drawing]) => pagesOf(file, drawing, true));
-/** The chats once more, and so many that nobody sees all of them at once. */
-const MANY = "chats/300 chats";
-const ROWS = 300;
+const pages = Object.entries(DRAWINGS).flatMap(([file, drawing]) => pagesOf(file, drawing));
+/** The chats once more, and so many that nobody sees all of them at once. A test can ask for others. */
+const MANY = /^chats\/(\d+) chats$/;
+const SOME = [300, 1000];
 
 // --- numbers
 
 /** How many random screens. A test can ask for others: `?screens=2000&from=1`. */
 const wanted = new URLSearchParams(location.search);
 const SCREENS = Number(wanted.get("screens") ?? 2000);
+/** How many of them have a menu at one of their boxes, each in five windows: `?screens=0&menus=200`. */
+const MENUS = Number(wanted.get("menus") ?? 200);
 const FROM = Number(wanted.get("from") ?? 1);
 /** So long at a time. In between, the browser can draw and scroll. */
 const TURN = 40;
@@ -80,6 +83,19 @@ function* work(comparison: Comparison): Generator<void> {
     const [wide, high] = seed % 3 === 0 ? [900, 600] : [390, 844];
     const values = randomValues(tree, "Page", seed);
     add(`seed ${seed}`, comparison.of(tree, "Page", values, wide, high));
+    if (seed % 4 === 0) {
+      add(`seed ${seed}, scrolling`, comparison.of(scrolling(tree), "Page", values, wide, high));
+    }
+    yield;
+  }
+  for (let seed = FROM; seed < FROM + MENUS; seed++) {
+    const tree = randomMenu(seed, seed % 2 === 0);
+    const values = randomValues(tree, "Page", seed);
+    add(`menu ${seed}`, compareMenus(comparison, tree, values, numbers(seed)));
+    if (seed % 4 === 0) {
+      const all = compareMenus(comparison, scrolling(tree), values, numbers(seed));
+      add(`menu ${seed}, scrolling`, all);
+    }
     yield;
   }
 }
@@ -127,8 +143,8 @@ function say(isDone: boolean): void {
 // --- one page, for the eye
 
 /** Every row says something else, so each needs letters of its own. */
-function manyChats(): Filled {
-  const chats = Array.from({ length: ROWS }, (_, id) => id);
+function manyChats(many: number): Filled {
+  const chats = Array.from({ length: many }, (_, id) => id);
   const row = (id: number): Fill<typeof Chats, "Chat"> => ({
     is: id % 3 === 0 ? "online" : null,
     Name: `Chat ${id}, ${"about something else ".repeat(id % 3)}`,
@@ -166,8 +182,9 @@ function inPlainWords<T>(value: T): T {
 function pageAt(address: string): Filled | undefined {
   const [key = "", ...onTop] = address.split("|");
   const [, seed] = /^random\/(\d+)$/.exec(key) ?? [];
-  if (key === MANY) {
-    return manyChats();
+  const [, many] = MANY.exec(key) ?? [];
+  if (many !== undefined) {
+    return manyChats(Number(many));
   }
   if (seed !== undefined) {
     const drawing = randomTree(Number(seed), true) as unknown as Drawing;
@@ -237,15 +254,12 @@ if (page) {
 } else {
   addEventListener("hashchange", () => location.reload());
   find("numbers").hidden = false;
-  const links = pages.map(({ key, name, from }) => [
-    key,
-    name === from ? name : `${from}: ${name}`,
-  ]);
+  const links = [...pages.map(({ key }) => key), ...SOME.map((many) => `chats/${many} chats`)];
   find("pages").replaceChildren(
-    ...[...links, [MANY, "Chats: 300 of them"]].map(([key = "", says = ""]) => {
+    ...links.map((key) => {
       const [item, link] = [document.createElement("li"), document.createElement("a")];
       link.href = `#${encodeURIComponent(key)}`;
-      link.textContent = says;
+      link.textContent = key;
       item.append(link);
       return item;
     }),

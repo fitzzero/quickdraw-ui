@@ -1,0 +1,67 @@
+// For tests only: drawings with any boxes at all, whether that makes sense or not.
+import type { Change } from "#bones/act";
+import { nameIn } from "#bones/address";
+import { change } from "#bones/change";
+import { resolve } from "#bones/resolve";
+import { type Box, entries, type Facts, KINDS, PLACES, SIDES, type Tree } from "#bones/tree";
+import type { Dice } from "#board/robot";
+
+const TOPS = ["Page", "Home", "Part"];
+const NAMES = [...TOPS, "Box", "Head", "Row", "Column", "Hint", "List"];
+const OTHERS = [...TOPS, "Page.Box", "Box", "Page.Row.Box", "Home.List", "Nobody"];
+
+/** A box with any facts at all, whether they go together or not. */
+function oddBox(dice: Dice, name: string, deep: number): Box {
+  const other = (): string => dice.pick(OTHERS);
+  const some: readonly (readonly [often: number, facts: () => Facts])[] = [
+    [0.35, () => ({ kind: dice.pick(KINDS) })],
+    [0.25, () => ({ words: dice.pick(["Hello", "", "A long line of words", "x"]) })],
+    [0.3, () => ({ row: true })],
+    [0.3, () => ({ wide: dice.pick([1, 40, 390, 5000]) })],
+    [0.3, () => ({ high: dice.pick([1, 40, 844, 5000]) })],
+    [0.1, () => ({ many: true })],
+    [0.25, () => ({ rest: true })],
+    [0.15, () => ({ scrolls: deep % 2 === 0 || "from the end" })],
+    [0.15, () => ({ on: true })],
+    [0.15, () => ({ disabled: true })],
+    [0.1, () => ({ kind: "field", lines: dice.pick([1, 6, { upTo: 5 }]) })],
+    [0.2, () => ({ at: dice.pick(PLACES) })],
+    [0.1, () => ({ over: other() })],
+    [0.12, () => ({ same: other() })],
+    [0.08, () => ({ near: [{ side: dice.pick(SIDES), to: other() }] })],
+    [0.25, () => ({ onlyIn: dice.pick(["empty", "full"]) })],
+  ];
+  const facts = some.flatMap(([often, one]) => (dice.next() < often ? [one()] : []));
+  const names = dice.shuffle(NAMES).slice(0, deep === 0 ? 0 : dice.below(4));
+  const inside = names.map((one) => oddBox(dice, one, deep - 1));
+  return Object.assign({ name }, ...facts, inside.length > 0 && { inside }) as Box;
+}
+/** Three pages with any boxes at all. What can't be is left out, as when somebody has written them. */
+export const oddTree = (dice: Dice): Tree =>
+  resolve({ boxes: TOPS.map((name) => oddBox(dice, name, 3)), arrows: [] }).tree;
+
+/** A dozen more boxes and pages that repeat something in a drawing, and as many arrows between any two. */
+export function withSame(dice: Dice, tree: Tree): Tree {
+  const any = (one: Tree): string => dice.pick(entries(one)).path;
+  let now = tree;
+  const add = (one: Change): void => {
+    // What can't be isn't there.
+    now = change(now, [one]).tree;
+  };
+  for (let k = 0; k < 12; k++) {
+    const some: readonly Facts[] = [
+      ...[{ wide: 100 }, { high: 40 }, { rest: true }, { many: true }, { scrolls: true }],
+      ...[{ at: "middle" }, { onlyIn: "empty" }, { over: any(now) }],
+      { near: [{ side: dice.pick(SIDES), to: any(now) }] },
+    ] as readonly Facts[];
+    const facts = Object.assign({}, ...some.filter(() => dice.next() < 0.12)) as Facts;
+    const same = any(now);
+    // Many are called like the box that they show, as whoever makes a part leaves one behind.
+    const box = { name: dice.next() < 0.4 ? nameIn(same) : `Same ${k}`, same, ...facts };
+    add({ do: "add", ...(dice.next() < 0.6 && { into: any(now) }), box });
+  }
+  for (let k = 0; k < 12; k++) {
+    add({ do: "connect", arrow: { from: any(now), to: any(now), does: `does ${k}` } });
+  }
+  return now;
+}

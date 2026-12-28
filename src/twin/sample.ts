@@ -1,8 +1,9 @@
-// What a page shows while no code fills it. A box without words says its own name, and a list has
-// three rows. Whoever shows a drawing can pick what else there is to see: a state, or what lies on
-// top.
+// What a page shows while no code fills it. A box says the example that the drawing has for it, or
+// else its own name, and a list has three rows. Whoever shows a drawing can pick what else there is to
+// see: a state, or what lies on top.
+import { whole } from "#bones/address";
 import { type Needed, needs } from "#bones/needs";
-import type { Box, Tree } from "#bones/tree";
+import { type Box, statesOf, type Tree } from "#bones/tree";
 
 /** Something that a page can show in more than one way. */
 export interface Choice {
@@ -23,80 +24,141 @@ export type Picked = Readonly<Record<string, readonly string[] | true>>;
 export function choices(tree: Tree, screen: string): readonly Choice[] {
   const page = needs(tree, screen);
   return [
-    ...stateOf(page, page.entry.box.name, ""),
-    ...page.inside.flatMap((one) => choicesOf(one, "")),
+    ...stateOf(tree, page, page.entry.box.name, ""),
+    ...page.inside.flatMap((one) => choicesOf(tree, one, "")),
   ];
 }
-function choicesOf(one: Needed, before: string): readonly Choice[] {
+function choicesOf(tree: Tree, one: Needed, before: string): readonly Choice[] {
   if (one.group === "rows") {
     return [];
   }
   const key = before + one.key;
-  const inside = one.inside.flatMap((kid) => choicesOf(kid, `${key}/`));
-  const states = stateOf(one, one.key, key);
+  const inside = one.inside.flatMap((kid) => choicesOf(tree, kid, `${key}/`));
+  const states = stateOf(tree, one, one.key, key);
   // What a state shows needs no choice of its own.
-  return one.group === "on top" && one.entry.box.onlyIn === undefined
+  return one.group === "on top" && !isInState(tree, one.entry.box)
     ? [{ key, name: one.key, path: one.entry.path }, ...states, ...inside]
     : [...states, ...inside];
 }
-function stateOf(one: Needed, name: string, key: string): readonly Choice[] {
+function stateOf(tree: Tree, one: Needed, name: string, key: string): readonly Choice[] {
   const { states, entry } = one;
   const state = { key: `${key}/is`, name, path: entry.path, states };
-  return states.length === 0 ? [] : [{ ...state, isAlwaysInOne: isAlwaysInOne(one) }];
+  return states.length === 0 ? [] : [{ ...state, isAlwaysInOne: isAlwaysInOne(tree, one) }];
 }
-const isAlwaysInOne = ({ box }: Needed): boolean =>
-  (box.inside ?? []).every(({ onlyIn }) => onlyIn !== undefined);
+/** Whether a box is only there in a state of the one around it. A part that is used again has that from there. */
+export const isInState = (tree: Tree, box: Box): boolean => whole(tree, box).onlyIn !== undefined;
+const isAlwaysInOne = (tree: Tree, { box }: Needed): boolean =>
+  (box.inside ?? []).every((one) => isInState(tree, one));
 
-/** Values for a whole page, as code would give them to `fill`. */
-export function sample(tree: Tree, screen: string, picked: Picked = {}): unknown {
-  const page = needs(tree, screen);
-  const sampling = { picked, states: new Map<Box, readonly string[]>() };
-  const is = stateNow(sampling, page, "");
-  return { ...valuesIn(sampling, page.inside, ""), ...is };
+/** What a box gets besides the state that it's in. By their names, those are what `fill` asks for. */
+export type Values = Record<string, unknown>;
+/** For whoever does more with a page than to show it. */
+export interface Filling {
+  /**
+   * What one box gets. `at` says which one it is: its address. Before that, with slashes between them, come the
+   * addresses of what it stands in that is used again or lies on top, and the number of its row.
+   */
+  readonly give?: (one: Needed, at: string) => Values;
+  /** How many rows a list has. */
+  readonly rows?: (list: Needed) => number;
+  /** What all rows share. With another one, they run again. */
+  readonly shared?: unknown;
+  /** The states that a box is in, also inside of a row. What somebody has picked counts more. */
+  readonly inState?: (one: Needed) => readonly string[] | undefined;
 }
-interface Sampling {
+/** Values for a whole page, as code would give them to `fill`. */
+export function sample(
+  tree: Tree,
+  screen: string,
+  picked: Picked = {},
+  { give = ownOf, rows = () => 3, shared, inState = unsaid }: Filling = {},
+): unknown {
+  const page = needs(tree, screen);
+  const states = new Map<Box, readonly string[]>();
+  const sampling = { tree, picked, states, give, rows, shared, inState };
+  const is = stateNow(sampling, page, "");
+  return { ...valuesIn(sampling, page.inside, NOWHERE), ...is };
+}
+interface Sampling extends Required<Filling> {
+  readonly tree: Tree;
   readonly picked: Picked;
   /** The states that each box is in, as far as the page is made. */
   readonly states: Map<Box, readonly string[]>;
 }
-type Values = Readonly<Record<string, unknown>>;
+/** What stands before the key of a box, and before its address. */
+interface Around {
+  readonly key: string;
+  readonly at: string;
+}
+const NOWHERE: Around = { key: "", at: "" };
+const within = ({ key, at }: Around): Around => ({ key: `${key}/`, at: `${at}/` });
 
-const valuesIn = (sampling: Sampling, list: readonly Needed[], before: string): Values =>
-  Object.fromEntries(list.map((one) => [one.key, valueOf(sampling, one, before + one.key)]));
+const valuesIn = (sampling: Sampling, list: readonly Needed[], { key, at }: Around): Values =>
+  Object.fromEntries(
+    list.map((one) => [
+      one.key,
+      valueOf(sampling, one, { key: key + one.key, at: at + one.entry.path }),
+    ]),
+  );
 
-function valueOf(sampling: Sampling, one: Needed, key: string): unknown {
+function valueOf(sampling: Sampling, one: Needed, me: Around): unknown {
   const { box, parent } = one.entry;
+  const { picked, states, give, shared } = sampling;
   if (one.group === "rows") {
-    const isEmpty = parent && sampling.states.get(parent.box)?.includes("empty");
-    const row = (at: number): Values => rowOf(sampling, one, key, at);
-    return { items: isEmpty ? [] : ROWS, shared: undefined, row };
+    const isEmpty = parent && states.get(parent.box)?.includes("empty");
+    const row = (number: number): Values => rowOf(sampling, one, me, number);
+    return { items: isEmpty ? [] : ROWS.slice(0, sampling.rows(one)), shared, row };
   }
-  if (one.group === "on top" && box.onlyIn === undefined && sampling.picked[key] !== true) {
+  const isThere = isInState(sampling.tree, box) || picked[me.key] === true;
+  if (one.group === "on top" && !isThere) {
     return null;
   }
-  const is = stateNow(sampling, one, key);
-  return Object.assign(ownOf(one), valuesIn(sampling, one.inside, `${key}/`), is);
+  const is = stateNow(sampling, one, me.key);
+  return Object.assign(give(one, me.at), valuesIn(sampling, one.inside, within(me)), is);
 }
-const ROWS = [0, 1, 2] as const;
+/** No list has more of them. */
+const ROWS: readonly number[] = Array.from({ length: 20 }, (_, row) => row);
 /** Each row is in the next one of its states, and one of them is in none. */
-function rowOf(sampling: Sampling, one: Needed, key: string, row: number): Values {
+function rowOf(sampling: Sampling, one: Needed, { key, at }: Around, row: number): Values {
   const { states } = one;
-  const all = isAlwaysInOne(one) ? states : [...states, null];
+  const all = isAlwaysInOne(sampling.tree, one) ? states : [...states, null];
   const is = states.length > 0 && { is: all[row % all.length] };
-  return Object.assign(ownOf(one), valuesIn(sampling, one.inside, `${key}/`), is);
+  const me = { key, at: `${at}/${row}` };
+  return Object.assign(sampling.give(one, me.at), valuesIn(sampling, one.inside, within(me)), is);
 }
-function stateNow({ picked, states }: Sampling, one: Needed, key: string): Values {
-  const [first] = one.states;
-  if (first === undefined) {
+function stateNow({ tree, picked, states, inState }: Sampling, one: Needed, key: string): Values {
+  if (one.states.length === 0) {
     return {};
   }
   const pick = picked[`${key}/is`];
-  const is = pick === undefined || pick === true ? (isAlwaysInOne(one) ? [first] : []) : pick;
+  const isPicked = pick !== undefined && pick !== true;
+  const first = (one.box.inside ?? [])
+    .map((kid) => statesOf(whole(tree, kid)))
+    .find((all) => all.length > 0);
+  const own = isPicked ? pick : inState(one);
+  const is = own ?? (isAlwaysInOne(tree, one) ? (first ?? []) : []);
   states.set(one.box, is);
   return { is };
 }
 
+/** What a box says while no code gives it any words. */
+export const saysOf = ({ box, entry }: Needed): string => box.words ?? entry.box.name;
+/** A sun over hills, for whoever wants to see a picture where code would give one. Everywhere it's the same. */
+const HILLS =
+  "<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><rect width='240' height='240' fill='#b9cbd8'/>" +
+  "<circle cx='168' cy='76' r='26' fill='#f3ead2'/><path d='M0 176 70 96l62 74 40-42 68 66v46H0z' fill='#6d8a7d'/></svg>";
+/** What fields and pictures get where they aren't empty: a field its own words, and a picture that one. */
+export const filledOf = (one: Needed): Values => {
+  const { kind } = one.box;
+  return {
+    ...(kind === "field" && { value: saysOf(one) }),
+    ...(kind === "picture" && {
+      ...{ src: `data:image/svg+xml,${encodeURIComponent(HILLS)}`, says: one.entry.box.name },
+    }),
+  };
+};
 const nothing = (): void => undefined;
+const unsaid = (): undefined => undefined;
 const PLAIN = {
   onPress: nothing,
   to: "#",
@@ -105,10 +167,14 @@ const PLAIN = {
   on: true,
   onToggle: nothing,
 };
-function ownOf({ own, entry }: Needed): Record<string, unknown> {
-  const values: Record<string, unknown> = Object.fromEntries(
-    own.map((name) => [name, name === "says" ? entry.box.name : PLAIN[name]]),
+export function ownOf(one: Needed): Values {
+  const { own, box } = one;
+  const values: Values = Object.fromEntries(
+    own.map((name) => [name, name === "says" ? saysOf(one) : PLAIN[name]]),
   );
+  if ("on" in values) {
+    values["on"] = box.on === true;
+  }
   if ("onType" in values) {
     // A field shows what code says. So it has to remember, or nobody could type into it.
     values["onType"] = (text: string) => {

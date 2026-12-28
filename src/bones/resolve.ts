@@ -10,8 +10,14 @@ import {
   type Box,
   type Entry,
   entries,
+  isForPages,
   isUsed,
+  mostOf,
   type Near,
+  packedStates,
+  sayLines,
+  speaks,
+  statesOf,
   type Tree,
 } from "#bones/tree";
 
@@ -46,16 +52,21 @@ export interface Lost extends Wrong {
 export type Fail = (lost: Lost) => void;
 /** Finds the box that an address means, or says why there is none. */
 export type Look = (tree: Tree, address: string, from: Entry) => Entry | string;
+/** The same for the end of an arrow as well, which has no box that it's from. */
+export type Seek = (tree: Tree, address: string) => Entry | string;
 
-/** The same for somebody who has to know where each mistake was written, such as in which line. */
-export function inOrder(raw: Tree, fail: Fail): Tree {
+/**
+ * The same for somebody who has to know where each mistake was written, such as in which line. With a `look` of its
+ * own, an address can also mean a box somewhere else.
+ */
+export function inOrder(raw: Tree, fail: Fail, look: Seek = seek): Tree {
   const notes = { fail, written: new Map<string, Box>() };
   const boxes = sound(raw.boxes, "", notes);
   // From here on no two boxes have the same address, so they can be looked up.
   const tree = { ...raw, boxes };
   const next = {
-    boxes: swap(boxes, "", pointing(tree, entries(tree), seek, notes)),
-    arrows: wholeArrows(tree, raw.arrows, fail),
+    boxes: swap(boxes, "", pointing(tree, entries(tree), look, notes)),
+    arrows: wholeArrows(tree, raw.arrows, fail, look),
   };
   const isTheSame = next.boxes === raw.boxes && next.arrows === raw.arrows;
   return isTheSame ? raw : next;
@@ -97,8 +108,9 @@ function sound(boxes: readonly Box[], into: string, notes: Notes, around?: Box):
     }
     names.set(box.name.toLowerCase(), box.name);
     notes.written.set(path, box);
-    let own = box;
-    for (const [why, gone] of wrongFacts(box, around)) {
+    let own =
+      box.onlyIn === undefined ? box : withFacts(box, { onlyIn: packedStates(statesOf(box)) });
+    for (const [why, gone] of wrongFacts(own, around)) {
       notes.fail({ box: path, what: why, of: box, gone });
       own = withFacts(own, none(Object.keys(gone)));
     }
@@ -136,33 +148,66 @@ export function* wrongAmong(
 }
 const exactly: Look = (tree, address) => entryAt(tree, address) ?? `no box is called "${address}"`;
 
+export const ONLY_USED = "only a button, a link, a field or a switch can be disabled";
+export const ONLY_TURNED = "only a button, a link or a switch can be on";
+/** Whether a box can be disabled, and whether it can be on. That goes with its kind. */
+export const canBeOff = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind);
+export const canBeOn = ({ kind }: Pick<Box, "kind">): boolean => isUsed(kind) && kind !== "field";
+
+export const ONLY_SPOKEN =
+  "only a title, a text, a button, a link, a field or a switch can be an example";
+export const NEEDS_WORDS = 'an example needs words, like text "Ada", example';
+/** Whether what a box says can be an example. It has to say something, and to be something that shows it. */
+export const canBeExample = ({ kind, words }: Pick<Changed, "kind" | "words">): boolean =>
+  speaks(kind) && words !== undefined;
+
+/** Only what somebody can use can be disabled, only some of that can be on, and only words can be an example. */
+function* wrongFlags(box: Box): Generator<Mistake> {
+  const { kind, words, on, disabled, example } = box;
+  if (example && words === undefined) {
+    yield [NEEDS_WORDS, { example }];
+  } else if (example && kind !== undefined && !speaks(kind)) {
+    yield [ONLY_SPOKEN, { example }];
+  }
+  if (on && !canBeOn(box)) {
+    yield [ONLY_TURNED, { on }];
+  }
+  if (disabled && !canBeOff(box)) {
+    yield [ONLY_USED, { disabled }];
+  }
+}
 /** A box at the top has none around it. */
 function* wrongFacts(box: Box, around: Box | undefined): Generator<Mistake> {
-  const { name, kind, words, row, inside = [], same } = box;
+  const { name, kind, words, example, row, inside = [], same } = box;
   yield* wrongSizes(box);
+  yield* wrongLines(box);
+  yield* wrongFlags(box);
   yield* wrongRest(box, around);
   yield* wrongOnlyIn(box, around);
+  // Without its words, nothing is an example any more.
+  const said = { words, ...(example && { example }) };
   if (kind === "screen" && around) {
-    yield [`"${name}" is a screen, so it can't stand inside another box`, { kind, words }];
+    yield [`"${name}" is a screen, so it can't stand inside another box`, { kind, ...said }];
   }
-  const said = kind === undefined ? { words } : {};
   if (same !== undefined && (kind ?? words ?? row ?? inside[0]) !== undefined) {
     yield [
       `"${name}" is a part used again, so it can't hold anything of its own`,
-      { same, ...said },
+      { same, ...(kind === undefined && said) },
     ];
   } else if (kind === undefined && words !== undefined) {
     yield [`"${name}" says something, so it needs a kind, such as text or button`, said];
   }
   const empty = wrongWords(box, words);
   if (empty !== undefined) {
-    yield [empty, { words }];
+    yield [empty, said];
   }
 }
 /** A state is one of the box around it. A box at the top has none around it, so it's always there. */
 function* wrongOnlyIn({ name, onlyIn }: Box, around: Box | undefined): Generator<Mistake> {
+  const states = statesOf({ onlyIn });
   const always = `"${name}" isn't in any box, so it can't be there only sometimes`;
-  const why = onlyIn === undefined ? undefined : around ? wrongState(onlyIn) : always;
+  const why =
+    states.length === 0 ? undefined : around ? states.map(wrongState).find(Boolean) : always;
   if (why !== undefined) {
     yield [why, { onlyIn }];
   }
@@ -180,7 +225,10 @@ function* wrongRest(box: Box, around: Box | undefined): Generator<Mistake> {
   }
 }
 /** Why a box can't take the rest in the one around it, if it can't. */
-export function whyNoRest({ wide, high, at }: Box, { row, scrolls }: Box): string | undefined {
+export function whyNoRest(
+  { wide, high, lines, at }: Box,
+  { row, scrolls }: Box,
+): string | undefined {
   if (scrolls) {
     return ": in a box that scrolls, there is no end to the room";
   }
@@ -188,9 +236,29 @@ export function whyNoRest({ wide, high, at }: Box, { row, scrolls }: Box): strin
   if (size !== undefined) {
     return ` and be ${size} ${word}`;
   }
+  if (!row && lines !== undefined) {
+    return ` and be ${sayLines(lines)} high`;
+  }
   return sitsAt(at, way) === "fill"
     ? undefined
     : ` and sit at the ${at}: it's as ${word} as all the room there is`;
+}
+export const ONLY_FIELD = "only a field can say how many lines it has";
+/** Whether a box can say how many lines it has. What one only reads is as high as its words. */
+export const canHaveLines = ({ kind }: Pick<Box, "kind">): boolean => kind === "field";
+/** Lines say how high a field is, so nothing else can say it there. */
+function* wrongLines(box: Box): Generator<Mistake> {
+  const { name, high, lines } = box;
+  if (lines === undefined) {
+    return;
+  }
+  const isTwice = `"${name}" can't be ${high} high and ${sayLines(lines)} high`;
+  const why =
+    (canHaveLines(box) ? wrongSize("lines", mostOf(lines)) : ONLY_FIELD) ??
+    (high === undefined ? undefined : isTwice);
+  if (why !== undefined) {
+    yield [why, { lines }];
+  }
 }
 /** Every number is a whole one above 0. Which way it goes, a word says. */
 function* wrongSizes({ wide, high, thick, turned }: Box): Generator<Mistake> {
@@ -329,17 +397,36 @@ function whyNot(
   }
   // A box at the top stands on a page of its own, or on the board. The others stay on their page.
   const [screen = path] = path.split(".", 1);
-  if (as !== "same" && parent && !isIn(other.path, screen)) {
+  const isElsewhere = parent !== undefined && !isIn(other.path, screen);
+  if (as !== "same" && isElsewhere && !isInPart(entry) && !isInPart(other)) {
     return `"${box.name}" can't ${near ? "stand beside" : ITSELF[as]} a box of another screen`;
   }
   return isInCircle ? `"${box.name}" can't ${ITSELF[as]} itself` : undefined;
 }
 
+/**
+ * Whether a box stands in a part that lies on the board itself, and is no page. Any page can show that part. So a menu of
+ * the page can stand at a button in there, and a dialog in there can lie over the page. Where only one of them is to be
+ * seen, that says nothing.
+ */
+function isInPart(entry: Entry): boolean {
+  let top = entry;
+  while (top.parent) {
+    top = top.parent;
+  }
+  return isForPages(top.box);
+}
+
 /** The arrows with whole addresses, without those that can't be. */
-function wholeArrows(tree: Tree, arrows: readonly Arrow[], fail: Fail): readonly Arrow[] {
+function wholeArrows(
+  tree: Tree,
+  arrows: readonly Arrow[],
+  fail: Fail,
+  look: Seek,
+): readonly Arrow[] {
   const known = new Set<string>();
   const next = arrows.flatMap((arrow) => {
-    const [from, to] = [seek(tree, arrow.from), seek(tree, arrow.to)];
+    const [from, to] = [look(tree, arrow.from), look(tree, arrow.to)];
     const lose = (what: string): readonly Arrow[] => {
       fail({ box: typeof from === "object" ? from.path : arrow.from, what, of: arrow });
       return [];

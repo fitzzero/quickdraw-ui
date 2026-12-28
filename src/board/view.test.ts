@@ -1,8 +1,13 @@
 import { expect, it } from "vitest";
-import type { Rect } from "#board/rect";
+import { end, type Point, type Rect, spanOf } from "#board/rect";
+import { Dice } from "#board/robot";
 import {
+  clearIn,
   firstView,
   freePlace,
+  freePlaceFor,
+  type Going,
+  isFree,
   lookAt,
   onBoard,
   onPane,
@@ -11,7 +16,9 @@ import {
   type Pane,
   pinned,
   reveal,
+  type Taken,
   type View,
+  WORDS_GAP,
 } from "#board/view";
 
 const DESK: Pane = { wide: 1440, high: 900, top: 60, bottom: 84, side: 24 };
@@ -40,7 +47,7 @@ it("keeps what is under the hand there while somebody zooms", () => {
     const [x, y] = onPane(pinned(DESK, zoom, point, at), DESK, point);
     expect([Math.round(x), Math.round(y)]).toEqual([...at]);
   }
-  expect(pinned(DESK, 0.0001, point, at).zoom).toBe(0.04);
+  expect(pinned(DESK, 0.0001, point, at).zoom).toBe(0.02);
   expect(pinned(DESK, 90, point, at).zoom).toBe(6);
 });
 
@@ -53,6 +60,8 @@ it("shows all of something, and nothing larger than it is", () => {
     }
   }
   expect(lookAt(DESK, page(0, 0, 100, 60)).zoom).toBe(1);
+  // Whoever is far away already doesn't come nearer.
+  expect(lookAt(DESK, page(0, 0, 100, 60), 0.4).zoom).toBe(0.4);
 });
 
 it("begins so near that the page of a phone fits in", () => {
@@ -140,4 +149,133 @@ it("finds a free place among many pages, however far away that is", () => {
   // With a hole among them, it goes there.
   const hole = all.filter((_, k) => k !== 19);
   expect(freePlace(page(1500, 2300), hole, view, DESK)).toEqual(page(1290, 1816));
+});
+
+/** How far the view would have to go to show all of them, across and down. */
+function outOf(all: readonly Rect[], view: View, pane: Pane): Point {
+  const [clear, whole] = [clearIn(pane), spanOf(all)];
+  const [first, last] = [
+    onBoard(view, pane, [clear.x, clear.y]),
+    onBoard(view, pane, [end(clear, 0), end(clear, 1)]),
+  ];
+  return [
+    Math.max(0, first[0] - whole.x, end(whole, 0) - last[0]),
+    Math.max(0, first[1] - whole.y, end(whole, 1) - last[1]),
+  ];
+}
+/** What a place costs: how far it is, and how much further out of sight they are there. For one alone, all of that counts. */
+function costOf(all: readonly Rect[], was: readonly Rect[], view: View, pane: Pane): number {
+  const [now, before] = [outOf(all, view, pane), all.length > 1 ? outOf(was, view, pane) : [0, 0]];
+  const [across = 0, down = 0] = before;
+  const out = Math.max(0, now[0] - across) + Math.max(0, now[1] - down);
+  const [{ x: toX = 0, y: toY = 0 } = {}, { x = 0, y = 0 } = {}] = [all[0], was[0]];
+  return Math.hypot(toX - x, toY - y) + out + (out > 1 ? 40 / view.zoom : 0);
+}
+/** The same by trying every place that one of them could have right beside something. That takes its time. */
+function tryAll(all: readonly Going[], taken: readonly Taken[], view: View, pane: Pane): number {
+  const gapsOf = (one: Going, other: Taken): readonly Point[] =>
+    one.isWords ? (other.isWords ? [] : [WORDS_GAP]) : [other.gap];
+  const ways = ([0, 1] as const).map((way) => [
+    0,
+    ...all.flatMap((one) =>
+      taken.flatMap((other) =>
+        gapsOf(one, other).flatMap((gap) => [
+          end(other, way) + gap[way] - (way === 0 ? one.x : one.y),
+          (way === 0 ? other.x : other.y) - gap[way] - end(one, way),
+        ]),
+      ),
+    ),
+  ]);
+  const costs = (ways[0] ?? []).flatMap((x) =>
+    (ways[1] ?? []).flatMap((y) => {
+      const there = all.map((one) => ({ ...one, x: one.x + x, y: one.y + y }));
+      return there.every((one) => isFree(one, taken)) ? [costOf(there, all, view, pane)] : [];
+    }),
+  );
+  return Math.min(...costs);
+}
+/** Some pages and sentences, wherever chance puts them, and a window somewhere over them. */
+function anyBoard(seed: number, count: number): readonly [readonly Taken[], Going[], View, Pane] {
+  const dice = new Dice(seed);
+  const any = (): Going => {
+    const isWords = dice.next() < 0.25;
+    const [wide = 0, high = 0] = isWords
+      ? [dice.below(500) + 30, 30]
+      : dice.pick([
+          [390, 844],
+          [600, 400],
+          [200, 90],
+        ]);
+    const [x, y] = [dice.below(2400) - 1200, dice.below(2400) - 1200];
+    return { x, y, wide, high, ...(isWords && { isWords }) };
+  };
+  const taken = Array.from({ length: count }, any);
+  return [
+    taken.map((one) => ({ ...one, gap: one.isWords ? WORDS_GAP : PAGE_GAP })),
+    Array.from({ length: 1 + dice.below(4) }, any),
+    { x: dice.below(800) - 400, y: dice.below(800) - 400, zoom: dice.pick([0.2, 0.5, 1]) },
+    dice.pick([DESK, PHONE]),
+  ];
+}
+
+it("finds the smallest way in which none of several lies on anything, and they stay together", () => {
+  for (let seed = 0; seed < 150; seed++) {
+    const [taken, all, view, pane] = anyBoard(seed, 5);
+    const free = freePlaceFor(all, taken, view, pane);
+    expect(
+      free.every((one) => isFree(one, taken)),
+      `seed ${seed}`,
+    ).toBe(true);
+    const ways = free.map((one, k) => [one.x - (all[k]?.x ?? 0), one.y - (all[k]?.y ?? 0)]);
+    for (const [x = 0, y = 0] of ways) {
+      expect(x, `seed ${seed}`).toBeCloseTo(ways[0]?.[0] ?? 0, 6);
+      expect(y, `seed ${seed}`).toBeCloseTo(ways[0]?.[1] ?? 0, 6);
+    }
+    // Nothing better comes from trying them all.
+    const cost = costOf(free, all, view, pane);
+    expect(cost, `seed ${seed}`).toBeLessThanOrEqual(tryAll(all, taken, view, pane) + 0.02);
+  }
+});
+
+it("leaves several where a hand has them when nothing is in the way, however much of them is out of sight", () => {
+  const [view, all] = [
+    { x: 0, y: 0, zoom: 1 },
+    [page(-900, -700), page(1200, 900), page(300, -200)],
+  ];
+  const far: Taken = { ...page(5000, 5000), gap: PAGE_GAP };
+  expect(freePlaceFor(all, [far], view, PHONE)).toEqual(all);
+});
+
+it("gives one of them the same place as when it goes alone", () => {
+  for (let seed = 0; seed < 500; seed++) {
+    const [taken, [one], view, pane] = anyBoard(seed, 12);
+    if (one && !one.isWords) {
+      expect(freePlaceFor([one], taken, view, pane)).toEqual([freePlace(one, taken, view, pane)]);
+    }
+  }
+});
+
+it("lets sentences stand as near to each other as somebody likes, but not to pages", () => {
+  const view = { x: 0, y: 0, zoom: 1 };
+  const words = { x: 0, y: 0, wide: 200, high: 30, isWords: true };
+  const near: Taken = { x: 0, y: 32, wide: 200, high: 30, gap: WORDS_GAP, isWords: true };
+  expect(freePlaceFor([words], [near], view, DESK)).toEqual([words]);
+  const under: Taken = { x: 0, y: 40, wide: 200, high: 300, gap: PAGE_GAP };
+  expect(freePlaceFor([words], [near, under], view, DESK)[0]?.y).toBeCloseTo(-30, 5);
+});
+
+it("is quick enough for a hand that carries ten of 48 pages", () => {
+  const all = Array.from({ length: 48 }, (_, k) => ({
+    ...page((k % 8) * 430, Math.floor(k / 8) * 908),
+    gap: PAGE_GAP,
+  }));
+  const own = all.slice(8, 18).map(({ gap: _gap, ...one }) => one);
+  const others = all.filter((_, k) => k < 8 || k >= 18);
+  const start = performance.now();
+  for (let turn = 0; turn < 100; turn++) {
+    const going = own.map((one) => ({ ...one, x: one.x + turn * 37, y: one.y - turn * 23 }));
+    freePlaceFor(going, others, { x: 1500, y: 2000, zoom: 0.2 }, DESK);
+  }
+  // Mostly it's a third of a millisecond for each of them. A busy machine can take ten times as long.
+  expect(performance.now() - start).toBeLessThan(1000);
 });

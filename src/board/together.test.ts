@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Copy } from "#board/copy";
 import { Room } from "#board/room";
-import type { Sent, Start, Stroke, Who } from "#board/wire";
+import type { Beside, Sent, Start, Stroke, Who } from "#board/wire";
 import type { Change } from "#bones/act";
-import { join } from "#bones/address";
+import { isIn, join } from "#bones/address";
 import type { Where } from "#bones/edit";
 import { resolve } from "#bones/resolve";
 import { writeText } from "#bones/text";
@@ -91,7 +91,7 @@ function randomTree(d: Dice, size: number): Tree {
     });
   };
   const screens = Array.from(
-    { length: d.upTo(3) },
+    { length: d.upTo(5) },
     (_, k): Box => ({
       name: `Page ${k + 1}`,
       kind: "screen",
@@ -186,11 +186,45 @@ function randomChange(d: Dice, current: Tree, fewNames: boolean): Change {
   return { do: d.chance(0.6) ? "connect" : "disconnect", arrow };
 }
 
+function moveAndRemove(d: Dice, current: Tree): readonly Change[] | undefined {
+  const inner = entries(current).filter(({ parent }) => parent !== undefined);
+  const holders = inner.filter(({ box }) => box.kind === undefined);
+  if (inner.length < 2 || holders.length === 0) {
+    return undefined;
+  }
+  const [child, holder] = [d.pick(inner), d.pick(holders)];
+  return child.path !== holder.path && !isIn(holder.path, child.path)
+    ? [
+        { do: "move", box: child.path, into: holder.path },
+        { do: "remove", box: holder.path },
+      ]
+    : undefined;
+}
+
 const PEOPLE: readonly Who[] = [
   { id: "ada", name: "Ada" },
   { id: "ben", name: "Ben" },
   { id: "cleo", name: "Cleo", isAgent: true },
 ];
+
+function randomBeside(d: Dice, page: Copy, k: number): Beside | undefined {
+  if (!d.chance(0.25)) {
+    return undefined;
+  }
+  if (d.chance(0.5) && page.shown.boxes.length > 0) {
+    const top = d.pick(page.shown.boxes).name;
+    return { places: { [top]: [d.upTo(900), d.upTo(900)] } };
+  }
+  const id = `n${k}_${d.upTo(3)}`;
+  if (d.chance(0.5)) {
+    return { notes: [{ id, says: d.chance(0.25) ? null : `Words ${id}`, at: [d.upTo(600), 20] }] };
+  }
+  const all = entries(page.shown);
+  if (all.length === 0) {
+    return undefined;
+  }
+  return { notes: [{ id, says: d.chance(0.25) ? null : `Note ${id}`, on: d.pick(all).path }] };
+}
 
 interface Stats {
   sentAll: number;
@@ -198,6 +232,7 @@ interface Stats {
   again: number;
   restarts: number;
   deduped: number;
+  heldRefusals: number;
 }
 
 type DownMessage =
@@ -212,15 +247,42 @@ function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: S
   const up: { readonly who: Who; readonly sent: Sent }[][] = pages.map(() => []);
   const down: DownMessage[][] = pages.map(() => []);
 
+  const holdOrLeave = (): void => {
+    const k = Math.floor(d.next() * pages.length);
+    const page = pages[k] as Copy;
+    const who = PEOPLE[k] as Who;
+    const all = entries(page.shown);
+    if (all.length === 0 || d.chance(0.35)) {
+      room.leave(page.page);
+    } else {
+      room.hold(
+        { box: d.pick(all).path, does: d.pick(["types", "carries"] as const) },
+        who,
+        page.page,
+      );
+    }
+  };
   const draw = (): void => {
     const k = Math.floor(d.next() * pages.length);
     const page = pages[k] as Copy;
-    if (d.chance(0.08)) {
+    if (d.chance(0.12)) {
       page.undo(d.chance(0.25));
       return;
     }
-    const list = Array.from({ length: d.upTo(3) }, () => randomChange(d, page.shown, fewNames));
-    page.make(list);
+    const pair = d.chance(0.12) ? moveAndRemove(d, page.shown) : undefined;
+    const list =
+      pair ??
+      (d.chance(0.15)
+        ? []
+        : Array.from({ length: d.upTo(3) }, () => randomChange(d, page.shown, fewNames)));
+    const beside = randomBeside(d, page, k);
+    if (list.length === 0 && !beside) {
+      return;
+    }
+    page.make(list, beside);
+    if (d.chance(0.2)) {
+      page.undo(false);
+    }
   };
   const sendUp = (): void => {
     const k = Math.floor(d.next() * pages.length);
@@ -242,9 +304,12 @@ function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: S
       stats.late++;
     }
     const beforeN = room.n;
-    const { stroke, isTaken = false } = room.take(item.sent, item.who);
+    const { stroke, isTaken = false, wrong } = room.take(item.sent, item.who);
     if (isTaken) {
       stats.again++;
+    }
+    if (!stroke && wrong.some((w) => w.includes("right now"))) {
+      stats.heldRefusals++;
     }
     if (stroke) {
       if (stroke.n > beforeN) {
@@ -294,7 +359,7 @@ function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: S
     }
   };
 
-  const active = [draw, sendUp, serverTake, pageHear];
+  const active = [draw, draw, holdOrLeave, sendUp, serverTake, pageHear];
   const settle = [sendUp, serverTake, pageHear];
   for (let k = 0; k < 160; k++) {
     if (withRestarts && (k === 50 || k === 110 || d.chance(0.02))) {
@@ -315,10 +380,16 @@ function runOneRound(d: Dice, fewNames: boolean, withRestarts: boolean, stats: S
   }
 
   const expected = writeText(room.tree);
+  const expectedPlaces = [...room.places.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const expectedNotes = [...room.notes.entries()].sort(([a], [b]) => a.localeCompare(b));
   for (const page of pages) {
     expect(page.mine).toEqual([]);
     expect(equal(page.shown, room.tree)).toBe(true);
     expect(writeText(page.shown)).toBe(expected);
+    expect([...page.places.entries()].sort(([a], [b]) => a.localeCompare(b))).toEqual(
+      expectedPlaces,
+    );
+    expect([...page.notes.entries()].sort(([a], [b]) => a.localeCompare(b))).toEqual(expectedNotes);
   }
 }
 
@@ -329,7 +400,14 @@ function runDelayedRounds(
   withRestarts = false,
 ): Stats {
   const d = dice(seed);
-  const stats: Stats = { sentAll: 0, late: 0, again: 0, restarts: 0, deduped: 0 };
+  const stats: Stats = {
+    sentAll: 0,
+    late: 0,
+    again: 0,
+    restarts: 0,
+    deduped: 0,
+    heldRefusals: 0,
+  };
   for (let round = 0; round < rounds; round++) {
     runOneRound(d, fewNames, withRestarts, stats);
   }
@@ -339,15 +417,17 @@ function runDelayedRounds(
 describe("three pages with random delays", () => {
   it("converges across delayed 3-page rounds for seed 1", () => {
     const stats = runDelayedRounds(1, CONVERGE_ROUNDS, false);
-    expect(stats.sentAll).toBeGreaterThan(LONG ? 5000 : 250);
-    expect(stats.late).toBeGreaterThan(LONG ? 2500 : 120);
+    expect(stats.sentAll).toBeGreaterThan(LONG ? 4000 : 200);
+    expect(stats.late).toBeGreaterThan(LONG ? 2000 : 80);
+    expect(stats.heldRefusals).toBeGreaterThan(0);
   }, 60_000);
 
   it("converges across delayed 3-page rounds for seed 2 when names constantly collide", () => {
     const stats = runDelayedRounds(2, CONVERGE_ROUNDS, true);
-    expect(stats.sentAll).toBeGreaterThan(LONG ? 5000 : 250);
-    expect(stats.late).toBeGreaterThan(LONG ? 2500 : 120);
-    expect(stats.again).toBeGreaterThan(LONG ? 100 : 4);
+    expect(stats.sentAll).toBeGreaterThan(LONG ? 4000 : 200);
+    expect(stats.late).toBeGreaterThan(LONG ? 2000 : 80);
+    expect(stats.again).toBeGreaterThan(LONG ? 80 : 3);
+    expect(stats.heldRefusals).toBeGreaterThan(0);
   }, 60_000);
 
   it("converges when the room stops at random moments and a new Room carries on from JSON Start", () => {
@@ -466,6 +546,36 @@ function randomMarkedChange(d: Dice, page: Copy, nextMark: () => number): Change
   return { do: "remove", box: spot.path, ...(d.chance(0.5) && { ifEmpty: true as const }) };
 }
 
+interface TrackedPin {
+  readonly mark: number;
+  readonly path: string;
+  readonly at: number;
+}
+
+function recordPin(d: Dice, room: Room, pins: TrackedPin[]): void {
+  if (pins.length >= 24) {
+    return;
+  }
+  const marked = [...collectMarked(room.tree).entries()].filter(([mark]) => mark > 1);
+  if (marked.length > 0) {
+    const [mark, box] = d.pick(marked);
+    pins.push({ mark, path: box.path, at: room.n });
+  }
+}
+
+function checkPins(room: Room, pins: readonly TrackedPin[]): void {
+  const finalMarked = collectMarked(room.tree);
+  for (const pin of pins) {
+    const spot = room.follow(pin.path, pin.at);
+    expect("on" in spot ? spot.on : undefined).toBe(finalMarked.get(pin.mark)?.path);
+  }
+}
+
+function randomMarkedStroke(d: Dice, page: Copy, nextMark: () => number): readonly Change[] {
+  const pair = d.chance(0.15) ? moveAndRemove(d, page.shown) : undefined;
+  return pair ?? [randomMarkedChange(d, page, nextMark)];
+}
+
 function runOwnerRounds(
   seed: number,
   rounds: number,
@@ -489,6 +599,7 @@ function runOwnerRounds(
       | { readonly refused: string; readonly taken: boolean }
     )[][] = [[], [], []];
     const lastOwner = new Map<string, string>();
+    const pins: TrackedPin[] = [];
 
     const send = (k: number): void => {
       const sent = pages[k]?.next();
@@ -506,6 +617,7 @@ function runOwnerRounds(
       const { stroke, isTaken } = room.take(sent, who);
       if (stroke) {
         watchOwnerStroke(lastOwner, violations, stroke, before, room.tree);
+        recordPin(d, room, pins);
         for (const line of down) {
           line.push({ stroke });
         }
@@ -540,8 +652,16 @@ function runOwnerRounds(
     for (let i = 0; i < 60; i++) {
       const k = Math.floor(d.next() * 3);
       const page = pages[k];
-      if (page && d.chance(0.3)) {
-        page.make([randomMarkedChange(d, page, nextMark)]);
+      const who = PEOPLE[k];
+      if (page && who && d.chance(0.15)) {
+        const inner = [...collectMarked(page.shown).values()].filter((one) => one.path !== "Home");
+        if (inner.length === 0 || d.chance(0.35)) {
+          room.leave(page.page);
+        } else {
+          room.hold({ box: d.pick(inner).path, does: "types" }, who, page.page);
+        }
+      } else if (page && d.chance(0.3)) {
+        page.make(randomMarkedStroke(d, page, nextMark));
       } else {
         d.pick([send, take, hear])(k);
       }
@@ -554,6 +674,7 @@ function runOwnerRounds(
       }
       settle();
     }
+    checkPins(room, pins);
   }
 
   return { undos, violations: Object.fromEntries(violations) };

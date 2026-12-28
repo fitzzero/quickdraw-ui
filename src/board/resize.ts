@@ -1,13 +1,14 @@
 // What pulling an edge of a box says. A size is a number, except at the end of the room: there the box takes
 // the rest, or fills the box around it.
-import type { Way } from "#bones/place";
-import { again, standsStill } from "#board/again";
+import { isPicture, type Way } from "#bones/place";
+import type { Cell } from "#engine/page";
+import { again, isSmallCell, standsStill } from "#board/again";
 import { Draft } from "#board/draft";
 import { type Home, homeAt, slotIn } from "#board/home";
 import { cellAt, type Kid, type Laid, numberOf, rectOf } from "#board/lay";
 import { type Reading, readingOf } from "#board/reading";
 import { end, type Rect, size, start, stretch } from "#board/rect";
-import { inSteps } from "#board/size";
+import { inSteps, wholeAcross } from "#board/size";
 
 /** Where the edges of a box are while a hand pulls one or two of them. */
 export interface Stretch {
@@ -16,19 +17,21 @@ export interface Stretch {
   readonly ways: readonly Way[];
   /** How far off a hand may be, in pixels of the page. */
   readonly slack: number;
+  /** In these, somebody means exactly this size: they have typed it, or their hand has clicked into it. Others are round. */
+  readonly exact?: readonly Way[];
 }
 const SIZES = ["wide", "high"] as const;
 /** No page is smaller than this, and each has a round size. */
 const [PAGE, STEP] = [200, 10];
 
 export function resize(laid: Laid, box: string, pulled: Stretch): Reading | undefined {
-  const { rect, ways, slack } = pulled;
+  const { ways, slack } = pulled;
   const at = numberOf(laid.page, box);
   const { up, box: facts } = cellAt(laid.page, at);
   const draft = new Draft();
   if (up < 0) {
     const round = (pixels: number): number => Math.max(PAGE, Math.round(pixels / STEP) * STEP);
-    draft.set(box, Object.fromEntries(ways.map((way) => [SIZES[way], round(size(rect, way))])));
+    draft.set(box, Object.fromEntries(ways.map((way) => [SIZES[way], sizeOf(pulled, way, round)])));
     return readingOf(laid, "size", draft.changes, box);
   }
   const home = homeAt(laid, up);
@@ -36,17 +39,31 @@ export function resize(laid: Laid, box: string, pulled: Stretch): Reading | unde
   const kid = home.kids.find(({ cell }) => cell.at === at);
   for (const way of ways) {
     const isAlong = way === home.along;
-    if (kid && isWhole(home, kid, way, pulled)) {
+    const isFull = kid !== undefined && isWhole(home, kid, way, pulled);
+    if (kid && isFull && !isAlong && needsHeight(kid.cell, home.along)) {
+      // Without a word, it would stand in the middle. So its size says that it's as high as the row.
+      draft.set(box, wholeAcross(home.inner, way));
+    } else if (kid && isFull) {
       const still = standsStill(kid, slotIn(home), slack);
       const stand = isAlong ? still : ({ ...still, across: "fill", isFull: true } as const);
       draft.settle(box, kid.box, again(kid, home.along, stand, isAlong || kid.box.rest === true));
     } else {
       const not = isAlong && facts.rest ? (["rest"] as const) : [];
-      draft.set(box, { [SIZES[way]]: inSteps(size(rect, way)) }, not);
+      draft.set(box, { [SIZES[way]]: sizeOf(pulled, way, inSteps) }, not);
     }
   }
   return readingOf(laid, "size", draft.changes, box);
 }
+function sizeOf({ rect, exact }: Stretch, way: Way, round: (pixels: number) => number): number {
+  const pixels = size(rect, way);
+  return exact?.includes(way) ? Math.max(1, Math.round(pixels)) : round(pixels);
+}
+/**
+ * Whether only its size can say that it's as high as its row. A picture without one fills that anyway, unless
+ * it stands in the middle of the row: the word for that means both directions.
+ */
+const needsHeight = (cell: Cell, along: Way): boolean =>
+  isSmallCell(cell, along) && (!isPicture(cell.box.kind) || cell.sits[0] === "middle");
 /** The edge that a hand can pull in one direction. */
 export interface Grip {
   readonly way: Way;
@@ -75,14 +92,21 @@ export function gripsOf(laid: Laid, box: string): readonly Grip[] {
 }
 /** So many pixels show which way a box goes. */
 const TRIED = 24;
-/** Whether it gets as big as its room: across, all of it, and along, what the others leave. */
+/** Whether it gets as big as its room. */
 function isWhole(home: Home, kid: Kid, way: Way, { rect, slack }: Stretch): boolean {
+  const room = roomFor(home, kid, way);
+  return room !== undefined && size(rect, way) > room - slack;
+}
+/** All the room that there is for a box: across, all of it, and along, what the others leave. */
+export function roomFor(home: Home, kid: Kid, way: Way): number | undefined {
   const room = size(home.inner, way);
   if (way !== home.along) {
-    return size(rect, way) > room - slack;
+    // Where the box around only gets as wide as this one, there is no room that it could fill.
+    return home.canGrow ? undefined : room;
   }
   const others = home.kids.filter((one) => one !== kid);
-  const taken = others.reduce((sum, one) => sum + size(one.rect, way) + home.gap, 0);
   const isFree = !home.isEndless && !others.some(({ box }) => box.rest);
-  return isFree && size(rect, way) > room - taken - slack;
+  return isFree
+    ? room - others.reduce((sum, one) => sum + size(one.rect, way) + home.gap, 0)
+    : undefined;
 }

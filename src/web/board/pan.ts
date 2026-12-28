@@ -4,6 +4,7 @@ import type { Act } from "#web/board/act";
 import type { Surface } from "#web/board/surface";
 
 export class Pan implements Act {
+  readonly isLooking = true;
   readonly cursor = "grabbing";
   readonly ghosts = [];
   private readonly surface: Surface;

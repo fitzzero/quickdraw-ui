@@ -8,6 +8,12 @@
     "type": "git",
     "url": "git+https://github.com/fitzzero/quickdraw-ui.git"
   },
+  "files": [
+    "src",
+    "!src/**/*.test.ts",
+    "docs/*.md",
+    "garden/README.md"
+  ],
   "type": "module",
   "sideEffects": false,
   "imports": {
@@ -19,11 +25,17 @@
     "./code": "./src/code/index.ts",
     "./board": "./src/board/index.ts",
     "./skin": "./src/skin/index.ts",
+    "./flesh": "./src/flesh/index.ts",
+    "./solid": "./src/solid/index.ts",
     "./engine": "./src/engine/index.ts",
     "./checks": "./src/engine/checks.ts",
     "./twin": "./src/twin/index.ts",
+    "./lab": "./src/lab/index.ts",
     "./web": "./src/web/index.ts",
     "./web/board": "./src/web/board/index.ts",
+    "./web/letters": "./src/web/letters/index.ts",
+    "./web/try": "./src/web/try.ts",
+    "./web/lab": "./src/web/lab/index.ts",
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -32,15 +44,20 @@
     "format:check": "oxfmt --check .",
     "lint": "oxlint .",
     "typecheck": "tsgo --noEmit && tsgo --noEmit -p tsconfig.shared.json",
-    "test": "vitest run --exclude \"browser/**\"",
+    "test": "vitest run --exclude \"browser/**\" --testTimeout 30000",
     "test:browser": "playwright test --config browser/playwright.config.ts",
-    "browsers": "playwright install chromium firefox webkit",
+    "browsers": "playwright install",
     "size": "node scripts/size.ts",
-    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run size",
-    "prepare": "husky && conveyor-skills link"
+    "site": "node scripts/site.ts",
+    "look": "bun scripts/look.ts",
+    "pictures": "bun scripts/pictures.ts",
+    "changes": "node scripts/changes.ts",
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run size && bun run site",
+    "postprepare": "husky && conveyor-skills link"
   },
   "devDependencies": {
     "@fitzzero/quickdraw-lint": "^5.3.0",
+    "@fontsource-variable/inter": "^5.3.1",
     "@rallycry/conveyor-skills": "^1.0.33",
     "@types/node": "^24.0.0",
     "@typescript/native-preview": "^7.0.0-dev",

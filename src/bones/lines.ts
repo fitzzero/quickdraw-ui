@@ -1,23 +1,48 @@
 // Small changes as somebody writes them: one a line, with short addresses. Whatever is meant
 // without a doubt gets done. What nobody understands is left out, and the answer names it.
-import { act, attempt, type Change, inWhich, pick, Refused, type Step } from "#bones/act";
+import { act, attempt, type Change, type Did, inWhich, pick, Refused, type Step } from "#bones/act";
 import { around, entryAt, fits, isIn, join, nameIn, outerOf, seek, short } from "#bones/address";
 import { none, withAddresses, withFacts, withInside } from "#bones/anew";
+import { type Answer, change as changeByData, inTurn } from "#bones/change";
 import type { Where } from "#bones/edit";
+import {
+  ALIAS,
+  arrowLine,
+  canonicalVerb,
+  IS_CHANGE,
+  isOwnLine,
+  splitMove,
+  splitSwap,
+  swapBoxes,
+  unlisted,
+  type Verb,
+  VERBS,
+} from "#bones/line-verbs";
 import { boxInOrder, type Look } from "#bones/resolve";
-import { type Fail, named, readArrow, readRows, type Row, rowsIn, sayLost } from "#bones/text";
+import {
+  type Fail,
+  named,
+  readArrow,
+  readRows,
+  type Row,
+  rowsIn,
+  sayLost,
+  type WrongLine,
+} from "#bones/text";
 import {
   type Arrow,
   type Box,
   entries,
   type Entry,
   type Facts,
+  isForPages,
   isSame,
   type Near,
   type Tree,
 } from "#bones/tree";
 import {
   bare,
+  FROM_THE_END,
   head,
   leftOut,
   nearestOf,
@@ -31,8 +56,7 @@ import {
   unknown,
 } from "#bones/words";
 
-const VERBS = ["add", "set", "move", "rename", "remove"] as const;
-type Verb = (typeof VERBS)[number];
+export { arrowLine, canonicalVerb, IS_CHANGE, splitMove, splitSwap, unlisted };
 /** What a line could look like that says too little. */
 const LIKE: Readonly<Record<Verb, string>> = {
   add: "add Toolbar.Save: button",
@@ -41,6 +65,48 @@ const LIKE: Readonly<Record<Verb, string>> = {
   rename: "rename Save: Keep",
   remove: "remove Save",
 };
+
+/**
+ * Does changes one after another: data from a board, or lines from somebody who writes. One that can't be done
+ * changes nothing, and the others are done all the same. Lines may name a box by a short address, but data has
+ * to name it exactly.
+ */
+export function change(tree: Tree, changes: readonly Change[] | string): Answer {
+  if (typeof changes !== "string") {
+    return changeByData(tree, changes);
+  }
+  const wrong: WrongLine[] = [];
+  const failAt: Fail = (line, what) => {
+    wrong.push({ line, what });
+  };
+  const turns = asksIn(changes).map(
+    (ask) => [ask.line, (now: Tree) => answerTo(now, ask, failAt)] as const,
+  );
+  const answer = inTurn(tree, turns, wrong);
+  return { ...answer, did: answer.did.map((one) => ({ ...one, ...sayHole(answer, one) })) };
+}
+/**
+ * Whoever takes a box out of its page makes a part, and mostly the page shall go on showing it. Without another line, there
+ * is a hole.
+ */
+function sayHole({ tree, moved }: Answer, { says, done, back }: Did): Partial<Did> {
+  const [old] = back;
+  if (done.do !== "move" || done.into !== "" || old?.do !== "move" || old.into === "") {
+    return {};
+  }
+  const [was, part] = [done.box, now(moved, done.box)];
+  const box = entryAt(tree, part)?.box;
+  const isHole = entryAt(tree, was) === undefined && entryAt(tree, around(was)) !== undefined;
+  if (!box || !isHole || !isForPages(box)) {
+    return {};
+  }
+  const { place } = old;
+  const isAfter = typeof place === "object" && "after" in place;
+  const where =
+    box.over === undefined ? (isAfter ? `, after ${nameIn(place.after)}` : ", first") : "";
+  return { says: `${says}. Its old place shows it with: add ${was}: same as ${part}${where}` };
+}
+const now = (moved: Answer["moved"], path: string): string => moved.get(path) ?? path;
 
 /** A line that asks for something, and the rows below an "add": the boxes in the new one. */
 export interface Ask {
@@ -53,15 +119,14 @@ export function asksIn(text: string): readonly Ask[] {
   const asks: Ask[] = [];
   const open: { readonly indent: number; readonly below: Row[] }[] = [];
   for (const { line, indent, text: raw } of rowsIn(text)) {
-    // Whoever gets a list with numbers often answers with one, and whoever writes code with its marks.
-    const said = raw.replace(/^(?:[-*•]|\d+[.):]) +/, "").replace(/^`(.+)`$/, "$1");
+    const said = unlisted(raw);
     while ((open.at(-1)?.indent ?? -1) >= indent) {
       open.pop();
     }
     const block = open.at(-1);
     const arrow = readArrow(said) !== undefined;
-    if (block && !arrow && !isOwn(said)) {
-      block.below.push({ line, indent, text: said.replace(/^add /, "") });
+    if (block && !arrow && !isOwnLine(said)) {
+      block.below.push({ line, indent, text: said.replace(/^(?:add|create) /, "") });
       continue;
     }
     const below: Row[] = [];
@@ -71,16 +136,12 @@ export function asksIn(text: string): readonly Ask[] {
       said: block && arrow && !IS_CHANGE.test(said) ? `add ${said}` : said,
       below,
     });
-    if (said.startsWith("add ") && !arrow) {
+    if (/^(?:add|create) /.test(said) && !arrow) {
       open.push({ indent, below });
     }
   }
   return asks;
 }
-const IS_CHANGE = /^(?:add|set|move|rename|remove) /;
-/** Whether a row in a block is a change of its own. A box is called "Add item", but not "add Item". */
-const isOwn = (said: string): boolean =>
-  IS_CHANGE.test(said) && !/^add [^.:,>]*(?:[:,]|$)/.test(said);
 
 /** A line that asks for something, taken apart. */
 interface Line {
@@ -100,7 +161,11 @@ type Doing = Readonly<Record<Verb, (line: Line) => Step | undefined>>;
 const ON_BOX: Doing = { add, set, move, rename, remove };
 
 /** Does what a line asks for, or says why not. Nothing comes back when nothing of it was left. */
-export function answerTo(tree: Tree, ask: Ask, failAt: Fail): Step | Refused | undefined {
+export function answerTo(
+  tree: Tree,
+  ask: Ask,
+  failAt: Fail,
+): Step | readonly Step[] | Refused | undefined {
   const step = attempt(() => actOnLines(tree, ask, failAt));
   const count = ask.below.length;
   if (count === 0 || !(step instanceof Refused)) {
@@ -111,27 +176,54 @@ export function answerTo(tree: Tree, ask: Ask, failAt: Fail): Step | Refused | u
   const lines = count === 1 ? "line below it isn't" : `${count} lines below it aren't`;
   return new Refused(`${message}${message.endsWith("?") ? "" : "."} So the ${lines} done either`);
 }
-function actOnLines(tree: Tree, ask: Ask, failAt: Fail): Step | undefined {
-  const { line, said, below } = ask;
+function actOnLines(tree: Tree, ask: Ask, failAt: Fail): Step | readonly Step[] | undefined {
+  const { line, below } = ask;
+  const isKnown = (name: string): boolean =>
+    typeof seek(tree, bare(name)) === "object" || typeof seek(tree, dotted(name)) === "object";
+  const said = arrowLine(ask.said, isKnown) ?? ask.said;
   const [first = "", ...words] = said.split(" ");
-  const verb = VERBS.find((one) => one === first);
-  if (!verb) {
-    throw new Refused(
-      `I don't know \`${first}\`. A change starts with add, set, move, rename or remove`,
-    );
-  }
   const rest = words.join(" ");
+  if (first === "swap") {
+    return swapBoxes(tree, rest, look);
+  }
+  const verb = VERBS.find((one) => one === first) ?? ALIAS[first];
+  if (!verb) {
+    refuseVerb(tree, first, said);
+  }
   const arrow = readArrow(rest);
   if (arrow) {
     return act(tree, onArrow(tree, verb, arrow));
   }
-  const [address, about] = head(rest);
+  const [address, about] = verb === "move" ? splitMove(rest, isKnown) : head(rest);
   const parts = split(about);
   if (address === "" || (parts.length === 0 && verb !== "add" && verb !== "remove")) {
     throw tooLittle(verb);
   }
   const fail = (what: string): void => failAt(line, what);
   return ON_BOX[verb]({ tree, line, address, parts, below, fail, failAt });
+}
+function refuseVerb(tree: Tree, first: string, said: string): never {
+  const [subject, about] = head(said);
+  if (/^"(?:[^"\\]|\\.)*"$/.test(subject) && about !== "") {
+    const own = named(subject, together(readPieces(split(about), () => {})));
+    let why: string | undefined;
+    boxInOrder(
+      tree,
+      "",
+      own,
+      () => "x",
+      (lost) => {
+        why = sayLost(lost);
+      },
+    );
+    if (why?.startsWith("words with ")) {
+      throw new Refused(why.replace(", like ", ", like add "));
+    }
+    throw new Refused(`A change starts with add, like \`add ${said}\``);
+  }
+  throw new Refused(
+    `I don't know \`${first}\`. A change starts with add, set, move, rename or remove`,
+  );
 }
 const tooLittle = (verb: Verb): Refused =>
   new Refused(`this says too little. It should look like \`${LIKE[verb]}\``);
@@ -173,7 +265,7 @@ function add(line: Line): Step | undefined {
 /** The box that a new one goes into, and the name of the new one as it was written. */
 function newIn(tree: Tree, address: string): { into: string | undefined; name: string } {
   // The name can stand in quotes, as in a text: Toolbar."Save"
-  const names = (address.match(/(?:[^".]|"[^"]*")+/g) ?? []).map((name) => name.trim());
+  const names = (address.match(/(?:[^".]|"(?:[^"\\]|\\.)*")+/g) ?? []).map((name) => name.trim());
   const name = names.pop() ?? "";
   // No name has a dot in it. So when its beginning is a box, this is an address in quotes. Some
   // write an address with > in it, and without quotes that can't mean anything else.
@@ -199,14 +291,15 @@ const lookFrom =
 
 function set({ tree, address, parts, fail }: Line): Step | undefined {
   const { box, path } = look(tree, address);
-  const others = parts.filter((part) => {
+  const facts = parts.filter((part) => {
     if (isPlace(part)) {
       fail(leftOut(part, "that's what move is for"));
     }
     return !isPlace(part);
   });
+  const others = facts.map((part) => (isFromStart(box, part) ? "scrolls" : part));
   const read = (some: readonly string[]): readonly Piece[] =>
-    readPieces(some, fail).flatMap((piece) => wholePiece(tree, piece, fail));
+    readPieces(some, fail, box).flatMap((piece) => wholePiece(tree, piece, fail));
   const off = others.filter(isOff).flatMap((part) => {
     const word = part.replace(OFF, "");
     const said = saidWith(word, box) ?? read([word])[0]?.said;
@@ -230,6 +323,9 @@ function set({ tree, address, parts, fail }: Line): Step | undefined {
 /** Takes a fact away: "not many". */
 const OFF = /^not? /;
 const isOff = (part: string): boolean => OFF.test(part);
+/** Whoever says that it doesn't scroll from the end wants it to scroll all the same. */
+const isFromStart = ({ scrolls }: Box, part: string): boolean =>
+  scrolls === "from the end" && isOff(part) && part.replace(OFF, "") === FROM_THE_END;
 /** The piece with whole addresses in it. When one means no box, the whole piece is left out. */
 function wholePiece(tree: Tree, { text, said }: Piece, fail: Line["fail"]): readonly Piece[] {
   let why: string | undefined;
@@ -317,7 +413,7 @@ const INTO = /^(?:into|in|to) (?!front of )(.+)$/;
 const BESIDE = /^(after|before) (.+)$/;
 const isInto = (part: string): boolean => TOP.test(part) || INTO.test(part);
 /** Whether a part of a line says where a box goes. */
-const isPlace = (part: string): boolean =>
+export const isPlace = (part: string): boolean =>
   part === "first" || part === "last" || BESIDE.test(part) || isInto(part);
 
 /** Where a box goes, and what else the line says. */

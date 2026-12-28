@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { resolve as checkTree } from "#bones/resolve";
+import { NEEDS_WORDS, ONLY_FIELD, ONLY_SPOKEN, resolve as checkTree } from "#bones/resolve";
 import { readText, writeText } from "#bones/text";
 import { type Box, entries, equal, type Facts, type Tree } from "#bones/tree";
 
@@ -48,11 +48,23 @@ it.each<[line: string, facts: Facts]>([
   ['Hint: text "No chats yet."', { kind: "text", words: "No chats yet." }],
   ['Hint: text "Say \\"hi\\", or\\nnot"', { kind: "text", words: 'Say "hi", or\nnot' }],
   ['"Hint": link', { kind: "link", words: "Hint" }],
+  ['Hint: text "Ada", example, 90 wide', { kind: "text", words: "Ada", example: true, wide: 90 }],
+  ['"Hint": button, example', { kind: "button", words: "Hint", example: true }],
   ["Hint: switch", { kind: "toggle" }],
   ["Hint: 3D model, 200 x 160", { kind: "model", wide: 200, high: 160 }],
   ["Hint: 280 wide, 12 thick", { wide: 280, thick: 12 }],
   ["Hint: 64 high, row", { high: 64, row: true }],
   ["Hint: rest, many, scrolls", { rest: true, many: true, scrolls: true }],
+  ["Hint: rest, scrolls from the end", { rest: true, scrolls: "from the end" }],
+  ["Hint: switch, on, disabled", { kind: "toggle", on: true, disabled: true }],
+  ['Hint: button "Go", 90 wide, on', { kind: "button", words: "Go", wide: 90, on: true }],
+  ["Hint: field, rest, disabled", { kind: "field", rest: true, disabled: true }],
+  ["Hint: field, 6 lines", { kind: "field", lines: 6 }],
+  ["Hint: field, up to 5 lines", { kind: "field", lines: { upTo: 5 } }],
+  [
+    "Hint: field, 300 wide, 1 line, disabled",
+    { kind: "field", wide: 300, lines: 1, disabled: true },
+  ],
   ["Hint: over Save, top left", { over: "Save", at: "top left" }],
   ["Hint: 8 right of Save", LIST],
   [
@@ -71,6 +83,121 @@ it.each<[line: string, facts: Facts]>([
   expect(wrong).toEqual([]);
   expect(tree.boxes[1]).toEqual({ name: "Hint", ...facts });
   expect(writeText(tree)).toBe(`Save\n${line}\n`);
+});
+
+it.each<[line: string, left: string, wrong?: string]>([
+  ["Wifi: switch, off", "Wifi: switch"],
+  ["Log: scrolls from end", "Log: scrolls from the end"],
+  ["Log: scrolls from the bottom, rest", "Log: rest, scrolls from the end"],
+  [
+    "Log: scrolls, scrolls from the end",
+    "Log: scrolls",
+    "`scrolls from the end` is left out: it contradicts what this line says before",
+  ],
+  ["Wifi: switch, on, enabled", "Wifi: switch, on"],
+  ["Wifi: disabled, on, switch", "Wifi: switch, on, disabled"],
+  // Whoever says that a button is off means that nobody can press it.
+  [
+    'Go: button "Go now", off',
+    'Go: button "Go now"',
+    "`off` is left out: it isn't on. What is there but can't be used is `disabled`",
+  ],
+  [
+    "Hint: text, disabled",
+    "Hint: text",
+    "`disabled` is left out: only a button, a link, a field or a switch can be disabled",
+  ],
+  [
+    "Name: field, on",
+    "Name: field",
+    "`on` is left out: only a button, a link or a switch can be on",
+  ],
+])("reads how something is that one can use: %s", (line, left, wrong) => {
+  expect(again(line)).toEqual({ text: `${left}\n`, wrong: wrong ? [`line 1: ${wrong}`] : [] });
+});
+
+it.each<[line: string, left: string, wrong?: string]>([
+  ['Who: text, example "Ada"', 'Who: text "Ada", example'],
+  ['Who: example, "Ada", text', 'Who: text "Ada", example'],
+  ["Who: text, example", "Who: text", `\`example\` is left out: ${NEEDS_WORDS}`],
+  ["Who: same as Shop, example", "Who: same as Shop", `\`example\` is left out: ${NEEDS_WORDS}`],
+  ['Who: picture "Ada", example', 'Who: picture "Ada"', `\`example\` is left out: ${ONLY_SPOKEN}`],
+  // The title of a page is never one, because nobody asks code for it.
+  ['Who: screen "Ada", example', 'Who: screen "Ada"', `\`example\` is left out: ${ONLY_SPOKEN}`],
+  // Whatever takes the words away takes that along, and says one thing about one mistake.
+  [
+    'Who: "Ada", example',
+    "Who",
+    '`"Ada", example` is left out: "Who" says something, so it needs a kind, such as text or button',
+  ],
+  [
+    'Who: button "", example',
+    "Who: button",
+    '`"", example` is left out: a button needs words, because not everybody can see it',
+  ],
+  [
+    'Who: text "Ada", exampel',
+    'Who: text "Ada"',
+    "I don't know `exampel`, so it's left out. Did you mean `example`?",
+  ],
+  [
+    'Who: text "Ada", example "Ben"',
+    'Who: text "Ada"',
+    '`example "Ben"` is left out: it contradicts what this line says before',
+  ],
+])("reads that words are only an example: %s", (line, left, wrong) => {
+  expect(again(`Shop\n${line}`)).toEqual({
+    text: `Shop\n${left.includes("screen") ? "\n" : ""}${left}\n`,
+    wrong: wrong ? [`line 2: ${wrong}`] : [],
+  });
+});
+
+it.each<[line: string, left: string, wrong?: string]>([
+  // Nobody counts letters to say it right.
+  ["Say: field, 1 lines", "Say: field, 1 line"],
+  ["Say: field, 5 line, rest", "Say: field, 5 lines, rest"],
+  ["Say: field, up to 1 lines", "Say: field, up to 1 line"],
+  [
+    "Say: field, up tp 5 lines",
+    "Say: field",
+    "I don't know `up tp 5 lines`, so it's left out. Did you mean `up to 5 lines`?",
+  ],
+  [
+    "Say: field, 6 lnes",
+    "Say: field",
+    "I don't know `6 lnes`, so it's left out. Did you mean `6 lines`?",
+  ],
+  [
+    "Say: field, 6 lines, up to 5 lines",
+    "Say: field, 6 lines",
+    "`up to 5 lines` is left out: it contradicts what this line says before",
+  ],
+  [
+    "Say: field, 0 lines",
+    "Say: field",
+    "`0 lines` is left out: lines wants a whole number above 0, not 0",
+  ],
+  [
+    "Say: field, up to 2.5 lines",
+    "Say: field",
+    "`up to 2.5 lines` is left out: lines wants a whole number above 0, not 2.5",
+  ],
+  ["Say: text, 3 lines", "Say: text", `\`3 lines\` is left out: ${ONLY_FIELD}`],
+  [
+    "Say: same as Shop, up to 3 lines",
+    "Say: same as Shop",
+    `\`up to 3 lines\` is left out: ${ONLY_FIELD}`,
+  ],
+  [
+    "Say: field, 200 high, 6 lines",
+    "Say: field, 200 high",
+    '`6 lines` is left out: "Say" can\'t be 200 high and 6 lines high',
+  ],
+])("reads how many lines a field has: %s", (line, left, wrong) => {
+  expect(again(`Shop\n${line}`)).toEqual({
+    text: `Shop\n${left}\n`,
+    wrong: wrong ? [`line 2: ${wrong}`] : [],
+  });
 });
 
 it("knows in which state of the box around it a box is there", () => {
@@ -170,6 +297,23 @@ const mistakes: readonly (readonly [text: string, left: string, ...wrong: readon
   ['Save\n"Nothing here.": text', "Save", `line 2: ${WORDS_NEED_A_NAME} "Nothing here."`],
   ['Save\n"x -> y": text', "Save", `line 2: ${WORDS_NEED_A_NAME} "x -> y"`],
   [
+    'Home\n  "Mon–Fri 9:00–18:00": text',
+    "Home",
+    `line 2: ${WORDS_NEED_A_NAME} "Mon–Fri 9:00–18:00"`,
+  ],
+  [
+    'Home\n  "Mon-Fri 9:00-18:00": text',
+    "Home",
+    `line 2: ${WORDS_NEED_A_NAME} "Mon-Fri 9:00-18:00"`,
+  ],
+  ['Home\n  "Mon-Fri 9:00-18:00"', "Home", `line 2: ${WORDS_NEED_A_NAME} "Mon-Fri 9:00-18:00"`],
+  [
+    'Home\n  "Save: now": button',
+    "Home",
+    'line 2: words with . : , / or quotes need a name of their own, like Hint: button "Save: now"',
+  ],
+  ['Home\n  "Say \\"hi\\"": text', "Home", `line 2: ${WORDS_NEED_A_NAME} "Say \\"hi\\""`],
+  [
     '"Save": button\n"Save": button',
     '"Save": button',
     `line 2: "Save" is already there, give one of them another name`,
@@ -235,6 +379,21 @@ it.each([
     "Home: screen\n\nShop: screen\n",
   ],
   ["a backslash that isn't JSON", String.raw`Path: text "C:\dir"`, `Path: text "C:\\\\dir"\n`],
+  [
+    "arrows as chats write them",
+    "One\nTwo\nThree\nOne → Two: opens\nTwo ⟶ Three\nThree => One: goes back",
+    "One\nTwo\nThree\n\nOne -> Two: opens\nTwo -> Three\nThree -> One: goes back\n",
+  ],
+  [
+    "sizes with height, width and tall",
+    "Home: screen, width 390, height 844\n  Bar: 64 px tall, row\n  Save: button, 120px wide\n  Side: width: 240px, height: 400 px",
+    "Home: screen, 390 x 844\n  Bar: 64 high, row\n  Save: button, 120 wide\n  Side: 240 x 400\n",
+  ],
+  [
+    "curly quotes around words while keeping quotes inside them",
+    'One: text “Three”\nTwo: text „Three“\nSingle: text ‘Three’\nFour: text “Say ‘hi’ to Ada’s cat”\nFive: text ‘Say “hi” to Ben’s dog’\nSix: text “Say "hi"”\nSeven: text "Say “hi” and ‘bye’"',
+    'One: text "Three"\nTwo: text "Three"\nSingle: text "Three"\nFour: text "Say ‘hi’ to Ada’s cat"\nFive: text "Say “hi” to Ben’s dog"\nSix: text "Say \\"hi\\""\nSeven: text "Say “hi” and ‘bye’"\n',
+  ],
 ])("understands %s", (_, text, written) => {
   expect(again(text)).toEqual({ text: written, wrong: [] });
 });
@@ -294,4 +453,16 @@ it("refuses the four names and sizes that short text could not bring back", () =
   });
   expect(huge.tree.boxes[0]).toEqual({ name: "Home" });
   expect(huge.wrong).toHaveLength(3);
+});
+
+it("keeps backslashes in a box's name when its words are the same", () => {
+  const { tree, wrong } = checkTree({
+    boxes: [
+      { name: String.raw`Yes\no`, kind: "button", words: String.raw`Yes\no` },
+      { name: String.raw`A\u0042`, kind: "text", words: String.raw`A\u0042` },
+    ],
+    arrows: [],
+  });
+  expect(wrong).toEqual([]);
+  expect(readText(writeText(tree))).toEqual({ tree, wrong: [] });
 });

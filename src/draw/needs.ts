@@ -11,13 +11,26 @@ interface Closing {
 }
 // `says` are the thing's words, in place of those in the drawing. Whether the screen shows them
 // or an icon is up to the look. Without words in the drawing, code has to give them.
-export type Button = Press | { readonly onPress: Press; readonly says?: string };
+/** `on`: it's the one that somebody has chosen, such as the tab one is on. Without it, the drawing says that. */
+interface Chosen {
+  readonly says?: string;
+  readonly on?: boolean;
+}
+export type Button = Press | ({ readonly onPress: Press } & Chosen);
 /** Where it goes. */
-export type Link = string | { readonly to: string; readonly says?: string };
+export type Link = string | ({ readonly to: string } & Chosen);
 export interface Field {
   readonly value: string;
-  readonly onType: (text: string) => void;
+  /** `null` says that nobody can type now. It keeps its words, the focus and the cursor. */
+  readonly onType: ((text: string) => void) | null;
   readonly onEnter?: () => void;
+  /** With this, Escape belongs to the field, and doesn't close the dialog around it. */
+  readonly onEscape?: () => void;
+  /**
+   * The focus has gone elsewhere. It doesn't come when the field is gone as well: whoever has taken that away, as with a
+   * press on "Save", knows it already.
+   */
+  readonly onLeave?: () => void;
   readonly says?: string;
 }
 export interface Toggle {
@@ -25,6 +38,28 @@ export interface Toggle {
   readonly onToggle: (on: boolean) => void;
   readonly says?: string;
 }
+interface Shows {
+  /**
+   * Its address. While it has none or it's on its way, and when it can't be loaded, one sees a letter in its place. A
+   * server on another address has to allow that a page draws it: `Access-Control-Allow-Origin`.
+   */
+  readonly src: string | null | undefined;
+  /** With `"whole"`, one sees all of it. Without that it fills its box, and what sticks out is cut off. */
+  readonly fit?: "whole";
+}
+interface Said extends Shows {
+  /** What it shows, for whoever can't see it. With `""` it's only decoration, and nobody hears of it. */
+  readonly says: string;
+  /** Whose first letter one sees. Without this, that's the one of `says`. With `""` there's none. */
+  readonly letter?: string;
+}
+interface Lettered extends Shows {
+  readonly says?: string;
+  /** Whose first letter one sees. Nobody hears it, so that's for a face beside its name. */
+  readonly letter: string;
+}
+/** What a picture of the drawing shows, such as somebody's face. Without this, it stays the cross that somebody drew. */
+export type Picture = Lettered | Said;
 /** An item is known by its `id`. A text or a number is its own. */
 export type Item = string | number | { readonly id: string | number };
 /** A row for each item. The engine makes it again when its item or `shared` is another one. */
@@ -37,7 +72,6 @@ export interface Rows<V> {
 type Text<T> = T extends string ? T : never;
 type Nothing = Readonly<Record<never, never>>;
 type Has<F, Fact extends string> = [Extract<F, Fact>] extends [never] ? false : true;
-type FactsOf<B> = B extends Drawn<unknown, infer F, unknown> ? F : never;
 type Inside<B> = B extends Drawn<unknown, unknown, infer In> ? In : never;
 /** Several objects as one, so that a message shows what is in it. */
 type Flat<T> = T extends infer U ? { -readonly [N in keyof U]: U[N] } : never;
@@ -51,16 +85,21 @@ interface Used {
 }
 /** The words, when the drawing leaves them to the code. */
 type Says<F> = Has<F, "says"> extends true ? Nothing : { says: string };
+/** In the drawing nobody can use it, so code may leave this out. What it gives all the same counts. */
+type Off<F, V> = Has<F, "disabled"> extends true ? Partial<V> : V;
+/** An arrow starts from it. */
+type Pressed<F> = Has<F, `to ${string}`> extends true ? { onPress: Press } : Nothing;
 /** What a box needs itself, as an object: a state or other boxes can stand beside it. */
 type Own<K, F> = K extends keyof Used
-  ? Exclude<Used[K], string | Press> & Says<F>
-  : (Has<F, `to ${string}`> extends true ? { onPress: Press } : Nothing) &
-      (K extends "title" | "text" ? Says<F> : Nothing);
+  ? Off<F, Exclude<Used[K], string | Press>> & Says<F>
+  : Pressed<F> & (K extends "title" | "text" ? Says<F> : Nothing);
 /** The same when nothing stands beside it. Then a single value needs no object. */
 type Alone<K, F> = K extends keyof Used
-  ? Has<F, "says"> extends true
-    ? Used[K]
-    : Flat<Own<K, F>>
+  ? Has<F, "disabled"> extends true
+    ? Flat<Own<K, F>> | (Has<F, "says"> extends true ? Used[K] : string)
+    : Has<F, "says"> extends true
+      ? Used[K]
+      : Flat<Own<K, F>>
   : keyof Own<K, F> extends infer N
     ? [N] extends [never]
       ? never
@@ -70,11 +109,17 @@ type Alone<K, F> = K extends keyof Used
           ? Press
           : Flat<Own<K, F>>
     : never;
+/** What a picture can show, beside all that it needs. */
+type Shown<K, F, More = Nothing> = K extends "picture"
+  ? keyof (Pressed<F> & More) extends never
+    ? Picture
+    : Flat<Pressed<F> & Picture & More>
+  : never;
 
 /** The states that the boxes inside know. It's a property, or a message would show the helper's name. */
-interface States<In> {
+interface States<D, In> {
   readonly of: {
-    [N in keyof In]: FactsOf<In[N]> extends infer F
+    [N in keyof In]: Seen<D, In[N]> extends [unknown, infer F, unknown]
       ? F extends `only in ${infer S}`
         ? S
         : never
@@ -110,15 +155,19 @@ type Seen<D, B> =
   B extends Drawn<infer K, infer F, infer In>
     ? Has<F, `same as ${string}`> extends true
       ? Seen<D, Find<D, Repeated<F>>> extends [infer OfPart, infer FactsOfPart, infer InPart]
-        ? [OfPart, F | Extract<FactsOfPart, "says" | `to ${string}`>, InPart]
+        ? [OfPart, F | Lent<F, FactsOfPart>, InPart]
         : never
-      : [K, F, In]
+      : [Sort<K, In>, F, In]
     : never;
+/** A picture that holds others only puts them in order, as a plain box does. */
+type Sort<K, In> = K extends "picture" ? (keyof In extends never ? K : "box") : K;
 type Repeated<F> = F extends `same as ${infer A}` ? A : never;
+/** Whatever is said about the part counts here as well. Only its state doesn't, where the box says another one. */
+type Lent<F, P> = Has<F, `only in ${string}`> extends true ? Exclude<P, `only in ${string}`> : P;
 
 /**
- * `[address, value]` for each box inside. A third word says that code can leave it out. M is
- * `undefined` when only a state shows them.
+ * `[address, value]` for each box inside. A third word says that code can leave it out, and it's another one for pictures:
+ * those take no name away from the others. M is `undefined` when only a state shows them.
  */
 type Needs<D, In, Before extends string, M> = {
   [N in keyof In]: Seen<D, In[N]> extends [infer K, infer F, infer Boxes]
@@ -131,10 +180,31 @@ type Need<D, K, F, In, P extends string, M> =
   Has<F, "many"> extends true
     ? [P, Rows<Row<D, K, F, In>> | M]
     : Has<F, `over ${string}`> extends true
-      ? OnTop<Together<D, K, F, In, Closing>, F, P, M>
-      : Has<F, `same as ${string}`> extends true
-        ? Pair<P, Together<D, K, F, In, Nothing>, M>
-        : Among<K, F, States<In>["of"], P, M> | Needs<D, In, `${P}.`, M>;
+      ? OnTop<Asks<D, K, F, In>, Together<D, K, F, In, Closing>, F, P, M>
+      : K extends "picture"
+        ? Loose<Has<F, `to ${string}`>, [P, Together<D, K, F, In, Nothing> | M]>
+        : Has<F, `same as ${string}`> extends true
+          ? Lasting<Loose<Asks<D, K, F, In>, Pair<P, Together<D, K, F, In, Nothing>, M>>, F>
+          : Lasting<Among<K, F, States<D, In>["of"], P, M>, F> | Needs<D, In, `${P}.`, M>;
+/** Whether code has to give it something, or something in it. For a picture, it never has to. */
+type Asks<D, K, F, In> = [Alone<K, F> | Asked<D, In>] extends [never] ? false : true;
+type Asked<D, In> = States<D, In>["of"] | WithoutPictures<Needs<D, In, "", never>>;
+type WithoutPictures<E> = Exclude<E, [unknown, unknown, "picture"]>;
+/** There are only pictures in it, or it's one. */
+type Loose<IsAsked, E> = IsAsked extends true
+  ? E
+  : E extends [infer P, infer V]
+    ? [P, V, "picture"]
+    : E;
+/** Code may leave out what the drawing says nobody can use. But its words are needed, when it has none. */
+type Lasting<E, F> =
+  Has<F, "disabled"> extends true
+    ? Has<F, "says"> extends true
+      ? E extends [infer P, infer V]
+        ? [P, V, "optional"]
+        : E
+      : E
+    : E;
 type Pair<P, V, M> = [V] extends [never] ? never : [P, V | M];
 /** A box among others. The unions are written out, so that a message shows them. */
 type Among<K, F, S, P, M> = [S] extends [never]
@@ -143,17 +213,24 @@ type Among<K, F, S, P, M> = [S] extends [never]
     ? [P, S | readonly S[] | null | M]
     : [P, Flat<Own<K, F> & { is: S | readonly S[] | null }> | M];
 /** `null` when it's gone. When it needs nothing: whether it's there, unless a state says so. */
-type OnTop<V, F, P, M> = [V] extends [never]
-  ? Has<F, `only in ${string}`> extends true
-    ? [P, { onClose: Press } | M, "optional"]
-    : [P, boolean | { onClose: Press } | M]
-  : [P, V | null | M];
-/** What a box needs together with everything inside it. More is what it can have besides. */
+type OnTop<IsAsked, V, F, P, M> = IsAsked extends true
+  ? [P, V | null | M]
+  : Has<F, `only in ${string}`> extends true
+    ? [P, { onClose: Press } | V | M, "optional"]
+    : [P, boolean | { onClose: Press } | V | M];
+/**
+ * What a box needs together with everything inside it. More is what it can have besides. While only pictures are in it,
+ * its single value can still stand alone.
+ */
 type Together<D, K, F, In, More> =
   Values<D, In> extends infer V
-    ? keyof V extends never
-      ? AloneOr<Alone<K, F>, Own<K, F>, More>
-      : Flat<Own<K, F> & V & More>
+    ?
+        | Shown<K, F, More>
+        | (keyof V extends never
+            ? AloneOr<Alone<K, F>, Own<K, F>, More>
+            :
+                | Flat<Own<K, F> & V & More>
+                | ([Asked<D, In>] extends [never] ? Extract<Alone<K, F>, string | Press> : never))
     : never;
 /** A single value can stand alone still, or in an object with more. */
 type AloneOr<V, O, More> = [V] extends [never]
@@ -172,7 +249,7 @@ type Row<D, K, F, In> = RowOf<
   Has<F, `over ${string}`> extends true ? Closing : Nothing
 >;
 type RowOf<D, K, F, In, More> = [Alone<K, F>] extends [never]
-  ? Flat<Values<D, In> & { onPress?: Press } & More>
+  ? Flat<Values<D, In> & { onPress?: Press } & More> | Shown<K, F, { onPress?: Press } & More>
   : Together<D, K, F, In, More>;
 
 type Last<P> = P extends `${string}.${infer R}` ? Last<R> : Text<P>;
@@ -189,7 +266,11 @@ type Key<P, Names> =
 /** What everything inside a box needs, by name. `is` says its state: one, several, or none. */
 type Values<D, In> =
   Needs<D, In, "", never> extends infer E
-    ? [ByName<E>, States<In>["of"]] extends [infer Names, infer S]
+    ? [ByName<WithoutPictures<E>>, ByName<E>, States<D, In>["of"]] extends [
+        infer Names,
+        infer All,
+        infer S,
+      ]
       ? WithOptional<
           {
             [T in E | ([S] extends [never] ? never : ["is", S | readonly S[] | null]) as T extends [
@@ -202,9 +283,9 @@ type Values<D, In> =
               : never]: T extends [unknown, infer V] ? V : never;
           },
           {
-            [T in E as T extends [infer P, unknown, "optional"]
-              ? Text<Key<P, Names>>
-              : never]?: T extends [unknown, infer V, "optional"] ? V : never;
+            [T in E as T extends [infer P, unknown, infer Why]
+              ? Text<Why extends "picture" ? Exclude<Key<P, All>, keyof Names> : Key<P, Names>>
+              : never]?: T extends [unknown, infer V, unknown] ? V : never;
           }
         >
       : never
@@ -227,7 +308,9 @@ export type Fill<T, A extends string> =
             ? Has<F, "many"> extends true
               ? Row<Whole<T>, K, F, In>
               : Has<F, `over ${string}`> extends true
-                ? OrNothing<Together<Whole<T>, K, F, In, Closing>, true | { onClose: Press }>
+                ?
+                    | Together<Whole<T>, K, F, In, Closing>
+                    | (Asks<Whole<T>, K, F, In> extends true ? never : true | { onClose: Press })
                 : OrNothing<Together<Whole<T>, K, F, In, Nothing>, NoValues>
             : never
     : never;

@@ -1,27 +1,8 @@
 import { expect, it } from "vitest";
-import { type Box, KINDS } from "#bones/tree";
 import { bones } from "#skin/bones";
-import {
-  type Color,
-  type Full,
-  inDark,
-  inLight,
-  lookOf,
-  type Seen,
-  type Skin,
-  withoutNames,
-} from "#skin/skin";
+import { boxes, seen, sizesOf } from "#skin/fixture";
+import { inDark, inLight, larger, lookOf, type Skin, withoutNames } from "#skin/skin";
 
-const seen = (box: Omit<Box, "name">, more: Partial<Seen> = {}): Seen => ({
-  box: { name: "Box", ...box },
-  addresses: ["Home.Box"],
-  holds: false,
-  isBare: false,
-  depth: 1,
-  isInLow: false,
-  isInOver: false,
-  ...more,
-});
 const plain: Skin = { ...bones, kinds: {}, many: {}, low: {}, over: {}, inOver: {} };
 
 it("puts together what fits a box, and the most exact word wins", () => {
@@ -36,6 +17,14 @@ it("puts together what fits a box, and the most exact word wins", () => {
   const row = lookOf(skin, seen({ many: true }, { holds: true, addresses: ["Home.Part"] }));
   expect([row.padY, row.padX, row.gap, row.round]).toEqual([5, 5, 6, 6]);
   expect(lookOf(skin, seen({ kind: "text" })).round).toBe(4);
+});
+
+it("says how long a row is on its way, for all lists or for one, and it's 240 without that", () => {
+  const row = seen({ many: true }, { holds: true, addresses: ["Home.Part"] });
+  expect([lookOf(bones, row).moves, lookOf(plain, row).moves]).toEqual([240, 240]);
+  const skin: Skin = { ...plain, many: { moves: 260 }, boxes: { "Home.Part": { moves: 0 } } };
+  expect(lookOf(skin, row).moves).toBe(0);
+  expect(lookOf(skin, seen({ many: true }, { holds: true })).moves).toBe(260);
 });
 
 it("fills a box by how deep it lies, when nothing else says it", () => {
@@ -57,21 +46,6 @@ it("lets whatever can be pressed keep its colors on top of something", () => {
   expect(lookOf(bones, seen({ over: "Home" })).fill).toBe(bones.over?.fill);
 });
 
-/** Every box that the bones know, in all the places that count. */
-const boxes = [...KINDS, undefined].flatMap((kind) =>
-  [true, false].flatMap((holds) =>
-    [0, 1, 2, 3].flatMap((depth) =>
-      [{}, { many: true as const }, { over: "Home" }].flatMap((more) =>
-        [true, false].map((isIn) =>
-          seen({ ...(kind && { kind }), ...more }, { holds, depth, isInLow: isIn, isInOver: isIn }),
-        ),
-      ),
-    ),
-  ),
-);
-const sizesOf = ({ fill: _f, edge: _e, ink: _i, pressed: _p, off: _o, ...sizes }: Full): unknown =>
-  sizes;
-
 it("moves nothing in the dark, and leaves no color of the light", () => {
   const [light, dark] = [inLight(bones), inDark(bones)];
   for (const box of boxes) {
@@ -83,36 +57,6 @@ it("moves nothing in the dark, and leaves no color of the light", () => {
     }
   }
   expect(inDark(dark)).toBe(dark);
-});
-
-/** How far apart two colors are for the eye, as WCAG counts it. */
-function contrast(a: Color, b: Color): number {
-  const both = [brightness(a), brightness(b)];
-  return (Math.max(...both) + 0.05) / (Math.min(...both) + 0.05);
-}
-function brightness(color: Color): number {
-  const parts = [24, 16, 8].map((by) => ((color >>> by) & 0xff) / 255);
-  const [red = 0, green = 0, blue = 0] = parts.map((part) =>
-    part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4,
-  );
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-}
-
-it.each([inLight(bones), inDark(bones)])("can be read, light and dark", (skin) => {
-  const { depths, hint, names, ground } = skin.paper;
-  for (const box of boxes) {
-    const { fill, ink, pressed } = lookOf(skin, box);
-    const isField = box.box.kind === "field" && !box.holds;
-    // A see-through box lies on one of the others.
-    const below = fill === 0 ? [ground, ...depths, skin.over?.fill ?? ground] : [fill];
-    for (const color of below) {
-      expect(contrast(ink, color), `words of ${box.box.kind}`).toBeGreaterThan(4.5);
-      expect(contrast(isField ? hint : names, color), "names").toBeGreaterThan(4.5);
-    }
-    if (pressed !== 0) {
-      expect(contrast(ink, pressed), `${box.box.kind} held down`).toBeGreaterThan(4.5);
-    }
-  }
 });
 
 it("is big enough for a finger", () => {
@@ -131,6 +75,32 @@ it("has room for two lines of text in a row of 72", () => {
   expect(2 * alone.padY + alone.gap + 2 * line).toBeLessThanOrEqual(72);
 });
 
+it("has room between a name and what is in its box", () => {
+  // Half of a name lies in the box, and whatever it holds begins below its padding.
+  const { line = 0 } = bones.names ?? {};
+  for (const box of boxes.filter(({ holds }) => holds)) {
+    expect(lookOf(bones, box).padY, `${box.box.kind}`).toBeGreaterThan(line / 2);
+  }
+});
+
 it("can leave the names out", () => {
   expect(withoutNames(bones)).toEqual({ ...bones, names: undefined });
+});
+
+it("grows with the words of whoever needs them larger, and nothing else does", () => {
+  const twice = larger(bones, 2);
+  for (const box of boxes) {
+    const [before, after] = [lookOf(bones, box), lookOf(twice, box)];
+    expect(sizesOf({ ...after, words: before.words })).toEqual(sizesOf(before));
+    expect([after.fill, after.ink, after.edge]).toEqual([before.fill, before.ink, before.edge]);
+    const { size, line } = before.words;
+    expect(after.words).toEqual({ ...before.words, size: size * 2, line: line * 2 });
+  }
+  const { size = 0, line = 0 } = bones.names ?? {};
+  expect([twice.names?.size, twice.names?.line, twice.larger]).toEqual([size * 2, line * 2, 2]);
+  expect(larger(twice, 1.5).larger).toBe(3);
+  // The dark side has only colors, and still fits.
+  expect(inDark(twice).words).toEqual(twice.words);
+  const spaced = larger({ ...bones, words: { ...bones.words, track: 0.5, line: 21 } }, 1.5).words;
+  expect([spaced.track, spaced.line]).toEqual([0.75, 32]);
 });

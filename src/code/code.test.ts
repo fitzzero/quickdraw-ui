@@ -1,12 +1,30 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { expect, it } from "vitest";
 import { resolve } from "#bones/resolve";
-import { type Arrow, type Box, entries, equal, KINDS, PLACES, SIDES, type Tree } from "#bones/tree";
+import {
+  type Arrow,
+  type Box,
+  entries,
+  equal,
+  KINDS,
+  type Lines,
+  PLACES,
+  SIDES,
+  type Tree,
+} from "#bones/tree";
 import { readCode, writeCode } from "#code/index";
 import * as drawWords from "#draw/index";
 
@@ -129,6 +147,9 @@ function makeGenerator(seed: number): () => Tree {
   const chance = (part: number): boolean => next() < part;
   const upTo = (count: number): number => 1 + Math.floor(next() * count);
 
+  const randomLines = (): Lines => (chance(0.5) ? upTo(9) : { upTo: upTo(9) });
+  const randomWay = (fact: string): true | "from the end" =>
+    fact === "scrolls" && chance(0.5) ? "from the end" : true;
   const randomFacts = (depth: number): Omit<Box, "name"> => {
     const out: Record<string, unknown> = {};
     if (chance(0.6)) {
@@ -136,17 +157,23 @@ function makeGenerator(seed: number): () => Tree {
       out["kind"] = pick(nonScreen);
       if (chance(0.5)) {
         out["words"] = pick(SAID);
+        if (chance(0.3)) {
+          out["example"] = true;
+        }
       }
     }
     for (const fact of ["row", "rest", "many", "scrolls"]) {
       if (chance(0.15)) {
-        out[fact] = true;
+        out[fact] = randomWay(fact);
       }
     }
     for (const fact of ["wide", "high", "thick"]) {
       if (chance(0.15)) {
         out[fact] = upTo(2000);
       }
+    }
+    if (out["kind"] === "field" && chance(0.6)) {
+      out["lines"] = randomLines();
     }
     if (chance(0.15)) {
       out["at"] = pick(PLACES);
@@ -267,6 +294,20 @@ it("keeps integer, prototype, and backslash-quote edge cases intact through code
               { name: "Str", kind: "text", words: "// not a remark", onlyIn: "toString" },
             ],
           },
+          {
+            name: "Stacked",
+            inside: [
+              { name: "Fast", kind: "text", words: "Wait", onlyIn: "loading" },
+              { name: "Slow", kind: "text", words: "Still", onlyIn: ["loading", "slow"] },
+            ],
+          },
+          {
+            name: "LooseStacked",
+            inside: [
+              { name: "Always", kind: "text", words: "Here" },
+              { name: "Both", kind: "text", words: "Both", onlyIn: ["loading", "slow"] },
+            ],
+          },
         ],
       },
     ],
@@ -304,10 +345,13 @@ it("writes files that compile and need no more than the formatter", { timeout: 3
   const nextTree = makeGenerator(42);
   const dir = mkdtempSync(join(tmpdir(), "quickdraw-code-"));
   try {
+    // As in an app, which gets to the package by its name, and to nothing in there that hasn't got one.
+    mkdirSync(join(dir, "node_modules/@fitzzero"), { recursive: true });
+    symlinkSync(resolvePath("."), join(dir, "node_modules/@fitzzero/quickdraw-ui"), "dir");
     const trees = Array.from({ length: 40 }, () => nextTree());
     const paths = trees.map((tree, index) => {
       const path = join(dir, `d${index}.ts`);
-      writeFileSync(path, writeCode(tree, resolvePath("src/draw/index")));
+      writeFileSync(path, writeCode(tree));
       return path;
     });
 
@@ -329,6 +373,8 @@ it("writes files that compile and need no more than the formatter", { timeout: 3
       strict: true,
       noEmit: true,
       skipLibCheck: true,
+      // An app can want declarations of its files. Then each type of a chain needs a name that others can see.
+      declaration: true,
     });
     const diagnostics = paths.flatMap((path) =>
       ts.getPreEmitDiagnostics(program, program.getSourceFile(path)),

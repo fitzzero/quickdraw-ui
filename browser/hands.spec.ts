@@ -2,7 +2,7 @@
 // that is the same, whoever draws the page.
 import { expect, type Page, test } from "playwright/test";
 import { drawnBy, flip, openPage } from "./pages";
-import { expectSame } from "./pictures";
+import { expectSame, photoOf } from "./pictures";
 
 const KEY = "chats/Chats";
 const button = (page: Page, name: string): ReturnType<Page["locator"]> =>
@@ -17,10 +17,10 @@ test.beforeEach(async ({ page }) => {
 /** A picture of what the engine draws, one of what the browser does, and the engine draws again. */
 async function both(page: Page): Promise<{ engine: Buffer; html: Buffer }> {
   await page.evaluate(() => new Promise(requestAnimationFrame));
-  const engine = await page.screenshot({ caret: "hide" });
+  const engine = await photoOf(page, { caret: "hide" });
   await flip(page);
   await drawnBy(page, "HTML");
-  const html = await page.screenshot({ caret: "hide" });
+  const html = await photoOf(page, { caret: "hide" });
   await flip(page);
   await drawnBy(page, "Engine");
   return { engine, html };
@@ -81,6 +81,14 @@ test("follows the light, and the size of the window", async ({ page }, info) => 
   await expectSame(page, info, await both(page));
 });
 
+test("keeps a held button in step with the HTML when night falls", async ({ page }, info) => {
+  await button(page, "New").hover();
+  await page.mouse.down();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expectSame(page, info, await both(page));
+  await page.mouse.up();
+});
+
 test("follows a page that something around it makes bigger", async ({ page }, info) => {
   await page.evaluate(() => {
     document.documentElement.style.zoom = "1.44";
@@ -120,4 +128,58 @@ test("follows a window that goes to a screen with more pixels", async ({ page })
     }, density);
     expect(await width()).toBe(390 * density);
   }
+});
+
+test("one hears and sees what is on, and what is disabled takes neither focus nor press", async ({
+  page,
+  browserName,
+}, info) => {
+  await page.goto("about:blank");
+  await openPage(page, "settings/Settings");
+  await expect(page.locator("#page")).toMatchAriaSnapshot(`
+    - main:
+      - button "Mine" [pressed]
+      - button "Team"
+      - button "Bills" [disabled]
+      - heading "Sounds" [level=1]
+      - switch "Mute" [checked]
+      - switch "Louder at night" [checked=false]
+      - switch "Buzz" [checked] [disabled]
+      - switch "Blink" [checked=false] [disabled]
+      - paragraph: For owners only
+      - textbox "Team name" [disabled]
+      - textbox "A few words about you"
+      - link "Home"
+      - link "You"
+      - link "Shop" [disabled]
+  `);
+  const main = page.locator("#page");
+  await expect(main.locator("[aria-current]")).toHaveText("You");
+  await expect(main.locator("[aria-current]")).toHaveAttribute("aria-current", "page");
+  // Safari goes to buttons and links with Tab only for those who have asked it to.
+  if (browserName !== "webkit") {
+    const met: string[] = [];
+    for (let k = 0; k < 7; k++) {
+      await page.keyboard.press("Tab");
+      const focused = page.locator(":focus");
+      met.push((await focused.getAttribute("placeholder")) ?? (await focused.innerText()));
+    }
+    expect(met).toEqual([
+      ...["Mine", "Team", "Mute", "Louder at night", "A few words about you", "Home", "You"],
+    ]);
+    await page.locator(":focus").blur();
+  }
+  const before = await both(page);
+  await expectSame(page, info, before);
+  const address = page.url();
+  for (const name of ["Bills", "Buzz", "Blink", "Shop"]) {
+    await main.getByText(name, { exact: true }).hover({ force: true });
+    await page.mouse.down();
+    expect((await both(page)).engine.equals(before.engine), name).toBe(true);
+    await page.mouse.up();
+  }
+  await main.getByRole("textbox", { name: "Team name" }).click({ force: true });
+  await page.keyboard.type("The Owls");
+  expect((await both(page)).engine.equals(before.engine)).toBe(true);
+  expect(page.url()).toBe(address);
 });

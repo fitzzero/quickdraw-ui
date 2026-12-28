@@ -1,177 +1,397 @@
-// The lab, used like a person uses it.
+// The lab, used like a person uses it: every part and page in all its looks, side by side or one of them alone.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import { expectSame } from "./pictures";
+import { runApp } from "./run-app";
 
-/** Large enough for every page in its own size. */
-const DESK = { width: 1700, height: 1100 };
-// Otherwise one page fades into the next, and a picture shows a bit of both.
-test.use({ contextOptions: { reducedMotion: "reduce" } });
+const [DESK, PHONE] = [
+  { width: 1500, height: 900 },
+  { width: 390, height: 844 },
+];
+test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: DESK });
+test.beforeEach(({ page }) => {
+  page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
+});
 
-/** The page in the middle. All others can't be reached. */
-const middle = (page: Page): Locator => page.locator(".slide:not([inert])");
-const press = async (within: Page | Locator, name: string): Promise<void> => {
-  await within.getByRole("button", { name, exact: true }).first().click();
+const CHATS = "#your-chats/Your+chats";
+const open = async (page: Page, address = ""): Promise<void> => {
+  await page.goto(`/${address}`);
+  await expect(title(page)).toBeVisible();
 };
-const says = async (page: Page, name: string): Promise<void> => {
-  await expect(page.locator("#name")).toHaveText(name);
-  // And it stands still.
-  await expect
-    .poll(() => page.locator("#stage").evaluate((stage) => stage.scrollLeft % stage.clientWidth))
-    .toBe(0);
-};
+/** What the lab itself says at the top. The looks have titles of their own. */
+const title = (page: Page): Locator => page.getByRole("heading", { level: 1 }).first();
+/** What stands above each look, in order. */
+const looks = (page: Page): Locator => page.locator("figcaption");
+const look = (page: Page, says: string): Locator =>
+  page.getByRole("figure", { name: says, exact: true });
+const link = (page: Page, name: string): Locator => page.getByRole("link", { name, exact: true });
+/** What the engine draws. Whatever the browser draws needs none. */
+const canvas = (page: Page): Locator => page.locator("canvas:visible");
+/** One of the switches: "Words", "Long". */
+const choose = (page: Page, says: string): Promise<void> =>
+  page.locator(".qd a").getByText(says, { exact: true }).or(link(page, says)).first().click();
+const isAt = (page: Page, address: string): Promise<void> =>
+  expect.poll(() => new URL(page.url()).hash).toBe(address);
 
-test.beforeEach(async ({ page }) => {
-  await page.setViewportSize(DESK);
-  await page.goto("/?still");
-  await says(page, "Chats");
+test("all parts and pages stand at the left, and all looks of one of them side by side", async ({
+  page,
+}) => {
+  await open(page);
+  // Whoever comes without an address gets the first one, and an address for it.
+  await isAt(page, "#chats/Chats");
+  await expect(looks(page)).toHaveText(["as usual", "empty", "Ask"]);
+  const here = page.getByRole("navigation").getByRole("link", { name: "Chats, 3 looks" });
+  await expect(here).toHaveAttribute("aria-current", "page");
+  await expect(look(page, "empty").getByText("No chats yet.")).toBeVisible();
+  await expect(look(page, "as usual").getByText("No chats yet.")).toBeHidden();
+  await expect(look(page, "Ask").getByRole("dialog")).toBeVisible();
+  await link(page, "Your chats, 5 looks").click();
+  await isAt(page, CHATS);
+  await expect(title(page)).toHaveText("Your chats");
+  await expect(looks(page)).toHaveCount(5);
+  await expect(canvas(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(looks(page)).toHaveText(["as usual", "empty", "Ask"]);
 });
 
-test("arrow keys flip through the pages, and quick presses add up", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.keyboard.press("ArrowRight");
-  await says(page, "Chats page");
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowRight");
-  await says(page, "Chat phone");
-  await page.keyboard.press("ArrowLeft");
-  await says(page, "Chat page");
-  await page.reload();
-  await says(page, "Chat page");
-});
-
-test("there is a way to a board that one can draw on", async ({ page }) => {
-  await page.getByRole("link", { name: "A board to draw on" }).click();
-  await expect(page.getByText("A box, to begin a page.")).toBeVisible();
-});
-
-test("where there is code, the page works, whoever draws it", async ({ page }) => {
-  const dialog = middle(page).getByRole("dialog", { name: "Ask" });
-  const first = middle(page).getByRole("listitem").first();
-  await press(middle(page), "New");
-  await page.keyboard.type("Team lunch");
-  await press(middle(page), "Create");
-  await expect(first).toHaveText("Team lunch");
-  // Its state goes on with another look, with the browser as its painter, and after a look at another page.
-  await press(page, "Names");
-  await press(page, "browser");
-  await press(middle(page), "New");
-  await page.keyboard.type("Bakery");
-  await page.keyboard.press("Enter");
-  await expect(first).toHaveText("Bakery");
-  await press(page, "engine");
-  await page.keyboard.press("ArrowRight");
-  await says(page, "Chats page");
-  await page.keyboard.press("ArrowLeft");
-  await says(page, "Chats");
-  await expect(first).toHaveText("Bakery");
-  await press(middle(page), "New");
-  // The first Escape is for the dialog. It has the focus, and the lab leaves it alone.
-  await page.keyboard.press("Escape");
+test("a press on a look opens it alone, and it works there", async ({ page }) => {
+  await open(page);
+  await link(page, "Ask").click();
+  await isAt(page, "#chats/Chats?look=Ask");
+  await expect(canvas(page)).toHaveCount(1);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("Team lunch");
+  await expect(dialog.getByRole("textbox")).toHaveValue("Team lunch");
+  await dialog.getByRole("button", { name: "Create" }).click();
   await expect(dialog).toBeHidden();
-});
-
-test("everywhere else, a press follows the arrow of the drawing", async ({ page }) => {
-  const dialog = middle(page).getByRole("dialog", { name: "Ask" });
-  await press(page, "example");
-  await press(middle(page), "New");
+  await page.getByRole("button", { name: "New", exact: true }).click();
   await expect(dialog).toBeVisible();
-  await press(middle(page), "Create");
-  await expect(dialog).toBeHidden();
-  await press(middle(page), "New");
+  // The first Escape is for the dialog, and the next one leads back.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await press(page, "Chats page, One chat");
-  await says(page, "Chats page");
-  await press(middle(page), "New chat");
-  await says(page, "Chat page");
+  await isAt(page, "#chats/Chats?look=Ask");
+  await page.keyboard.press("Escape");
+  await isAt(page, "#chats/Chats");
+  await expect(looks(page)).toHaveCount(3);
+  await expect(canvas(page)).toHaveCount(0);
+  await expect(link(page, "Ask")).toBeFocused();
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await link(page, "All 3 looks").click();
+  await expect(looks(page)).toHaveCount(3);
 });
 
-test("the engine draws the page in the middle, and a switch gives it to the browser", async ({
+test("each switch changes what one sees, and the same address is always the same picture", async ({
   page,
 }, info) => {
-  const canvas = middle(page).locator("canvas");
-  const picture = (): Promise<Buffer> => middle(page).locator(".frame").screenshot();
-  await press(page, "example");
-  for (const name of ["Chats", "Chats page"]) {
-    await says(page, name);
-    await expect(canvas).toBeVisible();
-    // With something on top, as it is after a press. It has the focus then, and gives it to the lab.
-    await press(middle(page), name === "Chats" ? "New" : "User");
-    await press(page, "engine");
-    const engine = await picture();
-    await press(page, "browser");
-    await expect(canvas).toBeHidden();
-    await expectSame(page, info, { html: await picture(), engine });
-    await press(page, "engine");
-    await expect(canvas).toBeVisible();
-    await page.keyboard.press("ArrowRight");
+  // Each switch shows in this one.
+  const start = "#one-chat/Chat+page";
+  await open(page, start);
+  const picture = (): Promise<Buffer> => page.locator(".shelf").screenshot();
+  const seen = [await picture()];
+  const ways: readonly (readonly [says: string, address: string])[] = [
+    ["On a phone", "on=phone"],
+    ["Night", "on=phone&light=dark"],
+    ["Violet", "on=phone&light=dark&skin=Violet"],
+    ["Long", "on=phone&light=dark&words=long&skin=Violet"],
+    ["Filled", "on=phone&light=dark&words=long&fields=filled&skin=Violet"],
+    ["Disabled", "on=phone&light=dark&words=long&buttons=disabled&fields=filled&skin=Violet"],
+  ];
+  for (const [says, address] of ways) {
+    await choose(page, says);
+    await isAt(page, `${start}?${address}`);
+    const now = await picture();
+    expect(
+      seen.some((before) => before.equals(now)),
+      says,
+    ).toBe(false);
+    seen.push(now);
   }
-});
-
-test("a page that goes before the engine is ready keeps its colors", async ({ page }) => {
-  // As on a phone that takes its time for the first program. Not every browser here can say so.
-  await page.addInitScript(() => {
-    const { prototype } = WebGL2RenderingContext;
-    const { getExtension, getProgramParameter } = prototype;
-    prototype.getExtension = function extension(this: unknown, name: string): unknown {
-      const isAsked = name === "KHR_parallel_shader_compile";
-      return isAsked ? {} : Reflect.apply(getExtension, this, [name]);
-    } as typeof getExtension;
-    prototype.getProgramParameter = function parameter(program, name): unknown {
-      const isReady = document.documentElement.hasAttribute("data-ready");
-      return name === 0x91b1 ? isReady : Reflect.apply(getProgramParameter, this, [program, name]);
-    };
-  });
   await page.reload();
-  await says(page, "Chats");
-  const canvas = middle(page).locator("canvas");
-  await expect(canvas).toHaveCount(1);
-  await page.keyboard.press("ArrowRight");
-  await says(page, "Chats page");
-  await expect(canvas).toHaveCount(1);
-  await page.evaluate(() => document.documentElement.setAttribute("data-ready", ""));
-  await expect(canvas).toBeVisible();
-  const color = await page
-    .locator(".slide")
-    .first()
-    .getByText("New", { exact: true })
-    .evaluate((words) => getComputedStyle(words).color);
-  expect(color).not.toBe("rgba(0, 0, 0, 0)");
+  await expect(looks(page).first()).toBeVisible();
+  await expectSame(page, info, { html: seen.at(-1) as Buffer, engine: await picture() });
+  // Back to as usual, one after another.
+  for (const [k] of ways.entries()) {
+    await page.goBack();
+    const [, address] = ways[ways.length - 2 - k] ?? [];
+    await isAt(page, address === undefined ? start : `${start}?${address}`);
+  }
+  await expectSame(page, info, { html: seen[0] as Buffer, engine: await picture() });
 });
 
-test("light, dark, and with names or without, whoever draws", async ({ page }, info) => {
-  const canvas = middle(page).locator("canvas");
-  const picture = (): Promise<Buffer> => middle(page).locator(".frame").screenshot();
-  const seen: Buffer[] = [];
-  await press(page, "example");
-  for (const change of ["Names", "Dark", "Names"]) {
-    await press(page, change);
-    await expect(canvas).toBeVisible();
-    const engine = await picture();
-    await press(page, "browser");
-    await expect(canvas).toBeHidden();
-    const html = await picture();
+/** Without its round corners, because behind those one sees whatever is around it. */
+async function insideOf(frame: Locator): Promise<Buffer> {
+  const { x, y, width, height } = (await frame.boundingBox()) ?? {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+  };
+  const clip = { x: x + 8, y: y + 8, width: width - 16, height: height - 16 };
+  return frame.page().screenshot({ clip });
+}
+test("one look alone is the same picture as beside the others, whoever draws it", async ({
+  page,
+}, info) => {
+  // Large enough for a phone in its own size.
+  await page.setViewportSize({ width: 1500, height: 1100 });
+  for (const address of [
+    "#chats/Chats?on=phone",
+    "#chats/Chats?on=phone&light=dark&skin=Violet",
+    "#chats/Chats?on=phone&skin=Without+names&words=long",
+    "#one-chat/Messages?on=phone",
+  ]) {
+    await open(page, address);
+    const html = await insideOf(look(page, "empty").locator(".frame"));
+    await link(page, "empty").click();
+    await expect(canvas(page)).toBeVisible();
+    const engine = await insideOf(page.locator(".alone .frame"));
     await expectSame(page, info, { html, engine });
-    expect(seen.some((before) => before.equals(html))).toBe(false);
-    seen.push(html);
-    await press(page, "engine");
   }
 });
 
-test("a page that is shown smaller than it is stays the same, too", async ({ page }, info) => {
-  await page.setViewportSize({ width: 1100, height: 700 });
-  await press(page, "example");
-  for (const name of ["Chats", "Chats page"]) {
-    await says(page, name);
-    const canvas = middle(page).locator("canvas");
-    await expect(canvas).toBeVisible();
-    const engine = await middle(page).locator(".frame").screenshot();
-    await press(page, "browser");
-    await expect(canvas).toBeHidden();
-    const html = await middle(page).locator(".frame").screenshot();
-    // The browser lets lines and letters stand between two pixels then, so they are paler.
-    await expectSame(page, info, { html, engine }, { reach: 2, close: 140 });
-    await press(page, "engine");
-    await page.keyboard.press("ArrowRight");
+test("one finds a part by its name, and Enter leads there", async ({ page }) => {
+  await open(page);
+  const find = page.getByRole("textbox", { name: "Find a part or a page" });
+  await find.fill("plan");
+  await expect(page.getByRole("link", { name: /looks?$/ })).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await isAt(page, "#menus/Plans");
+  await expect(looks(page)).toHaveText(["as usual", "Order", "Plan menu", "New plan"]);
+  await find.fill("dragons");
+  await expect(page.getByText("Nothing here is called that.")).toBeVisible();
+  // By the drawing that it comes from, too.
+  await find.fill("one-chat");
+  await expect(link(page, "Messages, 3 looks")).toBeVisible();
+});
+
+test("a part says on how many pages it is, and leads there", async ({ page }) => {
+  await open(page, "#one-chat/Chat+page.Main.Messages");
+  await expect(title(page)).toHaveText("Messages");
+  await page.getByRole("button", { name: "On 2 pages" }).click();
+  await link(page, "Chat phone").click();
+  await isAt(page, "#one-chat/Chat+phone");
+});
+
+test("nobody gets lost behind an old address, or behind one that somebody has typed", async ({
+  page,
+}) => {
+  await open(page, "#chats/Gone?look=long+ago&on=watch");
+  await expect(title(page)).toHaveText("Nothing here is called that");
+  await link(page, "Chats, 3 looks").click();
+  await expect(looks(page)).toHaveCount(3);
+  // A look that isn't there any more: one sees all the others, and nothing says that it's alone.
+  await open(page, "#chats/Chats?look=long+ago");
+  await expect(looks(page)).toHaveCount(3);
+  await expect(page.getByText("All 3 looks")).toBeHidden();
+  // The name alone says enough.
+  await open(page, "#Messages");
+  await expect(link(page, "Messages, 3 looks")).toHaveAttribute("aria-current", "page");
+  await expect(looks(page)).toHaveCount(3);
+});
+
+test.describe("a part of each shape", () => {
+  const go = (page: Page, address: string): Promise<string> =>
+    page.evaluate((to) => {
+      location.hash = to;
+      return to;
+    }, address);
+  /** The place of a look, in the pixels of the part itself, once it's laid out. */
+  const sizeOf = async (
+    page: Page,
+    says: string,
+  ): Promise<Record<"x" | "y" | "w" | "h", number>> => {
+    const size = await look(page, says)
+      .locator(".page")
+      .evaluate(async (one) => {
+        const isEmpty = (): boolean => {
+          const { width, height } = one.getBoundingClientRect();
+          return width === 0 || height === 0;
+        };
+        while (one.isConnected && isEmpty()) await new Promise(requestAnimationFrame);
+        const { x, y, width, height } = one.getBoundingClientRect();
+        const scale = width / (one as HTMLElement).offsetWidth;
+        const [w, h] = [Math.round(width / scale), Math.round(height / scale)];
+        return one.isConnected ? { x, y, w, h } : undefined;
+      });
+    // Another one has taken its place meanwhile
+    return size ?? sizeOf(page, says);
+  };
+
+  test("is as large as on its pages, on a desk and on a phone", async ({ page }) => {
+    await runApp(page, "lab-parts.ts", [1500, 900], true);
+    await expect(looks(page)).toHaveText(["as usual", "Menu"]);
+    // The page itself is 800 high, and has an edge of 12 in the bones. That of the drawer is 18.
+    expect(await sizeOf(page, "as usual")).toMatchObject({ w: 240, h: 776 });
+    await go(page, "#app/Side?on=phone");
+    await expect.poll(() => sizeOf(page, "as usual")).toMatchObject({ w: 240, h: 808 });
+    // A bar is as wide as the page leaves it, so each of its looks has a line of its own.
+    await go(page, "#app/Bar");
+    await expect(looks(page)).toHaveText(["as usual", "busy"]);
+    const [one, two] = [await sizeOf(page, "as usual"), await sizeOf(page, "busy")];
+    expect(one).toMatchObject({ w: 982, h: 60 });
+    expect([two.x, two.y > one.y]).toEqual([one.x, true]);
+    // And a card is only as high as its words.
+    await go(page, "#app/Card");
+    await expect(looks(page)).toHaveText(["as usual"]);
+    const card = await sizeOf(page, "as usual");
+    expect(card.w).toBe(300);
+    expect(card.h).toBeLessThan(60);
+  });
+
+  test("stands alone without its page, also with its menu open", async ({ page }) => {
+    await runApp(page, "lab-parts.ts", [1500, 900], true);
+    await expect(look(page, "Menu").getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expect(look(page, "as usual").getByText("Sign out")).toBeHidden();
+    for (const device of ["", "&on=phone"]) {
+      await go(page, `#app/Side?look=Menu${device}`);
+      await expect(canvas(page)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+      await expect(page.getByText("Nothing is new here")).toHaveCount(0);
+      await expect(page.getByText("Ada Moss")).toHaveCount(0);
+    }
+    // On its page for a phone, both of them open: the drawer, and the menu in there.
+    await go(page, "#app/Home?on=phone&look=Drawer");
+    await expect(link(page, "Start")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Ada" }).click();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  });
+});
+
+test("with keys alone, one gets to a look, works with it, and is back where one was", async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("textbox", { name: "Find a part or a page" })).toBeFocused();
+  await page.keyboard.type("plans");
+  await page.keyboard.press("Enter");
+  await isAt(page, "#menus/Plans");
+  const wanted = link(page, "Order");
+  for (let k = 0; k < 40 && !(await wanted.evaluate((one) => one.matches(":focus"))); k++) {
+    await page.keyboard.press("Tab");
   }
+  await expect(wanted).toBeFocused();
+  await page.keyboard.press("Enter");
+  await isAt(page, "#menus/Plans?look=Order");
+  await expect(canvas(page)).toBeVisible();
+  // A switch keeps the keys, although the page below it is another one then.
+  const night = link(page, "Night");
+  await night.focus();
+  await page.keyboard.press("Enter");
+  await isAt(page, "#menus/Plans?look=Order&light=dark");
+  await expect(canvas(page)).toBeVisible();
+  await expect(night).toBeFocused();
+  await page.goBack();
+  await expect(canvas(page)).toBeVisible();
+  await page.locator(".alone").getByRole("button").first().focus();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await isAt(page, "#menus/Plans");
+  await expect(wanted).toBeFocused();
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: PHONE, hasTouch: true });
+  test("the list and the switches open over the looks, and those stand below each other", async ({
+    page,
+  }) => {
+    await open(page);
+    await isAt(page, "#chats/Chats?on=phone");
+    const [first, second] = [look(page, "as usual"), look(page, "empty")];
+    const [one, two] = [await first.boundingBox(), await second.boundingBox()];
+    expect(two?.x).toBe(one?.x);
+    expect((one?.x ?? 0) + (one?.width ?? 0)).toBeLessThanOrEqual(PHONE.width);
+    await page.getByRole("button", { name: "How one looks at it" }).tap();
+    for (const says of ["Night", "Long"]) {
+      const choice = link(page, says);
+      expect((await choice.boundingBox())?.height).toBeGreaterThanOrEqual(40);
+      await choice.tap();
+      // It stays open, because one may want to press more of them.
+      await expect(choice).toHaveAttribute("aria-current", "page");
+    }
+    await isAt(page, "#chats/Chats?on=phone&light=dark&words=long");
+    await page.keyboard.press("Escape");
+    await expect(link(page, "Night")).toBeHidden();
+    await page.getByRole("button", { name: "All parts and pages" }).tap();
+    const plans = page.getByRole("link", { name: /^Plans/ });
+    expect((await plans.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await plans.tap();
+    await isAt(page, "#menus/Plans?on=phone&light=dark&words=long");
+    await expect(plans).toBeHidden();
+    await link(page, "New plan").tap();
+    await expect(page.getByRole("button", { name: /^Create/ })).toBeVisible();
+    await link(page, "All 4 looks").tap();
+    await expect(looks(page)).toHaveCount(4);
+  });
+
+  test("a finger reaches the last of more skins than fit beside each other", async ({ page }) => {
+    await open(page);
+    const more = page.getByRole("button", { name: "How one looks at it" });
+    const [first, last] = [link(page, "Bones"), link(page, "Green")];
+    await more.tap();
+    await expect(first).toBeInViewport({ ratio: 1 });
+    await expect(last).not.toBeInViewport();
+    // Its row scrolls, and isn't only cut off.
+    const sideways = (one: Element): string => getComputedStyle(one.closest(".v") ?? one).overflowX;
+    expect(await last.evaluate(sideways)).toBe("auto");
+    await last.tap();
+    await isAt(page, "#chats/Chats?on=phone&skin=Green");
+    await page.keyboard.press("Escape");
+    await expect(last).toBeHidden();
+    // Whoever comes back sees at once which one it is.
+    await more.tap();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(first).not.toBeInViewport();
+  });
+});
+
+test("an app with a look for each drawing gives a function, and gets its page back when the lab closes", async ({
+  page,
+}) => {
+  await runApp(page, "lab-app.ts", [1200, 800], true);
+  await expect(looks(page)).toHaveText(["as usual", "asleep"]);
+  const ground = (name: string): Promise<string> =>
+    page.evaluate((which) => (window as unknown as { asked: string[] }).asked.join(which), name);
+  expect(await ground(" ")).toContain("zoo");
+  await expect(link(page, "Back to the app")).toHaveAttribute("href", "/home");
+  await page.evaluate(() => (window as unknown as { lab: { close(): void } }).lab.close());
+  await expect(page.locator("#app > *")).toHaveCount(0);
+});
+
+test("an app of 30 pages with 90 parts is there within a second, and only makes the looks that one sees", async ({
+  page,
+}) => {
+  await runApp(page, "lab-many.ts", [1300, 900], true);
+  const took = await page.evaluate(() => (window as unknown as { took: number }).took);
+  expect(took).toBeLessThan(1000);
+  await expect(page.getByRole("link", { name: /looks?$/ })).toHaveCount(120);
+  const made = (): Promise<number> => page.locator("figure main").count();
+  await expect(looks(page)).toHaveCount(24);
+  expect(await made()).toBeLessThan(18);
+  await page.locator(".shelf").evaluate((shelf) => shelf.scrollTo(0, shelf.scrollHeight));
+  await expect(page.locator("figure").last().locator("main, [role=group]").first()).toBeVisible();
+  // As many pages as this don't fit into the window, so they scroll.
+  await link(page, "Part 0, 2 looks").click();
+  await page.getByRole("button", { name: "On 30 pages" }).click();
+  const last = link(page, "Page 29");
+  await expect(last).not.toBeInViewport();
+  await last.click();
+  await expect(title(page)).toHaveText("Page 29");
+});
+
+test("in a subfolder, the chats and the garden still load their faces and logo", async ({
+  page,
+}) => {
+  await page.route("**/experimental/lab/**", async (route) => {
+    const url = new URL(route.request().url());
+    url.pathname = url.pathname.replace(/^\/experimental\/lab/, "") || "/";
+    const response = await route.fetch({ url: url.toString() });
+    await route.fulfill({ response });
+  });
+  await page.goto("/experimental/lab/chats/index.html?every=0&faces");
+  await expect.poll(() => page.locator('[data-picture="there"]').count()).toBeGreaterThan(0);
+
+  await page.goto("/experimental/lab/garden/index.html");
+  await expect(page.locator('[data-picture="there"]')).toHaveCount(1);
 });

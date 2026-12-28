@@ -1,13 +1,18 @@
 // What one sees of a page while it changes: each box on its way from where it was to where it belongs.
-import type { Laid } from "#board/lay";
+import { type Moved, now } from "#board/follow";
+import { type Laid, numberOf, pathOf } from "#board/lay";
 import { newPart, type Part } from "#engine/given";
 import type { Page } from "#engine/page";
 
 /** In so many milliseconds, a box does two thirds of its way. */
 const PACE = 50;
+/** And all of it, when only a hand has brought that about. */
+const QUICK = 80;
 /** Nobody sees less than this, in pixels of the page. */
 const NOTHING = 0.25;
 const NUMBERS = ["x", "y", "w", "h"] as const;
+/** So much of a new box has to be open before its words come. Or they would hang out of it. */
+const OPEN = 0.8;
 
 export class Glide {
   /** The page as it will be. */
@@ -15,70 +20,156 @@ export class Glide {
   /** The same boxes, but where they are right now. */
   part: Part;
   private keys: readonly string[];
+  /** The numbers of those that one saw already before the last stroke. */
+  private known: ReadonlySet<number> = new Set();
   /** All of them have arrived. */
   private isThere = true;
+  /** Until now, all of it was only what a hand would do. */
+  private isGhost = false;
+  /** Where a preview has moved or renamed boxes of the drawing. */
+  private moved: Moved | undefined;
+  /** So many milliseconds are left for a way that a hand has brought about. Any other one takes its time. */
+  private left: number | undefined;
   constructor(laid: Laid) {
     this.goal = laid;
     this.keys = keysOf(laid.page);
     this.part = partOf(laid);
   }
 
-  /** From now on it goes there. A new box is simply there. */
-  follow(laid: Laid): void {
-    if (laid === this.goal) {
-      return;
+  /** Where an address of the drawing stands in `goal`, also while a preview gives boxes other names. */
+  pathOf(path: string): string {
+    return this.moved ? now(path, this.moved) : path;
+  }
+  /** The number of that box in `goal`, or -1. */
+  numberOf(path: string): number {
+    return numberOf(this.goal.page, this.pathOf(path));
+  }
+
+  /**
+   * From now on it goes there. A new box is simply there. With a `ghost`, that's what a hand would do. Then the page that
+   * its box lands on is right at once. Otherwise the others would still lie over it while they make room.
+   */
+  follow(
+    laid: Laid,
+    ghost?: { readonly box?: string; readonly moved?: Moved; readonly isAtOnce?: true },
+  ): void {
+    if (laid.part !== this.goal.part) {
+      this.begin(laid, ghost?.moved);
+      this.left = ghost || this.isGhost ? QUICK : undefined;
     }
+    // The rest of the drawing can be another one all the same.
+    [this.goal, this.isGhost, this.moved] = [laid, ghost !== undefined, ghost?.moved];
+    if ((ghost?.box !== undefined || ghost?.isAtOnce) && !this.isThere) {
+      this.finish();
+    }
+  }
+  private begin(laid: Laid, nextMoved?: Moved): void {
     const before = this.part;
-    const places = new Map<string, number>();
-    for (const { at, box, isBare } of this.goal.page.cells) {
-      if (!isBare) {
-        places.set(this.keys[at] ?? "", at);
-        // A box that somebody carries into another one still has its name.
-        places.set(`=${box.name}`, at);
-      }
-    }
+    const places = placesOf(this.goal.page, this.keys, this.moved, nextMoved);
     const keys = keysOf(laid.page);
     const part = partOf(laid);
+    const known = new Set<number>();
     for (const { at, box, isBare } of laid.page.cells) {
       // Nobody sees a row that nobody drew, so that one is simply there.
       const was = isBare ? undefined : (places.get(keys[at] ?? "") ?? places.get(`=${box.name}`));
       if (was !== undefined && before.isThere[was]) {
-        for (const number of NUMBERS) {
+        known.add(at);
+        // One that isn't there any more goes nowhere. Nobody would see it, and every step would be a picture.
+        for (const number of part.isThere[at] ? NUMBERS : []) {
           part[number][at] = before[number][was] ?? 0;
         }
       }
     }
     // The same boxes in the same places can still say something else now.
     part.moves = before.moves + 1;
-    [this.goal, this.keys, this.part, this.isThere] = [laid, keys, part, false];
+    [this.keys, this.part, this.isThere, this.known] = [keys, part, false, known];
   }
   /** One moment later. Says whether anything has moved. */
   step(milliseconds: number): boolean {
     if (this.isThere) {
       return false;
     }
-    const share = 1 - Math.exp(-milliseconds / PACE);
+    const share = this.shareIn(milliseconds);
     const { part, goal } = this;
     let isMoving = false;
     for (const number of NUMBERS) {
-      const [now, then] = [part[number], goal.part[number]];
+      const [nowAt, then] = [part[number], goal.part[number]];
       for (let at = 0; at < then.length; at++) {
-        const [is, will] = [now[at] ?? 0, then[at] ?? 0];
-        if (is !== will) {
-          now[at] = Math.abs(will - is) < NOTHING ? will : is + (will - is) * share;
+        const [is, will] = [nowAt[at] ?? 0, then[at] ?? 0];
+        if (is !== will && !this.isAwaited(at)) {
+          const isLast = share === 1 || Math.abs(will - is) < NOTHING;
+          nowAt[at] = isLast ? will : is + (will - is) * share;
           isMoving = true;
         }
       }
+    }
+    if (isMoving) {
+      this.speak();
     }
     part.moves += isMoving ? 1 : 0;
     this.isThere = !isMoving;
     return isMoving;
   }
+  /** So much of the way that is left it does in this time. */
+  private shareIn(milliseconds: number): number {
+    const { left } = this;
+    if (left === undefined) {
+      return 1 - Math.exp(-milliseconds / PACE);
+    }
+    this.left = Math.max(0, left - milliseconds);
+    // It begins fast and ends softly, but in time.
+    return milliseconds < left ? 1 - (1 - milliseconds / left) ** 2 : 1;
+  }
+
+  // --- new boxes that open one after another
+
+  /** Whether nobody had seen this box before the last stroke. */
+  isFresh(at: number): boolean {
+    return !this.known.has(at);
+  }
+  /** Nobody sees this box yet, but it's going to be there. */
+  isAwaited(at: number): boolean {
+    return this.goal.part.isThere[at] === true && this.part.isThere[at] !== true;
+  }
+  /** Whether there is any of them. */
+  get isWaiting(): boolean {
+    return this.goal.part.isThere.some((_, at) => this.isAwaited(at));
+  }
+  /** These wait until somebody opens them. */
+  hide(boxes: readonly number[]): void {
+    const { part } = this;
+    const [isThere, words] = [[...part.isThere], [...part.words]];
+    for (const at of boxes) {
+      [isThere[at], words[at], part.w[at], part.h[at]] = [false, "", 0, 0];
+    }
+    this.part = { ...part, isThere, words, moves: part.moves + 1 };
+  }
+  /** One that waits opens now, from its upper left corner. */
+  open(at: number): void {
+    if (this.isAwaited(at)) {
+      [this.part.isThere[at], this.isThere, this.left] = [true, false, undefined];
+    }
+  }
+  /** Everything is there at once, and where it belongs. */
+  finish(): void {
+    this.part = { ...partOf(this.goal), moves: this.part.moves + 1 };
+    this.isThere = true;
+  }
+  /** Whoever is open wide enough says something. */
+  private speak(): void {
+    const { part, goal } = this;
+    for (const [at, words] of goal.part.words.entries()) {
+      const isOpen = (part.w[at] ?? 0) >= (goal.part.w[at] ?? 0) * OPEN;
+      if (part.words[at] !== words && isOpen && !this.isAwaited(at)) {
+        part.words[at] = words;
+      }
+    }
+  }
 }
 function partOf({ page, part }: Laid): Part {
-  const { isThere, words, x, y, w, h } = part;
+  const { given, isThere, words, x, y, w, h } = part;
   const copies = { x: [...x], y: [...y], w: [...w], h: [...h] };
-  return { ...newPart(page), isThere, words, ...copies };
+  return { ...newPart(page), given, isThere, words, ...copies };
 }
 /** What one knows a box by: the names of those around it, without the rows that nobody drew. */
 function keysOf({ cells }: Page): readonly string[] {
@@ -88,4 +179,24 @@ function keysOf({ cells }: Page): readonly string[] {
     keys.push(isBare ? around : `${around}.${box.name}`);
   }
   return keys;
+}
+function placesOf(
+  page: Page,
+  keys: readonly string[],
+  wasMoved: Moved | undefined,
+  nextMoved: Moved | undefined,
+): ReadonlyMap<string, number> {
+  const back = new Map([...(wasMoved ?? [])].map(([from, to]) => [to, from]));
+  const places = new Map<string, number>();
+  for (const { at, box, isBare } of page.cells) {
+    if (!isBare) {
+      places.set(keys[at] ?? "", at);
+      const current = pathOf(page, at);
+      const drawn = back.get(current) ?? current;
+      places.set(`.${nextMoved ? now(drawn, nextMoved) : drawn}`, at);
+      // A box that somebody carries into another one still has its name.
+      places.set(`=${box.name}`, at);
+    }
+  }
+  return places;
 }

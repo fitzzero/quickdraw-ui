@@ -1,24 +1,131 @@
-// The focus: who has it, and who gets it.
+// The focus: who has it, who gets it, and who keeps it on the way elsewhere. And the words that somebody has marked.
 
+/** What somebody types into, one line or many. */
+export type FieldElement = HTMLInputElement | HTMLTextAreaElement;
+export const isField = (element: unknown): element is FieldElement =>
+  element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
 /** The element that has it. In a shadow root, that's the one in there. */
 export function focusedIn(root: HTMLElement): Element | null {
   const { activeElement } = root.getRootNode() as Document | ShadowRoot;
   return activeElement ?? document.activeElement;
 }
-/** Gives it to the first of these that takes it. */
-export function focusFirst(elements: Iterable<Element>): void {
+/** The field on this page that has it. */
+export function fieldIn(root: HTMLElement): FieldElement | undefined {
+  const focused = focusedIn(root);
+  return isField(focused) && root.contains(focused) ? focused : undefined;
+}
+/** Whether somebody types in this element right now, or in a field in it. */
+export const hasCursor = (root: HTMLElement, element: Element): boolean =>
+  element.contains(fieldIn(root) ?? null);
+/** Nothing on the page has the focus. */
+export const isNowhere = (focused: Element | null): boolean =>
+  !focused || focused === document.body;
+/** Gives it to the first of these that takes it. `hasRing` says whether one sees a ring there. Otherwise, a browser decides. */
+export function focusFirst(elements: Iterable<Element>, hasRing?: boolean): void {
   for (const element of elements) {
     if (element instanceof HTMLElement) {
-      element.focus({ preventScroll: true });
+      element.focus({
+        preventScroll: true,
+        ...(hasRing !== undefined && { focusVisible: hasRing }),
+      });
       if (element.matches(":focus")) {
         return;
       }
     }
   }
 }
-/** An element and everything around it, up to the root of a page. */
+/**
+ * Gives it to something that mostly can't have it, such as a title. It only takes it for this: nobody gets there with Tab, or
+ * with a press. Without `hasRing`, nobody sees a ring around it. As long as nobody has pressed anything, a browser would draw
+ * one for everybody. Says whether it has it now.
+ */
+export function lend(element: Element, hasRing: boolean): boolean {
+  if (!(element instanceof HTMLElement)) {
+    return false;
+  }
+  const canHaveIt = element.tabIndex >= 0 || element.hasAttribute("tabindex");
+  if (!canHaveIt) {
+    element.tabIndex = -1;
+  }
+  // Not every browser hears `focusVisible`.
+  element.style.outline = hasRing ? "" : "none";
+  const letGo = (): void => {
+    element.style.outline = "";
+    // A row that somebody can press by now needs it.
+    if (!canHaveIt && !element.matches("[data-press]")) {
+      element.removeAttribute("tabindex");
+    }
+  };
+  focusFirst([element], hasRing);
+  const hasIt = element.matches(":focus");
+  if (hasIt) {
+    element.addEventListener("blur", letGo, { once: true });
+  } else {
+    letGo();
+  }
+  return hasIt;
+}
+/** Marks all that stands in a field, so the first letter replaces it. In one with many lines, somebody goes on at the end. */
+export function markAll(field: FieldElement): void {
+  const { length } = field.value;
+  field.setSelectionRange(field instanceof HTMLInputElement ? 0 : length, length);
+}
+/**
+ * An element and everything around it, up to the root of a page, or from outside of that up to the document. That one is
+ * never in here: a browser only names it when nothing has the focus.
+ */
 export function* outwards(element: Element | null, root: Element): Generator<Element> {
-  for (let now = element; now && now !== root; now = now.parentElement) {
+  const ends: readonly Element[] = [root, document.body, document.documentElement];
+  for (let now = element; now && !ends.includes(now); now = now.parentElement) {
     yield now;
   }
+}
+/** Finds what isn't there right now. */
+export const GONE = "[hidden],dialog:not([open])";
+/** Whether an element isn't on the page any more, or hidden there. */
+export const isGone = (element: Element): boolean =>
+  !element.isConnected || element.closest(GONE) !== null;
+/** Whether nobody can use it right now: it's gone, or a button that is off. A browser takes the focus away from both. */
+export const isOut = (element: Element): boolean => isGone(element) || element.matches(":disabled");
+/** Whether somebody has marked words in an element, or a part of them. */
+export function isMarked(element: Element): boolean {
+  const home = element.getRootNode() as Document;
+  const marked = "getSelection" in home ? home.getSelection() : document.getSelection();
+  return marked?.isCollapsed === false && marked.containsNode(element, true);
+}
+/** Whether a browser shows something in an element, or around it, that it always draws itself: the focus, or marked words. */
+export const hasMarks = (element: Element): boolean =>
+  element.matches(":focus-within") || isMarked(element);
+/**
+ * Puts an element before another one, or at the end. Newer browsers can do that without taking the focus away. But Chrome
+ * then scrolls to where the focus is now, and nobody has asked for that. So everything around it goes back at once.
+ */
+export function moveBefore(home: Element, element: Element, next: Element | null): void {
+  if ("moveBefore" in home && element.isConnected && home.isConnected) {
+    const isIn = element.matches(":focus-within");
+    const goBack = isIn ? keepScrolled(element.querySelector(":focus") ?? element) : undefined;
+    (home.moveBefore as (element: Element, next: Element | null) => void)(element, next);
+    goBack?.();
+  } else {
+    home.insertBefore(element, next);
+  }
+}
+/** Says how to get back to where everything around this is scrolled right now, up to the whole window. */
+function keepScrolled(element: Element): () => void {
+  const all: (readonly [one: Element, left: number, top: number])[] = [];
+  for (let one: Element | null = element; one; one = aroundOf(one)) {
+    all.push([one, one.scrollLeft, one.scrollTop]);
+  }
+  return () => {
+    for (const [one, left, top] of all) {
+      if (one.scrollLeft !== left || one.scrollTop !== top) {
+        one.scrollTo({ left, top, behavior: "instant" });
+      }
+    }
+  };
+}
+/** What is around an element. The page can stand in a shadow root. */
+function aroundOf(one: Element): Element | null {
+  const root = one.parentElement ? undefined : one.getRootNode();
+  return root instanceof ShadowRoot ? root.host : one.parentElement;
 }

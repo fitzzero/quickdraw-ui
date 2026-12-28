@@ -1,29 +1,69 @@
 // What is selected: a ring around it, and where one can pull it.
-import { cellAt, numberOf } from "#board/lay";
+import { cellAt } from "#board/lay";
 import { center, end, other, type Rect, start } from "#board/rect";
 import { around } from "#bones/address";
+import type { Letters } from "#skin/skin";
 import { seenRect } from "#web/board/aim";
 import { type Grip, gripsFor, hasGrip } from "#web/board/grips";
+import { markStates } from "#web/board/mark-states";
 import type { Over } from "#web/board/over";
+import { hasSides } from "#web/board/sides";
 import type { Surface } from "#web/board/surface";
 
-export function markPicked(over: Over, surface: Surface): void {
+/** `inRing` draws what else its ring says: before the bars by which one pulls it, and after them. */
+export function markPicked(
+  over: Over,
+  surface: Surface,
+  words: Letters,
+  inRing: (what: "spring" | "number") => void,
+): void {
   const { picked, act } = surface;
   // A hand that does something shows that itself.
   const rect = act || picked === undefined ? undefined : seenRect(surface, picked);
-  if (picked === undefined || !rect) {
-    return;
+  if (picked !== undefined && rect) {
+    over.box(rect, { edge: over.tint.hand, line: 2, out: 3, round: 8 * over.view.zoom + 3 });
+    inRing("spring");
+    for (const grip of surface.canTake ? gripsFor(surface) : []) {
+      markGrip(over, rect, grip);
+    }
+    inRing("number");
+    nameAgain(over, surface, picked);
   }
-  over.box(rect, { edge: over.tint.hand, line: 2, out: 3, round: 8 * over.view.zoom + 3 });
-  for (const grip of gripsFor(surface)) {
-    markGrip(over, rect, grip);
+  markOthers(over, surface);
+  // They stand on edges as well, so the ring could lie over them.
+  markStates(over, surface, words);
+  const { sign = "" } = surface;
+  const [sheet, at] = [surface.sheetNamed(sign.split(".")[0]), sign];
+  const number = sheet && !act ? sheet.glide.numberOf(at) : -1;
+  if (sheet && number >= 0) {
+    over.sign(sheet, cellAt(sheet.glide.goal.page, number));
   }
-  // The ring lies over the names on the edges here: its own, and that of the box around it.
-  const sheet = surface.sheetNamed(picked.split(".")[0]);
-  for (const path of [picked, around(picked)]) {
+}
+/** So much one sees of a ring around something that isn't selected. */
+const PALE = 0x8c;
+/** What the board asks about, and the box to which somebody has gone from its part. They have a thinner ring. */
+function markOthers(over: Over, surface: Surface): void {
+  const edge = ((over.tint.hand & 0xffffff00) | PALE) >>> 0;
+  for (const path of [...surface.asked(), surface.visited ?? ""]) {
+    const rect = seenRect(surface, path);
+    if (rect) {
+      over.box(rect, { edge, line: 1.5, out: 3, round: 8 * over.view.zoom + 3 });
+      nameAgain(over, surface, path);
+    }
+  }
+}
+/** A ring lies over what stands on the edges there: that of its own box, and that of the one around it. */
+export function nameAgain(over: Over, surface: Surface, box: string): void {
+  const sheet = surface.sheetNamed(box.split(".")[0]);
+  for (const path of [box, around(box)]) {
     const page = sheet?.glide.goal.page;
-    const cell = page && path.includes(".") ? cellAt(page, numberOf(page, path)) : undefined;
-    if (sheet && cell?.named === "edge") {
+    // The name of a page stands above it. But one that repeats another one has a sign on its edge.
+    const at = sheet && path !== "" ? sheet.glide.numberOf(path) : -1;
+    const cell = page && at >= 0 ? cellAt(page, at) : undefined;
+    if (!sheet || !cell || cell.named === "top") {
+      continue;
+    }
+    if (cell.named === "edge" || hasSides(sheet.glide.part, cell)) {
       over.name(sheet, cell);
     }
   }

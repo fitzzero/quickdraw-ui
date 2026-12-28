@@ -8,8 +8,39 @@
 
 **Commit messages** are [conventional](https://www.conventionalcommits.org): `feat:`, `fix:`, `docs:`, `refactor:`, `chore:`.
 
-**The changelog:** when your change makes a difference to an app that uses the package, add a line to [CHANGELOG.md](CHANGELOG.md) under `## [Unreleased]`.
+**The changelog:** when your change makes a difference to an app that uses the package, write that into a file of its own, `changes/<short-name>.md`, as one line or a few: `- **What it is.** What changes for an app.` So two pull requests never conflict there. Whoever cuts a release runs `bun run changes` on its branch, and that puts all of them into [CHANGELOG.md](CHANGELOG.md).
+
+**The pages:** what an app needs to know for your change goes onto its page in [docs](docs), and not into the README. Each fact stands in one place. A test compiles every example, and `bun run pictures` makes the pictures and the film anew.
+
+**Sizes:** each part has a budget in `size-limits.json`, with room. Touch it only when it's used up, and say why in the pull request. The summary of the `check` job says how much larger or smaller each part got.
 
 **Nobody publishes.** The package isn't on npm yet, and `"private": true` in `package.json` makes sure of it.
 
 [CLAUDE.md](CLAUDE.md) has the commands and the rules of the code, for people as much as for agents.
+
+## The folders
+
+| Folder          | What is in it                                                                                |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| `drawings`      | Some drawings: a chat with its pages, a back end, solid things, and the garden's page.       |
+| `garden`        | Looks for one and the same page, each in a file of its own, and how to add another.          |
+| `src/draw`      | The words of a drawing as typed code, and `fill`, with which code gives it its data.         |
+| `src/bones`     | A drawing as plain data: one tree, its short text, and changes that can be taken back.       |
+| `src/code`      | Reads a drawing file and writes one, without running it, for the board and other tools.      |
+| `src/board`     | One board, many hands: where a box lands, whose stroke comes first, and a line that breaks.  |
+| `src/skin`      | How things look: one typed object, in the light and in the dark. `bones` come in five inks.  |
+| `src/flesh`     | What goes beyond flat colors: runs, shadows, light, and the way from one look to another.    |
+| `src/solid`     | Things that one can press: their side, and how they come toward a hand, lean and give way.   |
+| `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.          |
+| `src/twin`      | A page as HTML and CSS: there first, and later see-through on top. And one without code.     |
+| `src/lab`       | Which parts and pages an app has, and what each can look like. An agent gets it as text.     |
+| `src/web`       | The web player. It runs a page: the HTML, what a person does with it, and the picture.       |
+| `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn.   |
+| `src/web/try`   | A drawn page that fills the window and works, although no code is behind it.                 |
+| `src/web/lab`   | The lab in the browser: a list, some switches and the looks. All but the looks is a drawing. |
+| `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, small apps, and test pages.      |
+| `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                       |
+| `scripts`       | Sizes, the speed of boards, lists and looks, pictures, checks, the log and the public page.  |
+| `changes`       | What the next release changes for an app, in one file for each pull request.                 |
+| `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                     |
+| `docs`          | The pages for whoever uses the package, each about one thing, and their pictures.            |

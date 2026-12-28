@@ -1,0 +1,12 @@
+Adding mail receiving: Provider sends external mail through Postbox to Sieve for virus scanning. Clean mail goes to Gate for processing, infected mail is quarantined.
+
+```
+add Provider: external
+add Postbox: service
+add Sieve: service
+add Vault.Quarantine: database
+add Provider -> Postbox: sends mail
+add Postbox -> Sieve: scans for virus
+add Sieve -> Gate: sends clean mail
+add Sieve -> Vault.Quarantine: sends infected mail
+```

@@ -1,36 +1,49 @@
 // Checks every stroke and hand that comes in from outside before a room touches it. Knows every
 // kind, place, side and fact from `#bones`, refuses unknown fields, caps sizes, and never throws.
+import {
+  checkAddress,
+  checkBoxName,
+  checkCoord,
+  checkFreeText,
+  checkId,
+  checkList,
+  checkPoint,
+  type Dict,
+  hasBadChars,
+  isPlainArray,
+  isPlainObject,
+  MAX_COORD,
+  MAX_NAME,
+  MAX_WORDS,
+  optField,
+  unknownKey,
+} from "#board/check-parts";
 import type { Beside, Hand, Note, Sent } from "#board/wire";
 import type { Change } from "#bones/act";
 import { wrongLevel } from "#bones/address";
-import { isOneLine, wrongName, wrongState } from "#bones/names";
+import { wrongState } from "#bones/names";
 import { wrongDoes, wrongSize } from "#bones/resolve";
-import { type Arrow, type Facts, KINDS, type Near, PLACES, SIDES } from "#bones/tree";
+import { type Arrow, type Facts, KINDS, type Lines, type Near, PLACES, SIDES } from "#bones/tree";
 
+export { MAX_COORD, MAX_NAME, MAX_WORDS };
 export const MAX_CHANGES = 500;
 export const MAX_STROKE_BOXES = 10_000;
 export const MAX_PLACES = 500;
 export const MAX_NOTES = 200;
-export const MAX_NAME = 120;
 export const MAX_DOES = 240;
-export const MAX_WORDS = 10_000;
-export const MAX_COORD = 1_000_000;
+export const MAX_LINES = 20;
 const MAX_NOT = 20;
 
-type Dict = Record<string, unknown>;
 type Keys<T> = Readonly<Record<keyof Required<T>, true>>;
 
 const SENT_KEYS: Keys<Sent> = {
-  id: true,
-  page: true,
-  at: true,
-  changes: true,
-  beside: true,
-  undoes: true,
+  ...{ id: true, page: true, at: true, changes: true },
+  ...{ beside: true, undoes: true, whole: true },
 };
 const BESIDE_KEYS: Keys<Beside> = { places: true, notes: true };
 const NOTE_KEYS: Keys<Note> = { id: true, says: true, on: true, at: true, by: true, asks: true };
 const NEAR_KEYS: Keys<Near> = { side: true, to: true, by: true };
+const LINES_KEYS: Keys<Exclude<Lines, number>> = { upTo: true };
 const ARROW_KEYS: Keys<Arrow> = { from: true, to: true, does: true };
 const HAND_DOES: Readonly<Record<NonNullable<Hand["does"]>, true>> = {
   draws: true,
@@ -40,120 +53,6 @@ const HAND_DOES: Readonly<Record<NonNullable<Hand["does"]>, true>> = {
   thinks: true,
   waits: true,
 };
-
-function isPlainObject(value: unknown): value is Dict {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-  const proto: unknown = Object.getPrototypeOf(value);
-  return (
-    (proto === Object.prototype || proto === null) &&
-    Object.getOwnPropertySymbols(value).length === 0
-  );
-}
-
-function isPlainArray(value: unknown): value is readonly unknown[] {
-  return (
-    Array.isArray(value) &&
-    Object.getPrototypeOf(value) === Array.prototype &&
-    Object.keys(value).length === value.length &&
-    Object.getOwnPropertySymbols(value).length === 0
-  );
-}
-
-function checkList(
-  value: unknown,
-  max: number,
-  label: string,
-  each: (item: unknown) => string | undefined,
-): string | undefined {
-  if (!isPlainArray(value) || value.length > max) {
-    return label;
-  }
-  for (const item of value) {
-    const why = each(item);
-    if (why !== undefined) {
-      return why;
-    }
-  }
-  return undefined;
-}
-
-function optField(
-  obj: Dict,
-  key: string,
-  check: (value: unknown) => string | undefined,
-): string | undefined {
-  return Object.hasOwn(obj, key) ? check(obj[key]) : undefined;
-}
-
-function unknownKey(
-  obj: Dict,
-  allowed: Readonly<Record<string, true>>,
-  where: string,
-): string | undefined {
-  for (const key of Object.keys(obj)) {
-    if (!Object.hasOwn(allowed, key)) {
-      return `${where}: unknown field "${key}"`;
-    }
-  }
-  return undefined;
-}
-
-const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
-const hasBadChars = (text: string): boolean => text.includes("\0") || LONE.test(text);
-
-function checkId(label: string, value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length === 0 || value.length > MAX_NAME) {
-    return `${label} must be a text of 1 to ${MAX_NAME} letters`;
-  }
-  return isOneLine(value) && !hasBadChars(value) ? undefined : `${label} must be one clean line`;
-}
-
-function checkFreeText(label: string, value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length > MAX_WORDS) {
-    return `${label} must be a text of at most ${MAX_WORDS} letters`;
-  }
-  return hasBadChars(value) ? `${label} can't hold a null byte or a broken letter` : undefined;
-}
-
-function checkBoxName(label: string, value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length > MAX_NAME || hasBadChars(value)) {
-    return `${label} must be a name of at most ${MAX_NAME} letters`;
-  }
-  const why = wrongName(value);
-  return why === undefined ? undefined : `${label}: ${why}`;
-}
-
-function checkAddress(label: string, value: unknown, allowEmpty = false): string | undefined {
-  if (typeof value !== "string") {
-    return `${label} must be an address`;
-  }
-  if (value === "") {
-    return allowEmpty ? undefined : `${label} can't be empty`;
-  }
-  const parts = value.split(".");
-  if (parts.length > (allowEmpty ? 99 : 100)) {
-    return `${label}: a drawing is at most 100 levels deep`;
-  }
-  for (const part of parts) {
-    const why = checkBoxName(label, part);
-    if (why !== undefined) {
-      return why;
-    }
-  }
-  return undefined;
-}
-
-const checkCoord = (label: string, v: unknown): string | undefined =>
-  typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= MAX_COORD
-    ? undefined
-    : `${label} must be a finite number within ${MAX_COORD}`;
-
-const checkPoint = (label: string, v: unknown): string | undefined =>
-  !isPlainArray(v) || v.length !== 2
-    ? `${label} must be [x, y]`
-    : (checkCoord(`${label}[0]`, v[0]) ?? checkCoord(`${label}[1]`, v[1]));
 
 function checkDraft(value: unknown): string | undefined {
   if (!isPlainArray(value) || value.length !== 4) {
@@ -170,11 +69,36 @@ function checkDraft(value: unknown): string | undefined {
     : "draft size can't be below 0";
 }
 
+/** Two points, and the words beside them. */
+function checkSpan(value: unknown): string | undefined {
+  if (!isPlainArray(value) || value.length < 4 || value.length > 5) {
+    return "a line must be [x, y, toX, toY], and maybe its words";
+  }
+  const [from, to, says = ""] = [value.slice(0, 2), value.slice(2, 4), value[4]];
+  return (
+    checkPoint("line", from) ??
+    checkPoint("line", to) ??
+    // It can be only a length, without any words.
+    (says === "" ? undefined : checkId("the words of a line", says))
+  );
+}
+
+const checkState = (v: unknown): string | undefined =>
+  typeof v === "string" && v.length <= MAX_NAME && !hasBadChars(v)
+    ? wrongState(v)
+    : `onlyIn must be a state name of at most ${MAX_NAME} letters`;
+
 const checkTrue = (label: string, v: unknown): string | undefined =>
   v === true ? undefined : `${label} can only be true`;
 
 const checkPositiveSize = (word: string, v: unknown): string | undefined =>
   typeof v === "number" ? wrongSize(word, v) : `${word} must be a number`;
+
+/** So many, or up to so many. */
+const checkLines = (v: unknown): string | undefined =>
+  isPlainObject(v)
+    ? (unknownKey(v, LINES_KEYS, "lines") ?? checkPositiveSize("lines", v["upTo"]))
+    : checkPositiveSize("lines", v);
 
 const checkTurned = (v: unknown): string | undefined =>
   typeof v !== "number" || !Number.isInteger(v) || v === 0
@@ -221,13 +145,18 @@ const FACT_CHECKS: {
       ? undefined
       : `unknown kind "${String(v)}"`,
   words: (v) => checkFreeText("words", v),
+  example: (v) => checkTrue("example", v),
   row: (v) => checkTrue("row", v),
   wide: (v) => checkPositiveSize("wide", v),
   high: (v) => checkPositiveSize("high", v),
+  lines: checkLines,
   thick: (v) => checkPositiveSize("thick", v),
   rest: (v) => checkTrue("rest", v),
   many: (v) => checkTrue("many", v),
-  scrolls: (v) => checkTrue("scrolls", v),
+  scrolls: (v) =>
+    v === "from the end" || v === true ? undefined : 'scrolls can only be true or "from the end"',
+  on: (v) => checkTrue("on", v),
+  disabled: (v) => checkTrue("disabled", v),
   over: (v) => checkAddress("over", v),
   at: (v) =>
     typeof v === "string" && (PLACES as readonly string[]).includes(v)
@@ -237,9 +166,11 @@ const FACT_CHECKS: {
   turned: checkTurned,
   same: (v) => checkAddress("same", v),
   onlyIn: (v) =>
-    typeof v === "string" && v.length <= MAX_NAME && !hasBadChars(v)
-      ? wrongState(v)
-      : `onlyIn must be a state name of at most ${MAX_NAME} letters`,
+    isPlainArray(v)
+      ? v.length < 2
+        ? "onlyIn as a list needs at least 2 states"
+        : checkList(v, MAX_NOT, `onlyIn can list at most ${MAX_NOT} states`, checkState)
+      : checkState(v),
 };
 
 function checkFactsObject(obj: Dict, skipBoxKeys = false): string | undefined {
@@ -469,6 +400,10 @@ function checkSentInner(value: unknown): string | undefined {
   if (typeof at !== "number" || !Number.isSafeInteger(at) || at < 0) {
     return "at must be a whole number from 0 on";
   }
+  const whole = optField(value, "whole", (v) => checkTrue("whole", v));
+  if (whole !== undefined) {
+    return whole;
+  }
   return checkChangesPayload(
     value["changes"],
     value["beside"],
@@ -488,6 +423,8 @@ const HAND_CHECKS: {
       ? undefined
       : `unknown hand action "${String(v)}"`,
   draft: checkDraft,
+  lines: (v) =>
+    checkList(v, MAX_LINES, `lines must be a list of at most ${MAX_LINES} lines`, checkSpan),
   words: (v) => checkFreeText("hand.words", v),
 };
 

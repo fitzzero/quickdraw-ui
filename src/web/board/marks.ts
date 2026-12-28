@@ -1,29 +1,46 @@
 // Everything that one sees over the pages, and what a hand is about to do.
 import type { Letters } from "#skin/skin";
-import { seenRect } from "#web/board/aim";
+import { dotAt, seenRect } from "#web/board/aim";
 import type { Field } from "#web/board/field";
 import { faded } from "#web/board/ink";
+import { markArrows } from "#web/board/mark-arrows";
 import { markPages } from "#web/board/mark-pages";
-import { markPicked } from "#web/board/mark-picked";
 import { markSentences } from "#web/board/mark-sentences";
+import { markLogic, markSeveral } from "#web/board/mark-several";
 import type { Over } from "#web/board/over";
 import type { Surface } from "#web/board/surface";
 
-export function mark(over: Over, surface: Surface, field: Field, words: Letters): void {
-  const { act, hovered, picked } = surface;
+export { markAside } from "#web/board/mark-aside";
+
+export function mark(
+  over: Over,
+  surface: Surface,
+  field: Pick<Field, "isAt">,
+  words: Letters,
+): void {
+  const { showing, hovered, names } = surface;
+  surface.library?.mark(over, words);
   markPages(over, surface, words);
   markSentences(over, surface, field);
+  markArrows(over, surface, field, words);
   const { hand } = over.tint;
-  for (const { box, page } of act?.ghosts ?? []) {
-    const rect = box === undefined ? undefined : seenRect(surface, box);
-    if (rect && box !== page) {
+  for (const { box, page } of showing?.ghosts ?? []) {
+    const rect = box?.includes(".") ? seenRect(surface, box, page) : undefined;
+    if (rect) {
       over.box(rect, { edge: hand, fill: faded(hand, 0.14), line: 2, round: 7 * over.view.zoom });
     }
   }
-  const under = hovered && hovered !== picked ? seenRect(surface, hovered) : undefined;
+  const under = hovered && !names.includes(hovered) ? seenRect(surface, hovered) : undefined;
   if (under) {
     over.ring(under, 2);
   }
-  markPicked(over, surface);
-  act?.show(over);
+  markSeveral(over, surface);
+  markLogic(over, surface, words);
+  const dot = dotAt(surface);
+  if (dot) {
+    const size = surface.dot / 2;
+    const rect = { x: dot[0] - size / 2, y: dot[1] - size / 2, wide: size, high: size };
+    over.patch(rect, { fill: hand, round: size });
+  }
+  showing?.show(over);
 }

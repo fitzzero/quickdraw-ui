@@ -3,6 +3,7 @@ import {
   MAX_CHANGES,
   MAX_COORD,
   MAX_DOES,
+  MAX_LINES,
   MAX_NAME,
   MAX_NOTES,
   MAX_PLACES,
@@ -167,6 +168,23 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
     expect(wrongHand(JSON.parse('{"__proto__":{}}'))).toBeDefined();
   });
 
+  it("knows a stroke that is all or nothing, and does none of it when a part can't be done", () => {
+    expect(wrongSent({ ...baseSent(), whole: true })).toBeUndefined();
+    expect(wrongSent({ ...baseSent(), whole: false })).toBe("whole can only be true");
+    const changes = [
+      { do: "add", into: "Home", box: { name: "One" } },
+      { do: "remove", box: "Home.Nobody" },
+    ] as const;
+    for (const whole of [true, undefined]) {
+      const room = new Room({ n: 0, text: "Home: screen, 390 x 844\n", beside: {} });
+      const sent = { id: "s1", page: "p1", at: 0, changes, ...(whole && { whole }) };
+      const { stroke, wrong } = room.take(sent, { id: "ada", name: "Ada" });
+      expect(wrong).toEqual(['no box is called "Home.Nobody"']);
+      expect(stroke === undefined).toBe(whole === true);
+      expect(room.n).toBe(whole ? 0 : 1);
+    }
+  });
+
   it("refuses all 28+ crooked fact, address, hole, and limit shapes", () => {
     const crooked: readonly unknown[] = [
       // Missing or invalid top-level fields
@@ -208,6 +226,7 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
       baseSent([{ do: "set", box: "Home", facts: { rest: 1 as unknown as true } }]),
       baseSent([{ do: "set", box: "Home", facts: { many: "yes" as unknown as true } }]),
       baseSent([{ do: "set", box: "Home", facts: { scrolls: null as unknown as true } }]),
+      baseSent([{ do: "set", box: "Home", facts: { scrolls: "from the top" as unknown as true } }]),
       baseSent([{ do: "set", box: "Home", facts: { wide: undefined } as unknown as Facts }]),
       baseSent([
         {
@@ -362,9 +381,32 @@ describe("wrongSent and wrongHand on crooked inputs", () => {
         box: "Home.Title",
         does: "types",
         draft: [10, 20, 100, 40],
+        lines: [
+          [0, 0.5, 0, 844],
+          [390, 20, 480, 20, "90"],
+          [0, 0, 88, 0, ""],
+        ],
         words: "Chats",
       }),
     ).toBeUndefined();
+    const line = [0, 0, 10, 0] as const;
+    expect(wrongHand({ lines: Array.from({ length: MAX_LINES }, () => line) })).toBeUndefined();
+    for (const lines of [
+      Array.from({ length: MAX_LINES + 1 }, () => line),
+      ...[
+        [0, 0, 10],
+        [0, 0, 10, Number.NaN],
+        [0, 0, 10, MAX_COORD + 1],
+        [0, 0, 10, 0, 90],
+      ],
+      ...[
+        [0, 0, 10, 0, "one\ntwo"],
+        [0, 0, 10, 0, "x".repeat(MAX_NAME + 1)],
+        [0, 0, 1, 0, "", 1],
+      ],
+    ].map((one, k) => (k === 0 ? one : [one]))) {
+      expect(wrongHand({ lines }), JSON.stringify(lines)).toBeDefined();
+    }
     expect(wrongHand({ does: "flies" })).toBeDefined();
     expect(wrongHand({ draft: [0, 0, -5, 10] })).toBeDefined();
     expect(wrongHand({ at: [10] })).toBeDefined();
@@ -612,10 +654,12 @@ function randomFactsCandidate(
     [0.15, () => ({ row: rng.pick(flags) })],
     [0.15, () => ({ rest: rng.pick(flags) })],
     [0.15, () => ({ many: rng.pick(flags) })],
-    [0.15, () => ({ scrolls: rng.pick(flags) })],
+    [0.15, () => ({ scrolls: rng.pick([...flags, "from the end"]) })],
     [0.25, () => ({ wide: rng.pick(sizes) })],
     [0.25, () => ({ high: rng.pick(sizes) })],
     [0.15, () => ({ thick: rng.pick(sizes) })],
+    [0.1, () => ({ kind: "field", lines: rng.pick(sizes) })],
+    [0.1, () => ({ kind: "field", lines: { upTo: rng.pick(sizes) } })],
     [0.15, () => ({ at: rng.pick(places) })],
     [0.15, () => ({ over: rng.pick(pool) })],
     [0.12, () => ({ same: rng.pick(pool) })],
@@ -668,8 +712,8 @@ function randomChangeCandidate(rng: Rng, paths: readonly string[], crooked: bool
     ...(crooked ? [{ after: "A", before: "B" }] : []),
   ];
   const notPool = crooked
-    ? ["wide", "high", "row", "name", "unknown"]
-    : ["wide", "high", "row", "rest", "over", "near"];
+    ? ["wide", "high", "lines", "row", "name", "unknown"]
+    : ["wide", "high", "lines", "row", "rest", "over", "near"];
   const doesPool = crooked
     ? ["", "opens", "bad\u2028line", " trim "]
     : ["", "opens", "a -> b: c", 'says "hi"'];

@@ -18,12 +18,13 @@ export default drawing({
     }),
     List: column.rest.scrolls({
       Chat: row.many.high(72)({
-        Name: text.rest,
+        Face: picture.wide(40).high(40).onlyIn("with faces"),
+        Name: text("Ada").example.rest,
         Online: picture.at("middle").onlyIn("online"),
       }),
       Hint: text("No chats yet.").at("middle").onlyIn("empty"),
     }),
-    Draft: field("Write a message"),
+    Draft: field("Write a message").linesUpTo(5),
     Ask: column.wide(300).over("Chats").at("middle")({
       Topic: field("Chat title"),
       Create: button("Create").to("Ask", "closes"),

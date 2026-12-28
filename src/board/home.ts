@@ -2,17 +2,17 @@
 import { entryAt, isIn } from "#bones/address";
 import { isUndrawn } from "#bones/names";
 import type { Way } from "#bones/place";
-import type { Facts, Kind } from "#bones/tree";
+import { type Facts, isPart, type Kind } from "#bones/tree";
 import {
   cellAt,
   insideOf,
+  isShort,
   type Kid,
   kidsOf,
   type Laid,
-  leastOf,
   pathOf,
   rectOf,
-  stateOf,
+  stateAt,
 } from "#board/lay";
 import type { Carry } from "#board/reading";
 import {
@@ -68,18 +68,21 @@ export function homeAt(laid: Laid, at: number, way = cellAt(laid.page, at).along
       gap,
       canGrow: grows(laid, cell, other(cell.along)),
     },
-    isEndless: cell.box.scrolls === true || grows(laid, cell, cell.along),
-    over: cell.up < 0 && cell.along === 1 ? high - (leastOf(cell.box).high || high) : 0,
+    isEndless: hasNoEnd(laid, cell, cell.along),
+    over: cell.up < 0 && cell.along === 1 ? high - (laid.least.high || high) : 0,
   };
 }
+/** Whether its room has no end in this direction. Then nobody in it can take the rest of that. */
+export const hasNoEnd = (laid: Laid, cell: Cell, way: Way): boolean =>
+  cell.box.scrolls !== undefined || grows(laid, cell, way);
 /**
  * Whether it's only as big in this direction as what is in it. In a row, a box is as high as the row. So that
  * depends on the row, and on whether somebody else in there holds it that high.
  */
 function grows(laid: Laid, { at, up, size: own, sits, box }: Cell, way: Way): boolean {
   if (up < 0) {
-    // A page has a size. Only a part that others use can go without a height.
-    return way === 1 && leastOf(box).high === 0;
+    // A page has a size. Only a part that others use, or one of a back end, can go without one.
+    return way === 0 ? isPart(box.kind) && own[0] < 0 : isShort(laid);
   }
   if (own[way] >= 0) {
     return false;
@@ -127,15 +130,26 @@ export function slotIn(
   return { inner, along, gap, before, after, isTaken, isEndless, over, canGrow };
 }
 
-/** In a box that shows a state, whatever a hand does is meant for that state. */
-export function stateIn({ page }: Laid, { cell }: Pick<Home, "cell">): Facts {
-  const onlyIn = stateOf(page, cell.at);
+/**
+ * In a box that shows a state, whatever a hand does is meant for that state. `from` is where a box was before. One that
+ * only gets another place in there keeps its own.
+ */
+export function stateIn(
+  { tree, part }: Laid,
+  { cell, path }: Pick<Home, "cell" | "path">,
+  from = "",
+): Facts {
+  const was = entryAt(tree, from);
+  const onlyIn = was?.parent?.path === path ? was.box.onlyIn : stateAt(part, cell.at);
   return onlyIn === undefined ? {} : { onlyIn };
 }
 
 const NEVER = new Set<Kind | undefined>(["title", "text", "picture", "field", "toggle", "model"]);
 /** Whether others can stand in a box: in whatever says nothing itself. A card can be a button and hold some. */
-export function canHold({ box: { kind, words, same }, holds: isFull }: Cell): boolean {
+export function canHold({
+  box: { kind, words, same },
+  holds: isFull,
+}: Pick<Cell, "box" | "holds">): boolean {
   const isPressed = kind === "button" || kind === "link";
   return same === undefined && words === undefined && !NEVER.has(kind) && (!isPressed || isFull);
 }

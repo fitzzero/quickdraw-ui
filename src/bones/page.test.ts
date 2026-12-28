@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { change } from "#bones/change";
+import { change } from "#bones/lines";
 import { PAGE } from "#bones/page";
 import { readText } from "#bones/text";
 
 it("says the same as the page of the language", () => {
-  const language = readFileSync("glance/LANGUAGE.md", "utf8");
+  const language = readFileSync("docs/short-text.md", "utf8");
   const shown = [...language.matchAll(/^```\n([\s\S]*?)^```$/gm)].map(([, block]) => block);
   expect(PAGE).toBe(shown.join("\nTo change a drawing, send small changes, one a line:\n\n"));
 });
@@ -38,6 +38,7 @@ Shop: screen
     "new Totals: row, with 2 boxes in it, in Shop",
     "new Print: button, in Confirm, after Question",
     "Confirm is now at the top level, after Shop",
+    "new Confirm: same as Confirm, in Panel",
     "new arrow Save -> Confirm: closes",
   ]);
 });

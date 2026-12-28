@@ -1,13 +1,58 @@
 // What an app downloads that only shows pages.
-import { build } from "esbuild";
-import { expect, it } from "vitest";
+import { build, type Plugin } from "esbuild";
+import { expect, it, vi } from "vitest";
 
-it("loads nothing of a board", async () => {
+// Each of these reads some hundred files.
+vi.setConfig({ testTimeout: 60_000 });
+
+/** All files that end up in it. What it only asks for later, with `import()`, isn't among them. */
+async function loadedBy(file: string): Promise<readonly string[]> {
   const { metafile } = await build({
-    ...{ entryPoints: ["src/web/index.ts"], bundle: true, format: "esm", target: "es2022" },
-    ...{ write: false, metafile: true },
+    ...{ entryPoints: [file], bundle: true, format: "esm", target: "es2022" },
+    ...{ write: false, metafile: true, plugins: [withoutLater] },
   });
-  const files = Object.keys(metafile.inputs);
+  return Object.keys(metafile.inputs);
+}
+const withoutLater: Plugin = {
+  name: "without what comes later",
+  setup: ({ onResolve }) =>
+    onResolve({ filter: /./ }, ({ kind, path }) =>
+      kind === "dynamic-import" ? { path, external: true } : undefined,
+    ),
+};
+it("does nothing with a browser before somebody calls it, because a server loads the same files", async () => {
+  const parts = await Promise.all([
+    import("@fitzzero/quickdraw-ui/web"),
+    import("@fitzzero/quickdraw-ui/web/board"),
+    import("@fitzzero/quickdraw-ui/web/letters"),
+    import("@fitzzero/quickdraw-ui/web/try"),
+    import("@fitzzero/quickdraw-ui/web/lab"),
+    import("@fitzzero/quickdraw-ui/lab"),
+  ]);
+  expect(parts.map((part) => Object.keys(part).length > 0)).not.toContain(false);
+});
+it("loads nothing of a board", async () => {
+  const files = await loadedBy("src/web/index.ts");
   expect(files).toContain("src/web/painter.ts");
-  expect(files.filter((path) => path.includes("board"))).toEqual([]);
+  expect(files.filter((path) => path.includes("board") || path.includes("letters"))).toEqual([]);
+});
+it("a board only asks for what runs a page once somebody wants to try one", async () => {
+  const files = await loadedBy("src/web/board/index.ts");
+  expect(files).toContain("src/web/board/trying.ts");
+  expect(files.filter((path) => /web\/(try|play|twin)/.test(path))).toEqual([]);
+  expect(await loadedBy("src/web/try.ts")).toContain("src/web/play.ts");
+});
+it("loads nothing of a look with more than flat colors, while a page only has the bones", async () => {
+  const files = await loadedBy("demo/chats/main.ts");
+  expect(files).toEqual(expect.arrayContaining(["src/skin/bones.ts", "src/web/play.ts"]));
+  expect(files.filter((path) => /^src\/(flesh|solid)/.test(path))).toEqual([]);
+  expect(await loadedBy("garden/office.ts")).toContain("src/flesh/shader.ts");
+});
+it("loads nothing for things with a thickness, while its look has none", async () => {
+  const [flat, solid] = await Promise.all([
+    loadedBy("garden/office.ts"),
+    loadedBy("garden/quickdraw.ts"),
+  ]);
+  expect(flat.filter((path) => path.startsWith("src/solid"))).toEqual([]);
+  expect(solid).toContain("src/solid/shader.ts");
 });

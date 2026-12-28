@@ -4,18 +4,31 @@ import {
   column,
   drawing,
   each,
+  field,
   fill,
   type Filled,
   link,
+  picture,
   row,
   same,
   screen,
   service,
   text,
   title,
+  toggle,
 } from "#draw/index";
-import { canPress, givenTo, handsOf, newPart, type Part, rowsOf, take } from "#engine/given";
-import { type Cells, prepare } from "#engine/page";
+import {
+  canPress,
+  givenTo,
+  handsOf,
+  isOff,
+  isOn,
+  newPart,
+  type Part,
+  rowsOf,
+  take,
+} from "#engine/given";
+import { type Cell, type Cells, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 
 function partOf({ drawing: tree, screen: address, values }: Filled): Part {
@@ -158,6 +171,76 @@ it("finds the values of a part used again in its own object", () => {
   ]);
 });
 
+it("never says an example, whatever code gives", () => {
+  const team = drawing({
+    Team: screen({
+      Who: text("Ada").example,
+      Send: button("Send 3 files").example,
+      Role: text("Warden"),
+    }),
+  });
+  const says = (given: unknown): readonly string[] => {
+    const part = newPart(prepare(team, "Team", bones));
+    take(part, given);
+    return seen(part);
+  };
+  const Send = { onPress: nothing, says: "Send it" };
+  expect(says({ Who: "Ben", Send })).toEqual([
+    ...["Team", "Who: Ben", "Send: Send it", "Role: Warden"],
+  ]);
+  // The compiler asks for the words. Whoever leaves them out all the same shows nothing there.
+  for (const given of [undefined, {}, { Who: undefined, Send: nothing }]) {
+    expect(says(given)).toEqual(["Team", "Who", "Send", "Role: Warden"]);
+  }
+});
+
+it("shows a part used again when code says the state of that part", () => {
+  const game = drawing({
+    Desk: screen({
+      World: column.onlyIn("playing")({ Score: text }),
+      Failed: text("It didn't load.").onlyIn("failed"),
+    }),
+    Phone: screen({ World: same("Desk.World"), Failed: same("Desk.Failed") }),
+    // It repeats one that repeats another one, and that one says the state.
+    Watch: screen({ World: same("Phone.World") }),
+  });
+  const World = { Score: "12" };
+  const all = ["World", "Score: 12"];
+  expect(seen(partOf(fill(game, "Phone", { is: "playing", World })))).toEqual(["Phone", ...all]);
+  expect(seen(partOf(fill(game, "Phone", { is: "failed", World: undefined })))).toEqual([
+    "Phone",
+    "Failed: It didn't load.",
+  ]);
+  expect(seen(partOf(fill(game, "Phone", { is: null, World })))).toEqual(["Phone"]);
+  expect(seen(partOf(fill(game, "Watch", { is: "playing", World })))).toEqual(["Watch", ...all]);
+  expect(seen(partOf(fill(game, "Watch", { is: null, World })))).toEqual(["Watch"]);
+});
+
+it("opens and closes a borrowed dialog, and it lies over the page that borrows it", () => {
+  const chat = drawing({
+    Desk: screen({
+      Places: column({ Home: link("Home") }),
+      Menu: column.over("Places")({ Leave: button("Leave") }),
+      Confirm: column.over("Desk").at("middle")({ Yes: button("Yes") }),
+    }),
+    Phone: screen({
+      Side: same("Desk.Places"),
+      Menu: same("Desk.Menu"),
+      Confirm: same("Desk.Confirm"),
+    }),
+  });
+  const shown = (Confirm: { readonly Yes: () => void } | null): Part =>
+    partOf(fill(chat, "Phone", { Side: { Home: "/" }, Menu: null, Confirm }));
+  expect(seen(shown(null))).toEqual(["Phone", "Side", "Home: Home"]);
+  const { list, isThere } = shown({ Yes: nothing });
+  const [confirm, menu] = ["Confirm", "Menu"].map((name) =>
+    list.cells.find(({ box }) => box.name === name),
+  ) as [Cell, Cell];
+  expect([isThere[confirm.at], confirm.up, confirm.isDialog]).toEqual([true, 0, true]);
+  // What the menu lies over is borrowed as well, so it lies over that here.
+  expect(list.cells[menu.up]?.box.name).toBe("Side");
+});
+
 it("asks the box that something is written in, not only the one it lies over", () => {
   const map = drawing({
     Home: screen({
@@ -185,12 +268,78 @@ it("reads a single value as what it means for a box that can be used", () => {
   expect(handsOf(nothing)).toEqual({ onPress: nothing });
   expect(handsOf(null)).toEqual({ onPress: null });
   expect(handsOf("/home")).toEqual({ to: "/home" });
-  const field = { value: "Hi", onType: nothing };
-  expect(handsOf(field)).toBe(field);
+  const name = { value: "Hi", onType: nothing };
+  expect(handsOf(name)).toBe(name);
   expect(handsOf(undefined)).toEqual({});
 });
 
 it("knows whether something can be pressed", () => {
   const some = [nothing, { onPress: nothing }, null, { onPress: null }, undefined];
   expect(some.map(canPress)).toEqual([true, true, false, false, true]);
+});
+
+it("lets code count more than the drawing, for whether something can be used, and is on", () => {
+  const all = drawing({
+    Home: screen({
+      Save: button("Save"),
+      Dead: button("Dead").disabled,
+      Trips: link("Trips").disabled,
+      Name: field("Name").disabled,
+      Find: field("Find"),
+      Dark: toggle("Dark").on.disabled,
+      Tab: button("Tab").on,
+      Icon: button.disabled,
+      Hint: text("Hi"),
+    }),
+  });
+  const { cells } = prepare(all, "Home", bones);
+  const cell = (name: string): Cell => cells.find(({ box }) => box.name === name) as Cell;
+  const is = (name: string, given?: unknown): readonly [isOff: boolean, isOn: boolean] => [
+    isOff(cell(name), given),
+    isOn(cell(name), given),
+  ];
+  const [go, off, live] = [(): void => undefined, [true, false], [false, false]];
+  expect(is("Save")).toEqual(live);
+  expect(is("Save", null)).toEqual(off);
+  for (const name of ["Dead", "Trips", "Name", "Icon"]) {
+    expect(is(name), name).toEqual(off);
+  }
+  expect(is("Dark")).toEqual([true, true]);
+  // As soon as code gives it something to do, it isn't dead any more.
+  expect(is("Dead", go)).toEqual(live);
+  expect(is("Trips", "/trips")).toEqual(live);
+  expect(is("Name", { value: "", onType: go })).toEqual(live);
+  expect(is("Dark", { on: false, onToggle: go })).toEqual(live);
+  // Code can turn a field off as well, whatever stands in it.
+  expect(is("Find", { value: "", onType: go })).toEqual(live);
+  for (const name of ["Find", "Name"]) {
+    expect(is(name, { value: "Ada", onType: null, onEnter: go }), name).toEqual(off);
+  }
+  // Its words alone are nothing to do.
+  expect(is("Icon", { says: "Save" })).toEqual(off);
+  expect(is("Icon", "Save")).toEqual(off);
+  // For a tab, the drawing says it, unless code does.
+  expect(is("Tab", go)).toEqual([false, true]);
+  expect(is("Tab", { onPress: go, on: false })).toEqual(live);
+  expect(is("Save", { onPress: go, on: true })).toEqual([false, true]);
+  expect(is("Hint", null)).toEqual(live);
+});
+
+it("shows a box with two states only when both of them hold", () => {
+  const wait = drawing({
+    Home: screen.states({
+      loading: {
+        Spinner: picture,
+        Slow: text("Taking longer").onlyIn("slow"),
+      },
+      ready: { Done: text("Here").onlyIn("online").onlyIn("paid") },
+    }),
+  });
+  const shown = (is: readonly ("loading" | "slow" | "ready" | "online" | "paid")[] | null) =>
+    seen(partOf(fill(wait, "Home", { is })));
+  expect(shown(["loading"])).toEqual(["Home", "Spinner"]);
+  expect(shown(["slow"])).toEqual(["Home"]);
+  expect(shown(["loading", "slow"])).toEqual(["Home", "Spinner", "Slow: Taking longer"]);
+  expect(shown(["ready", "online"])).toEqual(["Home"]);
+  expect(shown(["ready", "online", "paid"])).toEqual(["Home", "Done: Here"]);
 });

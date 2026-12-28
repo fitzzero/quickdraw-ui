@@ -12,6 +12,10 @@ import type {
 
 /** What a box starts with. A "part" repeats another box. */
 type Start = Kind | "box" | "row" | "column" | "part";
+/** What can be on. */
+type Turning = "button" | "link" | "toggle";
+/** What shows words. */
+type Speaking = "title" | "text" | "field" | Turning;
 
 declare const drawn: unique symbol;
 /** What the types know about a box: its start, facts such as "to Ask", and what is inside it. */
@@ -45,15 +49,17 @@ declare class Quiet {
 interface Words<K extends Start, F extends string, H extends boolean>
   extends Quiet, Drawn<K, F, Readonly<Record<never, never>>> {
   /** It takes all the room the others leave. */
-  readonly rest: Next<K, F, H>;
+  readonly rest: Next<K, F | "rest", H>;
   /** One is drawn, any number can be there. */
   readonly many: Next<K, F | "many", H>;
-  /** It can hold more than fits. */
-  readonly scrolls: Next<K, F, H>;
+  /** It can hold more than fits, and opens at its first entry. */
+  readonly scrolls: Next<K, F | "scrolls", H>;
+  /** The same, but it opens at its last entry, such as the newest message of a chat. */
+  readonly scrollsFromTheEnd: Next<K, F | "scrolls", H>;
   /** How wide it is. Without it, a box fills its column. In a row it's as wide as its content. */
-  wide(size: number): Next<K, F, H>;
+  wide(size: number): Next<K, F | "wide", H>;
   /** How high it is. Without it, a box fills its row. In a column it's as high as its content. */
-  high(size: number): Next<K, F, H>;
+  high(size: number): Next<K, F | "high", H>;
   /** It's a solid slab, this thick. */
   thick(size: number): Next<K, F, H>;
   /** It lies on another box, takes no room and covers it. A size or `at` makes it smaller. */
@@ -62,7 +68,7 @@ interface Words<K extends Start, F extends string, H extends boolean>
    * It sits at this side. In each direction that it names it's only as big as its content:
    * `top` names one, `top left`, `top middle` and `middle` both.
    */
-  at(place: Place): Next<K, F, H>;
+  at<const P extends Place>(place: P): Next<K, F | `at ${P}`, H>;
   /** It stands behind another box, this far away. */
   behind<const A extends string>(box: A, distance?: number): Next<K, F | `near ${A}`, H>;
   /** It stands in front of another box, this far away. */
@@ -82,14 +88,57 @@ interface Words<K extends Start, F extends string, H extends boolean>
   /** An arrow to a box of this drawing: `.to("Ask", "opens")`. Where a link leads, code says. */
   to<const A extends string>(box: A, does?: string): Next<K, F | `to ${A}`, H>;
 }
+/** What can also follow a button, a link, a field or a toggle. */
+interface Usable<K extends Start, F extends string, H extends boolean> {
+  /** It's there, but nobody can use it. So code has nothing to give for it. */
+  readonly disabled: Next<K, F | "disabled", H>;
+}
+/** And what can follow a button, a link or a toggle. */
+interface Turned<K extends Start, F extends string, H extends boolean> {
+  /**
+   * A toggle that is on. Without this, it's off. For a button or a link: it's the one that somebody has chosen, such as
+   * the tab one is on. In a page, code can say something else.
+   */
+  readonly on: Next<K, F, H>;
+}
+/** What can also follow a field. A longer text needs more than one line. */
+interface Lined<F extends string, H extends boolean> {
+  /** It's always so many lines high. Whatever doesn't fit rolls in it. */
+  lines(count: number): Next<"field", F | "high", H>;
+  /** It's one line high at first, and grows up to so many while somebody writes. */
+  linesUpTo(most: number): Next<"field", F | "high", H>;
+}
 /** The chain after one more word. */
-type Next<K extends Start, F extends string, H extends boolean> = K extends "screen"
+type Next<K extends Start, F extends string, H extends boolean> = "says" extends F
+  ? K extends Speaking
+    ? Said<K, F, H>
+    : Chained<K, F, H>
+  : Chained<K, F, H>;
+/** It has words that the screen shows. */
+type Said<K extends Speaking, F extends string, H extends boolean> = Chained<K, F, H> &
+  Worded<K, F, H>;
+export interface Worded<K extends Speaking, F extends string, H extends boolean> {
+  /**
+   * These words are only an example, such as a name in a list. One sees them where somebody draws. In a page that runs,
+   * code gives the real ones.
+   */
+  readonly example: Next<K, Exclude<F, "says">, H>;
+}
+type Chained<K extends Start, F extends string, H extends boolean> = K extends "screen"
   ? Page<F>
   : H extends true
-    ? Holder<K, F>
+    ? K extends "field"
+      ? FieldWith<F>
+      : K extends Turning
+        ? ControlWith<K, F>
+        : Holder<K, F>
     : K extends "part"
       ? Part<F>
-      : Plain<K, F>;
+      : K extends "field"
+        ? PlainField<F>
+        : K extends Turning
+          ? Control<K, F>
+          : Plain<K, F>;
 
 interface Holds<K extends Start, F extends string> {
   /** What is inside, in its order. */
@@ -105,9 +154,9 @@ export interface Holder<K extends Start, F extends string = never>
 
 interface Turns<K extends Start, F extends string> {
   /** It holds boxes, from left to right. */
-  readonly row: Holder<K, F>;
+  readonly row: Next<K, F | "row", true>;
   /** It holds boxes, from top to bottom. */
-  readonly column: Holder<K, F>;
+  readonly column: Next<K, F, true>;
 }
 /**
  * A sentence in the place of what stands in the brackets. V is in it, because the compiler learns
@@ -125,13 +174,28 @@ export interface Plain<K extends Start, F extends string = never>
     nothing: V extends string ? Instead<V, NoWords<K>> : Instead<V, NoBoxes<K>>,
   ): V extends string ? Plain<K, F> : Drawn<K, F, V>;
 }
+/** A button, a link or a toggle that holds nothing, and one that holds boxes. */
+export interface Control<K extends Turning, F extends string>
+  extends Plain<K, F>, Usable<K, F, false>, Turned<K, F, false> {}
+export interface ControlWith<K extends Turning, F extends string>
+  extends Holder<K, F>, Usable<K, F, true>, Turned<K, F, true> {}
+/** The same for a field. That's never on, and it can have many lines. */
+export interface PlainField<F extends string>
+  extends Plain<"field", F>, Usable<"field", F, false>, Lined<F, false> {}
+export interface FieldWith<F extends string>
+  extends Holder<"field", F>, Usable<"field", F, true>, Lined<F, true> {}
+
 /** A kind, which can show words. */
 export interface Says<K extends Start> extends Words<K, never, false>, Turns<K, never> {
   /** What the screen says. Without words here, code gives them. */
   <const V extends string | Boxes>(
     words: V extends string ? V : Instead<V, NoBoxes<K>>,
-  ): V extends string ? Plain<K, "says"> : Drawn<K, never, V>;
+  ): V extends string ? Next<K, "says", false> : Drawn<K, never, V>;
 }
+/** The same for what somebody can use. */
+export interface SaysUsed<K extends Start> extends Says<K>, Usable<K, never, false> {}
+export interface SaysTurned<K extends Start> extends SaysUsed<K>, Turned<K, never, false> {}
+export interface SaysField extends SaysUsed<"field">, Lined<never, false> {}
 /** A part used again. */
 export interface Part<F extends string> extends Words<"part", F, false> {
   (nothing: typeof NOTHING_OWN): Part<F>;
@@ -140,7 +204,7 @@ export interface Part<F extends string> extends Words<"part", F, false> {
 export interface Page<F extends string = never>
   extends Words<"screen", F, true>, Holds<"screen", F> {
   /** What is inside goes from left to right. */
-  readonly row: Page<F>;
+  readonly row: Page<F | "row">;
 }
 /** A screen. */
 export interface Screen extends Words<"screen", never, true> {
@@ -151,7 +215,7 @@ export interface Screen extends Words<"screen", never, true> {
   /** What is inside in each of its states: `.states({ empty: { ... }, filled: { ... } })`. */
   states<const S extends States>(states: NoTwins<S>): Drawn<"screen", never, InStates<S>>;
   /** What is inside goes from left to right. */
-  readonly row: Page;
+  readonly row: Page<"row">;
 }
 
 /** Two boxes in one box need two names, also when they are never there at the same time. */

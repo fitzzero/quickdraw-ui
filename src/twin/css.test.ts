@@ -9,11 +9,13 @@ import {
   row,
   screen,
   text,
+  title,
   toggle,
 } from "#draw/index";
 import { type Page, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { colors, hands, sizes } from "#twin/css";
+import { SHOWS } from "#twin/shown";
 
 const all = drawing({
   Home: screen({
@@ -48,12 +50,46 @@ it("keeps sizes and colors apart, so nothing moves when the colors go", () => {
 it("leaves to the browser what only a browser can draw, also without the colors", () => {
   const always = hands(page);
   expect(always).toMatch(/:focus-visible\{outline-color:/);
-  expect(always).toMatch(/::selection\{background:/);
+  // Marked words get their color from the page. Older browsers need a rule for each element.
+  expect(always).toMatch(/^\.qd::selection\{background:/m);
+  expect(always).toMatch(/^@supports not [^{]+\{\.qd ::selection\{background:/m);
   expect(always).toMatch(/>\.v\{scrollbar-color:/);
   const { id } = page.cells.find(({ box: { name } }) => name === "Find") ?? {};
   expect(always).toContain(`.b${id}:focus-within{color:`);
   // A field that nobody types in is drawn by the engine.
   expect(always).not.toContain(`.b${id}{`);
+});
+
+it("shows a field that nobody can use wherever it says so, also with the focus", () => {
+  const form = drawing({
+    Home: screen({
+      Name: field("Name"),
+      Say: field("Say").lines(3),
+      // Where two share the rest, a field stands one step inside of its box.
+      Bar: row({ Find: field("Find").rest, Hint: text("Hi").rest }),
+    }),
+  });
+  const off = { fill: 0x111111ff, edge: 0x222222ff, ink: 0x333333ff };
+  const skin = { ...bones, kinds: { field: { ...bones.kinds.field, off } } };
+  const one = prepare(form, "Home", skin);
+  const idOf = (name: string): number | undefined =>
+    one.cells.find(({ box: { name: own } }) => own === name)?.id;
+  const is = ":is(:disabled,[aria-disabled=true])";
+  for (const [name, state, hint] of [
+    ["Name", is, `${is}::placeholder`],
+    ["Say", `:has(>${is})`, `:has(>${is}) ::placeholder`],
+    ["Find", `:has(>${is})`, `:has(>${is}) ::placeholder`],
+  ] as const) {
+    const me = `.b${idOf(name)}`;
+    const sheet = colors(one);
+    expect(sheet, name).toContain(
+      `${me}${state}{background:#111111ff;color:#333333ff;box-shadow:inset 0 0 0 1px #222222ff}`,
+    );
+    expect(sheet, name).toContain(`${me}${hint}{color:#333333ff}`);
+    // Then the browser draws the words by itself, also while the engine draws all others.
+    const typing = `${me}:focus-within`;
+    expect(hands(one), name).toContain(`${typing}${state},${typing}${hint}{color:#333333ff}`);
+  }
 });
 
 it("has no rule that makes a browser look at the whole page for each new row", () => {
@@ -71,10 +107,49 @@ it("lets the browser follow the rule for sizes of a drawing", () => {
   expect(rule("Note")).toContain("max-height:100%;flex:none;margin-top:auto");
 });
 
+it("lets a button and its like stand in the middle of a row, and fill the width of a column", () => {
+  for (const name of ["Find", "Dark"]) {
+    expect(ruleFor(page, name), name).toContain("align-self:center");
+    expect(ruleFor(page, name), name).toContain("max-height:100%");
+  }
+  expect(ruleFor(page, "Name")).toContain("align-self:stretch");
+  expect(ruleFor(page, "Ok")).toContain("align-self:stretch");
+});
+
 it("scrolls the way the boxes follow each other", () => {
   const rules = sizes(page);
-  expect(rules.match(/overflow:hidden auto/g)).toHaveLength(1);
-  expect(rules.match(/overflow:auto hidden/g)).toHaveLength(1);
+  // Both List and Note scroll down: Note lies on top without a scroller of its own.
+  expect(rules.match(/overflow:hidden auto;overscroll/g)).toHaveLength(2);
+  expect(rules.match(/overflow:auto hidden;overscroll/g)).toHaveLength(1);
+  // The player keeps what one sees in its place. A browser with a way of its own stays out of that.
+  expect(rules).toMatch(/overflow:hidden auto;[^}]*overflow-anchor:none/);
+  // And Chrome gives it a layer of its own, so it never shows old rows at a new place.
+  expect(rules).toMatch(/overflow:hidden auto;[^}]*will-change:scroll-position/);
+});
+
+it("lets a field grow by itself, and holds back its words at the last line", () => {
+  const notes = drawing({
+    Notes: screen({
+      Six: field("Six").lines(6),
+      Bar: row({ Say: field("Say").rest.linesUpTo(5), Go: button("Go").at("bottom") }),
+    }),
+  });
+  const long = prepare(notes, "Notes", bones);
+  const { padY, words } = long.cells.find(({ box: { name } }) => name === "Say")?.look ?? {};
+  // The box has the size, and the field in it all the room there.
+  const six = `height:${(padY ?? 0) * 2 + 6 * (words?.line ?? 0)}px`;
+  expect(ruleFor(long, "Six")).toContain(six);
+  expect(ruleFor(long, "Say")).not.toMatch(/padding|[; ]height/);
+  // On paper, it opens for all that stands in it.
+  const { id } = long.cells.find(({ box: { name } }) => name === "Six") ?? {};
+  const [rules, paper] = [sizes(long), `@media print{.b${id}{height:auto;min-${six}}}`];
+  expect(rules).toContain(paper);
+  const grows = `field-sizing:content;max-height:${(padY ?? 0) * 2 + 5 * (words?.line ?? 0)}px`;
+  expect(rules.match(/field-sizing:content;[^}]+/g)).toEqual([grows]);
+  // An empty one is one line high, however much its hint says.
+  expect(rules.match(/::placeholder\{white-space:nowrap\}/g)).toHaveLength(1);
+  // Words in the middle would jump with every new line.
+  expect(rules).not.toMatch(/>\.in\{[^}]*align-content/);
 });
 
 it("lets a whole page scroll", () => {
@@ -82,6 +157,39 @@ it("lets a whole page scroll", () => {
   // The last one counts. With `relative`, the page would be as high as everything in it.
   const places = [...ruleFor(long, "Long").matchAll(/position:(\w+)/g)].map(([, place]) => place);
   expect(places.at(-1)).toBe("absolute");
+});
+
+it("lays the edge of a picture over that, and says how its letter looks", () => {
+  const tree = drawing({
+    Home: screen({
+      Face: picture.wide(40).high(40),
+      Two: row({ Left: picture.rest, Right: picture.rest }),
+      Frame: picture.column({ Go: button("Go") }),
+    }),
+  });
+  const one = prepare(tree, "Home", bones);
+  const [rules, dyes] = [sizes(one), colors(one)];
+  const idOf = (name: string): number =>
+    one.cells.find(({ box: { name: own } }) => own === name)?.id ?? -1;
+  // A picture can only lie on its box when that has a place of its own. So the engine draws it later, too.
+  expect(ruleFor(one, "Face")).toMatch(/^position:relative;/);
+  expect(rules).toContain(
+    `.b${idOf("Face")}[data-letter]::before{font:${bones.words.weight} 17px/22px `,
+  );
+  expect(rules).toContain(`.b${idOf("Face")}::after{content:"";position:absolute;inset:0;`);
+  expect(rules).toMatch(new RegExp(`\\.b${idOf("Left")}>\\.in\\{[^}]*border-radius:inherit`));
+  expect(dyes).toMatch(new RegExp(`\\.b${idOf("Face")}::after\\{box-shadow:inset 0 0 0 1px`));
+  // Nothing stands behind it as soon as one sees it, also while the engine still waits for its own.
+  expect(dyes).toContain(`.qd ${SHOWS}{background:none!important}`);
+  expect(rules).toContain(`.qd ${SHOWS}::before{content:none}`);
+  // Without the sheet for colors, nobody sees it, but it's there for a hand.
+  expect(rules).toMatch(/\.qd img\{[^}]*opacity:0\}/);
+  expect(dyes).toContain(".qd img{opacity:1}");
+  // This one holds others, so it shows nothing itself.
+  expect(rules).not.toContain(`.b${idOf("Frame")}::after`);
+  // And a page without any picture says nothing about them.
+  const plain = prepare(drawing({ Home: screen({ Go: button("Go") }) }), "Home", bones);
+  expect(sizes(plain) + colors(plain)).not.toMatch(/img|data-letter|data-picture/);
 });
 
 it("shows that somebody holds down a row, but not while they press a button in it", () => {
@@ -94,5 +202,38 @@ it("shows that somebody holds down a row, but not while they press a button in i
   });
   const rules = colors(prepare(tree, "Home", bones));
   expect(rules.match(/\[data-press\]:active\{background:/g)).toHaveLength(1);
-  expect(rules.match(/\[data-press\]:active:not\(:has\(:active\)\)\{background:/g)).toHaveLength(1);
+  // A browser also calls the words active that somebody presses. So this says which boxes are meant.
+  expect(rules).toMatch(
+    /\[data-press\]:active:not\(:has\(:is\(button,[^)]*\):active\)\)\{background:/,
+  );
+});
+
+it("centers the lines of a text or title in the middle, and leaves one at the right alone", () => {
+  const tree = drawing({
+    Empty: screen({
+      Heading: title("This chat is gone").at("middle"),
+      Gone: text("This chat was deleted, or you are not a member of it").at("top middle"),
+      Right: text("Sent a moment ago").at("top right"),
+    }),
+  });
+  const empty = prepare(tree, "Empty", bones);
+  expect(ruleFor(empty, "Heading")).toContain("text-align:center");
+  expect(ruleFor(empty, "Gone")).toContain("text-align:center");
+  expect(ruleFor(empty, "Right")).not.toContain("text-align:center");
+});
+
+it("lets scrollers shrink inside a capped dialog, and treats a dialog's height as a limit", () => {
+  const tree = drawing({
+    Home: screen({
+      Ask: column.wide(320).high(480).over("Home").at("middle")({
+        Head: title("Choose"),
+        Choices: column.scrolls({ Item: text("One") }),
+        Done: button("Done"),
+      }),
+    }),
+  });
+  const ask = prepare(tree, "Home", bones);
+  expect(ruleFor(ask, "Ask")).toContain("max-height:min(480px,100%)");
+  expect(ruleFor(ask, "Ask")).not.toContain("height:480px");
+  expect(ruleFor(ask, "Choices")).toContain("flex:0 1 auto;min-height:0");
 });

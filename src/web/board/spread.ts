@@ -1,87 +1,90 @@
-// Puts the pages that can be seen into a picture. While somebody only moves the view, no page is drawn anew.
-// It gets another row in the table of places.
-import { end, type Rect } from "#board/rect";
-import { onPane, type Pane, type View } from "#board/view";
-import { Composer, type Scene } from "#engine/frame";
-import type { Part } from "#engine/given";
-import { type Drawn, drawPart } from "#engine/part";
-import type { Clip } from "#engine/places";
-import { shade } from "#web/board/shadow";
-import type { Sheet } from "#web/board/sheets";
+// Puts the pages that can be seen into a picture. While somebody only moves the view, no page is drawn anew. It gets
+// another row in the table of places.
+import { Composer } from "#engine/frame";
+import { type Drawn, drawPart, newDrawn } from "#engine/part";
+import { Shapes } from "#engine/shape";
+import type { Ink } from "#web/board/ink";
+import { placeCopies } from "#web/board/many";
 import type { Paint } from "#web/board/paint";
-import type { Writing } from "#web/board/writing";
+import { clipOf, heightsNow, inPane, type Seen } from "#web/board/seen";
+import { shade } from "#web/board/shadow";
+import type { Layer } from "#web/letters/blocks";
 
-export interface Seen {
-  readonly view: View;
-  readonly pane: Pane;
-  readonly sheets: readonly Sheet[];
-  /** Somebody zooms right now. Then nothing stands on whole pixels, or it would tremble. */
-  readonly isZooming: boolean;
-  /** Letters keep the pictures that they have, although those are for another zoom. */
-  readonly keepsLetters: boolean;
-}
-export class Spread implements Scene {
-  readonly composer = new Composer(this);
-  /** The number of the oldest picture of letters in it. */
-  oldest = 0;
-  private writing: Writing | undefined;
-  private paint: Paint | undefined;
-  private readonly sheetOf = new Map<Part, Sheet>();
+type Sheet = Seen["sheets"][number];
+export class Spread {
+  /** It only says where things are. Each page keeps its own shapes, and nothing scrolls on a board. */
+  readonly composer = new Composer({
+    drawnOf: newDrawn,
+    rowsOf: () => [],
+    scrolledTo: () => 0,
+  });
+  /** The first has the shadows of all pages that lie on the board. Whatever is lifted has one of its own. */
+  private readonly shadows = [new Shapes()];
+  /** Whatever was drawn with these letters and in these colors already. */
+  private readonly known = new WeakSet<Drawn>();
 
-  add(seen: Seen, paint: Paint, writing: Writing): void {
-    const { view, pane, sheets, isZooming } = seen;
-    const { composer, sheetOf } = this;
-    [this.paint, this.writing] = [paint, writing];
-    this.oldest = Number.POSITIVE_INFINITY;
-    sheetOf.clear();
+  /** The pages with their shadows, from back to front. */
+  layOut(seen: Seen, paint: Paint, ink: Ink): readonly Layer[] {
+    const { view, pane, sheets, isZooming, camera } = seen;
+    const depth = { aside: camera?.rise ?? 0, zoom: view.zoom };
+    const { composer } = this;
+    const { places } = composer;
     const { density } = paint;
     const clip = clipOf(pane, density);
-    const scale = view.zoom * density;
+    const onBoard = this.shadow(0);
+    const layers: Layer[] = [{ shapes: onBoard, place: 0 }];
+    let lifted = 0;
     for (const sheet of sheets) {
-      const { part } = sheet.glide;
-      const rect = inPane(sheet, view, pane);
-      if (isIn(rect, pane)) {
-        sheetOf.set(part, sheet);
-        // A page lies on the board, so it has a shadow.
-        shade(composer, rect, paint);
-        // At rest, a page begins on a whole pixel, and so do all lines and letters in it.
-        const [x, y] = [rect.x, rect.y].map((size) =>
-          isZooming ? size * density : Math.round(size * density),
-        ) as [number, number];
-        composer.add(part, { x, y, scale, clip, isMoving: isZooming });
+      const rect = inPane(sheet, seen);
+      if (!rect) {
+        continue;
       }
+      const { scale = 1, much = 1 } = sheet.picture ?? {};
+      const [left, top] = [rect.x * density, rect.y * density];
+      // From the side, all shadows lie on the board. Whatever is lifted is only drawn after the others.
+      const isOver = !camera && isLifted(sheet);
+      const shapes = isOver ? this.shadow(++lifted) : onBoard;
+      // A shadow counts in pixels of the window, and nobody sees whether it begins on a whole one of the screen.
+      shade(shapes, rect, places.add(left, top, density, clip, true, much), paint, depth);
+      if (isOver) {
+        layers.push({ shapes, place: 0 });
+      }
+      // At rest, a page begins on a whole pixel, and so do all lines and letters in it.
+      const [x, y] = isZooming ? [left, top] : [Math.round(left), Math.round(top)];
+      layers.push({
+        shapes: this.drawn(sheet, paint, ink, camera !== undefined),
+        place: places.count,
+        isPage: true,
+      });
+      const views = composer.place(sheet.glide.part, {
+        ...{ x, y, scale: view.zoom * density * scale, clip, isMoving: isZooming, much },
+      });
+      placeCopies(composer, sheet.glide, views);
     }
+    return layers;
   }
-
-  // --- what the composer asks
-
-  drawnOf(part: Part): Drawn {
-    const { sheetOf, paint, writing } = this;
-    const { drawn, glide, isHeld = false } = sheetOf.get(part) as Sheet;
-    if (paint && writing && (drawn.moves !== part.moves || drawn.since < writing.ink.gone())) {
-      const { ink } = writing;
-      [ink.goal, ink.isHeld] = [glide.goal.part, isHeld];
-      drawPart(part, paint.skin.paper, ink, drawn, -1);
+  private shadow(at: number): Shapes {
+    const shapes = this.shadows[at] ?? new Shapes();
+    this.shadows[at] = shapes;
+    shapes.clear();
+    return shapes;
+  }
+  /**
+   * The shapes of a page. They're made anew only when something in it has moved. And from the side, also when another box
+   * stands out now, because an arrow begins there. From the front, nobody sees that.
+   */
+  private drawn(sheet: Sheet, { skin }: Paint, ink: Ink, isAside: boolean): Shapes {
+    const { drawn: own, glide, isHeld, picture } = sheet;
+    const isOther = isAside && own.heights !== heightsNow(sheet);
+    if (isOther || own.moves !== glide.part.moves || !this.known.has(own)) {
+      ink.goal = glide.goal.part;
+      [ink.isHeld, ink.isQuiet] = [isHeld === true, picture !== undefined];
+      drawPart(glide.part, skin.paper, ink, own, -1, 0, heightsNow(sheet));
+      this.known.add(own);
     }
-    this.oldest = Math.min(this.oldest, drawn.since);
-    return drawn;
-  }
-  rowsOf(): readonly Part[] {
-    return [];
-  }
-  scrolledTo(): number {
-    return 0;
+    return own.shapes;
   }
 }
-export const clipOf = ({ wide, high }: Pane, density: number): Clip => ({
-  ...{ left: 0, top: 0, right: wide * density, bottom: high * density, round: 0 },
-});
-/** Where one sees a page right now. */
-function inPane({ glide, at }: Sheet, view: View, pane: Pane): Rect {
-  const [x, y] = onPane(view, pane, at);
-  const { w, h } = glide.part;
-  return { x, y, wide: (w[0] ?? 0) * view.zoom, high: (h[0] ?? 0) * view.zoom };
-}
-/** With its name above it. */
-const isIn = (rect: Rect, { wide, high }: Pane): boolean =>
-  rect.x < wide && rect.y < high && end(rect, 0) > 0 && end(rect, 1) > 0;
+/** It hangs on a hand or is on its way, and lies over the others meanwhile. */
+const isLifted = ({ isHeld, at, place }: Sheet): boolean =>
+  isHeld === true || at[0] !== place[0] || at[1] !== place[1];

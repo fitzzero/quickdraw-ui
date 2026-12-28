@@ -9,6 +9,8 @@ import Drawing from "./drawing";
 interface Person {
   readonly id: string;
   readonly group: string;
+  /** More about them, which can take several lines. */
+  readonly about?: string;
 }
 interface Group {
   readonly id: string;
@@ -21,6 +23,7 @@ interface State {
   readonly isMenu: boolean;
   /** How many dialogs are open. The second one comes from a button in the first. */
   readonly dialogs: number;
+  readonly isToast: boolean;
   /** What happened last. */
   readonly said: string;
 }
@@ -36,14 +39,15 @@ const without = (groups: readonly Group[], { id, group }: Person): readonly Grou
 const team: Screen<State> = {
   start: () => ({
     groups: [groupOf("Kitchen", "Ada Ben Cleo"), groupOf("Garden", "Dan Ella")],
-    ...{ code: "", isQuiet: false, isMenu: false, dialogs: 0, said: "Nothing yet" },
+    ...{ code: "", isQuiet: false, isMenu: false, dialogs: 0, isToast: false },
+    said: "Nothing yet",
   }),
   // The tests change the state by hand.
   follow: (set) => {
     Object.assign(window, { set });
     return () => undefined;
   },
-  show: ({ groups, code, isQuiet, isMenu, dialogs, said }, set) => {
+  show: ({ groups, code, isQuiet, isMenu, dialogs, isToast, said }, set) => {
     // Both of these know the code as it is right now. The rows don't run again when it changes.
     const MemberRow = (person: Person): Fill<typeof Drawing, "Member"> => {
       if (person.id === "Nobody") {
@@ -51,7 +55,7 @@ const team: Screen<State> = {
       }
       const say = (word: string): void => set(() => ({ said: `${word} ${person.id} ${code}` }));
       return {
-        Who: person.id,
+        Who: person.id + (person.about ?? ""),
         Remove: () => {
           say("Without");
           set((now) => ({ groups: without(now.groups, person) }));
@@ -76,6 +80,7 @@ const team: Screen<State> = {
       Rules: show(1),
       Paper: dialogs > 0 ? { More: show(2), onClose: show(0) } : null,
       "Fine print": dialogs > 1 ? { Agree: show(0), onClose: show(1) } : null,
+      Toast: isToast ? { Undo: () => set(() => ({ isToast: false, said: "Undone" })) } : null,
     });
   },
 };

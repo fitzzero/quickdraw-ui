@@ -8,6 +8,7 @@ import {
   fill,
   type Filled,
   link,
+  picture,
   row,
   screen,
   text,
@@ -140,6 +141,42 @@ it("names a dialog that nobody can close", () => {
   expect(watched(page({ Ask: { Yes: nothing, onClose: null } }))).toEqual([]);
 });
 
+it("still compares all other boxes while nobody sees an open menu", () => {
+  const Plans = drawing({
+    Plans: screen({
+      List: column.scrolls({ Sort: button("Sort"), Rest: text("And more") }),
+      Order: column.over("Plans").below("Sort")({ Newest: row({ First: button("First") }) }),
+    }),
+  });
+  const said: string[] = [];
+  const checks = watch((what) => said.push(what));
+  const part = newPart(prepare(Plans, "Plans", bones));
+  take(part, { Sort: nothing, Order: { First: nothing, onClose: nothing } });
+  const { cells } = part.list;
+  const numberOf = (name: string): number => cells.findIndex(({ box }) => box.name === name);
+  for (const { at } of cells) {
+    [part.x[at], part.y[at], part.w[at], part.h[at]] = [0, 0, 100, 40];
+  }
+  // Only the browser has moved the menu, and an app's style sheet the words below the button.
+  const [menu, words] = [numberOf("Order"), numberOf("Rest")];
+  const compare = (): void => {
+    for (const _ of cells) {
+      checks.picture(part, (at) => [0, at >= menu ? 300 : at === words ? 16 : 0, 100, 40]);
+    }
+  };
+  part.away.add(menu);
+  compare();
+  expect(said).toEqual([
+    expect.stringMatching(/^Plans\.List\.Rest: the browser and our layout are 16\.0 pixels/),
+  ]);
+  // As soon as one sees its button again, the menu counts as well, with all that is in it.
+  part.away.clear();
+  compare();
+  expect(said.slice(1).map((what) => what.split(":")[0])).toEqual([
+    ...["Plans.Order", "Plans.Order.Newest", "Plans.Order.Newest.First"],
+  ]);
+});
+
 it("names a box that the browser puts somewhere else", () => {
   const said: string[] = [];
   const checks = watch((what) => said.push(what));
@@ -157,5 +194,33 @@ it("names a box that the browser puts somewhere else", () => {
     expect.stringMatching(
       /^Chats\.Head\.User: the browser and our layout are 16\.0 pixels apart\./,
     ),
+  ]);
+});
+
+it("says why one doesn't see a picture", () => {
+  const Team = drawing({
+    Team: screen({
+      Hall: picture.wide(400).high(90),
+      Face: picture.wide(40).high(40),
+      Rest: picture.rest,
+    }),
+  });
+  const said: string[] = [];
+  const checks = watch((what) => said.push(what));
+  const part = newPart(prepare(Team, "Team", bones));
+  const shown = { src: "https://example.com/a.png", says: "Ada" };
+  take(part, { Hall: { src: null, says: "Hall" }, Face: shown, Rest: shown });
+  checks.part(part);
+  expect(said).toEqual([]);
+  take(part, { Hall: shown, Face: shown, Rest: shown });
+  checks.part(part);
+  // The player sees how large this one is, and what its server says.
+  checks.noPicture(part, 3, "large");
+  checks.noPicture(part, 2, "closed");
+  checks.noPicture(part, 2, "closed");
+  expect(said).toEqual([
+    expect.stringMatching(/^Team\.Hall: .* because its box is more than 256 pixels wide or high$/),
+    expect.stringMatching(/^Team\.Rest: .* because its box is more than 256 pixels wide or high$/),
+    expect.stringMatching(/^Team\.Face: .* because its server .* `Access-Control-Allow-Origin`$/),
   ]);
 });

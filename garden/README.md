@@ -1,0 +1,190 @@
+# The garden
+
+One page, many looks. The page is a drawing, [your-chats.ts](../drawings/your-chats.ts). A look is one file in this folder. It says how everything on the page looks, and it has no words for what is there. So every button stays where it's meant to be and goes on working, whatever a look says.
+
+Three are here: [bones](bones.ts), in the ink of the board, [office](office.ts), for every day, and [quickdraw](quickdraw.ts), dark glass and light.
+
+## Add yours
+
+1. Write `garden/<name>.ts`. Every file here is a look, so nobody else has to hear about it.
+2. `bun run look <name>` says what is still wrong with it, and puts pictures of it into `test-results/looks`.
+3. `bun run dev` shows it at http://localhost:3061/garden/?look=<name>. The switch at the lower edge and the keys 1 to 4 change the look, and yours is number 4. `&text=1.5` is for larger words, and `&count=1000` for more chats.
+
+This is a whole look, and nothing is wrong with it:
+
+```ts
+import { dress } from "@fitzzero/quickdraw-ui/flesh";
+import YourChats from "../drawings/your-chats";
+
+/** What the screen is there for. */
+const first = {
+  fill: 0x0b6b4bff,
+  edge: 0x0b6b4bff,
+  ink: 0xffffffff,
+  hover: { fill: 0x0a5a40ff, edge: 0x0a5a40ff },
+  press: { fill: 0x084833ff, edge: 0x084833ff, shadow: "none" },
+} as const;
+
+export default dress(YourChats, {
+  name: "Mint",
+  words: { font: "system-ui, sans-serif", size: 15, weight: 400, line: 22 },
+  behind: { fill: { from: 0xf6fcf9ff, to: 0xe2f2eaff } },
+  paper: {
+    ink: 0x14281fff,
+    hint: 0x51695eff,
+    ring: 0x0b6b4bff,
+    mark: 0x0b6b4b40,
+    shade: 0x14281f66,
+    shadow: 0x14281fff,
+    names: 0x51695eff,
+    depths: [0],
+  },
+  kinds: {
+    screen: { pad: 0, gap: 0 },
+    row: { gap: 12 },
+    column: { gap: 4 },
+    title: { words: { size: 20, weight: 700, line: 28 } },
+    picture: { fill: { from: 0x16805bff, to: 0x0b6b4bff }, ink: 0xffffffff, round: 10 },
+    button: {
+      pad: [8, 16],
+      wide: 44,
+      high: 44,
+      round: 10,
+      line: 1,
+      middle: true,
+      words: { weight: 600 },
+      fill: 0xffffffff,
+      edge: 0xa9cfbfff,
+      shadow: { far: 1, soft: 3, strong: 0.15 },
+      hover: { edge: 0x0b6b4bff },
+      press: { fill: 0xe2f2eaff, shadow: "none" },
+      off: { fill: 0xeef5f1ff, edge: 0xcfe0d8ff, ink: 0x5b7167ff, shadow: "none" },
+    },
+    link: {
+      pad: [8, 12],
+      high: 44,
+      round: 10,
+      hover: { fill: 0x0b6b4b14 },
+      press: { fill: 0x0b6b4b29 },
+      on: { fill: 0x0b6b4b21, ink: 0x084833ff },
+    },
+    field: { pad: [0, 14], high: 48, round: 10, line: 1, fill: 0xffffffff, edge: 0x5b8573ff },
+  },
+  many: { pad: [8, 12] },
+  over: {
+    pad: 20,
+    gap: 14,
+    round: 16,
+    fill: 0xffffffff,
+    shadow: { far: 10, soft: 36, strong: 0.25 },
+  },
+  boxes: {
+    "Your chats.Sidebar": { pad: [16, 12], gap: 12, fill: 0xd3e9deff },
+    "Your chats.Bar": { pad: [0, 16] },
+    "Your chats phone.Bar": { pad: [0, 12] },
+    "Your chats.Main": { pad: [24, 16], gap: 16 },
+    Recent: { pad: [8, 12], ink: 0x3f574cff, words: { size: 13, line: 18 } },
+    User: { pad: [6, 8], round: 10 },
+    "User menu": { pad: 6, gap: 2 },
+    "New Chat": first,
+    Create: first,
+    List: { gap: 8 },
+    Chat: {
+      pad: [14, 16],
+      gap: 0,
+      round: 12,
+      line: 1,
+      fill: 0xffffffff,
+      edge: 0xc4dfd3ff,
+      hover: { edge: 0x0b6b4bff },
+      press: { fill: 0xe2f2eaff },
+    },
+    "Chat title": { words: { weight: 600 } },
+    About: { ink: 0x51695eff, words: { size: 13 } },
+  },
+});
+```
+
+**All words of a look stand in [Looks](../docs/looks.md#where-a-look-says-something),** which is the page for whoever writes one for an app: what `kinds`, `boxes` and all others are for, what one can say about a box, and how a look gets a side for the night. Two things are special about this page:
+
+- **`many`** is each chat in the list, and also each recent chat in the sidebar. **`over`** is the dialog, the menu, the drawer of the phone, and the note.
+- **`User` is a button that holds others.** So it takes the colors of `button`, but its room, its corners and how thick its edge is come from `row`, or from its own line in `boxes`.
+
+## The boxes
+
+This is the drawing: what each box is called, what it is, and what is already said about its size. In `boxes`, a name needs as much of what is around it as it takes to mean only one: `Chat`, but `"Your chats.Bar"`, because the phone has a `Bar`, too. And what you say about `"Your chats.Sidebar"` also counts for the one on the phone, which is the same. Words with `example` behind them only show what could stand there: the page has others, longer and shorter ones.
+
+```
+Your chats: screen, 1280 x 800, row
+  Sidebar: 280 wide
+    Brand: row
+      Logo: picture, 32 x 32
+      "quickdraw": title, rest
+    Places: rest, scrolls
+      "Home": link
+      "Chats": link, on
+      "Recent": text
+      Recent chat: link "Weekend", example, many
+      "Game": link
+      "High Scores": link
+    User: button, row
+      Face: picture, 36 x 36
+      Who: rest
+        My name: text "Ben", example
+        My email: text "ben@example.com", example
+    User menu: 200 wide, over Places, bottom left
+      "Profile": link
+      "Account": link
+      "Sign Out": button
+  Page: rest
+    Bar: 64 high, row
+      Page name: text "Your chats", rest
+      "GitHub": link
+    Main: rest, scrolls
+      Head: 800 wide, row, top middle
+        Heading: title "Your Chats", rest
+        "New Chat": button
+      List: 800 wide, top middle
+        Chat: 72 high, many, only in filled
+          Chat title: text "Weekend", example
+          About: text "5 members · Dec 26", example
+        Nothing yet: text "You don't have any chats yet.", top middle, only in empty
+        First one: button "Create Your First Chat", top middle, only in empty
+      Toast: row, over Page.Main, bottom middle
+        What happened: text "“Weekend” would open here.", example, rest
+        Close: button "✕"
+  Name the chat: 444 wide, over Your chats, middle
+    Question: title "Create New Chat"
+    "Chat Title": field
+    Buttons: row, right
+      "Cancel": button
+      "Create": button
+
+Your chats phone: screen, 390 x 844
+  Bar: 64 high, row
+    Menu: button "☰"
+    Page name: text "Your chats", rest
+    "GitHub": link
+  Main: same as Your chats.Main, rest
+  Sidebar: same as Your chats.Sidebar, over Your chats phone, left
+  Name the chat: same as Your chats.Name the chat, 358 wide, over Your chats phone, middle
+```
+
+## What every look has to hold
+
+First the compiler reads it. It refuses a word that no look has, such as `hidden` or `order`, and a box that isn't in the drawing. Then a browser opens the page on a desk (1280 × 800) and on a phone (390 × 844), by day and by night. It opens the menu and the dialog, empties the list, and makes all words half as large again. In each of these:
+
+- **One can read all words.** They have 4.5 to 1 against what is behind them. That's also for hints, for the letter where a picture is missing, for what nobody can use right now, and for what is below the mouse or held down.
+- **A finger can hit everything.** Each button, link and field is at least 44 × 44.
+- **Nothing is cut off.** No word is larger than its box or goes on in the next line, and no box sticks out of the one around it. So two lines have to fit into the 72 of a chat.
+
+`bun run test:browser -- -g <name>` tries the rest: that it looks the same whoever draws it, our engine or the browser, and that everything one can do on the page still works.
+
+## What helps
+
+- **Say it in `kinds`,** and keep `boxes` for the few that are special.
+- **One strong color is enough.** Keep it for what the screen is there for, and for the place one is at.
+- **The drawing has the last word about some sizes.** A chat is 72 high, whatever is in it, and its words begin at the top. Lines of 22 and 18, a `gap` of 2 and a `pad` of 15 fill that exactly.
+- **On a phone, larger words need more lines.** A chat is 108 high then, and a long name takes two of them. It fits with narrow letters, or with little `pad`.
+- **An edge goes all around a box.** For one line below it, take a shadow that isn't soft: `{ far: 1, soft: 0, strong: 0.15 }`.
+- **Whatever scrolls cuts off what reaches out of it,** light, shadows and sides, too. That's `Main` and `Places`, so give `Main` some `pad`.

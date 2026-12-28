@@ -52,10 +52,10 @@ const view = (scale: number, more: Partial<View> = {}): View => ({
   clip: { left: 0, top: 0, right: 300 * scale, bottom: 200 * scale, round: 0 },
   ...more,
 });
-/** The rows of the table of places. */
+/** The rows of the table of places. The painter gets four numbers at a time, so there's nothing in the last three. */
 const tableOf = ({ places }: Composer): readonly (readonly number[])[] =>
   Array.from({ length: places.count }, (_, k) => [
-    ...places.data.subarray(k * PLACE, (k + 1) * PLACE),
+    ...places.data.subarray(k * PLACE, (k + 1) * PLACE - 3),
   ]);
 
 it("gives what scrolls a place of its own, and draws only rows that can be seen", () => {
@@ -63,22 +63,40 @@ it("gives what scrolls a place of its own, and draws only rows that can be seen"
   const { composer, drawn } = compose(home, () => 0, [view(2)]);
   expect(drawn).toHaveLength(3);
   expect(tableOf(composer)).toEqual([
-    // x, y, how round, scale | what can be seen of it
-    [0, 0, 0, 2, 0, 0, 600, 400],
+    // x, y, how round, scale | what can be seen of it | how much of that
+    [0, 0, 0, 2, 0, 0, 600, 400, 1],
     // The list, and what is in it. Its corners are round, so they cut off its rows.
-    [0, 0, 14, 2, 0, 0, 600, 200],
+    [0, 0, 14, 2, 0, 0, 600, 200, 1],
     // Each row, and its strip.
     ...[0, 100].flatMap((top) => [
-      [0, top, 14, 2, 0, 0, 600, 200],
-      [0, top, 0, 2, 0, top, 580, top + 100],
+      [0, top, 14, 2, 0, 0, 600, 200, 1],
+      [0, top, 0, 2, 0, top, 580, top + 100, 1],
     ]),
   ]);
+  // When one sees less of a page, one sees less of all that is in it.
+  const faint = compose(home, () => 0, [view(2, { much: 0.25 })]).composer;
+  expect(tableOf(faint).map((one) => one[8])).toEqual([0.25, 0.25, 0.25, 0.25, 0.25, 0.25]);
   // The page, the list, and two shapes for each row. The last one is the list's edge.
   const places = Array.from(
     { length: composer.shapes.count },
     (_, shape) => (composer.shapes.words[shape * SHAPE + 5] ?? 0) & 0xffff,
   );
   expect(Math.max(...places)).toBeLessThan(composer.places.count);
+});
+
+it("draws a row that is out of sight for as long as its shadow isn't", () => {
+  const { part, rowsAt, ...home } = page();
+  const [first] = rowsAt(part, home.find("Chat").at);
+  const count = (reach: number, by: number): number => {
+    for (const one of rowsAt(part, home.find("Chat").at)) {
+      one.list = { ...one.list, reach };
+    }
+    return compose({ part, rowsAt, ...home }, (one) => (one === part ? by : 0), [view(1)]).drawn
+      .length;
+  };
+  expect(first?.list.reach).toBe(0);
+  // One sees 100 pixels from there on, and each row has 50. The page itself counts, too.
+  expect([count(0, 155), count(20, 155), count(60, 155)]).toEqual([1 + 3, 1 + 4, 1 + 6]);
 });
 
 it("moves everything that scrolls by whole pixels of the screen", () => {
@@ -127,4 +145,58 @@ it("puts several pages into one frame, each at its place and in its size", () =>
   const { floats, count } = composer.shapes;
   const first = floats.subarray(0, 4);
   expect(floats.subarray((count / 2) * SHAPE, (count / 2) * SHAPE + 4)).toEqual(first);
+});
+
+it("says where a page and all that scrolls in it are, for whoever keeps the shapes", () => {
+  const home = page();
+  const views = [view(2, { x: 30 }), view(0.5, { y: 7, isMoving: true })];
+  const by = (): number => 20;
+  const only = compose(home, by, []).composer;
+  for (const one of views) {
+    only.place(home.part, one);
+  }
+  expect(only.shapes.count).toBe(0);
+  // Without the rows, the page has two places: its own, and that of the list which scrolls.
+  const rowless = compose(home, by, views).composer;
+  const [table, whole] = [tableOf(only), tableOf(rowless)];
+  const half = whole.length / 2;
+  expect(table).toEqual([...whole.slice(0, 2), ...whole.slice(half, half + 2)]);
+});
+
+it("draws the list with the highest row over all others in its box", () => {
+  const Two = drawing({
+    Home: screen({
+      Message: text.many.high(20),
+      Coming: text.many.high(20),
+      Menu: text.many.over("Home").high(20),
+    }),
+  });
+  const list = (words: string): object => ({ items: [...words], row: (one: string) => one });
+  const home = layPage(
+    Two,
+    "Home",
+    { wide: 300, high: 200 },
+    { values: { Message: list("AB"), Coming: list("CD"), Menu: list("EF") } },
+  );
+  const order = (): string =>
+    compose(home, () => 0, [view(1)])
+      .drawn.slice(1)
+      .map(({ words }) => words[0])
+      .join("");
+  expect(order()).toBe("ABCDEF");
+  const rowOf = (name: string, nth: number): Part =>
+    home.rowsAt(home.part, home.find(name).at)[nth] as Part;
+  const on = (level: number): Part["glide"] => ({ x: 0, y: 0, much: 0.5, level });
+  // Its rows come in the order of their levels already. Here, the last one of the first list makes room.
+  rowOf("Message", 1).glide = on(2);
+  expect(order()).toBe("CDABEF");
+  rowOf("Coming", 1).glide = on(1);
+  expect(order()).toBe("CDABEF");
+  // With the same level, the later list lies over the other one, as at rest.
+  rowOf("Coming", 1).glide = on(2);
+  expect(order()).toBe("ABCDEF");
+  // What lies on top of the box has nothing to do with that.
+  rowOf("Message", 1).glide = on(3);
+  rowOf("Menu", 1).glide = on(-1);
+  expect(order()).toBe("CDABEF");
 });

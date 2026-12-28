@@ -3,34 +3,52 @@
 // lies on top of the picture unseen.
 //
 // The first one is the rule for sizes of a drawing: across, a box fills the box around it. Along,
-// it's as big as what is inside. A size, `rest` or a place says otherwise. The browser follows it
+// it's as big as what is inside. In a row, a button and its like stand in the middle instead, which
+// `sits` says already. A size, `rest` or a place says otherwise. The browser follows it
 // here, and the engine follows the same rule by itself.
 import type { Sits, Way } from "#bones/place";
+import { isUsed } from "#bones/tree";
+import { letteringOf } from "#engine/face";
+import { highWith } from "#engine/lines";
 import {
+  canBePressed,
   type Cell,
   type Cells,
+  hasOffInk,
   isBlock,
+  isFace,
+  isHanging,
+  isHollow,
   isLifted,
+  isRolling,
   isScroller,
   leastOf,
   type Page,
 } from "#engine/page";
-import { type Color, type Letters, type Skin, SWITCH } from "#skin/skin";
+import { type Color, type Letters, type Off, type Skin, SWITCH } from "#skin/skin";
+import { standRules } from "#twin/beside";
+import { css } from "#twin/color";
+import { hintOf, ITSELF, offOf } from "#twin/off";
+import { SHOWS } from "#twin/shown";
 
-/** A color as CSS writes it. */
-export const css = (color: Color): string => `#${color.toString(16).padStart(8, "0")}`;
 const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string =>
   says.length === 0 ? "" : `${where}{${says.join(";")}}`;
 const edgeOf = (line: number, color: Color): string => `inset 0 0 0 ${px(line)} ${css(color)}`;
-const fontOf = ({ font, size, weight, line }: Letters): string =>
-  `font:${weight} ${px(size)}/${px(line)} ${font}`;
+const fontOf = ({ font, size, weight, line, track, caps }: Letters): string =>
+  `font:${weight} ${px(size)}/${px(line)} ${font}` +
+  (track ? `;letter-spacing:${px(track)}` : "") +
+  (caps ? ";text-transform:uppercase" : "");
 
-/** Every box of a page with the one around it, the boxes of its rows too. */
-function* cellsOf({ cells }: Cells, outer?: Cell): Generator<readonly [Cell, Cell | undefined]> {
+/** Every box of a page with the one around it, and the list that it's in. The boxes of its rows too. */
+function* cellsOf(
+  list: Cells,
+  outer?: Cell,
+): Generator<readonly [Cell, around: Cell | undefined, list: Cells]> {
+  const { cells } = list;
   for (const cell of cells) {
     const around = cells[cell.up] ?? outer;
-    yield [cell, around];
+    yield [cell, around, list];
     if (cell.rows) {
       yield* cellsOf(cell.rows, around);
     }
@@ -39,13 +57,20 @@ function* cellsOf({ cells }: Cells, outer?: Cell): Generator<readonly [Cell, Cel
 
 // --- sizes and places
 
+/** Whether code can give a picture to one of its boxes. */
+const hasFaces = (page: Page): boolean => [...cellsOf(page)].some(([cell]) => isFace(cell));
+
 /** The rules for sizes and places. They always hold. */
 export const sizes = (page: Page): string =>
   [
     ...BASE,
     ...namesOf(page.skin),
+    ...(hasFaces(page) ? FACES : []),
     ...[...cellsOf(page)].map(
-      ([cell, around]) => sizesOf(cell, around) + nameRule(`.b${cell.id}`, cell, page.skin),
+      ([cell, around, list]) =>
+        sizesOf(cell, around) +
+        (cell.stands ? standRules(`.b${cell.id}`, list, cell) : "") +
+        nameRule(`.b${cell.id}`, cell, page.skin),
     ),
   ]
     .filter(Boolean)
@@ -59,31 +84,78 @@ const BASE = [
   // leave color emoji behind.
   ".qd{color:transparent;text-shadow:0 0 0 transparent}",
   ":where(.qd,.qd *){box-sizing:border-box;margin:0}",
-  ":where(.qd button,.qd input,.qd dialog){appearance:none;border:0;padding:0;background:none;color:inherit;font:inherit;border-radius:0;text-align:start;text-shadow:inherit}",
-  ":where(.qd input)::placeholder{color:inherit;opacity:1}",
+  ":where(.qd button,.qd input,.qd textarea,.qd dialog){appearance:none;border:0;padding:0;background:none;color:inherit;font:inherit;border-radius:0;text-align:start;text-shadow:inherit}",
+  ":where(.qd input,.qd textarea)::placeholder{color:inherit;opacity:1}",
+  // The bar only takes room while there are more lines than fit.
+  ":where(.qd textarea){display:block;resize:none;overflow:hidden auto;scrollbar-width:thin;white-space:pre-wrap;overflow-wrap:anywhere}",
   // What the engine draws.
   ".qd>canvas{position:absolute;left:0;top:0;pointer-events:none}",
   ":where(.qd h1,.qd h2,.qd p,.qd span:not(.in),.qd button,.qd a){white-space:pre-wrap;overflow-wrap:anywhere;text-decoration:none;color:inherit}",
   ".qd [hidden]{display:none!important}",
   ".qd button,.qd a,.qd [data-press]{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}",
-  ".qd button:disabled{cursor:default}",
+  // An iPhone shows what nobody can use half as strong. Here the skin says how it looks.
+  ".qd :disabled,.qd [aria-disabled=true]{cursor:default;opacity:1}",
   // A spacer. It gets nothing while a box beside it takes the rest.
   ".qd .s{flex:1 1 0%}",
   // Inside of what scrolls, a ring would be cut off at the sides.
   ".qd :focus-visible{outline:2px solid;outline-offset:2px}",
-  ".qd .v :focus-visible,.qd .v:focus-visible{outline-offset:-2px}",
+  ".qd :is(.v,.w) :focus-visible,.qd :is(.v,.w):focus-visible{outline-offset:-2px}",
   // It only gets the focus when nothing in it can.
   ".qd dialog.o:focus-visible{outline:none}",
   // What lies on top has all of the box below it, and is only where it sits.
   ".qd .o{position:absolute;z-index:3;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:visible;display:flex;flex-direction:column;pointer-events:none}",
+  ".qd>:not(canvas)>.o{padding-bottom:var(--qd-cover,0px)}",
   ".qd .o>*{pointer-events:auto}",
   ".qd dialog.o{pointer-events:auto}",
   ".qd dialog.o:not([open]){display:none}",
   ".qd [role=switch]{position:relative}",
+  // A menu at its button has its place in the box below by itself, because it has to find its button in there.
+  ".qd .n{display:contents}",
+  ".qd .n>*{position:absolute;z-index:3}",
   `.qd [role=switch]::before{content:"";position:absolute;left:0;top:calc(50% - ${px(SWITCH.high / 2)});width:${px(SWITCH.wide)};height:${px(SWITCH.high)};border-radius:${px(SWITCH.high / 2)}}`,
   `.qd [role=switch]::after{content:"";position:absolute;left:3px;top:calc(50% - ${px(SWITCH.high / 2 - 3)});width:${px(SWITCH.high - 6)};height:${px(SWITCH.high - 6)};border-radius:${px(SWITCH.high / 2)}}`,
   `.qd [role=switch][aria-checked=true]::after{left:${px(SWITCH.wide - SWITCH.high + 3)}}`,
+  // On paper, the twin draws the whole page over as many sheets as it takes, including what scrolls.
+  [
+    "@media print{",
+    "html:has(.qd),body:has(.qd),.qd{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;will-change:auto!important}",
+    "body:has(.qd){display:block!important}",
+    ".qd{max-width:100%!important;margin-inline:auto!important;border-radius:0!important}",
+    ".qd>canvas{display:none!important}",
+    ".qd>:not(canvas){position:relative!important;inset:auto!important;height:auto!important}",
+    ".qd :has(>.v,>.w){flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important}",
+    ".qd .v,.qd .w{display:block!important;flex:1 1 auto!important;height:auto!important;max-height:none!important;overflow:visible!important;will-change:auto!important}",
+    ".qd :is(.v,.w)>.in{height:auto!important;min-height:0!important}",
+    // So does a field, for all that somebody has written there.
+    ".qd textarea{field-sizing:content!important;max-height:none!important;overflow:hidden!important}",
+    ".qd [role=list]{padding-bottom:0!important}",
+    ".qd .r{contain:none!important;break-inside:avoid}",
+    "}",
+  ].join(""),
 ];
+
+/**
+ * A picture that code gives lies on all of its box, and has its corners. Below it stands a letter, until the player says
+ * that one sees the picture. As long as it's still coming, or never does, nobody sees what a browser would show for that.
+ */
+const FACES = [
+  ".qd [data-letter]{display:flex;justify-content:center}",
+  '.qd [data-letter]::before{content:attr(data-letter) / "";position:absolute;align-self:center;letter-spacing:normal;white-space:nowrap;pointer-events:none}',
+  `.qd ${SHOWS}::before{content:none}`,
+  ".qd img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:inherit;object-fit:cover;opacity:0}",
+  ".qd img[data-fit]{object-fit:contain}",
+];
+/** The letter of a box, and its edge, which lies on the picture. Where there's a cross behind the letter, it ends beside it. */
+function faceRules(me: string, cell: Cell): string {
+  const patch = cell.look.crossed ? ["padding:0 3px", "border-radius:3px"] : [];
+  return (
+    rule(`${me}[data-letter]::before`, [fontOf(letteringOf(cell)), ...patch]) +
+    rule(`${me}::after`, [
+      ...['content:""', "position:absolute", "inset:0"],
+      ...["border-radius:inherit", "pointer-events:none"],
+    ])
+  );
+}
 
 /**
  * The names. They take no room, and nothing around them has to be positioned for them, or it would
@@ -97,7 +169,7 @@ function namesOf({ words, names }: Skin): readonly string[] {
   const letters = { ...words, ...names };
   const places = ["edge", "top", "middle"].map((place) => `.qd [data-${place}]::before`);
   return [
-    `${places.join(",")}{position:absolute;z-index:2;align-self:flex-start;padding:0 3px;border-radius:3px;${fontOf(letters)};white-space:nowrap;pointer-events:none}`,
+    `${places.join(",")}{position:absolute;z-index:2;align-self:flex-start;padding:0 3px;border-radius:3px;letter-spacing:normal;text-transform:none;${fontOf(letters)};white-space:nowrap;pointer-events:none}`,
     ...["edge", "top", "middle"].map((place, k) =>
       rule(places[k] ?? "", [`content:attr(data-${place}) / ""`]),
     ),
@@ -113,8 +185,7 @@ function nameRule(me: string, cell: Cell, { words, names }: Skin): string {
   }
   const { line } = { ...words, ...names };
   // Where the padding stands one step further in, the corner is that of the box.
-  const isBare = isScroller(cell) || cell.isShared;
-  const [padX, padY] = isBare ? [0, 0] : [look.padX, look.padY];
+  const [padX, padY] = isHollow(cell) ? [0, 0] : [look.padX, look.padY];
   const top = (named === "edge" ? -line / 2 : 2) - padY;
   return rule(`${me}::before`, [`margin:${px(top)} 0 0 ${px(8 - padX)}`]);
 }
@@ -122,8 +193,9 @@ function nameRule(me: string, cell: Cell, { words, names }: Skin): string {
 function sizesOf(cell: Cell, around: Cell | undefined): string {
   const { id, look, rows } = cell;
   const me = `.b${id}`;
+  const isPlaced = cell.carries || isFace(cell);
   const place = around
-    ? [...(cell.carries ? ["position:relative"] : []), ...placeIn(cell, around)]
+    ? [...(isPlaced ? ["position:relative"] : []), ...placeIn(cell, around)]
     : ["position:absolute", "inset:0"];
   // The corners stand here and not among the colors, because the ring around the focus follows them.
   const outside = [...place, ...(look.round > 0 ? [`border-radius:${px(look.round)}`] : [])];
@@ -134,24 +206,46 @@ function sizesOf(cell: Cell, around: Cell | undefined): string {
     ? [...flowOf(cell), ...roomOf(cell)]
     : [...wordsOf(cell), ...roomOf(cell)];
   const gaps = cell.holds && look.gap > 0 ? spacerRule(insideOf(me, cell), cell) : "";
+  const face = isFace(cell) ? faceRules(me, cell) : "";
   if (isScroller(cell)) {
     return scrollerRules(me, cell, outside, inside) + gaps;
   }
-  if (cell.isShared) {
+  if (isHollow(cell)) {
     // The padding stands one step further in. A browser gives a box at least its padding, and
     // several boxes that share the rest would get unequal shares then.
-    const inner = ["flex:1 1 0%", cell.box.kind === "field" ? "width:0" : "", "min-width:0"];
+    const { kind } = cell.box;
+    const own = [
+      ...(kind === "field" ? ["width:0"] : []),
+      // A field for many lines cuts them off there. And the picture of a box stands in there, with the same corners.
+      ...(kind === "field" || isFace(cell) ? ["border-radius:inherit"] : []),
+    ];
     return (
       rule(me, [...outside, "display:flex"]) +
-      rule(insideOf(me, cell), [...inner.filter(Boolean), ...inside]) +
-      gaps
+      rule(insideOf(me, cell), ["flex:1 1 0%", "min-width:0", ...own, ...inside]) +
+      growRules(insideOf(me, cell), cell) +
+      paperRules(me, cell) +
+      gaps +
+      face
     );
   }
-  return rule(me, [...outside, ...inside]) + gaps;
+  return rule(me, [...outside, ...inside]) + gaps + face;
 }
+/** A field that grows does so by itself. In older browsers, the player does it (src/web/fields.ts). */
+const growRules = (inside: string, { upTo, look }: Cell): string =>
+  upTo === undefined
+    ? ""
+    : rule(inside, ["field-sizing:content", `max-height:${px(highWith(upTo, look))}`]) +
+      rule(`${inside}::placeholder`, ["white-space:nowrap"]);
+/** On paper, a field is as high as what stands in it, but never lower than it was drawn. */
+const paperRules = (me: string, cell: Cell): string => {
+  const [, high] = cell.size;
+  const open = ["height:auto", `min-height:${px(high)}`];
+  return isRolling(cell) && high >= 0 ? `@media print{${rule(me, open)}}` : "";
+};
+const viewOf = ({ box }: Cell): string => (box.scrolls ? "v" : "w");
 /** The element that the boxes or the words of a box stand in. */
 const insideOf = (me: string, cell: Cell): string =>
-  isScroller(cell) ? `${me}>.v>.in` : cell.isShared ? `${me}>.in` : me;
+  isScroller(cell) ? `${me}>.${viewOf(cell)}>.in` : isHollow(cell) ? `${me}>.in` : me;
 
 /** How the boxes in it follow each other. */
 const flowOf = ({ along, look }: Cell): string[] => [
@@ -162,10 +256,11 @@ const flowOf = ({ along, look }: Cell): string[] => [
 const roomOf = ({ look: { padY, padX, lead } }: Cell): string[] => [
   `padding:${px(padY)} ${px(padX)}${lead > 0 ? ` ${px(padY)} ${px(padX + lead)}` : ""}`,
 ];
-const wordsOf = ({ look }: Cell): string[] => [
-  "align-content:center",
-  ...(look.middle ? ["text-align:center"] : []),
-  fontOf(look.words),
+/** What somebody writes begins at the top. All other words stand in the middle of what is there. */
+const wordsOf = (cell: Cell): string[] => [
+  ...(isRolling(cell) ? [] : ["align-content:center"]),
+  ...(cell.look.middle ? ["text-align:center"] : []),
+  fontOf(cell.look.words),
 ];
 /**
  * A spacer takes one gap back, because it isn't a box. A rule such as `* ~ *` would leave gaps too.
@@ -177,21 +272,35 @@ const spacerRule = (inside: string, { along, look }: Cell): string =>
 /** The box keeps its edge and its name. Only what is inside of it moves. */
 function scrollerRules(
   me: string,
-  { along, look }: Cell,
+  cell: Cell,
   outside: readonly string[],
   inside: readonly string[],
 ): string {
-  const view =
-    along === 0
-      ? ["overflow:auto hidden", "overscroll-behavior-x:contain", "scrollbar-width:none"]
-      : [
-          "overflow:hidden auto",
-          "overscroll-behavior-y:contain",
-          "scrollbar-width:thin",
-          "scrollbar-gutter:stable",
-        ];
-  const whole =
-    along === 0 ? ["min-width:100%", "width:max-content", "height:100%"] : ["min-height:100%"];
+  const { along, look, box } = cell;
+  const isAcross = box.scrolls !== undefined && along === 0;
+  // Backwards, a browser begins at the end and stays there, without any script. What is in it doesn't turn around,
+  // because all of it stands in one element. From there up, the browser counts below zero.
+  const [flow, own] = isHanging(cell)
+    ? [["display:flex", `flex-direction:${isAcross ? "row" : "column"}-reverse`], ["flex:none"]]
+    : [[], []];
+  const view = isAcross
+    ? ["overflow:auto hidden", "overscroll-behavior-x:contain", "scrollbar-width:none"]
+    : [
+        "overflow:hidden auto",
+        "overscroll-behavior-y:contain",
+        // The player keeps what one sees in its place, and in every browser the same way.
+        "overflow-anchor:none",
+        // Otherwise Chrome paints it into the page around it, where a pixel of the page is one of the screen.
+        // When the player scrolls and rows come at once, it can then show the old ones at the new place.
+        "will-change:scroll-position",
+        ...(box.scrolls
+          ? ["scrollbar-width:thin", "scrollbar-gutter:stable"]
+          : ["scrollbar-width:none"]),
+      ];
+  const whole = isAcross
+    ? ["min-width:100%", "width:max-content", "height:100%"]
+    : ["min-height:100%"];
+  const tag = viewOf(cell);
   return [
     // First, so that a whole page that scrolls can still say `absolute`.
     rule(me, ["position:relative", ...outside, "display:flex"]),
@@ -205,19 +314,24 @@ function scrollerRules(
       "pointer-events:none",
     ]),
     // The names in it are placed, and only a placed box cuts those off.
-    rule(`${me}>.v`, [
+    rule(`${me}>.${tag}`, [
       ...["position:relative", "flex:1 1 0%", "min-width:0"],
       // Whatever a browser brings into view gets as much room around it as everything else.
       ...[`border-radius:${px(look.round)}`, `scroll-padding:${px(look.padY)} ${px(look.padX)}`],
       ...view,
+      ...flow,
     ]),
-    rule(`${me}>.v>.in`, [...whole, ...inside]),
+    rule(`${me}>.${tag}>.in`, [...own, ...whole, ...inside]),
   ].join("");
 }
 
-/** A list. Down, its rows are plain blocks: a browser finds out faster where those stand. */
-function listRules(me: string, cell: Cell, outside: readonly string[]): string {
+/**
+ * A list. Down, its rows are plain blocks: a browser finds out faster where those stand. On its way, one of them lies over
+ * the others, but never over what comes after the list.
+ */
+function listRules(me: string, cell: Cell, around: readonly string[]): string {
   const { along, look } = cell;
+  const outside = [...around, "isolation:isolate"];
   if (!isBlock(cell)) {
     const flow = `flex-direction:${along === 0 ? "row" : "column"}`;
     return (
@@ -228,8 +342,10 @@ function listRules(me: string, cell: Cell, outside: readonly string[]): string {
     );
   }
   return (
-    rule(me, [...outside, `margin-bottom:${px(-look.gap)}`, "overflow-anchor:none"]) +
+    rule(me, [...outside, `margin-bottom:${px(-look.gap)}`]) +
     rule(`${me}>.r`, [
+      // Only with this, it can say over which others it lies. A layer of its own it is already, by `contain`.
+      "position:relative",
       "display:flex",
       "flex-direction:column",
       "contain:layout style",
@@ -253,36 +369,45 @@ const REST = 1_000_000;
 
 /** How big a box is in the one around it, and where it sits there. */
 const placeIn = (cell: Cell, around: Cell): readonly string[] =>
-  ([0, 1] as const).flatMap((way) =>
-    !isLifted(cell) && around.along === way ? alongRules(cell, way) : acrossRules(cell, way),
-  );
+  cell.stands
+    ? []
+    : ([0, 1] as const).flatMap((way) =>
+        !isLifted(cell) && around.along === way ? alongRules(cell, way) : acrossRules(cell, way),
+      );
 /** A browser gives a field a width of its own, which no drawing knows about. */
 const isLoose = ({ box }: Cell, way: Way): boolean => box.kind === "field" && way === 0;
 
 function alongRules(cell: Cell, way: Way): string[] {
   const [size, min] = WORDS[way];
   if (cell.box.rest) {
-    const width = isLoose(cell, way) && !cell.isShared ? ["width:0"] : [];
+    // Where the field stands one step further in, it says that itself, and the box around it is as wide as its padding.
+    const width = isLoose(cell, way) && !isHollow(cell) ? ["width:0"] : [];
     return [`flex:${REST} 1 0%`, `${min}:0`, ...width];
   }
+  const shrinks = way === 1 && cell.shrinks;
+  const flex = shrinks ? "flex:0 1 auto" : "flex:none";
   const given = cell.size[way];
   if (given >= 0) {
-    return ["flex:none", `${size}:${px(given)}`];
+    return [flex, `${size}:${px(given)}`, ...(shrinks ? [`${min}:0`] : [])];
   }
   const least = leastOf(cell, way);
-  return ["flex:none", ...(least > 0 ? [`${isLoose(cell, way) ? size : min}:${px(least)}`] : [])];
+  return [
+    flex,
+    ...(least > 0
+      ? [`${isLoose(cell, way) ? size : min}:${px(least)}`]
+      : shrinks
+        ? [`${min}:0`]
+        : []),
+  ];
 }
 function acrossRules(cell: Cell, way: Way): string[] {
-  const [size, min, max] = WORDS[way];
+  const [, min, max] = WORDS[way];
   const [given, sits] = [cell.size[way], cell.sits[way]];
   const isDown = isLifted(cell) && way === 1;
-  if (given >= 0) {
-    const place = isDown
-      ? downRules(sits)
-      : [`align-self:${sits === "fill" ? "flex-start" : SIDE[sits]}`];
-    return [`${size}:${px(given)}`, `${max}:100%`, ...place];
-  }
   const least = leastOf(cell, way);
+  if (given >= 0) {
+    return givenAcross(cell, way, isDown, least);
+  }
   const width = isLoose(cell, way) ? [sits === "fill" ? "width:100%" : `width:${px(least)}`] : [];
   const filled =
     isDown && sits === "fill" ? ["flex:1 1 0%", ...(least > 0 ? [] : [`${min}:0`])] : [];
@@ -292,6 +417,21 @@ function acrossRules(cell: Cell, way: Way): string[] {
     ...(least > 0 ? [`${min}:${px(least)}`] : []),
     ...(isDown ? [] : [`align-self:${SIDE[sits]}`]),
   ];
+}
+function givenAcross(cell: Cell, way: Way, isDown: boolean, least: number): string[] {
+  const [size, min, max] = WORDS[way];
+  const [given, sits] = [cell.size[way], cell.sits[way]];
+  if (isDown && cell.holds) {
+    return [
+      `${max}:min(${px(given)},100%)`,
+      ...(least > 0 ? [`${min}:${px(least)}`] : []),
+      ...downRules(sits),
+    ];
+  }
+  const place = isDown
+    ? downRules(sits)
+    : [`align-self:${sits === "fill" ? "flex-start" : SIDE[sits]}`];
+  return [`${size}:${px(given)}`, `${max}:100%`, ...place];
 }
 /** What lies over a box stands in a column of its own, which is as high as that box. */
 const downRules = (sits: Sits): string[] => [
@@ -303,64 +443,101 @@ const downRules = (sits: Sits): string[] => [
 
 /** The ring around the focus, marked words, scroll bars, and the field that somebody types in. */
 export function hands(page: Page): string {
-  const { paper } = page.skin;
+  const { paper, flesh } = page.skin;
+  const drawn = `.qd>canvas:not([hidden])~.b${page.cells[0]?.id} `;
+  const marked = [`background:${css(paper.mark)}`];
   return [
     rule(".qd :focus-visible", [`outline-color:${css(paper.ring)}`]),
-    rule(".qd ::selection", [`background:${css(paper.mark)}`]),
-    rule(".qd input:focus::placeholder", [`color:${css(paper.hint)}`]),
+    // Everything in the page gets this from it. In older browsers, each element needs it from a rule. There,
+    // Chrome works out a second look for every row when a dialog opens. Whoever knows `base-select` is new.
+    rule(".qd::selection", marked),
+    `@supports not (appearance:base-select){${rule(".qd ::selection", marked)}}`,
+    rule(".qd :focus::placeholder", [`color:${css(paper.hint)}`]),
     // Below a dialog nobody can scroll, and the bar would shine through it, because it lies on the picture.
-    // Phones hide it by themselves. There, this rule would only cost time.
-    `@media(hover:hover){${rule(".qd [inert] .v,.qd .v[inert]", ["scrollbar-color:transparent transparent"])}}`,
+    // Phones hide it by themselves. There, this rule would only cost time. The color goes on to everything
+    // inside. So without the second rule, every row would get another look as well.
+    `@media(hover:hover){${rule(".qd [inert] .v,.qd .v[inert],.qd [inert] textarea", ["scrollbar-color:transparent transparent"])}${rule(".qd .v>.in", ["scrollbar-color:auto"])}}`,
     ...[...cellsOf(page)].map(([cell]) => handsOf(cell)),
+    ...[...cellsOf(page)].map(([cell]) =>
+      flesh?.css.side?.(`${drawn}.b${cell.id}`, cell, page.skin),
+    ),
   ]
     .filter(Boolean)
     .join("\n");
 }
 function handsOf(cell: Cell): string {
   const { id, look, box, holds } = cell;
-  if (isScroller(cell)) {
-    return rule(`.b${id}>.v`, [`scrollbar-color:${css(look.edge)} transparent`]);
+  const bar = [`scrollbar-color:${css(look.edge)} transparent`];
+  if (box.scrolls && holds) {
+    return rule(`.b${id}>.v`, bar);
   }
-  // The field itself has the focus, or it stands one step further in.
-  return box.kind === "field" && !holds
-    ? rule(`.b${id}:focus-within`, [`color:${css(look.ink)}`, "text-shadow:none"])
-    : "";
+  if (box.kind !== "field" || holds) {
+    return "";
+  }
+  // The field itself has the focus, or it stands one step further in. Code can turn it off meanwhile.
+  const me = `.b${id}:focus-within`;
+  const off = `${me}${offOf(cell)}`;
+  return (
+    rule(me, [`color:${css(look.ink)}`, "text-shadow:none"]) +
+    (hasOffInk(cell) ? rule(`${off},${hintOf(off, cell)}`, [`color:${css(look.off.ink)}`]) : "") +
+    (isRolling(cell) ? rule(`.b${id}>.in`, bar) : "")
+  );
 }
 
 // --- colors
 
 /** All other colors. They're off while the engine draws. */
 export function colors(page: Page): string {
-  const { paper } = page.skin;
+  const { paper, flesh } = page.skin;
+  const ground = flesh?.css.behind(paper) ?? `background:${css(paper.ground)}`;
   return [
-    rule(".qd", [`background:${css(paper.ground)}`, `color:${css(paper.ink)}`, "text-shadow:none"]),
-    rule(".qd input::placeholder", [`color:${css(paper.hint)}`]),
+    flesh?.css.before,
+    rule(".qd", [ground, `color:${css(paper.ink)}`, "text-shadow:none"]),
+    rule(".qd ::placeholder", [`color:${css(paper.hint)}`]),
     rule(".qd dialog.o", [`background:${css(paper.shade)}`]),
-    ...[...cellsOf(page)].map(([cell]) => (cell.rows ? "" : colorsOf(cell, paper.names))),
+    ...(hasFaces(page) ? SEEN : []),
+    ...[...cellsOf(page)].map(([cell]) => (cell.rows ? "" : colorsOf(cell, page.skin))),
   ]
     .filter(Boolean)
     .join("\n");
 }
-function colorsOf(cell: Cell, names: Color): string {
-  const { id, look, box, holds, named } = cell;
+/** Where its picture is, one sees nothing of a box but its edge, its shadow and its light. */
+const SEEN = [
+  ".qd img{opacity:1}",
+  ".qd [data-picture=coming] img{opacity:0}",
+  `.qd ${SHOWS}{background:none!important}`,
+];
+function colorsOf(cell: Cell, { paper: { names }, flesh }: Skin): string {
+  const { id, look, box, holds } = cell;
   const me = `.b${id}`;
   if (box.kind === "toggle" && !holds) {
-    return toggleRules(me, cell);
+    return flesh ? flesh.css.toggle(me, cell) : toggleRules(me, cell);
+  }
+  const name = nameColors(me, cell, names);
+  if (flesh && !look.crossed) {
+    return flesh.css.box(me, cell) + name;
   }
   const edge =
     look.line > 0 && look.edge % 256 > 0 ? [`box-shadow:${edgeOf(look.line, look.edge)}`] : [];
   const fill = fillOf(cell);
+  const isApart = isScroller(cell) || isFace(cell);
   return [
-    rule(me, [
-      ...fill,
-      ...(isScroller(cell) ? [] : edge),
-      ...(holds ? [] : [`color:${css(look.ink)}`]),
-    ]),
-    isScroller(cell) ? rule(`${me}::after`, edge) : "",
-    // A name has the color of its own box behind it, so it reads as a part of it.
-    named ? rule(`${me}::before`, [`color:${css(names)}`, `background:${css(look.fill)}`]) : "",
-    box.kind === "button" ? buttonRules(me, cell) : pressRule(me, cell),
+    rule(me, [...fill, ...(isApart ? [] : edge), ...(holds ? [] : [`color:${css(look.ink)}`])]),
+    isApart ? rule(`${me}::after`, edge) : "",
+    name,
+    box.kind === "button" || box.kind === "link" ? turnedRules(me, cell) : pressRule(me, cell),
+    isUsed(box.kind) ? offRules(me, cell) : "",
   ].join("");
+}
+/** A name has the color of its own box behind it, so it reads as a part of it. And so has a letter on a cross. */
+function nameColors(me: string, cell: Cell, names: Color): string {
+  const { named, look } = cell;
+  const [canShow, behind] = [isFace(cell), `background:${css(look.fill)}`];
+  const name = `${me}${canShow ? "[data-middle]" : ""}::before`;
+  return (
+    (named ? rule(name, [`color:${css(names)}`, behind]) : "") +
+    (canShow && look.crossed ? rule(`${me}[data-letter]::before`, [behind]) : "")
+  );
 }
 function fillOf({ look: { fill, edge, line, crossed } }: Cell): string[] {
   if (crossed) {
@@ -377,23 +554,54 @@ function crossOf(side: string, line: number, color: string): string {
   const [soft, full] = [line / 2 + 0.25, line / 2 - 0.25];
   return `linear-gradient(to top ${side},transparent ${at(-soft)},${color} ${at(-full)},${color} ${at(full)},transparent ${at(soft)})`;
 }
-const buttonRules = (me: string, { look: { line, pressed, off } }: Cell): string =>
-  rule(`${me}:active`, [`background:${css(pressed)}`]) +
-  rule(`${me}:disabled`, [
-    `background:${css(off.fill)}`,
-    `color:${css(off.ink)}`,
-    `box-shadow:${edgeOf(line, off.edge)}`,
-  ]);
+/** While somebody presses it, and when it's the one that they have chosen. */
+const turnedRules = (me: string, cell: Cell): string => {
+  const { box, look } = cell;
+  const pressed = [`background:${css(look.pressed)}`];
+  return (
+    (look.pressed === look.fill ? "" : rule(`${me}:active`, pressed)) +
+    rule(
+      `${me}[${box.kind === "link" ? "aria-current" : "aria-pressed=true"}]`,
+      inState(cell, look.on),
+    )
+  );
+};
+/** Nobody can use it. */
+function offRules(me: string, cell: Cell): string {
+  const { box, look } = cell;
+  const off = `${me}${offOf(cell)}`;
+  return (
+    rule(off, inState(cell, look.off)) +
+    (box.kind === "field" && hasOffInk(cell)
+      ? rule(hintOf(off, cell), [`color:${css(look.off.ink)}`])
+      : "")
+  );
+}
+const inState = ({ look: { line } }: Cell, { fill, edge, ink }: Off): string[] => [
+  `background:${css(fill)}`,
+  `color:${css(ink)}`,
+  ...(line > 0 && edge % 256 > 0 ? [`box-shadow:${edgeOf(line, edge)}`] : []),
+];
 /** Another box that somebody can press. While they press something in it, only that one looks like it. */
-const pressRule = (me: string, { needed, holdsUsed, look: { fill, pressed } }: Cell): string =>
-  needed && pressed !== fill
-    ? rule(`${me}[data-press]:active${holdsUsed ? ":not(:has(:active))" : ""}`, [
-        `background:${css(pressed)}`,
-      ])
+const pressRule = (me: string, cell: Cell): string => {
+  const { fill, pressed } = cell.look;
+  const others = cell.holdsUsed ? ITSELF : "";
+  return canBePressed(cell) && pressed !== fill
+    ? rule(`${me}[data-press]:active${others}`, [`background:${css(pressed)}`])
     : "";
+};
 /** A toggle has no box around it, only its switch and its words. */
-const toggleRules = (me: string, { look: { line, fill, edge, ink, pressed } }: Cell): string =>
-  rule(me, [`color:${css(ink)}`]) +
-  rule(`${me}::before`, [`background:${css(fill)}`, `box-shadow:${edgeOf(line, edge)}`]) +
-  rule(`${me}::after`, [`background:${css(edge)}`]) +
-  rule(`${me}[aria-checked=true]::before`, [`background:${css(pressed)}`]);
+function toggleRules(me: string, cell: Cell): string {
+  const { line, fill, edge, ink, pressed, off } = cell.look;
+  return [
+    rule(me, [`color:${css(ink)}`]),
+    rule(`${me}::before`, [`background:${css(fill)}`, `box-shadow:${edgeOf(line, edge)}`]),
+    rule(`${me}::after`, [`background:${css(edge)}`]),
+    rule(`${me}[aria-checked=true]::before`, [`background:${css(pressed)}`]),
+    rule(`${me}:disabled`, [`color:${css(off.ink)}`]),
+    rule(`${me}:disabled::before`, [
+      ...[`background:${css(off.fill)}`, `box-shadow:${edgeOf(line, off.edge)}`],
+    ]),
+    rule(`${me}:disabled::after`, [`background:${css(off.edge)}`]),
+  ].join("");
+}

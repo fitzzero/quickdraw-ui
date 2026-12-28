@@ -1,56 +1,21 @@
 // What TypeScript 5.9 says about a drawing. A good message breaks without anybody noticing, so
 // each one stands here with its line and its beginning.
-import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { expect, it } from "vitest";
-import { seek } from "#bones/address";
+import { seek, whole as allThatIsSaid } from "#bones/address";
 import { type Needed, needs, type Own } from "#bones/needs";
 import { type Box, entries, type Tree } from "#bones/tree";
 import * as words from "#draw/index";
+import { Compiler, type Said } from "../../scripts/compiler";
 
 const IMPORT = `import { ${Object.keys(words).join(", ")}, type Fill } from "@fitzzero/quickdraw-ui/draw";\n`;
 
-/** A file that is only here. The compiler sees it beside the real drawings. */
-const FILE = resolve("drawings/only-in-this-test.ts");
-let [code, version] = ["", 0];
-const read = (file: string): string | undefined => (file === FILE ? code : ts.sys.readFile(file));
-const { config } = ts.readConfigFile("tsconfig.shared.json", (file) => ts.sys.readFile(file)) as {
-  config: unknown;
-};
-const { options } = ts.parseJsonConfigFileContent(config, ts.sys, resolve("."));
-/** TypeScript as an editor runs it. */
-const editor = ts.createLanguageService({
-  getCompilationSettings: () => ({
-    ...options,
-    noUnusedLocals: false,
-    noUnusedParameters: false,
-  }),
-  getScriptFileNames: () => [FILE],
-  getScriptVersion: (file) => (file === FILE ? String(version) : "0"),
-  getScriptSnapshot: (file) => ts.ScriptSnapshot.fromString(read(file) ?? ""),
-  getCurrentDirectory: () => resolve("."),
-  getDefaultLibFileName: ts.getDefaultLibFilePath,
-  fileExists: (file) => file === FILE || ts.sys.fileExists(file),
-  readFile: read,
-});
-function open(text: string): void {
-  code = IMPORT + text;
-  version += 1;
-}
-
-interface Said {
-  readonly line: number;
-  readonly says: string;
-}
+const compiler = new Compiler("drawings/only-in-this-test.ts");
+const { editor, file } = compiler;
 /** What the compiler says, each time with its line in the text. */
-function check(text: string): readonly Said[] {
-  open(text);
-  return editor.getSemanticDiagnostics(FILE).map(({ start = 0, messageText }) => ({
-    line: code.slice(0, start).split("\n").length - 1,
-    says: ts.flattenDiagnosticMessageText(messageText, "\n"),
-  }));
-}
+const check = (text: string): readonly Said[] =>
+  compiler.check(IMPORT + text).map(({ line, says }) => ({ line: line - 1, says }));
 /** What it says about the boxes of a drawing, with the first box in line 1. */
 const compile = (boxes: string): readonly Said[] =>
   check(`export default drawing({\n${boxes}\n});\n`).map(({ line, says }) => ({
@@ -79,7 +44,7 @@ const mistakes: readonly Mistake[] = [
     "a part used again that holds something",
     `Bar: row,\nSide: same("Bar")({ Save: button }),`,
     2,
-    `Argument of type '{ Save: Says<"button">; }' is not assignable to parameter of type '"a part used again can't hold anything of its own"'.`,
+    `Argument of type '{ Save: SaysTurned<"button">; }' is not assignable to parameter of type '"a part used again can't hold anything of its own"'.`,
   ],
   [
     "words after another fact",
@@ -103,7 +68,31 @@ const mistakes: readonly Mistake[] = [
     "a word that doesn't exist",
     "List: column.rest.scrols({ Hint: text }),",
     1,
-    `Property 'scrols' does not exist on type 'Holder<"column", never>'. Did you mean 'scrolls'?`,
+    `Property 'scrols' does not exist on type 'Holder<"column", "rest">'. Did you mean 'scrolls'?`,
+  ],
+  [
+    "words that nobody can use, and still they're disabled",
+    `Hint: text("Hello").disabled,`,
+    1,
+    `Property 'disabled' does not exist on type 'Said<"text", "says", false>'.`,
+  ],
+  [
+    "a field that is on",
+    `Name: field("Name").on,`,
+    1,
+    `Property 'on' does not exist on type 'Said<"field", "says", false>'.`,
+  ],
+  [
+    "lines for words that nobody types",
+    `Hint: text("Hello").lines(3),`,
+    1,
+    `Property 'lines' does not exist on type 'Said<"text", "says", false>'.`,
+  ],
+  [
+    "how many lines a field has, without its brackets",
+    `Name: field("Name").lines.rest,`,
+    1,
+    `Property 'rest' does not exist on type '(count: number) => Said<"field", "says" | "high", false>'.`,
   ],
   [
     "a kind that doesn't exist",
@@ -133,7 +122,7 @@ const mistakes: readonly Mistake[] = [
     "a word without its brackets",
     "Main: column.wide.rest,",
     1,
-    `Property 'rest' does not exist on type '(size: number) => Holder<"column", never>'.`,
+    `Property 'rest' does not exist on type '(size: number) => Holder<"column", "wide">'.`,
   ],
   [
     "brackets behind a word that has none",
@@ -244,11 +233,65 @@ const mistakes: readonly Mistake[] = [
     1,
     `Property '"Home.Hint -> Kas: ${NO_BOX}"' is missing in type`,
   ],
+  [
+    "rest and a place in the same column",
+    `Home: screen({\n  Bar: row.rest.at("left middle"),\n}),`,
+    1,
+    `Property '"Home.Bar: can't take the rest and sit at the left middle: it's as high as all the room there is"' is missing in type`,
+  ],
+  [
+    "rest and a place in the same row",
+    `Home: screen.row({\n  Side: column.rest.at("left"),\n}),`,
+    1,
+    `Property '"Home.Side: can't take the rest and sit at the left: it's as wide as all the room there is"' is missing in type`,
+  ],
+  [
+    "rest and a height in a column",
+    `Home: screen({\n  Bar: row.rest.high(64),\n}),`,
+    1,
+    `Property '"Home.Bar: can't take the rest and have a size: it's as high as all the room there is"' is missing in type`,
+  ],
+  [
+    "rest and a width in a row",
+    `Home: screen({\n  Bar: row({ Name: text.wide(80).rest }),\n}),`,
+    1,
+    `Property '"Home.Bar.Name: can't take the rest and have a size: it's as wide as all the room there is"' is missing in type`,
+  ],
+  [
+    "rest and lines in a column",
+    `Home: screen({\n  About: field("About").rest.lines(6),\n}),`,
+    1,
+    `Property '"Home.About: can't take the rest and have a size: it's as high as all the room there is"' is missing in type`,
+  ],
+  [
+    "rest in a page that scrolls",
+    `Home: screen.scrolls({\n  Hint: text.rest,\n}),`,
+    1,
+    `Property '"Home.Hint: can't take the rest: in a box that scrolls, there is no end to the room"' is missing in type`,
+  ],
+  [
+    "rest in a list that scrolls from the end",
+    `Home: screen({\n  List: column.rest.scrollsFromTheEnd({ Hint: text.rest }),\n}),`,
+    1,
+    `Property '"Home.List.Hint: can't take the rest: in a box that scrolls, there is no end to the room"' is missing in type`,
+  ],
 ];
 it.each(mistakes)("refuses %s", (_, boxes, line, says) => {
   const [first] = compile(boxes);
   expect(first?.says.slice(0, says.length)).toBe(says);
   expect(first?.line).toBe(line);
+});
+
+it("lets a box take the rest and sit at a side or have a size in the other direction", () => {
+  expect(
+    compile(`Home: screen({
+  Bar: row.rest.at("left"),
+  Strip: row({ Side: column.rest.at("top"), End: box.rest.at("bottom") }),
+  Wide: row.rest.wide(280),
+  Line: row({ High: column.high(64).rest, Draft: field("Draft").rest.linesUpTo(5) }),
+  List: column.rest.scrolls({ Row: row.many({ Name: text.rest }) }),
+}),`),
+  ).toEqual([]);
 });
 
 it.each([
@@ -293,10 +336,20 @@ it("takes an address exactly when the tree finds it", () => {
 });
 
 const FACTS =
-  "above at behind below high inFrontOf leftOf many onlyIn over rest rightOf scrolls thick to turned wide";
+  "above at behind below high inFrontOf leftOf many onlyIn over rest rightOf scrolls scrollsFromTheEnd thick to turned wide";
 it.each([
   ["box.", `${FACTS} row column`],
-  ['button("Save").', `${FACTS} row column`],
+  // Only what somebody can use can be disabled, and a field is never on.
+  ['button("Save").', `${FACTS} row column on disabled example`],
+  ["toggle.row.", `${FACTS} states on disabled`],
+  ["field.", `${FACTS} row column disabled lines linesUpTo`],
+  ['field("Name").linesUpTo(5).', `${FACTS} row column disabled lines linesUpTo example`],
+  ["field.row.", `${FACTS} states disabled lines linesUpTo`],
+  ['text("Hello").', `${FACTS} row column example`],
+  // Once is enough, and without words there is none.
+  ['text("Hello").wide(90).example.', `${FACTS} row column`],
+  ["text.", `${FACTS} row column`],
+  ['screen("Home").', `${FACTS} states row`],
   ["service.row.", `${FACTS} states`],
   ["column.", `${FACTS} states`],
   ["screen.", `${FACTS} states row`],
@@ -304,14 +357,15 @@ it.each([
   // After its boxes there is nothing more to say.
   ["column({}).", ""],
   ["words.", Object.keys(words).join(" ")],
-])("lists behind %s only what fits, with a line that explains it", (start, expected) => {
-  open(`import * as words from "@fitzzero/quickdraw-ui/draw";\nexport const one = ${start};\n`);
-  const at = code.lastIndexOf(";");
+])("lists behind %s only what fits, with a line that explains it", (begin, expected) => {
+  const start = `import * as words from "@fitzzero/quickdraw-ui/draw";\nexport const one = ${begin};\n`;
+  compiler.open(IMPORT + start);
+  const at = compiler.code.lastIndexOf(";");
   const names =
-    editor.getCompletionsAtPosition(FILE, at, {})?.entries.map(({ name }) => name) ?? [];
+    editor.getCompletionsAtPosition(file, at, {})?.entries.map(({ name }) => name) ?? [];
   expect([...names].sort()).toEqual(expected.split(" ").filter(Boolean).sort());
   const silent = names.filter((name) => {
-    const about = editor.getCompletionEntryDetails(FILE, at, name, {}, undefined, {}, undefined);
+    const about = editor.getCompletionEntryDetails(file, at, name, {}, undefined, {}, undefined);
     return ts.displayPartsToString(about?.documentation) === "";
   });
   expect(silent).toEqual([]);
@@ -356,6 +410,9 @@ it("takes what the drawing asks for, short or as an object", () => {
   // Escape, or a press beside it.
   const closing = VALUES.Ask.replace(/ }$/, ", onClose: go }");
   expect(fillChats({ Ask: closing })).toEqual([]);
+  // A field can also hear of its keys, and that somebody has left it.
+  const hearing = VALUES.Ask.replace("says", "onEnter: go, onEscape: go, onLeave: go, says");
+  expect(fillChats({ Ask: hearing })).toEqual([]);
   const others = {
     New: '{ onPress: null, says: "New chat" }',
     List: '["empty"]',
@@ -363,9 +420,18 @@ it("takes what the drawing asks for, short or as an object", () => {
     Ask: "null",
   };
   expect(fillChats(others)).toEqual([]);
+  // `null` says that nobody can use something now. For a field, that's what happens when somebody types.
+  const off = VALUES.Ask.replace("onType: go", "onType: null");
+  expect(fillChats({ Ask: off })).toEqual([]);
+  const Name = (type: string): string =>
+    `const go = (): void => undefined;
+const Off = drawing({ Off: screen({ Name: field("Name")${type}, Say: field("Say").linesUpTo(5) }) });
+fill(Off, "Off", { Name: { value: "", onType: null }, Say: { value: "", onType: null, onEnter: go } });\n`;
+  expect(check(Name(""))).toEqual([]);
+  expect(check(Name(".disabled"))).toEqual([]);
 });
 
-const TYPE = `'{ New: Button; List: "empty" | readonly "empty"[] | null; Chat: Rows<{ Name: string; is: "online"`;
+const TYPE = `'{ New: Button; `;
 type WrongValue = [
   mistake: string,
   values: Record<string, string | undefined>,
@@ -421,6 +487,12 @@ const wrongValues: readonly WrongValue[] = [
     4,
     "Property 'says' is missing in type '{ value: string; onType: () => void; }' but required in type",
   ],
+  [
+    "a field without a word about what happens when somebody types",
+    { Ask: '{ Topic: { value: "", says: "Chat title" } }' },
+    4,
+    "Property 'onType' is missing in type '{ value: string; says: string; }' but required in type",
+  ],
 ];
 it.each(wrongValues)("refuses %s", (_, values, line, says) => {
   const [first] = fillChats(values);
@@ -434,12 +506,122 @@ it("says which row, part or screen doesn't exist", () => {
   expect(last("Chta")).toMatch(/is not assignable to type '"no box is called Chta"'\.$/);
 });
 
+const TEAM = `const Team = drawing({
+  Team: screen({
+    List: column.onlyIn("ready")({ Member: row.many({ Who: text("Ada").example, Role: text("Smith") }) }),
+    Send: button("Send 3 files").example,
+  }),
+  Phone: screen({ List: same("Team.List"), Main: column({ Again: same("Phone.List") }) }),
+});
+const go = (): void => undefined;
+const Row = (): Fill<typeof Team, "Member"> => ({ Who: "Ben" });
+const Member = each([1], Row);
+`;
+it.each<[forgotten: string, code: string, says: string]>([
+  [
+    "nothing",
+    'fill(Team, "Team", { is: "ready", Member, Send: { onPress: go, says: "Send" } });',
+    "",
+  ],
+  [
+    "nothing at all",
+    'fill(Team, "Phone", { is: null, List: { Member }, Main: "ready", Again: { Member } });',
+    "",
+  ],
+  [
+    "the real name in a row",
+    'export const Other = (): Fill<typeof Team, "Member"> => ({});',
+    "Property 'Who' is missing in type '{}' but required in type '{ Who: string; ",
+  ],
+  [
+    "what a button really says",
+    'fill(Team, "Team", { is: "ready", Member, Send: go });',
+    "Type '() => void' is not assignable to type '{ onPress: Press; says: string; ",
+  ],
+  [
+    "the state that a part brings along",
+    'fill(Team, "Phone", { List: { Member }, Main: "ready", Again: { Member } });',
+    "Property 'is' is missing in type '{ List: ",
+  ],
+  [
+    "the state that a part of a part brings along",
+    'fill(Team, "Phone", { is: "ready", List: { Member }, Again: { Member } });',
+    "Property 'Main' is missing in type '{ is: ",
+  ],
+])("says so when code forgets %s", (_, code, says) => {
+  const all = check(TEAM + code);
+  expect(all.map(({ line }) => line)).toEqual(says === "" ? [] : [TEAM.split("\n").length]);
+  expect(all[0]?.says ?? "").toContain(says);
+});
+
+const TEAM_PAGE = `const Team = drawing({
+  Team: screen({
+    Logo: picture, Photos: picture.many, Door: picture.many.to("Team"),
+    Member: row.many({ Face: picture, Who: text }), Card: button("Card").row.many({ Badge: picture }),
+  }),
+});
+const go = (): void => undefined;
+const src = "/ada.png";
+`;
+it.each<[what: string, code: string, says: string]>([
+  [
+    "a picture that says nothing",
+    'export const one: Fill<typeof Team, "Logo"> = { src };',
+    "Type '{ src: string; }' is not assignable to type 'Picture'.\n  Property 'says' is missing in type",
+  ],
+  [
+    "the same in a row",
+    'export const one = (): Fill<typeof Team, "Member"> => ({ Who: "Ada", Face: { src } });',
+    "Type '{ src: string; }' is not assignable to type 'Picture'.\n  Property 'says' is missing in type",
+  ],
+  [
+    "only an address",
+    'export const one: Fill<typeof Team, "Logo"> = src;',
+    "Type 'string' is not assignable to type 'Picture'.",
+  ],
+  [
+    "the same for one of many",
+    'export const one = (): Fill<typeof Team, "Photos"> => ({ src });',
+    "Type '{ src: string; }' is not assignable to type '{ onPress?: Press; } | ",
+  ],
+])("refuses %s", (_, code, says) => {
+  const [first, ...others] = check(TEAM_PAGE + code);
+  expect(first?.says.slice(0, says.length)).toBe(says);
+  expect(others).toEqual([]);
+});
+it("takes a picture for one of many, with or without a press", () => {
+  const all = [
+    `(): Fill<typeof Team, "Photos"> => ({})`,
+    `(): Fill<typeof Team, "Photos"> => ({ onPress: go })`,
+    `(): Fill<typeof Team, "Photos"> => ({ src, says: "Ada" })`,
+    `(): Fill<typeof Team, "Photos"> => ({ src, says: "Ada", onPress: go, fit: "whole" })`,
+    `(): Fill<typeof Team, "Door"> => go`,
+    `(): Fill<typeof Team, "Door"> => ({ src, says: "Ada", onPress: go })`,
+    `(): Fill<typeof Team, "Card"> => go`,
+    `(): Fill<typeof Team, "Card"> => ({ onPress: go, Badge: { src, says: "Ada" } })`,
+    `(): Fill<typeof Team, "Photos"> => ({ src, letter: "Ada" })`,
+    `(): Fill<typeof Team, "Logo"> => ({ src, says: "Lamps", letter: "" })`,
+    `(): Fill<typeof Team, "Member"> => ({ Who: "Ada", Face: { src, letter: "Ada" } })`,
+    `(user: { image?: string | null; name: string }): Fill<typeof Team, "Member"> => ({
+      Who: user.name, Face: { src: user.image, says: user.name },
+    })`,
+  ];
+  const lines = all.map((one, at) => `export const row${at} = ${one};`);
+  expect(check(TEAM_PAGE + lines.join("\n"))).toEqual([]);
+});
+
 /** Every way in which a box can need something from code. */
 const EVERYTHING = `
   Kinds: screen({
     Title: title, Hint: text, Fixed: text("Hi"), Photo: picture, Plain: box,
     Save: button("Save"), Icon: button, Home: link("Home"), Back: link,
     Search: field("Search"), Name: field, Dark: toggle("Dark"), Loud: toggle,
+  }),
+  Dead: screen({
+    Save: button("Save").disabled, Icon: button.disabled, Home: link("Home").disabled.on, Back: link.disabled,
+    Search: field("Search").disabled, Name: field.disabled, Dark: toggle("Dark").on.disabled, Loud: toggle.on,
+    Tab: button("Tab").on, Tile: button.row.disabled({ Dot: picture.onlyIn("busy") }), Again: same("Dead.Save"),
+    Late: button("Late").disabled.onlyIn("late"), All: button("All").many.disabled, Drop: button("Drop"),
   }),
   Splash: screen.to("Kinds", "after a moment"), Login: screen.over("Kinds")({ Name: field }),
   Arrows: screen({
@@ -464,6 +646,30 @@ const EVERYTHING = `
     Again: same("States.List"), Once: same("Kinds.Save"), Twice: same("Once"), Open: same("Fixed").to("Kinds"),
     Quiet: same("Fixed"), Small: same("Splash"), Late: same("States.List").onlyIn("late"), Many: same("Card").many,
   }),
+  Examples: screen({
+    Title: title("Ada").example, Hint: text("Ada").example, Save: button("Save").example, Home: link("Home").example,
+    Search: field("Search").example, Dark: toggle("Dark").on.example, Off: button("Off").example.disabled,
+    Go: text("Go").example.to("Kinds"), Busy: button("Go").example.row({ Dot: picture.onlyIn("busy") }),
+    Late: text("Late").example.onlyIn("late"), Over: text("Saved").example.over("Examples"),
+    Who: row.many({ Name: text("Ada").wide(90).example, Age: text("34").example }), Word: text("Ada").example.many,
+    Again: same("Examples.Hint"), Dead: same("Examples.Off"), Rows: same("Examples.Who"),
+  }),
+  Lent: screen({
+    List: column({
+      Ready: column.onlyIn("ready")({ Name: text, Icon: picture }), Hint: text("None yet").onlyIn("empty"),
+      Drop: button("Drop").onlyIn("ready"), Plain: picture.onlyIn("loading"),
+      Slow: text("Still working").onlyIn("loading").onlyIn("slow"),
+    }),
+    Cards: row.many({ Price: text }), Ask: column.over("Lent")({ Yes: button("Yes") }),
+    Offline: text("Offline").over("Lent").onlyIn("offline"),
+  }),
+  Borrows: screen({
+    Small: column({ Ready: same("Lent.Ready"), Hint: same("Lent.Hint"), Drop: same("Lent.Drop") }),
+    Own: column({ Ready: same("Lent.Ready").onlyIn("mine"), Hint: same("Lent.Hint").onlyIn("none") }),
+    Third: column({ Again: same("Small.Ready"), More: same("Own.Ready"), Last: same("Third.More").onlyIn("last") }),
+    Plain: same("Lent.Plain"), Cards: same("Lent.Cards"), Few: same("Lent.Cards").onlyIn("there"),
+    Offline: same("Lent.Offline"), Ask: same("Lent.Ask"), Deep: same("Borrows.Ask"), Here: same("Lent.Ask").over("Borrows.Small"),
+  }),
   Twins: screen({
     Save: button("Save"), One: row({ Save: button("Save"), Icon: link }),
     Two: row({ Save: button("Save"), Name: text }),
@@ -474,13 +680,41 @@ const EVERYTHING = `
     Why: text.over("Top").onlyIn("offline"), Toast: text.many.over("Top"),
     Menu: same("Kinds").over("Top"),
   }),
+  Faces: screen({
+    One: picture, Late: picture.onlyIn("late"), Again: same("Kinds.Photo"), Go: same("Kinds.Photo").to("Kinds"),
+    Away: same("Arrows.Logo"), Large: picture.column({ Play: button("Play") }), Many: picture.many,
+    Links: picture.many.to("Kinds"), Over: picture.over("Faces"), Offline: picture.over("Faces").onlyIn("offline"),
+    Overs: picture.many.over("Faces"), Doors: picture.many.over("Faces").to("Kinds"),
+    Pair: row({ Left: picture, Right: picture }), Stamp: button("Stamp").row({ Cover: picture }),
+    Dead: button("Dead").row.disabled({ Seal: picture }), Row: row.many({ Thumb: picture }),
+    Tab: button.row.many({ Badge: picture }), Toast: row.over("Faces")({ Mark: picture }),
+    Hint: row.over("Faces").onlyIn("hint")({ Sign: picture }), Door: button.row.over("Faces")({ Handle: picture }),
+  }),
+  Lends: screen({
+    Pair: same("Faces.Pair"), Stamp: same("Faces.Stamp"), Dead: same("Faces.Dead"), Deep: column({ Twice: same("Lends.Pair") }),
+    Late: same("Faces.Pair").onlyIn("late"), Hint: same("Faces.Hint"), Toast: same("Faces.Toast"), Row: same("Faces.Row"),
+    Wide: column.over("Lends")({ Inner: same("Faces.Pair") }), Rows: row.many({ Both: same("Faces.Pair") }),
+  }),
+  Named: screen({
+    Left: row({ Face: picture, Save: picture }), Right: row({ Face: picture, Save: button("Save") }),
+    Face: button("Face"), End: picture, Last: row({ End: button("End") }),
+  }),
 `;
 const OWN: Readonly<Record<Own, string>> = {
   ...{ says: '"words"', onPress: "go", to: '"/there"', value: '"words"' },
   ...{ onType: "go", on: "true", onToggle: "go" },
 };
+const PICTURE = '"src": "/ada.png", "says": "Ada"';
 /** Hears of every place in a page, and can write something else there. Nothing leaves it out. */
 type Change = (place: string, value: string, needed: Needed) => string;
+/** Whether it only takes a picture. Whatever else can be left out lies on top, or nobody can use it. */
+const isPicture = ({ isOptional, group, box }: Needed): boolean =>
+  isOptional && group !== "on top" && !box.disabled;
+/** What code had to give before it could give a picture. */
+const withoutPictures = (needed: Needed): Needed => ({
+  ...needed,
+  inside: needed.inside.filter((one) => !isPicture(one)).map(withoutPictures),
+});
 
 /** Writes what code gives to a box, from what running code says that it needs. */
 function writeValue(needed: Needed, place: string, change: Change): string {
@@ -492,6 +726,13 @@ function writeValue(needed: Needed, place: string, change: Change): string {
   const isClosing = change(`${place} / onClose`, "", needed) !== "";
   if (all.length + inside.length === 0 && group === "on top" && !isClosing) {
     return "true";
+  }
+  if (isPicture(needed) && inside.length === 0) {
+    const [closes, nobody] = ["onClose", "Nobody"].map((name) => {
+      const value = change(`${place} / ${name}`, "", needed);
+      return value === "" ? "" : `, ${name}: ${value}`;
+    });
+    return `{ ${PICTURE}${closes}${nobody} }`;
   }
   // What stands alone needs no object: a single value, or the state of a box among others.
   const [single] = all.length + inside.length === 1 && (own.length > 0 || !group) ? all : [];
@@ -525,6 +766,7 @@ function writePage(needed: Needed, change: Change): string {
 }
 /** Every other thing that can stand at a place, and whether it's right there. */
 function elseAt(
+  tree: Tree,
   place: string,
   needed: Needed,
 ): readonly (readonly [value: string, isRight: boolean])[] {
@@ -533,15 +775,33 @@ function elseAt(
     return [["go", false]];
   }
   if (name === "onClose") {
-    return [["go", needed.entry.box.over !== undefined]];
+    return [["go", allThatIsSaid(tree, needed.entry.box).over !== undefined]];
   }
-  return name === needed.key
-    ? [
-        ["", needed.isOptional],
-        ["undefined", needed.isMaybe],
-      ]
-    : [["", false]];
+  if (name !== needed.key) {
+    return [["", false]];
+  }
+  const { box, own, group } = needed;
+  const canShow = box.kind === "picture" && !box.inside && group !== "rows";
+  return [
+    ["", needed.isOptional],
+    ["undefined", needed.isMaybe],
+    ...(canShow && place.startsWith("Faces") ? pictures(own.includes("onPress")) : []),
+  ];
 }
+/** What a picture can get. With an arrow, it needs its press all the same. */
+const pictures = (isPressed: boolean): readonly (readonly [value: string, isRight: boolean])[] => {
+  const press = isPressed ? "onPress: go, " : "";
+  return [
+    [`{ ${press}${PICTURE}, fit: "whole" }`, true],
+    [`{ ${press}src: null, says: "" }`, true],
+    [`{ ${press}src: undefined, says: "Ada" }`, true],
+    [`{ ${press}src: "/ada.png" }`, false],
+    [`{ ${press}says: "Ada" }`, false],
+    [`{ ${press}${PICTURE}, fit: "all" }`, false],
+    ["go", isPressed],
+    [`{ ${PICTURE} }`, !isPressed],
+  ];
+};
 
 it("asks for the same as running code, no more and no less", { timeout: 30_000 }, () => {
   const tree = runInNewContext(`drawing({${EVERYTHING}})`, { ...words }) as Tree;
@@ -549,6 +809,8 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   const wrong: string[] = [];
   for (const { name } of tree.boxes) {
     const page = (change: Change): string => writePage(needs(tree, name), change);
+    // Whatever code gave before still goes.
+    right.push(writePage(withoutPictures(needs(tree, name)), (_, value) => value));
     const places = new Map<string, Needed>();
     right.push(
       page((place, value, needed) => {
@@ -557,7 +819,7 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
       }),
     );
     for (const [at, needed] of places) {
-      for (const [other, isRight] of elseAt(at, needed)) {
+      for (const [other, isRight] of elseAt(tree, at, needed)) {
         const text = page((place, value) => (place === at ? other : value));
         (isRight ? right : wrong).push(text);
       }
@@ -570,5 +832,5 @@ it("asks for the same as running code, no more and no less", { timeout: 30_000 }
   );
   expect(right.filter((_, at) => said.has(at + 1))).toEqual([]);
   expect(wrong.filter((_, at) => !said.has(right.length + at + 1))).toEqual([]);
-  expect([right.length, wrong.length]).toEqual([33, 295]);
+  expect([right.length, wrong.length]).toEqual([234, 833]);
 });

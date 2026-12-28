@@ -1,6 +1,8 @@
 // The tree: one drawing as plain data. Layout, painter, board and running code read nothing
 // else. Every notation is written from it and read back into it.
 
+/** The parts of a back end. */
+export const BACK_END = ["service", "database", "files", "queue", "job", "external"] as const;
 /** What a box can be: a screen, something on a screen, or a part of a back end. */
 export const KINDS = [
   "screen",
@@ -12,17 +14,16 @@ export const KINDS = [
   "field",
   "toggle",
   "model",
-  "service",
-  "database",
-  "files",
-  "queue",
-  "job",
-  "external",
+  ...BACK_END,
 ] as const;
 export type Kind = (typeof KINDS)[number];
+export const isPart = (kind: Kind | undefined): boolean => BACK_END.some((one) => one === kind);
 /** What somebody can use. */
 export const isUsed = (kind: Kind | undefined): boolean =>
   kind === "button" || kind === "link" || kind === "field" || kind === "toggle";
+/** What shows words of its own, and not its name. */
+export const speaks = (kind: Kind | undefined): boolean =>
+  isUsed(kind) || kind === "title" || kind === "text";
 
 /** `middle` alone names both directions. Every other place says one or both by name. */
 export const PLACES = [
@@ -53,24 +54,43 @@ export interface Near {
   readonly by?: number;
 }
 
+/** How many lines a field has: always so many. Or one at first, and up to so many while somebody writes. */
+export type Lines = number | { readonly upTo: number };
+/** How many it has at most. */
+export const mostOf = (lines: Lines): number => (typeof lines === "number" ? lines : lines.upTo);
+/** As a drawing says it: "6 lines", "up to 5 lines". */
+export const sayLines = (lines: Lines): string =>
+  `${typeof lines === "number" ? "" : "up to "}${mostOf(lines)} ${mostOf(lines) === 1 ? "line" : "lines"}`;
+
 /** What is known about a box. A fact that isn't known is no field at all. */
 export interface Facts {
   /** Without one it's a plain box. */
   readonly kind?: Kind;
   /** What the screen says. Without them, code gives the words. */
   readonly words?: string;
+  /**
+   * Those words are only an example, such as a name in a list. One sees them where somebody draws. In a page that runs
+   * nobody does, because code gives the real ones.
+   */
+  readonly example?: true;
   /** What is inside goes from left to right. Without it, from top to bottom. */
   readonly row?: true;
   readonly wide?: number;
   readonly high?: number;
+  /** How high a field is, for whoever writes in it. Without it, it's for one line, unless it's drawn higher than that. */
+  readonly lines?: Lines;
   /** A solid slab. */
   readonly thick?: number;
   /** It takes all the room the others leave. */
   readonly rest?: true;
   /** One is drawn, any number can be there. */
   readonly many?: true;
-  /** It can hold more than fits. */
-  readonly scrolls?: true;
+  /** It can hold more than fits, and opens at its first entry. Or at its last one, such as the newest message of a chat. */
+  readonly scrolls?: true | "from the end";
+  /** A switch that is on. Or the button or the link that somebody has chosen, such as the tab one is on. */
+  readonly on?: true;
+  /** It's there, but nobody can use it: a button, a link, a field or a switch. */
+  readonly disabled?: true;
   /** The address of the box it lies on. It takes no room there. */
   readonly over?: string;
   readonly at?: Place;
@@ -79,8 +99,20 @@ export interface Facts {
   readonly turned?: number;
   /** The address of the part it repeats. */
   readonly same?: string;
-  /** It's there only in this state of the box around it. A name, never a condition. */
-  readonly onlyIn?: string;
+  /** It's there only in this state of the box around it, or when all of these hold. */
+  readonly onlyIn?: string | readonly string[];
+}
+
+/** The states of the box around it that have to hold for this box to be there. */
+export const statesOf = ({
+  onlyIn,
+}: {
+  readonly onlyIn?: Facts["onlyIn"] | undefined;
+}): readonly string[] => [onlyIn ?? []].flat();
+/** As `onlyIn` keeps them: one state as its name, several as a list. */
+export function packedStates(all: readonly string[]): Facts["onlyIn"] {
+  const states = [...new Set(all)];
+  return states.length <= 1 ? states[0] : states.length === all.length ? all : states;
 }
 
 export interface Box extends Facts {
@@ -103,6 +135,13 @@ export interface Tree {
   readonly boxes: readonly Box[];
   readonly arrows: readonly Arrow[];
 }
+
+/**
+ * Whether a box at the top is a part that any page can show: it's neither a page itself, nor something of a back end, and it
+ * shows no other one.
+ */
+export const isForPages = ({ kind, same }: Box): boolean =>
+  same === undefined && kind !== "screen" && !isPart(kind);
 
 /** A box and where it is. */
 export interface Entry {

@@ -1,31 +1,59 @@
 // A board in an element of a page. It needs a size, and it brings everything else along.
 import type { Rect } from "#board/rect";
-import type { Wire, Who } from "#board/wire";
+import type { Wire } from "#board/wire";
+import type { Ink } from "#skin/ink";
 import type { Skin } from "#skin/skin";
-import { look, where } from "#web/board/commands";
+import { look } from "#web/board/commands";
+import { remembered } from "#web/board/remember";
 import { Opened } from "#web/board/opened";
+import type { Corners } from "#web/board/panel";
+import { whereSeen } from "#web/board/where-seen";
 
 export interface Options {
   /** Where the strokes go, and where they come from. `alone()` is a board without a server. */
   readonly wire: Wire;
-  readonly me: Who;
   readonly skin: Skin;
-  /** Without it, one can look at the board, but not draw on it. */
-  readonly canDraw?: boolean;
+  /** What all of it is drawn in, such as `ink("violet")`. Without one, it has the colors of the skin. */
+  readonly ink?: Ink | undefined;
+  /** Hears each time that it's another one, so that the app can keep its name. */
+  readonly onInk?: ((ink: Ink) => void) | undefined;
+  /** How much of an edge the app itself lies over, in pixels. Nothing of the board hides behind that. */
+  readonly cover?: { readonly top?: number };
+  /**
+   * What the app puts into the upper corners, such as its menu and the name of the board. It stands there with the
+   * board's own things, looks like those, and never lies over them.
+   */
+  readonly corners?: Corners;
 }
 export interface Board {
   /** Brings a page or a box into sight, by its address, or the whole board with "all". */
   readonly look: (at: string) => void;
-  /** Where one sees it right now, in pixels of the element that the board is in. */
+  /**
+   * Where one sees it right now, in pixels of the element that the board is in: a page or a box, by its address. With
+   * the name of an arrow, such as "Home.Save -> Done", it's where the words of that one stand, if they have room. And
+   * with "Home.List: empty", it's the word for that state of the box. From the side, a box is no rectangle there, and
+   * this is the one around it.
+   */
   readonly where: (at: string) => Rect | undefined;
+  /** From now on, all of it is drawn in this ink. */
+  readonly setInk: (ink: Ink) => void;
   readonly close: () => void;
 }
 export function openBoard(root: HTMLElement, options: Options): Board {
   const opened = new Opened(root, options);
   const { surface } = opened;
+  surface.showsLooks = remembered("looks") !== "off";
+  // The looks of the parts come a moment later. Without them, a board is as good as it was.
+  void import("#web/board/library").then(
+    ({ Library }) => {
+      surface.library = new Library(surface);
+    },
+    () => undefined,
+  );
   return {
     look: (at) => look(surface, at),
-    where: (at) => where(surface, at),
+    where: (at) => whereSeen(surface, at),
+    setInk: (ink) => opened.setInk(ink),
     close: () => opened.close(),
   };
 }

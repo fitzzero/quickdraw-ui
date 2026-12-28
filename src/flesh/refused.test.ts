@@ -1,0 +1,147 @@
+// What TypeScript 5.9 says about a look that tries to touch the bones. It has no word for what is there, in which
+// order, and what's in what. A good message breaks without anybody noticing, so each one stands here.
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import { Compiler } from "../../scripts/compiler";
+
+const compiler = new Compiler("garden/only-in-this-test.ts");
+/** Real looks, to which each mistake adds one line: a flat one, and one in which things have a thickness. */
+const OFFICE = readFileSync("garden/office.ts", "utf8");
+const QUICKDRAW = readFileSync("garden/quickdraw.ts", "utf8");
+/** What the compiler says when this line stands behind that one, and whether it says it about this line. */
+function say(
+  line: string,
+  behind: string,
+  above = "",
+  look = OFFICE,
+): readonly [says: string, isThere: boolean] {
+  const at = look.indexOf(behind) + behind.length;
+  expect(look.split(behind)).toHaveLength(2);
+  const code = `${above}${look.slice(0, at)}\n${line}${look.slice(at)}`;
+  const [first] = compiler.check(code);
+  return [first?.says ?? "nothing", code.split("\n")[(first?.line ?? 0) - 1] === line];
+}
+const BOXES = "\n  boxes: {";
+const [NIGHT, TOP] = ["\n    boxes: {", '\n  name: "Office",'];
+
+it("takes a real look as it is", () => {
+  expect(compiler.check(OFFICE)).toEqual([]);
+  expect(compiler.check(QUICKDRAW)).toEqual([]);
+});
+
+const unknown = (word: string): string =>
+  `Object literal may only specify known properties, and '${word}' does not exist in type 'BoxLook'`;
+const structure: readonly [what: string, line: string, says: string][] = [
+  // What is there.
+  ["hides a box", "Question: { hidden: true },", unknown("hidden")],
+  ["shows a box only sometimes", 'Bar: { onlyIn: "filled" },', unknown("onlyIn")],
+  ["makes many of one", "Head: { many: true },", unknown("many")],
+  ["says something else", 'Cancel: { says: "Stop" },', unknown("says")],
+  ["makes a button of a text", 'Question: { kind: "button" },', unknown("kind")],
+  // In which order.
+  ["puts a box before another one", "Head: { order: -1 },", unknown("order")],
+  ["puts boxes side by side", "Buttons: { row: false },", unknown("row")],
+  ["puts a box elsewhere", 'Head: { at: "bottom" },', unknown("at")],
+  // What's in what.
+  ["puts a new box into another one", "Head: { inside: { Icon: {} } },", unknown("inside")],
+  ["puts one box into another one", 'Head: { in: "Chat" },', unknown("in")],
+  ["lets something else scroll", "Page: { scrolls: true },", unknown("scrolls")],
+];
+it.each(structure)("refuses a look that %s", (_, line, says) => {
+  const [said, isThere] = say(line, BOXES);
+  expect([said.slice(0, says.length), isThere]).toEqual([says, true]);
+});
+
+const LINE = "Head: loose,";
+const HIDDEN = "hidden: a look has no such word, because it can't touch the bones";
+const addresses: readonly [
+  what: string,
+  line: string,
+  says: string,
+  behind?: string,
+  above?: string,
+][] = [
+  ["a box that isn't there", "Basket: { round: 8 },", "Basket: there is no such box"],
+  ["a box at another place", '"Bar.Chat": { round: 8 },', "Bar.Chat: there is no such box"],
+  ["an address for two", '"Name the chat": {},', "Name the chat: two boxes are called that"],
+  ["the same in the dark", "Basket: { ink: 255 },", "Basket: there is no such box", NIGHT],
+  // Words that come in with a variable. TypeScript alone would let them through.
+  ["a loose word", LINE, HIDDEN, BOXES, "const loose = { hidden: true, round: 4 };\n"],
+  ["a spread word", "Head: { ...loose },", HIDDEN, BOXES, "const loose = { hidden: 1, gap: 4 };\n"],
+];
+it.each(addresses)("refuses %s", (_, line, says, behind = BOXES, above = "") => {
+  const [said, isThere] = say(line, behind, above);
+  expect(said).toContain(`Property '"${says}"' is missing in type`);
+  expect(isThere).toBe(true);
+});
+
+it("refuses an order of all boxes, and a kind that no drawing knows", () => {
+  const [order] = say('order: ["Bar", "Sidebar"],', TOP);
+  expect(order).toContain(`Property '"order: a look has no such word`);
+  const [card] = say("card: { round: 8 },", "\n  kinds: {");
+  expect(card).toContain(`Property '"card: a look has no such word`);
+});
+
+it("says what a look calls a word of a skin", () => {
+  const PRESS = "in a look, that is press: { fill: … }, or on: { fill: … } for a switch that is on";
+  const [pressed, isThere] = say("Question: { ink: 255, pressed: 255 },", BOXES);
+  expect(pressed).toContain(`Property '"pressed: ${PRESS}"' is missing in type`);
+  expect(isThere).toBe(true);
+  // Alone in its box, TypeScript finds it by itself.
+  expect(say("Question: { pressed: 255 },", BOXES)[0]).toContain("Did you mean to write 'press'?");
+  const [ground] = say("ground: 255,", "\n  paper: {");
+  expect(ground).toContain(`"ground: in a look, that is behind: { fill: … }, beside paper"`);
+});
+
+it("says where a word about letters belongs", () => {
+  const [caps] = say("caps: true,", "\n    title: {");
+  expect(caps).toContain(`Property '"caps: it's about letters, so it belongs into words"'`);
+});
+
+it("takes how long the rows of all lists are on their way, or those of one", () => {
+  expect(say("moves: 260,", "\n  many: {")).toEqual(["nothing", false]);
+  expect(say('"Your chats.List.Chat": { moves: 0 },', BOXES)).toEqual(["nothing", false]);
+  const [quick] = say('Question: { moves: "quick" },', BOXES);
+  expect(quick).toBe("Type 'string' is not assignable to type 'number'.");
+  const [dark] = say("Heading: { ink: 255, moves: 260 },", NIGHT);
+  expect(dark).toContain(`Property '"moves: only colors can be others here`);
+  const [hover] = say("Question: { hover: { moves: 260 } },", BOXES);
+  expect(hover).toContain("'moves' does not exist in type 'TouchLook'");
+});
+
+it("moves nothing in the dark, and nothing below the mouse", () => {
+  const [dark, isThere] = say("Heading: { ink: 255, pad: 4 },", NIGHT);
+  expect(dark).toContain(
+    `Property '"pad: only colors can be others here, or something would move"'`,
+  );
+  expect(isThere).toBe(true);
+  const [hover] = say("Question: { hover: { pad: 4 } },", BOXES);
+  expect(hover).toContain("'pad' does not exist in type 'TouchLook'");
+});
+
+const FLAT = "a flat look has no such word. Take dress from @fitzzero/quickdraw-ui/solid";
+it("says in a flat look where one gets things with a thickness", () => {
+  expect(say("Question: { thick: 4 },", BOXES)).toEqual([
+    expect.stringContaining(`Property '"thick: ${FLAT}"' is missing in type`),
+    true,
+  ]);
+  const [rises] = say("Question: { hover: { rises: 4 } },", BOXES);
+  expect(rises).toContain(`Property '"rises: ${FLAT}"' is missing in type`);
+  const [leans] = say("Question: { hover: loose },", BOXES, "const loose = { leans: 3 };\n");
+  expect(leans).toContain(`Property '"leans: ${FLAT}"' is missing in type`);
+});
+it("holds a look with a thickness against the drawing as any other, and leaves that out of the dark", () => {
+  const solid = (line: string, behind = BOXES): string => say(line, behind, "", QUICKDRAW)[0];
+  expect(solid('"Your chats.Head": { thick: 4, press: { rises: -2, leans: 1 } },')).toBe("nothing");
+  expect(solid("Basket: { thick: 8 },")).toContain(`Property '"Basket: there is no such box"'`);
+  expect(solid("Head: { rises: 8 },")).toContain("'rises' does not exist in type 'BoxLook'");
+  expect(solid("Head: { hover: { thick: 8 } },")).toContain("'thick' does not exist in type");
+  const ONLY = "only colors can be others here, or something would move";
+  const night = (look: string): string =>
+    `dark: { paper: { ink: 1, hint: 1, ring: 1, mark: 1, shade: 1, shadow: 1, names: 1, depths: [0] }, behind: { fill: 1 }, kinds: { button: ${look} } },`;
+  const [top] = ['\n  name: "Quickdraw",'];
+  expect(solid(night("{ thick: 4, ink: 1 }"), top)).toContain(`Property '"thick: ${ONLY}"'`);
+  expect(solid(night("{ hover: { rises: 4, ink: 1 } }"), top)).toContain(
+    `Property '"rises: ${ONLY}"'`,
+  );
+});

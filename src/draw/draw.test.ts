@@ -34,6 +34,8 @@ it("turns every word into its fact", () => {
       Again: same("Menu").rest,
       Dragon: model.over("Save").inFrontOf("Row").rightOf("Hint", 8).leftOf("Again"),
       Bell: title.above("Ask").below("Menu", 4),
+      Who: text("Ada").example.rest,
+      Log: column.scrollsFromTheEnd({ Line: text.many }),
     }),
     Map: screen.behind("Home", 400).turned(30, "left"),
     Back: screen.turned(45, "right"),
@@ -80,6 +82,11 @@ it("turns every word into its fact", () => {
             { side: "below", to: "Home.Menu", by: 4 },
           ],
         },
+        { name: "Who", kind: "text", words: "Ada", example: true, rest: true },
+        {
+          ...{ name: "Log", scrolls: "from the end" },
+          inside: [{ name: "Line", kind: "text", many: true }],
+        },
       ],
     },
     { name: "Map", kind: "screen", near: [{ side: "behind", to: "Home", by: 400 }], turned: 30 },
@@ -112,13 +119,33 @@ it("never changes a chain that it has handed out", () => {
   expect(tree.boxes.at(2)).toEqual({ name: "Three", rest: true });
 });
 
+it("counts both states when onlyIn is said twice or inside states", () => {
+  const { boxes } = drawing({
+    Home: screen({
+      Direct: text("Wait").onlyIn("loading").onlyIn("slow"),
+      List: column.states({
+        loading: { Slow: text("Still here").onlyIn("slow"), Fast: box },
+        filled: { Row: box.many },
+      }),
+    }),
+  });
+  expect(boxes[0]?.inside).toEqual([
+    { name: "Direct", kind: "text", words: "Wait", onlyIn: ["loading", "slow"] },
+    {
+      name: "List",
+      inside: [
+        { name: "Slow", kind: "text", words: "Still here", onlyIn: ["loading", "slow"] },
+        { name: "Fast", onlyIn: "loading" },
+        { name: "Row", many: true, onlyIn: "filled" },
+      ],
+    },
+  ]);
+});
+
 // The compiler refuses nearly all of these. But a dev server strips the types without checking them.
 it("says at once when words don't go together", () => {
   expect(() => column.wide(300).wide(40)).toThrow('"wide" is said twice');
   expect(() => box.turned(-30, "left")).toThrow("turned wants a whole number above 0, not -30");
-  expect(() => column.states({ filled: { Hint: text.onlyIn("empty") } })).toThrow(
-    '"onlyIn" is said twice',
-  );
   // @ts-expect-error: a plain box holds nothing
   expect(() => box({ Hint: text })).toThrow(
     "a box that holds others is a row({ ... }) or a column({ ... })",
@@ -139,6 +166,14 @@ it("says at once when words don't go together", () => {
   );
   // @ts-expect-error: a row is a row
   expect(() => row.column).toThrow("a box is a row or a column, not both");
+  // @ts-expect-error: without words there is no example
+  expect(() => text.example).toThrow(
+    'only what a title, a text, a button, a link, a field or a toggle says can be an example: text("Ada").example',
+  );
+  // @ts-expect-error: nobody asks code for the title of a page
+  expect(() => screen("Home").example).toThrow("only what a title, a text, ");
+  // @ts-expect-error: one example is enough
+  expect(() => text("Ada").example.example).toThrow('"example" is said twice');
   // @ts-expect-error: two boxes have one name
   expect(() => column.states({ empty: { Hint: text }, failed: { Hint: text } })).toThrow(
     '"Hint" is in another state too, give one of them another name',

@@ -20,15 +20,15 @@ export default drawing({
     }),
     Groups: column.rest.scrolls({
       Group: column.many({
-        Name: title,
+        Name: title("Attic").example,
         Member: row.many({
-          Who: text.rest,
+          Who: text("Zora").example.rest,
           Remove: button("Remove"),
         }),
       }),
     }),
     Foot: row({
-      Said: text.rest,
+      Said: text("Hello Zora").example.rest,
       Help: link("Help"),
       Rules: button("Rules").to("Paper", "opens"),
     }),
@@ -40,8 +40,11 @@ export default drawing({
       Head: title("The rules"),
       More: button("More").to("Fine print", "opens"),
     }),
-    "Fine print": column.over("Team").at("bottom")({
+    "Fine print": column.over("Team").at("right")({
       Agree: button("Agree"),
+    }),
+    Toast: row.over("Team").at("bottom")({
+      Undo: button("Undo"),
     }),
   }),
 });

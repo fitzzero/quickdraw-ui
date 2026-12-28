@@ -19,14 +19,44 @@ type Paths<B> =
           | (Broken<In[N]> extends true ? never : `${Text<N>}.${Paths<In[N]>}`);
       }[keyof In]
     : never;
-/** `box -> address` for everything that points somewhere, and the names that can't be one. */
+/** `box -> address` for everything that points somewhere, and the names and places that can't be. */
 type Points<B> =
-  B extends Drawn<unknown, unknown, infer In>
+  B extends Drawn<infer K, infer F, infer In>
     ? {
         [N in keyof In]: Broken<In[N]> extends true
           ? never
-          : Wrong<Text<N>> | Own<Text<N>, In[N]> | `${Text<N>}.${Points<In[N]>}`;
+          :
+              | Wrong<Text<N>>
+              | Own<Text<N>, In[N]>
+              | BadRest<Text<N>, RestWay<K, F>, In[N]>
+              | `${Text<N>}.${Points<In[N]>}`;
       }[keyof In]
+    : never;
+/** In which direction a box can take the rest of this one. In one that scrolls, there is none. */
+type RestWay<K, F> = K extends "whole"
+  ? never
+  : [Extract<F, "scrolls">] extends [never]
+    ? K extends "row"
+      ? "wide"
+      : [Extract<F, "row">] extends [never]
+        ? "high"
+        : "wide"
+    : "scrolls";
+type FreePlace<Way> = Way extends "wide" ? "top" | "bottom" : "left" | "right";
+type BadRest<N extends string, Way extends string, B> = [Way] extends [never]
+  ? never
+  : B extends Drawn<unknown, infer F, unknown>
+    ? [Extract<F, "rest">] extends [never]
+      ? never
+      : Way extends "scrolls"
+        ? `${N}: can't take the rest: in a box that scrolls, there is no end to the room`
+        : F extends Way
+          ? `${N}: can't take the rest and have a size: it's as ${Way} as all the room there is`
+          : F extends `at ${infer P}`
+            ? P extends FreePlace<Way>
+              ? never
+              : `${N}: can't take the rest and sit at the ${P}: it's as ${Way} as all the room there is`
+            : never
     : never;
 type Wrong<N extends string> =
   | (N extends (typeof TAKEN)[number] ? `${N}: ${typeof IS_TAKEN}` : never)
@@ -80,7 +110,7 @@ type One<U> = (U extends unknown ? (x: () => U) => void : never) extends (x: inf
 type Mine<L, N extends string> = Extract<L, `${N}${"." | " -> " | ": "}${string}`>;
 type Missing<L extends string> = { readonly [M in L]: true };
 
-type Whole<D> = Drawn<"box", never, D>;
+type Whole<D> = Drawn<"whole", never, D>;
 /** The boxes as they are, or the sentence that says what is wrong with them. */
 export type Right<D, L = Lost<Paths<Whole<D>>, Points<Whole<D>>>> = {
   [N in keyof D]: [Mine<L, Text<N>>] extends [never] ? D[N] : Missing<Text<One<Mine<L, Text<N>>>>>;
@@ -95,5 +125,11 @@ declare const whole: unique symbol;
 export interface Drawing<D = unknown> extends Tree {
   readonly [whole]: D;
 }
+/** Why a short address means no single box of a drawing. Nothing, when it does. */
+export type Misfit<D, A extends string> = [Fits<Paths<Whole<D>>, A>] extends [never]
+  ? `${A}: there is no such box`
+  : [Outer<Fits<Paths<Whole<D>>, A>>] extends [never]
+    ? `${A}: two boxes are called that`
+    : never;
 /** Every whole address in a drawing, for whatever names a box: `Address<typeof Shop>`. */
 export type Address<T> = T extends Drawing<infer D> ? Paths<Whole<D>> : never;

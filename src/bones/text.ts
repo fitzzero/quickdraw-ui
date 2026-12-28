@@ -2,24 +2,29 @@
 // talking and for the board. A repository keeps a drawing as typed code.
 import { short, wrongLevel } from "#bones/address";
 import { withFacts } from "#bones/anew";
-import { HAS_A_MARK } from "#bones/names";
+import { HAS_A_MARK, wrongName } from "#bones/names";
 import { inOrder, type Lost } from "#bones/resolve";
 import { type Arrow, type Box, entries, entriesOf, type Tree } from "#bones/tree";
 import {
   bare,
   head,
   leftOut,
+  nameOf,
+  readFact,
   readPieces,
   type Said,
   sayFacts,
   type Shorten,
   split,
+  straightQuotes,
   together,
 } from "#bones/words";
 
 /** A drawing as short text. What `readText` makes of it says the same. */
-export function writeText(tree: Tree): string {
-  const shorten: Shorten = (address, withScreen) => short(tree, address, withScreen);
+export const writeText = (tree: Tree): string =>
+  writeWith(tree, (address, withScreen) => short(tree, address, withScreen));
+/** The same with other addresses than the shortest ones. */
+export function writeWith(tree: Tree, shorten: Shorten): string {
   const lines = entries(tree).flatMap(({ box, path, parent }, k) => {
     const line = "  ".repeat(path.split(".").length - 1) + sayBox(box, shorten);
     return box.kind === "screen" && !parent && k > 0 ? ["", line] : [line];
@@ -31,7 +36,7 @@ export function writeText(tree: Tree): string {
 export function sayBox({ name, inside: _inside, ...facts }: Box, shorten: Shorten): string {
   const { words, ...others } = facts;
   const about = sayFacts(words === name ? others : facts, shorten);
-  const said = words === name ? `"${name}"` : name;
+  const said = words === name ? JSON.stringify(name) : name;
   return about === "" ? said : `${said}: ${about}`;
 }
 /** An arrow as its line says it. */
@@ -78,7 +83,13 @@ export const rowsIn = (text: string): readonly Row[] =>
     // Whoever copies a text out of a chat often brings the marks around it along.
     return said === "" || /^```\w*$/.test(said)
       ? []
-      : [{ line: k + 1, indent: raw.slice(0, start).replaceAll("\t", "  ").length, text: said }];
+      : [
+          {
+            line: k + 1,
+            indent: raw.slice(0, start).replaceAll("\t", "  ").length,
+            text: straightQuotes(said),
+          },
+        ];
   });
 
 /** What some rows say. Nothing in it has been looked up yet. */
@@ -160,9 +171,10 @@ export function sayLost({ what, of, gone }: Lost): string {
     return what;
   }
   // Somebody took a whole sentence for the name: "Nothing here."
+  const kind = nameOf(of.kind ?? "text");
   const why =
     of.words === of.name && what.startsWith(HAS_A_MARK)
-      ? `words with . : , / or quotes need a name of their own, like Hint: text ${JSON.stringify(of.words)}`
+      ? `words with . : , / or quotes need a name of their own, like Hint: ${kind} ${JSON.stringify(of.words)}`
       : what;
   // A box that can't stay takes along what is in it, and nobody shall look for that.
   const count = entriesOf(of).length - 1;
@@ -174,20 +186,30 @@ function readBox(line: string, fail: (what: string) => void): Box {
   const [first, about] = head(line);
   return named(first, together(readPieces(split(about), fail)));
 }
+const QUOTED_NAME = /^"(?:[^"\\]|\\.)*"$/;
 /** A box with its name, which stands in quotes when it's also what the box says: `"Save": button`. */
 export function named(first: string, facts: Said): Box {
-  const inQuotes = /^"([^"]*)"$/.exec(first)?.[1];
+  const inQuotes = QUOTED_NAME.test(first) ? readFact(first)?.words : undefined;
   const name = inQuotes ?? first;
-  // A box without a kind says nothing. Then somebody has put quotes around a name, and that's all.
-  const isSaid = inQuotes !== undefined && facts.kind !== undefined && facts.words === undefined;
+  const hasMark = wrongName(name)?.startsWith(HAS_A_MARK) === true;
+  // A box without a kind says nothing. Then somebody has put quotes around a name, unless those words can't be a name.
+  const isSaid =
+    inQuotes !== undefined && facts.words === undefined && (facts.kind !== undefined || hasMark);
   return withFacts({ name }, isSaid ? { ...facts, words: name } : facts);
 }
 
+const ARROW_MARK = /->|=>|→|⟶|[–—]>/;
 /** Reads the line of an arrow. Nothing comes back when it's the line of a box. */
 export function readArrow(line: string): Arrow | undefined {
   const [ends, does] = head(line);
   // What stands in quotes is a name, also when it looks like an arrow.
-  const at = ends.replaceAll(/"[^"]*"/g, (name) => "x".repeat(name.length)).indexOf("->");
-  const [from, to] = [ends.slice(0, at), ends.slice(at + 2)].map((end) => bare(end).trim());
-  return at === -1 || !from || !to ? undefined : { from, to, does };
+  const masked = ends.replaceAll(/"(?:[^"\\]|\\.)*"/g, (name) => "x".repeat(name.length));
+  const found = ARROW_MARK.exec(masked);
+  if (!found) {
+    return undefined;
+  }
+  const [from, to] = [ends.slice(0, found.index), ends.slice(found.index + found[0].length)].map(
+    (end) => bare(end).trim(),
+  );
+  return !from || !to ? undefined : { from, to, does };
 }

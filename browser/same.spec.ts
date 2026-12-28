@@ -1,26 +1,35 @@
 // Random screens. They have everything in them that a drawing can have, and often too little room for it.
 import { expect, test } from "playwright/test";
+import type { TriedLab } from "../demo/tried/main";
 import { drawnBy, flip, openPage } from "./pages";
-import { expectSame } from "./pictures";
+import { expectFaces, expectSame } from "./pictures";
 
-const SCREENS = 700;
 const PICTURES = 40;
 
-test("both lay out random screens the same way", async ({ page, browserName }) => {
-  await page.goto(`/same/index.html?screens=${SCREENS}`);
-  const result = page.locator("#result[data-different]");
-  await expect(result).toBeAttached({ timeout: 50_000 });
-  console.log(`${browserName}: ${await result.textContent()}`);
-  expect(await result.getAttribute("data-different")).toBe("0");
-  // Nobody sees half a pixel. But on a screen with one pixel for each, the two agree to the hundredth.
-  const worst = await result.getAttribute("data-worst");
-  expect(Number(await result.getAttribute("data-most")), worst ?? "").toBeLessThan(0.1);
-});
+for (const [what, asked] of [
+  ["random screens", "screens=700&menus=0"],
+  // Two of them have boxes that share the room in a list which opens at its end, and is as high as what is in it.
+  ["six more", "screens=6&from=2914&menus=0"],
+  // Each in five windows, before somebody scrolls everything in it and after that.
+  ["200 random screens with a menu at any of their boxes", "screens=0&menus=200"],
+] as const) {
+  test(`both lay out ${what} the same way`, async ({ page, browserName }) => {
+    await page.goto(`/same/index.html?${asked}`);
+    const result = page.locator("#result[data-different]");
+    await expect(result).toBeAttached({ timeout: 50_000 });
+    console.log(`${browserName}: ${await result.textContent()}`);
+    expect(await result.getAttribute("data-different")).toBe("0");
+    // Nobody sees half a pixel. But on a screen with one pixel for each, the two agree to the hundredth.
+    const worst = await result.getAttribute("data-worst");
+    expect(Number(await result.getAttribute("data-most")), worst ?? "").toBeLessThan(0.1);
+  });
+}
 
 for (let seed = 1; seed <= PICTURES; seed++) {
   test(`both draw random screen ${seed} the same way`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openPage(page, `random/${seed}`);
+    await expectFaces(page);
     const engine = await page.screenshot();
     await flip(page);
     await drawnBy(page, "HTML");
@@ -28,3 +37,47 @@ for (let seed = 1; seed <= PICTURES; seed++) {
     await expectSame(page, info, { html: await page.screenshot(), engine }, { close: 130 });
   });
 }
+
+test("a title and a text in the middle center each of their broken lines in both", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 260 });
+  await page.goto("/tried/index.html?empty");
+  const text = `Home: screen, 390 x 260
+  Heading: title "A welcome that runs over two lines in the middle", top middle, 260 wide
+  Note: text "Somebody left a perfectly fine umbrella in the reading room again.", top middle, 260 wide
+`;
+  await page.evaluate((drawn) => {
+    (window as unknown as { tried: TriedLab }).tried.play(drawn, "Home", [390, 260]);
+  }, text);
+  await expect(page.locator(".qd > canvas")).toBeVisible();
+  for (const selector of [".qd h1", ".qd p"]) {
+    const offsets = await page.locator(selector).evaluate((element) => {
+      const node = element.firstChild;
+      if (!(node instanceof Text)) {
+        return [];
+      }
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const left = element.getBoundingClientRect().left;
+      return [...range.getClientRects()].map((rect) => Math.round(rect.left - left));
+    });
+    expect(offsets.length, selector).toBeGreaterThan(1);
+    expect(Math.max(...offsets), selector).toBeGreaterThan(8);
+  }
+  const waitFrames = (): Promise<void> =>
+    page.evaluate(
+      () =>
+        new Promise<void>((then) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => then()));
+        }),
+    );
+  await waitFrames();
+  const engine = await page.screenshot();
+  await page.evaluate(() => {
+    (window as unknown as { tried: TriedLab }).tried.setPlain(true);
+  });
+  await waitFrames();
+  const html = await page.screenshot();
+  await expectSame(page, info, { html, engine });
+});

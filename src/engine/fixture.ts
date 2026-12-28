@@ -29,12 +29,19 @@ export const BARE: Skin = {
   kinds: {},
 };
 
-export function layPage(
-  tree: Tree,
-  screen: string,
-  room: Room,
-  { skin = BARE, values = sample(tree, screen) }: { skin?: Skin; values?: unknown } = {},
-): Fixture {
+interface Fixed {
+  readonly skin?: Skin;
+  readonly values?: unknown;
+  /** How far a box is scrolled, by its name. Whoever changes that lays out again what goes along. */
+  readonly scrolled?: Readonly<Record<string, number>>;
+  /** Somebody types in the boxes with these names. */
+  readonly cursors?: ReadonlySet<string>;
+  /** How many lines stand in a field, by its name. */
+  readonly typed?: Readonly<Record<string, number>>;
+}
+export function layPage(tree: Tree, screen: string, room: Room, fixed: Fixed = {}): Fixture {
+  const { skin = BARE, values = sample(tree, screen), scrolled = {}, typed = {} } = fixed;
+  const { cursors = new Set() } = fixed;
   const lists = new Map<Part, Map<number, readonly Part[]>>();
   const open = (part: Part, given: unknown): Part => {
     take(part, given);
@@ -58,6 +65,9 @@ export function layPage(
     lines: (one, at, most) => Math.max(1, Math.ceil(wide(one.words[at]) / Math.max(1, most))),
     rows: rowsAt,
     bar: () => BAR,
+    typed: (one, at) => typed[one.list.cells[at]?.box.name ?? ""] ?? 0,
+    scrolled: (one, at) => scrolled[one.list.cells[at]?.box.name ?? ""] ?? 0,
+    stays: (one, at) => cursors.has(one.list.cells[at]?.box.name ?? ""),
   };
   layOut(part, ruler, room);
   const find = (name: string, one = part): Cell =>

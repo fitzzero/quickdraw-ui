@@ -59,7 +59,27 @@ it("gives a page something for each thing that it needs", () => {
   }
   const first = values("Shop");
   expect(first).toMatchObject({ Title: { says: "Title" }, List: { is: ["filled"] }, Ask: null });
-  expect(first).toMatchObject({ is: [], Side: { is: [] }, Hidden: { on: true } });
+  expect(first).toMatchObject({ is: [], Side: { is: [] }, Hidden: { on: false } });
+});
+
+it("says the example that the drawing has, and the name of a box that has none", () => {
+  const team = drawing({
+    Team: screen({
+      Name: title("Dragons").example,
+      List: column.onlyIn("ready")({
+        Member: row.many({ Who: text("Ada").example, Role: text, Drop: button("×") }),
+      }),
+      Send: button("Send 3 files").example,
+    }),
+    Phone: screen({ Who: same("Team.Name"), List: same("Team.List") }),
+  });
+  const { Name, Member, Send } = sample(team, "Team") as Record<string, Values>;
+  expect([Name, Send]).toMatchObject([{ says: "Dragons" }, { says: "Send 3 files" }]);
+  const { row: rowOf } = Member as unknown as { readonly row: (item: number) => Values };
+  expect(rowOf(0)).toMatchObject({ Who: { says: "Ada" }, Role: { says: "Role" } });
+  // A page without code shows a part in its state, just as it does with the part itself.
+  expect(sample(team, "Phone")).toMatchObject({ is: [], Who: { says: "Dragons" } });
+  expect(choices(team, "Phone")).toMatchObject([{ key: "/is", states: ["ready"] }]);
 });
 
 it("shows what somebody picked", () => {
@@ -92,4 +112,27 @@ it("lets somebody type into a field, although no code is behind it", () => {
   expect(Rename.value).toBe("");
   Rename.onType("Bakery");
   expect(Rename.value).toBe("Bakery");
+});
+
+it("is in the states that somebody says, also in each row of a list", () => {
+  interface Rows {
+    readonly row: (item: number) => { readonly Below: Values };
+  }
+  const chats = drawing({
+    Chats: screen({
+      Chat: column.many({
+        Below: column.states({ quiet: { Said: text }, typing: { Writes: text } }),
+      }),
+      List: column.states({ filled: { All: text }, empty: { None: text } }),
+    }),
+  });
+  const given = (picked: Picked): Values =>
+    sample(chats, "Chats", picked, {
+      inState: ({ entry }) => (entry.box.name === "Below" ? ["typing"] : undefined),
+    }) as Values;
+  const { Chat, List } = given({});
+  expect((Chat as unknown as Rows).row(0).Below).toMatchObject({ is: ["typing"] });
+  // About all others, the drawing says it. And what somebody has picked counts more.
+  expect(List).toMatchObject({ is: ["filled"] });
+  expect(given({ "List/is": ["empty"] })["List"]).toMatchObject({ is: ["empty"] });
 });

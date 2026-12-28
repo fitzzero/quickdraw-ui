@@ -1,118 +1,126 @@
-// What the bar shows: what is selected, and what one can do with it. And the two things that are about the
-// whole board.
-import { type Rect, spanOf } from "#board/rect";
-import { lookAt, onPane, pageFrom } from "#board/view";
-import { entryAt } from "#bones/address";
-import { seenRect } from "#web/board/aim";
-import type { Item } from "#web/board/bar";
-import { elsewhere, onTop, othersOf, remove } from "#web/board/changes";
-import { addPage } from "#web/board/draw-page";
+// What the small bar at the selected box shows: what that is, and what one can do with it.
+import { arrowAt, entryAt } from "#bones/address";
+import { type Box, speaks } from "#bones/tree";
+import type { Groups, Item } from "#web/board/bar";
+import {
+  duplicate,
+  elsewhere,
+  onTop,
+  othersOf,
+  remove,
+  turnAround,
+  whatItCouldBe,
+} from "#web/board/changes";
+import type { Clipboard } from "#web/board/clipboard";
 import type { Field } from "#web/board/field";
-import { rectOn } from "#web/board/sheets";
+import { aboutSeveral, addingItems } from "#web/board/several-items";
+import {
+  goThere,
+  isSoFor,
+  manyOfPicked,
+  nameOfPicked,
+  statesOfPicked,
+} from "#web/board/state-items";
+import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 
-/** Another page: as large as the last one, or as fits the window, and where there is room for it. */
-function newPage(surface: Surface): void {
-  const { pane, view, sheets } = surface;
-  const last = sheets.all.at(-1);
-  const isTall = pane.wide < 700;
-  const { wide, high } = last ? sizeOf(last.box) : pageFrom([0, 0], isTall ? [1, 2] : [2, 1]);
-  const rect = { x: view.x - wide / 2, y: view.y - high / 2, wide, high };
-  addPage(surface, surface.freePlace(rect));
-}
-const sizeOf = ({ wide = 390, high = 844 }: { wide?: number; high?: number }) => ({ wide, high });
+export { look, lookFirst, where } from "#web/board/look";
+export { hintsOf } from "#web/board/several-items";
+export { bringIntoSight } from "#web/board/sight";
 
-/** All that lies on the board. */
-function wholeOf({ sheets, sentences }: Surface): Rect | undefined {
-  const pages = sheets.all.map((sheet) => {
-    const { x, y, wide, high } = rectOn(sheet);
-    return { x, y: y - 30, wide, high: high + 30 };
-  });
-  const all = [...pages, ...sentences.all.map(({ rect }) => rect)];
-  return all.length > 0 ? spanOf(all) : undefined;
-}
-/** Everything in sight, or one page or box of it. */
-export function look(surface: Surface, at: string, isAtOnce = false): void {
-  const sheet = surface.sheetNamed(at.split(".")[0]);
-  const rect = at === "all" ? wholeOf(surface) : sheet && rectOn(sheet);
-  if (!rect) {
-    return;
-  }
-  const view = lookAt(surface.pane, rect);
-  if (isAtOnce) {
-    surface.view = view;
-    surface.ears.wake();
-  } else {
-    surface.goTo(view);
-  }
-}
-
-export function where(surface: Surface, at: string): Rect | undefined {
-  const rect = seenRect(surface, at);
-  const { view, pane } = surface;
-  const [x, y] = rect ? onPane(view, pane, [rect.x, rect.y]) : [0, 0];
-  return rect && { x, y, wide: rect.wide * view.zoom, high: rect.high * view.zoom };
-}
-/**
- * Brings into sight what is on the board at first. That can come a bit later than the board itself. Says
- * whether it has come.
- */
-export function lookFirst(surface: Surface): boolean {
-  if (surface.pane.wide < 2 || !wholeOf(surface)) {
-    return false;
-  }
-  // Not when somebody has just drawn it. They see it already.
-  if (!surface.copy.canUndo()) {
-    look(surface, "all", true);
-  }
-  return true;
-}
-
-/** What is always there, then what is about the selection, and at the end what comes and goes. */
-export function itemsOf(surface: Surface, field: Field): readonly (readonly Item[])[] {
-  const { copy } = surface;
-  const back: readonly Item[] = [
-    { icon: "undo", says: "Undo", isOff: !copy.canUndo(), onPress: () => surface.undo() },
-    { icon: "redo", says: "Redo", isOff: !copy.canUndo(true), onPress: () => surface.undo(true) },
-  ];
+/** What one can do with what is selected. Nothing comes back when that is nothing, or when somebody may only look. */
+export function itemsOf(surface: Surface, field: Field, clipboard: Clipboard): Groups | undefined {
+  const about =
+    surface.canDraw &&
+    (aboutSeveral({ surface, field, clipboard }) ??
+      aboutArrow(surface, field) ??
+      aboutPicked(surface, field, clipboard));
   const others: Item = {
-    icon: "next",
-    says: "Somewhere else",
+    ...{ icon: "next", says: "Somewhere else", isSlim: true, isAway: !othersOf(surface) },
     onPress: () => elsewhere(surface),
   };
-  return [
-    back,
-    aboutPicked(surface, field) ?? aboutAll(surface),
-    othersOf(surface) ? [others] : [],
-  ];
+  // At most one of the two is there: nobody has just drawn a part that is used again.
+  const comes = surface.picked === undefined ? [] : [others, goThere(surface)];
+  return about ? { about, comes } : undefined;
 }
-function aboutAll(surface: Surface): readonly Item[] {
-  const isEmpty = wholeOf(surface) === undefined;
-  const all = (): void => look(surface, "all");
-  return [
-    { icon: "page", says: "New page", isName: true, onPress: () => newPage(surface) },
-    { icon: "all", says: "Whole board", isOff: isEmpty, onPress: all },
-  ];
+const gone = (surface: Surface): Item => ({
+  ...{ icon: "gone", says: "Delete", isSlim: true },
+  onPress: () => remove(surface),
+});
+const edit = ({ ears }: Surface): Item => ({
+  ...{ icon: "edit", says: "Everything about it", letter: "E", isSlim: true },
+  onPress: () => ears.edit?.("turn"),
+});
+type About = NonNullable<Groups["about"]>;
+/** Enter does the same as a press on it. */
+const NAME = { icon: "name", isName: true, letter: "↵" } as const;
+/** Nothing comes back when no arrow is selected. */
+function aboutArrow(surface: Surface, field: Field): About | undefined {
+  const { led = "", copy } = surface;
+  const arrow = arrowAt(copy.shown, led);
+  const says = arrow?.does || "What does it do?";
+  return (
+    arrow && [
+      { ...NAME, says, onPress: () => field.change(led) },
+      { icon: "turn", says: "Turn around", isSlim: true, onPress: () => turnAround(surface) },
+      gone(surface),
+    ]
+  );
 }
-/** Nothing comes back when nothing is selected. */
-function aboutPicked(surface: Surface, field: Field): readonly Item[] | undefined {
-  const { picked, noted, copy, sentences } = surface;
+/** What one calls it. A button or a title is what it says, and its name stands in the editor. Enter does the same as a press. */
+function calledNow(surface: Surface, field: Field, box: Box | undefined, words = ""): Item {
+  const { picked = "", noted = "" } = surface;
+  if (!box) {
+    return { ...NAME, says: words, onPress: () => field.change(noted) };
+  }
+  const isSpoken = speaks(box.kind);
+  return {
+    ...NAME,
+    ...(isSpoken ? { says: box.words ?? box.name, is: "Words" } : nameOfPicked(surface, box.name)),
+    onPress: () => field.write(picked, !isSpoken),
+  };
+}
+/** The same for a box and for a sentence. */
+function aboutPicked(surface: Surface, field: Field, clipboard: Clipboard): About | undefined {
+  const { picked, noted, copy, sentences, talk } = surface;
   const box = picked === undefined ? undefined : entryAt(copy.shown, picked)?.box;
   const words = sentences.named(noted);
   if (!box && !words) {
     return undefined;
   }
-  const change = (): void =>
-    picked === undefined ? field.change(noted ?? "") : field.write(picked);
+  const what: Item = {
+    // Its sign is another one after each press in there, but the button stays.
+    ...{ id: "what", icon: box ? (box.kind ?? "box") : "text", says: "What it is", isSlim: true },
+    // A sentence is always one.
+    ...{ isOff: !box, opens: whatItCouldBe(surface) },
+  };
   const top: Item = {
-    ...{ icon: "top", says: "On top", isOn: box?.over !== undefined },
-    // Only a box can lie on top of its page.
-    isOff: !picked?.includes("."),
+    ...{ icon: "top", says: "On top", isSlim: true, ...isSoFor(surface, "over") },
     onPress: () => onTop(surface),
   };
+  const say: Item = {
+    ...{ icon: "say", says: "Say something", isSlim: true, isOff: !box },
+    // An app without threads still has the drawing, and that can say something at its boxes.
+    onPress: () => picked !== undefined && (talk ? talk.begin(picked) : field.sayAt(picked)),
+  };
+  const again: Item = {
+    ...{ icon: "again", says: "One more", isSlim: true, isOff: !box },
+    onPress: () => duplicate(surface),
+  };
   return [
-    { icon: "name", says: box?.name ?? words?.says ?? "", isName: true, onPress: change },
+    calledNow(surface, field, box, words?.says),
+    // With one press, one gets out of there again.
+    ...(surface.isAdding ? addingItems(surface) : []),
+    // On a phone, the editor has what it is in its second line, and there is little room beside the name.
+    ...(surface.pane.wide < WIDE ? [edit(surface)] : [what]),
+    ...(surface.isAdding ? [] : addingItems(surface)),
+    { icon: "copy", says: "Copy", isSlim: true, onPress: () => clipboard.copy() },
+    again,
+    gone(surface),
+    say,
     top,
-    { icon: "gone", says: "Delete", onPress: () => remove(surface) },
+    statesOfPicked(surface, field),
+    manyOfPicked(surface),
+    ...(surface.pane.wide < WIDE ? [] : [edit(surface)]),
   ];
 }

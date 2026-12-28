@@ -1,0 +1,200 @@
+# The words of a drawing
+
+A drawing says what is on a page, how large it is and where it stands. What happens there is [code](code.md), and what it looks like is [a look](looks.md).
+
+It's one file with its imports and `export default drawing({ ... })`, and nothing else in it, no remarks either: a tool that writes the file would drop them. The compiler reads it. It refuses a wrong word, an arrow into nowhere, and a box that contradicts itself. The few mistakes that it can't see stand in the console of the browser, and the page stays empty.
+
+<img src="pictures/letters.webp" width="414" alt="A page with a title and a button at the top, and below them a list of letters." />
+
+```ts
+import { button, column, drawing, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Letters: screen.wide(390).high(300)({
+    Head: row({
+      Heading: title("Letters").rest,
+      Write: button("Write"),
+    }),
+    List: column.rest.scrolls({
+      Letter: row.many({
+        From: text("Ada").example.rest,
+        Came: text("Monday").example,
+      }),
+    }),
+  }),
+});
+```
+
+## What a box is
+
+Every box has a name, and then one of these words. All others follow with a dot, in any order: `row.many.high(72)`.
+
+| Word                                                       | What it is                                                                                                                             |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `screen({ ... })`                                          | A page. It stands at the top of the drawing, and what is in it goes from top to bottom. With `screen.row`, it goes from left to right. |
+| `row({ ... })`, `column({ ... })`                          | They hold other boxes, side by side or below each other.                                                                               |
+| `box`                                                      | A plain box that holds nothing.                                                                                                        |
+| `title("Letters")`, `text("Monday")`                       | Words to read.                                                                                                                         |
+| `button("Write")`, `link("Home")`                          | Something to press. A link leads to another page, and code says to which address.                                                      |
+| `field("Your name")`                                       | Something to type into, one line high, or [as many as you say](#fields-with-many-lines). Its words stand there while it's empty.       |
+| `toggle("Mute")`                                           | A switch. `toggle("Mute").on` is one that is on.                                                                                       |
+| `picture`                                                  | A photo, a face, an icon. Code says which one, and until then it's a cross.                                                            |
+| `same("Letters.Head")`                                     | The same part once more, by its address. Whoever changes the part changes it everywhere.                                               |
+| `model`                                                    | Something solid, in 3D. A page only shows its room so far.                                                                             |
+| `service`, `database`, `files`, `queue`, `job`, `external` | The parts of a back end, for a board. No page shows them.                                                                              |
+
+- **Each word goes once with a box.** Only `.onlyIn` and `.to` can come more often.
+- **Words in the brackets are what the page says.** Without any, code gives them: `Name: text`.
+- **What only the app knows is an example,** and that word stands behind the others: `text("Ada").example`, and in the same way `title("Your trips").example` or `link("Lisbon").example`. So you can judge a list on a board, and the compiler asks code for the real names. In a page that runs, nobody ever sees the example.
+- **A button, a link, a field and a toggle always say something,** because not everybody can see them. If the drawing leaves that open, the compiler asks code for it.
+- **`button("Mine").on`** is the button or the link that somebody has chosen, such as the tab they are on. **`button("Send").disabled`** is there, but nobody can use it.
+- **A button can hold others:** `button.row({ Face: picture, Name: text })`.
+- **For solid things,** there are also `.thick(12)`, `.turned(30, "left")`, `.behind("Letters", 400)` and `.inFrontOf("Letters")`. No page shows them yet.
+
+## How large it is
+
+Three sentences are the whole rule:
+
+1. **Across, a box fills the one around it. Along, it's as large as what is in it.** So in a column it's as wide as the column and as high as its content, and in a row it's the other way round.
+2. **`.wide(280)` and `.high(64)`** say it in pixels. In a column, no box gets wider than the column. In a row, it keeps its width, also where there is no room for it.
+3. **`.rest`** takes all the room that the others leave. Several of them share it.
+
+**In a row, whatever one reads or uses stands in the middle by itself:** words, a button, a link, a field, a toggle, and a picture with a height. A box that holds others gets as high as the row, and what is in it begins at the top. One more column puts that into the middle, too: `Column: column.rest({ "Column 2": column.at("left middle")({ ... }) })`.
+
+<img src="pictures/sizes.webp" width="414" alt="Three rows and a column: one as large as its content, one with a size, one in which the words take the rest, and a column that takes what is left below." />
+
+```ts
+import { button, column, drawing, picture, row, screen, text } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Sizes: screen.wide(390).high(300)({
+    "As its content": row({ One: text("One"), Two: text("Two"), Go: button("Go") }),
+    "With a size": row.high(72)({ Face: picture.wide(48).high(48), Go: button("Go").wide(120) }),
+    "The rest": row({ Name: text("All the room").rest, Go: button("Go") }),
+    Below: column.rest({ Words: text("This one takes what is left below.") }),
+  }),
+});
+```
+
+- **`.rest` only goes with the direction in which the boxes follow each other:** across in a row, and down in a column. There, the box can't have a size or a place as well. And in a box that scrolls nothing takes the rest, because there is no end to the room.
+- **A row with a height doesn't grow with its words.** With `.high(64)`, a long name that takes two lines runs over what is below it. So leave the height out, or make it large enough for the longest words. A list of more than 200 rows [needs one](speed.md#long-lists).
+- **A text in a row is as high as the row,** with its words in the middle. One only sees that when a look gives it a `fill`, such as a small sign with a number on it. With a place across the row, it's only as high as its words: `Count: text("3").example.at("middle")`.
+- **The room in a box and between boxes is a matter of the look.** No drawing says it.
+
+### Fields with many lines
+
+- **`field("A few words about you").lines(6)`** is always six lines high.
+- **`field("Write a message").linesUpTo(5)`** has one line at first, and grows with what somebody writes, up to five lines. A button beside it stays at its lower edge with `.at("bottom")`.
+- **A field that is drawn higher than 64 pixels,** or takes the rest of a column, is for many lines as well. It needs no word for that.
+
+Whatever has no room any more scrolls in the field. [What Enter does](code.md#fields) there, code says.
+
+## Where it stands
+
+`.at("top middle")` puts a box to a side, into a corner or into the middle. In each direction that the word names, the box is only as large as its content. Words in the middle have their lines in the middle, too.
+
+| `.at(...)`                                                                                                                           | What it names   |
+| ------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
+| `"left"`, `"right"`                                                                                                                  | only across     |
+| `"top"`, `"bottom"`                                                                                                                  | only down       |
+| `"middle"`                                                                                                                           | both directions |
+| `"top left"`, `"top middle"`, `"top right"`, `"left middle"`, `"right middle"`, `"bottom left"`, `"bottom middle"`, `"bottom right"` | both directions |
+
+**A page that also looks right on a desk** keeps its content in a column in the middle. `.wide(480)` is the most it gets, so on a phone it's as wide as that:
+
+```ts
+import { column, drawing, field, screen, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Profile: screen.scrolls({
+    Middle: column.wide(480).at("top middle")({
+      Heading: title("You"),
+      Name: field("Your name"),
+    }),
+  }),
+});
+```
+
+## Lists, states, and what scrolls
+
+- **`.many`** draws one, and any number can be there. Code gives the items.
+- **`.scrolls`** says that a box can hold more than fits. A whole page can do it, too: `screen.scrolls({ ... })`. Whatever has to stay in sight, such as a bar at the top, stands beside the box that scrolls, and not in it. Space, Page Down and their like move the largest one of a page.
+- **`.scrollsFromTheEnd`** opens at the last entry, such as the newest message of a chat. Whoever is at the end, or up to 24 pixels above it, sees what comes in there, and whoever has scrolled up sees the same as before, whatever comes in at both ends.
+- **`.onlyIn("empty")`** is there only in that state of the box around it, and code says which one it is. A state has any name you like. Said twice, both have to hold: `.onlyIn("loading").onlyIn("slow")`.
+- **`.states({ ... })`** says the same for all boxes in there:
+
+<img src="pictures/states.webp" width="824" alt="The same page twice: with a list of lamps, and with the words for an empty one." />
+
+```ts
+import { button, column, drawing, row, screen, text } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Lamps: screen.wide(390).high(260)({
+    List: column.rest.scrolls.states({
+      filled: {
+        Lamp: row.many({
+          Name: text("Kitchen").example.rest,
+          Off: button("Switch off").onlyIn("shining"),
+        }),
+      },
+      empty: {
+        Hint: text("You have no lamps yet.").at("middle"),
+        Add: button("Add one").at("middle"),
+      },
+    }),
+  }),
+});
+```
+
+## What lies on top
+
+**`.over("Letters")`** lifts a box out of the row or the column. It lies on that one, takes no room there, and covers it, unless it has a size or a place.
+
+- **In the middle of a page, or along its left or right side, it's a dialog.** The page below it gets darker, nobody can use that meanwhile, and Escape closes it.
+- **At a button, it's a menu:** `column.over("Letters").below("More")`. `above`, `rightOf` and `leftOf` work the same. It's as far away as the look says, or as a number behind the name does: `.below("More", 20)`. Their left edges are in line, and with `.at("right")` or `.at("middle")` it's their right edges or their middles. Beside a button, it's `"top"`, `"middle"` or `"bottom"`. Without a width it's as wide as its content, and at least as wide as its button. Where there is no room, it goes to the other side, and it never leaves the page. It goes along when somebody scrolls, and nobody sees it while nobody sees its button. The button can also stand in a part that lies on its own and that the page shows, such as `Bar: row({ ... })` beside the screens: then it's `.below("Bar.More")`.
+- **Anywhere else it's only a box on top,** such as a note at the lower edge: `row.over("Letters").at("bottom middle")`.
+- **It's never larger than the window,** and on a phone, that ends where the keys begin. When there is too little room, the boxes in it that scroll get smaller first, so its title and its buttons stay in sight. Without such a box, all of it scrolls. A height is the most that it can have: `column.high(400).over("Letters")` is lower when less is in it.
+
+<img src="pictures/on-top.webp" width="824" alt="The same page twice: with a menu open below its button, and with a dialog in the middle, below which the page is darker." />
+
+```ts
+import { button, column, drawing, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
+
+export default drawing({
+  Letter: screen.wide(390).high(300)({
+    Bar: row({
+      Heading: title("From Ada").rest,
+      More: button("More").to("Menu", "opens"),
+    }),
+    Words: text("Come and see the harbour."),
+    Menu: column.over("Letter").below("More").at("right")({
+      Answer: button("Answer"),
+      Delete: button("Delete").to("Sure", "opens"),
+    }),
+    Sure: column.wide(280).over("Letter").at("middle")({
+      Question: title("Delete this letter?"),
+      Yes: button("Delete it").to("Sure", "closes"),
+      No: button("Keep it").to("Sure", "closes"),
+    }),
+  }),
+});
+```
+
+## Arrows
+
+`.to("Sure", "opens")` is an arrow from this box to another one. The second word is free: "opens", "closes", "goes there", "writes to". It's for whoever reads the drawing, and for whoever [tries it](by-hand.md#try-it) without any code. In an app, code says what a press does.
+
+From one box to another there is only one arrow, because two couldn't be told apart. An arrow also makes a box something that one can press. A row with an arrow needs an `onPress` from code, as a button does.
+
+An arrow in a part counts on every page that shows it, and each page means its own. In a bar that all pages show, `More: button("More").to("Home.Menu", "opens")` opens `Shop.Menu` on the page `Shop`, if there is one.
+
+## Names and addresses
+
+- **A box is called what it is:** `Heading`, `Letter`, `"Your name"`. It begins with a capital letter, because small ones such as `value` and `on` are words of `fill`. There is no `. : , /`, no quote and no `->` in it, and it's no number alone. No two boxes beside each other have the same one.
+- **An address is the way to a box:** `Letters.Head.Write`. In a drawing and in code, the last name is enough as long as no other box has it: `Write`. When two do, say a bit more: `Head.Write`.
+- **A box called `Row` or `Column` shows nothing itself,** also with a number behind it, such as `Column 2`. It only puts others in order, and a board makes one when somebody draws beside a box. With any other name, and when it's one of many, `bones` draws an edge around it.
+- **A plain box called `Main`, `Header`, `Footer` or `Nav` becomes that element in the HTML,** so a screen reader can go straight to it. The first one on the page counts, outside of lists and of what lies on top. `Header` and `Footer` only count outside of `Main`. Without a `Main`, the whole page is one, and they stay plain boxes.
+
+## The same as text
+
+People and agents on a board write a drawing as [short text](short-text.md), one line a box. It says the same.

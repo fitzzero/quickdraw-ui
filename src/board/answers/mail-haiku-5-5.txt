@@ -1,0 +1,10 @@
+I'll add a Mail entry point, a virus scan inside Mill, and a Quarantine store in Vault. Mail goes to the scan, a clean letter continues to Gate, and an infected one is held in Quarantine.
+
+```
+add Mail: external, before Reader app
+add Mill.Scan: service, first
+add Vault.Quarantine: files, after Cask
+add Mail -> Scan: sends a letter
+add Scan -> Gate: hands over a clean letter
+add Scan -> Quarantine: holds a letter with a virus
+```

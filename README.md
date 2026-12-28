@@ -1,98 +1,150 @@
 # quickdraw-ui
 
-One language for drawing an interface, and one engine that runs the drawing on the web and on iOS. People and agents draw an app together, as boxes first. The same drawing then becomes the app.
+**People and agents draw an app together, as boxes first. The same drawing then runs as the app.**
 
-This has just started, and the first page works: a list of chats that our engine draws from a drawing. [VISION.md](VISION.md) says where it goes.
+<p>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/film-still.webp" />
+    <img src="docs/pictures/film.webp" width="830" alt="A hand draws a page on a board: a question, a list of dishes with a button in each row, and a field. The same page wears three looks. Then it runs: somebody votes for pancakes, and their row moves to the top." />
+  </picture>
+</p>
 
-## Open the lab
+**One language:** a drawing is typed code that the compiler checks, or a short text for a chat. **One engine:** it draws the page with WebGL, and real HTML lies on top for the keyboard, the screen reader and the search of a browser. **Any look:** color, light and depth come last, and no look can change what is there, or in which order. There is no React and no CSS framework in it.
 
-You need [Node 24](https://nodejs.org) and [bun](https://bun.sh).
+## Try it
+
+In your browser, with nothing to install:
+
+- **[A board](https://fitzzero.github.io/quickdraw-ui/board/)** to draw on. Choose the page, pull one, and put boxes in it. What you draw stays in your browser.
+- **[The garden](https://fitzzero.github.io/quickdraw-ui/garden/)** is one page in three looks.
+- **[The lab](https://fitzzero.github.io/quickdraw-ui/)** has every part and page that is drawn here, in all its looks.
+
+To change something in this repository, you need [Node](https://nodejs.org) 24 or later, and [bun](https://bun.sh).
 
 ```bash
+git clone https://github.com/fitzzero/quickdraw-ui
+cd quickdraw-ui
 bun install
 bun run dev
 ```
 
-Open http://localhost:3061. It shows every drawing of this repository as a page: swipe through them, or use the arrow keys. Above the page you pick light or dark, with the names of the boxes or without.
+- http://localhost:3061/board/ is an empty board. Choose the page, pull one, and put boxes in it. With "Try", it works like an app. [Drawing by hand](docs/by-hand.md) has all of it.
+- http://localhost:3061/garden/ is one page in three looks. The keys 1, 2 and 3 change them.
+- http://localhost:3061 is the lab: every part and page that is drawn here, in all its looks. [Your app can have one](docs/lab.md), too.
+- http://localhost:3061/dinner/ is the small app below. [Some more pages](docs/lab.md#the-lab-of-this-repository) are beside it.
 
-The first page, "Chats", has code behind it and works: make a chat, send a message, watch who comes online. All others show an example. There, a press follows the arrow of the drawing, and below the page you pick its states. http://localhost:3061/chats/ is the chat page alone, which is best on a phone.
+## Use it in an app
 
-The engine draws the page in the middle, with WebGL2. "Drawn by" gives it to the browser, which lays out the same page as plain HTML, and nothing moves.
+**Your app doesn't go into this repository.** It needs nothing of the above, only the package. That one isn't on npm: npm takes it from GitHub, and your lockfile keeps the commit. It's TypeScript as we write it, without a build, and your bundler compiles it like your own files. esbuild and Vite do that without any settings.
 
-http://localhost:3061/board/ is a board to draw on, with a mouse or with fingers. Pull a rectangle to begin a page, then one for each box in it, and a line across a box to cut it in two. The browser keeps what you draw, and http://localhost:3061/board/?new begins with an empty board.
+This is a whole app. Put these three files into an empty folder.
 
-http://localhost:3061/same/ shows how well the two agree on whatever device opens it: first in numbers, with 2,000 random screens, then as pages that blink between both.
+`drawing.ts` says what is there:
 
-## The folders
+```ts
+import { button, drawing, field, row, screen, text, title } from "@fitzzero/quickdraw-ui/draw";
 
-| Folder          | What is in it                                                                              |
-| --------------- | ------------------------------------------------------------------------------------------ |
-| `drawings`      | Three drawings: a chat with its pages, a back end, and one with solid things.              |
-| `src/draw`      | The words of a drawing as typed code, and `fill`, with which code gives it its data.       |
-| `src/bones`     | A drawing as plain data: one tree, its short text, and changes that can be taken back.     |
-| `src/code`      | Reads a drawing file and writes one, without running it, for the board and other tools.    |
-| `src/board`     | One board, many hands: where a box lands, whose stroke comes first, and undoing my own.    |
-| `src/skin`      | How things look: one typed object, in the light and in the dark. The first is `bones`.     |
-| `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.        |
-| `src/twin`      | A page as HTML and CSS: there first, and later see-through on top. It only writes text.    |
-| `src/web`       | The web player. It runs a page: the HTML, what a person does with it, and the picture.     |
-| `src/web/board` | A board in the browser: hands, keys and a bar, and what one sees while something is drawn. |
-| `demo`          | The lab, a board, the working chat page, browser and engine compared, and test pages.      |
-| `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                     |
-| `scripts`       | What an app downloads, against `size-limits.json`, and how fast a board finds a place.     |
-| `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                   |
-
-## How an app gets it
-
-The package is its own source: TypeScript files, without a build and without npm. An app pins a commit of this repository and compiles the files like its own.
-
-```json
-"@fitzzero/quickdraw-ui": "github:fitzzero/quickdraw-ui#<full commit>"
+export default drawing({
+  Dinner: screen.scrolls({
+    Question: title("What do we eat tonight?"),
+    Dish: row.many({
+      Name: text("Soup").example.rest,
+      Votes: text("2").example,
+      "Me too": button("Me too"),
+    }),
+    Idea: field("Something else?"),
+  }),
+});
 ```
 
-It imports one part at a time. This is a whole page, with its state:
+`.many` says that there can be any number of them, and `.rest` takes the room that the others leave. An `.example` only shows while somebody draws: code gives the real words.
+
+`main.ts` says what the boxes hold, and what a press does:
 
 ```ts
 import { each, fill } from "@fitzzero/quickdraw-ui/draw";
 import type { Screen } from "@fitzzero/quickdraw-ui/engine";
-import { bones } from "@fitzzero/quickdraw-ui/skin";
+import { bones, withoutNames } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
+import Drawing from "./drawing";
 
-const chats: Screen<State> = {
-  // What is true when it opens.
-  start: () => ({ chats: [], draft: "" }),
-  // Live data. What it gives back runs when the page closes.
-  follow: (set) => server.onChats((chats) => set(() => ({ chats }))),
-  // What the boxes of the drawing hold for a state.
-  show: ({ chats, draft }, set) =>
-    fill(Chats, "Chats", {
-      Chat: each(chats, ChatRow, set),
-      Draft: { value: draft, onType: (text) => set(() => ({ draft: text })) },
+type Dish = { id: number; name: string; votes: number };
+type State = { dishes: Dish[]; idea: string };
+
+const vote = ({ dishes }: State, id: number) => ({
+  dishes: dishes
+    .map((dish) => (dish.id === id ? { ...dish, votes: dish.votes + 1 } : dish))
+    .sort((one, other) => other.votes - one.votes),
+});
+const add = ({ dishes, idea }: State) => ({
+  dishes: idea ? [...dishes, { id: dishes.length, name: idea, votes: 1 }] : dishes,
+  idea: "",
+});
+
+const dinner: Screen<State> = {
+  // What is true when the page opens.
+  start: () => ({ dishes: [{ id: 0, name: "Soup", votes: 2 }], idea: "" }),
+  // What the boxes of the drawing hold for that. It runs again after each `set`.
+  show: ({ dishes, idea }, set) =>
+    fill(Drawing, "Dinner", {
+      Dish: each(dishes, ({ id, name, votes }) => ({
+        Name: name,
+        Votes: `${votes}`,
+        "Me too": () => set((now) => vote(now, id)),
+      })),
+      Idea: { value: idea, onType: (text) => set(() => ({ idea: text })), onEnter: () => set(add) },
     }),
 };
-play(element, chats, { skin: bones });
+
+play(document.getElementById("app") as HTMLElement, dinner, { skin: withoutNames(bones) });
 ```
 
-- **`show` is called again whenever the state has changed.** The page then changes where something is different, and nowhere else.
-- **A row runs again only when its item is another one,** or the third value of `each`, which all rows share. So an item gets replaced, never changed.
-- **While you develop, let the page say what is wrong with it:** `play(element, chats, { skin: bones, checks: watch(console.warn) })`, with `watch` from `/checks`. It names rows that run for nothing, a button without words, and a style sheet that reaches in. Leave it out of what you ship.
-- **An app that keeps its state somewhere else** hands over a page instead of a screen: `const page = play(element, fill(...), { skin: bones })`, and then `page.show(fill(...))` for every change.
+`index.html` has an element with a size. It asks for `main.js`, and your bundler makes that out of `main.ts`:
 
-A board in an app is one call. It brings its own bar and its keys, and it needs an element with a size:
-
-```ts
-import { alone } from "@fitzzero/quickdraw-ui/board";
-import { bones } from "@fitzzero/quickdraw-ui/skin";
-import { openBoard } from "@fitzzero/quickdraw-ui/web/board";
-
-const me = { id: "ada", name: "Ada" };
-const board = openBoard(element, { wire: alone(), me, skin: bones });
+```html
+<!doctype html>
+<html lang="en" style="background: light-dark(#fcfbf8, #121316)">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Dinner</title>
+  <div id="app" style="position: fixed; inset: 0; margin: auto; max-width: 480px"></div>
+  <script type="module" src="main.js"></script>
+</html>
 ```
 
-`alone()` is a board without a server, for one person. With a server, the app writes a `Wire` once: it sends strokes, and it hears them from everybody.
+Then start it, and open the address that it says:
 
-An app with style sheets of its own puts the element into a shadow root. Otherwise a rule such as `button { padding: 8px }` moves things on the page, and the engine doesn't know about it.
+```bash
+npm install --allow-git=root github:fitzzero/quickdraw-ui
+npx vite
+```
 
-## Contributing
+- **Change a word in `drawing.ts`,** and the compiler says what `main.ts` has to give now: in your editor, or with `npx -p typescript tsc --noEmit main.ts`. [The words of a drawing](docs/drawing.md) and [code for it](docs/code.md) have everything that can stand in the two.
+- **`bones` is the plain look,** by day and by night. It draws an edge around a box, but not around one that is [called `Row` or `Column`](docs/drawing.md#names-and-addresses). [Looks](docs/looks.md) says how to write one of your own.
+- **npm 12** takes nothing from GitHub without `--allow-git=root`. pnpm and bun take the same address, and need no flag.
+- **With esbuild,** the second line is `npx esbuild main.ts --bundle --outdir=. --servedir=. --watch=forever`.
+- **In a `tsconfig.json`,** TypeScript 6 and 7 need nothing but `"strict": true`. 5.9 also wants `"module": "esnext"`, `"moduleResolution": "bundler"` and `"target": "es2022"`. If you set `lib`, it has to hold `"ES2022"`, `"DOM"` and `"DOM.Iterable"`.
+- **Pin it** with the full commit: `github:fitzzero/quickdraw-ui#<commit>`. [CHANGELOG.md](CHANGELOG.md) says what each release changes.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has the steps, and [CLAUDE.md](CLAUDE.md) has the rules of the code. The license is [MIT](LICENSE).
+## What it can't do yet
+
+- **There is no player for iOS.** Today it runs in browsers.
+- **There is no table.**
+- **A picture from code is at most 256 pixels large.** In a larger box, one only sees its letter.
+- **Words that have no room go on in the next line.** None of them ends with "…".
+- **A page is empty until its script has come,** unless [a build writes it before](docs/code.md#a-page-that-is-there-before-its-script).
+
+## Where to go on
+
+These pages come along with the package, without their pictures, in `node_modules/@fitzzero/quickdraw-ui/docs`. So whoever builds your app always has the ones that fit it.
+
+- [The words of a drawing](docs/drawing.md): boxes, sizes, places, lists, states and menus.
+- [Code for it](docs/code.md): what each box gets, live data, pictures, and the way back to a page.
+- [Looks](docs/looks.md): the bones, their inks, and a look of your own.
+- [A lab for your app](docs/lab.md): every part and page of it, in all its looks, and nobody writes a list of them.
+- [Drawing by hand](docs/by-hand.md): what one can do on a board, with all its tools.
+- [A board in an app](docs/board.md), and [a server for boards](docs/server.md) with people and agents at them.
+- [Speed](docs/speed.md): what an app downloads, long lists, and how to measure.
+- [A whole app that runs on it](https://github.com/fitzzero/quickdraw-chat/tree/dev/apps/web-experimental): several pages, two looks, live data and a router.
+- [VISION.md](VISION.md): the idea, and the road ahead. [CONTRIBUTING.md](CONTRIBUTING.md): the folders, and how a change gets in. The license is [MIT](LICENSE).

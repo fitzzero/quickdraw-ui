@@ -1,6 +1,9 @@
 // A page or a row becomes shapes. That happens again only when something in it changed. Otherwise the
 // next frame copies them.
-import { canPress, type Part } from "#engine/given";
+import { faceOf } from "#engine/face";
+import type { Dresser } from "#engine/flesh";
+import { isOff, isOn, type Part } from "#engine/given";
+import { type Heights, STEP } from "#engine/heights";
 import { type Cell, isLifted, isRaised, isScroller } from "#engine/page";
 import { type Paint, type Rect, Shapes } from "#engine/shape";
 import { type Color, type Paper, SWITCH } from "#skin/skin";
@@ -10,15 +13,27 @@ import { type Color, type Paper, SWITCH } from "#skin/skin";
  * way needs another pen, and nothing else.
  */
 export interface Pen {
-  /** Puts the words of a box on the list. */
+  /** Puts the words of a box on the list. For a picture that code gives, that's the letter in its place. */
   readonly write: (part: Part, cell: Cell, ink: Color, shapes: Shapes) => void;
+  /** What puts the picture that code gives on the list, once it's there. It has the size and the corners of its box. */
+  readonly picture?: (part: Part, cell: Cell) => ((shapes: Shapes) => void) | undefined;
   /** Puts the name of a box where it belongs. */
   readonly name: (part: Part, cell: Cell, shapes: Shapes) => void;
+  /** Whether it also has something to put at the edge of a box that shows no name. */
+  readonly hasMore?: (part: Part, cell: Cell) => boolean;
+  /** Puts something behind a box, right before that is drawn. From the side, that lies below the box. */
+  readonly behind?: (part: Part, cell: Cell, shapes: Shapes, heights: Heights) => void;
+  /** Whether the edge of this box is a dotted line. */
+  readonly isDotted?: (cell: Cell) => boolean;
+  /** What of a box stands out from the side when nobody sees more of it than words. Without this, it's all of it. */
+  readonly slab?: (part: Part, cell: Cell) => Rect;
   /** From here on, `oldest` watches which pictures of letters are used. */
   readonly begin: () => void;
   readonly oldest: () => number;
   /** All pictures before this number are gone. Whoever used one of them has to be drawn again. */
   readonly gone: () => number;
+  /** Who draws the boxes of a dressed skin. Without anybody, they're flat. */
+  readonly dresser?: Dresser | undefined;
 }
 
 /** What a part looks like, until something in it changes. */
@@ -30,19 +45,38 @@ export interface Drawn {
   since: number;
   /** How often its boxes had moved by then. It's -1 when it has to be drawn anyway. */
   moves: number;
+  /** How high its boxes stood by then. */
+  heights: Heights;
 }
-export const newDrawn = (): Drawn => ({ shapes: new Shapes(), cuts: [], since: 0, moves: -1 });
+export const newDrawn = (): Drawn => ({
+  ...{ shapes: new Shapes(), cuts: [], since: 0, moves: -1, heights: NONE },
+});
 
-/** `pressed` is the number of the box that somebody holds down, or -1. */
-export function drawPart(part: Part, paper: Paper, pen: Pen, drawn: Drawn, pressed: number): void {
+/**
+ * `pressed` is the number of the box that somebody holds down, or -1. With `from`, it's only that box and what is in it,
+ * where they stand on their page. Only where one can look at a page from the side, somebody has to know how high its
+ * boxes stand.
+ */
+export function drawPart(
+  part: Part,
+  paper: Paper,
+  pen: Pen,
+  drawn: Drawn,
+  pressed: number,
+  from = 0,
+  heights: Heights = NONE,
+): void {
   drawn.shapes.clear();
   drawn.cuts.length = 0;
   pen.begin();
-  const drawing = new Drawing(part, paper, pen, drawn, pressed);
-  drawing.draw(0, part.list.cells.length);
+  pen.dresser?.open(part);
+  const drawing = new Drawing(part, paper, pen, drawn, pressed, heights);
+  drawing.draw(from, part.list.cells[from]?.end ?? 0);
   drawn.since = pen.oldest();
-  drawn.moves = part.moves;
+  [drawn.moves, drawn.heights] = [part.moves, heights];
 }
+
+const NONE: Heights = { foot: [], thick: [], top: 0 };
 
 /** What is drawn after all other boxes. */
 interface Later {
@@ -56,12 +90,14 @@ class Drawing {
   private readonly pen: Pen;
   private readonly drawn: Drawn;
   private readonly pressed: number;
-  constructor(part: Part, paper: Paper, pen: Pen, drawn: Drawn, pressed: number) {
+  private readonly heights: Heights;
+  constructor(part: Part, paper: Paper, pen: Pen, drawn: Drawn, pressed: number, heights: Heights) {
     this.part = part;
     this.paper = paper;
     this.pen = pen;
     this.drawn = drawn;
     this.pressed = pressed;
+    this.heights = heights;
   }
 
   /**
@@ -74,13 +110,14 @@ class Drawing {
     this.finish(later);
   }
   private walk(from: number, to: number, later: Later): void {
-    const { list, isThere } = this.part;
+    const { list, isThere, away } = this.part;
     const raised: Cell[] = [];
     for (let at = from; at < to; ) {
       const cell = list.cells[at] as Cell;
+      const isSeen = isThere[at] === true && !away.has(at);
       const isApart = at > from && (isLifted(cell) || isRaised(cell));
-      at = isApart || !isThere[at] ? cell.end : at + 1;
-      if (!isThere[cell.at]) {
+      at = isApart || !isSeen ? cell.end : at + 1;
+      if (!isSeen) {
         continue;
       }
       if (isApart) {
@@ -99,29 +136,55 @@ class Drawing {
       cuts.push({ before: shapes.count, at: cell.at });
       return;
     }
+    this.tag(cell);
+    shapes.height = this.heights.foot[cell.at] ?? 0;
+    this.pen.behind?.(this.part, cell, shapes, this.heights);
     this.box(cell);
-    if (isScroller(cell)) {
+    if (isScroller(cell) && cell.look.line > 0) {
       edges.push(cell);
     }
-    if (cell.named) {
+    const isNamed = cell.named && !faceOf(this.part, cell);
+    if (isNamed || this.pen.hasMore?.(this.part, cell)) {
       names.push(cell);
     }
   }
+  /** Only for somebody who compares two lists of shapes. */
+  private tag({ at }: Cell): void {
+    this.drawn.shapes.tag = this.pen.dresser ? at : 0;
+  }
   private finish({ edges, names, lifted }: Later): void {
     const { shapes } = this.drawn;
+    const { dresser } = this.pen;
     for (const list of [edges, names, lifted]) {
       list.sort((one, other) => one.at - other.at);
     }
-    for (const { at, place, look } of edges) {
+    for (const cell of edges) {
+      const { at, place, look } = cell;
       const { line, round, edge } = look;
-      shapes.box(this.rectOf(at), { place, fill: 0, edge, line, round });
+      this.tag(cell);
+      this.stand(at);
+      if (dresser) {
+        dresser.edge(this.part, cell, this.rectOf(at), shapes);
+      } else {
+        const isDotted = this.pen.isDotted?.(cell) === true;
+        shapes.box(this.rectOf(at), { place, fill: 0, edge, line, round, isDotted });
+      }
     }
     for (const cell of names) {
+      this.tag(cell);
+      this.stand(cell.at);
+      shapes.isLabel = true;
       this.pen.name(this.part, cell, shapes);
+      shapes.isLabel = false;
     }
     for (const cell of lifted) {
       this.draw(cell.at, cell.end);
     }
+  }
+  /** From here on, everything lies on this box. */
+  private stand(at: number): void {
+    const { foot, thick } = this.heights;
+    this.drawn.shapes.height = (foot[at] ?? 0) + (thick[at] ?? 0);
   }
   private rectOf(at: number): Rect {
     const { x, y, w, h } = this.part;
@@ -133,45 +196,110 @@ class Drawing {
     const { shapes } = this.drawn;
     const { at, look, box, holds, place } = cell;
     if (cell.isDialog) {
+      // It lies between the dialog and all that is on the page.
+      shapes.height = Math.max(0, (this.heights.foot[at] ?? 0) - STEP);
       shapes.box(this.rectOf(cell.up), { place, fill: paper.shade });
     }
-    const isOff = box.kind === "button" && !canPress(part.given[at]);
-    const { edge, ink } = isOff ? look.off : look;
+    this.stand(at);
+    const picture = pen.picture?.(part, cell);
+    if (picture) {
+      this.covered(cell, picture);
+      return;
+    }
+    const { fill: own, edge, ink: flat } = colorsOf(part, cell);
+    let ink = flat;
     if (box.kind === "toggle" && !holds) {
-      this.toggle(cell);
+      ink = this.toggle(cell, flat);
+    } else if (pen.dresser && !look.crossed) {
+      ink = pen.dresser.box(part, cell, this.rectOf(at), shapes);
     } else {
-      const fill = isOff ? look.off.fill : at === this.pressed ? look.pressed : look.fill;
+      const fill = at === this.pressed && own === look.fill ? look.pressed : own;
       // The edge of what scrolls comes later, over its rows.
       const line = isScroller(cell) ? 0 : look.line;
-      const paint = { place, fill, edge, line, round: look.round, isCrossed: look.crossed };
-      if (canSee(paint)) {
-        shapes.box(this.rectOf(at), paint);
-      }
+      const { round, crossed: isCrossed } = look;
+      const isDotted = pen.isDotted?.(cell) === true;
+      this.slab(cell, this.rectOf(at), {
+        ...{ place, fill, edge, line, round, isCrossed, isDotted },
+      });
     }
     if (!holds) {
       pen.write(part, cell, ink, shapes);
     }
   }
-  /** Its switch. The words beside it are written like all others. */
-  private toggle({ at, look, place }: Cell): void {
+  /** A picture lies on all of its box, and only the edge of that lies on the picture. */
+  private covered(cell: Cell, draw: (shapes: Shapes) => void): void {
+    const { part, pen } = this;
+    const { shapes } = this.drawn;
+    const { at, look, place } = cell;
+    const rect = this.rectOf(at);
+    const dresser = look.crossed ? undefined : pen.dresser;
+    dresser?.box(part, cell, rect, shapes, true);
+    draw(shapes);
+    if (dresser) {
+      dresser.edge(part, cell, rect, shapes);
+    } else {
+      const { edge, line, round } = look;
+      this.slab(cell, rect, { place, fill: 0, edge, line, round });
+    }
+  }
+  private slab(cell: Cell, rect: Rect, paint: Paint): void {
+    const { shapes } = this.drawn;
+    const thick = this.heights.thick[cell.at] ?? 0;
+    const [isSeen, isSolid] = [canSee(paint), thick > 0 && paint.fill % 256 === 255];
+    if (thick > 0 && !isSolid) {
+      // Nobody looks into a slab. From the front, this one shows nothing at all, because its edge has no width.
+      const { place, round = 0 } = paint;
+      const body = isSeen ? rect : (this.pen.slab?.(this.part, cell) ?? rect);
+      shapes.box(body, { place, fill: 0, edge: this.below(cell), round, thick });
+    }
+    if (isSeen) {
+      shapes.box(rect, isSolid ? { ...paint, thick } : paint);
+    }
+  }
+  /** What one sees through a box that has no color of its own. */
+  private below({ up }: Cell): Color {
+    const around = this.part.list.cells[up];
+    const fill = around?.look.fill ?? this.paper.ground;
+    return around && fill % 256 < 255 ? this.below(around) : fill;
+  }
+  /** Its switch. The words beside it are written like all others, and lie on the box that it's in. */
+  private toggle(cell: Cell, ink: Color): Color {
+    const { at, look, place } = cell;
     const { x, y, high } = this.rectOf(at);
     const { shapes } = this.drawn;
-    const isOn = isSwitchedOn(this.part.given[at]);
+    const { dresser } = this.pen;
+    const given = this.part.given[at];
+    const isTurned = isOn(cell, given);
     const top = y + (high - SWITCH.high) / 2;
-    const { line, edge } = look;
-    const fill = isOn ? look.pressed : look.fill;
-    const whole = { x, y: top, wide: SWITCH.wide, high: SWITCH.high };
-    shapes.box(whole, { place, fill, edge, line, round: SWITCH.high / 2 });
+    const track = { x, y: top, wide: SWITCH.wide, high: SWITCH.high };
     const size = SWITCH.high - KNOB * 2;
-    const left = isOn ? SWITCH.wide - size - KNOB : KNOB;
+    const left = isTurned ? SWITCH.wide - size - KNOB : KNOB;
     const knob = { x: x + left, y: top + KNOB, wide: size, high: size };
+    if (dresser) {
+      const own = dresser.toggle(this.part, cell, { track, knob }, shapes);
+      shapes.height = this.heights.foot[at] ?? 0;
+      return own;
+    }
+    // On a board, there's nobody who draws more than flat colors, also when the look has them.
+    const isDead = isOff(cell, given);
+    const { fill: empty, edge } = isDead ? look.off : isTurned && look.states ? look.on : look;
+    const fill = isTurned && !isDead && !look.states ? look.pressed : empty;
+    this.slab(cell, track, { place, fill, edge, line: look.line, round: SWITCH.high / 2 });
     shapes.box(knob, { place, fill: edge, round: size / 2 });
+    shapes.height = this.heights.foot[at] ?? 0;
+    return ink;
   }
 }
 /** The room around the knob of a switch. */
 const KNOB = 3;
-const isSwitchedOn = (given: unknown): boolean =>
-  typeof given === "object" && given !== null && "on" in given && given.on === true;
+/** When nobody can use it, or when it's on, it has other colors. */
+function colorsOf({ given }: Part, cell: Cell): Pick<Cell["look"], "fill" | "edge" | "ink"> {
+  const { at, look } = cell;
+  return isOff(cell, given[at]) ? look.off : isOn(cell, given[at]) ? look.on : look;
+}
+/** Whether one sees more of a box right now than what stands in it. */
+export const hasBox = (part: Part, cell: Cell): boolean =>
+  canSee({ ...colorsOf(part, cell), place: 0, line: cell.look.line });
 /** The last byte of a color says how much of it one sees. */
 const canSee = ({ fill, edge = 0, line = 0 }: Paint): boolean =>
   fill % 256 > 0 || (line > 0 && edge % 256 > 0);

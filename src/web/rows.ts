@@ -1,74 +1,156 @@
 // Rows that can be pressed. A whole list is one stop for the Tab key, and from there the arrows go on. Or
-// a keyboard would have to walk through every row to get past them.
+// a keyboard would have to walk through every row to get past them. A long list doesn't have all of its
+// rows, so here a row is found by its number.
+import { handsOf, type Part } from "#engine/given";
+import { MOST } from "#engine/list";
+import { type Cell, isLifted } from "#engine/page";
+import { isUsed } from "#bones/tree";
+import { type Attributes, saidOf } from "#twin/html";
+import type { Twin } from "#web/twin";
 
-const rowsIn = (list: Element): readonly HTMLElement[] => [
-  ...list.querySelectorAll<HTMLElement>(":scope>.r>[data-press]"),
-];
+/** Whether this is the element around a row. */
+export const isRow = (element: Element): boolean => element.className === "r";
 /** The list that a row stands in, if it's a row. */
 const listOf = (row: Element): Element | null =>
   row.parentElement?.className === "r" ? row.parentElement.parentElement : null;
 
-/**
- * Makes sure that Tab goes to one of the rows. What scrolls needs a stop of its own only when nothing
- * in it has one, or a keyboard could never move it.
- */
-export function setStop(list: Element): void {
-  const rows = rowsIn(list);
-  const stop = rows.find(({ tabIndex }) => tabIndex === 0) ?? rows[0];
-  if (stop) {
-    stop.tabIndex = 0;
+/** The row that Tab goes to. */
+const stopIn = (list: Element): HTMLElement | null =>
+  list.querySelector(':scope>.r>[data-press][tabindex="0"]');
+
+/** Makes sure that Tab goes to one of the rows: to the one from before, or else to the first that one sees. */
+export function setStop(list: Element, seen: readonly Element[]): void {
+  if (!stopIn(list)) {
+    const rows = [...list.querySelectorAll(":scope>.r>[data-press]")];
+    const stop = rows.find((row) => seen.includes(row)) ?? rows[0];
+    stop?.setAttribute("tabindex", "0");
   }
-  const view = list.closest(".v");
-  view?.setAttribute("tabindex", view.querySelector("button,a,input,[data-press]") ? "-1" : "0");
+}
+/**
+ * What scrolls is a stop for Tab itself, for as long as nobody can use anything in it. Or a keyboard could never move it.
+ * Some browsers do that by themselves, but not all of them.
+ */
+export function setStops(twin: Twin, part = twin.part): void {
+  const { cells, scrollers } = part.list;
+  for (const at of scrollers) {
+    const view = twin.scrollerAt(part, at);
+    const wanted = hasStop(twin, part, at + 1, cells[at]?.end) ? "-1" : "0";
+    if (view.getAttribute("tabindex") !== wanted) {
+      view.setAttribute("tabindex", wanted);
+    }
+  }
+  for (const { at, rows } of cells) {
+    if (rows && rows.scrollers.length > 0) {
+      twin.rowsAt(part, at).forEach((row) => setStops(twin, row));
+    }
+  }
+}
+/** Whether somebody can use one of these boxes right now. Whatever lies over them stands elsewhere. */
+function hasStop(twin: Twin, part: Part, from = 0, to = part.list.cells.length): boolean {
+  for (let at = from; at < to; ) {
+    const cell = part.list.cells[at] as Cell;
+    const isSeen = part.isThere[at] === true && !isLifted(cell);
+    if (isSeen && (canUse(part, cell) || twin.rowsAt(part, at).some((row) => hasStop(twin, row)))) {
+      return true;
+    }
+    at = isSeen ? at + 1 : cell.end;
+  }
+  return false;
+}
+/** Whether a box takes the focus right now. */
+function canUse(part: Part, cell: Cell): boolean {
+  const { at, box, holds } = cell;
+  if (!isUsed(box.kind)) {
+    return typeof handsOf(part.given[at]).onPress === "function";
+  }
+  const { href, disabled } = saidOf(part, cell);
+  return box.kind === "link"
+    ? href !== undefined
+    : disabled === undefined && (box.kind !== "field" || !holds);
 }
 /** Tab comes back to the row that had the focus last. */
 export function stopAt(row: HTMLElement): void {
   const list = listOf(row);
   if (list && row.tabIndex !== 0) {
-    const before = rowsIn(list).find(({ tabIndex }) => tabIndex === 0);
-    before?.setAttribute("tabindex", "-1");
+    stopIn(list)?.setAttribute("tabindex", "-1");
     row.tabIndex = 0;
   }
 }
 
-/** Goes from one row to another. Says whether the key is one for that. */
-export function goFrom(row: HTMLElement, key: string): boolean {
-  const list = listOf(row);
-  if (!list) {
+/** Goes from one row to another, also to one that isn't there yet. Says whether the key is one for that. */
+export function goFrom(twin: Twin, row: HTMLElement, key: string): boolean {
+  const [here, home] = [twin.boxAt(row), twin.boxAt(listOf(row))];
+  const list = home && twin.listAt(home.part, home.at);
+  if (!here || !list) {
     return false;
   }
-  const rows = rowsIn(list);
-  const at = rows.indexOf(row);
-  const { display, flexDirection } = getComputedStyle(list);
-  const [back, on] =
-    display === "flex" && flexDirection === "row"
-      ? ["ArrowLeft", "ArrowRight"]
-      : ["ArrowUp", "ArrowDown"];
-  const to = new Map([
-    [back, at - 1],
-    [on, at + 1],
-    ["Home", 0],
-    ["End", rows.length - 1],
-  ]).get(key);
-  if (to === undefined) {
+  const { number } = here.part;
+  const isAcross = home.part.list.cells[home.at]?.along === 0;
+  const [back, on] = isAcross ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+  const way = new Map([
+    [back, [number - 1, -1]],
+    [on, [number + 1, 1]],
+    ["Home", [0, 1]],
+    ["End", [list.count - 1, -1]],
+  ] as const).get(key);
+  if (!way) {
     return false;
   }
-  const next = rows[to];
-  next?.focus({ preventScroll: true });
-  next?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const [first, by] = way;
+  // Some rows can't be pressed. Those that aren't there have to be made to find that out, so it ends somewhere.
+  let left = MOST;
+  for (let at = first; left > 0 && at >= 0 && at < list.count; at += by) {
+    left -= Number(!list.there.has(at));
+    const next = twin.rowTo(home, at);
+    if (next?.matches("[data-press]")) {
+      next.focus({ preventScroll: true });
+      next.scrollIntoView({ block: "nearest", inline: "nearest" });
+      break;
+    }
+  }
+  // Now somebody sees others, and those from the way there can go.
+  twin.reach();
   return true;
 }
 
-/**
- * Who gets the focus when somebody presses this, and its row is gone after that: the same box in the row
- * that takes its place, or in the last one. Without any other row, it's the list.
- */
-export function heirOf(element: Element): () => Element | null {
-  const row = element.closest(".r");
-  const list = row?.parentElement ?? null;
-  const at = [...(list?.children ?? [])].findIndex((one) => one === row);
-  return () => {
-    const next = list?.children[Math.min(at, list.childElementCount - 1)];
-    return next?.querySelector(`.${element.className}`) ?? list;
-  };
+/** The row that has this number in a list by now, or else its last one. In a long list, it comes right now. */
+export function rowNow(twin: Twin, list: Element, number: number): HTMLElement | undefined {
+  const home = twin.boxAt(list);
+  const count = (home && twin.listAt(home.part, home.at)?.count) ?? 0;
+  return home && count > 0 ? twin.rowTo(home, Math.min(number, count - 1)) : undefined;
+}
+
+/** What one sees of a list, counted from its top in pixels of the page. Half a pixel more is no harm. */
+export function sightOf(list: Element, { root, zoom }: Twin): readonly [from: number, to: number] {
+  const start = list.getBoundingClientRect().top;
+  let { top, bottom } = root.getBoundingClientRect();
+  for (
+    let view = list.closest(".v,.w");
+    view;
+    view = view.parentElement?.closest(".v,.w") ?? null
+  ) {
+    const rect = view.getBoundingClientRect();
+    [top, bottom] = [Math.max(top, rect.top), Math.min(bottom, rect.bottom)];
+  }
+  return [(top - start) / zoom - 1, (bottom - start) / zoom + 1];
+}
+
+/** Gives an element what it says about itself. Says whether any of that is different now. */
+export function setAll(element: Element, attributes: Attributes): boolean {
+  let isOther = false;
+  for (const [name, value] of Object.entries(attributes)) {
+    const before = element.getAttribute(name);
+    // Which row Tab goes to is nothing that code gives. And without this, whatever has the focus right now would lose it.
+    const isOurs = value !== undefined || element.matches(":focus");
+    const stays = name === "tabindex" && before !== null && isOurs;
+    if (before !== (value ?? null) && !stays) {
+      isOther = true;
+      if (value === undefined) {
+        element.removeAttribute(name);
+      } else {
+        element.setAttribute(name, value);
+      }
+    }
+  }
+  return isOther;
 }

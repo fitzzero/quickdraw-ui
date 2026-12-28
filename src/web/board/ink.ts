@@ -1,102 +1,132 @@
 // The pen of a board. Lines end where the board's own ruler ends them, because there is no HTML. From afar,
-// words are gray bars, and then nothing.
+// the board painter turns small lines into gray bars, and then nothing.
+import { canWrap, labelOf, type Lettering, linesOn, ROOM, slabFor } from "#board/labels";
 import type { BoardRuler, Line } from "#board/letters";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Pen } from "#engine/part";
-import type { Shapes } from "#engine/shape";
-import type { Color, Letters, Skin } from "#skin/skin";
-import { labelOf, type Lettering, ROOM } from "#board/labels";
+import type { Rect, Shapes } from "#engine/shape";
+import type { Color, Skin } from "#skin/skin";
+import { hasSides, type Light, putLight, putLitSign, putSides } from "#web/board/sides";
 import { inContext } from "#web/context";
-import type { Pictures } from "#web/pictures";
+import type { Letters } from "#web/letters/letters";
 
-/** So large on the screen, letters can be read. And so large, they still are a bar. */
-const [READABLE, VISIBLE] = [5, 1.7];
-/** The same color, but one sees only so much of it. */
-export const faded = (color: Color, part: number): Color =>
-  ((color & 0xffffff00) | Math.round((color & 255) * part)) >>> 0;
+export { faded } from "#web/board/tint";
+export type { Light };
+
+/** So much too large or too small a name may get on the way to another zoom, and then it's about to be noticed. */
+const OFF = Math.log(1.2);
+/** From the side, the zoom is worked out from others. Then it can be the same one, but for the last digits. */
+const NOTHING = 1e-9;
+/** For which zoom names are drawn on the way to this goal: a bit ahead, so that they stay right for longer. */
+function onTheWay(names: number, zoom: number, goal: number): number {
+  const way = Math.sign(goal - names);
+  const [done, left] = [Math.log(zoom / names) * way, Math.log(goal / zoom) * way];
+  if (way === 0 || done < Math.min(OFF, (done + left) / 2)) {
+    return names;
+  }
+  return left <= OFF * 1.5 ? goal : zoom * Math.exp(way * OFF);
+}
 
 export class Ink implements Pen {
-  readonly lettering: Lettering;
+  lettering: Lettering;
   /** The page as it will be. Its words stand in the same lines while the boxes are on their way. */
   goal: Part | undefined;
   isHeld = false;
+  /** It says neither the names of boxes nor their states. */
+  isQuiet = false;
   private readonly ruler: BoardRuler;
-  private readonly pictures: Pictures;
-  private readonly skin: Skin;
-  private readonly zoom: number;
-  /** How many pixels of the screen one of the page has. */
-  private readonly scale: number;
+  readonly store: Letters;
+  readonly skin: Skin;
+  private zoom = 0;
 
-  constructor(ruler: BoardRuler, pictures: Pictures, skin: Skin, zoom: number, density: number) {
+  constructor(ruler: BoardRuler, store: Letters, skin: Skin) {
     this.ruler = ruler;
-    this.pictures = pictures;
+    this.store = store;
     this.skin = skin;
-    this.zoom = zoom;
-    this.scale = zoom * density;
     const letters = { ...skin.words, ...skin.names };
-    this.lettering = { letters, zoom, wideOf: (words, own) => pictures.wideOf(words, own) };
+    this.lettering = { letters, zoom: 1, wideOf: (words, own) => store.wideOf(words, own) };
   }
-  begin(): void {
-    this.pictures.oldest = this.pictures.next;
+  /**
+   * The names of boxes are drawn for one zoom, and each page anew for another one. So while somebody zooms, they stay
+   * as they are until that rests. But when the view goes somewhere by itself, `goal` is the zoom that it ends with.
+   * Then they change on the way, and nothing jumps at the end. Says whether they are other ones now.
+   */
+  setZoom(zoom: number, isZooming: boolean, goal = this.zoom): boolean {
+    const next = isZooming && this.zoom > 0 ? onTheWay(this.zoom, zoom, goal) : zoom;
+    if (Math.abs(this.zoom - next) < next * NOTHING) {
+      return false;
+    }
+    this.zoom = next;
+    this.lettering = { ...this.lettering, zoom: next };
+    return true;
   }
+  // The painter makes the picture of a letter once more when it's gone. So no page has to be drawn anew for that.
+  begin(): void {}
   oldest(): number {
-    return this.pictures.oldest;
+    return 0;
   }
   gone(): number {
-    return this.pictures.gone;
+    return 0;
   }
 
+  /** Set by whoever draws the pages: what stands behind a box that can be there any number of times. */
+  behind: Pen["behind"];
+  /** A part used again says so with its edge. */
+  isDotted({ box }: Cell): boolean {
+    return box.same !== undefined;
+  }
   write(part: Part, cell: Cell, ink: Color, shapes: Shapes): void {
-    const { at, look, box, place } = cell;
+    const { at, look, box, place, rolls = place } = cell;
     const { kind } = box;
     const words = part.words[at] ?? "";
     if (words === "" || kind === "picture" || kind === "model") {
       return;
     }
-    const { padX, padY, lead, middle, words: letters } = look;
-    const [x = 0, y = 0, wide = 0, high = 0] = [part.x[at], part.y[at], part.w[at], part.h[at]];
+    const { padX, words: letters } = look;
     const isField = kind === "field";
-    const whole: Line = { from: 0, to: words.length, wide: wide - padX * 2 };
-    const lines = isField ? [whole] : this.ruler.linesOf(this.goal ?? part, at);
-    const top = y + padY + Math.max(0, high - padY * 2 - lines.length * letters.line) / 2;
-    const color = isField ? this.skin.paper.hint : ink;
-    for (const [k, line] of lines.entries()) {
-      const left = middle ? (wide - line.wide) / 2 : padX + lead;
-      const spot = { x: x + left, y: top + k * letters.line, place };
-      this.line({ words, letters, ink: color, ...line }, spot, shapes);
-    }
-  }
-  private line(
-    { words, letters, ink, from, to, wide }: Line & { words: string; letters: Letters; ink: Color },
-    { x, y, place }: { readonly x: number; readonly y: number; readonly place: number },
-    shapes: Shapes,
-  ): void {
-    const size = letters.size * this.zoom;
-    if (size >= READABLE) {
+    const whole: Line = { from: 0, to: words.length, wide: (part.w[at] ?? 0) - padX * 2 };
+    const lines = canWrap(cell) ? this.ruler.linesOf(this.goal ?? part, at) : [whole];
+    // A field shows what it asks for. When nobody can use it, that's as gray as everything else.
+    const color = isField && ink === look.ink ? this.skin.paper.hint : ink;
+    for (const [k, { x, y }] of linesOn(part, cell, lines).entries()) {
+      const { from, to } = lines[k] ?? whole;
       const said = inContext(words, from, to, false);
-      this.pictures.put({ words: said, letters, ink }, { x: this.whole(x), y, place }, shapes);
-    } else if (size >= VISIBLE) {
-      const high = letters.size * 0.4;
-      const bar = { x, y: y + (letters.line - high) / 2, wide, high };
-      shapes.box(bar, { place, fill: faded(ink, 0.4), round: high / 2 });
+      this.store.put({ words: said, letters, ink: color }, { x, y, place: rolls }, shapes);
     }
   }
+  slab(part: Part, cell: Cell): Rect {
+    return slabFor(part, cell, this.ruler, this.goal);
+  }
+  /** Whatever stands at the edge of a box: its name, and its states or the sign of a part that is used again. */
   name(part: Part, cell: Cell, shapes: Shapes): void {
-    const label = labelOf(part, cell, { ...this.lettering, isHeld: this.isHeld });
-    if (!label) {
+    if (this.isQuiet) {
       return;
     }
-    const { words, letters, rect } = label;
-    const { place, look } = cell;
-    const { x, y } = rect;
-    // The line of the box ends beside it.
-    shapes.box(rect, { place, fill: look.fill, round: 3 });
-    const line = { words, letters, ink: this.skin.paper.names };
-    this.pictures.put(line, { x: this.whole(x + ROOM), y, place }, shapes);
+    const lettering = { ...this.lettering, isHeld: this.isHeld };
+    const label = labelOf(part, cell, lettering);
+    const { place, named } = cell;
+    const { isLabel } = shapes;
+    if (label) {
+      const { words, letters, rect } = label;
+      const { x, y } = rect;
+      // One in the middle of its box stands on no edge.
+      shapes.isLabel = isLabel && named !== "middle";
+      // The line of the box ends beside it.
+      shapes.box(rect, { place, fill: cell.look.fill, round: 3 });
+      const line = { words, letters, ink: this.skin.paper.names };
+      this.store.put(line, { x: x + ROOM, y, place }, shapes);
+      shapes.isLabel = isLabel;
+    }
+    putSides(part, cell, shapes, { ...this, lettering });
   }
-  /** Letters begin on a whole pixel. So while a box glides, they need no new picture for each frame. */
-  private whole(x: number): number {
-    return Math.round(x * this.scale) / this.scale;
+  light(part: Part, cell: Cell, light: Light, shapes: Shapes): void {
+    putLight(part, cell, shapes, light, this);
+  }
+  sign(part: Part, cell: Cell, shapes: Shapes): void {
+    putLitSign(part, cell, shapes, this);
+  }
+  hasMore(part: Part, cell: Cell): boolean {
+    return !this.isQuiet && hasSides(part, cell);
   }
 }

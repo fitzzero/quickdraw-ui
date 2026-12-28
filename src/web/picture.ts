@@ -1,106 +1,318 @@
 // What the engine draws of a page. It lays the page out by itself, makes shapes of it, and puts those that
 // can be seen into a frame. What stayed the same is copied.
-import type { Skin } from "#skin/skin";
-import { Composer, type Scene } from "#engine/frame";
+import type { Dresser, Change as Way, Hand, Shot } from "#engine/flesh";
+import { Composer, type Scene, type View } from "#engine/frame";
 import type { Part } from "#engine/given";
-import { layOut } from "#engine/layout";
-import { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";
+import { layOut, layOutRow, layOutStanding } from "#engine/layout";
+import { type Drawn, drawPart, newDrawn } from "#engine/part";
+import { type Dressed, dressed, type Point, type Touched } from "#web/dressed";
+import { Gliding } from "#web/gliding";
 import type { WebPainter } from "#web/painter";
-import { newPen } from "#web/pen";
 import { Pictures } from "#web/pictures";
-import { newRuler, type WebRuler } from "#web/ruler";
-import type { Spot, Twin } from "#web/twin";
+import type { Change, Twin } from "#web/twin";
 
+export type { Touched } from "#web/dressed";
+
+/** The size of the page, in its own pixels, and what time it is. */
+export interface Now {
+  readonly wide: number;
+  readonly high: number;
+  readonly seen?: number | undefined;
+  readonly time: number;
+  /** Where it begins in the window. */
+  readonly corner: Point;
+  /** Somebody wants less motion. */
+  readonly isCalm: boolean;
+}
+/** The way from another skin to this one, who has dressed the page before, and the oldest letters that it still needs. */
+interface Changing {
+  readonly way: Way;
+  readonly before: Dresser | undefined;
+  readonly oldest: number;
+}
+/** What a part looks like, and how far from a whole pixel it began when it was drawn. */
+interface Kept extends Drawn {
+  across: number;
+  down: number;
+}
+/**
+ * Only a row that stands beside another one begins between two pixels, and on its way it's just as far from a whole one. While
+ * a page moves, nothing is rounded.
+ */
+function between(at: number, { isMoving }: View): number {
+  const fine = Math.round(at * 1024) / 1024;
+  return isMoving ? 0 : fine - Math.floor(fine);
+}
+const isSame = (one: Touched["held"], other: Touched["held"]): boolean =>
+  one?.part === other?.part && one?.at === other?.at;
+/** So often a picture begins anew at most. */
+const MOST = 9;
 export class Picture implements Scene {
+  /** The rows that are on their way. */
+  readonly gliding: Gliding;
   private readonly twin: Twin;
-  private readonly skin: Skin;
+  private readonly density: number;
   private readonly scale: number;
-  private readonly ruler: WebRuler;
   private readonly pictures: Pictures;
-  private readonly pen: Pen;
   private readonly composer = new Composer(this);
-  private readonly drawn = new WeakMap<Part, Drawn>();
-  private held: Spot | undefined;
+  private own: Dressed;
+  private drawn = new WeakMap<Part, Kept>();
+  private touched: Touched;
   private isLaidOut = false;
+  /** The rows of long lists that were laid out since then. */
+  private done = new WeakSet<Part>();
   /** The number of the oldest picture of letters in this frame. */
   private oldest = 0;
+  /** The parts in this frame, each with the first of its places. */
+  private parts: Shot["parts"][number][] = [];
+  /** Those of them in which a box is still on its way to look otherwise. */
+  private moving = new Set<Part>();
+  private change: Changing | undefined;
+  /** On that way, every box counts, and also rows that are a bit out of sight. */
+  private isWhole = false;
+  /** Somebody wanted less motion when the parts were drawn. */
+  private isCalm = false;
 
-  constructor(twin: Twin, skin: Skin, density: number) {
-    this.twin = twin;
-    this.skin = skin;
+  constructor(twin: Twin, density: number, touched: Touched) {
+    [this.twin, this.density, this.touched] = [twin, density, touched];
     this.scale = density * twin.zoom;
-    this.ruler = newRuler(twin);
+    this.gliding = new Gliding(twin, this.scale);
     this.pictures = new Pictures(twin.root, density, twin.zoom);
-    this.pen = newPen(twin, this.ruler, this.pictures, skin);
+    this.own = dressed(this.gliding, this.pictures, touched);
+  }
+  /** Whether this part was in the last picture. */
+  shows(part: Part): boolean {
+    return this.parts.some((one) => one.part === part);
   }
   /** Something in this part looks different now. */
-  change(part: Part): void {
+  redraw(part: Part): void {
     const drawn = this.drawn.get(part);
     if (drawn) {
       drawn.moves = -1;
     }
   }
-  /** Boxes may have another size now, or stand elsewhere. */
-  move(): void {
-    this.isLaidOut = false;
-  }
-  /** Somebody holds down this box, or none. Says whether that's another one than before. */
-  hold(spot: Spot | undefined): boolean {
-    const { held } = this;
-    if (held?.part === spot?.part && held?.at === spot?.at) {
-      return false;
+  /**
+   * Boxes may have another size now, or stand elsewhere. The next picture shows that. With `now`, the engine knows it at
+   * once, for whoever changes the page before that. So a row that is on its way goes on from where one sees it then.
+   */
+  move(now?: Now): void {
+    if (now && this.isLaidOut) {
+      this.layOut(now);
+      // Whatever was about to end just beyond the edge can be in sight now.
+      this.gliding.scroll();
+    } else {
+      this.isLaidOut = false;
     }
-    this.held = spot;
-    for (const one of [held, spot]) {
-      if (one) {
-        this.change(one.part);
+  }
+  /** The page shows other values now. */
+  follow({ parts, isMoved }: Change): void {
+    for (const part of parts) {
+      this.redraw(part);
+    }
+    if (isMoved) {
+      this.move();
+    }
+  }
+  /** A hand does something else now. Says whether one sees that. */
+  touch(touched: Touched): boolean {
+    const [before, { dresser }] = [this.touched, this.own];
+    this.touched = touched;
+    const parts = new Set(dresser?.touch(touched.hovered, touched.held));
+    if (!isSame(before.held, touched.held)) {
+      for (const spot of [before.held, touched.held]) {
+        if (spot) {
+          parts.add(spot.part);
+        }
       }
     }
-    return true;
-  }
-
-  draw(painter: WebPainter, wide: number, high: number): void {
-    const { twin, scale, composer, pictures, skin } = this;
-    if (!this.isLaidOut) {
-      layOut(twin.part, this.ruler, { wide, high });
-      this.isLaidOut = true;
+    for (const part of parts) {
+      this.redraw(part);
     }
-    const size = { wide: Math.round(wide * scale), high: Math.round(high * scale) };
-    const clip = { left: 0, top: 0, right: size.wide, bottom: size.high, round: 0 };
-    // New letters can push out older ones that this frame has used already. Then it starts again.
-    for (let round = 0; round < 3; round++) {
+    const hasMoved = touched.mouse?.join() !== before.mouse?.join();
+    return parts.size > 0 || (hasMoved && dresser?.isLeaning?.() === true);
+  }
+  /**
+   * Says whether there has to be another picture, because something still moves by itself. When nothing does, and an element
+   * has gone somewhere since the last time, it calls `settle`.
+   */
+  draw(painter: WebPainter, now: Now, settle: () => void): boolean {
+    const { pictures, twin, own, change } = this;
+    if (this.isLaidOut) {
+      // Something may have been scrolled, and an open menu goes along with its button.
+      layOutStanding(twin.part, own.ruler);
+    } else {
+      this.layOut(now);
+    }
+    const seen = this.onWay(now);
+    const shot = seen ?? this.compose(now, false);
+    const isMoving = this.moving.size > 0 || this.change !== undefined || this.gliding.isAny;
+    this.raise(shot, { mouse: this.mouseIn(now), much: 1, isMoving }, seen && change);
+    const { shapes, places } = shot;
+    painter.take(pictures.store, pictures.fresh);
+    const size = {
+      wide: Math.round(now.wide * this.scale),
+      high: Math.round(now.high * this.scale),
+    };
+    painter.paint({ shapes, places, ...size, ground: twin.page.skin.paper.ground });
+    if (!isMoving) {
+      this.gliding.leaning.settle(settle);
+    }
+    return isMoving || painter.isWaiting();
+  }
+  /** From the corner of the page, in pixels of the screen. */
+  private mouseIn({ corner: [left, top] }: Now): Hand["mouse"] {
+    const [{ mouse }, { density }] = [this.touched, this];
+    return mouse && [(mouse[0] - left) * density, (mouse[1] - top) * density];
+  }
+  /**
+   * What has come toward the hand stands out of the picture, and takes its element along. On the way between two looks of
+   * which only one does that, it comes or goes as well.
+   */
+  private raise(shot: Shot, hand: Hand, change: Changing | undefined): void {
+    const [{ dresser }, before] = [this.own, change?.before];
+    const part = change?.way.part ?? 1;
+    const raised = dresser?.raise
+      ? dresser.raise(shot, before && !before.raise ? { ...hand, much: part } : hand)
+      : before?.raise?.(shot, { ...hand, much: 1 - part });
+    this.gliding.leaning.stand(raised ?? []);
+  }
+  close(): void {
+    this.gliding.rest();
+    this.pictures.close();
+  }
+  private layOut(now: Now): void {
+    this.gliding.leaning.flat(() => layOut(this.twin.part, this.own.ruler, now));
+    this.isLaidOut = true;
+    this.done = new WeakSet();
+  }
+  /**
+   * The page is about to change, and its rows glide from where one sees them now. What comes back is called after that. It
+   * needs to know whether anything can have moved. When they can't glide, or this picture is out of date already, all of
+   * them are at their places. Until that call, nothing leans.
+   */
+  remember(now: Now, canGlide: boolean): (isMoved: boolean) => void {
+    if (!canGlide || !this.isLaidOut) {
+      const stand = this.gliding.leaning.lie();
+      this.gliding.rest();
+      return stand;
+    }
+    const glide = this.gliding.remember(this.viewOf(now));
+    return (isMoved) => glide(isMoved ? () => this.layOut(now) : undefined);
+  }
+  private viewOf({ wide, high }: Now): View {
+    const { scale } = this;
+    const [right, bottom] = [Math.round(wide * scale), Math.round(high * scale)];
+    return { x: 0, y: 0, scale, clip: { left: 0, top: 0, right, bottom, round: 0 } };
+  }
+  private compose(now: Now, isWhole: boolean): Shot {
+    const { twin, composer, pictures } = this;
+    const { isCalm } = now;
+    if (isWhole !== this.isWhole || isCalm !== this.isCalm) {
+      [this.isWhole, this.isCalm, this.drawn] = [isWhole, isCalm, new WeakMap()];
+    }
+    const page = this.viewOf(now);
+    const more = isWhole || this.gliding.isInRows ? page.clip.bottom : 0;
+    const view = { ...page, isMoving: isWhole, more };
+    this.own.dresser?.begin(now.time, isWhole, isCalm);
+    const before = this.moving;
+    this.moving = new Set();
+    // Whatever moved in the last picture isn't where it was. It may also be out of sight by now.
+    for (const part of before) {
+      this.redraw(part);
+    }
+    // New letters can push out older ones that this frame has used already. Then it starts again. When that doesn't end,
+    // there isn't enough room for all of it, as on a page full of photos.
+    for (let round = 0; round < MOST; round++) {
+      if (round > 2) {
+        pictures.grow();
+      }
       composer.clear();
+      this.parts = [];
       this.oldest = Number.POSITIVE_INFINITY;
-      composer.add(twin.part, { x: 0, y: 0, scale, clip });
+      composer.add(twin.part, view);
       if (this.oldest >= pictures.gone) {
         break;
       }
     }
-    const { shapes, places } = composer;
-    painter.take(pictures.store, pictures.fresh);
-    painter.paint({ shapes, places, ...size, ground: skin.paper.ground });
+    return { shapes: composer.shapes, places: composer.places, parts: this.parts };
   }
-  close(): void {
-    this.pictures.close();
+
+  // --- from one skin to another
+
+  /** What one sees on the way there. Nothing, once the page has arrived. */
+  private onWay(now: Now): Shot | undefined {
+    const { change } = this;
+    const seen = change?.way.on(this.compose(now, true), now.time);
+    if (!seen || (change?.oldest ?? 0) < this.pictures.gone) {
+      this.change = undefined;
+      return undefined;
+    }
+    return seen;
+  }
+  /** Keeps what one sees, so that the page can glide on from there. It still has the old skin on. */
+  leave(now: Now): void {
+    const { flesh } = this.twin.page.skin;
+    if (flesh && this.isLaidOut) {
+      const before = this.change;
+      const shot = this.compose(now, true);
+      const seen = before?.way.on(shot, now.time);
+      const oldest = Math.min(this.oldest, (seen && before?.oldest) ?? Number.POSITIVE_INFINITY);
+      const { dresser } = this.own;
+      this.change = { way: flesh.newChange(seen ?? shot), before: dresser, oldest };
+    }
+  }
+  /** The page has put on another skin. Its letters stay in the store. */
+  wear(): void {
+    this.own = dressed(this.gliding, this.pictures, this.touched);
+    this.drawn = new WeakMap();
+    this.moving.clear();
+    this.isLaidOut = false;
   }
 
   // --- what the composer asks
 
-  drawnOf(part: Part): Drawn {
-    const { drawn, pen, held, skin } = this;
-    const now = drawn.get(part) ?? newDrawn();
+  drawnOf(part: Part, view: View): Drawn {
+    const { drawn, twin, pictures } = this;
+    const [{ pen, dresser }, { held }] = [this.own, this.touched];
+    const now = drawn.get(part) ?? { ...newDrawn(), across: 0, down: 0 };
     drawn.set(part, now);
-    if (now.moves !== part.moves || now.since < pen.gone()) {
-      drawPart(part, skin.paper, pen, now, held?.part === part ? held.at : -1);
+    const [across, down] = [between(view.x, view), between(view.y, view)];
+    const isElsewhere = now.across !== across || now.down !== down;
+    if (now.moves !== part.moves || now.since < pen.gone() || isElsewhere) {
+      [now.across, now.down] = [pictures.across, pictures.down] = [across, down];
+      drawPart(part, twin.page.skin.paper, pen, now, held?.part === part ? held.at : -1);
+    }
+    if (dresser?.isMoving(part)) {
+      this.moving.add(part);
     }
     this.oldest = Math.min(this.oldest, now.since);
+    this.parts.push({ part, first: this.composer.places.count, home: twin.homeOf(part) });
     return now;
   }
   rowsOf(part: Part, at: number): readonly Part[] {
-    return this.twin.rowsAt(part, at);
+    const rows = this.rowsIn(part, at);
+    return this.own.dresser?.inOrder?.(rows) ?? rows;
+  }
+  private rowsIn(part: Part, at: number): readonly Part[] {
+    const list = this.twin.listAt(part, at);
+    if (!list?.isLong) {
+      return list ? this.gliding.inOrder(list, list.rows) : [];
+    }
+    const { seen, pitch, cells } = list;
+    const near = list.around(this.isWhole ? seen.length : Math.ceil(cells.reach / pitch));
+    const rows = this.gliding.inOrder(list, near);
+    for (const row of rows) {
+      // One that is gone still looks as it did.
+      if (!this.done.has(row) && row.number >= 0) {
+        this.done.add(row);
+        layOutRow(row, this.own.ruler, part, at);
+      }
+    }
+    return rows;
   }
   scrolledTo(part: Part, at: number): number {
-    const { scrollTop, scrollLeft } = this.twin.scrollerAt(part, at);
-    return part.list.cells[at]?.along === 0 ? scrollLeft : scrollTop;
+    return this.twin.scrolledTo(part, at);
   }
+  /** Where the browser has a box, for whoever compares the two. */
+  readonly placeOf = (at: number): readonly number[] => this.own.ruler.placeOf(at);
 }

@@ -1,22 +1,32 @@
 // One page of a board, laid out. No code gives anything to it, so every box says what the drawing
 // says, or else its own name.
-import { entryAt, isIn, join, nameIn } from "#bones/address";
-import type { Needed } from "#bones/needs";
-import type { Sits } from "#bones/place";
-import { type Box, isUsed, type Kind, type Tree } from "#bones/tree";
+import { entryAt } from "#bones/address";
+import { leastOf, type Sits, sitsAt } from "#bones/place";
+import { type Box, isPart, type Tree } from "#bones/tree";
 import type { BoardRuler } from "#board/letters";
 import type { Rect } from "#board/rect";
-import { newPart, type Part } from "#engine/given";
+import { cellAt, insideOf, type Looking, pathOf, rectOf, shownOn } from "#board/shown";
+import type { Part } from "#engine/given";
 import { further, layOut } from "#engine/layout";
-import { type Cell, isLifted, type Page, prepare, wordsOf } from "#engine/page";
+import type { Cell, Page } from "#engine/page";
 import type { Skin } from "#skin/skin";
 
-/** What it takes to show a page: how boxes look, and how big words are. */
-export interface Means {
+export { cellAt, insideOf, numberOf, pathOf, rectOf, stateAt, statesAt } from "#board/shown";
+export { leastOf, PART_WIDE } from "#bones/place";
+
+/** What it takes to show a page: how boxes look, how big words are, and what somebody looks at. */
+export interface Means extends Looking {
   readonly skin: Skin;
   readonly ruler: BoardRuler;
-  /** The address of what lies on top and is shown right now. Nothing else that lies on top is. */
-  readonly over?: string | undefined;
+  /** How large a page is at least. Without this, it's only what the box says itself. */
+  readonly least?: (box: Box) => Least;
+}
+/** How large a page is at least. It can still grow with what is in it. */
+export interface Least {
+  readonly wide: number;
+  readonly high: number;
+  /** For a part, the page that says how wide it is, and the one that says how high. A number of its own counts more. */
+  readonly page?: readonly [wide: string, high: string | undefined];
 }
 /** A page with the place and the size of every box. */
 export interface Laid {
@@ -24,14 +34,13 @@ export interface Laid {
   readonly page: Page;
   readonly part: Part;
   readonly means: Means;
+  readonly least: Least;
 }
 
-/** How big a page is at least. A screen without a size is a phone. */
-export const leastOf = ({
-  kind,
-  wide = 390,
-  high = kind === "screen" ? 844 : 0,
-}: Box): Pick<Rect, "wide" | "high"> => ({ wide, high });
+/** Whether a page is only as high as what is in it. So it grows with every box, and there is no free room in it. */
+export const isShort = ({ least }: Pick<Laid, "least">): boolean => least.high === 0;
+
+const TITLE = { size: 13, weight: 600, line: 18 } as const;
 
 /** Lays out one page. It's at least as big as its screen, and grows with what is in it. */
 export function layPage(tree: Tree, screen: string, means: Means): Laid {
@@ -39,73 +48,23 @@ export function layPage(tree: Tree, screen: string, means: Means): Laid {
   if (!top) {
     throw new Error(`no page is called "${screen}"`);
   }
-  const page = prepare(tree, screen, means.skin, nothingFor(top));
-  const part = newPart(page);
-  show(page, part, means.over);
-  layOut(part, means.ruler, { ...leastOf(top), isLeast: true });
-  return { tree, page, part, means };
-}
-/** Code gives nothing to a page on a board. Said like this, the engine needn't look the page up. */
-const nothingFor = (box: Box): Needed => ({
-  ...{ key: box.name, box, entry: { box, path: box.name } },
-  ...{ own: [], states: [], isMaybe: false, isOptional: false, inside: [] },
-});
-
-// --- what is there, and what it says
-
-function show(page: Page, { isThere, words }: Part, over: string | undefined): void {
-  for (const cell of page.cells) {
-    const { at, up, box, holds } = cell;
-    const isShown = (): boolean =>
-      isLifted(cell)
-        ? over !== undefined && isIn(over, pathOf(page, at))
-        : box.onlyIn === undefined || box.onlyIn === stateOf(page, up);
-    // The page itself is always there, whatever it says. It isn't in anything that could have a state.
-    isThere[at] = up < 0 || (isThere[up] === true && isShown());
-    words[at] = holds ? "" : saysOf(box);
-  }
-}
-/**
- * The state in which a box is shown. As long as something is always in it, that alone is there. Only
- * when nothing is, it shows its first state.
- */
-export function stateOf(page: Page, at: number): string | undefined {
-  const inside = insideOf(page, at);
-  return inside.every(({ box }) => box.onlyIn !== undefined) ? inside[0]?.box.onlyIn : undefined;
-}
-const saysOf = (box: Box): string => box.words ?? (speaks(box.kind) ? box.name : wordsOf(box));
-const speaks = (kind: Kind | undefined): boolean =>
-  kind === "title" || kind === "text" || isUsed(kind);
-
-// --- the boxes, by their numbers
-
-export const cellAt = ({ cells }: Page, at: number): Cell => cells[at] as Cell;
-export const rectOf = ({ x, y, w, h }: Part, at: number): Rect => ({
-  x: x[at] ?? 0,
-  y: y[at] ?? 0,
-  wide: w[at] ?? 0,
-  high: h[at] ?? 0,
-});
-/** The address of a box. In a part used again, it's the address that the box would have. */
-export function pathOf(page: Page, at: number): string {
-  const { within, box } = cellAt(page, at);
-  return within < 0 ? page.screen : join(pathOf(page, within), box.name);
-}
-/** The number of the box at this address, or -1. */
-export function numberOf(page: Page, path: string): number {
-  const name = nameIn(path);
-  return page.cells.findIndex(({ at, box }) => box.name === name && pathOf(page, at) === path);
-}
-
-/** What stands in a box, shown or not. What lies on top isn't among them. */
-export function insideOf(page: Page, at: number): readonly Cell[] {
-  const inside: Cell[] = [];
-  for (let k = at + 1; k < cellAt(page, at).end; k = cellAt(page, k).end) {
-    if (!isLifted(cellAt(page, k))) {
-      inside.push(cellAt(page, k));
-    }
-  }
-  return inside;
+  const [page, part] = shownOn(tree, top, means);
+  const cell = cellAt(page, 0);
+  // One that shows another page is as big as that one, unless it says something else.
+  const least = means.least?.(cell.box) ?? leastOf(cell.box);
+  const canWiden = isPart(cell.box.kind) && cell.size[0] < 0;
+  const nameWide = canWiden
+    ? Math.ceil(
+        means.ruler.wideOf(cell.box.name, { ...means.skin.words, ...TITLE }) + cell.look.padX * 2,
+      )
+    : 0;
+  layOut(part, means.ruler, {
+    wide: Math.max(least.wide, nameWide),
+    high: least.high,
+    isLeast: true,
+    canWiden,
+  });
+  return { tree, page, part, means, least };
 }
 
 /** One of several boxes that follow each other. */
@@ -131,6 +90,9 @@ export function kidsOf({ tree, page, part }: Laid, at: number): readonly Kid[] {
   });
 }
 
+/** Where a box sits by its own words. A small one in a row says nothing about standing in its middle. */
+export const saidBy = ({ box, sits }: Cell): Cell["sits"] =>
+  sits[1] === "middle" && sitsAt(box.at, 1) === "fill" ? [sits[0], "fill"] : sits;
 /** Whether nothing is to be seen of a box but its words. */
 export const isOnlyWords = ({ holds, box: { kind } }: Cell): boolean =>
   !holds && (kind === "title" || kind === "text" || kind === "link");

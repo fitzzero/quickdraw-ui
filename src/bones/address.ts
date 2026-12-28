@@ -1,5 +1,5 @@
 // Addresses: how a name finds its box, and how short an address can be.
-import { type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
+import { type Arrow, type Box, entriesOf, type Entry, type Tree } from "#bones/tree";
 
 /** Where to look things up in a box at the top and everything in it. */
 interface Index {
@@ -40,6 +40,17 @@ export const join = (into: string, name: string): string =>
 export const nameIn = (address: string): string => address.slice(address.lastIndexOf(".") + 1);
 /** The address of the box around this one. "" is the top level. */
 export const around = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf(".")));
+
+/** What an arrow is called, by the addresses of its two boxes. No box can have such a name. */
+export const arrowName = ({ from, to }: Pick<Arrow, "from" | "to">): string => `${from} -> ${to}`;
+export const arrowAt = ({ arrows }: Tree, name: string | undefined): Arrow | undefined =>
+  arrows.find((one) => arrowName(one) === name);
+/** Its name when the boxes have other addresses now. With the address of a single box, it's that one. */
+export const arrowNow = (name: string, to: (path: string) => string): string =>
+  name
+    .split(" -> ")
+    .map((path) => to(path))
+    .join(" -> ");
 
 /** Nobody draws this deep. But somebody can write it, and then nothing shall break. */
 const DEEPEST = 100;
@@ -140,5 +151,48 @@ function isFor(tree: Tree, address: string, path: string): boolean {
 export const partOf = (tree: Tree, box: Box): Box =>
   box.same === undefined ? box : partOf(tree, find(tree, box.same).box);
 
+/**
+ * A box with all that is said about the part that it repeats, which can repeat another one. What it says itself counts
+ * more. So it's there in the same state, it lies on top where that does, and there are many of it where there are of that.
+ */
+export const whole = (tree: Tree, box: Box): Box =>
+  box.same === undefined ? box : { ...whole(tree, find(tree, box.same).box), ...box };
+
 /** What is inside a box, or inside the part it repeats. */
 export const insideOf = (tree: Tree, box: Box): readonly Box[] => partOf(tree, box).inside ?? [];
+/** Where the part stands that the box at this address repeats, or the box itself. */
+export function partAt(tree: Tree, path: string, { same }: Box): string {
+  const part = same === undefined ? undefined : find(tree, same);
+  return part ? partAt(tree, part.path, part.box) : path;
+}
+/** The same for an address alone. */
+export const writtenAt = (tree: Tree, path: string): string =>
+  partAt(tree, path, find(tree, path).box);
+
+/** The parts that a page repeats, and those that they repeat themselves. */
+export function repeatedOn(tree: Tree, page: Box): readonly Entry[] {
+  const found = new Map<string, Entry>();
+  const walk = (box: Box): void => {
+    const part = box.same === undefined ? undefined : find(tree, box.same);
+    if (part && !found.has(part.path)) {
+      found.set(part.path, part);
+      walk(part.box);
+    }
+    box.inside?.forEach(walk);
+  };
+  walk(page);
+  return [...found.values()];
+}
+/** Whether one sees the box at this address on a page: it stands there, or in something that the page repeats. */
+export const isSeenOn = (tree: Tree, page: Box, path: string): boolean =>
+  isIn(path, page.name) || repeatedOn(tree, page).some((one) => isIn(path, one.path));
+/** Where a box is written that one sees at this path on a page. In something that the page repeats, that's in there. */
+export function writtenIn(tree: Tree, seen: string): string | undefined {
+  const [page = "", ...names] = seen.split(".");
+  let path = page;
+  for (const name of names) {
+    const box = entryAt(tree, path)?.box;
+    path = join(box ? partAt(tree, path, box) : path, name);
+  }
+  return entryAt(tree, path) ? path : undefined;
+}

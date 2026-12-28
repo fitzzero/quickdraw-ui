@@ -9,7 +9,7 @@ export {
   rowsOf,
   take,
 } from "#engine/given";
-export { layOut, type Room, type Ruler } from "#engine/layout";
+export { layOut, layOutRow, layOutStanding, type Room, type Ruler } from "#engine/layout";
 export { List } from "#engine/list";
 export { type Cell, type Cells, type Page, prepare, type Scope } from "#engine/page";
 export { type Drawn, drawPart, newDrawn, type Pen } from "#engine/part";

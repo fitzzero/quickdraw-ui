@@ -1,6 +1,17 @@
 // The words of the short text: what each one means, and how a box is said with them. What reads
 // and what writes stand here together, and a test sends every word there and back.
-import { type Facts, isSame, type Kind, KINDS, PLACES, type Side, SIDES } from "#bones/tree";
+import {
+  type Facts,
+  isSame,
+  type Kind,
+  KINDS,
+  packedStates,
+  PLACES,
+  sayLines,
+  type Side,
+  SIDES,
+  statesOf,
+} from "#bones/tree";
 
 /** What a word says about a box. A fact that is there as `undefined` is one that it takes away. */
 export type Said = { readonly [F in keyof Facts]?: Facts[F] | undefined };
@@ -10,7 +21,7 @@ const NAMES = new Map<Kind, string>([
   ["toggle", "switch"],
   ["model", "3D model"],
 ]);
-const nameOf = (kind: Kind): string => NAMES.get(kind) ?? kind;
+export const nameOf = (kind: Kind): string => NAMES.get(kind) ?? kind;
 /** Whoever writes the name from the code is understood as well. */
 const kindOf = (word: string): Kind | undefined =>
   KINDS.find((kind) => kind === word || nameOf(kind) === word);
@@ -23,20 +34,35 @@ const beside = (side: Side): readonly (readonly [says: string, means: Means])[] 
 /** These three are said as a number and their own name. */
 const SIZES = ["wide", "high", "thick"] as const;
 /** These are there or not. */
-const FLAGS = ["row", "rest", "many", "scrolls"] as const;
+const FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled"] as const;
+/** One of them can be there in another way as well. */
+export const FROM_THE_END = "scrolls from the end";
 /** Every word but the kinds and the places. # is a number, @ the name of a state or an address. */
 const WORDS: readonly (readonly [says: string, means: Means])[] = [
   ["same as @", (same) => ({ same })],
+  ["example", () => ({ example: true })],
   ["# x #", (wide, high) => ({ wide: Number(wide), high: Number(high) })],
   ...SIZES.map((fact) => [`# ${fact}`, (size: string) => ({ [fact]: Number(size) })] as const),
+  ["# lines", (lines) => ({ lines: Number(lines) })],
+  ["up to # lines", (upTo) => ({ lines: { upTo: Number(upTo) } })],
   ...FLAGS.map((fact) => [fact, () => ({ [fact]: true })] as const),
+  [FROM_THE_END, () => ({ scrolls: "from the end" })],
   ["over @", (over) => ({ over })],
   ...SIDES.flatMap(beside),
   ["turned # left", (turned) => ({ turned: Number(turned) })],
   ["turned # right", (turned) => ({ turned: -Number(turned) })],
   ["only in @", (onlyIn) => ({ onlyIn })],
 ];
-const PATTERNS = WORDS.map(([says, means]) => {
+/** Other ways chats write these. Read as the board's own words, and never suggested for typos. */
+const OTHER_WORDS: readonly (readonly [says: string, means: Means])[] = [
+  ["# tall", (high) => ({ high: Number(high) })],
+  ["height:? #", (high) => ({ high: Number(high) })],
+  ["width:? #", (wide) => ({ wide: Number(wide) })],
+  ["# line", (lines) => ({ lines: Number(lines) })],
+  ["up to # line", (upTo) => ({ lines: { upTo: Number(upTo) } })],
+  ["scrolls (?:from|at) (?:the |its )?(?:end|bottom)", () => ({ scrolls: "from the end" })],
+];
+const PATTERNS = [...WORDS, ...OTHER_WORDS].map(([says, means]) => {
   // The web counts in px, and so does everybody who knows it.
   const pattern = says
     .replaceAll("#", String.raw`(\d+(?:\.\d+)?)(?: ?px)?`)
@@ -58,6 +84,12 @@ function unquote(text: string): string {
 /** A name or an address without quotes. No name has any, but somebody may have put them around it. */
 export const bare = (address: string): string => address.replaceAll('"', "");
 
+/** These say that something isn't so. No drawing needs them, but whoever writes may say it all the same. */
+const WITHOUT = new Map<string, (typeof FLAGS)[number]>([
+  ["column", "row"],
+  ["off", "on"],
+  ["enabled", "disabled"],
+]);
 /** Reads one fact. Nothing comes back when nobody knows the word. */
 export function readFact(text: string): Said | undefined {
   const [, word = text, quoted] = QUOTED.exec(text) ?? [];
@@ -70,8 +102,13 @@ export function readFact(text: string): Said | undefined {
   if (kind || word === "box") {
     return { kind, ...words };
   }
-  if (text === "column") {
-    return { row: undefined };
+  // `example "Ada"` says both at once.
+  if (word === "example" && quoted !== undefined) {
+    return { example: true, ...words };
+  }
+  const without = WITHOUT.get(text);
+  if (without) {
+    return { [without]: undefined };
   }
   // "at bottom" is how typed code says it.
   const at = PLACES.find((place) => place === text.replace(/^at (?:the )?/, ""));
@@ -87,8 +124,19 @@ export function readFact(text: string): Said | undefined {
   return undefined;
 }
 
+const OTHER_FACTS: Readonly<Record<string, "wide" | "high" | "scrolls">> = {
+  tall: "high",
+  height: "high",
+  width: "wide",
+  // Whichever way it does that.
+  scrolls: "scrolls",
+};
 /** What a box says with this word, for somebody who leaves the value out: "not wide", "not behind". */
 export function saidWith(word: string, box: Facts): Said | undefined {
+  const mapped = OTHER_FACTS[word];
+  if (mapped) {
+    return { [mapped]: box[mapped] };
+  }
   const like = [`# ${word}`, `${word} @`, `${word} # left`];
   const [, means] = WORDS.find(([says]) => like.includes(says)) ?? [];
   const [fact] = means ? (Object.keys(means("", "")) as (keyof Facts)[]) : [];
@@ -114,12 +162,14 @@ const SAYS: readonly Say[] = [
   ({ same }, short) => (same === undefined ? "" : `same as ${short(same, true)}`),
   ({ kind, words }) =>
     [kind ? nameOf(kind) : [], words === undefined ? [] : JSON.stringify(words)].flat().join(" "),
+  ({ example }) => (example ? "example" : ""),
   saySize,
+  ({ lines }) => (lines === undefined ? "" : sayLines(lines)),
   sayThick,
   ...FLAGS.map(
     (fact): Say =>
       (box) =>
-        box[fact] ? fact : "",
+        box[fact] === undefined ? "" : box[fact] === true ? fact : FROM_THE_END,
   ),
   ({ over }, short) => (over === undefined ? "" : `over ${short(over)}`),
   ({ at = "" }) => at,
@@ -127,7 +177,10 @@ const SAYS: readonly Say[] = [
     near.map(({ side, to, by }) => `${by ?? ""} ${side} ${short(to)}`.trim()).join(", "),
   ({ turned }) =>
     turned === undefined ? "" : `turned ${Math.abs(turned)} ${turned > 0 ? "left" : "right"}`,
-  ({ onlyIn }) => (onlyIn === undefined ? "" : `only in ${onlyIn}`),
+  ({ onlyIn }) =>
+    statesOf({ onlyIn })
+      .map((one) => `only in ${one}`)
+      .join(", "),
 ];
 /** What a line says about its box behind the name. */
 export const sayFacts = (box: Said, short: Shorten): string =>
@@ -158,16 +211,20 @@ export interface Piece {
   readonly text: string;
   readonly said: Said;
 }
-/** Reads the parts of a line. What nobody knows is left out, and so is what contradicts another part. */
+/**
+ * Reads the parts of a line. What nobody knows is left out, and so is what contradicts another part. `was` is what is
+ * known about its box already.
+ */
 export function readPieces(
   parts: readonly string[],
   fail: (what: string) => void,
+  was: Facts = {},
 ): readonly Piece[] {
   const before = new Map<string, unknown>();
   const isOther = ([slot, value]: readonly [string, unknown]): boolean =>
     before.has(slot) && !isSame(before.get(slot), value);
   let isState = false;
-  return parts.flatMap((text) => {
+  const pieces = parts.flatMap((text) => {
     const said = readFact(text);
     isState = said ? said.onlyIn !== undefined : isState;
     const slots = slotsOf(said ?? {});
@@ -181,17 +238,34 @@ export function readPieces(
     }
     return [{ text, said }];
   });
+  const { kind = was.kind } = together(pieces);
+  // A switch is off, or a tab that was on. Whoever says it about something else means that it's dead.
+  const isLost = ({ text }: Piece): boolean => text === "off" && kind !== "toggle" && !was.on;
+  if (pieces.some(isLost)) {
+    fail(leftOut("off", "it isn't on. What is there but can't be used is `disabled`"));
+  }
+  return pieces.filter((one) => !isLost(one));
 }
 /** All that is said once. Every side is a slot of its own, so a box can stand between two others. */
-const slotsOf = ({ near = [], ...facts }: Said): readonly (readonly [string, unknown])[] => [
+const slotsOf = ({
+  near = [],
+  onlyIn,
+  ...facts
+}: Said): readonly (readonly [string, unknown])[] => [
   ...Object.entries(facts),
+  ...statesOf({ onlyIn }).map((one) => [`only in ${one}`, one] as const),
   ...near.map((one) => [one.side, one] as const),
 ];
 /** What several parts of a line say. */
 export function together(pieces: readonly Piece[]): Said {
   const near = new Map(pieces.flatMap(({ said }) => said.near ?? []).map((one) => [one.side, one]));
+  const states = packedStates(pieces.flatMap(({ said }) => statesOf(said)));
   const all = Object.fromEntries(pieces.flatMap(({ said }) => Object.entries(said))) as Said;
-  return near.size === 0 ? all : { ...all, near: [...near.values()] };
+  return {
+    ...all,
+    ...(states !== undefined && { onlyIn: states }),
+    ...(near.size > 0 && { near: [...near.values()] }),
+  };
 }
 
 export const leftOut = (text: string, why: string): string => `\`${text}\` is left out: ${why}`;
@@ -277,3 +351,16 @@ export function head(text: string): readonly [name: string, about: string] {
   }
   return [text.trim(), ""];
 }
+
+const CURLY =
+  /"(?:[^"\\]|\\.)*"|“([^”]*)”|„([^“”]*)[”“]|(?<![\p{L}\p{N}])‘([^‘]*?)’(?![\p{L}\p{N}])/gu;
+/** Turns outer curly quotes on a line into straight quotes, keeping every quote inside of words as written. */
+export const straightQuotes = (line: string): string =>
+  /[“”„‘’]/.test(line)
+    ? line.replaceAll(CURLY, (all, a?: string, b?: string, c?: string) => {
+        const inner = a ?? b ?? c;
+        return inner === undefined
+          ? all
+          : `"${inner.replaceAll(/\\.|"/g, (m) => (m === '"' ? String.raw`\"` : m))}"`;
+      })
+    : line;
