@@ -72,7 +72,9 @@ describe("links", () => {
 
   it("to the lab lead to a page in demo/", () => {
     const all = PAGES.flatMap((path) => [
-      ...read(path).matchAll(/http:\/\/localhost:3061\/?([\w/]*)/g),
+      ...read(path).matchAll(
+        /(?:http:\/\/localhost:3061|https:\/\/fitzzero\.github\.io\/quickdraw-ui)\/?([\w/]*)/g,
+      ),
     ]);
     expect(all.length).toBeGreaterThan(5);
     const lost = all.filter(([, page = ""]) => !existsSync(join("demo", page, "index.html")));
