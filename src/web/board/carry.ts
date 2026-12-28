@@ -1,10 +1,11 @@
 // A hand carries a box: in its page, or to another one. The box hangs on the hand, and the page below already
 // shows where it lands.
-import { layPage } from "#board/lay";
-import type { Reading } from "#board/reading";
+import { drop } from "#board/drop";
+import { type Laid, layPage } from "#board/lay";
+import type { Carry as Hung, Reading } from "#board/reading";
 import type { Point } from "#board/rect";
 import type { Follow, Ghost } from "#web/board/act";
-import { type From, Hanging } from "#web/board/hanging";
+import { Hanging } from "#web/board/hanging";
 import type { Sheet } from "#web/board/sheets";
 import { type Reach, spotOf } from "#web/board/snap-box";
 import type { Surface } from "#web/board/surface";
@@ -23,8 +24,8 @@ export class Carry extends Hanging {
     super(surface, { laid, at, path, spots: [spotOf(laid, path)] }, from, reach);
     [this.box, this.home] = [path, name];
   }
-  protected over({ laid }: Sheet): Pick<From, "laid" | "path"> {
-    return { laid, path: this.box };
+  protected land(laid: Laid, carry: Omit<Hung, "box">): Reading | undefined {
+    return drop(laid, { ...carry, box: this.box });
   }
   /** The page that it came from is without it. */
   protected beside(page: string, { after: { tree, means } }: Reading): readonly Ghost[] {

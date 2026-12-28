@@ -1,8 +1,7 @@
 // A box that hangs on a hand. The page below shows already where it would land. Where the box comes from, and what is to be done
 // in the end, only those know who carry it: `Carry` and `Bring`.
-import { drop } from "#board/drop";
-import { numberOf, rectOf } from "#board/lay";
-import { type Reading, steady } from "#board/reading";
+import { type Laid, numberOf, rectOf } from "#board/lay";
+import { type Carry as Hung, type Reading, steady } from "#board/reading";
 import type { Point, Rect } from "#board/rect";
 import { type Act, draftOf, type Ghost, type Over, type Tells } from "#web/board/act";
 import { inHand } from "#web/board/in-hand";
@@ -48,8 +47,8 @@ export abstract class Hanging implements Act {
     this.hang();
   }
   abstract end(): void;
-  /** The page below the hand, in a drawing that has the box, and the address of the box in there. */
-  protected abstract over(sheet: Sheet): Pick<From, "laid" | "path">;
+  /** What it means to let go of it here, on this page. */
+  protected abstract land(laid: Laid, carry: Omit<Hung, "box">): Reading | undefined;
   /** What else looks different then. */
   protected abstract beside(page: string, reading: Reading): readonly Ghost[];
   /** What others hear of it. */
@@ -88,12 +87,11 @@ export abstract class Hanging implements Act {
           ]
         : [];
   }
-  private landing(page: Sheet): Reading | undefined {
-    const [{ laid, path }, { slack, calm }] = [this.over(page), this];
-    const [x, y] = page.at;
+  private landing({ laid, at: [x, y] }: Sheet): Reading | undefined {
+    const { slack, calm } = this;
     const rect = this.rectAt(calm);
     const own = { ...rect, x: rect.x - x, y: rect.y - y };
-    return drop(laid, { box: path, at: [calm[0] - x, calm[1] - y], rect: own, slack });
+    return this.land(laid, { at: [calm[0] - x, calm[1] - y], rect: own, slack });
   }
   get tells(): Tells {
     const { box, rect } = this;

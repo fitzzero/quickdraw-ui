@@ -4,6 +4,7 @@ import { entryAt } from "#bones/address";
 import { insteadOf } from "#bones/shown-as";
 import { asOf, isSame, packedStates } from "#bones/tree";
 import { statesAround } from "#board/about";
+import { showsAs } from "#board/bring";
 import { wordFor } from "#board/labels";
 import type { Laid } from "#board/lay";
 import { alwaysThere, stateNamed } from "#board/states";
@@ -31,17 +32,11 @@ export function shownAs({ tree }: Laid, path: string, state = ""): readonly Chan
   }
   const [now, instead] = [asOf(box), insteadOf(tree, box, state)];
   const others = now.filter((one) => state !== "" && one !== state && !instead.includes(one));
-  const as = packedStates(state === "" || now.includes(state) ? others : [...others, state]);
-  if (isSame(as, box.as)) {
-    return [];
-  }
-  return [
-    {
-      do: "set",
-      box: path,
-      ...(as === undefined ? { facts: {}, not: ["as"] } : { facts: { as } }),
-    },
-  ];
+  return showsAs(
+    tree,
+    path,
+    packedStates(state === "" || now.includes(state) ? others : [...others, state]),
+  );
 }
 /**
  * What it says is only an example from now on, or isn't one any more. A name that its words have made goes along: code

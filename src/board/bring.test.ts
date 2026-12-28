@@ -1,7 +1,6 @@
 // A look of a part that a hand puts into a page.
 import { expect, it } from "vitest";
-import { forAll, handWith } from "#board/bring";
-import { drop } from "#board/drop";
+import { bringTo } from "#board/bring";
 import { MEANS } from "#board/fixture";
 import { layPage, numberOf, rectOf } from "#board/lay";
 import { looksOn } from "#board/library";
@@ -9,6 +8,7 @@ import type { Reading } from "#board/reading";
 import type { Point } from "#board/rect";
 import { oddTree } from "#board/drawings";
 import { Dice } from "#board/robot";
+import { NO_STATES } from "#board/states";
 import { change } from "#bones/change";
 import { readText, writeText } from "#bones/text";
 import { entries, equal, isForPages, type Tree } from "#bones/tree";
@@ -33,19 +33,11 @@ Side: 240 x 500
     None: text, only in empty
 `;
 /** Lets go of this look at a point of a page. */
-function dropped(tree: Tree, look: string, page: string, hand: Point): Reading | undefined {
-  const all = looksOn(tree, "Side");
-  const held = handWith(
-    tree,
-    "Side",
-    all.find(({ says }) => says === look) ?? { states: new Map() },
-  );
-  const laid = layPage(tree, page, MEANS);
-  const { part } = layPage(tree, "Side", MEANS);
-  const { wide, high } = rectOf(part, 0);
+function dropped(tree: Tree, says: string, page: string, hand: Point): Reading | undefined {
+  const look = looksOn(tree, "Side").find((one) => one.says === says) ?? { states: NO_STATES };
+  const { wide, high } = rectOf(layPage(tree, "Side", MEANS).part, 0);
   const rect = { x: hand[0] - 20, y: hand[1] - 20, wide, high };
-  const reading = drop({ ...laid, tree: held.tree }, { box: held.path, at: hand, rect, slack: 9 });
-  return reading && { ...reading, changes: forAll(held, reading.changes) };
+  return bringTo(layPage(tree, page, MEANS), { part: "Side", look }, { at: hand, rect, slack: 9 });
 }
 function after(tree: Tree, { changes }: Reading): Tree {
   const { tree: next, wrong, did } = change(tree, changes);
@@ -78,6 +70,25 @@ it("gives it another name where that one is taken, and all others keep theirs", 
   ]);
   expect(reading?.box).toBe("Chats.Side 2");
 });
+it("changes the one that is there already, and brings no second one", () => {
+  const tree = read(`${APP}Home: screen, 900 x 600, row
+  Rail: same as Side, 260 wide
+  Frame: rest
+    Again: same as Shown
+Shown: same as Side, as signed in
+`);
+  const lineAfter = (look: string, hand: Point, name: string, from = tree): string | undefined =>
+    linesOf(from, dropped(from, look, "Home", hand)).find((line) => line.includes(name));
+  expect(lineAfter("signed out", [100, 100], "Rail")).toBe(
+    "  Rail: same as Side, as signed out, 260 wide",
+  );
+  // Also one that shows it through another one.
+  expect(lineAfter("empty", [400, 100], "Again")).toBe("    Again: same as Shown, as empty");
+  const signed = after(tree, dropped(tree, "signed out", "Home", [100, 100]) as Reading);
+  expect(lineAfter("", [100, 100], "Rail", signed)).toBe("  Rail: same as Side, 260 wide");
+  // One that is so already stays as it is.
+  expect(dropped(signed, "signed out", "Home", [100, 100])?.changes).toEqual([]);
+});
 it("goes into no page that it's in itself", () => {
   const tree = read(APP);
   expect(dropped(tree, "signed out", "Side", [100, 100])).toBeUndefined();
@@ -94,18 +105,14 @@ it("goes anywhere on any page, and there one sees what hung on the hand", () => 
     if (!part || !look) {
       continue;
     }
-    const held = handWith(tree, part.name, look);
     const laid = layPage(tree, page.name, MEANS);
     const { wide, high } = rectOf(laid.part, 0);
     const hand: Point = [dice.below(Math.max(1, wide)), dice.below(Math.max(1, high))];
     const own = rectOf(layPage(tree, part.name, MEANS).part, 0);
     const rect = { ...own, x: hand[0] - own.wide / 2, y: hand[1] - own.high / 2 };
-    const reading = drop(
-      { ...laid, tree: held.tree },
-      { box: held.path, at: hand, rect, slack: 9 },
-    );
+    const reading = bringTo(laid, { part: part.name, look }, { at: hand, rect, slack: 9 });
     if (reading) {
-      const next = after(tree, { ...reading, changes: forAll(held, reading.changes) });
+      const next = after(tree, reading);
       // Nothing is left of the page that only the hand knows, and the hand has seen the page as it is now.
       expect(next.boxes.map(({ name }) => name)).toEqual(tree.boxes.map(({ name }) => name));
       const [is, seen] = [layPage(next, page.name, MEANS), reading.after];
