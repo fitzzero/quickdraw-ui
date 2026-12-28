@@ -37,29 +37,39 @@ export class Turning {
     const way = shiftKey ? (key === " " ? "back" : undefined) : WAYS.get(key);
     const element = target instanceof Element ? target : null;
     if (way && element && !needsIt(element, key)) {
-      const bringBack = cursorIn(element);
-      setTimeout(() => {
+      const go = (): void => {
         const isFree = !this.signal.aborted && !event.defaultPrevented;
-        if (isFree && !movesByItself(element) && this.turn(twin, way)) {
+        if (isFree && !movesByItself(element) && this.turn(twin, way, element)) {
           // There can be another page beside this one.
           event.preventDefault();
-          bringBack();
         }
-      });
+      };
+      if (isField(element)) {
+        // Some browsers also move what is around a field, and the cursor in it. Only while the key is going on can one stop
+        // that. The window hears of it last, and this comes after all others there.
+        const last = (now: Event): void => (now === event ? go() : undefined);
+        window.addEventListener("keydown", last, { once: true, signal: this.signal });
+      } else {
+        setTimeout(go);
+      }
     }
   }
   /**
-   * Moves the largest list that one can reach. Below a dialog, nobody reaches anything. One that is at its end already
-   * leaves the key to others.
+   * Moves the largest list that one can reach, or the one around a field that somebody is in. Below a dialog, nobody
+   * reaches anything. One that is at its end already leaves the key to others.
    */
-  private turn(twin: Twin, way: Way): boolean {
-    const [largest] = scrollersIn(twin)
-      .filter(({ view, isAcross }) => !isAcross && canMove(view) && !view.closest("[inert]"))
-      .sort((one, other) => sizeOf(other) - sizeOf(one));
-    if (!largest) {
+  private turn(twin: Twin, way: Way, element: Element): boolean {
+    const all = scrollersIn(twin).filter(
+      ({ view, isAcross }) => !isAcross && canMove(view) && !view.closest("[inert]"),
+    );
+    const around = isField(element)
+      ? all.filter(({ view }) => view.contains(element)).at(-1)
+      : undefined;
+    const found = around ?? all.sort((one, other) => sizeOf(other) - sizeOf(one))[0];
+    if (!found) {
       return false;
     }
-    const { view, isHanging, by } = largest;
+    const { view, isHanging, by } = found;
     const { clientHeight: high, scrollHeight } = view;
     const long = scrollHeight - high;
     const [first, last] = isHanging ? [-long, 0] : [0, long];
@@ -79,21 +89,6 @@ export class Turning {
     return true;
   }
 }
-/**
- * A browser goes to the first or the last letter of a field with such a key, also when nothing moves there. Whoever only
- * reads on for a moment goes on writing where they were.
- */
-function cursorIn(element: Element): () => void {
-  if (!isField(element)) {
-    return () => undefined;
-  }
-  const { value, selectionStart, selectionEnd, selectionDirection } = element;
-  return () => {
-    if (element.value === value) {
-      element.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
-    }
-  };
-}
 const sizeOf = ({ view }: Scroller): number => view.clientWidth * view.clientHeight;
 const isClose = (one: number, other: number): boolean => Math.abs(one - other) < CLOSE;
 
@@ -102,13 +97,16 @@ const needsIt = (element: Element, key: string): boolean =>
   isField(element)
     ? !key.startsWith("Page") || canMove(element)
     : key === " " && element.matches("button");
-/** Whether a browser moves something for that: what has the focus, something around it, or the whole document. */
+/**
+ * Whether a browser moves something for that: what has the focus, something around it, or the whole document. Not all of
+ * them do so for a list around a field, so that one is up to us.
+ */
 function movesByItself(element: Element): boolean {
   const { documentElement: whole, body } = document;
   // When nothing has the focus, the body only stands for the document.
   let now = element === body ? null : element;
   for (; now && now !== whole; now = aroundOf(now)) {
-    if (canMove(now)) {
+    if (canMove(now) && !(isField(element) && now.matches(".v,.w"))) {
       return true;
     }
   }

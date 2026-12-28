@@ -97,6 +97,8 @@ for (const isPlain of [false, true]) {
     if (!isPlain) {
       // With the focus, the browser shows the words of a field, and without it the engine does.
       await first.blur();
+      // The engine only has them with the next picture.
+      await set(page, {});
       const engine = await page.screenshot();
       await page.evaluate(() => (window as unknown as { app: App }).app.setPlain(true));
       await expect(page.locator("canvas")).toBeHidden();

@@ -96,8 +96,8 @@ it("draws from back to front, in the order of a browser", () => {
     ...["screen", "row", "words", "button", "words", "words", "column"],
     // Its edge, over all of its rows. Then the names.
     ...["edge", "name", "name"],
-    // The dialog lies over all of that, with its own name on top.
-    ...["shade", "column edge", "words", "button", "words", "name"],
+    // The dialog lies over all of that, with its edge over what scrolls in it and its name on top.
+    ...["shade", "column", "words", "button", "words", "edge", "name"],
   ]);
   // The rows go between the fill of the list and its edge.
   expect(drawn.cuts).toEqual([{ before: 7, at: part.list.cells.find(({ rows }) => rows)?.at }]);

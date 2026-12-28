@@ -98,11 +98,12 @@ const BASE = [
   ".qd .s{flex:1 1 0%}",
   // Inside of what scrolls, a ring would be cut off at the sides.
   ".qd :focus-visible{outline:2px solid;outline-offset:2px}",
-  ".qd .v :focus-visible,.qd .v:focus-visible{outline-offset:-2px}",
+  ".qd :is(.v,.w) :focus-visible,.qd :is(.v,.w):focus-visible{outline-offset:-2px}",
   // It only gets the focus when nothing in it can.
   ".qd dialog.o:focus-visible{outline:none}",
   // What lies on top has all of the box below it, and is only where it sits.
   ".qd .o{position:absolute;z-index:3;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:visible;display:flex;flex-direction:column;pointer-events:none}",
+  ".qd>:not(canvas)>.o{padding-bottom:var(--qd-cover,0px)}",
   ".qd .o>*{pointer-events:auto}",
   ".qd dialog.o{pointer-events:auto}",
   ".qd dialog.o:not([open]){display:none}",
@@ -121,9 +122,9 @@ const BASE = [
     ".qd{max-width:100%!important;margin-inline:auto!important;border-radius:0!important}",
     ".qd>canvas{display:none!important}",
     ".qd>:not(canvas){position:relative!important;inset:auto!important;height:auto!important}",
-    ".qd :has(>.v){flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important}",
-    ".qd .v{display:block!important;flex:1 1 auto!important;height:auto!important;max-height:none!important;overflow:visible!important;will-change:auto!important}",
-    ".qd .v>.in{height:auto!important;min-height:0!important}",
+    ".qd :has(>.v,>.w){flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important}",
+    ".qd .v,.qd .w{display:block!important;flex:1 1 auto!important;height:auto!important;max-height:none!important;overflow:visible!important;will-change:auto!important}",
+    ".qd :is(.v,.w)>.in{height:auto!important;min-height:0!important}",
     // So does a field, for all that somebody has written there.
     ".qd textarea{field-sizing:content!important;max-height:none!important;overflow:hidden!important}",
     ".qd [role=list]{padding-bottom:0!important}",
@@ -240,9 +241,10 @@ const paperRules = (me: string, cell: Cell): string => {
   const open = ["height:auto", `min-height:${px(high)}`];
   return isRolling(cell) && high >= 0 ? `@media print{${rule(me, open)}}` : "";
 };
+const viewOf = ({ box }: Cell): string => (box.scrolls ? "v" : "w");
 /** The element that the boxes or the words of a box stand in. */
 const insideOf = (me: string, cell: Cell): string =>
-  isScroller(cell) ? `${me}>.v>.in` : isHollow(cell) ? `${me}>.in` : me;
+  isScroller(cell) ? `${me}>.${viewOf(cell)}>.in` : isHollow(cell) ? `${me}>.in` : me;
 
 /** How the boxes in it follow each other. */
 const flowOf = ({ along, look }: Cell): string[] => [
@@ -273,28 +275,31 @@ function scrollerRules(
   outside: readonly string[],
   inside: readonly string[],
 ): string {
-  const { along, look } = cell;
+  const { along, look, box } = cell;
+  const isAcross = box.scrolls !== undefined && along === 0;
   // Backwards, a browser begins at the end and stays there, without any script. What is in it doesn't turn around,
   // because all of it stands in one element. From there up, the browser counts below zero.
   const [flow, own] = isHanging(cell)
-    ? [["display:flex", `flex-direction:${along === 0 ? "row" : "column"}-reverse`], ["flex:none"]]
+    ? [["display:flex", `flex-direction:${isAcross ? "row" : "column"}-reverse`], ["flex:none"]]
     : [[], []];
-  const view =
-    along === 0
-      ? ["overflow:auto hidden", "overscroll-behavior-x:contain", "scrollbar-width:none"]
-      : [
-          "overflow:hidden auto",
-          "overscroll-behavior-y:contain",
-          // The player keeps what one sees in its place, and in every browser the same way.
-          "overflow-anchor:none",
-          // Otherwise Chrome paints it into the page around it, where a pixel of the page is one of the screen.
-          // When the player scrolls and rows come at once, it can then show the old ones at the new place.
-          "will-change:scroll-position",
-          "scrollbar-width:thin",
-          "scrollbar-gutter:stable",
-        ];
-  const whole =
-    along === 0 ? ["min-width:100%", "width:max-content", "height:100%"] : ["min-height:100%"];
+  const view = isAcross
+    ? ["overflow:auto hidden", "overscroll-behavior-x:contain", "scrollbar-width:none"]
+    : [
+        "overflow:hidden auto",
+        "overscroll-behavior-y:contain",
+        // The player keeps what one sees in its place, and in every browser the same way.
+        "overflow-anchor:none",
+        // Otherwise Chrome paints it into the page around it, where a pixel of the page is one of the screen.
+        // When the player scrolls and rows come at once, it can then show the old ones at the new place.
+        "will-change:scroll-position",
+        ...(box.scrolls
+          ? ["scrollbar-width:thin", "scrollbar-gutter:stable"]
+          : ["scrollbar-width:none"]),
+      ];
+  const whole = isAcross
+    ? ["min-width:100%", "width:max-content", "height:100%"]
+    : ["min-height:100%"];
+  const tag = viewOf(cell);
   return [
     // First, so that a whole page that scrolls can still say `absolute`.
     rule(me, ["position:relative", ...outside, "display:flex"]),
@@ -308,14 +313,14 @@ function scrollerRules(
       "pointer-events:none",
     ]),
     // The names in it are placed, and only a placed box cuts those off.
-    rule(`${me}>.v`, [
+    rule(`${me}>.${tag}`, [
       ...["position:relative", "flex:1 1 0%", "min-width:0"],
       // Whatever a browser brings into view gets as much room around it as everything else.
       ...[`border-radius:${px(look.round)}`, `scroll-padding:${px(look.padY)} ${px(look.padX)}`],
       ...view,
       ...flow,
     ]),
-    rule(`${me}>.v>.in`, [...own, ...whole, ...inside]),
+    rule(`${me}>.${tag}>.in`, [...own, ...whole, ...inside]),
   ].join("");
 }
 
@@ -378,24 +383,30 @@ function alongRules(cell: Cell, way: Way): string[] {
     const width = isLoose(cell, way) && !isHollow(cell) ? ["width:0"] : [];
     return [`flex:${REST} 1 0%`, `${min}:0`, ...width];
   }
+  const shrinks = way === 1 && cell.shrinks;
+  const flex = shrinks ? "flex:0 1 auto" : "flex:none";
   const given = cell.size[way];
   if (given >= 0) {
-    return ["flex:none", `${size}:${px(given)}`];
+    return [flex, `${size}:${px(given)}`, ...(shrinks ? [`${min}:0`] : [])];
   }
   const least = leastOf(cell, way);
-  return ["flex:none", ...(least > 0 ? [`${isLoose(cell, way) ? size : min}:${px(least)}`] : [])];
+  return [
+    flex,
+    ...(least > 0
+      ? [`${isLoose(cell, way) ? size : min}:${px(least)}`]
+      : shrinks
+        ? [`${min}:0`]
+        : []),
+  ];
 }
 function acrossRules(cell: Cell, way: Way): string[] {
-  const [size, min, max] = WORDS[way];
+  const [, min, max] = WORDS[way];
   const [given, sits] = [cell.size[way], cell.sits[way]];
   const isDown = isLifted(cell) && way === 1;
-  if (given >= 0) {
-    const place = isDown
-      ? downRules(sits)
-      : [`align-self:${sits === "fill" ? "flex-start" : SIDE[sits]}`];
-    return [`${size}:${px(given)}`, `${max}:100%`, ...place];
-  }
   const least = leastOf(cell, way);
+  if (given >= 0) {
+    return givenAcross(cell, way, isDown, least);
+  }
   const width = isLoose(cell, way) ? [sits === "fill" ? "width:100%" : `width:${px(least)}`] : [];
   const filled =
     isDown && sits === "fill" ? ["flex:1 1 0%", ...(least > 0 ? [] : [`${min}:0`])] : [];
@@ -405,6 +416,21 @@ function acrossRules(cell: Cell, way: Way): string[] {
     ...(least > 0 ? [`${min}:${px(least)}`] : []),
     ...(isDown ? [] : [`align-self:${SIDE[sits]}`]),
   ];
+}
+function givenAcross(cell: Cell, way: Way, isDown: boolean, least: number): string[] {
+  const [size, min, max] = WORDS[way];
+  const [given, sits] = [cell.size[way], cell.sits[way]];
+  if (isDown && cell.holds) {
+    return [
+      `${max}:min(${px(given)},100%)`,
+      ...(least > 0 ? [`${min}:${px(least)}`] : []),
+      ...downRules(sits),
+    ];
+  }
+  const place = isDown
+    ? downRules(sits)
+    : [`align-self:${sits === "fill" ? "flex-start" : SIDE[sits]}`];
+  return [`${size}:${px(given)}`, `${max}:100%`, ...place];
 }
 /** What lies over a box stands in a column of its own, which is as high as that box. */
 const downRules = (sits: Sits): string[] => [
@@ -437,7 +463,7 @@ export function hands(page: Page): string {
 function handsOf(cell: Cell): string {
   const { id, look, box, holds } = cell;
   const bar = [`scrollbar-color:${css(look.edge)} transparent`];
-  if (isScroller(cell)) {
+  if (box.scrolls && holds) {
     return rule(`.b${id}>.v`, bar);
   }
   if (box.kind !== "field" || holds) {

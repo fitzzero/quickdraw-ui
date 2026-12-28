@@ -344,8 +344,11 @@ test("on a board it stands at its button, and goes along when somebody else pull
   await ada.press([x + wide / 2, y + high / 2]);
   /** How far the menu is below the button, how far above it, and how far its right edge is from that of the button. */
   const from = async (path: string): Promise<readonly number[]> => {
-    const [at, own] = [await ada.where(path), await ada.where("Home.Menu")];
-    const zoom = (await ada.where("Home")).wide / 390;
+    const [at, own, home] = await ada.resting(path, "Home.Menu", "Home");
+    if (!at || !own || !home) {
+      return [];
+    }
+    const zoom = home.wide / 390;
     const [below, above] = [own.y - at.y - at.high, at.y - own.y - own.high];
     // There is a zero below zero, and it's another one for a test.
     return [below, above, at.x + at.wide - own.x - own.wide].map(
@@ -358,6 +361,6 @@ test("on a board it stands at its button, and goes along when somebody else pull
   await ben.pull(start, await ben.spot("Home.Foot", 0.9));
   await expect.poll(async () => (await ada.kept()).text).toMatch(/Foot: .*\n +"More"/);
   // Below it there is no room any more. The page of whoever only looks takes a moment to get there.
-  await expect.poll(() => from("Home.Foot.More")).toEqual([expect.any(Number), APART, 0]);
+  expect(await from("Home.Foot.More")).toEqual([expect.any(Number), APART, 0]);
   expect([...ada.errors, ...ben.errors]).toEqual([]);
 });

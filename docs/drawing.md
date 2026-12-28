@@ -118,7 +118,7 @@ export default drawing({
 
 - **`.many`** draws one, and any number can be there. Code gives the items.
 - **`.scrolls`** says that a box can hold more than fits. A whole page can do it, too: `screen.scrolls({ ... })`. Whatever has to stay in sight, such as a bar at the top, stands beside the box that scrolls, and not in it. Space, Page Down and their like move the largest one of a page.
-- **`.scrollsFromTheEnd`** opens at the last entry, such as the newest message of a chat. Whoever is at the end stays there, and whoever has scrolled up sees the same as before, whatever comes in at both ends.
+- **`.scrollsFromTheEnd`** opens at the last entry, such as the newest message of a chat. Whoever is at the end, or up to 24 pixels above it, sees what comes in there, and whoever has scrolled up sees the same as before, whatever comes in at both ends.
 - **`.onlyIn("empty")`** is there only in that state of the box around it, and code says which one it is. A state has any name you like. Said twice, both have to hold: `.onlyIn("loading").onlyIn("slow")`.
 - **`.states({ ... })`** says the same for all boxes in there:
 
@@ -152,6 +152,7 @@ export default drawing({
 - **In the middle of a page, or along its left or right side, it's a dialog.** The page below it gets darker, nobody can use that meanwhile, and Escape closes it.
 - **At a button, it's a menu:** `column.over("Letters").below("More")`. `above`, `rightOf` and `leftOf` work the same. It's as far away as the look says, or as a number behind the name does: `.below("More", 20)`. Their left edges are in line, and with `.at("right")` or `.at("middle")` it's their right edges or their middles. Beside a button, it's `"top"`, `"middle"` or `"bottom"`. Without a width it's as wide as its content, and at least as wide as its button. Where there is no room, it goes to the other side, and it never leaves the page. It goes along when somebody scrolls, and nobody sees it while nobody sees its button. The button can also stand in a part that lies on its own and that the page shows, such as `Bar: row({ ... })` beside the screens: then it's `.below("Bar.More")`.
 - **Anywhere else it's only a box on top,** such as a note at the lower edge: `row.over("Letters").at("bottom middle")`.
+- **It's never larger than the window,** and on a phone, that ends where the keys begin. When there is too little room, the boxes in it that scroll get smaller first, so its title and its buttons stay in sight. Without such a box, all of it scrolls. A height is the most that it can have: `column.high(400).over("Letters")` is lower when less is in it.
 
 <img src="pictures/on-top.webp" width="824" alt="The same page twice: with a menu open below its button, and with a dialog in the middle, below which the page is darker." />
 

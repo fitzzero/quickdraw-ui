@@ -14,6 +14,7 @@ import {
   seenAt,
   setAway,
   shift,
+  type Spans,
 } from "#engine/beside";
 import type { Part } from "#engine/given";
 import {
@@ -69,6 +70,8 @@ export interface Known {
 export interface Room {
   readonly wide: number;
   readonly high: number;
+  /** How high the window is above a phone's keyboard. What lies over the screen ends there. */
+  readonly seen?: number | undefined;
   /** The page grows when there is more in it, as on a board: nobody can draw below a fold. */
   readonly isLeast?: boolean;
   /** It also grows wider for what is in it, as a part of a back end without a width does. */
@@ -79,9 +82,9 @@ export interface Room {
 export function layOut(
   part: Part,
   ruler: Ruler,
-  { wide, high, isLeast = false, canWiden = false }: Room,
+  { wide, high, seen, isLeast = false, canWiden = false }: Room,
 ): void {
-  const layout = new Layout(ruler);
+  const layout = new Layout(ruler, isLeast, seen);
   const page = layout.read(part, cellAt(part.list, 0));
   layout.widen(page, canWiden ? Math.ceil(Math.max(wide, layout.natural(page))) : wide);
   const needed = layout.need(page);
@@ -165,9 +168,13 @@ export const further = (one: Sits, other: Sits): Sits =>
 class Layout {
   private readonly ruler: Ruler;
   private readonly bar: number;
-  constructor(ruler: Ruler) {
+  private readonly isLeast: boolean;
+  private readonly seenHeight: number | undefined;
+  constructor(ruler: Ruler, isLeast = false, seen?: number) {
     this.ruler = ruler;
     this.bar = ruler.bar();
+    this.isLeast = isLeast;
+    this.seenHeight = seen;
   }
 
   /** What is there right now. */
@@ -224,7 +231,8 @@ class Layout {
 
   /** Its padding across, and the scroll bar, which takes room there too. */
   private sidesOf(cell: Cell): number {
-    return padsOf(cell, 0) + (isScroller(cell) && cell.along === 1 ? this.bar : 0);
+    const hasBar = cell.box.scrolls !== undefined && cell.holds && cell.along === 1;
+    return padsOf(cell, 0) + (hasBar ? this.bar : 0);
   }
   /** How wide a box is by itself. */
   natural(node: Node): number {
@@ -290,7 +298,7 @@ class Layout {
     const sizes = kids.map((kid) => this.need(kid));
     const inside = total ?? (cell.along === 1 ? sum(sizes) + gapsOf(node) : most(sizes));
     const needed = cell.look.padY * 2 + this.wordsHigh(node) + inside;
-    const isOpen = cell.rows !== undefined || takesRest(node, 1);
+    const isOpen = cell.rows !== undefined || takesRest(node, 1) || (isLifted(cell) && cell.holds);
     return isOpen
       ? needed
       : cell.size[1] >= 0
@@ -340,14 +348,16 @@ class Layout {
   private placeAcross(node: Node, isSet: boolean): void {
     const { cell, kids, wide, high } = node;
     const { padX, padY, gap } = cell.look;
-    const room = Math.max(0, high - padY * 2);
+    const isAcross = cell.box.scrolls !== undefined;
+    const inner = !isScroller(cell) || isAcross ? 0 : most(kids.map((kid) => kid.high));
+    const room = Math.max(inner, high - padY * 2);
     const rest = wide - this.sidesOf(cell) - sum(kids.map((kid) => kid.wide)) - gapsOf(node);
     const spare = kids.some(isRest) ? 0 : Math.max(0, rest);
     let left = padX + before(cell, rest);
     for (const kid of kids) {
       const { sits } = kid.cell;
       // What scrolls sideways is as high as its room, and so it holds back what is in it.
-      const own = across(kid.cell, 1, room, kid.high, isSet || isScroller(cell));
+      const own = across(kid.cell, 1, room, kid.high, isSet || isAcross);
       const top = padY + shift(sits[1], room - own);
       this.put(
         node,
@@ -397,6 +407,7 @@ class Layout {
   }
   /** What lies over a box has all of it to fill. */
   private placeOver({ part, cell, wide, high }: Node): void {
+    const room = this.roomAt(cell.at, high);
     for (let at = cell.at + 1; at < cell.end; at = cellAt(part.list, at).end) {
       const over = cellAt(part.list, at);
       if (!isLifted(over) || over.stands || !part.isThere[at]) {
@@ -407,11 +418,22 @@ class Layout {
       const own = this.need(node);
       const isFull = over.size[1] < 0 && over.sits[1] === "fill";
       const least = Math.max(leastOf(over, 1), slimmest(over, 1));
-      const size = Math.max(least, isFull ? high : Math.min(high, own));
+      const size = this.overHigh(over, room, own, least, isFull);
       const left = (part.x[cell.at] ?? 0) + shift(over.sits[0], wide - node.wide);
-      const top = (part.y[cell.at] ?? 0) + shift(over.sits[1], Math.max(0, high - size));
-      this.place(node, left, top, size, true);
+      const top = (part.y[cell.at] ?? 0) + shift(over.sits[1], Math.max(0, room - size));
+      this.place(node, left, top, size, !this.isLeast);
     }
+  }
+  private roomAt(at: number, high: number): number {
+    return at === 0 && this.seenHeight !== undefined ? Math.min(high, this.seenHeight) : high;
+  }
+  private overHigh(over: Cell, room: number, own: number, least: number, isFull: boolean): number {
+    if (this.isLeast) {
+      const given = over.size[1] >= 0 ? givenSize(over, 1) : 0;
+      return Math.max(least, given, isFull ? Math.max(room, own) : own);
+    }
+    const limit = over.holds && over.size[1] >= 0 ? Math.min(room, givenSize(over, 1)) : room;
+    return Math.max(least, isFull ? limit : Math.min(limit, own));
   }
   /** What stands at another box, such as a menu at its button. It's wherever one sees that box right now. */
   placeStanding(part: Part): void {
@@ -431,16 +453,21 @@ class Layout {
       return;
     }
     const boxes = seen.map(({ box }) => box);
-    const [wide, high] = [part.w[up] ?? 0, part.h[up] ?? 0];
+    const [wide, high] = [part.w[up] ?? 0, this.roomAt(up, part.h[up] ?? 0)];
+    const area: Spans = [
+      below.box[0],
+      [below.box[1][0], Math.min(below.box[1][1], below.box[1][0] + high)],
+    ];
     const node = this.read(part, cell);
     this.widen(
       node,
       Math.max(leastBeside(cell, boxes, wide), this.widthAcross(node, roomIn(wide))),
     );
     const lowest = Math.max(leastOf(cell, 1), slimmest(cell, 1));
-    const size = Math.max(lowest, Math.min(roomIn(high), this.need(node)));
-    const [left, top] = placeBeside(cell, boxes, [node.wide, size], below.box);
-    this.place(node, (part.x[up] ?? 0) + left, (part.y[up] ?? 0) + top, size, cell.size[1] >= 0);
+    const size = this.overHigh(cell, roomIn(high), this.need(node), lowest, false);
+    const [left, top] = placeBeside(cell, boxes, [node.wide, size], area);
+    const isFixed = !this.isLeast && !cell.holds && cell.size[1] >= 0;
+    this.place(node, (part.x[up] ?? 0) + left, (part.y[up] ?? 0) + top, size, isFixed);
   }
   private seen(homes: readonly Home[]): readonly Seen[] {
     const { ruler } = this;
@@ -469,29 +496,88 @@ function across(cell: Cell, way: Way, room: number, own: number, isSet = true): 
   const least = Math.max(cell.rows ? 0 : leastOf(cell, way), slimmest(cell, way));
   return Math.max(least, cell.sits[way] === "fill" ? room : Math.min(limit, own));
 }
+const takesShare = (kid: Node): boolean => isRest(kid) || kid.cell.shrinks;
+const leastHigh = ({ cell }: Node): number =>
+  Math.max(cell.box.rest ? 0 : leastOf(cell, 1), slimmest(cell, 1));
+
 /**
  * How high the boxes of a column get. Those that take the rest get equal shares where the height
- * comes from outside. Elsewhere each keeps what it needs, and gets a share on top.
+ * comes from outside. When there is too little room, what scrolls gives up equal shares as well.
  */
 function heightsOf(node: Node, isEqual: boolean): readonly number[] {
   const { cell, kids, high } = node;
-  const rests = kids.filter(isRest);
-  if (rests.length === 0) {
+  if (!kids.some(takesShare)) {
     return kids.map((kid) => kid.high);
   }
-  const taken = sum(kids.map((kid) => (isEqual && isRest(kid) ? 0 : kid.high)));
-  const room = high - cell.look.padY * 2 - gapsOf(node) - taken;
-  // There is never too little of it in what scrolls. No drawing has a rest in there, but a page that somebody tries can.
-  const left = isScroller(cell) ? Math.max(0, room) : room;
-  const share = fine(Math.max(0, left) / rests.length);
-  // Too little room, and no height from outside: all of them give up the same part of what they hold.
-  const held = sum(rests.map((kid) => Math.max(0, kid.high - slimmest(kid.cell, 1))));
-  const keeps = left < 0 && held > 0 ? Math.max(0, 1 + left / held) : 1;
-  return kids.map((kid) => {
-    if (!isRest(kid)) {
-      return kid.high;
+  const leasts = kids.map((kid) => (takesShare(kid) ? leastHigh(kid) : kid.high));
+  const goal = high - cell.look.padY * 2 - gapsOf(node);
+  const rests = kids.filter(isRest);
+  if (rests.length > 0 && !isEqual) {
+    const taken = sum(kids.map((kid) => kid.high));
+    const left = isScroller(cell) ? Math.max(0, goal - taken) : goal - taken;
+    const share = fine(Math.max(0, left) / rests.length);
+    if (left >= 0) {
+      return kids.map((kid, k) =>
+        isRest(kid) ? Math.max(leasts[k] ?? 0, kid.high + share) : kid.high,
+      );
     }
-    const least = slimmest(kid.cell, 1);
-    return Math.max(least, share + (isEqual ? 0 : least + (kid.high - least) * keeps));
-  });
+  }
+  const settled =
+    isEqual && rests.length > 0 ? growEqual(kids, leasts, goal) : kids.map((k) => k.high);
+  return !isScroller(cell) && sum(settled) > goal
+    ? shrinkSome(kids, settled, leasts, goal)
+    : settled;
 }
+function settleShares(
+  sizes: number[],
+  leasts: readonly number[],
+  free: Set<number>,
+  step: () => (k: number) => number,
+): readonly number[] {
+  while (free.size > 0) {
+    const next = step();
+    const frozen = [...free].filter((k) => next(k) < (leasts[k] ?? 0));
+    if (frozen.length === 0) {
+      for (const k of free) {
+        sizes[k] = next(k);
+      }
+      break;
+    }
+    for (const k of frozen) {
+      sizes[k] = leasts[k] ?? 0;
+      free.delete(k);
+    }
+  }
+  return sizes;
+}
+const growEqual = (
+  kids: readonly Node[],
+  leasts: readonly number[],
+  goal: number,
+): readonly number[] => {
+  const sizes = kids.map((kid) => (isRest(kid) ? 0 : kid.high));
+  const free = new Set(kids.flatMap((kid, k) => (isRest(kid) ? [k] : [])));
+  return settleShares(sizes, leasts, free, () => {
+    const share = fine(Math.max(0, goal - sum(sizes)) / free.size);
+    return () => share;
+  });
+};
+const innerPad = ({ cell }: Node): number => (isHollow(cell) ? 0 : cell.look.padY * 2);
+const shrinkSome = (
+  kids: readonly Node[],
+  start: readonly number[],
+  leasts: readonly number[],
+  goal: number,
+): readonly number[] => {
+  const sizes = [...start];
+  const bases = start.map((size, k) => Math.max(0, size - innerPad(kids[k] as Node)));
+  const free = new Set(
+    kids.flatMap((kid, k) => (takesShare(kid) && (sizes[k] ?? 0) > (leasts[k] ?? 0) ? [k] : [])),
+  );
+  return settleShares(sizes, leasts, free, () => {
+    const deficit = Math.max(0, sum(sizes) - goal);
+    const total = sum([...free].map((k) => bases[k] ?? 0));
+    const weight = total > 0 ? total : free.size;
+    return (k) => (start[k] ?? 0) - (deficit * (total > 0 ? (bases[k] ?? 0) : 1)) / weight;
+  });
+};

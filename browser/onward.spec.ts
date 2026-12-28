@@ -360,7 +360,9 @@ always("without anything to go on with, it waits right there", async (page) => {
   }
   // Nothing of that stays behind.
   await button(page, "Mute").focus();
-  expect(await page.locator('[tabindex="-1"]:not(.v,dialog),[style*="outline"]').count()).toBe(0);
+  expect(await page.locator('[tabindex="-1"]:not(.v,.w,dialog),[style*="outline"]').count()).toBe(
+    0,
+  );
 });
 
 always("whatever is there again has it again", async (page) => {
