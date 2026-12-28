@@ -2,3 +2,4 @@
 - **`dress` from the new `@fitzzero/quickdraw-ui/solid`** knows these words. The one from `/flesh` doesn't, and says where to get them. A page in a look without them loads none of it.
 - **From one look to another, a page also glides when only one of them has things.** Their sides grow or shrink on the way.
 - **A row with a button in it also looks pressed without a graphics card** when somebody presses its words. Before, only the engine showed that.
+- **What a page brings into sight by itself has room around it,** as much as the padding of its list, and as when a browser does it. Before, a row that somebody went along with ended right at the edge.

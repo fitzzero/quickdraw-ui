@@ -1,6 +1,27 @@
 // Compares two pictures of a page: did anything move?
 import { writeFile } from "node:fs/promises";
-import { expect, type JSHandle, type Page, type TestInfo } from "playwright/test";
+import {
+  expect,
+  type JSHandle,
+  type Page,
+  type PageScreenshotOptions,
+  type TestInfo,
+} from "playwright/test";
+
+/**
+ * A photo of a page whose clock stands still, with all that has been drawn by now. Firefox only hands a canvas on with the next
+ * picture of its real screen, and nobody waits for that one here: `requestAnimationFrame` belongs to the clock that the test has
+ * stopped. So without this, a quick step now and then shows the picture before. The time of an animation goes on all the same.
+ */
+export async function photoOf(page: Page, how?: PageScreenshotOptions): Promise<Buffer> {
+  await page.evaluate(async () => {
+    // It ends with one picture of the screen, and only the one after that comes when everything is handed on.
+    for (let left = 2; left > 0; left--) {
+      await document.body.animate([], 1).finished;
+    }
+  });
+  return page.screenshot(how);
+}
 
 interface Moved {
   /** Pixels that have nothing like them in the other picture, one pixel around the same place. */
@@ -58,12 +79,14 @@ export async function expectSame(
   expect(pixels, `moved at ${first.join(" ")}`).toBeLessThanOrEqual(limit);
 }
 
+/** The boxes whose picture the engine doesn't have yet, also where the browser shows it already. */
+const WAITING = "[data-picture=coming],[data-picture=shown]";
 /** Waits until all pictures are there that code gives. A box of more than 256 pixels goes on showing its letter. */
 export const expectFaces = (page: Page): Promise<void> =>
   expect
     .poll(() =>
       page
-        .locator("[data-picture=coming]")
+        .locator(WAITING)
         .evaluateAll(
           (boxes: HTMLElement[]) =>
             boxes.filter(

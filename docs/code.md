@@ -205,6 +205,19 @@ const html = `<head>${head}</head><body><div id="app" class="qd">${body}</div></
 
 It has to be what `show` says for the first state, in the same skin. `write` needs no browser, and there is no script in what it writes.
 
+- **Whatever one sees stays.** A picture that the browser has loaded already is there until the engine draws it itself.
+- **So does what somebody has typed.** Code hears of it with `onType` as soon as it's there.
+- **After a reload, the page begins where somebody was:** `play(element, chats, { skin: bones, at: history.state })`, with what `page.place()` has said before. Whoever has scrolled, pressed or typed before the script came stays where they are.
+
+A few lines in the HTML can scroll a list there even earlier. They have to say how far they did, or it looks like a hand:
+
+```js
+list.scrollTop = kept;
+list.dataset.scrolled = list.scrollTop;
+```
+
+`list` is the element that scrolls, and that's the one with the class `v`.
+
 ## Tests
 
 In a browser, a test finds what is on a page as a screen reader does: a button is a `button`, and a row of a list is a `listitem`. But a screen knows no browser. So a test can also call the functions of the state by themselves, and read a page as text:

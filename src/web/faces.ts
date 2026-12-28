@@ -19,6 +19,10 @@ interface Known {
 }
 /** So many pixels are kept: a thousand faces that are 256 wide and high. */
 const MOST = 1000 * 256 * 256;
+/** The pictures that the browser shows already, while ours are still on their way. */
+const SHOWN = "[data-picture=shown] img";
+/** The boxes of all pictures that we don't have yet. */
+const WAITING = "[data-picture=coming],[data-picture=shown]";
 
 export class Faces {
   /** Whoever wants to know why one of them doesn't come. */
@@ -69,7 +73,9 @@ export class Faces {
       known.isLost = true;
       known.isClosed = this.checks !== undefined && (await isThere(src));
     }
-    if (!this.isOver && (loaded || known.isClosed)) {
+    // One that the browser shows meanwhile gives way to its letter when we can't have it.
+    const isNews = loaded !== undefined || known.isClosed === true || this.isShown(src);
+    if (!this.isOver && isNews) {
       this.onCome();
     }
   }
@@ -130,7 +136,8 @@ export class Faces {
   }
   /**
    * Says at a box whether its picture is there. Until then, nobody sees what a browser shows for one that is on its way
-   * or doesn't come. Says whether that's something else now.
+   * or doesn't come. But when the browser has it already, as in a page that a build wrote, everybody goes on seeing it.
+   * Says whether that's something else now.
    */
   mark(twin: Twin, part: Part, cell: Cell): boolean {
     const { at } = cell;
@@ -139,16 +146,19 @@ export class Faces {
     if (src === undefined) {
       return setAll(box, { "data-picture": undefined });
     }
-    const { loaded, isClosed } = this.knownAt(box, src);
+    const { loaded, isClosed, isLost } = this.knownAt(box, src);
     const isLarge = this.isLargeAt(box, cell);
     if (isClosed || isLarge) {
       this.checks?.noPicture(part, at, isClosed ? "closed" : "large");
     }
-    return setAll(box, { "data-picture": loaded && isLarge === false ? "there" : "coming" });
+    const image = box.querySelector("img");
+    const isShown = !isLost && isLarge !== true && image?.complete && image.naturalWidth > 0;
+    const isHere = loaded && isLarge === false;
+    return setAll(box, { "data-picture": isHere ? "there" : isShown ? "shown" : "coming" });
   }
   /** A picture can have come before anybody heard of it, as in a page that a build wrote. */
   private knownAt(box: Element, src: string): Known {
-    const image = this.known.get(src)?.loaded ? undefined : box.querySelector("img");
+    const image = this.known.has(src) ? undefined : box.querySelector("img");
     if (image?.complete) {
       this.take({ target: image });
     }
@@ -171,9 +181,9 @@ export class Faces {
     const boxes = new Set(this.sized);
     this.sized.clear();
     // Hundreds can be waiting while one after the other comes. So this asks each of them only for its address.
-    for (const image of this.root.querySelectorAll("[data-picture=coming] img")) {
-      const { loaded, isClosed } = this.known.get(image.getAttribute("src") ?? "") ?? {};
-      const box = loaded || isClosed ? image.closest("[data-picture]") : null;
+    for (const image of this.root.querySelectorAll(`[data-picture=coming] img,${SHOWN}`)) {
+      const { loaded, isClosed, isLost } = this.knownOf(image);
+      const box = loaded || isClosed || isLost ? image.closest("[data-picture]") : null;
       if (box) {
         boxes.add(box);
       }
@@ -188,9 +198,20 @@ export class Faces {
     return parts;
   }
 
+  private knownOf(image: Element): Known {
+    return this.known.get(image.getAttribute("src") ?? "") ?? {};
+  }
+  private isShown(src: string): boolean {
+    return [...this.root.querySelectorAll(SHOWN)].some((one) => one.getAttribute("src") === src);
+  }
+  /** The browser shows a picture that the engine doesn't have yet. If that one drew the page now, it would be gone for a moment. */
+  get isAhead(): boolean {
+    return [...this.root.querySelectorAll(SHOWN)].some((one) => !this.knownOf(one).loaded);
+  }
+
   /** Paper waits for nobody. So this asks how large all those boxes are of which the browser hasn't said it yet. */
   measure(): void {
-    for (const box of this.root.querySelectorAll<HTMLElement>("[data-picture=coming]")) {
+    for (const box of this.root.querySelectorAll<HTMLElement>(WAITING)) {
       if (this.open.has(box) && this.open.get(box) === undefined) {
         this.open.set(box, isTooLarge(box.offsetWidth, box.offsetHeight));
         this.sized.add(box);
@@ -203,7 +224,7 @@ export class Faces {
     this.isOver = true;
     this.watcher.disconnect();
     this.known.clear();
-    for (const box of this.root.querySelectorAll("[data-picture=coming]")) {
+    for (const box of this.root.querySelectorAll(WAITING)) {
       box.removeAttribute("data-picture");
     }
   }

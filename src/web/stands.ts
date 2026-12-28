@@ -101,7 +101,7 @@ export class Stands {
     return moved;
   }
   /** Brings everything to its place. */
-  settle(twin: Twin): void {
+  settle(twin: Twin, seen?: number): void {
     this.forget();
     // With other colors, the page begins anew. So it may have forgotten the rows.
     this.choose(twin);
@@ -109,7 +109,7 @@ export class Stands {
     for (const spot of standing(twin)) {
       const element = twin.elementAt(spot.part, spot.at);
       now.add(element);
-      this.place(twin, spot, element);
+      this.place(twin, spot, element, seen);
     }
     this.letGo((element) => !now.has(element));
   }
@@ -141,7 +141,7 @@ export class Stands {
       }
     }
   }
-  private place(twin: Twin, spot: Spot, element: HTMLElement): void {
+  private place(twin: Twin, spot: Spot, element: HTMLElement, seen?: number): void {
     const cell = cellOf(spot);
     const { root, zoom } = twin;
     const homes = homesFor(spot).map((home) => twin.elementAt(home.part, home.at));
@@ -155,12 +155,18 @@ export class Stands {
       this.write(element, { ...before, visibility: "hidden" });
       return;
     }
-    const below = spansOf(twin.elementAt(spot.part, cell.up), zoom);
+    const raw = spansOf(twin.elementAt(spot.part, cell.up), zoom);
+    const below: Spans =
+      cell.up === 0 && seen !== undefined
+        ? [raw[0], [raw[1][0], Math.min(raw[1][1], raw[1][0] + seen)]]
+        : raw;
     const least = leastBeside(cell, boxes, below[0][1] - below[0][0]);
+    const room = roomIn(below[1][1] - below[1][0]);
+    const cap = cell.holds && cell.size[1] >= 0 ? Math.min(room, cell.size[1]) : room;
     // First how wide it is, because how high it is depends on that. In percent, Safari keeps old heights in there.
     const size = {
       minWidth: least > 0 ? `${Math.max(least, leastOf(cell, 0))}px` : "",
-      maxHeight: `${roomIn(below[1][1] - below[1][0])}px`,
+      maxHeight: `${cap}px`,
     };
     this.write(element, { ...before, ...size });
     const [[left, right], [top, bottom]] = spansOf(element, zoom);
@@ -244,7 +250,7 @@ function spansOf(element: Element, zoom: number): Spans {
 /** What an element is in that scrolls. */
 function viewsAround(element: Element, zoom: number): readonly Spans[] {
   const views: Spans[] = [];
-  const next = (one: Element): Element | null => one.parentElement?.closest(".v") ?? null;
+  const next = (one: Element): Element | null => one.parentElement?.closest(".v,.w") ?? null;
   for (let view = next(element); view; view = next(view)) {
     views.push(spansOf(view, zoom));
   }

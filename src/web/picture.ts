@@ -17,6 +17,7 @@ export type { Touched } from "#web/dressed";
 export interface Now {
   readonly wide: number;
   readonly high: number;
+  readonly seen?: number | undefined;
   readonly time: number;
   /** Where it begins in the window. */
   readonly corner: Point;

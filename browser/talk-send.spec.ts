@@ -1,5 +1,6 @@
 // One message after another: whoever sends one goes on in the same field, with whatever they press.
 import { expect, type Locator, type Page, test } from "playwright/test";
+import { photoOf } from "./pictures";
 import { button, draft, messages } from "./talk";
 
 const WINDOW = { width: 390, height: 700 };
@@ -105,7 +106,7 @@ test("three messages with a finger, one right after the other, and an answer onl
     for (let k = 0; k < edges.length; k += 2) {
       const [y, end] = [Math.ceil(edges[k] ?? 0), Math.floor(edges[k + 1] ?? 0)];
       const clip = { x: 0, y, width: WINDOW.width, height: end - y };
-      all.push((await page.screenshot({ clip })).toString("base64"));
+      all.push((await photoOf(page, { clip })).toString("base64"));
     }
     return all;
   };

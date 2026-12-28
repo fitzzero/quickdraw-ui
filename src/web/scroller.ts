@@ -12,11 +12,17 @@ const MANY = 20;
 const SAME = 0.01;
 /** Safari scrolls by whole pixels. When the sizes aren't whole ones, it can stop one before the end, and nobody gets any further. */
 const LAST = 1.5;
+/** Whoever is so close to the end of what opens there is at its end: a finger has rested, or a trackpad. */
+const NEAR = 24;
+/** So long after its last step, a hand still scrolls, in milliseconds. One that swings out makes a step for each picture. */
+const STEP = 200;
 
 /** How far something is scrolled from where it opens, and how far its start is from where one begins to see it. */
 export interface Stand {
   readonly by: number;
   readonly start: number;
+  /** The same for its end. Only what opens there has that. */
+  readonly end?: number;
 }
 /** Something in there, and how far from where one begins to see it. */
 export type Seen = readonly [thing: Element, from: number];
@@ -26,18 +32,28 @@ export type Seen = readonly [thing: Element, from: number];
  */
 const owed = new WeakMap<Element, { readonly at: number; readonly by: number }>();
 
+/** When a hand has scrolled something last. */
+const pulled = new WeakMap<Element, number>();
+export const pull = (view: Element): void => {
+  pulled.set(view, performance.now());
+};
+
 export class Scroller {
   readonly view: HTMLElement;
   readonly isAcross: boolean;
   /** It opens at its end. That's 0 there, and whatever comes before it is below zero. */
   readonly isHanging: boolean;
   private readonly twin: Twin;
+  /** The same as its `scroll-padding`. */
+  private readonly room: number;
   constructor(twin: Twin, view: HTMLElement) {
     const { part, at = 0 } = twin.boxAt(view.parentElement) ?? {};
     const cell = part?.list.cells[at];
     [this.twin, this.view] = [twin, view];
-    this.isAcross = cell?.along === 0;
+    this.isAcross = cell?.box.scrolls !== undefined && cell.along === 0;
     this.isHanging = cell !== undefined && isHanging(cell);
+    const { padX = 0, padY = 0 } = cell?.look ?? {};
+    this.room = this.isAcross ? padX : padY;
   }
   /** So many pixels one is away from where it opens. */
   get by(): number {
@@ -54,6 +70,14 @@ export class Scroller {
   get isAway(): boolean {
     return this.isHanging ? this.by < -LAST : this.by > 0;
   }
+  /** Whether a hand scrolls it right now. */
+  get isPulled(): boolean {
+    return performance.now() - (pulled.get(this.view) ?? Number.NEGATIVE_INFINITY) < STEP;
+  }
+  /** Whether one is at the end of what opens there, or so close to it that nobody means anything by that. */
+  isNearEnd({ by }: Pick<Stand, "by"> = this): boolean {
+    return this.isHanging && by >= -NEAR;
+  }
   /** Whether one sees something that begins there. */
   shows(from: number): boolean {
     return from > -LAST && from < this.long;
@@ -62,7 +86,12 @@ export class Scroller {
   get stand(): Stand {
     const { by, view } = this;
     const whole = this.isHanging ? view.firstElementChild : null;
-    return { by, start: whole ? this.from(whole) : -by };
+    if (!whole) {
+      return { by, start: -by };
+    }
+    const [[edge], [start, end]] = [this.edgesOf(view), this.edgesOf(whole)];
+    const { zoom } = this.twin;
+    return { by, start: (start - edge) / zoom, end: (end - edge) / zoom };
   }
   /**
    * How far somebody has scrolled it from there. When there is less to scroll by now, a browser itself goes back as far as
@@ -101,13 +130,24 @@ export class Scroller {
       twin.scrolledTo(part, at);
     }
   }
-  /** Scrolls as far as it takes to see something in it. */
+  /** Whether one sees anything of an element in it. */
+  sees(element: Element): boolean {
+    const [[start, end], [from, to]] = [this.edgesOf(this.view), this.edgesOf(element)];
+    return from < end && to > start;
+  }
+  /**
+   * Scrolls as far as it takes to see something in it. When it has to, that gets as much room around it as a browser gives
+   * it. Otherwise its edge would lie on ours, and one couldn't see its side, or that it comes toward the hand.
+   */
   show(element: Element): void {
     const [start, end] = this.edgesOf(element);
     const from = this.from(element);
     const beyond = from + (end - start) / this.twin.zoom - this.long;
-    if (from < 0 || beyond > 0) {
-      this.goTo(this.by + (from < 0 ? from : Math.min(from, beyond)));
+    if (from < 0) {
+      // Not so much that its end goes out of sight for that.
+      this.goTo(this.by + Math.max(from - this.room, Math.min(from, beyond)));
+    } else if (beyond > 0) {
+      this.goTo(this.by + Math.min(from, beyond + this.room));
     }
   }
   private edgesOf(element: Element): readonly [start: number, end: number] {
@@ -128,7 +168,9 @@ export class Scroller {
    */
   seen(toHold = false): readonly Seen[] {
     const { view } = this;
-    const things = [...view.querySelectorAll(THINGS)].filter((one) => one.closest(".v") === view);
+    const things = [...view.querySelectorAll(THINGS)].filter(
+      (one) => one.closest(".v,.w") === view,
+    );
     const edges = this.edgesOf(view);
     const [start, end] = edges;
     const { at: last, by: left = 0 } = owed.get(view) ?? {};
@@ -181,11 +223,16 @@ export class Scroller {
 }
 /** Every box that scrolls, from the outside in. */
 export const scrollersIn = (twin: Twin): readonly Scroller[] =>
-  [...twin.root.querySelectorAll<HTMLElement>(".v")].map((view) => new Scroller(twin, view));
+  [...twin.root.querySelectorAll<HTMLElement>(".v,.w")].map((view) => new Scroller(twin, view));
+/** Everything around an element that scrolls, from the outside in. */
+const scrollersAround = (twin: Twin, element: Element): readonly Scroller[] =>
+  scrollersIn(twin).filter(({ view }) => view !== element && view.contains(element));
+/** Whether one sees anything of an element, however far everything around it is scrolled. */
+export const isInSight = (twin: Twin, element: Element): boolean =>
+  scrollersAround(twin, element).every((scroller) => scroller.sees(element));
 /** Brings an element into sight, in everything around it that scrolls. Nobody takes that for a hand that scrolls. */
 export function bringIntoSight(twin: Twin, element: Element): void {
-  const isAround = ({ view }: Scroller): boolean => view !== element && view.contains(element);
-  for (const scroller of scrollersIn(twin).filter(isAround).reverse()) {
+  for (const scroller of [...scrollersAround(twin, element)].reverse()) {
     scroller.show(element);
   }
 }

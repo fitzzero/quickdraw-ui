@@ -34,9 +34,19 @@ export class Tops {
   private readonly open = new Map<HTMLElement, readonly Element[]>();
   private readonly stands = new Stands();
   private back: Watcher | undefined;
-  constructor(root: HTMLElement, stage: Stage) {
+  private covered = "";
+  constructor(root: HTMLElement, stage: Stage, signal?: AbortSignal) {
     this.root = root;
     this.stage = stage;
+    if (signal && typeof window !== "undefined") {
+      const onView = (): void => {
+        if (this.hasChanged()) {
+          stage.measure?.();
+        }
+      };
+      window.visualViewport?.addEventListener("resize", onView, { signal });
+      window.visualViewport?.addEventListener("scroll", onView, { signal });
+    }
   }
 
   /** The foremost thing that somebody can close, unless a dialog lies in front of it. */
@@ -103,6 +113,9 @@ export class Tops {
       }
       for (const top of fresh) {
         open.set(top, isStart ? [] : [...this.wayFrom(focused, paths)]);
+        if (!isStart) {
+          rewind(top);
+        }
       }
       const taker = fresh.filter((top) => isDialog(top) || this.goesInto(menus.get(top))).at(-1);
       if (taker && !isStart) {
@@ -135,6 +148,36 @@ export class Tops {
     const { isByKey, pressed, stage } = this;
     return isByKey && menu !== undefined && isButtonOf(stage.twin, menu, pressed);
   }
+  /** How high the window is above a phone's keyboard, in pixels of the page, when one covers it. */
+  seen(): number | undefined {
+    const view = typeof window === "undefined" ? null : window.visualViewport;
+    if (!view || (view.scale ?? 1) * view.height >= window.innerHeight - 1) {
+      this.cover(0);
+      return undefined;
+    }
+    const { top, height } = this.root.getBoundingClientRect();
+    const zoom = this.stage.twin.zoom || 1;
+    const left = Math.min(height, Math.max(0, view.offsetTop + view.height - top));
+    this.cover((height - left) / zoom);
+    return left / zoom;
+  }
+  /** Whether a phone's keyboard has come, gone, or changed its height since the last look. */
+  hasChanged(): boolean {
+    const before = this.covered;
+    this.seen();
+    return this.covered !== before;
+  }
+  private cover(by: number): void {
+    const value = by > 0.5 ? `${by}px` : "";
+    if (this.covered !== value) {
+      this.covered = value;
+      if (value === "") {
+        this.root.style.removeProperty("--qd-cover");
+      } else {
+        this.root.style.setProperty("--qd-cover", value);
+      }
+    }
+  }
   /**
    * Brings everything to its place that stands at a box, such as an open menu. It goes along with its button when that
    * glides, but not when it only leans toward the mouse. On paper, the browser does that.
@@ -142,9 +185,14 @@ export class Tops {
   stand(isPrinting = false): void {
     const { stage, stands } = this;
     if (isPrinting) {
+      this.cover(0);
       stands.rest(stage.twin);
-    } else if (stage.twin.part.list.hasStanding || stands.isAny) {
-      stage.flat(() => stands.settle(stage.twin));
+      return;
+    }
+    // Dialogs have to hear of the keyboard as well, so this is asked in any case.
+    const seen = this.seen();
+    if (stage.twin.part.list.hasStanding || stands.isAny) {
+      stage.flat(() => stands.settle(stage.twin, seen));
     }
   }
   /** Whether something has to go along when a box moves. */
@@ -205,6 +253,7 @@ export class Tops {
     }
   }
   end(): void {
+    this.cover(0);
     this.back?.destroy();
     this.stands.rest(this.stage.twin);
   }
@@ -214,10 +263,16 @@ const canClose = ({ part, at }: Spot): boolean =>
   typeof handsOf(part.given[at]).onClose === "function";
 const isDialog = (top: Element | null): top is HTMLDialogElement =>
   top instanceof HTMLDialogElement;
-/** Whatever can take the focus in a dialog. */
+/** Whatever can take the focus in a dialog, before any box that only scrolls. */
 const stopsIn = (dialog: Element): readonly Element[] => [
-  ...dialog.querySelectorAll("input,textarea,button,a,[tabindex]"),
+  ...dialog.querySelectorAll('input,textarea,button,a,[tabindex]:not([tabindex="-1"],.v,.w)'),
+  ...dialog.querySelectorAll('[tabindex="0"]:is(.v,.w)'),
 ];
+function rewind(top: HTMLElement): void {
+  for (const view of top.querySelectorAll(".v,.w")) {
+    view.scrollTop = 0;
+  }
+}
 /** Only the foremost dialog can be reached and what lies over it, such as a toast. */
 function shield(dialogs: readonly HTMLDialogElement[]): void {
   for (const page of new Set(dialogs.map(({ parentElement }) => parentElement))) {

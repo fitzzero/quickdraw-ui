@@ -14,6 +14,7 @@ import {
   topOf,
   WINDOW,
 } from "./glide";
+import { photoOf } from "./pictures";
 
 test.use({ viewport: WINDOW });
 
@@ -107,7 +108,7 @@ test("a row goes into the other list and back, and on its way it lies over all o
   const places = await Promise.all([...rows, ...others].map((name) => topOf(page, name)));
   // Its corners are round, and there one sees what lies behind it.
   const lookAt = (y: number): Promise<Buffer> =>
-    page.screenshot({ clip: { x: 34, y: y + 6, width: 320, height: 38 } });
+    photoOf(page, { clip: { x: 34, y: y + 6, width: 320, height: 38 } });
   const looks = await lookAt(places[0] ?? 0);
   /** Halfway, one sees all of Ada, and a press belongs to her, also at both of her edges. */
   const isOver = async (from: number, to: number): Promise<void> => {
@@ -136,7 +137,7 @@ test("a row goes into the other list and back, and on its way it lies over all o
       expect(picture.drawn.every(({ much }) => much === 1)).toBe(true);
     }
     // Nothing is left of it in the HTML.
-    expect(await page.locator('[style*="z-index"],.r>[style*="transform"]').count()).toBe(0);
+    expect(await page.locator('[style*="z-index"],.r>[style*="translate"]').count()).toBe(0);
   };
   const [top = 0, last = 0] = [places[0], places.at(-1)];
   // The heading and three rows go up by one, and Ada goes past all of them.

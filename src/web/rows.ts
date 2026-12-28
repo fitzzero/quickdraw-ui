@@ -124,7 +124,11 @@ export function rowNow(twin: Twin, list: Element, number: number): HTMLElement |
 export function sightOf(list: Element, { root, zoom }: Twin): readonly [from: number, to: number] {
   const start = list.getBoundingClientRect().top;
   let { top, bottom } = root.getBoundingClientRect();
-  for (let view = list.closest(".v"); view; view = view.parentElement?.closest(".v") ?? null) {
+  for (
+    let view = list.closest(".v,.w");
+    view;
+    view = view.parentElement?.closest(".v,.w") ?? null
+  ) {
     const rect = view.getBoundingClientRect();
     [top, bottom] = [Math.max(top, rect.top), Math.min(bottom, rect.bottom)];
   }

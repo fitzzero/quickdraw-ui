@@ -140,7 +140,7 @@ class Drawing {
     shapes.height = this.heights.foot[cell.at] ?? 0;
     this.pen.behind?.(this.part, cell, shapes, this.heights);
     this.box(cell);
-    if (isScroller(cell)) {
+    if (isScroller(cell) && cell.look.line > 0) {
       edges.push(cell);
     }
     const isNamed = cell.named && !faceOf(this.part, cell);

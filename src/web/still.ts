@@ -3,10 +3,11 @@
 // it off, and this is the one rule for all.
 //
 // Whoever is where a list opens sees what comes in there: at its top, or at the end of one that opens at its end. A
-// browser stays there by itself.
+// browser stays there by itself. Whoever is only a few pixels away from such an end is there as well, unless they scroll
+// right now: they see what comes in, and also the last lines of what is still being written.
 import { outwards } from "#web/focus";
 import { isNewAtEnd } from "#web/own";
-import { type Scroller, scrollersIn, type Seen, type Stand } from "#web/scroller";
+import { pull, type Scroller, scrollersIn, type Seen, type Stand } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
 /** What has happened on a page since somebody looked. */
@@ -48,6 +49,14 @@ export class Sight {
   get isStill(): boolean {
     return this.views.every(({ scroller, stand }) => scroller.by === stand.by);
   }
+  /** Somebody may be scrolling already, and the browser only says so with its next picture. */
+  notice(): void {
+    for (const { scroller, stand } of this.views) {
+      if (scroller.by !== stand.by) {
+        pull(scroller.view);
+      }
+    }
+  }
   /**
    * Somebody has scrolled this, and what they see has moved along. So when another size comes in the same moment, nobody is
    * taken back or pushed.
@@ -70,30 +79,46 @@ export class Sight {
       : undefined;
   }
   /** Brings what one saw to the same place again. */
-  hold({ went = NONE, came = NONE, isOwn, typed }: Partial<Moved> = {}): void {
+  hold(moved: Partial<Moved> = {}): void {
+    const { typed } = moved;
     for (const one of this.views) {
       const { scroller, seen } = one;
-      if (!seen || (typed && scroller.view.contains(typed))) {
-        continue;
+      if (seen && !(typed && scroller.view.contains(typed))) {
+        this.settle(one, seen, moved);
+        one.stand = scroller.stand;
       }
-      if (isOwn && isNewAtEnd(this.twin, came, scroller)) {
-        scroller.goTo(0);
-        // One is at the end from now on, whatever one saw before.
-        one.seen = undefined;
-        continue;
-      }
-      // What isn't there any more has no place, and neither has a line that a row doesn't show now.
-      const isStill = (thing: Element): boolean =>
-        thing.getClientRects().length > 0 &&
-        [...outwards(thing, scroller.view)].every((outer) => !went.has(outer));
-      const [thing, before = 0] = seen.find(([some]) => isStill(some)) ?? [];
-      if (thing) {
-        scroller.goTo(scroller.by + scroller.from(thing) - before);
-        this.isOut ||= !scroller.shows(before);
-        // Everything else can stand anywhere by now, until somebody looks again.
-        one.seen = [[thing, before]];
-      }
-      one.stand = scroller.stand;
     }
   }
+  private settle(
+    one: View,
+    seen: readonly Seen[],
+    { went = NONE, came = NONE, isOwn = false }: Partial<Moved>,
+  ): void {
+    const { scroller, stand } = one;
+    const sees = seen.find(([some]) => isThere(some, scroller, went));
+    const isAtEnd = scroller.isNearEnd(stand) && !scroller.isPulled;
+    const isNew = (isOwn || isAtEnd) && isNewAtEnd(this.twin, came, scroller);
+    if (isNew || (isAtEnd && sees && isOther(one, sees))) {
+      scroller.goTo(0);
+      // One is at the end from now on, whatever one saw before.
+      one.seen = undefined;
+    } else if (sees) {
+      const [thing, before] = sees;
+      // At the end, one stays as far from that as before, however much room there is by now.
+      scroller.goTo(isAtEnd ? stand.by : scroller.by + scroller.from(thing) - before);
+      const from = isAtEnd ? scroller.from(thing) : before;
+      this.isOut ||= !scroller.shows(from);
+      // Everything else can stand anywhere by now, until somebody looks again.
+      one.seen = [[thing, from]];
+    }
+  }
+}
+/** What isn't there any more has no place, and neither has a line that a row doesn't show now. */
+const isThere = (thing: Element, { view }: Scroller, went: ReadonlySet<Element>): boolean =>
+  thing.getClientRects().length > 0 &&
+  [...outwards(thing, view)].every((outer) => !went.has(outer));
+/** Whether there is more now from where something begins to the end of all that scrolls, or less. */
+function isOther({ scroller, stand }: View, [thing, before]: Seen): boolean {
+  const { end = 0 } = scroller.stand;
+  return Math.abs(end - scroller.from(thing) - ((stand.end ?? 0) - before)) > 1;
 }

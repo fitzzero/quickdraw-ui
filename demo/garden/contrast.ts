@@ -100,9 +100,11 @@ function* fieldsIn(root: HTMLElement): Generator<Text> {
   }
 }
 
+/** Where one sees a letter, because there's no picture on it. */
+const LETTERS = "[data-letter]:not([data-picture=there],[data-picture=shown])";
 /** The letter of somebody who has no picture. No element holds it, but it stands in the middle of its box. */
 function* lettersIn(root: HTMLElement): Generator<Text> {
-  for (const element of root.querySelectorAll("[data-letter]:not([data-picture=there])")) {
+  for (const element of root.querySelectorAll(LETTERS)) {
     if (element.checkVisibility()) {
       const { left, top, right, bottom } = element.getBoundingClientRect();
       const { color, fontSize } = getComputedStyle(element, "::before");
@@ -119,7 +121,11 @@ const PART = 8;
 /** The parts of a line that one sees. It can be scrolled away, or something else lies on top of it. */
 function seenOf(element: Element, line: Around): readonly Around[] {
   let { left, top, right, bottom } = line;
-  for (let view = element.closest(".v"); view; view = view.parentElement?.closest(".v") ?? null) {
+  for (
+    let view = element.closest(".v,.w");
+    view;
+    view = view.parentElement?.closest(".v,.w") ?? null
+  ) {
     const around = view.getBoundingClientRect();
     // The edge of what scrolls lies over the words in it.
     [left, top] = [Math.max(left, around.left + 2), Math.max(top, around.top + 2)];

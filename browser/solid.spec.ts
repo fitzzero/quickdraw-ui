@@ -146,32 +146,38 @@ test("its side belongs to it, at rest and when it has come", async ({ page }) =>
   expect(await pressed(page)).toEqual(["Dan done"]);
 });
 
-test("below a mouse that rests, nothing trembles, wherever that is", async ({ page }) => {
-  await open(page);
-  const [left, top, right, bottom] = await boxOf(thingOf(page, "Ben"));
-  const [x, y] = [left + 90, top + 30];
-  /** Into the row, and out of it: at its upper end, at its lower one with the side below it, and to the left and right. */
-  const ends = [-5, -4, 0, ...[0, 1, 4, 5, 6, 7, 11].map((by) => bottom - top + by)];
-  const sides = [left, right].flatMap((side) => [-1, 0, 0.5, 1].map((by) => [side, by] as const));
-  const ways = [
-    ...ends.flatMap((by) => {
-      const outside = by > 0 ? bottom + 16 : top - 14;
-      return [outside, y].map((from) => [x, from, x, top + by] as const);
-    }),
-    ...sides.flatMap(([side, by]) =>
-      [side - 11, side + 11].map((from) => [from, y, side + by, y] as const),
+type Way = readonly [fromX: number, fromY: number, toX: number, toY: number];
+/** To this height of a row, once from inside of it and once from beyond that end. */
+const upright = ([left, top, , bottom]: Box, y: number): readonly Way[] =>
+  [top + 30, y > top ? bottom + 16 : top - 14].map((from) => [left + 90, from, left + 90, y]);
+/** Where a mouse can rest at the edge of a row, or of a picture that can be pressed as well. */
+const RESTS: Readonly<Record<string, (row: Box, picture: Box) => readonly Way[]>> = {
+  "at its upper end": (row) => [-5, -4, 0].flatMap((by) => upright(row, row[1] + by)),
+  "at its lower end, with the side below it": (row) =>
+    [0, 1, 4, 5, 6, 7, 11].flatMap((by) => upright(row, row[3] + by)),
+  "to its left and right": ([left, top, right]) =>
+    [left, right].flatMap((side) =>
+      [-1, 0, 0.5, 1].flatMap((by) =>
+        [side - 11, side + 11].map((from): Way => [from, top + 30, side + by, top + 30]),
+      ),
     ),
-  ];
-  // A picture that can be pressed as well, at its lower end.
-  const [x0, , , end] = await boxOf(page.getByRole("button", { name: "Logo" }));
-  const picture = [-4, -1, 0, 3, 4, 7].map((by) => [x0 + 60, end + 8, x0 + 30, end + by] as const);
-  for (const [fromX, fromY, toX, toY] of [...ways, ...picture]) {
-    await goTo(page, fromX, fromY);
-    await goTo(page, toX, toY);
-    const way = `from ${fromX - left}, ${fromY - top} to ${toX - left}, ${toY - top}`;
-    expect(await quiet(page), way).toEqual([]);
-  }
-});
+  "at the lower end of a picture": (_, [left, , , end]) =>
+    [-4, -1, 0, 3, 4, 7].map((by) => [left + 60, end + 8, left + 30, end + by]),
+};
+for (const [where, waysOf] of Object.entries(RESTS)) {
+  test(`below a mouse that rests, nothing trembles: ${where}`, async ({ page }) => {
+    await open(page);
+    const row = await boxOf(thingOf(page, "Ben"));
+    const picture = await boxOf(page.getByRole("button", { name: "Logo" }));
+    const [left, top] = row;
+    for (const [fromX, fromY, toX, toY] of waysOf(row, picture)) {
+      await goTo(page, fromX, fromY);
+      await goTo(page, toX, toY);
+      const way = `from ${fromX - left}, ${fromY - top} to ${toX - left}, ${toY - top}`;
+      expect(await quiet(page), way).toEqual([]);
+    }
+  });
+}
 
 test("nor does it below a mouse that holds something down at its very edge", async ({ page }) => {
   await open(page);
@@ -297,6 +303,31 @@ test("the ring around the focus goes around all of a thing, and along with it", 
     // Its edges are soft now.
     const off = [now[0] - thing[0], now[1] - thing[1], now[2] - thing[2], now[3] - thing[3] - 6];
     expect(Math.max(...off.map(Math.abs)), String(off)).toBeLessThan(1.6);
+  }
+});
+
+test("where the browser draws, that ring goes around the side as well, and a thing goes into it", async ({
+  page,
+}) => {
+  await open(page, {}, true);
+  // A picture has its own edge where the others have their ring, so that one goes around its face.
+  for (const [name, side] of [
+    ["Logo", 0],
+    ["New", 4],
+  ] as const) {
+    await page.keyboard.press("Tab");
+    const thing = page.getByRole("button", { name });
+    await expect(thing).toBeFocused();
+    const [left, top, right, bottom] = await boxOf(thing);
+    const ring = [left - 4, top - 4, right + 4, bottom + side + 4];
+    expect(await find(page, "green"), name).toEqual(ring);
+    await page.mouse.move(left + 20, top + 20);
+    await page.mouse.down();
+    await expect.poll(async () => (await boxOf(thing))[1] - top).toBe(side > 0 ? 3 : 0);
+    expect(await find(page, "green"), `${name}, pressed`).toEqual(ring);
+    // It isn't let go on it, or something would happen.
+    await page.mouse.move(left - 5, 300);
+    await page.mouse.up();
   }
 });
 

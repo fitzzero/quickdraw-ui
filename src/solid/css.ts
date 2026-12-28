@@ -1,9 +1,9 @@
 // What a browser has to know of a side. Without the engine, it draws the side itself, in flat bands. While the engine draws,
-// the element lies on the picture unseen, and there the side is a part of it. So one can press a thing at its side as well,
-// and the ring around the focus goes around all of it.
+// the element lies on the picture unseen, and there the side is a part of it. So one can press a thing at its side as well.
+// The ring around the focus goes around all of it, whoever draws.
 import { isUsed } from "#bones/tree";
 import type { Css } from "#engine/flesh";
-import { canBePressed, type Cell } from "#engine/page";
+import { canBePressed, type Cell, isFace, isScroller } from "#engine/page";
 import { cssWith, flatKnob, type Knob, type More, saysOf, type Way } from "#flesh/css";
 import { flatOf, seenOf } from "#flesh/numbers";
 import { type Color, type Settled, SWITCH } from "#skin/skin";
@@ -71,8 +71,10 @@ const sideIn: More = (way, state) => {
     depth === undefined || state === rest
       ? []
       : [`transform:${depth > 0 ? `translateY(${depth}px)` : "none"}`];
-  // A press at its upper edge would be lost without this: a browser follows no link when the mouse isn't on it any more.
-  const hold = ['content:""', "position:absolute", "z-index:-1", `inset:${-goesIn}px 0 0`];
+  // It keeps the place that it has at rest. Otherwise a press at its upper edge would be lost, because a browser follows no
+  // link when the mouse isn't on it any more. And the ring around the focus stays where it is.
+  const place = `inset:${-goesIn}px 0 ${goesIn - thick}px`;
+  const hold = ['content:""', "position:absolute", "z-index:-1", place];
   return [
     thick > 0 ? [`var(${SIDE})`] : [],
     thick > 0 ? [`${SIDE}:${bandsOf(state, rest, Math.max(0, thick - goesIn))}`, ...says] : says,
@@ -118,12 +120,17 @@ const sideOf: NonNullable<Css["side"]> = (me, cell, { paper, names }) => {
   if (!isThing(cell) || (thick === 0 && !canMove)) {
     return "";
   }
-  const own = isUsed(cell.box.kind) ? me : `${me}[data-press]`;
+  const press = isUsed(cell.box.kind) ? "" : "[data-press]";
+  const own = `${me}${press}`;
   const below = `${BEHIND};inset:0 0 ${-thick}px;pointer-events:inherit`;
+  // The ring around the focus goes around its side as well, whoever draws that. Only a picture and a box that scrolls have
+  // no room for it as long as the browser draws them.
+  const it = isFace(cell) || isScroller(cell) ? me : `.b${cell.id}`;
   const side = [
     `${own}::after{${below}}`,
-    `${own}:focus-visible{outline-color:transparent}`,
-    `${own}:focus-visible::after{outline:inherit;outline-color:${css(paper.ring)};outline-offset:inherit}`,
+    `${it}${press}:focus-visible{contain:layout;outline-color:transparent}`,
+    // It counts as much as what a press says about the same, and that comes later.
+    `${it}:where(${press}:focus-visible)::after{${below};outline:inherit;outline-color:${css(paper.ring)};outline-offset:inherit}`,
   ];
   // As it comes, it leaves a part of the place that it has at rest. A mouse that rests there would lose it, and it would go
   // back and come again without end. So as long as it isn't at rest, that place belongs to it as well. Its element says how
@@ -146,8 +153,10 @@ const AT_ONCE =
   "@media(prefers-reduced-motion:reduce){.qd.qd *{transition-property:background-color,color,--qd-from,--qd-via,--qd-to}}";
 /** Nobody presses anything there. And it doesn't glide away while somebody prints. */
 const ON_PAPER = `@media print{.qd *,.qd ::after{${SIDE}:${NONE}!important;transition:none!important}}`;
+/** Whoever has colors of their own sees no side, and even a ring without a color. So a second one would be too much. */
+const FORCED = "@media(forced-colors:active){.qd ::after{outline:none!important}}";
 export const CSS: Css = {
   ...made,
-  before: [made.before, LIGHTS, AT_ONCE, ON_PAPER].join("\n"),
+  before: [made.before, LIGHTS, AT_ONCE, ON_PAPER, FORCED].join("\n"),
   side: sideOf,
 };

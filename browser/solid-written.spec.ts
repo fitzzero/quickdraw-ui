@@ -79,12 +79,19 @@ test("what somebody presses goes in, and its side ends where it did all the way"
       expect(step.side).toBeCloseTo(side, 1);
     }
   }
-  // Whoever wants less motion sees the same at once.
+});
+
+test("whoever wants less motion sees it go in at once, with its side", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  const save = page.getByRole("button", { name: "Save" });
+  const [there] = await stepsOf(save);
+  await page.mouse.move(...(await middleOf(save)));
   await page.mouse.down();
-  const now = await save.evaluate((element) => element.getBoundingClientRect().bottom);
-  expect(now - face).toBe(4);
-  expect((await stepsOf(save))[0]?.side).toBeCloseTo(side, 1);
+  // Nothing has moved it on to there: only its colors glide.
+  const [now] = await stepsOf(save);
+  expect((now?.face ?? 0) - (there?.face ?? 0)).toBe(4);
+  expect(now?.side).toBeCloseTo(there?.side ?? 0, 1);
 });
 
 test("on paper, nothing has a side", async ({ page }) => {

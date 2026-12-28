@@ -26,6 +26,8 @@ import {
   write,
 } from "./talk";
 
+/** So many messages go at the end, these come there, and these wait for the server. */
+type Setting = readonly [gone: number, fresh: readonly Message[], coming: readonly Message[]];
 const LONG =
   "Somebody has so much to tell that it takes four lines on a phone, or even five of them when the letters are large, and it goes on and on until here.";
 
@@ -61,9 +63,92 @@ always("whoever has scrolled up stays there, to the pixel", async (page) => {
   await scrollUp(page, 1234);
   await keeps(page, () => write(page, "One more"));
   await keeps(page, () => write(page, LONG));
-  await scrollUp(page, 7);
+  await scrollUp(page, 30);
   await keeps(page, () => write(page, "Hello"));
-  expect(await fromEnd(page)).toBeGreaterThan(7);
+  expect(await fromEnd(page)).toBeGreaterThan(30);
+});
+
+always("almost at the end is at the end, unless a hand scrolls right then", async (page) => {
+  for (const by of [6, 24]) {
+    await scrollUp(page, by);
+    await write(page, `From ${by}`);
+    await expectEnd(page, `From ${by}`);
+  }
+  // Nothing has come in below, so nobody moves.
+  await scrollUp(page, 6);
+  await draft(page).fill("Hello");
+  await drawn(page);
+  expect(await fromEnd(page)).toBeCloseTo(6, 0);
+  await page.evaluate(async () => {
+    const { set } = window as unknown as Talk;
+    const view = document.querySelector('[aria-label="Messages"]') as HTMLElement;
+    // A hand has just begun to go up.
+    for (const top of [-8, -12, -16]) {
+      view.scrollTop = top;
+      await new Promise((then) => {
+        requestAnimationFrame(() => setTimeout(then));
+      });
+    }
+    // However long a busy machine takes until its next picture, it's still this moment.
+    const now = performance.now();
+    performance.now = () => now;
+    set(({ messages: all }) => ({ messages: [...all, { id: 999, who: "Ben", says: "Hi" }] }));
+  });
+  await drawn(page);
+  expect(await fromEnd(page)).toBeGreaterThan(30);
+});
+
+always("almost at the end, one sees all of an answer that is still being written", async (page) => {
+  for (const says of [LONG.slice(0, 70), LONG]) {
+    await scrollUp(page, 16);
+    await rewrite(page, { 60: says });
+    await expectEnd(page, says);
+  }
+});
+
+always("almost at the end, only what is new there moves anybody", async (page) => {
+  const change = async (to: Setting): Promise<void> => {
+    await page.evaluate(
+      ([gone, fresh, coming]) =>
+        (window as unknown as Talk).set(({ messages: all }) => ({
+          messages: [...all.slice(0, all.length - gone), ...fresh],
+          coming,
+        })),
+      to,
+    );
+    await drawn(page);
+  };
+  // Ben is typing, and then there is his message in the place of that, as high as the dots were.
+  await change([0, [{ id: 900, who: "Ben", says: "…" }], []]);
+  await scrollUp(page, 16);
+  await change([1, [{ id: 901, who: "Ben", says: "Hello" }], []]);
+  await expectEnd(page, "Hello");
+  // The server has one's own message now. So it stands in another list, and it's still the same one.
+  const own = { id: 902, says: "Hi Ben" };
+  await change([0, [], [own]]);
+  await scrollUp(page, 16);
+  await change([0, [own], []]);
+  expect(await fromEnd(page)).toBeCloseTo(16, 0);
+});
+
+always("almost at the end, the last message stays in sight with less room", async (page) => {
+  const stays = async (when: string): Promise<void> => {
+    await drawn(page);
+    expect(await fromEnd(page), when).toBeCloseTo(6, 0);
+  };
+  await scrollUp(page, 6);
+  // The keyboard of a phone comes up, and goes again.
+  for (const high of [500, 844]) {
+    await page.setViewportSize({ width: 390, height: high });
+    await stays(`with a height of ${high}`);
+  }
+  // The field below the list gets higher with each line.
+  await draft(page).click();
+  for (const line of ["One", "Two", "Three"]) {
+    await page.keyboard.type(line);
+    await page.keyboard.press("Shift+Enter");
+    await stays(`after "${line}"`);
+  }
 });
 
 always("older ones come in above, and nothing moves, also at the very top", async (page) => {

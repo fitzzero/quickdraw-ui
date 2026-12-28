@@ -40,7 +40,7 @@ export function placeOn(twin: Twin, tree: Tree): Place {
   const focus = root.contains(focused) ? named(focused) : undefined;
   const views = scrollersIn(twin).flatMap((scroller): readonly View[] => {
     const box = named(scroller.view);
-    if (!box || !scroller.isAway) {
+    if (!box || !scroller.isAway || scroller.isNearEnd()) {
       return [];
     }
     const sees = scroller.seen().flatMap(([thing, from]) => {

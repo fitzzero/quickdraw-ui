@@ -17,7 +17,7 @@ import {
 } from "#web/focus";
 import type { Own } from "#web/own";
 import { isRow, rowNow } from "#web/rows";
-import { bringIntoSight } from "#web/scroller";
+import { bringIntoSight, isInSight } from "#web/scroller";
 import type { Tops } from "#web/tops";
 import type { Twin } from "#web/twin";
 
@@ -79,6 +79,8 @@ export class Onward {
   private had: readonly Way[] = [];
   /** Which number each row on all these ways had by then. */
   private numbers: ReadonlyMap<Element, number> = new Map();
+  /** What has the focus is in a row, and one saw it before the change that is going on. */
+  private isSeen = false;
   /** Where the focus waits, because there was nothing better. */
   private resting: Element | undefined;
   /** With which step somebody has pressed something last. */
@@ -139,6 +141,7 @@ export class Onward {
     }
     const { last } = this;
     this.had = isSame && root.contains(focused) ? this.waysFrom(focused) : [];
+    this.isSeen = this.isSeenInRow(focused);
     if (last) {
       const { element, given } = last;
       last.there = [element, ...(given ? [given] : [])].filter((one) => !isGone(one));
@@ -156,6 +159,10 @@ export class Onward {
       }),
     );
   }
+  private isSeenInRow(focused: Element | null): boolean {
+    const isInRow = this.had[0]?.some(isRow) === true;
+    return focused !== null && isInRow && isInSight(this.stage.twin, focused);
+  }
   /** After that, when dialogs and menus have taken the focus, or given it back. */
   settle(): void {
     const { last, had, root } = this;
@@ -168,6 +175,22 @@ export class Onward {
       if (ways.length > 0) {
         this.rest(ways);
       }
+    }
+    this.goAlong();
+  }
+  /**
+   * Nobody follows a row that goes elsewhere, not even their own: whoever ticks something off goes on with the next one. But
+   * whoever is typing in that row goes along with it. So does whoever has pressed it with a key, or they wouldn't see where the
+   * focus is. Whoever has scrolled away from there meanwhile reads something else, and stays.
+   */
+  private goAlong(): void {
+    const { last, root, stage, tops } = this;
+    const { twin } = stage;
+    const focused = this.isSeen && twin.moved.size > 0 ? focusedIn(root) : null;
+    const row = [...outwards(focused, root)].find((one) => twin.moved.has(one));
+    if (focused && row && (isField(focused) || (tops.isByKey && last?.element === focused))) {
+      bringIntoSight(twin, row);
+      bringIntoSight(twin, focused);
     }
   }
   /** Whether somebody is still at this element, because they are in something that has been opened from there. */
