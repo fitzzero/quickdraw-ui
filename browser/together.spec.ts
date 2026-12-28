@@ -273,6 +273,8 @@ test("40 random hands, two at one board, while their lines break", async ({ page
     for (let k = 0; k < 8; k++) {
       await page.keyboard.press("Escape");
     }
+    // By then, one of them can have turned the board.
+    await page.keyboard.press("1");
     await page.keyboard.press("Home");
     // With many pages, one only sees the arrows of the one that the mouse was on last.
     const [first] = readText((await boards[whose].kept()).text).tree.boxes;

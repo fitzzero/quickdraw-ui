@@ -179,6 +179,27 @@ test("a finger does the same on a phone, and the question has room there", async
   expect(board.errors).toEqual([]);
 });
 
+test("what a part leaves on its page goes wherever a hand pulls it, and back with one undo", async ({
+  page,
+}) => {
+  const board = await Board.with(page, TEXT, PLACES);
+  await choose(board, "Home.Card", "Make a part");
+  await says(board, "The same is on 2 other pages.");
+  const before = await board.kept();
+  expect(before.text).toContain("  Card: same as Card\n  Foot");
+  // Below the last box of its page, and then into another page.
+  for (const [to, there] of [
+    ["Home.Foot", "  Foot: 60 high\n  Card: same as Card\n"],
+    ["Shop.Card", "    Go: button\n  Card 2: same as Card\n"],
+  ] as const) {
+    await board.pull(await board.spot("Home.Card"), await board.spot(to, 0.5, 0.96));
+    expect((await board.kept()).text).toContain(there);
+    await page.keyboard.press("Control+z");
+    expect(await board.kept()).toEqual(before);
+  }
+  expect(board.errors).toEqual([]);
+});
+
 test("the small sign leads to the part, and from there one goes to each page", async ({ page }) => {
   const board = await Board.with(page, TEXT, PLACES);
   await choose(board, "Home.Card", "Make a part");
