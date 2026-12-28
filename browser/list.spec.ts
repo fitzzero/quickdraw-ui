@@ -8,7 +8,7 @@ import { look } from "../demo/chats/look";
 import { chatsWith } from "../demo/chats/screen";
 import type { Setter, State } from "../demo/team/main";
 import { drawnBy, flip, openPage } from "./pages";
-import { expectSame } from "./pictures";
+import { expectSame, photoOf } from "./pictures";
 
 type Hatch = Window & { set: Setter<State>; playing: Playing };
 type Person = State["groups"][number]["people"][number];
@@ -91,12 +91,12 @@ async function keeps(page: Page, says: string, change: () => Promise<unknown>): 
     return found as Seen;
   };
   const { clip } = await find();
-  const before = await page.screenshot({ clip });
+  const before = await photoOf(page, { clip });
   await change();
   await drawn(page);
   const after = await find();
   expect(after.clip.y).toBeCloseTo(clip.y, 1);
-  expect((await page.screenshot({ clip })).equals(before)).toBe(true);
+  expect((await photoOf(page, { clip })).equals(before)).toBe(true);
 }
 
 // How rows glide to their places is what glide.spec.ts is about.
@@ -413,7 +413,7 @@ test("nothing moves when the engine takes over in the middle of 1,000 chats", as
 }, info) => {
   // Without the bar of the browser, which fades away after a while.
   const picture = (): Promise<Buffer> =>
-    page.screenshot({ clip: { x: 0, y: 0, width: 370, height: 844 } });
+    photoOf(page, { clip: { x: 0, y: 0, width: 370, height: 844 } });
   await openPage(page, "chats/1000 chats");
   for (const top of [41_037, 1_000_000]) {
     await scrollTo(page, top);
