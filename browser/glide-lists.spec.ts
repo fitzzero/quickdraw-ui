@@ -134,7 +134,7 @@ test("a row goes into the other list and back, and on its way it lies over all o
       expect(picture.drawn.every(({ much }) => much === 1)).toBe(true);
     }
     // Nothing is left of it in the HTML.
-    expect(await page.locator('[style*="z-index"],.r>[style*="transform"]').count()).toBe(0);
+    expect(await page.locator('[style*="z-index"],.r>[style*="translate"]').count()).toBe(0);
   };
   const [top = 0, last = 0] = [places[0], places.at(-1)];
   // The heading and three rows go up by one, and Ada goes past all of them.

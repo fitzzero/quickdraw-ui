@@ -124,9 +124,11 @@ function placeOn(up: Up, place: number, places: Places): number {
   if (up.row === undefined) {
     const { pose, light, middle, clip } = up;
     up.row = places.add(0, 0, 1, EVERYWHERE);
+    const cut = places.add(0, 0, 1, EVERYWHERE);
     const all = [...pose.slice(0, 3), light, ...pose.slice(3, 6), 0, ...pose.slice(6), middle];
+    // Only now, because a full table gives its numbers to a larger one with the next place.
     places.data.set(all, up.row * PLACE);
-    places.data.set(clip, places.add(0, 0, 1, EVERYWHERE) * PLACE);
+    places.data.set(clip, cut * PLACE);
   }
   const own = places.add(0, 0, 1, EVERYWHERE);
   const { data } = places;

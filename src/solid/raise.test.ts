@@ -221,3 +221,21 @@ it("does all of that only halfway on the way to another look, and is flat where 
   };
   expect([upBy(0) + 0, upBy(0.5), upBy(1)]).toEqual([0, 2.99, 5.96]);
 });
+
+it("cuts a thing off the same way, however full the table of places is by then", () => {
+  const clip = { left: 0, top: 0, right: 1, bottom: 1, round: 0 };
+  // It gets a larger one with each 256 places, and that can be in the middle of all this.
+  for (let count = 250; count <= 257; count++) {
+    const page = newPage();
+    const { part, find, rowsAt } = page;
+    const [card] = rowsAt(part, find("Cards").at + 1) as [Part];
+    const shot = shoot(page);
+    const [face = 0] = own(shot, placesIn(shot), card);
+    while (shot.places.count < count) {
+      shot.places.add(0, 0, 1, clip);
+    }
+    lift(shot, [[card, { 0: [5, 0] }]]);
+    const there = rowIn(shot, placesIn(shot)[face]?.[1] ?? 0)[9] ?? 0;
+    expect(rowIn(shot, there + 1).slice(0, 4), `${count} places`).toEqual([0, 40, 400, 500]);
+  }
+});
