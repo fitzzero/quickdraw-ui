@@ -5,6 +5,7 @@ import type { Options } from "#web/board/open";
 import type { Panel } from "#web/board/panel";
 import type { Surface } from "#web/board/surface";
 import { Walk } from "#web/board/walk";
+import { newsSaid } from "#web/board/walk-news";
 import { isField } from "#web/focus";
 
 /** What each key does. Those of a clicker for talks are among them. */
@@ -49,8 +50,9 @@ export class Walking {
   /** It's called in the middle of a step. Once this is over, the window says how much room there is for that. */
   private show(): void {
     const { walk, caption, around, isOn } = this;
-    const { panel, onRoom } = around;
-    const isOther = caption.show(walk);
+    const { surface, panel, onRoom } = around;
+    const { moment } = walk;
+    const isOther = caption.show(walk, moment ? newsSaid(surface, moment) : "");
     if (walk.isOn !== isOn) {
       this.isOn = walk.isOn;
       panel.clear(walk.isOn ? caption.element : undefined);

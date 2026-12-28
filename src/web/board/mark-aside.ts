@@ -4,7 +4,7 @@ import { seenRect } from "#web/board/aim";
 import { faceOf } from "#web/board/aim-aside";
 import type { Field } from "#web/board/field";
 import { faded } from "#web/board/ink";
-import { markArrows } from "#web/board/mark-arrows";
+import { markArrows, markStep } from "#web/board/mark-arrows";
 import { markNames } from "#web/board/mark-pages";
 import { markSentences } from "#web/board/mark-sentences";
 import type { Beside } from "#web/board/painting-aside";
@@ -28,6 +28,10 @@ export function markAside(
       const edge = faded(over.tint.hand, marked.includes(path) ? 1 : 0.4);
       over.box(rect, { edge, line: 2, out: 2, round: 8 * over.view.zoom + 2 });
     }
+  }
+  const { marks } = surface.playing ?? {};
+  if (marks !== undefined) {
+    markStep(onTop(faceOf(surface, marks)), surface);
   }
   // A frame that somebody pulls around several lies flat on the board.
   act?.show(onTop(0));

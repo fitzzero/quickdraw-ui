@@ -35,6 +35,8 @@ export class Ink implements Pen {
   isHeld = false;
   /** It says neither the names of boxes nor their states. */
   isQuiet = false;
+  /** It leaves out what stands at the edges. A box that shows nothing but its name still does that. */
+  isWalk = false;
   private readonly ruler: BoardRuler;
   readonly store: Letters;
   readonly skin: Skin;
@@ -100,12 +102,12 @@ export class Ink implements Pen {
   }
   /** Whatever stands at the edge of a box: its name, and its states or the sign of a part that is used again. */
   name(part: Part, cell: Cell, shapes: Shapes): void {
-    if (this.isQuiet) {
+    const { place, named } = cell;
+    if (this.isQuiet || (this.isWalk && named !== "middle")) {
       return;
     }
     const lettering = { ...this.lettering, isHeld: this.isHeld };
     const label = labelOf(part, cell, lettering);
-    const { place, named } = cell;
     const { isLabel } = shapes;
     if (label) {
       const { words, letters, rect } = label;
@@ -118,7 +120,9 @@ export class Ink implements Pen {
       this.store.put(line, { x: x + ROOM, y, place }, shapes);
       shapes.isLabel = isLabel;
     }
-    putSides(part, cell, shapes, { ...this, lettering });
+    if (!this.isWalk) {
+      putSides(part, cell, shapes, { ...this, lettering });
+    }
   }
   light(part: Part, cell: Cell, light: Light, shapes: Shapes): void {
     putLight(part, cell, shapes, light, this);
@@ -127,6 +131,6 @@ export class Ink implements Pen {
     putLitSign(part, cell, shapes, this);
   }
   hasMore(part: Part, cell: Cell): boolean {
-    return !this.isQuiet && hasSides(part, cell);
+    return !this.isQuiet && !this.isWalk && hasSides(part, cell);
   }
 }
