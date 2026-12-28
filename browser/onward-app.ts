@@ -85,7 +85,7 @@ const Desk = drawing({
       Mute: button("Mute"),
     }),
     News: row.onlyIn("news")({
-      What: text("The chat has a new home."),
+      What: title("The chat has a new home."),
       Dismiss: button("Dismiss"),
     }),
     Thanks: text("Thanks for reading.").onlyIn("thanks"),
