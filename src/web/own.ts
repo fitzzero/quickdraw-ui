@@ -1,7 +1,8 @@
 // What comes with one's own press comes into sight, such as the message that one has just sent. Nobody writes a line for
 // that: whatever is new at the end of a list when the press is over belongs to it. What others send leaves one alone.
 import type { Part } from "#engine/given";
-import { isLifted } from "#engine/page";
+import { idOf } from "#engine/list";
+import { type Cell, isLifted } from "#engine/page";
 import type { Scroller } from "#web/scroller";
 import type { Twin } from "#web/twin";
 
@@ -76,7 +77,7 @@ function endsNew(
   for (const cell of inside.filter((one) => !isLifted(one)).reverse()) {
     const { at, rows } = cell;
     if (came.has(twin.elementAt(part, at))) {
-      return true;
+      return !hasChangedLists(twin, part, cell);
     }
     const last = twin.rowsAt(part, at).at(-1);
     const isNew = last ? endsNew(twin, came, last, 0) : endsNew(twin, came, part, at);
@@ -85,4 +86,14 @@ function endsNew(
     }
   }
   return undefined;
+}
+/**
+ * Whether the last row of a list has only come over from another one in the same box, as a message does once a server has it.
+ * Then it's still the same row (`src/engine/same.ts`), and nothing new.
+ */
+function hasChangedLists(twin: Twin, part: Part, { at, up }: Cell): boolean {
+  const last = twin.listAt(part, at)?.all.at(-1);
+  const isFrom = (one: Cell): boolean =>
+    one.up === up && last !== undefined && twin.listAt(part, one.at)?.hasLost(idOf(last)) === true;
+  return part.list.cells.some(isFrom);
 }

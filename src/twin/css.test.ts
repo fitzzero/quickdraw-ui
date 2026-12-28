@@ -15,6 +15,7 @@ import {
 import { type Page, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { colors, hands, sizes } from "#twin/css";
+import { SHOWS } from "#twin/shown";
 
 const all = drawing({
   Home: screen({
@@ -177,7 +178,9 @@ it("lays the edge of a picture over that, and says how its letter looks", () => 
   expect(rules).toContain(`.b${idOf("Face")}::after{content:"";position:absolute;inset:0;`);
   expect(rules).toMatch(new RegExp(`\\.b${idOf("Left")}>\\.in\\{[^}]*border-radius:inherit`));
   expect(dyes).toMatch(new RegExp(`\\.b${idOf("Face")}::after\\{box-shadow:inset 0 0 0 1px`));
-  expect(dyes).toContain(".qd [data-picture=there]{background:none!important}");
+  // Nothing stands behind it as soon as one sees it, also while the engine still waits for its own.
+  expect(dyes).toContain(`.qd ${SHOWS}{background:none!important}`);
+  expect(rules).toContain(`.qd ${SHOWS}::before{content:none}`);
   // Without the sheet for colors, nobody sees it, but it's there for a hand.
   expect(rules).toMatch(/\.qd img\{[^}]*opacity:0\}/);
   expect(dyes).toContain(".qd img{opacity:1}");

@@ -3,7 +3,7 @@ import { expect, type Page, test } from "playwright/test";
 import { open, people, set } from "./faces";
 import type { Look, Person, State } from "./faces-app";
 import { Gallery } from "./gallery";
-import { colorsAt } from "./pictures";
+import { colorsAt, photoOf } from "./pictures";
 
 const gallery = new Gallery();
 test.beforeAll(() => gallery.open());
@@ -50,7 +50,7 @@ test("a row takes its picture along, and nothing gets cut out again for that", a
   await start(page, { people: all }, "lines");
   const shot = async (): Promise<Buffer> => {
     const { x, y } = await placeOf(page, "Ella");
-    return page.screenshot({ clip: { x: x + 10, y: y + 9, width: 310, height: 38 } });
+    return photoOf(page, { clip: { x: x + 10, y: y + 9, width: 310, height: 38 } });
   };
   const atRest = await shot();
   await set(page, { people: [all[4] as Person, ...all.slice(0, 4), ...all.slice(5)] });
@@ -70,7 +70,7 @@ test("one that goes keeps its picture until nobody sees it any more", async ({ p
   await start(page, { people: all }, "round");
   const { x, y } = await placeOf(page, "Cleo");
   const sky = async (): Promise<number> => {
-    const [color = ""] = await colorsAt(page, await page.screenshot(), [[x + 28, y + 28]]);
+    const [color = ""] = await colorsAt(page, await photoOf(page), [[x + 28, y + 28]]);
     // From the blue of the sky to the paper behind it, the red gets more and more.
     return Number.parseInt(color.slice(1, 3), 16);
   };

@@ -7,6 +7,7 @@ import { flatOf, seenOf } from "#flesh/numbers";
 import type { Color, Full, Paper, Run, Settled, Shine, States } from "#skin/skin";
 import { css } from "#twin/color";
 import { hintOf, offOf } from "#twin/off";
+import { SHOWS } from "#twin/shown";
 
 const WAYS = {
   down: "bottom",
@@ -143,7 +144,7 @@ function boxRules(me: string, cell: Cell): string {
   const gone = along.length > 0 ? ["transition-property:box-shadow"] : [];
   return [
     rule(me, [...saysOf(rest, way), ...glides]),
-    rule(`${me}[data-picture=there]`, gone),
+    rule(`${me}${SHOWS}`, gone),
     isApart ? rule(`${me}::after`, [...edgeOf(look, rest), ...along]) : "",
     ...others.map(when),
     box.kind === "field" && !holds && hasOffInk(cell)

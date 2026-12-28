@@ -100,9 +100,11 @@ function* fieldsIn(root: HTMLElement): Generator<Text> {
   }
 }
 
+/** Where one sees a letter, because there's no picture on it. */
+const LETTERS = "[data-letter]:not([data-picture=there],[data-picture=shown])";
 /** The letter of somebody who has no picture. No element holds it, but it stands in the middle of its box. */
 function* lettersIn(root: HTMLElement): Generator<Text> {
-  for (const element of root.querySelectorAll("[data-letter]:not([data-picture=there])")) {
+  for (const element of root.querySelectorAll(LETTERS)) {
     if (element.checkVisibility()) {
       const { left, top, right, bottom } = element.getBoundingClientRect();
       const { color, fontSize } = getComputedStyle(element, "::before");
