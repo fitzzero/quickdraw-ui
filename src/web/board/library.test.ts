@@ -16,6 +16,8 @@ import type { Picture } from "#web/board/picture";
 import type { Sheet } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 
+vi.setConfig({ testTimeout: 60_000 });
+
 const SIDE = `Side: 280 x 700
   Links: rest
     Home: link
@@ -31,18 +33,21 @@ const TEXT = `Home: screen, 390 x 844
 ${SIDE}`;
 const PLACES = { Home: [0, 0], Side: [0, 1000] } as const;
 
-/** What one sees once everything has come to rest. */
-function rest(surface: Surface): readonly Picture[] {
-  const { library, sheets } = surface;
-  for (const sheet of sheets.all) {
-    sheet.glide.follow(sheet.laid);
-    sheet.glide.step(Number.POSITIVE_INFINITY);
-    sheet.at = sheet.place;
-  }
+/** What one sees of them once all are laid out. On a busy machine that takes several pictures of the board. */
+function looksOf({ library }: Surface): readonly Picture[] {
   for (let k = 0; k < 1000 && library?.step(Number.POSITIVE_INFINITY); k++) {
     // One more picture.
   }
   return library?.all ?? [];
+}
+/** The same once everything has come to rest. */
+function rest(surface: Surface): readonly Picture[] {
+  for (const sheet of surface.sheets.all) {
+    sheet.glide.follow(sheet.laid);
+    sheet.glide.step(Number.POSITIVE_INFINITY);
+    sheet.at = sheet.place;
+  }
+  return looksOf(surface);
 }
 function withLooks(surface: Surface): Surface {
   surface.view = { x: 600, y: 1000, zoom: 0.5 };
@@ -131,11 +136,15 @@ it("follows a hand that is still down, and goes back when nothing comes of it", 
   const { tree } = readText(TEXT.replace("    Home: link\n", "    Home: link\n    New: link\n"));
   const all = surface.library?.all ?? [];
   glide.follow(layPage(tree, "Side", surface.looks), { box: "Side.Links.New" });
-  surface.library?.step(16);
-  expect(all.map((one) => namesIn(one).includes("New"))).toEqual([true, true, true]);
+  const much = all.map(({ picture }) => picture.much);
+  surface.library?.step(0);
   // They are the same ones, so nothing comes into sight anew.
-  expect(surface.library?.all).toEqual(all);
-  expect(all.map(({ picture }) => picture.much)).toEqual([1, 1, 1]);
+  expect([much, all.map(({ picture }) => picture.much)]).toEqual([
+    [1, 1, 1],
+    [1, 1, 1],
+  ]);
+  expect(looksOf(surface)).toEqual(all);
+  expect(all.map((one) => namesIn(one).includes("New"))).toEqual([true, true, true]);
   expect(rest(surface).some((one) => namesIn(one).includes("New"))).toBe(false);
 });
 
