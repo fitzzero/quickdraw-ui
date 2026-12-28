@@ -4,6 +4,7 @@ import { expect, type Page, test } from "playwright/test";
 import type { TriedLab } from "../demo/tried/main";
 import { keyboardOf } from "./board";
 import { expectSame } from "./pictures";
+import { scrollThere } from "./talk";
 import { Trying, WINDOWS } from "./trying";
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
@@ -348,7 +349,7 @@ Send -> Share: closes
     await expect.poll(() => highOf(list)).toBeLessThan(14 * 44);
     await expectInSight("before the first line");
     // Somebody has scrolled the list, and goes on seeing the same there.
-    await list.evaluate((one) => one.scrollTo(0, 130));
+    await scrollThere(list, 130);
     const topOf = (): Promise<number> =>
       list.evaluate(
         (one) => one.querySelector(".in > :nth-child(4)")?.getBoundingClientRect().top ?? -1,

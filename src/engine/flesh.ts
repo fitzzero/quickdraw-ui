@@ -5,7 +5,7 @@ import type { Cell } from "#engine/page";
 import type { Places } from "#engine/places";
 import type { Program } from "#engine/shader";
 import type { Rect, Shapes } from "#engine/shape";
-import type { Color, Full, Look, Paper } from "#skin/skin";
+import type { Color, Full, Look, Paper, Skin } from "#skin/skin";
 
 export interface Flesh {
   /** Fills in what goes beyond flat colors, from all looks that fit a box, the strongest last. */
@@ -25,6 +25,13 @@ export interface Css {
   readonly behind: (paper: Paper) => string;
   /** A box in each of its states. `me` is what a rule calls it. */
   readonly box: (me: string, cell: Cell) => string;
+  /** The knob of a switch, if it has another look than a flat one. */
+  readonly knob?: (me: string, cell: Cell) => string;
+  /**
+   * What else belongs to a box while the engine draws the page, and its element only lies there unseen. By `me`, a rule only
+   * finds it then.
+   */
+  readonly side?: (me: string, cell: Cell, skin: Skin) => string;
 }
 
 /** A box, by the part that it's in and its number there. */
@@ -39,28 +46,81 @@ export interface Dresser {
    * its shadow and its light, because a picture lies on it.
    */
   readonly box: (part: Part, cell: Cell, rect: Rect, shapes: Shapes, isCovered?: boolean) => Color;
+  /** The knob of a switch, if it has another look than a flat one. */
+  readonly knob?: (part: Part, cell: Cell, rect: Rect, shapes: Shapes) => void;
   /** Only its edge. That of what scrolls lies over its rows, and that of a picture over the picture. */
   readonly edge: (part: Part, cell: Cell, rect: Rect, shapes: Shapes) => void;
   /**
    * The mouse is on these boxes now, and somebody holds one down. Gives back the parts that look different after that.
    */
   readonly touch: (hovered: readonly Spot[], held: Spot | undefined) => readonly Part[];
-  /** Another picture begins. `isWhole` asks for every box, also for those that show nothing. */
-  readonly begin: (time: number, isWhole: boolean) => void;
+  /**
+   * Another picture begins. `isWhole` asks for every box, also for those that show nothing. With `isCalm`, somebody wants
+   * less motion.
+   */
+  readonly begin: (time: number, isWhole: boolean, isCalm?: boolean) => void;
   /** All boxes of this part come now. */
   readonly open: (part: Part) => void;
   /** Whether something in this part is still on its way. */
   readonly isMoving: (part: Part) => boolean;
+
+  // Only where things have a thickness, and come toward the hand:
+
+  /** The rows of a list as they lie over each other. */
+  readonly inOrder?: (rows: readonly Part[]) => readonly Part[];
+  /** Whether anything leans toward the mouse, or is about to. Then each of its moves is another picture. */
+  readonly isLeaning?: () => boolean;
+  /**
+   * All of a picture is on the list. Whatever has come toward the hand gets places of its own in it, with everything that is
+   * on it, and leans toward the mouse. Gives back what has come.
+   */
+  readonly raise?: (shot: Shot, hand: Hand) => readonly Raised[];
+}
+/** Where the mouse is, in pixels of the screen, from the corner of the page. */
+export type Mouse = readonly [x: number, y: number];
+/** What a hand does in a picture, for all that can come toward it. */
+export interface Hand {
+  /** When it's gone, a thing goes back from where it leans. */
+  readonly mouse: Mouse | undefined;
+  /** How much one sees of all that, from 0 to 1. */
+  readonly much: number;
+  /** Another picture comes after this one by itself. */
+  readonly isMoving: boolean;
+}
+/**
+ * Three rows of three numbers. They say where a point of a box is now: how far across, how far down, and what both are divided
+ * by, because whatever is nearer looks larger. All of it counts from the middle of the box, in pixels of the page.
+ */
+export type Pose = readonly number[];
+/** Where one sees such a box, and the way back from there to where it is at rest. */
+export interface Stance {
+  readonly there: Pose;
+  readonly back: Pose;
+}
+/** A box that has come toward the hand. */
+export interface Raised extends Spot {
+  readonly now: Stance;
+  /**
+   * The same for its element, while nobody sees that. For a browser, each step of an element is more work than all of the
+   * picture. So this one stays the same until that is too far away. Without it, the element is still at rest.
+   */
+  readonly step: Stance | undefined;
 }
 
 /** All shapes of a picture, and which part of the page each of them belongs to. */
 export interface Shot {
   readonly shapes: Shapes;
   readonly places: Places;
-  /** Each part in it, with the first of its places. */
-  readonly parts: readonly { readonly part: Part; readonly first: number }[];
+  /** Each part in it, with the first of its places. A row also says in which list it stands. */
+  readonly parts: readonly {
+    readonly part: Part;
+    readonly first: number;
+    readonly home?: Spot | undefined;
+  }[];
 }
 export interface Change {
+  /** How far it is, from 0 to 1. */
+  readonly part: number;
   /** What one sees at this time on the way to that picture. Nothing, once it's there. */
   readonly on: (to: Shot, time: number) => Shot | undefined;
 }

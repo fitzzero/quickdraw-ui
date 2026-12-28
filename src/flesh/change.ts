@@ -61,7 +61,7 @@ export class Way implements Change {
   private readonly shapes = new Shapes(256);
   private readonly places = new Places();
   private start: number | undefined;
-  private part = 0;
+  part = 0;
   /** It keeps a copy: whoever drew that picture goes on with the same lists. */
   constructor({ shapes, places, parts }: Shot) {
     const kept = { shapes: new Shapes(shapes.count), places: new Places(), parts: [...parts] };

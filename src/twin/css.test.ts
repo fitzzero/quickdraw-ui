@@ -15,6 +15,7 @@ import {
 import { type Page, prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 import { colors, hands, sizes } from "#twin/css";
+import { SHOWS } from "#twin/shown";
 
 const all = drawing({
   Home: screen({
@@ -178,7 +179,9 @@ it("lays the edge of a picture over that, and says how its letter looks", () => 
   expect(rules).toContain(`.b${idOf("Face")}::after{content:"";position:absolute;inset:0;`);
   expect(rules).toMatch(new RegExp(`\\.b${idOf("Left")}>\\.in\\{[^}]*border-radius:inherit`));
   expect(dyes).toMatch(new RegExp(`\\.b${idOf("Face")}::after\\{box-shadow:inset 0 0 0 1px`));
-  expect(dyes).toContain(".qd [data-picture=there]{background:none!important}");
+  // Nothing stands behind it as soon as one sees it, also while the engine still waits for its own.
+  expect(dyes).toContain(`.qd ${SHOWS}{background:none!important}`);
+  expect(rules).toContain(`.qd ${SHOWS}::before{content:none}`);
   // Without the sheet for colors, nobody sees it, but it's there for a hand.
   expect(rules).toMatch(/\.qd img\{[^}]*opacity:0\}/);
   expect(dyes).toContain(".qd img{opacity:1}");
@@ -199,7 +202,10 @@ it("shows that somebody holds down a row, but not while they press a button in i
   });
   const rules = colors(prepare(tree, "Home", bones));
   expect(rules.match(/\[data-press\]:active\{background:/g)).toHaveLength(1);
-  expect(rules.match(/\[data-press\]:active:not\(:has\(:active\)\)\{background:/g)).toHaveLength(1);
+  // A browser also calls the words active that somebody presses. So this says which boxes are meant.
+  expect(rules).toMatch(
+    /\[data-press\]:active:not\(:has\(:is\(button,[^)]*\):active\)\)\{background:/,
+  );
 });
 
 it("centers the lines of a text or title in the middle, and leaves one at the right alone", () => {

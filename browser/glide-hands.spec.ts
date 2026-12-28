@@ -18,7 +18,7 @@ import {
   topOf,
   WINDOW,
 } from "./glide";
-import { colorsAt } from "./pictures";
+import { colorsAt, photoOf } from "./pictures";
 
 test.use({ viewport: WINDOW });
 
@@ -222,7 +222,7 @@ test("an open menu goes along with the button that it stands at", async ({ page 
       ...{ x: 0, y: 0, width: 20, height: 20 },
     };
     const clip = { x: x + 8, y: y + 8, width: width - 16, height: height - 16 };
-    return page.screenshot({ clip });
+    return photoOf(page, { clip });
   };
   await page.mouse.move(5, 5);
   const [[own, at] = [], before] = [await boxes(), await pictureOf()];
@@ -340,6 +340,6 @@ for (const [what, name, count, waits] of CASES) {
     await page.clock.runFor(1000);
     expectAgreed((await pictures(page)).at(-1) as Picture);
     expect(await page.locator(".r").count()).toBeLessThanOrEqual(200);
-    expect(await page.locator('.r[style*="z-index"],.r>[style*="transform"]').count()).toBe(0);
+    expect(await page.locator('.r[style*="z-index"],.r>[style*="translate"]').count()).toBe(0);
   });
 }

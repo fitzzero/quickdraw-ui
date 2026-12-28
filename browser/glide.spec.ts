@@ -66,7 +66,7 @@ test("a row rises from place 7 to 3, in the picture and in the HTML, to the pixe
     })
     .toBe(true);
   await page.clock.runFor(1000);
-  expect(await page.locator('.r[style*="z-index"],.r>[style*="transform"]').count()).toBe(0);
+  expect(await page.locator('.r[style*="z-index"],.r>[style*="translate"]').count()).toBe(0);
 });
 
 test("it turns around halfway, and no row jumps", async ({ page }) => {
@@ -186,7 +186,7 @@ test("of 10,000 rows, only those move that one sees", async ({ page }) => {
     Object.assign(window, { touched });
     new MutationObserver((all) => {
       for (const { target } of all) {
-        if ((target as HTMLElement).style.transform !== "") {
+        if ((target as HTMLElement).style.translate !== "") {
           touched.add((target as HTMLElement).querySelector("span")?.textContent ?? "");
         }
       }

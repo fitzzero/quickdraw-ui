@@ -28,7 +28,8 @@ import {
 import { type Color, type Letters, type Off, type Skin, SWITCH } from "#skin/skin";
 import { standRules } from "#twin/beside";
 import { css } from "#twin/color";
-import { hintOf, offOf } from "#twin/off";
+import { hintOf, ITSELF, offOf } from "#twin/off";
+import { SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string =>
@@ -135,12 +136,12 @@ const BASE = [
 
 /**
  * A picture that code gives lies on all of its box, and has its corners. Below it stands a letter, until the player says
- * that the picture is there. As long as it's still coming, or never does, nobody sees what a browser would show for that.
+ * that one sees the picture. As long as it's still coming, or never does, nobody sees what a browser would show for that.
  */
 const FACES = [
   ".qd [data-letter]{display:flex;justify-content:center}",
   '.qd [data-letter]::before{content:attr(data-letter) / "";position:absolute;align-self:center;letter-spacing:normal;white-space:nowrap;pointer-events:none}',
-  ".qd [data-picture=there]::before{content:none}",
+  `.qd ${SHOWS}::before{content:none}`,
   ".qd img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:inherit;object-fit:cover;opacity:0}",
   ".qd img[data-fit]{object-fit:contain}",
 ];
@@ -442,7 +443,8 @@ const downRules = (sits: Sits): string[] => [
 
 /** The ring around the focus, marked words, scroll bars, and the field that somebody types in. */
 export function hands(page: Page): string {
-  const { paper } = page.skin;
+  const { paper, flesh } = page.skin;
+  const drawn = `.qd>canvas:not([hidden])~.b${page.cells[0]?.id} `;
   const marked = [`background:${css(paper.mark)}`];
   return [
     rule(".qd :focus-visible", [`outline-color:${css(paper.ring)}`]),
@@ -456,6 +458,9 @@ export function hands(page: Page): string {
     // inside. So without the second rule, every row would get another look as well.
     `@media(hover:hover){${rule(".qd [inert] .v,.qd .v[inert],.qd [inert] textarea", ["scrollbar-color:transparent transparent"])}${rule(".qd .v>.in", ["scrollbar-color:auto"])}}`,
     ...[...cellsOf(page)].map(([cell]) => handsOf(cell)),
+    ...[...cellsOf(page)].map(([cell]) =>
+      flesh?.css.side?.(`${drawn}.b${cell.id}`, cell, page.skin),
+    ),
   ]
     .filter(Boolean)
     .join("\n");
@@ -500,13 +505,13 @@ export function colors(page: Page): string {
 const SEEN = [
   ".qd img{opacity:1}",
   ".qd [data-picture=coming] img{opacity:0}",
-  ".qd [data-picture=there]{background:none!important}",
+  `.qd ${SHOWS}{background:none!important}`,
 ];
 function colorsOf(cell: Cell, { paper: { names }, flesh }: Skin): string {
   const { id, look, box, holds } = cell;
   const me = `.b${id}`;
   if (box.kind === "toggle" && !holds) {
-    return toggleRules(me, cell);
+    return toggleRules(me, cell, flesh);
   }
   const name = nameColors(me, cell, names);
   if (flesh && !look.crossed) {
@@ -580,19 +585,24 @@ const inState = ({ look: { line } }: Cell, { fill, edge, ink }: Off): string[] =
 /** Another box that somebody can press. While they press something in it, only that one looks like it. */
 const pressRule = (me: string, cell: Cell): string => {
   const { fill, pressed } = cell.look;
-  const others = cell.holdsUsed ? ":not(:has(:active))" : "";
+  const others = cell.holdsUsed ? ITSELF : "";
   return canBePressed(cell) && pressed !== fill
     ? rule(`${me}[data-press]:active${others}`, [`background:${css(pressed)}`])
     : "";
 };
 /** A toggle has no box around it, only its switch and its words. */
-const toggleRules = (me: string, { look: { line, fill, edge, ink, pressed, off } }: Cell): string =>
-  rule(me, [`color:${css(ink)}`]) +
-  rule(`${me}::before`, [`background:${css(fill)}`, `box-shadow:${edgeOf(line, edge)}`]) +
-  rule(`${me}::after`, [`background:${css(edge)}`]) +
-  rule(`${me}[aria-checked=true]::before`, [`background:${css(pressed)}`]) +
-  rule(`${me}:disabled`, [`color:${css(off.ink)}`]) +
-  rule(`${me}:disabled::before`, [
-    ...[`background:${css(off.fill)}`, `box-shadow:${edgeOf(line, off.edge)}`],
-  ]) +
-  rule(`${me}:disabled::after`, [`background:${css(off.edge)}`]);
+function toggleRules(me: string, cell: Cell, flesh: Skin["flesh"]): string {
+  const { line, fill, edge, ink, pressed, off } = cell.look;
+  return [
+    rule(me, [`color:${css(ink)}`]),
+    rule(`${me}::before`, [`background:${css(fill)}`, `box-shadow:${edgeOf(line, edge)}`]),
+    rule(`${me}::after`, [`background:${css(edge)}`]),
+    rule(`${me}[aria-checked=true]::before`, [`background:${css(pressed)}`]),
+    rule(`${me}:disabled`, [`color:${css(off.ink)}`]),
+    rule(`${me}:disabled::before`, [
+      ...[`background:${css(off.fill)}`, `box-shadow:${edgeOf(line, off.edge)}`],
+    ]),
+    rule(`${me}:disabled::after`, [`background:${css(off.edge)}`]),
+    flesh?.css.knob?.(me, cell),
+  ].join("");
+}

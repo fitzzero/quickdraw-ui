@@ -5,13 +5,19 @@ import { expect, it } from "vitest";
 import { Compiler } from "../../scripts/compiler";
 
 const compiler = new Compiler("garden/only-in-this-test.ts");
-/** A real look, to which each mistake adds one line. */
+/** Real looks, to which each mistake adds one line: a flat one, and one in which things have a thickness. */
 const OFFICE = readFileSync("garden/office.ts", "utf8");
+const QUICKDRAW = readFileSync("garden/quickdraw.ts", "utf8");
 /** What the compiler says when this line stands behind that one, and whether it says it about this line. */
-function say(line: string, behind: string, above = ""): readonly [says: string, isThere: boolean] {
-  const at = OFFICE.indexOf(behind) + behind.length;
-  expect(OFFICE.split(behind)).toHaveLength(2);
-  const code = `${above}${OFFICE.slice(0, at)}\n${line}${OFFICE.slice(at)}`;
+function say(
+  line: string,
+  behind: string,
+  above = "",
+  look = OFFICE,
+): readonly [says: string, isThere: boolean] {
+  const at = look.indexOf(behind) + behind.length;
+  expect(look.split(behind)).toHaveLength(2);
+  const code = `${above}${look.slice(0, at)}\n${line}${look.slice(at)}`;
   const [first] = compiler.check(code);
   return [first?.says ?? "nothing", code.split("\n")[(first?.line ?? 0) - 1] === line];
 }
@@ -20,6 +26,7 @@ const [NIGHT, TOP] = ["\n    boxes: {", '\n  name: "Office",'];
 
 it("takes a real look as it is", () => {
   expect(compiler.check(OFFICE)).toEqual([]);
+  expect(compiler.check(QUICKDRAW)).toEqual([]);
 });
 
 const unknown = (word: string): string =>
@@ -99,4 +106,31 @@ it("moves nothing in the dark, and nothing below the mouse", () => {
   expect(isThere).toBe(true);
   const [hover] = say("Question: { hover: { pad: 4 } },", BOXES);
   expect(hover).toContain("'pad' does not exist in type 'TouchLook'");
+});
+
+const FLAT = "a flat look has no such word. Take dress from @fitzzero/quickdraw-ui/solid";
+it("says in a flat look where one gets things with a thickness", () => {
+  expect(say("Question: { thick: 4 },", BOXES)).toEqual([
+    expect.stringContaining(`Property '"thick: ${FLAT}"' is missing in type`),
+    true,
+  ]);
+  const [rises] = say("Question: { hover: { rises: 4 } },", BOXES);
+  expect(rises).toContain(`Property '"rises: ${FLAT}"' is missing in type`);
+  const [leans] = say("Question: { hover: loose },", BOXES, "const loose = { leans: 3 };\n");
+  expect(leans).toContain(`Property '"leans: ${FLAT}"' is missing in type`);
+});
+it("holds a look with a thickness against the drawing as any other, and leaves that out of the dark", () => {
+  const solid = (line: string, behind = BOXES): string => say(line, behind, "", QUICKDRAW)[0];
+  expect(solid('"Your chats.Head": { thick: 4, press: { rises: -2, leans: 1 } },')).toBe("nothing");
+  expect(solid("Basket: { thick: 8 },")).toContain(`Property '"Basket: there is no such box"'`);
+  expect(solid("Head: { rises: 8 },")).toContain("'rises' does not exist in type 'BoxLook'");
+  expect(solid("Head: { hover: { thick: 8 } },")).toContain("'thick' does not exist in type");
+  const ONLY = "only colors can be others here, or something would move";
+  const night = (look: string): string =>
+    `dark: { paper: { ink: 1, hint: 1, ring: 1, mark: 1, shade: 1, shadow: 1, names: 1, depths: [0] }, behind: { fill: 1 }, kinds: { button: ${look} } },`;
+  const [top] = ['\n  name: "Quickdraw",'];
+  expect(solid(night("{ thick: 4, ink: 1 }"), top)).toContain(`Property '"thick: ${ONLY}"'`);
+  expect(solid(night("{ hover: { rises: 4, ink: 1 } }"), top)).toContain(
+    `Property '"rises: ${ONLY}"'`,
+  );
 });

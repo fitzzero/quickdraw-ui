@@ -6,7 +6,8 @@ import { canBePressed, type Cell, hasOffInk, isFace, isScroller } from "#engine/
 import { flatOf, seenOf } from "#flesh/numbers";
 import type { Color, Full, Paper, Run, Settled, Shine, States } from "#skin/skin";
 import { css } from "#twin/color";
-import { hintOf, offOf } from "#twin/off";
+import { hintOf, ITSELF, offOf } from "#twin/off";
+import { SHOWS } from "#twin/shown";
 
 const WAYS = {
   down: "bottom",
@@ -20,10 +21,12 @@ const stopsOf = (paint: Color | Run): readonly string[] =>
     css,
   );
 
-const rule = (where: string, says: readonly string[]): string =>
+export const rule = (where: string, says: readonly string[]): string =>
   says.length === 0 ? "" : `${where}{${says.join(";")}}`;
 const isRun = (paint: Color | Run): paint is Run => typeof paint !== "number";
 
+/** What a look says about how a box is made, beside its colors. */
+type Made = Pick<Full, "line" | "round" | "thick" | "states">;
 /** From corner to corner for the four ways, as a part of the box. */
 const POINTS = {
   down: "x2='0' y2='1'",
@@ -32,7 +35,7 @@ const POINTS = {
   "up right": "y1='1'",
 } as const;
 /** A line that is twice as thick as the edge. The round corners of the box cut off its outer half. */
-function edgePicture(edge: Run, { line, round }: Full): string {
+function edgePicture(edge: Run, { line, round }: Made): string {
   const [from, via, to] = stopsOf(edge);
   const stops = `<stop stop-color='${from}'/><stop offset='.5' stop-color='${via}'/><stop offset='1' stop-color='${to}'/>`;
   const all =
@@ -44,21 +47,40 @@ function edgePicture(edge: Run, { line, round }: Full): string {
 const px = (size: number): string => (size === 0 ? "0" : `${size}px`);
 const haloOf = (across: string, { ink }: Shine): readonly string[] =>
   seenOf(ink) === 0 ? [] : [`${across} ${css(ink)}`];
-const shadowsOf = ({ glow, shadow }: Settled): readonly string[] => [
-  ...haloOf(`0 0 ${px(glow.soft)} ${px(glow.far)}`, glow),
-  ...haloOf(`0 ${px(shadow.far)} ${px(shadow.soft)}`, shadow),
-];
+/**
+ * Those of a thing go around its side as well. A browser can't make one only higher. But it can move it down by half of a
+ * side, and make it larger all around by a quarter. So it's nowhere further off than that.
+ */
+const shadowsOf = ({ glow, shadow }: Settled, { thick = 0 }: Made): readonly string[] => {
+  const [down, more] = [thick / 2, thick / 4];
+  return [
+    ...haloOf(`0 ${px(down)} ${px(glow.soft)} ${px(glow.far + more)}`, glow),
+    ...haloOf(
+      `0 ${px(shadow.far + down)} ${px(shadow.soft)}${more > 0 ? ` ${px(more)}` : ""}`,
+      shadow,
+    ),
+  ];
+};
 /** The edge as a shadow inside, which takes no room. */
-const lineOf = (look: Full, { edge }: Settled): readonly string[] =>
+const lineOf = (look: Made, { edge }: Settled): readonly string[] =>
   look.line === 0 || isRun(edge) || seenOf(edge) === 0
     ? []
     : [`inset 0 0 0 ${px(look.line)} ${css(edge)}`];
-const pictureOf = (look: Full, { edge }: Settled): readonly string[] =>
+const pictureOf = (look: Made, { edge }: Settled): readonly string[] =>
   look.line > 0 && isRun(edge) ? [edgePicture(edge, look)] : [];
 
+/**
+ * What another kind of look has more in a state: shadows that lie before all others, whatever else a box says then, and what
+ * its `::after` says.
+ */
+export type More = (
+  way: Way,
+  state: Settled,
+) => readonly [shadows: readonly string[], says: readonly string[], after: readonly string[]];
 /** What a box needs to be drawn, and what of it can change. */
-interface Way {
-  readonly look: Full;
+export interface Way {
+  readonly look: Made;
+  readonly more: More;
   /** Its fill runs in one of its states. Then each of its three colors is a value that can glide. */
   readonly isRunning: boolean;
   /** Its edge lies over what scrolls in it, or over its picture. So another rule draws that. */
@@ -66,23 +88,27 @@ interface Way {
   readonly hasWords: boolean;
 }
 const RUNNING = ["--qd-from", "--qd-via", "--qd-to"] as const;
-function saysOf(state: Settled, { look, isRunning, isApart, hasWords }: Way): readonly string[] {
+export function saysOf(state: Settled, way: Way): readonly string[] {
+  const { look, isRunning, isApart, hasWords, more } = way;
   const { fill } = state;
+  const [before, others] = more(way, state);
   const pictures = isApart ? [] : pictureOf(look, state);
   const run = `linear-gradient(to ${isRun(fill) ? wayOf(fill) : "bottom"},${RUNNING.map((name) => `var(${name})`).join(",")})`;
   const colors = stopsOf(fill).map((color, k) => `${RUNNING[k]}:${color}`);
-  const shadows = [...(isApart ? [] : lineOf(look, state)), ...shadowsOf(state)];
+  const shadows = [...(isApart ? [] : lineOf(look, state)), ...before, ...shadowsOf(state, look)];
   const images = [...pictures, ...(isRunning ? [run] : [])];
   return [
     ...(isRunning ? colors : [`background-color:${css(flatOf(fill))}`]),
     `background-image:${images.join(",") || "none"}`,
     `box-shadow:${shadows.join(",") || "none"}`,
     ...(hasWords ? [`color:${css(state.ink)}`] : []),
+    ...others,
   ];
 }
 /** How long it takes to get to a state. */
 const taking = (ms: number): string => `transition-duration:${ms}ms`;
-const GLIDES = `transition:${["background-color", "box-shadow", "color", ...RUNNING].join(" 1ms,")} 1ms;transition-timing-function:cubic-bezier(.333,.667,.667,1)`;
+const glidingWith = (moves: readonly string[]): string =>
+  `transition:${["background-color", "box-shadow", "color", ...RUNNING, ...moves].join(" 1ms,")} 1ms;transition-timing-function:cubic-bezier(.333,.667,.667,1)`;
 
 /** A state that a box can be in, and when it is. */
 interface When {
@@ -101,8 +127,7 @@ function statesOf(cell: Cell, states: States): readonly When[] {
   }
   const { hover, press, both, on, off } = states;
   const [me, ms] = [isLive ? "" : "[data-press]", states.ms[1]];
-  // While somebody presses something in it, only that one is held down.
-  const held = `${me}:active${holdsUsed && !isLive ? ":not(:has(:active))" : ""}`;
+  const held = `${me}:active${holdsUsed && !isLive ? ITSELF : ""}`;
   // Whoever types into a field doesn't hold it down, and nobody chooses one.
   const isField = box.kind === "field" && !holds;
   return [
@@ -115,7 +140,7 @@ function statesOf(cell: Cell, states: States): readonly When[] {
 }
 const ON = "[aria-current],[aria-pressed=true],[aria-checked=true]";
 
-function boxRules(me: string, cell: Cell): string {
+const boxRules = (me: string, cell: Cell, more: More, gliding: string): string => {
   const { look, box, holds } = cell;
   const { states } = look;
   if (!states) {
@@ -128,14 +153,15 @@ function boxRules(me: string, cell: Cell): string {
   );
   const canShow = isFace(cell);
   const isApart = isScroller(cell) || canShow;
-  const way: Way = { look, isRunning, isApart, hasWords: !holds };
-  const glides = others.length > 0 && (hover ?? press) ? [GLIDES, taking(times[0])] : [];
+  const way: Way = { look, isRunning, isApart, hasWords: !holds, more };
+  const glides = others.length > 0 && (hover ?? press) ? [gliding, taking(times[0])] : [];
   const when = ({ is, state = rest, ms, needsMouse }: When): string => {
     const time = ms === undefined ? [] : [taking(ms)];
     // All of them ask for the same, so the last one counts.
+    const after = canShow ? edgeOf(look, state, true) : more(way, state)[2];
     const says =
       rule(`${me}:where(${is})`, [...saysOf(state, way), ...time]) +
-      (canShow ? rule(`${me}:where(${is})::after`, edgeOf(look, state, true)) : "");
+      rule(`${me}:where(${is})::after`, after);
     return needsMouse ? `@media(hover:hover){${says}}` : says;
   };
   // The edge of a picture glides along with its box. But when the picture comes, its fill is gone at once.
@@ -143,16 +169,16 @@ function boxRules(me: string, cell: Cell): string {
   const gone = along.length > 0 ? ["transition-property:box-shadow"] : [];
   return [
     rule(me, [...saysOf(rest, way), ...glides]),
-    rule(`${me}[data-picture=there]`, gone),
+    rule(`${me}${SHOWS}`, gone),
     isApart ? rule(`${me}::after`, [...edgeOf(look, rest), ...along]) : "",
     ...others.map(when),
     box.kind === "field" && !holds && hasOffInk(cell)
       ? rule(hintOf(`${me}${offOf(cell)}`, cell), [`color:${css(off.ink)}`])
       : "",
   ].join("");
-}
+};
 /** Only the edge of a box, over what lies in it. `isAnew` says that it had another one before. */
-const edgeOf = (look: Full, state: Settled, isAnew = false): readonly string[] => {
+const edgeOf = (look: Made, state: Settled, isAnew = false): readonly string[] => {
   const [[picture = "none"], [line = "none"]] = [pictureOf(look, state), lineOf(look, state)];
   return [
     ...(isAnew || picture !== "none" ? [`background:${picture}`] : []),
@@ -179,8 +205,13 @@ const KNOWN = [
   ),
   ".qd.still *{transition:none}",
 ].join("\n");
-export const CSS: Css = {
-  behind: (paper) => behindRule(paper),
-  box: boxRules,
-  before: KNOWN,
+/** `moves` is what else glides from one state of a box to another, beside its colors and shadows. */
+export const cssWith = (more: More, moves: readonly string[] = []): Css => {
+  const gliding = glidingWith(moves);
+  return {
+    behind: (paper) => behindRule(paper),
+    box: (me, cell) => boxRules(me, cell, more, gliding),
+    before: KNOWN,
+  };
 };
+export const CSS = cssWith(() => [[], [], []]);

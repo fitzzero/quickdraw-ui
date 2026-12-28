@@ -45,6 +45,8 @@ export class List {
   private given = NOTHING;
   /** The items that these have replaced. */
   private old: readonly Item[] = [];
+  /** They came with the last change of the page, and with no earlier one. */
+  private isFresh = false;
   private readonly items = new WeakMap<Part, Item>();
   constructor(cells: Cells, pitch = 0) {
     this.cells = cells;
@@ -80,6 +82,10 @@ export class List {
     const id = this.idOf(row);
     return !this.old.some((item) => idOf(item) === id);
   }
+  /** Whether the last change of the page has taken the item with this id out of here. It can stand in another list now. */
+  hasLost(id: Id): boolean {
+    return this.isFresh && this.numberOf(id) < 0 && this.old.some((item) => idOf(item) === id);
+  }
 
   /** Takes what `each` gave. Says which rows have to run: new ones, and those that show something else. */
   give(given = NOTHING): readonly Part[] {
@@ -88,7 +94,8 @@ export class List {
     const isShared = shared === before.shared;
     const last = items === before.items ? undefined : items.at(-1);
     this.hasNewEnd = last !== undefined && this.numberOf(idOf(last)) < 0;
-    this.old = given.items === before.items ? this.old : this.all;
+    this.isFresh = given.items !== before.items;
+    this.old = this.isFresh ? this.all : this.old;
     this.given = given;
     if (isShared && given.items === before.items) {
       return [];

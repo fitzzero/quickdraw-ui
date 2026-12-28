@@ -22,10 +22,11 @@ import type {
   More,
   Paper,
   Skin,
+  TouchLook,
   WholeLook,
 } from "#skin/skin";
 
-const flesh: Flesh = {
+export const flesh: Flesh = {
   ...{ settle, program: PROGRAM, css: CSS },
   newDresser: (paper) => new Tailor(paper),
   newChange: (from) => new Way(from),
@@ -36,18 +37,27 @@ const flesh: Flesh = {
 type Text<T> = T extends string | number ? `${T}` : never;
 type Missing<S extends string> = { readonly [M in S]: true };
 type Alone = readonly unknown[] | string | number | boolean | undefined;
-/** Words that a look says somewhere, although no look knows them. A variable would bring them in unseen. */
-type Foreign<L, W> = Strange<Exclude<keyof L, keyof W>> & {
-  readonly [K in keyof L]: K extends keyof W
-    ? L[K] extends Alone
-      ? unknown
-      : Foreign<L[K], Extract<W[K], object>>
-    : unknown;
-};
+/**
+ * Words that a look says somewhere, although no look knows them, or only another kind of look. A variable would bring them in
+ * unseen.
+ */
+type Foreign<L, W, Other> = Strange<Exclude<keyof L, keyof W>> &
+  Elsewhere<Extract<Said<L>, Other>> & {
+    readonly [K in keyof L]: K extends keyof W
+      ? L[K] extends Alone
+        ? unknown
+        : Foreign<L[K], Extract<W[K], object>, Other>
+      : unknown;
+  };
+/** What it says for sure. A look made of another one can have a word that it only may say. */
+type Said<L> = { readonly [K in keyof L]-?: undefined extends L[K] ? never : K }[keyof L];
+type Elsewhere<K> = [K] extends [never]
+  ? unknown
+  : Missing<`${Text<K>}: a flat look has no such word. Take dress from @fitzzero/quickdraw-ui/solid`>;
 type Strange<K> = [K] extends [never]
   ? unknown
   : Missing<
-      K extends keyof BoxLook
+      K extends keyof BoxLook | keyof TouchLook
         ? `${K}: only colors can be others here, or something would move`
         : K extends keyof Letters
           ? `${K}: it's about letters, so it belongs into words`
@@ -63,10 +73,13 @@ type Lost<L, D> = L extends { readonly boxes: infer B }
       };
     }
   : unknown;
-/** Where the compiler finds a word by itself that nobody knows, it falls back to `WholeLook`, and says so. */
-type Refused<L, D> = WholeLook extends L
+/**
+ * Everything that is wrong with a look for a drawing. `Other` are words for another kind of look. Where the compiler finds a
+ * word by itself that nobody knows, it falls back to `WholeLook`, and says so.
+ */
+export type Refused<L, D, Other = never> = WholeLook extends L
   ? unknown
-  : Foreign<L, WholeLook> &
+  : Foreign<L, WholeLook, Other> &
       Lost<L, D> &
       (L extends { readonly dark: infer N } ? { readonly dark: Lost<N, D> } : unknown);
 
@@ -74,14 +87,16 @@ type Refused<L, D> = WholeLook extends L
  * A look for this drawing: `export default dress(YourChats, { ... })`. A box in `boxes` is named as an arrow names it,
  * by as much of its address as it takes.
  */
-export function dress<D, const L extends WholeLook>(
+export const dress = <D, const L extends WholeLook>(
   drawing: Drawing<D>,
-  look: L & Refused<L, D>,
-): Skin {
-  const { name, words, names, paper, behind, dark, ...looks }: WholeLook = look;
+  look: L & Refused<L, D, "thick" | "rises" | "leans">,
+): Skin => dressBy(flesh, drawing, look);
+/** The same for whoever draws more than a flat look. */
+export function dressBy(by: Flesh, drawing: Drawing, look: WholeLook): Skin {
+  const { name, words, names, paper, behind, dark, ...looks } = look;
   const byDay = { ...looks, boxes: byPath(drawing, looks.boxes) };
   const skin: Skin = {
-    ...{ name, words, flesh, paper: paperOf(paper, behind) },
+    ...{ name, words, flesh: by, paper: paperOf(paper, behind) },
     ...(names && { names }),
     ...each(byDay, split),
   };

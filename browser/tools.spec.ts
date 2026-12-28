@@ -2,6 +2,7 @@
 // button, for one thing and for many.
 import { expect, type Page, test } from "playwright/test";
 import { Board, KEYS, type Tool } from "./board";
+import { photoOf } from "./pictures";
 
 type Point = readonly [x: number, y: number];
 const DESK = { width: 1280, height: 800 };
@@ -19,7 +20,7 @@ async function newIn(board: Board, before: string): Promise<string> {
   return lines.filter((line) => line !== "" && !before.includes(line)).join("");
 }
 const picture = (page: Page): Promise<Buffer> =>
-  page.screenshot({ style: ".tip, .bar { visibility: hidden }" });
+  photoOf(page, { style: ".tip, .bar { visibility: hidden }" });
 
 /** What a click makes in the free room of a page, and what a pull does. Of some of them one types what they say. */
 const MADE = [
