@@ -66,6 +66,18 @@ function nameOf(one: Element): string {
   return `${one.localName} "${words}"${row ? ` of ${row}` : ""}`;
 }
 
+/** Whoever listens finds one main title: the first one that is there, but for those in a row or in what lies on top. */
+function wrongTitle(): string {
+  const levelOf = (one: Element): string =>
+    one.getAttribute("aria-level") ?? one.localName.slice(1);
+  const all = [...document.querySelectorAll("h1,h2")].filter((one) => one.checkVisibility());
+  const mains = all.filter((one) => levelOf(one) === "1");
+  const first = all.find((one) => one.closest(".r,.o") === null);
+  return mains.length === (first ? 1 : 0) && mains[0] === first
+    ? ""
+    : `the main title is ${mains.map(nameOf).join(" and ") || "nowhere"}`;
+}
+
 class Walk {
   /** What has happened so far. */
   readonly story: string[] = [];
@@ -138,7 +150,7 @@ class Walk {
     const had = was !== document.body && !this.hasLetGo;
     const all = [
       ...[this.wrong, this.wrongAt(now, had), this.wrongAfter(now)],
-      ...[this.wrongBehind(now, wasOpen), this.wrongAbove()],
+      ...[this.wrongBehind(now, wasOpen), this.wrongAbove(), wrongTitle()],
     ];
     return all.find((one) => one !== "") ?? "";
   }
