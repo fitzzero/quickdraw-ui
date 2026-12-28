@@ -225,7 +225,7 @@ export async function partStill(browser: Browser, folder: string): Promise<void>
   await context.close();
 }
 
-/** One step of the walk that the lab has: where a message goes. */
+/** One step of the walk that the lab has: a message gets to the server. */
 export async function walkStill(browser: Browser, folder: string): Promise<void> {
   const context = await browser.newContext({
     ...{ viewport: { width: 1120, height: 600 }, deviceScaleFactor: 1.5, colorScheme: "light" },
@@ -233,10 +233,10 @@ export async function walkStill(browser: Browser, folder: string): Promise<void>
   });
   const page = await openCode(context, {
     html: readFileSync("demo/board/index.html", "utf8"),
-    code: `history.replaceState(null, "", "?walk&step=6");\n${readFileSync("demo/board/main.ts", "utf8")}`,
+    code: `history.replaceState(null, "", "?walk&step=4");\n${readFileSync("demo/board/main.ts", "utf8")}`,
     folder: "demo/board",
   });
-  await page.getByText("6 of 9", { exact: true }).waitFor();
+  await page.getByText("4 of 9", { exact: true }).waitFor();
   await page.waitForTimeout(600);
   save(await page.screenshot(), "walk", folder);
   await context.close();

@@ -47,8 +47,9 @@ const board = openBoard(element, {
 ```
 
 - **A step names boxes, and never places, sizes or times.** So the same walk works on a phone and on a desk, and whoever moves a box or gives it another name has nothing to do for the steps.
-- **`shows` is what appears with it:** a box with all that is in it, an arrow such as `"Save -> Done"` by the whole addresses of both, or a state such as `"Ada.List.empty"`. What no step shows is there from the beginning, and a page on which nothing is there yet waits for its first box. A dialog is open while the steps are about it.
-- **`looks` is what the view shows:** boxes, or `""` for the whole board. Without it, the view stays where it is, unless one couldn't see or read there what has just come.
+- **`shows` is what appears with it:** a box with all that is in it, an arrow such as `"Save -> Done"` by the whole addresses of both, or a state such as `"Ada.List.empty"`. What no step shows is there from the beginning, and a page on which nothing is there yet waits for its first box. A dialog is open while the steps are about it. An arrow comes with its boxes. One that a step names draws itself, once they are there.
+- **`looks` is what the view shows:** boxes, or `""` for the whole board. A single box on a page gets a ring. Without `looks`, the view stays where it is, unless one couldn't see or read there what has just come, or where a new arrow leads.
+- **A screen reader hears the words of a step,** and then what has come with it: "Now there: Door, service."
 - **`n` puts them in order.** A new one between two others gets a number between theirs.
 - **A step is a note beside the drawing,** as a sentence is. So it takes the same way to a server and to everybody else, an undo takes it back, and it's in what you keep.
 - **`step` opens the board at that one,** and the first one is 1. Without it the board opens as always. **`onStep`** hears at which one somebody is, and nothing once they are back on the board.
