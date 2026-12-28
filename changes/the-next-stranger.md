@@ -1,4 +1,0 @@
-- **A look says what a switch looks like while it's on.** `on: { fill, edge }` is for its track and its knob, as `on` is for a link, and `press` is for holding it down. Before, `press.fill` was the track of a switch that is on. A look without `on` stays as it was, but a switch that is off also shows `press` while somebody holds it down. A track can now have everything that a look says about a box: colors that run into each other, a shadow, light, and `hover`. The bones look the same as before.
-- **When a look says `pressed` or `ground`,** which are words of a skin, the compiler says what a look calls them.
-- **`docs/looks.md` has all words of a look,** and an example with a side for the night. `docs/code.md` says how an app with pages of its own takes a press on a link.
-- **bun and pnpm only download what an app needs of this package,** as npm does. Before, they also took our tests, demos and notes.
