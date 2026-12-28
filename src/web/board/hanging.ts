@@ -1,13 +1,17 @@
 // A box that hangs on a hand. The page below shows already where it would land. Where the box comes from, and what is to be done
 // in the end, only those know who carry it: `Carry` and `Bring`.
 import { type Laid, numberOf, rectOf } from "#board/lay";
-import { type Carry as Hung, type Reading, steady } from "#board/reading";
+import { type Carry, type Reading, steady } from "#board/reading";
 import type { Point, Rect } from "#board/rect";
 import { type Act, draftOf, type Ghost, type Over, type Tells } from "#web/board/act";
 import { inHand } from "#web/board/in-hand";
 import type { Sheet } from "#web/board/sheets";
 import { BoxSnapping, type Reach } from "#web/board/snap-box";
 import type { Surface } from "#web/board/surface";
+
+export type { Laid, Reading };
+/** Where a hand is on a page, and what hangs on it. Which box that is, only those know who carry it. */
+export type Hung = Omit<Carry, "box">;
 
 /** So near beside a page, a box still goes into it, in pixels of the window. */
 const NEAR = 34;
@@ -26,7 +30,7 @@ export abstract class Hanging implements Act {
   readonly held: Sheet | undefined;
   protected readonly surface: Surface;
   protected reading: Reading | undefined;
-  private at: Point;
+  protected at: Point;
   /** The same, but it doesn't tremble along. That decides where the box lands. */
   private calm: Point;
   private readonly snapping: BoxSnapping;
@@ -48,7 +52,7 @@ export abstract class Hanging implements Act {
   }
   abstract end(): void;
   /** What it means to let go of it here, on this page. */
-  protected abstract land(laid: Laid, carry: Omit<Hung, "box">): Reading | undefined;
+  protected abstract land(laid: Laid, hung: Hung): Reading | undefined;
   /** What else looks different then. */
   protected abstract beside(page: string, reading: Reading): readonly Ghost[];
   /** What others hear of it. */

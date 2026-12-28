@@ -1,74 +1,74 @@
 // Somebody takes a look of a part and puts it into a page. From then on, that page shows the part, always in this state. A hand
 // carries it like any other box: as if it came from a page that only this hand knows. A box that shows the part already is
 // only in another state then, and no second one comes beside it.
-import type { Change } from "#bones/act";
-import { around, entryAt, find, isIn, join, nameIn } from "#bones/address";
-import { change } from "#bones/change";
-import { type Box, type Facts, isSame, packedStates, type Tree } from "#bones/tree";
+import { entryAt, find } from "#bones/address";
+import type { Box } from "#bones/tree";
 import { drop } from "#board/drop";
-import { freeName } from "#board/fit";
+import type { Search } from "#board/land";
 import { type Laid, pathOf, rectOf } from "#board/lay";
+import { bestFor, type Rail, railOn, searchFor } from "#board/rail";
 import { type Carry, plainly, type Reading } from "#board/reading";
-import { holds, type Point } from "#board/rect";
-import type { Look } from "#lab/looks";
+import { center, holds, type Point } from "#board/rect";
+import { canShow, forAll, handWith, showsAs, statesOf, type Taken } from "#board/taken";
 
-/** What somebody takes: this part, as one sees it in this look. */
-export interface Taken {
-  readonly part: string;
-  readonly look: Pick<Look, "states">;
-}
-/** A drawing with one page more, and the address of the box in there. */
-export interface InHand {
-  readonly tree: Tree;
-  readonly path: string;
-}
-/** The usual look needs no word. And for what lies on top in a look, there is none. */
-const statesOf = ({ look: { states } }: Taken): Facts["as"] =>
-  packedStates([...states.values()].flatMap(({ is }) => is ?? []));
+/** Where it goes on one page, as that page is now. */
+export class Bringing {
+  private readonly laid: Laid;
+  private readonly taken: Taken;
+  /** For each side of the page, what is known about a sidebar or a bar there. */
+  private readonly sides = new Map<string, { search?: Search; found?: Reading | undefined }>();
+  private readonly canGo: boolean;
 
-export function handWith(tree: Tree, taken: Taken): InHand {
-  const page = freeName("Hand", tree.boxes);
-  const as = statesOf(taken);
-  const box: Box = {
-    ...{ name: nameIn(taken.part), same: taken.part },
-    ...(as !== undefined && { as }),
-  };
-  return {
-    tree: { ...tree, boxes: [...tree.boxes, { name: page, kind: "screen", inside: [box] }] },
-    path: join(page, box.name),
-  };
-}
-/** The same changes for everybody else. For them it's a new box, and it was never anywhere. */
-function forAll({ tree, path }: InHand, changes: readonly Change[]): readonly Change[] {
-  const hand = around(path);
-  const all: Change[] = [];
-  let [now, at] = [tree, path];
-  for (const one of changes) {
-    const box = entryAt(now, at)?.box;
-    if (one.do === "move" && one.box === at && box) {
-      const { into = "", place } = one;
-      all.push({ do: "add", into, box, ...(place && { place }) });
-      at = join(into, box.name);
-    } else if (one.do === "rename" && one.box === at && isIn(at, hand)) {
-      // It has got its name on the way.
-      at = join(hand, one.name);
-    } else {
-      all.push(one);
+  constructor(laid: Laid, taken: Taken) {
+    [this.laid, this.taken] = [laid, taken];
+    this.canGo = canShow(laid.tree, laid.page.screen, taken);
+  }
+  /**
+   * What it means to let go of it here, and the changes for that. A sidebar can take longer than a hand wants to wait. So it says
+   * "later" as soon as `isLate` does, and goes on from there the next time.
+   */
+  at(carry: Omit<Carry, "box">, isLate = (): boolean => false): Reading | "later" | undefined {
+    const { laid, taken } = this;
+    const rail = railOn(laid, carry.rect);
+    // A sidebar covers its side, wherever in it the hand is.
+    const there =
+      showing(laid, taken.part, carry.at) ??
+      (rail && showing(laid, taken.part, [center(rail.rect, 0), center(rail.rect, 1)]));
+    if (there !== undefined) {
+      return plainly(laid, "inside", showsAs(laid.tree, there, statesOf(taken)), there);
     }
-    now = change(now, [one]).tree;
+    if (!this.canGo) {
+      return undefined;
+    }
+    const held = handWith(laid.tree, taken);
+    if (rail) {
+      return this.beside(rail, entryAt(held.tree, held.path)?.box, carry.slack, isLate);
+    }
+    const reading = drop({ ...laid, tree: held.tree }, { ...carry, box: held.path });
+    return reading && { ...reading, changes: forAll(held, reading.changes) };
   }
-  return all;
-}
-
-/** What it means to let go of it here, and the changes for that. */
-export function bringTo(laid: Laid, taken: Taken, carry: Omit<Carry, "box">): Reading | undefined {
-  const there = showing(laid, taken.part, carry.at);
-  if (there !== undefined) {
-    return plainly(laid, "inside", showsAs(laid.tree, there, statesOf(taken)), there);
+  private beside(
+    rail: Rail,
+    box: Box | undefined,
+    slack: number,
+    isLate: () => boolean,
+  ): Reading | "later" | undefined {
+    if (!box) {
+      return undefined;
+    }
+    const { laid, sides } = this;
+    const known = sides.get(rail.side) ?? { search: searchFor(laid, rail, box, slack) };
+    sides.set(rail.side, known);
+    const landings = known.search?.go(isLate);
+    if (known.search && !landings) {
+      return "later";
+    }
+    if (landings) {
+      known.found = bestFor(laid, rail, box, landings);
+      delete known.search;
+    }
+    return known.found;
   }
-  const held = handWith(laid.tree, taken);
-  const reading = drop({ ...laid, tree: held.tree }, { ...carry, box: held.path });
-  return reading && { ...reading, changes: forAll(held, reading.changes) };
 }
 /** The box below the hand that shows this part, also through another one. */
 function showing({ tree, page, part }: Laid, name: string, hand: Point): string | undefined {
@@ -82,17 +82,4 @@ function showing({ tree, page, part }: Laid, name: string, hand: Point): string 
       return box !== undefined && isIt(box);
     })
     .at(-1);
-}
-/** One always sees the part in these states there from now on. Without any, the app says it again. */
-export function showsAs(tree: Tree, path: string, as: Facts["as"]): readonly Change[] {
-  if (isSame(entryAt(tree, path)?.box.as, as)) {
-    return [];
-  }
-  return [
-    {
-      do: "set",
-      box: path,
-      ...(as === undefined ? { facts: {}, not: ["as"] } : { facts: { as } }),
-    },
-  ];
 }

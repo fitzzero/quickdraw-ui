@@ -72,6 +72,14 @@ const TAPS: readonly Hint[] = [
   ["Pull", "draws a frame around them"],
 ];
 const MORE: readonly Hint[] = [["Shift", "one more, or one less"]];
+/** What a mouse does with a look of a part, while it's over one. Whoever can't draw can only look at it. */
+function forLook({ library, canDraw }: Surface): readonly Hint[] {
+  const all: readonly Hint[] = [
+    ["Click", "shows it in the part"],
+    ["Pull", "puts it into a page"],
+  ];
+  return library?.hovered ? all.slice(0, canDraw ? 2 : 1) : [];
+}
 /**
  * The line below the tools. Whoever has one thing selected needs no words for that, unless they have begun to pull something.
  * And without a keyboard, nobody has Shift.
@@ -89,5 +97,7 @@ export function hintsOf(surface: Surface): readonly Hint[] {
     return isAdding ? TAPS : [];
   }
   const isEmpty = sheets.all.length + sentences.all.length === 0;
-  return several.length > 0 ? MORE : selected === undefined && !isEmpty ? tools.now.hints : [];
+  const usual = selected === undefined && !isEmpty ? tools.now.hints : [];
+  const own = several.length > 0 ? MORE : forLook(surface);
+  return own.length > 0 ? own : usual;
 }

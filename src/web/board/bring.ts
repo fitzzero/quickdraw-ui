@@ -1,27 +1,39 @@
 // A hand takes a look of a part, which stands beside it, into a page. There, the part is always in that state from then on. The
 // look itself stays where it is.
-import { bringTo, handWith, type Taken } from "#board/bring";
-import type { Laid } from "#board/lay";
-import type { Carry as Hung, Reading } from "#board/reading";
+import { Bringing } from "#board/bring";
+import { handWith, type Taken } from "#board/taken";
 import type { Point } from "#board/rect";
 import type { Act, Follow, Ghost } from "#web/board/act";
 import { fills, FINGER, type Reach } from "#web/board/aim";
-import { type From, Hanging } from "#web/board/hanging";
+import { type From, Hanging, type Hung, type Laid, type Reading } from "#web/board/hanging";
 import type { Picture } from "#web/board/picture";
 import type { Press } from "#web/board/press";
 import type { Surface } from "#web/board/surface";
+
+/** So many milliseconds of a picture may go by with looking for a place. */
+const LONG = 3.5;
 
 class Bring extends Hanging {
   /** It's a new one, so nobody has to wait for anything meanwhile. */
   protected readonly box = undefined;
   private taken: Taken;
+  /** What is known about the page below the hand. */
+  private known: { readonly laid: Laid; readonly bringing: Bringing } | undefined;
+  isBusy = false;
+  private isEnding = false;
 
   constructor(surface: Surface, picture: Picture, from: Point, reach: Reach) {
     super(surface, inFront(picture, from), from, reach);
     this.taken = { part: picture.name, look: picture.look };
   }
-  protected land(laid: Laid, carry: Omit<Hung, "box">): Reading | undefined {
-    return bringTo(laid, this.taken, carry);
+  protected land(laid: Laid, hung: Hung): Reading | undefined {
+    if (this.known?.laid !== laid) {
+      this.known = { laid, bringing: new Bringing(laid, this.taken) };
+    }
+    const until = this.isEnding ? Number.POSITIVE_INFINITY : performance.now() + LONG;
+    const reading = this.known.bringing.at(hung, () => performance.now() > until);
+    this.isBusy = reading === "later";
+    return reading === "later" ? undefined : reading;
   }
   protected beside(): readonly Ghost[] {
     return [];
@@ -31,6 +43,10 @@ class Bring extends Hanging {
     this.taken = { part: to(part), look };
   }
   end(): void {
+    if (this.isBusy) {
+      this.isEnding = true;
+      this.move(this.at);
+    }
     const { surface, reading, taken } = this;
     if (!surface.has(taken.part)) {
       surface.lose(taken.part);
@@ -52,7 +68,8 @@ export function bring({ look, target, at, reach }: Press, surface: Surface): Act
     return undefined;
   }
   // For a finger, one that is small or fills the window is as good as free ground. It has to push the board somewhere.
-  const isSmall = rect.wide * surface.view.zoom < reach.least.wide * 2;
+  const { zoom } = surface.view;
+  const isSmall = rect.wide * zoom < reach.least.wide || rect.high * zoom < reach.least.high;
   const isGround = reach === FINGER && (isSmall || fills(surface, rect));
   return isGround ? undefined : new Bring(surface, look, surface.pointAt(at), reach);
 }

@@ -4,7 +4,7 @@ import { entryAt } from "#bones/address";
 import { insteadOf } from "#bones/shown-as";
 import { asOf, isSame, packedStates } from "#bones/tree";
 import { statesAround } from "#board/about";
-import { showsAs } from "#board/bring";
+import { showsAs } from "#board/taken";
 import { wordFor } from "#board/labels";
 import type { Laid } from "#board/lay";
 import { alwaysThere, stateNamed } from "#board/states";

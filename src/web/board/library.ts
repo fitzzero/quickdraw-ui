@@ -195,9 +195,14 @@ export class Library {
     return this.all.find(({ rect }) => rect && holds(rect, point));
   }
   hover(picture: Picture | undefined): void {
-    if (picture !== this.hovered) {
+    const { hovered, surface } = this;
+    if (picture !== hovered) {
       this.hovered = picture;
-      this.surface.ears.wake();
+      surface.ears.wake();
+    }
+    if (!picture !== !hovered) {
+      // The line below the tools says what one can do with it.
+      surface.ears.refresh();
     }
   }
   /**
