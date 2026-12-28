@@ -21,7 +21,7 @@ import {
   type State,
   type Talk,
 } from "./talk";
-import { expectSame } from "./pictures";
+import { expectSame, photoOf } from "./pictures";
 
 /** So long it takes, in milliseconds, and so long it is from one picture to the next. And the server takes that long. */
 const [TAKES, FRAME, ANSWERS] = [240, 16, 700];
@@ -138,7 +138,7 @@ test("a new one comes in at the end, and all others glide up by its height", asy
   // All but its edge: around that, one sees the new one behind it.
   const top = (await messages(page).boundingBox())?.y ?? 0;
   const lookAt = ({ y, high }: Place): Promise<Buffer> =>
-    page.screenshot({ clip: { x: 36, y: top + y + 10, width: 300, height: high - 32 } });
+    photoOf(page, { clip: { x: 36, y: top + y + 10, width: 300, height: high - 32 } });
   const [, says = ""] = Object.keys(before).slice(-3);
   const looks = await lookAt(before[says] as Place);
   await change(page, -1, 0, { id: 2000, who: "Ada", says: `New one. ${WORDS}` });
@@ -179,7 +179,7 @@ async function lookAbove(page: Page, says: string): Promise<() => Promise<Buffer
   const { y: top = 0 } = (await messages(page).boundingBox()) ?? {};
   const words = await messages(page).getByText(says).boundingBox();
   const height = (words?.y ?? 0) + (words?.height ?? 0) - top;
-  return () => page.screenshot({ clip: { x: 0, y: top, width: 390, height: Math.floor(height) } });
+  return () => photoOf(page, { clip: { x: 0, y: top, width: 390, height: Math.floor(height) } });
 }
 /** Whether it still waits for the server, by the line below it. */
 const isComing = (page: Page): Promise<boolean> => messages(page).getByText("Sending…").isVisible();
@@ -258,7 +258,7 @@ test("somebody sends one from far up, and is at the end at once, where only that
   const { y = 0, high = 0 } = start["I bring the "] ?? {};
   const top = (await messages(page).boundingBox())?.y ?? 0;
   const look = (from: number, height: number): Promise<Buffer> =>
-    page.screenshot({ clip: { x: 0, y: top + from, width: 390, height } });
+    photoOf(page, { clip: { x: 0, y: top + from, width: 390, height } });
   await page.clock.runFor(FRAME);
   const [others, fresh] = [await look(0, Math.floor(y)), await look(y, high)];
   await page.clock.runFor(TAKES + 50);
@@ -279,7 +279,7 @@ test("somebody types new lines while others glide, and those go on from where on
   const [, says = ""] = Object.keys(await placesIn(page)).slice(-3);
   const top = (await messages(page).boundingBox())?.y ?? 0;
   const lookAt = ({ y, high }: Place): Promise<Buffer> =>
-    page.screenshot({ clip: { x: 36, y: top + y + 10, width: 300, height: high - 32 } });
+    photoOf(page, { clip: { x: 36, y: top + y + 10, width: 300, height: high - 32 } });
   const looks = await lookAt((await others())[says] as Place);
   await draft(page).focus();
   await change(page, -1, 0, { id: 2000, who: "Ada", says: `New one. ${WORDS}` });

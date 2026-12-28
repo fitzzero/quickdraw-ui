@@ -92,4 +92,8 @@ it("says how far one can see something of a box", () => {
   expect(reach({ shadow: { far: 6, soft: 14, strong: 0 } })).toBe(0);
   const hover = { glow: { far: 2, soft: 20, strong: 1 }, light: 0xff };
   expect(reach({ shadow: { far: 6, soft: 14, strong: 1 }, hover })).toBe(33);
+  // All of that goes around its side as well, and along when it comes toward the hand.
+  const comes = { shadow: { far: 6, soft: 14, strong: 0.5 }, thick: 5, hover: { rises: 4 } };
+  expect(reach(comes)).toBe(37);
+  expect(reach({ fill: 0xff, press: { rises: -3 } })).toBe(0);
 });

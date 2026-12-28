@@ -1,7 +1,7 @@
 // What a box can look like, such as filled, loading and empty, and lists that look like lists.
 import { expect, type Page, test } from "playwright/test";
 import { Board } from "./board";
-import { expectSame } from "./pictures";
+import { expectSame, photoOf } from "./pictures";
 
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 780 };
@@ -46,7 +46,7 @@ const pictureOf = (
 ): Promise<Buffer> => {
   const [left, top] = [Math.round(x), Math.round(y)];
   const clip = { x: left, y: top, width: Math.round(wide), height: Math.round(high) };
-  return page.screenshot({ clip });
+  return photoOf(page, { clip });
 };
 
 for (const hand of ["mouse", "finger"] as const) {

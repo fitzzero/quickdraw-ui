@@ -31,10 +31,13 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper): Full {
     const said: StateLook = Object.assign({}, ...all);
     const { fill = 0, edge = 0 } = said;
     const own = flatOf(line > 0 && seenOf(flatOf(edge)) > 0 ? edge : fill);
+    const { rises, leans } = said as TouchLook;
     return {
       ...{ fill, edge, ink: said.ink ?? ink },
       shadow: shineOf(said.shadow, paper.shadow ?? 0),
       glow: shineOf(said.glow, said.light ?? own),
+      ...(rises !== undefined && { rises }),
+      ...(leans !== undefined && { leans }),
     };
   };
   const rest: StateLook = Object.assign(
@@ -61,18 +64,19 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper): Full {
     ...full,
     pressed: flatOf((states.press ?? states.rest).fill),
     ...{ off: flat(states.off), on: flat(states.on), states },
-    reach: reachOf(states),
+    reach: reachOf(states, full.thick),
   };
 }
 const flat = ({ fill, edge, ink }: Settled): Off => ({
   ...{ fill: flatOf(fill), edge: flatOf(edge), ink },
 });
-/** So far one can see something of it around the box, in any state. */
-const reachOf = ({ rest, off, on, hover, press, both }: States): number => {
+/** So far one can see something of it around the box, in any state. Its shadow and its light go around its side as well. */
+const reachOf = ({ rest, off, on, hover, press, both }: States, thick = 0): number => {
   const halos = [rest, off, on, hover, press, both].flatMap((one) =>
     one ? [one.shadow, one.glow] : [],
   );
-  return Math.max(...halos.map(({ far, soft, ink }) => (seenOf(ink) > 0 ? endOf(far, soft) : 0)));
+  const around = halos.map(({ far, soft, ink }) => (seenOf(ink) > 0 ? endOf(far, soft) : 0));
+  return Math.max(...around) + thick + Math.max(0, hover?.rises ?? 0);
 };
 /** What it always says, and not only for a while. */
 const restOf = ({ fill, edge, light, shadow, glow }: StateLook): StateLook => ({

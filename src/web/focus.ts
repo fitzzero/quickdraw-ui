@@ -93,13 +93,17 @@ export function isMarked(element: Element): boolean {
   const marked = "getSelection" in home ? home.getSelection() : document.getSelection();
   return marked?.isCollapsed === false && marked.containsNode(element, true);
 }
+/** Whether a browser shows something in an element, or around it, that it always draws itself: the focus, or marked words. */
+export const hasMarks = (element: Element): boolean =>
+  element.matches(":focus-within") || isMarked(element);
 /**
  * Puts an element before another one, or at the end. Newer browsers can do that without taking the focus away. But Chrome
  * then scrolls to where the focus is now, and nobody has asked for that. So everything around it goes back at once.
  */
 export function moveBefore(home: Element, element: Element, next: Element | null): void {
   if ("moveBefore" in home && element.isConnected && home.isConnected) {
-    const goBack = element.matches(":focus-within") ? keepScrolled(home) : undefined;
+    const isIn = element.matches(":focus-within");
+    const goBack = isIn ? keepScrolled(element.querySelector(":focus") ?? element) : undefined;
     (home.moveBefore as (element: Element, next: Element | null) => void)(element, next);
     goBack?.();
   } else {

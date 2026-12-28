@@ -102,9 +102,6 @@ export class Stands {
   }
   /** Brings everything to its place. */
   settle(twin: Twin, seen?: number): void {
-    if (!twin.part.list.hasStanding && !this.isAny) {
-      return;
-    }
     this.forget();
     // With other colors, the page begins anew. So it may have forgotten the rows.
     this.choose(twin);

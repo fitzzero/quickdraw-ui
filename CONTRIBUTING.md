@@ -30,6 +30,7 @@
 | `src/board`     | One board, many hands: where a box lands, whose stroke comes first, and a line that breaks.  |
 | `src/skin`      | How things look: one typed object, in the light and in the dark. `bones` come in five inks.  |
 | `src/flesh`     | What goes beyond flat colors: runs, shadows, light, and the way from one look to another.    |
+| `src/solid`     | Things that one can press: their side, and how they come toward a hand, lean and give way.   |
 | `src/engine`    | The engine: a screen's state, where everything stands, and which shapes that makes.          |
 | `src/twin`      | A page as HTML and CSS: there first, and later see-through on top. And one without code.     |
 | `src/lab`       | Which parts and pages an app has, and what each can look like. An agent gets it as text.     |

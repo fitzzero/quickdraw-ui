@@ -121,7 +121,7 @@ export default dress(YourChats, {
 Where several of them fit a box, the one further down in this list counts, word by word. Three things are easy to miss:
 
 - **`over` and `inOver` leave alone what one can press.** So a button looks the same inside of a dialog.
-- **A button that holds others, such as `User`, only takes the colors of `button`,** with its shadow and its light. Its room and its corners come from `row`, or from its own line in `boxes`.
+- **A button that holds others, such as `User`, only takes the colors of `button`,** with its shadow and its light. Its room, its corners and how thick it is come from `row`, or from its own line in `boxes`.
 - **A `picture` with a `fill` needs an `ink` as well.** Until a picture has come, and for whoever has none, its box shows a letter in that color. Once the picture is there, the `fill` is gone, also where one sees through the picture. The edge lies on it.
 
 ## What it says about a box
@@ -139,9 +139,10 @@ All sizes are pixels. A color is `0xRRGGBBAA`. The last two digits say how much 
 - **`moves`** is for one of many: in so many milliseconds it glides to its new place when its list changes, or fades in or out when it comes or goes. Without it, that's `240`, and with `0` all of it is at once. In `many` it's for all lists, and in `boxes` for those of one.
 - **`crossed: true`** draws a cross from corner to corner, for a picture that isn't there yet.
 - **`hover` and `press`** say what is different while the mouse is on it, and while somebody holds it down: `fill`, `edge`, `ink`, `shadow`, `glow` or `light`. With `ms`, it takes so many milliseconds.
+- **`thick`** makes a thing of a box: one sees so many pixels of its side, below its lower edge. Leave that much room there. In `hover` and `press`, **`rises`** says how many pixels it comes toward the hand, or goes into the page with a number below zero, and **`leans`** by how many degrees at most it leans toward the mouse. All that is in it goes along. For these three words, take `dress` from `@fitzzero/quickdraw-ui/solid`.
 - **`on` and `off`** say the same for the place one is at, such as the link "Chats", and for what nobody can use right now, such as "Create" without a name.
 
-In `dark`, only `fill`, `edge`, `ink` and `light` can be others, also inside of `hover`, `press`, `on` and `off`. So nothing moves when it gets dark, and nothing moves below the mouse.
+In `dark`, only `fill`, `edge`, `ink` and `light` can be others, also inside of `hover`, `press`, `on` and `off`. So nothing moves when it gets dark. And no box gets another size or place below the mouse: whatever `rises` only looks nearer.
 
 ## The boxes
 
@@ -220,4 +221,4 @@ First the compiler reads it. It refuses a word that no look has, such as `hidden
 - **The drawing has the last word about some sizes.** A chat is 72 high, whatever is in it, and its words begin at the top. Lines of 22 and 18, a `gap` of 2 and a `pad` of 15 fill that exactly.
 - **On a phone, larger words need more lines.** A chat is 108 high then, and a long name takes two of them. It fits with narrow letters, or with little `pad`.
 - **An edge goes all around a box.** For one line below it, take a shadow that isn't soft: `{ far: 1, soft: 0, strong: 0.15 }`.
-- **Whatever scrolls cuts off what reaches out of it,** light and shadows, too. That's `Main` and `Places`, so give `Main` some `pad`.
+- **Whatever scrolls cuts off what reaches out of it,** light, shadows and sides, too. That's `Main` and `Places`, so give `Main` some `pad`.

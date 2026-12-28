@@ -2,7 +2,7 @@
 // that is the same, whoever draws the page.
 import { expect, type Page, test } from "playwright/test";
 import { drawnBy, flip, openPage } from "./pages";
-import { expectSame } from "./pictures";
+import { expectSame, photoOf } from "./pictures";
 
 const KEY = "chats/Chats";
 const button = (page: Page, name: string): ReturnType<Page["locator"]> =>
@@ -17,10 +17,10 @@ test.beforeEach(async ({ page }) => {
 /** A picture of what the engine draws, one of what the browser does, and the engine draws again. */
 async function both(page: Page): Promise<{ engine: Buffer; html: Buffer }> {
   await page.evaluate(() => new Promise(requestAnimationFrame));
-  const engine = await page.screenshot({ caret: "hide" });
+  const engine = await photoOf(page, { caret: "hide" });
   await flip(page);
   await drawnBy(page, "HTML");
-  const html = await page.screenshot({ caret: "hide" });
+  const html = await photoOf(page, { caret: "hide" });
   await flip(page);
   await drawnBy(page, "Engine");
   return { engine, html };

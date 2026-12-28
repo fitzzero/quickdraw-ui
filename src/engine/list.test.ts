@@ -439,3 +439,20 @@ it("shows two items with the same id in a long list, too, and never throws", () 
     reader.check();
   }
 });
+
+it("knows which items the last change has taken out of it, and only that one", () => {
+  const { list, give } = listOf();
+  const all = [ada, ben, cleo];
+  give(each(all, ChatRow));
+  expect(all.map(({ id }) => list.hasLost(id))).toEqual([false, false, false]);
+  const others = [ada, cleo];
+  give(each(others, ChatRow));
+  expect(all.map(({ id }) => list.hasLost(id))).toEqual([false, true, false]);
+  // Nobody has ever been in there with this id.
+  expect(list.hasLost(4)).toBe(false);
+  // The page has changed once more, and nothing in here. So whoever comes to another list now is new there.
+  give(each(others, ChatRow));
+  expect(list.hasLost(2)).toBe(false);
+  give();
+  expect(all.map(({ id }) => list.hasLost(id))).toEqual([true, false, true]);
+});

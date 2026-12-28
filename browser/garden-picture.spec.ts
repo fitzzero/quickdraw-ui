@@ -3,11 +3,15 @@
 import { write } from "@fitzzero/quickdraw-ui/twin";
 import { expect, test } from "playwright/test";
 import { chatsWith } from "../demo/garden/screen";
+import { look as Things } from "../demo/things/look";
+import { repairsWith } from "../demo/things/screen";
 import Quickdraw from "../garden/quickdraw";
 import {
   arrive,
   type Asked,
+  drawnNow,
   expectBoth,
+  expectSoon,
   goTo,
   hasNight,
   type Hatched,
@@ -105,6 +109,8 @@ test("the engine knows of a mouse that has rested on a box since before it was t
     await route.continue();
   });
   await page.setViewportSize(SIZES.desk);
+  // Otherwise, the box would come up below the mouse. Without the engine, nothing does.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/garden/index.html?look=quickdraw", { waitUntil: "commit" });
   const app = page.locator("#app");
   const box = app.getByRole("button", { name: /^Harbour picnic 3/ });
@@ -114,4 +120,34 @@ test("the engine knows of a mouse that has rested on a box since before it was t
   await expect(app.locator("canvas")).toBeVisible();
   await expectFaces(page);
   await expectBoth(page, info, box);
+});
+
+test("nothing jumps in when the engine takes over a page that a build has written", async ({
+  page,
+}, info) => {
+  const shop = repairsWith(12);
+  const { head, body } = write(
+    shop.show(shop.start(), () => undefined),
+    Things,
+  );
+  // First the page alone, as one sees it until our code is there. Then the same with our code.
+  let hasCode = false;
+  await page.route("**/things/index.html*", async (route) => {
+    const response = await route.fetch();
+    const html = (await response.text())
+      .replace("</head>", `${head}</head>`)
+      .replace('<div id="app"></div>', `<div id="app" class="qd">${body}</div>`)
+      .replace(/<script type="module".*<\/script>/, (code) => (hasCode ? code : ""));
+    await route.fulfill({ response, body: html });
+  });
+  await page.setViewportSize({ width: 390, height: 700 });
+  const address = "/things/index.html?count=12";
+  await page.goto(address);
+  const written = await drawnNow(page, () => page.screenshot());
+  // The button above, and a row with its button at least six times.
+  expect(written.sides.length).toBeGreaterThan(12);
+  hasCode = true;
+  await page.goto(address);
+  await expect(page.locator("#app canvas")).toBeVisible();
+  await expectSoon(page, info, written);
 });
