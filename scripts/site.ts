@@ -1,12 +1,21 @@
 // The public page, https://fitzzero.github.io/quickdraw-ui/: what `bun run dev` shows, as files that any server can hand
-// out, also from a folder of its own. It goes into site/, or into the folder that one names: bun run site /tmp/site
+// out, also from a folder of its own. It goes into site/, or into a new or empty folder that one names: bun run site /tmp/site
 // `.github/workflows/pages.yml` sends it out with each release.
-import { cpSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import {
+  cpSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { extname, join, resolve } from "node:path";
 import { build } from "esbuild";
 
 const FROM = "demo";
-const to = process.argv[2] ?? "site";
+const OWN = "site";
+const to = process.argv[2] ?? OWN;
 
 /** The release at the top of the log. Between two of them, new lines stand in changes/, so that's the one before. */
 function versionIn(log: string): string {
@@ -38,7 +47,13 @@ const strip = (version: string): string => `
     <footer>quickdraw-ui ${version}</footer>
   </body>`;
 
-rmSync(to, { recursive: true, force: true });
+// Only site/ is ours to empty. In any other folder, everything is somebody's.
+if (resolve(to) === resolve(OWN)) {
+  rmSync(OWN, { recursive: true, force: true });
+} else if (existsSync(to) && !(statSync(to).isDirectory() && readdirSync(to).length === 0)) {
+  console.error(`${to} isn't an empty folder, so nothing was done. Name a new or an empty one.`);
+  process.exit(1);
+}
 // Each page is one file with all of its code. In shared pieces, a board that was open during a release would ask for one that
 // isn't there any more.
 const { metafile } = await build({
