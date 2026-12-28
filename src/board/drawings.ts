@@ -1,5 +1,6 @@
 // For tests only: drawings with any boxes at all, whether that makes sense or not.
 import type { Change } from "#bones/act";
+import { nameIn } from "#bones/address";
 import { change } from "#bones/change";
 import { resolve } from "#bones/resolve";
 import { type Box, entries, type Facts, KINDS, PLACES, SIDES, type Tree } from "#bones/tree";
@@ -54,7 +55,9 @@ export function withSame(dice: Dice, tree: Tree): Tree {
       { near: [{ side: dice.pick(SIDES), to: any(now) }] },
     ] as readonly Facts[];
     const facts = Object.assign({}, ...some.filter(() => dice.next() < 0.12)) as Facts;
-    const box = { name: `Same ${k}`, same: any(now), ...facts };
+    const same = any(now);
+    // Many are called like the box that they show, as whoever makes a part leaves one behind.
+    const box = { name: dice.next() < 0.4 ? nameIn(same) : `Same ${k}`, same, ...facts };
     add({ do: "add", ...(dice.next() < 0.6 && { into: any(now) }), box });
   }
   for (let k = 0; k < 12; k++) {

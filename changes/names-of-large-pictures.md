@@ -1,1 +1,0 @@
-- **A large picture says its name, also when nobody has given it a width.** One that takes the rest, or is high enough, only showed its cross, because it counted as an icon. It's the same on a board and in a page whose skin shows names.

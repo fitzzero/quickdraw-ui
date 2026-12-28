@@ -1,1 +1,0 @@
-- **On a board, a row that nobody drew only goes when nothing lies on it.** When a box went and only one was left in its row, the changes that clear the row away could ask for something that can't be, where another box lay on that row or the one left was in the middle of both directions. Then a part of them was refused.

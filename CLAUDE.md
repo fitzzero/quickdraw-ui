@@ -9,12 +9,13 @@ One language for drawing an interface, and one engine that runs the drawing on t
 ```bash
 bun install
 bun run dev            # the lab on http://localhost:3061: all that is drawn here, in all its looks
-bun run check          # the five below, as CI runs them
+bun run check          # the six below, as CI runs them
 bun run format:check   # `bun run format` puts it right
 bun run lint
 bun run typecheck      # once for everything, once for the shared files without a browser
 bun run test
 bun run size           # what an app downloads for each part, since `dev` and against its budget
+bun run site           # the public page into site/: the same demos, as files. A release sends it out
 
 bun run look office    # what is still wrong with a look in garden/, and pictures of it
 

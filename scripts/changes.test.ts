@@ -79,6 +79,14 @@ The newest first.
   );
 });
 
+it("says nothing twice, in the log or in the files that wait for it", () => {
+  const waiting = readdirSync("changes").filter((name) => name !== "README.md");
+  const texts = ["CHANGELOG.md", ...waiting.map((name) => `changes/${name}`)];
+  const lines = texts.flatMap((path) => readFileSync(path, "utf8").split("\n"));
+  const says = lines.filter((line) => line.startsWith("- "));
+  expect(says.filter((line, k) => says.indexOf(line) !== k)).toEqual([]);
+});
+
 it("asks which release it is when nobody says so", () => {
   git(["checkout", "--quiet", "-b", "dev"]);
   write("changes/bars.md", "- **Bars.**\n");

@@ -13,7 +13,13 @@
 
 ## Try it
 
-You need [Node](https://nodejs.org) 24 or later, and [bun](https://bun.sh).
+In your browser, with nothing to install:
+
+- **[A board](https://fitzzero.github.io/quickdraw-ui/board/)** to draw on. Choose the page, pull one, and put boxes in it. What you draw stays in your browser.
+- **[The garden](https://fitzzero.github.io/quickdraw-ui/garden/)** is one page in three looks.
+- **[The lab](https://fitzzero.github.io/quickdraw-ui/)** has every part and page that is drawn here, in all its looks.
+
+To change something in this repository, you need [Node](https://nodejs.org) 24 or later, and [bun](https://bun.sh).
 
 ```bash
 git clone https://github.com/fitzzero/quickdraw-ui

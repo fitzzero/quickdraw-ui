@@ -1,3 +1,0 @@
-- **While trying a page, a button or link without an arrow says so** at the lower edge (`"Hoard" has no arrow yet`), until the next press.
-- **The compiler refuses `rest` with `at` for the same direction** (such as `row.rest.at("left middle")` in a column or `column.rest.at("left")` in a row), while `at` for the other direction stays allowed.
-- **`.onlyIn` can be said more than once on a box,** directly (`.onlyIn("loading").onlyIn("slow")`) or inside `.states({ loading: { ... } })`: all of its states have to hold for the box to be shown.
