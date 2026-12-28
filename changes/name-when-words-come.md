@@ -1,1 +1,0 @@
-- **A button, link or switch that begins without words drops its drawn name for a screen reader once code gives it words,** instead of keeping the old `aria-label`.
