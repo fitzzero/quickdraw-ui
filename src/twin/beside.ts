@@ -57,11 +57,12 @@ function sizeOf(cell: Cell): readonly string[] {
   // A browser gives a field a width of its own, which no drawing knows about.
   const own = cell.box.kind === "field" && !cell.holds ? least : "max-content";
   const most = `calc(100% - ${px(EDGE * 2)})`;
+  const limit = cell.holds && high >= 0 ? `min(${px(high)},${most})` : most;
   return [
     `width:${wide < 0 ? own : px(wide)}`,
     `min-width:${isAsWide(cell) ? `max(${least},min(100%,anchor-size(width)))` : least}`,
-    `height:${high < 0 ? "auto" : px(high)}`,
-    ...[`min-height:${lowest}`, `max-width:${most}`, `max-height:${most}`],
+    `height:${high < 0 || cell.holds ? "auto" : px(high)}`,
+    ...[`min-height:${lowest}`, `max-width:${most}`, `max-height:${limit}`],
   ];
 }
 

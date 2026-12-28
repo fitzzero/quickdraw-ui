@@ -61,9 +61,39 @@ always("whoever has scrolled up stays there, to the pixel", async (page) => {
   await scrollUp(page, 1234);
   await keeps(page, () => write(page, "One more"));
   await keeps(page, () => write(page, LONG));
-  await scrollUp(page, 7);
+  await scrollUp(page, 30);
   await keeps(page, () => write(page, "Hello"));
-  expect(await fromEnd(page)).toBeGreaterThan(7);
+  expect(await fromEnd(page)).toBeGreaterThan(30);
+});
+
+always("almost at the end is at the end, unless a hand scrolls right then", async (page) => {
+  for (const by of [6, 24]) {
+    await scrollUp(page, by);
+    await write(page, `From ${by}`);
+    await expectEnd(page, `From ${by}`);
+  }
+  // Nothing has come in below, so nobody moves.
+  await scrollUp(page, 6);
+  await draft(page).fill("Hello");
+  await drawn(page);
+  expect(await fromEnd(page)).toBeCloseTo(6, 0);
+  await page.evaluate(async () => {
+    const { set } = window as unknown as Talk;
+    const view = document.querySelector('[aria-label="Messages"]') as HTMLElement;
+    // A hand has just begun to go up.
+    for (const top of [-8, -12, -16]) {
+      view.scrollTop = top;
+      await new Promise((then) => {
+        requestAnimationFrame(() => setTimeout(then));
+      });
+    }
+    // However long a busy machine takes until its next picture, it's still this moment.
+    const now = performance.now();
+    performance.now = () => now;
+    set(({ messages: all }) => ({ messages: [...all, { id: 999, who: "Ben", says: "Hi" }] }));
+  });
+  await drawn(page);
+  expect(await fromEnd(page)).toBeGreaterThan(30);
 });
 
 always("older ones come in above, and nothing moves, also at the very top", async (page) => {

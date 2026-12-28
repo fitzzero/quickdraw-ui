@@ -119,7 +119,11 @@ const PART = 8;
 /** The parts of a line that one sees. It can be scrolled away, or something else lies on top of it. */
 function seenOf(element: Element, line: Around): readonly Around[] {
   let { left, top, right, bottom } = line;
-  for (let view = element.closest(".v"); view; view = view.parentElement?.closest(".v") ?? null) {
+  for (
+    let view = element.closest(".v,.w");
+    view;
+    view = view.parentElement?.closest(".v,.w") ?? null
+  ) {
     const around = view.getBoundingClientRect();
     // The edge of what scrolls lies over the words in it.
     [left, top] = [Math.max(left, around.left + 2), Math.max(top, around.top + 2)];

@@ -214,12 +214,12 @@ prototype.drawArraysInstanced = function draw(...all): void {
   Reflect.apply(drawArraysInstanced, this, all);
   pictures.push({ time: performance.now(), drawn: drawnNow(), twin: twinNow() });
 };
-/** The page has the first place, and what is in its list the second one. After that comes one for each row. */
+/** The page has the first place, and each box in it that scrolls has one after that. Then comes one for each row. */
 const drawnNow = (): readonly Row[] =>
   Array.from({ length: table.length / 12 }, (_, k) => {
     const [x = 0, y = 0] = table.subarray(k * 12);
     return { x, y, much: Math.round((table[k * 12 + 8] ?? 0) * 1000) / 1000 };
-  }).slice(2);
+  }).slice(1 + root.querySelectorAll(".v,.w").length);
 function twinNow(): Picture["twin"] {
   const [view] = root.querySelectorAll(".v");
   const { left, top, right, bottom } = (view ?? root).getBoundingClientRect();

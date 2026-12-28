@@ -16,18 +16,22 @@ test.use({ viewport: { width: 390, height: 844 } });
 test.beforeEach(({ page }) => {
   page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
 });
-/** Waits until nothing moves any more. */
+/** Waits until nothing moves any more. The page counts that in its own pictures, however slowly those come. */
 async function rests(page: Page): Promise<number> {
-  let before = Number.NaN;
-  await expect
-    .poll(async () => {
-      const [last, now] = [before, await fromEnd(page)];
-      before = now;
-      return now === last;
-    })
-    .toBe(true);
-  await page.waitForTimeout(250);
-  return before;
+  await messages(page).evaluate(async (view) => {
+    let last = view.scrollTop;
+    // Whoever has just turned a wheel hasn't moved anything yet. So it also has to rest for a while.
+    let since = performance.now();
+    for (let still = 0; still < 10 || performance.now() - since < 300; still++) {
+      await new Promise((then) => {
+        requestAnimationFrame(() => setTimeout(then));
+      });
+      if (view.scrollTop !== last) {
+        [last, still, since] = [view.scrollTop, 0, performance.now()];
+      }
+    }
+  });
+  return fromEnd(page);
 }
 
 always("whoever reads with a wheel stays there, until they are at the end again", async (page) => {

@@ -38,7 +38,8 @@ export const people = (count: number, hasFaces = false): readonly Chat[] =>
     const name = `${first}${ABOUT[(id * 7) % ABOUT.length]}`;
     const [again, isOnline] = [id >= names.length, id % 3 === 0];
     // Some have none. And each address is another one, as it would be for so many people.
-    const face = id % 6 === 4 ? null : `/faces/${first.toLowerCase()}.svg${again ? `?${id}` : ""}`;
+    const face =
+      id % 6 === 4 ? null : `../faces/${first.toLowerCase()}.svg${again ? `?${id}` : ""}`;
     return { id, name: again ? `${name} ${id}` : name, isOnline, ...(hasFaces && { face }) };
   });
 

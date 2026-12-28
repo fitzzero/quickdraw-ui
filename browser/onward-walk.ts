@@ -19,7 +19,7 @@ const isThere = (one: Element): boolean =>
   one.checkVisibility({ visibilityProperty: true }) && one.closest("[inert]") === null;
 const isOpen = (): boolean => document.querySelector("dialog[open]") !== null;
 /** Only the element that has the focus can have any of this. */
-const LENT = '[style*="outline"],[tabindex="-1"]:not(.v,dialog,[data-press])';
+const LENT = '[style*="outline"],[tabindex="-1"]:not(.v,.w,dialog,[data-press])';
 /** These bring a field, and nobody has to press anything else to type into it. */
 const BRINGS = ["Edit", "Rename", "Add", "Add one", "Write"];
 const STOPS = 'button:enabled,a[href],input,textarea,[tabindex="0"]';

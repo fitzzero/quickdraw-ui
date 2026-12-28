@@ -94,9 +94,7 @@ class Player implements Stage {
   private retry = 0;
 
   constructor(root: HTMLElement, start: Begin, options: Options) {
-    this.root = root;
-    this.options = options;
-    this.skin = options.skin;
+    [this.root, this.options, this.skin] = [root, options, options.skin];
     this.isPlain = options.isPlain ?? false;
     this.sheets = new Sheets(root);
     this.size = new PageSize(root);
@@ -115,7 +113,10 @@ class Player implements Stage {
     root.prepend(this.canvas);
     this.hands = new Hands(root, this, this.over.signal);
     this.hands.tops.settle(true);
+    this.arrival.start(options.at, this.twin, this.page.drawing);
+    this.arrive(false);
     this.hands.tops.stand();
+    this.hands.catchUp(this.over.signal);
     const turn = (): void => {
       this.hasCome = true;
       this.drawNow();
@@ -402,12 +403,7 @@ class Player implements Stage {
     this.isDue = false;
     twin.zoom = this.size.zoom;
     // The rows that a picture needs are there before it's drawn. On paper, all of them are.
-    let isWaiting = false;
-    if (this.paper.isNow) {
-      twin.showAll();
-    } else {
-      isWaiting = twin.reach(isQuiet ? MORE : 0);
-    }
+    const isWaiting = this.rows(isQuiet);
     this.hands.tops.stand(this.paper.isNow);
     if (painter && isDrawing) {
       const picture = this.pictureNow();
@@ -419,6 +415,13 @@ class Player implements Stage {
     if (isWaiting || this.isDue) {
       this.ask();
     }
+  }
+  private rows(isQuiet: boolean): boolean {
+    if (this.paper.isNow) {
+      this.twin.showAll();
+      return false;
+    }
+    return this.twin.reach(isQuiet ? MORE : 0);
   }
   /** Whatever is on its way goes on. By then, the mouse is on another row, and no browser says so. */
   private glide({ time }: Now): void {
@@ -437,13 +440,14 @@ class Player implements Stage {
     }
   }
   private now(time: number): Now {
-    return { wide: this.size.wide, high: this.size.high, time };
+    return { wide: this.size.wide, high: this.size.high, seen: this.hands.tops.seen(), time };
   }
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
-    const { painter, size } = this;
     const isAsked = !this.isPlain && !this.paper.isNow && !this.forced.matches;
-    return isAsked && size.wide > 0 && size.high > 0 && painter?.isReady() === true;
+    const isReady = isAsked && this.size.isSeen && this.painter?.isReady() === true;
+    // What the browser shows already stays until the engine shows it, too.
+    return isReady && (this.isDrawn || !this.faces.isAhead);
   }
   /** The picture for what the screen is like right now. */
   private pictureNow(): Picture {
@@ -515,6 +519,7 @@ class Player implements Stage {
     this.frame();
   }
   measure(): void {
+    this.hands.tops.stand(this.paper.isNow);
     this.keep();
     this.picture?.move();
     this.drawNow();
@@ -541,19 +546,17 @@ class Player implements Stage {
     }
     sheets.night.addEventListener("change", () => this.changeSkin(), { signal });
     forced.addEventListener("change", () => this.frame(), { signal });
-    const lettered = (): void => {
-      // Lines can break elsewhere now, so whatever is below them stands elsewhere, too.
-      this.keep();
-      this.renew();
-    };
-    document.fonts.addEventListener("loadingdone", lettered, { signal });
+    document.fonts.addEventListener("loadingdone", () => this.onFonts(), { signal });
+  }
+  private onFonts(): void {
+    this.keep();
+    this.renew();
   }
   private lose(event: Event): void {
     // Without this, it wouldn't come back.
     event.preventDefault();
-    this.painter = undefined;
     this.picture?.close();
-    this.picture = undefined;
+    [this.painter, this.picture] = [undefined, undefined];
     this.turn(false);
   }
   /** The HTML stays, and its style sheets know both sides already. */
@@ -575,10 +578,9 @@ class Player implements Stage {
     cancelAnimationFrame(this.asked);
     clearTimeout(this.retry);
     this.picture?.close();
-    this.picture = undefined;
-    this.painter?.close();
     // It may not have been ready yet, and nobody waits for it now.
-    this.painter = undefined;
+    this.painter?.close();
+    [this.picture, this.painter] = [undefined, undefined];
     this.canvas.remove();
     this.faces.close();
     this.sheets.color(true);

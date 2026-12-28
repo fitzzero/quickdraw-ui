@@ -17,6 +17,7 @@ export type { Touched } from "#web/dressed";
 export interface Now {
   readonly wide: number;
   readonly high: number;
+  readonly seen?: number | undefined;
   readonly time: number;
 }
 /** What a part looks like, and how far from a whole pixel it began when it was drawn. */

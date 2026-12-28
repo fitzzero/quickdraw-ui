@@ -211,6 +211,9 @@ export function imageOf(part: Part, cell: Cell): Attributes | undefined {
 /** Where boxes share the rest or scroll, what is inside of them stands a step further in. */
 function wrap(cell: Cell, inside: string): string {
   if (isScroller(cell)) {
+    if (!cell.box.scrolls) {
+      return `<div class="w"><div class="in">${inside}</div></div>`;
+    }
     const about = written({ role: "group", "aria-label": cell.box.name });
     return `<div class="v"${about}><div class="in">${inside}</div></div>`;
   }

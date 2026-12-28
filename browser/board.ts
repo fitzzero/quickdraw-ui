@@ -300,6 +300,24 @@ export class Board {
     expect(rect, `where ${at} is`).toBeDefined();
     return rect as Rect;
   }
+  /** Where some boxes are, once all of them are there and rest. The page looks itself, or a busy machine would hardly ever. */
+  resting(...all: readonly string[]): Promise<readonly Rect[]> {
+    return this.frame.evaluate(async (paths) => {
+      const { board } = window as unknown as Lab;
+      let [last, found] = ["", paths.map((path) => board.where(path))];
+      for (let still = 0; still < 10; still++) {
+        await new Promise((then) => {
+          requestAnimationFrame(() => setTimeout(then));
+        });
+        found = paths.map((path) => board.where(path));
+        const now = JSON.stringify(found);
+        if (now !== last || found.includes(undefined)) {
+          [last, still] = [now, 0];
+        }
+      }
+      return found as readonly Rect[];
+    }, all);
+  }
   /** Where a box of the first page is: in the page, or in a row or a column that nobody drew. */
   async find(name: string): Promise<Rect> {
     const rows = ["", "Row.", "Column.", "Row.Column.", "Column.Row."];
