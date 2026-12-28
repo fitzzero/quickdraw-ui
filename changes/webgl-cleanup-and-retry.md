@@ -1,1 +1,0 @@
-- **Pages and boards let go of their WebGL2 context as soon as the browser unloads their document for good,** and `play` and `openBoard` try a fresh canvas a few times when a busy browser refuses WebGL2 at first.

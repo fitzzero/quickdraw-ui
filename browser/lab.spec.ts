@@ -195,15 +195,27 @@ test.describe("a part of each shape", () => {
       location.hash = to;
       return to;
     }, address);
-  /** The place of a look, in the pixels of the part itself. */
-  const sizeOf = (page: Page, says: string): Promise<Record<"x" | "y" | "w" | "h", number>> =>
-    look(page, says)
+  /** The place of a look, in the pixels of the part itself, once it's laid out. */
+  const sizeOf = async (
+    page: Page,
+    says: string,
+  ): Promise<Record<"x" | "y" | "w" | "h", number>> => {
+    const size = await look(page, says)
       .locator(".page")
-      .evaluate((one) => {
+      .evaluate(async (one) => {
+        const isEmpty = (): boolean => {
+          const { width, height } = one.getBoundingClientRect();
+          return width === 0 || height === 0;
+        };
+        while (one.isConnected && isEmpty()) await new Promise(requestAnimationFrame);
         const { x, y, width, height } = one.getBoundingClientRect();
         const scale = width / (one as HTMLElement).offsetWidth;
-        return { x, y, w: Math.round(width / scale), h: Math.round(height / scale) };
+        const [w, h] = [Math.round(width / scale), Math.round(height / scale)];
+        return one.isConnected ? { x, y, w, h } : undefined;
       });
+    // Another one has taken its place meanwhile
+    return size ?? sizeOf(page, says);
+  };
 
   test("is as large as on its pages, on a desk and on a phone", async ({ page }) => {
     await runApp(page, "lab-parts.ts", [1500, 900], true);

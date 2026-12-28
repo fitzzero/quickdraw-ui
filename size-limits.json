@@ -2,7 +2,7 @@
   "draw": 7,
   "bones": 20,
   "code": 13,
-  "board": 81,
+  "board": 82,
   "skin": 4,
   "flesh": 15,
   "solid": 20,
@@ -10,10 +10,10 @@
   "checks": 3,
   "twin": 19,
   "lab": 8,
-  "web": 66,
-  "web/board": 243,
+  "web": 67,
+  "web/board": 244,
   "web/letters": 24,
   "web/try": 76,
-  "web/lab": 98,
+  "web/lab": 100,
   "all": 88
 }

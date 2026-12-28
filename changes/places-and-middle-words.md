@@ -1,3 +1,0 @@
-- **A plain box called `Header`, `Footer` or `Nav` becomes `<header>`, `<footer>` or `<nav>` in the HTML,** by the same rule as `Main`: the first one on the page outside of what lies on top and outside of a list, with `Header` and `Footer` outside of `Main` so a browser gives them their roles (`banner`, `contentinfo`, `navigation`).
-- **A `text` or a `title` that sits in the middle of its box has its lines in the middle, too,** when its words break across more than one line, in the HTML, in the engine and on a board.
-- **Change lines understand `remove arrow A -> B`, `delete arrow A -> B` and `disconnect A -> B`,** beside `add arrow A -> B` and `connect A -> B`.
