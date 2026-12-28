@@ -49,6 +49,8 @@ const DRAWN = {
   pick: '<path d="M5 3.5l12 6.2-5.2 1.6L9.5 17z"/>',
   arrow: '<path d="M3 11h15M13 6l5 5-5 5"/>',
   try: '<path d="M7 4.500l10.500 6.500L7 17.500z"/>',
+  /** Three steps up. */
+  steps: '<path d="M3 18h5v-5h5V8h6"/><path d="M15.500 3.500H19V7" opacity=".6"/>',
   lock: '<rect x="5" y="10" width="12" height="8" rx="2"/><path d="M8 10V7a3 3 0 016 0v3"/>',
   nearer: '<path d="M5 11h12M11 5v12"/>',
   further: '<path d="M5 11h12"/>',

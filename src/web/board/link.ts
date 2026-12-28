@@ -26,7 +26,7 @@ export class Link {
     [this.surface, this.panel, this.heard] = [surface, panel, heard];
     this.leave = wire.line?.(({ isUp, canDraw }) => {
       this.isUp = isUp;
-      if (canDraw !== surface.canDraw) {
+      if (canDraw !== surface.mayDraw) {
         surface.let(canDraw);
         heard.onLevel();
         // Nobody has to hear how it begins.

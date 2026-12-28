@@ -5,8 +5,8 @@ import { asks, type Thing } from "#board/thing";
 import { BACK_END, isPart, type Kind } from "#bones/tree";
 import type { Icon } from "#web/board/icons";
 
-/** What a click and a pull do: they push the board, select and carry, try a page, make something, or say something. */
-type Does = "push" | "select" | "try" | "page" | "make" | "arrow" | "say";
+/** What a click and a pull do: they push the board, select and carry, try a page, make or say something, or go on. */
+type Does = "push" | "select" | "try" | "page" | "make" | "arrow" | "say" | "walk";
 /** What somebody does with it, and what comes of that. */
 export type Hint = readonly [does: string, comes: string];
 /** Whatever somebody pulls clicks into something, unless they hold this key. */
@@ -37,6 +37,8 @@ const TRY: Tool = {
   ...{ icon: "try", says: "Try", keys: "g", does: "try" },
   hints: [["Click", "a page, and it works like an app"]],
 };
+/** What a hand does while somebody walks through the drawing. It stands in no bar, because a button leads there. */
+const WALK: Tool = { ...{ icon: "steps", says: "Walk", keys: "", does: "walk" }, hints: [] };
 /** One that makes something is called by that. */
 const makes = (thing: Kind, keys: string): Tool => ({
   ...{ icon: thing, says: wordFor(thing), keys, does: "make", thing },
@@ -106,6 +108,7 @@ export class Tools {
   isKept = false;
   private canDraw = true;
   private isPushing = false;
+  private isWalking = false;
   private readonly onChange: () => void;
 
   constructor(onChange: () => void) {
@@ -113,14 +116,14 @@ export class Tools {
   }
   /** What a hand does right now. */
   get now(): Tool {
-    return this.isPushing ? HAND : this.chosen;
+    return this.isPushing ? HAND : this.isWalking ? WALK : this.chosen;
   }
   get isSelecting(): boolean {
     return this.chosen === SELECT;
   }
   /** Whether nothing is drawn with it. So one can do that from each side. */
   get isLooking(): boolean {
-    return ["push", "select", "try", "say"].includes(this.chosen.does);
+    return this.isWalking || ["push", "select", "try", "say"].includes(this.chosen.does);
   }
   /** Whether somebody may draw, or only look. */
   let(canDraw: boolean): void {
@@ -164,6 +167,13 @@ export class Tools {
   push(isDown: boolean): void {
     if (isDown !== this.isPushing) {
       this.isPushing = isDown;
+      this.onChange();
+    }
+  }
+  /** Somebody walks through the drawing from now on, or is on the board again. There they have the tool that they had. */
+  walk(isWalking: boolean): void {
+    if (isWalking !== this.isWalking) {
+      this.isWalking = isWalking;
       this.onChange();
     }
   }

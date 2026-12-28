@@ -1,6 +1,7 @@
 // What one sees of a page while it changes: each box on its way from where it was to where it belongs.
 import { type Moved, now } from "#board/follow";
 import { type Laid, numberOf, pathOf } from "#board/lay";
+import { writtenIn } from "#bones/address";
 import { newPart, type Part } from "#engine/given";
 import type { Page } from "#engine/page";
 
@@ -30,6 +31,9 @@ export class Glide {
   private moved: Moved | undefined;
   /** So many milliseconds are left for a way that a hand has brought about. Any other one takes its time. */
   private left: number | undefined;
+  /** What comes with a later step of a walk, by address and by number. It has its room already, but nobody sees it. */
+  private names: ReadonlySet<string> = NOTHING_LATER;
+  private later: ReadonlySet<number> = new Set();
   constructor(laid: Laid) {
     this.goal = laid;
     this.keys = keysOf(laid.page);
@@ -83,6 +87,7 @@ export class Glide {
     // The same boxes in the same places can still say something else now.
     part.moves = before.moves + 1;
     [this.keys, this.part, this.isThere, this.known] = [keys, part, false, known];
+    this.leaveOut(laid);
   }
   /** One moment later. Says whether anything has moved. */
   step(milliseconds: number): boolean {
@@ -107,8 +112,9 @@ export class Glide {
       this.speak();
     }
     part.moves += isMoving ? 1 : 0;
-    this.isThere = !isMoving;
-    return isMoving;
+    // After all of the way in one go, nothing is left for another picture.
+    this.isThere = !isMoving || share === 1;
+    return !this.isThere;
   }
   /** So much of the way that is left it does in this time. */
   private shareIn(milliseconds: number): number {
@@ -131,9 +137,9 @@ export class Glide {
   isAwaited(at: number): boolean {
     return this.goal.part.isThere[at] === true && this.part.isThere[at] !== true;
   }
-  /** Whether there is any of them. */
+  /** Whether there is any of them, but for those of a later step. */
   get isWaiting(): boolean {
-    return this.goal.part.isThere.some((_, at) => this.isAwaited(at));
+    return this.goal.part.isThere.some((_, at) => this.isAwaited(at) && !this.later.has(at));
   }
   /** These wait until somebody opens them. */
   hide(boxes: readonly number[]): void {
@@ -146,7 +152,7 @@ export class Glide {
   }
   /** One that waits opens now, from its upper left corner. */
   open(at: number): void {
-    if (this.isAwaited(at)) {
+    if (this.isAwaited(at) && !this.later.has(at)) {
       [this.part.isThere[at], this.isThere, this.left] = [true, false, undefined];
     }
   }
@@ -154,6 +160,25 @@ export class Glide {
   finish(): void {
     this.part = { ...partOf(this.goal), moves: this.part.moves + 1 };
     this.isThere = true;
+    this.leaveOut(this.goal);
+  }
+
+  // --- what a later step of a walk brings
+
+  /** From now on nobody sees these. Comes back with those that one may see now, and they wait until somebody opens them. */
+  leave(names: ReadonlySet<string>): readonly number[] {
+    const before = this.later;
+    this.names = names;
+    this.leaveOut(this.goal);
+    return [...before].filter((at) => !this.later.has(at) && this.isAwaited(at));
+  }
+  private leaveOut(laid: Laid): void {
+    const { names, part } = this;
+    this.later = names.size > 0 ? laterOn(laid, names) : new Set();
+    const seen = [...this.later].filter((at) => part.isThere[at] === true);
+    if (seen.length > 0) {
+      this.hide(seen);
+    }
   }
   /** Whoever is open wide enough says something. */
   private speak(): void {
@@ -165,6 +190,19 @@ export class Glide {
       }
     }
   }
+}
+const NOTHING_LATER: ReadonlySet<string> = new Set();
+/** The numbers of these boxes, and of all that is in them. What stands in a part is also called as it is there. */
+function laterOn({ tree, page }: Laid, names: ReadonlySet<string>): ReadonlySet<number> {
+  const found = new Set<number>();
+  for (const { at, up, within } of page.cells) {
+    const path = pathOf(page, at);
+    const isOwn = names.has(path) || names.has(writtenIn(tree, path) ?? path);
+    if (isOwn || found.has(up) || found.has(within)) {
+      found.add(at);
+    }
+  }
+  return found;
 }
 function partOf({ page, part }: Laid): Part {
   const { given, isThere, words, x, y, w, h } = part;

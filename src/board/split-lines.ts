@@ -76,7 +76,8 @@ export function splitBoardLines(lies: Lies, lines: string): readonly [readonly T
   );
   const notes = new Set<string>();
   for (const n of noteList(lies.notes)) {
-    rememberNote(notes, n.says);
+    // What a step says stands nowhere on the board, so nobody can put it anywhere.
+    rememberNote(notes, n.step ? undefined : n.says);
   }
   const state: SplitState = [out, tasks, top, inner, notes];
   const isKnown = (name: string): boolean => typeof seek(lies.tree, bare(name)) === "object";

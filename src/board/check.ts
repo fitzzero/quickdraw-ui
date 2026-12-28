@@ -18,7 +18,7 @@ import {
   optField,
   unknownKey,
 } from "#board/check-parts";
-import type { Beside, Hand, Note, Sent } from "#board/wire";
+import type { Beside, Hand, Note, NoteStep, Sent } from "#board/wire";
 import type { Change } from "#bones/act";
 import { wrongLevel } from "#bones/address";
 import { wrongState } from "#bones/names";
@@ -31,6 +31,7 @@ export const MAX_STROKE_BOXES = 10_000;
 export const MAX_PLACES = 500;
 export const MAX_NOTES = 200;
 export const MAX_DOES = 240;
+export const MAX_NAMED = 50;
 export const MAX_LINES = 20;
 const MAX_NOT = 20;
 
@@ -41,7 +42,10 @@ const SENT_KEYS: Keys<Sent> = {
   ...{ beside: true, undoes: true, whole: true },
 };
 const BESIDE_KEYS: Keys<Beside> = { places: true, notes: true };
-const NOTE_KEYS: Keys<Note> = { id: true, says: true, on: true, at: true, by: true, asks: true };
+const NOTE_KEYS: Keys<Note> = {
+  ...{ id: true, says: true, on: true, at: true, by: true, asks: true, step: true },
+};
+const STEP_KEYS: Keys<NoteStep> = { n: true, shows: true, looks: true };
 const NEAR_KEYS: Keys<Near> = { side: true, to: true, by: true };
 const LINES_KEYS: Keys<Exclude<Lines, number>> = { upTo: true };
 const ARROW_KEYS: Keys<Arrow> = { from: true, to: true, does: true };
@@ -312,6 +316,36 @@ function checkChange(value: unknown, budget: { boxes: number }): string | undefi
     : `unknown change "${String(verb)}"`;
 }
 
+/** What a step shows, or looks at. */
+const checkNamed = (
+  label: string,
+  value: unknown,
+  each: (name: string) => string | undefined,
+): string | undefined =>
+  checkList(value, MAX_NAMED, `${label} must be a list of at most ${MAX_NAMED} addresses`, (one) =>
+    typeof one === "string" ? each(one) : `${label} must be addresses`,
+  );
+/** A box or a state by its address, or an arrow by its name, and that has two of them. */
+function checkShown(name: string): string | undefined {
+  const ends = name.split(" -> ");
+  return ends.length > 2
+    ? "step.shows: an arrow goes from one box to another"
+    : ends.map((end) => checkAddress("step.shows", end)).find((why) => why !== undefined);
+}
+function checkStep(value: unknown): string | undefined {
+  if (!isPlainObject(value)) {
+    return "note.step must be an object";
+  }
+  return (
+    unknownKey(value, STEP_KEYS, "step") ??
+    checkCoord("step.n", value["n"]) ??
+    optField(value, "shows", (v) => checkNamed("step.shows", v, checkShown)) ??
+    optField(value, "looks", (v) =>
+      checkNamed("step.looks", v, (name) => checkAddress("step.looks", name, true)),
+    )
+  );
+}
+
 function checkNote(value: unknown): string | undefined {
   if (!isPlainObject(value)) {
     return "note must be an object";
@@ -323,7 +357,12 @@ function checkNote(value: unknown): string | undefined {
     optField(value, "on", (v) => checkAddress("note.on", v)) ??
     optField(value, "at", (v) => checkPoint("note.at", v)) ??
     optField(value, "by", (v) => checkId("note.by", v)) ??
-    optField(value, "asks", (v) => checkTrue("note.asks", v))
+    optField(value, "asks", (v) => checkTrue("note.asks", v)) ??
+    optField(value, "step", (v) =>
+      Object.hasOwn(value, "on") || Object.hasOwn(value, "at")
+        ? "a step stands at no box and at no place"
+        : checkStep(v),
+    )
   );
 }
 

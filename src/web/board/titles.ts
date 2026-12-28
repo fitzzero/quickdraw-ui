@@ -6,6 +6,7 @@ import { FAR, inLine, waysToSay, type Word } from "#board/labels";
 import { statesAt } from "#board/lay";
 import { end, type Point, type Rect } from "#board/rect";
 import { onPane, type Pane, type View } from "#board/view";
+import { isLater } from "#board/walk";
 import { nameIn } from "#bones/address";
 import type { Part } from "#engine/given";
 import type { Letters } from "#skin/skin";
@@ -78,6 +79,8 @@ export interface Around {
   readonly library?:
     | { readonly wordsFor: (sheet: Pick<Lies, "name">) => readonly string[] }
     | undefined;
+  /** What only comes with a later step of a walk has no tab yet. */
+  readonly playing?: { readonly later: ReadonlySet<string> } | undefined;
 }
 /**
  * What stands above each page, in their order. The name of the page comes first, and may go on over the free room
@@ -92,7 +95,7 @@ export function titlesOn(around: Around, wideOf: WideOf): readonly (readonly Tit
     if (x > pane.wide || y < 0 || y - NAME > pane.high) {
       return [];
     }
-    const titles = namesOf(sheet, rooms[k] ?? 0, view.zoom, wideOf, around.library).map(
+    const titles = namesOf(sheet, rooms[k] ?? 0, view.zoom, wideOf, around).map(
       ({ path, says, left, room, state, isLooks }) => {
         // What there is to say about its looks is only there when all of it fits.
         const words = isLooks ? says : cut(says, room, wideOf);
@@ -116,7 +119,7 @@ export function titlesAbove(
 ): readonly (readonly Rect[])[] {
   const rooms = roomsFrom(around, zoom);
   return around.sheets.all.map((sheet, k) =>
-    namesOf(sheet, rooms[k] ?? 0, zoom, wideOf, around.library).map(({ left, wide }) => ({
+    namesOf(sheet, rooms[k] ?? 0, zoom, wideOf, around).map(({ left, wide }) => ({
       ...{ x: left, y: -NAME, wide, high: LETTERS.line },
     })),
   );
@@ -140,7 +143,7 @@ function namesOf(
   free: number,
   zoom: number,
   wideOf: WideOf,
-  library: Around["library"],
+  { library, playing }: Pick<Around, "library" | "playing">,
 ): readonly Named[] {
   const { name, tops, glide } = sheet;
   if (!glide.part.isThere[0] || free < LEAST) {
@@ -172,7 +175,8 @@ function namesOf(
     const wide = wideOf(says, true);
     names.push({ path: name, says, left, room: wide, wide, isLooks: true });
   }
-  return names;
+  // A tab that isn't there yet has its room already, so nothing moves when it comes.
+  return playing ? names.filter(({ path }) => !isLater(playing.later, path)) : names;
 }
 /**
  * All states of a page, or the one that it shows. Without its tab, nobody would get to what lies on top. So the states get

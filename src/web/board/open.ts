@@ -24,6 +24,10 @@ export interface Options {
    * board's own things, looks like those, and never lies over them.
    */
   readonly corners?: Corners;
+  /** The board opens at this step of the walk through it. The first one is 1. Without steps, it opens as always. */
+  readonly step?: number | undefined;
+  /** Hears at which step somebody is, so that the app can keep it in its address. On the board itself, there is none. */
+  readonly onStep?: ((step: number | undefined) => void) | undefined;
 }
 export interface Board {
   /** Brings a page or a box into sight, by its address, or the whole board with "all". */
@@ -35,6 +39,8 @@ export interface Board {
    * this is the one around it.
    */
   readonly where: (at: string) => Rect | undefined;
+  /** Goes to this step of the walk, or without one back to the board. */
+  readonly walk: (step?: number) => void;
   /** From now on, all of it is drawn in this ink. */
   readonly setInk: (ink: Ink) => void;
   readonly close: () => void;
@@ -53,6 +59,7 @@ export function openBoard(root: HTMLElement, options: Options): Board {
   return {
     look: (at) => look(surface, at),
     where: (at) => whereSeen(surface, at),
+    walk: (step) => opened.walking.goTo(step),
     setInk: (ink) => opened.setInk(ink),
     close: () => opened.close(),
   };

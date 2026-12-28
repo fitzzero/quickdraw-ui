@@ -27,10 +27,11 @@ export function forAgent(lies: Lies): string {
   }
   const rows = rowsOf(lies);
   const heads = new Set(rows.map(({ says }) => says));
-  const said = noteList(notes).flatMap(({ says, on, by }) => {
+  const said = noteList(notes).flatMap(({ says, on, by, step }) => {
     const at =
       on === undefined ? "" : `: at ${short(tree, on)}${by === undefined ? "" : `, by ${by}`}`;
-    return heads.has(says) ? [] : [JSON.stringify(says) + at];
+    // What a step says stands nowhere on the board.
+    return heads.has(says) || step ? [] : [JSON.stringify(says) + at];
   });
   return [
     `${ASK}${PAGE}\n${BOARD_PAGE}\nThe board right now:\n`,

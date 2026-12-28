@@ -1,12 +1,14 @@
 // What stands at the lower left: how near one is, the whole board, all pages, taking back, and what else is about the
 // board as a whole.
 import { clearIn, pinned } from "#board/view";
+import { stepsOf } from "#board/walk";
 import type { Groups, Item } from "#web/board/bar";
 import type { Clipboard } from "#web/board/clipboard";
 import { isForPages } from "#bones/tree";
 import { remember } from "#web/board/remember";
 import { look } from "#web/board/look";
 import { pagesOf } from "#web/board/pages";
+import { WIDE } from "#web/board/style";
 import type { Surface } from "#web/board/surface";
 
 /** One press makes everything so many times as large. */
@@ -33,6 +35,19 @@ const backOf = (surface: Surface): readonly Item[] => [
   slim("undo", "Undo", () => surface.undo(), !surface.copy.canUndo()),
   slim("redo", "Redo", () => surface.undo(true), !surface.copy.canUndo(true)),
 ];
+/** With steps on the board, one can walk through it. After that, it goes on where one was. */
+function walkOf({ ears, copy, pane }: Surface): readonly Item[] {
+  const { length } = stepsOf(copy.notes.values());
+  const also = [`${length} ${length === 1 ? "step" : "steps"}`];
+  const onPress = (): void => ears.turnStep?.(0);
+  // Where there is room for it, one reads what it does. Whoever only comes to look begins with that. It's another button
+  // then, because a button stays as wide as it was made.
+  const isSlim = pane.wide < WIDE;
+  const id = isSlim ? "steps" : "walk";
+  return length === 0
+    ? []
+    : [{ icon: "steps", id, says: "Walk through it", also, isSlim, onPress }];
+}
 /** Where one can go: to all of the board, and to its pages. */
 function waysOf(surface: Surface): readonly [Item, ...Item[]] {
   const { sheets, sentences } = surface;
@@ -97,13 +112,14 @@ export function footOf(
     ...inks,
   };
   const [all, ...pages] = waysOf(surface).map((one) => ({ ...one, isSlim: true }));
+  const walk = walkOf(surface);
   const back = canDraw ? backOf(surface) : [];
   // Pages come and go, and in a narrow window the bar of the selection comes in the place of this one. Whoever takes
   // back twice still presses the same button twice.
   return {
     always: isNarrow
-      ? [back, [...(all ? [all] : []), ...pages, more]]
-      : [zoom, all ? [all] : [], back, [...pages, more]],
+      ? [back, [...(all ? [all] : []), ...pages, ...walk, more]]
+      : [zoom, all ? [all] : [], back, [...pages, more], walk],
   };
 }
 /** All of that and what is about the selection, for a narrow window. What there is no room for goes behind "More". */
@@ -118,7 +134,12 @@ export function inOne(
   // Whoever has gone to a page gets back with one press, unless something else has come in that place.
   const isPage = !isSeveral && surface.sheetNamed(surface.picked) !== undefined;
   const isBack = isPage && comes.every(({ isAway }) => isAway);
-  const others = [...(isBack ? [] : [all]), ...pages, ...copiesOf(surface, clipboard)];
+  const others = [
+    ...(isBack ? [] : [all]),
+    ...pages,
+    ...walkOf(surface),
+    ...copiesOf(surface, clipboard),
+  ];
   return {
     always: [backOf(surface)],
     ...(!isSeveral && { comes: [...comes, { ...all, isAway: !isBack }] }),

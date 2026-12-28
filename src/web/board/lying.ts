@@ -17,9 +17,9 @@ export const lyingOn = ({ sheets, sentences }: Surface): readonly Lying[] => [
   ...sentences.all.map((one) => ({ name: wordsCalled(one.id), ...one.rect, isWords: true })),
 ];
 /** A page where it lies, and a part with all of its looks. Until those are there, it's about as much room as they need. */
-export function rectWithLooks({ library, showsLooks }: Surface, sheet: Sheet): Rect {
+export function rectWithLooks({ library, hasLooks }: Surface, sheet: Sheet): Rect {
   const own = rectOn(sheet);
-  if (!showsLooks || !isForPages(sheet.box)) {
+  if (!hasLooks || !isForPages(sheet.box)) {
     return own;
   }
   const looks = Array.from({ length: mostLooks(sheet.box) }, () => own);

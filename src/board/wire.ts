@@ -41,6 +41,17 @@ export interface Note {
    * answered. Today, an agent asks with a `Word` in a thread.
    */
   readonly asks?: true;
+  /** It's one step of the walk through the drawing. Then it stands at no box and at no place. */
+  readonly step?: NoteStep;
+}
+/** What appears with a step, and what the view looks at. */
+export interface NoteStep {
+  /** Its place among the others. A new one gets a number between those of its neighbors. */
+  readonly n: number;
+  /** Boxes, a state such as "Home.List.empty", or an arrow such as "Home.Save -> Done", by whole addresses. */
+  readonly shows?: readonly string[];
+  /** Boxes. "" is the whole board. */
+  readonly looks?: readonly string[];
 }
 
 /** What a hand or an agent does in one go, on its way to the server. */
