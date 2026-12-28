@@ -358,10 +358,12 @@ export class Stage {
   /** The view goes to where it should be. Says whether it's still on its way. */
   private moveView(passed: number): boolean {
     const { surface } = this;
-    const isJump = surface.goal !== undefined && passed === Number.POSITIVE_INFINITY;
+    const { goal, playing } = surface;
     const isMoving = surface.move(passed);
-    // Whoever is there at once doesn't zoom any more. So all of it is as it stays right away.
-    this.zoom = isJump ? surface.view.zoom : this.zoom;
+    if (goal && playing && passed === Number.POSITIVE_INFINITY) {
+      // A step that is there at once is one picture. On the board, the bars and the mouse still need the ones after it.
+      this.zoom = surface.view.zoom;
+    }
     return isMoving;
   }
   /** Boxes go to where they belong. While a hand is down, that's where they would be after it. */
