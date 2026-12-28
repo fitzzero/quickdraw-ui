@@ -13,6 +13,7 @@ import {
   type Numbers,
   numbersOf,
   put,
+  THICK,
 } from "#flesh/numbers";
 import type { Color, Paper, Settled } from "#skin/skin";
 
@@ -34,7 +35,7 @@ export class Tailor implements Dresser {
   private readonly glides = new WeakMap<Part, Map<number, Glide>>();
   /** The same from before, while a part is drawn anew. */
   private before: ReadonlyMap<number, Glide> = new Map();
-  private hovered: readonly Spot[] = [];
+  protected hovered: readonly Spot[] = [];
   private held: Spot | undefined;
   private time = 0;
   private isWhole = false;
@@ -80,7 +81,7 @@ export class Tailor implements Dresser {
     const { line } = look;
     // The edge of what scrolls comes later, over its rows.
     const isBare = isScroller(cell) && line > 0;
-    const own = isCovered ? onlyAround(now) : isBare ? withoutEdge(now) : now;
+    const own = isCovered ? this.covered(now) : isBare ? withoutEdge(now) : now;
     if (this.isWhole || canSee(own)) {
       put(shapes, rect, place, own);
     }
@@ -99,13 +100,21 @@ export class Tailor implements Dresser {
       put(shapes, rect, place, own);
     }
   }
+  /** What one sees of a box when a picture lies on it. */
+  protected covered(all: Numbers): Numbers {
+    return onlyAround(all);
+  }
+  /** What a state looks like, as numbers. */
+  protected numbersOf(state: Settled, look: Cell["look"]): Numbers {
+    return numbersOf(state, look);
+  }
 
   private numbersFor(state: Settled, look: Cell["look"]): Numbers {
-    const known = this.known.get(state) ?? numbersOf(state, look);
+    const known = this.known.get(state) ?? this.numbersOf(state, look);
     this.known.set(state, known);
     return known;
   }
-  private stateOf(part: Part, cell: Cell): Settled | undefined {
+  protected stateOf(part: Part, cell: Cell): Settled | undefined {
     const { at, look } = cell;
     const { states } = look;
     if (!states || isOff(cell, part.given[at])) {
@@ -126,7 +135,7 @@ export class Tailor implements Dresser {
     );
   }
   /** What a box looks like at this moment, and its words. */
-  private now(part: Part, { at, look }: Cell, to: Settled): readonly [Numbers, Color] {
+  protected now(part: Part, { at, look }: Cell, to: Settled): readonly [Numbers, Color] {
     const { states } = look;
     const goal = this.numbersFor(to, look);
     if (!states || (!states.hover && !states.press)) {
@@ -154,6 +163,6 @@ export class Tailor implements Dresser {
 const withoutEdge = (all: Numbers): Numbers => all.map((one, k) => (k > 2 && k < 6 ? 0 : one));
 /** Only its shadow and its light. */
 const onlyAround = (all: Numbers): Numbers => all.map((one, k) => (k < 6 ? 0 : one));
-/** Only its edge: no fill, no shadow and no light. */
+/** Only its edge: no fill, no shadow, no light and no side. */
 const onlyEdge = (all: Numbers): Numbers =>
-  all.map((one, k) => (k < 3 || k === 6 || k === 7 ? 0 : one));
+  all.map((one, k) => (k < 3 || k === 6 || k === 7 || k === THICK ? 0 : one));

@@ -23,13 +23,14 @@ for (const [seed, isPlain] of [
       entryPoints: ["browser/shake.ts"],
     });
     await page.addScriptTag({ content: outputFiles[0]?.text ?? "" });
-    const { wrong, compared, atEnd } = await page.evaluate(
+    const { wrong, compared, atEnd, nearEnd } = await page.evaluate(
       ([times, from]) => (window as unknown as Shaking).shake(times, from),
       [TIMES, seed] as const,
     );
     expect(wrong).toEqual([]);
     expect(compared).toBeGreaterThan(TIMES / 2);
     expect(atEnd).toBeGreaterThan(TIMES / 10);
+    expect(nearEnd).toBeGreaterThan(TIMES / 30);
     if (!isPlain) {
       // And the engine has drawn all of it where it is, as soon as everybody has arrived there.
       await page.waitForTimeout(300);

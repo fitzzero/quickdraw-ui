@@ -1,6 +1,7 @@
 // What the tests of the editor have in common: a drawing with a bit of everything, and the parts of the editor.
 import { expect, type Locator, type Page } from "playwright/test";
 import { Board } from "./board";
+import { photoOf } from "./pictures";
 
 export const TEXT = `Hoard: screen, 390 x 844
   Bar: row
@@ -51,6 +52,6 @@ export const item = (board: Board, name: string): Locator =>
  * paints the bars a tiny bit differently from one picture to the next, so they aren't in it either.
  */
 export const drawn = (page: Page): Promise<Buffer> =>
-  page.screenshot({
+  photoOf(page, {
     style: ".bar, .corner, .layer, .popup, .say { opacity: 0 !important }",
   });

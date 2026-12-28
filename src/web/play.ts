@@ -82,6 +82,8 @@ class Player implements Stage {
   private touched = NOBODY;
   /** The page looks different than in the last picture. */
   private isDue = true;
+  /** And not only by what a hand does. So the mouse can be on something else now, and not every browser says so. */
+  private isOther = true;
   private isPlain: boolean;
   private isDrawn = false;
   private readonly faces: Faces;
@@ -96,8 +98,7 @@ class Player implements Stage {
   constructor(root: HTMLElement, start: Begin, options: Options) {
     [this.root, this.options, this.skin] = [root, options, options.skin];
     this.isPlain = options.isPlain ?? false;
-    this.sheets = new Sheets(root);
-    this.size = new PageSize(root);
+    [this.sheets, this.size] = [new Sheets(root), new PageSize(root)];
     this.arrival = new Arrival(root, this.size);
     const come = (): void => {
       // Many can come at the same moment. All of them are there with the next frame.
@@ -167,6 +168,9 @@ class Player implements Stage {
   atRest<T>(then: () => T): T {
     return this.picture ? this.picture.gliding.atRest(then) : then();
   }
+  flat<T>(then: () => T): T {
+    return this.picture ? this.picture.gliding.leaning.flat(then) : then();
+  }
   /** Something came in. With the next frame, the page shows it, whatever else comes until then. */
   private readonly outdate = (): void => {
     this.isOld = true;
@@ -210,7 +214,9 @@ class Player implements Stage {
       this.ask();
     }
     this.arrive(!change || change.isMoved || change.parts.size > 0);
-    glide?.(change?.isMoved === true);
+    if (change) {
+      glide?.(change.isMoved);
+    }
     // Last of all, because everything else has its place by then.
     this.hands.tops.stand();
     if (!isSame) {
@@ -303,7 +309,6 @@ class Player implements Stage {
   private start(): void {
     // Phones have room for only a few of them. Where the browser draws, nobody needs one.
     clearTimeout(this.retry);
-    this.retry = 0;
     if (this.over.signal.aborted || this.painter || this.isPlain || isHidden()) {
       return;
     }
@@ -335,16 +340,10 @@ class Player implements Stage {
     this.picture?.redraw(part);
     this.draw();
   }
-  hold(held: Spot | undefined): void {
-    this.touch({ ...this.touched, held });
-  }
-  hover(hovered: readonly Spot[]): void {
-    this.touch({ ...this.touched, hovered });
-  }
-  private touch(touched: Touched): void {
-    this.touched = touched;
-    if (this.picture?.touch(touched)) {
-      this.draw();
+  touch(now: Partial<Touched>): void {
+    this.touched = { ...this.touched, ...now };
+    if (this.picture?.touch(this.touched)) {
+      this.draw(false);
     }
   }
   before(): void {
@@ -361,8 +360,8 @@ class Player implements Stage {
    * Draws with the next frame of the screen. When the browser does that, rows may be missing all the same, or a menu has to
    * go along with its button.
    */
-  private draw(): void {
-    this.isDue = true;
+  private draw(isOther = true): void {
+    [this.isDue, this.isOther] = [true, this.isOther || isOther];
     if (this.isDrawn || this.twin.isLong || this.hands.tops.isStanding) {
       this.ask();
     }
@@ -374,7 +373,7 @@ class Player implements Stage {
   }
   /** Not only with the next frame. */
   private drawNow(): void {
-    this.isDue = true;
+    [this.isDue, this.isOther] = [true, true];
     this.frame();
   }
   /** `time` says that this is a frame of the screen, and when it began. */
@@ -388,9 +387,9 @@ class Player implements Stage {
       this.grow(typed);
     }
     this.look();
-    const { painter, twin, options, canDraw } = this;
-    const now = this.now(time ?? performance.now());
-    this.glide(now);
+    const { painter, twin, canDraw } = this;
+    const at = time ?? performance.now();
+    this.glide(at);
     // Only now, or all of that would ask for one more frame.
     cancelAnimationFrame(this.asked);
     this.asked = 0;
@@ -406,10 +405,7 @@ class Player implements Stage {
     const isWaiting = this.rows(isQuiet);
     this.hands.tops.stand(this.paper.isNow);
     if (painter && isDrawing) {
-      const picture = this.pictureNow();
-      picture.draw(painter, now);
-      this.isDue = picture.isMoving;
-      options.checks?.picture(twin.part, picture.placeOf);
+      this.paint(painter, at);
     }
     this.turn(canDraw);
     if (isWaiting || this.isDue) {
@@ -423,10 +419,20 @@ class Player implements Stage {
     }
     return this.twin.reach(isQuiet ? MORE : 0);
   }
-  /** Whatever is on its way goes on. By then, the mouse is on another row, and no browser says so. */
-  private glide({ time }: Now): void {
-    if (this.canDraw && this.picture?.gliding.step(time) && this.skin.flesh) {
-      this.hands.look();
+  private paint(painter: WebPainter, at: number): void {
+    const picture = this.pictureNow();
+    // The mouse may be on something else by then, and that is one more picture.
+    this.isDue = picture.draw(painter, this.now(at), () => this.hands.lookAgain()) || this.isDue;
+    this.options.checks?.picture(this.twin.part, picture.placeOf);
+  }
+  /** Whatever is on its way goes on, and then the mouse is on another row. Nothing gets stuck where it was. */
+  private glide(time: number): void {
+    if (this.canDraw) {
+      const isOther = this.picture?.gliding.step(time) || this.isOther;
+      this.isOther = false;
+      if (isOther && this.skin.flesh) {
+        this.hands.look();
+      }
     }
   }
   /** Shows the pictures that have come. One that nobody sees right now is no reason to draw. */
@@ -440,7 +446,8 @@ class Player implements Stage {
     }
   }
   private now(time: number): Now {
-    return { wide: this.size.wide, high: this.size.high, seen: this.hands.tops.seen(), time };
+    const [{ wide, high, corner }, seen] = [this.size, this.hands.tops.seen()];
+    return { wide, high, corner, seen, time, isCalm: this.calm.matches };
   }
   /** Whether the engine can draw the page right now, and nobody wants the browser to do it. */
   private get canDraw(): boolean {
@@ -451,16 +458,14 @@ class Player implements Stage {
   }
   /** The picture for what the screen is like right now. */
   private pictureNow(): Picture {
-    const { twin } = this;
-    const { zoom } = twin;
-    const density = devicePixelRatio;
-    const made = `${density} ${zoom}`;
+    const [{ twin }, density] = [this, devicePixelRatio];
+    const made = `${density} ${twin.zoom}`;
     if (!this.picture || this.made !== made) {
       this.picture?.close();
       this.picture = new Picture(twin, density, this.touched);
       this.made = made;
     }
-    this.size.fit(this.canvas, density * zoom);
+    this.size.fit(this.canvas, density * twin.zoom);
     return this.picture;
   }
   /** Passes the page to the engine, or back to the browser. */
@@ -468,7 +473,7 @@ class Player implements Stage {
     if (this.isDrawn === isDrawn) {
       return;
     }
-    this.isDrawn = isDrawn;
+    [this.isDrawn, this.isOther] = [isDrawn, true];
     if (!isDrawn) {
       // Where the browser draws, nothing is ever on its way.
       this.picture?.gliding.rest();
@@ -486,35 +491,34 @@ class Player implements Stage {
   }
   wear(skin: Skin): void {
     this.update();
-    const { twin, sheets, picture, page } = this;
-    const { rest } = this.arrival;
-    if (this.isDrawn && skin.flesh === this.skin.flesh && !this.calm.matches) {
+    const { twin, sheets, picture, page, arrival } = this;
+    // Two looks know the same way when one can glide into the other, also if only one of them has things that lean.
+    const isKin = skin.flesh?.newChange === this.skin.flesh?.newChange;
+    const goesOn = this.isDrawn && isKin && !this.calm.matches;
+    if (goesOn) {
       picture?.leave(this.now(performance.now()));
     }
     // What one sees goes on from here to the other skin, and whatever was on its way is part of that.
     picture?.gliding.rest();
     const dye = (): void => sheets.change(page, skin, !this.isDrawn);
-    twin.wear(sheets.pageIn(page, skin), dye, rest.look(this));
+    twin.wear(sheets.pageIn(page, skin), dye, arrival.rest.look(this));
     picture?.wear();
-    this.use(skin);
-    rest.wait(this);
+    this.use(skin, goesOn);
+    arrival.rest.wait(this);
     this.draw();
   }
-  /** Whatever comes from now on wears this skin. */
-  private use(skin: Skin): void {
-    const { painter } = this;
-    const isOther = skin.flesh !== this.skin.flesh;
+  /** Whatever comes from now on wears this skin. `goesOn` says that the page glides there from the one before. */
+  private use(skin: Skin, goesOn = false): void {
     this.skin = skin;
-    if (isOther && painter) {
-      // It needs another program. Until that one is ready, the browser draws.
-      painter.use(skin.flesh?.program);
+    this.painter?.use(skin.flesh?.program, goesOn);
+    if (this.painter?.isReady() === false) {
+      // Until its program is, the browser draws.
       this.turn(false);
       requestAnimationFrame(() => this.wait());
     }
   }
   setPlain(isPlain: boolean): void {
-    this.isPlain = isPlain;
-    this.tries = this.tries > 0 ? 1 : 0;
+    [this.isPlain, this.tries] = [isPlain, this.tries > 0 ? 1 : 0];
     this.start();
     this.frame();
   }

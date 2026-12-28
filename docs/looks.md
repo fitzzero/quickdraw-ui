@@ -56,6 +56,48 @@ export default dress(Drawing, {
 
 [garden/README.md](../garden/README.md) has all words of a look, and what each look in there has to hold: that one can read all words, for instance, and that a finger can hit everything.
 
+## Things that one can press
+
+What one can press can be a real thing. It has a side, it comes toward the mouse and leans to it, and it gives way when somebody presses it. Three words say so:
+
+<img src="pictures/things.webp" width="830" alt="The small app three times, with thick buttons: at rest, with the mouse on the first button, which has come up and leans toward it, and while somebody holds that button down in the page." />
+
+```ts
+import { asLook } from "@fitzzero/quickdraw-ui/flesh";
+import { bones, inLight, withoutNames } from "@fitzzero/quickdraw-ui/skin";
+import { dress } from "@fitzzero/quickdraw-ui/solid";
+import Drawing from "./drawing";
+
+const start = asLook(withoutNames(inLight(bones)));
+
+export default dress(Drawing, {
+  ...start,
+  name: "Keys",
+  behind: { fill: { from: 0xfff6eaff, to: 0xf3ddc4ff } },
+  paper: { ...start.paper, depths: [0] },
+  kinds: {
+    ...start.kinds,
+    button: {
+      ...{ pad: [10, 16], high: 44, round: 14, fill: 0xb8432fff, ink: 0xffffffff },
+      thick: 7,
+      hover: { rises: 5, leans: 6 },
+      press: { rises: -5 },
+    },
+  },
+  boxes: {
+    Dish: { pad: [16, 16], round: 20, fill: 0xffffffff },
+  },
+});
+```
+
+- **`thick`** is how many pixels one sees of its side, below its lower edge. Leave that much room there.
+- **`rises`** is how many pixels it comes toward the hand, or goes into the page with a number below zero.
+- **`leans`** is by how many degrees at most it leans toward the mouse. A wide row leans less than a small button.
+- **All that is on it goes along:** words, pictures, and buttons, which can be things as well. What one sees is what one presses, also at its corners.
+- **With a finger, nothing comes or leans.** It only goes in while somebody presses it. For whoever wants less motion, that's all that moves, and at once.
+- **`dress` comes from `/solid` here.** A page in a look without these words loads none of that.
+- **The HTML has the sides as well.** So nothing jumps in when the engine takes over, and without a graphics card a page looks the same. There, nothing rises or leans, but a press goes in. On paper, all of it is flat.
+
 ## Change it while the page is open
 
 `page.wear(evening)` puts another skin on an open page. From one look to another, that takes 300 ms, and nothing jumps. What somebody has typed and opened stays, and so does the place they have scrolled to. Whoever wants less motion gets it at once.

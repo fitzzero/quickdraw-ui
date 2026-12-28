@@ -169,6 +169,10 @@ export interface StateLook {
 export interface TouchLook extends StateLook {
   /** In so many milliseconds it gets there. */
   readonly ms?: number;
+  /** So far it comes toward the hand, in pixels. Below zero, it goes into the page. */
+  readonly rises?: number;
+  /** By so many degrees at most, it leans toward the mouse. */
+  readonly leans?: number;
 }
 /** What `dress` keeps for whoever draws more than flat colors. */
 export interface More extends StateLook {
@@ -182,7 +186,10 @@ export interface More extends StateLook {
   readonly on?: StateLook;
 }
 /** How one kind of box looks, with everything that a look can say. */
-export interface BoxLook extends Omit<Look, keyof Colors | "more">, More {}
+export interface BoxLook extends Omit<Look, keyof Colors | "more">, More {
+  /** So many pixels one sees of its side, below its lower edge. */
+  readonly thick?: number;
+}
 /** The same in the dark, where nothing but colors is another one. */
 export interface DarkLook extends DarkState {
   readonly hover?: DarkState;
@@ -242,6 +249,8 @@ export interface Full {
   readonly states?: States | undefined;
   /** So far its shadow or its light goes beyond it. */
   readonly reach?: number;
+  /** So much one sees of its side. */
+  readonly thick?: number;
 }
 /** A halo with its color. How much of that one sees says how strong it is. */
 export interface Shine {
@@ -256,6 +265,8 @@ export interface Settled {
   readonly ink: Color;
   readonly shadow: Shine;
   readonly glow: Shine;
+  readonly rises?: number;
+  readonly leans?: number;
 }
 export interface States {
   readonly rest: Settled;

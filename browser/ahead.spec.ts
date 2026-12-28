@@ -63,6 +63,23 @@ const find = (page: Page): Locator => page.getByRole("textbox", { name: "Find a 
 /** The logo, and a bit of what is around it. */
 const HEAD = { x: 0, y: 0, width: 100, height: 80 };
 const head = (page: Page): Promise<Buffer> => page.screenshot({ clip: HEAD });
+/** From now on, nobody gets a picture unpacked before `letGo`. A slow phone needs a while for that, too. */
+const hold = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const { prototype } = HTMLImageElement;
+    const { decode } = prototype;
+    const gate = new Promise<void>((then) => {
+      Object.assign(window, { letGo: then });
+    });
+    prototype.decode = function later(this: HTMLImageElement) {
+      return gate.then(() => decode.call(this));
+    };
+  });
+async function letGo(page: Page, isPlain: boolean): Promise<void> {
+  await page.evaluate(() => (window as unknown as Shown).letGo());
+  await expect(page.locator("[data-picture=there]")).toHaveCount(1);
+  await expect(page.locator("canvas")).toBeVisible({ visible: !isPlain });
+}
 
 for (const isPlain of [false, true]) {
   const who = isPlain ? "browser" : "engine";
@@ -73,16 +90,8 @@ for (const isPlain of [false, true]) {
     const before = await head(page);
     const same = async (): Promise<void> =>
       expectSame(page, info, { html: before, engine: await head(page) });
+    await hold(page);
     await page.evaluate(() => {
-      // A slow phone needs a while to unpack it once more.
-      const { prototype } = HTMLImageElement;
-      const { decode } = prototype;
-      const gate = new Promise<void>((letGo) => {
-        Object.assign(window, { letGo });
-      });
-      prototype.decode = function later(this: HTMLImageElement) {
-        return gate.then(() => decode.call(this));
-      };
       // Who shows it in each picture of the screen.
       const seen: string[] = [];
       Object.assign(window, { seen });
@@ -107,9 +116,7 @@ for (const isPlain of [false, true]) {
     await same();
     await frames(page);
     await same();
-    await page.evaluate(() => (window as unknown as Shown).letGo());
-    await expect(page.locator("[data-picture=there]")).toHaveCount(1);
-    await expect(page.locator("canvas")).toBeVisible({ visible: !isPlain });
+    await letGo(page, isPlain);
     await same();
     await set(page, { page: "Home" });
     await frames(page, 1);
@@ -117,6 +124,30 @@ for (const isPlain of [false, true]) {
     await frames(page);
     const seen = await page.evaluate(() => (window as unknown as Shown).seen);
     expect([...new Set(seen)]).toEqual(["browser: true", ...(isPlain ? [] : ["engine: true"])]);
+  });
+
+  test(`nothing stands behind a picture that one sees through (drawn by the ${who})`, async ({
+    page,
+  }, info) => {
+    const behind = (): Promise<string> =>
+      page.locator("[data-letter]").evaluate((box) => getComputedStyle(box, "::before").content);
+    await open(page, { isRing: true });
+    // As long as there is no code, nobody can say that the picture has come. So its letter still stands there.
+    expect(await behind()).not.toBe("none");
+    await hold(page);
+    await play(page, { isPlain });
+    await frames(page);
+    expect(await behind()).toBe("none");
+    const shown = await head(page);
+    // The next page has the same one.
+    await set(page, { page: "Other" });
+    await frames(page);
+    const other = await head(page);
+    await letGo(page, isPlain);
+    await frames(page);
+    const there = await head(page);
+    await expectSame(page, info, { html: shown, engine: there });
+    await expectSame(page, info, { html: other, engine: there });
   });
 }
 

@@ -4,6 +4,7 @@ import { expect, type Page, test } from "playwright/test";
 import { Board, quiet } from "./board";
 import { DESK, expectSide, FACES, PAGE, type Point, press, SIDES, sideOf, spotOf } from "./die";
 import { edit, named, option } from "./editor";
+import { photoOf } from "./pictures";
 
 const PHONE = { width: 390, height: 780 };
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: DESK });
@@ -57,7 +58,7 @@ test("what is selected is clear of the editor from each side, and the way back s
 
 /** The drawing alone, without the editor. The button that takes a stroke back is another one after each of them. */
 const drawing = (page: Page): Promise<Buffer> =>
-  page.screenshot({ style: ".layer, .popup, .say, .foot { opacity: 0 !important }" });
+  photoOf(page, { style: ".layer, .popup, .say, .foot { opacity: 0 !important }" });
 test("what one only looks at in the editor is from each side as it's going to be", async ({
   page,
 }) => {

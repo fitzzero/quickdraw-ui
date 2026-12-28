@@ -8,9 +8,14 @@ export interface Shaken {
   /** How often a message was compared, and how often one was at the end. */
   readonly compared: number;
   readonly atEnd: number;
+  /** And how often one was only a few pixels above that. */
+  readonly nearEnd: number;
 }
+type Say = (what: string) => void;
 export type Shaking = Window & { shake: (times: number, seed: number) => Promise<Shaken> };
 
+/** Whoever is so close to the end, and rests, is there. */
+const NEAR = 24;
 const wait = async (frames: number): Promise<void> => {
   for (let left = frames; left > 0; left--) {
     await new Promise((then) => {
@@ -25,6 +30,7 @@ class Shaker {
   private readonly wrong: string[] = [];
   private compared = 0;
   private atEnd = 0;
+  private nearEnd = 0;
   private all: readonly Message[] = [];
   /** Below all others, those that the server doesn't have yet. */
   private coming: readonly Message[] = [];
@@ -104,6 +110,14 @@ class Shaker {
       return this.remove(this.all.slice(0, count).map(({ id }) => id));
     },
     () => this.remove([this.all.at(-1)?.id]),
+    // Somebody was typing there, and now it's their message, exactly as high.
+    () => {
+      const { all, next } = this;
+      const last = all.at(-1);
+      const says = (last?.says ?? "").replace(/^#-?\d+/, `#${next}`);
+      this.put([...all.slice(0, -1), { ...last, id: next, says }]);
+      return [last?.id];
+    },
     () => this.remove([this.all[this.upTo(this.all.length)]?.id]),
     () => {
       const some = [this.all[this.upTo(this.all.length)], this.all.at(-1 - this.upTo(3))];
@@ -133,7 +147,7 @@ class Shaker {
   private async scroll(): Promise<void> {
     const { view, long } = this;
     const now = view.scrollTop;
-    const to = [0, 0, -long, -this.upTo(long), now - 90, now + 60];
+    const to = [0, 0, -long, -this.upTo(long), now - 90, now + 60, -2 - this.upTo(NEAR - 2)];
     view.scrollTop = to[this.upTo(to.length)] ?? 0;
     await wait(2);
   }
@@ -162,25 +176,55 @@ class Shaker {
       await this.scroll();
     }
     const deed = this.upTo(this.deeds.length);
-    if (deed === this.deeds.length - 1) {
-      // Nobody says before that this is going to happen. So the page has to have come to rest.
+    const from = this.view.scrollTop;
+    // One pixel above it is the end itself: some browsers get no further.
+    const isNear = from < -1.5 && from >= -NEAR;
+    // Nobody says before that the room gets another size. So the page has to have come to rest. And whoever still scrolls is on
+    // their way to somewhere else, and not at the end.
+    const long = isNear ? 260 : deed === this.deeds.length - 1 ? 180 : 0;
+    if (long > 0) {
       await new Promise((then) => {
-        setTimeout(then, 180);
+        setTimeout(then, long);
       });
     }
-    const [wasAtEnd, before] = [this.view.scrollTop > -1, this.seen()];
+    const [before, known] = [this.seen(), new Set(this.ids)];
     const others = this.act(deed);
     await wait(2);
-    const [now, after] = [this.view.scrollTop, this.seen(true)];
-    const say = (what: string): number => this.wrong.push(`${time}, deed ${deed}: ${what}`);
-    if (wasAtEnd) {
-      this.atEnd++;
-      const last = [...this.seen().keys()].at(-1);
-      if (now <= -1 || last !== [...this.all, ...this.coming].at(-1)?.id) {
-        say(`it's at ${now}, and one sees ${last} last`);
-      }
-      return;
+    const say: Say = (what) => {
+      this.wrong.push(`${time}, deed ${deed}: ${what}`);
+    };
+    if (from > -1) {
+      this.lookAtEnd(say);
+    } else if (isNear) {
+      this.lookNearEnd(from, known, say);
+    } else {
+      this.lookElsewhere(before, others, say);
     }
+  }
+  private get ids(): readonly number[] {
+    return [...this.all, ...this.coming].map(({ id }) => id);
+  }
+  private lookAtEnd(say: Say): void {
+    this.atEnd++;
+    const [now, last] = [this.view.scrollTop, [...this.seen().keys()].at(-1)];
+    if (now <= -1 || last !== this.ids.at(-1)) {
+      say(`it's at ${now}, and one sees ${last} last`);
+    }
+  }
+  /** One never gets further away from there. And whoever has something new there sees all of it. */
+  private lookNearEnd(from: number, known: ReadonlySet<number>, say: Say): void {
+    this.nearEnd++;
+    const [now, last = 0] = [this.view.scrollTop, this.ids.at(-1)];
+    if (now < from - 0.6 || (now <= -1 && !known.has(last))) {
+      say(`it was ${-from} above the end, and is ${-now} above it, with ${last} as the last one`);
+    }
+  }
+  private lookElsewhere(
+    before: ReadonlyMap<number, number>,
+    others: readonly (number | undefined)[],
+    say: Say,
+  ): void {
+    const [now, after] = [this.view.scrollTop, this.seen(true)];
     if (now > -1 || now < 1 - this.long) {
       // There isn't enough left, so it can't go any further.
       return;
@@ -207,8 +251,8 @@ class Shaker {
     // The browser lays the name of a box over the ring around the focus, and in the engine's picture it can't.
     (document.activeElement as HTMLElement).blur();
     await wait(3);
-    const { wrong, compared, atEnd } = this;
-    return { wrong, compared, atEnd };
+    const { wrong, compared, atEnd, nearEnd } = this;
+    return { wrong, compared, atEnd, nearEnd };
   }
 }
 Object.assign(window, { shake: (times: number, seed: number) => new Shaker(seed).run(times) });

@@ -16,13 +16,17 @@ export const SHADE = 9;
 
 /**
  * First the colors: three for the fill, three for the edge, the shadow, the light. Then which way fill and edge run,
- * and how far and how soft shadow and light go. Last how thick the edge is, and how round the corners.
- * The ground has its dots where a box has its light.
+ * and how far and how soft shadow and light go. Last how thick the edge is, how round the corners, and how much one sees
+ * of the side. The ground has its dots where a box has its light.
  */
 export type Numbers = readonly number[];
 const COLORS = 8;
 const [SHADOW, LIGHT] = [6, 7];
 const [LINE, ROUND] = [16, 17];
+/** How thick a box is. Below zero, one sees nothing of it but its side. In a flat look, it's always 0. */
+export const THICK = 18;
+/** The last number of a shape says that, in sixteenths of a pixel. Otherwise, only a board needs it. */
+export const STANDS = 9;
 
 const WAYS = {
   down: [0, 1],
@@ -41,15 +45,15 @@ export const flatOf = (paint: Color | Run): Color =>
 
 export const numbersOf = (
   { fill, edge, shadow, glow }: Settled,
-  { line, round }: Pick<Full, "line" | "round">,
+  { line, round, thick = 0 }: Pick<Full, "line" | "round" | "thick">,
 ): Numbers => [
   ...[...stopsOf(fill), ...stopsOf(edge), shadow.ink, glow.ink],
   ...[...wayOf(fill), ...wayOf(edge)],
-  ...[shadow.far, shadow.soft, glow.far, glow.soft, line, round],
+  ...[shadow.far, shadow.soft, glow.far, glow.soft, line, round, thick],
 ];
 export function groundOf({ fill, dots }: Behind): Numbers {
   const { ink = 0, every = 1, size = 0 } = dots ?? {};
-  return [...stopsOf(fill), 0, 0, 0, 0, ink, ...wayOf(fill), 0, 0, 0, 0, every, size, 0, 0];
+  return [...stopsOf(fill), 0, 0, 0, 0, ink, ...wayOf(fill), 0, 0, 0, 0, every, size, 0, 0, 0];
 }
 
 /** A blur has nothing left after one and a half times what CSS calls it. */
@@ -162,6 +166,7 @@ export function put(shapes: Shapes, rect: Rect, place: number, all: Numbers, kin
   words[more + 4] = isLit ? sizes(0, all[15]) : sizes(all[12], all[13]);
   words[more + 6] = isLit ? sizes(all[14], 1) : 0;
   words.set(take(isLit ? LIGHT : SHADOW), more + 7);
+  words[more + STANDS] = sizes(all[THICK]);
 }
 const onlyShadow = (all: Numbers): Numbers => all.map((one, k) => (k < SHADOW ? 0 : one));
 
@@ -198,7 +203,7 @@ export function read(shapes: Shapes, shape: number): Numbers {
   const [fill = 0, edge = 0] = words.subarray(at + 7, at + 9);
   const kind = kindOf(shapes, shape);
   if (kind === BOX || kind === CROSSED) {
-    return [fill, fill, fill, edge, edge, edge, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, line, round];
+    return [fill, fill, fill, edge, edge, edge, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, line, round, 0];
   }
   const [via = 0, to = 0, edgeVia = 0, edgeTo = 0] = words.subarray(at + SHAPE, at + SHAPE + 4);
   const ways = [0, 8, 16, 24].map((by) => (((words[at + 4] ?? 0) << (24 - by)) >> 24) / STEPS);
@@ -208,5 +213,6 @@ export function read(shapes: Shapes, shape: number): Numbers {
   return [
     ...[fill, via, to, edge, edgeVia, edgeTo, shadow[2], light[2]],
     ...[...ways, shadow[0], shadow[1], light[0], light[1], line, round],
+    halves(words[at + SHAPE + STANDS])[0],
   ];
 }

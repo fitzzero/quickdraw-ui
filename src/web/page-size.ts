@@ -1,9 +1,13 @@
 // How large the page is right now, how large it was in the last picture, and what it has heard of that. Nobody says before
 // that a window gets another size: a browser lays the page out in it, and only the next picture tells.
+import type { Point } from "#web/dressed";
+
 export class PageSize {
   /** As the watcher has told it last, in pixels of the page. */
   wide = 0;
   high = 0;
+  /** Where the page begins in the window, as it was when somebody asked for its zoom. */
+  corner: Point = [0, 0];
   private readonly root: HTMLElement;
   /** The same as `now` says it, and as it was in the last frame. */
   private heard = "";
@@ -53,10 +57,12 @@ export class PageSize {
       [canvas.style.width, canvas.style.height] = [`${across / scale}px`, `${down / scale}px`];
     }
   }
-  /** Only a page around this one can make it bigger or smaller. */
+  /** Only a page around this one can make it bigger or smaller. A browser says that together with where it is. */
   get zoom(): number {
     const { root } = this;
-    const zoom = root.getBoundingClientRect().width / (this.wide || root.clientWidth || 1);
+    const { left, top, width } = root.getBoundingClientRect();
+    this.corner = [left, top];
+    const zoom = width / (this.wide || root.clientWidth || 1);
     // Everything closer is how browsers round.
     return Math.abs(zoom - 1) < 0.001 ? 1 : zoom;
   }

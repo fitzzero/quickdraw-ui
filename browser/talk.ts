@@ -95,15 +95,34 @@ export const fromEnd = (page: Page): Promise<number> =>
           100,
       ) / 100,
   );
-/** Scrolls so far up from the end, as after a real thumb. */
-export async function scrollUp(page: Page, by: number): Promise<void> {
-  await messages(page).evaluate((view, top) => {
-    view.scrollTop = -top;
-  }, by);
-  // At rest, the page takes a look at what one sees.
-  await page.waitForTimeout(250);
-  await drawn(page);
+/**
+ * Scrolls this there, and waits until the page has heard of it. A browser only says so with its next picture, and on a busy
+ * machine that one can be late. The page counts from then on: until a moment after that, a hand still scrolls.
+ */
+export const scrollThere = (view: Locator, to: number): Promise<void> =>
+  view.evaluate(async (element, top) => {
+    const before = element.scrollTop;
+    element.scrollTop = top;
+    if (element.scrollTop !== before) {
+      await new Promise((then) => {
+        element.addEventListener("scroll", then, { once: true });
+      });
+    }
+  }, to);
+/** The same, and then the page is at rest, and has taken a look at what one sees. */
+export async function scrollAndRest(view: Locator, to: number): Promise<void> {
+  await scrollThere(view, to);
+  // By its own clock, because it counts with that one.
+  await view.evaluate(async () => {
+    await new Promise((then) => {
+      setTimeout(then, 250);
+    });
+  });
+  await drawn(view.page());
 }
+/** Scrolls so far up from the end, as after a real thumb. */
+export const scrollUp = (page: Page, by: number): Promise<void> =>
+  scrollAndRest(messages(page), -by);
 
 /** The room is so high from now on, one after another: with each of the next pictures, or after so many milliseconds. */
 export const roomIs = (page: Page, highs: readonly number[], after?: number): Promise<void> =>

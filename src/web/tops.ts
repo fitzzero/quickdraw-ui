@@ -178,13 +178,21 @@ export class Tops {
       }
     }
   }
-  /** Brings everything to its place that stands at a box, such as an open menu. On paper, the browser does that. */
+  /**
+   * Brings everything to its place that stands at a box, such as an open menu. It goes along with its button when that
+   * glides, but not when it only leans toward the mouse. On paper, the browser does that.
+   */
   stand(isPrinting = false): void {
+    const { stage, stands } = this;
     if (isPrinting) {
       this.cover(0);
-      this.stands.rest(this.stage.twin);
-    } else {
-      this.stands.settle(this.stage.twin, this.seen());
+      stands.rest(stage.twin);
+      return;
+    }
+    // Dialogs have to hear of the keyboard as well, so this is asked in any case.
+    const seen = this.seen();
+    if (stage.twin.part.list.hasStanding || stands.isAny) {
+      stage.flat(() => stands.settle(stage.twin, seen));
     }
   }
   /** Whether something has to go along when a box moves. */

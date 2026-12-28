@@ -30,6 +30,7 @@ const WORDS: Readonly<Record<Word, true>> = {
   ...{ round: true, line: true, middle: true, moves: true },
   ...{ crossed: true, fill: true, edge: true, glow: true, light: true, ms: true },
   ...{ hover: true, press: true, on: true, off: true },
+  ...{ thick: true, rises: true, leans: true },
 };
 it("has every word that a look can say", () => {
   const missing = Object.keys(WORDS).filter((word) => !new RegExp(`\`${word}\\b`).test(PAGE));

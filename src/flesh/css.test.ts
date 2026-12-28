@@ -6,6 +6,7 @@ import { asLook, dress } from "#flesh/dress";
 import { bones } from "#skin/bones";
 import type { WholeLook } from "#skin/skin";
 import { colors } from "#twin/css";
+import { SHOWS } from "#twin/shown";
 
 const Page = drawing({
   Home: screen({
@@ -114,7 +115,7 @@ it("draws the edge of a picture over it, in each state, and only where somebody 
     /\{background:none;box-shadow:none\}$/,
   );
   // When its picture comes, its fill goes at once, and doesn't fade.
-  expect(saysOf(way ?? [], "[data-picture=there]")).toContain("transition-property:box-shadow");
+  expect(saysOf(way ?? [], SHOWS)).toContain("transition-property:box-shadow");
 });
 
 it("has a color of its own for the hint of a field that nobody can use", () => {
