@@ -105,6 +105,8 @@ async function expectWhatIsSaid(board: Board, info: TestInfo): Promise<void> {
   for (let k = 0; k < 10; k++) {
     await page.keyboard.press("Escape");
   }
+  // A number that somebody has typed beside a field turns the board, and a new one begins at the front.
+  await page.keyboard.press("1");
   await page.mouse.move(1, 1);
   const drawn = await picture();
   for (const colorScheme of ["dark", "light"] as const) {

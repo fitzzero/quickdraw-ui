@@ -38,6 +38,7 @@ const KINDS = [
   ...(["type", "key", "back", "bar", "bar", "space", "zoom", "dot", "dot", "arrow"] as const),
   ...(["word", "word", "talk", "talk", "state", "state", "state"] as const),
   ...(["edit", "edit", "edit", "several", "several", "try", "try"] as const),
+  ...(["carry", "carry"] as const),
 ];
 type Kind = (typeof KINDS)[number];
 const WORDS = [
@@ -170,7 +171,7 @@ async function move(board: Board, kind: Kind, dice: Dice, somewhere: () => Point
 }
 /** What takes more than one step by itself. */
 const OTHERS = {
-  ...{ zoom, word: say, state: turn, edit, several, try: open },
+  ...{ zoom, word: say, state: turn, edit, several, try: open, carry },
   talk: (board: Board, dice: Dice) => pressAny(board.part("board").locator(TALKS), dice),
 } as const;
 /** Any tool, but as often as not it stays the one that it is. */
@@ -348,6 +349,20 @@ async function pullOut(board: Board, dice: Dice, to: Point): Promise<void> {
   if (box && dot && isIn(board, box) && isIn(board, dot)) {
     await board.press(box);
     await board.pull(dot, to, 3);
+  }
+}
+/** Pulls any box somewhere else. By its name, a small one comes as often as a large one, and so does one that shows a part. */
+async function carry(board: Board, dice: Dice, _from: Point, to: Point): Promise<void> {
+  await select(board);
+  const { tree } = readText((await board.kept()).text);
+  const inside = entries(tree).filter(({ parent }) => parent);
+  const path = inside.length > 0 ? dice.pick(inside).path : "";
+  if (path !== "" && !(await board.hold(path))) {
+    await board.look(path.split(".")[0] ?? "");
+  }
+  const [box] = (await board.hold(path)) ?? [];
+  if (box && isIn(board, box)) {
+    await board.pull(box, to, 3);
   }
 }
 /** Whether a point is in the window, and not at its edge or below the bar. */

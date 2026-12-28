@@ -153,6 +153,18 @@ Bar: row
 `);
 });
 
+it("goes out alone, although something stands beside it that shows the same", () => {
+  const { tree, wrong } = readText(`Shop: service
+  Orders: service
+    Log: same as Log
+  Lines: files, 40 high
+  Mail: same as Log, right of Orders
+Log: same as Shop.Lines
+`);
+  expect(wrong).toEqual([]);
+  expect(clipOf(tree, "Shop.Orders")).toBe("Orders: service\n  Log: files, 40 high\n");
+});
+
 it("any box of any drawing goes out and comes in, here and elsewhere", () => {
   for (let seed = 1; seed <= 2000; seed++) {
     const dice = new Dice(seed);
