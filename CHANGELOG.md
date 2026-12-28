@@ -26,12 +26,12 @@ What changes for an app that uses this package, the newest first.
 - **`rest` stands alone in its direction.** In a box that scrolls, beside a size, or beside a place in the same direction, it's a mistake now. Until now, only the page said so, once it was open. Take `rest` away, or the other one.
 - **`onType` of a field can be `null`.** Code that calls it itself writes `field.onType?.(text)`.
 - **`Checks` has one more, `noPicture`.** Only whoever has written `Checks` of their own adds it. `watch(console.warn)` knows it.
-- **The package has no `demo`, no `drawings` and no looks of the garden in it any more.** An app that builds our demo pages, or imports a file from there, copies what it needs from this repository. For its own drawings there is `openLab`.
 - **Whoever reads a drawing as data** finds more in it: `onlyIn` can be several states, and `scrolls` can be `"from the end"`.
 - **Whoever builds on the engine:** `drawnOf` gets the `view` as well, `rows` of a ruler can answer with a number for a long list, and each shape in a list has ten numbers. `Cell`, `Part`, `Drawn` and `Full` have more in them, so take them from `prepare`, `newPart` and `layOut`.
 
 **Nobody tells you, but it's different:**
 
+- **The package has no `demo`, no `drawings` and no looks of the garden in it any more.** An app that builds our demo pages out of `node_modules` just finds none. For its own drawings there is `openLab`, and a look from there it copies out of this repository.
 - **In a row, a button, a field, a switch and a link are as high as they are by themselves,** and no longer as high as the row. To fill it, give them that height, or put them into a column with `.rest`. With a height and no place they stand in the middle. For the top write `.at("top")`.
 - **A drawn switch is off** where code gives it no value. For one that is on, write `toggle("Mute").on`.
 - **Only what lies in the middle, or along the left or right side, is a dialog.** A toast at the edge and a menu in a corner don't darken the page any more, and one can use what is below them. For a dialog write `.at("middle")`, or no place at all.
