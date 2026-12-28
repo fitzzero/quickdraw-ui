@@ -2,7 +2,8 @@
 // large it is and why, where it stands, and how it is. The editor shows that, and what stands in `adjust-*.ts` changes it.
 import { entryAt } from "#bones/address";
 import type { Sits, Way } from "#bones/place";
-import { type Box, type Near, speaks } from "#bones/tree";
+import { statesWithin } from "#bones/shown-as";
+import { asOf, type Box, type Near, speaks, type Tree } from "#bones/tree";
 import {
   canTakeRest,
   linesIn,
@@ -25,6 +26,14 @@ export type Stands = readonly [across: Sits, down: Sits];
 export interface Looks {
   readonly is: string | undefined;
   readonly states: readonly string[];
+}
+/** A state of the part that a box shows. */
+export interface InState {
+  readonly state: string;
+  /** One always sees the part in it here. */
+  readonly isOn: boolean;
+  /** Nobody draws it any more, or nobody has yet. So one doesn't see anything of it. */
+  readonly isLost: boolean;
 }
 /** Something that is so or not. */
 export type Flag = "many" | "rest" | "scrolls" | "from the end" | "over" | "example" | State;
@@ -55,6 +64,8 @@ export interface About {
   readonly flags: readonly Flagged[];
   /** The states that it has, and the one that it shows right now. Something in which nothing can be has none. */
   readonly looks: Looks | undefined;
+  /** Those of the part that it shows, if there are any. */
+  readonly shows: readonly InState[] | undefined;
   /** Those of the box around it. This one can be there in only one of them. */
   readonly states: readonly string[] | undefined;
   /** What has no place of its own here, in words. */
@@ -94,12 +105,22 @@ export function aboutBox(laid: Laid, path: string): About | undefined {
     stands: isPage ? undefined : standsNow(there),
     flags: flagsOf(there, holds),
     looks: canHold(cell) ? (statesAt(laid.part, cell.at) ?? NO_LOOKS) : undefined,
+    shows: showsOf(laid.tree, box),
     states: isPage ? undefined : statesAround(laid, path),
     others: othersOf(box, cell),
   };
 }
 
 const NO_LOOKS: Looks = { is: undefined, states: [] };
+function showsOf(tree: Tree, box: Box): About["shows"] {
+  const [now, known] = [asOf(box), box.same === undefined ? [] : statesWithin(tree, box)];
+  const all = [...new Set([...known, ...now])];
+  return all.length === 0
+    ? undefined
+    : all.map((state) => ({
+        ...{ state, isOn: now.includes(state), isLost: !known.includes(state) },
+      }));
+}
 /** All states of the box around this one. */
 export function statesAround({ page, part }: Laid, path: string): readonly string[] {
   const at = numberOf(page, path);

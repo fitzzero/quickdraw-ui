@@ -47,22 +47,35 @@ export function insideAs(tree: Tree, box: Box, as: readonly string[]): Inside {
 export const statesOfAll = (all: readonly Inner[]): readonly string[] => [
   ...new Set(all.flatMap((one) => statesOf(one.whole))),
 ];
-/** Every state that something in this box knows, however deep, also in the parts that it shows. */
-export function statesWithin(tree: Tree, box: Box): readonly string[] {
-  const known = new Set<string>();
-  const seen = new Set<Box>();
+/** The states of each box that is in there, however deep, also in the parts that it shows: box by box around them. */
+function statesByBox(tree: Tree, box: Box): readonly (readonly (readonly string[])[])[] {
+  const [found, seen] = [[] as (readonly (readonly string[])[])[], new Set<Box>()];
   const walk = (one: Box): void => {
     const part = partOf(tree, one);
     if (!seen.has(part)) {
       seen.add(part);
-      for (const kid of part.inside ?? []) {
-        statesOf(whole(tree, kid)).forEach((state) => known.add(state));
-        walk(kid);
-      }
+      const { inside = [] } = part;
+      found.push(inside.map((kid) => statesOf(whole(tree, kid))));
+      inside.forEach(walk);
     }
   };
   walk(box);
-  return [...known];
+  return found;
+}
+/** Every state that something in this box knows. */
+export const statesWithin = (tree: Tree, box: Box): readonly string[] => [
+  ...new Set(statesByBox(tree, box).flat(2)),
+];
+/**
+ * What one sees in place of this state, such as "signed in" and not "signed out": a box in there knows both, and nothing in it
+ * needs both at once.
+ */
+export function insteadOf(tree: Tree, box: Box, state: string): readonly string[] {
+  const all = statesByBox(tree, box).flatMap((kids) => {
+    const along = kids.filter((one) => one.includes(state)).flat();
+    return along.length === 0 ? [] : kids.flat().filter((one) => !along.includes(one));
+  });
+  return [...new Set(all)];
 }
 
 // --- what one sees on a page

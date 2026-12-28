@@ -8,7 +8,7 @@ import { ActsPart } from "#web/board/layer-acts";
 import { type Asked, Lines } from "#web/board/layer-lines";
 import { button, make } from "#web/board/layer-parts";
 import type { Spots } from "#web/board/layer-places";
-import { type AboutSeveral, fillAll, optionsOf } from "#web/board/layer-several";
+import { type AboutSeveral, chipsFor, fillAll, optionsOf } from "#web/board/layer-several";
 import { tell } from "#web/board/put";
 
 export interface LayerWays extends Asked {
@@ -188,13 +188,14 @@ export class Layer {
     }
   }
   show(all: AboutBox): void {
-    const { path, box, stands, isSpoken, isRow, looks, states, flags, others, lines } = all.about;
+    const { path, box, stands, isSpoken, isRow, looks, states, flags, others, lines, shows } =
+      all.about;
     this.lines.name.element.setAttribute("aria-label", "Name");
     this.head(box.kind ?? "box", box.name, path);
     this.fill(all);
     this.only({
       ...{ "": true, kind: true, size: true, remark: true, flags: flags.length > 0 },
-      ...{ part: all.part !== undefined, words: isSpoken },
+      ...{ part: all.part !== undefined, shows: shows !== undefined, words: isSpoken },
       ...{ rows: isRow !== undefined, looks: looks !== undefined, lines: lines !== undefined },
       ...{ screens: box.kind === "screen", places: stands !== undefined },
       ...{ state: states !== undefined, more: others.length > 0 },
@@ -218,6 +219,7 @@ export class Layer {
   private fill({ about, remark, part = "", canStand, hasOthers }: AboutBox): void {
     const { lines, ways } = this;
     const { box, kinds, example, isRow, looks, sizes, stands, flags, states, others } = about;
+    lines.shows.show(chipsFor(about.shows));
     lines.kind.show(optionsOf(kinds, ways));
     lines.words.show(box.words ?? "", box.name);
     lines.example.show([{ ...example, id: example.flag }]);

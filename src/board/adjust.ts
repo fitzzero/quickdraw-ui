@@ -6,7 +6,7 @@ import type { By, Flag } from "#board/about";
 import { flagged, inRow, lined } from "#board/adjust-how";
 import { filled, placed, type Spot } from "#board/adjust-place";
 import { sized } from "#board/adjust-size";
-import { asExample, onlyIn } from "#board/adjust-state";
+import { asExample, onlyIn, shownAs } from "#board/adjust-state";
 import { become } from "#board/become";
 import type { Laid } from "#board/lay";
 import { onScreen, type Screen } from "#board/screens";
@@ -23,6 +23,8 @@ export type Want =
   | { readonly do: "flag"; readonly flag: Flag }
   /** Only in the state that somebody has typed, or always. */
   | { readonly do: "state"; readonly words: string }
+  /** One always sees the part in this state here, or not any more. With "", the app says it. */
+  | { readonly do: "as"; readonly state: string }
   | { readonly do: "kind"; readonly kind: Kind | undefined }
   | { readonly do: "screen"; readonly screen: Screen };
 
@@ -43,6 +45,8 @@ export function changesFor(laid: Laid, path: string, want: Want): readonly Chang
       return want.flag === "example" ? asExample(laid, path) : flagged(laid, path, want.flag);
     case "state":
       return onlyIn(laid, path, want.words);
+    case "as":
+      return shownAs(laid, path, want.state);
     case "kind":
       return become(laid.tree, path, want.kind);
     default:
