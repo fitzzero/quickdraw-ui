@@ -30,6 +30,8 @@ export interface Sheet {
   readonly tops: readonly string[];
   /** The parts of other pages that this one shows. */
   readonly parts: readonly Box[];
+  /** It's only a picture of a part, so many times as large, and one sees so much of it, from 0 to 1. */
+  readonly picture?: { readonly scale: number; readonly much: number };
   /** It's a box in somebody's hand, and no page. */
   readonly isHeld?: boolean;
   /** Where it belongs on the board, and where one sees it right now. */

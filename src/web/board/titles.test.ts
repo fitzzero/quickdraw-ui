@@ -25,6 +25,7 @@ function look(
   zoom: number,
   topsOf: (name: string) => readonly string[] = () => [],
   states?: Given,
+  looks: Around["library"] = undefined,
 ): { readonly shown: readonly Shown[]; readonly around: readonly Rect[] } {
   const headings = new Headings(words, pages);
   const [x, y] = [PANE.wide / 2 / zoom - 1000, PANE.high / 2 / zoom - 1000];
@@ -38,6 +39,7 @@ function look(
     pane: PANE,
     sheets: { all },
     sentences: { from: (at) => headings.at(at) },
+    library: looks,
   };
   const inWindow = ({ x: left, y: top, wide, high }: Rect): Rect => {
     const [toX, toY] = onPane(view, PANE, [left, top]);
@@ -162,6 +164,41 @@ it("has the states of its page behind its name, and the tabs behind those", () =
   expect(at(0.5, 170)).toEqual([["Landing"], ["1/2"]]);
   // From afar they go, as they do at the boxes. The tabs stay.
   expect(at(0.4)).toEqual([["Landing", "Ask"], []]);
+});
+
+it("says behind all of that how many looks a part has, but only as a whole", () => {
+  const says = ["signed out, 6 of 9", "6 of 9"];
+  const looks = { wordsFor: ({ name = "" }) => (name.length % 2 > 0 ? says : []) };
+  const at = (zoom: number, x: number): unknown => {
+    const pages = [page("Sidebar", 0, 0, 280, 700), page("Next", x, 0)];
+    const { shown } = look({ pages, words: [] }, zoom, () => ["Sidebar.Menu"], undefined, looks);
+    return shown[0]?.titles.map(({ words, isLooks }) => (isLooks ? [words] : words));
+  };
+  expect(at(1, 330)).toEqual(["Sidebar", "Menu", ["signed out, 6 of 9"]]);
+  expect(at(0.6, 330)).toEqual(["Sidebar", "Menu", ["6 of 9"]]);
+  expect(at(0.5, 290)).toEqual(["Sidebar", "Menu"]);
+  // From afar it goes along with the states, however much room there is.
+  expect([at(0.47, 9000), at(0.4, 9000)]).toEqual([
+    ["Sidebar", "Menu", ["signed out, 6 of 9"]],
+    ["Sidebar", "Menu"],
+  ]);
+  const dice = new Dice(43);
+  let count = 0;
+  for (let k = 0; k < 200; k++) {
+    const board = anyBoard(dice);
+    for (const zoom of [1, 0.8, 0.6, 0.5]) {
+      const { shown, around } = look(board, zoom, () => [], undefined, looks);
+      const all = shown.flatMap(({ titles }) => titles);
+      const mine = all.filter(({ isLooks }) => isLooks);
+      expect(mine.every(({ words }) => says.includes(words))).toBe(true);
+      for (const one of mine) {
+        const others = [...around, ...all.filter((title) => title !== one).map(({ rect }) => rect)];
+        expect(others.filter((rect) => isOn(one.rect, rect))).toEqual([]);
+      }
+      count += mine.length;
+    }
+  }
+  expect(count).toBeGreaterThan(300);
 });
 
 it("isn't there without room above its page, and a heading there goes first", () => {

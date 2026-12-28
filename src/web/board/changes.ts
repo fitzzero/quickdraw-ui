@@ -7,7 +7,7 @@ import { freePlaceFor } from "#board/view";
 import { call, write } from "#board/write";
 import { arrowAt, arrowName, entryAt } from "#bones/address";
 import { type Choice, nextOf } from "#web/board/choice";
-import { freeSpot, lyingNow, lyingOn, showAll, takenBut } from "#web/board/lying";
+import { freeSpot, lyingNow, lyingOn, showAll, takenWithLooks } from "#web/board/lying";
 import type { Surface } from "#web/board/surface";
 
 /** The other places for the box that somebody has just drawn, while that one is selected. */
@@ -92,7 +92,7 @@ export function duplicate(surface: Surface): void {
   const own = lyingNow(surface);
   const { wide } = spanOf(own);
   const right = own.map((one) => ({ ...one, x: one.x + wide }));
-  const spots = movedAlong(own, freePlaceFor(right, takenBut(surface), view, pane));
+  const spots = movedAlong(own, freePlaceFor(right, takenWithLooks(surface), view, pane));
   let count = 0;
   const newId = (): string => `${newNote(surface)}.${(count += 1)}`;
   const made = copyAll(copy, names, spots, newId);

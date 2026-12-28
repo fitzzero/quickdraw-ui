@@ -78,15 +78,17 @@ export class Clicks {
     }
   }
   /** What stands on the edge of a box is there for a press. Says whether this was one of those. */
-  private turns({ state, sign, rule }: Press): boolean {
+  private turns({ state, sign, rule, look }: Press): boolean {
     if (state && !state.isShown) {
       this.surface.choose(state.path, state.to);
     } else if (sign !== undefined) {
       goToPart(this.surface, sign);
     } else if (rule) {
       this.offer.take(rule);
+    } else if (look) {
+      this.surface.library?.show(look);
     }
-    return (state ?? sign ?? rule) !== undefined;
+    return (state ?? sign ?? rule ?? look) !== undefined;
   }
   private select(press: Press, when: number): void {
     const { surface, desk } = this;

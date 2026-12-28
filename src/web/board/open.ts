@@ -4,6 +4,7 @@ import type { Wire } from "#board/wire";
 import type { Ink } from "#skin/ink";
 import type { Skin } from "#skin/skin";
 import { look } from "#web/board/commands";
+import { remembered } from "#web/board/remember";
 import { Opened } from "#web/board/opened";
 import type { Corners } from "#web/board/panel";
 import { whereSeen } from "#web/board/where-seen";
@@ -41,6 +42,14 @@ export interface Board {
 export function openBoard(root: HTMLElement, options: Options): Board {
   const opened = new Opened(root, options);
   const { surface } = opened;
+  surface.showsLooks = remembered("looks") !== "off";
+  // The looks of the parts come a moment later. Without them, a board is as good as it was.
+  void import("#web/board/library").then(
+    ({ Library }) => {
+      surface.library = new Library(surface);
+    },
+    () => undefined,
+  );
   return {
     look: (at) => look(surface, at),
     where: (at) => whereSeen(surface, at),

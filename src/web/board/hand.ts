@@ -290,6 +290,7 @@ export class Hand {
     // Beside the pages one still looks at the last one: its arrows go through there, and a hand can take them.
     const hovered = press && hoveredBy(press, surface);
     surface.hover(hovered, press?.target?.sheet.name, press?.state, press?.sign);
+    surface.library?.hover(press?.look);
   }
   private plan(press: Press | undefined): void {
     const { surface, desk } = this;

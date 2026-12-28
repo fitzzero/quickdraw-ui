@@ -1,4 +1,4 @@
-// Where new parts lie: in one row below all others, wherever somebody has moved that and whatever they call it.
+// Where new parts lie: each in a line of its own below all others, wherever somebody has moved those and whatever they call them.
 import { describe, expect, it } from "vitest";
 import { notesIn, placesFor, rowOfParts } from "#board/parts-row";
 import { common } from "#board/rect";
@@ -42,22 +42,56 @@ describe("a new part", () => {
     const [left, top] = [-64 - wordsSize("Parts").wide, y];
     expect(notes).toEqual([{ id: "id", says: "Parts", at: [left, top] }]);
   });
-  it("lies beside the others, one after another, and nothing says where the row begins once more", () => {
+  it("lies below the last one, each in a line of its own, also where the others lie in one row", () => {
     const row = [
       words("parts", "Parts", -120, 1100),
       part("Card", 0, 1100),
-      part("Side", 390, 1100),
+      part("Side", 390, 1100, 200, 600),
     ];
     const more = { name: "More", wide: 50, high: 50 };
+    // Nothing says where they begin once more.
     expect(place([...PAGES, ...row], [NEW, more])).toEqual({
-      places: { New: [780, 1100], More: [1070, 1100] },
+      places: { New: [0, 1810], More: [0, 2020] },
     });
+    // The next one goes further down.
+    const lines = [...row, part("Loose", 0, 1810, 100, 100)];
+    expect(place([...PAGES, ...lines])).toEqual({ places: { New: [0, 2020] } });
+  });
+  it("leaves all looks of a part their room, beside that or below it", () => {
+    const { tree } = readText(`Home: screen
+  Bar: same as Bar
+  Side: same as Side
+Bar: row, 900 x 60
+  Name: text, only in shown
+  New name: field, only in changing
+Side: 280 x 700
+  Me: button, only in signed in
+  "Sign in": link, only in signed out
+`);
+    const [bar, side] = [part("Bar", 0, 1100, 900, 60), part("Side", 0, 3000, 280, 700)];
+    const under = place([page("Home", 0, 0), bar], [NEW], withNew(tree)).places?.["New"]?.[1] ?? 0;
+    // Two bars, and the words above each of them.
+    expect(under).toBeGreaterThan(1100 + 60 * 3 + 26 * 2 + 100);
+    const at = (all: readonly Spot[], one = NEW, boxes = withNew(tree)): number =>
+      placesFor(boxes, [page("Home", 0, 0), side, ...all], [one], () => "id").places?.[
+        "New"
+      ]?.[1] ?? Number.NaN;
+    // They stand beside a high one, and are no higher than that. So the next one can be right below it.
+    expect(at([])).toBe(3810);
+    // Somebody has written something beside it. So the looks are below it, and the new one is below those.
+    const said = words("a", "For whoever is signed out", 340, 3100);
+    expect(at([said])).toBeGreaterThan(3700 + 300);
+    // The new one has looks of its own, and those would be on another page.
+    const states = { name: "New", wide: 280, high: 700 };
+    const both = { ...tree, boxes: [...tree.boxes, { ...tree.boxes[2], name: "New" }] } as Tree;
+    const shop = page("Shop", 400, 4300);
+    expect([at([shop]), at([shop], states, both)]).toEqual([3810, 4300 + 844 + 110]);
   });
   it("finds that row wherever somebody has moved it, and whatever they call it", () => {
     const row = [words("a", "All pieces", 2880, -400), part("Card", 3000, -400)];
-    expect(place([...PAGES, ...row]).places?.["New"]).toEqual([3390, -400]);
+    expect(place([...PAGES, ...row]).places?.["New"]).toEqual([3000, -210]);
     // Without a heading, too.
-    expect(place([...PAGES, part("Card", 3000, -400)]).places?.["New"]).toEqual([3390, -400]);
+    expect(place([...PAGES, part("Card", 3000, -400)]).places?.["New"]).toEqual([3000, -210]);
   });
   it("begins right after its heading when somebody has taken all parts out of there", () => {
     const all = [...PAGES, words("a", "Parts", 100, 2000)];
@@ -91,13 +125,9 @@ describe("a new part", () => {
       });
       const [first, second] = rects;
       expect(first && second && common(first, second), `${seed}`).toBe(0);
-      // Whatever lies below a row makes room by itself when a part in it is higher than all others there.
-      const row = rowOfParts(TREE, spots);
-      const band = Math.max(1, ...(row?.pages ?? []).map(({ high }) => high));
       for (const rect of rects) {
-        const now = { ...rect, high: Math.min(rect.high, band) };
-        const covered = spots.filter((one) => common(one, now) > 0).map(({ key }) => key);
-        expect(covered, `${seed}: ${JSON.stringify(now)}`).toEqual([]);
+        const covered = spots.filter((one) => common(one, rect) > 0).map(({ key }) => key);
+        expect(covered, `${seed}: ${JSON.stringify(rect)}`).toEqual([]);
       }
       count += 1;
     }

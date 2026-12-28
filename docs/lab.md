@@ -1,6 +1,6 @@
 # A lab for your app
 
-The lab shows every part and every page of an app, each in all its looks side by side: as usual, signed out, loading, empty, with its menu open. Nobody writes a list of them. All of that is in the drawings already, so whoever draws one more state sees one more look in the lab.
+The lab shows every part and every page of an app, each in all its looks side by side: as usual, signed out, loading, empty, with its menu open. Nobody writes a list of them. All of that is in the drawings already, so whoever draws one more state sees one more look in the lab. On a board, [the same ones stand beside each part](by-hand.md#parts).
 
 ![The lab. At the left stands a list of all parts and pages with the number of their looks. Beside it, a page for a phone stands there several times: as usual, empty, and with something open on top.](pictures/lab.webp)
 

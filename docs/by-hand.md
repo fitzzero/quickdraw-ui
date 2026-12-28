@@ -29,11 +29,19 @@ With Shift you take several pages, sentences or boxes one after another, or you 
 
 ## Parts
 
-"Make a part", in the menu of a right click and at the left, takes a box out of its page. From then on it lies on the board itself, in a row "Parts" below all pages, and its page shows it from there. Nothing looks any different, and what you change in the part, every page shows.
+"Make a part", in the menu of a right click and at the left, takes a box out of its page. From then on it lies on the board itself, under "Parts" below all pages, and its page shows it from there. Nothing looks any different, and what you change in the part, every page shows.
 
 - **When other pages have the same box, the board says so.** One more press lets them show the part, too. The same means the same content, and a press in there leads to the same. Each page keeps its own name, size and place for it.
 - **A small sign at its corner says that a box shows a part.** A press on that leads there. At the left, the part says on how many pages it is, and each press shows the next one.
 - **A part is as large as on the first page that shows it,** until you pull its edge. Then all pages have that size, unless they say another one.
+
+**Beside each part stand all of its looks:** as usual, signed out, loading, failed. They are the same ones as in [the lab](lab.md), and nobody draws them. They follow from the part while your hand is still down, so whoever changes the menu sees at once what that does to somebody who is signed out.
+
+<img src="pictures/looks-of-a-part.webp" width="520" alt="The sidebar of a garden on a board. Beside it stand four smaller pictures of it: as usual, loading, failed, and signed out. That one has a ring around it, and the sidebar itself shows it: at its lower end stands &quot;Sign in&quot;." />
+
+- **A press on a look shows it in the part itself,** so you can draw in that state. That's only in your own window, as with every state.
+- **They never lie on anything, and nothing makes room for them.** With a page in the way, they go below the part. Where there is no room either, "9 looks" stands beside its name, and each press on that shows the next one.
+- **"Looks of the parts" behind the three dots at the lower left** turns them off, for you alone.
 
 ## Arrows
 

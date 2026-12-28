@@ -6,8 +6,8 @@ import { common, end, type Rect, spanOf } from "#board/rect";
 import { clusterRows, type RowCluster } from "#board/rows";
 import { avoidDie, lookAt, rectOnPane, type View } from "#board/view";
 import { around } from "#bones/address";
+import { rectOn, rectWithLooks, seenRect } from "#web/board/lying";
 import { measureOf } from "#web/board/paint";
-import { rectOn, seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
 import { LINE, statesAmong, titlesOn } from "#web/board/titles";
 
@@ -57,10 +57,8 @@ function viewOf(
 /** Everything that lies on the board. There is none on an empty one. */
 function wholeOf(surface: Surface): View | undefined {
   const { sheets, sentences, pane } = surface;
-  const pages = sheets.all.map((sheet) => {
-    const { x, y, wide, high } = rectOn(sheet);
-    return { x, y: y - 30, wide, high: high + 30 };
-  });
+  const all = sheets.all.map((sheet) => rectWithLooks(surface, sheet));
+  const pages = all.map(({ x, y, wide, high }) => ({ x, y: y - 30, wide, high: high + 30 }));
   const ids = sentences.all.map(({ id }) => id);
   const die = surface.die();
   return avoidDie(
@@ -70,7 +68,7 @@ function wholeOf(surface: Surface): View | undefined {
     (part) => viewOf({ pane: part, sentences }, pages, ids),
     (view) =>
       !die ||
-      ![...sheets.all.map(rectOn), ...sentences.from(view.zoom).map(({ rect }) => rect)].some(
+      ![...all, ...sentences.from(view.zoom).map(({ rect }) => rect)].some(
         (rect) => common(rectOnPane(view, pane, rect), die) > 0,
       ),
   );

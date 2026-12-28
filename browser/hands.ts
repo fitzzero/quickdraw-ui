@@ -23,7 +23,14 @@ export const DRAWN = `Chats: screen, 390 x 844
 
 Phone: screen, 390 x 844
   List: same as Chats.List, rest
+  Bill: same as Bill
   Foot: 80 high
+
+Bill: 300 x 160
+  Who: text "Ada"
+  Now: 60 high
+    Pay: button, only in open
+    Done: text "Paid", only in paid
 `;
 /** Some of them come more often, as with people. */
 const KINDS = [

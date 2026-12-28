@@ -3,6 +3,8 @@
 import { clearIn, pinned } from "#board/view";
 import type { Groups, Item } from "#web/board/bar";
 import type { Clipboard } from "#web/board/clipboard";
+import { isForPages } from "#bones/tree";
+import { remember } from "#web/board/remember";
 import { look } from "#web/board/look";
 import { pagesOf } from "#web/board/pages";
 import type { Surface } from "#web/board/surface";
@@ -42,6 +44,19 @@ function waysOf(surface: Surface): readonly [Item, ...Item[]] {
   };
   return [slim("all", "Whole board", back, isEmpty), ...pagesOf(surface)];
 }
+/** Shows the looks of all parts beside them, or none of them. This browser keeps that. */
+function looksOf(surface: Surface): readonly Item[] {
+  const { sheets, showsLooks } = surface;
+  const onPress = (): void => {
+    surface.showsLooks = !showsLooks;
+    remember("looks", showsLooks ? "off" : "on");
+    surface.ears.refresh();
+    surface.ears.wake();
+  };
+  return sheets.all.some(({ box }) => isForPages(box))
+    ? [{ icon: "states", says: "Looks of the parts", isOn: showsLooks, onPress }]
+    : [];
+}
 const copiesOf = ({ canDraw }: Surface, clipboard: Clipboard): readonly Item[] => [
   { icon: "agent", says: "Copy for an agent", onPress: () => clipboard.copyForAgent() },
   ...(canDraw
@@ -72,6 +87,7 @@ export function footOf(
   ];
   const others: readonly Item[] = [
     ...copiesOf(surface, clipboard),
+    ...looksOf(surface),
     ...(isNarrow
       ? []
       : [{ icon: "keys", says: "All keys", letter: "?", onPress: onKeys } as const]),

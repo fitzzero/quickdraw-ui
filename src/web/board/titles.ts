@@ -20,6 +20,8 @@ export interface Title {
   readonly rect: Rect;
   /** It's no name, but one of the states of the page. A press shows that one. */
   readonly state?: Word;
+  /** It says how many looks a part has. A press shows the next one. */
+  readonly isLooks?: true;
 }
 const LETTERS = { size: 13, weight: 600, line: 18 } as const;
 export const titleLetters = (words: Letters): Letters => ({ ...words, ...LETTERS });
@@ -72,6 +74,10 @@ export interface Around {
   readonly pane: Pane;
   readonly sheets: { readonly all: readonly Lies[] };
   readonly sentences: { readonly from: (zoom: number) => readonly Pick<Heading, "rect">[] };
+  /** What there is to say about the looks of a part that has no room for them. The first that fits is taken. */
+  readonly library?:
+    | { readonly wordsFor: (sheet: Pick<Lies, "name">) => readonly string[] }
+    | undefined;
 }
 /**
  * What stands above each page, in their order. The name of the page comes first, and may go on over the free room
@@ -86,12 +92,13 @@ export function titlesOn(around: Around, wideOf: WideOf): readonly (readonly Tit
     if (x > pane.wide || y < 0 || y - NAME > pane.high) {
       return [];
     }
-    const titles = namesOf(sheet, rooms[k] ?? 0, view.zoom, wideOf).map(
-      ({ path, says, left, room, state }) => {
-        const words = cut(says, room, wideOf);
-        const wide = Math.min(wideOf(words), room);
+    const titles = namesOf(sheet, rooms[k] ?? 0, view.zoom, wideOf, around.library).map(
+      ({ path, says, left, room, state, isLooks }) => {
+        // What there is to say about its looks is only there when all of it fits.
+        const words = isLooks ? says : cut(says, room, wideOf);
+        const wide = isLooks ? room : Math.min(wideOf(words), room);
         const rect = { x: x + left, y: y - NAME, wide, high: LETTERS.line };
-        return { path, words, rect, ...(state && { state: { ...state, rect } }) };
+        return { path, words, rect, ...(state && { state: { ...state, rect } }), isLooks };
       },
     );
     const last = titles.at(-1);
@@ -103,13 +110,13 @@ export function titlesOn(around: Around, wideOf: WideOf): readonly (readonly Tit
  * ends with dots counts as far as its room goes, because it goes on there once somebody comes a bit nearer.
  */
 export function titlesAbove(
-  around: Pick<Around, "sheets" | "sentences">,
+  around: Omit<Around, "view" | "pane">,
   zoom: number,
   wideOf: WideOf,
 ): readonly (readonly Rect[])[] {
   const rooms = roomsFrom(around, zoom);
   return around.sheets.all.map((sheet, k) =>
-    namesOf(sheet, rooms[k] ?? 0, zoom, wideOf).map(({ left, wide }) => ({
+    namesOf(sheet, rooms[k] ?? 0, zoom, wideOf, around.library).map(({ left, wide }) => ({
       ...{ x: left, y: -NAME, wide, high: LETTERS.line },
     })),
   );
@@ -122,12 +129,19 @@ interface Named {
   readonly room: number;
   readonly wide: number;
   readonly state?: Word;
+  readonly isLooks?: true;
 }
 /**
  * The name of a page, its states and the names of its tabs, as many as there is room for. `free` is all the room for the
- * first one.
+ * first one, and for what there is to say about its looks.
  */
-function namesOf(sheet: Lies, free: number, zoom: number, wideOf: WideOf): readonly Named[] {
+function namesOf(
+  sheet: Lies,
+  free: number,
+  zoom: number,
+  wideOf: WideOf,
+  library: Around["library"],
+): readonly Named[] {
   const { name, tops, glide } = sheet;
   if (!glide.part.isThere[0] || free < LEAST) {
     return [];
@@ -150,6 +164,13 @@ function namesOf(sheet: Lies, free: number, zoom: number, wideOf: WideOf): reado
     }
     const says = nameIn(path);
     names.push({ path, says, left, room, wide: Math.min(wideOf(says), room) });
+  }
+  const left = behind();
+  const looks = zoom < FAR ? [] : (library?.wordsFor(sheet) ?? []);
+  const says = looks.find((one) => left + wideOf(one, true) <= free);
+  if (says !== undefined) {
+    const wide = wideOf(says, true);
+    names.push({ path: name, says, left, room: wide, wide, isLooks: true });
   }
   return names;
 }
@@ -253,7 +274,7 @@ function freeBeside(
   return (next - x) * zoom - BETWEEN;
 }
 /** So much of a name as there is room for. */
-function cut(name: string, room: number, wideOf: (words: string) => number): string {
+export function cut(name: string, room: number, wideOf: (words: string) => number): string {
   const whole = wideOf(name);
   if (whole <= room) {
     return name;

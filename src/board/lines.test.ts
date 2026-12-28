@@ -1793,7 +1793,7 @@ Card: 300 x 80
 `;
   const places = { Home: [0, 0], Shop: [480, 0], Card: [0, 1100] } as const;
   const LINES = "move Home.Side: to the top level\nadd Home.Side: same as Side, last";
-  it("lies in the row of parts, beside the others", () => {
+  it("lies below the other parts", () => {
     const notes = [{ id: "a", says: "Our pieces", at: [-240, 1100] as const }];
     const b = makeBoard(`${TEXT}Again: screen, 390 x 844\n  Card: same as Card\n`, {
       places: { ...places, Again: [960, 0] },
@@ -1801,7 +1801,7 @@ Card: 300 x 80
     });
     const { wrong, treeWrong } = b.run(LINES);
     expect([wrong, treeWrong]).toEqual([[], []]);
-    expect(b.copy.places.get("Side")).toEqual([390, 1100]);
+    expect(b.copy.places.get("Side")).toEqual([0, 1290]);
     expect(writeText(b.copy.shown)).toContain("\n  Side: same as Side\n");
     expect(b.copy.notes.size).toBe(1);
   });

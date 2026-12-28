@@ -136,6 +136,64 @@ export async function boardStill(browser: Browser, folder: string): Promise<void
   await context.close();
 }
 
+const GARDEN = `Garden: screen, 1280 x 800, row
+  Side: same as Side
+  Main: rest
+Side: 280 x 600
+  Head: row
+    Logo: picture, 32 x 32
+    Name: title "The garden", rest
+  Menu: rest
+    Today: link "Today"
+    Beds: only in filled
+      Herbs: link "Herbs"
+      Roses: link "Roses"
+      Plums: link "Plums"
+    Gray: 96 high, only in loading
+    Failed: only in failed
+      Why: text "Your beds didn't load."
+      Again: button "Try again"
+    Shed: link "The shed"
+  You: row
+    Me: button "Ada Moss", rest, only in signed in
+    Sign in: link "Sign in", rest, only in signed out
+`;
+/** A part that shows one of its looks, and all of them beside it. */
+export async function partStill(browser: Browser, folder: string): Promise<void> {
+  const context = await browser.newContext({
+    ...{ viewport: { width: 1000, height: 780 }, deviceScaleFactor: 1.5, colorScheme: "light" },
+    reducedMotion: "reduce",
+  });
+  const kept = JSON.stringify({
+    ...{ n: 0, text: GARDEN },
+    beside: { places: { Garden: [0, 0], Side: [0, 1000] }, notes: [] },
+  });
+  const page = await openCode(context, {
+    html: readFileSync("demo/board/index.html", "utf8"),
+    code: `localStorage.setItem("quickdraw-board", ${JSON.stringify(kept)});\n${readFileSync("demo/board/main.ts", "utf8")}`,
+    folder: "demo/board",
+  });
+  await page.waitForTimeout(600);
+  const { x = 0, y = 0 } =
+    (await page.evaluate(async () => {
+      const { board } = window as unknown as { board: Board };
+      board.look("Side");
+      await new Promise((then) => {
+        setTimeout(then, 800);
+      });
+      return board.where("Side");
+    })) ?? {};
+  // The last one in the second line.
+  await page.mouse.click(x + 280 + 34 + 130 + 18 + 60, y + 600 / 2 + 80);
+  await page.keyboard.press("Escape");
+  await page.mouse.move(980, 400);
+  await page.waitForTimeout(600);
+  const clip = { x: x - 30, y: y - 44, width: 280 + 34 + 130 * 2 + 18 + 60, height: 600 + 74 };
+  const style = ".bar, .tip, .corner, .die { visibility: hidden !important }";
+  save(await page.screenshot({ clip, style }), "looks-of-a-part", folder);
+  await context.close();
+}
+
 /** The lab with all looks of a page for a phone. */
 export async function labStill(browser: Browser, folder: string): Promise<void> {
   const context = await browser.newContext({
