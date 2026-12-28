@@ -46,6 +46,11 @@ async function where(page: Page, at: string): Promise<Rect | undefined> {
   await rest(page);
   return page.evaluate((path) => (window as unknown as Lab).board.where(path), at);
 }
+/** Whoever clicks on a box sees it. So the view has arrived by then. */
+async function clickOn(page: Page, at: string): Promise<void> {
+  await rest(page);
+  await page.mouse.click(...(await middleOf(page, at)));
+}
 const walk = (page: Page, step?: number): Promise<void> =>
   page.evaluate((to) => (window as unknown as Lab).board.walk(to), step);
 /** Somebody doesn't let go of this key, and the keyboard says it again and again. */
@@ -127,7 +132,7 @@ test("a click anywhere goes on, and no other button of the mouse does", async ({
   await page.mouse.click(640, 300);
   await expect(count(page)).toHaveText("2 of 9");
   // On a box as well. Nothing gets selected by that.
-  await page.mouse.click(...(await middleOf(page, "Ada.Write.Send")));
+  await clickOn(page, "Ada.Write.Send");
   await expect(count(page)).toHaveText("3 of 9");
   await page.mouse.click(640, 300, { button: "right" });
   await page.mouse.click(640, 300, { button: "middle" });
@@ -258,7 +263,7 @@ test("one's own tool and threads are back after that, and what one types isn't l
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.keyboard.press("v");
   await page.getByRole("button", { name: "Whole board" }).click();
-  await page.mouse.click(...(await middleOf(page, "Server.Door")));
+  await clickOn(page, "Server.Door");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Gate");
   await walk(page, 4);
