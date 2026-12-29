@@ -178,8 +178,8 @@ it("lets a browser draw the side itself, as hard shadows below the face", () => 
 
 it("lets what nobody can use lie lower, and glide up from there", () => {
   const own = { fill: 0x204060ff, thick: 6, off: { fill: 0x102030ff, rises: -4 } } as const;
-  const skinWith = (button: object): Skin =>
-    dress(Page, { ...LOOK, kinds: { button, picture: own, toggle: own }, boxes: {} } as WholeLook);
+  const skinWith = (look: object): Skin =>
+    dress(Page, { ...LOOK, kinds: { button: look, picture: own, toggle: own }, boxes: {} } as WholeLook);
   const skin = skinWith(own);
   const [OFF, ON] = [":where(:disabled)", ":where([aria-current],[aria-pressed=true]"];
   const off = saysOf(skin, "Save", OFF);
