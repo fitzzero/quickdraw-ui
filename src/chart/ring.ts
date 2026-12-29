@@ -47,10 +47,11 @@ const stepsOf = ({ from, to }: Arc): readonly number[] => {
 
 export function ring(whole: Whole): Sketch {
   const { ids, shares, inks, key } = wholeOf(whole);
-  const { chosen } = whole;
-  const rises = ids.map((id) => (id === chosen ? 1 : 0));
+  const rises = ids.map((id) => (id === whole.chosen ? 1 : 0));
+  // One that isn't among them, such as out of an old address, makes nobody else pale.
+  const isChosen = rises.some((up) => up === 1);
   return flowing(whole.says ?? "", {
-    ...{ ids, numbers: [...shares, ...rises], key: `ring ${key} ${chosen ?? ""}` },
+    ...{ ids, numbers: [...shares, ...rises], key: `ring ${key} ${isChosen}` },
     draw: (pen, { wide, high, paper }, numbers) => {
       const size = Math.min(wide, high * 1.45);
       const middle: Point = [wide / 2, high * 0.54];
@@ -59,7 +60,7 @@ export function ring(whole: Whole): Sketch {
       const pencil = penThrough(pen, cameraOf(eye));
       const sizes = { inner: size * INNER, outer: size * OUTER, high: size * HIGH };
       const arcs = arcsOf(inks(paper), numbers, {
-        isChosen: chosen !== undefined,
+        isChosen,
         rises: size * RISES,
         paper,
       });

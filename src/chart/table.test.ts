@@ -64,6 +64,12 @@ it("hands over what was measured, the names of all lanes and the words around th
   ]);
 });
 
+it("says the highest value also when all of them are below nothing", () => {
+  const lanes = [{ id: "a", name: "Cold", of: [-9, -4, Number.NaN, -6] }];
+  const table = chart({ ...given, lanes, view: {} }).table?.() ?? "";
+  expect(rowsOf(table).at(-1)?.at(-1)).toBe("-4.0 kW, 00:05");
+});
+
 it("adds up what is there at one moment, but no days", () => {
   const lanes = given.lanes.slice(0, 2);
   expect(chart({ ...given, lanes, view: {} }).reads).toMatchObject({ at: 24 * HOUR, sum: 6.25 });

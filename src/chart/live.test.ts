@@ -379,6 +379,16 @@ it("still hears its button and its names when a small one shows the same lanes",
   press(page.chart, "lane-2");
   expect(views.at(-1)).toMatchObject({ chosen: "lane-2" });
 });
+it("makes nobody pale for a lane that isn't there, such as out of an old address", () => {
+  const [usual, lost] = [
+    new Page(givenOf(ONE)),
+    new Page(givenOf(ONE, { view: { chosen: "gone" } })),
+  ];
+  usual.rest();
+  lost.rest();
+  expect([...lost.labels]).toEqual([...usual.labels]);
+  expect([...lost.shapes.floats]).toEqual([...usual.shapes.floats]);
+});
 it("hears only its own names, also beside another one of the same lanes", () => {
   const [one, other] = [new Page(givenOf(ONE)), new Page(givenOf(ONE))];
   one.rest();

@@ -2,6 +2,7 @@
 // the same color as its lane in the chart.
 import { inksOf } from "#chart/inks";
 import type { Id } from "#engine/list";
+import { isNumber } from "#sketch/sound";
 import type { Color, Paper } from "#skin/skin";
 
 export interface Part {
@@ -46,7 +47,9 @@ export function wholeOf({ most, parts, depth = "each", only }: Whole): {
   }));
   return {
     ids: seen.map(({ id }) => id),
-    shares: seen.map(({ value }) => Math.min(1, Math.max(0, (value ?? 0) / (most || 1)))),
+    shares: seen.map(({ value }) =>
+      isNumber(value) && isNumber(most) ? Math.min(1, Math.max(0, value / (most || 1))) : 0,
+    ),
     inks: (paper) => {
       const all = inksOf({ lanes, depth }, paper);
       return parts.flatMap((part, k) =>

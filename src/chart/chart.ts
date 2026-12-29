@@ -5,8 +5,10 @@ import {
   levelsOf,
   type Mark,
   MOMENT,
+  nthOf,
   type Reads,
   readsOf,
+  soundOf,
   timesOf,
   VALUE,
 } from "#chart/given";
@@ -55,12 +57,13 @@ const [SMALL, LARGE] = [
   [180, 60],
   [820, 440],
 ] as const;
-export function chart(given: Given): Chart {
+export function chart(asked: Given): Chart {
+  const given = soundOf(asked);
   const { says, view = {}, isSmall = false } = given;
   const own = ownFor(given);
   const [times, reads] = [timesOf(given, view), keptOf(readsOf(given, view))];
   const value = reads.lanes.find(({ id }) => id === view.chosen);
-  const isRead = view.at !== undefined;
+  const isRead = nthOf(given, view) !== undefined;
   const marks = [
     ...times,
     ...levelsOf(given),

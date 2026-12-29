@@ -128,3 +128,22 @@ it("lets the chosen part rise out of its ring, and one sees all of it in every s
   expect(heights("a")[2]).toBeLessThan(top - 5);
   expect(live(ring(whole)).html(room)).toContain("<svg");
 });
+
+/** The same picture is the same text, but for the names of its colors: those count on and on. */
+const seenIn = (sketch: Sketch, room = roomWith()): string =>
+  live(sketch)
+    .html(room)
+    .replaceAll(/id="[^"]+"|url\([^)]+\)/g, "");
+it("makes nothing pale for a part that isn't there, such as out of an old address", () => {
+  const room = roomWith({ wide: 300, high: 200 });
+  const usual = seenIn(ring(whole), room);
+  expect(seenIn(ring({ ...whole, chosen: "gone" }), room)).toBe(usual);
+  expect(seenIn(ring({ ...whole, chosen: "b" }), room)).not.toBe(usual);
+});
+it("takes what isn't a number for nothing at all", () => {
+  const wrong = parts.map((part) => (part.value === null ? { ...part, value: Number.NaN } : part));
+  for (const one of [ring, meter, sign]) {
+    expect(seenIn(one({ ...whole, parts: wrong }))).toBe(seenIn(one(whole)));
+    expect(seenIn(one({ ...whole, most: Number.NaN }))).not.toMatch(/NaN/);
+  }
+});
