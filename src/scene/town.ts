@@ -71,7 +71,7 @@ export class Town {
       }
     }
     for (const one of this.towers.values()) {
-      one.isForgotten ||= one.isGone && !homes.has(one.home);
+      one.isForgotten ||= one.isGone && !this.land.plots.some(({ plot }) => plot.id === one.home);
     }
     for (const thing of things) {
       if (!isTower(thing)) {

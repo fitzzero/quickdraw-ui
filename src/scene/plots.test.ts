@@ -1,7 +1,17 @@
 import { expect, it } from "vitest";
 import type { Id } from "#engine/list";
-import type { Plot, Tower } from "#scene/given";
-import { DEEP, homesOf, insideOf, landOf, sharesOf, spotOn, tallOf, WIDE } from "#scene/plots";
+import type { Plot, Thing, Tower } from "#scene/given";
+import {
+  DEEP,
+  homesOf,
+  insideOf,
+  type Land,
+  landOf,
+  sharesOf,
+  spotOn,
+  tallOf,
+  WIDE,
+} from "#scene/plots";
 
 const plotsFrom = (...sizes: readonly number[]): readonly Plot[] =>
   sizes.map((size, id) => ({ id, name: `Plot ${id}`, size }));
@@ -75,6 +85,20 @@ it("has a piece of floor for whatever stands somewhere, also where nothing has r
   expect(sizesFor(0, 40, 0)).toEqual([2, 40, 0]);
   expect(sizesFor(0)).toEqual([1]);
   expect(homesOf({ things: [thing], plots: plotsFrom(0) })[0]?.isFull).toBe(true);
+});
+
+it("has no floor for a plot without a size, as long as nothing stands on it", () => {
+  const landFor = (things: readonly Thing[], ...sizes: readonly number[]): Land =>
+    landOf(sharesOf(homesOf({ things, plots: plotsFrom(...sizes) })));
+  const edgesIn = ({ plots }: Land): readonly (readonly number[])[] =>
+    plots.map(({ left, right, near, far }) => [left, right, near, far]);
+  // All of them, one between two others, and so many that they would have a row of their own.
+  expect(landFor([], 0, 0, 0)).toEqual({ plots: [], each: 0 });
+  expect(edgesIn(landFor([], 40, 0, 16))).toEqual(edgesIn(landFor([], 40, 16)));
+  expect(edgesIn(landFor([], 40, 16, 8, 0, 0, 0, 0, 0))).toEqual(edgesIn(landFor([], 40, 16, 8)));
+  // Whatever stands somewhere can be seen, and that goes for a line as well.
+  const rope: Thing = { id: "rope", name: "Rope", on: 1, through: [] };
+  expect(landFor([rope], 40, 0, 0).plots.map(({ plot }) => plot.id)).toEqual([1, 0]);
 });
 
 it("makes what is twice as much twice as high, or four times as much when an app wants to see what is small", () => {

@@ -91,6 +91,22 @@ it("has a piece of floor for what stands on a plot without a size, and says that
   expect(isRight(sizesIn(none))).toBe(true);
 });
 
+it("leaves out a plot whose size nobody knows, with its name, as long as nothing stands on it", () => {
+  for (const size of [0, -3, ...NONE]) {
+    for (const sizes of [[size], [40, size, 16], [40, 16, 8, size, size, size, size, size]]) {
+      const plots = sizes.map((one, id) => ({ id, name: `Plot ${id}`, size: one }));
+      const page = new Page({ ...HARBOUR, plots, things: [] }).pass(3000);
+      const about = `${String(size)} in ${sizes.length}`;
+      const floats = page.shapes.floats.slice(0, page.shapes.count * 8);
+      expect(floats.every(Number.isFinite), about).toBe(true);
+      expect(page.live.html(page.room), about).not.toMatch(/NaN|Infinity/);
+      const known = plots.filter((one) => [40, 16, 8].includes(one.size)).map(({ id }) => id);
+      expect([...page.signs.keys()].sort(), about).toEqual(known);
+      expect(page.next, about).toBeUndefined();
+    }
+  }
+});
+
 it("looks from the usual place when nobody knows from where", () => {
   const usual = new Page(HARBOUR).pass(3000).shapes.camera?.join();
   for (const none of NONE) {

@@ -23,6 +23,8 @@ export interface Laid extends Feet {
 export interface Home {
   readonly plot: Plot;
   readonly towers: readonly Tower[];
+  /** Something stands on it: a tower, a line or a pane. */
+  readonly isUsed: boolean;
   /** So much of it is taken. */
   readonly taken: number;
   /** That's more than has room on it. */
@@ -54,14 +56,15 @@ export function homesOf({
       : [{ id: NOWHERE, name: "", size: Math.max(1e-6, takenBy(towers) * 2) }];
   const largest = all.reduce((one, other) => (other.size >= one.size ? other : one));
   const homes = new Map(all.map(({ id }) => [id, [] as Tower[]]));
+  const used = new Set(things.map(({ on }) => on));
   for (const tower of towers) {
     (homes.get(tower.on ?? largest.id) ?? homes.get(largest.id))?.push(tower);
   }
   return all.map((plot): Home => {
     const own = homes.get(plot.id) ?? [];
-    const taken = takenBy(own);
+    const [taken, isUsed] = [takenBy(own), own.length > 0 || used.has(plot.id)];
     // Whoever adds up tenths gets a bit more than there are.
-    return { plot, towers: own, taken, isFull: taken > plot.size * (1 + 1e-9) };
+    return { plot, towers: own, isUsed, taken, isFull: taken > plot.size * (1 + 1e-9) };
   });
 }
 const NOWHERE = "";
@@ -72,8 +75,8 @@ const NOWHERE = "";
 export function sharesOf(homes: readonly Home[]): readonly Plot[] {
   const all = homes.reduce((sum, { plot }) => sum + plot.size, 0);
   const least = all > 0 ? all * SMALL : 1;
-  return homes.map(({ plot, towers }) =>
-    plot.size === 0 && towers.length > 0 ? { ...plot, size: least } : plot,
+  return homes.map(({ plot, isUsed }) =>
+    plot.size === 0 && isUsed ? { ...plot, size: least } : plot,
   );
 }
 /** Such a part of all others is the piece for a plot without a size. */
@@ -81,10 +84,10 @@ const SMALL = 0.05;
 
 /**
  * The small plots stand in front, and the large ones behind them, so nobody hides anybody. When somebody looks from the right side,
- * that's where the small ones are.
+ * that's where the small ones are. One without a size has no piece of the floor. It isn't there, or its name would stand at another one.
  */
 export function landOf(plots: readonly Plot[], isFromRight = false): Land {
-  const order = [...plots].sort((one, other) => one.size - other.size);
+  const order = plots.filter(({ size }) => size > 0).sort((one, other) => one.size - other.size);
   const count = Math.ceil(order.length / ROW) > 1 ? Math.round(Math.sqrt(order.length / 2)) : 1;
   const rows = Array.from({ length: count }, (_, k) =>
     order.slice(
@@ -93,16 +96,16 @@ export function landOf(plots: readonly Plot[], isFromRight = false): Land {
     ),
   );
   const wideFor = (row: readonly Plot[]): number => WIDE - GAP * (row.length - 1);
+  const parts = rows.reduce((sum, row) => sum + sumOf(row) / wideFor(row), 0);
   // The same size is the same piece of floor everywhere, though each row has gaps of its own.
-  const each =
-    (DEEP - GAP * (count - 1)) / rows.reduce((sum, row) => sum + sumOf(row) / wideFor(row), 0);
+  const each = parts > 0 ? (DEEP - GAP * (count - 1)) / parts : 0;
   const laid: Laid[] = [];
   let near = -DEEP / 2;
   for (const row of rows) {
     const deep = (each * sumOf(row)) / wideFor(row);
     let from = -WIDE / 2;
     for (const plot of row) {
-      const to = from + (Math.max(0, plot.size) * each) / deep;
+      const to = from + (plot.size * each) / deep;
       const [left, right] = isFromRight ? [-to, -from] : [from, to];
       laid.push({ plot, left, right, near, far: near + deep });
       from = to + GAP;
