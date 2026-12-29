@@ -62,18 +62,20 @@ jobs:
     runs-on: ubuntu-latest
     # The tests take a few minutes. But on a bad day, Ubuntu's packages alone took twelve.
     timeout-minutes: 20
+    # Each machine gets a block of the tests in their order, and in some blocks they take longer. `weights` says how many tests
+    # each of them gets, so that all are done at the same time. Without it, one of two took half as long again as the other.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { browser: chromium, shard: 1, total: 3 }
-          - { browser: chromium, shard: 2, total: 3 }
-          - { browser: chromium, shard: 3, total: 3 }
+          - { browser: chromium, shard: 1, total: 2, weights: "50:50" }
+          - { browser: chromium, shard: 2, total: 2, weights: "50:50" }
           # Without a graphics card, it only has WebGL where there is a screen to ask, and xvfb is one.
-          - { browser: firefox, shard: 1, total: 2, screen: xvfb-run --auto-servernum }
-          - { browser: firefox, shard: 2, total: 2, screen: xvfb-run --auto-servernum }
-          - { browser: webkit, shard: 1, total: 2 }
-          - { browser: webkit, shard: 2, total: 2 }
+          - { browser: firefox, shard: 1, total: 2, weights: "50:50", screen: xvfb-run --auto-servernum }
+          - { browser: firefox, shard: 2, total: 2, weights: "50:50", screen: xvfb-run --auto-servernum }
+          - { browser: webkit, shard: 1, total: 3, weights: "1:1:1" }
+          - { browser: webkit, shard: 2, total: 3, weights: "1:1:1" }
+          - { browser: webkit, shard: 3, total: 3, weights: "1:1:1" }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -103,8 +105,10 @@ jobs:
           fi
 
       - run: ${{ matrix.screen }} bun run test:browser --project "${{ matrix.browser }}*" --shard=${{ matrix.shard }}/${{ matrix.total }}
+        env:
+          PWTEST_SHARD_WEIGHTS: ${{ matrix.weights }}
 
-      # For each failed test both pictures, and a trace to step through.
+      # For each failed test both pictures, a photo of its last moment, and a trace to step through.
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
