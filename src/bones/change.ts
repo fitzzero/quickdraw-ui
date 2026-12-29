@@ -2,8 +2,9 @@
 // somebody who writes are in `lines.ts`: a board never gets any, so it doesn't bring along what reads them.
 import { act, attempt, type Change, type Did, Refused, type Step } from "#bones/act";
 import type { WrongLine } from "#bones/text";
+import { remembered } from "#bones/remembered";
 import { Trail } from "#bones/trail";
-import { entriesOf, type Tree } from "#bones/tree";
+import type { Box, Tree } from "#bones/tree";
 
 export interface ChangedTree {
   readonly tree: Tree;
@@ -41,6 +42,10 @@ export function inTurn(tree: Tree, turns: readonly Turn[], wrong: WrongLine[] = 
   turns.forEach((turn) => run.go(turn));
   return run.answer();
 }
+/** A box and all that is in it. Nobody needs a list of them to know how many there are. */
+const countIn = ({ inside = [] }: Box): number =>
+  inside.reduce((sum, box) => sum + countIn(box), 1);
+const countOn = remembered((page) => ({ boxes: countIn(page) }));
 /** What was done, and which addresses are others by that. */
 interface Done extends Pick<Did, "done"> {
   readonly moved: () => ChangedTree["moved"];
@@ -78,7 +83,7 @@ export class Run {
   }
   answer(): ChangedTree {
     const { tree, did, trail, wrong } = this;
-    const count = tree.boxes.reduce((sum, top) => sum + entriesOf(top).length, 0);
+    const count = tree.boxes.reduce((sum, page) => sum + countOn(page).boxes, 0);
     wrong.sort((a, b) => a.line - b.line);
     return { tree, did, same: count - trail.touched.size, moved: trail.moved(), wrong };
   }

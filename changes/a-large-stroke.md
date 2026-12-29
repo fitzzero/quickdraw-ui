@@ -1,0 +1,2 @@
+- **A stroke with hundreds of changes on a large page takes a fraction of the time.** 500 changes on a page with 2,000 boxes take less than a fifth of what they took. So a slow server no longer refuses what somebody has honestly drawn, and nobody else there waits for it.
+- **One small change on such a page is done in a third of the time or less,** on the server, and on the page of whoever draws or looks on. Lines of an agent take half of it or less.

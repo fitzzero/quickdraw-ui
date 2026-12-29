@@ -122,7 +122,8 @@ const isThere = (twin: string): string =>
   `"${twin}" is already there, give one of them another name`;
 /** Why a box can't get this name beside these others, if it can't. */
 export function wrongBeside(others: readonly Box[], name: string): string | undefined {
-  const twin = others.find((one) => one.name.toLowerCase() === name.toLowerCase());
+  const own = name.toLowerCase();
+  const twin = others.find((one) => one.name.toLowerCase() === own);
   return twin ? isThere(twin.name) : wrongName(name);
 }
 

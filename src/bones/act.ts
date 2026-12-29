@@ -225,8 +225,10 @@ function remove(tree: Tree, { box: path, ifEmpty }: Of<"remove">): Step | undefi
 }
 
 /** The tree without a box. */
-const without = (tree: Tree, path: string): Tree =>
-  within(tree, around(path), (list) => list.filter(({ name }) => name !== nameIn(path)));
+function without(tree: Tree, path: string): Tree {
+  const own = nameIn(path);
+  return within(tree, around(path), (list) => list.filter(({ name }) => name !== own));
+}
 /** A box, and where it goes. `from` is where it was before, if it was there. */
 interface Goes {
   readonly from?: string;

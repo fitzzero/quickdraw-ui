@@ -188,6 +188,7 @@ export const sayFacts = (box: Said, short: Shorten): string =>
   SAYS.map((say) => say(box, short))
     .filter((said) => said !== "")
     .join(", ");
+const asItIs: Shorten = (address) => address;
 /** What is different now: "120 wide (was 90 wide), rest, no longer many". */
 export function sayNews(before: Facts, after: Facts, short: Shorten): string {
   const [news, gone]: [string[], string[]] = [[], []];
@@ -196,6 +197,10 @@ export function sayNews(before: Facts, after: Facts, short: Shorten): string {
     say === saySize && !(hasBoth(before) && hasBoth(after)) ? [sayWide, sayHigh] : [say],
   );
   for (const say of all) {
+    // To make an address short, somebody looks through the whole page. Mostly it's still the same one, and then nobody has to.
+    if (say(before, asItIs) === say(after, asItIs)) {
+      continue;
+    }
     const [was, is] = [say(before, short), say(after, short)];
     if (was !== is && is === "") {
       gone.push(was);

@@ -79,7 +79,8 @@ type Taken = ReturnType<typeof takeRoomChanges>;
 /** What couldn't be done: in sentences for people and agents, and what a page has to know of that. */
 function whyNot({ held, answer: { wrong }, isLate }: Taken): Omit<Answered, "stroke"> {
   const all = isLate ? [TOO_LONG] : [...held, ...wrong.map(({ what }) => what)];
-  const isTaken = wrong.some(({ what }) => TAKEN.test(what));
+  // Whoever holds a box can also keep a name from getting free. That's no reason to send the same once more.
+  const isTaken = held.length === 0 && wrong.some(({ what }) => TAKEN.test(what));
   const isGone = !isTaken && all.length > 0 && all.every(isAboutGone);
   return { ...(isTaken && { isTaken }), ...(isGone && { isGone }), wrong: all };
 }
