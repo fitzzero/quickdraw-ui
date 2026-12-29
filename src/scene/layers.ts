@@ -30,7 +30,7 @@ export function layersOf({ town, air, floor, own, flagOf }: Made, seen: Seen): r
   const { much, order, flat } = seen;
   const towers = [...town.towers.values()];
   return [
-    floorIn(floor, town.land, air, much),
+    floorIn(floor, town, air, much),
     ...flat.map((one) => one.body(air, much)),
     ...towers.filter(({ isOutline }) => isOutline).map((one) => one.outline(air, much)),
     ...towers.filter(({ isThere }) => isThere).map((one) => one.shade(air, much)),
@@ -42,13 +42,14 @@ export function layersOf({ town, air, floor, own, flagOf }: Made, seen: Seen): r
     ),
   ];
 }
-function floorIn(kept: Kept, land: Land, air: Air, much: number): Layer {
+function floorIn(kept: Kept, { land, full }: Town, air: Air, much: number): Layer {
   const step = stepIn(land);
   return {
     ...{ kept, of: [land, air, much] },
     draw: (pen) => {
       for (const laid of land.plots) {
-        drawPlot(pen, laid, laid.plot.size / step, air, much);
+        const { id, size } = laid.plot;
+        drawPlot(pen, laid, { lines: size / step, isFull: full.has(id) }, air, much);
       }
     },
   };

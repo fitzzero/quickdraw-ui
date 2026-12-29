@@ -22,7 +22,7 @@ export interface Page {
 const USED = "button,a,input,textarea,dialog,[data-press],[data-picture]";
 export class Behind {
   private readonly page: Page;
-  private sketch: Sketch | undefined;
+  sketch: Sketch | undefined;
   /** Its element, for the keys and for a screen reader. */
   group: HTMLElement | undefined;
   private isHeard = false;

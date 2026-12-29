@@ -1,56 +1,58 @@
-// Who stands where on a piece of floor. It has cells, and everything on it takes as many as it needs. Whatever is there keeps its
-// place, so one learns where to look. What is new goes where there's room, and nobody has to move for it.
+// Who stands where on a piece of floor. Whatever is there keeps its place, so one learns where to look. What is new goes where
+// there's room, and nobody has to move for it, as long as there is some.
+//
+// How large something is there only follows from its number, and never from how well all of them fit. So a floor that is half full
+// looks half full, and the same number is as large on every floor. Only where there is more than has room, all of it gets smaller.
 import type { Id } from "#engine/list";
 import type { Point } from "#engine/shape";
 import type { Feet } from "#scene/order";
+import { longestOf, type Piece, tilesOf } from "#scene/tiles";
 
 /** Something that takes so much of the floor. */
 export interface Takes {
   readonly id: Id;
   readonly size: number;
 }
-/** Counted in cells. */
-interface Place {
-  readonly u: number;
-  readonly v: number;
-  readonly wide: number;
-  readonly deep: number;
-}
-type Shape = Pick<Place, "wide" | "deep">;
 export interface Floor {
   readonly wide: number;
   readonly deep: number;
   /** So much has room on it, in the same unit as what stands there. */
   readonly holds: number;
+  /** So much of the floor each one of that unit covers. */
+  readonly each: number;
 }
 
-/** How many cells it has: few and large ones, as long as everything fits. */
+/** It has cells, and everything on it takes as many as it needs: few and large ones, as long as everything fits. */
 const CELLS = [64, 144, 324, 900, 2500];
-/** When it's too full, everything on it gets smaller by this part, as often as it takes. */
-const TIGHTER = 0.88;
-/** Once so little of it is taken, everything has its own size again. */
-const ROOMY = 0.75;
-/**
- * What needs a bit more than its cells, or a lot less, stays where it is. Otherwise the floor would never be at rest. The second
- * number is for what has only one or two of them.
- */
-const [MORE, EVEN, LESS] = [1.08, 0.12, 0.5];
-/** So long is each side of the size that it really has. That's the alley around it, and the room for that bit more. */
-const ALLEY = 0.91;
+/** So much of its cells something covers, and the rest is the alley around it. It has room to grow up to the second part. */
+export const [COVERS, MOST] = [0.8, 0.96];
+/** However much too full a floor is, that's how much of it is covered at most. So there's always some room between two of them. */
+const CLOSE = 0.94;
+/** So much more than its cells hold something can need when it comes, or it would take one more for nearly nothing. */
+const ROUND = 1.1;
+/** What needs a lot less than it has gets a smaller place. */
+const LESS = 0.5;
+/** With more than so much of it taken, cells never fit. */
+const FULL = 0.95;
 /** So small can something be, in pixels, and one still sees it. */
 const LEAST = 7;
-/** So long can a cell be for how wide it is. A floor that becomes another one keeps its cells until then. */
+/** So much longer than wide can a cell be. A floor that becomes another one keeps its cells until then. */
 const LONG = 2.2;
+/** The same for a piece of a full floor, and for what stands on it. */
+const [LONG_PIECE, LONG_THING] = [4, 2];
+/** Two that lie beside each other don't meet. */
+const LITTLE = 1e-9;
 const NONE: ReadonlySet<Id> = new Set();
+type Shape = Pick<Piece, "wide" | "deep">;
 
-const meets = (one: Place, other: Place): boolean =>
-  one.u < other.u + other.wide &&
-  other.u < one.u + one.wide &&
-  one.v < other.v + other.deep &&
-  other.v < one.v + one.deep;
+const meets = (one: Piece, other: Piece): boolean =>
+  one.u + LITTLE < other.u + other.wide &&
+  other.u + LITTLE < one.u + one.wide &&
+  one.v + LITTLE < other.v + other.deep &&
+  other.v + LITTLE < one.v + one.deep;
 
 export class Ground {
-  private readonly places = new Map<Id, Place>();
+  private readonly places = new Map<Id, Piece>();
   /** Those that aren't there any more. What is new only takes their places when there's no other one. */
   private gone = NONE;
   private readonly ahead: Point;
@@ -58,8 +60,10 @@ export class Ground {
   private cells = CELLS[0] ?? 1;
   private across = 1;
   private down = 1;
-  /** So much of its own size everything has. */
+  /** So much of its own size everything has. That's all of it, unless there is more than has room. */
   private tight = 1;
+  /** In which order the floor was cut into pieces, if it was. */
+  private order: readonly Id[] = [];
   /** `ahead` is the way in which one looks over it, along the floor. */
   constructor(floor: Floor, ahead: Point) {
     [this.floor, this.ahead] = [floor, ahead];
@@ -81,13 +85,11 @@ export class Ground {
     for (const id of [...this.places.keys()].filter((one) => !here.has(one) && !gone.has(one))) {
       this.places.delete(id);
     }
+    this.tight = tightFor(floor, things);
     const [wide, deep] = this.cell;
     const isOther = Math.max(wide / deep, deep / wide) > LONG;
-    const taken = things.reduce((sum, { size }) => sum + size, 0);
-    const isRoomy = this.tight < 1 && taken < floor.holds * ROOMY;
-    this.tight = isRoomy ? 1 : this.tight;
-    if (isOther || isRoomy || !things.every((thing) => this.keep(thing))) {
-      this.anew([...things].sort((one, other) => other.size - one.size));
+    if (isOther || !things.every((thing) => this.keep(thing))) {
+      this.anew(things);
     }
     return new Map(
       things.flatMap(({ id, size }) => {
@@ -100,49 +102,98 @@ export class Ground {
   has(id: Id): boolean {
     return this.places.has(id);
   }
-  /** In the middle of its cells. What is twice as much takes twice as much of the floor, whatever cells they have. */
-  private feetOf({ u, v, wide, deep }: Place, size: number): Feet {
+  /** In the middle of its place. What is twice as much takes twice as much of the floor, whatever place it has. */
+  private feetOf({ u, v, wide, deep }: Piece, size: number): Feet {
     const [cw, cd] = this.cell;
-    const part = Math.min(1, ALLEY * Math.sqrt((size * this.tight) / (wide * deep * this.each)));
-    const sideOf = (all: number): number => Math.max(Math.min(LEAST, all * ALLEY), all * part);
-    const [w, d] = [sideOf(wide * cw), sideOf(deep * cd)];
+    const [across, down] = [wide * cw, deep * cd];
+    const all = Math.min(this.covers(size), MOST * across * down);
+    // On a long piece, it isn't as long as that, if it has room enough.
+    const long = Math.max(across / down, down / across);
+    const short = Math.min(across, down) * Math.sqrt(all / (across * down));
+    const most = Math.min(across, down) * Math.sqrt(MOST);
+    const own =
+      long > LONG_THING ? Math.max(short, Math.min(most, Math.sqrt(all / LONG_THING))) : short;
+    const sideOf = (side: number, room: number): number =>
+      Math.max(side, Math.min(LEAST, room * Math.sqrt(COVERS)));
+    const [w, d] = across < down ? [own, all / own] : [all / own, own];
+    const [halfWide, halfDeep] = [sideOf(w, across) / 2, sideOf(d, down) / 2];
     const [x, z] = [(u + wide / 2) * cw, (v + deep / 2) * cd];
-    return { left: x - w / 2, right: x + w / 2, near: z - d / 2, far: z + d / 2 };
+    return { left: x - halfWide, right: x + halfWide, near: z - halfDeep, far: z + halfDeep };
+  }
+  /** So much of the floor something covers. */
+  private covers(size: number): number {
+    return Math.max(LITTLE, size * this.floor.each * this.tight);
   }
   private get cell(): Point {
     return [this.floor.wide / this.across, this.floor.deep / this.down];
-  }
-  /** So much one cell holds. */
-  private get each(): number {
-    return this.floor.holds / (this.across * this.down);
   }
   private cut(): void {
     const { wide, deep } = this.floor;
     this.across = Math.max(1, Math.round(Math.sqrt((this.cells * wide) / deep)));
     this.down = Math.max(1, Math.round(this.cells / this.across));
   }
-  /** It has become too full for how they stand. So all of them stand anew: on smaller cells, and if need be a bit smaller. */
+  /** With how they stand, one of them has no room. So all of them stand anew: on smaller cells, or each on a piece of the floor. */
   private anew(things: readonly Takes[]): void {
-    for (let tight = this.tight; tight > 1e-6; tight *= TIGHTER) {
-      for (const cells of CELLS) {
-        this.places.clear();
-        [this.tight, this.cells] = [tight, cells];
-        this.cut();
-        if (things.every((thing) => this.keep(thing))) {
-          return;
-        }
+    const all = [...things].sort((one, other) => other.size - one.size);
+    const { wide, deep } = this.floor;
+    const taken = all.reduce((sum, { size }) => sum + this.covers(size), 0) / COVERS;
+    for (const cells of taken > FULL * wide * deep ? [] : CELLS) {
+      this.begin(cells);
+      if (all.every((thing) => this.keep(thing))) {
+        this.order = [];
+        return;
       }
     }
+    this.tile(all, taken / (wide * deep));
+  }
+  private begin(cells: number): void {
+    this.places.clear();
+    this.cells = cells;
+    this.cut();
+  }
+  /** Each gets a piece of the floor that is as large as it needs. What is left of it is in front. */
+  private tile(all: readonly Takes[], taken: number): void {
+    this.begin(CELLS.at(-1) ?? 1);
+    const { across, down, ahead, floor } = this;
+    const part = Math.min(1, taken);
+    const isAcross = floor.wide >= floor.deep;
+    const [wide, deep] = [across * (isAcross ? part : 1), down * (isAcross ? 1 : part)];
+    const whole = {
+      ...{ u: ahead[0] >= 0 ? across - wide : 0, v: ahead[1] >= 0 ? down - deep : 0 },
+      ...{ wide, deep },
+    };
+    // On this floor, a cell isn't as wide as it's deep. So it's cut in pixels.
+    const [cw, cd] = this.cell;
+    const inPixels = {
+      ...{ u: whole.u * cw, v: whole.v * cd },
+      ...{ wide: wide * cw, deep: deep * cd },
+    };
+    // What is nearly nothing gets as much as one needs to see it.
+    const sizeOf = ({ size }: Takes): number => Math.max(LEAST ** 2, this.covers(size)) / COVERS;
+    const piecesIn = (order: readonly Takes[]): readonly Piece[] =>
+      tilesOf(order.map(sizeOf), inPixels, ahead);
+    // Whoever has seen it before knows it by its order. So that stays, as long as no piece gets too long by it.
+    const last = new Map(this.order.map((id, k) => [id, k]));
+    const known = [...all].sort((one, other) => nthIn(last, one, all) - nthIn(last, other, all));
+    const pieces = piecesIn(known);
+    const isGood = last.size > 0 && longestOf(pieces) <= LONG_PIECE;
+    const [order, found] = isGood ? [known, pieces] : [all, piecesIn(all)];
+    for (const [k, { id }] of order.entries()) {
+      const { u, v, wide: w, deep: d } = found[k] as Piece;
+      this.places.set(id, { u: u / cw, v: v / cd, wide: w / cw, deep: d / cd });
+    }
+    this.order = order.map(({ id }) => id);
   }
 
   /** Gives something its place, or leaves it where it is. Says whether there was room. */
   private keep({ id, size }: Takes): boolean {
-    const needs = (size / this.each) * this.tight;
-    const cells = Math.max(1, Math.ceil(needs - EVEN / 2));
+    const [[cw, cd], covers] = [this.cell, this.covers(size)];
+    const needs = covers / COVERS / (cw * cd);
+    const cells = Math.max(1, Math.ceil(needs / ROUND));
     const last = this.places.get(id);
     if (last) {
       const has = last.wide * last.deep;
-      if (needs <= has * MORE + EVEN && cells >= has * LESS) {
+      if (covers <= has * cw * cd * MOST && cells >= Math.floor(has * LESS)) {
         return true;
       }
     }
@@ -155,7 +206,7 @@ export class Ground {
     return next !== undefined;
   }
   /** It has become much larger or smaller. So it grows or shrinks where it is, as far as there's room. */
-  private beside(last: Place, cells: number, id: Id): Place | undefined {
+  private beside(last: Piece, cells: number, id: Id): Piece | undefined {
     const [u, v] = [last.u + last.wide / 2, last.v + last.deep / 2];
     return this.best(this.shapeFor(cells), id, (place) =>
       meets(place, last)
@@ -163,7 +214,7 @@ export class Ground {
         : undefined,
     );
   }
-  private furthest(cells: number, id: Id): Place | undefined {
+  private furthest(cells: number, id: Id): Piece | undefined {
     const [[cw, cd], [dx, dz]] = [this.cell, this.ahead];
     return this.best(
       this.shapeFor(cells),
@@ -173,10 +224,13 @@ export class Ground {
   }
   /** The free place of this shape that is worth most. */
   private best(
-    shape: Shape,
+    shape: Shape | undefined,
     id: Id,
-    worth: (place: Place) => number | undefined,
-  ): Place | undefined {
+    worth: (place: Piece) => number | undefined,
+  ): Piece | undefined {
+    if (!shape) {
+      return undefined;
+    }
     const others = [...this.places].filter(([other]) => other !== id);
     const here = others.filter(([other]) => !this.gone.has(other));
     const found =
@@ -192,10 +246,10 @@ export class Ground {
   }
   private among(
     shape: Shape,
-    others: readonly (readonly [Id, Place])[],
-    worth: (place: Place) => number | undefined,
-  ): Place | undefined {
-    let [found, most]: [Place | undefined, number] = [undefined, Number.NEGATIVE_INFINITY];
+    others: readonly (readonly [Id, Piece])[],
+    worth: (place: Piece) => number | undefined,
+  ): Piece | undefined {
+    let [found, most]: [Piece | undefined, number] = [undefined, Number.NEGATIVE_INFINITY];
     for (let u = 0; u + shape.wide <= this.across; u++) {
       for (let v = 0; v + shape.deep <= this.down; v++) {
         const place = { u, v, ...shape };
@@ -207,13 +261,10 @@ export class Ground {
     }
     return found;
   }
-  /** As square as it goes, with few cells to spare. */
-  private shapeFor(cells: number): Shape {
+  /** As square as it goes, with few cells to spare. Nothing, when the floor hasn't that many. */
+  private shapeFor(cells: number): Shape | undefined {
     const [cw, cd] = this.cell;
-    let [best, least]: [Shape, number] = [
-      { wide: 1, deep: Math.min(cells, this.down) },
-      Number.POSITIVE_INFINITY,
-    ];
+    let [best, least]: [Shape | undefined, number] = [undefined, Number.POSITIVE_INFINITY];
     for (let wide = 1; wide <= this.across; wide++) {
       const deep = Math.ceil(cells / wide);
       const costs =
@@ -224,4 +275,26 @@ export class Ground {
     }
     return best;
   }
+}
+/**
+ * So much of its size everything has. That's all of it, as long as there's room for it. With more than that, all of it gets smaller,
+ * and still covers more and more of the floor.
+ */
+function tightFor({ wide, deep, holds, each }: Floor, things: readonly Takes[]): number {
+  const taken = things.reduce((sum, { size }) => sum + size, 0);
+  if (taken <= holds) {
+    return 1;
+  }
+  const [own, most] = [holds * each, CLOSE * wide * deep];
+  const covers = most - (most - own) * (holds / taken);
+  return Math.min(1, covers / (taken * each));
+}
+/** Where something was in the last order. What wasn't there comes after whatever is as large as it is. */
+function nthIn(last: ReadonlyMap<Id, number>, { id, size }: Takes, all: readonly Takes[]): number {
+  const own = last.get(id);
+  if (own !== undefined) {
+    return own;
+  }
+  const larger = all.filter((one) => one.size >= size).map((one) => last.get(one.id) ?? -1);
+  return Math.max(-1, ...larger) + 0.5;
 }

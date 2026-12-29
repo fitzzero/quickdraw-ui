@@ -82,7 +82,7 @@ function pageOf(name: Name): Filled {
       ...{ id, name: id, floor: 4, high: 2 + n * 2, says: `${id}, ${2 + n * 2} kilowatts` },
     }));
     const behind = scene({ says: "What is there", things, most: 8, within: "Stage" });
-    return fill(Pages, "Harbour", { Thing: behind.names, Plot: behind.plots }, { behind });
+    return fill(Pages, "Harbour", { Thing: behind.names, Plot: behind.marks }, { behind });
   }
   const history = chart({ says: "Power of the last 24 hours", ...day });
   return fill(Pages, "Power", {

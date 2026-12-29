@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
-import type { Plot } from "#scene/given";
-import { DEEP, insideOf, landOf, plotsOf, spotOn, tallOf, WIDE } from "#scene/plots";
+import type { Id } from "#engine/list";
+import type { Plot, Tower } from "#scene/given";
+import { DEEP, homesOf, insideOf, landOf, sharesOf, spotOn, tallOf, WIDE } from "#scene/plots";
 
 const plotsFrom = (...sizes: readonly number[]): readonly Plot[] =>
   sizes.map((size, id) => ({ id, name: `Plot ${id}`, size }));
@@ -44,18 +45,45 @@ it("has one floor for all things when an app gives no plots", () => {
     { id: 2, name: "Two", floor: 5, high: 1 },
     { id: 3, name: "A line", through: [] },
   ];
-  expect(plotsOf({ things })).toEqual([{ id: "", name: "", size: 16 }]);
-  expect(plotsOf({ things: [], plots: plotsFrom(3) })).toEqual(plotsFrom(3));
-  const [only] = landOf(plotsOf({ things: [] })).plots;
+  const [home] = homesOf({ things });
+  expect(home).toMatchObject({ plot: { id: "", name: "", size: 16 }, taken: 8, isFull: false });
+  expect(homesOf({ things: [], plots: plotsFrom(3) })).toMatchObject([{ plot: plotsFrom(3)[0] }]);
+  const [only] = landOf(sharesOf(homesOf({ things: [] }))).plots;
   expect((only?.right ?? 0) - (only?.left ?? 0)).toBeCloseTo(WIDE, 6);
 });
 
-it("makes what is four times as much twice as high, or four times when it should be even", () => {
-  const heightOf = (high: number, grows?: "even"): number =>
+it("knows what stands on which plot, and where there is more than has room", () => {
+  const on = (id: number, plot: number | undefined, floor: number): Tower => ({
+    ...{ id, name: `Thing ${id}`, on: plot, floor, high: 1 },
+  });
+  const things = [on(1, 0, 0.1), on(2, 0, 0.2), on(3, 1, 4), on(4, undefined, 1), on(5, 9, 1)];
+  const homes = homesOf({ things, plots: plotsFrom(0.3, 3.9, 20) });
+  const idsOf = (towers: readonly Tower[]): readonly Id[] => towers.map(({ id }) => id);
+  expect(homes.map(({ towers, isFull }) => [idsOf(towers), isFull])).toEqual([
+    // A tenth and two tenths are a bit more than three tenths, but only for a computer.
+    [[1, 2], false],
+    [[3], true],
+    // What says nothing about that, or something that isn't there, is on the largest one.
+    [[4, 5], false],
+  ]);
+});
+
+it("has a piece of floor for whatever stands somewhere, also where nothing has room", () => {
+  const thing: Tower = { id: "a", name: "A", on: 0, floor: 3, high: 1 };
+  const sizesFor = (...sizes: readonly number[]): readonly number[] =>
+    sharesOf(homesOf({ things: [thing], plots: plotsFrom(...sizes) })).map(({ size }) => size);
+  expect(sizesFor(0, 40, 0)).toEqual([2, 40, 0]);
+  expect(sizesFor(0)).toEqual([1]);
+  expect(homesOf({ things: [thing], plots: plotsFrom(0) })[0]?.isFull).toBe(true);
+});
+
+it("makes what is twice as much twice as high, or four times as much when an app wants to see what is small", () => {
+  const heightOf = (high: number, grows?: "root" | "even"): number =>
     tallOf({ says: "", things: [], most: 8, grows }, high) - 9;
   expect(heightOf(8)).toBe(291);
-  expect(heightOf(8) / heightOf(2)).toBeCloseTo(2, 9);
-  expect(heightOf(8, "even") / heightOf(2, "even")).toBeCloseTo(4, 9);
+  expect(heightOf(8) / heightOf(4)).toBeCloseTo(2, 9);
+  expect(heightOf(3, "even")).toBe(heightOf(3));
+  expect(heightOf(8, "root") / heightOf(2, "root")).toBeCloseTo(2, 9);
   expect([heightOf(0), heightOf(-3), heightOf(800)]).toEqual([0, 0, 291]);
 });
 

@@ -3,8 +3,9 @@ import type { Id } from "#engine/list";
 import type { Point, Spot } from "#engine/shape";
 import { cameraOf, seenAt, standsAt } from "#scene/eye";
 import { eyeFor, HOME } from "#scene/gaze";
-import type { Given, Plot, Thing, Tower } from "#scene/given";
+import { type Given, isTower, type Plot, type Thing, type Tower } from "#scene/given";
 import { type Known, type Seen, seenFrom } from "#scene/seen";
+import type { Standing } from "#scene/tower";
 import { Town } from "#scene/town";
 import { nextTo, thingAt } from "#scene/under";
 import { bones } from "#skin/bones";
@@ -63,6 +64,60 @@ it("shows each thing once, and all of them from every side", () => {
       front?.id,
     );
     expect(standsAt(eye)[1]).toBeGreaterThan(300);
+  }
+});
+
+/** Every plot is taken up to such a part, whatever stands on it. */
+const PARTS = [0.05, 0.25, 0.5, 0.75, 0.9, 1, 1.5, 2, 4];
+/** The same scene, with each plot taken up to one of these parts. */
+function filled(roll: () => number, count: number): readonly [Given, ReadonlyMap<Id, number>] {
+  const { plots = [], things, ...given } = givenFrom(roll, count);
+  const parts = new Map(plots.map(({ id }) => [id, PARTS[Math.floor(roll() * 9)] ?? 1]));
+  const towers = plots.flatMap(({ id, size }) => {
+    const own = things.filter((thing): thing is Tower => thing.on === id && isTower(thing));
+    const by = ((parts.get(id) ?? 1) * size) / own.reduce((sum, { floor }) => sum + floor, 0);
+    return own.map((thing) => ({ ...thing, floor: thing.floor * by }));
+  });
+  return [{ ...given, plots, things: towers }, parts];
+}
+/** How much of the floor each of these covers. What is nearly nothing is larger than it should be, so that one sees it. */
+const areasOf = (town: Town, all: readonly Thing[]): readonly number[] =>
+  all.map(({ id }) => {
+    const { left, right, near, far } = (town.towers.get(id) as Standing).blockIn(1);
+    const isLeast = Math.min(right - left, far - near) < 7.001;
+    return isLeast ? Number.NaN : (right - left) * (far - near);
+  });
+it("makes the same number as large on every plot, and shows how much of each is taken", () => {
+  const roll = dice(97);
+  const found: { taken: number; covers: number; round: number; each: readonly number[] }[] = [];
+  for (let round = 0; round < 90; round++) {
+    const [given, parts] = filled(roll, [6, 20, 60][round % 3] ?? 6);
+    const town = newTown(given);
+    for (const { id, size } of given.plots ?? []) {
+      const own = given.things.filter((thing): thing is Tower => thing.on === id);
+      const [areas, taken] = [areasOf(town, own), parts.get(id) ?? 1];
+      if (own.length > 0 && !areas.some(Number.isNaN)) {
+        const covers = areas.reduce((sum, one) => sum + one, 0) / (size * town.land.each);
+        const each = areas.map((area, k) => area / (own[k]?.floor ?? 1) / town.land.each);
+        found.push({ taken, covers, round, each });
+        expect(town.full.has(id), `${taken} of ${size}`).toBe(taken > 1);
+      }
+    }
+  }
+  const usual = found.filter(({ taken }) => taken <= 1);
+  expect(usual.length).toBeGreaterThan(60);
+  for (const { taken, covers, each } of usual) {
+    // Four fifths of a full plot are covered, and always as much for the same number.
+    expect(covers).toBeCloseTo(taken * 0.8, 6);
+    expect(Math.min(...each)).toBeCloseTo(0.8, 6);
+    expect(Math.max(...each)).toBeCloseTo(0.8, 6);
+  }
+  const much = PARTS.map((part) => found.flatMap((one) => (one.taken === part ? one.covers : [])));
+  for (const [k, all] of much.entries()) {
+    expect(all.length).toBeGreaterThan(3);
+    const before = Math.max(0, ...(much[k - 1] ?? []));
+    // How close they get where there are too many also depends on how much of a small plot its edge takes.
+    expect(Math.min(...all), `${PARTS[k]}`).toBeGreaterThan(before - (k > 6 ? 0.06 : 0));
   }
 });
 

@@ -137,6 +137,10 @@ export class Sketched {
       }
     }
   }
+  /** What lies behind the page right now, for whoever watches it. */
+  get lies(): Sketch | undefined {
+    return this.behind.sketch;
+  }
   /** The page is there, and what lies behind it gets its element in there. `at` says where somebody was on it before. */
   stand(at?: { readonly behind?: unknown } | "start"): void {
     if (this.own) {

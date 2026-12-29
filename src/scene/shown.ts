@@ -1,5 +1,6 @@
 // All that one sees of a scene: what stands there as time goes on, in the colors of the look, and what an app draws on its floor.
 import type { Lights } from "#engine/lights";
+import type { Id } from "#engine/list";
 import type { Room } from "#engine/sketch";
 import type { Given, Ground } from "#scene/given";
 import { type Air, airOf } from "#scene/glass";
@@ -18,6 +19,21 @@ export interface Passed {
   readonly isAtOnce: boolean;
 }
 type Look = Omit<Asked, "town" | "air" | "own">;
+/**
+ * Whom somebody means can be gone by now, or never have been there, as with an old address. Then nobody means anything, and nothing gets
+ * pale for that.
+ */
+function onlyThere(look: Look): Look {
+  const { given, pointed } = look;
+  const isThere = (id: Id | undefined): boolean =>
+    id !== undefined && given.things.some((one) => one.id === id);
+  return {
+    ...look,
+    ...{ pointed: isThere(pointed) ? pointed : undefined },
+    given:
+      given.chosen === undefined || isThere(given.chosen) ? given : { ...given, chosen: undefined },
+  };
+}
 
 export class Shown {
   readonly picture = new Picture();
@@ -43,8 +59,9 @@ export class Shown {
     }
   }
   /** Says after how many milliseconds there has to be another picture. With `isAtOnce`, nothing is on its way. */
-  draw(shapes: Lights, look: Look, passed: Passed, room: Room): number | undefined {
+  draw(shapes: Lights, asked: Look, passed: Passed, room: Room): number | undefined {
     const { town, picture } = this;
+    const look = onlyThere(asked);
     const { given, pointed } = look;
     const { after, all: since, isAtOnce } = passed;
     const lit = pointed ?? given.chosen;
@@ -60,8 +77,9 @@ export class Shown {
     );
     return next.length > 0 ? Math.min(...next) : undefined;
   }
-  html(look: Look, room: Room): string {
+  html(asked: Look, room: Room): string {
     const { town } = this;
+    const look = onlyThere(asked);
     this.follow(look.given, room, true);
     town.settle(look.pointed ?? look.given.chosen);
     town.forget();

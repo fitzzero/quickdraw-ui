@@ -10,13 +10,15 @@ export interface Hand {
 }
 export interface Own {
   readonly given: Given;
+  /** The same with every number as an app has said it, also when it's none. */
+  readonly asked: Given;
   /** The one on the page, once there is one. */
   live?: Hand;
 }
 /** All that were made here. Other sketches are made of something else. */
 const OWN = new WeakSet<object>();
-export function ownFor(given: Given): Own {
-  const own: Own = { given };
+export function ownFor(asked: Given, given = asked): Own {
+  const own: Own = { given, asked };
   OWN.add(own);
   return own;
 }

@@ -4,6 +4,7 @@ import type { Sheet } from "#engine/lights";
 import type { Point, Spot } from "#engine/shape";
 import type { Feet } from "#scene/order";
 import type { SpacePen } from "#scene/pen";
+import { colorOf, type Lab, labOf, lightOf, stepTo } from "#skin/lab";
 import { faded, mixColor } from "#skin/mix";
 import { alarmOf, inksFor, isDark } from "#skin/shades";
 import type { Color, Paper } from "#skin/skin";
@@ -31,9 +32,13 @@ export function colorsOf(paper: Paper, kinds: readonly string[]): ReadonlyMap<st
 /** A tower right now. */
 export interface Body extends Feet {
   readonly tall: number;
+  /** The same from 0 to 1, where 1 is as high as one can be. */
+  readonly high: number;
   readonly ink: Color;
-  /** How strong its color is, from 0 to 1. */
+  /** How strong the color of its walls is, from 0 to 1. */
   readonly glow: number;
+  /** The same for its roof. While somebody points at another one, there's less of it. */
+  readonly lit: number;
   /** How much one sees of it. */
   readonly much: number;
   /** From 0 to 1: while it rises, the edge of its roof shines more. */
@@ -53,6 +58,18 @@ const at = ([x, z]: Point, y: number): Spot => [x, y, z];
 export const glassOf = (ground: Color, ink: Color, part: number, seen: number): Color =>
   faded(mixColor(ground, ink, part), seen);
 
+/**
+ * How strong the color of the lowest roof is, and of the highest one. It goes evenly from one to the other: from right above, that's all
+ * by which one sees how high something is. So it's never as strong as it can be before that.
+ */
+const [PALE, FULL] = [0.1, 1];
+export const roofOf = (
+  { ground }: Pick<Air, "ground">,
+  { ink, high, lit }: Pick<Body, "ink" | "high" | "lit">,
+): Color => {
+  const [from, to] = [ground, ink].map((color) => labOf(lightOf(color))) as [Lab, Lab];
+  return colorOf(stepTo(from, to, (PALE + (FULL - PALE) * high) * lit));
+};
 /** One nearly doesn't see through a tower. What stands in front covers what is behind it. */
 const COVERS = 0.95;
 /** The upper edge of a wall is bright, and so high. */
@@ -73,7 +90,8 @@ export function drawTower(pen: SpacePen, body: Body, air: Air): void {
   }
   const back = [at([left, far], tall), at([right, far], tall)] as const;
   const front = [at([left, near], tall), at([right, near], tall)] as const;
-  pen.sheet(back, front, { ink: own(0.5), until: own(0.74), hasBack: true });
+  const roof = faded(roofOf(air, body), COVERS * much);
+  pen.sheet(back, front, { ink: roof, until: roof, hasBack: true });
   // One line all around says where the roof ends. Which of its edges are in front, each wall knows by itself.
   const [first] = back;
   const around = [first, front[0], front[1], back[1], first];
@@ -133,12 +151,14 @@ export function drawOutline(pen: SpacePen, body: Body): void {
     pen.beam(at(from, 0), at(from, tall * 0.5), { ...own, until: faded(ink, 0) });
   }
 }
-/** A piece of the floor, with a thin line for each so many that have room on it. */
+/** Around a plot that is too full, this line is as thick, and at night it shines so far. */
+const [THICK, SHINES] = [2.5, 10];
+/** A piece of the floor, with a thin line for each so many that have room on it. When it's too full, its edge says so. */
 export function drawPlot(
   pen: SpacePen,
   feet: Feet,
-  lines: number,
-  { ink, ground }: Air,
+  { lines, isFull }: { readonly lines: number; readonly isFull: boolean },
+  { ink, ground, alarm, isNight }: Air,
   much: number,
 ): void {
   const { left, right, near, far } = feet;
@@ -150,8 +170,26 @@ export function drawPlot(
     ink: glassOf(ground, ink, 0.05, 0.8 * much),
     until: glassOf(ground, ink, 0.12, 0.9 * much),
   });
-  for (const [from, to] of sidesOf(feet)) {
-    pen.beam(at(from, 0), at(to, 0), { ink: faded(ink, 0.26 * much) });
+  if (isFull) {
+    // One line, or its corners would shine twice as much. It begins at the back, where nobody looks for its ends.
+    const middle: Point = [(left + right) / 2, far];
+    const around = [
+      middle,
+      [left, far],
+      [left, near],
+      [right, near],
+      [right, far],
+      middle,
+    ] as const;
+    const edge = { ink: faded(alarm, 0.9 * much), thick: THICK, glow: isNight ? SHINES : 0 };
+    pen.line(
+      around.map((spot) => at(spot, 0)),
+      edge,
+    );
+  } else {
+    for (const [from, to] of sidesOf(feet)) {
+      pen.beam(at(from, 0), at(to, 0), { ink: faded(ink, 0.26 * much) });
+    }
   }
   for (let k = 1; k < lines; k++) {
     const x = left + (right - left) * (k / lines);

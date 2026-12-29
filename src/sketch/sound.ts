@@ -5,3 +5,7 @@
 /** One with which somebody can go on. `NaN` and what has no end aren't. */
 export const isNumber = (one: unknown): one is number =>
   typeof one === "number" && Number.isFinite(one);
+/** The number itself, or this one instead. */
+export const numberOr = (one: unknown, other: number): number => (isNumber(one) ? one : other);
+/** The same for an amount. There's never less than none of something. */
+export const amountIn = (one: unknown): number => Math.max(0, numberOr(one, 0));

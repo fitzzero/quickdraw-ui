@@ -3,7 +3,7 @@
 import type { Whole } from "#chart/whole";
 import type { Id } from "#engine/list";
 import { exactAt, lastOf, type Series, type Window } from "#chart/series";
-import { isNumber } from "#sketch/sound";
+import { amountIn, isNumber, numberOr } from "#sketch/sound";
 
 /** One thing whose numbers change over time, such as a machine, a kind of machines, or a day. */
 export interface Lane {
@@ -86,15 +86,11 @@ export interface Given {
 /** With one number that is none, a chart still shows all others. Values that aren't numbers are gaps in their lane anyway. */
 export function soundOf(given: Given): Given {
   const { most, from, step } = given;
-  const isSound = isNumber(most) && isNumber(from) && isNumber(step) && step > 0;
-  return isSound
-    ? given
-    : {
-        ...given,
-        most: isNumber(most) ? most : 0,
-        from: isNumber(from) ? from : 0,
-        step: isNumber(step) && step > 0 ? step : 1,
-      };
+  return {
+    ...given,
+    ...{ most: amountIn(most), from: numberOr(from, 0) },
+    step: isNumber(step) && step > 0 ? step : 1,
+  };
 }
 
 const [MINUTE, HOUR, DAY] = [60, 3600, 86_400];

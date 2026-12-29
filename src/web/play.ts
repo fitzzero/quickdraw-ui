@@ -392,7 +392,8 @@ export class Player implements Stage {
     const picture = this.pictureNow();
     // The mouse may be on something else by then, and that is one more picture.
     this.isDue = picture.draw(painter, this.now(at), () => this.hands.lookAgain()) || this.isDue;
-    this.faces.checks?.picture(this.twin.part, picture.placeOf);
+    const { checks, sketched } = this.faces;
+    checks?.picture(this.twin.part, picture.placeOf, sketched.lies);
   }
   /** Whatever is on its way goes on, and then the mouse is on another row. Nothing gets stuck where it was. */
   private glide(time: number): void {

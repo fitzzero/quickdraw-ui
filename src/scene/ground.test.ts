@@ -11,7 +11,8 @@ function dice(seed: number): () => number {
     return state / 4_294_967_296;
   };
 }
-const FLOOR = { wide: 520, deep: 470, holds: 64 };
+/** What is exactly full of it covers four fifths of it. */
+const FLOOR = { wide: 520, deep: 470, holds: 64, each: (0.8 * 520 * 470) / 64 };
 const AHEAD: Point = [0.56, 0.83];
 const middleOf = ({ left, right, near, far }: Feet): Point => [
   (left + right) / 2,
@@ -96,7 +97,7 @@ it("gives twice as much floor to what is twice as large, and never two the same"
   }
 });
 
-it("makes all of them smaller by the same part when they need more than there is", () => {
+it("makes all of them smaller by the same part when there are more than have room", () => {
   const ground = new Ground(FLOOR, AHEAD);
   const all = [30, 24, 18, 12, 9, 6, 3, 3].map((size, id) => ({ id, size }));
   const now = ground.arrange(all);
@@ -108,9 +109,50 @@ it("makes all of them smaller by the same part when they need more than there is
   const later = ground.arrange(few);
   expect(evenIn(later, few)).toBeLessThan(1.0001);
   const partOf = (feet: ReadonlyMap<Id, Feet>): number =>
-    areaOf(feet.get(5) as Feet) / ((6 / FLOOR.holds) * FLOOR.wide * FLOOR.deep);
+    areaOf(feet.get(5) as Feet) / (6 * FLOOR.each);
   expect(partOf(now)).toBeLessThan(0.7);
-  expect(partOf(later)).toBeCloseTo(0.91 ** 2, 5);
+  expect(partOf(later)).toBeCloseTo(1, 6);
+});
+
+it("has room for everything up to the last bit, however different it is, and none of it gets smaller", () => {
+  const roll = dice(23);
+  for (let round = 0; round < 300; round++) {
+    const wide = 60 + roll() * 700;
+    const floor = { wide, deep: 90 + roll() * 380, holds: 5 + roll() * 60, each: 0 };
+    const own = { ...floor, each: (0.86 * floor.wide * floor.deep) / floor.holds };
+    const ground = new Ground(own, AHEAD);
+    const some = Array.from({ length: 1 + Math.floor(roll() * 40) }, () => Math.exp(roll() * 4));
+    const sum = some.reduce((all, one) => all + one, 0);
+    const full = some.map((size, id) => ({ id, size: (size / sum) * own.holds * 0.9999 }));
+    const now = ground.arrange(full);
+    expect(meet(now), `round ${round}`).toEqual([]);
+    for (const { id, size } of full) {
+      const { left, right, near, far } = now.get(id) as Feet;
+      const [across, down] = [right - left, far - near];
+      // What is nearly nothing is as large as one needs to see it.
+      const isLeast = Math.min(across, down) < 7.001;
+      const covers = across * down;
+      expect(isLeast ? 1 : covers / (size * own.each), `round ${round}`).toBeCloseTo(1, 6);
+      expect([left > 0, near > 0, right < own.wide, far < own.deep]).toEqual(Array(4).fill(true));
+    }
+  }
+});
+
+it("goes from a full floor to a too full one without a jump, and covers more and more of it", () => {
+  const ground = new Ground(FLOOR, AHEAD);
+  const all = [9, 8, 7, 7, 6, 5, 5, 4, 4, 3, 3, 2, 1].map((size, id) => ({ id, size }));
+  let last = 0;
+  for (let more = 0.5; more < 6; more *= 1.01) {
+    const now = ground.arrange(all.map(({ id, size }) => ({ id, size: size * more })));
+    expect(meet(now)).toEqual([]);
+    const covers = [...now.values()].reduce((sum, feet) => sum + areaOf(feet), 0);
+    const part = covers / (FLOOR.wide * FLOOR.deep);
+    expect(part).toBeGreaterThan(last - 1e-9);
+    expect(part - last).toBeLessThan(last === 0 ? 1 : 0.011);
+    last = part;
+  }
+  expect(last).toBeGreaterThan(0.9);
+  expect(last).toBeLessThan(0.95);
 });
 
 it("remembers for a while where something was, and gives that away when there is no other room", () => {

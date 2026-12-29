@@ -36,7 +36,7 @@ export class Picture {
   }
   /** What there is to see, with all names at their places. */
   private see(asked: Asked, after: number, room: Room): Seen {
-    const { given, town, pointed } = asked;
+    const { given, town, pointed, air } = asked;
     const { flags } = this;
     const seen = seenFrom(town, asked);
     this.last = seen;
@@ -48,7 +48,8 @@ export class Picture {
       after,
       words,
     );
-    placeSigns(town.land.plots, seen, flags.areas, words);
+    const signs = { ...words, full: town.full, alarm: air.alarm };
+    placeSigns(town.land.plots, seen, flags.areas, signs);
     return seen;
   }
   private layers({ town, air, own }: Asked, seen: Seen): ReturnType<typeof layersOf> {

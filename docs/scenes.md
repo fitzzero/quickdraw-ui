@@ -52,7 +52,7 @@ const overview = ({ work, chosen }: State, open: (id: string | number) => void):
   return fill(
     Harbour,
     "Overview",
-    { Thing: harbour.names, Plot: harbour.plots, Front: harbour.turn },
+    { Thing: harbour.names, Plot: harbour.marks, Front: harbour.turn },
     { behind: harbour },
   );
 };

@@ -124,7 +124,8 @@ const home = {
       Box: { thing: "Box thing", plot: "Box plot" },
     }[now.page];
     const city = scene({
-      ...{ says: "Floor is weight, height is power", most: 8, canTurn: true },
+      // Its small things are high enough to be seen, and to be told apart by their colors.
+      ...{ says: "Floor is weight, height is power", most: 8, grows: "root", canTurn: true },
       ...{ plots: now.plots, things: now.things, chosen: now.chosen, stand: now.stand },
       within: { Home: "Stage", Wall: "Wall stage", Box: undefined }[now.page],
       words,
@@ -132,10 +133,10 @@ const home = {
       onPress: (id) => pressed.push(String(id)),
     });
     const [names, signs] = now.hasNames
-      ? [city.names, city.plots]
+      ? [city.names, city.marks]
       : [
           { ...city.names, items: [] },
-          { ...city.plots, items: [] },
+          { ...city.marks, items: [] },
         ];
     if (now.page === "Wall") {
       return fill(Page, "Wall", { "Wall thing": names, "Wall plot": signs }, { behind: city });

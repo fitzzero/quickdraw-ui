@@ -7,7 +7,9 @@ import { whyBlank } from "#engine/blank";
 import { faceOf } from "#engine/face";
 import { handsOf, type Part } from "#engine/given";
 import type { List } from "#engine/list";
+import { coveredBy, oddIn } from "#engine/odd";
 import type { Cell, Cells } from "#engine/page";
+import { type Sketch, sketchOf } from "#engine/sketch";
 
 declare const watching: unique symbol;
 /** What `watch` gives, for `play`. Nobody else can write one. So it can look at more one day, and no app has to change. */
@@ -20,8 +22,14 @@ export interface Watcher extends Checks {
   readonly part: (part: Part) => void;
   /** A list has taken its items. */
   readonly list: (list: List) => void;
-  /** The page was drawn. `placeOf` says where the browser has a box: left, top, width and height. */
-  readonly picture: (page: Part, placeOf: (at: number) => readonly number[]) => void;
+  /**
+   * The page was drawn, with this behind it. `placeOf` says where the browser has a box: left, top, width and height.
+   */
+  readonly picture: (
+    page: Part,
+    placeOf: (at: number) => readonly number[],
+    behind?: Sketch | undefined,
+  ) => void;
   /** A picture that code gave isn't to be seen, and this is why. */
   readonly noPicture: (part: Part, at: number, why: NoPicture) => void;
   /** Something is wrong with the whole page, and only its player knows that. */
@@ -36,16 +44,27 @@ interface Seen {
   readonly wasted: number;
 }
 
-/** `say` gets one sentence at a time. */
-export function watcher(say: (what: string) => void): Watcher {
+type Say = (list: Cells, cell: Cell, what: string, about?: string) => void;
+/** Each thing once, with the address of its box. `about` is what it's about, when the sentence has a number that can change. */
+function onceWith(say: (what: string) => void): Say {
   const said = new Set<string>();
-  const once = (list: Cells, cell: Cell, what: string): void => {
-    const all = `${pathOf(list, cell)}: ${what}`;
-    if (!said.has(all)) {
-      said.add(all);
-      say(all);
+  return (list, cell, what, about = what) => {
+    const path = pathOf(list, cell);
+    if (!said.has(`${path}: ${about}`)) {
+      said.add(`${path}: ${about}`);
+      say(`${path}: ${what}`);
     }
   };
+}
+function numbersIn(once: Say, list: Cells, cell: Cell, sketch: Sketch | undefined): void {
+  for (const [about, what] of sketch ? oddIn(sketch) : []) {
+    once(list, cell, what, about);
+  }
+}
+
+/** `say` gets one sentence at a time. */
+export function watcher(say: (what: string) => void): Watcher {
+  const once = onceWith(say);
   const lists = new WeakMap<List, Seen>();
   let turn = 0;
   return {
@@ -64,6 +83,7 @@ export function watcher(say: (what: string) => void): Watcher {
         if (isThere[at] && faceOf(part, cell)?.isLarge) {
           once(list, cell, NO_PICTURE.large);
         }
+        numbersIn(once, list, cell, sketchOf(part, cell));
       }
     },
     list: (list) => {
@@ -93,22 +113,21 @@ export function watcher(say: (what: string) => void): Watcher {
         );
       }
     },
-    picture: (page, placeOf) => {
-      const { list, isThere, x, y, w, h } = page;
+    picture: (page, placeOf, behind) => {
+      const { list, isThere } = page;
+      numbersIn(once, list, list.cells[0] as Cell, behind);
+      for (const own of coveredBy(page, behind)) {
+        once(list, own, COVERS);
+      }
       const cell = list.cells[turn++ % list.cells.length];
       // An open menu whose button nobody sees can be anywhere, because nobody sees that either.
       if (!cell || cell.rows || !isThere[cell.at] || isAway(page, cell.at)) {
         return;
       }
-      const { at } = cell;
-      const ours = [x[at], y[at], w[at], h[at]];
-      const off = Math.max(...placeOf(at).map((size, k) => Math.abs(size - (ours[k] ?? 0))));
+      const off = offIn(page, cell.at, placeOf);
       if (off > 1) {
-        once(
-          list,
-          cell,
-          `the browser and our layout are ${off.toFixed(1)} pixels apart. ${SHEETS}`,
-        );
+        const far = `${off.toFixed(1)} pixels apart`;
+        once(list, cell, `the browser and our layout are ${far}. ${SHEETS}`);
       }
     },
     noPicture: ({ list }, at, why) => once(list, list.cells[at] as Cell, NO_PICTURE[why]),
@@ -121,6 +140,17 @@ const NO_PICTURE: Readonly<Record<NoPicture, string>> = {
   closed:
     "one only sees the letter of this picture, because its server doesn't let another page draw it. It has to send `Access-Control-Allow-Origin`",
 };
+/** So far a box is from where the browser has it. */
+function offIn(
+  { x, y, w, h }: Part,
+  at: number,
+  placeOf: (at: number) => readonly number[],
+): number {
+  const ours = [x[at], y[at], w[at], h[at]];
+  return Math.max(...placeOf(at).map((size, k) => Math.abs(size - (ours[k] ?? 0))));
+}
+const COVERS =
+  "it has a fill or an edge, and lies over what is behind the page. So nobody sees that there, and no hand gets to it. A look can give it neither: `fill: 0` and `edge: 0`";
 const NO_CLOSE = "without `onClose`, neither Escape nor a press beside it closes";
 const AS_IT_IS =
   "Hand each() the items as they are. What the rows share with the page is its third value.";

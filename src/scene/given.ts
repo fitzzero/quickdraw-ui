@@ -9,6 +9,11 @@ export interface Plot {
   readonly id: Id;
   readonly name: string;
   readonly size: number;
+  /**
+   * What somebody hears who can't see it. Without it, that's the name, and where there is more than has room, how much: "Pier: 38 of
+   * 32, too full".
+   */
+  readonly says?: string | undefined;
 }
 interface Named {
   readonly id: Id;
@@ -79,8 +84,8 @@ export interface Given {
   /** What the highest tower that there can be has. */
   readonly most: number;
   /**
-   * With `"root"`, four times as much is twice as high. So one also sees what is small beside something large. With `"even"`, twice
-   * as much is twice as high.
+   * Without it, that's `"even"`: twice as much is twice as high, as one reads it. With `"root"`, four times as much is only twice as
+   * high. So one also sees what is small beside something large, but nobody can read any more how much larger that is.
    */
   readonly grows?: "root" | "even" | undefined;
   /** When it changes, the camera flies there. A phone, and whoever wants less motion, begin right above. */

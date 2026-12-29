@@ -94,7 +94,10 @@ it("loads nothing of what watches a page, unless it watches", async () => {
   const [plain, watching] = await Promise.all(
     ["dinner", "chats"].map((name) => loadedBy(`demo/${name}/main.ts`)),
   );
-  const OWN = ["src/engine/blank.ts", "src/engine/checks.ts", "src/web/checks.ts"];
+  const OWN = [
+    ...["blank", "checks", "odd"].map((name) => `src/engine/${name}.ts`),
+    "src/web/checks.ts",
+  ];
   expect(watching).toEqual(expect.arrayContaining(OWN));
   expect(plain?.filter((path) => OWN.includes(path))).toEqual([]);
 });

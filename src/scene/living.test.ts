@@ -321,6 +321,36 @@ it("keeps somebody at the same thing while others come and go, and at none when 
   expect(pointed).toEqual(["shed", undefined]);
 });
 
+it("makes nobody pale for something that isn't there: from an old address, or gone while somebody was at it", () => {
+  // Each gradient has a name of its own in the document.
+  const htmlOf = (page: Page): string =>
+    page.live.html(page.room).replaceAll(/qd-k\d+/g, "gradient");
+  const colorsOf = (page: Page): string =>
+    page.shapes.floats.slice(0, page.shapes.count * 8).join();
+  const stillWith = (given: Given): Page => {
+    const page = new Page(given);
+    page.isCalm = true;
+    return page.draw().draw();
+  };
+  const usual = stillWith(HARBOUR);
+  for (const chosen of ["a ship that has left", 0, ""]) {
+    const page = stillWith({ ...HARBOUR, chosen });
+    expect(page.names.size).toBe(4);
+    expect(colorsOf(page)).toBe(colorsOf(usual));
+    expect(htmlOf(page)).toBe(htmlOf(usual));
+  }
+  // One that is there still lights up.
+  expect(colorsOf(stillWith({ ...HARBOUR, chosen: "ferry" }))).not.toBe(colorsOf(usual));
+  // With the keys, somebody is at the first one, and then that goes.
+  const page = stillWith(HARBOUR);
+  page.hear({ does: "told", name: toldFor(FIRST?.id ?? ""), isPress: false });
+  page.draw();
+  expect(page.names.size).toBe(1);
+  page.give({ things: without(FIRST?.id ?? "") });
+  const left = stillWith({ ...HARBOUR, things: without(FIRST?.id ?? "") });
+  expect([...page.draw().names.keys()]).toEqual([...left.names.keys()]);
+});
+
 it("turns to its front and back with one key", () => {
   const page = new Page(HARBOUR).pass(2500);
   const cameraOf = (): string | undefined =>

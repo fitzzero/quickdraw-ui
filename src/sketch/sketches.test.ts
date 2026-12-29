@@ -394,7 +394,7 @@ it("lets only what one sees right now fly to the next one, and never what was th
     expect(see(undefined, time)).toBe(1);
   }
   expect([see(power, 316), see(power, 332)]).toEqual([1, 1]);
-  expect(drawn).toEqual(["harbour", "power", "power"]);
+  expect(drawn).toEqual(["harbour", "power"]);
   // But from one that somebody sees, they fly.
   expect(see(town, 348)).toBeLessThan(1);
   expect(drawn.at(-1)).toBe("power");

@@ -48,3 +48,6 @@ export function colorOf([light, red, yellow]: Lab, seen = 255): Color {
   );
   return BYTES.reduce((all, by, k) => all | ((bytes[k] ?? 0) << by), seen) >>> 0;
 }
+/** Between two of them, by steps that look equally large. */
+export const stepTo = (from: Lab, to: Lab, part: number): Lab =>
+  from.map((one, k) => one + ((to[k] ?? 0) - one) * part) as unknown as Lab;

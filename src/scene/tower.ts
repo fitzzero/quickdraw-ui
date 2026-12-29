@@ -14,7 +14,7 @@ import {
 } from "#scene/glass";
 import { Kept, type Layer } from "#scene/kept";
 import type { Block, Feet } from "#scene/order";
-import { TALL } from "#scene/plots";
+import { highIn, TALL } from "#scene/plots";
 import type { Color } from "#skin/skin";
 
 /** What a tower wants to be: where it stands, how high it is, and its color. */
@@ -169,6 +169,7 @@ export class Standing {
     const busy = Math.min(1, this.to.tall / TALL / BUSY);
     return {
       ...{ ...feet, tall, ink: this.ink, glow: (0.5 + 0.5 * busy) * this.lit },
+      ...{ high: highIn(this.now.tall), lit: this.lit },
       ...{ much: much * Math.min(1, this.life * 3), rises: 1 - this.life },
     };
   }
@@ -217,7 +218,12 @@ export class Standing {
     const { ink, to } = this;
     const { tall, ...feet } = to;
     const seen = much * (1 - Math.floor((this.since / OUTLINE) * STEPS) / STEPS);
-    const body: Body = { ...feet, tall, ink, glow: 1, much: seen, rises: 0 };
+    const body: Body = {
+      ...feet,
+      tall,
+      ink,
+      ...{ high: 1, glow: 1, lit: 1, much: seen, rises: 0 },
+    };
     return {
       ...{ kept: this.kept.line, of: [...Object.values(body), air] },
       draw: (pen) => drawOutline(pen, body),

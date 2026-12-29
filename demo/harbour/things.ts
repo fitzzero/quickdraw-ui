@@ -71,6 +71,8 @@ export function sceneOf(
   const kinds = new Map(work.map(({ id, kind }) => [id, kind]));
   return scene({
     ...{ says: "The harbour: floor is weight, height is power", most: MOST_EACH, ...own },
+    // Most of them take hardly any power, and one still has to see them.
+    grows: "root",
     ...{ plots: PLOTS, things: work.map(towerOf), canTurn: true, chosen: now.thing },
     stand: { around: -34, above: 37 },
     onPoint: (id) => does.set(() => ({ pointed: id === undefined ? undefined : String(id) })),

@@ -1,6 +1,6 @@
 // The colors for whatever code draws: charts, meters, whole scenes. A look says which ones it has for that, in its `paper`. A
 // skin that says nothing about it has one ink, and gives shades of that.
-import { colorOf, type Lab, labOf, lightOf } from "#skin/lab";
+import { colorOf, type Lab, labOf, lightOf, stepTo } from "#skin/lab";
 import type { Color, Paper } from "#skin/skin";
 
 /**
@@ -42,10 +42,8 @@ export function inOrder(paper: Paper, count: number): readonly Color[] {
   const all = order.map((color) => labOf(lightOf(color)));
   return stepsTo(count).map((part) => {
     const at = Math.min(order.length - 2, Math.floor(part * (order.length - 1)));
-    const between = part * (order.length - 1) - at;
     const [from, to] = [all[at], all[at + 1]] as [Lab, Lab];
-    const mixed = from.map((one, k) => one + ((to[k] ?? 0) - one) * between);
-    return colorOf(mixed as unknown as Lab);
+    return colorOf(stepTo(from, to, part * (order.length - 1) - at));
   });
 }
 /**

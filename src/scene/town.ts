@@ -8,12 +8,14 @@ import { Ground } from "#scene/ground";
 import { Loose } from "#scene/loose";
 import type { Feet } from "#scene/order";
 import {
+  coversIn,
   DEEP,
+  homesOf,
   insideOf,
   type Laid,
   type Land,
   landOf,
-  plotsOf,
+  sharesOf,
   spotOn,
   tallOf,
   WIDE,
@@ -29,6 +31,8 @@ export class Town {
   readonly towers = new Map<Id, Standing>();
   readonly loose = new Map<Id, Loose>();
   land: Land = { plots: [], each: 1 };
+  /** The plots on which more stands than has room there. */
+  full: ReadonlySet<Id> = new Set();
   private readonly grounds = new Map<Id, Ground>();
   private isOpen = false;
   /** Which way one looks over the floor when the page opens, from above. */
@@ -45,15 +49,17 @@ export class Town {
     const colors = colorsOf(paper, things.map(kindOf));
     const inkOf = (thing: Thing): Color =>
       (thing.calls ? paper.alarm : undefined) ?? colors.get(kindOf(thing)) ?? paper.ink;
-    this.land = landOf(plotsOf(given), this.ahead[0] < 0);
-    const homes = this.homesFor(things.filter(isTower));
+    const all = homesOf(given);
+    const homes = new Map(all.map((home) => [home.plot.id, home]));
+    this.land = landOf(sharesOf(all), this.ahead[0] < 0);
+    this.full = new Set(all.flatMap(({ plot, isFull }) => (isFull ? [plot.id] : [])));
     const here = new Set(things.map(({ id }) => id));
     for (const one of [...this.towers.values(), ...this.loose.values()]) {
       one.isGone ||= !here.has(one.id);
     }
     for (const laid of this.land.plots) {
       const home = laid.plot.id;
-      for (const [thing, feet] of this.arrange(laid, homes.get(home) ?? [])) {
+      for (const [thing, feet] of this.arrange(laid, homes.get(home)?.towers ?? [])) {
         this.stand({ thing, home, feet, tall: tallOf(given, thing.high), ink: inkOf(thing) });
       }
     }
@@ -67,15 +73,6 @@ export class Town {
     }
     this.isOpen = true;
   }
-  /** All towers, by their plots. Whoever says nothing about that, or something that isn't there, gets the largest one. */
-  private homesFor(towers: readonly Tower[]): ReadonlyMap<Id, readonly Tower[]> {
-    const homes = new Map(this.land.plots.map(({ plot }) => [plot.id, [] as Tower[]]));
-    const largest = this.land.plots.at(-1)?.plot.id ?? "";
-    for (const tower of towers) {
-      (homes.get(tower.on ?? largest) ?? homes.get(largest))?.push(tower);
-    }
-    return homes;
-  }
   private put(thing: Wire | Pane, ink: Color): void {
     const on = (spot: Spot): Spot => spotOn(this.land, spot, thing.on);
     const known = this.loose.get(thing.id);
@@ -87,13 +84,13 @@ export class Town {
     const { id } = laid.plot;
     const inside = insideOf(laid);
     const [wide, deep] = [inside.right - inside.left, inside.far - inside.near];
-    const floor = { wide, deep, holds: (wide * deep) / this.land.each };
+    const floor = { wide, deep, holds: laid.plot.size, each: coversIn(this.land) };
     const ground = this.grounds.get(id) ?? new Ground(floor, this.ahead);
     this.grounds.set(id, ground);
     // At first, the high ones get the places at the back. There they hide less.
     const first = this.isOpen ? own : [...own].sort((a, b) => b.high * b.floor - a.high * a.floor);
     const gone = new Set([...this.towers.values()].flatMap((one) => (one.isGone ? [one.id] : [])));
-    const takes = first.map((thing) => ({ id: thing.id, size: Math.max(1e-9, thing.floor) }));
+    const takes = first.map((thing) => ({ id: thing.id, size: thing.floor }));
     const feet = ground.arrange(takes, floor, gone);
     for (const one of this.towers.values()) {
       one.isForgotten ||= one.isGone && one.home === id && !ground.has(one.id);

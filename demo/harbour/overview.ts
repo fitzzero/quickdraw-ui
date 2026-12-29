@@ -105,7 +105,7 @@ export function overviewOf(now: State, does: Does): Filled {
         momentAt(now),
       ),
       Kind: kindsOf(now, does),
-      ...{ Thing: city.names, Plot: city.plots, Stage: isPlaying ? "a day" : null },
+      ...{ Thing: city.names, Plot: city.marks, Stage: isPlaying ? "a day" : null },
       Clock: timeOf(now),
       Played: meter({ most: QUARTERS, parts: [{ id: "played", value: quarter ?? 0 }] }),
       Caption: isPlaying
@@ -150,7 +150,7 @@ export function wallOf(now: State, does: Does): Filled {
     {
       ...{ "Wall time": timeOf(now), "Wall says": `${power} · ${weight}` },
       ...{ "Wall looks": `${LOOKS.length} things need a look`, "Wall back": does.back },
-      ...{ "Wall thing": city.names, "Wall plot": city.plots },
+      ...{ "Wall thing": city.names, "Wall plot": city.marks },
     },
     { behind: city },
   );
@@ -173,7 +173,7 @@ export function phoneOf(now: State, does: Does): Filled {
         }),
         momentAt(now),
       ),
-      ...{ "Thing phone": city.names, "Plot phone": city.plots, "Clock phone": timeOf(now) },
+      ...{ "Thing phone": city.names, "Plot phone": city.marks, "Clock phone": timeOf(now) },
       "Stage phone": now.quarter === undefined ? null : "a day",
       "Work phone": each(seenAt(now), (one) => ({
         ...{ "Sign phone": signOf(one.kind), "Name phone": one.name },

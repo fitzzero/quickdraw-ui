@@ -6,6 +6,7 @@ import type { Sketch } from "#engine/sketch";
 import type { Given } from "#scene/given";
 import { Living } from "#scene/living";
 import { type Own, ownFor } from "#scene/own";
+import { soundOf } from "#scene/sound";
 import { toldOf } from "#scene/told";
 import { itemsOf } from "#sketch/same";
 import { KIT } from "#sketch/sketch";
@@ -15,7 +16,7 @@ export interface Scene extends Sketch {
   /** The name of each thing, for a box such as `Thing: button.many.placed`. */
   readonly names: ReturnType<typeof namesOf>;
   /** The names of the plots, for a box such as `Plot: text.many.placed`. */
-  readonly plots: ReturnType<typeof plotsOf>;
+  readonly marks: ReturnType<typeof marksOf>;
   /** For a button: to its front, right above and flat, or back into its depth. */
   readonly turn: () => void;
 }
@@ -28,17 +29,18 @@ const namesOf = ({ things, chosen }: Given, own: Own) =>
 /** A row only runs when it says something else. So it may be an older scene that has made it, and the one on the page knows more. */
 const press = ({ live, given }: Own, id: Id): void =>
   live ? live.press(id) : void given.onPress?.(id);
-const plotsOf = ({ plots = [] }: Given) => each(itemsOf(plots), ({ name }) => name);
+const marksOf = ({ plots = [] }: Given) => each(itemsOf(plots), ({ name }) => name);
 
 /** So large it is on most pages. */
 const USUAL = [900, 560] as const;
-export function scene(given: Given): Scene {
-  const own = ownFor(given);
+export function scene(asked: Given): Scene {
+  const given = soundOf(asked);
+  const own = ownFor(asked, given);
   return {
     ...{ says: given.says, isUsed: true, usual: USUAL, of: own, kit: KIT },
     table: () => toldOf(given),
     open: (wake) => new Living(own, wake ?? (() => undefined)),
-    ...{ names: namesOf(given, own), plots: plotsOf(given) },
+    ...{ names: namesOf(given, own), marks: marksOf(given) },
     turn: () => own.live?.turn(),
   };
 }

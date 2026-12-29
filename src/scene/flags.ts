@@ -9,6 +9,7 @@ import { type Asked, type Placed, placesFor } from "#scene/names";
 import type { Laid } from "#scene/plots";
 import type { Known, Seen } from "#scene/seen";
 import { type Flag, Standing } from "#scene/tower";
+import type { Color } from "#skin/skin";
 
 /** What its boxes are called in the drawing, unless an app says something else. */
 const NAMES = { thing: "Thing", plot: "Plot" } as const;
@@ -121,12 +122,17 @@ function waysIn(eye: Eye): (step: number) => Spot {
   };
 }
 
+interface SignWords extends Pick<Given, "words">, Pick<Room, "sizeOf" | "place"> {
+  /** The plots on which more stands than has room there, and the color that says so. */
+  readonly full: ReadonlySet<Id>;
+  readonly alarm: Color;
+}
 /** The name of a plot stands below its lowest corner, and beside that. Those that would lie on something aren't there. */
 export function placeSigns(
   plots: readonly Laid[],
   { camera, much, area }: Seen,
   taken: readonly Rect[],
-  { words = {}, sizeOf, place }: Pick<Given, "words"> & Pick<Room, "sizeOf" | "place">,
+  { words = {}, sizeOf, place, full, alarm }: SignWords,
 ): void {
   const box = words.plot ?? NAMES.plot;
   const all = [...taken];
@@ -145,7 +151,10 @@ export function placeSigns(
     const isIn = own.y + own.high <= area.y + area.high + size.high && isFree(own, all);
     if (isIn) {
       all.push(own);
-      const how: Placing = { id: plot.id, from: isLeft ? "right" : "left", much };
+      const how: Placing = {
+        ...{ id: plot.id, from: isLeft ? "right" : "left", much },
+        ink: full.has(plot.id) ? alarm : undefined,
+      };
       place(box, at, how);
     }
   }

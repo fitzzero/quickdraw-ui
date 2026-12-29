@@ -2,7 +2,7 @@
 import { expect, it, vi } from "vitest";
 import type { Id } from "#engine/list";
 import { HARBOUR } from "#scene/fixture";
-import type { Given, Tower } from "#scene/given";
+import type { Given, Plot, Tower } from "#scene/given";
 import { scene } from "#scene/scene";
 import { thingTold, toldFor, toldOf } from "#scene/told";
 
@@ -15,9 +15,9 @@ it("gives the same rows for the same names, so none of them runs for nothing", (
     ...more,
   });
   const [one, other] = [scene(again()), scene(again())];
-  const itemsIn = ({ names, plots }: typeof one): readonly unknown[] => [
+  const itemsIn = ({ names, marks }: typeof one): readonly unknown[] => [
     ...(names.items ?? []),
-    ...(plots.items ?? []),
+    ...(marks.items ?? []),
   ];
   const isKept = (all: readonly unknown[]): readonly boolean[] =>
     itemsIn(one).map((item) => all.includes(item));
@@ -35,13 +35,13 @@ it("gives the same rows for the same names, so none of them runs for nothing", (
 
 it("lets somebody press a name as they press the thing", () => {
   const onPress = vi.fn<(id: Id) => void>();
-  const { names, plots } = scene({ ...HARBOUR, chosen: "ferry", onPress });
+  const { names, marks } = scene({ ...HARBOUR, chosen: "ferry", onPress });
   const rows = (names.items ?? []).map((item) => names.row(item, names.shared));
   expect(rows.map(({ says }) => says)).toEqual(HARBOUR.things.map(({ name }) => name));
   expect(rows.map(({ on }) => on)).toEqual(HARBOUR.things.map(({ id }) => id === "ferry"));
   rows[1]?.onPress();
   expect(onPress.mock.calls).toEqual([[HARBOUR.things[1]?.id]]);
-  expect((plots.items ?? []).map((one) => plots.row(one, plots.shared))).toEqual(["Pier", "Yard"]);
+  expect((marks.items ?? []).map((one) => marks.row(one, marks.shared))).toEqual(["Pier", "Yard"]);
 });
 
 it("calls what an app says right now, also from a row that an older scene has made", () => {
@@ -83,6 +83,28 @@ it("tells somebody who can't see it the same things, plot by plot", () => {
   expect(thingTold(given, undefined)).toBeUndefined();
   const { onPress: _, ...quiet } = given;
   expect(toldOf(quiet).match(/aria-disabled/g)).toHaveLength(3);
+});
+
+it("says of a plot that it's too full, or whatever an app says about it", () => {
+  const thing = (id: number, floor: number): Tower => ({
+    id,
+    name: "Crane",
+    on: "pier",
+    floor,
+    high: 1,
+  });
+  const told = (plot: Partial<Plot>, ...floors: readonly number[]): string =>
+    /aria-label="([^"]*)"/.exec(
+      toldOf({
+        ...{ says: "", most: 5, things: floors.map((floor, id) => thing(id, floor)) },
+        plots: [{ id: "pier", name: "Pier", size: 32, ...plot }],
+      }),
+    )?.[1] ?? "";
+  expect(told({}, 20, 12)).toBe("Pier");
+  expect(told({}, 20.04, 17.96)).toBe("Pier: 38 of 32, too full");
+  expect(told({ size: 0.3 }, 0.1, 0.2)).toBe("Pier");
+  expect(told({ size: 1200 }, 2345.6)).toBe("Pier: 2350 of 1200, too full");
+  expect(told({ says: "Pier, 38 von 32 Tonnen" }, 38)).toBe("Pier, 38 von 32 Tonnen");
 });
 
 it("turns when a button says so, as soon as it's on a page", () => {

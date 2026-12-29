@@ -60,7 +60,7 @@ const [SMALL, LARGE] = [
 export function chart(asked: Given): Chart {
   const given = soundOf(asked);
   const { says, view = {}, isSmall = false } = given;
-  const own = ownFor(given);
+  const own = ownFor(asked, given);
   const [times, reads] = [timesOf(given, view), keptOf(readsOf(given, view))];
   const value = reads.lanes.find(({ id }) => id === view.chosen);
   const isRead = nthOf(given, view) !== undefined;
