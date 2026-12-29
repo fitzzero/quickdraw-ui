@@ -3,6 +3,7 @@
 import { expect, test } from "playwright/test";
 import { Board } from "./board";
 import { drawn, edit, field, layer, lineOf, named, option, PLACES, TEXT } from "./editor";
+import { nothingFor } from "./waits";
 
 const DESK = { width: 1280, height: 800 };
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: DESK });
@@ -126,7 +127,7 @@ test("the board shows a choice before it's made, and each one is one step back",
   expect(chosen.equals(empty)).toBe(false);
   const { x = 0, y = 0 } = (await many.boundingBox()) ?? {};
   await page.mouse.move(x + 6, y + 6, { steps: 3 });
-  await page.waitForTimeout(200);
+  await nothingFor(page, 200);
   expect((await picture()).equals(chosen)).toBe(true);
   // Once it has been elsewhere, it shows again what a press would do.
   await page.mouse.move(1100, 700);
@@ -406,6 +407,8 @@ test("a box says what it can look like, one sees each of these, and makes anothe
   const empty = await picture();
   await named(board, "filled").hover();
   await expect.poll(async () => (await picture()).equals(empty)).toBe(false);
+  // What one sees first can still be on its way.
+  await board.quiet();
   const seen = await picture();
   await expect(named(board, "empty")).toHaveAttribute("aria-pressed", "true");
   await page.mouse.move(1100, 700);
@@ -413,8 +416,7 @@ test("a box says what it can look like, one sees each of these, and makes anothe
   // A press stays with that. What it looks like then is what one has seen before.
   await named(board, "filled").click();
   expect(await board.isShown("Hoard.Coins.Crown")).toBe(true);
-  await board.rest();
-  expect((await picture()).equals(seen)).toBe(true);
+  await expect.poll(async () => (await picture()).equals(seen)).toBe(true);
   // While somebody looks at a state, everything else that they only think about shows that one, too.
   await named(board, "Row").hover();
   await board.rest();

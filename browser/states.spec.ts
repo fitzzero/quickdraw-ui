@@ -2,6 +2,7 @@
 import { expect, type Page, test } from "playwright/test";
 import { Board } from "./board";
 import { expectSame, photoOf } from "./pictures";
+import { PATIENT } from "./waits";
 
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 780 };
@@ -218,8 +219,10 @@ test("nobody else sees another state for it, and a word lights up for what one d
   await show(ada, "Page.List: empty");
   expect([await inList(ada), await inList(ben)]).toEqual(["Hint", "Row"]);
   const word = await ben.where("Page.List: empty");
+  // Her hand still points at that word, also on his board. So it goes somewhere else first.
+  await page.mouse.move(...(await ada.spot("Page", 0.5, 0.9)));
   // Letters get sharp a moment after the last step. From then on, it looks the same.
-  await page.waitForTimeout(250);
+  await ben.quiet();
   const before = await pictureOf(page, word);
   const isLit = async (): Promise<boolean> => !(await pictureOf(page, word)).equals(before);
   await page.evaluate(() => {
@@ -234,7 +237,7 @@ test("nobody else sees another state for it, and a word lights up for what one d
   expect(await ada.isShown("Page.List.Start")).toBe(true);
   expect([await ben.isShown("Page.List.Start"), await inList(ben)]).toEqual([false, "Row"]);
   // After a moment, it's a word like any other. And there is what it was about.
-  await expect.poll(isLit, { timeout: 10_000 }).toBe(false);
+  await expect.poll(isLit, PATIENT).toBe(false);
   await show(ben, "Page.List: empty");
   expect(await ben.isShown("Page.List.Start")).toBe(true);
   expect([...ada.errors, ...ben.errors]).toEqual([]);

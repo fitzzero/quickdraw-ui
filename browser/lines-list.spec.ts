@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import type { App, State } from "./lines-app";
 import { expectSame } from "./pictures";
 import { runApp } from "./run-app";
+import { quiet } from "./waits";
 
 const [LINE, ONE] = [22, 44];
 const set = (page: Page, change: Partial<State>): Promise<void> =>
@@ -89,7 +90,7 @@ for (const isPlain of [false, true]) {
       expect(rest).toBeLessThan(LINE);
     }
     expect(await highs()).toEqual([ONE + LINE, ONE + LINE * 3, ONE, ONE, ONE]);
-    await page.waitForTimeout(400);
+    await quiet(page);
     // It's the first one already. So the next line only pushes the others down, and they go at once.
     await page.keyboard.press("Enter");
     expect(await page.locator('[style*="translate"]').count()).toBe(0);

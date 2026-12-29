@@ -4,6 +4,7 @@ import type { Page } from "playwright/test";
 import { choices } from "#twin/sample";
 import { DRAWINGS } from "../demo/drawings";
 import { pagesOf } from "../demo/same/pages";
+import { PATIENT } from "./waits";
 
 export interface Shown {
   /** What stands behind the `#` of its address. */
@@ -28,9 +29,11 @@ export async function openPage(page: Page, key: string): Promise<void> {
   await page.addStyleTag({ content: "#hands{visibility:hidden}" });
 }
 export const drawnBy = async (page: Page, who: "Engine" | "HTML"): Promise<void> => {
-  await page.waitForFunction((name) => document.querySelector("#flip")?.textContent === name, who, {
-    timeout: 15_000,
-  });
+  await page.waitForFunction(
+    (name) => document.querySelector("#flip")?.textContent === name,
+    who,
+    PATIENT,
+  );
 };
 export const flip = async (page: Page): Promise<void> => {
   await page.evaluate(() => document.querySelector<HTMLElement>("#flip")?.click());

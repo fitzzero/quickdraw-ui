@@ -3,6 +3,7 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import { now } from "./onward";
 import { button, messages } from "./talk";
+import { focus } from "./waits";
 
 const WINDOW = { width: 390, height: 700 };
 test.use({ viewport: WINDOW, hasTouch: true });
@@ -40,9 +41,8 @@ for (const isPlain of [false, true]) {
           view.scrollTop = -view.scrollHeight;
         });
         if (hand === "Enter") {
-          // Somebody has got there with Tab long before, and it's in sight. Safari would still scroll to it, but only with a
-          // picture that comes after the press.
-          await older.evaluate((one) => one.focus({ preventScroll: true }));
+          // Somebody has got there with Tab long before, and it's in sight.
+          await focus(older);
         }
         await page.clock.runFor(300);
         const row = await readIn(page);

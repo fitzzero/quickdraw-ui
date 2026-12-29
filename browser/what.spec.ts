@@ -2,6 +2,7 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import { Board, type Kept } from "./board";
 import { field, named, option } from "./editor";
+import { enter } from "./waits";
 
 const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 780 };
@@ -28,7 +29,7 @@ async function closeEditor(board: Board): Promise<void> {
 async function call(board: Board, name: string): Promise<void> {
   await board.button("Everything about it").click();
   await field(board, "Name").fill(name);
-  await field(board, "Name").press("Enter");
+  await enter(field(board, "Name"));
   await closeEditor(board);
 }
 /** Makes the selected box something else. */

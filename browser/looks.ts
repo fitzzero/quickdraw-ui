@@ -5,6 +5,7 @@ import { expect, type Locator, type Page, type test, type TestInfo } from "playw
 import type { Hatch } from "../demo/garden/main";
 import type { State } from "../demo/garden/screen";
 import { expectFaces, expectSame, type Side } from "./pictures";
+import { PATIENT } from "./waits";
 
 /** Every file in garden/ is a look, and gets all of these tests by being there. */
 export const LOOKS = readdirSync("garden")
@@ -47,8 +48,6 @@ export interface Asked {
   /** How much larger somebody wants their words. */
   readonly text?: number;
 }
-/** A busy machine can take that long for what is done in half a second elsewhere. */
-export const PATIENT = { timeout: 20_000 };
 /** What `window` is in the lab's page. */
 export type Hatched = Window & Hatch;
 /**

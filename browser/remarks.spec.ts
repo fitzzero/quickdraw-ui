@@ -3,6 +3,7 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Note, Room, Sent, Stroke, Who } from "#board/index";
 import { Board, keyboardOf } from "./board";
+import { enter, nothingFor, PATIENT } from "./waits";
 
 interface Seats {
   readonly seats: readonly {
@@ -148,7 +149,7 @@ for (const hand of HANDS) {
     // For him, it's only a folded corner. For her it is one soon, and a press on that reads it.
     await expect(his).toBeHidden();
     expect(await isAt(ben, "Booking.Day")).toBe(true);
-    await expect(answer).toBeHidden({ timeout: LONG + 6000 });
+    await expect(answer).toBeHidden(PATIENT);
     await press(ada, ada.part("remarks"));
     await expect(answer).toBeVisible();
     // Nobody has pressed on the board since then, and the keys are for it again.
@@ -257,7 +258,7 @@ test("one thumb answers an older question above the keyboard of a phone", async 
   await page.keyboard.press("Enter");
   await expect(page.locator("textarea").first()).toBeFocused();
   await cover(330);
-  await page.waitForTimeout(300);
+  await nothingFor(page, 300);
   expect(await rectOf(question)).toEqual(before);
   await page.keyboard.press("Escape");
   await cover(0);
@@ -330,13 +331,25 @@ test("a press reads all remarks at a box, and they fold once the mouse has gone"
   // It stays for as long as the mouse is there, also on the way over to the bubble.
   const own = await rectOf(bubble);
   await page.mouse.move(own.x + 40, own.y + 40, { steps: 8 });
-  await page.waitForTimeout(LONG + 2500);
+  await nothingFor(page, LONG + 2500);
   await expect(bubble).toBeVisible();
-  // After that, there's time to read it: the more there is, the longer.
+  // After that, there's time to read it: the more there is, the longer. The page itself counts, because it goes by its own clock.
+  const reading = await bubble.evaluateHandle((one) => {
+    let gone = Number.NaN;
+    one.addEventListener("pointerout", () => (gone = performance.now()));
+    return {
+      until: async (): Promise<number> => {
+        while (one.checkVisibility()) {
+          await new Promise(requestAnimationFrame);
+        }
+        return performance.now() - gone;
+      },
+    };
+  });
   await page.mouse.move(900, 700, { steps: 3 });
-  await page.waitForTimeout(LONG + 500);
-  await expect(bubble).toBeVisible();
-  await expect(bubble).toBeHidden({ timeout: LONG });
+  const long = await reading.evaluate(({ until }) => until());
+  expect(long).toBeGreaterThan(LONG + 500);
+  expect(long).toBeLessThan(PATIENT.timeout / 2);
   // The newest one is in sight from its beginning, also below the others.
   await tells("Eva", "It goes on for a while. ".repeat(20).trim());
   await expect(corner).toHaveAccessibleName("Mia, Tom, Eva at Day");
@@ -369,23 +382,20 @@ test("keys are enough to answer, and a screen reader hears a question once", asy
   await ben.draw("Box", await ben.spot("Lesson", 0.1, 0.3), await ben.spot("Lesson", 0.6, 0.4));
   await expect.poll(() => ada.isShown("Lesson.Box")).toBe(true);
   const answer = ada.button("Answer");
-  await answer.focus();
-  await page.keyboard.press("Enter");
+  await enter(answer);
   await expect(ada.part("words")).toBeFocused();
   await expect(ada.part("words")).toHaveAccessibleName("Answer");
   await page.keyboard.press("Escape");
   // The cross has the focus as well, and no word moves for that.
   await ada.button("Take away").focus();
   expect(await ada.part("said").evaluate(({ scrollLeft }) => scrollLeft)).toBe(0);
-  await answer.focus();
-  await page.keyboard.press("Enter");
+  await enter(answer);
   // With Escape, nobody has answered.
   await page.keyboard.type("Hm");
   await page.keyboard.press("Escape");
   expect(await notesOf(page)).toHaveLength(1);
   await expect(ada.part("board")).toBeFocused();
-  await answer.focus();
-  await page.keyboard.press("Enter");
+  await enter(answer);
   await ada.type("A weekday");
   await expect(ada.part("board")).toBeFocused();
   // A remark is quiet, also for whoever can't see it.
@@ -434,8 +444,7 @@ test("an agent asks one thing after the other, and a cross takes a question away
   await page.keyboard.press("Control+z");
   await expect.poll(ids).toEqual(["later", "asked"]);
   // A key can do that as well. Its button goes along, and the next key is for the board again.
-  await hers.getByRole("button", { name: "Take away" }).focus();
-  await page.keyboard.press("Enter");
+  await enter(hers.getByRole("button", { name: "Take away" }));
   await expect.poll(ids).toEqual(["asked"]);
   await expect(ada.part("board")).toBeFocused();
   await page.keyboard.press("Control+z");
