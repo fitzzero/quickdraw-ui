@@ -9,7 +9,7 @@ import type { Flat, Pencil, Points } from "#sketch/pencil";
 import { faded, seenOf } from "#skin/mix";
 import type { Color } from "#skin/skin";
 import { css } from "#twin/color";
-import { DEEP } from "#twin/html";
+import { clean, DEEP } from "#twin/html";
 
 /** What a page can look up has a name of its own in all of it. */
 let names = 0;
@@ -19,7 +19,9 @@ const short = (size: number): string => String(Math.round(size * 100) / 100);
 const written = (about: Readonly<Record<string, string | number | undefined>>): string =>
   Object.entries(about)
     .map(([name, value]) =>
-      value === undefined ? "" : ` ${name}="${typeof value === "number" ? short(value) : value}"`,
+      value === undefined
+        ? ""
+        : ` ${name}="${typeof value === "number" ? short(value) : clean(String(value))}"`,
     )
     .join("");
 const wayAlong = (points: readonly Point[]): string =>
@@ -98,9 +100,9 @@ export class SvgPencil implements Pencil {
     const [by, isEdged] = [line / 2, line > 0 && seenOf(edge) > 0];
     const size = { width: Math.max(0, wide - line), height: Math.max(0, high - line) };
     this.put("rect", {
-      ...{ x: x + by, y: y + by, ...size, rx: Math.max(0, round - by) },
+      ...{ x: Number(x) + by, y: Number(y) + by, ...size, rx: Math.max(0, round - by) },
       ...{ fill: css(fill), stroke: isEdged ? css(edge) : undefined },
-      "stroke-width": isEdged ? line : undefined,
+      "stroke-width": isEdged ? Number(line) : undefined,
     });
   }
   beam(from: Point, to: Point, beam: Beam): void {
@@ -140,7 +142,7 @@ export class SvgPencil implements Pencil {
       const stroke = this.along(ends, ink, until);
       // Without a second point, a browser draws no dot.
       const d = run.length > 1 ? wayAlong(run) : wayAlong([first, first]);
-      this.put("path", { d, ...ROUND, stroke, "stroke-width": thick });
+      this.put("path", { d, ...ROUND, stroke, "stroke-width": Number(thick) });
     }
   }
   /** A point of light. */
@@ -150,7 +152,7 @@ export class SvgPencil implements Pencil {
       return [far, faded(ink, shine * (1 - far ** 2) ** 2)];
     });
     const fill = this.gradient("radialGradient", {}, stops);
-    this.put("circle", { cx, cy, r: glow, fill }, "", true);
+    this.put("circle", { cx: Number(cx), cy: Number(cy), r: Number(glow), fill }, "", true);
   }
   sheet(upper: Points, lower: Points, sheet: Sheet): void {
     const { ink, until = ink, covers = 1, edge = 0, hasBack } = sheet;
@@ -218,7 +220,10 @@ export class SvgPencil implements Pencil {
       return css(ink);
     }
     const [[x1, y1], [x2, y2]] = [from, to];
-    const ends = { gradientUnits: "userSpaceOnUse", x1, y1, x2, y2 };
+    const ends = {
+      gradientUnits: "userSpaceOnUse",
+      ...{ x1: Number(x1), y1: Number(y1), x2: Number(x2), y2: Number(y2) },
+    };
     return this.gradient("linearGradient", ends, [
       [0, ink],
       [1, until],
