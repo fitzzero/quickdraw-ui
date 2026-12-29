@@ -34,6 +34,7 @@ interface Message {
   /** What one has heard of it, by the names of its boxes. */
   readonly said: Map<string, string>;
 }
+type Note = readonly Words[];
 /** What somebody has written themselves. */
 interface Sent {
   readonly words: string;
@@ -53,7 +54,7 @@ export class Aloud {
   private readonly stage: { readonly twin: Twin };
   private twin: Twin;
   /** The notes on the page right now, and those that one has heard already, or that were there from the beginning. */
-  private notes: readonly string[];
+  private notes: readonly Note[];
   private readonly known: Set<string>;
   private readonly held: Held = new WeakMap();
   private messages: readonly Message[] = [];
@@ -162,14 +163,24 @@ export class Aloud {
   }
   private left(): readonly string[] {
     const notes = this.notes.filter((note) => !this.known.has(plain(note)));
-    const messages = this.messages.map((one) => sentenceOf(this.restOf(one)));
-    return [...notes, ...messages].filter((words) => words !== "");
+    const all = [
+      ...notes.map((note) => note.map((one) => this.seen(one))),
+      ...this.messages.map((one) => this.restOf(one)),
+    ];
+    return all.map(sentenceOf).filter((words) => words !== "");
   }
   /** What somebody has added to it since one has heard it. */
   private restOf({ said, ...message }: Message): readonly string[] {
-    return this.nowIn(message).flatMap(
-      ([name, words]) => addedTo(said.get(name) ?? "", words) || [],
-    );
+    return this.nowIn(message).flatMap((one) => {
+      const [name, words] = one;
+      const added = addedTo(said.get(name) ?? "", words);
+      return (added === words ? this.seen(one) : added) || [];
+    });
+  }
+  /** On a page that somebody translates, one hears what a translator has made of these words. */
+  private seen([, words, part, at]: Words): string {
+    const { twin } = this;
+    return (twin.isForeign && twin.elementAt(part, at)?.textContent) || words;
   }
   private nowIn({ home: { part, at }, id }: Pick<Message, "home" | "id">): readonly Words[] {
     const list = this.twin.listAt(part, at);
@@ -186,4 +197,5 @@ export class Aloud {
   }
 }
 /** What only counts on is the same note. */
-const plain = (note: string): string => note.replaceAll(/\p{N}+/gu, "0");
+const plain = (note: Note): string =>
+  sentenceOf(note.map(([, words]) => words)).replaceAll(/\p{N}+/gu, "0");

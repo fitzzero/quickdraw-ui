@@ -177,6 +177,37 @@ test("one hears a message that is still being written as a whole, and then what 
   expect((await heard(page)).slice(3)).toEqual(["Bring a lamp."]);
 });
 
+/** As the translator of a browser does it: it puts elements of its own around all words, also around those that come later. */
+function translate(): void {
+  const app = document.getElementById("app") as HTMLElement;
+  const change = (): void => {
+    const [all, walker] = [[] as Text[], document.createTreeWalker(app, NodeFilter.SHOW_TEXT)];
+    while (walker.nextNode()) {
+      const text = walker.currentNode as Text;
+      if (text.data.trim() && text.parentElement?.localName !== "font") {
+        all.push(text);
+      }
+    }
+    for (const text of all) {
+      const font = document.createElement("font");
+      font.textContent = text.data.toUpperCase();
+      text.replaceWith(font);
+    }
+  };
+  change();
+  new MutationObserver(change).observe(app, { subtree: true, childList: true });
+}
+test("on a page that somebody translates, one hears that as well", async ({ page }) => {
+  await open(page);
+  await page.evaluate(translate);
+  await set(page, { note: "Message sent" });
+  await add(page, line(3, "Me too!", "Ben"));
+  expect(await heard(page)).toEqual(["MESSAGE SENT, UNDO", "BEN, ME TOO!"]);
+  // Nothing about them is new, although they say something else now than the app does.
+  await set(page, { isOffline: true });
+  expect((await heard(page)).slice(2)).toEqual(["RECONNECTING…"]);
+});
+
 test("one hears what comes in at the end of a long list, also far away from there", async ({
   page,
 }) => {

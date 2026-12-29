@@ -87,7 +87,7 @@ for (const [how, translate] of Object.entries(WAYS)) {
     // Rows come and go, and nothing gets stuck.
     await set(page, { dishes: others.slice(1) });
     await expect(page.getByText("Onion soup")).toHaveCount(0);
-    expect(await words(page)).toHaveLength(now.length - 3);
+    expect(await words(page)).toHaveLength(now.length - 4);
     await set(page, { dishes: [...others, { id: 4, name: "Bread", who: "Dan" }] });
     await expect(page.getByText("Bread")).toBeVisible();
     await expect(canvas(page)).toBeHidden();
@@ -132,6 +132,24 @@ test("what a translator has written into a hint stays until the app has another 
   await expect(field).toHaveAccessibleName("Ein Gericht dazu");
   await set(page, { hint: "One more dish" });
   await expect(field).toHaveAttribute("placeholder", "One more dish");
+});
+
+test("a menu that opens in a row leaves the name of its button as a translator has written it", async ({
+  page,
+}) => {
+  await open(page);
+  await play(page);
+  await expect(canvas(page)).toBeVisible();
+  await page.evaluate(WAYS["with elements around the words"]);
+  // Its words are only a sign, so it's called as in the drawing.
+  const more = page.locator("#app").getByRole("listitem").nth(1).locator("button[aria-label]");
+  await expect(more).toHaveAccessibleName("More");
+  await more.evaluate((one) => one.setAttribute("aria-label", "Mehr"));
+  for (const isOpen of [true, false]) {
+    await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", `${isOpen}`);
+    await expect(more).toHaveAccessibleName("Mehr");
+  }
 });
 
 test("the engine goes on drawing when others only put something beside the words", async ({

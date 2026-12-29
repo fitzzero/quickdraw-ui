@@ -28,11 +28,14 @@ const Dinner = drawing({
     // Two that share the rest have their words one step further in.
     Halves: row({ Left: text("Starters").rest, Right: text("Desserts").rest }),
     Dishes: column.rest.scrolls({
-      Dish: row.many({ Name: text.rest, Who: text, Take: button("I bring this") }),
+      Dish: row.many({
+        ...{ Name: text.rest, Who: text, Take: button("I bring this"), More: button("⋯") },
+      }),
     }),
     Loud: toggle("With music"),
     Older: link("All dinners"),
     Write: row({ Words: field("Add a dish").rest, Add: button("Add") }),
+    Menu: column.over("Dinner").below("More")({ Remove: button("Remove") }),
   }),
 });
 interface Dish {
@@ -44,6 +47,8 @@ export interface State {
   readonly dishes: readonly Dish[];
   readonly hint: string;
   readonly isLoud: boolean;
+  /** The menu of a dish. */
+  readonly isOpen: boolean;
 }
 /** What the window has of it. */
 export interface App {
@@ -65,10 +70,11 @@ let state: State = {
   ],
   hint: "Add a dish",
   isLoud: false,
+  isOpen: false,
 };
 const nothing = (): void => undefined;
 const rowOf = ({ name, who }: Dish): Fill<typeof Dinner, "Dish"> => ({
-  ...{ Name: name, Who: who, Take: nothing },
+  ...{ Name: name, Who: who, Take: nothing, More: () => app.set({ isOpen: !state.isOpen }) },
 });
 const pageNow = (): Filled =>
   fill(Dinner, "Dinner", {
@@ -77,6 +83,7 @@ const pageNow = (): Filled =>
     Older: "#older",
     Words: { value: "", onType: nothing, says: state.hint },
     Add: nothing,
+    Menu: state.isOpen ? { Remove: nothing, onClose: () => app.set({ isOpen: false }) } : null,
   });
 const root = document.getElementById("app") as HTMLElement;
 let playing: Playing | undefined;

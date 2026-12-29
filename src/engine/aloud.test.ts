@@ -21,6 +21,7 @@ import {
   newsIn,
   notesIn,
   sentenceOf,
+  type Words,
   wordsIn,
 } from "#engine/aloud";
 import { newPart, type Part, rowsOf, take } from "#engine/given";
@@ -29,6 +30,7 @@ import { prepare } from "#engine/page";
 import { bones } from "#skin/bones";
 
 const nothing = (): void => undefined;
+const said = (all: Iterable<Words>): string => sentenceOf([...all].map(([, words]) => words));
 /** A page that runs, but only as far as anybody hears it. `show` changes it and gives back all that is new in its chats. */
 function run(drawn: unknown): {
   readonly show: (values: object) => readonly string[];
@@ -57,10 +59,10 @@ function run(drawn: unknown): {
       fill(whole, values);
       return newsIn(whole, listAt, held).map(({ list, number }) => {
         const one = list.rowAt(number);
-        return sentenceOf([...(one ? wordsIn(one, listAt) : [])].map(([, words]) => words));
+        return said(one ? wordsIn(one, listAt) : []);
       });
     },
-    notes: () => [...notesIn(whole, listAt)],
+    notes: () => [...notesIn(whole, listAt)].map(said),
   };
 }
 

@@ -9,8 +9,8 @@ import { type Cell, isInHanging, isLifted } from "#engine/page";
 
 /** Whoever runs a page has its lists. */
 export type ListAt = (part: Part, at: number) => List | undefined;
-/** The words of a box, and a name that this has for as long as it's there. */
-export type Words = readonly [name: string, words: string];
+/** The words of a box, a name that this has for as long as it's there, and where it is. */
+export type Words = readonly [name: string, words: string, part: Part, at: number];
 /** With more things to press than that, it's something to choose from. */
 const FEW = 2;
 
@@ -40,7 +40,7 @@ export function* wordsIn(
       yield* wordsIn(row, listAt, 0, inNote, `${name}/${id}/`);
     }
     if (saysOwn(part, cell, inNote)) {
-      yield [name, part.words[at] ?? ""];
+      yield [name, part.words[at] ?? "", part, at];
     }
     at += 1;
   }
@@ -75,7 +75,7 @@ export function addedTo(before: string, now: string): string {
 }
 
 /** The notes on a page right now, each with all its words. Where a whole list lies on top, each of its rows is one. */
-export function* notesIn(part: Part, listAt: ListAt): Generator<string> {
+export function* notesIn(part: Part, listAt: ListAt): Generator<readonly Words[]> {
   for (const cell of part.list.cells) {
     const { at, rows } = cell;
     if (!isLifted(cell) || cell.isDialog || cell.isMenu || part.isThere[at] !== true) {
@@ -86,7 +86,7 @@ export function* notesIn(part: Part, listAt: ListAt): Generator<string> {
       : ([[part, at]] as const);
     for (const [one, start] of all) {
       if (saysWord(one, listAt, start) && !isBusy(one, listAt, start)) {
-        yield sentenceOf([...wordsIn(one, listAt, start, true)].map(([, words]) => words));
+        yield [...wordsIn(one, listAt, start, true)];
       }
     }
   }
