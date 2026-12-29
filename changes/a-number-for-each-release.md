@@ -1,0 +1,1 @@
+- **Each release has a number as well as a name,** in `package.json` and beside its name in this log. When a release asks something of your app, a line here begins with "To change", and the number in the middle goes up: from 0.3.0 to 0.4.0. With all others, only the last one does.

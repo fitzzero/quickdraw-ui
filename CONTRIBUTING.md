@@ -8,7 +8,7 @@
 
 **Commit messages** are [conventional](https://www.conventionalcommits.org): `feat:`, `fix:`, `docs:`, `refactor:`, `chore:`.
 
-**The changelog:** when your change makes a difference to an app that uses the package, write that into a file of its own, `changes/<short-name>.md`, as one line or a few: `- **What it is.** What changes for an app.` So two pull requests never conflict there. Whoever cuts a release runs `bun run changes` on its branch, and that puts all of them into [CHANGELOG.md](CHANGELOG.md).
+**The changelog:** when your change makes a difference to an app that uses the package, write that into a file of its own, `changes/<short-name>.md`, as one line or a few: `- **What it is.** What changes for an app.` So two pull requests never conflict there. When it asks something of an app, [one line begins with `- **To change:**`](changes/README.md). Whoever cuts a release runs `bun run changes`, and that puts all of them into [CHANGELOG.md](CHANGELOG.md) and raises the version.
 
 **The pages:** what an app needs to know for your change goes onto its page in [docs](docs), and not into the README. Each fact stands in one place. A test compiles every example, and `bun run pictures` makes the pictures and the film anew.
 
@@ -16,7 +16,7 @@
 
 **A red job** means that something is broken, so nobody starts it again to see whether it's green the next time. At the job stand its files: for each failed test a photo of the last moment, both pictures when it compares two, and all that it did, for `bunx playwright show-trace <file>`. When the same test is green on your machine, make that one as busy: `CI=1 taskset -c 0 bun run test:browser -- --workers 2 --repeat-each 5 -g "nothing moves"` (on Linux).
 
-**Nobody publishes.** The package isn't on npm yet, and `"private": true` in `package.json` makes sure of it.
+**Nobody publishes.** The package isn't on npm yet, and `"private": true` in `package.json` makes sure of it. [Releasing](docs/releasing.md) has what is ready for that.
 
 [CLAUDE.md](CLAUDE.md) has the commands and the rules of the code, for people as much as for agents.
 
@@ -42,7 +42,7 @@
 | `src/web/lab`   | The lab in the browser: a list, some switches and the looks. All but the looks is a drawing. |
 | `demo`          | [The lab](docs/lab.md#the-lab-of-this-repository), a board, small apps, and test pages.      |
 | `browser`       | Tests that open the demo pages in Chrome, Firefox and Safari's engine.                       |
-| `scripts`       | Sizes, the speed of boards, lists and looks, pictures, checks, the log and the public page.  |
+| `scripts`       | Sizes, speed, pictures, checks, the log, the public page, and the package for npm.           |
 | `changes`       | What the next release changes for an app, in one file for each pull request.                 |
 | `glance`        | A test, run by hand: do agents understand a drawing from its text alone?                     |
 | `docs`          | The pages for whoever uses the package, each about one thing, and their pictures.            |

@@ -11,6 +11,7 @@
 /docs -export-ignore
 /docs/* export-ignore
 /docs/*.md -export-ignore
+/docs/releasing.md export-ignore
 
 /garden -export-ignore
 /garden/* export-ignore
