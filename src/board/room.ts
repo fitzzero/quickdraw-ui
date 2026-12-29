@@ -239,8 +239,11 @@ export class Room {
     { isAgent }: Who,
     { did, moved }: Pick<HistoryEntry, "did" | "moved">,
   ): Beside | undefined {
-    if (!beside?.notes || isAgent) {
-      return beside?.notes ? { ...beside, notes: owned(beside.notes, this.notes) } : beside;
+    if (!beside?.notes) {
+      return beside;
+    }
+    if (isAgent) {
+      return { ...beside, notes: owned(beside.notes, this.notes) };
     }
     const timeline = this.timeline();
     const at = timeline.findIndex((one) => one.id === undoes && one.page === page);
@@ -395,14 +398,14 @@ export class Room {
   }
 
   private findAlready(sent: Sent, by: Who): Stroke | undefined {
-    const kept = this.kept.find(({ stroke }) => keyOf(stroke) === keyOf(sent));
+    // An older version hasn't stored the page. Then the id alone has to do.
+    const isIt = ({ id, page = sent.page }: Pick<Done, "id"> & Partial<Done>): boolean =>
+      id === sent.id && page === sent.page;
+    const kept = this.kept.find(({ stroke }) => isIt(stroke));
     if (kept) {
       return kept.stroke;
     }
-    // An older version hasn't stored the page. Then the id alone has to do.
-    const prior = this.priorDone.find(
-      ({ id, page = sent.page }) => id === sent.id && page === sent.page,
-    );
+    const prior = this.priorDone.find(isIt);
     if (!prior) {
       return undefined;
     }

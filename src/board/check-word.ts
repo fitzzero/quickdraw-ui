@@ -1,4 +1,4 @@
-// What somebody says in a thread, or changes there, as it comes from outside. None of these ever throws.
+// What somebody says in a thread, or changes there, as it comes from outside. `check.ts` has the same for the board.
 import { checkAddress, checkFreeText, checkId, checkList, isPlainObject } from "#board/check-parts";
 
 /** So many boxes a word can point at. */
