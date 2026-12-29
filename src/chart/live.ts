@@ -47,7 +47,7 @@ export class Living implements Live, Hand {
       step: () => this.given.step,
       lanes: () => this.given.lanes.map(({ id }) => id),
       isFront: () => this.isFrontIn(this.next),
-      momentAt: (at) => this.picture.momentAt(at),
+      partAt: (at) => this.picture.partAt(at),
       laneAt: (at) => this.picture.laneAt(at),
       change: (view) => this.change(view),
       open: (id) => this.open(id),

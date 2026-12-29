@@ -7,13 +7,13 @@ import type { Point } from "#engine/shape";
 
 const [HOUR, DAY] = [3600, 86_400];
 const ALL: Window = [0, DAY];
-/** The page is as wide as the time that one sees, from 0 to 1000. */
 let [view, opened, wentBack, canOpen]: [View, unknown[], number, boolean] = [{}, [], 0, true];
 const windowNow = (): Window => view.window ?? ALL;
 const reach: Reach = {
   ...{ view: () => view, all: () => ALL, window: windowNow, step: () => 300 },
   ...{ lanes: () => ["a", "b", "c"], isFront: () => view.isFront === true },
-  momentAt: ([x]) => windowNow()[0] + (x / 1000) * (windowNow()[1] - windowNow()[0]),
+  // The page is as wide as the time that one sees, from 0 to 1000.
+  partAt: ([x]) => x / 1000,
   laneAt: ([, y]) => (y < 100 ? "c" : y < 200 ? "b" : y < 300 ? "a" : undefined),
   change: (next) => {
     view = next;
@@ -21,6 +21,9 @@ const reach: Reach = {
   open: (id) => canOpen && opened.push(id) > 0,
   back: () => ++wentBack > 0,
 };
+/** What stands there once the page has a picture of that. */
+const momentAt = (x: number): number =>
+  windowNow()[0] + (x / 1000) * (windowNow()[1] - windowNow()[0]);
 let hands = new Hands(reach);
 beforeEach(() => {
   [view, opened, wentBack, canOpen, hands] = [{}, [], 0, true, new Hands(reach)];
@@ -146,7 +149,7 @@ it("pulls the time along with the mouse, and whatever was below it stays there",
   expect(hours()).toEqual([8, 16]);
   for (const x of [510, 560, 625]) {
     mouse("move", [x, 150]);
-    expect(reach.momentAt([x, 0])).toBeCloseTo(12 * HOUR, 6);
+    expect(momentAt(x)).toBeCloseTo(12 * HOUR, 6);
   }
   expect([hours(), hands.isBusy]).toEqual([[7, 15], true]);
   mouse("up", [625, 150]);
@@ -164,11 +167,11 @@ it("reads with one finger, and looks closer with two", () => {
   finger("move", [700, 150]);
   // They're twice as far apart, and what was between them still is.
   expect(windowNow()[1] - windowNow()[0]).toBeCloseTo(12 * HOUR, 3);
-  expect(reach.momentAt([500, 0])).toBeCloseTo(12 * HOUR, 3);
+  expect(momentAt(500)).toBeCloseTo(12 * HOUR, 3);
   // Both go to the right, and the time goes along.
   finger("move", [800, 150]);
   finger("move", [400, 150], 2);
-  expect(reach.momentAt([600, 0])).toBeCloseTo(12 * HOUR, 3);
+  expect(momentAt(600)).toBeCloseTo(12 * HOUR, 3);
   finger("up", [400, 150], 2);
   finger("up", [800, 150]);
   expect(view.chosen).toBeUndefined();
@@ -187,7 +190,7 @@ it("lets go when a page takes the finger away to scroll", () => {
 
 it("looks closer at what is below the wheel", () => {
   hands.hear({ does: "wheel", at: [250, 100], by: -400 });
-  expect(reach.momentAt([250, 0])).toBeCloseTo(6 * HOUR, 6);
+  expect(momentAt(250)).toBeCloseTo(6 * HOUR, 6);
   const [from, to] = windowNow();
   expect(to - from).toBeLessThan(16 * HOUR);
   hands.hear({ does: "wheel", at: [250, 100], by: 4000 });

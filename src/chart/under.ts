@@ -1,16 +1,19 @@
 // What is below a hand: which moment, and which lane. Both go by the picture that somebody sees right now.
-import { type Composed, momentOf, type Now } from "#chart/compose";
+import { type Composed, partAt as partOf } from "#chart/compose";
 import { acrossAt } from "#chart/draw";
-import type { Window } from "#chart/series";
 import type { Point } from "#engine/shape";
 import { seenAt } from "#scene/eye";
 
-/** Which moment is at a point of the page, in seconds. */
-export function momentAt({ eye, scene }: Composed, hand: Point): number | undefined {
-  const { stage, pose, side } = scene;
-  const { given, lines } = side;
-  const window = lines.window.map((at) => given.from + at * given.step) as unknown as Window;
-  return momentOf({ hand, front: pose.front, view: {} } as Now, given, { eye, stage, window });
+/** Where a point of the page is across what one sees of the time: 0 is where that begins, and 1 where it ends. */
+export const partAt = ({ eye, scene }: Composed, hand: Point): number | undefined =>
+  partOf(hand, eye, scene.stage, scene.pose.front);
+/** Which moment is there, in seconds. What is beside a chart belongs to its ends. */
+export function momentAt(composed: Composed, hand: Point): number | undefined {
+  const { given, lines } = composed.scene.side;
+  const [part, [from, to]] = [partAt(composed, hand), lines.window];
+  return part === undefined
+    ? undefined
+    : given.from + given.step * (from + Math.min(1, Math.max(0, part)) * (to - from));
 }
 
 /** So far beside a line somebody still means it. And with less than that below it, nobody can hit the area. */

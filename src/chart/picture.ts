@@ -5,7 +5,7 @@ import { type Lane, windowOf } from "#chart/given";
 import { htmlOf, Made } from "#chart/made";
 import { edgesFor, placeWords } from "#chart/room";
 import { Sides } from "#chart/side";
-import { laneAt, momentAt } from "#chart/under";
+import { laneAt, momentAt, partAt } from "#chart/under";
 import type { Point, Rect } from "#engine/shape";
 import type { Live, Room, Stance } from "#engine/sketch";
 import { movedBy } from "#scene/within";
@@ -56,6 +56,10 @@ export class Picture {
   /** Which moment is at a point, in seconds. */
   momentAt(at: Point): number | undefined {
     return this.last && momentAt(this.last, at);
+  }
+  /** Where that is across what one sees of the time, from 0 to 1. */
+  partAt(at: Point): number | undefined {
+    return this.last && partAt(this.last, at);
   }
   /** Which lane is there. On the way to another chart, nobody can mean one. */
   laneAt(at: Point): Lane["id"] | undefined {

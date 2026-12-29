@@ -376,6 +376,52 @@ it("still hears its button and its names when a small one shows the same lanes",
   expect(chart(large).reads).toBe(own.reads);
 });
 
+it.each([
+  ["the mouse", 1],
+  ["two fingers", 2],
+])(
+  "%s pulls the time exactly as far as it goes, however few pictures there are on the way",
+  (_, count) => {
+    const page = new Page(givenOf(ONE));
+    page.isCalm = true;
+    page.rest();
+    page.hear({ does: "wheel", at: [450, 200], by: -900 });
+    page.rest();
+    const timeAt = (): ReadonlyMap<string, number> =>
+      new Map([...page.labels].map(([name, { at }]) => [name, at[0]]));
+    const hands = Array.from({ length: count }, (_one, id) => ({ id, x: 400 + id * 100 }));
+    const tell = (does: "down" | "move" | "up", x: number, id: number): boolean =>
+      page.hear({ does, at: [x, 200], id, isMouse: count === 1 });
+    for (const [way, by] of [
+      ["to the left", -80],
+      ["to the right", 60],
+    ] as const) {
+      const before = timeAt();
+      hands.forEach(({ id, x }) => tell("down", x, id));
+      // A browser tells of every finger by itself, and often several times before the next picture.
+      for (let step = 1; step <= 10; step++) {
+        hands.forEach(({ id, x }) => tell("move", x + (by * step) / 10, id));
+        if (step % 3 === 0) {
+          page.draw();
+        }
+      }
+      page.rest();
+      const now = timeAt();
+      const shared = [...before.keys()].filter(
+        (name) => name.startsWith("Mark t") && now.has(name),
+      );
+      expect(shared.length, way).toBeGreaterThan(1);
+      for (const name of shared) {
+        expect((now.get(name) ?? 0) - (before.get(name) ?? 0), `${name}, ${way}`).toBeCloseTo(
+          by,
+          6,
+        );
+      }
+      hands.forEach(({ id, x }) => tell("up", x + by, id));
+    }
+  },
+);
+
 it("is quick enough for every picture", () => {
   const lanes = lanesWith(4, diceWith(3)).map((lane, n) => ({
     ...lane,

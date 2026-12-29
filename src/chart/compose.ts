@@ -167,8 +167,16 @@ function laneIn(
 
 /** Where the bright edge of the plane is. */
 const nearOf = ({ edge }: Stage, front: number): number => -edge * (1 - front);
-/** The plane goes right through the mouse. It's worked out from where one looks in this very picture. */
-export function momentOf(
+/**
+ * Where a point of the page is across what one sees of the time: 0 is where that begins, and 1 where it ends. It's worked out from
+ * where one looks in this very picture. Above the horizon, nobody knows.
+ */
+export function partAt(hand: Point, eye: Eye, stage: Stage, front: number): number | undefined {
+  const spot = crossAt(eye, hand, [2, nearOf(stage, front)]);
+  return spot && spot[0] / stage.wide + 0.5;
+}
+/** The plane goes right through the mouse. */
+function momentOf(
   { hand, front, view }: Now,
   given: Given,
   {
@@ -177,10 +185,9 @@ export function momentOf(
     window: [from, to],
   }: { readonly eye: Eye; readonly stage: Stage; readonly window: Window },
 ): number | undefined {
-  const spot = hand && crossAt(eye, hand, [2, nearOf(stage, front)]);
-  if (spot) {
-    const part = Math.min(1, Math.max(0, spot[0] / stage.wide + 0.5));
-    return from + part * (to - from);
+  const part = hand && partAt(hand, eye, stage, front);
+  if (part !== undefined) {
+    return from + Math.min(1, Math.max(0, part)) * (to - from);
   }
   const { at } = view;
   const [first, last] = rangeOf(given);

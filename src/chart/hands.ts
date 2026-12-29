@@ -16,8 +16,12 @@ export interface Reach {
   readonly step: () => number;
   readonly lanes: () => readonly Id[];
   readonly isFront: () => boolean;
-  /** Which moment stands at a point of the chart, and which lane. */
-  readonly momentAt: (at: Point) => number | undefined;
+  /**
+   * Where a point of the chart is across what one sees of the time, from 0 to 1, and beyond that beside it. A picture knows that,
+   * and it can still show another part of the time than the one that a hand has just chosen.
+   */
+  readonly partAt: (at: Point) => number | undefined;
+  /** Which lane is there. */
   readonly laneAt: (at: Point) => Id | undefined;
   readonly change: (view: View) => void;
   /** Goes into a lane, or out of this chart. Says whether it can. */
@@ -62,8 +66,8 @@ interface Finger {
 export class Hands {
   private readonly reach: Reach;
   private readonly fingers = new Map<number, Finger>();
-  /** The time below the hand when it came down, and what one saw of it. */
-  private held: { readonly at: number; readonly wide: number; readonly window: Window } | undefined;
+  /** The time below the hand when it came down, how much of it one saw, and how far two fingers were from each other. */
+  private held: { readonly at: number; readonly long: number; readonly wide: number } | undefined;
   /** It has gone somewhere since then, so it's no press. */
   private isPull = false;
   constructor(reach: Reach) {
@@ -98,9 +102,14 @@ export class Hands {
   /** Looks closer at what is at this point, or at the plane. */
   private look(at: Point | undefined, by: number): boolean {
     const { reach } = this;
-    const around = (at && reach.momentAt(at)) ?? reach.view().at ?? reach.window()[1];
+    const around = (at && this.momentAt(at)) ?? reach.view().at ?? reach.window()[1];
     const least = LEAST * reach.step();
     return this.to({ window: closer(reach.window(), reach.all(), around, by, least) });
+  }
+  /** Which moment is there, once one sees the part of the time that somebody wants. */
+  private momentAt(at: Point): number | undefined {
+    const [part, [from, to]] = [this.reach.partAt(at), this.reach.window()];
+    return part === undefined ? undefined : from + part * (to - from);
   }
   /** Goes along the time, by so many seconds. */
   private along(by: number): boolean {
@@ -200,32 +209,23 @@ export class Hands {
   private hold(): void {
     this.held = undefined;
     if (this.fingers.size > 0) {
-      const [at, wide] = this.grip();
-      const moment = this.reach.momentAt(at);
-      this.held =
-        moment === undefined ? undefined : { at: moment, wide, window: this.reach.window() };
+      const [[at, wide], [from, to]] = [this.grip(), this.reach.window()];
+      const moment = this.momentAt(at);
+      this.held = moment === undefined ? undefined : { at: moment, long: to - from, wide };
     }
   }
+  /** What was below the hand stays there, however far it goes, and also when two fingers come together or go apart. */
   private pull(): void {
     const { held, reach } = this;
-    if (!held || !this.isBusy) {
+    const [at, wide] = this.grip();
+    const part = held && this.isBusy ? reach.partAt(at) : undefined;
+    if (!held || part === undefined) {
       return;
     }
-    const [at, wide] = this.grip();
-    if (wide > 0 && held.wide > 0) {
-      // Both fingers come together or go apart. The time between them stays between them.
-      const window = closer(
-        held.window,
-        reach.all(),
-        held.at,
-        held.wide / wide,
-        LEAST * reach.step(),
-      );
-      this.to({ window });
-    }
-    const now = reach.momentAt(at);
-    if (now !== undefined && now !== held.at) {
-      this.along(held.at - now);
-    }
+    const [first, last] = reach.all();
+    const by = wide > 0 && held.wide > 0 ? held.wide / wide : 1;
+    const long = Math.min(last - first, Math.max(held.long * by, LEAST * reach.step()));
+    const start = held.at - part * long;
+    this.to({ window: within([start, start + long], [first, last]) });
   }
 }
