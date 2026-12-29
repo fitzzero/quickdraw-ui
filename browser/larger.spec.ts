@@ -23,7 +23,7 @@ async function setLetters(page: Page, size: number): Promise<void> {
     const client = await page.context().newCDPSession(page);
     await client.send("Page.setFontSizes", { fontSizes: { standard: size, fixed: size } });
   } else {
-    const content = `.qd>[class^=b],.qd>[style*="1em"]{font-size:${size}px!important}`;
+    const content = `.qd>[class^=b],[style*="width: 1em"]{font-size:${size}px!important}`;
     await page.addStyleTag({ content });
   }
 }

@@ -4,7 +4,10 @@ import { isHollow, isScroller, leastOf } from "#engine/page";
 
 const takesShare = (kid: Node): boolean => isRest(kid) || kid.cell.shrinks;
 const leastHigh = ({ cell, needed }: Node): number =>
-  Math.max(cell.grows ? needed : cell.box.rest ? 0 : leastOf(cell, 1), slimmest(cell, 1));
+  Math.max(
+    cell.grows ? needed : cell.box.rest ? (cell.wants ?? 0) : leastOf(cell, 1),
+    slimmest(cell, 1),
+  );
 
 /**
  * How high the boxes of a column get. Those that take the rest get equal shares where the height
@@ -19,13 +22,8 @@ export function heightsOf(node: Node, isEqual: boolean): readonly number[] {
   const goal = high - cell.look.padY * 2 - gapsOf(node);
   const rests = kids.filter(isRest);
   if (rests.length > 0 && !isEqual) {
-    const taken = sum(kids.map((kid) => kid.high));
-    const left = isScroller(cell) ? Math.max(0, goal - taken) : goal - taken;
-    const share = fine(Math.max(0, left) / rests.length);
-    if (left >= 0) {
-      return kids.map((kid, k) =>
-        isRest(kid) ? Math.max(leasts[k] ?? 0, kid.high + share) : kid.high,
-      );
+    if (isScroller(cell) || sum(kids.map((kid) => kid.high)) <= goal) {
+      return growMore(kids, leasts, goal);
     }
   }
   const settled =
@@ -77,6 +75,22 @@ const growEqual = (
   );
   let nth = 0;
   return kids.map((kid) => (isRest(kid) ? (shares[nth++] ?? 0) : kid.high));
+};
+/** Where the height follows from what is inside, each has its own already, and what is left comes on top in equal shares. */
+const growMore = (
+  kids: readonly Node[],
+  leasts: readonly number[],
+  goal: number,
+): readonly number[] => {
+  // A picture has nothing inside, but only the least that it gets.
+  const own = kids.map(({ cell, high }) =>
+    cell.box.rest && cell.wants !== undefined ? slimmest(cell, 1) : high,
+  );
+  const [sizes, free] = [[...own], new Set(kids.flatMap((kid, k) => (isRest(kid) ? [k] : [])))];
+  return settleShares(sizes, leasts, free, () => {
+    const share = fine(Math.max(0, goal - sum(sizes)) / free.size);
+    return (k) => (own[k] ?? 0) + share;
+  });
 };
 const innerPad = ({ cell }: Node): number => (isHollow(cell) ? 0 : cell.look.padY * 2);
 const shrinkSome = (

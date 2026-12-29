@@ -298,9 +298,10 @@ class Layout {
     const sizes = kids.map((kid) => this.need(kid));
     const inside = total ?? (cell.along === 1 ? sum(sizes) + gapsOf(node) : rowHigh(node));
     const needed = cell.look.padY * 2 + this.wordsHigh(node) + inside;
-    const isOpen = cell.rows !== undefined || takesRest(node, 1) || (isLifted(cell) && cell.holds);
+    const isRestDown = takesRest(node, 1);
+    const isOpen = cell.rows !== undefined || isRestDown || (isLifted(cell) && cell.holds);
     return isOpen
-      ? needed
+      ? Math.max(needed, isRestDown ? (cell.wants ?? 0) : 0)
       : cell.size[1] >= 0
         ? givenSize(cell, 1)
         : Math.max(leastOf(cell, 1), needed);

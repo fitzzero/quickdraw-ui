@@ -49,6 +49,32 @@ it("keeps the height of a picture, and of what scrolls", () => {
   expect(place("List")).toEqual([0, 42, 400, 200]);
 });
 
+it("leaves a picture that takes the rest something to be seen", () => {
+  const page = { Map: picture.rest, Long: text("x".repeat(900)), Sea: box.rest };
+  // 18 lines are 360 high, and two gaps 20.
+  expect(lay(page, 1).place("Map")).toEqual([0, 0, 400, 210]);
+  const { place } = lay(page, 2);
+  // Now they are 720 high. An empty box only is there to push the others away.
+  expect(place("Map")).toEqual([0, 0, 400, 160]);
+  expect(place("Long")).toEqual([0, 170, 400, 720]);
+  expect(place("Sea")).toEqual([0, 900, 400, 0]);
+});
+
+it("doesn't make that higher than half of what it stands in", () => {
+  const Tile = column.rest({ Name: text("a"), Line: picture.rest });
+  const page = { Tiles: row.high(100)({ Tile, Other: text("b".repeat(200)) }), Next: text("c") };
+  const { place } = lay(page, 2);
+  // What stands beside it has gone on in lines of its own.
+  expect(place("Line")).toEqual([0, 50, 400, 50]);
+  expect(place("Other")).toEqual([0, 110, 400, 160]);
+});
+
+it("gives one beside words a line of its own as soon as it would be too narrow", () => {
+  const page = { Bar: row({ Name: text("x".repeat(40)), Line: picture.rest.high(30) }) };
+  expect(lay(page, 1).place("Line")).toEqual([330, 0, 70, 30]);
+  expect(lay(page, 2).place("Line")).toEqual([0, 50, 400, 30]);
+});
+
 it("goes on in a new line where a row has no room left, and only with larger letters", () => {
   const page = {
     Bar: row({

@@ -29,6 +29,28 @@ export function letGrow(
   }
   cell.wraps = isOpen && cell.along === 0 && speaking.length > 0;
   growAcross(skin, cell, speaking);
+  if (cell.wraps || (isOpen && cell.along === 1)) {
+    keepPictures(cell, kids);
+  }
+  if (cell.tall !== undefined) {
+    holdBack(cells, cell.at + 1, cell, cell.tall / ((skin.larger ?? 1) * 2));
+  }
+}
+/** A picture that takes the rest has no words that would hold its room. So the ones beside it could leave it nothing. */
+function keepPictures({ along }: Cell, kids: readonly Draft[]): void {
+  for (const kid of kids.filter(({ box, holds }) => box.rest && isPicture(box.kind) && !holds)) {
+    kid.wants = PICTURE_WANTS[along];
+  }
+}
+/** Where the drawing gives a height to what it stands in, that would be too much. So it gets no more than half of that. */
+function holdBack(cells: readonly Draft[], from: number, around: Cell, most: number): void {
+  for (const cell of cells.slice(from)) {
+    const { along } = cells[cell.up] ?? around;
+    if (cell.wants !== undefined && along === 1) {
+      cell.wants = Math.min(cell.wants, most);
+    }
+    holdBack(cell.rows?.cells ?? [], 0, cell, most);
+  }
 }
 /** What scrolls stays as high as it is, and so does a picture. */
 const isStill = ({ scrolls, rolls, box, holds }: Cell): boolean =>
@@ -67,5 +89,7 @@ function growAcross({ larger = 1 }: Skin, cell: Draft, speaking: readonly Draft[
  * a field says while it's empty can't go on in a second line.
  */
 const [WANTS, FIELD_WANTS] = [6 * 16, 10 * 16];
+/** So wide and so high is a picture then. It doesn't get larger with the letters. */
+const PICTURE_WANTS = [6 * 16, 10 * 16] as const;
 /** What gets wider on top of something leaves so much of that to be seen. Beside a drawer, a finger has to find it. */
 const [BESIDE, BESIDE_DRAWER] = [16, 56];

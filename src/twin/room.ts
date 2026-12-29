@@ -50,9 +50,10 @@ function alongRules(cell: Cell, way: Way, isInLines = false): string[] {
 function restRules(cell: Cell, way: Way, isInLines: boolean): string[] {
   const [, min] = WORDS[way];
   const { wants = 0, grows } = cell;
+  const isWanted = wants > 0 && (isInLines || way === 1);
   // Where the field stands one step further in, it says that itself, and the box around it is as wide as its padding.
   const width = isLoose(cell, way) && !isHollow(cell) ? ["width:0"] : [];
-  const least = isInLines && wants > 0 ? `min(100%,${px(wants)})` : "0";
+  const least = isWanted ? (way === 0 ? `min(100%,${px(wants)})` : px(wants)) : "0";
   return [`flex:${REST} 1 0%`, ...(way === 1 && grows ? [] : [`${min}:${least}`]), ...width];
 }
 /** Neither a line nor a box that grows knows how high it may get. What lies on top does. */

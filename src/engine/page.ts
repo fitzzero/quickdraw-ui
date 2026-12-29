@@ -68,7 +68,7 @@ export interface Cell {
   readonly tall?: number;
   /** Such a row, with words in it: what has no room any more goes on in a new line. */
   readonly wraps?: boolean;
-  /** In one of those, it takes the rest of a line, but not less than this. */
+  /** In one of those, it takes the rest of a line, but not less than this. In a column, a picture does so with its height. */
   readonly wants?: number;
   /** It lies on top and is wider than somebody has drawn it, but it leaves so much room free. */
   readonly over?: { readonly drawn: number; readonly free: number } | undefined;
