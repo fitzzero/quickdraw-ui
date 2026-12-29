@@ -4,6 +4,7 @@ import { expect, type Page, test } from "playwright/test";
 import type { BoardStats } from "#web/letters/painter";
 import type { Harness } from "../demo/letters/main";
 import { expectSame, offInked } from "./pictures";
+import { quiet } from "./waits";
 
 declare global {
   interface Window {
@@ -157,7 +158,7 @@ test("on the board, nothing jumps when zooming stops, and a browser without WebG
   }, seed);
   await page.goto("/board/index.html");
   await page.waitForFunction(() => Boolean((window as { board?: unknown }).board));
-  await page.waitForTimeout(220);
+  await quiet(page);
 
   await page.mouse.move(320, 260);
   await page.keyboard.down("Control");
@@ -174,8 +175,7 @@ test("on the board, nothing jumps when zooming stops, and a browser without WebG
   await waitTwoFrames();
   const whileZooming = await page.screenshot({ style: ".bar, .say, .hint { visibility: hidden }" });
   // After the 140ms rest window expires and four-phase exact letters finish sharpening.
-  await page.waitForTimeout(260);
-  await waitTwoFrames();
+  await quiet(page);
   const atRest = await page.screenshot({ style: ".bar, .say, .hint { visibility: hidden }" });
   // Whole-pixel snap at rest moves edges by at most 1 screen pixel; nothing jumps.
   await expectSame(

@@ -2,6 +2,7 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import { expectSame } from "./pictures";
 import { runApp } from "./run-app";
+import { enter } from "./waits";
 
 const [DESK, PHONE] = [
   { width: 1500, height: 900 },
@@ -277,8 +278,7 @@ test("with keys alone, one gets to a look, works with it, and is back where one 
   await expect(canvas(page)).toBeVisible();
   // A switch keeps the keys, although the page below it is another one then.
   const night = link(page, "Night");
-  await night.focus();
-  await page.keyboard.press("Enter");
+  await enter(night);
   await isAt(page, "#menus/Plans?state=Order&light=dark");
   await expect(canvas(page)).toBeVisible();
   await expect(night).toBeFocused();
@@ -359,12 +359,16 @@ test("an app with a look for each drawing gives a function, and gets its page ba
   await expect(page.locator("#app > *")).toHaveCount(0);
 });
 
-test("an app of 30 pages with 90 parts is there within a second, and only makes the looks that one sees", async ({
+test("an app of 30 pages with 90 parts is there at once, because it only makes the looks that one sees", async ({
   page,
 }) => {
   await runApp(page, "lab-many.ts", [1300, 900], true);
-  const took = await page.evaluate(() => (window as unknown as { took: number }).took);
-  expect(took).toBeLessThan(1000);
+  // It's quick for as long as it lays out nothing else but itself and those: all other work is next to nothing.
+  const { laid, seen } = await page.evaluate(
+    () => (window as unknown as { opened: { laid: number; seen: number } }).opened,
+  );
+  expect(seen).toBeGreaterThan(0);
+  expect(laid).toBe(1 + seen);
   await expect(page.getByRole("link", { name: /looks?$/ })).toHaveCount(120);
   const made = (): Promise<number> => page.locator("figure main").count();
   await expect(looks(page)).toHaveCount(24);

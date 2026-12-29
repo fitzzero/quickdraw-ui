@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import type { TriedLab } from "../demo/tried/main";
 import { list, open, shelves } from "./place";
 import { draft, drawn, fromEnd, messages, openTalk, type Talk } from "./talk";
+import { nothingFor, stops } from "./waits";
 
 test.use({ viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "reduce" } });
 test.beforeEach(({ page }) => {
@@ -143,7 +144,7 @@ test("in a longer document, the browser moves that", async ({ page }) => {
   // From a field, not every browser does that. But no list goes along with it.
   await page.getByRole("textbox").first().focus();
   await page.keyboard.press("PageDown");
-  await page.waitForTimeout(300);
+  await nothingFor(page, 300);
   expect(await topOf(page, page.locator(".v"))).toBe(0);
 });
 
@@ -152,8 +153,13 @@ test("whoever presses twice gets twice as far", async ({ page }) => {
   await openChats(page);
   const view = page.locator(".v");
   const one = await pageOf(view);
-  await page.keyboard.press("PageDown");
-  await page.keyboard.press("PageDown");
+  // One right after the other. Between two real presses, a busy machine can take so long that a list would be there by then.
+  await page.evaluate(() => {
+    for (let time = 0; time < 2; time++) {
+      const down = { key: "PageDown", bubbles: true, cancelable: true };
+      document.body.dispatchEvent(new KeyboardEvent("keydown", down));
+    }
+  });
   await expect.poll(() => topOf(page, view)).toBeCloseTo(2 * one, 0);
 });
 
@@ -209,7 +215,7 @@ Done -> Ask: closes
   await page.keyboard.press("PageDown");
   await expect.poll(() => view.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(100);
   // The browser itself does that, and takes its time.
-  await page.waitForTimeout(600);
+  await stops(view);
   // From both kinds of fields it's one page, whether a browser moves something for them by itself or not.
   const one = await pageOf(view);
   for (const name of ["Subject", "Story"]) {
@@ -222,7 +228,7 @@ Done -> Ask: closes
     await page.keyboard.press("PageDown");
     await expect.poll(() => topOf(page, view), name).toBeCloseTo(one, 0);
     // Longer than a list can be on its way. Before that, the next key would count from where this one leads.
-    await page.waitForTimeout(600);
+    await nothingFor(page, 600);
     expect(await topOf(page, view), name).toBeCloseTo(one, 0);
   }
 });

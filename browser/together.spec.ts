@@ -5,6 +5,7 @@ import { readText } from "#bones/text";
 import { Board } from "./board";
 import { anyHand, DRAWN, inAllStates, letGo, type Point } from "./hands";
 import { expectSame } from "./pictures";
+import { PATIENT } from "./waits";
 
 test.use({
   ...{ contextOptions: { reducedMotion: "reduce" }, viewport: { width: 1600, height: 760 } },
@@ -62,15 +63,18 @@ test("two windows see each other's hand, and the box grow that the other one pul
   const [right, bottom] = await ben.spot("Page", 0.3, 0.8);
   const clip = { x: left, y: top, width: right - left, height: bottom - top };
   await ada.choose("Box");
-  const pictures = [await page.screenshot({ clip })];
+  const picture = (): Promise<Buffer> => page.screenshot({ clip });
+  const pictures = [await picture()];
   await ada.down(from);
   const steps = [0.5, 1].map(
     (part) => [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part] as const,
   );
   for (const at of steps) {
     await ada.move(from, at);
-    await page.waitForTimeout(250);
-    pictures.push(await page.screenshot({ clip }));
+    const last = pictures.at(-1) as Buffer;
+    await expect.poll(async () => (await picture()).equals(last)).toBe(false);
+    await ben.quiet();
+    pictures.push(await picture());
   }
   const [none, half, whole] = pictures;
   expect(half?.equals(none as Buffer)).toBe(false);
@@ -233,7 +237,7 @@ test("an empty board only tells those to draw who may, and nothing hides behind 
 });
 
 test("40 random hands, two at one board, while their lines break", async ({ page }, info) => {
-  test.setTimeout(150_000);
+  test.slow();
   // Each window is 699 pixels wide, and the head of the app covers 44 of its height.
   await page.setViewportSize({ width: 1400, height: 660 });
   const boards = await Board.together(page, DRAWN);
@@ -296,9 +300,9 @@ test("40 random hands, two at one board, while their lines break", async ({ page
     await calm(BEN);
     await page.mouse.move(700, 1);
     // Letters get new pictures a moment after the last step of zooming.
-    await page.waitForTimeout(250);
+    await Promise.all(boards.map((board) => board.quiet()));
     await expectSame(page, info, { html: await halfOf(ADA), engine: await halfOf(BEN) });
-  }).toPass({ timeout: 40_000 });
+  }).toPass(PATIENT);
   expect(boards[ADA].errors).toEqual([]);
 });
 

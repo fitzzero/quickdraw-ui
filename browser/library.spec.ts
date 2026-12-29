@@ -1,9 +1,10 @@
 // All looks of a part stand beside it on the board. A press on one shows it in the part, with a mouse and with a finger, and
 // they follow a hand that is still down.
 import { expect, type Page, test } from "playwright/test";
-import { Board, quiet } from "./board";
+import { Board } from "./board";
 import { colorsAt, expectSame } from "./pictures";
 import { DESK, PHONE, type Point } from "./several";
+import { quiet } from "./waits";
 
 const TEXT = `Home: screen, 390 x 844
   Side: same as Side

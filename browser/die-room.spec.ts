@@ -1,16 +1,19 @@
 // What has room beside what while somebody looks from the side, and beside the die: the editor, the bars, and whatever
 // comes into sight.
 import { expect, type Page, test } from "playwright/test";
-import { Board, quiet } from "./board";
+import { Board } from "./board";
 import { DESK, expectSide, FACES, PAGE, type Point, press, SIDES, sideOf, spotOf } from "./die";
 import { edit, named, option } from "./editor";
 import { photoOf } from "./pictures";
+import { nothingFor, quiet } from "./waits";
 
 const PHONE = { width: 390, height: 780 };
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: DESK });
 
 /** The editor covers a part of the window, at the left or from below. What it's about is clear of that. */
 async function expectBeside(board: Board, path: string): Promise<void> {
+  // After a tap, a browser only says some pictures later that somebody has pressed the button.
+  await expect(board.part("layer")).toBeVisible();
   const { x, y, wide, high } = await board.where(path);
   const { x: left = 0, y: top = 0, width = 0 } = (await board.part("layer").boundingBox()) ?? {};
   expect(width).toBeGreaterThan(200);
@@ -217,7 +220,7 @@ test("an open question finds its place beside the die", async ({ page }) => {
   await expect.poll(isClear).toBe(true);
   // It stays there once the view rests.
   await quiet(page);
-  await page.waitForTimeout(300);
+  await nothingFor(page, 300);
   expect(await isClear()).toBe(true);
   expect(board.errors).toEqual([]);
 });
@@ -251,6 +254,7 @@ test.describe("on a phone", () => {
     await tap(board.button("Everything about it"));
     await expectBeside(board, "Page.Foot.Save");
     await tap(board.part("layer").getByRole("button", { name: "Close" }));
+    await expect(board.part("layer")).toBeHidden();
     expect(await board.where("Page.Foot.Save")).toEqual(seen);
     // One finger turns the board from there, and two push it.
     const middle: Point = [PHONE.width / 2, 300];

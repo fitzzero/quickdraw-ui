@@ -2,8 +2,9 @@
 import { expect, type FrameLocator, type Locator, type Page, test } from "playwright/test";
 import type { Ink } from "#skin/ink";
 import { ink, type InkName } from "#skin/inks";
-import { Board, quiet } from "./board";
+import { Board } from "./board";
 import { colorsAt, expectSame } from "./pictures";
+import { enter, quiet } from "./waits";
 
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: { width: 1280, height: 720 } });
 
@@ -163,8 +164,7 @@ test("with keys one gets to each of them, and at night they have the colors of t
 }) => {
   const board = await Board.with(page, PAGE);
   const menu = board.button("Menu");
-  await menu.focus();
-  await page.keyboard.press("Enter");
+  await enter(menu);
   await expect(board.button("Copy for an agent")).toBeFocused();
   // They stand below the others, and the arrows go from one to the next.
   await page.keyboard.press("ArrowDown");

@@ -16,6 +16,8 @@
 
 **Sizes:** each part has a budget in `size-limits.json`, with room. Touch it only when it's used up, and say why in the pull request. The summary of the `check` job says how much larger or smaller each part got.
 
+**A red job** means that something is broken, so nobody starts it again to see whether it's green the next time. At the job stand its files: for each failed test a photo of the last moment, both pictures when it compares two, and all that it did, for `bunx playwright show-trace <file>`. When the same test is green on your machine, make that one as busy: `CI=1 taskset -c 0 bun run test:browser -- --workers 2 --repeat-each 5 -g "nothing moves"` (on Linux).
+
 **Nobody publishes.** The package isn't on npm yet, and `"private": true` in `package.json` makes sure of it. [Releasing](docs/releasing.md) has what is ready for that.
 
 [CLAUDE.md](CLAUDE.md) has the commands and the rules of the code, for people as much as for agents.

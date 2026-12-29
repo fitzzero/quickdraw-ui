@@ -5,6 +5,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import type { PagePlace } from "#web/place";
 import type { App } from "./ahead-app";
 import { expectSame } from "./pictures";
+import { stops } from "./waits";
 
 type Shown = Window & { app: App; letGo: () => void; seen: string[] };
 type How = Parameters<App["play"]>[0];
@@ -246,7 +247,7 @@ for (const [name, kept] of [
       await page.mouse.wheel(0, 300);
       await expect.poll(() => scrolled(page)).toBeGreaterThan(200);
       // Safari glides there.
-      await page.waitForTimeout(300);
+      await stops(lamps(page));
     });
     await begin(() => find(page).pressSequentially("Red"));
     await expect(find(page)).toBeFocused();

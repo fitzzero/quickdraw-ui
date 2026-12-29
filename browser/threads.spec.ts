@@ -15,6 +15,7 @@ import {
   threads,
   words,
 } from "./talking";
+import { PATIENT } from "./waits";
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
 
@@ -244,7 +245,7 @@ test("an agent has heard it, and says what it does in the thread that it's about
   await expect(doing).toHaveText("Ada's agent is drawing Spell book");
   await tell(page, { id: "2", thread: "old", says: "Something else" });
   await agentDoes(page, { does: "waits" });
-  await expect(doing).toHaveText("", { timeout: 8000 });
+  await expect(doing).toHaveText("", PATIENT);
   expect(errorsOf(ada, ben)).toEqual([]);
 });
 
@@ -272,7 +273,7 @@ for (const hand of HANDS) {
     await expect(words(ada)).toHaveText(["How large is 1 at most?", "4,210 coins"]);
     await expect(field(ada)).toHaveAccessibleName("Say something");
     // Somebody else has answered. So nobody asks him any more, but it's new to him.
-    await expect(ben.part("asked button")).toHaveCount(0, { timeout: 12_000 });
+    await expect(ben.part("asked button")).toHaveCount(0, PATIENT);
     await expect(threads(ben)).toHaveAccessibleName("Threads, 2 new");
     expect((await ada.kept()).says).toEqual([]);
     expect(errorsOf(ada, ben)).toEqual([]);
