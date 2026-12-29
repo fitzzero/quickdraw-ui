@@ -5,11 +5,11 @@
 // before that, or comes after it.
 import type { Change, Shot } from "#engine/flesh";
 import { PLACE, Places } from "#engine/places";
-import { CROSSED, type Rect, SHAPE, Shapes } from "#engine/shape";
+import { BEAM, CROSSED, type Point, type Rect, SHAPE, Shapes } from "#engine/shape";
+import { areAlike, putLight } from "#flesh/change-light";
 import { Index, numberOf, type Own, placeOf } from "#flesh/index-of";
 import {
   between,
-  faded,
   FADED,
   fadedBox,
   GROUND,
@@ -21,6 +21,7 @@ import {
   read,
   RICH,
 } from "#flesh/numbers";
+import { faded } from "#skin/mix";
 
 /** So long it takes, in milliseconds. */
 export const WAY = 300;
@@ -49,17 +50,22 @@ interface Trip {
   readonly goal: Rect | undefined;
   readonly now: Rect | undefined;
 }
+const shiftOf = (from: Rect | undefined, to: Rect | undefined): Point => [
+  (to?.x ?? 0) - (from?.x ?? 0),
+  (to?.y ?? 0) - (from?.y ?? 0),
+];
 /** Something that only goes along with its box. */
-const along = (one: Rect, from: Rect | undefined, to: Rect | undefined): Rect => ({
-  ...one,
-  x: one.x + (to?.x ?? 0) - (from?.x ?? 0),
-  y: one.y + (to?.y ?? 0) - (from?.y ?? 0),
-});
+function along(one: Rect, from: Rect | undefined, to: Rect | undefined): Rect {
+  const [across, down] = shiftOf(from, to);
+  return { ...one, x: one.x + across, y: one.y + down };
+}
 
 export class Way implements Change {
   private readonly from: Index;
   private readonly shapes = new Shapes(256);
   private readonly places = new Places();
+  /** The boxes whose light glides, piece by piece, because both pictures have equally much of it. */
+  private readonly glides = new Map<Own, boolean>();
   private start: number | undefined;
   part = 0;
   /** It keeps a copy: whoever drew that picture goes on with the same lists. */
@@ -81,6 +87,7 @@ export class Way implements Change {
     const { shapes, places } = this;
     shapes.clear();
     places.clear();
+    this.glides.clear();
     for (let place = 0; place < shot.places.count; place++) {
       this.move(to, place);
     }
@@ -91,6 +98,8 @@ export class Way implements Change {
         shapes.tag = numberOf(shot.shapes, shape);
         if (isBox(kind)) {
           this.box(to, shape, trip);
+        } else if (kind >= BEAM) {
+          this.light(to, shape, trip);
         } else if (this.part >= 0.5 || !trip.before?.words.length) {
           this.word(to, shape, { ...trip, others: trip.before }, this.from, comes(this.part));
         }
@@ -121,13 +130,9 @@ export class Way implements Change {
   }
 
   private box(to: Index, shape: number, trip: Trip): void {
-    const { before, after, place, start, goal, now } = trip;
+    const { before, place, goal, now } = trip;
     const { from, shapes, part } = this;
-    const [k, own, numbers] = [
-      after.boxes.indexOf(shape),
-      to.rectOf(shape),
-      read(to.shapes, shape),
-    ];
+    const [k, own, numbers] = [to.nthOf(shape), to.rectOf(shape), read(to.shapes, shape)];
     const twin = before?.boxes[k];
     if (twin === undefined) {
       put(shapes, along(own, goal, now), place, fadedBox(numbers, comes(part)));
@@ -140,15 +145,44 @@ export class Way implements Change {
       this.cross(rect, place, to.shapes, shape, comes(part));
     }
     if (before && k === 0) {
-      // Right on top of the box, all that only the old picture has of it.
-      for (const old of before.boxes.slice(after.boxes.length)) {
-        const rect = along(from.rectOf(old), start, now);
-        put(shapes, rect, place, fadedBox(read(from.shapes, old), goes(part)));
-      }
-      for (const old of part < 0.5 || after.words.length === 0 ? before.words : []) {
-        this.word(from, old, { ...trip, goal: start, others: after }, to, goes(part));
-      }
+      this.leave(to, before, trip);
     }
+  }
+  /** Right on top of a box, all that only the old picture has of it. */
+  private leave(to: Index, before: Own, trip: Trip): void {
+    const { after, place, start, now } = trip;
+    const { from, shapes, part } = this;
+    for (const old of before.boxes.slice(after.boxes.length)) {
+      const rect = along(from.rectOf(old), start, now);
+      put(shapes, rect, place, fadedBox(read(from.shapes, old), goes(part)));
+    }
+    for (const old of this.hasTwins(to, trip) ? [] : before.lights) {
+      const by = shiftOf(start, now);
+      putLight(shapes, [from.shapes, old], { place, by, seen: goes(part), part });
+    }
+    for (const old of part < 0.5 || after.words.length === 0 ? before.words : []) {
+      this.word(from, old, { ...trip, goal: start, others: after }, to, goes(part));
+    }
+  }
+  private light(to: Index, shape: number, trip: Trip): void {
+    const { before, place, goal, now } = trip;
+    const { shapes, part, from } = this;
+    const twin = this.hasTwins(to, trip) ? before?.lights[to.nthOf(shape)] : undefined;
+    const how =
+      twin === undefined
+        ? { by: shiftOf(goal, now), seen: comes(part) }
+        : { twin: [from.shapes, twin] as const };
+    putLight(shapes, [to.shapes, shape], { place, part, ...how });
+  }
+  /** Whether each piece of light in this box is in the other picture as well. */
+  private hasTwins(to: Index, { before, after }: Trip): boolean {
+    const known = this.glides.get(after);
+    if (known !== undefined) {
+      return known;
+    }
+    const isIt = areAlike(this.from.shapes, before?.lights ?? [], to.shapes, after.lights);
+    this.glides.set(after, isIt);
+    return isIt;
   }
   /** The cross of a box that is a picture in the bones. */
   private cross(rect: Rect, place: number, shapes: Shapes, shape: number, seen: number): void {

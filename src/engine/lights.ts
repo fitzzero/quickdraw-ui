@@ -1,0 +1,135 @@
+// Shapes of light and glass: what goes from point to point, what lies between two edges, and lines through many points. They
+// stand on the same list as boxes, from back to front. But only whoever draws some needs this one.
+import { type Run, runsOf, stepsOf, thinned } from "#engine/points";
+import { BEAM, LINK, MORE, pair, PARTS, type Point, Shapes, SHEET } from "#engine/shape";
+import { faded, mixColor } from "#skin/mix";
+import type { Color } from "#skin/skin";
+
+/** What goes from one point to another. When both are the same, it's a round dot. */
+export interface Beam {
+  readonly ink: Color;
+  /** Its color at the other end. */
+  readonly until?: Color;
+  /** Below one pixel of the screen, it gets paler and not thinner. With 0, one only sees what it lights up. */
+  readonly thick?: number;
+  /** So far it shines. */
+  readonly glow?: number;
+  /** How bright that is right beside it, from 0 to 1. */
+  readonly shine?: number;
+}
+/** What lies between an upper and a lower edge. */
+export interface Sheet {
+  /** Its color at the upper edge. */
+  readonly ink: Color;
+  /** Its color at the lower one. */
+  readonly until?: Color;
+  /** With 1, it's glass, and hides what is behind it as far as one sees its color. With 0, it's light, and only adds to that. */
+  readonly covers?: number;
+  /** How much brighter its sides are, from 0 to 1. */
+  readonly edge?: number;
+}
+
+/** With this bit in how far it shines, light is a piece of a longer line of light, and adds up with the others. */
+const FLOWS = 0x8000;
+/** So bright is light right beside what shines, unless somebody says something else. */
+const SHINE = 0.5;
+/** So far, in pixels of the page, the light of a line may be beside it. */
+const BESIDE = 0.2;
+/** Of a size that has the top bit for something else. */
+const inParts = (size: number): number => Math.min(FLOWS - 1, Math.round(size * PARTS));
+/** From 0 to 1 in eight bits. */
+const inBytes = (part: number): number => Math.round(255 * Math.max(0, Math.min(1, part)));
+
+/** A list of shapes that also has light and glass. */
+export class Lights extends Shapes {
+  /** The row in the table of places that light and glass get from here on. */
+  place = 0;
+  /** Light from one point to another, and on it a line with round ends. */
+  beam([x, y]: Point, [u, v]: Point, beam: Beam): void {
+    const { ink, until = ink, thick = 1, glow = 0, shine = SHINE } = beam;
+    if (glow > 0) {
+      const at = this.next(x, y, u, v, this.place, BEAM);
+      this.say(at, faded(ink, shine), faded(until, shine), pair(0, inParts(glow)));
+    }
+    if (thick > 0) {
+      this.say(this.next(x, y, u, v, this.place, BEAM), ink, until, inParts(thick));
+    }
+  }
+  /**
+   * One line through all of these points, without a joint. Where there's none, it has a gap. Its color goes from its first
+   * point to its last one.
+   */
+  line(points: readonly (Point | undefined)[], beam: Beam): void {
+    const { ink, until = ink } = beam;
+    for (const [first, run] of runsOf(points)) {
+      const inkAt = (k: number): Color =>
+        mixColor(ink, until, (first + k) / Math.max(1, points.length - 1));
+      const steps = stepsOf(run);
+      const [only] = run;
+      if (only && steps.length === 1) {
+        this.beam(only, only, { ...beam, ink: inkAt(0), until: inkAt(0) });
+      } else {
+        this.shines(run, inkAt, beam);
+        this.links(run, steps, inkAt, beam);
+      }
+    }
+  }
+  /** Light adds up, so it has no joints anyway. And a bend that nobody sees in it needs no piece of its own. */
+  private shines(run: Run[1], inkAt: (k: number) => Color, beam: Beam): void {
+    const { glow = 0, shine = SHINE } = beam;
+    const sizes = pair(0, inParts(glow) | FLOWS);
+    let from = 0;
+    for (const to of glow > 0 ? thinned(run, BESIDE).slice(1) : []) {
+      const [[x, y], [u, v]] = [run[from] as Point, run[to] as Point];
+      const at = this.next(x, y, u, v, this.place, BEAM);
+      this.say(at, faded(inkAt(from), shine), faded(inkAt(to), shine), sizes);
+      from = to;
+    }
+  }
+  /**
+   * Each piece of a line knows its neighbors, so at a bend every pixel belongs to only one of them. Here stand the points before
+   * and after a piece. Its own two stand in the shape behind it, for its neighbor.
+   */
+  private links(
+    run: Run[1],
+    steps: readonly number[],
+    inkAt: (k: number) => Color,
+    { thick = 1 }: Beam,
+  ): void {
+    const size = inParts(thick);
+    const last = size > 0 ? steps.length - 1 : -1;
+    for (let n = 0; n <= last; n++) {
+      const [k = 0, to = 0] = [steps[n], steps[Math.min(last, n + 1)]];
+      const before = run[steps[Math.max(0, n - 1)] ?? 0] as Point;
+      const after = run[to] as Point;
+      const kind = n < last ? LINK : MORE;
+      const at = this.next(before[0], before[1], after[0], after[1], this.place, kind);
+      this.say(at, inkAt(k), inkAt(to), size);
+    }
+  }
+  /**
+   * All that lies between two edges, from point to point. Where one of the points is missing, it has a gap. Neighbors have
+   * the same corners, so nobody sees where they meet.
+   */
+  sheet(upper: readonly (Point | undefined)[], lower: typeof upper, sheet: Sheet): void {
+    const { ink, until = ink, covers = 1, edge = 0 } = sheet;
+    const isThere = (k: number): boolean => upper[k] !== undefined && lower[k] !== undefined;
+    for (let k = 0; k < upper.length; k++) {
+      const [above, below] = [upper[k], lower[k]];
+      if (above && below) {
+        const goesOn = isThere(k + 1);
+        const ends = (isThere(k - 1) ? 0 : 1) | (goesOn && !isThere(k + 2) ? 2 : 0);
+        const kind = goesOn ? SHEET : MORE;
+        const at = this.next(above[0], above[1], below[0], below[1], this.place, kind);
+        this.say(at, ink, until, pair(ends | (inBytes(covers) << 8), inBytes(edge)));
+      }
+    }
+  }
+  /** What a shape says beside its two points: a color for each, and its sizes. */
+  private say(at: number, ink: Color, until: Color, sizes: number): void {
+    const { words } = this;
+    words[at + 6] = sizes;
+    words[at + 7] = ink;
+    words[at + 8] = until;
+  }
+}

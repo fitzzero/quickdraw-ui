@@ -6,10 +6,11 @@ import type { Shot } from "#engine/flesh";
 import { Composer } from "#engine/frame";
 import type { Part } from "#engine/given";
 import { layOut } from "#engine/layout";
+import { Lights } from "#engine/lights";
 import { prepare } from "#engine/page";
 import { drawPart, newDrawn, type Pen } from "#engine/part";
 import { PLACE } from "#engine/places";
-import { type Rect, SHAPE } from "#engine/shape";
+import { BEAM, LINK, MORE, type Point, type Rect, SHAPE, type Shapes } from "#engine/shape";
 import { WAY, Way } from "#flesh/change";
 import { asLook, dress } from "#flesh/dress";
 import { Tailor } from "#flesh/dresser";
@@ -70,8 +71,10 @@ const penFor = (skin: Skin): Pen => {
     ...{ begin: () => undefined, oldest: () => 0, gone: () => 0 },
   };
 };
+/** Draws light into a box of the page itself, whose place is the first one. */
+type Lit = (shapes: Shapes) => void;
 /** The same page with another skin on, as it is now. */
-function shoot({ part, rowsAt, ruler }: Fixture, skin: Skin): Shot {
+function shoot({ part, rowsAt, ruler }: Fixture, skin: Skin, lit?: Lit): Shot {
   const wear = (one: Part, list: Part["list"]): void => {
     one.list = list;
     for (const cell of list.cells) {
@@ -89,6 +92,9 @@ function shoot({ part, rowsAt, ruler }: Fixture, skin: Skin): Shot {
     drawnOf: (one) => {
       const drawn = newDrawn();
       drawPart(one, skin.paper, { ...penFor(skin), dresser }, drawn, -1);
+      if (one === part) {
+        lit?.(drawn.shapes);
+      }
       parts.push({ part: one, first: composer.places.count });
       return drawn;
     },
@@ -262,4 +268,77 @@ it("can turn around on its way, from exactly where it is", () => {
     }
   }
   expect(back.on(home, 1000 + WAY)).toBeUndefined();
+});
+
+const INK = 0x4080c0ff;
+/** All pieces of light in a picture: what they are, where they begin, and their first color. */
+const lightsOf = ({
+  shapes,
+}: Shot): readonly { kind: number; x: number; y: number; ink: number }[] =>
+  Array.from({ length: shapes.count }, (_, k) => k)
+    .filter(
+      (k) =>
+        kindOf(shapes, k) >= BEAM ||
+        (k > 0 && kindOf(shapes, k) === MORE && kindOf(shapes, k - 1) === LINK),
+    )
+    .map((k) => {
+      const [x = 0, y = 0] = shapes.floats.subarray(k * SHAPE);
+      return { kind: kindOf(shapes, k), x, y, ink: shapes.words[k * SHAPE + 7] ?? 0 };
+    });
+const lineIn =
+  (page: Fixture, points: readonly Point[], ink: number): Lit =>
+  (shapes) => {
+    const own = new Lights();
+    own.tag = page.find("Head").at;
+    own.line(points, { ink, thick: 2 });
+    shapes.copy(own, 0, own.count, 0);
+  };
+
+it("lets each piece of a line glide when both pictures have it", () => {
+  const page = newPage();
+  const [old, now]: Point[][] = [
+    [
+      [0, 0],
+      [10, 40],
+      [20, 0],
+    ],
+    [
+      [100, 0],
+      [140, 20],
+      [180, 0],
+    ],
+  ];
+  const way = new Way(shoot(page, PAPER_SKIN, lineIn(page, old ?? [], INK)));
+  const to = shoot(page, GLASS, lineIn(page, now ?? [], 0xc08040ff));
+  way.on(to, 0);
+  const middle = lightsOf(way.on(to, WAY / 2) as Shot);
+  expect(middle.map(({ kind }) => kind)).toEqual([LINK, LINK, MORE]);
+  // The first numbers of a piece say where the one before it begins, and the first piece has none before it.
+  expect(middle.map(({ x, y }) => [x, y])).toEqual([
+    [50, 0],
+    [50, 0],
+    [75, 30],
+  ]);
+  expect(middle.map(({ ink }) => ink)).toEqual([0x808080ff, 0x808080ff, 0x808080ff]);
+});
+
+it("is done with the light that only one picture has before that of the other comes", () => {
+  const page = newPage();
+  const [few, many] = [2, 5].map((count) =>
+    Array.from({ length: count }, (_, k): Point => [k * 10, 5]),
+  );
+  const way = new Way(shoot(page, PAPER_SKIN, lineIn(page, few ?? [], INK)));
+  const to = shoot(page, GLASS, lineIn(page, many ?? [], INK));
+  way.on(to, 0);
+  const seenAt = (part: number): readonly number[] =>
+    lightsOf(way.on(to, WAY * part) as Shot).map(({ ink }) => ink & 255);
+  const [early, late] = [seenAt(0.2), seenAt(0.8)];
+  expect([early.length, late.length]).toEqual([2, 5]);
+  expect(Math.min(...early, ...late)).toBeGreaterThan(100);
+  expect(seenAt(0.5)).toEqual([]);
+  // One that comes or goes is with its box, wherever that is on its way.
+  const bare = new Way(shoot(page, PAPER_SKIN));
+  bare.on(to, 0);
+  expect(lightsOf(bare.on(to, WAY * 0.2) as Shot)).toEqual([]);
+  expect(lightsOf(bare.on(to, WAY * 0.9) as Shot)).toHaveLength(5);
 });

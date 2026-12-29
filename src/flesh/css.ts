@@ -3,7 +3,8 @@
 import { isUsed } from "#bones/tree";
 import type { Css } from "#engine/flesh";
 import { canBePressed, type Cell, hasOffInk, isFace, isScroller } from "#engine/page";
-import { flatOf, seenOf } from "#flesh/numbers";
+import { flatOf } from "#flesh/numbers";
+import { seenOf } from "#skin/mix";
 import {
   type Color,
   type Full,

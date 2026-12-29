@@ -9,15 +9,17 @@ import { TIE } from "#engine/places";
 /** A kind has four bits. So this is what a painter adds to it for a dotted edge. */
 export const GAPS = 16;
 
+/** Four floats, two whole numbers with a sign, or a color. */
+export type Holds = "floats" | "halves" | "color";
 /** What a painter runs on the graphics card. */
 export interface Program {
   readonly vertex: string;
   readonly fragment: string;
   /**
-   * More that it reads for each shape, from the seventh input on: at which byte, and whether that's a color or two
-   * numbers. A shape has 40 bytes, so everything from there on belongs to the one behind it.
+   * More that it reads for each shape, from the seventh input on: at which byte, and what that is. A shape has 40 bytes, so
+   * everything from there on belongs to the one behind it.
    */
-  readonly inputs?: readonly (readonly [byte: number, isColor: boolean])[];
+  readonly inputs?: readonly (readonly [byte: number, holds: Holds])[];
   /** It also draws everything that this one does. So whoever has it needn't wait for the other one. */
   readonly covers?: Program;
 }

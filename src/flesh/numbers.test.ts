@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { Shapes } from "#engine/shape";
+import { MORE, Shapes } from "#engine/shape";
 import {
   canSee,
   flatOf,
@@ -7,8 +7,6 @@ import {
   groundOf,
   kindOf,
   mix,
-  mixColor,
-  MORE,
   type Numbers,
   numbersOf,
   put,
@@ -17,6 +15,7 @@ import {
   SHADE,
   THICK,
 } from "#flesh/numbers";
+import { mixColor } from "#skin/mix";
 import type { Settled } from "#skin/skin";
 
 const NOTHING = { far: 0, soft: 0, ink: 0 };

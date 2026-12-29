@@ -20,8 +20,16 @@ export const CROSSED = 2;
 export const SOFT = 3;
 /** A box full of dots. Only a board has those. */
 export const DOTS = 4;
+/** It draws nothing. What the shape before it still has to say stands here. */
+export const MORE = 6;
+/** From here on, a shape is light or glass, and has a program of its own (src/engine/light-shader.ts). This goes from point to point. */
+export const BEAM = 10;
+/** It lies between two edges. One reaches from its first two points to those of the shape behind it. */
+export const SHEET = 11;
+/** A piece of a line, which knows the points before and after it. */
+export const LINK = 12;
 /** Corners and edges are kept in sixteenths of a pixel. */
-const PARTS = 16;
+export const PARTS = 16;
 /** With this bit in its line, the edge of a box has gaps. It's free, because no edge is 2,048 pixels thick. */
 export const DOTTED = 0x8000;
 /** With this bit in its thickness, a shape only stands on the edge of a box, as its name does. */
@@ -85,6 +93,8 @@ export interface Mask {
   readonly isOnWhite?: boolean;
 }
 
+/** A point in pixels of the page. */
+export type Point = readonly [x: number, y: number];
 /** A list of shapes that grows. Both views look at the same memory. */
 export class Shapes {
   floats: Float32Array;
@@ -183,6 +193,25 @@ export class Shapes {
     this.words = new Uint32Array(memory);
     this.words.set(before);
   }
+}
+/**
+ * Where the shapes end that one program draws in one go, from this one on, and whether that's light. What belongs to the
+ * shape before it goes along with that.
+ */
+export function runAt(
+  { words, count }: Shapes,
+  from: number,
+): readonly [to: number, isLight: boolean] {
+  const kindAt = (shape: number): number => ((words[shape * SHAPE + 5] ?? 0) >>> 16) & 15;
+  const isLight = kindAt(from) >= BEAM;
+  let to = from + 1;
+  for (; to < count; to++) {
+    const kind = kindAt(to);
+    if (kind !== MORE && kind >= BEAM !== isLight) {
+      break;
+    }
+  }
+  return [to, isLight];
 }
 const kindOf = ({ isCrossed, isSoft }: Paint): number =>
   isSoft ? SOFT : isCrossed ? CROSSED : BOX;

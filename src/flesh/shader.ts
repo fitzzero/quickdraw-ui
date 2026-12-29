@@ -3,8 +3,8 @@
 // graphics card goes over each pixel once. A painter in software goes through the whole program for every pixel,
 // whatever it is. So this says each thing once, for all kinds.
 import { CLIP, CROSS, GAPS, HEAD, type Program, vertexWith } from "#engine/shader";
-import { PICTURE, SHAPE } from "#engine/shape";
-import { ENDS, FADED, GROUND, MORE, RICH, SHADE } from "#flesh/numbers";
+import { MORE, PICTURE, SHAPE } from "#engine/shape";
+import { ENDS, FADED, GROUND, RICH, SHADE } from "#flesh/numbers";
 
 /** From here on, a shape's numbers belong to the one behind it, which holds the rest of a box. */
 const NEXT = SHAPE * 4;
@@ -166,12 +166,12 @@ export const PROGRAM: Program = {
   vertex: VERTEX,
   fragment: FRAGMENT,
   inputs: [
-    [NEXT, true],
-    [NEXT + 4, true],
-    [NEXT + 8, true],
-    [NEXT + 12, true],
-    [NEXT + 16, false],
-    [NEXT + 24, false],
-    [NEXT + 28, true],
+    [NEXT, "color"],
+    [NEXT + 4, "color"],
+    [NEXT + 8, "color"],
+    [NEXT + 12, "color"],
+    [NEXT + 16, "halves"],
+    [NEXT + 24, "halves"],
+    [NEXT + 28, "color"],
   ],
 };

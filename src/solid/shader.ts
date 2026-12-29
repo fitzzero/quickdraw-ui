@@ -2,8 +2,8 @@
 // pieces in place of others. What is the same for a whole thing is only worked out for its corners, and never for each
 // pixel. And whatever is thick is still one shape, so a graphics card goes over each pixel once.
 import type { Program } from "#engine/shader";
-import { PICTURE, SHAPE } from "#engine/shape";
-import { FADED, MORE, RICH, SHADE, STANDS } from "#flesh/numbers";
+import { MORE, PICTURE, SHAPE } from "#engine/shape";
+import { FADED, RICH, SHADE, STANDS } from "#flesh/numbers";
 import { PROGRAM as FLAT } from "#flesh/shader";
 
 /** This text, with each second piece in place of the first one. All of them have to be in there. */
@@ -148,6 +148,6 @@ const FRAGMENT = rewrite(FLAT.fragment, [
 export const PROGRAM: Program = {
   vertex: VERTEX,
   fragment: FRAGMENT,
-  inputs: [...(FLAT.inputs ?? []), [(SHAPE + STANDS) * 4, false]],
+  inputs: [...(FLAT.inputs ?? []), [(SHAPE + STANDS) * 4, "halves"]],
   covers: FLAT,
 };
