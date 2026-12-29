@@ -3,7 +3,7 @@
 // instead (`isSmall` in place.ts, for both layouts). A size, `rest` or a place says otherwise. The twin's CSS
 // says the same, and a test holds the two together. This file knows no browser. How big words are,
 // it asks. Where a menu stands that belongs to a button, beside.ts says.
-import { isPicture, type Sits, type Way } from "#bones/place";
+import type { Sits, Way } from "#bones/place";
 import {
   type Home,
   homesOf,
@@ -18,16 +18,36 @@ import {
 } from "#engine/beside";
 import type { Part } from "#engine/given";
 import {
+  cellAt,
+  gapsIn,
+  gapsOf,
+  givenSize,
+  isRest,
+  type Line,
+  most,
+  NEW,
+  type Node,
+  padsOf,
+  slimmest,
+  sum,
+  takesRest,
+  within,
+} from "#engine/laying";
+import {
   type Cell,
   type Cells,
   isBlock,
   isHanging,
-  isHollow,
   isLifted,
   isScroller,
   leastOf,
+  showsWords,
 } from "#engine/page";
+import { further, lineHigh, linesIn, rowHigh } from "#engine/row";
 import type { Rect } from "#engine/shape";
+import { heightsOf, shareOut } from "#engine/shares";
+
+export { further } from "#engine/row";
 
 /** What layout can't know by itself. On the web the twin answers, on iOS CoreText. */
 export interface Ruler {
@@ -93,14 +113,16 @@ export function layOut(
 }
 /**
  * The same for one row of a long list, which is the box `at` of a part. The page doesn't need that. So it's
- * enough to do it for the rows that somebody sees.
+ * enough to do it for the rows that somebody sees. All of them are equally high, whatever is in them.
  */
 export function layOutRow(row: Part, ruler: Ruler, { list, w }: Part, at: number): void {
   const [layout, wide] = [new Layout(ruler), w[at] ?? 0];
-  const node = layout.rowOf(row, cellAt(list, at));
+  const around = cellAt(list, at);
+  const node = layout.rowOf(row, around);
   layout.widen(node, layout.widthAcross(node, wide));
   row.left = shift(node.cell.sits[0], wide - node.wide);
-  layout.place(node, 0, 0, layout.need(node), true);
+  layout.need(node);
+  layout.place(node, 0, 0, (around.pitch ?? 0) - around.look.gap, true);
 }
 /**
  * The same only for what stands at another box, such as an open menu. When its button is scrolled, it goes along, and
@@ -110,60 +132,11 @@ export function layOutStanding(part: Part, ruler: Ruler): void {
   new Layout(ruler).placeStanding(part);
 }
 
-/** A box that is there right now, with those in it. Rows are boxes like any other. */
-interface Node {
-  readonly part: Part;
-  readonly cell: Cell;
-  /** The one it stands in, which for a row is its list. */
-  readonly around: Cell | undefined;
-  kids: readonly Node[];
-  /** A row in which nothing has changed since the last time. Nobody has read the boxes in it yet. */
-  last: Known | undefined;
-  /** How high all rows of a long list are together. They aren't among the kids. */
-  readonly total: number | undefined;
-  /**
-   * Where it goes along the way of the one around it. A box in the middle or at the end takes
-   * everything behind it along, also while it isn't there. So nothing jumps when it comes.
-   */
-  readonly side: Sits;
-  natural: number | undefined;
-  wide: number;
-  needed: number;
-  high: number;
-}
-/** What nobody knows about a box before it's laid out. */
-const NEW = { last: undefined, natural: undefined, wide: 0, needed: 0, high: 0 } as const;
-
-const cellAt = ({ cells }: Cells, at: number): Cell => cells[at] as Cell;
-const within = (least: number, size: number, most: number): number =>
-  Math.min(most, Math.max(least, size));
-const sum = (list: readonly number[]): number => list.reduce((all, one) => all + one, 0);
-const most = (list: readonly number[]): number => list.reduce((all, one) => Math.max(all, one), 0);
-/** Browsers count in 64ths of a pixel, and so does this. Then sums are the same to the last digit. */
-const fine = (size: number): number => Math.floor(size * 64 + 0.001) / 64;
-
-const padsOf = ({ look }: Cell, way: Way): number =>
-  way === 0 ? look.padX * 2 + look.lead : look.padY * 2;
-/** No box gets smaller than its padding, unless that stands one step further in. */
-const slimmest = (cell: Cell, way: Way): number => (isHollow(cell) ? 0 : padsOf(cell, way));
-/** The size that the drawing gives it, but no less than its padding. */
-const givenSize = (cell: Cell, way: Way): number => Math.max(cell.size[way], slimmest(cell, way));
-const gapsOf = ({ cell, kids }: Node): number => cell.look.gap * Math.max(0, kids.length - 1);
-const isRest = ({ cell: { box } }: Node): boolean => box.rest === true;
-const takesRest = ({ cell, around }: Node, way: Way): boolean =>
-  cell.box.rest === true && !isLifted(cell) && around?.along === way;
-/**
- * Whether it shows words of its own. Those of a field say nothing about its size: somebody types them. And a picture's are
- * only heard.
- */
-const says = ({ part, cell: { at, box, holds, rows } }: Node): boolean =>
-  !rows && !holds && box.kind !== "field" && !isPicture(box.kind) && part.words[at] !== "";
+/** Whether its own words say how large it is. */
+const says = ({ part, cell }: Node): boolean => showsWords(cell) && part.words[cell.at] !== "";
 
 /** Whether its height comes from outside, whatever is inside of it. A list never has one of its own. */
 const isHeld = ({ cell }: Node): boolean => (cell.isShared && !cell.rows) || cell.size[1] >= 0;
-
-export const further = (one: Sits, other: Sits): Sits =>
-  [one, other].includes("end") ? "end" : [one, other].includes("middle") ? "middle" : "start";
 
 class Layout {
   private readonly ruler: Ruler;
@@ -259,8 +232,10 @@ class Layout {
   }
   widthAcross(node: Node, room: number): number {
     const { cell } = node;
-    const isOwn = cell.size[0] >= 0 || cell.sits[0] !== "fill";
-    return across(cell, 0, room, isOwn ? this.natural(node) : 0);
+    const { size, sits, over } = cell;
+    const isOwn = size[0] >= 0 || sits[0] !== "fill";
+    const limit = over && size[0] >= 0 ? Math.max(over.drawn, room - over.free) : room;
+    return across(cell, 0, Math.min(room, limit), isOwn ? this.natural(node) : 0);
   }
   widen(node: Node, wide: number): void {
     node.wide = wide;
@@ -276,18 +251,43 @@ class Layout {
       }
       return;
     }
-    let left = room - gapsOf(node);
+    if (cell.wraps) {
+      node.lines = linesIn(node, room, (kid) => this.widthIn(cell, kid, room));
+      node.lines.forEach((line) => this.widenLine(node, line.kids, room));
+    } else {
+      this.widenLine(node, kids, room);
+    }
+  }
+  /** What stands beside each other in a row. */
+  private widenLine({ cell }: Node, kids: readonly Node[], room: number): void {
+    let left = room - gapsIn(cell, kids);
     for (const kid of kids.filter((one) => !isRest(one))) {
-      this.widen(kid, this.natural(kid));
+      this.widen(kid, this.widthIn(cell, kid, room));
       left -= kid.wide;
     }
     const rests = kids.filter(isRest);
-    const share = fine(Math.max(0, left) / Math.max(1, rests.length));
-    for (const kid of rests) {
-      this.widen(kid, Math.max(share, slimmest(kid.cell, 0)));
+    const shares = shareOut(
+      left,
+      rests.map(({ cell: { wants = 0 } }) => Math.min(room, wants)),
+    );
+    for (const [k, kid] of rests.entries()) {
+      this.widen(kid, Math.max(shares[k] ?? 0, slimmest(kid.cell, 0)));
     }
   }
-
+  /**
+   * How wide a box is in a row before anything takes the rest. Where the row wraps, it's never wider than all of it, unless
+   * its look says that it always is.
+   */
+  private widthIn({ wraps }: Cell, kid: Node, room: number): number {
+    const { cell } = kid;
+    if (isRest(kid)) {
+      return Math.max(slimmest(cell, 0), Math.min(room, cell.wants ?? 0));
+    }
+    const own = this.natural(kid);
+    // A look says how wide a field is, and no other box gets smaller than what it says.
+    const least = Math.max(slimmest(cell, 0), cell.box.kind === "field" ? 0 : leastOf(cell, 0));
+    return wraps ? Math.max(least, Math.min(room, own)) : own;
+  }
   // --- then how high each box is by itself, from the inside out
 
   need(node: Node): number {
@@ -296,11 +296,12 @@ class Layout {
   private neededBy(node: Node): number {
     const { cell, kids, total } = node;
     const sizes = kids.map((kid) => this.need(kid));
-    const inside = total ?? (cell.along === 1 ? sum(sizes) + gapsOf(node) : most(sizes));
+    const inside = total ?? (cell.along === 1 ? sum(sizes) + gapsOf(node) : rowHigh(node));
     const needed = cell.look.padY * 2 + this.wordsHigh(node) + inside;
-    const isOpen = cell.rows !== undefined || takesRest(node, 1) || (isLifted(cell) && cell.holds);
+    const isRestDown = takesRest(node, 1);
+    const isOpen = cell.rows !== undefined || isRestDown || (isLifted(cell) && cell.holds);
     return isOpen
-      ? needed
+      ? Math.max(needed, isRestDown ? (cell.wants ?? 0) : 0)
       : cell.size[1] >= 0
         ? givenSize(cell, 1)
         : Math.max(leastOf(cell, 1), needed);
@@ -346,24 +347,41 @@ class Layout {
   }
   /** The boxes of a row. */
   private placeAcross(node: Node, isSet: boolean): void {
-    const { cell, kids, wide, high } = node;
-    const { padX, padY, gap } = cell.look;
+    const { cell, kids, lines, high } = node;
+    const { padY, gap } = cell.look;
     const isAcross = cell.box.scrolls !== undefined;
-    const inner = !isScroller(cell) || isAcross ? 0 : most(kids.map((kid) => kid.high));
+    const inner = !isScroller(cell) || isAcross ? 0 : rowHigh(node);
     const room = Math.max(inner, high - padY * 2);
-    const rest = wide - this.sidesOf(cell) - sum(kids.map((kid) => kid.wide)) - gapsOf(node);
+    if (!cell.wraps) {
+      const line = { kids: [...kids], sides: kids.map(({ side }) => side) };
+      // What scrolls sideways is as high as its room, and so it holds back what is in it.
+      this.placeLine(node, line, padY, room, isSet || isAcross);
+      return;
+    }
+    const spare = Math.max(0, room - rowHigh(node)) / Math.max(1, lines.length);
+    let top = padY;
+    for (const line of lines) {
+      const own = lineHigh(line) + spare;
+      this.placeLine(node, line, top, own, false);
+      top += own + gap;
+    }
+  }
+  /** What stands beside each other in a row. */
+  private placeLine(node: Node, line: Line, top: number, room: number, isSet: boolean): void {
+    const { cell, wide } = node;
+    const { kids, sides } = line;
+    const { padX, gap } = cell.look;
+    const rest = wide - this.sidesOf(cell) - sum(kids.map((kid) => kid.wide)) - gapsIn(cell, kids);
     const spare = kids.some(isRest) ? 0 : Math.max(0, rest);
     let left = padX + before(cell, rest);
-    for (const kid of kids) {
+    for (const [k, kid] of kids.entries()) {
       const { sits } = kid.cell;
-      // What scrolls sideways is as high as its room, and so it holds back what is in it.
-      const own = across(kid.cell, 1, room, kid.high, isSet || isAcross);
-      const top = padY + shift(sits[1], room - own);
+      const own = across(kid.cell, 1, room, kid.high, isSet && !kid.cell.grows);
       this.put(
         node,
         kid,
-        left + shift(kid.side, spare),
-        top,
+        left + shift(sides[k] ?? "start", spare),
+        top + shift(sits[1], room - own),
         own,
         isHeld(kid) || sits[1] === "fill",
       );
@@ -496,88 +514,3 @@ function across(cell: Cell, way: Way, room: number, own: number, isSet = true): 
   const least = Math.max(cell.rows ? 0 : leastOf(cell, way), slimmest(cell, way));
   return Math.max(least, cell.sits[way] === "fill" ? room : Math.min(limit, own));
 }
-const takesShare = (kid: Node): boolean => isRest(kid) || kid.cell.shrinks;
-const leastHigh = ({ cell }: Node): number =>
-  Math.max(cell.box.rest ? 0 : leastOf(cell, 1), slimmest(cell, 1));
-
-/**
- * How high the boxes of a column get. Those that take the rest get equal shares where the height
- * comes from outside. When there is too little room, what scrolls gives up equal shares as well.
- */
-function heightsOf(node: Node, isEqual: boolean): readonly number[] {
-  const { cell, kids, high } = node;
-  if (!kids.some(takesShare)) {
-    return kids.map((kid) => kid.high);
-  }
-  const leasts = kids.map((kid) => (takesShare(kid) ? leastHigh(kid) : kid.high));
-  const goal = high - cell.look.padY * 2 - gapsOf(node);
-  const rests = kids.filter(isRest);
-  if (rests.length > 0 && !isEqual) {
-    const taken = sum(kids.map((kid) => kid.high));
-    const left = isScroller(cell) ? Math.max(0, goal - taken) : goal - taken;
-    const share = fine(Math.max(0, left) / rests.length);
-    if (left >= 0) {
-      return kids.map((kid, k) =>
-        isRest(kid) ? Math.max(leasts[k] ?? 0, kid.high + share) : kid.high,
-      );
-    }
-  }
-  const settled =
-    isEqual && rests.length > 0 ? growEqual(kids, leasts, goal) : kids.map((k) => k.high);
-  return !isScroller(cell) && sum(settled) > goal
-    ? shrinkSome(kids, settled, leasts, goal)
-    : settled;
-}
-function settleShares(
-  sizes: number[],
-  leasts: readonly number[],
-  free: Set<number>,
-  step: () => (k: number) => number,
-): readonly number[] {
-  while (free.size > 0) {
-    const next = step();
-    const frozen = [...free].filter((k) => next(k) < (leasts[k] ?? 0));
-    if (frozen.length === 0) {
-      for (const k of free) {
-        sizes[k] = next(k);
-      }
-      break;
-    }
-    for (const k of frozen) {
-      sizes[k] = leasts[k] ?? 0;
-      free.delete(k);
-    }
-  }
-  return sizes;
-}
-const growEqual = (
-  kids: readonly Node[],
-  leasts: readonly number[],
-  goal: number,
-): readonly number[] => {
-  const sizes = kids.map((kid) => (isRest(kid) ? 0 : kid.high));
-  const free = new Set(kids.flatMap((kid, k) => (isRest(kid) ? [k] : [])));
-  return settleShares(sizes, leasts, free, () => {
-    const share = fine(Math.max(0, goal - sum(sizes)) / free.size);
-    return () => share;
-  });
-};
-const innerPad = ({ cell }: Node): number => (isHollow(cell) ? 0 : cell.look.padY * 2);
-const shrinkSome = (
-  kids: readonly Node[],
-  start: readonly number[],
-  leasts: readonly number[],
-  goal: number,
-): readonly number[] => {
-  const sizes = [...start];
-  const bases = start.map((size, k) => Math.max(0, size - innerPad(kids[k] as Node)));
-  const free = new Set(
-    kids.flatMap((kid, k) => (takesShare(kid) && (sizes[k] ?? 0) > (leasts[k] ?? 0) ? [k] : [])),
-  );
-  return settleShares(sizes, leasts, free, () => {
-    const deficit = Math.max(0, sum(sizes) - goal);
-    const total = sum([...free].map((k) => bases[k] ?? 0));
-    const weight = total > 0 ? total : free.size;
-    return (k) => (start[k] ?? 0) - (deficit * (total > 0 ? (bases[k] ?? 0) : 1)) / weight;
-  });
-};

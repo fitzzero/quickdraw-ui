@@ -1,7 +1,7 @@
 // Do the browser and our engine make the same page of a drawing, on this device? First with numbers: both
 // lay out random screens. Then for the eye: every drawing as a page that blinks between the two.
 import { type Drawing, each, fill, type Fill, type Filled } from "@fitzzero/quickdraw-ui/draw";
-import { bones } from "@fitzzero/quickdraw-ui/skin";
+import { bones, larger } from "@fitzzero/quickdraw-ui/skin";
 import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
 import { type Picked, sample } from "#twin/sample";
 import Chats from "../chats/drawing";
@@ -31,6 +31,8 @@ const SCREENS = Number(wanted.get("screens") ?? 2000);
 /** How many of them have a menu at one of their boxes, each in five windows: `?screens=0&menus=200`. */
 const MENUS = Number(wanted.get("menus") ?? 200);
 const FROM = Number(wanted.get("from") ?? 1);
+/** For somebody who has set letters that are so many times as large: `?letters=2`. */
+const LETTERS = Number(wanted.get("letters") ?? 1);
 /** So long at a time. In between, the browser can draw and scroll. */
 const TURN = 40;
 
@@ -104,7 +106,7 @@ function count(): void {
   // Laid out, but never drawn and out of the way.
   place.style.cssText = "position:fixed;left:0;top:0;visibility:hidden;pointer-events:none";
   document.body.append(place);
-  const steps = work(new Comparison(place, bones));
+  const steps = work(new Comparison(place, larger(bones, LETTERS)));
   const go = (): void => {
     const until = performance.now() + TURN;
     let isDone = false;

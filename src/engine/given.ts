@@ -55,6 +55,11 @@ export interface Part {
   /** The words of these boxes have a color from code. */
   inks?: Map<number, Color>;
 }
+/** A box, by the part that it's in and its number there. */
+export interface Spot {
+  readonly part: Part;
+  readonly at: number;
+}
 export const newPart = (list: Cells): Part => ({
   list,
   values: undefined,
@@ -176,6 +181,7 @@ export interface Hands {
   readonly onEscape?: () => void;
   readonly onLeave?: () => void;
   readonly on?: boolean;
+  readonly called?: string;
   readonly onToggle?: Toggle["onToggle"];
   readonly onClose?: Press;
 }

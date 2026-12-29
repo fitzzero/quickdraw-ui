@@ -12,7 +12,7 @@ import { type Flag, Standing } from "#scene/tower";
 import type { Color } from "#skin/skin";
 
 /** What its boxes are called in the drawing, unless an app says something else. */
-const NAMES = { thing: "Thing", plot: "Plot" } as const;
+export const NAMES = { thing: "Thing", plot: "Plot" } as const;
 /** So many towers have a name while nobody points at any. */
 const USUAL = 4;
 /** A tower that has a name keeps it until another one is so much higher. */

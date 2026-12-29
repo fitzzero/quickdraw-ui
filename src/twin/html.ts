@@ -1,9 +1,10 @@
 // A page as HTML, laid out by the browser: the twin. Every box of the drawing has its element,
 // always. One that isn't there right now is hidden. This file only writes text and knows no
 // browser, so a build or a server can use it too.
-import type { Sits } from "#bones/place";
+import { isPicture, type Sits } from "#bones/place";
 import { isUsed, type Kind } from "#bones/tree";
 import { faceOf, letterIn } from "#engine/face";
+import { heardName, isMute, isPlainName, isSpoken, isToldInside } from "#engine/heard";
 import { isLong } from "#engine/list";
 import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf, typedIn } from "#engine/given";
 import { hasBox } from "#engine/part";
@@ -83,8 +84,11 @@ const isInLifted = (cells: readonly Cell[], cell: Cell): boolean => {
   return isLifted(cell) || (around !== undefined && isInLifted(cells, around));
 };
 const isTitle = ({ box, holds }: Cell): boolean => box.kind === "title" && !holds;
-/** One that somebody can press is a button for whoever listens, and no title. */
-const isHeard = (part: Part, cell: Cell): boolean => saidOf(part, cell)["role"] === undefined;
+/** One that somebody can press is a button for whoever listens, and no title. And of one with only a sign, nobody hears. */
+function isHeard(part: Part, cell: Cell): boolean {
+  const { role, "aria-hidden": hidden } = saidOf(part, cell);
+  return role === undefined && hidden === undefined;
+}
 /** The first title that is there right now, but for those in what lies on top. Rows are parts of their own. */
 function mainTitleOf(part: Part): Cell | undefined {
   const { cells } = part.list;
@@ -282,7 +286,7 @@ export function imageOf(part: Part, cell: Cell): Attributes | undefined {
   return src === undefined
     ? undefined
     : {
-        alt: says,
+        alt: says === "" ? says : heardName(part, cell),
         // The engine can only draw what its server lets it read. And with this, both ask for the same.
         crossorigin: "anonymous",
         "data-fit": isWhole ? "whole" : undefined,
@@ -295,7 +299,8 @@ function wrap(cell: Cell, inside: string): string {
     if (!cell.box.scrolls) {
       return `<div class="w"><div class="in">${inside}</div></div>`;
     }
-    const about = written({ role: "group", "aria-label": cell.box.name });
+    const { name } = cell.box;
+    const about = isPlainName(name) ? "" : written({ role: "group", "aria-label": name });
     return `<div class="v"${about}><div class="in">${inside}</div></div>`;
   }
   if (!cell.isShared || (!cell.holds && cell.box.kind === "field")) {
@@ -348,7 +353,7 @@ function spacersOf(list: Cells, cell: Cell): ReadonlySet<number> {
 /** What a dialog is called: by the first title in it, or else by its name in the drawing. */
 export function labelOf({ list, words }: Part, dialog: Cell): string {
   const inside = list.cells.slice(dialog.at, dialog.end);
-  const title = inside.find(({ at, box }) => box.kind === "title" && words[at] !== "");
+  const title = inside.find(({ at, box }) => box.kind === "title" && isSpoken(words[at]));
   return (title && words[title.at]) ?? dialog.box.name;
 }
 
@@ -383,9 +388,10 @@ function attributesOf(tag: string, part: Part, cell: Cell): Attributes {
 }
 /** By this, a button names its menu. */
 const idOf = (id: number): string => `qd-${id}`;
-/** What a list is called for whoever can't see it. */
+/** What a list is called for whoever can't see it. One of which nobody can hear anything isn't there for them. */
 export const listNameOf = (part: Part, cell: Cell): Attributes => ({
   "aria-label": itemsOf(part, cell)?.says ?? cell.box.name,
+  "aria-hidden": isMute(part, cell) ? "true" : undefined,
 });
 /** A long list begins with its first rows, and with room for all others. So its scroll bar is right at once. */
 function listOf(part: Part, cell: Cell): Attributes {
@@ -416,27 +422,26 @@ const valueOf = ({ given }: Part, cell: Cell): Attributes => ({
   value: typedIn(cell, given[cell.at]) || undefined,
 });
 
+/** Whether any of that can change while the page runs. Of a picture, one hears nothing when its name stands beside it. */
+export const canChange = ({ needed, box }: Cell): boolean =>
+  needed !== undefined || isPicture(box.kind);
 /**
  * What an element says about its box beside the words, as far as code can change it. For a field
  * that's the input, wherever it stands.
  */
 export function saidOf(part: Part, cell: Cell): Attributes {
-  const { given, words } = part;
   const { at, box, holds } = cell;
-  const says = words[at] ?? "";
-  // Without words, the name of the box is better than nothing for whoever can't see it.
-  const name = says.trim() === "" ? box.name : says;
-  return isUsed(box.kind)
-    ? {
-        ...usedOf(part, cell, name),
-        ...labelIf(box.kind === "field" || holds || name !== says, name),
-      }
-    : pressOf(
-        part,
-        cell,
-        typeof handsOf(given[at]).onPress === "function",
-        says === "" ? undefined : says,
-      );
+  const [says = "", name] = [part.words[at], heardName(part, cell)];
+  if (!isUsed(box.kind)) {
+    return pressOf(part, cell, says, name);
+  }
+  // Without words, the name of the box is better than nothing in a field, also for whoever sees it.
+  const hint = says.trim() === "" ? box.name : says;
+  const isTold = holds ? name === box.name && isToldInside(part, cell) : name === says;
+  return {
+    ...usedOf(part, cell, hint, name),
+    ...labelIf(box.kind === "field" || !isTold, name),
+  };
 }
 /** Whether the menu of a button is open, and which one that is. The drawing says that it belongs to it. */
 function menuOf({ isThere, open }: Part, { menus }: Cell): Attributes {
@@ -450,7 +455,7 @@ function menuOf({ isThere, open }: Part, { menus }: Cell): Attributes {
     : {};
 }
 /** What somebody can use says how it is right now, too. */
-function usedOf(part: Part, cell: Cell, name: string): Attributes {
+function usedOf(part: Part, cell: Cell, hint: string, name: string): Attributes {
   const given = part.given[cell.at];
   const { onEnter, onType, to = "" } = handsOf(given);
   const isTurned = isOn(cell, given);
@@ -459,7 +464,7 @@ function usedOf(part: Part, cell: Cell, name: string): Attributes {
     case "field":
       return {
         // One that grows is one line high while it's empty, and Safari would end a line where the words do.
-        placeholder: cell.upTo === undefined ? name : name.replaceAll(/\s+/g, " "),
+        placeholder: cell.upTo === undefined ? hint : hint.replaceAll(/\s+/g, " "),
         "aria-label": name,
         // On a phone, some keyboards would only go on to the next field.
         enterkeyhint: onEnter && "go",
@@ -493,38 +498,38 @@ const labelIf = (is: boolean, name: string): Attributes => ({
   "aria-label": is ? name : undefined,
 });
 /** What somebody drew as a picture, or as a solid thing. No words stand in there. */
-const isDrawn = ({ box, holds }: Cell): boolean =>
-  !holds && (box.kind === "picture" || box.kind === "model");
+const isDrawn = ({ box, holds }: Cell): boolean => !holds && isPicture(box.kind);
 /** Whether its element says that it's a picture. One that code gives has another element in there for that. */
 function isShown(part: Part, cell: Cell, says: string | undefined): boolean {
   const face = faceOf(part, cell);
   return face ? face.src === undefined && says !== undefined : isDrawn(cell);
 }
-/** Whether somebody uses what code draws there by keys of its own, or it hears of a finger. */
-function heardOf(part: Part, cell: Cell): Attributes {
-  const { isUsed: isTaken, isPointed } = sketchOf(part, cell) ?? {};
-  return { "data-used": mark(isTaken === true), "data-pointed": mark(isPointed === true) };
-}
-/** Whether a box can be pressed that is no button. */
-function pressOf(part: Part, cell: Cell, canPress: boolean, says: string | undefined): Attributes {
-  const { box, holds, holdsUsed, up } = cell;
-  const isPicture = isShown(part, cell, says);
-  const isNameless = !holds && (says === undefined || isDrawn(cell));
-  const label = labelIf(isPicture || (canPress && isNameless), says ?? box.name);
-  const heard = heardOf(part, cell);
-  if (heard["data-used"] !== undefined) {
-    // What somebody uses by its own keys is no picture, and what stands in it can be read.
-    return { ...label, ...heard, role: "group", tabindex: "0" };
-  }
+/** Whether a box can be pressed that is no button, and what somebody hears of any other one beside its words. */
+function pressOf(part: Part, cell: Cell, says: string, name: string): Attributes {
+  const { at, holds, holdsUsed, up } = cell;
+  const canPress = typeof handsOf(part.given[at]).onPress === "function";
+  const isSilent = isMute(part, cell);
+  const isImage = !isSilent && isShown(part, cell, says === "" ? undefined : says);
+  const isTold = holds ? isToldInside(part, cell) : !isDrawn(cell) && name === says;
   // Nobody would find a button inside of a button.
   const isButton = canPress && !holdsUsed;
   return {
-    ...label,
-    role: isButton ? "button" : isPicture ? "img" : undefined,
+    ...labelIf(isImage || (isButton && !isTold), name),
+    role: isButton ? "button" : isImage ? "img" : undefined,
+    "aria-hidden": isSilent ? "true" : undefined,
     ...(cell.menus && (isButton ? menuOf(part, cell) : NO_MENU)),
     // Of all rows, Tab goes to one, and the player says which.
     tabindex: canPress ? (up < 0 ? "-1" : "0") : undefined,
     "data-press": mark(canPress),
-    ...heard,
+    ...sketchedIn(part, cell, name),
   };
+}
+/**
+ * Whether somebody uses what code draws there, or it hears of a finger. What they use by its own keys is no picture, and what
+ * stands in it can be read.
+ */
+function sketchedIn(part: Part, cell: Cell, name: string): Attributes {
+  const { isUsed: isTaken = false, isPointed = false } = sketchOf(part, cell) ?? {};
+  const about = { "data-used": mark(isTaken), "data-pointed": mark(isPointed) };
+  return isTaken ? { ...about, role: "group", tabindex: "0", "aria-label": name } : about;
 }

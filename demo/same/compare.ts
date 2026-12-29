@@ -41,7 +41,8 @@ export class Comparison {
   /** It needs a place on a page, or the browser wouldn't lay anything out. */
   constructor(place: HTMLElement, skin: Skin) {
     this.skin = skin;
-    this.root.className = "qd";
+    // Whatever a look has turned lies flat. At an angle, one sees another size than the one that a box has.
+    this.root.className = "qd flat";
     place.append(this.sheet, this.root);
   }
   /** A page in a window of this size, as a browser shows it. */

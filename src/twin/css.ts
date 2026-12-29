@@ -6,7 +6,6 @@
 // it's as big as what is inside. In a row, a button and its like stand in the middle instead, which
 // `sits` says already. A size, `rest` or a place says otherwise. The browser follows it
 // here, and the engine follows the same rule by itself.
-import type { Sits, Way } from "#bones/place";
 import { isUsed } from "#bones/tree";
 import { letteringOf } from "#engine/face";
 import { highWith } from "#engine/lines";
@@ -19,16 +18,15 @@ import {
   isFace,
   isHanging,
   isHollow,
-  isLifted,
   isRolling,
   isScroller,
-  leastOf,
   type Page,
 } from "#engine/page";
 import { type Color, type Letters, type Off, type Skin, SWITCH } from "#skin/skin";
 import { standRules } from "#twin/beside";
 import { css } from "#twin/color";
 import { hintOf, ITSELF, offOf } from "#twin/off";
+import { placeIn } from "#twin/room";
 import { HIGH, SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
@@ -41,7 +39,7 @@ const fontOf = ({ font, size, weight, line, track, caps }: Letters): string =>
   (caps ? ";text-transform:uppercase" : "");
 
 /** Every box of a page with the one around it, and the list that it's in. The boxes of its rows too. */
-function* cellsOf(
+export function* cellsOf(
   list: Cells,
   outer?: Cell,
 ): Generator<readonly [Cell, around: Cell | undefined, list: Cells]> {
@@ -50,7 +48,7 @@ function* cellsOf(
     const around = cells[cell.up] ?? outer;
     yield [cell, around, list];
     if (cell.rows) {
-      yield* cellsOf(cell.rows, around);
+      yield* cellsOf(cell.rows, cell);
     }
   }
 }
@@ -84,7 +82,8 @@ const BASE = [
   ".qd{color:transparent;text-shadow:0 0 0 transparent}",
   ":where(.qd,.qd *){box-sizing:border-box;margin:0}",
   ":where(.qd button,.qd input,.qd textarea,.qd dialog){appearance:none;border:0;padding:0;background:none;color:inherit;font:inherit;border-radius:0;text-align:start;text-shadow:inherit}",
-  ":where(.qd input,.qd textarea)::placeholder{color:inherit;opacity:1}",
+  // Where larger letters have no room, the player gives a hint smaller ones (src/web/fields.ts).
+  ":where(.qd input,.qd textarea)::placeholder{color:inherit;opacity:1;font-size:calc(1em*var(--hint,1))}",
   // The bar only takes room while there are more lines than fit.
   ":where(.qd textarea){display:block;resize:none;overflow:hidden auto;scrollbar-width:thin;white-space:pre-wrap;overflow-wrap:anywhere}",
   // What the engine draws.
@@ -246,15 +245,17 @@ const paperRules = (me: string, cell: Cell): string => {
 };
 const viewOf = ({ box }: Cell): string => (box.scrolls ? "v" : "w");
 /** The element that the boxes or the words of a box stand in. */
-const insideOf = (me: string, cell: Cell): string =>
+export const insideOf = (me: string, cell: Cell): string =>
   isScroller(cell) ? `${me}>.${viewOf(cell)}>.in` : isHollow(cell) ? `${me}>.in` : me;
 
 /** How the boxes in it follow each other. */
-const flowOf = ({ along, look }: Cell): string[] => [
+const flowOf = (cell: Cell): string[] => [
   "display:flex",
-  `flex-direction:${along === 0 ? "row" : "column"}`,
-  ...(look.gap > 0 ? [`gap:${px(look.gap)}`] : []),
+  directionOf(cell),
+  ...(cell.look.gap > 0 ? [`gap:${px(cell.look.gap)}`] : []),
 ];
+const directionOf = ({ along, wraps }: Cell): string =>
+  `flex-direction:${along === 0 ? "row" : "column"}${wraps ? ";flex-wrap:wrap" : ""}`;
 const roomOf = ({ look: { padY, padX, lead } }: Cell): string[] => [
   `padding:${px(padY)} ${px(padX)}${lead > 0 ? ` ${px(padY)} ${px(padX + lead)}` : ""}`,
 ];
@@ -332,12 +333,11 @@ function scrollerRules(
  * the others, but never over what comes after the list.
  */
 function listRules(me: string, cell: Cell, around: readonly string[]): string {
-  const { along, look } = cell;
+  const { look } = cell;
   const outside = [...around, "isolation:isolate"];
   if (!isBlock(cell)) {
-    const flow = `flex-direction:${along === 0 ? "row" : "column"}`;
     return (
-      rule(me, [...outside, "display:flex", flow, `gap:${px(look.gap)}`]) +
+      rule(me, [...outside, "display:flex", directionOf(cell), `gap:${px(look.gap)}`]) +
       rule(`${me}>.r`, ["display:contents"]) +
       // Every row is a thing of its own, as the others are by `contain`.
       rule(`${me}>.r>*`, ["isolation:isolate"]) +
@@ -356,94 +356,13 @@ function listRules(me: string, cell: Cell, around: readonly string[]): string {
       "flex-direction:column",
       "contain:layout style",
       `padding-bottom:${px(look.gap)}`,
-    ])
+    ]) +
+    // Only the rows of a long list say which one they are. There, all of them are equally high.
+    (cell.pitch !== undefined && cell.rows?.cells[0]?.grows
+      ? rule(`${me}>.r[aria-posinset]>*`, [`height:${px(cell.pitch - look.gap)}`])
+      : "")
   );
 }
-
-const SIDE: Readonly<Record<Sits, string>> = {
-  fill: "stretch",
-  start: "flex-start",
-  middle: "center",
-  end: "flex-end",
-};
-const WORDS = [
-  ["width", "min-width", "max-width"],
-  ["height", "min-height", "max-height"],
-] as const;
-/** Far more than the 1 of a spacer. */
-const REST = 1_000_000;
-
-/** How big a box is in the one around it, and where it sits there. */
-const placeIn = (cell: Cell, around: Cell): readonly string[] =>
-  cell.stands
-    ? []
-    : ([0, 1] as const).flatMap((way) =>
-        !isLifted(cell) && around.along === way ? alongRules(cell, way) : acrossRules(cell, way),
-      );
-/** A browser gives a field a width of its own, which no drawing knows about. */
-const isLoose = ({ box }: Cell, way: Way): boolean => box.kind === "field" && way === 0;
-
-function alongRules(cell: Cell, way: Way): string[] {
-  const [size, min] = WORDS[way];
-  if (cell.box.rest) {
-    // Where the field stands one step further in, it says that itself, and the box around it is as wide as its padding.
-    const width = isLoose(cell, way) && !isHollow(cell) ? ["width:0"] : [];
-    return [`flex:${REST} 1 0%`, `${min}:0`, ...width];
-  }
-  const shrinks = way === 1 && cell.shrinks;
-  const flex = shrinks ? "flex:0 1 auto" : "flex:none";
-  const given = cell.size[way];
-  if (given >= 0) {
-    return [flex, `${size}:${px(given)}`, ...(shrinks ? [`${min}:0`] : [])];
-  }
-  const least = leastOf(cell, way);
-  return [
-    flex,
-    ...(least > 0
-      ? [`${isLoose(cell, way) ? size : min}:${px(least)}`]
-      : shrinks
-        ? [`${min}:0`]
-        : []),
-  ];
-}
-function acrossRules(cell: Cell, way: Way): string[] {
-  const [, min, max] = WORDS[way];
-  const [given, sits] = [cell.size[way], cell.sits[way]];
-  const isDown = isLifted(cell) && way === 1;
-  const least = leastOf(cell, way);
-  if (given >= 0) {
-    return givenAcross(cell, way, isDown, least);
-  }
-  const width = isLoose(cell, way) ? [sits === "fill" ? "width:100%" : `width:${px(least)}`] : [];
-  const filled =
-    isDown && sits === "fill" ? ["flex:1 1 0%", ...(least > 0 ? [] : [`${min}:0`])] : [];
-  return [
-    ...(sits === "fill" ? filled : [`${max}:100%`, ...(isDown ? downRules(sits) : [])]),
-    ...width,
-    ...(least > 0 ? [`${min}:${px(least)}`] : []),
-    ...(isDown ? [] : [`align-self:${SIDE[sits]}`]),
-  ];
-}
-function givenAcross(cell: Cell, way: Way, isDown: boolean, least: number): string[] {
-  const [size, min, max] = WORDS[way];
-  const [given, sits] = [cell.size[way], cell.sits[way]];
-  if (isDown && cell.holds) {
-    return [
-      `${max}:min(${px(given)},100%)`,
-      ...(least > 0 ? [`${min}:${px(least)}`] : []),
-      ...downRules(sits),
-    ];
-  }
-  const place = isDown
-    ? downRules(sits)
-    : [`align-self:${sits === "fill" ? "flex-start" : SIDE[sits]}`];
-  return [`${size}:${px(given)}`, `${max}:100%`, ...place];
-}
-/** What lies over a box stands in a column of its own, which is as high as that box. */
-const downRules = (sits: Sits): string[] => [
-  "flex:none",
-  ...(sits === "middle" ? ["margin-block:auto"] : sits === "end" ? ["margin-top:auto"] : []),
-];
 
 // --- what a browser always draws by itself
 

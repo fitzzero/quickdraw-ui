@@ -42,7 +42,7 @@ it("has a row for each lane, a column for each time below it, and the highest va
   expect(html).toContain("<caption>Power of a day</caption>");
   // A screen reader says to which lane and to which time a number belongs.
   expect(html.match(/<th scope="row">/g)).toHaveLength(3);
-  expect(html.match(/<th scope="col">/g)).toHaveLength(9);
+  expect(html.match(/<th scope="col">/g)).toHaveLength(8);
 });
 
 it("hands over what was measured, the names of all lanes and the words around them", () => {

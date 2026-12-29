@@ -79,9 +79,13 @@ export function toldOf(by: Point | undefined): string {
   return by ? (x === 0 && y === 0 ? "" : `${x}px ${y}px`) : GONE;
 }
 export function tell(element: HTMLElement, says: string): void {
-  const { style } = element;
+  const { style, parentElement: row } = element;
   const isAway = says === GONE;
   style.translate = isAway ? "" : says;
   style.visibility = isAway ? "hidden" : "";
+  if (row?.matches(".r")) {
+    // A screen reader would count a row with nothing in it as well. But whoever had the focus in there waits in it.
+    row.setAttribute("role", isAway ? "none" : "listitem");
+  }
   element.toggleAttribute(AWAY, isAway);
 }

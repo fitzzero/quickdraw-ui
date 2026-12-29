@@ -5,7 +5,7 @@
 // A long list has only the rows around those that one sees. There, all are equally high. So a row stands
 // at its number times that, and nobody needs the others for it.
 import type { Each, Item } from "#draw/needs";
-import { newPart, type Part } from "#engine/given";
+import { newPart, type Part, take } from "#engine/given";
 import type { Cell, Cells } from "#engine/page";
 
 /**
@@ -13,9 +13,15 @@ import type { Cell, Cells } from "#engine/page";
  * finds every word in it.
  */
 export const MOST = 200;
+/**
+ * Where somebody has larger letters, each row gets as high as its words, and nobody knows that before it's there. So a list has
+ * more of them then. In a longer one, all rows are equally high again, or it would take seconds to open.
+ */
+const MANY = 1000;
+const grow = (rows?: Cells): boolean => rows?.cells[0]?.grows === true;
 /** Whether a list has only some of its rows. For that, it has to know where each would stand. */
-export const isLong = ({ pitch = 0 }: Pick<Cell, "pitch">, count: number): boolean =>
-  pitch > 0 && count > MOST;
+export const isLong = ({ pitch = 0, rows }: Pick<Cell, "pitch" | "rows">, count: number): boolean =>
+  pitch > 0 && count > (grow(rows) ? MANY : MOST);
 /** A row goes for a nearer one only when it's so much farther away. Or two of them would take turns. */
 const SLACK = 16;
 
@@ -27,8 +33,8 @@ const NOTHING: Each<unknown> = { items: undefined, row: () => undefined, shared:
 export class List {
   /** The boxes of one row. */
   cells: Cells;
-  /** From the top of one row to the top of the next, or 0 when nobody knows that before they're there. */
-  pitch: number;
+  /** From the top of one row to the top of the next, as far as the drawing says it. */
+  private step: number;
   /** The rows that exist, in their order. It stays the same array for as long as nothing in that changes. */
   rows: readonly Part[] = [];
   /** The same rows by their numbers. */
@@ -51,15 +57,19 @@ export class List {
   private readonly items = new WeakMap<Part, Item>();
   constructor(cells: Cells, pitch = 0) {
     this.cells = cells;
-    this.pitch = pitch;
+    this.step = pitch;
   }
   get isLong(): boolean {
-    return isLong(this, this.count);
+    return isLong({ pitch: this.step, rows: this.cells }, this.count);
+  }
+  /** The same, or 0 when nobody knows it before the rows are there. */
+  get pitch(): number {
+    return grow(this.cells) && !this.isLong ? 0 : this.step;
   }
 
   /** The same rows in another skin, where each may stand elsewhere. */
   wear(cells: Cells, pitch = 0): void {
-    [this.cells, this.pitch] = [cells, pitch];
+    [this.cells, this.step] = [cells, pitch];
     for (const row of this.isLong ? this.rows : []) {
       row.top = row.number * pitch;
     }
@@ -86,6 +96,18 @@ export class List {
   /** Whether the last change of the page has taken the item with this id out of here. It can stand in another list now. */
   hasLost(id: Id): boolean {
     return this.isFresh && this.numberOf(id) < 0 && this.old.some((item) => idOf(item) === id);
+  }
+
+  /** The row with this number, or where that doesn't exist, another one that nobody ever sees. It only says the same. */
+  rowAt(number: number): Part | undefined {
+    const row = this.there.get(number);
+    if (row || !(number in this.all)) {
+      return row;
+    }
+    const { row: show, shared } = this.given;
+    const unseen = newPart(this.cells);
+    take(unseen, show(this.all[number] as never, shared as never));
+    return unseen;
   }
 
   /** Takes what `each` gave. Says which rows have to run: new ones, and those that show something else. */

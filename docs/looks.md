@@ -12,7 +12,7 @@ play(element, dinner, { skin: withoutNames(bones) });
 
 - **`withoutNames(bones)`** leaves out the names of the boxes. They help while you draw, and nobody wants them in an app.
 - **`inked(ink("violet"))`** is the same in another ink. There are `bone`, `violet`, `blue`, `amber` and `green`, and `INKS` has all of them.
-- **`larger(skin, 1.5)`** is for whoever has told their device that they want larger words. What holds words grows with them.
+- **`larger(skin, 1.5)`** shows how a page looks in larger letters. Nobody needs it for whoever has set them in their browser: [`play` does that by itself](accessibility.md#larger-letters-other-colors-another-language). So all sizes in a look are meant for letters of 16 pixels.
 - **`inDark(skin)` and `inLight(skin)`** are only the one side of it, whatever the device says.
 
 ## A look of your own
