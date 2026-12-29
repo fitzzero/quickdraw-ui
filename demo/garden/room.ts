@@ -93,14 +93,18 @@ class Room {
       }
     }
   }
-  /** Nothing sticks out of the box around it, unless that scrolls or it lies on top of something. */
+  /**
+   * Nothing sticks out of the box around it, unless that scrolls or it lies on top of something. Only the place of a box counts
+   * for that: what nobody can use can lie lower, and then its side is as much shorter.
+   */
   *edges(): Generator<string> {
     for (const element of this.all("[class^=b]")) {
       const around = this.aroundOf(element);
       const isFree = element.closest(".v,.w,.o") !== around.closest(".v,.w,.o");
       if (this.isBox(element) && !isFree) {
         const [one, other] = [element.getBoundingClientRect(), around.getBoundingClientRect()];
-        const [wide, high] = [one.right - other.right, one.bottom - other.bottom];
+        const { f: low } = new DOMMatrixReadOnly(getComputedStyle(element).transform);
+        const [wide, high] = [one.right - other.right, one.bottom - low - other.bottom];
         const says = `${this.nameOf(element)} sticks out of ${this.nameOf(around)}`;
         if (wide > SLACK) {
           yield `${says} by ${px(wide)} pixels on the right`;
