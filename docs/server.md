@@ -56,11 +56,12 @@ function onHand(hand: Hand, who: Who, page: string): void {
 }
 ```
 
-- **Whoever comes gets `room.start()` first.** That's the whole board as plain data. Keep the same somewhere from time to time, with all that is in it, and begin with it after a restart.
+- **Whoever comes gets `room.start()` first.** That's the whole board as plain data. Store the same from time to time, with all that is in it, and begin with it after a restart. [`store` below](#two-versions-at-once) shows how, so that no other server's work gets lost.
 - **`room.take` looks at each stroke before it does it.** What isn't one, it refuses. So nobody has to check what comes from outside. For whoever wants to know it before that, `wrongSent(sent)` and `wrongHand(hand)` say what is wrong, or nothing.
 - **What it can't know, your server asks first:** may this person draw on this board, and is `sent.page` theirs? A page can change what it holds itself, and takes back its own strokes. So keep the name that a page has said when it came, and take nothing from that connection with another one. The same goes for the `page` of a hand.
 - **A board can get so large, and no larger:** 2,000 boxes on a page, 10,000 with all that its parts repeat, and 100,000 on all pages together. It has 500,000 letters at most: all names, words, states and addresses in the drawing, and all remarks beside it. A stroke that goes beyond that is refused, and says why. Taking something away always works.
-- **A stroke that takes longer than a second is refused as a whole,** because nobody else gets an answer from your server meanwhile. `room.patience` is that time in milliseconds, so with many boards on one server, say less: `room.patience = 200`.
+- **A stroke that takes longer than a second is refused as a whole,** because nobody else gets an answer from your server meanwhile. `room.patience` is that time in milliseconds. Don't say less than a second: on a page with 2,000 boxes, a stroke with hundreds of changes can need all of it. One with up to five changes is never late.
+- **An open board takes memory, and `room.weight` says how much,** roughly and in bytes. One with 25,000 letters takes about 1 MB, and the largest there can be about 45. What its last 400 strokes keep comes on top, mostly 1 to 10 MB. Of that, the drawings from before those strokes take 16 MB at most, and `room.memory` is that number. So add up the boards that are open. When it gets too much, store one at which nobody is, and open it again once somebody comes.
 - **`room.hold` hears what a hand does,** and gives back what the others may hear of it: nothing when it isn't one. As long as somebody types in a box, nobody can take that away. `room.leave(page)` is for whoever has gone, and a page that says nothing for four seconds lets go as well.
 - **The `Room` writes who has said something,** and no page can choose that. Only an agent's stroke can name somebody else, such as "Ada, in the chat". When it changes words that are there already, its own name stands above them.
 
@@ -69,25 +70,44 @@ function onHand(hand: Hand, who: Who, page: string): void {
 While a new version of your server starts, the old one still runs. So one of them can open a board that the other has stored, with words in it that it doesn't know. A stored board says which words it can have, and with more than it knows, a `Room` doesn't begin:
 
 ```ts
-import { NewerBoard } from "@fitzzero/quickdraw-ui/board";
+import { isNewer, NewerBoard } from "@fitzzero/quickdraw-ui/board";
 
-function open(start: Start): Room | undefined {
+let room: Room | undefined;
+
+function open(start: Start): void {
   try {
-    const own = new Room(start, Date.now);
-    own.wrong.forEach(({ line, what }) => console.warn(`Line ${line} of a board: ${what}`));
-    return own;
+    room = new Room(start, Date.now);
+    room.wrong.forEach(({ line, what }) => console.warn(`Line ${line} of a board: ${what}`));
   } catch (error) {
     if (!(error instanceof NewerBoard)) {
       throw error;
     }
-    everybody.forEach((one) => one.tell("stroke", { isNewer: true }));
-    return undefined;
+    letGo();
   }
+}
+/** A newer server has this board. So this one does nothing with it any more. */
+function letGo(): void {
+  room = undefined;
+  everybody.forEach((one) => one.tell("stroke", { isNewer: true }));
+}
+/** From time to time, and before this server stops. */
+async function store(): Promise<void> {
+  await database.transaction(async (board) => {
+    const there = await board.read();
+    if (there && isNewer(there)) {
+      letGo();
+    } else if (room) {
+      await board.write(room.start());
+    }
+  });
 }
 ```
 
-- **After a `NewerBoard`, leave that board alone:** store nothing, and take no more strokes. `{ isNewer: true }` goes to its pages in the place of the board. They say so, and keep what somebody has drawn until the newer server tells them the whole board.
-- **The same goes for a board that you have open** when a newer server has stored it meanwhile.
+- **After a `NewerBoard`, leave that board alone:** store nothing, and take no more strokes. `{ isNewer: true }` goes to its pages in the place of the board, and to whoever comes later as well. They say so, and keep what somebody has drawn until the newer server tells them the whole board.
+- **Look at what is there before you write,** in one transaction with it, as `store` does. A newer server can have stored a board while you had it open. Whoever writes over that takes out all that only the newer one knows.
+- **`send` rejects at a server that has let go of the board.** So `onStroke` throws when there is no `room`. An answer without `n` says that a stroke can't be done, and then the page throws it away.
+- **Best of all, only one server has a board open.** What the old one still takes after the new one has opened it gets lost, also when both have the same version. So let the old one store its boards and close its lines first.
+- **2026.12 doesn't look at any of this yet.** [Before your first server with 0.3 starts](versions.md#from-202612-to-03), stop all that still have it.
 - **The server goes first, then its pages.** A new server knows all that older pages say. A page that is older than its board only looks at it, and a sign says "Load this page again".
 - **`room.wrong` is what it couldn't read although the words are the right ones.** Mostly somebody has changed the text by hand. It isn't lost: `room.start()` has the board as it came in `original`, until somebody takes that out.
 

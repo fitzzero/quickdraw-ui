@@ -7,7 +7,8 @@
 - **What a server or a page doesn't know does no harm:** a field of a hand that only a newer page has is left out, and the rest counts. A page passes over what is neither a board nor a stroke nor a hand, and `change` refuses a kind of change that it doesn't know, like any other mistake.
 - **HTML that a build has written says which version did, and for which drawing.** When one of both is another one by now, `play` writes the page anew, with its style sheets.
 - **`docs/versions.md` says what you can rely on** from one version to the next.
+- **To change:** stop every server with 2026.12 before the first one with this version starts, keep a copy of your boards, and don't go back. A server with 2026.12 takes every box out of a board of this version that has an arrow or curly quotes in its name, with all that is in it, and a walk loses its steps. `docs/versions.md` has it as well.
 - **To change:** a `Room` gets its clock once, `new Room(kept, Date.now)` for `new Room(kept)`. `room.take(sent, who)` and `room.hold(hand, who, page)` take no time any more.
-- **To change:** a server catches a `NewerBoard`, stores nothing over that board, takes no more strokes for it, and sends `{ isNewer: true }` to its pages. `docs/server.md` has it in twenty lines.
+- **To change:** a server catches a `NewerBoard`, takes no more strokes for that board, and sends `{ isNewer: true }` to its pages. Before it stores one, it looks at what is there, in the same transaction: with `isNewer(there)`, it writes nothing and does the same. `docs/server.md` has all of it in thirty lines.
 - **To change:** a server stores all of `room.start()`, and hands on all of the answer: `const { stroke, ...answer } = room.take(sent, who)`. To the others it sends the hand that `room.hold` gives back, and not the one that has come.
 - **To change:** code that listens to `wire.follow` itself hears one more kind of item, `{ isNewer: true }`. So ask for `"changes" in item` before you read a stroke.

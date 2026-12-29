@@ -13,3 +13,11 @@ And these can be different in any version:
 - **What comes from `/unstable`.** Whoever builds on that pins the version.
 - **How messages are worded,** also those in an answer to a stroke. They are for people and agents. Code reads fields such as `isTaken` and `isGone`.
 - **The HTML and the style sheets of a page.** Only the classes `qd` and `v` stay, and `data-scrolled`: [what they are for](code.md#a-page-that-is-there-before-its-script). A test finds the rest [as a screen reader does](code.md#tests).
+
+## From 2026.12 to 0.3
+
+A server with 2026.12 doesn't look whether a board is newer than itself. When it opens one that 0.3 has stored, it takes out every box that has an arrow or curly quotes in its name, with all that is in it. [A walk](board.md#steps-to-walk-through) loses its steps. And the next time it stores that board, all of this is gone for good. So:
+
+1. **Stop every server with 2026.12** before the first one with 0.3 starts.
+2. **Keep a copy of your boards** from before that.
+3. **Don't go back** to 2026.12 with a board that 0.3 has stored.

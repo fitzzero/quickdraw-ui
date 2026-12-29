@@ -18,4 +18,6 @@ A word, a kind of change, a field of a remark: whatever a stored board or a stro
 2. **Say it in a stroke** at the end of [`scripts/keep/used.ts`](../scripts/keep/used.ts), with the new number.
 3. **Run `bun run keep`.** That writes the new folder.
 
-The same goes when a word stays, but the short text says it in another way. **Never change a folder that has been in a release,** and never take a word away: somebody has a board with it.
+The same goes when a word stays, but the short text says it in another way. And it goes for a name that can be one from now on, and couldn't until then: an older version refuses that box, with all that is in it.
+
+What stands beside the text, such as `n`, `done`, `since`, `moved` and `runs`, never gets another shape. A page that is older than its board still reads all of that, to hand over what somebody has drawn on it. **Never change a folder that has been in a release,** and never take a word away: somebody has a board with it.

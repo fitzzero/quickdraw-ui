@@ -239,6 +239,13 @@ describe("the code on a page", () => {
        };
        declare const kept: Start | undefined;
        declare const everybody: readonly { tell: (what: string, item: unknown) => void }[];
+       interface Stored {
+         read: () => Promise<Start | undefined>;
+         write: (board: Start) => Promise<void>;
+       }
+       declare const database: {
+         transaction: (run: (board: Stored) => Promise<void>) => Promise<void>;
+       };
        declare const room: Room;
        declare const onStroke: (sent: Sent, who: Who) => Answer;`,
     ],

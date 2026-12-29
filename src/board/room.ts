@@ -172,7 +172,7 @@ export class Room {
   private readonly now: () => number;
   /**
    * So many milliseconds one stroke may take. After that it's refused, and nothing of it is done, because nobody else gets an
-   * answer from this server meanwhile. With many boards on it, say less.
+   * answer from this server meanwhile. With much less, a large page refuses what somebody has honestly drawn.
    */
   patience = 1000;
   /**
