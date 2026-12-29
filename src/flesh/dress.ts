@@ -42,7 +42,7 @@ type Alone = readonly unknown[] | string | number | boolean | undefined;
  * Words that a look says somewhere, although no look knows them, or only another kind of look. A variable would bring them in
  * unseen.
  */
-type Foreign<L, W, Other> = Strange<Exclude<keyof L, keyof W>> &
+type Foreign<L, W, Other> = Strange<Exclude<keyof L, keyof W>, W> &
   Elsewhere<Extract<Said<L>, Other>> & {
     readonly [K in keyof L]: K extends keyof W
       ? L[K] extends Alone
@@ -60,18 +60,20 @@ interface Renamed {
   readonly pressed: "in a look, that is press: { fill: … }, or on: { fill: … } for a switch that is on";
   readonly ground: "in a look, that is behind: { fill: … }, beside paper";
 }
-type Strange<K> = [K] extends [never]
+type Strange<K, W> = [K] extends [never]
   ? unknown
   : Missing<
       K extends keyof Renamed
         ? `${K}: ${Renamed[K]}`
-        : K extends keyof BoxLook | keyof TouchLook
-          ? `${K}: only colors can be others here, or something would move`
-          : K extends keyof Letters
-            ? `${K}: it's about letters, so it belongs into words`
-            : K extends "turned"
-              ? "turned: a look says that about a single box, in boxes"
-              : `${Text<K>}: a look has no such word, because it can't touch the bones`
+        : [K, "rises"] extends ["leans", keyof W]
+          ? "leans: nothing leans while nobody can use it"
+          : K extends keyof BoxLook | keyof TouchLook
+            ? `${K}: only colors can be others here, or something would move`
+            : K extends keyof Letters
+              ? `${K}: it's about letters, so it belongs into words`
+              : K extends "turned"
+                ? "turned: a look says that about a single box, in boxes"
+                : `${Text<K>}: a look has no such word, because it can't touch the bones`
     >;
 /** Addresses that fit no box of the drawing, or two of them. */
 type Lost<L, D> = L extends { readonly boxes: infer B }

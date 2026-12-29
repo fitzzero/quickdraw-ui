@@ -129,6 +129,17 @@ it("says in a flat look where one gets things with a thickness", () => {
   expect(rises).toContain(`Property '"rises: ${FLAT}"' is missing in type`);
   const [leans] = say("Question: { hover: loose },", BOXES, "const loose = { leans: 3 };\n");
   expect(leans).toContain(`Property '"leans: ${FLAT}"' is missing in type`);
+  const [low] = say("Question: { off: { rises: -3 } },", BOXES);
+  expect(low).toContain(`Property '"rises: ${FLAT}"' is missing in type`);
+});
+it("lets what nobody can use lie lower, and never lean", () => {
+  const solid = (line: string, above = ""): string => say(line, BOXES, above, QUICKDRAW)[0];
+  expect(solid('"Your chats.Head": { off: { rises: -3, ink: 255 } },')).toBe("nothing");
+  expect(solid("Head: { off: { leans: 3 } },")).toContain(
+    "'leans' does not exist in type 'OffLook'",
+  );
+  const both = solid("Head: { off: loose },", "const loose = { rises: -3, leans: 3 };\n");
+  expect(both).toContain(`Property '"leans: nothing leans while nobody can use it"'`);
 });
 it("holds a look with a thickness against the drawing as any other, and leaves that out of the dark", () => {
   const solid = (line: string, behind = BOXES): string => say(line, behind, "", QUICKDRAW)[0];

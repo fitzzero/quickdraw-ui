@@ -237,10 +237,11 @@ export default dress(Drawing, {
 - **`thick`** is how many pixels one sees of its side, below its lower edge. Leave that much room there.
 - **`rises`** is how many pixels it comes toward the hand, or goes into the page with a number below zero.
 - **`leans`** is by how many degrees at most it leans toward the mouse. A wide row leans less than a small button.
+- **What nobody can use right now can lie lower:** `off: { rises: -3 }`. "Send" lies low while the field is empty, and with the first letter it comes up by itself. That goes as it does after a press, in the same time, and at once for whoever wants less motion.
 - **All that is on it goes along:** words, pictures, and buttons, which can be things as well. What one sees is what one presses, also at its corners.
 - **With a finger, nothing comes or leans.** It only goes in while somebody presses it. For whoever wants less motion, that's all that moves, and at once.
 - **`dress` comes from `/solid` here.** A page in a look without these words loads none of that.
-- **The HTML has the sides as well.** So nothing jumps in when the engine takes over, and without a graphics card a page looks the same. There, nothing rises or leans, but a press goes in. On paper, all of it is flat.
+- **The HTML has the sides as well.** So nothing jumps in when the engine takes over, and without a graphics card a page looks the same. There, nothing rises or leans, but a press goes in, and what nobody can use lies low. On paper, all of it is flat.
 
 ## Colors for charts
 

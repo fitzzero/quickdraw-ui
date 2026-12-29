@@ -2,7 +2,7 @@
 // same few lines: a button under the mouse, and a whole page on its way to another skin.
 import { BOX, CROSSED, DOTTED, MORE, pair, type Rect, SHAPE, type Shapes } from "#engine/shape";
 import { faded, mixColor, seenOf } from "#skin/mix";
-import type { Behind, Color, Full, Run, Settled } from "#skin/skin";
+import type { Behind, Color, Full, Run, Settled, States } from "#skin/skin";
 
 /** Kinds of shapes, beside those of the engine. */
 export const RICH = 5;
@@ -27,6 +27,10 @@ const ROUND = 17;
 export const THICK = 18;
 /** The last number of a shape says that, in sixteenths of a pixel. Otherwise, only a board needs it. */
 export const STANDS = 9;
+
+/** Whether a box glides from one state to the next. One that nothing is said about has no way to go. */
+export const canGlide = ({ hover, press, off }: States): boolean =>
+  hover !== undefined || press !== undefined || (off.rises ?? 0) < 0;
 
 const WAYS = {
   down: [0, 1],

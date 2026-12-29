@@ -30,6 +30,8 @@ export interface State {
   readonly later: readonly string[];
   /** The button "New" has turned into a field. */
   readonly isNaming: boolean;
+  /** Nobody can use that button right now. */
+  readonly isShut: boolean;
   /** A dialog lies over the page. */
   readonly isAsking: boolean;
   /** The name of the thing that the menu is open for. */
@@ -53,8 +55,11 @@ export interface App {
   readonly pictures: Picture[];
   /** Where everything is right now. */
   readonly now: () => Picture;
-  /** With the mouse there, these things should be up and aren't, or the other way round. */
-  readonly astray: (x: number, y: number, canRise: boolean) => readonly string[];
+  /**
+   * With the mouse there, these things should be up and aren't, or the other way round. In a look with things, what nobody can
+   * use is never at rest.
+   */
+  readonly astray: (x: number, y: number, canRise: boolean, isSolid: boolean) => readonly string[];
   /** Where somebody sees something in this picture of the window that they can't press, or the other way round. */
   readonly scan: (png: string, name: string, around: Box) => Promise<readonly string[]>;
   /** The box around everything in this picture that has more of one color than of the others. */
@@ -143,7 +148,10 @@ const SKINS = {
     boxes: { ...BOXES, "Shop.Head.Logo": { thick: 4, hover: { rises: 4, leans: 3 } } },
     kinds: {
       ...OTHERS,
-      button: { ...BUTTON, thick: 4, hover: { rises: 4, leans: 3 }, press: { rises: -3 } },
+      button: {
+        ...{ ...BUTTON, thick: 4, hover: { rises: 4, leans: 3 }, press: { rises: -3 } },
+        off: { rises: -3 },
+      },
     },
     many: { ...THING, thick: 6, hover: { rises: 5, leans: 3 }, press: { rises: -3 } },
     over: { fill: 0xddddddff, pad: 16, gap: 12 },
@@ -158,23 +166,26 @@ const SKINS = {
 } satisfies Readonly<Record<string, Skin>>;
 
 let state: State = {
-  ...{ page: "Shop", things: [], later: [], isNaming: false, isAsking: false, menu: null },
+  ...{ page: "Shop", things: [], later: [], isNaming: false, isShut: false },
+  ...{ isAsking: false, menu: null },
   ...{ note: "one\ntwo", photo: null },
 };
 const [pressed, said]: [string[], string[]] = [[], []];
 const press = (name: string) => (): void => {
   pressed.push(name);
 };
-const shopOf = ({ things, later, isNaming, isAsking, menu, photo }: State): Filled =>
+const shopOf = ({ things, later, isNaming, isShut, isAsking, menu, photo }: State): Filled =>
   fill(Shop, "Shop", {
     ...{
       Head: isNaming ? "asks" : "quiet",
       Logo: { src: photo, says: "Logo", onPress: press("Logo") },
     },
-    New: () => {
-      press("New")();
-      app.set({ isNaming: true });
-    },
+    New: isShut
+      ? null
+      : () => {
+          press("New")();
+          app.set({ isNaming: true });
+        },
     Called: {
       ...{ value: "", onType: () => undefined },
       onEscape: () => app.set({ isNaming: false }),
@@ -250,12 +261,13 @@ const now = (): Picture => {
   };
 };
 /** A thing is up when the mouse is on it, or on something that stands on it. */
-function astray(x: number, y: number, canRise: boolean): readonly string[] {
+function astray(x: number, y: number, canRise: boolean, isSolid: boolean): readonly string[] {
   const below = document.elementFromPoint(x, y);
   return [...root.querySelectorAll<HTMLElement>("[data-press],button")].flatMap((one) => {
     const [isUp, isBelow] = [one.style.transform !== "", one.contains(below)];
+    const should = one.matches(":disabled") ? isSolid : isBelow && canRise;
     const says = `${one.tagName} ${one.textContent}${one.getAttribute("aria-label") ?? ""}`;
-    return isUp === (isBelow && canRise) ? [] : [`${says} is ${isUp ? "up" : "at rest"}`];
+    return isUp === should ? [] : [`${says} is ${isUp ? "up" : "at rest"}`];
   });
 }
 /** The boxes with a row in the table that says how they stand there. */

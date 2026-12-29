@@ -176,6 +176,33 @@ it("lets a browser draw the side itself, as hard shadows below the face", () => 
   expect(saysOf(own({}), "Save")).toMatch(/box-shadow:inset [^;,]*;/);
 });
 
+it("lets what nobody can use lie lower, and glide up from there", () => {
+  const own = { fill: 0x204060ff, thick: 6, off: { fill: 0x102030ff, rises: -4 } } as const;
+  const skinWith = (button: object): Skin =>
+    dress(Page, { ...LOOK, kinds: { button, picture: own, toggle: own }, boxes: {} } as WholeLook);
+  const skin = skinWith(own);
+  const [OFF, ON] = [":where(:disabled)", ":where([aria-current],[aria-pressed=true]"];
+  const off = saysOf(skin, "Save", OFF);
+  expect(off).toContain("transform:translateY(4px)");
+  expect(off).toMatch(/--qd-side:[^;}]*0 2px 0 #/);
+  // Nothing is said about the mouse or a press, and it glides all the same. In the light of day, it's where it always was.
+  expect(saysOf(skin, "Save")).toMatch(/transition:[^;]*transform 1ms.*duration:140ms/);
+  expect(saysOf(skin, "Save")).not.toContain("transform:");
+  expect(colors(pageOf(skin))).toMatch(
+    new RegExp(`\\.b${idOf("Save")}${ON.replaceAll(/[[\]()]/g, "\\$&")}[^}]*transform:none`),
+  );
+  expect(sidesOf(hands(pageOf(skin)), "Save").join("\n")).toContain("transform:translate(0)");
+  // It never stands out further than one that can be used. And one that says nothing about it stays where it is.
+  expect(saysOf(skinWith({ ...own, off: { rises: 4 } }), "Save", OFF)).not.toContain("transform");
+  expect(saysOf(skinWith({ ...own, off: {} }), "Save", OFF)).not.toContain("transform");
+  // The knob of a switch lies in its track then, and no deeper than that.
+  expect(saysOf(skin, "Loud", `${OFF}::after`)).toMatch(/translate:none;transform:none/);
+  // On paper, it stands beside the others as if somebody could use it.
+  expect(colors(pageOf(skin))).toMatch(
+    /@media print\{.*:is\(button,[^{]*\{transform:none!important/,
+  );
+});
+
 it("leaves a picture and a box that scrolls where they are when somebody presses them", () => {
   const own = { fill: 0x204060ff, thick: 4, press: { rises: -3 } } as const;
   const skin = dress(Page, { ...LOOK, kinds: { picture: own }, boxes: { Shelf: own } });
