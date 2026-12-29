@@ -33,7 +33,7 @@ export const go = (page: Page, name: Name, at?: unknown, more: Going = {}): Prom
  */
 export const goAhead = (
   page: Page,
-  at: Place,
+  at: PagePlace,
   chats: readonly Chat[],
   after: number,
 ): Promise<string> =>
