@@ -42,6 +42,7 @@ export interface Kept {
   readonly did: HistoryEntry["did"];
   /** What one tells somebody of this stroke when that is shorter than its steps. */
   readonly says?: readonly string[];
+  /** The topmost boxes that it has moved. `now` finds all others by these. */
   readonly moved: Moved;
   /** The drawing before this stroke. */
   readonly before: Tree;
