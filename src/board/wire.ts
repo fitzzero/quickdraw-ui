@@ -2,7 +2,7 @@
 // clock, so a test, a server, a web page and iOS all speak the same words.
 import type { Span } from "#board/rect";
 import { Room } from "#board/room";
-import type { Newer } from "#board/stored";
+import { isNewer, KNOWS, LOAD_AGAIN, type Newer } from "#board/stored";
 import { TalkRoom } from "#board/talk-room";
 import type { Change } from "#bones/act";
 
@@ -229,6 +229,8 @@ export interface Alone extends Wire {
 /** What everybody at a board without a server has together. */
 interface Table {
   readonly room: Room;
+  /** The board as it came, when a newer version has written it. Then it stays like that. */
+  readonly newer: Start | undefined;
   readonly talks: TalkRoom;
   readonly ears: Set<(item: Start | Stroke) => void>;
   readonly handEars: Set<(hand: Hand & { by: Who; page: string }) => void>;
@@ -236,29 +238,34 @@ interface Table {
 /**
  * A board without a server, for the lab and for tests. It begins with a text, or with what somebody has kept
  * of another one: whoever follows it hears all of it first. `now` is a clock for what people say to each other, in
- * milliseconds since 1970. When a newer version has written what was kept, it throws a `NewerBoard`, as a `Room` does.
+ * milliseconds since 1970. When a newer version has written what was kept, one can only look at it. Whoever keeps the board
+ * again gets all of it as it was.
  */
 export function alone(start: string | Start = "", now: () => number = () => 0): Alone {
   const kept = typeof start === "string" ? { n: 0, text: start, beside: {} } : start;
-  const room = new Room(kept, now);
+  const newer = isNewer(kept) ? kept : undefined;
+  const room = new Room(newer ? { ...newer, words: KNOWS } : kept, now);
   const talks = new TalkRoom(room, now);
-  const table: Table = { room, talks, ears: new Set(), handEars: new Set() };
+  const table: Table = { room, newer, talks, ears: new Set(), handEars: new Set() };
   const seat = (who: Who): Wire => wireOf(table, who);
   return { ...seat(ME), seat, talks };
 }
-function wireOf({ room, talks, ears, handEars }: Table, who: Who): Wire {
+function wireOf({ room, newer, talks, ears, handEars }: Table, who: Who): Wire {
   const page = `p${Math.random().toString(36).slice(2, 8)}`;
   return {
     page,
     talk: talks.seat(who),
     follow(heard) {
       ears.add(heard);
-      heard(room.start());
+      heard(newer ?? room.start());
       return () => {
         ears.delete(heard);
       };
     },
     send(sent) {
+      if (newer) {
+        return Promise.resolve({ wrong: [LOAD_AGAIN] });
+      }
       const before = room.n;
       const { stroke, ...answer } = room.take(sent, who);
       if (stroke && stroke.n > before) {

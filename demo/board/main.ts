@@ -4,7 +4,7 @@
 // something about the first box after five seconds, and with `?mute` it's an app that has no threads and keeps no ink.
 // With `?name=`, the board has a name, and that stands in its upper corner.
 import { readText, writeText } from "@fitzzero/quickdraw-ui/bones";
-import { type Alone, alone, NewerBoard, type Start, type Who } from "@fitzzero/quickdraw-ui/board";
+import { alone, type Start, type Who } from "@fitzzero/quickdraw-ui/board";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { type Corners, openBoard } from "@fitzzero/quickdraw-ui/web/board";
 import OneChat from "../../drawings/one-chat";
@@ -31,20 +31,8 @@ function kept(): string | Start {
     return first;
   }
 }
-/** The browser can still have an older page than the one that has stored the board. That one leaves it alone. */
-function open(start: string | Start): Alone {
-  try {
-    return alone(start, Date.now);
-  } catch (error) {
-    if (error instanceof NewerBoard) {
-      const says = "A newer version has drawn this board. Load this page again.";
-      document.getElementById("board")?.append(says);
-    }
-    throw error;
-  }
-}
 const AGENT: Who = { id: "agent", name: "An agent", isAgent: true };
-const wire = open(isWalk ? WALK : isDemo ? writeText(OneChat) : kept());
+const wire = alone(isWalk ? WALK : isDemo ? writeText(OneChat) : kept(), Date.now);
 /** Where somebody is stands in the address, so a link leads to the same step. */
 function keepStep(step: number | undefined): void {
   const address = new URL(location.href);

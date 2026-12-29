@@ -1,6 +1,6 @@
 // The line to the server, as far as somebody at the board has to know about it: whether they may draw, that nothing gets
 // through right now, and that their page is too old for this board.
-import { LOAD_AGAIN } from "#board/sync";
+import { LOAD_AGAIN } from "#board/stored";
 import type { Wire } from "#board/wire";
 import type { Panel } from "#web/board/panel";
 import type { Surface } from "#web/board/surface";

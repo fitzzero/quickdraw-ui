@@ -18,7 +18,7 @@ import {
 import { wrongMake } from "#board/check";
 import { fit } from "#board/fit";
 import { refusedAnswer, wrongTreeSize } from "#board/limits";
-import { isNewer } from "#board/stored";
+import { isNewer, LOAD_AGAIN } from "#board/stored";
 import { followBeside, type Moved, now } from "#board/stroke";
 import {
   type AppliedStep,
@@ -31,7 +31,6 @@ import {
   EMPTY_TREE,
   KEEP,
   keepPending,
-  LOAD_AGAIN,
   lostBoxSentence,
   makePendingEntry,
   missingAddNotice,

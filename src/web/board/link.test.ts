@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { KNOWS } from "#board/stored";
-import { LOAD_AGAIN } from "#board/sync";
+import { KNOWS, LOAD_AGAIN } from "#board/stored";
 import type { Start, Wire } from "#board/wire";
 import { surfaceWith } from "#web/board/fixture";
 import { Link } from "#web/board/link";

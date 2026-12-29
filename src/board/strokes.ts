@@ -5,8 +5,8 @@ import { type Change, isKnown } from "#bones/act";
 import { wrongMake } from "#board/check";
 import { Copy } from "#board/copy";
 import { type Moved, now } from "#board/follow";
-import type { Newer } from "#board/stored";
-import { isAboutGone, LOAD_AGAIN } from "#board/sync";
+import { LOAD_AGAIN, type Newer } from "#board/stored";
+import { isAboutGone } from "#board/sync";
 import type { Answer, Beside, Sent, Start, Stroke, Wire } from "#board/wire";
 
 /** Where a box is now, by where it was a moment ago. */

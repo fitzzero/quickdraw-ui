@@ -11,6 +11,9 @@ import type { Tree } from "#bones/tree";
  */
 export const KNOWS = 1;
 
+/** What somebody reads whose page is too old for its board, or whose server is. */
+export const LOAD_AGAIN = "A newer version has drawn this board. Load this page again.";
+
 /**
  * Comes to a page in the place of the board when a newer version has written that than the one that the server has. The
  * server sends it over the same line.

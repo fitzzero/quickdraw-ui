@@ -6,9 +6,8 @@ import { readText, writeText } from "#bones/text";
 import { Copy } from "#board/copy";
 import { Room } from "#board/room";
 import { clone, Way } from "#board/shaky";
-import { KNOWS, NewerBoard } from "#board/stored";
+import { KNOWS, LOAD_AGAIN, NewerBoard } from "#board/stored";
 import { Strokes } from "#board/strokes";
-import { LOAD_AGAIN } from "#board/sync";
 import { rest } from "#board/table";
 import { alone, type Beside, type Sent, type Start } from "#board/wire";
 
@@ -38,19 +37,35 @@ describe("a stored board", () => {
   });
 
   it("doesn't open when a newer version has written it, and code can tell", () => {
-    for (const open of [(start: Start) => roomOf(start), (start: Start) => alone(start)]) {
-      let why: unknown;
-      try {
-        open(NEWER);
-      } catch (error) {
-        why = error;
-      }
-      expect(why).toBeInstanceOf(NewerBoard);
-      // Two copies of this package in one app don't share a class. And as JSON, it's what a page wants to hear.
-      expect(why).toMatchObject({ isNewer: true, name: "NewerBoard" });
-      expect(clone(why)).toMatchObject({ isNewer: true });
-      expect((why as Error).message).toContain(`number ${KNOWS + 1}`);
+    let why: unknown;
+    try {
+      roomOf(NEWER);
+    } catch (error) {
+      why = error;
     }
+    expect(why).toBeInstanceOf(NewerBoard);
+    // Two copies of this package in one app don't share a class. And as JSON, it's what a page wants to hear.
+    expect(why).toMatchObject({ isNewer: true, name: "NewerBoard" });
+    expect(clone(why)).toMatchObject({ isNewer: true });
+    expect((why as Error).message).toContain(`number ${KNOWS + 1}`);
+  });
+
+  it("is only there to look at without a server, and whoever keeps it again keeps all of it", async () => {
+    const wire = alone(NEWER);
+    const heard: unknown[] = [];
+    const page = new Strokes(wire, { say: (what) => heard.push(what), settle: () => {} });
+    page.open();
+    page.make(add("Mine"));
+    expect([page.isOld, page.copy.mine, heard]).toEqual([true, [], [LOAD_AGAIN]]);
+    // Neither can anybody else, such as an agent.
+    const sent = { id: "e1", page: "agent:eve:1", at: 7, changes: add("Hers") };
+    expect(await wire.seat({ id: "eve", name: "Eve" }).send(sent)).toEqual({ wrong: [LOAD_AGAIN] });
+    const kept: unknown[] = [];
+    wire.follow((item) => kept.push(item))();
+    expect(kept).toEqual([NEWER]);
+    // One can still talk about what is there.
+    wire.talks.say(ada, { id: "t1", thread: "t1", says: "Oh", on: ["Home.Head"] });
+    expect(wire.talks.threads).toHaveLength(1);
   });
 
   it("doesn't open either when nobody can say what its number means", () => {

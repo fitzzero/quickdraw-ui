@@ -43,7 +43,6 @@ export const AWAY_TOO_LONG =
   "This page was away for more than 400 strokes, so its waiting changes were left out.";
 export const WENT_BACK =
   "The board went back to an earlier state, so this page's waiting changes were left out.";
-export const LOAD_AGAIN = "A newer version has drawn this board. Load this page again.";
 
 export const readStartTree = (start: Start): Tree => readText(start.text).tree;
 
