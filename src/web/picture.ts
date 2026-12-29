@@ -1,6 +1,6 @@
 // What the engine draws of a page. It lays the page out by itself, makes shapes of it, and puts those that
 // can be seen into a frame. What stayed the same is copied.
-import type { Dresser, Change as Way, Hand, Shot, Wave } from "#engine/flesh";
+import type { Come, Dresser, Change as Way, Hand, Raised, Shot, Wave } from "#engine/flesh";
 import { Composer, type Scene, type View } from "#engine/frame";
 import { layOut, layOutRow, layOutStanding } from "#engine/layout";
 import { type Drawn, drawPart, newDrawn } from "#engine/part";
@@ -26,12 +26,12 @@ export interface Now {
   /** Nothing stands turned, whatever the look says. */
   readonly isFlat: boolean;
 }
-/** The way from another skin to this one, who has dressed the page before, and the oldest letters that it still needs. */
+/** The way from another skin to this one, and the oldest letters that it still needs. */
 interface Changing {
   readonly way: Way;
-  readonly before: Dresser | undefined;
-  /** Whoever has let things stand out in what one saw. */
+  /** Whoever has let things stand out in what one saw, and how far each of them had come. */
   readonly raiser: Dresser | undefined;
+  readonly came: ReadonlyMap<Part, ReadonlyMap<number, Come>>;
   oldest: number;
   /** What the boxes of each part were in that skin. */
   readonly lists: ReadonlyMap<Part, Part["list"]>;
@@ -51,6 +51,14 @@ function between(at: number, { isMoving }: View): number {
 }
 const isSame = (one: Touched["held"], other: Touched["held"]): boolean =>
   one?.part === other?.part && one?.at === other?.at;
+/** How far these have come, by the part that each is in, and by its number there. */
+function comesOf(raised: readonly Raised[]): Changing["came"] {
+  const all = new Map<Part, Map<number, Come>>();
+  for (const { part, at, come } of raised) {
+    all.set(part, (all.get(part) ?? new Map<number, Come>()).set(at, come));
+  }
+  return all;
+}
 /** So often a picture begins anew at most. */
 const MOST = 9;
 /** On that way, rows come along that are out of sight by up to a whole window. When there is no room for that, it's so much of one. */
@@ -80,6 +88,8 @@ export class Picture implements Scene {
   private parts: Shot["parts"][number][] = [];
   /** Those of them in which a box is still on its way to look otherwise. */
   private moving = new Set<Part>();
+  /** What stood out in the last picture. */
+  private raised: readonly Raised[] = [];
   private change: Changing | undefined;
   /** On that way, every box counts, and also rows that are a bit out of sight. */
   private isWhole = false;
@@ -187,18 +197,19 @@ export class Picture implements Scene {
     return [(x - left) * this.density, (y - top) * this.density];
   }
   /**
-   * What has come toward the hand stands out of the picture, and takes its element along. On the way between two looks of
-   * which only one does that, it comes or goes as well.
+   * What has come toward the hand stands out of the picture, and takes its element along. On the way from another look, all of
+   * that goes on from what one saw last. When nothing stands out in the new one, the one before it lets that go back.
    */
   private raise(shot: Shot, own: Hand, change: Changing | undefined): void {
     const { dresser } = this.own;
-    const { before, raiser, lists, way }: Partial<Changing> = change ?? {};
-    const { part = 1, wave } = way ?? {};
-    const hand = { ...own, way: lists && { part, wave, listOf: (one: Part) => lists.get(one) } };
+    const { raiser, came, lists, way }: Partial<Changing> = change ?? {};
+    const [listOf, cameOf] = [(one: Part) => lists?.get(one), (one: Part) => came?.get(one)];
+    const hand = { ...own, way: way && { part: way.part, wave: way.wave, listOf, cameOf } };
     const raised = dresser?.raise
-      ? dresser.raise(shot, before && !before.raise ? { ...hand, much: part } : hand)
-      : raiser?.raise?.(shot, { ...hand, much: 1 - part });
-    this.gliding.leaning.stand(raised ?? []);
+      ? dresser.raise(shot, hand)
+      : raiser?.raise?.(shot, { ...hand, much: 0 });
+    this.raised = raised ?? [];
+    this.gliding.leaning.stand(this.raised);
   }
   /** The browser draws the page from here on. So nothing is on its way, and all boxes stand where the layout has them. */
   rest(): void {
@@ -312,7 +323,7 @@ export class Picture implements Scene {
       way: flesh.newChange(seen ?? shot, wave),
       oldest: Math.min(this.oldest, before?.oldest ?? Number.POSITIVE_INFINITY),
       lists: new Map(shot.parts.map(({ part }) => [part, part.list])),
-      before: dresser,
+      came: comesOf(this.raised),
       // In a wave, what still stands out from the look before that one goes on from there.
       raiser: dresser?.raise || !wave ? dresser : before?.raiser,
     };

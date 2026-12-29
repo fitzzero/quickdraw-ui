@@ -67,6 +67,33 @@ Card: row
 `);
 });
 
+const TWICE = read(`Home: screen, 390 x 844
+  First: same as Card
+  Second: row
+    Who: text "Name"
+    More: button
+  Menu: over Home, below Second.More
+    Leave: button
+Card: row
+  Who: text "Name"
+  More: button
+`);
+it("makes a part of its own when a menu would go to the button of the one that is there", () => {
+  const { made, stays } = liftAll(TWICE, ["Home.Second"]);
+  expect([made, stays]).toEqual([[{ part: "Second", from: "Home.Second" }], []]);
+  expect(after(TWICE, ["Home.Second"])).toContain("  Menu: over Home, below Second.More\n");
+});
+it("says which box stays in its page, because something at a box in there would go elsewhere", () => {
+  const tree = read(
+    writeText(TWICE)
+      .replace("same as Card", "same as Home.Second")
+      .replace(/\nCard[^]*/, "\n"),
+  );
+  expect(liftAll(tree, ["Home.Second"])).toMatchObject({ changes: [], stays: ["Home.Second"] });
+  // What can't be a part anyway isn't one of them.
+  expect(liftAll(tree, ["Home", "Home.First"]).stays).toEqual([]);
+});
+
 it("takes a box together with one in it, and leaves out what can't be a part", () => {
   const tree = read(`Home: screen
   List

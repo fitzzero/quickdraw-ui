@@ -1,6 +1,6 @@
 // Draws the boxes of a page of which some have a thickness, and knows how far each of them has come toward the hand. That
 // glides from one state of a box to the next, as its colors do.
-import type { Hand, Mouse, Raised, Shot, Spot } from "#engine/flesh";
+import type { Come, Hand, Mouse, Raised, Shot, Spot } from "#engine/flesh";
 import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Rect, Shapes } from "#engine/shape";
@@ -8,7 +8,7 @@ import { Tailor } from "#flesh/dresser";
 import { type Numbers, numbersOf, put, THICK } from "#flesh/numbers";
 import type { Color, Settled } from "#skin/skin";
 import { ABOVE, knobOf, LINE } from "#solid/knob";
-import { type Come, raise } from "#solid/raise";
+import { raise } from "#solid/raise";
 import { inSteps } from "#solid/steps";
 
 /** Behind the numbers of a flat box: how far it has come, and by how much it leans. They glide as well. */

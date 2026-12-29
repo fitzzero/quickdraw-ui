@@ -66,7 +66,7 @@ export default drawing({
         }),
       }),
     }),
-    Foot: row.high(56)({
+    Foot: row({
       Around: column.many.rest({
         "Around name": text("Lighthouse").example,
         "Around says": text("9 % · 26 %").example,

@@ -84,6 +84,23 @@ it("keeps what a button says about the mouse also when it holds other boxes", ()
   expect([card.padX, card.states?.hover?.fill]).toEqual([9, 0x20ff]);
 });
 
+it("lets what nobody can use lie lower, and never higher", () => {
+  const offOf = (off: object): number | undefined =>
+    lookOf(skinOf({ kinds: { button: { off } } }), seen({ kind: "button" })).states?.off.rises;
+  expect([offOf({ rises: -3 }), offOf({ rises: 4 }), offOf({ ink: 0xff })]).toEqual([
+    -3,
+    0,
+    undefined,
+  ]);
+  // A single box can take that back.
+  const skin = skinOf({
+    kinds: { button: { off: { ink: 0x50ff, rises: -3 } } },
+    boxes: { Hint: { off: { rises: 0 } } },
+  });
+  const { states } = lookOf(skin, seen({ kind: "button" }, { addresses: ["Home.Hint"] }));
+  expect(states?.off).toMatchObject({ ink: 0x50ff, rises: 0 });
+});
+
 it("says how far one can see something of a box", () => {
   const reach = (look: object): Full["reach"] =>
     lookOf(skinOf({ kinds: { button: look } }), seen({ kind: "button" })).reach;

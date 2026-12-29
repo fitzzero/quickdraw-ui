@@ -59,7 +59,7 @@ function waysOf(surface: Surface): readonly [Item, ...Item[]] {
   };
   return [slim("all", "Whole board", back, isEmpty), ...pagesOf(surface)];
 }
-/** Shows the looks of all parts beside them, or none of them. This browser keeps that. */
+/** Shows all states of the parts beside them, or none of them. This browser keeps that. */
 function looksOf(surface: Surface): readonly Item[] {
   const { sheets, showsLooks } = surface;
   const onPress = (): void => {
@@ -69,7 +69,7 @@ function looksOf(surface: Surface): readonly Item[] {
     surface.ears.wake();
   };
   return sheets.all.some(({ box }) => isForPages(box))
-    ? [{ icon: "states", says: "Looks of the parts", isOn: showsLooks, onPress }]
+    ? [{ icon: "states", says: "States of the parts", isOn: showsLooks, onPress }]
     : [];
 }
 const copiesOf = ({ canDraw }: Surface, clipboard: Clipboard): readonly Item[] => [

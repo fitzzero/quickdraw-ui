@@ -14,18 +14,17 @@ import {
 import { type Could, couldBe, type State, statesOf } from "#board/become";
 import { canHold, homeAt } from "#board/home";
 import { cellAt, type Laid, numberOf, statesAt } from "#board/lay";
+import type { Given } from "#board/states";
 import { type Cell, isLifted, lacks } from "#engine/page";
 
 export { type By, byIn, canTakeRest, hasContent, type LinesNow } from "#board/about-size";
 export { saysBy, type Sized, type There } from "#board/about-size";
+export { hasState } from "#board/states";
 
 /** Where a box stands in one direction. "fill" is all of the room there is. */
 export type Stands = readonly [across: Sits, down: Sits];
 /** What a box can look like, and how one sees it right now. Without a state, one sees what is always there. */
-export interface Looks {
-  readonly is: string | undefined;
-  readonly states: readonly string[];
-}
+export type Looks = Pick<Given, "is" | "with" | "states">;
 /** Something that is so or not. */
 export type Flag = "many" | "rest" | "scrolls" | "from the end" | "over" | "example" | State;
 export interface Flagged {

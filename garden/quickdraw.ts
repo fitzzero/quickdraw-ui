@@ -43,6 +43,7 @@ const quiet = {
   thick: 0,
   hover: { fill: 0x7aa2f724, edge: NONE, ink: 0xffffffff, glow: "none", rises: 0, leans: 0 },
   press: { fill: 0x7aa2f740, edge: NONE, glow: "none", rises: 0 },
+  off: { rises: 0 },
 } as const;
 
 export default dress(YourChats, {
@@ -97,7 +98,8 @@ export default dress(YourChats, {
         ...{ fill: { from: 0x1b1e38ff, to: 0x2a2e52ff }, glow: { soft: 10, strong: 0.6 } },
         rises: -3,
       },
-      off: { fill: 0x1b1d30ff, edge: 0x3a406899, ink: 0x8790b8ff, glow: "none" },
+      // It lies low for as long as nobody can use it, and comes up as soon as one can.
+      off: { fill: 0x1b1d30ff, edge: 0x3a406899, ink: 0x8790b8ff, glow: "none", rises: -3 },
     },
     link: {
       pad: [8, 12],

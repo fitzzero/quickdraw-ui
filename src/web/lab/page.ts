@@ -5,12 +5,12 @@ import { addressOf } from "#lab/address";
 import type { Look } from "#lab/looks";
 import { Lab } from "#web/lab/drawing";
 import { itsPages, listOf } from "#web/lab/list";
-import { type Acts, type Now, type Open, saysLooks } from "#web/lab/now";
+import { type Acts, type Now, type Open, saysStates } from "#web/lab/now";
 import { waysOf } from "#web/lab/ways";
 
 /** From one look alone back to all of them. With only one, there are no others. */
 const wayBack = (looks: readonly Look[]): string =>
-  looks.length > 1 ? `All ${saysLooks(looks)}` : "Back";
+  looks.length > 1 ? `All ${saysStates(looks)}` : "Back";
 const headOf = ({ asked, piece, look, looksOf }: Now) => ({
   Title: piece?.name ?? "Nothing here is called that",
   "This look": look ? look.says || "as usual" : "",

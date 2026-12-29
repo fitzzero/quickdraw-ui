@@ -1,0 +1,11 @@
+- **An app says in which light one sees its board.** With a switch for the night, give `openBoard` a `light: "day"` or `"night"`, and turn it with `board.setLight` while the board is open. A page that somebody tries goes along, and so does what a browser draws by itself, such as a scrollbar. Without it, the board goes with the device, as before.
+- **What nobody can use right now can lie lower,** in a look from `/solid`: `off: { rises: -3 }`. "Send" lies low while the field is empty, and with the first letter it comes up by itself.
+- **What stands out goes along to another look,** also from one look in `/solid` to the next. A box below the mouse, or one that lies low, jumped there by a few pixels, while all else glided.
+- **What needs two states at once has a picture, too,** in the lab, beside a part on the board, and in `statesAsText`: the words "The server is slow" stand below "loading, slow". Before, nobody saw them there.
+- **A part for a desk and the same one for a phone are one entry in the lab,** such as `Frame.Header` and `Frame phone.Header`. "Width" shows both, and either name finds it.
+- **The lab and the board say "states" on the screen,** as the docs and the addresses do: "9 states" and "States of the parts". A look is what dresses a whole app.
+- **Making a part out of a box never changes how a page looks.** Now and then, something that stands at a box would have gone elsewhere, or a box would have got another width. Where a drawing can't say it otherwise, the board leaves that box in its page, and says why.
+- **A finger that goes on while a board is busy pulls a box,** and no longer opens the menu. And when a newer server takes over, the tools are back in the same moment as one may draw again.
+- **A pull to the side can't leave a board,** when its page says `html { overscroll-behavior: none; }`. In Chrome on a touch screen, it went back in the history. `docs/board.md` has that line now.
+- **A title that says nothing yet is never the main one of its page,** for whoever can't see it. The first one that says something is.
+- **`change(tree, [null])` from `/bones` no longer throws,** and neither does `[undefined]`. They come back as mistakes in `wrong`, and all other changes are done.

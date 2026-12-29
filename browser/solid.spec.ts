@@ -2,6 +2,7 @@
 // where the engine has drawn it. So whatever one sees is what one presses.
 import { expect, test } from "playwright/test";
 import {
+  arrive,
   boxOf,
   expectAlong,
   find,
@@ -221,6 +222,48 @@ test("it gives way below a press, comes up again, and has been pressed", async (
   await page.clock.runFor(300);
   await page.mouse.up();
   expect(await pressed(page)).toEqual(["Ben"]);
+});
+
+test("what nobody can use lies lower, and comes up by itself as soon as one can", async ({
+  page,
+}) => {
+  await open(page);
+  const button = page.getByRole("button", { name: "New", exact: true });
+  const [left, top, right, bottom] = await boxOf(button);
+  const before = await see(page);
+  await set(page, { isShut: true });
+  await arrive(page);
+  await pictures(page);
+  /** How far down it is, at its upper edge and at its lower one. */
+  const down = async (): Promise<readonly number[]> => {
+    const [, y, , end] = await boxOf(button);
+    return [y - top, end - bottom].map(Math.round);
+  };
+  expect([await raised(page), await down()]).toEqual([["New"], [3, 3]]);
+  // It stays there, nothing runs for that, and a mouse changes nothing.
+  expect(await quiet(page)).toEqual([]);
+  await goTo(page, (left + right) / 2, (top + bottom) / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  expect([await down(), await pressed(page)]).toEqual([[3, 3], []]);
+  // As it comes up, its element goes along. So whoever presses it on the way has pressed it.
+  await goTo(page, 5, 300);
+  await pictures(page);
+  await set(page, { isShut: false });
+  await page.clock.runFor(1000);
+  const all = await pictures(page);
+  expect(all.length).toBeGreaterThan(2);
+  expect(all.length).toBeLessThanOrEqual(Math.ceil(TAKES / 16) + 2);
+  expectAlong(all);
+  expect([await raised(page), await down()]).toEqual([[], [0, 0]]);
+  expect((await see(page)).equals(before)).toBe(true);
+  // Whoever wants less motion sees one picture for each.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const isShut of [true, false]) {
+    await set(page, { isShut });
+    await page.clock.runFor(17);
+    expect(await down()).toEqual(isShut ? [3, 3] : [0, 0]);
+  }
 });
 
 test("whoever wants less motion sees nothing come or lean, but a press goes in, and at once", async ({

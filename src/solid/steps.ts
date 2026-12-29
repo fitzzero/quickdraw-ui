@@ -17,11 +17,11 @@ export const inSteps = (
   before: readonly Raised[],
   isMoving: boolean,
 ): readonly Raised[] =>
-  raised.map(({ part, at, pose }) => {
+  raised.map(({ part, at, come, pose }) => {
     const now = { there: pose, back: backFrom(pose) };
     const last = before.find((one) => one.part === part && one.at === at)?.step;
     const far = between(last?.there ?? FLAT, pose, rectOf(part, at));
-    return { part, at, now, step: far < (isMoving ? ON_ITS_WAY : THERE) ? last : now };
+    return { part, at, come, now, step: far < (isMoving ? ON_ITS_WAY : THERE) ? last : now };
   });
 
 /** How far apart the corners of a thing are in these two, at most. */

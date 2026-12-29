@@ -7,6 +7,7 @@ import type {
   Halo,
   Look,
   Off,
+  OffLook,
   Paper,
   Settled,
   Shine,
@@ -55,7 +56,11 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper): Full {
   });
   const quick = hover?.ms ?? HOVER;
   const states: States = {
-    ...{ rest: resolve(rest), off: resolve(rest, off ?? {}), on: resolve(rest, on ?? press ?? {}) },
+    ...{
+      rest: resolve(rest),
+      off: resolve(rest, lowered(off)),
+      on: resolve(rest, on ?? press ?? {}),
+    },
     hover: hover && resolve(rest, hover),
     press: press && resolve(rest, press),
     both: hover && press && resolve(rest, hover, press),
@@ -68,6 +73,9 @@ export function settle(full: Full, looks: readonly Look[], paper: Paper): Full {
     reach: reachOf(states, full.thick),
   };
 }
+/** What nobody can use never stands out further than what one can. */
+const lowered = ({ rises, ...off }: OffLook = {}): OffLook =>
+  rises === undefined ? off : { ...off, rises: Math.min(0, rises) };
 const flat = ({ fill, edge, ink }: Settled): Off => ({
   ...{ fill: flatOf(fill), edge: flatOf(edge), ink },
 });

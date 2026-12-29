@@ -19,7 +19,7 @@ const PLACE = ["at", "rest", "many", "turned", "placed", "onlyIn", "over", "near
 export const UNSAID = Object.fromEntries(PLACE.map((fact) => [fact, undefined])) as Facts;
 
 const known = new WeakMap<Tree, Map<string, Alone>>();
-/** On a phone, that's the page for a phone, if somebody has drawn one. */
+/** On a phone, that's the page for a phone, or the part of that, if somebody has drawn one. */
 export function aloneFor({ tree, path: own, phone }: Piece, device: Device): Alone {
   const path = device === "phone" ? (phone ?? own) : own;
   const before = known.get(tree) ?? new Map<string, Alone>();
@@ -36,7 +36,7 @@ export function isOtherPart(app: App, piece: Piece, path: string): boolean {
 /** All that it can look like. What is a part itself, or stands in one, has its looks there. */
 export function looksFor(app: App, piece: Piece, { tree, name }: Alone): readonly Look[] {
   const isElsewhere = (path: string): boolean =>
-    path !== piece.path &&
+    ![piece.path, piece.phone].includes(path) &&
     (isOtherPart(app, piece, path) || (path.includes(".") && isElsewhere(around(path))));
   return looksOf(tree, name, isElsewhere);
 }

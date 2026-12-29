@@ -27,6 +27,7 @@ const goes = (
 ): Posed => ({
   part: of,
   at: 0,
+  come: [rises, SIZE.leans],
   pose: stanceOf({ ...SIZE, rises }, mouse).pose,
 });
 

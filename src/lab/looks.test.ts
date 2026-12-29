@@ -6,7 +6,10 @@ import { looksOf } from "#lab/looks";
 import { appOf } from "#lab/pieces";
 import { readText } from "#bones/text";
 import type { Tree } from "#bones/tree";
+import { Dice } from "#board/robot";
+import { statesAsText } from "#lab/index";
 import { bones } from "#skin/bones";
+import { withoutNames } from "#skin/skin";
 import { write } from "#twin/write";
 
 function read(text: string): Tree {
@@ -39,6 +42,76 @@ it("has the usual look, and one more for each other state, but not for all of th
     "failed, Latest: failed",
     "signed out, User: signed out",
   ]);
+});
+const SLOW = `Rooms
+  Room: text "Garden", many, only in filled
+  Gray line: 20 high, many, only in loading
+  Late: text "The server is slow", only in loading, only in slow
+  None: text "No rooms yet", only in empty
+`;
+/** The words of each look in there, as the lab shows it and as an agent reads it. */
+const wordsIn = (tree: Tree, name: string): readonly (readonly [says: string, words: string])[] =>
+  looksOf(tree, name).map((look) => {
+    const { body } = write(
+      filledFor({ tree, name }, look, { fields: "empty" }),
+      withoutNames(bones),
+    );
+    const seen = body.replaceAll(/<(\w+)[^>]* hidden[^>]*>[^<]*(<\/\1>)?/g, "");
+    return [look.says, [...new Set(seen.match(/(?<=>)[^<>]+/g))].join(", ")];
+  });
+it("shows a state together with the one that something in there needs as well", () => {
+  const tree = read(SLOW);
+  expect(says(tree, "Rooms")).toEqual([
+    ...["as usual", "loading, Rooms: loading"],
+    // "slow" alone would be an empty box.
+    ...["loading, slow, Rooms: slow", "empty, Rooms: empty"],
+  ]);
+  const words = ["Garden", "", "The server is slow", "No rooms yet"];
+  expect(wordsIn(tree, "Rooms").map(([, seen]) => seen)).toEqual(words);
+  const texts = statesAsText({ app: tree }, "Rooms");
+  expect(texts.map(({ says: name, text }) => [name, text.includes("The server is slow")])).toEqual([
+    ...[
+      ["as usual", false],
+      ["loading", false],
+      ["loading, slow", true],
+      ["empty", false],
+    ],
+  ]);
+});
+it("shows what needs two states also where others need only one of them", () => {
+  const tree = read(`Bell
+  New: text "New", only in unread
+  Quiet: text "Muted", only in muted
+  Both: text "New, but muted", only in unread, only in muted
+  Rest: text "Nothing", only in read
+`);
+  expect(wordsIn(tree, "Bell")).toEqual([
+    ["", "New"],
+    ["muted", "Muted"],
+    ["unread, muted", "New, Muted, New, but muted"],
+    ["read", "Nothing"],
+  ]);
+});
+it("shows every box of any drawing in one of its looks", () => {
+  let count = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const dice = new Dice(seed);
+    const kids = Array.from({ length: 1 + dice.below(5) }, (_, k) => {
+      const states = dice.shuffle(["a", "b", "c", "d"]).slice(0, dice.below(4));
+      return `  Kid ${k}: text "Says ${k}."${states.map((one) => `, only in ${one}`).join("")}\n`;
+    });
+    const tree = read(`Card\n${kids.join("")}`);
+    const looks = wordsIn(tree, "Card");
+    expect(new Set(looks.map(([name]) => name)).size, `${seed}`).toBe(looks.length);
+    for (const k of kids.keys()) {
+      expect(
+        looks.some(([, seen]) => seen.includes(`Says ${k}.`)),
+        `${seed}: ${k}`,
+      ).toBe(true);
+      count += 1;
+    }
+  }
+  expect(count).toBeGreaterThan(700);
 });
 it("opens what lies on top, and shows its states there", () => {
   const tree = read(`Home: screen

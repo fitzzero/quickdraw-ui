@@ -3,7 +3,7 @@ import { each, type Fill } from "#draw/index";
 import { addressOf, type Asked } from "#lab/address";
 import type { PageOf, Piece } from "#lab/pieces";
 import type { Lab } from "#web/lab/drawing";
-import { type Acts, type Now, saysLooks } from "#web/lab/now";
+import { type Acts, type Now, saysStates } from "#web/lab/now";
 
 /** Another part, looked at in the same way. */
 const toPiece = (asked: Asked, piece: string): string =>
@@ -28,7 +28,7 @@ const PieceRow = (piece: Piece, now: Now): Fill<typeof Lab, "Piece"> => {
   const looks = now.looksOf(piece);
   return {
     ...{ to: toPiece(now.asked, piece.key), on: piece.key === now.piece?.key },
-    ...{ says: `${piece.name}, ${saysLooks(looks)}`, Name: piece.name, Count: `${looks.length}` },
+    ...{ says: `${piece.name}, ${saysStates(looks)}`, Name: piece.name, Count: `${looks.length}` },
   };
 };
 const FileRow = ({ id, pieces }: File, now: Now): Fill<typeof Lab, "File"> => ({

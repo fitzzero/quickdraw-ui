@@ -117,6 +117,29 @@ export function packedStates(all: readonly string[]): Facts["onlyIn"] {
   const states = [...new Set(all)];
   return states.length <= 1 ? states[0] : states.length === all.length ? all : states;
 }
+/** All states that these boxes know, in the order in which they are written. */
+export const statesIn = (all: readonly Facts[]): readonly string[] => [
+  ...new Set(all.flatMap(statesOf)),
+];
+/** What it takes to see each of these boxes: "loading" for one, and "loading" together with "slow" for another one. */
+export function statesTogether(all: readonly Facts[]): readonly (readonly string[])[] {
+  const known = statesIn(all);
+  const sets = all.map((one) => known.filter((state) => statesOf(one).includes(state)));
+  return sets.filter(
+    (set, k) => set.length > 0 && sets.findIndex((other) => isSame(other, set)) === k,
+  );
+}
+/**
+ * All states that hold while a box is in this one. Where nothing in it needs this one alone, that's one more: "slow" only says
+ * something as long as it's "loading". `all` is what is in the box.
+ */
+export const statesWith = (all: readonly Facts[], is: string): readonly string[] =>
+  statesTogether(all)
+    .filter((set) => set.includes(is))
+    .reduce<readonly string[] | undefined>(
+      (least, set) => (least && least.length <= set.length ? least : set),
+      undefined,
+    ) ?? [is];
 
 export interface Box extends Facts {
   readonly name: string;

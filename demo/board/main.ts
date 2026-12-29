@@ -2,7 +2,8 @@
 // board, and `?demo` with a drawing that has arrows, lists, states and parts used again. Both leave alone what is kept.
 // With `?walk`, there is something to walk through, and `&step=3` opens it at that step. With `?ask`, an agent asks
 // something about the first box after five seconds, and with `?mute` it's an app that has no threads and keeps no ink.
-// With `?name=`, the board has a name, and that stands in its upper corner.
+// With `?name=`, the board has a name, and that stands in its upper corner. With `?light=night`, the app says in which light
+// one sees it, whatever the device does.
 import { readText, writeText } from "@fitzzero/quickdraw-ui/bones";
 import { alone, type Start, type Who } from "@fitzzero/quickdraw-ui/board";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
@@ -70,8 +71,9 @@ const root = document.getElementById("board");
 if (root) {
   const { talk: _talk, ...mute } = wire;
   const name = asked.get("name");
+  const light = (["day", "night"] as const).find((one) => one === asked.get("light"));
   const board = openBoard(root, {
-    ...{ skin: bones, ink: keptInk() },
+    ...{ skin: bones, ink: keptInk(), light },
     ...{ step: Number(asked.get("step")), onStep: keepStep },
     ...(asked.has("mute") ? { wire: mute } : { wire, onInk: keepInk }),
     ...(name && { corners: cornersOf(name) }),
