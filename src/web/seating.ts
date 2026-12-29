@@ -5,6 +5,7 @@
 import type { Scene } from "#engine/frame";
 import type { Point } from "#engine/shape";
 import type { Sketches } from "#engine/sketch";
+import { setAll } from "#web/rows";
 import type { Twin } from "#web/twin";
 
 /** What an element is told that has no place. `isGone` in focus.ts knows it by the attribute. */
@@ -85,7 +86,7 @@ export function tell(element: HTMLElement, says: string): void {
   style.visibility = isAway ? "hidden" : "";
   if (row?.matches(".r")) {
     // A screen reader would count a row with nothing in it as well. But whoever had the focus in there waits in it.
-    row.setAttribute("role", isAway ? "none" : "listitem");
+    setAll(row, { role: isAway ? "none" : "listitem" });
   }
   element.toggleAttribute(AWAY, isAway);
 }
