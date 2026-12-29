@@ -18,7 +18,7 @@ import {
   topOf,
   WINDOW,
 } from "./glide";
-import { colorsAt, photoOf } from "./pictures";
+import { colorsAt, onScreen, photoOf } from "./pictures";
 
 test.use({ viewport: WINDOW });
 
@@ -166,7 +166,7 @@ test("nothing glides that somebody moves themselves", async ({ page }) => {
       return page.evaluate(() => (window as unknown as Hatch).app.pictures.length > 0);
     };
     await expect.poll(isThere).toBe(true);
-    await page.waitForTimeout(50);
+    await onScreen(page);
     await page.clock.runFor(1000);
     const all = await pictures(page);
     expect(all.length).toBeLessThanOrEqual(most);

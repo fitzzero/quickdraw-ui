@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import { runApp } from "./run-app";
 import { drawn, scrollAndRest } from "./talk";
 import type { App } from "./ticks-app";
+import { focus } from "./waits";
 
 type Shown = Window & { app: App };
 const [WIDE, HIGH] = [390, 600];
@@ -29,11 +30,6 @@ const rows = (page: Page): Promise<Readonly<Record<string, number>>> =>
     );
 const switchAt = (page: Page, at: number): Locator => page.getByRole("switch").nth(at);
 const fieldAt = (page: Page, at: number): Locator => page.getByRole("textbox").nth(at);
-/** Safari only brings what has the focus into sight a moment later, and then it's whatever has it by then. */
-async function focus(what: Locator): Promise<void> {
-  await what.focus();
-  await what.page().waitForTimeout(150);
-}
 const scrollTo = (page: Page, by: number): Promise<void> => scrollAndRest(page.locator(".v"), by);
 const scrolled = (page: Page): Promise<number> =>
   page.locator(".v").evaluate(({ scrollTop }) => scrollTop);
@@ -42,6 +38,11 @@ async function pack(page: Page, id: number): Promise<void> {
   await page.evaluate((one) => (window as unknown as Shown).app.pack(one), id);
   await drawn(page);
 }
+/** A server may take a while for it, and then this one is where it goes. */
+const hasGone = (page: Page, name: string, goesTo: App["goesTo"]): Promise<void> =>
+  expect
+    .poll(async () => Object.keys(await rows(page)).indexOf(name))
+    .toBe(goesTo === "end" ? 39 : 0);
 const isInSight = (page: Page, name: string): Promise<boolean> =>
   rows(page).then(({ [name]: top = Number.NaN }) => top >= -1 && top < HIGH - 20);
 
@@ -70,7 +71,7 @@ for (const isPlain of [false, true]) {
           const order = Object.values(before).sort((one, other) => one - other);
           const number = order.indexOf(before[pressed] ?? 0);
           await HANDS[hand](switchAt(page, number));
-          await page.waitForTimeout(after === undefined ? 0 : 250);
+          await hasGone(page, pressed, goesTo);
           await drawn(page);
           const now = await rows(page);
           const message = `to the ${goesTo}, after ${after}`;
@@ -94,7 +95,7 @@ for (const isPlain of [false, true]) {
         const name = await fieldAt(page, at).inputValue();
         await focus(switchAt(page, at));
         await page.keyboard.press("Space");
-        await page.waitForTimeout(after === undefined ? 0 : 250);
+        await hasGone(page, name, goesTo);
         await drawn(page);
         expect(await isInSight(page, name), `to the ${goesTo}, after ${after}`).toBe(true);
         await expect(switchAt(page, goesTo === "end" ? 39 : 0)).toBeFocused();

@@ -285,7 +285,7 @@ const allIn = (text: string): readonly string[] => {
 };
 for (let run = 1; run <= (process.env["CI"] ? 1 : 6); run++) {
   test(`nothing stays away, whatever happens meanwhile: ${run}`, async ({ page }) => {
-    test.setTimeout(120_000);
+    test.slow();
     const watched = await Watched.open(page, "Home: screen, 390 x 844\n  Main: rest");
     await watched.addAgent();
     const dice = new Dice(run);

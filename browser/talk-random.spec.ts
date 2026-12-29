@@ -4,7 +4,8 @@ import { build } from "esbuild";
 import { expect, test } from "playwright/test";
 import { expectSame } from "./pictures";
 import type { Shaking } from "./shake";
-import { drawn, openTalk, type Talk } from "./talk";
+import { openTalk, type Talk } from "./talk";
+import { quiet } from "./waits";
 
 const TIMES = 300;
 for (const [seed, isPlain] of [
@@ -14,7 +15,7 @@ for (const [seed, isPlain] of [
   test(`${TIMES} things happen, drawn by the ${isPlain ? "browser" : "engine"}`, async ({
     page,
   }) => {
-    test.setTimeout(150_000);
+    test.slow();
     await page.setViewportSize({ width: 390, height: 844 });
     page.on("pageerror", (error) => expect.soft(error.stack).toBeUndefined());
     await openTalk(page, { isPlain });
@@ -33,8 +34,7 @@ for (const [seed, isPlain] of [
     expect(nearEnd).toBeGreaterThan(TIMES / 30);
     if (!isPlain) {
       // And the engine has drawn all of it where it is, as soon as everybody has arrived there.
-      await page.waitForTimeout(300);
-      await drawn(page, 3);
+      await quiet(page);
       const engine = await page.screenshot();
       await page.evaluate(() => (window as unknown as Talk).playing.setPlain(true));
       await expect(page.locator("canvas")).toBeHidden();

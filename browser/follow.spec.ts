@@ -358,6 +358,8 @@ test.describe("with movement", () => {
   });
 
   test("whoever begins from the side gets to the front on the way there", async ({ page }) => {
+    // Two boards with twelve pages each, from the side, and every picture on the way there.
+    test.slow();
     const watched = await Watched.open(page, textOf(12));
     const { ben } = watched;
     await ben.button("Whole board").click();

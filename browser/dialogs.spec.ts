@@ -4,7 +4,7 @@ import { expect, type Page, test } from "playwright/test";
 import type { TriedLab } from "../demo/tried/main";
 import { keyboardOf } from "./board";
 import { expectSame } from "./pictures";
-import { scrollThere } from "./talk";
+import { drawn, scrollAndRest } from "./talk";
 import { Trying, WINDOWS } from "./trying";
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
@@ -64,8 +64,8 @@ async function playInApp(
     await page.goto("/tried/index.html?empty");
   }
   await page.evaluate(
-    ([drawn, at, box]) => {
-      (window as unknown as { tried: TriedLab }).tried.play(drawn, at, box);
+    ([drawing, at, box]) => {
+      (window as unknown as { tried: TriedLab }).tried.play(drawing, at, box);
     },
     [text, screen, size] as const,
   );
@@ -349,13 +349,12 @@ Send -> Share: closes
     await expect.poll(() => highOf(list)).toBeLessThan(14 * 44);
     await expectInSight("before the first line");
     // Somebody has scrolled the list, and goes on seeing the same there.
-    await scrollThere(list, 130);
+    await scrollAndRest(list, 130);
     const topOf = (): Promise<number> =>
       list.evaluate(
         (one) => one.querySelector(".in > :nth-child(4)")?.getBoundingClientRect().top ?? -1,
       );
     const top = await topOf();
-    await page.waitForTimeout(200);
     let [wasField, wasList] = [await highOf(field), await highOf(list)];
     for (let line = 1; line <= 5; line++) {
       if (line > 1) {
@@ -372,7 +371,7 @@ Send -> Share: closes
     }
     expect(wasList).toBeGreaterThan(0);
     // A frame later, the engine has laid it out as well. It would say if it came to other numbers.
-    await page.waitForTimeout(200);
+    await drawn(page);
     expect(errors).toEqual([]);
   });
 }

@@ -2,6 +2,7 @@
 import { expect, type Page, test } from "playwright/test";
 import { Board, keyboardOf } from "./board";
 import { photoOf } from "./pictures";
+import { enter } from "./waits";
 
 const DESK = { width: 1240, height: 800 };
 const PHONE = { width: 390, height: 780 };
@@ -403,8 +404,7 @@ test("the bars keep still, and the keys belong to the board", async ({ page }) =
   expect(await board.shape()).toBe("Page: screen, 390 x 844");
   // Whoever came to the bar with the keyboard stays there.
   await page.keyboard.press("Control+z");
-  await board.button("Undo").focus();
-  await page.keyboard.press("Enter");
+  await enter(board.button("Undo"));
   await expect(board.button("Undo")).toBeFocused();
   // The other places are only for the box that somebody has just drawn, and only while it's selected.
   await board.draw("Box", await board.spot("Page", 0.1, 0.5), await board.spot("Page", 0.6, 0.6));

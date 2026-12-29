@@ -1,9 +1,10 @@
 // When the engine can't draw, the HTML is the page. And when a board loses its card, its pointer or its window,
 // nothing stays half-done.
 import { expect, type JSHandle, type Page, test } from "playwright/test";
-import { Board, quiet } from "./board";
+import { Board } from "./board";
 import { drawnBy, flip, openPage } from "./pages";
 import { expectSame } from "./pictures";
+import { nothingFor, PATIENT, quiet } from "./waits";
 
 const KEY = "chats/Chats";
 
@@ -16,7 +17,11 @@ const loseCard = (page: Page): Promise<Card> =>
         const board = document.getElementById("board")?.firstElementChild?.shadowRoot;
         const canvas = (board ?? document).querySelector("canvas");
         const lose = canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context");
-        canvas?.addEventListener("webglcontextlost", () => then(lose), { once: true });
+        const lost = (): void => {
+          Object.assign(window, { lostAt: performance.now() });
+          then(lose);
+        };
+        canvas?.addEventListener("webglcontextlost", lost, { once: true });
         lose?.loseContext();
       }),
   );
@@ -170,7 +175,7 @@ test("stops warming letters when a board loses its graphics card", async ({ page
         });
       }),
   );
-  await page.waitForTimeout(100);
+  await nothingFor(page, 100);
   const stats = await page.evaluate(
     () => (window as unknown as { idleSeen: { cancelled: number; ranWhileLost: number } }).idleSeen,
   );
@@ -194,11 +199,17 @@ test("tells somebody when the graphics card stays gone, clears when it returns, 
   await open();
   await untilBack(page, open, async () => {
     const say = board.part("say");
-    // One second after an unexpected loss, the sentence stands there until the card comes back.
+    // One second after an unexpected loss, the sentence stands there until the card comes back. The page itself says when that
+    // was, because between a test and a page, a busy machine can take longer than a second.
     const card = await loseCard(page);
-    await page.waitForTimeout(300);
-    await expect(say).not.toHaveClass(/on/);
-    await expect(say).toHaveClass(/on/, { timeout: 1500 });
+    const after = await say.evaluate(async (one) => {
+      while (!one.classList.contains("on")) {
+        await new Promise(requestAnimationFrame);
+      }
+      return performance.now() - (window as unknown as { lostAt: number }).lostAt;
+    });
+    expect(after).toBeGreaterThan(900);
+    expect(after).toBeLessThan(PATIENT.timeout / 2);
     await expect(say).toHaveText(gone);
     if (!(await giveBack(card))) {
       return false;
@@ -209,7 +220,7 @@ test("tells somebody when the graphics card stays gone, clears when it returns, 
     await board.choose("Try");
     await board.press(await board.spot("Home"));
     await expect(page.locator(".over")).toBeVisible();
-    await page.waitForTimeout(1200);
+    await nothingFor(page, 1200);
     await expect(say).not.toHaveClass(/on/);
     await page.locator(".over").getByRole("button", { name: "Back to the drawing" }).click();
     await expect(page.locator(".over")).toHaveCount(0);
@@ -218,14 +229,15 @@ test("tells somebody when the graphics card stays gone, clears when it returns, 
 
   // With webglcontextcreationerror on a board that can't make a new canvas context, it says so at once.
   const say = board.part("say");
-  await page.evaluate(() => {
+  const isSaid = await page.evaluate(() => {
     HTMLCanvasElement.prototype.getContext = (() =>
       null) as typeof HTMLCanvasElement.prototype.getContext;
     const root = document.getElementById("board")?.firstElementChild?.shadowRoot;
     const canvas = [...(root ?? document).querySelectorAll(".board > canvas")].at(-1);
     canvas?.dispatchEvent(new Event("webglcontextcreationerror"));
+    return root?.querySelector(".say")?.classList.contains("on");
   });
-  await expect(say).toHaveClass(/on/, { timeout: 300 });
+  expect(isSaid).toBe(true);
   await expect(say).toHaveText(gone);
   expect(board.errors).toEqual([]);
 });

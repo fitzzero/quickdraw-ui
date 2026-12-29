@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { expect, type Page, test } from "playwright/test";
+import { nothingFor } from "./waits";
 
 const BELOW = "/quickdraw-ui/";
 const TYPES: Readonly<Record<string, string>> = {
@@ -99,7 +100,7 @@ async function opens(page: Page, address: string, size: Size): Promise<void> {
     ).toBeVisible();
   }
   // Whatever it asks for a little later counts as well.
-  await page.waitForTimeout(1000);
+  await nothingFor(page, 1000);
   expect(wrong).toEqual([]);
   expect(asked.length).toBeGreaterThan(1);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -140,7 +141,7 @@ test("what somebody draws is still there the next time, and nobody else hears of
       return text ?? "";
     });
   await expect.poll(kept).toContain("Page: screen");
-  await page.waitForTimeout(500);
+  await nothingFor(page, 500);
   expect([...asked, ...wrong]).toEqual([]);
   const before = await kept();
   await page.reload();

@@ -1,8 +1,9 @@
 // A field for many lines on the board: it's as high as it's going to be, one types right into it, and the editor says how
 // many lines it has.
 import { expect, type Locator, test } from "playwright/test";
-import { Board, quiet } from "./board";
+import { Board } from "./board";
 import { edit, field, lineOf, named } from "./editor";
+import { quiet } from "./waits";
 
 test.use({
   contextOptions: { reducedMotion: "reduce" },
