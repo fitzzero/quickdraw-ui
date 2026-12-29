@@ -16,6 +16,8 @@ function askedIn({ of }: OwnSketch): Partial<ChartOptions & SceneOptions> | unde
   const { asked } = of as { readonly asked?: unknown };
   return isObject(asked) ? asked : undefined;
 }
+/** What it shows comes from this. A chart or a scene also knows who draws it right now, and nobody sees that. */
+export const madeOf = (sketch: OwnSketch): unknown => askedIn(sketch) ?? sketch.of;
 export function oddIn(sketch: OwnSketch): readonly Odd[] {
   const { lanes, things, plots = [], stand, from, step, most } = askedIn(sketch) ?? {};
   if (lanes) {

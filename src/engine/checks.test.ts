@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import { chart } from "#chart/chart";
+import { meter } from "#chart/meter";
 import {
   button,
   column,
@@ -16,8 +18,12 @@ import {
 } from "#draw/index";
 import { watcher } from "#engine/checks";
 import { newPart, rowsOf, take } from "#engine/given";
-import { List } from "#engine/list";
-import { prepare } from "#engine/page";
+import { type Id, List } from "#engine/list";
+import { type Cells, prepare } from "#engine/page";
+import type { OwnSketch, Sketch } from "#engine/sketch";
+import { scene } from "#scene/scene";
+import { inside } from "#sketch/fixture";
+import { sketch } from "#sketch/sketch";
 import { bones } from "#skin/bones";
 
 const Chats = drawing({
@@ -46,10 +52,12 @@ const page = (more: object = {}): Filled =>
   });
 
 /** Shows one page after the other as a player does, and gives back what was said about that. */
-function watched(...pages: readonly (Filled | (() => Filled))[]): readonly string[] {
+const watched = (...pages: readonly (Filled | (() => Filled))[]): readonly string[] =>
+  watchedIn(prepare(Chats, "Chats", bones), pages);
+function watchedIn(cells: Cells, pages: readonly (Filled | (() => Filled))[]): readonly string[] {
   const said: string[] = [];
   const checks = watcher((what) => said.push(what));
-  const whole = newPart(prepare(Chats, "Chats", bones));
+  const whole = newPart(cells);
   const cell = whole.list.cells.find(({ rows }) => rows);
   const list = cell?.rows && new List(cell.rows);
   for (const one of pages) {
@@ -112,6 +120,37 @@ it("names a row that shows something else than its item", () => {
     return only;
   };
   expect(watched(only, later)).toHaveLength(1);
+});
+
+const Tiles = drawing({
+  Tiles: screen({ Tile: row.many({ Line: picture, City: picture, Part: picture, Own: picture }) }),
+});
+it("compares what code draws by itself by what it's made of, and not by who draws it right now", () => {
+  const [line, city] = [inside(chart), inside(scene)];
+  /** The player opens what it shows, and never what only `watch` asks for. */
+  const seen = new Set<Id>();
+  const rowOf = ({ id }: Chat, most = 8): Readonly<Record<string, Sketch>> => {
+    const all = {
+      Line: line({ says: "", most, from: 0, step: 60, lanes: [{ id, name: "Crane", of: [1, 2] }] }),
+      City: city({ says: "", most, things: [{ id, name: "Crane", floor: 1, high: 2 }] }),
+      ...{ Part: meter({ most, parts: [{ id, value: 1 }] }), Own: sketch("", nothing) },
+    };
+    if (!seen.has(id)) {
+      seen.add(id);
+      Object.values(all).forEach((one) => (one as OwnSketch).open());
+    }
+    return all;
+  };
+  const cells = prepare(Tiles, "Tiles", bones);
+  const said = (...most: readonly number[]): readonly string[] => {
+    seen.clear();
+    const pages = most.map((one) =>
+      fill(Tiles, "Tiles", { Tile: each(CHATS, (chat) => rowOf(chat, one)) }),
+    );
+    return watchedIn(cells, pages);
+  };
+  expect(said(8, 8)).toEqual([]);
+  expect(said(8, 9)).toEqual([expect.stringContaining("would look different by now")]);
 });
 
 it("names whatever can be used and has no words", () => {

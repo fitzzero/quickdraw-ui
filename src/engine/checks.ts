@@ -7,7 +7,7 @@ import { whyBlank } from "#engine/blank";
 import { faceOf } from "#engine/face";
 import { handsOf, type Part } from "#engine/given";
 import type { List } from "#engine/list";
-import { coveredBy, oddIn } from "#engine/odd";
+import { coveredBy, madeOf, oddIn } from "#engine/odd";
 import type { Cell, Cells } from "#engine/page";
 import { type OwnSketch, sketchOf } from "#engine/sketch";
 
@@ -190,8 +190,8 @@ function isSame(one: unknown, other: unknown): boolean {
     return false;
   }
   // What code draws by itself is the same when it's made of the same. All else in there only comes from that.
-  if ("kit" in one && "of" in one && "of" in other) {
-    return isSame(one.of, other.of);
+  if ("kit" in one && "kit" in other) {
+    return isSame(madeOf(one as unknown as OwnSketch), madeOf(other as unknown as OwnSketch));
   }
   const [a, b] = [Object.entries(one), new Map(Object.entries(other))];
   const isIn = "items" in one && "row" in one ? isSameList : isSame;
