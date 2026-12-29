@@ -2,6 +2,7 @@
 import { act, Refused, type Step } from "#bones/act";
 import { around, entryAt, join, seek, short } from "#bones/address";
 import { listIn } from "#bones/edit";
+import { ARROW } from "#bones/names";
 import { readArrow } from "#bones/text";
 import type { Entry, Tree } from "#bones/tree";
 import { bare, head, split } from "#bones/words";
@@ -29,7 +30,7 @@ export function arrowLine(
   const [, word, , rest] = ARROW_VERB.exec(said) ?? [];
   if (rest !== undefined && readArrow(rest)) {
     const tail = said.replace(/^(?:add|create|remove|delete)\s+/i, "");
-    const at = /->|=>|→|⟶|[–—]>/.exec(mask(tail))?.index ?? 0;
+    const at = ARROW.exec(mask(tail))?.index ?? 0;
     if ((word !== undefined || !IS_ANY_CHANGE.test(said)) && !isKnown(tail.slice(0, at).trim())) {
       const verb = /^(?:remove|delete|disconnect)\b/i.test(said) ? "remove" : "add";
       return `${verb} ${rest}`;

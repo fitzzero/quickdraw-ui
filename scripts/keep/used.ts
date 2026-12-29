@@ -41,6 +41,7 @@ export const PINS: readonly (readonly [after: string, on: string])[] = [
   ["b1", "Phone.Bar"],
   ["b1", "Phone.Ask.Yes"],
   ["b3", "Home.Side.Tip"],
+  ["a8", "Checkout → Paid.Learn more →"],
 ];
 
 export const USED: readonly Drawn[] = [
@@ -237,6 +238,30 @@ export const USED: readonly Drawn[] = [
           step: { n: 2.5, shows: ["Home.Top.Logo -> Phone"], looks: ["Home.Top", "Phone"] },
         },
       ],
+    },
+  },
+  {
+    // Names that the short text would take for something else.
+    ...{ since: "1", id: "a8", by: ada },
+    changes: [
+      put(
+        "",
+        box(
+          "Checkout → Paid",
+          { kind: "screen", wide: 390, high: 844 },
+          box("“Pay” now", { kind: "button" }),
+          box("→", { high: 8, onlyIn: "“ready”" }),
+          box("Learn more →", { kind: "link", words: "Learn more →" }),
+        ),
+      ),
+      {
+        ...{ do: "connect" },
+        arrow: { from: "Home", to: "Checkout → Paid.“Pay” now", does: "says “go” → there" },
+      },
+    ],
+    beside: {
+      places: { "Checkout → Paid": [1900, 0] },
+      notes: [{ id: "r3", says: "Which day?", on: "Checkout → Paid.→" }],
     },
   },
   {

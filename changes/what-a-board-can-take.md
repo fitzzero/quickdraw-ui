@@ -1,0 +1,1 @@
+- **A name comes back as it was written,** also with an arrow or curly quotes in it, such as "Checkout → Paid" or "The “new” one". The short text has those signs in quotes: `Checkout "→" Paid: screen`. And what an arrow does stays in the words that somebody has chosen, with their quotes.

@@ -47,6 +47,29 @@ export function wrongState(name: string): string | undefined {
     : `a name can't start or end with a space, or go on in a new line: "${name}"`;
 }
 
+/** What the short text reads as an arrow. Whoever writes one in a chat has more than one sign for it. */
+export const ARROW = /->|=>|→|⟶|[–—]>/;
+/** What a name can hold, and the short text would take for something else: an arrow, or the quotes that a phone makes. */
+const SIGN = new RegExp(`${ARROW.source}|[“”„‘]`);
+const SIGNS = new RegExp(SIGN, "g");
+/**
+ * A name or an address as the short text says it, with quotes around what isn't meant there: `Checkout "→" Paid`. When all of
+ * it stands in quotes, two more say that it's a name alone, and not also what the box says.
+ */
+export function saidAs(name: string): string {
+  const signs = [...name.matchAll(SIGNS)];
+  const [from = 0, last] = [signs[0]?.index, signs.at(-1)];
+  if (!last) {
+    return name;
+  }
+  const to = last.index + last[0].length;
+  const said = `${name.slice(0, from)}"${name.slice(from, to)}"${name.slice(to)}`;
+  return from === 0 && to === name.length ? `${said}""` : said;
+}
+/** The name that `saidAs` has said. All other quotes stay, and no name can hold those. */
+export const nameSaid = (said: string): string =>
+  said.replaceAll(/"([^"]+)"(?:"")?/g, (all, held: string) => (SIGN.test(held) ? held : all));
+
 /** Nobody reads a longer one. */
 const MOST = 60;
 /** These words without what no name can have. That can leave nothing of them. */

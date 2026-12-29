@@ -4,6 +4,7 @@ import { BOARD_PAGE } from "#board/board-page";
 import { type Lies, rowsOf, sayRows } from "#board/rows";
 import { noteList } from "#board/split-lines";
 import { short } from "#bones/address";
+import { saidAs } from "#bones/names";
 import { PAGE } from "#bones/page";
 import { writeText } from "#bones/text";
 
@@ -29,7 +30,9 @@ export function forAgent(lies: Lies): string {
   const heads = new Set(rows.map(({ says }) => says));
   const said = noteList(notes).flatMap(({ says, on, by, step }) => {
     const at =
-      on === undefined ? "" : `: at ${short(tree, on)}${by === undefined ? "" : `, by ${by}`}`;
+      on === undefined
+        ? ""
+        : `: at ${saidAs(short(tree, on))}${by === undefined ? "" : `, by ${by}`}`;
     // What a step says stands nowhere on the board.
     return heads.has(says) || step ? [] : [JSON.stringify(says) + at];
   });

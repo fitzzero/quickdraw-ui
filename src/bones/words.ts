@@ -1,5 +1,6 @@
 // The words of the short text: what each one means, and how a box is said with them. What reads
 // and what writes stand here together, and a test sends every word there and back.
+import { saidAs } from "#bones/names";
 import {
   type Facts,
   isSame,
@@ -179,7 +180,7 @@ const SAYS: readonly Say[] = [
     turned === undefined ? "" : `turned ${Math.abs(turned)} ${turned > 0 ? "left" : "right"}`,
   ({ onlyIn }) =>
     statesOf({ onlyIn })
-      .map((one) => `only in ${one}`)
+      .map((one) => `only in ${saidAs(one)}`)
       .join(", "),
 ];
 /** What a line says about its box behind the name. */

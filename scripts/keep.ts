@@ -56,11 +56,11 @@ function used(): Kept {
     }
     return { by, sent };
   });
-  const pins = PINS.map(([after, on]) => {
+  const pins = PINS.flatMap(([after, on]) => {
     const n = 1 + known.findIndex(({ id }) => id === after);
-    return { on, n, now: room.follow?.(on, n) };
+    return n > 0 && room.follow ? [{ on, n, now: room.follow(on, n) }] : [];
   });
-  return keep(stored(room), { pins: pins.filter(({ now }) => now), strokes });
+  return keep(stored(room), { pins, strokes });
 }
 
 const folder = join("kept", name);

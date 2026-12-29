@@ -88,4 +88,6 @@ add Save -> Confirm: closes                       if it's there already, it says
 
 **They're read kindly.** `box` for a plain box, a comma in place of the first colon, `64px high`, `at bottom`, quotes around a name and a list with numbers all do no harm. What nobody understands is left out, and the answer names it: ``line 3: I don't know `red`, so it's left out``. An address that fits no box, or two, is never guessed.
 
+**A name can hold an arrow or curly quotes,** and it comes back as somebody has written it. So that nobody takes those for anything else, the text has them in quotes: `Checkout "→" Paid: screen`.
+
 **`change(tree, lines)` from `/bones` does them,** and says for each one what it did and what takes it back. It never throws. A board sends the same changes as data.

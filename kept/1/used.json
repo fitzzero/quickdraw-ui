@@ -1,7 +1,7 @@
 {
   "start": {
-    "n": 14,
-    "text": "Home: screen, 390 x 844\n  Top: 56 high, row\n    Logo: picture, 32 x 32\n    Title: title \"Dinner, for \\\"us\\\"\\nall\", rest\n  Side: 200 wide\n    Empty: text \"Nothing yet\", only in empty\n    Gap\n    Tip: text \"Vote once\"\n  Menu: rest, scrolls from the end\n    Dish: 80 high, row, many\n      Name: text \"Soup\", example, rest\n      Votes: text \"3 votes\", only in voted, only in open\n      Vote: button \"I'd eat that\", disabled\n      Mail: field\n    \"Mute\": switch, on\n    \"More\": link\n    Say: field \"Why?\", up to 5 lines\n    Note: field, 3 lines\n  Places: 200 high\n    In middle: text \"middle\", middle\n    In left: text \"left\", left\n    In right: text \"right\", right\n    In top: text \"top\", top\n    In bottom: text \"bottom\", bottom\n    In top left: text \"top left\", top left\n    In top middle: text \"top middle\", top middle\n    In top right: text \"top right\", top right\n    In left middle: text \"left middle\", left middle\n    In right middle: text \"right middle\", right middle\n    In bottom left: text \"bottom left\", bottom left\n    In bottom middle: text \"bottom middle\", bottom middle\n    In bottom right: text \"bottom right\", bottom right\nOur service: service, 120 x 60\nOur database: database, 120 x 60\nOur files: files, 120 x 60\nOur queue: queue, 120 x 60\nOur job: job, 120 x 60\nOur external: external, 120 x 60\n\nRoom: screen, 800 x 600\n  Table: 3D model, 200 x 200, turned 30 left\n  Chair behind: 3D model, 60 x 60, 24 behind Table, turned 12 right\n  Chair in front of: 3D model, 60 x 60, in front of Table, turned 12 right\n  Chair right of: 3D model, 60 x 60, 24 right of Table, turned 12 right\n  Chair left of: 3D model, 60 x 60, left of Table, turned 12 right\n  Chair above: 3D model, 60 x 60, 24 above Table, turned 12 right\n  Chair below: 3D model, 60 x 60, below Table, turned 12 right\n\nPhone: screen, 320 x 568\n  Bar: 40 high\n  Rows: same as Home.Menu, rest\n\nOur service -> Our database: reads, writes\n",
+    "n": 15,
+    "text": "Home: screen, 390 x 844\n  Top: 56 high, row\n    Logo: picture, 32 x 32\n    Title: title \"Dinner, for \\\"us\\\"\\nall\", rest\n  Side: 200 wide\n    Empty: text \"Nothing yet\", only in empty\n    Gap\n    Tip: text \"Vote once\"\n  Menu: rest, scrolls from the end\n    Dish: 80 high, row, many\n      Name: text \"Soup\", example, rest\n      Votes: text \"3 votes\", only in voted, only in open\n      Vote: button \"I'd eat that\", disabled\n      Mail: field\n    \"Mute\": switch, on\n    \"More\": link\n    Say: field \"Why?\", up to 5 lines\n    Note: field, 3 lines\n  Places: 200 high\n    In middle: text \"middle\", middle\n    In left: text \"left\", left\n    In right: text \"right\", right\n    In top: text \"top\", top\n    In bottom: text \"bottom\", bottom\n    In top left: text \"top left\", top left\n    In top middle: text \"top middle\", top middle\n    In top right: text \"top right\", top right\n    In left middle: text \"left middle\", left middle\n    In right middle: text \"right middle\", right middle\n    In bottom left: text \"bottom left\", bottom left\n    In bottom middle: text \"bottom middle\", bottom middle\n    In bottom right: text \"bottom right\", bottom right\nOur service: service, 120 x 60\nOur database: database, 120 x 60\nOur files: files, 120 x 60\nOur queue: queue, 120 x 60\nOur job: job, 120 x 60\nOur external: external, 120 x 60\n\nRoom: screen, 800 x 600\n  Table: 3D model, 200 x 200, turned 30 left\n  Chair behind: 3D model, 60 x 60, 24 behind Table, turned 12 right\n  Chair in front of: 3D model, 60 x 60, in front of Table, turned 12 right\n  Chair right of: 3D model, 60 x 60, 24 right of Table, turned 12 right\n  Chair left of: 3D model, 60 x 60, left of Table, turned 12 right\n  Chair above: 3D model, 60 x 60, 24 above Table, turned 12 right\n  Chair below: 3D model, 60 x 60, below Table, turned 12 right\n\nPhone: screen, 320 x 568\n  Bar: 40 high\n  Rows: same as Home.Menu, rest\n\nCheckout \"→\" Paid: screen, 390 x 844\n  \"“Pay”\" now: button\n  \"→\"\"\": 8 high, only in \"“ready”\"\"\"\n  \"Learn more →\": link\n\nOur service -> Our database: reads, writes\nHome -> \"“Pay”\" now: says “go” → there\n",
     "words": 1,
     "beside": {
       "places": {
@@ -13,7 +13,8 @@
         "Our job": [640, 1200],
         "Our external": [800, 1200],
         "Room": [1000, 0],
-        "Phone": [500, -40]
+        "Phone": [500, -40],
+        "Checkout → Paid": [1900, 0]
       },
       "notes": [
         { "id": "r1", "says": "Too small?", "on": "Home.Menu.Dish.Vote", "by": "Ben" },
@@ -40,7 +41,8 @@
           "says": "",
           "by": "Eve",
           "step": { "n": 2.5, "shows": ["Home.Top.Logo -> Phone"], "looks": ["Home.Top", "Phone"] }
-        }
+        },
+        { "id": "r3", "says": "Which day?", "on": "Checkout → Paid.→", "by": "Ada" }
       ]
     },
     "since": 0,
@@ -69,7 +71,7 @@
         }
       },
       {
-        "n": 14,
+        "n": 15,
         "page": "page Ben",
         "moved": {
           "Home.Dishes": "Home.Menu",
@@ -85,12 +87,28 @@
         }
       }
     ],
-    "done": ["a1", "a2", "b1", "e1", "a3", "b2", "a4", "b3", "a5", "a6", "b4", "a7", "e2", "b5"],
+    "done": [
+      "a1",
+      "a2",
+      "b1",
+      "e1",
+      "a3",
+      "b2",
+      "a4",
+      "b3",
+      "a5",
+      "a6",
+      "b4",
+      "a7",
+      "e2",
+      "a8",
+      "b5"
+    ],
     "runs": [
       [0, "i92lb8"],
       [5, "n6mgpc"],
       [10, "s46c3g"],
-      [13, "x1q7hk"]
+      [14, "x1q7hk"]
     ]
   },
   "boxes": {
@@ -190,16 +208,28 @@
     },
     "Phone": { "kind": "screen", "wide": 320, "high": 568 },
     "Phone.Bar": { "high": 40 },
-    "Phone.Rows": { "same": "Home.Menu", "rest": true }
+    "Phone.Rows": { "same": "Home.Menu", "rest": true },
+    "Checkout → Paid": { "kind": "screen", "wide": 390, "high": 844 },
+    "Checkout → Paid.“Pay” now": { "kind": "button" },
+    "Checkout → Paid.→": { "high": 8, "onlyIn": "“ready”" },
+    "Checkout → Paid.Learn more →": { "kind": "link", "words": "Learn more →" }
   },
-  "arrows": [{ "from": "Our service", "to": "Our database", "does": "reads, writes" }],
+  "arrows": [
+    { "from": "Our service", "to": "Our database", "does": "reads, writes" },
+    { "from": "Home", "to": "Checkout → Paid.“Pay” now", "does": "says “go” → there" }
+  ],
   "pins": [
     { "on": "Home.Head.Title", "n": 1, "now": { "on": "Home.Top.Title" } },
     { "on": "Home.List.Dish.Vote", "n": 2, "now": { "on": "Home.Menu.Dish.Vote" } },
     { "on": "Home.List", "n": 2, "now": { "on": "Home.Menu" } },
     { "on": "Phone.Bar", "n": 3, "now": { "on": "Phone.Bar" } },
     { "on": "Phone.Ask.Yes", "n": 3, "now": { "box": "Phone.Ask.Yes", "part": "" } },
-    { "on": "Home.Side.Tip", "n": 8, "now": { "on": "Home.Side.Tip" } }
+    { "on": "Home.Side.Tip", "n": 8, "now": { "on": "Home.Side.Tip" } },
+    {
+      "on": "Checkout → Paid.Learn more →",
+      "n": 14,
+      "now": { "on": "Checkout → Paid.Learn more →" }
+    }
   ],
   "strokes": [
     {
@@ -713,12 +743,49 @@
       }
     },
     {
+      "by": { "id": "ada", "name": "Ada" },
+      "sent": {
+        "id": "a8",
+        "changes": [
+          {
+            "do": "add",
+            "into": "",
+            "box": {
+              "name": "Checkout → Paid",
+              "kind": "screen",
+              "wide": 390,
+              "high": 844,
+              "inside": [
+                { "name": "“Pay” now", "kind": "button" },
+                { "name": "→", "high": 8, "onlyIn": "“ready”" },
+                { "name": "Learn more →", "kind": "link", "words": "Learn more →" }
+              ]
+            }
+          },
+          {
+            "do": "connect",
+            "arrow": {
+              "from": "Home",
+              "to": "Checkout → Paid.“Pay” now",
+              "does": "says “go” → there"
+            }
+          }
+        ],
+        "beside": {
+          "places": { "Checkout → Paid": [1900, 0] },
+          "notes": [{ "id": "r3", "says": "Which day?", "on": "Checkout → Paid.→" }]
+        },
+        "page": "page Ada",
+        "at": 13
+      }
+    },
+    {
       "by": { "id": "ben", "name": "Ben" },
       "sent": {
         "id": "b5",
         "changes": [{ "do": "rename", "box": "Home.Dishes", "name": "Menu" }],
         "page": "page Ben",
-        "at": 12
+        "at": 13
       }
     }
   ]
