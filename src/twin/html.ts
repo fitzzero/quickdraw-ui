@@ -20,6 +20,7 @@ import {
   nameOf,
   type Page,
 } from "#engine/page";
+import { HIGH } from "#twin/shown";
 
 /** So many rows of a long list are in a page as text: more than most screens show at once. */
 export const FIRST = 24;
@@ -189,15 +190,18 @@ function boxHtml(writing: Writing, cell: Cell): string {
  * by this name how deep all of that lies. `when` says that it's only for the day, or for the night.
  */
 export const DEEP = "--qd-deep";
-export const frameOf = (isBehind: boolean, when = ""): Attributes => ({
+export const frameOf = (isBehind: boolean, high = 0, when = ""): Attributes => ({
   class: `qd-sketch${when}`,
-  style: `position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none${isBehind ? `;${DEEP}:-1` : ""}`,
+  style: `position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none${isBehind ? `;${DEEP}:-1` : high > 0 ? `;${HIGH}:${Math.round(high)}px` : ""}`,
 });
+/** How high that is, when the box itself is as high as this. */
+export const highOf = ({ size, look }: Cell, high: number): number =>
+  size[1] < 0 ? high - 2 * look.padY : 0;
 /** When a page has a ground of its own, what is behind it lies on that, and not below it. */
 export const isApart = (part: Part, cell: Cell): boolean => cell.up < 0 && hasBox(part, cell);
 export const APART = "isolation:isolate";
-export const frameHtml = (inside: string, isBehind: boolean, when?: string): string =>
-  `<div${written(frameOf(isBehind, when))}>${inside}</div>`;
+export const frameHtml = (inside: string, ...how: Parameters<typeof frameOf>): string =>
+  `<div${written(frameOf(...how))}>${inside}</div>`;
 const SIMPLE_TAGS: Partial<Record<Kind, string>> = {
   button: "button",
   toggle: "button",

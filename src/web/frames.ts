@@ -3,12 +3,12 @@ import type { Part } from "#engine/given";
 import type { Cell } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import type { Moment, Sketches } from "#engine/sketch";
-import { frameOf, isApart } from "#twin/html";
+import { frameOf, highOf, isApart } from "#twin/html";
 import { lying } from "#web/angles";
 import { letGo, placeAll, type Told } from "#web/placing";
 import { setAll } from "#web/rows";
 import { insideOf, written } from "#web/telling";
-import type { Twin } from "#web/twin";
+import type { Spot, Twin } from "#web/twin";
 
 export type { Told } from "#web/placing";
 const FRAMES = ".qd-sketch";
@@ -30,19 +30,15 @@ export function writeFrames(
   // another size than the one that a box has.
   const all = lying(twin, () => boxes.map((box) => [box, box.getBoundingClientRect()] as const));
   for (const [box, { width, height }] of all) {
-    const { part, at = 0 } = twin.boxAt(box) ?? {};
+    const spot = twin.boxAt(box);
     const size = { wide: width / twin.zoom, high: height / twin.zoom };
     const html =
-      part && width * height > 0
-        ? sketches.htmlIn(part, at, { ...size, ...now }, isPlaced)
+      spot && width * height > 0
+        ? sketches.htmlIn(spot.part, spot.at, { ...size, ...now }, isPlaced)
         : undefined;
-    if (part && html !== undefined) {
-      parts.add(part);
-      const isBehind = at === 0 && part === twin.part;
-      left.delete(frameIn(box, html, isBehind));
-      if (isBehind && box instanceof HTMLElement) {
-        box.style.isolation = isApart(part, part.list.cells[0] as Cell) ? "isolate" : "";
-      }
+    if (spot && html !== undefined) {
+      parts.add(spot.part);
+      left.delete(frameFor(twin, spot, html, size.high));
     }
   }
   for (const frame of left) {
@@ -64,12 +60,17 @@ export function dropFrames({ root }: Pick<Twin, "root">, last: Told): void {
   }
   letGo(last);
 }
-/** The frame in a box with this inside. It only changes when that does. */
-function frameIn(box: Element, html: string, isBehind: boolean): Element {
+/** The frame in a box, or behind the page whose box it is, with this inside. It only changes when that does. */
+function frameFor(twin: Twin, { part, at }: Spot, html: string, high: number): Element {
+  const [box, cell] = [twin.elementAt(part, at), part.list.cells[at] as Cell];
+  const isBehind = at === 0 && part === twin.part;
+  if (isBehind) {
+    box.style.isolation = isApart(part, cell) ? "isolate" : "";
+  }
   // In a page that a build wrote, there can be one already, and one more for the night.
   const known = isBehind ? box.querySelector(`:scope>${FRAMES}`) : box.querySelector(FRAMES);
   const frame = known ?? document.createElement("div");
-  setAll(frame, frameOf(isBehind));
+  setAll(frame, frameOf(isBehind, highOf(cell, high)));
   if (!known) {
     (isBehind ? box : insideOf(box)).append(frame);
   }

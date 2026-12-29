@@ -29,7 +29,7 @@ import { type Color, type Letters, type Off, type Skin, SWITCH } from "#skin/ski
 import { standRules } from "#twin/beside";
 import { css } from "#twin/color";
 import { hintOf, ITSELF, offOf } from "#twin/off";
-import { SHOWS } from "#twin/shown";
+import { HIGH, SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string =>
@@ -143,8 +143,9 @@ const FACES = [
   ".qd [data-letter]{display:flex;justify-content:center}",
   '.qd [data-letter]::before{content:attr(data-letter) / "";position:absolute;align-self:center;letter-spacing:normal;white-space:nowrap;pointer-events:none}',
   `.qd ${SHOWS}::before{content:none}`,
-  ".qd img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:inherit;object-fit:cover;opacity:0}",
-  ".qd img[data-fit]{object-fit:contain}",
+  ".qd img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:inherit;object-fit:cover;opacity:0}.qd img[data-fit]{object-fit:contain}",
+  // On paper, what takes the rest of a page has nothing left to take. So what code draws there is as high as it was on the screen.
+  `@media print{.qd [data-picture]{break-inside:avoid}.qd [data-picture] .qd-sketch{position:static!important;flex:none;height:var(${HIGH},0px)}}`,
 ];
 /** The letter of a box, and its edge, which lies on the picture. Where there's a cross behind the letter, it ends beside it. */
 function faceRules(me: string, cell: Cell): string {

@@ -13,6 +13,7 @@ import {
   firstOf,
   frameHtml,
   groupHtml,
+  highOf,
   pageHtml,
   rowHtml,
   type RowsOf,
@@ -51,7 +52,7 @@ export function write({ drawing, screen, values, behind }: Filled, skin: Skin): 
   const stills: Stills = (one, cell) => {
     const isPage = one === part && cell.up < 0;
     const own = isPage ? behind : sketchOf(one, cell);
-    const still = own ? stillOf(own, isPage ? WINDOW : cell.size, skin, isPage) : "";
+    const still = own ? stillOf(own, isPage ? undefined : cell, skin) : "";
     return own && isPage ? still + groupHtml(own) : still;
   };
   return {
@@ -64,25 +65,23 @@ export function write({ drawing, screen, values, behind }: Filled, skin: Skin): 
 const [SIZE, WINDOW] = [100, [1280, 800]] as const;
 /** Nothing is on its way there. And nobody knows yet who reads it, so what has depth has that. */
 const STILL = { isCalm: true, isFlat: false } as const;
-/** The first moment of what code draws. A skin that knows day and night gets one of each, and a browser shows the right one. */
-function stillOf(
-  sketch: Sketch,
-  [wide, high]: readonly [number, number],
-  skin: Skin,
-  isBehind: boolean,
-): string {
+/**
+ * The first moment of what code draws, in its box or behind the page. A skin that knows day and night gets one of each, and a
+ * browser shows the right one.
+ */
+function stillOf(sketch: Sketch, cell: Cell | undefined, skin: Skin): string {
   const sides = skin.dark
     ? ([
         [skin, " by-day"],
         [inDark(skin), " by-night"],
       ] as const)
     : ([[skin, ""]] as const);
-  const { usual = [SIZE, SIZE] } = sketch;
+  const [[wide, high], { usual = [SIZE, SIZE] }] = [cell?.size ?? WINDOW, sketch];
   const size = { wide: wide < 0 ? usual[0] : wide, high: high < 0 ? usual[1] : high };
   return sides
     .map(([{ paper }, when]) => {
       const html = sketch.open().html({ ...size, ...AT_REST, paper, time: 0, ...STILL });
-      return frameHtml(html, isBehind, when);
+      return frameHtml(html, !cell, cell && highOf(cell, size.high), when);
     })
     .join("");
 }
