@@ -6,7 +6,7 @@ For whoever brings `dev` to `main`. An app needs nothing of this, so the package
 
 **A release is a merge into `main`,** and what comes after that goes by itself.
 
-1. **Run `bun run changes 2026.12.3`,** on the release's branch, or in a pull request into `dev` right before it. The files of [`changes/`](../changes/README.md) go into [CHANGELOG.md](../CHANGELOG.md), and the release gets its number.
+1. **Run `bun run changes 2026.12.4`,** with the name of the new release, on its branch or in a pull request into `dev` right before it. The files of [`changes/`](../changes/README.md) go into [CHANGELOG.md](../CHANGELOG.md), and the release gets its number.
 2. **Merge into `main`** when CI is green. It's red as long as `changes/` still has something in it.
 3. **[`publish.yml`](../.github/workflows/publish.yml) asks npm for that number.** When npm doesn't have it yet, the workflow makes the package, tries it, sends it out and tags the commit, for example with `v0.3.1`.
 4. **Bring `main` back into `dev`.** Then the next release counts on from there.
@@ -17,16 +17,18 @@ A merge without a new number sends nothing to npm.
 
 ## The number
 
-A release has a name, 2026.12.3, and a number, 0.3.1. Both stand above its lines in the changelog, and npm only knows the number.
+A release has a name, 2026.12.3, and a number, 0.3.0. Both stand above its lines in the changelog, and npm only knows the number.
 
-- **0.3.2 comes after 0.3.1,** and an app with `^0.3.1` takes that without asking.
+- **0.3.1 comes after 0.3.0,** and an app with `^0.3.0` takes that without asking.
 - **0.4.0 comes after it when a change [asks something of an app](../changes/README.md).** No app gets that by itself.
 - **For another number,** such as 1.0.0, change `version` in `package.json` and `VERSION` in `src/twin/made.ts`. The next release takes that one, as long as it's higher.
 - **For the same name everywhere,** write a name there, 2026.12.3. From then on, the number of each release is its name. There is no way back, because for npm 2026 is always newer than 0.4.0. And `^2026.12.3` takes everything until the end of the year, also what asks something of an app.
 
 ## The first time
 
-This takes ten minutes, and it's for whoever owns `@fitzzero` on npm. It comes after a release that has this page in it. Until then "Publish" stays green, and only says that the package isn't on npm yet.
+This takes ten minutes, and it's for whoever owns `@fitzzero` on npm. It begins once the release 2026.12.3 is in `main`. That's 0.3.0, the first one for npm. Until you have sent it out, "Publish" stays green, and only says that the package isn't on npm yet.
+
+**What you need:** Node 24 or later, [bun](https://bun.sh), [`gh`](https://cli.github.com), logged in as an admin of this repository, and an account on npm with a second factor. npm takes no package by hand from an account without one.
 
 **1. Make the package,** from a `main` in which nothing is changed:
 
@@ -36,6 +38,8 @@ git status --short   # has to say nothing
 bun install
 bun run package
 ```
+
+At the end, it says `npm/ has @fitzzero/quickdraw-ui 0.3.0`, and that an empty app took it.
 
 **2. Send it out.** npm opens the browser for you to log in. The first `publish` only shows what would go out, and the second one asks for your second factor:
 
@@ -89,7 +93,8 @@ With npm 11.15 or newer, this line does the same: `npm trust github @fitzzero/qu
 Once the package is there, the README may say so. git takes these lines right out of this page, and npm's own README has them from the first time on:
 
 ```bash
-git switch -c on-npm dev && git apply docs/releasing.md
+git fetch origin
+git switch -c on-npm --no-track origin/dev && git apply docs/releasing.md
 ```
 
 Then delete this last part of the page, and bring all of it into `dev`. Until that day a test makes sure that it still fits. So whoever changes one of these lines changes it here as well.
