@@ -214,9 +214,14 @@ function findMoved({
       found.push(`${x},${y}`);
     }
   };
+  // Nearly all of them are the same number in both, and then nothing is left to look at. With three pixels for each one of the
+  // page, that's nine million in a picture.
+  const [here, there] = [new Uint32Array(one.data.buffer), new Uint32Array(other.data.buffer)];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      look(x, y);
+      if (here[y * width + x] !== there[y * width + x]) {
+        look(x, y);
+      }
     }
   }
   return { pixels: found.length, total: width * height, first: found.slice(0, 8) };

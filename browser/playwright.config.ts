@@ -46,7 +46,8 @@ export default defineConfig({
     trace: { mode: "retain-on-failure", screenshots: false },
     screenshot: "only-on-failure",
   },
-  webServer: { command: "node server.ts", url: server, reuseExistingServer: true },
+  // With `exec`, there is no shell in between, so the server knows when the tests are gone.
+  webServer: { command: "exec node server.ts", url: server, reuseExistingServer: true },
   projects: BROWSERS.flatMap((browserName) =>
     DENSITIES.map((density) => ({
       name: `${browserName} ${density}x`,
