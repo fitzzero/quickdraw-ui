@@ -3,7 +3,7 @@
 import { expect, type Page, test } from "playwright/test";
 import type { Ink } from "#skin/ink";
 import { ink } from "#skin/inks";
-import { quiet } from "./board";
+import { quiet } from "./waits";
 import { FACES } from "./die";
 import { colorsAt, expectSame } from "./pictures";
 import { SHOP, Trying, WINDOWS } from "./trying";

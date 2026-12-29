@@ -1,13 +1,14 @@
 // One press makes a part out of a box, and one more lets other pages show it: with a mouse, with a finger, with keys alone,
 // and while somebody else draws. No page looks any different after that.
 import { expect, type Locator, test } from "playwright/test";
-import { Board, quiet } from "./board";
+import { Board } from "./board";
 import { field, item, layer, lineOf, named } from "./editor";
 import { expectAt } from "./menus";
 import { expectSame } from "./pictures";
 import { runApp } from "./run-app";
 import { add, DESK, PHONE, type Point } from "./several";
 import { Trying } from "./trying";
+import { enter, quiet } from "./waits";
 
 const TEXT = `Home: screen, 390 x 844
   Bar: row
@@ -132,8 +133,7 @@ test("with keys alone one makes a part, and answers right away", async ({ page }
   await expect(field(board, "Name")).toHaveValue("Card");
   await expect(board.part("board")).toBeFocused();
   await page.keyboard.press("Control+z");
-  await make.focus();
-  await page.keyboard.press("Enter");
+  await enter(make);
   await expect(answer(board)).toBeFocused();
   await page.keyboard.press("Enter");
   await isSilent(board);
@@ -141,8 +141,7 @@ test("with keys alone one makes a part, and answers right away", async ({ page }
   expect(await lineOf(board, "Person")).toBe("Person: same as Card, 300 wide, right");
   // Nobody else has this one. So there is nothing to answer, and the way to the part has the focus.
   await select(board, "Home.Foot");
-  await make.focus();
-  await page.keyboard.press("Enter");
+  await enter(make);
   await isSilent(board);
   await expect(named(board, "Go to Foot")).toBeFocused();
   expect(board.errors).toEqual([]);
@@ -344,7 +343,7 @@ test("whoever tries a page finds its own menu at the button, also when that is i
       pictures.push(await page.screenshot());
       await trying.button("More").click();
       await expect(trying.button(first)).toBeVisible();
-      await page.waitForTimeout(100);
+      await quiet(page);
       pictures.push(await page.screenshot());
       await page.keyboard.press("Escape");
       await trying.back.click();

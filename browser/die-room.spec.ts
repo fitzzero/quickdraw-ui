@@ -1,10 +1,11 @@
 // What has room beside what while somebody looks from the side, and beside the die: the editor, the bars, and whatever
 // comes into sight.
 import { expect, type Page, test } from "playwright/test";
-import { Board, quiet } from "./board";
+import { Board } from "./board";
 import { DESK, expectSide, FACES, PAGE, type Point, press, SIDES, sideOf, spotOf } from "./die";
 import { edit, named, option } from "./editor";
 import { photoOf } from "./pictures";
+import { nothingFor, quiet } from "./waits";
 
 const PHONE = { width: 390, height: 780 };
 test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: DESK });
@@ -217,7 +218,7 @@ test("an open question finds its place beside the die", async ({ page }) => {
   await expect.poll(isClear).toBe(true);
   // It stays there once the view rests.
   await quiet(page);
-  await page.waitForTimeout(300);
+  await nothingFor(page, 300);
   expect(await isClear()).toBe(true);
   expect(board.errors).toEqual([]);
 });

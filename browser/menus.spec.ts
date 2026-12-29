@@ -5,6 +5,7 @@ import type { Playing } from "#web/play";
 import { Board } from "./board";
 import { APART, expectAt, menu, placeOf } from "./menus";
 import { expectSame } from "./pictures";
+import { enter } from "./waits";
 
 const PHONE = { width: 390, height: 844 };
 const button = (page: Page, name: string): Locator =>
@@ -165,8 +166,7 @@ always(
   "the arrows also go through rows, and in a field they leave its words alone",
   async (page) => {
     const ways = menu(page).locator("[data-press]");
-    await button(page, "Sort").focus();
-    await page.keyboard.press("Enter");
+    await enter(button(page, "Sort"));
     await expect(ways.nth(0)).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(ways.nth(1)).toBeFocused();
@@ -176,8 +176,7 @@ always(
     await expect(menu(page)).toHaveCount(0);
     await expect(button(page, "Sort")).toBeFocused();
     expect((await names(page))[0]).toBe("Bakery");
-    await button(page, "Add").focus();
-    await page.keyboard.press("Enter");
+    await enter(button(page, "Add"));
     await expect(field(page)).toBeFocused();
     await page.keyboard.type("ab");
     await page.keyboard.press("Home");
@@ -277,12 +276,12 @@ test("both draw an open menu the same way, wherever it stands", async ({ page },
 test("Tab goes on behind the button, and backwards to it", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Elsewhere, Tab leaves out buttons");
   await openPlans(page);
-  await more(page, 4).press("Enter");
+  await enter(more(page, 4));
   await page.keyboard.press("End");
   await page.keyboard.press("Tab");
   await expect(menu(page)).toHaveCount(0);
   await expect(button(page, "Add")).toBeFocused();
-  await more(page, 4).press("Enter");
+  await enter(more(page, 4));
   await page.keyboard.press("Shift+Tab");
   await expect(menu(page)).toHaveCount(0);
   await expect(more(page, 4)).toBeFocused();

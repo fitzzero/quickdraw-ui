@@ -2,7 +2,7 @@
 // changes, nothing of ours runs at all.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter, State } from "../demo/team/main";
-import { middleOf, openDrawn, quiet } from "./board";
+import { middleOf, openDrawn } from "./board";
 import {
   costs,
   countIn,
@@ -14,6 +14,7 @@ import {
   PICTURE,
   rests,
 } from "./counts";
+import { focus, nothingFor, quiet } from "./waits";
 
 type Hatch = Window & { set: Setter<State> };
 
@@ -26,7 +27,7 @@ const openChats = async (page: Page, every = 0, count = 20): Promise<void> => {
 
 test("nothing runs while nothing changes", async ({ page }) => {
   await openChats(page);
-  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  await costs(page, () => nothingFor(page, 1000), NOTHING);
   // Nor while somebody only looks for something with the mouse.
   await costs(page, () => page.mouse.move(200, 600, { steps: 10 }), NOTHING);
 });
@@ -94,7 +95,7 @@ test("rows on their way are 240 ms of pictures and then none, and with less moti
   await page.goto("/scores/index.html?shipped&every=0");
   await expect(page.locator("canvas")).toBeVisible();
   // With the keyboard, because a button that the mouse holds down is a picture as well.
-  await page.locator("[data-press]").nth(6).focus();
+  await focus(page.locator("[data-press]").nth(6));
   await rests(page);
   const before = await now(page);
   await page.keyboard.press("Enter");
@@ -104,7 +105,7 @@ test("rows on their way are 240 ms of pictures and then none, and with less moti
   expect(pictures - before.pictures).toBeGreaterThan(2);
   expect(pictures - before.pictures).toBeLessThanOrEqual(Math.ceil((240 * 60) / 1000) + 2);
   expect(frames - before.frames).toBe(pictures - before.pictures);
-  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  await costs(page, () => nothingFor(page, 1000), NOTHING);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await rests(page);
   await costs(page, () => page.keyboard.press("Enter"), PICTURE);
@@ -131,7 +132,7 @@ test("an open menu costs nothing at rest, and goes along in the picture of its l
   await page.mouse.down();
   // The button comes up again, and its menu opens. One picture shows both.
   await costs(page, () => page.mouse.up(), PICTURE);
-  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  await costs(page, () => nothingFor(page, 1000), NOTHING);
   const scroll = (top: number): Promise<void> =>
     page.locator(".v").evaluate((view, to) => view.scrollTo(0, to), top);
   // The only thing that changes in the HTML is where the menu stands.
@@ -159,7 +160,7 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   await expect(page.locator(".bubble.asks")).toBeVisible();
   await page.mouse.move(200, 400);
   await rests(page);
-  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  await costs(page, () => nothingFor(page, 1000), NOTHING);
   const layouts = await layoutsOf(page, browserName);
   const before = await layouts();
   // Each folded corner, the bubble and its line, and they only get another `transform`.
@@ -173,7 +174,7 @@ test("20 remarks and a question go along with the view, and nothing is laid out 
   }
   expect(await layouts()).toBe(before);
   // While somebody pushes the board, the bubble only rides along and stays in the window.
-  await page.waitForTimeout(200);
+  await quiet(page);
   const startSpots = (await now(page)).spots;
   await page.mouse.move(700, 400);
   await page.mouse.down({ button: "right" });
@@ -224,7 +225,7 @@ test("a mouse that only moves over a board draws nothing, and the light near a h
   await page.mouse.move(800, 600, { steps: 3 });
   await rests(page);
   // While the hand holds still, nothing runs. And each of its moves is one picture, as without the light.
-  await costs(page, () => page.waitForTimeout(500), NOTHING);
+  await costs(page, () => nothingFor(page, 500), NOTHING);
   await costs(page, () => page.mouse.move(820, 610), PICTURE);
   await page.keyboard.press("Escape");
   await page.mouse.up();
@@ -244,7 +245,7 @@ test("with any tool, a mouse at rest costs nothing, also where it shows what a p
     for (const across of [0.5, 0.1]) {
       await page.mouse.move(wide * across, high * 0.6, { steps: 3 });
       await rests(page);
-      await costs(page, () => page.waitForTimeout(300), NOTHING);
+      await costs(page, () => nothingFor(page, 300), NOTHING);
     }
   }
 });
@@ -265,7 +266,7 @@ test("a frame around several is one picture for each move, and nothing goes on a
   await page.mouse.down();
   await page.mouse.move(x - 40, low - 10, { steps: 3 });
   await rests(page);
-  await costs(page, () => page.waitForTimeout(500), NOTHING);
+  await costs(page, () => nothingFor(page, 500), NOTHING);
   // One that takes nothing yet, one that takes a page, and one that takes two.
   await costs(page, () => page.mouse.move(x - 60, low - 15), PICTURE);
   await costs(page, () => page.mouse.move(x - 60, y), PICTURE);
@@ -273,7 +274,7 @@ test("a frame around several is one picture for each move, and nothing goes on a
   await page.mouse.up();
   await expect(page.getByText("2 pages")).toBeVisible();
   await rests(page);
-  await costs(page, () => page.waitForTimeout(500), NOTHING);
+  await costs(page, () => nothingFor(page, 500), NOTHING);
   // Whoever carries both of them needs one for each move as well.
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -282,7 +283,7 @@ test("a frame around several is one picture for each move, and nothing goes on a
   await costs(page, () => page.mouse.move(x + 60, y + 20), PICTURE);
   await page.mouse.up();
   await rests(page);
-  await costs(page, () => page.waitForTimeout(500), NOTHING);
+  await costs(page, () => nothingFor(page, 500), NOTHING);
 });
 
 test("a thread that is open costs nothing while nobody does anything, nor while somebody writes", async ({
@@ -297,7 +298,7 @@ test("a thread that is open costs nothing while nobody does anything, nor while 
   await expect(page.locator(".word p")).toHaveText("Is this right?");
   await expect(page.locator(".pins .pin")).toHaveText(["1"]);
   await rests(page);
-  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  await costs(page, () => nothingFor(page, 1000), NOTHING);
   await costs(page, () => page.keyboard.type("And this one"), NOTHING);
   // The pin goes along with its box, in the same picture.
   await page.mouse.move(700, 600);
@@ -323,7 +324,7 @@ test("from the side, a board at rest draws nothing either, and each move of it i
     // It turns for a while, and that ends. The first picture from there can take long, and it isn't the last one.
     await page.keyboard.press(face);
     await quiet(page);
-    await costs(page, () => page.waitForTimeout(1000), NOTHING);
+    await costs(page, () => nothingFor(page, 1000), NOTHING);
     const [x, y] = await middleOf(page, "Page 1.List");
     // What is below the mouse gets a ring, and after that it can go anywhere in there.
     await page.mouse.move(x, y);
@@ -333,7 +334,7 @@ test("from the side, a board at rest draws nothing either, and each move of it i
   }
   await page.keyboard.press("1");
   await quiet(page);
-  await costs(page, () => page.waitForTimeout(500), NOTHING);
+  await costs(page, () => nothingFor(page, 500), NOTHING);
   // It takes no more of them, however many pages there are.
   await openPages(40);
   await page.keyboard.press("2");
@@ -351,7 +352,7 @@ test("the editor costs nothing while it's open, nor while somebody types in it, 
   const editor = page.getByRole("form");
   await expect(editor).toBeVisible();
   await rests(page);
-  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  await costs(page, () => nothingFor(page, 1000), NOTHING);
   await editor.getByRole("textbox", { name: "Remark" }).click();
   await costs(page, () => page.keyboard.type("Never two of them"), NOTHING);
   await page.keyboard.press("Escape");
@@ -377,7 +378,7 @@ test.describe("on a board, every step at once", () => {
     await openDrawn(page, text);
     await rests(page);
     // The list shows three boxes, and stands still.
-    await costs(page, () => page.waitForTimeout(1000), NOTHING);
+    await costs(page, () => nothingFor(page, 1000), NOTHING);
     const empty = await middleOf(page, "Page.List: empty");
     const filled = await middleOf(page, "Page.List: filled");
     const row = await middleOf(page, "Page.List.Row");
@@ -403,6 +404,10 @@ test.describe("on a board, every step at once", () => {
     // With a picture for every frame, that would be more than a hundred of them.
     await page.mouse.move(100, 400);
     await rests(page);
+    const [x, y] = empty;
+    const clip = { x: Math.round(x) - 12, y: Math.round(y) - 6, width: 24, height: 12 };
+    const usual = await page.screenshot({ clip });
+    const isLit = async (): Promise<boolean> => !(await page.screenshot({ clip })).equals(usual);
     const { pictures: before } = await now(page);
     await page.evaluate(() => {
       const { wire } = window as unknown as {
@@ -413,12 +418,13 @@ test.describe("on a board, every step at once", () => {
       const changes = [{ do: "add", into: "Page.List", box }];
       return wire.seat({ id: "ben", name: "Ben" }).send({ id: "one", page: "ben", at: n, changes });
     });
-    await page.waitForTimeout(3500);
+    await expect.poll(isLit).toBe(true);
+    await expect.poll(isLit, PATIENT).toBe(false);
     await rests(page);
     const { pictures: after } = await now(page);
     expect(after - before).toBeGreaterThan(1);
     expect(after - before).toBeLessThan(10);
-    await costs(page, () => page.waitForTimeout(1000), NOTHING);
+    await costs(page, () => nothingFor(page, 1000), NOTHING);
   });
 });
 
@@ -463,7 +469,7 @@ test.describe("with 1,000 chats", () => {
   test("only 200 rows are there, and nothing runs while nothing changes", async ({ page }) => {
     await openChats(page, 0, 1000);
     await settled(page);
-    await costs(page, () => page.waitForTimeout(1000), NOTHING);
+    await costs(page, () => nothingFor(page, 1000), NOTHING);
     // Wherever somebody goes, what one sees is there in the same frame, and never are there more.
     const most = await page.locator(".v").evaluate(async (view) => {
       let count = 0;
@@ -503,7 +509,7 @@ test.describe("with 1,000 chats", () => {
     await expect(page.locator("[aria-posinset='8']")).toHaveCount(0, PATIENT);
     await rests(page, "writes");
     const { pictures: drawn, writes: written } = await now(page);
-    await page.waitForTimeout(1000);
+    await nothingFor(page, 1000);
     expect(await now(page)).toMatchObject({ pictures: drawn, writes: written });
   });
 
@@ -532,7 +538,7 @@ test("the readout says what a picture costs, and costs none itself", async ({ pa
     /^middle \d+\.\d ms, worst \d+\.\d ms\n20 rows, [1-9]\d* pictures? in the last second$/,
   );
   await expect(says).toContainText("20 rows, 0 pictures in the last second");
-  await costs(page, () => page.waitForTimeout(1000), NOTHING);
+  await costs(page, () => nothingFor(page, 1000), NOTHING);
 });
 
 test.describe("on a phone", () => {

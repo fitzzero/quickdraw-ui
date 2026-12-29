@@ -1,5 +1,6 @@
 // Hands on the board of the lab, as people move them: a mouse, or fingers.
 import { type CDPSession, expect, type Frame, type Locator, type Page } from "playwright/test";
+import { quiet } from "./waits";
 
 type Point = readonly [x: number, y: number];
 interface Rect {
@@ -92,35 +93,6 @@ const closeEditor = (frame: Page | Frame): Promise<void> =>
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "e" }));
     }
   }, ROOMY);
-/**
- * Until a board has left its zoom-rest window and asks for no more frames to sharpen its letters. Before that, its edges
- * can stand between two pixels, so whoever compares pictures waits for it.
- */
-export const quiet = (page: Page): Promise<void> =>
-  page.evaluate(
-    () =>
-      new Promise<void>((then) => {
-        const ask = window.requestAnimationFrame;
-        let asked = 0;
-        window.requestAnimationFrame = (step) => {
-          asked++;
-          return ask.call(window, step);
-        };
-        const wait = (left: number): void => {
-          const before = asked;
-          ask.call(window, () => {
-            if (asked === before && left <= 0) {
-              window.requestAnimationFrame = ask;
-              then();
-            } else {
-              wait(asked === before ? left - 1 : 2);
-            }
-          });
-        };
-        setTimeout(() => wait(2), 160);
-      }),
-  );
-
 /** A board on which this is drawn already, in a wide window. As whoever opens it finds it, so the editor is open. */
 export async function openDrawn(page: Page, text: string, beside: object = {}): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -352,6 +324,11 @@ export class Board {
           requestAnimationFrame(() => requestAnimationFrame(() => then()));
         }),
     );
+  }
+
+  /** Until nothing on it is on its way any more, and its letters are sharp. Whoever compares pictures waits for that. */
+  quiet(): Promise<void> {
+    return quiet(this.frame);
   }
 
   // --- one hand

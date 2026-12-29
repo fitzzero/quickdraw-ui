@@ -1,7 +1,7 @@
 // How one selects several pages, sentences or boxes at once: with Shift, with a frame around them, or with a finger that
 // taps one after another.
 import { expect, test } from "playwright/test";
-import { Board, quiet } from "./board";
+import { Board } from "./board";
 import { FACES, press } from "./die";
 import {
   add,
@@ -17,6 +17,7 @@ import {
   TEXT,
   withShift,
 } from "./several";
+import { quiet } from "./waits";
 
 test.use({ viewport: DESK, contextOptions: { reducedMotion: "reduce" } });
 

@@ -4,6 +4,7 @@ import { expect, type Locator, type Page, test } from "playwright/test";
 import { WALK } from "../demo/board/walk";
 import { Board, middleOf, openDrawn } from "./board";
 import { countIn, type Counts, now, PICTURE } from "./counts";
+import { focus, nothingFor } from "./waits";
 
 interface Rect {
   readonly x: number;
@@ -63,7 +64,7 @@ async function hold(page: Page, key: string): Promise<void> {
 
 test("keys alone go through a drawing, back, and to the board again", async ({ page }) => {
   await open(page);
-  await start(page).focus();
+  await focus(start(page));
   await page.keyboard.press("Enter");
   await expect(count(page)).toHaveText("1 of 9");
   await expect(words(page)).toHaveText(/^Ada and Ben have the same chat open/);
@@ -194,7 +195,8 @@ test("a finger goes on with a tap, both ways with a swipe, and looks around with
   await hand.down([200, 300]);
   await hand.move([200, 300], [170, 300], 12);
   expect((await where(page, "Ada"))?.x).toBeLessThan(there?.x ?? 0);
-  await page.waitForTimeout(200);
+  // Whoever takes so long for it means no swipe.
+  await nothingFor(page, 200);
   await hand.up();
   await expect(count(page)).toHaveText("2 of 9");
   expect(await where(page, "Ada")).toEqual(there);

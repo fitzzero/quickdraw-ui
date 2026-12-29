@@ -15,9 +15,11 @@ import {
   messages,
   openTalk,
   rewrite,
+  scrollAndRest,
   scrollUp,
   type Talk,
 } from "./talk";
+import { listenForWheel, nothingFor, stops } from "./waits";
 
 const LONG =
   "Somebody has so much to tell that it takes four lines on a phone, or even five of them when the letters are large, and it goes on and on until here.";
@@ -87,7 +89,7 @@ async function isForgotten(
   before: number,
 ): Promise<boolean> {
   for (let left = 20; left > 0 && (await topOf()) === before; left--) {
-    await row.page().waitForTimeout(50);
+    await nothingFor(row.page(), 50);
   }
   const isEarly = await row.evaluate((one) => (one.closest(".v") as Noted).isEarly === true);
   return isEarly && (await topOf()) === before;
@@ -95,7 +97,7 @@ async function isForgotten(
 /** Lets both happen. In each picture, this row stands where it was, or where the hand has brought it. */
 async function goesBy(
   page: Page,
-  row: Locator,
+  [view, row]: readonly [view: Locator, row: Locator],
   by: number,
   what: string,
   does: () => Promise<unknown>,
@@ -112,7 +114,7 @@ async function goesBy(
     await does();
     if (wheelIn("webkit")) {
       // In Safari's engine, a list glides for a moment after that. Whatever scrolls it meanwhile ends that on its way.
-      await page.waitForTimeout(300);
+      await stops(view);
     } else if (!(wheelIn("firefox") && (await isForgotten(row, topOf, before)))) {
       await expect.poll(topOf, what).toBe(before - by);
     }
@@ -142,7 +144,7 @@ async function everyMoment(
       for (const between of pictures) {
         await again();
         const what = `${side} ${by}, ${between} between, ${isSizeFirst ? "the size" : "the hand"} first`;
-        await goesBy(page, row, by, what, () =>
+        await goesBy(page, [view, row], by, what, () =>
           scrollAndSize(view, by, sizes, { between, isSizeFirst }),
         );
       }
@@ -153,9 +155,11 @@ async function everyMoment(
   for (const [at, wait] of waits.entries()) {
     const by = at % 2 === 0 ? 60 : -60;
     await again();
-    await goesBy(page, row, by, `${side} ${by}, ${wait} after the wheel`, async () => {
-      const size = page.waitForTimeout(wait).then(() => sizeIs(page, side, other));
+    const hasHeard = await listenForWheel(page);
+    await goesBy(page, [view, row], by, `${side} ${by}, ${wait} after the wheel`, async () => {
+      const size = nothingFor(page, wait).then(() => sizeIs(page, side, other));
       await Promise.all([page.mouse.wheel(0, by), size]);
+      await hasHeard();
     });
   }
 }
@@ -163,10 +167,12 @@ async function everyMoment(
 async function putAt(page: Page, [view, row]: readonly [Locator, Locator]): Promise<void> {
   await drawn(page);
   const from = await row.evaluate((element) => element.getBoundingClientRect().top);
-  await view.evaluate((element, top) => {
-    element.scrollTop += Math.round(top - element.getBoundingClientRect().top) - 150;
-  }, from);
-  await page.waitForTimeout(200);
+  const to = await view.evaluate(
+    (element, top) =>
+      element.scrollTop + Math.round(top - element.getBoundingClientRect().top) - 150,
+    from,
+  );
+  await scrollAndRest(view, to);
 }
 
 /** Lines break elsewhere above and below what one sees, and all that would push it. */

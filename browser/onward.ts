@@ -2,6 +2,7 @@
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { App, State } from "./onward-app";
 import { runApp } from "./run-app";
+import { enter } from "./waits";
 
 type Desk = Window & { readonly app: App };
 export const WINDOW = { width: 400, height: 600 };
@@ -56,10 +57,7 @@ export const rowOf = (page: Page, name: string): Locator =>
 export const HANDS = {
   "the mouse": (what: Locator) => what.click(),
   "a finger": (what: Locator) => what.tap(),
-  "the keyboard": async (what: Locator) => {
-    await what.focus();
-    await what.page().keyboard.press("Enter");
-  },
+  "the keyboard": enter,
 } as const;
 export type Hand = keyof typeof HANDS;
 export const handsOf = Object.keys(HANDS) as readonly Hand[];

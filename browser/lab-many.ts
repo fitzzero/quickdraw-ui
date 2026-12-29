@@ -16,8 +16,17 @@ const part = (at: number): string => `Part ${at}: row
   Wait: text "One moment", only in busy
 `;
 const { tree } = readText(lines(30, page) + lines(90, part));
-const began = performance.now();
+/** Each page that somebody lays out gets a shadow root of its own, and so does the lab itself. */
+let laid = 0;
+const { attachShadow } = Element.prototype;
+Element.prototype.attachShadow = function count(how): ShadowRoot {
+  laid++;
+  return attachShadow.call(this, how);
+};
 const element = document.getElementById("app") as HTMLElement;
 location.hash = "#app/Page+0";
 openLab(element, { drawings: { app: tree as unknown as Drawing } });
-Object.assign(window, { took: performance.now() - began });
+// Right after it has opened: how many it has laid out, and how many looks one sees.
+const looks = [...(element.firstElementChild?.shadowRoot?.querySelectorAll("figure") ?? [])];
+const isSeen = (one: Element): boolean => one.getBoundingClientRect().top < innerHeight;
+Object.assign(window, { opened: { laid, seen: looks.filter(isSeen).length } });

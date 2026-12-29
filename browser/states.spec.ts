@@ -218,8 +218,10 @@ test("nobody else sees another state for it, and a word lights up for what one d
   await show(ada, "Page.List: empty");
   expect([await inList(ada), await inList(ben)]).toEqual(["Hint", "Row"]);
   const word = await ben.where("Page.List: empty");
+  // Her hand still points at that word, also on his board. So it goes somewhere else first.
+  await page.mouse.move(...(await ada.spot("Page", 0.5, 0.9)));
   // Letters get sharp a moment after the last step. From then on, it looks the same.
-  await page.waitForTimeout(250);
+  await ben.quiet();
   const before = await pictureOf(page, word);
   const isLit = async (): Promise<boolean> => !(await pictureOf(page, word)).equals(before);
   await page.evaluate(() => {
