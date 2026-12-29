@@ -216,9 +216,9 @@ describe("two at once (section 5 table)", () => {
     let now = 5000;
     const text = 'Home: screen, 390 x 844\n  "Save": button\n';
     const room = new Room({ n: 0, text, beside: {} }, () => now);
-    const remove = (id: string, time?: number): readonly string[] => {
+    const remove = (id: string): readonly string[] => {
       const changes = [{ do: "remove", box: "Home.Save" }] as const;
-      return room.take({ id, page: "p-ada", at: 0, changes }, ADA, time).wrong;
+      return room.take({ id, page: "p-ada", at: 0, changes }, ADA).wrong;
     };
     const types = { box: "Home.Save", does: "types" } as const;
     room.hold(types, BEN, "p-ben");
@@ -228,10 +228,8 @@ describe("two at once (section 5 table)", () => {
     room.hold(types, BEN, "p-ben");
     now += 3999;
     expect(remove("2")).toEqual(["Ben is typing in Save right now"]);
-    // For one more version, a time of one's own still counts.
-    room.hold(types, BEN, "p-ben", 100_000);
-    expect(remove("3", 103_999)).toEqual(["Ben is typing in Save right now"]);
-    expect(remove("4", 104_000)).toEqual([]);
+    now += 1;
+    expect(remove("3")).toEqual([]);
   });
 
   it("says nothing about a box that only goes when it's empty, while somebody types in there", () => {

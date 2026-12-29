@@ -110,7 +110,7 @@ describe("a stroke that takes too long", () => {
     // It has stopped there, and doesn't begin again when the same stroke comes once more.
     expect(time()).toBeLessThan(200);
     const was = time();
-    expect(room.take(sent, ada, 0)).toBe(answer);
+    expect(room.take(sent, ada)).toBe(answer);
     expect(time()).toBe(was);
     expect(take(room, ...many.slice(0, 5)).wrong).toEqual([]);
     expect(room.start().text).toContain("Box 4");

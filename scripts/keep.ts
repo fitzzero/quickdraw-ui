@@ -50,7 +50,7 @@ function used(): Kept {
     room = isAfterStart ? roomOf(stored(room)) : room;
     const page = by.isAgent ? `agent:${by.id}:1` : `page ${by.name}`;
     const sent: Sent = { ...drawn, page, at: room.n - behind };
-    const { stroke, wrong } = room.take(sent, by, 0);
+    const { stroke, wrong } = room.take(sent, by);
     if (!stroke || wrong.length > 0) {
       throw new Error(`${drawn.id}: ${wrong.join(", ")}`);
     }

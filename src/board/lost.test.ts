@@ -379,7 +379,6 @@ describe("what I draw is never lost", () => {
     const delRes = room.take(
       { id: "ben:del", page: "p-ben", at: room.n, changes: [{ do: "remove", box: "Home.Footer" }] },
       BEN,
-      6000,
     );
     const notice = ada.hear(delRes.stroke as Stroke);
     expect(notice).toBe(

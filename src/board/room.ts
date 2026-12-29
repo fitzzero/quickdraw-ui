@@ -180,8 +180,7 @@ export class Room {
   constructor(start: Start = { n: 0, text: "", beside: {} }, clock: () => number) {
     this.came = readStored(start);
     ({ tree: this.tree, wrong: this.wrong } = this.came);
-    // Code without types can still leave it out. Then it stands still.
-    this.now = clock ?? (() => 0);
+    this.now = clock;
     this.n = start.n;
     const minSince = Math.max(0, start.n - KEEP);
     this.sinceN =
@@ -192,8 +191,8 @@ export class Room {
     applyBeside(start.beside, this.places, this.notes);
   }
 
-  /** Does a stroke, or says why not. `time` goes with the next version: the room has a clock of its own. */
-  take(sent: Sent, by: Who, time = this.now()): Answered {
+  /** Does a stroke, or says why not. */
+  take(sent: Sent, by: Who): Answered {
     const bad = wrongSent(sent);
     if (bad !== undefined) {
       return { wrong: [bad] };
@@ -206,16 +205,15 @@ export class Room {
     if (lost !== undefined) {
       return { wrong: [lost] };
     }
-    const before = this.tree;
+    const [before, time] = [this.tree, this.now()];
     const missed = this.missedMoves(sent.at, sent.page);
-    const end = this.now() + this.patience;
     const taken = takeRoomChanges(
       before,
       sent.changes,
       sent.beside,
       missed,
       (box) => this.heldWhy(box, sent.page, time),
-      () => this.now() > end,
+      () => this.now() - time > this.patience,
     );
     const { answer } = taken;
     const why = whyNot(taken);
@@ -297,16 +295,16 @@ export class Room {
 
   /**
    * Hears what a hand does, and gives back what the others may hear of it: all that this version knows, or nothing when it
-   * isn't a hand. `time` goes with the next version: the room has a clock of its own.
+   * isn't a hand.
    */
-  hold(hand: Hand, by: Who, page = by.id, time = this.now()): Hand | undefined {
+  hold(hand: Hand, by: Who, page = by.id): Hand | undefined {
     if (wrongHand(hand) !== undefined) {
       return undefined;
     }
     const known = knownHand(hand);
     const { box, does } = known;
     if (box !== undefined && (does === "types" || does === "carries")) {
-      this.busy.set(page, { by, page, box, does, until: time + HOLD_MS });
+      this.busy.set(page, { by, page, box, does, until: this.now() + HOLD_MS });
     } else {
       this.busy.delete(page);
     }
