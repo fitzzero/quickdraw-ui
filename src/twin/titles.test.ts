@@ -59,6 +59,29 @@ it("hands the rank on while the page runs, and says nothing where the tag is rig
   expect(levels([])).toEqual({ Heading: "2" });
 });
 
+it("takes the first title that says something, and gives the rank back once a name has come", () => {
+  const Chat = drawing({
+    Chat: screen({ Name: title, Main: column({ Heading: title("Lines") }) }),
+  });
+  const page = (Name: string): Filled => fill(Chat, "Chat", { Name });
+  // Three dots are no name either.
+  for (const name of ["", " ", "…"]) {
+    expect(tagsOf(page(name)), name).toEqual({ [name]: "h2", Lines: "h1" });
+  }
+  expect(tagsOf(page("Night walk"))).toEqual({ "Night walk": "h1", Lines: "h2" });
+  // A build has written it before the name was there. The tags stay, and the levels say it.
+  const list = prepare(Chat, "Chat", bones);
+  const part = newPart(list);
+  const levels = (name: string): readonly (string | undefined)[] => {
+    take(part, page(name).values);
+    const tagAt = (at: number): string => (list.cells[at]?.box.name === "Heading" ? "h1" : "h2");
+    return levelsOf(part, tagAt).map(([, level]) => level);
+  };
+  expect(levels("")).toEqual([undefined, undefined]);
+  expect(levels("Night walk")).toEqual(["1", "2"]);
+  expect(levels("")).toEqual([undefined, undefined]);
+});
+
 it("takes the next title when somebody can press the first one, because that is a button", () => {
   const page = (Way: (() => void) | null): Filled => fill(App, "Press", { Way });
   expect(tagsOf(page(() => undefined))).toEqual({ "One chat": "h2", Lines: "h1" });
