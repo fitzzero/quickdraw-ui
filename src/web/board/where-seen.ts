@@ -8,7 +8,7 @@ import { wordsSeen } from "#web/board/arrow-words";
 import { linesAbove, where } from "#web/board/look";
 import { seenRect } from "#web/board/sheets";
 import type { Surface } from "#web/board/surface";
-import type { Place } from "#web/try";
+import type { TryPlace } from "#web/try";
 
 export { seenRect };
 /** A box by its address, one of its states, or the words of an arrow by its name. */
@@ -24,7 +24,7 @@ export function isInSight(surface: Surface, at: string): boolean {
   return !!rect && rect.x < wide && rect.y < high && end(rect, 0) > 0 && end(rect, 1) > 0;
 }
 /** Where a page would be from the front, and what looking from here does to that. So something else can lie right on it. */
-export function placeSeen(surface: Surface, page: string): Place | undefined {
+export function placeSeen(surface: Surface, page: string): TryPlace | undefined {
   const rect = where(surface, page);
   const { camera, pane, view } = surface;
   if (!rect || !camera) {

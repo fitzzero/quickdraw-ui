@@ -167,8 +167,7 @@ describe("the code on a page", () => {
     ],
     "docs/server.md": [
       "demo/together",
-      `import type { Sent, Start, Stroke, Who } from "@fitzzero/quickdraw-ui/board";
-       type Answer = { n?: number; isTaken?: true; wrong: readonly string[] };
+      `import type { Start, Stroke } from "@fitzzero/quickdraw-ui/board";
        declare const line: {
          on: <T>(what: string, heard: (item: T) => void) => () => void;
          ask: (what: string, item: unknown) => Promise<Answer>;

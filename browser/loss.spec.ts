@@ -240,7 +240,7 @@ test("lets go of a pull when capture or the window is lost, and clears a half-ar
 Cart: screen, 200 x 300
 `;
   const board = await Board.with(page, text, { Home: [0, 0], Cart: [300, 0] });
-  await board.look("all");
+  await board.look("");
   const home = await board.where("Home");
   const from = [home.x + 20, home.y - 10] as const;
 

@@ -1,6 +1,6 @@
 export type { Change, Did } from "#bones/act";
 export { find, short } from "#bones/address";
-export type { Answer } from "#bones/change";
+export type { ChangedTree } from "#bones/change";
 export type { Where } from "#bones/edit";
 export { change } from "#bones/lines";
 export { PAGE } from "#bones/page";

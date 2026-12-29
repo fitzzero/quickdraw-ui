@@ -1,6 +1,6 @@
 // What code gave to a list of boxes: to the page, or to one row. From that follows which boxes are
 // there right now, and what they say.
-import type { Field, Press, Rows } from "#draw/needs";
+import type { Each, Field, Press, Toggle } from "#draw/needs";
 import { type Cell, type Cells, isRolling, type Scope, wordsOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import { isUsed, statesOf } from "#bones/tree";
@@ -148,8 +148,8 @@ function saysOf({ box, needed }: Cell, given: unknown): string {
 }
 
 /** What `each` gave to a list. */
-export const rowsOf = ({ given }: Part, { at, rows }: Cell): Rows<unknown> | undefined =>
-  rows && isObject(given[at]) ? (given[at] as unknown as Rows<unknown>) : undefined;
+export const rowsOf = ({ given }: Part, { at, rows }: Cell): Each<unknown> | undefined =>
+  rows && isObject(given[at]) ? (given[at] as unknown as Each<unknown>) : undefined;
 
 /** What somebody can do with a box, and what it shows about that. `fill` asked for the right ones. */
 export interface Hands {
@@ -161,7 +161,7 @@ export interface Hands {
   readonly onEscape?: () => void;
   readonly onLeave?: () => void;
   readonly on?: boolean;
-  readonly onToggle?: (on: boolean) => void;
+  readonly onToggle?: Toggle["onToggle"];
   readonly onClose?: Press;
 }
 /** What code gave to a box, always as an object. Alone, a function is a press, and a text where a link leads. */
@@ -187,7 +187,7 @@ export function isOff({ box, needed }: Cell, given: unknown): boolean {
   // Alone, a text can also be the words that the drawing leaves out.
   const { onPress, to, onType, onToggle } =
     needed?.own[0] === "says" && !isObject(given) ? {} : handsOf(given);
-  const isByCode = onPress === null || onType === null;
+  const isByCode = [onPress, onType, onToggle].includes(null);
   return isByCode || (box.disabled === true && !(onPress ?? to ?? onType ?? onToggle));
 }
 /** Whether a switch is on, or a button or a link the one that somebody has chosen. Code counts more than the drawing. */

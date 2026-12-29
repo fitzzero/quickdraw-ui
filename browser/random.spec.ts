@@ -129,7 +129,7 @@ async function expectWhatIsSaid(board: Board, info: TestInfo): Promise<void> {
   const engine = await look();
   await board.reload();
   // With so many pages that one couldn't tell them apart, a board begins with the first of them.
-  await board.look("all");
+  await board.look("");
   await expectSame(page, info, { html: await look(), engine });
   expect((await board.kept()).text).toBe(text);
 }

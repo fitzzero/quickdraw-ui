@@ -35,7 +35,8 @@ export interface Field {
 }
 export interface Toggle {
   readonly on: boolean;
-  readonly onToggle: (on: boolean) => void;
+  /** `null` says that nobody can turn it now. */
+  readonly onToggle: ((on: boolean) => void) | null;
   readonly says?: string;
 }
 interface Shows {
@@ -62,8 +63,8 @@ interface Lettered extends Shows {
 export type Picture = Lettered | Said;
 /** An item is known by its `id`. A text or a number is its own. */
 export type Item = string | number | { readonly id: string | number };
-/** A row for each item. The engine makes it again when its item or `shared` is another one. */
-export interface Rows<V> {
+/** What `each` gives: a row for each item. The engine makes it again when its item or `shared` is another one. */
+export interface Each<V> {
   readonly items: readonly Item[] | undefined;
   readonly row: (item: never, shared: never) => V;
   readonly shared: unknown;
@@ -178,7 +179,7 @@ type Maybe<F, M> = Has<F, `only in ${string}`> extends true ? undefined : M;
 /** Rows, what lies on top and a part used again get an object of their own. */
 type Need<D, K, F, In, P extends string, M> =
   Has<F, "many"> extends true
-    ? [P, Rows<Row<D, K, F, In>> | M]
+    ? [P, Each<Row<D, K, F, In>> | M]
     : Has<F, `over ${string}`> extends true
       ? OnTop<Asks<D, K, F, In>, Together<D, K, F, In, Closing>, F, P, M>
       : K extends "picture"

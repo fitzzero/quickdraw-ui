@@ -48,11 +48,11 @@ import {
   tryFastForeignHear,
   WENT_BACK,
 } from "#board/sync";
-import type { Beside, Sent, Start, Stroke } from "#board/wire";
+import type { Answer, Beside, Sent, Start, Stroke } from "#board/wire";
 import type { Change } from "#bones/act";
-import { type Answer, change } from "#bones/change";
+import { type ChangedTree, change } from "#bones/change";
 
-type Tree = Answer["tree"];
+type Tree = ChangedTree["tree"];
 
 type MakeOptions = Pick<Pending, "undoes" | "kind" | "whole" | "seen"> & {
   readonly isExact?: boolean;
@@ -156,7 +156,7 @@ export class Copy {
   }
 
   /** Performs one local stroke at once and queues it as its own unit for the server. */
-  make(changes: readonly Change[], beside?: Beside, options: MakeOptions = {}): Answer {
+  make(changes: readonly Change[], beside?: Beside, options: MakeOptions = {}): ChangedTree {
     const before = this.shown;
     const bad = wrongMake(changes, beside, options.undoes);
     if (bad !== undefined) {
@@ -253,10 +253,7 @@ export class Copy {
   }
 
   /** Handles the answer to `send(sent)`, including a retried stroke already in `sure`. */
-  ack(
-    id: string,
-    reply: { readonly n?: number; readonly isTaken?: true; readonly wrong: readonly string[] },
-  ): string | undefined {
+  ack(id: string, reply: Answer): string | undefined {
     this.came = isStill;
     if (reply.isTaken) {
       return this.refused(id, true);
@@ -352,7 +349,7 @@ export class Copy {
     }
   }
 
-  private applyConfirmedToSure(stroke: Stroke, answer: Answer): void {
+  private applyConfirmedToSure(stroke: Stroke, answer: ChangedTree): void {
     const seen = this.mine.find((one) => one.id === stroke.id)?.seen;
     const besideBack = snapshotBeside(
       stroke.beside,
@@ -386,7 +383,7 @@ export class Copy {
     );
   }
 
-  private hearOwnConfirmed(stroke: Stroke, answer: Answer): string | undefined {
+  private hearOwnConfirmed(stroke: Stroke, answer: ChangedTree): string | undefined {
     if (sameAsShownHead(this.mine[0], stroke)) {
       const beforeCount = this.mine.length;
       this.popMineById(stroke.id);
@@ -445,7 +442,7 @@ export class Copy {
   }
 
   private enqueueOwn(
-    answer: Answer,
+    answer: ChangedTree,
     beside: Beside | undefined,
     besideBack: Beside | undefined,
     { isExact: _isExact, ...options }: MakeOptions,

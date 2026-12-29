@@ -95,7 +95,7 @@ export class Trying {
     [this.first, this.layer] = [first, document.createElement("div")];
     panel.lay(this.layer);
     this.tried = tryPage(this.layer, {
-      ...{ tree: surface.copy.shown, page: path, skin: skin(), cover },
+      ...{ tree: surface.copy.shown, page: path, skin: skin(), cover: { top: cover } },
       from: placeSeen(surface, first),
       stateOf: (at) => stateNow(surface.copy.shown, surface.states, at),
       leastOf: (name) => surface.sheetNamed(name)?.laid.least,
@@ -134,7 +134,7 @@ export class Trying {
   }
 
   /** Somebody has changed the drawing. */
-  follow(to: Part.Follow): void {
+  follow(to: (path: string) => string): void {
     const { tried, around, first } = this;
     if (!tried) {
       return;
@@ -142,7 +142,7 @@ export class Trying {
     const { surface } = around;
     const at = tried.at();
     this.first = to(first);
-    if (!tried.show(surface.copy.shown, to)) {
+    if (!tried.show(surface.copy.shown, { to })) {
       // Before that, the board itself has to follow.
       queueMicrotask(() => {
         this.leave();

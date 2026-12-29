@@ -2,7 +2,7 @@
 // the middle, as big as somebody has drawn it. A page for a desk only fits on a phone when all of it gets smaller.
 import { leastOf } from "#bones/place";
 import type { Box } from "#bones/tree";
-import type { Place } from "#web/try";
+import type { TryPlace } from "#web/try";
 
 /** A window that isn't as wide as this is a phone. So is one that isn't as high, when a finger is on it: it lies on its side. */
 const [NARROW, LOW] = [640, 500];
@@ -101,7 +101,7 @@ export class Frame {
    * The page grows out of this place in the window, or goes back there. Whoever wants no motion gets it at once. On its way,
    * nobody presses anything in it.
    */
-  async move(place: Place | undefined, isBack = false): Promise<void> {
+  async move(place: TryPlace | undefined, isBack = false): Promise<void> {
     const { element, ground, ways } = this;
     if (isBack && ways.length > 0) {
       // It's still on its way to the window. So it turns round.
@@ -136,7 +136,7 @@ export class Frame {
     return matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
   /** From the side it lies on the board as all pages do, and turns to whoever looks while it grows. */
-  private wayTo(place: Place | undefined): string | undefined {
+  private wayTo(place: TryPlace | undefined): string | undefined {
     const own = this.element.getBoundingClientRect();
     const { left, top } = this.ground.getBoundingClientRect();
     return (

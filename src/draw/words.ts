@@ -206,8 +206,8 @@ export interface Page<F extends string = never>
   /** What is inside goes from left to right. */
   readonly row: Page<F | "row">;
 }
-/** A screen. */
-export interface Screen extends Words<"screen", never, true> {
+/** A screen that has said nothing yet. */
+export interface EmptyScreen extends Words<"screen", never, true> {
   /** What is inside, or the title of the page. */
   <const V extends string | Boxes>(
     insideOrTitle: V,

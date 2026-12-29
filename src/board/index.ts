@@ -3,9 +3,16 @@
 export { BOARD_PAGE } from "#board/board-page";
 export { wrongHand, wrongSent } from "#board/check";
 export { forAgent } from "#board/for-agent";
-export { tellBoard, type ToldBoard, type Wrong } from "#board/lines";
+export { tellBoard, type ToldBoard } from "#board/lines";
 export type { Point, Span } from "#board/rect";
-export { type ActiveNote, type HistoryEntry, type Kept, Room, type UndoPlan } from "#board/room";
+export {
+  type ActiveNote,
+  type Answered,
+  type HistoryEntry,
+  type Kept,
+  Room,
+  type UndoPlan,
+} from "#board/room";
 export {
   type BoardRow,
   type Lies,
@@ -21,6 +28,7 @@ export { type Step, stepsOf } from "#board/walk";
 export {
   type Alone,
   alone,
+  type Answer,
   type Beside,
   type Hand,
   type MovedStroke,

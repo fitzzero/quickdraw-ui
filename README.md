@@ -17,7 +17,7 @@ In your browser, with nothing to install:
 
 - **[A board](https://fitzzero.github.io/quickdraw-ui/board/)** to draw on. Choose the page, pull one, and put boxes in it. What you draw stays in your browser.
 - **[The garden](https://fitzzero.github.io/quickdraw-ui/garden/)** is one page in three looks.
-- **[The lab](https://fitzzero.github.io/quickdraw-ui/)** has every part and page that is drawn here, in all its looks.
+- **[The lab](https://fitzzero.github.io/quickdraw-ui/)** has every part and page that is drawn here, in all its states.
 
 To change something in this repository, you need [Node](https://nodejs.org) 24 or later, and [bun](https://bun.sh).
 
@@ -30,7 +30,7 @@ bun run dev
 
 - http://localhost:3061/board/ is an empty board. Choose the page, pull one, and put boxes in it. With "Try", it works like an app. [Drawing by hand](docs/by-hand.md) has all of it.
 - http://localhost:3061/garden/ is one page in three looks. The keys 1, 2 and 3 change them.
-- http://localhost:3061 is the lab: every part and page that is drawn here, in all its looks. [Your app can have one](docs/lab.md), too.
+- http://localhost:3061 is the lab: every part and page that is drawn here, in all its states. [Your app can have one](docs/lab.md), too.
 - http://localhost:3061/dinner/ is the small app below. [Some more pages](docs/lab.md#the-lab-of-this-repository) are beside it.
 
 ## Use it in an app
@@ -142,7 +142,7 @@ These pages come along with the package, without their pictures, in `node_module
 - [The words of a drawing](docs/drawing.md): boxes, sizes, places, lists, states and menus.
 - [Code for it](docs/code.md): what each box gets, live data, pictures, and the way back to a page.
 - [Looks](docs/looks.md): the bones, their inks, and a look of your own.
-- [A lab for your app](docs/lab.md): every part and page of it, in all its looks, and nobody writes a list of them.
+- [A lab for your app](docs/lab.md): every part and page of it, in all its states, and nobody writes a list of them.
 - [Drawing by hand](docs/by-hand.md): what one can do on a board, with all its tools.
 - [A board in an app](docs/board.md), and [a server for boards](docs/server.md) with people and agents at them.
 - [Speed](docs/speed.md): what an app downloads, long lists, and how to measure.

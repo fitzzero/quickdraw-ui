@@ -56,7 +56,7 @@ test("all parts and pages stand at the left, and all looks of one of them side b
 test("a press on a look opens it alone, and it works there", async ({ page }) => {
   await open(page);
   await link(page, "Ask").click();
-  await isAt(page, "#chats/Chats?look=Ask");
+  await isAt(page, "#chats/Chats?state=Ask");
   await expect(canvas(page)).toHaveCount(1);
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").fill("Team lunch");
@@ -68,7 +68,7 @@ test("a press on a look opens it alone, and it works there", async ({ page }) =>
   // The first Escape is for the dialog, and the next one leads back.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await isAt(page, "#chats/Chats?look=Ask");
+  await isAt(page, "#chats/Chats?state=Ask");
   await page.keyboard.press("Escape");
   await isAt(page, "#chats/Chats");
   await expect(looks(page)).toHaveCount(3);
@@ -175,12 +175,12 @@ test("a part says on how many pages it is, and leads there", async ({ page }) =>
 test("nobody gets lost behind an old address, or behind one that somebody has typed", async ({
   page,
 }) => {
-  await open(page, "#chats/Gone?look=long+ago&on=watch");
+  await open(page, "#chats/Gone?state=long+ago&on=watch");
   await expect(title(page)).toHaveText("Nothing here is called that");
   await link(page, "Chats, 3 looks").click();
   await expect(looks(page)).toHaveCount(3);
   // A look that isn't there any more: one sees all the others, and nothing says that it's alone.
-  await open(page, "#chats/Chats?look=long+ago");
+  await open(page, "#chats/Chats?state=long+ago");
   await expect(looks(page)).toHaveCount(3);
   await expect(page.getByText("All 3 looks")).toBeHidden();
   // The name alone says enough.
@@ -243,14 +243,14 @@ test.describe("a part of each shape", () => {
     await expect(look(page, "Menu").getByRole("button", { name: "Sign out" })).toBeVisible();
     await expect(look(page, "as usual").getByText("Sign out")).toBeHidden();
     for (const device of ["", "&on=phone"]) {
-      await go(page, `#app/Side?look=Menu${device}`);
+      await go(page, `#app/Side?state=Menu${device}`);
       await expect(canvas(page)).toBeVisible();
       await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
       await expect(page.getByText("Nothing is new here")).toHaveCount(0);
       await expect(page.getByText("Ada Moss")).toHaveCount(0);
     }
     // On its page for a phone, both of them open: the drawer, and the menu in there.
-    await go(page, "#app/Home?on=phone&look=Drawer");
+    await go(page, "#app/Home?on=phone&state=Drawer");
     await expect(link(page, "Start")).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
     await page.getByRole("button", { name: "Ada" }).click();
@@ -273,13 +273,13 @@ test("with keys alone, one gets to a look, works with it, and is back where one 
   }
   await expect(wanted).toBeFocused();
   await page.keyboard.press("Enter");
-  await isAt(page, "#menus/Plans?look=Order");
+  await isAt(page, "#menus/Plans?state=Order");
   await expect(canvas(page)).toBeVisible();
   // A switch keeps the keys, although the page below it is another one then.
   const night = link(page, "Night");
   await night.focus();
   await page.keyboard.press("Enter");
-  await isAt(page, "#menus/Plans?look=Order&light=dark");
+  await isAt(page, "#menus/Plans?state=Order&light=dark");
   await expect(canvas(page)).toBeVisible();
   await expect(night).toBeFocused();
   await page.goBack();

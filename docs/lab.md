@@ -1,8 +1,8 @@
 # A lab for your app
 
-The lab shows every part and every page of an app, each in all its looks side by side: as usual, signed out, loading, empty, with its menu open. Nobody writes a list of them. All of that is in the drawings already, so whoever draws one more state sees one more look in the lab. On a board, [the same ones stand beside each part](by-hand.md#parts).
+The lab shows every part and every page of an app, each in all its states side by side: as usual, signed out, loading, empty, with its menu open. Nobody writes a list of them. All of that is in the drawings already, so whoever draws one more state sees one more picture in the lab. On a board, [the same ones stand beside each part](by-hand.md#parts).
 
-![The lab. At the left stands a list of all parts and pages with the number of their looks. Beside it, a page for a phone stands there several times: as usual, empty, and with something open on top.](pictures/lab.webp)
+![The lab. At the left stands a list of all parts and pages with the number of their states. Beside it, a page for a phone stands there several times: as usual, empty, and with something open on top.](pictures/lab.webp)
 
 ## What you write
 
@@ -48,11 +48,11 @@ Your bundler makes `lab.js` out of `lab.ts`, as it does with the app. With `npx 
 
 ## What one sees
 
-- **At the left are all parts and pages,** by the drawing that they come from, each with the number of its looks. A part is whatever more than one page shows, and whatever lies beside the pages in a drawing. The field at the top finds them by their names, and Enter goes to the first one.
-- **In the middle are all looks of the one that you pick.** First the usual one, then one more for every other state in it, and one for everything that can lie on top. They never come in every combination: five lists with three states each would make 243 pictures, and nobody looks at so many. A part in there has its other looks at its own place, and only goes along: on a page for somebody who is signed out, the sidebar is signed out as well.
+- **At the left are all parts and pages,** by the drawing that they come from, each with the number of its states. A part is whatever more than one page shows, and whatever lies beside the pages in a drawing. The field at the top finds them by their names, and Enter goes to the first one.
+- **In the middle are all states of the one that you pick.** First the usual one, then one more for every other state in it, and one for everything that can lie on top. They never come in every combination: five lists with three states each would make 243 pictures, and nobody looks at so many. A part in there has its other states at its own place, and only goes along: on a page for somebody who is signed out, the sidebar is signed out as well.
 - **A part is as large as on the first page that shows it.** It says on how many pages it is, and a press on that leads there.
-- **A press on a look opens it alone, and it works there** as with ["Try"](by-hand.md#try-it) on a board: a button follows its arrow, a field can be typed in, and a list scrolls. Escape goes back to all of them.
-- **The switches above are for all looks at once.** Each choice is a link, so the back button takes it back.
+- **A press on one of them opens it alone, and it works there** as with ["Try"](by-hand.md#try-it) on a board: a button follows its arrow, a field can be typed in, and a list scrolls. Escape goes back to all of them.
+- **The switches above are for all of them at once.** Each choice is a link, so the back button takes it back.
 
 | Switch              | What it does                                                                                                                                                                                 |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -63,13 +63,13 @@ Your bundler makes `lab.js` out of `lab.ts`, as it does with the app. With `npx 
 | Buttons             | All of them on, off or disabled, as code can turn them.                                                                                                                                      |
 | Fields and pictures | Empty, or with something in them.                                                                                                                                                            |
 
-## An address for each look
+## An address for each state
 
 Whatever you see stands in the address, such as `lab.html#dinner/Dinner?on=phone&light=dark&words=long`. Whoever opens it sees the same, also tomorrow and on another machine. So you can send it to somebody, and a test can open it and compare its picture with an older one.
 
 Behind the `#` stands the name of the drawing and then the address of the box, or only the name of the part. After the `?` comes what isn't as usual:
 
-- `look=` is what stands above a look, such as `signed+out`, and opens it alone. `look=usual` is the first one.
+- `state=` is what stands above one of them, such as `signed+out`, and opens it alone. `state=usual` is the first one.
 - `on=phone`, `light=dark`, and `skin=` with the name of one of yours.
 - `words=short` or `long`, `buttons=on`, `off` or `disabled`, and `fields=filled`.
 
@@ -78,15 +78,15 @@ Behind the `#` stands the name of the drawing and then the address of the box, o
 An agent needs no picture to know what a part can look like, and no browser:
 
 ```ts
-import { looksAsText } from "@fitzzero/quickdraw-ui/lab";
+import { statesAsText } from "@fitzzero/quickdraw-ui/lab";
 import Dinner from "./drawing";
 
-for (const { says, text } of looksAsText({ dinner: Dinner }, "Dinner")) {
+for (const { says, text } of statesAsText({ dinner: Dinner }, "Dinner")) {
   console.log(`# ${says}\n${text}`);
 }
 ```
 
-That's each look as [short text](short-text.md), with only what is there in that look. It's about a fifth as long as the same look in HTML. `looksAsText(drawings, "Home", "phone")` is for the page on a phone. Where a part stands in there that is a part of its own, the text says `same as`, and one asks for that one by its name.
+That's each state as [short text](short-text.md), with only what is there in it. It's about a fifth as long as the same in HTML. `statesAsText(drawings, "Home", "phone")` is for the page on a phone. Where a part stands in there that is a part of its own, the text says `same as`, and one asks for that one by its name.
 
 ## What it doesn't show
 

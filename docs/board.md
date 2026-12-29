@@ -56,7 +56,7 @@ const board = openBoard(element, {
 
 ## What you can ask it
 
-- **`board.look("Home.Save")`** brings a page or a box into sight, and `board.look("all")` the whole board.
+- **`board.look("Home.Save")`** brings a page or a box into sight, and `board.look("")` the whole board.
 - **`board.where("Home.Save")`** says where one sees it right now, in pixels of the element.
 - **`board.walk(3)`** goes to the third step, and `board.walk()` back to the board.
 - **`board.setInk(ink)`** draws all of it in another ink, while the board is open.

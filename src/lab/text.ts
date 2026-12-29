@@ -1,5 +1,5 @@
-// All looks of a part as text, for whoever can't see a picture, or doesn't want to pay for one. Each is written as a drawing
-// is, but with only what is there in that look.
+// All states of a part as text, for whoever can't see a picture, or doesn't want to pay for one. Each is written as a drawing
+// is, but with only what is there in it.
 import { stateNow } from "#board/states";
 import { join, partOf, whole, writtenAt } from "#bones/address";
 import { withFacts } from "#bones/anew";
@@ -10,20 +10,21 @@ import { aloneFor, isOtherPart, looksFor } from "#lab/alone";
 import type { Look } from "#lab/looks";
 import { appOf, type Drawings } from "#lab/pieces";
 
-export interface LookAsText {
+export interface StateAsText {
   /** What one calls it, such as "signed out". */
   readonly says: string;
   readonly text: string;
 }
 /**
- * All looks of a part or a page, by its name or its address, such as "Sidebar" or "Frame.Sidebar". A part in there that has
- * looks of its own only stands there as `same as`. Nothing comes back when no part and no page is called that.
+ * All states of a part or a page, by its name or its address, such as "Sidebar" or "Frame.Sidebar": as usual, loading, with its
+ * menu open. A part in there that has states of its own only stands there as `same as`. When no part and no page is called that,
+ * the list is empty.
  */
-export function looksAsText(
+export function statesAsText(
   drawings: Drawings,
   name: string,
   device: Asked["device"] = "desk",
-): readonly LookAsText[] {
+): readonly StateAsText[] {
   const app = appOf(drawings);
   const piece = app.called(name);
   if (!piece) {

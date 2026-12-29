@@ -85,6 +85,16 @@ export interface MovedStroke {
   readonly moved: Readonly<Record<string, string>>;
 }
 
+/** What the server says to a stroke. */
+export interface Answer {
+  /** Its place in the order of all. Without it, nothing of the stroke was done, and that's for good. */
+  readonly n?: number | undefined;
+  /** A name in it was taken. The page draws the box again, with the next free one. */
+  readonly isTaken?: true | undefined;
+  /** What couldn't be done, and why. It's for people and agents, and says it in other words one day. */
+  readonly wrong: readonly string[];
+}
+
 /** The whole board. It comes first, and again after every reconnect. */
 export interface Start {
   readonly n: number;
@@ -178,11 +188,10 @@ export interface Wire {
    */
   follow(heard: (item: Start | Stroke) => void): () => void;
   /**
-   * What the server said. Without `n`, it's refused for good. It rejects when nobody knows whether the stroke
-   * has arrived. Then the whole board has to come once more through `follow`. After that the board sends the
-   * same stroke again, with the same `id`.
+   * What the server said. It rejects when nobody knows whether the stroke has arrived. Then the whole board has to
+   * come once more through `follow`. After that the board sends the same stroke again, with the same `id`.
    */
-  send(sent: Sent): Promise<{ n?: number; isTaken?: true; wrong: readonly string[] }>;
+  send(sent: Sent): Promise<Answer>;
   /** At most 20 a second. */
   hand(hand: Hand): void;
   /** Hears other hands, and `{ by, page }` with nothing else in it when a page has gone. */

@@ -129,7 +129,10 @@ export function find(tree: Tree, address: string): Entry {
   return found;
 }
 
-/** The shortest address that still means the box at this path. A part used again also names its screen. */
+/**
+ * The shortest address that still means the box at this path. A part used again also names its screen. When there is no such box,
+ * the path comes back as it is.
+ */
 export function short(tree: Tree, path: string, withScreen = false): string {
   const names = path.split(".");
   const last = names.pop() ?? path;
@@ -137,14 +140,16 @@ export function short(tree: Tree, path: string, withScreen = false): string {
   const tries = [...(withScreen ? longer.slice(0, 1) : []), last, ...longer.reverse()];
   return tries.find((address) => isFor(tree, address, path)) ?? path;
 }
-/** Whether an address that fits this box means no other one. */
+/** Whether an address means the box at this path, and no other one. */
 function isFor(tree: Tree, address: string, path: string): boolean {
+  let isThere = false;
   for (const other of fits(tree, address)) {
     if (!isIn(other.path, path)) {
       return false;
     }
+    isThere ||= other.path === path;
   }
-  return true;
+  return isThere;
 }
 
 /** The part that a box repeats, or the box itself when it repeats none. */

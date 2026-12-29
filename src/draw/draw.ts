@@ -34,7 +34,7 @@ import {
   TWIN,
   WORDS_FIRST,
 } from "#draw/sentences";
-import type { Holder, Part, Plain, Says, SaysField, SaysTurned, Screen } from "#draw/words";
+import type { EmptyScreen, Holder, Part, Plain, Says, SaysField, SaysTurned } from "#draw/words";
 
 /** What a chain has said so far. */
 interface Said {
@@ -204,7 +204,7 @@ export const row: Holder<"row"> = start({ row: true }, true);
 /** A box that holds others, from top to bottom. */
 export const column: Holder<"column"> = start({}, true);
 /** A page. What is inside goes from top to bottom, unless it says `row`. */
-export const screen: Screen = start({ kind: "screen" }, true);
+export const screen: EmptyScreen = start({ kind: "screen" }, true);
 
 /** A heading: `title("Your chats")`. Without words, code gives them. */
 export const title = kind("title");

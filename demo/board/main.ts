@@ -82,7 +82,7 @@ if (root) {
     ...(asked.has("mute") ? { wire: mute } : { wire, onInk: keepInk }),
     ...(name && { corners: cornersOf(name) }),
   });
-  // For the tests, and for whoever wants to try it in the console: `board.look("all")`. By `wire.seat(who)`, somebody
+  // For the tests, and for whoever wants to try it in the console: `board.look("")`. By `wire.seat(who)`, somebody
   // else can draw.
   Object.assign(window, { board, wire });
   if (isKept) {

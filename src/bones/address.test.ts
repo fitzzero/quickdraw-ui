@@ -68,6 +68,8 @@ it("makes an address as short as it can be", () => {
   // Whoever reads "same as Home.List" sees at once which page to look at.
   expect(short(tree, "Home.List", true)).toBe("Home.List");
   expect(short(tree, "Home.List.Row.Save", true)).toBe("Row.Save");
+  // Nobody shortens what isn't there.
+  expect(short(tree, "Home.List.Gone")).toBe("Home.List.Gone");
 });
 
 it("only finds a box at exactly this address when somebody asks for that", () => {

@@ -35,7 +35,7 @@ const wire: Wire = {
 A `Room` holds one board, puts the strokes in order, and does them. It needs no browser, no network and no clock, so it runs wherever your server does:
 
 ```ts
-import { Room } from "@fitzzero/quickdraw-ui/board";
+import { type Answer, Room, type Sent, type Who } from "@fitzzero/quickdraw-ui/board";
 
 const room = new Room(kept);
 

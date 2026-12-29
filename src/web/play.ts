@@ -2,17 +2,17 @@
 // the same page below, and the HTML stays on top of it, see-through. Without a graphics card, or when
 // it goes away, the HTML is the page.
 import { open, type Opened, type Screen } from "#engine/screen";
-import { Arrival, PageSize, Paper, type Place } from "#web/arrive";
+import { Arrival, PageSize, Paper, type PagePlace } from "#web/arrive";
 import { Faces } from "#web/faces";
 import { Hands, type Stage } from "#web/hands";
 import { isHidden, newPainter, type WebPainter } from "#web/painter";
 import { type Now, Picture, type Touched } from "#web/picture";
-import type { Filled, How, Options, Playing, Skin } from "#web/playing";
+import type { Filled, ShowOptions, PlayOptions, Playing, Skin } from "#web/playing";
 import { Sheets } from "#web/sheets";
 import { type Follow, stay } from "#web/stay";
 import { type Change, type Spot, Twin } from "#web/twin";
 
-export type { How, Options, Playing } from "#web/playing";
+export type { ShowOptions, PlayOptions, Playing } from "#web/playing";
 
 /**
  * Shows a page in this element, which has to have a size. A `Screen` has a state of its own, and the
@@ -23,7 +23,7 @@ export type { How, Options, Playing } from "#web/playing";
 export function play<S extends object>(
   root: HTMLElement,
   page: Filled | Screen<S>,
-  options: Options,
+  options: PlayOptions,
 ): Playing {
   const player = new Player(root, begin(page), options);
   return {
@@ -55,7 +55,7 @@ const SAME: Follow = (path) => path;
 class Player implements Stage {
   twin: Twin;
   private readonly root: HTMLElement;
-  private readonly options: Options;
+  private readonly options: PlayOptions;
   private skin: Skin;
   private canvas: HTMLCanvasElement;
   private readonly sheets: Sheets;
@@ -95,7 +95,7 @@ class Player implements Stage {
   private tries = 0;
   private retry = 0;
 
-  constructor(root: HTMLElement, start: Begin, options: Options) {
+  constructor(root: HTMLElement, start: Begin, options: PlayOptions) {
     [this.root, this.options, this.skin] = [root, options, options.skin];
     this.isPlain = options.isPlain ?? false;
     [this.sheets, this.size] = [new Sheets(root), new PageSize(root)];
@@ -142,7 +142,7 @@ class Player implements Stage {
     return twin;
   }
   /** `isAnew` says that its state begins anew. */
-  show(start: Begin, { to, at, skin = this.skin }: How, isAnew: boolean): void {
+  show(start: Begin, { to, at, skin = this.skin }: ShowOptions, isAnew: boolean): void {
     this.opened.close();
     this.opened = start(this.outdate);
     this.isOld = false;
@@ -161,7 +161,7 @@ class Player implements Stage {
   private isHere({ screen }: Filled, to = SAME): boolean {
     return screen === to(this.page.screen);
   }
-  place(): Place {
+  place(): PagePlace {
     this.update();
     return this.atRest(() => this.arrival.placeOn(this.twin, this.page.drawing));
   }
@@ -188,7 +188,7 @@ class Player implements Stage {
     }
   }
   /** `at` says that somebody comes to this page. Without it, only what it shows has changed, or its drawing. */
-  private follow(page: Filled, { to, at }: How = {}): void {
+  private follow(page: Filled, { to, at }: ShowOptions = {}): void {
     const { arrival, twin, page: last } = this;
     const [isSame, isHere] = [this.isOn(page), this.isHere(page, to)];
     this.hands.onward.look(isHere, at !== undefined);

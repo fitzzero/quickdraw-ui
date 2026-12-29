@@ -56,7 +56,7 @@ interface Held {
 }
 
 /** What came of a stroke. Without a `stroke`, nothing of it was done. */
-interface Answered {
+export interface Answered {
   readonly stroke?: Stroke;
   readonly isTaken?: true;
   readonly wrong: readonly string[];

@@ -6,10 +6,10 @@ import { css } from "#twin/color";
 import type { Below } from "#web/board/foot";
 import { ChipsPart } from "#web/board/layer-chips";
 import { make, STAYS } from "#web/board/layer-parts";
-import type { Options } from "#web/board/open";
+import type { BoardOptions } from "#web/board/open";
 
 export class Inks {
-  private readonly options: Pick<Options, "ink" | "onInk" | "skin">;
+  private readonly options: Pick<BoardOptions, "ink" | "onInk" | "skin">;
   private readonly onNew: () => void;
   private readonly night = matchMedia("(prefers-color-scheme: dark)");
   private readonly dots: ChipsPart<string>;
@@ -23,7 +23,7 @@ export class Inks {
   private timer = 0;
 
   /** `onNew` hears that all of the board has to be drawn anew. */
-  constructor(options: Pick<Options, "ink" | "onInk" | "skin">, onNew: () => void) {
+  constructor(options: Pick<BoardOptions, "ink" | "onInk" | "skin">, onNew: () => void) {
     const { ink } = options;
     [this.options, this.onNew, this.chosen] = [options, onNew, ink];
     this.all = ink && !INKS.some(({ name }) => name === ink.name) ? [ink, ...INKS] : INKS;

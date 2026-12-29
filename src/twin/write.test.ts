@@ -121,6 +121,11 @@ it("uses the elements that a browser and a screen reader know", () => {
   expect(tagOf(body, "Online")).toMatch(/hidden .*role="img"/);
 });
 
+it("says of a switch how it is, also while nobody can turn it", () => {
+  const body = bodyOf(said({ Dark: { on: true, onToggle: null } }));
+  expect(tagOf(body, "Dark")).toMatch(/^button .*role="switch" aria-checked="true" disabled/);
+});
+
 it("hides what isn't there, and opens a dialog only when it is", () => {
   expect(tagOf(bodyOf(said()), "No chats yet.")).toContain(" hidden");
   expect(tagOf(bodyOf(said({ List: "empty" })), "No chats yet.")).not.toContain(" hidden");

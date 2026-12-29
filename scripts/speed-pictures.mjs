@@ -147,7 +147,7 @@ const SCENES = {
     await turnWheel(page, times(150, round(9)), false);
   },
   "carries one": async (page) => {
-    await page.evaluate(() => window.board.look("all"));
+    await page.evaluate(() => window.board.look(""));
     await page.waitForTimeout(900);
     await carry(page);
   },
@@ -160,7 +160,7 @@ const SCENES = {
     await carry(page);
   },
   [TYPING]: async (page) => {
-    await page.evaluate(() => window.board.look("all"));
+    await page.evaluate(() => window.board.look(""));
     await page.waitForTimeout(900);
     const { x, y, wide, high } = await page.evaluate(() => window.board.where("Page 1"));
     await page.mouse.click(x + wide / 2, y + high * 0.95);

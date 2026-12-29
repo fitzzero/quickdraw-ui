@@ -4,7 +4,7 @@ import { change, readText } from "@fitzzero/quickdraw-ui/bones";
 import { watch } from "@fitzzero/quickdraw-ui/checks";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import { play } from "@fitzzero/quickdraw-ui/web";
-import { type Try, type Tried, tryPage } from "@fitzzero/quickdraw-ui/web/try";
+import { type TryOptions, type Tried, tryPage } from "@fitzzero/quickdraw-ui/web/try";
 import { now } from "#board/follow";
 import { Trial } from "#twin/trial";
 import { redraw } from "./redrawn";
@@ -69,7 +69,7 @@ const tried = {
   },
   setPlain: (isPlain: boolean): void => app?.setPlain(isPlain),
   /** Tries a page of this drawing. */
-  open: (text: string, name: string, how: Partial<Try> = {}): void => {
+  open: (text: string, name: string, how: Partial<TryOptions> = {}): void => {
     void page?.close();
     app?.close();
     app = undefined;
@@ -82,7 +82,7 @@ const tried = {
   draw: (lines: string): readonly [wrong: readonly string[], isThere: boolean | undefined] => {
     const { tree: next, moved, wrong } = change(tree, lines);
     tree = next;
-    return [wrong.map(({ what }) => what), page?.show(tree, (path) => now(path, moved))];
+    return [wrong.map(({ what }) => what), page?.show(tree, { to: (path) => now(path, moved) })];
   },
   at: () => page?.at(),
   close: () => page?.close(),

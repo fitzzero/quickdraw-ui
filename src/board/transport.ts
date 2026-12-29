@@ -6,7 +6,7 @@ import { type MapAddress, mapChange, mapNote, type Moved, now } from "#board/fol
 import type { Beside, Note } from "#board/wire";
 import type { Change, Did } from "#bones/act";
 import { around, entryAt, isIn, join, nameIn } from "#bones/address";
-import { type Answer, change } from "#bones/change";
+import { type ChangedTree, change } from "#bones/change";
 import type { Box, Tree } from "#bones/tree";
 
 const GONE = "\0";
@@ -275,7 +275,7 @@ export function takeRoomChanges(
   missed: readonly Moved[],
   heldWhy: (box: string) => string | undefined,
 ): {
-  readonly answer: Answer;
+  readonly answer: ChangedTree;
   /** Who has a box in hand that this would take away. The answer comes without these changes. */
   readonly held: readonly string[];
   readonly beside: Beside | undefined;

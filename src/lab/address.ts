@@ -27,9 +27,9 @@ const START: Asked = {
   ...{ piece: "", look: undefined, skin: undefined },
   ...{ device: "desk", light: "light", words: "drawn", buttons: "drawn", fields: "empty" },
 };
-/** By these names they stand in the address. */
+/** By these names they stand in the address. For whoever uses the lab, a look is a skin, and one of these is a state of the part. */
 const NAMES = {
-  ...{ look: "look", device: "on", light: "light", words: "words" },
+  ...{ look: "state", device: "on", light: "light", words: "words" },
   ...{ buttons: "buttons", fields: "fields", skin: "skin" },
 };
 type Name = keyof typeof NAMES;

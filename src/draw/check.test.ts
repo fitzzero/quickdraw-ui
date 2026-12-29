@@ -147,7 +147,7 @@ const mistakes: readonly Mistake[] = [
     "a screen in a screen",
     "Home: screen({\n  Map: screen,\n}),",
     2,
-    "Type 'Screen' is not assignable to type 'AnyBox'.",
+    "Type 'EmptyScreen' is not assignable to type 'AnyBox'.",
   ],
   [
     "something that is no box",
@@ -452,6 +452,9 @@ const Off = drawing({ Off: screen({ Name: field("Name")${type}, Say: field("Say"
 fill(Off, "Off", { Name: { value: "", onType: null }, Say: { value: "", onType: null, onEnter: go } });\n`;
   expect(check(Name(""))).toEqual([]);
   expect(check(Name(".disabled"))).toEqual([]);
+  const Mute = `const Off = drawing({ Off: screen({ Mute: toggle("Mute") }) });
+fill(Off, "Off", { Mute: { on: true, onToggle: null } });\n`;
+  expect(check(Mute)).toEqual([]);
 });
 
 const TYPE = `'{ New: Button; `;
@@ -490,7 +493,7 @@ const wrongValues: readonly WrongValue[] = [
     "the items without `each`",
     { Chat: "chats" },
     3,
-    `Type 'readonly Chat[]' is missing the following properties from type 'Rows<{ Name: string; is: "online"`,
+    `Type 'readonly Chat[]' is missing the following properties from type 'Each<{ Name: string; is: "online"`,
   ],
   [
     "items without an id",
