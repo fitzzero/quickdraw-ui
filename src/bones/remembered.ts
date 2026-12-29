@@ -20,11 +20,11 @@ export function remembered<T extends object>(work: (top: Box) => T): (top: Box) 
 }
 
 /** The pages that a change has just made. Mostly, they are gone with the next one. */
-const made = new WeakSet<Box>();
+const fresh = new WeakSet<Box>();
 /** Says so about all pages that weren't there before a change, and hands them on. */
 export function renewed(pages: readonly Box[], before: readonly Box[]): readonly Box[] {
   const old = new Set(before);
-  pages.forEach((page) => old.has(page) || made.add(page));
+  pages.forEach((page) => old.has(page) || fresh.add(page));
   return pages;
 }
 
@@ -37,7 +37,7 @@ const LOOKS = 8;
  */
 export function afterFew<T extends object>(work: (top: Box) => T): (top: Box) => T | undefined {
   const known = remembered((top): { left: number; list?: T } => ({
-    left: made.has(top) ? LOOKS : 0,
+    left: fresh.has(top) ? LOOKS : 0,
   }));
   return (top) => {
     const own = known(top);
