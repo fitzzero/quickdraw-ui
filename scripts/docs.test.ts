@@ -20,6 +20,7 @@ import { Compiler } from "./compiler";
 import { appOn, blocksIn, codeOn } from "./examples";
 import { namesOn, PAGE } from "./names/doors";
 import { pack } from "./package/pack";
+import { weigh } from "./size/weigh";
 
 // The compiler reads some hundred files here, and npm copies as many.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -169,6 +170,11 @@ describe("how large something is", () => {
     const size = (await sizeOf(code)) - (without === "" ? 0 : await sizeOf(without));
     const said = Number(says.exec(read(page))?.[1]);
     expect(Math.abs(size - said), `it's ${size.toFixed(1)} KB, and not ${said}`).toBeLessThan(room);
+  });
+  it("what draws the small app, and comes behind it: docs/speed.md says it", async () => {
+    const { later } = await weigh({ entryPoints: ["demo/dinner/main.ts"] });
+    const said = Number(/another (\S+) KB/.exec(read("docs/speed.md"))?.[1]);
+    expect(Math.abs(later.compressed - said), `it's ${later.compressed} KB`).toBeLessThan(2);
   });
 });
 
