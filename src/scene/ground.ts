@@ -34,7 +34,7 @@ const CLOSE = 0.88;
  */
 const CRAMPED = 1.1;
 /** So much more than its cells hold something can need when it comes, or it would take one more for nearly nothing. */
-const ROUND = 1.1;
+const ROUND = 1.08;
 /** What needs a lot less than it has gets a smaller place. */
 const LESS = 0.5;
 /** With more than so much of it taken, cells never fit. */

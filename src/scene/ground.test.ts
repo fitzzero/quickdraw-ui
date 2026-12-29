@@ -149,7 +149,7 @@ it("moves nobody while numbers go up and down, also on a floor that is full or t
     let moved = 0;
     for (let update = 0; update < 200; update++) {
       const now = ground.arrange(
-        base.map(({ id, size }) => ({ id, size: size * (0.93 + roll() * 0.14) })),
+        base.map(({ id, size }) => ({ id, size: size * (0.9 + roll() * 0.2) })),
       );
       expect(meet(now)).toEqual([]);
       const isElsewhere = [...now].some(([id, feet]) => {

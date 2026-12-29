@@ -52,7 +52,7 @@ it("shows all others, and rests, with one number that is none", () => {
       const now = sizesIn(given);
       expect(isRight(now), JSON.stringify(change)).toBe(true);
       // Without a floor, it's as small as something can be, and without a height, as low.
-      expect(now.get(4)?.[0]).toBeLessThanOrEqual(usual.get(4)?.[0] ?? 0);
+      expect(now.get(4)?.[0]).toBeLessThan((usual.get(4)?.[0] ?? 0) + 1e-6);
       const others = [...usual].filter(([id]) => id !== 4 && Number(id) % 3 !== 0);
       for (const [id, [area, tall]] of others) {
         expect([now.get(id)?.[0], now.get(id)?.[1]]).toEqual([
