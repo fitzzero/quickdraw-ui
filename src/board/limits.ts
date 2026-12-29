@@ -121,33 +121,6 @@ function countBesideLetters({ places, notes }: BesideNow): number {
   }
   return total;
 }
-/** Refuses a change with which a board has more letters than it can hold, with all that stands beside the drawing. */
-export function wrongLetters(
-  [before, was]: readonly [Tree, BesideNow],
-  [after, next]: readonly [Tree, BesideNow],
-): string | undefined {
-  const now = countBoardLetters(after) + countBesideLetters(next);
-  const isFuller = (): boolean => now > countBoardLetters(before) + countBesideLetters(was);
-  return now > MAX_BOARD_LETTERS && isFuller() ? FULL : undefined;
-}
-const FULL = "This board has 500,000 letters, and that's as many as a board can hold";
-
-/** Each page as it was before, by the name that it has now. */
-function priorPagesOf(
-  before: Tree,
-  moved: ReadonlyMap<string, string> = new Map(),
-): ReadonlyMap<string, Box> {
-  const prior = new Map(
-    before.boxes.filter(({ name }) => !moved.has(name)).map((top) => [top.name, top]),
-  );
-  for (const top of before.boxes) {
-    const to = moved.get(top.name);
-    if (to !== undefined && !to.includes(".")) {
-      prior.set(to, top);
-    }
-  }
-  return prior;
-}
 
 /** How large a page is: as it's written, and as one sees it. */
 interface PageSize extends Shown {
@@ -169,45 +142,71 @@ function wrongPage(name: string, now: PageSize, was: PageSize): string | undefin
 }
 
 /**
- * Refuses a change only when a page grows past 2,000 boxes, or past 10,000 with its parts written out, or when the whole board
- * grows past 500,000 letters or 100,000 boxes. Taking things away is always allowed.
+ * How large a board is, in a few numbers: all its letters, all boxes that one sees, and those pages that are larger than any
+ * page can get. A board has such a page from before there was a limit.
  */
-export function wrongTreeSize(
-  before: Tree,
-  after: Tree,
-  moved?: ReadonlyMap<string, string>,
-): string | undefined {
-  if (after === before) {
-    return undefined;
-  }
-  const [shownNow, shownBefore] = [counterOf(after), counterOf(before)];
-  const sizeOf = (page: Box, shown: (box: Box) => Shown): PageSize => ({
-    ...shown(page),
-    written: statsOf(page).boxes,
-  });
-  let pages: ReadonlyMap<string, Box> | undefined;
-  let all = 0;
-  for (const top of after.boxes) {
-    const now = sizeOf(top, shownNow);
-    all += now.boxes;
-    if (wrongPage(top.name, now, NO_PAGE) !== undefined) {
-      pages ??= priorPagesOf(before, moved);
-      const old = pages.get(top.name);
-      const why = wrongPage(top.name, now, old ? sizeOf(old, shownBefore) : NO_PAGE);
-      if (why !== undefined) {
-        return why;
-      }
+export interface BoardSize {
+  readonly letters: number;
+  readonly shown: number;
+  readonly large: ReadonlyMap<string, PageSize>;
+}
+export function sizeOf(tree: Tree, beside?: BesideNow): BoardSize {
+  const count = counterOf(tree);
+  const large = new Map<string, PageSize>();
+  let shown = 0;
+  for (const top of tree.boxes) {
+    const page = { ...count(top), written: statsOf(top).boxes };
+    shown += page.boxes;
+    if (wrongPage(top.name, page, NO_PAGE) !== undefined) {
+      large.set(top.name, page);
     }
   }
-  const afterLetters = countBoardLetters(after);
-  if (afterLetters > MAX_BOARD_LETTERS && afterLetters > countBoardLetters(before)) {
-    return FULL;
+  const letters = countBoardLetters(tree) + (beside ? countBesideLetters(beside) : 0);
+  return { letters, shown, large };
+}
+/** The same numbers once some pages have other names. */
+export function followSize(size: BoardSize, moved: ReadonlyMap<string, string>): BoardSize {
+  const all = [...size.large];
+  return all.length === 0 || moved.size === 0
+    ? size
+    : {
+        ...size,
+        large: new Map([
+          ...all.filter(([name]) => !moved.has(name)),
+          ...all.map(([name, page]) => [moved.get(name) ?? name, page] as const),
+        ]),
+      };
+}
+
+/**
+ * Why a board can't be as large as that, if it can't: a page has 2,000 boxes at most and shows 10,000 with its parts written
+ * out, and a board has 500,000 letters and shows 100,000 boxes. But whatever it `had`, it may have, also when that was more.
+ */
+export function wrongSize(now: BoardSize, ...had: readonly BoardSize[]): string | undefined {
+  for (const [name, page] of now.large) {
+    const was = had.map(({ large }) => large.get(name) ?? NO_PAGE);
+    const most = (of: keyof PageSize): number => Math.max(0, ...was.map((one) => one[of]));
+    const before = { boxes: most("boxes"), deep: most("deep"), written: most("written") };
+    const why = wrongPage(name, page, before);
+    if (why !== undefined) {
+      return why;
+    }
   }
-  const isFuller = (): boolean =>
-    all > before.boxes.reduce((sum, top) => sum + shownBefore(top).boxes, 0);
-  return all > MAX_BOARD_SHOWN && isFuller()
+  if (now.letters > Math.max(MAX_BOARD_LETTERS, ...had.map(({ letters }) => letters))) {
+    return "This board has 500,000 letters, and that's as many as a board can hold";
+  }
+  return now.shown > Math.max(MAX_BOARD_SHOWN, ...had.map(({ shown }) => shown))
     ? `This board would show more than 100,000 boxes, ${ALONG}`
     : undefined;
+}
+/** The same for a drawing before and after a change, with what stands beside it. Taking things away is always allowed. */
+export function wrongGrowth(
+  [before, was]: readonly [Tree, BesideNow?],
+  [after, next]: readonly [Tree, BesideNow?],
+  moved: ReadonlyMap<string, string> = new Map(),
+): string | undefined {
+  const now = sizeOf(after, next);
+  return wrongSize(now) && wrongSize(now, followSize(sizeOf(before, was), moved));
 }
 
 export function refusedAnswer(tree: Tree, wrong: readonly WrongLine[]): Answer {

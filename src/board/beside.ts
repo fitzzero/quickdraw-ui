@@ -261,6 +261,26 @@ export function moveBesideState(
   }
 }
 
+/** What stands beside a drawing. */
+export interface Maps {
+  readonly places: ReadonlyMap<string, readonly [number, number]>;
+  readonly notes: ReadonlyMap<string, ActiveNote>;
+}
+/** The same after a stroke, in maps of its own, and whether the stroke itself changes something of it. */
+export function besideThen(
+  { places: were, notes: had }: Maps,
+  moved: Moved,
+  beside: Beside | undefined,
+  by?: Who,
+): Maps & { readonly isOther: boolean } {
+  if (!beside && moved.size === 0) {
+    return { places: were, notes: had, isOther: false };
+  }
+  const [places, notes] = [new Map(were), new Map(had)];
+  moveBesideState(moved, places, notes);
+  return { places, notes, isOther: applyBeside(beside, places, notes, by) };
+}
+
 function undoPlaces(
   afterTree: Tree,
   addedPages: ReadonlySet<string>,
@@ -422,6 +442,8 @@ export interface Undone {
   readonly stays: readonly string[];
   /** Boxes that have other addresses after it. */
   readonly moved?: Moved;
+  /** Why it can't be taken back right now. */
+  readonly why?: string | undefined;
 }
 
 /** Shared undo calculation over one ordered stroke timeline (`Room` and `Copy` both use it). */

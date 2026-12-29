@@ -14,6 +14,7 @@ export {
 import {
   type ActiveNote,
   applyBeside,
+  besideThen,
   type HistoryEntry,
   moveBesideState,
   planUndo,
@@ -22,14 +23,17 @@ import {
 } from "#board/beside";
 import { knownHand, wrongSent } from "#board/check";
 import { whyHeld } from "#board/held";
-import { type BesideNow, wrongLetters, wrongTreeSize } from "#board/limits";
+import { type BoardSize, followSize, sizeOf, wrongSize } from "#board/limits";
 import {
   followInRoom,
   keptOf,
   type MovedBy,
   movedIn,
   movedSaid,
+  type Own,
+  sizeBefore,
   type Tree,
+  undoingOf,
 } from "#board/room-follow";
 import { owned, signed } from "#board/signed";
 import { type Done, doneIn, doneSaid, keyOf, type Read, readStored, stored } from "#board/stored";
@@ -150,7 +154,9 @@ export class Room {
   private readonly priorMoved: MovedBy[];
   private priorDone: readonly Done[];
   private readonly runs: readonly (readonly [number, string])[];
-  private readonly kept: Kept[] = [];
+  private readonly kept: Own[] = [];
+  /** How large the board is right now. */
+  private size: BoardSize;
   private readonly busy = new Map<string, Held>();
   private readonly passed = new Set<string>();
   /** What this run has refused, by `keyOf` the stroke. */
@@ -180,6 +186,7 @@ export class Room {
     this.priorDone = doneIn(start).filter(({ n }) => n > this.sinceN);
     this.runs = nextRuns(start.runs, start.n, Math.random().toString(36).slice(2, 8));
     applyBeside(start.beside, this.places, this.notes);
+    this.size = sizeOf(this.tree, this);
   }
 
   /** Does a stroke, or says why not. */
@@ -192,9 +199,9 @@ export class Room {
     if (said) {
       return said;
     }
-    const lost = this.whyLost(sent.at);
-    if (lost !== undefined) {
-      return { wrong: [lost] };
+    const { back, wrong = this.whyLost(sent.at) } = undoingOf(this.kept, sent);
+    if (wrong !== undefined) {
+      return { wrong: [wrong] };
     }
     const [before, time] = [this.tree, this.now()];
     const missed = this.missedMoves(sent.at, sent.page);
@@ -204,7 +211,7 @@ export class Room {
       sent.beside,
       missed,
       (box) => this.heldWhy(box, sent.page, time),
-      () => this.now() - time > this.patience,
+      () => !back && this.now() - time > this.patience,
     );
     const { answer } = taken;
     const why = whyNot(taken);
@@ -212,10 +219,10 @@ export class Room {
       return this.refuse(sent, why);
     }
     const beside = this.signed(taken.beside, sent, by, answer);
-    const next = this.besideAfter(answer.moved, beside, by);
-    const tooBig =
-      wrongTreeSize(before, answer.tree, answer.moved) ??
-      wrongLetters([before, this], [answer.tree, next]);
+    const next = besideThen(this, answer.moved, beside, by);
+    const size = sizeOf(answer.tree, next);
+    const had = back ? [sizeBefore(back, this.kept, answer.moved)] : [];
+    const tooBig = wrongSize(size, followSize(this.size, answer.moved), ...had);
     if (tooBig !== undefined) {
       return this.refuse(sent, { wrong: [...why.wrong, tooBig] });
     }
@@ -224,7 +231,7 @@ export class Room {
     if (!isOther && sent.undoes === undefined) {
       return this.refuse(sent, why);
     }
-    return { stroke: this.commit(sent, by, before, answer, beside, besideBack), ...why };
+    return { stroke: this.commit(sent, by, { before, size }, answer, beside, besideBack), ...why };
   }
 
   /** The same stroke can arrive twice. Whoever was told no has perhaps drawn it anew by now. */
@@ -432,7 +439,7 @@ export class Room {
   private commit(
     sent: Sent,
     by: Who,
-    before: Tree,
+    { before, size }: { readonly before: Tree; readonly size: BoardSize },
     answer: ReturnType<typeof takeRoomChanges>["answer"],
     beside: Beside | undefined,
     besideBack: Beside | undefined,
@@ -452,7 +459,11 @@ export class Room {
       ...(beside && { beside }),
       ...(sent.undoes !== undefined && { undoes: sent.undoes }),
     };
-    this.kept.push(keptOf(stroke, before, answer.tree, answer, besideBack));
+    this.kept.push({
+      ...keptOf(stroke, before, answer.tree, answer, besideBack),
+      size: this.size,
+    });
+    this.size = size;
     this.trimWindow();
     return stroke;
   }
@@ -482,19 +493,5 @@ export class Room {
       }
     }
     return undefined;
-  }
-
-  /** What would stand beside the drawing after a stroke, and whether the stroke itself changes something of it. */
-  private besideAfter(
-    moved: Moved,
-    beside: Beside | undefined,
-    by: Who,
-  ): BesideNow & { readonly isOther: boolean } {
-    if (!beside && moved.size === 0) {
-      return { places: this.places, notes: this.notes, isOther: false };
-    }
-    const [places, notes] = [new Map(this.places), new Map(this.notes)];
-    moveBesideState(moved, places, notes);
-    return { places, notes, isOther: applyBeside(beside, places, notes, by) };
   }
 }

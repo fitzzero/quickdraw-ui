@@ -4,7 +4,6 @@
 import {
   type ActiveNote,
   applyBeside,
-  besideAfter,
   copyBesideMaps,
   type HistoryEntry,
   makeHistoryEntry,
@@ -13,13 +12,12 @@ import {
   planUndo,
   snapshotBeside,
   type Undone,
-  withUnplaced,
 } from "#board/beside";
 import { wrongMake } from "#board/check";
-import { fit } from "#board/fit";
-import { refusedAnswer, wrongTreeSize } from "#board/limits";
+import { refusedAnswer } from "#board/limits";
+import { type MakeOptions, makingOf } from "#board/making";
 import { isNewer, LOAD_AGAIN } from "#board/stored";
-import { followBeside, type Moved, now } from "#board/stroke";
+import { type Moved, now } from "#board/stroke";
 import {
   type AppliedStep,
   applyReplayedPending,
@@ -56,10 +54,6 @@ import type { Change } from "#bones/act";
 import { type Answer, change } from "#bones/change";
 
 type Tree = Answer["tree"];
-
-type MakeOptions = Pick<Pending, "undoes" | "kind" | "whole" | "seen"> & {
-  readonly isExact?: boolean;
-};
 
 const isStill = (path: string): string => path;
 
@@ -167,33 +161,19 @@ export class Copy {
 
   /** Performs one local stroke at once and queues it as its own unit for the server. */
   make(changes: readonly Change[], beside?: Beside, options: MakeOptions = {}): Answer {
-    const before = this.shown;
     const bad = this.isOld ? LOAD_AGAIN : wrongMake(changes, beside, options.undoes);
-    if (bad !== undefined) {
-      this.lastGave = new Map();
-      return refusedAnswer(before, [{ line: 1, what: bad }]);
-    }
-    const gave = new Map<string, string>();
-    const fitted = options.isExact ? { changes, wrong: [] } : fit(before, changes, gave);
-    const done = change(before, fitted.changes);
-    const answer = { ...done, wrong: [...fitted.wrong, ...done.wrong] };
-    const tooBig = wrongTreeSize(before, answer.tree, answer.moved);
-    if (tooBig !== undefined || (options.whole && answer.wrong.length > 0)) {
-      this.lastGave = new Map();
-      const more = tooBig === undefined ? [] : [{ line: 1, what: tooBig }];
-      return refusedAnswer(before, [...answer.wrong, ...more]);
-    }
-    this.lastGave = gave;
-    const filled = options.isExact
-      ? beside
-      : withUnplaced(before, this.places, beside, options.seen);
-    const nextBeside = filled && besideAfter(followBeside(filled, gave), changes, answer.tree);
-    const besideBack = snapshotBeside(nextBeside, this.places, this.notes, before, options.seen);
-    this.shown = answer.tree;
-    moveBesideState(answer.moved, this.places, this.notes);
-    const changedBeside = applyBeside(nextBeside, this.places, this.notes);
-    if (answer.tree !== before || changedBeside || options.undoes !== undefined) {
-      this.enqueueOwn(answer, nextBeside, besideBack, options);
+    const { answer, made } =
+      bad === undefined
+        ? makingOf(this, changes, beside, options)
+        : { answer: refusedAnswer(this.shown, [{ line: 1, what: bad }]) };
+    this.lastGave = made?.gave ?? new Map();
+    if (made) {
+      this.shown = answer.tree;
+      moveBesideState(answer.moved, this.places, this.notes);
+      applyBeside(made.beside, this.places, this.notes);
+      if (made.isOther || options.undoes !== undefined) {
+        this.enqueueOwn(answer, made.beside, made.besideBack, options);
+      }
     }
     return answer;
   }
@@ -359,8 +339,10 @@ export class Copy {
       }
       const kind: "undo" | "redo" = isRedo ? "redo" : "undo";
       const { undoes, stays } = plan;
-      const { moved } = this.make(plan.changes, plan.beside, { undoes, isExact: true, kind });
-      return { did: true, stays, ...(moved.size > 0 && { moved }) };
+      const options = { undoes, isExact: true, kind };
+      const { did, wrong, moved } = this.make(plan.changes, plan.beside, options);
+      const why = did.length === 0 ? wrong[0]?.what : undefined;
+      return { did: why === undefined, stays, why, ...(moved.size > 0 && { moved }) };
     }
   }
 

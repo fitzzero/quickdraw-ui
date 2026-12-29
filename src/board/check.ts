@@ -27,6 +27,11 @@ import { type Arrow, type Facts, KINDS, type Lines, type Near, PLACES, SIDES } f
 
 export { MAX_COORD, MAX_NAME, MAX_WORDS };
 export const MAX_CHANGES = 500;
+/** What takes a stroke back can have more: each box that comes back brings its arrows, and each of those is a change. */
+export const MAX_BACK = 5_000;
+/** Whoever has pressed "undo" reads this. */
+const TOO_MUCH_BACK =
+  "Taking that back needs more than 5,000 changes, and that's too much in one go.";
 export const MAX_STROKE_BOXES = 10_000;
 export const MAX_PLACES = 500;
 export const MAX_NOTES = 200;
@@ -412,12 +417,13 @@ function checkChangesPayload(
   hasUndoes: boolean,
 ): string | undefined {
   const budget = { boxes: 0 };
+  const most = hasUndoes ? MAX_BACK : MAX_CHANGES;
+  if (hasUndoes && isPlainArray(changes) && changes.length > most) {
+    return TOO_MUCH_BACK;
+  }
   return (
-    checkList(
-      changes,
-      MAX_CHANGES,
-      `changes must be a list of at most ${MAX_CHANGES} changes`,
-      (item) => checkChange(item, budget),
+    checkList(changes, most, `changes must be a list of at most ${most} changes`, (item) =>
+      checkChange(item, budget),
     ) ??
     (hasBeside ? checkBeside(beside) : undefined) ??
     (hasUndoes ? checkId("undoes", undoes) : undefined)

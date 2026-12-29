@@ -11,7 +11,7 @@ export { canHold } from "#board/home";
 export { land, type Landing, type Last } from "#board/land";
 export { type Laid, layPage, type Means, numberOf, pathOf, pictureOf, rectOf } from "#board/lay";
 export { type BoardRuler, type Line, newRuler, type Widths } from "#board/letters";
-export { MAX_BOARD_LETTERS, MAX_PAGE_BOXES, wrongTreeSize } from "#board/limits";
+export { MAX_BOARD_LETTERS, MAX_PAGE_BOXES } from "#board/limits";
 export { tellBoard, type ToldBoard, type Wrong } from "#board/lines";
 export { type Drawn, pasted, type Says, type Target } from "#board/paste";
 export { type Carry, type How, type Pull, type Reading, steady } from "#board/reading";

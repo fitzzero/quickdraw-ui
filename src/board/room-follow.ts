@@ -1,8 +1,9 @@
 // Following pins across a room's kept strokes, and summarizing strokes whose steps are many.
+export { sizeBefore, undoingOf } from "#board/undoing";
 import type { HistoryEntry } from "#board/beside";
 import { topmost } from "#board/follow";
 import { onePageGone } from "#board/gone";
-import { MAX_BOARD_LETTERS } from "#board/limits";
+import { type BoardSize, MAX_BOARD_LETTERS } from "#board/limits";
 import type { Kept } from "#board/room";
 import { followStep, type Moved, type Spot } from "#board/stroke";
 import type { Beside, MovedStroke, Start, Stroke } from "#board/wire";
@@ -10,6 +11,12 @@ import { entryAt } from "#bones/address";
 import type { Tree } from "#bones/tree";
 
 export type { Tree };
+
+/** What a room itself keeps of a stroke. */
+export interface Own extends Kept {
+  /** How large the board was before it. */
+  readonly size: BoardSize;
+}
 
 /** The boxes that a stroke has moved. */
 export interface MovedBy extends Pick<Stroke, "n" | "page"> {

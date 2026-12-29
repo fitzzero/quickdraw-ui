@@ -126,8 +126,10 @@ export class Strokes {
     return wrong.length === 0;
   }
   undo(isRedo: boolean): void {
-    const { did, stays, moved } = this.copy.undo(isRedo);
-    if (stays.length > 0) {
+    const { did, stays, moved, why } = this.copy.undo(isRedo);
+    if (why !== undefined) {
+      this.say(why);
+    } else if (stays.length > 0) {
       this.say(`Stays, because somebody has worked on it since: ${stays.join(", ")}`);
     } else if (!did) {
       const nothing = isRedo ? "There is nothing to do again." : "There is nothing to take back.";
