@@ -47,45 +47,11 @@
     },
     "since": 0,
     "moved": [
-      {
-        "n": 6,
-        "page": "page Ben",
-        "moved": {
-          "Home.List": "Home.Dishes",
-          "Home.List.Empty": "Home.Dishes.Empty",
-          "Home.List.Dish": "Home.Dishes.Dish",
-          "Home.List.Dish.Name": "Home.Dishes.Dish.Name",
-          "Home.List.Dish.Votes": "Home.Dishes.Dish.Votes",
-          "Home.List.Dish.Vote": "Home.Dishes.Dish.Vote"
-        }
-      },
+      { "n": 6, "page": "page Ben", "moved": { "Home.List": "Home.Dishes" } },
       { "n": 7, "page": "page Ada", "moved": { "Home.Dishes.Empty": "Home.Empty" } },
       { "n": 8, "page": "page Ben", "moved": { "Home.Empty": "Home.Side.Empty" } },
-      {
-        "n": 11,
-        "page": "page Ben",
-        "moved": {
-          "Home.Head": "Home.Top",
-          "Home.Head.Logo": "Home.Top.Logo",
-          "Home.Head.Title": "Home.Top.Title"
-        }
-      },
-      {
-        "n": 15,
-        "page": "page Ben",
-        "moved": {
-          "Home.Dishes": "Home.Menu",
-          "Home.Dishes.Dish": "Home.Menu.Dish",
-          "Home.Dishes.Dish.Name": "Home.Menu.Dish.Name",
-          "Home.Dishes.Dish.Votes": "Home.Menu.Dish.Votes",
-          "Home.Dishes.Dish.Vote": "Home.Menu.Dish.Vote",
-          "Home.Dishes.Dish.Mail": "Home.Menu.Dish.Mail",
-          "Home.Dishes.Mute": "Home.Menu.Mute",
-          "Home.Dishes.More": "Home.Menu.More",
-          "Home.Dishes.Say": "Home.Menu.Say",
-          "Home.Dishes.Note": "Home.Menu.Note"
-        }
-      }
+      { "n": 11, "page": "page Ben", "moved": { "Home.Head": "Home.Top" } },
+      { "n": 15, "page": "page Ben", "moved": { "Home.Dishes": "Home.Menu" } }
     ],
     "done": [
       "a1",

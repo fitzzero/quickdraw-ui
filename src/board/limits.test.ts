@@ -4,6 +4,8 @@ import type { Change } from "#bones/act";
 import type { Box } from "#bones/tree";
 import { Copy } from "#board/copy";
 import { Room } from "#board/room";
+import { movedSaid } from "#board/room-follow";
+import { AWAY_TOO_LONG } from "#board/sync";
 import { alone, type Start } from "#board/wire";
 
 const ada = { id: "ada", name: "Ada" };
@@ -120,5 +122,56 @@ describe("a stroke that takes too long", () => {
     const wire = alone(start, slow().now);
     const { n } = await wire.send({ id: "much", page: wire.page, at: 0, changes: many });
     expect(n).toBe(1);
+  });
+});
+
+describe("what a board says of boxes that have moved", () => {
+  const rows = Array.from({ length: 200 }, (_, k) => `  Row ${k}: 10 high`).join("\n");
+  /** The page gets another name, again and again. */
+  function renamed(): Room {
+    const room = roomOf(`Name 0: screen\n${rows}\n`);
+    for (let k = 0; k < 40; k++) {
+      take(room, { do: "rename", box: `Name ${k}`, name: `Name ${k + 1}` });
+    }
+    return room;
+  }
+
+  it("is one line for a page, whatever is in it, and whoever comes back still finds everything", () => {
+    const room = renamed();
+    const { moved = [] } = room.start();
+    expect(moved[0]).toEqual({ n: 1, page: "a", moved: { "Name 0": "Name 1" } });
+    expect(JSON.stringify(moved).length).toBeLessThan(JSON.stringify(roomOf(rows).start()).length);
+    for (const server of [room, new Room(room.start(), () => 0)]) {
+      expect(server.follow("Name 0.Row 7", 0)).toEqual({ on: "Name 40.Row 7" });
+      const sent = {
+        id: "late",
+        page: "b",
+        at: 0,
+        changes: [add({ name: "New" }, "Name 0.Row 7")],
+      };
+      expect(server.take(sent, ada)).toMatchObject({ stroke: { n: 41 }, wrong: [] });
+      expect(server.start().text).toContain("Row 7: 10 high\n    New");
+    }
+  });
+
+  it("goes back as far as it fits, and says so", () => {
+    const { n, moved = [], ...start } = renamed().start();
+    const strokes = moved.map((one) => ({ ...one, moved: new Map(Object.entries(one.moved)) }));
+    // Each of the last 31 has 14 letters: "Name 30" and "Name 31".
+    const said = movedSaid(strokes, 0, 5 * 14 + 13);
+    expect(said).toEqual({ since: n - 5, moved: moved.slice(-5) });
+    expect(movedSaid(strokes, 0)).toEqual({ since: 0, moved });
+    const comesFrom = (at: number): Copy => {
+      const text = `Name ${at}: screen\n${rows}\n`;
+      const page = new Copy("b", { n: at, text, beside: {} });
+      page.make([add({ name: "New" }, `Name ${at}.Row 7`)]);
+      return page;
+    };
+    const near = comesFrom(n - 5);
+    expect(near.open({ ...start, n, ...said })).toBeUndefined();
+    expect(near.mine[0]?.changes).toMatchObject([{ into: "Name 40.Row 7" }]);
+    const far = comesFrom(n - 6);
+    expect(far.open({ ...start, n, ...said })).toBe(AWAY_TOO_LONG);
+    expect(far.mine).toEqual([]);
   });
 });

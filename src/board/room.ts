@@ -23,12 +23,19 @@ import {
 import { knownHand, wrongHand, wrongSent } from "#board/check";
 import { whyHeld } from "#board/held";
 import { wrongTreeSize } from "#board/limits";
-import { followInRoom, keptOf, type Tree } from "#board/room-follow";
+import {
+  followInRoom,
+  keptOf,
+  type MovedBy,
+  movedIn,
+  movedSaid,
+  type Tree,
+} from "#board/room-follow";
 import { signed } from "#board/signed";
 import { type Done, doneIn, doneSaid, keyOf, type Read, readStored, stored } from "#board/stored";
 import { doneOf, type Moved, now, type Spot } from "#board/stroke";
 import { isAboutGone, serverAddedPathsOf, takeRoomChanges } from "#board/transport";
-import type { Answer, Beside, Hand, MovedStroke, Sent, Start, Stroke, Who } from "#board/wire";
+import type { Answer, Beside, Hand, Sent, Start, Stroke, Who } from "#board/wire";
 
 export interface Kept {
   readonly stroke: Stroke;
@@ -39,12 +46,6 @@ export interface Kept {
   /** The drawing before this stroke. */
   readonly before: Tree;
   readonly besideBack?: Beside;
-}
-
-interface PriorMoved {
-  readonly n: number;
-  readonly page: string;
-  readonly moved: Moved;
 }
 
 interface Held {
@@ -133,17 +134,6 @@ function nextRuns(
   return [first, ...appended.slice(-(MAX_RUNS - 1))];
 }
 
-function loadPriorMoved(start: Start, sinceN: number): PriorMoved[] {
-  const out: PriorMoved[] = [];
-  for (const one of start.moved ?? []) {
-    const entries = Object.entries(one.moved);
-    if (one.n > sinceN && one.n <= start.n && entries.length > 0) {
-      out.push({ n: one.n, page: one.page, moved: new Map(entries) });
-    }
-  }
-  return out;
-}
-
 /** The server's side of one board: the drawing, the order, who has what in hand. */
 export class Room {
   tree: Tree;
@@ -156,7 +146,7 @@ export class Room {
   readonly places = new Map<string, readonly [number, number]>();
   readonly notes = new Map<string, ActiveNote>();
   private sinceN: number;
-  private readonly priorMoved: PriorMoved[];
+  private readonly priorMoved: MovedBy[];
   private priorDone: readonly Done[];
   private readonly runs: readonly (readonly [number, string])[];
   private readonly kept: Kept[] = [];
@@ -185,7 +175,7 @@ export class Room {
     const minSince = Math.max(0, start.n - KEEP);
     this.sinceN =
       start.since === undefined ? start.n : Math.min(start.n, Math.max(minSince, start.since));
-    this.priorMoved = loadPriorMoved(start, this.sinceN);
+    this.priorMoved = movedIn(start, this.sinceN);
     this.priorDone = doneIn(start).filter(({ n }) => n > this.sinceN);
     this.runs = nextRuns(start.runs, start.n, Math.random().toString(36).slice(2, 8));
     applyBeside(start.beside, this.places, this.notes);
@@ -353,23 +343,16 @@ export class Room {
 
   /** The whole board as plain data, for whoever comes, and to keep. */
   start(): Start {
-    const moved: MovedStroke[] = [
-      ...this.priorMoved.map((one) => ({
-        n: one.n,
-        page: one.page,
-        moved: Object.fromEntries(one.moved),
-      })),
-      ...this.kept.flatMap(({ stroke, moved: map }) =>
-        map.size === 0 ? [] : [{ n: stroke.n, page: stroke.page, moved: Object.fromEntries(map) }],
-      ),
+    const moved = [
+      ...this.priorMoved,
+      ...this.kept.map((one) => ({ n: one.stroke.n, page: one.stroke.page, moved: one.moved })),
     ];
     const done = [...this.priorDone, ...this.kept.map(({ stroke }) => stroke)].slice(-KEEP_DONE);
     return {
       n: this.n,
       ...stored(this.tree, this.came),
       beside: this.beside(),
-      since: this.sinceN,
-      moved,
+      ...movedSaid(moved, this.sinceN),
       ...doneSaid(done),
       runs: this.runs,
     };
