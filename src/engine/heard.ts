@@ -7,6 +7,11 @@ import { type Cell, type Cells, isLifted } from "#engine/page";
 
 /** Whether there's anything to hear in these words. Without a letter or a number, one only hears what a sign looks like. */
 export const isSpoken = (words = ""): boolean => /[\p{L}\p{N}]/u.test(words.replaceAll("ℹ", ""));
+/** Whether a name only says what a box is, and not what it's for. A board gives such a name to each new box. */
+export const isPlainName = (name: string): boolean =>
+  /^(box|row|column|screen|button|link|text|title|picture|image|icon|field|toggle|switch|model)( ?\d+)?$/i.test(
+    name,
+  );
 
 /** What a box is called: as code says, or by its own words, or else as in the drawing. */
 export function calledIn({ given, words }: Part, { at, box }: Cell): string {
@@ -33,7 +38,9 @@ export function isMute(part: Part, cell: Cell): boolean {
   }
   const words = part.words[at] ?? "";
   if (isPicture(box.kind)) {
-    return words.trim() === "" ? isInNamed(part, cell) : isBesideName(part, cell, words.trim());
+    return words.trim() === ""
+      ? isPlainName(box.name) || isInNamed(part, cell)
+      : isBesideName(part, cell, words.trim());
   }
   // One that code gives is what somebody has written, such as a message that is nothing but 👍.
   return words.trim() !== "" && words === box.words && !isSpoken(words);

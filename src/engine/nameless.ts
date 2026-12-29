@@ -2,12 +2,8 @@
 // long as the box is only called "Button 2". Only what watches a page loads this.
 import { isUsed } from "#bones/tree";
 import { handsOf, type Part } from "#engine/given";
-import { calledIn, isSpoken, isToldInside } from "#engine/heard";
+import { calledIn, isPlainName, isSpoken, isToldInside } from "#engine/heard";
 import type { Cell } from "#engine/page";
-
-/** Names that say what a box is, and not what it's for. A board gives each new box such a name. */
-const PLAIN =
-  /^(box|row|column|screen|button|link|text|title|picture|image|icon|field|toggle|switch|model)( ?\d+)?$/i;
 
 /** Nothing comes back when all is well, or when nobody can use the box. */
 export function whyNameless(part: Part, cell: Cell): string | undefined {
@@ -20,7 +16,7 @@ export function whyNameless(part: Part, cell: Cell): string | undefined {
   }
   if (called === undefined || !isSpoken(called)) {
     const isTold = isSpoken(words) || (holds && isToldInside(part, cell));
-    return isTold || !PLAIN.test(box.name)
+    return isTold || !isPlainName(box.name)
       ? undefined
       : `whoever can't see it only hears "${calledIn(part, cell)}". Call the box by what it does, such as "Open menu"`;
   }

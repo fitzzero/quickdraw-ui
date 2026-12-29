@@ -185,6 +185,24 @@ it("says nothing of small boxes that only show how much there is of something", 
   });
 });
 
+it("says nothing of a name that only says what a box is", () => {
+  const Plain = drawing({
+    Home: screen({
+      ...{ Picture: picture, Cup: picture },
+      "Column 2": column.high(100).scrolls({ Low: text("13:20") }),
+      Tides: column.high(100).scrolls({ High: text("19:05") }),
+    }),
+  });
+  expect(heard(fill(Plain, "Home", {}))).toMatchObject({
+    Picture: 'div aria-hidden="true"',
+    Cup: 'div aria-label="Cup" role="img"',
+  });
+  const { body } = write(fill(Plain, "Home", {}), skin);
+  expect([...body.matchAll(/ role="group" aria-label="([^"]+)"/g)].map(([, name]) => name)).toEqual(
+    ["Tides"],
+  );
+});
+
 it("calls a card that one can press by what stands in it", () => {
   const Cards = drawing({
     Home: screen({

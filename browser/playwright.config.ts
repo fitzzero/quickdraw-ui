@@ -29,6 +29,8 @@ const FIREFOX = { "webgl.force-enabled": true };
 export default defineConfig({
   testDir: ".",
   outputDir: "../test-results",
+  // What a test writes down stands beside it, so somebody can read it.
+  snapshotPathTemplate: "{testDir}/{arg}{ext}",
   fullyParallel: true,
   workers: Math.max(1, isCi ? CORES - 1 : Math.ceil(CORES / 2)),
   forbidOnly: isCi,

@@ -4,7 +4,7 @@
 import { isPicture, type Sits } from "#bones/place";
 import { isUsed, type Kind } from "#bones/tree";
 import { faceOf, letterIn } from "#engine/face";
-import { calledIn, isMute, isSpoken, isToldInside } from "#engine/heard";
+import { calledIn, isMute, isPlainName, isSpoken, isToldInside } from "#engine/heard";
 import { isLong } from "#engine/list";
 import { handsOf, isOff, isOn, type Part, rowsOf as itemsOf, typedIn } from "#engine/given";
 import {
@@ -246,7 +246,8 @@ function wrap(cell: Cell, inside: string): string {
     if (!cell.box.scrolls) {
       return `<div class="w"><div class="in">${inside}</div></div>`;
     }
-    const about = written({ role: "group", "aria-label": cell.box.name });
+    const { name } = cell.box;
+    const about = isPlainName(name) ? "" : written({ role: "group", "aria-label": name });
     return `<div class="v"${about}><div class="in">${inside}</div></div>`;
   }
   if (!cell.isShared || (!cell.holds && cell.box.kind === "field")) {
