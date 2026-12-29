@@ -48,7 +48,7 @@ const show = (page: Filled, skin: Skin, wide: number, high: number): HTMLElement
 `;
 /** A drawing of a page in docs/, in the bones, once for each of these moments. */
 const drawn = (name: string, moments: readonly object[]): string => `${SHOW}
-import { sample } from "@fitzzero/quickdraw-ui/twin";
+import { sample } from "#twin/sample";
 import { bones } from "@fitzzero/quickdraw-ui/skin";
 import Drawing from "below:docs/drawing.md#${name}";
 const [{ name, wide, high }] = Drawing.boxes;

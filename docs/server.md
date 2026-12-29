@@ -107,7 +107,7 @@ async function store(): Promise<void> {
 - **Look at what is there before you write,** in one transaction with it, as `store` does. A newer server can have stored a board while you had it open. Whoever writes over that takes out all that only the newer one knows.
 - **`send` rejects at a server that has let go of the board.** So `onStroke` throws when there is no `room`. An answer without `n` says that a stroke can't be done, and then the page throws it away.
 - **Best of all, only one server has a board open.** What the old one still takes after the new one has opened it gets lost, also when both have the same version. So let the old one store its boards and close its lines first.
-- **2026.12 doesn't look at any of this yet.** [Before your first server with 0.3 starts](versions.md#from-202612-to-03), stop all that still have it.
+- **2026.12.2 and older ones don't look at any of this yet.** [Before your first server with 0.3.0 starts](versions.md#from-2026122-to-030), stop all that still have one of them.
 - **The server goes first, then its pages.** A new server knows all that older pages say. A page that is older than its board only looks at it, and a sign says "Load this page again".
 - **`room.wrong` is what it couldn't read although the words are the right ones.** Mostly somebody has changed the text by hand. It isn't lost: `room.start()` has the board as it came in `original`, until somebody takes that out.
 
