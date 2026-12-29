@@ -2,7 +2,7 @@
 // that they have done there meanwhile.
 import { build } from "esbuild";
 import { expect, type Locator, type Page, test } from "playwright/test";
-import type { Place } from "#web/place";
+import type { PagePlace } from "#web/place";
 import type { App } from "./ahead-app";
 import { expectSame } from "./pictures";
 import { stops } from "./waits";
@@ -153,10 +153,10 @@ for (const isPlain of [false, true]) {
 }
 
 /** Somebody was a thousand pixels down. */
-const PLACE: Place = {
+const PLACE: PagePlace = {
   views: [{ box: ["Home.Lamps"], by: 1000, sees: [] }],
 };
-async function placeAt(page: Page, by: number): Promise<Place> {
+async function placeAt(page: Page, by: number): Promise<PagePlace> {
   await lamps(page).evaluate((view, top) => {
     view.scrollTop = top;
   }, by);

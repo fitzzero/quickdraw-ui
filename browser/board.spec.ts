@@ -494,7 +494,7 @@ test("pages on a board that began as a text stay where one saw them, and undo ta
     .join("");
   const board = await Board.with(page, text);
   await page.evaluate(() =>
-    (window as unknown as { board: { look: (at: string) => void } }).board.look("all"),
+    (window as unknown as { board: { look: (at: string) => void } }).board.look(""),
   );
   await board.rest();
   const before = await Promise.all(

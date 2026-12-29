@@ -7,7 +7,7 @@ import type { Cells, Page } from "#engine/page";
 import type { Spot, Twin } from "#web/twin";
 
 /** The address, and then the id of each row that is around the box or that it is itself, from the outside in. */
-export type Name = readonly [address: string, ...rows: readonly Id[]];
+export type Name = readonly [address: string, ...rows: readonly (string | number)[]];
 
 interface Known {
   /** The addresses of all boxes, by their numbers on the page. */

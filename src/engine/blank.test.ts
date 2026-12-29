@@ -1,0 +1,188 @@
+// What somebody hears who develops a page and sees nothing of it, or can't use it. Whoever only waits for data hears nothing.
+import { expect, it } from "vitest";
+import {
+  button,
+  column,
+  drawing,
+  each,
+  field,
+  link,
+  picture,
+  row,
+  same,
+  screen,
+  text,
+  title,
+  toggle,
+} from "#draw/index";
+import { watcher } from "#engine/checks";
+import { newPart, type Part, rowsOf, take } from "#engine/given";
+import { List } from "#engine/list";
+import { prepare } from "#engine/page";
+import { bones } from "#skin/bones";
+
+const Dinner = drawing({
+  Dinner: screen({
+    Question: title,
+    List: column.states({
+      filled: {
+        Dish: row.many({ Name: text, Face: picture, "Me too": button("Me too") }),
+        Count: text,
+      },
+      empty: { Hint: text, Ask: button("Ask them").to("Sure", "opens") },
+    }),
+    Idea: field("Something else?"),
+    Loud: toggle("Loud"),
+    Home: link("Home"),
+    Note: text.to("Sure", "opens"),
+    Send: button("Send").disabled,
+    Bar: same("Frame"),
+    Sure: column.over("Dinner")({ Why: text, Yes: button("Yes") }),
+  }),
+  Frame: row({ Who: text }),
+});
+const go = (): void => undefined;
+const RIGHT = {
+  Question: "What do we eat?",
+  List: "filled",
+  Dish: each([1], () => ({ Name: "Soup", "Me too": go })),
+  Count: "One dish",
+  ...{ Hint: undefined, Ask: undefined },
+  Idea: { value: "", onType: go },
+  Loud: { on: false, onToggle: go },
+  Home: "/",
+  Note: { says: "Until eight", onPress: go },
+  Bar: { Who: "Ada" },
+  Sure: { Why: "It's hot.", Yes: go, onClose: go },
+};
+
+/** What is said about the page with these values, as a player says them: the page itself first, and then each of its rows. */
+function saidOf(values: unknown): readonly string[] {
+  const said: string[] = [];
+  const checks = watcher((what) => said.push(what));
+  const show = (part: Part, given: unknown): void => {
+    take(part, given);
+    checks.part(part);
+    for (const cell of part.list.cells) {
+      const list = cell.rows && new List(cell.rows);
+      const rows = part.isThere[cell.at] ? rowsOf(part, cell) : undefined;
+      list?.give(rows).forEach((one) => show(one, list.valuesOf(one)));
+    }
+  };
+  const page = newPart(prepare(Dinner, "Dinner", bones));
+  show(page, values);
+  // Each picture asks again, and nobody hears it twice.
+  show(page, values);
+  return said;
+}
+const without = (...names: readonly string[]): object =>
+  Object.fromEntries(Object.entries(RIGHT).filter(([name]) => !names.includes(name)));
+
+it("says nothing about a page that is right, or that waits for its data", () => {
+  expect(saidOf(RIGHT)).toEqual([]);
+  // Its data comes later: no items yet, no words, another state, and nothing on top.
+  const waiting = {
+    ...{ ...RIGHT, List: null, Dish: each(undefined, () => ({})), Count: undefined, Sure: null },
+    ...{ Question: undefined, Home: undefined, Idea: undefined, Bar: { Who: undefined } },
+  };
+  expect(saidOf(waiting)).toEqual([]);
+  expect(saidOf({ ...waiting, Question: "", Bar: { Who: "" } })).toEqual([]);
+  // What nobody can use right now, says so.
+  const off = {
+    ...{ Idea: { value: "", onType: null }, Loud: { on: true, onToggle: null } },
+    ...{ Note: { says: "Until eight", onPress: null }, Send: undefined },
+  };
+  expect(saidOf({ ...RIGHT, ...off })).toEqual([]);
+});
+
+const dishes = (...rows: readonly unknown[]): object => ({
+  Dish: each(
+    rows.map((_, id) => ({ id })),
+    ({ id }) => rows[id],
+  ),
+});
+type Mistake = readonly [mistake: string, values: unknown, ...said: readonly string[]];
+const MISTAKES: readonly Mistake[] = [
+  [
+    "a number for a text, once for all rows",
+    { ...RIGHT, Count: 2, ...dishes({ Name: 1, "Me too": go }, { Name: 2, "Me too": go }) },
+    "Dinner.List.Count: it stays blank, because its words are a number. Give it text, such as `${count}`",
+    "Dinner.List.Dish.Name: it stays blank, because its words are a number. Give it text, such as `${count}`",
+  ],
+  [
+    "what a server sends for a text that isn't there",
+    { ...RIGHT, Question: null, Note: { says: ["Until", "eight"], onPress: go } },
+    "Dinner.Question: it stays blank, because its words are null. Give it text, such as `${count}`",
+    "Dinner.Note: it stays blank, because its words are an array. Give it text, such as `${count}`",
+  ],
+  [
+    "forgotten values",
+    without("Question", "Idea", "Dish"),
+    "Dinner.Question: it stays blank, because code gives nothing for it. `fill` needs `Question`",
+    "Dinner.List.Dish: it stays blank, because code gives nothing for it. `fill` needs `Dish`",
+    "Dinner.Idea: nobody can use it, because code gives nothing for it. `fill` needs `Idea`",
+  ],
+  [
+    "forgotten values in an object of their own, and a whole one",
+    { ...without("Bar"), Sure: { onClose: go } },
+    "Dinner.Bar: it stays blank, because code gives nothing for it. `fill` needs `Bar`",
+    "Dinner.Sure.Why: it stays blank, because code gives nothing for it. `fill` needs `Why`",
+    "Dinner.Sure.Yes: nobody can use it, because code gives nothing for it. `fill` needs `Yes`",
+  ],
+  [
+    "a value that an item doesn't have",
+    { ...RIGHT, ...dishes({ Name: undefined }) },
+    "Dinner.List.Dish.Name: it stays blank, because code gives nothing for it. Each row needs `Name`",
+    "Dinner.List.Dish.Me too: nobody can use it, because code gives nothing for it. Each row needs `Me too`",
+  ],
+  [
+    "a row that gives nothing back",
+    { ...RIGHT, ...dishes(undefined) },
+    "Dinner.List.Dish: it stays blank, because code gives nothing for it. The function that `each` gets has to give something back",
+  ],
+  [
+    "an array without `each`",
+    { ...RIGHT, Dish: [{ Name: "Soup" }] },
+    "Dinner.List.Dish: one sees no rows, because code gives a bare array. Write `each(items, (item) => ({ … }))`",
+  ],
+  [
+    "things to use that nobody can use",
+    {
+      ...RIGHT,
+      ...{ Idea: { value: "" }, Loud: { on: true }, Home: {}, List: "empty", Hint: "", Ask: {} },
+    },
+    "Dinner.List.Ask: without `onPress`, nobody can press it. If that's meant so, write `onPress: null`",
+    "Dinner.Idea: without `onType`, nobody can type in it. If that's meant so, write `onType: null`",
+    "Dinner.Loud: without `onToggle`, nobody can turn it. If that's meant so, write `onToggle: null`",
+    "Dinner.Home: without `to`, it leads nowhere",
+  ],
+  [
+    "a field whose words are no text, or that has none",
+    { ...RIGHT, Idea: { value: 5, onType: go } },
+    "Dinner.Idea: nobody can type in it, because its `value` is a number. Give it text, such as `${count}`",
+  ],
+  [
+    "a field without a value, and a press without words",
+    { ...RIGHT, Idea: { onType: go }, Note: { onPress: go } },
+    "Dinner.Idea: without `value`, nobody sees what they type",
+    "Dinner.Note: without `says`, it stays blank",
+  ],
+];
+it.each(MISTAKES)("names %s", (_, values, ...said) => {
+  expect(saidOf(values)).toEqual(said);
+});
+
+it("names a page to which code gives nothing at all, and one without its state", () => {
+  const Lamps = drawing({ Lamps: screen.states({ some: { Name: text }, none: { Hint: text } }) });
+  const said: string[] = [];
+  const checks = watcher((what) => said.push(what));
+  const page = newPart(prepare(Lamps, "Lamps", bones));
+  for (const values of [undefined, {}, { is: null }, { is: "none", Hint: "None" }]) {
+    take(page, values);
+    checks.part(page);
+  }
+  expect(said).toEqual([
+    "Lamps: it stays blank, because code gives nothing for it. `fill` needs an object with its values",
+    "Lamps: without `is`, one sees nothing that is only there in a state. For none of them, write `is: null`",
+  ]);
+});

@@ -55,7 +55,7 @@ function waysOf(surface: Surface): readonly [Item, ...Item[]] {
   // Whoever has gone to a page goes back like that. Then nothing is selected, as before.
   const back = (): void => {
     surface.pick(undefined);
-    look(surface, "all");
+    look(surface, "");
   };
   return [slim("all", "Whole board", back, isEmpty), ...pagesOf(surface)];
 }

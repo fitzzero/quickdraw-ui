@@ -166,7 +166,7 @@ describe("from the side", () => {
 });
 it("still finds the whole board", () => {
   const surface = board();
-  look(surface, "all");
+  look(surface, "");
   const { goal } = surface;
   rest(surface);
   expect(surface.view).toBe(goal);

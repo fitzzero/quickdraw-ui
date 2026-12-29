@@ -24,7 +24,6 @@ it("does nothing with a browser before somebody calls it, because a server loads
   const parts = await Promise.all([
     import("@fitzzero/quickdraw-ui/web"),
     import("@fitzzero/quickdraw-ui/web/board"),
-    import("@fitzzero/quickdraw-ui/web/letters"),
     import("@fitzzero/quickdraw-ui/web/try"),
     import("@fitzzero/quickdraw-ui/web/lab"),
     import("@fitzzero/quickdraw-ui/lab"),
@@ -47,6 +46,14 @@ it("loads nothing of a look with more than flat colors, while a page only has th
   expect(files).toEqual(expect.arrayContaining(["src/skin/bones.ts", "src/web/play.ts"]));
   expect(files.filter((path) => /^src\/(flesh|solid)/.test(path))).toEqual([]);
   expect(await loadedBy("garden/office.ts")).toContain("src/flesh/shader.ts");
+});
+it("loads nothing of what watches a page, unless it watches", async () => {
+  const [plain, watching] = await Promise.all(
+    ["dinner", "chats"].map((name) => loadedBy(`demo/${name}/main.ts`)),
+  );
+  const OWN = ["src/engine/blank.ts", "src/engine/checks.ts", "src/web/checks.ts"];
+  expect(watching).toEqual(expect.arrayContaining(OWN));
+  expect(plain?.filter((path) => OWN.includes(path))).toEqual([]);
 });
 it("loads nothing for things with a thickness, while its look has none", async () => {
   const [flat, solid] = await Promise.all([

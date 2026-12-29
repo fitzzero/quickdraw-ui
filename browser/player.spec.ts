@@ -30,12 +30,12 @@ test("a screen reader hears the new words when a nameless control gets some, and
       resolveDir: process.cwd(),
       loader: "ts",
       contents: `
-        import { button, drawing, field, fill, link, screen, toggle } from "@fitzzero/quickdraw-ui/draw";
+        import { button, drawing, each, field, fill, link, screen, text, toggle } from "@fitzzero/quickdraw-ui/draw";
         import { bones } from "@fitzzero/quickdraw-ui/skin";
         import { play } from "@fitzzero/quickdraw-ui/web";
 
         const Controls = drawing({
-          Controls: screen({ Copy: button, Path: link, Mute: toggle, Draft: field }),
+          Controls: screen({ Copy: button, Path: link, Mute: toggle, Draft: field, Dish: text.many }),
         });
         const nothing = (): void => undefined;
         play(
@@ -51,6 +51,7 @@ test("a screen reader hears the new words when a nameless control gets some, and
                 Path: { to: "#here", says: isNamed ? "Home" : "" },
                 Mute: { on: true, onToggle: nothing, says: isNamed ? "Muted" : "" },
                 Draft: { value: "", onType: nothing, says: isNamed ? "Write here" : "" },
+                Dish: { ...each(["Soup"], (name) => name), says: isNamed ? "What to eat" : undefined },
               }),
           },
           { skin: bones },
@@ -68,6 +69,8 @@ test("a screen reader hears the new words when a nameless control gets some, and
       - link "Path"
       - switch "Mute" [checked]
       - textbox "Draft"
+      - list "Dish":
+        - listitem: Soup
   `;
   await expect(root).toMatchAriaSnapshot(bare);
   await page.getByRole("button", { name: "Copy" }).click();
@@ -77,6 +80,8 @@ test("a screen reader hears the new words when a nameless control gets some, and
       - link "Home"
       - switch "Muted" [checked]
       - textbox "Write here"
+      - list "What to eat":
+        - listitem: Soup
   `);
   for (const locator of [
     page.getByRole("button", { name: "Copied" }),

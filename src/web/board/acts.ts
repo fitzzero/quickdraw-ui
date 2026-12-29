@@ -146,7 +146,7 @@ export function boardOf({ surface, clipboard }: Doing): readonly Act[] {
       says: "Whole board",
       letter: "Home",
       isOff: isEmpty,
-      onChoose: () => look(surface, "all"),
+      onChoose: () => look(surface, ""),
     },
     { icon: "agent", says: "Copy for an agent", onChoose: () => clipboard.copyForAgent() },
   ];

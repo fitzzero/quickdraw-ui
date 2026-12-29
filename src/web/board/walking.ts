@@ -1,7 +1,7 @@
 // Walking through the drawing on an open board: the walk with its words and its keys, and what a board begins with.
 import { Caption } from "#web/board/caption";
 import { lookFirst } from "#web/board/commands";
-import type { Options } from "#web/board/open";
+import type { BoardOptions } from "#web/board/open";
 import type { Panel } from "#web/board/panel";
 import type { Surface } from "#web/board/surface";
 import { Walk } from "#web/board/walk";
@@ -19,7 +19,7 @@ const KEYS: Readonly<Record<string, (walk: Walk) => void>> = {
 interface Around {
   readonly surface: Surface;
   readonly panel: Panel;
-  readonly options: Pick<Options, "step" | "onStep">;
+  readonly options: Pick<BoardOptions, "step" | "onStep">;
   /** Whatever somebody does on the board is done: what they type, what a hand pulls, and whom they follow. */
   readonly rest: () => void;
   /** More or less of the window is covered now. */

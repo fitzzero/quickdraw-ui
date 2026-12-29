@@ -17,6 +17,8 @@ import { build } from "esbuild";
 import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Compiler } from "./compiler";
+import { appOn, blocksIn, codeOn } from "./examples";
+import { namesOn, PAGE } from "./names/doors";
 import { pack } from "./package/pack";
 
 // The compiler reads some hundred files here, and npm copies as many.
@@ -34,16 +36,12 @@ const PAGES = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "*.m
   .trim()
   .split("\n")
   .filter((path) => !path.startsWith(".") && existsSync(path));
+/** Exactly the files that npm takes out of a repository on GitHub. */
+const PACKED = pack(".", "--dry-run").files.map(({ path }) => path);
 
-/** What stands between two fences, with the word behind the first one. */
-const blocksIn = (page: string): readonly (readonly [language: string, code: string])[] =>
-  [...page.matchAll(/^```(\w*)\n([\s\S]*?)^```$/gm)].map(([, language = "", code = ""]) => [
-    language,
-    code,
-  ]);
 /** Around code that has such a fence itself, there is a longer one. */
-const withoutCode = (page: string): string =>
-  page.replaceAll(/^(`{3,})[\s\S]*?^\1$/gm, "").replaceAll(/`[^`\n]*`/g, "");
+const withoutBlocks = (page: string): string => page.replaceAll(/^(`{3,})[\s\S]*?^\1$/gm, "");
+const withoutCode = (page: string): string => withoutBlocks(page).replaceAll(/`[^`\n]*`/g, "");
 
 describe("links", () => {
   /** As GitHub makes the address of a heading. */
@@ -54,22 +52,44 @@ describe("links", () => {
       .trim()
       .replaceAll(/\s/g, "-");
   const headingsIn = (path: string): readonly string[] =>
-    [...withoutCode(read(path)).matchAll(/^#+ (.+)$/gm)].map(([, says = ""]) => slugOf(says));
+    [...withoutBlocks(read(path)).matchAll(/^#+ (.+)$/gm)].map(([, says = ""]) => slugOf(says));
   const linksIn = (page: string): readonly string[] => [
     ...[...withoutCode(page).matchAll(/\]\(([^)\s]+)\)/g)].map(([, to = ""]) => to),
     ...[...page.matchAll(/(?:src|srcset|href)="([^"]+)"/g)].map(([, to = ""]) => to),
   ];
 
+  /** This repository on GitHub. An app only has the package, so there a link to any other file begins like this. */
+  const OURS = "https://github.com/fitzzero/quickdraw-ui/blob/main/";
+  /** The file that a link leads to. Nothing, when that is another site, or what a bundler makes. */
+  function targetOf(path: string, to: string): string | undefined {
+    const [file = ""] = to.split("#");
+    if (file.startsWith(OURS)) {
+      return file.slice(OURS.length);
+    }
+    const isElsewhere = /^\w+:/.test(to) || /^\/?(main|lab)\.js$/.test(to);
+    return isElsewhere ? undefined : file === "" ? path : join(dirname(path), file);
+  }
+
   it.each(PAGES)("in %s all lead somewhere", (path) => {
     const lost = linksIn(read(path)).filter((to) => {
-      const [file = "", heading] = to.split("#");
-      const isElsewhere = /^\w+:/.test(to) || ["main.js", "lab.js"].includes(to);
-      const target = file === "" ? path : join(dirname(path), file);
-      const isThere =
-        existsSync(target) && (heading === undefined || headingsIn(target).includes(heading));
-      return !isElsewhere && !isThere;
+      const [target, heading] = [targetOf(path, to), to.split("#")[1]];
+      const isThere = (file: string): boolean =>
+        existsSync(file) && (heading === undefined || headingsIn(file).includes(heading));
+      return target !== undefined && !isThere(target);
     });
     expect(lost).toEqual([]);
+  });
+
+  it("lead from a page of the package only to what is in there as well", () => {
+    const lost = PACKED.filter((path) => path.endsWith(".md")).flatMap((path) =>
+      linksIn(read(path)).flatMap((to) => {
+        const target = to.startsWith(OURS) ? undefined : targetOf(path, to);
+        // The README says that the pictures aren't.
+        const isThere = target === undefined || /^docs\/pictures\//.test(target);
+        return isThere || PACKED.includes(target) ? [] : [`${path}: ${to}`];
+      }),
+    );
+    expect(lost, `an app doesn't have these files, so write ${OURS}…`).toEqual([]);
   });
 
   it("to the lab lead to a page in demo/", () => {
@@ -84,11 +104,12 @@ describe("links", () => {
   });
 
   it("lead from the README to every page in docs/", () => {
-    const missing = DOCS.filter((path) => {
-      const isIn = (page: string): boolean => page.includes(`(${path.replace("docs/", "")}`);
-      return !README.includes(`(${path}`) && !DOCS.some((other) => isIn(read(other)));
-    });
-    expect(missing).toEqual([]);
+    const others = (path: string): readonly (string | undefined)[] =>
+      linksIn(read(path))
+        .map((to) => targetOf(path, to))
+        .filter((target) => target !== path);
+    const found = new Set(["README.md", ...DOCS].flatMap(others));
+    expect(DOCS.filter((path) => !found.has(path))).toEqual([]);
   });
 });
 
@@ -111,16 +132,59 @@ describe("the small app", () => {
     expect(start).toContain("npx vite");
     expect(lines.length).toBeLessThanOrEqual(60);
   });
-  it("is about as large as docs/speed.md says", async () => {
+});
+
+describe("how large something is", () => {
+  const [SMALL, LAB = ""] = [read("demo/dinner/main.ts"), codeOn(read("docs/lab.md"))[0]];
+  const dressed = (door: "flesh" | "solid"): string => `${SMALL}
+    import { asLook, dress } from "@fitzzero/quickdraw-ui/flesh";
+    import { dress as put } from "@fitzzero/quickdraw-ui/${door}";
+    put(Drawing, asLook(bones));`;
+  const BOARD = `
+    import { alone } from "@fitzzero/quickdraw-ui/board";
+    import { bones } from "@fitzzero/quickdraw-ui/skin";
+    import { openBoard } from "@fitzzero/quickdraw-ui/web/board";
+    openBoard(document.body, { wire: alone(), skin: bones });`;
+  /** What somebody downloads at first, in KB. An `import()` comes later. */
+  async function sizeOf(contents: string): Promise<number> {
     const { outputFiles } = await build({
-      ...{ entryPoints: ["demo/dinner/main.ts"], bundle: true, minify: true, write: false },
-      ...{ format: "esm", target: "es2022" },
+      ...{ stdin: { contents, resolveDir: "demo/dinner", loader: "ts" }, write: false },
+      ...{ bundle: true, minify: true, format: "esm", target: "es2022" },
+      plugins: [
+        {
+          name: "without what comes later",
+          setup: ({ onResolve }) =>
+            onResolve({ filter: /./ }, ({ kind, path }) =>
+              kind === "dynamic-import" ? { path, external: true } : undefined,
+            ),
+        },
+      ],
     });
-    const size = gzipSync(outputFiles[0]?.contents ?? "", { level: 9 }).byteLength / 1024;
-    const [, says] = /is about (\d+) KB, compressed/.exec(read("docs/speed.md")) ?? [];
-    // With less room, two changes that are both fine alone would be too much together.
-    expect(Math.abs(size - Number(says)), `it's ${size.toFixed(1)} KB`).toBeLessThan(10);
+    return gzipSync(outputFiles[0]?.contents ?? "", { level: 9 }).byteLength / 1024;
+  }
+  // Two changes that are both fine alone can be too much together. So there is some room.
+  it.each([
+    ["the small app", "docs/speed.md", /is about (\S+) KB, compressed/, SMALL, "", 4],
+    ["a dressed look", "docs/speed.md", /adds about (\S+) KB/, dressed("flesh"), SMALL, 1.5],
+    ["with a thickness", "docs/speed.md", /(\S+) KB more/, dressed("solid"), dressed("flesh"), 1.5],
+    ["a board", "docs/speed.md", /\*\*A board\*\* is about (\S+) KB/, BOARD, "", 12],
+    ["the lab", "docs/lab.md", /The lab is about (\S+) KB/, LAB, "", 5],
+  ])("%s: %s says it", async (_, page, says, code, without, room) => {
+    const size = (await sizeOf(code)) - (without === "" ? 0 : await sizeOf(without));
+    const said = Number(says.exec(read(page))?.[1]);
+    expect(Math.abs(size - said), `it's ${size.toFixed(1)} KB, and not ${said}`).toBeLessThan(room);
   });
+});
+
+it("the pages have every function and every value that an app can import", () => {
+  const pages = [README, ...DOCS.filter((path) => path !== PAGE).map(read)].join("\n");
+  const lost = namesOn(read(PAGE)).filter((line) => {
+    const [door, name = "", kind] = line.split(/\s+/);
+    // Nobody promises what is behind that door, and a type says itself what it is.
+    const isPromised = door !== "/unstable" && kind !== "type";
+    return isPromised && !new RegExp(`\\b${name}\\b`).test(pages);
+  });
+  expect(lost, "whoever can call it has to find out what it does").toEqual([]);
 });
 
 describe("the code on a page", () => {
@@ -156,38 +220,70 @@ describe("the code on a page", () => {
        import type { Filled } from "@fitzzero/quickdraw-ui/draw";
        declare const [element, dinner]: readonly [HTMLElement, Filled];`,
     ],
+    "docs/short-text.md": [
+      "demo/board",
+      `import { writeFileSync } from "node:fs";
+       declare const text: string;`,
+    ],
     "docs/board.md": [
       "demo/board",
       "declare const [element, text]: readonly [HTMLElement, string];",
     ],
     "docs/server.md": [
       "demo/together",
-      `import type { Sent, Start, Stroke, Who } from "@fitzzero/quickdraw-ui/board";
-       type Answer = { n?: number; isTaken?: true; wrong: readonly string[] };
+      `import type { Start, Stroke } from "@fitzzero/quickdraw-ui/board";
        declare const line: {
          on: <T>(what: string, heard: (item: T) => void) => () => void;
          ask: (what: string, item: unknown) => Promise<Answer>;
          tell: (what: string, item: unknown) => void;
        };
        declare const kept: Start | undefined;
-       declare const everybody: readonly { tell: (what: string, stroke: Stroke) => void }[];`,
+       declare const everybody: readonly { tell: (what: string, stroke: Stroke) => void }[];
+       declare const room: Room;
+       declare const onStroke: (sent: Sent, who: Who) => Answer;`,
+    ],
+    "docs/accessibility.md": [
+      "demo/dinner",
+      `import { larger, type Skin } from "@fitzzero/quickdraw-ui/skin";
+       import { play } from "@fitzzero/quickdraw-ui/web";
+       import type { Filled } from "@fitzzero/quickdraw-ui/draw";
+       declare const [element, dinner, skin]: readonly [HTMLElement, Filled, Skin];`,
     ],
   };
   const IMPORT = /^import [^;]+;\n/gm;
-  const compile = (folder: string, code: string): readonly string[] =>
-    new Compiler(`${folder}/only-in-this-test.ts`, "tsconfig.json")
+  /** Each example says itself what it imports. In one file, every name can only come once. */
+  function importsIn(parts: readonly string[]): string {
+    const all = parts.flatMap((one) => one.match(IMPORT) ?? []);
+    const one = all.flatMap((line) => {
+      const [, type = "", names = "", from = ""] =
+        /^import (type )?{(.+)} (from .+)/.exec(line) ?? [];
+      const each = names.split(",").map((name) => name.trim());
+      return from === "" ? line : each.map((name) => `import { ${type}${name} } ${from}\n`);
+    });
+    return [...new Set(one)].join("");
+  }
+  const compile = (folder: string, code: string, drawing?: string): readonly string[] =>
+    new Compiler(
+      `${folder}/only-in-this-test.ts`,
+      "tsconfig.json",
+      drawing === undefined ? {} : { [`${folder}/drawing.ts`]: drawing },
+    )
       .check(code)
       .map(({ line, says }) => `${code.split("\n")[line - 1]?.trim()}: ${says}`);
 
   it.each([...DOCS, "README.md"])("compiles: %s", (path) => {
     const [folder, known] = KNOWN[path] ?? ["demo/dinner", ""];
-    const code = blocksIn(read(path)).flatMap(([language, one]) => (language === "ts" ? one : []));
-    const whole = code.filter((one) => one.includes("export default"));
-    const parts = code.filter((one) => !whole.includes(one) && path !== "README.md");
-    // The parts of a page go into one file. Each has a scope of its own, and nobody imports the same twice.
-    const imports = new Set(parts.flatMap((one) => one.match(IMPORT) ?? []));
+    const [code, app] = [codeOn(read(path)), appOn(read(path))];
+    if (app) {
+      expect(compile(folder, app.drawing)).toEqual([]);
+      expect(compile(folder, app.main, app.drawing)).toEqual([]);
+      return;
+    }
+    const whole = code.filter((one) => /^export /m.test(one));
+    const parts = code.filter((one) => !whole.includes(one));
+    // The parts of a page go into one file, each with a scope of its own.
     const scopes = parts.map((one) => `{\n${one.replaceAll(IMPORT, "")}}\n`);
-    const together = parts.length > 0 ? [[...imports, known, ...scopes].join("\n")] : [];
+    const together = parts.length > 0 ? [[importsIn(parts), known, ...scopes].join("\n")] : [];
     expect([...whole, ...together].flatMap((one) => compile(folder, one))).toEqual([]);
   });
 });
@@ -225,12 +321,9 @@ describe("an app outside of this repository", () => {
   // The small app, and what docs/lab.md has for it: its lab, and all its looks as text.
   const LAB = blocksIn(read("docs/lab.md")).filter(([language]) => language === "ts");
   const files = ["main.ts", ...LAB.map((_, at) => `lab-${at}.ts`)].map((name) => join(home, name));
-  let packed: readonly string[] = [];
   beforeAll(() => {
-    // Exactly the files that npm takes out of a repository on GitHub.
-    packed = pack(".", "--dry-run").files.map(({ path }) => path);
     const inside = join(home, "node_modules/@fitzzero/quickdraw-ui");
-    packed.forEach((path) => cpSync(path, join(inside, path)));
+    PACKED.forEach((path) => cpSync(path, join(inside, path)));
     ["drawing.ts", "main.ts"].forEach((name) => cpSync(`demo/dinner/${name}`, join(home, name)));
     LAB.forEach(([, code], at) => writeFileSync(join(home, `lab-${at}.ts`), code));
   });
@@ -252,6 +345,46 @@ describe("an app outside of this repository", () => {
     expect(Object.keys(own)).toEqual(["module", "moduleResolution", "target"]);
     expect([...errors, ...said]).toEqual([]);
   });
+  it("has a name for whatever it gets, so it can make .d.ts files", () => {
+    const file = join(home, "gets.ts");
+    writeFileSync(
+      file,
+      `import { change, find, readText } from "@fitzzero/quickdraw-ui/bones";
+       import { alone, forAgent, type Hand, type Lies, Room, type Sent, stepsOf, TalkRoom, tellBoard, type Who, type Wire } from "@fitzzero/quickdraw-ui/board";
+       import { each, fill } from "@fitzzero/quickdraw-ui/draw";
+       import { open, type Screen } from "@fitzzero/quickdraw-ui/engine";
+       import { statesAsText } from "@fitzzero/quickdraw-ui/lab";
+       import { asLook } from "@fitzzero/quickdraw-ui/flesh";
+       import { bones, INKS, inked } from "@fitzzero/quickdraw-ui/skin";
+       import { write } from "@fitzzero/quickdraw-ui/twin";
+       import { play, type Playing } from "@fitzzero/quickdraw-ui/web";
+       import { type Board, openBoard } from "@fitzzero/quickdraw-ui/web/board";
+       import { type Tried, tryPage } from "@fitzzero/quickdraw-ui/web/try";
+       import Drawing from "./drawing";
+       export const [wire, room, read] = [alone(), new Room(), readText("")];
+       export const talks = new TalkRoom(room, Date.now);
+       export const took = (sent: Sent, who: Who) => [room.take(sent, who), room.since(0), room.undo("")];
+       export const lines = (hand: Hand) => [hand.lines, hand.at, hand.draft];
+       export const told = (lies: Lies) => [tellBoard(lies, "", () => ""), forAgent(lies), stepsOf([])];
+       export const sent = (of: Wire, one: Sent) => of.send(one);
+       export const drawn = [change(read.tree, ""), find(read.tree, ""), read.wrong];
+       export const page = fill(Drawing, "Dinner", { Dish: each([], () => ({ Name: "", Votes: "", "Me too": null })), Idea: { value: "", onType: null } });
+       export const [written, text] = [write(page, bones), statesAsText({ Drawing }, "Dinner")];
+       export const opened = <S extends object>(screen: Screen<S>) => open(screen, () => undefined);
+       export const look = [asLook(bones), INKS, inked];
+       export const shown = (one: Playing, board: Board, tried: Tried) => [one.place(), board.where(""), tried.at()];
+       export const shows = [play, openBoard, tryPage];
+       export { Drawing };`,
+    );
+    const { options } = ts.convertCompilerOptionsFromJson({ module: "esnext" }, home);
+    const how = { moduleResolution: ts.ModuleResolutionKind.Bundler, declaration: true };
+    const program = ts.createProgram([file], {
+      ...{ ...options, ...how, target: ts.ScriptTarget.ES2022 },
+      ...{ strict: true, types: [], outDir: join(home, "out") },
+    });
+    const said = ts.getPreEmitDiagnostics(program).map(({ messageText }) => messageText);
+    expect(said).toEqual([]);
+  });
   it("gets the same files from bun and pnpm, which take the whole archive that GitHub makes", () => {
     const git = (input: string, ...asked: readonly string[]): readonly string[] =>
       execFileSync("git", asked, { encoding: "utf8", input }).split("\0").filter(Boolean);
@@ -266,7 +399,7 @@ describe("an app outside of this repository", () => {
     // Each answer is three words: the path, the attribute, and its value.
     const away = new Set(said.filter((_, k) => k % 3 === 0 && said[k + 2] === "set"));
     const kept = known.filter((path) => !wayTo(path).some((one) => away.has(one)));
-    expect([...kept].sort()).toEqual([...packed].sort());
+    expect([...kept].sort()).toEqual([...PACKED].sort());
   });
   it("takes the package from GitHub as it is", () => {
     // With one of these, npm fetches all of our tools before it hands over a package from git, npm 10 even fails, and

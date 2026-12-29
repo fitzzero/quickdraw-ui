@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { looksAsText } from "#lab/index";
+import { statesAsText } from "#lab/index";
 import { appOf } from "#lab/pieces";
 import { readText } from "#bones/text";
 import type { Tree } from "#bones/tree";
@@ -28,8 +28,8 @@ Side: 280 wide
   Me: button "Ben", example, only in signed in
   "Sign in": link, only in signed out
 `);
-const textOf = (...of: Parameters<typeof looksAsText>): string =>
-  looksAsText(...of)
+const textOf = (...of: Parameters<typeof statesAsText>): string =>
+  statesAsText(...of)
     .map(({ says, text }) => `# ${says}\n${text}`)
     .join("");
 it("writes each look of a part as a drawing with only what is there", () => {
@@ -68,16 +68,16 @@ Chats: screen, 1280 x 800, row
 `);
 });
 it("takes the page for a phone when somebody asks for that, and finds a part by its address as well", () => {
-  expect(looksAsText({ chats: CHATS }, "Chats", "phone")[0]?.text).toContain("390 x 844");
+  expect(statesAsText({ chats: CHATS }, "Chats", { on: "phone" })[0]?.text).toContain("390 x 844");
   const [byName, byKey] = ["Side", "chats/Side"].map((name) => textOf({ chats: CHATS }, name));
   expect(byKey).toBe(byName);
-  expect(looksAsText({ chats: CHATS }, "Nobody")).toEqual([]);
+  expect(statesAsText({ chats: CHATS }, "Nobody")).toEqual([]);
 });
 it("writes nothing that a drawing couldn't say, for each look of a whole app", () => {
   const drawings = { app: read(readFileSync("src/board/app.txt", "utf8")) };
   for (const { key } of appOf(drawings).pieces) {
     for (const device of ["desk", "phone"] as const) {
-      const looks = looksAsText(drawings, key, device);
+      const looks = statesAsText(drawings, key, { on: device });
       expect(looks.length).toBeGreaterThan(0);
       for (const { says, text } of looks) {
         // Whatever a part of its own is, only the whole drawing knows.

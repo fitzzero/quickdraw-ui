@@ -17,7 +17,16 @@ import {
   isLifted,
   type Page,
 } from "#engine/page";
-import { labelOf, levelsOf, namesOf, pageHtml, placeOf, rowHtml, saidOf } from "#twin/html";
+import {
+  labelOf,
+  levelsOf,
+  listNameOf,
+  namesOf,
+  pageHtml,
+  placeOf,
+  rowHtml,
+  saidOf,
+} from "#twin/html";
 import type { Faces } from "#web/faces";
 import { Fields } from "#web/fields";
 import { focusedIn, focusFirst, GONE, isMarked, moveBefore } from "#web/focus";
@@ -501,6 +510,7 @@ export class Twin {
     const list = this.listAt(part, at) as List;
     const { rows, isLong } = list;
     const old = this.give(part, cell, change);
+    setAll(this.elementAt(part, at), listNameOf(part, cell));
     if (list.hasNewEnd) {
       this.came.add(this.elementAt(part, at));
     }

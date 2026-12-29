@@ -5,15 +5,15 @@ import { type Page, prepare } from "#engine/page";
 import type { Skin } from "#skin/skin";
 import { later } from "#twin/later";
 import { type Follow, Trial } from "#twin/trial";
-import type { Try } from "#web/try";
-import { type How, play, type Playing } from "#web/play";
+import type { TryOptions } from "#web/try";
+import { type ShowOptions, play, type Playing } from "#web/play";
 import { Room } from "#web/try/long";
 import { Places } from "#web/try/places";
 import { Shell } from "#web/try/shell";
 
 type Frame = Shell["frame"];
 /** `to` says that somebody else has changed the drawing. Without it, whoever tries the page has done something. */
-type Change = Pick<How, "to">;
+type Change = Pick<ShowOptions, "to">;
 /** Boxes that share the rest also share what the page gets more. So once isn't always enough. */
 const ROUNDS = 6;
 /** Whatever somebody does in here is only for the page, and not for the board around it. */
@@ -29,7 +29,7 @@ const usesKey = ({ key, target, defaultPrevented }: KeyboardEvent): boolean =>
 
 export class TriedPage {
   private readonly onLeave: (() => void) | undefined;
-  private readonly leastOf: Try["leastOf"];
+  private readonly leastOf: TryOptions["leastOf"];
   private readonly over = new AbortController();
   private readonly trial: Trial;
   private readonly shell: Shell;
@@ -48,11 +48,23 @@ export class TriedPage {
 
   constructor(
     home: HTMLElement,
-    { tree, page, open, skin, stateOf, isFilled, leastOf, from, cover, onThere, onLeave }: Try,
+    {
+      tree,
+      page,
+      open,
+      skin,
+      stateOf,
+      isFilled,
+      leastOf,
+      from,
+      cover,
+      onThere,
+      onLeave,
+    }: TryOptions,
   ) {
     const { signal } = this.over;
     [this.skin, this.onLeave, this.leastOf] = [skin, onLeave, leastOf];
-    this.shell = new Shell(home, { skin, cover }, onLeave, signal);
+    this.shell = new Shell(home, { skin, cover: cover?.top }, onLeave, signal);
     const { edge, frame, root } = this.shell;
     const onSay = (what: string): void => edge.say(what);
     const onChange = (): void => this.draw(this.trial.filled());
@@ -103,7 +115,7 @@ export class TriedPage {
     this.depth = trial.depth;
     this.offer();
   }
-  private take(next: Filled, how?: How): void {
+  private take(next: Filled, how?: ShowOptions): void {
     const { shown } = this;
     this.shown = next;
     if (next.drawing !== shown.drawing || next.screen !== shown.screen) {
@@ -156,7 +168,7 @@ export class TriedPage {
 
   // --- from outside
 
-  show(tree: Try["tree"], to: Follow = (path) => path): boolean {
+  show(tree: TryOptions["tree"], to: Follow = (path) => path): boolean {
     const { trial, shown } = this;
     const isThere = trial.show(tree, to);
     if (isThere) {

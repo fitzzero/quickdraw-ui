@@ -1,20 +1,15 @@
-import { Places } from "@fitzzero/quickdraw-ui/engine";
-import {
-  type BoardPainter,
-  type BoardStats,
-  Letters,
-  newBoardPainter,
-} from "@fitzzero/quickdraw-ui/web/letters";
+import { Places } from "#engine/places";
+import { Letters } from "#web/letters/letters";
+import { type BoardPainter, type BoardStats, newBoardPainter } from "#web/letters/painter";
 import { newPainter } from "#web/painter";
 import { Pictures } from "#web/pictures";
+import { buildPartScene, type PartScene } from "./part";
 import {
   type BoardScene,
   buildBoard5000,
-  buildPartScene,
   buildSheet,
   cssColor,
   LATIN_CHINESE_SAMPLES,
-  type PartScene,
   renderSheetDom,
   SHEET_SAMPLES,
   type SheetScene,

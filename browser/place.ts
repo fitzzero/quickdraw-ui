@@ -1,6 +1,6 @@
 // What a test does in the pages of place-app.ts, and what it finds there.
 import { type Locator, type Page, test } from "playwright/test";
-import type { Place } from "#web/place";
+import type { PagePlace } from "#web/place";
 import type { App, Chat, Going, Name } from "./place-app";
 import { runApp } from "./run-app";
 
@@ -33,7 +33,7 @@ export const go = (page: Page, name: Name, at?: unknown, more: Going = {}): Prom
  */
 export const goAhead = (
   page: Page,
-  at: Place,
+  at: PagePlace,
   chats: readonly Chat[],
   after: number,
 ): Promise<string> =>
@@ -59,9 +59,9 @@ export const turn = (page: Page, isNarrow: boolean): Promise<void> =>
 export const seenIn = (page: Page): Promise<readonly number[]> =>
   page.evaluate(() => (window as unknown as Shop).seen);
 /** As an app gets it back out of the address: a copy, made of text. */
-export async function placeOn(page: Page): Promise<Place> {
+export async function placeOn(page: Page): Promise<PagePlace> {
   const said = await page.evaluate(() => JSON.stringify((window as unknown as Shop).place()));
-  return JSON.parse(said) as Place;
+  return JSON.parse(said) as PagePlace;
 }
 
 export const list = (page: Page): Locator => page.getByRole("group", { name: "List", exact: true });

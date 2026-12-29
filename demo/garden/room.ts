@@ -1,5 +1,8 @@
 // What is too small, cut off, broken or sticks out on the page right now, as sentences that say where. It asks the
 // HTML, which lies exactly where the engine draws. `bun run look` prints them.
+import type { Tree } from "@fitzzero/quickdraw-ui/bones";
+import type { Skin } from "@fitzzero/quickdraw-ui/skin";
+import { prepare } from "#engine/page";
 import type { FieldElement } from "#web/focus";
 
 /** So many pixels each way, a finger hits. */
@@ -10,6 +13,12 @@ const px = (size: number): string => `${Math.round(size * 10) / 10}`;
 
 /** Knows the name of each box, by the class of its element. */
 export type Names = Readonly<Record<string, string>>;
+/** All of them on a page of this drawing, also those in the rows of a list. */
+export function namesOn(tree: Tree, page: string, skin: Skin): Names {
+  const { cells } = prepare(tree, page, skin);
+  const all = cells.flatMap((cell) => cell.rows?.cells ?? [cell]);
+  return Object.fromEntries(all.map(({ id, box }) => [`b${id}`, box.name]));
+}
 class Room {
   private readonly root: HTMLElement;
   private readonly names: Names;

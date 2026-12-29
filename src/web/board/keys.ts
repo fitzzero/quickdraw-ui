@@ -55,7 +55,7 @@ function takeForFace(key: string, surface: Surface): boolean {
 function takeForView(key: string, surface: Surface): boolean {
   switch (key) {
     case "Home":
-      look(surface, "all");
+      look(surface, "");
       return true;
     case "+":
     case "-":

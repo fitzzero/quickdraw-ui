@@ -10,9 +10,26 @@ import { openBoard } from "@fitzzero/quickdraw-ui/web/board";
 const board = openBoard(element, { wire: alone(), skin: bones });
 ```
 
-`alone()` is a board without a server, for one person. It can begin with a drawing as text, or with what you have kept of a board. For more people, the app writes a `Wire`: [A server for boards](server.md).
+`alone()` is a board without a server, for one person. It can begin with a drawing as text, or with [what you have kept of a board](#keep-it-without-a-server). For more people, the app writes a `Wire`: [A server for boards](server.md).
 
 What people can do there is on a page of its own: [Drawing by hand](by-hand.md). An app has nothing to do for any of it. It only has to know that trying a page adds one entry to the browser's history, so the back button of a phone leads back to the board and not out of the app.
+
+## Keep it without a server
+
+`wire.start()` is the whole board as plain data: the drawing, where its pages stand, the sentences beside it, and its steps. `alone` takes the same, and goes on with it:
+
+```ts
+import { alone, type Start } from "@fitzzero/quickdraw-ui/board";
+
+const kept = localStorage.getItem("board");
+const wire = alone(kept === null ? "" : (JSON.parse(kept) as Start));
+// It hears the whole board first, and then each stroke.
+wire.follow(() => localStorage.setItem("board", JSON.stringify(wire.start())));
+
+const board = openBoard(element, { wire, skin: bones });
+```
+
+What people say in threads isn't in there. For that, and for a second person, [it takes a server](server.md).
 
 ## What you can say about it
 
@@ -51,12 +68,13 @@ const board = openBoard(element, {
 - **`looks` is what the view shows:** boxes, or `""` for the whole board. Without it, the view stays where it is, unless one couldn't see or read there what has just come.
 - **`n` puts them in order.** A new one between two others gets a number between theirs.
 - **A step is a note beside the drawing,** as a sentence is. So it takes the same way to a server and to everybody else, an undo takes it back, and it's in what you keep.
+- **`stepsOf(notes)`** from `/board` has them in their order, for instance for a list of all steps beside the board.
 - **`step` opens the board at that one,** and the first one is 1. Without it the board opens as always. **`onStep`** hears at which one somebody is, and nothing once they are back on the board.
 - **Your own corners are away during a walk,** as all bars are. So whatever somebody needs then stands outside of the board.
 
 ## What you can ask it
 
-- **`board.look("Home.Save")`** brings a page or a box into sight, and `board.look("all")` the whole board.
+- **`board.look("Home.Save")`** brings a page or a box into sight, and `board.look("")` the whole board.
 - **`board.where("Home.Save")`** says where one sees it right now, in pixels of the element.
 - **`board.walk(3)`** goes to the third step, and `board.walk()` back to the board.
 - **`board.setInk(ink)`** draws all of it in another ink, while the board is open.

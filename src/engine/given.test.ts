@@ -315,6 +315,9 @@ it("lets code count more than the drawing, for whether something can be used, an
   for (const name of ["Find", "Name"]) {
     expect(is(name, { value: "Ada", onType: null, onEnter: go }), name).toEqual(off);
   }
+  // And a switch, which goes on showing how it is.
+  expect(is("Dark", { on: true, onToggle: null })).toEqual([true, true]);
+  expect(is("Dark", { on: false, onToggle: null })).toEqual(off);
   // Its words alone are nothing to do.
   expect(is("Icon", { says: "Save" })).toEqual(off);
   expect(is("Icon", "Save")).toEqual(off);
