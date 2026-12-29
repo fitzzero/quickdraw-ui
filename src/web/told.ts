@@ -1,7 +1,6 @@
 // What an element is told when code gives its box a place: how far it goes from where it is at rest, or that it isn't there. Both who
 // draw a page say it like that, the engine for each picture (`seating.ts`) and the browser (`placing.ts`).
 import type { Point } from "#engine/shape";
-import { setAll } from "#web/rows";
 
 /** What an element is told that has no place. `isGone` in focus.ts knows it by the attribute. */
 const GONE = "gone";
@@ -17,11 +16,12 @@ export function toldOf(by: Point | undefined): string {
 export function tell(element: HTMLElement, says: string): void {
   const { style, parentElement: row } = element;
   const isAway = says === GONE;
+  const role = isAway ? "none" : "listitem";
   style.translate = isAway ? "" : says;
   style.visibility = isAway ? "hidden" : "";
-  if (row?.matches(".r")) {
-    // A screen reader would count a row with nothing in it as well. But whoever had the focus in there waits in it.
-    setAll(row, { role: isAway ? "none" : "listitem" });
+  // A screen reader would count a row with nothing in it as well. But whoever had the focus in there waits in it.
+  if (row?.matches(".r") && row.getAttribute("role") !== role) {
+    row.setAttribute("role", role);
   }
   element.toggleAttribute(AWAY, isAway);
 }
