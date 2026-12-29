@@ -5,7 +5,8 @@ import { newPart, type Part, rowsOf, take } from "#engine/given";
 import type { Tree } from "#bones/tree";
 import { isLong } from "#engine/list";
 import { type Cell, type Page, prepare } from "#engine/page";
-import { inDark, type Skin } from "#skin/skin";
+import { inDark, larger, type Skin } from "#skin/skin";
+import { inLetters } from "#twin/ahead";
 import { colors, hands, sizes } from "#twin/css";
 import { FIRST, firstOf, pageHtml, rowHtml } from "#twin/html";
 
@@ -31,13 +32,15 @@ export function write({ drawing, screen, values }: Filled, skin: Skin): Written 
   const page = prepare(drawing, screen, skin);
   const part = newPart(page);
   take(part, values);
-  const sheets = sheetsOf(
+  const [first, ...others] = sheetsOf(
     page,
     drawing,
     (rules, when, isColors): Sheet => ({
       ...{ rules, ...(when && { when }), ...(isColors && { isColors }) },
     }),
   );
+  const letters = inLetters(page, prepare(drawing, screen, larger(skin, 2)));
+  const sheets = [{ rules: `${first?.rules}\n${letters}` }, ...others];
   return {
     head: sheets.map(({ rules, when, isColors }) => sheetHtml(rules, when, isColors)).join(""),
     sheets,

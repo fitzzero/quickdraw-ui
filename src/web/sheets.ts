@@ -2,21 +2,34 @@
 // so there can be one page in each. A build may have put them there already.
 import type { Filled } from "#draw/fill";
 import { type Page, prepare } from "#engine/page";
-import { inDark, inLight, type Skin } from "#skin/skin";
+import { inDark, inLight, larger, type Skin } from "#skin/skin";
 import { sheetHtml, sheetsOf } from "#twin/write";
+import { LetterSize } from "#web/letter-size";
 
 export class Sheets {
   /** Whether it's dark around the page. The sheets hold both sides of a skin, and a browser takes the one or the other. */
   readonly night = matchMedia("(prefers-color-scheme: dark)");
   private readonly root: HTMLElement;
   private readonly home: Document | ShadowRoot;
-  constructor(root: HTMLElement) {
+  readonly letters: LetterSize;
+  /** These sheets are for letters so many times as large as usual. Those from a build are always for the usual ones. */
+  private by = 1;
+  /** `onLetters` comes when somebody may want others. */
+  constructor(root: HTMLElement, onLetters: () => void) {
     this.root = root;
     this.home = root.getRootNode() as Document | ShadowRoot;
+    this.letters = new LetterSize(root, onLetters);
   }
-  /** The page in the side of the skin that the browser takes right now. */
-  pageIn({ drawing, screen }: Filled, skin: Skin): Page {
-    return prepare(drawing, screen, this.night.matches ? inDark(skin) : inLight(skin));
+  /** Whether they're for letters as large as somebody wants them right now. */
+  get isInSize(): boolean {
+    return this.by === this.letters.by;
+  }
+  /**
+   * The page in the side of the skin that the browser takes right now, and for the letters of these sheets. `by` is for
+   * whoever is about to write others.
+   */
+  pageIn({ drawing, screen }: Filled, skin: Skin, by = this.by): Page {
+    return prepare(drawing, screen, sized(this.night.matches ? inDark(skin) : inLight(skin), by));
   }
   private find(what: string): NodeListOf<HTMLStyleElement> {
     return this.home.querySelectorAll<HTMLStyleElement>(`style[${what}]`);
@@ -28,7 +41,8 @@ export class Sheets {
     }
     const { home } = this;
     const made = document.createElement("template");
-    const page = prepare(drawing, screen, skin);
+    this.by = this.letters.by;
+    const page = prepare(drawing, screen, sized(skin, this.by));
     made.innerHTML = sheetsOf(page, drawing, sheetHtml).join("");
     (home instanceof Document ? home.head : home).append(made.content);
   }
@@ -71,3 +85,4 @@ export class Sheets {
     }
   }
 }
+const sized = (skin: Skin, by: number): Skin => (by === 1 ? skin : larger(skin, by));

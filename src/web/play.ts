@@ -1,47 +1,15 @@
 // Runs a page. First it's HTML, which the browser lays out and draws. As soon as the engine can, it draws
 // the same page below, and the HTML stays on top of it, see-through. Without a graphics card, or when
 // it goes away, the HTML is the page.
-import { open, type Opened, type Screen } from "#engine/screen";
 import { Arrival, PageSize, Paper, type PagePlace } from "#web/arrive";
 import { Faces } from "#web/faces";
 import { Hands, type Stage } from "#web/hands";
 import { isHidden, newPainter, type WebPainter } from "#web/painter";
 import { type Now, Picture, type Touched } from "#web/picture";
-import type { Filled, ShowOptions, PlayOptions, Playing, Skin } from "#web/playing";
+import type { Begin, Filled, Opened, PlayOptions, ShowOptions, Skin } from "#web/playing";
 import { Sheets } from "#web/sheets";
 import { type Follow, stay } from "#web/stay";
 import { type Change, type Spot, Twin } from "#web/twin";
-
-export type { ShowOptions, PlayOptions, Playing } from "#web/playing";
-
-/**
- * Shows a page in this element, which has to have a size. A `Screen` has a state of its own, and the
- * page follows it. If the page is in the element already, because a build wrote it, it stays, so it
- * has to say the same. There can be one page in each document or shadow root. In an app with style
- * sheets of its own, a shadow root also keeps those out.
- */
-export function play<S extends object>(
-  root: HTMLElement,
-  page: Filled | Screen<S>,
-  options: PlayOptions,
-): Playing {
-  const player = new Player(root, begin(page), options);
-  return {
-    show: (next, how = {}) => player.show(begin(next), how, "start" in next),
-    place: () => player.place(),
-    setPlain: (isPlain) => player.setPlain(isPlain),
-    wear: (skin) => player.wear(skin),
-    measure: () => player.measure(),
-    close: () => player.close(),
-  };
-}
-/** Opens a screen. What it gets is called whenever the state has changed. */
-type Begin = (onChange: () => void) => Opened;
-/** A page without a state of its own is a screen that always shows the same. */
-const begin =
-  <S extends object>(page: Filled | Screen<S>): Begin =>
-  (onChange) =>
-    "start" in page ? open(page, onChange) : { show: () => page, close: () => undefined };
 
 /** So many rows of a long list come with each frame in which nothing else happens. */
 const MORE = 6;
@@ -52,7 +20,7 @@ const [TRIES, PAUSE] = [4, 250];
 const NOBODY: Touched = { hovered: [], held: undefined };
 /** No box has another address than before. */
 const SAME: Follow = (path) => path;
-class Player implements Stage {
+export class Player implements Stage {
   twin: Twin;
   private readonly root: HTMLElement;
   private readonly options: PlayOptions;
@@ -98,7 +66,9 @@ class Player implements Stage {
   constructor(root: HTMLElement, start: Begin, options: PlayOptions) {
     [this.root, this.options, this.skin] = [root, options, options.skin];
     this.isPlain = options.isPlain ?? false;
-    [this.sheets, this.size] = [new Sheets(root), new PageSize(root)];
+    // Somebody can want other letters at any moment. Every box keeps its element then.
+    this.sheets = new Sheets(root, () => this.isOn(this.page) || this.follow(this.page));
+    this.size = new PageSize(root);
     this.arrival = new Arrival(root, this.size);
     const come = (): void => {
       // Many can come at the same moment. All of them are there with the next frame.
@@ -154,8 +124,10 @@ class Player implements Stage {
     const isNext = !this.isHere(page, to) || (isAnew && !to);
     this.follow(page, { to, at: at ?? (isNext ? "start" : undefined) });
   }
+  /** Whether this page is there already, in letters as large as somebody wants them. */
   private isOn({ drawing, screen }: Filled): boolean {
-    return drawing === this.page.drawing && screen === this.page.screen;
+    const { page, sheets } = this;
+    return drawing === page.drawing && screen === page.screen && sheets.isInSize;
   }
   /** The same page, also when it's one of another drawing. */
   private isHere({ screen }: Filled, to = SAME): boolean {
@@ -274,12 +246,14 @@ class Player implements Stage {
   }
   /** Another page in the place of this one. */
   private write(page: Filled): void {
-    this.root.replaceChildren(this.canvas);
+    this.root.replaceChildren(this.canvas, this.sheets.letters.probe);
     this.takeOver(page);
   }
   /** The same page in another drawing. */
   private redraw(page: Filled, to = SAME): void {
-    const settle = stay(this.twin, this.sheets.pageIn(page, this.skin), page.values, to);
+    const { sheets, skin } = this;
+    const next = sheets.pageIn(page, skin, sheets.letters.by);
+    const settle = stay(this.twin, next, page.values, to);
     this.takeOver(page);
     settle(this.twin);
     this.hands.look();
@@ -579,6 +553,7 @@ class Player implements Stage {
     this.over.abort();
     this.hands.tops.end();
     this.watcher.disconnect();
+    this.sheets.letters.close();
     cancelAnimationFrame(this.asked);
     clearTimeout(this.retry);
     this.picture?.close();

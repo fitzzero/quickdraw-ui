@@ -1,12 +1,15 @@
 // What one says to a page that runs, and what it says back.
 import type { Filled } from "#draw/fill";
 import type { Checks } from "#engine/checks";
-import type { Screen } from "#engine/screen";
+import type { Opened, Screen } from "#engine/screen";
 import type { Skin } from "#skin/skin";
 import type { PagePlace } from "#web/place";
 
 export type { Filled } from "#draw/fill";
+export type { Opened } from "#engine/screen";
 export type { Skin } from "#skin/skin";
+/** Opens a screen. What it gets is called whenever the state has changed. */
+export type Begin = (onChange: () => void) => Opened;
 export interface PlayOptions {
   readonly skin: Skin;
   /**

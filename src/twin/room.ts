@@ -1,0 +1,113 @@
+// How big a box is in the one around it, and where it sits there, as CSS. The engine says the same in layout.ts.
+import type { Sits, Way } from "#bones/place";
+import { type Cell, isHollow, isLifted, leastOf } from "#engine/page";
+
+const px = (size: number): string => `${size}px`;
+
+const SIDE: Readonly<Record<Sits, string>> = {
+  fill: "stretch",
+  start: "flex-start",
+  middle: "center",
+  end: "flex-end",
+};
+const WORDS = [
+  ["width", "min-width", "max-width"],
+  ["height", "min-height", "max-height"],
+] as const;
+/** Far more than the 1 of a spacer. */
+const REST = 1_000_000;
+
+/** How big a box is in the one around it, and where it sits there. */
+export const placeIn = (cell: Cell, around: Cell): readonly string[] =>
+  cell.stands
+    ? []
+    : ([0, 1] as const).flatMap((way) =>
+        !isLifted(cell) && around.along === way
+          ? alongRules(cell, way, around.wraps)
+          : acrossRules(cell, way, around.wraps),
+      );
+/** A browser gives a field a width of its own, which no drawing knows about. */
+const isLoose = ({ box }: Cell, way: Way): boolean => box.kind === "field" && way === 0;
+
+/** `isInLines` says that the row around it goes on in a new line when it has no room left. */
+function alongRules(cell: Cell, way: Way, isInLines = false): string[] {
+  if (cell.box.rest) {
+    return restRules(cell, way, isInLines);
+  }
+  const [size, min, max] = WORDS[way];
+  const [given, shrinks] = [cell.size[way], way === 1 && cell.shrinks];
+  const flex = [
+    `flex:${shrinks ? "0 1 auto" : "none"}`,
+    ...(isInLines ? [`${max}:100%`] : []),
+    ...(given >= 0 ? [sizeRule(cell, way, px(given))] : []),
+  ];
+  const least = given >= 0 ? 0 : leastOf(cell, way);
+  if (least > 0) {
+    return [...flex, `${isLoose(cell, way) ? size : min}:${px(least)}`];
+  }
+  return shrinks ? [...flex, `${min}:0`] : flex;
+}
+function restRules(cell: Cell, way: Way, isInLines: boolean): string[] {
+  const [, min] = WORDS[way];
+  const { wants = 0, grows } = cell;
+  // Where the field stands one step further in, it says that itself, and the box around it is as wide as its padding.
+  const width = isLoose(cell, way) && !isHollow(cell) ? ["width:0"] : [];
+  const least = isInLines && wants > 0 ? `min(100%,${px(wants)})` : "0";
+  return [`flex:${REST} 1 0%`, ...(way === 1 && grows ? [] : [`${min}:${least}`]), ...width];
+}
+/** Neither a line nor a box that grows knows how high it may get. What lies on top does. */
+const isOpen = (cell: Cell, way: Way, isInLines = false): boolean =>
+  way === 1 && !isLifted(cell) && (isInLines || cell.grows === true);
+
+function acrossRules(cell: Cell, way: Way, isInLines?: boolean): string[] {
+  const [, min, max] = WORDS[way];
+  const [given, sits] = [cell.size[way], cell.sits[way]];
+  const isDown = isLifted(cell) && way === 1;
+  const least = leastOf(cell, way);
+  const most = isOpen(cell, way, isInLines) ? [] : [`${max}:${mostAcross(cell, way)}`];
+  if (given >= 0) {
+    return givenAcross(cell, way, { isDown, least, most });
+  }
+  const width = isLoose(cell, way) ? [sits === "fill" ? "width:100%" : `width:${px(least)}`] : [];
+  const filled =
+    isDown && sits === "fill" ? ["flex:1 1 0%", ...(least > 0 ? [] : [`${min}:0`])] : [];
+  return [
+    ...(sits === "fill" ? filled : [...most, ...(isDown ? downRules(sits) : [])]),
+    ...width,
+    ...(least > 0 ? [`${min}:${px(least)}`] : []),
+    ...(isDown ? [] : [`align-self:${SIDE[sits]}`]),
+  ];
+}
+/** On top of something, a box that gets wider with its words still leaves some of that to be seen. */
+export const mostAcross = ({ over, size }: Cell, way: Way): string =>
+  way === 0 && over && size[0] >= 0
+    ? `min(100%,max(${px(over.drawn)},100% - ${px(over.free)}))`
+    : "100%";
+interface Across {
+  readonly isDown: boolean;
+  readonly least: number;
+  readonly most: readonly string[];
+}
+function givenAcross(cell: Cell, way: Way, { isDown, least, most }: Across): string[] {
+  const [, min] = WORDS[way];
+  const [size, sits] = [sizeRule(cell, way, px(cell.size[way])), cell.sits[way]];
+  if (isDown && cell.holds) {
+    return [size, ...(least > 0 ? [`${min}:${px(least)}`] : []), ...downRules(sits)];
+  }
+  const place = isDown
+    ? downRules(sits)
+    : [`align-self:${sits === "fill" ? "flex-start" : SIDE[sits]}`];
+  return [size, ...most, ...place];
+}
+/** The size that a drawing gives a box. What lies on top and holds others is only as high as those, and at most this. */
+export function sizeRule(cell: Cell, way: Way, given: string): string {
+  const [size, , max] = WORDS[way];
+  return way === 1 && isLifted(cell) && cell.holds
+    ? `${max}:min(${given},100%)`
+    : `${size}:${given}`;
+}
+/** What lies over a box stands in a column of its own, which is as high as that box. */
+const downRules = (sits: Sits): string[] => [
+  "flex:none",
+  ...(sits === "middle" ? ["margin-block:auto"] : sits === "end" ? ["margin-top:auto"] : []),
+];

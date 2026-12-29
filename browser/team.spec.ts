@@ -1,7 +1,7 @@
 // What a page can do that the chat page doesn't need: lists in a list, a button in a row that can be
 // pressed itself, a menu, a toggle, and a field that takes nothing but digits.
 import { expect, type Locator, type Page, test } from "playwright/test";
-import type { Playing } from "#web/play";
+import type { Playing } from "#web/start";
 import type { Setter, State } from "../demo/team/main";
 import { expectSame } from "./pictures";
 import { enter, nothingFor } from "./waits";

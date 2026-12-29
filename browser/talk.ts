@@ -1,7 +1,7 @@
 // What a test does on the page of a chat, and what it finds there.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Setter } from "#engine/screen";
-import type { Playing } from "#web/play";
+import type { Playing } from "#web/start";
 import type { Message, State } from "../demo/talk/screen";
 import { expectSame } from "./pictures";
 

@@ -6,7 +6,7 @@ import { type Alone, pageSize, type Size, SIZES } from "#lab/alone";
 import { filledFor } from "#lab/filled";
 import { boxOn, type Place, placesOf } from "#lab/place";
 import type { Skin } from "#skin/skin";
-import { play } from "#web/play";
+import { play } from "#web/start";
 
 /** What it takes to lay out a page: an element in which it can stand for that, and all that one has chosen. */
 export interface With {

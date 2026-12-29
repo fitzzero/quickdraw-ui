@@ -354,24 +354,20 @@ it("makes a page of a drawing that no code gives anything", () => {
   expect(cell(page, "Chat").look).toEqual(inApp?.look);
 });
 
-it("lets boxes grow with larger words, also where the drawing says how high they are", () => {
+it("looks the same in a low row, however large its words are", () => {
   const tree = drawing({
     Home: screen({
-      Bar: row.high(64)({ Logo: picture.wide(40).high(40), Save: button.wide(90) }),
-      Chat: row.many.high(80)({ Side: column({ Name: text }) }),
+      Low: row.high(99)({ Side: column({ Name: text }) }),
+      High: row.high(100)({ Other: column({ Name: text }) }),
     }),
   });
-  const sizes = (by: number): unknown => {
-    const page = prepare(tree, "Home", larger(bones, by));
-    const { rows, pitch } = cell(page, "Chat");
-    const side = rows?.cells.find(({ box: { name } }) => name === "Side");
-    // Whatever holds others in a low row has little room. It's as low as before, for its words.
-    const isLow = side?.look.padY === bones.low?.pad?.[0 as never];
-    return [cell(page, "Bar").size, cell(page, "Logo").size, cell(page, "Save").size, pitch, isLow];
-  };
-  const gap = (bones.kinds.screen?.gap ?? 0) as number;
-  expect(sizes(1)).toEqual([[-1, 64], [40, 40], [90, -1], 80 + gap, sizes.length === 1]);
-  expect(sizes(1.5)).toEqual([[-1, 96], [40, 40], [90, -1], 120 + gap, sizes.length === 1]);
+  const padOf = (name: string, by: number): number =>
+    cell(prepare(tree, "Home", larger(bones, by)), name).look.padY;
+  const [low, high] = [padOf("Side", 1), padOf("Other", 1)];
+  expect(low).toBeLessThan(high);
+  for (const by of [0.75, 1.0625, 1.5, 3]) {
+    expect([padOf("Side", by), padOf("Other", by)], String(by)).toEqual([low, high]);
+  }
 });
 
 it("puts the lines of a text or a title in the middle when the box sits in the middle across", () => {
