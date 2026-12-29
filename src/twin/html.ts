@@ -500,10 +500,17 @@ function isShown(part: Part, cell: Cell, says: string | undefined): boolean {
   const face = faceOf(part, cell);
   return face ? face.src === undefined && says !== undefined : isDrawn(cell);
 }
-/** Whether somebody uses what code draws there by keys of its own, or it hears of a finger. */
+/**
+ * Whether somebody uses what code draws there by keys of its own, or it hears of a finger. When it does neither and lies on top,
+ * every hand goes through it to what is below.
+ */
 function heardOf(part: Part, cell: Cell): Attributes {
-  const { isUsed: isTaken, isPointed } = sketchOf(part, cell) ?? {};
-  return { "data-used": mark(isTaken === true), "data-pointed": mark(isPointed === true) };
+  const sketch = sketchOf(part, cell);
+  const { isUsed: isTaken = false, isPointed = false } = sketch ?? {};
+  return {
+    ...{ "data-used": mark(isTaken), "data-pointed": mark(isPointed) },
+    "data-through": mark(isLifted(cell) && sketch !== undefined && !isTaken && !isPointed),
+  };
 }
 /** Whether a box can be pressed that is no button. */
 function pressOf(part: Part, cell: Cell, canPress: boolean, says: string | undefined): Attributes {

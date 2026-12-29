@@ -1,4 +1,4 @@
-// The app for rects.spec.ts: a sketch behind a page and one in it, which ask where the boxes around them are. Those are in all
+// The app for rects.spec.ts: a sketch behind a page, one in it and one on top, which ask where the boxes around them are. Those are in all
 // that scrolls: down, across, both at once, and from the end. Some are in the rows of a list, in a list in those, and in one that
 // is so long that only some of its rows exist. What the sketches hear is held against what the browser says.
 import {
@@ -37,6 +37,8 @@ const Page = drawing({
       Old: text("Old").high(200),
       New: text("New").high(40),
     }),
+    // It lies on all of that, and lets every hand through.
+    Over: picture.over("Home"),
   }),
 });
 /** What the sketches ask for, and what stands in that box. That way, a browser finds it. */
@@ -78,7 +80,7 @@ const asking = (who: string): Sketch =>
 let set: App["set"] = () => undefined;
 const lines = Array.from({ length: 1000 }, (_, id) => id);
 const root = document.getElementById("app") as HTMLElement;
-const [beside, behind] = [asking("Beside"), asking("Behind")];
+const [beside, over, behind] = [asking("Beside"), asking("Over"), asking("Behind")];
 const playing = play(
   root,
   {
@@ -89,7 +91,7 @@ const playing = play(
         Page,
         "Home",
         {
-          Beside: beside,
+          ...{ Beside: beside, Over: over },
           Card: each(cards, (card) => ({
             Name: `Card ${card}`,
             Book: each(
@@ -105,7 +107,7 @@ const playing = play(
   },
   { skin: withoutNames(bones), isPlain: root.dataset["plain"] !== undefined },
 );
-/** Only one of the two has it. */
+/** Only the browser or only the sketch has it. */
 const NEVER = Number.POSITIVE_INFINITY;
 /** The box in which this stands, and nothing else. */
 const boxWith = (says: string): Element | undefined =>
@@ -114,6 +116,7 @@ function apart(): ReturnType<App["apart"]> {
   const corners: Readonly<Record<string, Element | null>> = {
     Behind: root,
     Beside: root.querySelector("[aria-label=Beside]"),
+    Over: root.querySelector("[aria-label=Over]"),
   };
   const all = [...found].map(([key, rect]): [string, number] => {
     const [who = "", ...says] = key.split(" ");

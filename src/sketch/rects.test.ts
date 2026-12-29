@@ -187,6 +187,38 @@ it("knows the box in the row of an item, also in a list in the rows of another o
   ]);
 });
 
+it("knows the boxes of the page below when it lies on top of that", () => {
+  const Page = drawing({
+    Home: screen({
+      Card: text.high(30),
+      Line: text.high(20).many,
+      Top: picture.over("Home"),
+      Note: column.wide(100).over("Home").at("top left")({
+        Inside: picture.wide(50).high(20),
+        Near: text.high(10),
+      }),
+    }),
+  });
+  let [top, inside]: (readonly (Rect | undefined)[])[] = [];
+  const NAMES = ["Card", "Near"];
+  const home = layPage(Page, "Home", SIZE, {
+    values: {
+      ...{ Card: "", Line: each([0, 1], () => "") },
+      Top: asks(({ rectOf }) => (top = [...NAMES.map(rectOf), rectOf("Line", 1)])),
+      Note: { Inside: asks(({ rectOf }) => (inside = NAMES.map(rectOf))), Near: "" },
+    },
+  });
+  newPictures(home)();
+  expect(top).toEqual([
+    { x: 0, y: 0, wide: 300, high: 30 },
+    // It also knows what is in the other things on top, as a sketch in the page does.
+    { x: 0, y: 20, wide: 100, high: 10 },
+    { x: 0, y: 30 + 20, wide: 300, high: 20 },
+  ]);
+  // One in a note only knows that note. Two of them never mix up their names.
+  expect(inside).toEqual([undefined, { x: 0, y: 20, wide: 100, high: 10 }]);
+});
+
 it("goes through a list of thousands only once, and not again for each picture", () => {
   const Long = drawing({
     Home: screen({ Beside: picture.wide(50).high(20), Card: text.high(30).many }),

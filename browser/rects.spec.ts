@@ -29,7 +29,7 @@ const apart = (page: Page): Promise<ReturnType<App["apart"]>> =>
 /** Every box is where the sketches have found it in the last picture. */
 async function expectFoundNow(page: Page): Promise<void> {
   const all = Object.entries(await apart(page));
-  expect(all.length).toBeGreaterThan(20);
+  expect(all.length).toBeGreaterThan(35);
   expect(all.filter(([key, by]) => !(by < CLOSE) && !key.endsWith(LATE))).toEqual([]);
 }
 async function expectFound(page: Page): Promise<void> {
@@ -65,9 +65,8 @@ always("so it does in a list whose rows only exist around what one sees", async 
   await page.evaluate(() => (window as unknown as Shown).app.playing.redraw());
   await quiet(page);
   const late = await apart(page);
-  expect([late[`Behind ${LATE}`], late[`Beside ${LATE}`]].map((by) => (by ?? 9) < CLOSE)).toEqual([
-    ...[true, true],
-  ]);
+  const all = ["Behind", "Beside", "Over"].map((who) => late[`${who} ${LATE}`]);
+  expect(all.map((by) => (by ?? 9) < CLOSE)).toEqual([true, true, true]);
   // At its end, one sees the last ones, and the first ones are gone.
   await scrollBy(page, "Line 1", 1_000_000);
   await expect(page.getByText("Line 998", { exact: true })).toHaveCount(1);

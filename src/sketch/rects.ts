@@ -6,7 +6,7 @@ import type { Id } from "#engine/list";
 import { type Cell, type Cells, scrollerOf } from "#engine/page";
 import type { Rect } from "#engine/shape";
 import { calledIn, type Host, type Rows, type SketchRoom, type Stage } from "#engine/sketch";
-import { isWithin } from "#sketch/seats";
+import { homeOf, isWithin } from "#sketch/seats";
 
 /**
  * Where one sees the boxes around whoever draws in the box with the number `by`. It counts from the corner of that. Without a
@@ -18,7 +18,7 @@ export function rectAmong(
   part: Part,
   by: number,
 ): SketchRoom["rectOf"] {
-  const { scope } = part.list.cells[by] as Cell;
+  const scope = homeOf(part.list, by);
   const { rectIn } = host;
   const measured = (way: Way): Rect | undefined => rectIn?.(...(way.at(-1) as Step));
   return (name, id) => {
@@ -40,7 +40,7 @@ export function sizeAmong(
   by: number,
 ): SketchRoom["sizeOf"] {
   const { list, isThere } = part;
-  const { scope } = list.cells[by] as Cell;
+  const scope = homeOf(list, by);
   return (name, id) => {
     const cell = list.cells.find(
       (one) => one.box.placed && calledIn(one) === name && isWithin(list, one.scope, scope),

@@ -39,6 +39,15 @@ export function isWithin({ scopes }: Cells, own: number, outer: number): boolean
   return at === outer;
 }
 /**
+ * In which object of `fill` the boxes stand that somebody knows who draws in the box with the number `by`. What lies on top has one
+ * for itself, and so has a part that is only a picture. Both stand beside the boxes of the one around that.
+ */
+export function homeOf({ cells, scopes }: Cells, by: number): number {
+  const { scope } = cells[by] as Cell;
+  const { cell, up = -1 } = scopes[scope] ?? {};
+  return cell === by && up >= 0 ? up : scope;
+}
+/**
  * Where a box belongs, by those that draw in the same part: `by` are the numbers of their boxes. Each only knows the names in
  * its own object of `fill`, and in those inside of that. So two tiles with the same names never mix them up.
  */
@@ -49,8 +58,8 @@ export function seatAmong(
 ): Seat | null {
   const cell = list.cells[at] as Cell;
   for (const [by, seats] of drawers) {
-    const { scope } = list.cells[by] as Cell;
-    const seat = isWithin(list, cell.scope, scope) ? seats.of(calledIn(cell), id) : undefined;
+    const isKnown = isWithin(list, cell.scope, homeOf(list, by));
+    const seat = isKnown ? seats.of(calledIn(cell), id) : undefined;
     if (seat) {
       return { by, ...seat };
     }
