@@ -43,13 +43,13 @@ export class Table {
       way.there.unshift(clone(sent));
     }
     const before = this.room.n;
-    const { stroke, isTaken, wrong } = this.room.take(sent, way.who);
+    const { stroke, ...answer } = this.room.take(sent, way.who);
     if (stroke && stroke.n > before) {
       for (const one of this.ways.filter(({ isUp }) => isUp)) {
         one.back.push(() => one.heard(clone(stroke)));
       }
     }
-    way.tell(sent.id, { ...(stroke && { n: stroke.n }), ...(isTaken && { isTaken }), wrong });
+    way.tell(sent.id, { n: stroke?.n, ...answer });
   }
   hear(k: number): void {
     this.ways[k]?.back.shift()?.();

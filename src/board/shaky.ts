@@ -1,9 +1,9 @@
 // For tests only: the way between one page and the server, step by step. A test says when something arrives,
 // what gets lost and what arrives twice, and when the line breaks.
-import type { Sent, Start, Stroke, Who, Wire } from "#board/wire";
+import type { Newer } from "#board/stored";
+import type { Answer, Sent, Start, Stroke, Who, Wire } from "#board/wire";
 
-type Item = Start | Stroke;
-type Reply = Awaited<ReturnType<Wire["send"]>>;
+type Item = Start | Stroke | Newer;
 /** As it comes out at the other end. */
 export const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -20,7 +20,7 @@ export class Way implements Wire {
   onLeave: () => void = () => {};
   /** Everything that this page has sent. */
   readonly sent: Sent[] = [];
-  private readonly waits = new Map<string, { tell: (reply: Reply) => void; fail: () => void }>();
+  private readonly waits = new Map<string, { tell: (reply: Answer) => void; fail: () => void }>();
 
   constructor(name: string) {
     [this.page, this.who] = [`page ${name}`, { id: name, name }];
@@ -29,7 +29,7 @@ export class Way implements Wire {
     this.heard = heard;
     return () => this.onLeave();
   }
-  send(sent: Sent): Promise<Reply> {
+  send(sent: Sent): Promise<Answer> {
     this.sent.push(clone(sent));
     return new Promise((tell, fail) => {
       this.waits.set(sent.id, { tell, fail: () => fail(new Error("the line broke")) });
@@ -44,7 +44,7 @@ export class Way implements Wire {
   hands(): () => void {
     return () => {};
   }
-  tell(id: string, reply: Reply): void {
+  tell(id: string, reply: Answer): void {
     const { tell } = this.waits.get(id) ?? {};
     this.back.push(() => tell?.(reply));
   }

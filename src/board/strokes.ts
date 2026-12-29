@@ -5,7 +5,7 @@ import { type Change, isKnown } from "#bones/act";
 import { wrongMake } from "#board/check";
 import { Copy } from "#board/copy";
 import { type Moved, now } from "#board/follow";
-import { isNewer, type Newer } from "#board/stored";
+import type { Newer } from "#board/stored";
 import { isAboutGone, LOAD_AGAIN } from "#board/sync";
 import type { Answer, Beside, Sent, Start, Stroke, Wire } from "#board/wire";
 
@@ -19,6 +19,9 @@ export interface Shown {
   readonly say: (what: string) => void;
 }
 const NOBODY: Moved = new Map();
+/** Over the same line, a newer server can say what this version doesn't know. So the others have to look like what they are. */
+const isBoard = (item: object): item is Start => "text" in item && "beside" in item;
+const isStroke = (item: object): item is Stroke => "changes" in item && "id" in item;
 
 export class Strokes {
   readonly copy: Copy;
@@ -54,7 +57,7 @@ export class Strokes {
 
   /** Begins to listen. */
   open(): void {
-    this.leave = this.wire.follow((item) => this.hear(item));
+    this.leave = this.wire.follow((item) => this.hear(Object(item)));
     this.goIfDone();
   }
   /**
@@ -67,20 +70,20 @@ export class Strokes {
   }
   private hear(item: Start | Stroke | Newer): void {
     const { copy } = this;
-    if ("text" in item) {
+    if (isBoard(item)) {
       this.isHealing = false;
       this.say(copy.open(item));
       // Whatever was on its way has either come along with the board, or it goes again.
       [this.hasCome, this.isOpen, this.isSending] = [true, true, false];
       this.turn += 1;
-    } else if (isNewer(item)) {
+    } else if ("isNewer" in item) {
       // The server is too old for the board. What waits here goes to the next one, which comes with the whole board.
       copy.isOld = true;
       [this.isOpen, this.isSending] = [false, false];
       this.turn += 1;
       this.settleOwn();
       return;
-    } else if (!("changes" in item) || this.isHealing) {
+    } else if (!isStroke(item) || this.isHealing) {
       return;
     } else if (!this.hasCome || item.n > copy.n + 1 || !this.canRepeat(item)) {
       [this.isHealing, this.isOpen, this.isSending] = [true, false, false];
@@ -92,7 +95,7 @@ export class Strokes {
       this.say(copy.hear(item));
     }
     this.settle();
-    if ("changes" in item && item.page !== this.wire.page && !this.isOver) {
+    if (isStroke(item) && item.page !== this.wire.page && !this.isOver) {
       this.drew?.(item);
     }
   }

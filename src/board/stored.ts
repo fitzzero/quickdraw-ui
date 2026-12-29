@@ -33,11 +33,8 @@ export class NewerBoard extends Error implements Newer {
   }
 }
 
-/** Whether something that came is more than this version can read. When the number is no number, nobody knows. */
-export function isNewer(item: object): boolean {
-  const { isNewer: is, words = 0 } = item as { isNewer?: unknown; words?: unknown };
-  return is === true || !(Number(words) <= KNOWS);
-}
+/** Whether a newer version has written this board. When its number isn't one, nobody knows, and then it's better to say so. */
+export const isNewer = ({ words = 0 }: Pick<Start, "words">): boolean => !(Number(words) <= KNOWS);
 
 /** What a room makes of a stored board. */
 export interface Read extends Pick<Start, "original"> {

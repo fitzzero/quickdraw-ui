@@ -37,19 +37,20 @@ export class Link {
   /** Whether something has changed about it. */
   check(): void {
     const { surface, panel } = this;
-    const { strokes } = surface;
+    const { hasCome, isOld, isWaiting } = surface.strokes;
     this.level();
-    if (strokes.isOld !== this.wasOld) {
-      [this.wasOld, this.wasDown] = [strokes.isOld, false];
-      clearTimeout(this.timer);
-      // It stands there until somebody does that, or until a server comes that can open the board.
-      panel.keep(strokes.isOld ? LOAD_AGAIN : "");
-    }
-    if (strokes.isOld || !strokes.hasCome) {
+    if (isOld) {
+      if (!this.wasOld) {
+        clearTimeout(this.timer);
+        // It stands there until somebody does that, or until a server comes that can read the board.
+        panel.keep(LOAD_AGAIN);
+      }
+      [this.wasOld, this.wasDown] = [true, true];
       return;
     }
-    const isDown = !this.isUp || strokes.isWaiting;
-    if (isDown === this.wasDown) {
+    this.wasOld = false;
+    const isDown = !this.isUp || isWaiting;
+    if (!hasCome || isDown === this.wasDown) {
       return;
     }
     this.wasDown = isDown;
