@@ -12,15 +12,17 @@ const [TRIES, PAUSE] = [4, 250];
 
 /** All that draws, for every page in here, once it has come. */
 let engine: typeof Engine | undefined;
-let coming: Promise<typeof Engine> | undefined;
-/** However many ask for it, it's loaded once: Safari would do so for each of them. When it fails, whoever asks next tries again. */
+let coming: Promise<typeof Engine | undefined> | undefined;
+/**
+ * However many ask for it, it's loaded once: Safari would do so for each of them. When it fails, whoever asks next tries again.
+ * With Vite, an app can keep that failure to itself. Then nothing comes, and nobody says why.
+ */
 async function fetchEngine(): Promise<void> {
   coming ??= import("#web/engine");
   try {
     engine = await coming;
-  } catch (error) {
+  } finally {
     coming = undefined;
-    throw error;
   }
 }
 
@@ -49,6 +51,8 @@ export class Easel {
   constructor(model: Model, signal: AbortSignal) {
     [this.model, this.signal] = [model, signal];
     this.canvas = this.newCanvas(true);
+    // What hasn't come while the line was gone can do so now.
+    window.addEventListener("online", () => this.start(true), { signal });
   }
   private newCanvas(isHiddenNow: boolean): HTMLCanvasElement {
     const canvas = document.createElement("canvas");
@@ -99,19 +103,21 @@ export class Easel {
     }
     this.wait();
   }
-  /** Waits for all that draws, and begins then. */
+  /** Waits for all that draws, and begins then. When it doesn't come, the page stays as the browser draws it. */
   private async fetch(): Promise<void> {
+    let why: unknown;
     try {
       await fetchEngine();
     } catch (error) {
-      if (!this.tryAgain() && !this.signal.aborted) {
-        // The page stays as the browser draws it, and nobody else would say why.
-        reportError(error);
-      }
-      return;
+      why = error;
     }
-    this.tries = 0;
-    this.start();
+    if (engine) {
+      this.tries = 0;
+      this.start();
+    } else if (!this.tryAgain() && why !== undefined && !this.signal.aborted) {
+      // One doesn't see that on the page, and nobody else would say so.
+      reportError(why);
+    }
   }
   /** What has failed can go well in a moment. Says whether somebody still tries that. */
   private tryAgain(): boolean {

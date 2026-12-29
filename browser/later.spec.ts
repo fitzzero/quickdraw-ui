@@ -29,12 +29,20 @@ interface Line {
   readonly asked: () => number;
   /** From here on it comes, also for whoever waits already. */
   readonly letCome: () => void;
+  /** It was gone, and now it's there again. A browser says so. */
+  readonly comeBack: () => Promise<void>;
+}
+interface Bad {
+  /** So many times, nothing comes when a page asks for that script. */
+  readonly gone?: number;
+  /** The app keeps to itself that it hasn't come. Vite lets it do so, and then `import()` gives nothing, and no error. */
+  readonly isKept?: boolean;
 }
 const HTML = `<!doctype html><html lang="en"><title>Dinner</title><style>body{margin:0}</style>
 <div id="app" style="width:390px;height:600px"></div><script type="module" src="later-app.js"></script>`;
-/** Opens the app, and it doesn't play yet. The script that draws is late, or its line is `gone` for so many times. */
-async function open(page: Page, gone = 0): Promise<Line> {
-  let asked = 0;
+/** Opens the app, and it doesn't play yet. The script that draws is late. */
+async function open(page: Page, { gone = 0, isKept = false }: Bad = {}): Promise<Line> {
+  let [asked, left] = [0, gone];
   let letCome = (): void => undefined;
   const isHere = new Promise<void>((then) => {
     letCome = then;
@@ -44,20 +52,29 @@ async function open(page: Page, gone = 0): Promise<Line> {
     const name = basename(new URL(route.request().url()).pathname);
     if (name.startsWith("engine-")) {
       asked += 1;
-      if (asked <= gone) {
+      if (left > 0) {
+        left -= 1;
         await route.abort("connectionfailed");
         return;
       }
       await isHere;
     }
+    const script = scripts.get(name)?.replace(/import\("\.\/engine-[^)]+\)/, (all) => {
+      return isKept ? `${all}.catch(() => undefined)` : all;
+    });
     const [body, contentType] =
-      name === "index.html" ? [HTML, "text/html"] : [scripts.get(name), "text/javascript"];
+      name === "index.html" ? [HTML, "text/html"] : [script, "text/javascript"];
     // A test can be over before the last one has come.
     await route.fulfill({ body: body ?? "", contentType }).catch(() => undefined);
   });
   await page.goto("/later/index.html");
   await page.waitForFunction(() => "app" in window);
-  return { asked: () => asked, letCome };
+  const comeBack = async (): Promise<void> => {
+    left = 0;
+    letCome();
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  };
+  return { asked: () => asked, letCome, comeBack };
 }
 const play = (page: Page, how: How = {}): Promise<void> =>
   page.evaluate((all) => (window as unknown as Shown).app.play(all), how);
@@ -192,11 +209,12 @@ for (const look of ["bones", "night"] as const) {
   });
 }
 
+const NEVER: Bad = { gone: Number.POSITIVE_INFINITY };
 test("a page goes on as HTML when that script never comes, and nothing runs for it any more", async ({
   page,
 }) => {
   await countIn(page);
-  const line = await open(page, Number.POSITIVE_INFINITY);
+  const line = await open(page, NEVER);
   await play(page);
   // It asks a few times more, and then an app hears of it, once.
   await expect.poll(() => failed(page)).toHaveLength(1);
@@ -214,8 +232,34 @@ test("a page goes on as HTML when that script never comes, and nothing runs for 
   await expect.poll(line.asked).toBeGreaterThan(asked);
 });
 
+test("when the line was gone for longer, the engine draws the page as soon as it's back", async ({
+  page,
+}) => {
+  const line = await open(page, NEVER);
+  await play(page);
+  await expect.poll(() => failed(page)).toHaveLength(1);
+  await dish(page, "Bread").getByRole("button", { name: "Me too" }).click();
+  await line.comeBack();
+  await takenOver(page);
+  expect(await drawn(page)).toEqual(["engine"]);
+  await expect(dish(page, "Bread")).toContainText("Bread9");
+  expect(await failed(page)).toHaveLength(1);
+});
+
+test("so it is when an app keeps to itself that the script hasn't come", async ({ page }) => {
+  const line = await open(page, { ...NEVER, isKept: true });
+  await play(page);
+  await expect.poll(line.asked).toBeGreaterThanOrEqual(5);
+  await useAll(page);
+  expect(line.asked()).toBeLessThanOrEqual(6);
+  expect(await failed(page)).toEqual([]);
+  await line.comeBack();
+  await takenOver(page);
+  expect(await drawn(page)).toEqual(["engine"]);
+});
+
 test("a line that is gone for a moment does no harm", async ({ page }) => {
-  const line = await open(page, 2);
+  const line = await open(page, { gone: 2 });
   line.letCome();
   await play(page);
   await takenOver(page);
