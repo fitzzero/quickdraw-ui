@@ -3,7 +3,7 @@
 import type { ChartOptions } from "#chart/given";
 import { isObject, type Part, rectOf } from "#engine/given";
 import type { Cell } from "#engine/page";
-import { hasBox } from "#engine/part";
+import { isInTheWay } from "#engine/part";
 import type { Rect } from "#engine/shape";
 import { calledIn, type OwnSketch } from "#engine/sketch";
 import type { SceneOptions } from "#scene/given";
@@ -92,7 +92,7 @@ export function coveredBy(page: Part, behind: OwnSketch | undefined): readonly C
       cell.at > 0 &&
       cell.box.over === undefined &&
       page.isThere[cell.at] &&
-      hasBox(page, cell) &&
+      isInTheWay(page, cell) &&
       sharedBy(rectOf(page, cell.at), room) > MOST,
   );
 }

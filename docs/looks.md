@@ -144,7 +144,7 @@ export const dinner = dress(Dinner, { ...evening, boxes: { Dish: { round: 16 } }
 - **`paper`** has the colors that belong to no box: `ink` for words, `hint` in an empty field, `ring` around what has the focus, `mark` over words that somebody marks, `shade` between a dialog and the page below it, `shadow` for all shadows, and `names` for the names of boxes. `depths` is the `fill` of boxes that say none themselves: the first color is for those right on the page, the next one for those inside of them. `depths: [0]` says that no box has one of its own. And it has [the colors for charts](#colors-for-charts).
 - **`kinds`** says how each kind of box looks: `screen`, `row`, `column`, `title`, `text`, `picture`, `button`, `link`, `field`, `toggle`, and `box` for a plain one.
 - **`many`** is for one of many: each row of a list.
-- **`placed`** is for a word that [code gives a place](code.md#words-in-a-sketch), such as the name of a line in a chart. Several of them often stand right below each other, so it's small, and has no edge.
+- **`placed`** is for a word that [code gives a place](code.md#words-in-a-sketch), such as the name of a line in a chart. Several of them often stand right below each other, so it's small, and has no edge. It can also lie on something in a strong color, such as the roof of a tower in [a scene](scenes.md). With the color of the page as its `fill`, and `cc` at the end of that, one can still read it there.
 - **`low`** is for what holds others inside of a low row, where there's little room.
 - **`inOver`** is for what is inside of something that lies on top.
 - **`over`** is for what lies on top: a dialog, a menu, a note.

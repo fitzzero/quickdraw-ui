@@ -1,6 +1,6 @@
 // What lies behind a page and can be used there. Nobody can press an element that lies below all others, so a hand gets to it through
 // the page: wherever no box lies in between. For the keys and for a screen reader, it has an element of its own.
-import { hasBox } from "#engine/part";
+import { isInTheWay } from "#engine/part";
 import type { Point } from "#engine/shape";
 import type { OwnSketch } from "#engine/sketch";
 import { groupOf } from "#twin/html";
@@ -88,8 +88,7 @@ export class Behind {
     for (let box: Element | null = target; box && box !== page; box = box.parentElement) {
       const { part, at = 0 } = twin.boxAt(box) ?? {};
       const cell = part?.list.cells[at];
-      // A word that code has placed belongs to what is drawn there, also when it has a fill.
-      if (box.matches(USED) || (part && cell && !cell.box.placed && hasBox(part, cell))) {
+      if (box.matches(USED) || (part && cell && isInTheWay(part, cell))) {
         return true;
       }
     }
