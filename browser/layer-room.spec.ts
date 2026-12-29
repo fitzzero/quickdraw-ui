@@ -219,3 +219,39 @@ test("a finger that rests on a box asks the same", async ({ page, browserName })
   expect(await board.kept()).not.toEqual(before);
   expect(board.errors).toEqual([]);
 });
+
+test("a finger that goes on while the page is busy doesn't rest", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  const board = await Board.with(page, TEXT);
+  const at = await board.spot("Hoard.Dragon", 0.2, 0.8);
+  const before = await board.kept();
+  // The page hears of the way only a while after a finger would have rested, as a browser tells it then.
+  await board.part("board").evaluate(
+    async (element, [[x, y], rests]) => {
+      const canvas = element.querySelector("canvas") as HTMLCanvasElement;
+      // There's no such finger, so nobody can hold on to it.
+      canvas.setPointerCapture = () => undefined;
+      const send = (name: string, by: number): boolean =>
+        canvas.dispatchEvent(
+          new PointerEvent(`pointer${name}`, {
+            ...{ pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true },
+            ...{ clientX: x, clientY: y + by, buttons: name === "up" ? 0 : 1 },
+          }),
+        );
+      const picture = (): Promise<unknown> => new Promise(requestAnimationFrame);
+      send("down", 0);
+      for (const start = performance.now(); performance.now() - start < rests + 100; ) {
+        // It's busy.
+      }
+      await picture();
+      await picture();
+      send("move", 160);
+      await picture();
+      send("up", 160);
+    },
+    [at, RESTS] as const,
+  );
+  await expect(board.part("popup")).toBeHidden();
+  expect(await board.kept()).not.toEqual(before);
+  expect(board.errors).toEqual([]);
+});

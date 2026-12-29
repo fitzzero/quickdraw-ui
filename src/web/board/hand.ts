@@ -13,6 +13,13 @@ import { Zoom } from "#web/board/zoom";
 
 /** So many milliseconds a finger rests before it asks for something. */
 const RESTS = 500;
+/**
+ * And so many pictures more. A page that was busy hasn't heard yet that the finger has long gone on, and a browser only says so
+ * with one of its next pictures. After two of them, 3 of 112 fingers in Chrome still got the menu, and after three none did.
+ */
+const LATE = 3;
+const after = (pictures: number, then: () => void): void =>
+  pictures === 0 ? then() : void requestAnimationFrame(() => after(pictures - 1, then));
 const farFrom = ([x, y]: Point, [toX, toY]: Point): number => Math.hypot(toX - x, toY - y);
 
 export class Hand {
@@ -34,8 +41,8 @@ export class Hand {
   private paused: Act | undefined;
   /** Where the right button went down. When it goes up right there, somebody asks for the menu. */
   private asked: Point | undefined;
-  /** A finger that rests asks for that as well. */
-  private rests = 0;
+  /** The press of a finger that hasn't gone anywhere since. After a while it rests, and asks for that as well. */
+  private resting: Press | undefined;
   /** Somebody has read that two fingers push the board. */
   private isTold = false;
   /** In the last picture, somebody looked from the side. */
@@ -140,7 +147,7 @@ export class Hand {
     const { act } = this.surface;
     act?.leave?.();
     [this.press, this.isHalf, this.paused, this.asked] = [undefined, false, undefined, undefined];
-    clearTimeout(this.rests);
+    this.resting = undefined;
     this.begin(undefined);
     return act !== undefined;
   }
@@ -214,7 +221,13 @@ export class Hand {
   /** Only a finger does that, and only one that would select something. */
   private rest(press: Press): void {
     if (press.reach === FINGER && press.tool.does === "select") {
-      this.rests = window.setTimeout(() => this.press === press && this.menu(press), RESTS);
+      this.resting = press;
+      const ask = (): void => {
+        if (this.resting === press) {
+          this.menu(press);
+        }
+      };
+      window.setTimeout(() => this.resting === press && after(LATE, ask), RESTS);
     }
   }
   /** The hand asks what one can do there. That was all of it, and one can let go now. */
@@ -250,7 +263,7 @@ export class Hand {
     }
     const isFar = press && farFrom(at, press.at) > press.reach.still;
     if (isFar) {
-      clearTimeout(this.rests);
+      this.resting = undefined;
     }
     if (press && !surface.act && isFar) {
       const act = pulled(press, at, surface, desk, () => this.pathAt(press));
@@ -321,7 +334,7 @@ export class Hand {
       return;
     }
     surface.isHeld = fingers.size > 0;
-    clearTimeout(this.rests);
+    this.resting = undefined;
     if (zoom.isPinching) {
       // The other finger mustn't draw when it goes up a bit later.
       if (fingers.size === 0) {
