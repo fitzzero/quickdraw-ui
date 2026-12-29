@@ -64,13 +64,15 @@ test("the next change gets a frame, whatever has failed in the last one", async 
   // The browser itself says no, for once, while the page takes the new words.
   await page.evaluate(() => {
     const { prototype } = CharacterData;
-    const all = Object.getOwnPropertyDescriptor(prototype, "data") as PropertyDescriptor;
-    Object.defineProperty(prototype, "data", {
-      ...all,
-      set() {
-        Object.defineProperty(prototype, "data", all);
-        throw new Error("For once, no");
-      },
+    const { get, set: write } = Object.getOwnPropertyDescriptor(
+      prototype,
+      "data",
+    ) as Required<PropertyDescriptor>;
+    const put = (next: (words: string) => void): object =>
+      Object.defineProperty(prototype, "data", { configurable: true, get, set: next });
+    put(() => {
+      put(write);
+      throw new Error("For once, no");
     });
   });
   await set(page, { boss: "Dan" });
