@@ -207,6 +207,30 @@ describe("two at once (section 5 table)", () => {
     expect(writeText(room.tree).trim()).toBe("Home: screen, 390 x 844\n  Head");
   });
 
+  it("gives a stroke back when it wants a name that a held box keeps, and the next one goes out", () => {
+    const text = "Home: screen, 390 x 844\n  Ask\n  Ask 2\n\nShop: screen, 390 x 844\n";
+    const room = new Room({ n: 0, text, beside: {} }, () => 0);
+    const ada = new Copy("p-ada", room.start());
+    room.hold({ box: "Home.Ask 2", does: "types" }, BEN, "p-ben");
+    // Over there, that name is free. But the box stays where it is, beside the other "Ask".
+    ada.make([
+      { do: "move", box: "Home.Ask 2", into: "Shop" },
+      { do: "rename", box: "Shop.Ask 2", name: "Ask" },
+    ]);
+    ada.make([{ do: "add", into: "Shop", box: { name: "Next" } }]);
+    const sent = ada.next() as Sent;
+    const { stroke, ...answer } = room.take(sent, ADA);
+    expect([stroke, answer.isTaken]).toEqual([undefined, undefined]);
+    expect(answer.wrong[0]).toBe("Ben is typing in Ask 2 right now");
+    ada.ack(sent.id, answer);
+    expect(writeText(ada.shown)).toBe(`${text}  Next\n`);
+    // Ben goes away and has drawn nothing. So nothing else ever comes, and nobody may wait for that.
+    room.leave("p-ben");
+    syncOne(ada, ADA, room, [ada]);
+    expect(writeText(room.tree)).toBe(`${text}  Next\n`);
+    expect(ada.mine).toEqual([]);
+  });
+
   it("lets go of a box when a page says nothing any more, by the clock of the room", () => {
     let now = 5000;
     const text = 'Home: screen, 390 x 844\n  "Save": button\n';

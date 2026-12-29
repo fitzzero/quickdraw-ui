@@ -434,6 +434,8 @@ describe("three pages with random delays", () => {
     for (const [seed, fewNames] of [
       [3, false],
       [4, true],
+      // Here, somebody wants a name that a held box keeps.
+      [23, false],
     ] as const) {
       const stats = runDelayedRounds(seed, RESTART_ROUNDS, fewNames, true);
       expect(stats.restarts).toBeGreaterThan(RESTART_ROUNDS * 2);
