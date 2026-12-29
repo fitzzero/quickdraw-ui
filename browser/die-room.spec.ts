@@ -12,6 +12,8 @@ test.use({ contextOptions: { reducedMotion: "reduce" }, viewport: DESK });
 
 /** The editor covers a part of the window, at the left or from below. What it's about is clear of that. */
 async function expectBeside(board: Board, path: string): Promise<void> {
+  // After a tap, a browser only says some pictures later that somebody has pressed the button.
+  await expect(board.part("layer")).toBeVisible();
   const { x, y, wide, high } = await board.where(path);
   const { x: left = 0, y: top = 0, width = 0 } = (await board.part("layer").boundingBox()) ?? {};
   expect(width).toBeGreaterThan(200);
@@ -252,6 +254,7 @@ test.describe("on a phone", () => {
     await tap(board.button("Everything about it"));
     await expectBeside(board, "Page.Foot.Save");
     await tap(board.part("layer").getByRole("button", { name: "Close" }));
+    await expect(board.part("layer")).toBeHidden();
     expect(await board.where("Page.Foot.Save")).toEqual(seen);
     // One finger turns the board from there, and two push it.
     const middle: Point = [PHONE.width / 2, 300];

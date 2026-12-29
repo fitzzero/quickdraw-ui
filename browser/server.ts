@@ -42,7 +42,9 @@ if (process.env["CI"] === undefined) {
 const read = (path: string): Uint8Array | undefined =>
   existsSync(path) && statSync(path).isFile() ? readFileSync(path) : undefined;
 
-createServer(({ url = "" }, response) => {
+// Some tests put all that a page shows into its address, and that can be far longer than what node takes by itself. It would
+// say 431 and hang up, and now and then a browser waits for ever after that.
+createServer({ maxHeaderSize: 1024 * 1024 }, ({ url = "" }, response) => {
   const { pathname } = new URL(url, "http://localhost");
   const path = join(DEMOS, pathname.endsWith("/") ? `${pathname}index.html` : pathname);
   const body = built.get(path) ?? read(path);

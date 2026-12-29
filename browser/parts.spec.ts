@@ -8,7 +8,7 @@ import { expectSame } from "./pictures";
 import { runApp } from "./run-app";
 import { add, DESK, PHONE, type Point } from "./several";
 import { Trying } from "./trying";
-import { enter, quiet } from "./waits";
+import { enter, PATIENT, quiet } from "./waits";
 
 const TEXT = `Home: screen, 390 x 844
   Bar: row
@@ -156,7 +156,8 @@ test("a finger does the same on a phone, and the question has room there", async
   const board = await Board.with(page, TEXT, PLACES, true);
   await board.look("Home");
   await board.down(await board.spot("Home.Card", 0.5, 0.85));
-  await expect(item(board, "Make a part")).toBeVisible();
+  // A finger of a test only rests after ten times as long.
+  await expect(item(board, "Make a part")).toBeVisible(PATIENT);
   await board.up();
   // One sees all of the menu at once, down to its last line.
   const [menu, last] = [
