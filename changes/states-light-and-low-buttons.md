@@ -1,5 +1,6 @@
 - **An app says in which light one sees its board.** With a switch for the night, give `openBoard` a `light: "day"` or `"night"`, and turn it with `board.setLight` while the board is open. A page that somebody tries goes along, and so does what a browser draws by itself, such as a scrollbar. Without it, the board goes with the device, as before.
 - **What nobody can use right now can lie lower,** in a look from `/solid`: `off: { rises: -3 }`. "Send" lies low while the field is empty, and with the first letter it comes up by itself.
+- **What stands out goes along to another look,** also from one look in `/solid` to the next. A box below the mouse, or one that lies low, jumped there by a few pixels, while all else glided.
 - **What needs two states at once has a picture, too,** in the lab, beside a part on the board, and in `statesAsText`: the words "The server is slow" stand below "loading, slow". Before, nobody saw them there.
 - **A part for a desk and the same one for a phone are one entry in the lab,** such as `Frame.Header` and `Frame phone.Header`. "Width" shows both, and either name finds it.
 - **The lab and the board say "states" on the screen,** as the docs and the addresses do: "9 states" and "States of the parts". A look is what dresses a whole app.
