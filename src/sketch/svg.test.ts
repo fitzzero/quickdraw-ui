@@ -1,5 +1,6 @@
 // What the pencil writes for a page without an engine. `browser/sketches-picture.spec.ts` compares how both look.
 import { expect, it } from "vitest";
+import type { Beam } from "#engine/lights";
 import type { Point } from "#engine/shape";
 import { SvgPencil } from "#sketch/svg";
 
@@ -160,6 +161,26 @@ it("lets a shadow hide what is below it, and light add to that", () => {
     // The shader makes this of all pieces together, wherever they meet.
     const wanted = 1 - 0.2 ** ((1 - (far / 14) ** 2) ** 2.5);
     expect(Math.abs(seenAt(far) - wanted), `${far}`).toBeLessThan(0.08);
+  }
+});
+
+it("takes a number beyond its range for the end of that, as the engine does", () => {
+  /** Without the names that a page can look up, because those are other ones each time. */
+  const written = (how: Partial<Beam>): string =>
+    drawn((pen) => {
+      pen.beam([20, 20], [20, 20], { ink: INK, thick: 12, glow: 15, ...how });
+      pen.beam([10, 30], [80, 10], { ink: INK, thick: 6, glow: 9, ...how });
+    }).replaceAll(/qd-k\d+/g, "name");
+  const flat = written({});
+  for (const [odd, end] of [
+    [{ deep: 7 }, { deep: 1 }],
+    [{ covers: 40 }, { covers: 1 }],
+  ]) {
+    expect(written(odd ?? {})).toBe(written(end ?? {}));
+    expect(written(odd ?? {})).not.toBe(flat);
+  }
+  for (const odd of [{ deep: -3 }, { deep: Number.NaN }, { covers: -2 }, { covers: Number.NaN }]) {
+    expect(written(odd)).toBe(flat);
   }
 });
 

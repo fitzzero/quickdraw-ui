@@ -172,13 +172,13 @@ export class SvgPencil implements Pencil {
   private body(
     run: readonly Point[],
     ends: readonly [Point, Point],
-    { ink, until = ink, thick = 1, deep = 0 }: Beam,
+    { ink, until = ink, thick = 1, ...more }: Beam,
     inkAt: (k: number) => Color,
   ): void {
     if (!(thick > 0)) {
       return;
     }
-    const half = thick / 2;
+    const [half, deep] = [thick / 2, within(more.deep)];
     const points = run.map(([x, y]): Point => [Number(x), Number(y)]);
     const light = (piece: Piece): string => this.gradient(...lightOn(piece, half, deep));
     const [first, ...others] = deep > 0 ? piecesOf(points, inkAt) : [];
@@ -346,6 +346,9 @@ const ROUND = { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "rou
 const whole = (ink: Color): Color => (ink | 255) >>> 0;
 /** What covers a bit of what is below it also adds a bit of light to that. Here, these are two shapes, one on top of the other. */
 function partsOf(covers: number): readonly (readonly [much: number, isLight: boolean])[] {
-  const all = [[covers, false] as const, [1 - covers, true] as const];
+  const own = within(covers);
+  const all = [[own, false] as const, [1 - own, true] as const];
   return all.filter(([much]) => much > 0);
 }
+/** An app can hand over any number. Beyond both ends, it's the end, as in the engine. */
+const within = (part = 0): number => (part > 0 ? Math.min(1, part) : 0);
