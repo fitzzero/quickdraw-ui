@@ -113,10 +113,6 @@ describe("links", () => {
   });
 });
 
-it("what changes once the package is on npm still fits", () => {
-  execFileSync("git", ["apply", "--check", "docs/releasing.md"]);
-});
-
 describe("the small app", () => {
   const FILES = ["drawing.ts", "main.ts", "index.html"];
   const [drawing = "", main = "", html = "", start = ""] = blocksIn(

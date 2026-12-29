@@ -70,7 +70,7 @@ In the order of the yearly State of CSS, HTML, JS and React surveys. No survey a
 - **A drawing is typed code, and a function gives it its data.** No TSX.
 - **A screen is rebuilt from its state for each frame in which something changed.** What stayed the same is copied.
 - **[quickdraw-starter](https://github.com/fitzzero/quickdraw-chat) is the first app that uses it.**
-- **npm comes last.** Until then an app pins a commit of this repository.
+- **npm gets JavaScript with types,** at each release. This repository stays TypeScript without a build.
 
 ## The road
 

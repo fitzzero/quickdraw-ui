@@ -1,0 +1,1 @@
+- **The package is on npm:** `npm install @fitzzero/quickdraw-ui`. It's JavaScript with types there, so Next.js needs no `transpilePackages`, and a server loads `/draw`, `/bones`, `/code` and `/board` without a bundler. From GitHub it's still TypeScript, as before.

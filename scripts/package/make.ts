@@ -68,9 +68,6 @@ export function makePackage(folder: string): Manifest {
     .filter((path) => path.startsWith("src/") && !isNeeded(path))
     .forEach((path) => rmSync(join(folder, path)));
 
-  // README.md says how one gets the package from GitHub, and docs/releasing.md has what it says once it's on npm.
-  const how = [`--directory=${folder}`, `--include=${folder}/README.md`];
-  execFileSync("git", ["apply", ...how, "docs/releasing.md"], { stdio: "inherit" });
   const readme = readFileSync(join(folder, "README.md"), "utf8");
   writeFileSync(
     join(folder, "README.md"),
