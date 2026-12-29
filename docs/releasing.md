@@ -31,7 +31,8 @@ This takes ten minutes, and it's for whoever owns `@fitzzero` on npm. It comes a
 **1. Make the package,** from a `main` in which nothing is changed:
 
 ```bash
-git switch main && git pull && git status --short
+git switch main && git pull
+git status --short   # has to say nothing
 bun install
 bun run package
 ```
@@ -60,7 +61,7 @@ git tag v0.3.0 && git push origin v0.3.0
 | Environment name     | Nothing                                                            |
 | Allowed actions      | Also `npm publish`. By itself, npm only allows `npm stage publish` |
 
-This line does the same: `npm trust github @fitzzero/quickdraw-ui --repo fitzzero/quickdraw-ui --file publish.yml --allow-publish`.
+With npm 11.15 or newer, this line does the same: `npm trust github @fitzzero/quickdraw-ui --repo fitzzero/quickdraw-ui --file publish.yml --allow-publish`.
 
 **4. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. [What changes on that day](#what-changes-on-that-day) is ready, and is reason enough for a release.
 
@@ -130,7 +131,7 @@ new file mode 100644
 diff --git a/docs/releasing.md b/docs/releasing.md
 --- a/docs/releasing.md
 +++ b/docs/releasing.md
-@@ -64,3 +64,3 @@ This line does the same: `npm trust github @fitzzero/quickdraw-ui --repo fitzzer
+@@ -65,3 +65,3 @@ With npm 11.15 or newer, this line does the same: `npm trust github @fitzzero/qu
 
 -**4. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. [What changes on that day](#what-changes-on-that-day) is ready, and is reason enough for a release.
 +**4. Release once more within two days.** npm drops the form when the workflow hasn't published anything by then. Any release will do.
