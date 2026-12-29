@@ -328,3 +328,51 @@ it("tells whoever writes a remark at once when the board is full, and not only o
   expect([page.notes.size, page.mine.length]).toEqual([49, 49]);
   expect(remark(50, 9_000).wrong).toEqual([]);
 });
+
+describe("a board that 2026.12.2 has stored", () => {
+  const text = `Checkout → Paid: screen, 400 x 300
+  Say “hi”: button "Say “hi” →"
+  “: text "x", only in a => b, only in ‘
+  Panel: over Say “hi”, only in a => b
+    Next →: link "Go on"
+    "→": button, below Next →
+
+Next → -> Say “hi”: says “hi” → there
+“ -> Panel
+`;
+  const start = { n: 1, text, beside: {}, runs: [[0, "a"]] as const };
+
+  it("comes back with the names that it had, also with an arrow or curly quotes in them", () => {
+    const room = new Room(start, () => 0);
+    expect(room.wrong).toEqual([]);
+    expect(room.start()).not.toHaveProperty("original");
+    const all = new Map(entries(room.tree).map(({ path, box }) => [path, box]));
+    const page = "Checkout → Paid";
+    expect([...all.keys()]).toEqual([
+      ...[page, `${page}.Say “hi”`, `${page}.“`],
+      ...[`${page}.Panel`, `${page}.Panel.Next →`, `${page}.Panel.→`],
+    ]);
+    expect(all.get(`${page}.Say “hi”`)?.words).toBe("Say “hi” →");
+    expect(all.get(`${page}.“`)).toMatchObject({ words: "x", onlyIn: ["a => b", "‘"] });
+    expect(all.get(`${page}.Panel`)).toMatchObject({ over: `${page}.Say “hi”`, onlyIn: "a => b" });
+    expect(all.get(`${page}.Panel.→`)).toMatchObject({
+      ...{ words: "→", near: [{ side: "below", to: `${page}.Panel.Next →` }] },
+    });
+    expect(room.tree.arrows).toEqual([
+      ...[
+        { from: `${page}.Panel.Next →`, to: `${page}.Say “hi”`, does: "says “hi” → there" },
+        { from: `${page}.“`, to: `${page}.Panel`, does: "" },
+      ],
+    ]);
+    expect(new Room(clone(room.start()), () => 0).tree).toEqual(room.tree);
+    // A page of this version can still have a server of that one.
+    expect(new Copy("a", start).shown).toEqual(room.tree);
+  });
+
+  it("isn't meant when somebody has written the text, because an arrow can be any of those signs", () => {
+    const byHand = { n: 0, text: "Home: screen\nShop: screen\nHome → Shop: buys\n", beside: {} };
+    expect(new Room(byHand, () => 0).tree.arrows).toEqual([
+      { from: "Home", to: "Shop", does: "buys" },
+    ]);
+  });
+});

@@ -70,6 +70,31 @@ export function saidAs(name: string): string {
 export const nameSaid = (said: string): string =>
   said.replaceAll(/"([^"]+)"(?:"")?/g, (all, held: string) => (SIGN.test(held) ? held : all));
 
+/** Something in straight quotes, or what stands between two of those. */
+const QUOTED = /"(?:[^"\\]|\\.)*"|[^"]+/g;
+/**
+ * A short text from before 0.3, which had those signs in its names without any quotes. But it always said an arrow as ` -> `. So
+ * every other sign outside of quotes belongs to a name. What an arrow does stays as it is.
+ */
+export const withOlderNames = (text: string): string =>
+  text
+    .split("\n")
+    .map((raw) => {
+      const line = raw.trimStart();
+      const [name = ""] = line.startsWith('"') ? [] : (/^[^:,]*/.exec(line) ?? []);
+      const about = line.slice(name.length);
+      const said = name
+        .split(" -> ")
+        .map((end) => saidAs(end))
+        .join(" -> ");
+      const facts = about.replaceAll(QUOTED, (one) =>
+        one.startsWith('"') ? one : one.replaceAll(SIGNS, (sign) => `"${sign}"`),
+      );
+      const indent = raw.slice(0, raw.length - line.length);
+      return `${indent}${said}${name.includes(" -> ") ? about : facts}`;
+    })
+    .join("\n");
+
 /** Nobody reads a longer one. */
 const MOST = 60;
 /** These words without what no name can have. That can leave nothing of them. */

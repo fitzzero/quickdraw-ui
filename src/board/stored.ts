@@ -3,7 +3,8 @@
 export { type Done, doneIn, doneSaid, keyOf } from "#board/ids";
 import { knownBeside, unknownBeside } from "#board/check";
 import type { Start } from "#board/wire";
-import { readText, type WrongLine, writeText } from "#bones/text";
+import { withOlderNames } from "#bones/names";
+import { type ReadLines, readText, type WrongLine, writeText } from "#bones/text";
 import type { Tree } from "#bones/tree";
 
 /**
@@ -74,6 +75,10 @@ export function shownOf(start: Start): Start {
     : own;
 }
 
+/** The drawing of a board. A room has always said `runs`, but `words` only since 0.3. So nobody has written an older text by hand. */
+export const treeIn = ({ text, words, runs }: Pick<Start, "text" | "words" | "runs">): ReadLines =>
+  readText(words === undefined && runs !== undefined ? withOlderNames(text) : text);
+
 /** What a room makes of a stored board. */
 export interface Read extends Pick<Start, "original"> {
   readonly tree: Tree;
@@ -86,7 +91,7 @@ export function readStored(start: Start): Read {
     throw new NewerBoard(start.words);
   }
   const { text, beside } = start;
-  const { tree, wrong: lines } = readText(text);
+  const { tree, wrong: lines } = treeIn(start);
   const wrong = [...unknownBeside(beside).map((what) => ({ line: 0, what })), ...lines];
   const original = wrong.length > 0 ? { text, beside } : start.original;
   return { tree, wrong, ...(original && { original }) };

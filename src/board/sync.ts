@@ -34,10 +34,10 @@ import {
   trackedOfDid,
   transportAt,
 } from "#board/transport";
+import { treeIn } from "#board/stored";
 import type { Answer, Beside, Sent, Start } from "#board/wire";
 import type { Change, Did } from "#bones/act";
 import { nameIn } from "#bones/address";
-import { readText } from "#bones/text";
 import { isSame, type Tree } from "#bones/tree";
 
 export const EMPTY_TREE: Tree = { boxes: [], arrows: [] };
@@ -46,7 +46,7 @@ export const AWAY_TOO_LONG =
 export const WENT_BACK =
   "The board went back to an earlier state, so this page's waiting changes were left out.";
 
-export const readStartTree = (start: Start): Tree => readText(start.text).tree;
+export const readStartTree = (start: Start): Tree => treeIn(start).tree;
 
 export function rememberIds(seen: Set<string>, ids: readonly string[] | undefined): void {
   for (const id of ids ?? []) {
