@@ -491,7 +491,10 @@ export function knownHand(hand: Hand): Hand {
 }
 const isKnownDoing = (does = ""): boolean => Object.hasOwn(HAND_DOES, does);
 
-/** What stands beside a stored drawing and would get lost, because this version doesn't know it. */
+/**
+ * What stands beside a stored drawing and would get lost, because this version doesn't know it. A step of a walk isn't among
+ * that: it stays in one piece, with all that it says.
+ */
 export const unknownBeside = ({ notes = [], ...others }: Beside): readonly string[] =>
   [
     unknownKey(others, BESIDE_KEYS, "beside"),

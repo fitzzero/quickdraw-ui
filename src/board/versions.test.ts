@@ -65,7 +65,10 @@ describe("what a room can't read although the number is right", () => {
   const byHand = board({
     text: `${BEGIN}  Badge: 30 wide, shines\nHome.Head -> Home.Nowhere\n`,
     beside: {
-      notes: [{ id: "r1", says: "Why?", on: "Home.Head", color: "red" }],
+      notes: [
+        { id: "r1", says: "Why?", on: "Home.Head", color: "red" },
+        { id: "w1", says: "Look", step: { n: 1, looks: ["Home"], glides: true } },
+      ],
       moods: ["calm"],
     } as unknown as Beside,
     words: KNOWS,
@@ -90,6 +93,7 @@ describe("what a room can't read although the number is right", () => {
       room = roomOf(clone(room.start()));
       // All that is in its text now can be read.
       expect(room.wrong).toEqual([]);
+      expect(room.notes.get("w1")?.step).toEqual({ n: 1, looks: ["Home"], glides: true });
     }
     expect(room.start().text).toContain("Foot");
     const { original: _seen, ...seen } = room.start();

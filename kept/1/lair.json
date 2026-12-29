@@ -1,0 +1,41 @@
+{
+  "start": {
+    "n": 0,
+    "text": "Lair: screen, 390 x 844\n  Bar: 64 high, row\n    \"Menu\": button\n    \"My hoard\": title, rest\n  Hoard: rest, scrolls\n    Gold: 120 high, 12 thick\n    Ruby: 120 high, 12 thick\n  Dragon: 3D model, 200 x 160, over Menu, in front of Gold, behind Ruby\n\nMap: screen, 390 x 844, 400 behind Lair, turned 30 left\n\nMenu -> Dragon: opens\n",
+    "words": 1,
+    "beside": { "places": {}, "notes": [] },
+    "since": 0,
+    "moved": [],
+    "done": [],
+    "runs": [[0, "yiv3qs"]]
+  },
+  "boxes": {
+    "Lair": { "kind": "screen", "wide": 390, "high": 844 },
+    "Lair.Bar": { "high": 64, "row": true },
+    "Lair.Bar.Menu": { "kind": "button", "words": "Menu" },
+    "Lair.Bar.My hoard": { "kind": "title", "rest": true, "words": "My hoard" },
+    "Lair.Hoard": { "rest": true, "scrolls": true },
+    "Lair.Hoard.Gold": { "high": 120, "thick": 12 },
+    "Lair.Hoard.Ruby": { "high": 120, "thick": 12 },
+    "Lair.Dragon": {
+      "kind": "model",
+      "wide": 200,
+      "high": 160,
+      "over": "Lair.Bar.Menu",
+      "near": [
+        { "side": "in front of", "to": "Lair.Hoard.Gold" },
+        { "side": "behind", "to": "Lair.Hoard.Ruby" }
+      ]
+    },
+    "Map": {
+      "kind": "screen",
+      "wide": 390,
+      "high": 844,
+      "near": [{ "side": "behind", "to": "Lair", "by": 400 }],
+      "turned": 30
+    }
+  },
+  "arrows": [{ "from": "Lair.Bar.Menu", "to": "Lair.Dragon", "does": "opens" }],
+  "pins": [],
+  "strokes": []
+}

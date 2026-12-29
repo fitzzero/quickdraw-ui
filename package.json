@@ -70,6 +70,7 @@
     "look": "bun scripts/look.ts",
     "pictures": "bun scripts/pictures.ts",
     "changes": "node scripts/changes.ts",
+    "keep": "bun scripts/keep.ts",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run size && bun run site && bun run package",
     "postprepare": "husky && conveyor-skills link"
   },
