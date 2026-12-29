@@ -29,6 +29,17 @@ export class Sheets {
     return this.by === this.letters.by;
   }
   /**
+   * Whether this page only needs other colors and sizes for another skin. With letters of another size, others of its boxes
+   * scroll, and what is in those stands one step further in. And a build has written it for the usual ones.
+   */
+  keeps({ skin: now }: Page, skin: Skin): boolean {
+    return this.isInSize && (now.larger ?? 1) === (skin.larger ?? 1) * this.by;
+  }
+  /** These are for nobody any more. So the page is written anew with the next state that it shows. */
+  drop(): void {
+    this.by = 0;
+  }
+  /**
    * The page in the side of the skin that the browser takes right now, and for the letters of these sheets. `by` is for
    * whoever is about to write others.
    */

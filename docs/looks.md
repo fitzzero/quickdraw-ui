@@ -286,7 +286,7 @@ const Right: OwnLook = { ...Left, turned: { left: 9 } };
 
 ## Change it while the page is open
 
-`page.wear(evening)` puts another skin on an open page. From one look to another, that takes 300 ms, and nothing jumps. What somebody has typed and opened stays, and so does the place they have scrolled to. Whoever wants less motion gets it at once.
+`page.wear(evening)` puts another skin on an open page. From one look to another, that takes 300 ms, and nothing jumps. What somebody has typed and opened stays, and so does the place they have scrolled to. Whoever wants less motion gets it at once. So does everybody when the letters get another size, as with `page.wear(larger(evening, 1.5))`.
 
 `page.show(next, { skin })` brings another look along with the next page, in the same picture.
 

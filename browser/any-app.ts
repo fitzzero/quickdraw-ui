@@ -31,11 +31,16 @@ export interface App {
   readonly show: (asked: Asked) => void;
   /** Writes it as a build does, long before any code comes, and then lets the code come. */
   readonly write: (asked: Asked) => void;
-  readonly play: (isDrawn?: boolean) => void;
+  /** Lets the code come to what is written there. `by` is for letters so many times as large. */
+  readonly play: (isDrawn?: boolean, by?: number) => void;
   /** The code goes, and the page stays. */
   readonly close: () => void;
-  /** Puts on the bones with the names of all boxes. */
-  readonly wear: () => void;
+  /** Nothing is left of the page before, not even its style sheets, and there is this much room for the next one. */
+  readonly clear: (size: Sized) => void;
+  /** Where each box stands that somebody sees, to a tenth of a pixel. */
+  readonly places: () => readonly string[];
+  /** Puts on the bones with the names of all boxes, or the skin of now with letters so many times as large. */
+  readonly wear: (by?: number) => void;
   /** What has too little room there. */
   readonly room: () => readonly string[];
   /** Which boxes the engine puts elsewhere than the browser, with letters so many times as large, and how many there are. */
@@ -81,11 +86,26 @@ const app: App = {
     root.className = "qd";
     root.innerHTML = body;
   },
-  play: (isDrawn = false) => {
-    playing = shown && play(root, shown, { skin, isPlain: !isDrawn });
+  play: (isDrawn = false, by = 1) => {
+    playing = shown && play(root, shown, { skin: larger(skin, by), isPlain: !isDrawn });
   },
   close: () => playing?.close(),
-  wear: () => playing?.wear(bones),
+  clear: ({ wide, high }) => {
+    playing?.close();
+    playing = undefined;
+    for (const sheet of document.querySelectorAll("style[data-qd]")) {
+      sheet.remove();
+    }
+    root.replaceChildren();
+    Object.assign(root.style, { width: `${wide}px`, height: `${high}px` });
+  },
+  places: () =>
+    [...root.querySelectorAll("[class^=b]")].flatMap((one) => {
+      const { x, y, width, height } = one.getBoundingClientRect();
+      const sizes = [x, y, width, height].map((size) => Math.round(size * 10) / 10);
+      return one.checkVisibility() ? [`${one.className}: ${sizes.join(" ")}`] : [];
+    }),
+  wear: (by) => playing?.wear(by === undefined ? bones : larger(skin, by)),
   room: () => (shown ? findRoom(root, namesOn(tree, shown.screen, skin)) : []),
   compare: ({ screen, picked = {} }, { wide, high }, by) => {
     const { boxes, differences } = new Comparison(place, larger(skin, by)).of(

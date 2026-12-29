@@ -91,29 +91,39 @@ for (const look of LOOKS) {
   });
 }
 
-test("letters change while the page is open, and nothing else begins anew", async ({ page }) => {
-  const all = await open(page);
-  const chat = all.find(({ screen }) => screen === "One chat phone");
-  if (!chat) {
-    throw new Error("the drawing has no chat");
-  }
-  await show(page, chat, true);
-  await expect(page.locator("#app canvas")).toBeVisible();
-  const before = await sizes(page);
-  const field = page.getByRole("textbox", { name: "Type a message..." });
-  await field.fill("Low tide");
-  await field.evaluate((one) => Object.assign(window, { field: one }));
-  await setLetters(page, USUAL * 2);
-  await expect.poll(() => sizes(page)).toEqual(before.map((size) => size * 2));
-  // It's the same field, with the focus and all that somebody has typed.
-  await expect(field).toBeFocused();
-  await expect(field).toHaveValue("Low tide");
-  expect(
-    await field.evaluate((one) => (window as unknown as { field: Element }).field === one),
-  ).toBe(true);
-  await setLetters(page, USUAL);
-  await expect.poll(() => sizes(page)).toEqual(before);
-});
+/** Somebody sets them in their browser, or the app has a setting of its own for that. */
+const WAYS: Readonly<Record<string, (page: Page, by: number) => Promise<void>>> = {
+  somebody: (page, by) => setLetters(page, USUAL * by),
+  "the app": (page, by) =>
+    page.evaluate((times) => (window as unknown as Shown).app.wear(times), by),
+};
+for (const [who, change] of Object.entries(WAYS)) {
+  test(`${who} changes the letters while the page is open, and nothing else begins anew`, async ({
+    page,
+  }) => {
+    const all = await open(page);
+    const chat = all.find(({ screen }) => screen === "One chat phone");
+    if (!chat) {
+      throw new Error("the drawing has no chat");
+    }
+    await show(page, chat, true);
+    await expect(page.locator("#app canvas")).toBeVisible();
+    const before = await sizes(page);
+    const field = page.getByRole("textbox", { name: "Type a message..." });
+    await field.fill("Low tide");
+    await field.evaluate((one) => Object.assign(window, { field: one }));
+    await change(page, 2);
+    await expect.poll(() => sizes(page)).toEqual(before.map((size) => size * 2));
+    // It's the same field, with the focus and all that somebody has typed.
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("Low tide");
+    expect(
+      await field.evaluate((one) => (window as unknown as { field: Element }).field === one),
+    ).toBe(true);
+    await change(page, 1);
+    await expect.poll(() => sizes(page)).toEqual(before);
+  });
+}
 
 test("a page that was closed comes back in the letters that somebody wants by then", async ({
   page,
