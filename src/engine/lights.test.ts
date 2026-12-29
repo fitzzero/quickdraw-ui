@@ -1,7 +1,18 @@
 // What a beam, a sheet and a line are made of. `browser/light.spec.ts` shows how they look.
 import { expect, it } from "vitest";
 import { Lights } from "#engine/lights";
-import { BEAM, BOX, LINK, MORE, type Point, runAt, SHAPE, type Shapes, SHEET } from "#engine/shape";
+import {
+  BEAM,
+  BOX,
+  GLOW,
+  LINK,
+  MORE,
+  type Point,
+  runAt,
+  SHAPE,
+  type Shapes,
+  SHEET,
+} from "#engine/shape";
 
 const [INK, OTHER] = [0x336699ff, 0x99663380];
 const kindsOf = ({ words, count }: Shapes): readonly number[] =>
@@ -26,7 +37,7 @@ const LINE: readonly Point[] = [
 it("draws the light of a beam first, and then the beam itself", () => {
   const shapes = new Lights(1);
   shapes.beam([1, 2], [30, 40], { ink: INK, until: OTHER, thick: 1.5, glow: 9 });
-  expect(kindsOf(shapes)).toEqual([BEAM, BEAM]);
+  expect(kindsOf(shapes)).toEqual([GLOW, BEAM]);
   for (const shape of [0, 1]) {
     expect(pointsOf(shapes, shape)).toEqual([1, 2, 30, 40]);
   }
@@ -45,7 +56,30 @@ it("draws the light of a beam first, and then the beam itself", () => {
   onlyLight.beam([1, 2], [1, 2], { ink: INK, thick: 0, glow: 5000, shine: 1 });
   expect([kindsOf(bare), halvesOf(bare, 0)]).toEqual([[BEAM], [16, 0]]);
   // It can't shine further than there is room for in its number.
-  expect([kindsOf(onlyLight), halvesOf(onlyLight, 0)]).toEqual([[BEAM], [0, 0x7fff]]);
+  expect([kindsOf(onlyLight), halvesOf(onlyLight, 0)]).toEqual([[GLOW], [0, 0x7fff]]);
+});
+
+it("says beside how thick a beam or a line is how round that is, and never of its light", () => {
+  const shapes = new Lights();
+  shapes.beam([1, 2], [30, 40], { ink: INK, thick: 8, glow: 9, deep: 1 });
+  shapes.line(LINE.slice(0, 2), { ink: INK, thick: 8, deep: 0.5 });
+  expect(kindsOf(shapes)).toEqual([GLOW, BEAM, LINK, MORE]);
+  expect([0, 1, 2, 3].map((k) => halvesOf(shapes, k))).toEqual([
+    [0, 9 * 16],
+    [8 * 16, 255],
+    [8 * 16, 128],
+    [8 * 16, 128],
+  ]);
+  // Whatever somebody writes there, it's flat or round.
+  const odd = new Lights();
+  for (const deep of [undefined, 0, -3, 7]) {
+    odd.beam([1, 2], [1, 2], { ink: INK, thick: 8, ...(deep !== undefined && { deep }) });
+  }
+  expect([0, 1, 2, 3].map((k) => halvesOf(odd, k)[1])).toEqual([0, 0, 0, 255]);
+  // Nobody sees something so thin, however round it is.
+  odd.clear();
+  odd.beam([1, 2], [30, 40], { ink: INK, thick: 0.01, deep: 1 });
+  expect(odd.count).toBe(0);
 });
 
 it("tells each piece of a line the points before and after it", () => {
@@ -99,11 +133,11 @@ it("takes only as many pieces of light as one sees, and ends them where the line
   const straight = Array.from({ length: 100 }, (_, k): Point => [k, 5]);
   shapes.line(straight, { ink: INK, glow: 10 });
   const kinds = kindsOf(shapes);
-  expect(kinds.filter((kind) => kind === BEAM)).toHaveLength(1);
+  expect(kinds.filter((kind) => kind === GLOW)).toHaveLength(1);
   expect(kinds.filter((kind) => kind === LINK)).toHaveLength(99);
   const onlyLight = new Lights();
   onlyLight.line(straight, { ink: INK, thick: 0, glow: 10 });
-  expect(kindsOf(onlyLight)).toEqual([BEAM]);
+  expect(kindsOf(onlyLight)).toEqual([GLOW]);
   // The top bit says that it's a piece of a longer one.
   expect([pointsOf(shapes, 0), halvesOf(shapes, 0)]).toEqual([
     [0, 5, 99, 5],

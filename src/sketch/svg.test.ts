@@ -61,9 +61,38 @@ it("ends a line at a gap, and leaves a dot where a point stands alone", () => {
   ];
   const html = drawn((pen) => pen.line(points, { ink: INK, thick: 3 }));
   expect(html).toContain('d="M0 1L5 9.12"');
-  expect(html).toContain('d="M20 3L20 3"');
+  expect(html).toContain('<circle cx="20" cy="3" r="1.5" fill="#336699ff">');
   expect(html).toContain('d="M30 3L40 3"');
-  expect(count(html, "<path")).toBe(3);
+  expect(count(html, "<path")).toBe(2);
+});
+
+it("shows all pieces of a body through the one line that they make", () => {
+  const bend: readonly Point[] = [
+    [10, 10],
+    [50, 30],
+    [90, 10],
+  ];
+  const seen = 0x33669980;
+  const html = drawn((pen) => pen.line(bend, { ink: seen, thick: 8, deep: 1 }));
+  const [, line = ""] = /<mask[^>]*>(.*?)<\/mask>/.exec(html) ?? [];
+  expect(line).toContain('d="M10 10L50 30L90 10"');
+  // Only the line knows that one sees through all of it, so nobody sees a piece twice where it lies on another one.
+  expect(line).toContain('stroke="#ffffff80"');
+  const stops = [...html.matchAll(/stop-color="#(\w+)"/g)].map(([, ink = ""]) => ink.slice(6));
+  expect([stops.length, new Set(stops)]).toEqual([2 * 13, new Set(["ff"])]);
+  // A straight one, and a ball, need nothing of that.
+  const plain = drawn((pen) => {
+    pen.beam([10, 10], [90, 10], { ink: seen, thick: 8, deep: 1 });
+    pen.beam([10, 30], [10, 30], { ink: seen, thick: 8, deep: 1 });
+  });
+  expect([count(plain, "<mask"), count(plain, "<linear"), count(plain, "<radial")]).toEqual([
+    ...[0, 1, 1],
+  ]);
+  // Flat ones look as they always did.
+  const flat = (deep?: number): string =>
+    drawn((pen) => pen.line(bend, { ink: INK, thick: 8, ...(deep !== undefined && { deep }) }));
+  expect(flat(0)).toBe(flat());
+  expect(flat()).not.toContain("Gradient");
 });
 
 it("gives each gradient a name of its own, also in two drawings on one page", () => {

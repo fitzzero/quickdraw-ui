@@ -5,8 +5,9 @@ import type { Beam, LightSheet } from "#engine/lights";
 import { runsOf } from "#engine/points";
 import type { Point, Rect } from "#engine/shape";
 import type { SketchRoom } from "#engine/sketch";
+import { cornersOf, type Gradient, lightOn, type Piece, piecesOf, type Stop } from "#sketch/body";
 import type { Flat, Pencil, Points } from "#sketch/pencil";
-import { faded, seenOf } from "#skin/mix";
+import { faded, mixColor, seenOf } from "#skin/mix";
 import type { Color } from "#skin/skin";
 import { css } from "#twin/color";
 import { clean, DEEP } from "#twin/html";
@@ -106,26 +107,33 @@ export class SvgPencil implements Pencil {
     });
   }
   beam(from: Point, to: Point, beam: Beam): void {
+    const { ink, until = ink } = beam;
     this.way([from, to], [from, to], beam, 2);
+    this.body([from, to], [from, to], beam, (k) => (k === 0 ? ink : until));
   }
   line(points: Points, beam: Beam): void {
+    const { ink, until = ink } = beam;
     const runs = runsOf(points);
     const all = runs.flatMap(([, run]) => run);
     const [first, last] = [all[0], all.at(-1)];
     if (first && last) {
       // The light of a whole line falls off a bit quicker than that of a point.
-      for (const [, run] of runs) {
+      for (const [from, run] of runs) {
         this.way(run, [first, last], beam, run.length > 1 ? 2.5 : 2);
+        this.body(run, [first, last], beam, (k) =>
+          mixColor(ink, until, (from + k) / Math.max(1, points.length - 1)),
+        );
       }
     }
   }
+  /** What shines around a line. */
   private way(
     run: readonly Point[],
     ends: readonly [Point, Point],
     beam: Beam,
     falls: number,
   ): void {
-    const { ink, until = ink, thick = 1, glow = 0, shine = 0.5 } = beam;
+    const { ink, until = ink, glow = 0, shine = 0.5 } = beam;
     const [first = ends[0]] = run;
     if (glow > 0 && run.every((point) => isSamePoint(point, first))) {
       this.dot(first, ink, glow, shine);
@@ -138,12 +146,47 @@ export class SvgPencil implements Pencil {
       const inside = rings.map((ring) => `<use${ring}/>`).join("");
       this.put("g", { ...ROUND, stroke }, inside, true);
     }
-    if (thick > 0) {
-      const stroke = this.along(ends, ink, until);
-      // Without a second point, a browser draws no dot.
-      const d = run.length > 1 ? wayAlong(run) : wayAlong([first, first]);
-      this.put("path", { d, ...ROUND, stroke, "stroke-width": Number(thick) });
+  }
+  /** The line itself, flat or round. */
+  private body(
+    run: readonly Point[],
+    ends: readonly [Point, Point],
+    { ink, until = ink, thick = 1, deep = 0 }: Beam,
+    inkAt: (k: number) => Color,
+  ): void {
+    if (!(thick > 0)) {
+      return;
     }
+    const half = thick / 2;
+    const points = run.map(([x, y]): Point => [Number(x), Number(y)]);
+    const light = (piece: Piece): string => this.gradient(...lightOn(piece, half, deep));
+    const [first, ...others] = deep > 0 ? piecesOf(points, inkAt) : [];
+    const [[cx, cy] = [0, 0]] = points;
+    if (points.every((point) => isSamePoint(point, [cx, cy]))) {
+      // As a line without any length, Safari would lay both of its round ends on each other. One sees that when it's see-through.
+      this.put("circle", { cx, cy, r: half, fill: first ? light(first) : css(inkAt(0)) });
+      return;
+    }
+    const line = { d: wayAlong(points), ...ROUND, "stroke-width": Number(thick) };
+    if (!first || (others.length === 0 && ink === until)) {
+      const stroke = first ? light(first) : this.along(ends, ink, until);
+      this.put("path", { ...line, stroke });
+      return;
+    }
+    // One sees all of its pieces only through the one line that they make. So nobody sees where two of them meet, also not where
+    // a body is a bit see-through.
+    const id = nameNext();
+    const stroke = this.along(ends, ink | WHITE, until | WHITE);
+    const all = { maskUnits: "userSpaceOnUse", x: 0, y: 0, width: "100%", height: "100%" };
+    this.defs.push(`<mask${written({ id, ...all })}><path${written({ ...line, stroke })}/></mask>`);
+    const pieces = [first, ...others].map((one) => ({ ...one, ink: (one.ink | 255) >>> 0 }));
+    const corners = cornersOf(pieces, half + 1);
+    const inside = pieces.map((piece, k) => {
+      const d = `${wayAlong(corners[k] ?? [])}Z`;
+      return `<path${written({ d, fill: light(piece) })}/>`;
+    });
+    // Neighbors end on the same line. With soft sides, one would see through there.
+    this.put("g", { mask: `url(#${id})`, "shape-rendering": "crispEdges" }, inside.join(""));
   }
   /** A point of light. */
   private dot([cx, cy]: Point, ink: Color, glow: number, shine: number): void {
@@ -229,11 +272,7 @@ export class SvgPencil implements Pencil {
       [1, until],
     ]);
   }
-  private gradient(
-    sort: string,
-    about: Parameters<typeof written>[0],
-    stops: readonly Stop[],
-  ): string {
+  private gradient(...[sort, about, stops]: Gradient): string {
     const id = nameNext();
     const inside = stops.map(
       ([offset, ink]) => `<stop${written({ offset, "stop-color": css(ink) })}/>`,
@@ -272,7 +311,8 @@ export class SvgPencil implements Pencil {
     return all.join("");
   }
 }
-type Stop = readonly [offset: number, ink: Color];
+/** With this, only how much one sees of a color is left of it. */
+const WHITE = 0xffffff00;
 const ROUND = { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" };
 /**
  * Light gets weaker further away. Here, that's one line on top of the other, each a bit thinner than the one before. What
