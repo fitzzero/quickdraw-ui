@@ -21,7 +21,7 @@ export class Picture {
   private last: Composed | undefined;
   private compose(asked: Asked, { wide, high, paper, passing, ...asks }: Room): Now {
     const { given, view } = asked;
-    const edges = edgesFor(given, view, asks);
+    const edges = edgesFor(given, view, { ...asks, wide });
     const now = { ...asked, size: { wide, high }, edges, paper, passing };
     this.last = compose(now, this.sides);
     return now;

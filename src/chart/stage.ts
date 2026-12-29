@@ -1,5 +1,6 @@
 // What a chart is in space, and from where one looks at it. All of its sizes go with how wide it is. So a small one looks like a
 // large one, and from the front, a pixel of it is a pixel of the page.
+import type { Id } from "#engine/list";
 import type { Point, Rect, Spot } from "#engine/shape";
 import { cameraOf, type Eye, eyeBetween, seenAt } from "#scene/eye";
 
@@ -10,6 +11,16 @@ export interface Edges {
   readonly right: number;
   readonly top: number;
   readonly bottom: number;
+  /** The scale stands beside the wall in its depth, and takes so much there. */
+  readonly wall: number;
+  /** Half of the first and of the last time stands beside the chart. */
+  readonly half: number;
+}
+/** The room for the words of a chart, and which of them have some. */
+export interface Around extends Edges {
+  /** The lanes whose names stand beside them. */
+  readonly named: ReadonlySet<Id>;
+  readonly hasScale: boolean;
 }
 export interface Stage {
   /** From the first moment that one sees to the last one. */
@@ -39,9 +50,10 @@ const [TOP, OVER] = [1.058, 4];
 
 export function stageFor(
   { wide, high }: Size,
-  { left, right, top, bottom }: Edges,
+  edges: Edges,
   { count, isSum }: { readonly count: number; readonly isSum: boolean },
 ): Stage {
+  const { left, right, top, bottom } = edges;
   const [across, up] = [Math.max(40, wide - left - right), Math.max(20, high - top - bottom)];
   const [gap, whole] = GAPS[isSum ? "sum" : "other"];
   const sizes = {
@@ -60,7 +72,7 @@ export function stageFor(
     ...{ turn: TURN, above: ABOVE, far: FAR * across, lens: FAR * across },
     ...{ at: [0, sizes.tall / 2, back / 2], middle: [wide / 2, high / 2] },
   };
-  const corners = cornersOf(sizes, back, { left, right, top, bottom });
+  const corners = cornersOf(sizes, back, edges);
   return { ...sizes, front, deep: fitted(start, corners, { wide, high }) };
 }
 
@@ -69,26 +81,30 @@ type Corner = readonly [at: Spot, edges: Partial<Edges>];
 function cornersOf(
   { wide, tall, edge }: Pick<Stage, "wide" | "tall" | "edge">,
   back: number,
-  { right, top, bottom }: Edges,
+  { right, top, bottom, wall, half }: Edges,
 ): readonly Corner[] {
   const [start, end, above] = [-wide / 2, wide / 2, tall * TOP];
   return [
     // The times stand below the floor, and the moment above the plane, which can be anywhere.
-    [[start, 0, -edge], { bottom, left: right / 4 }],
-    [[end, 0, -edge], { bottom, right: right / 4 }],
-    [[start, above, -edge], { top, left: right / 4 }],
+    [[start, 0, -edge], { bottom, left: half }],
+    [[end, 0, -edge], { bottom, right: half }],
+    [[start, above, -edge], { top, left: half }],
     [[end, above, -edge], { top }],
     // Each lane has its name at its end, and the scale stands at the end of the wall.
     [[end, 0, 0], { right }],
-    [[end, tall, back], { right: right * 0.8, top: top / 2 }],
+    [[end, tall, back], { right: wall, top: top / 2 }],
     [[start, tall, back], { top: top / 2 }],
     [[start, 0, back], {}],
   ];
 }
 /** What all of them take on the page, with the words beside them or without those. */
-function boundsOf(eye: Eye, corners: readonly Corner[], hasWords: boolean): Edges {
+function boundsOf(
+  eye: Eye,
+  corners: readonly Corner[],
+  hasWords: boolean,
+): Pick<Edges, "left" | "right" | "top" | "bottom"> {
   const camera = cameraOf(eye);
-  const all = corners.map(([spot, edges]): Edges => {
+  const all = corners.map(([spot, edges]) => {
     const [x, y] = seenAt(camera, spot);
     const { left = 0, right = 0, top = 0, bottom = 0 } = hasWords ? edges : {};
     return { left: x - left, right: x + right, top: y - top, bottom: y + bottom };

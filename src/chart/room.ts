@@ -2,7 +2,7 @@
 // to its place.
 import type { Composed, Now } from "#chart/compose";
 import { type Given, levelsOf, type Tick, timesOf, type View } from "#chart/given";
-import type { Edges, Size } from "#chart/stage";
+import type { Around, Size } from "#chart/stage";
 import { type Asked, type Label, marksFor, namesFor } from "#chart/words";
 import type { Id } from "#engine/list";
 import type { Room } from "#engine/sketch";
@@ -32,33 +32,40 @@ function sizesIn(
 ): (box: Label["box"], id: Id) => Size | undefined {
   return (box, id) => sizeOf(words[box] ?? NAMES[box], id);
 }
-/** So much room is there at least between a word and the edge of the chart. */
-const EDGE = 4;
-export function edgesFor(given: Given, view: View, room: Asks): Edges {
+/** So much room is there at least between a word and the edge of the chart, and so much a name needs beside its line. */
+const [EDGE, BESIDE] = [4, 18];
+/** So much of its width belongs to the chart itself. With large letters on a phone, its words would take all of it. */
+const OWN = 0.5;
+/** Where there's no room for all words, the names that are too long give way first, and the scale after them. */
+export function edgesFor(given: Given, view: View, room: Asks & Pick<Room, "wide">): Around {
   if (given.isSmall) {
-    return { left: 0, right: 5, top: 6, bottom: 1 };
+    const none = { wall: 0, half: 0, named: new Set<Id>(), hasScale: false };
+    return { left: 0, right: 5, top: 6, bottom: 1, ...none };
   }
   const known = sizesIn(given, room);
-  const largest = (
-    box: Label["box"],
-    all: readonly { readonly id: Id; readonly says: string }[],
-  ): Size => {
-    const sizes = all.flatMap(({ id, says }) => [guessed(says), known(box, id) ?? []].flat());
+  const sizeOf = (box: Label["box"], id: Id, says: string): Size => {
+    const [one, other = one] = [guessed(says), known(box, id)];
+    return { wide: Math.max(one.wide, other.wide), high: Math.max(one.high, other.high) };
+  };
+  const largest = (all: readonly Pick<Tick, "id" | "says">[]): Size => {
+    const sizes = all.map(({ id, says }) => sizeOf("mark", id, says));
     return {
       wide: Math.max(0, ...sizes.map(({ wide }) => wide)),
       high: Math.max(LINE, ...sizes.map(({ high }) => high)),
     };
   };
-  const names = largest(
-    "lane",
-    given.lanes.map(({ id, name }) => ({ id, says: shortened(name) })),
-  );
-  const [levels, times] = [largest("mark", levelsOf(given)), largest("mark", timesOf(given, view))];
+  const [levels, times] = [largest(levelsOf(given)), largest(timesOf(given, view))];
+  const [scale, half, most] = [levels.wide + 10 + EDGE, times.wide / 2 + EDGE, room.wide * OWN];
+  // Half of the last time stands on the other side, whatever else there is.
+  const hasScale = Math.max(scale, half) + half <= most;
+  const left = hasScale ? Math.max(scale, half) : half;
+  const names = given.lanes
+    .map(({ id, name }) => ({ id, wide: sizeOf("lane", id, shortened(name)).wide + BESIDE + EDGE }))
+    .filter(({ wide }) => left + wide <= most);
   return {
-    left: Math.max(levels.wide + 10, times.wide / 2) + EDGE,
-    right: names.wide + 18 + EDGE,
-    top: times.high + 9 + EDGE,
-    bottom: times.high + 6 + EDGE,
+    ...{ left, right: Math.max(half, ...names.map(({ wide }) => wide)) },
+    ...{ top: times.high + 9 + EDGE, bottom: times.high + 6 + EDGE },
+    ...{ wall: hasScale ? scale : 0, half, hasScale, named: new Set(names.map(({ id }) => id)) },
   };
 }
 /** Beside a lane there's only so much room for its name. */
@@ -82,8 +89,12 @@ export function placeWords(
     return [];
   }
   const [known, times, levels] = [sizesIn(given, room), timesOf(given, view), levelsOf(given)];
-  const all = new Map<Id, string>([...times, ...levels].map(({ id, says }) => [id, says]));
-  const sizeOf: Asked["sizeOf"] = (box, id) => known(box, id) ?? guessed(all.get(id) ?? "00:00");
+  const all = {
+    mark: new Map([...times, ...levels].map(({ id, says }): [Id, string] => [id, says])),
+    lane: new Map(given.lanes.map(({ id, name }): [Id, string] => [id, shortened(name)])),
+  };
+  const sizeOf: Asked["sizeOf"] = (box, id) =>
+    known(box, id) ?? guessed(all[box].get(id) ?? "00:00");
   const [from, to] = scene.side.lines.window;
   const shown = scene.side.given;
   const placed = times.flatMap((tick): readonly Tick[] => {

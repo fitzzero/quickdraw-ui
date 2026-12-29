@@ -70,6 +70,14 @@ What comes back is what [a picture of the drawing](code.md#what-code-draws-by-it
 - **`reads`** is what was measured at the moment that somebody reads: `says` is the time, `lanes` has each lane with its `value` and that in words, and `sum` is all of them together.
 - **`turn`** is for a button that turns the chart to its front, and back.
 
+### What its numbers can be
+
+- **A chart is for amounts from 0 up.** What is below 0 is drawn as 0. `reads` still says the real number and counts it in, and [`watch`](code.md#while-you-develop) names the lane.
+- **Whatever isn't a number is a gap,** such as `NaN`, and not only `null`.
+- **A lane that has new values has a new array:** `of: [...lane.of, value]`. A chart doesn't look again into one that it knows. So with `lane.of.push(value)`, its line stays as it was.
+- **`from` counts from a midnight,** or the times below stand at odd moments, such as 01:00, 04:00 and 07:00 instead of 00:00, 03:00 and 06:00. What an app has as a date gets there by the midnight of its own first day: `(first.getTime() - midnight.getTime()) / 1000`, with `midnight = new Date(first)` and `midnight.setHours(0, 0, 0, 0)`. When one also has to see which day it is, `timeOf` says that.
+- **A lane can have 100,000 values,** a year with one every five minutes. One sees its shape and what stands out of it, and by looking closer each single value. Only what one sees anew costs something: some 30 milliseconds for each picture while somebody looks closer, some 50 for a new value, and nothing while they only read. So with several such lanes, an app is better off with one value for each hour, and with the others once somebody goes into a day.
+
 ## Where somebody is
 
 A `view` is plain data. So it can stand in an address, or in what an app keeps:
@@ -92,7 +100,7 @@ A `view` is plain data. So it can stand in an address, or in what an app keeps:
 2. **Each lane has a color, and that follows it everywhere.** What is of one kind has shades of the same one. Days go one after the other from the first color of the look to its last.
 3. **A plane of light stands at one moment,** right where the mouse is, and cuts through all lanes. What stands in front of it covers it, and it covers what is behind it.
 4. **On the wall stands what all lanes add up to.** With `usual`, there's a pale band behind that. So one sees at once whether this night was busier than others.
-5. **Lines flow, and are still true.** Noise goes, and whatever stands out of its surroundings stays as it was measured, up as well as down: a single high value as much as an outage of five minutes. That's what is a tenth higher or lower than all around it, and further out than the values there go up and down anyway. The highest value of a lane and its lowest one are always among it. The closer one looks, the less a line flows, and from close up it goes through every value. What `reads` says was always measured.
+5. **Lines flow, and are still true.** Noise goes, and whatever stands out of its surroundings stays as it was measured, up as well as down: a single high value as much as an outage of five minutes. That's what is a tenth higher or lower than all around it, and further out than the values there go up and down anyway. The highest value of a lane and its lowest one are always among it. The closer one looks, the less a line flows, and from close up it goes through every value. What `reads` says was always measured. A line has at most 420 points, and a chart as many again for what stands out. When that's not enough, it takes what stands out furthest.
 6. **Where nobody has measured, there's a gap,** in the lane and in what stands on it, and never a line down to nothing.
 7. **From the front it's an ordinary chart.** The lanes slide together out of the depth and stand on each other, so what was the line on the wall is their upper edge now. Days lie over each other there, as lines only.
 
@@ -192,6 +200,7 @@ const tile = chart({
 - **`page.setFlat(true)` turns every chart to its front,** with whatever a look has [turned](looks.md#panels-at-an-angle), and `false` brings back their depth.
 - **More than the most** goes on above the scale, up to a tenth. `reads` says the real number.
 - **Names never lie on each other.** Where lines end close together, a thin line leads to each name. A name is cut after 18 letters. When there's no room for all of them, the last ones aren't there, but the chosen one always is.
+- **At least half of its width belongs to the chart itself.** With large letters on a phone, the names that are too long give way first, and then the scale. The name of the chosen lane stands above its line then.
 - **The colors come from the look:** [Colors for charts](looks.md#colors-for-charts).
 
 There are no pies, no bars beside each other, and never two scales on one chart.

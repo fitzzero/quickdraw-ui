@@ -7,13 +7,16 @@ import { addedUp, diceWith, givenOf, lanesWith, seriesWith } from "#chart/fixtur
 import { rangeOf } from "#chart/given";
 import { TURN } from "#chart/pose";
 import { Sides } from "#chart/side";
-import { type Edges, topOf } from "#chart/stage";
+import { type Around, topOf } from "#chart/stage";
 import { laneAt, momentAt } from "#chart/under";
 import type { Point, Spot } from "#engine/shape";
 import { seenAt } from "#scene/eye";
 import { bones } from "#skin/bones";
 
-const EDGES: Edges = { left: 50, right: 90, top: 34, bottom: 28 };
+const EDGES: Around = {
+  ...{ left: 50, right: 90, top: 34, bottom: 28, wall: 72, half: 22 },
+  ...{ named: new Set(), hasScale: true },
+};
 const nowWith = (now: Partial<Now> & Pick<Now, "given">): Now => ({
   ...{ view: {}, window: rangeOf(now.given), size: { wide: 900, high: 460 }, edges: EDGES },
   ...{ paper: bones.paper, front: 0, lean: [0, 0], hand: undefined },

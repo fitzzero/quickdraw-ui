@@ -45,21 +45,27 @@ interface Weights {
   /** All of them added up, with each power of how far away they are. */
   readonly sums: Sums;
 }
-type Sums = [s0: number, s1: number, s2: number, s3: number, s4: number];
+interface Sums {
+  s0: number;
+  s1: number;
+  s2: number;
+  s3: number;
+  s4: number;
+}
 function weightsFor(beside: number, soft: number): Weights {
   const reach = Math.ceil(soft * 3);
   const parts = new Float64Array((2 * reach + 1) * 3);
-  const sums: Sums = [0, 0, 0, 0, 0];
+  const sums: Sums = { s0: 0, s1: 0, s2: 0, s3: 0, s4: 0 };
   for (let k = 0; k <= 2 * reach; k++) {
     const u = (k - reach + beside) / soft;
     const w = Math.exp((-u * u) / 2);
     const [once, twice] = [w * u, w * u * u];
     parts.set([w, once, twice], k * 3);
-    sums[0] += w;
-    sums[1] += once;
-    sums[2] += twice;
-    sums[3] += twice * u;
-    sums[4] += twice * u * u;
+    sums.s0 += w;
+    sums.s1 += once;
+    sums.s2 += twice;
+    sums.s3 += twice * u;
+    sums.s4 += twice * u * u;
   }
   return { reach, parts, sums };
 }
@@ -80,9 +86,13 @@ function weightsAt(beside: number, soft: number): Weights {
 function around(values: Float64Array, at: number, soft: number): number {
   const near = Math.round(at);
   const { reach, parts, sums } = weightsAt(near - at, soft);
-  let [s0, s1, s2, s3, s4] = sums;
-  let [t0, t1, t2, p] = [0, 0, 0, 0];
-  // This runs a hundred thousand times for each picture in which the time goes by. So it's as plain as it can be.
+  // This runs a hundred thousand times for each picture in which the time goes by. So it's as plain as it can be: with these in
+  // brackets, such as `let [t0, t1] = [0, 0]`, it takes five times as long.
+  let { s0, s1, s2, s3, s4 } = sums;
+  let t0 = 0;
+  let t1 = 0;
+  let t2 = 0;
+  let p = 0;
   for (let k = near - reach; k <= near + reach; k++) {
     const w = parts[p] as number;
     const once = parts[p + 1] as number;
@@ -179,13 +189,33 @@ const MIDDLE = 0.75;
 /** Whether the line comes near enough to a place although it flows. */
 const keeps = (of: Series, { at, value }: Peak, far: number, soft: number): boolean =>
   Math.abs((flowAt(of, at, soft) ?? value) - value) <= far * LOSES;
+/** A line that flows so far is calm. So between this many points of it, it's nearly straight. */
+const CALM = 5;
+/** How far each value is away from the line that flows over all of them. */
+function awayFrom(values: Float64Array, soft: number): (k: number) => number {
+  const step = Math.max(1, Math.floor(soft / CALM));
+  const points = new Map<number, number>();
+  const exact = (k: number): number => flowIn(values, k, soft) ?? Number.NaN;
+  const pointAt = (k: number): number => {
+    const own = points.get(k) ?? exact(k);
+    points.set(k, own);
+    return own;
+  };
+  return (k) => {
+    const [value, from] = [values[k] ?? Number.NaN, Math.floor(k / step) * step];
+    const flows = pointAt(from) + ((pointAt(from + step) - pointAt(from)) * (k - from)) / step;
+    // Right beside a gap, one of the two isn't there.
+    return value - (Number.isNaN(flows) ? exact(k) : flows);
+  };
+}
 /** Whatever is beside a place and still so much of the way away from the line belongs to it. */
 const FOOT = 0.3;
 function restOf(of: Series, out: readonly Out[], soft: number): Float64Array {
   const values = valuesOf(of);
-  const rest = out.length > 0 ? values.slice() : values;
-  const awayAt = (k: number): number =>
-    (values[k] ?? Number.NaN) - (flowIn(values, k, soft) ?? Number.NaN);
+  if (out.length === 0) {
+    return values;
+  }
+  const [rest, awayAt] = [values.slice(), awayFrom(values, soft)];
   for (const { at } of out.map(({ peak }) => peak)) {
     const least = awayAt(at) * FOOT;
     const isIn = (k: number): boolean => Math.abs(k - at) <= 3 * soft && awayAt(k) / least > 1;

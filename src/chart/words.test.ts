@@ -28,13 +28,19 @@ interface Put {
   readonly bottom: number;
   readonly much: number;
 }
-/** All words of a chart, where they stand and how large they are. */
-function wordsOf(now: Omit<Now, "edges" | "paper" | "window" | "into" | "fade">): readonly Put[] {
-  const { given, view } = now;
-  const sizeOf: Room["sizeOf"] = (name, id) => {
+type About = Omit<Now, "edges" | "paper" | "window" | "into" | "fade">;
+const sizesWith =
+  ({ given }: About, letters: number): Room["sizeOf"] =>
+  (name, id) => {
     const says = given.lanes.find((lane) => lane.id === id)?.name ?? "00:00";
-    return { wide: shortened(name === "Lane" ? says : "00:00").length * 7 + 8, high: 22 };
+    const { length } = shortened(name === "Lane" ? says : "00:00");
+    return { wide: length * 7 * letters + 8, high: 18 * letters + 4 };
   };
+const edgesIn = (now: About, letters: number): Now["edges"] =>
+  edgesFor(now.given, now.view, { sizeOf: sizesWith(now, letters), wide: now.size.wide });
+/** All words of a chart, where they stand and how large they are. */
+function wordsOf(now: About, letters = 1): readonly Put[] {
+  const sizeOf = sizesWith(now, letters);
   const put: Put[] = [];
   const place = (name: string, [x, y]: Point, { id = "", from, much = 1 }: Placing = {}): void => {
     const { wide, high } = sizeOf(name, id) ?? { wide: 0, high: 0 };
@@ -44,8 +50,8 @@ function wordsOf(now: Omit<Now, "edges" | "paper" | "window" | "into" | "fade">)
   };
   const all: Now = {
     ...{ ...now, paper: bones.paper, into: undefined, fade: undefined },
-    ...{ window: [given.from, given.from + given.step * 288] },
-    edges: edgesFor(given, view, { sizeOf }),
+    ...{ window: [now.given.from, now.given.from + now.given.step * 288] },
+    edges: edgesIn(now, letters),
   };
   placeWords(compose(all, new Sides()), all, { sizeOf, place });
   return put.filter(({ much }) => much > 0.05);
@@ -94,7 +100,10 @@ it("never lays a word on another one, with one lane and with twelve, wherever on
     });
     expect(touching(words), `round ${round}`).toEqual([]);
     const names = words.filter(({ name }) => name === "Lane");
-    expect(names).toHaveLength(count);
+    // On a narrow one there's only room for the short names, and for the chosen one.
+    const isShort = (id: Id): boolean => id === chosen || Number(id) % 3 !== 0;
+    const some = given.lanes.filter(({ id }) => size.wide > 520 || isShort(id));
+    expect(names.length, `round ${round}`).toBeGreaterThanOrEqual(some.length);
     // They stay inside of the chart, from top to bottom.
     expect(Math.min(...names.map(({ top }) => top))).toBeGreaterThanOrEqual(-0.01);
     expect(Math.max(...names.map(({ bottom }) => bottom))).toBeLessThanOrEqual(size.high + 0.01);
@@ -119,6 +128,39 @@ it("leaves out the last names when there's no room for all of them, but never th
   expect(some.length).toBeGreaterThan(3);
   expect(some).not.toContain(11);
   expect(names(11)).toContain(11);
+});
+
+it("keeps half of the width for itself, however large the letters are and however narrow the page", () => {
+  const given = givenWith(4, diceWith(11));
+  const cases = [280, 320, 390, 430, 600, 900].flatMap((wide) =>
+    [0.8, 1, 1.5, 2, 3].flatMap((letters) =>
+      [0, 0.2, 0.4, 0.6, 0.8, 1].flatMap((front) =>
+        [undefined, 0, 1].map((chosen) => ({ wide, letters, front, chosen })),
+      ),
+    ),
+  );
+  const counts = new Set<number>();
+  for (const { wide, letters, front, chosen } of cases) {
+    const size = { wide, high: 420 };
+    const about = { given, size, front, lean: [0, 0], hand: undefined, view: { chosen } } as const;
+    const words = wordsOf(about, letters);
+    const said = `${wide} wide, letters ${letters}, front ${front}, chosen ${chosen}`;
+    expect(touching(words), said).toEqual([]);
+    for (const { left, right, top, bottom } of words) {
+      // One that is wider than the whole chart still begins there.
+      expect(left, said).toBeGreaterThanOrEqual(-0.01);
+      expect(right, said).toBeLessThanOrEqual(Math.max(wide, right - left) + 0.01);
+      expect(top, said).toBeGreaterThanOrEqual(-0.01);
+      expect(bottom, said).toBeLessThanOrEqual(size.high + 0.01);
+    }
+    const names = words.filter(({ name }) => name === "Lane").map(({ id }) => id);
+    expect(chosen === undefined || names.includes(chosen), said).toBe(true);
+    const { left, right } = edgesIn(about, letters);
+    expect(left + right, said).toBeLessThanOrEqual(wide / 2 + 0.01);
+    counts.add(names.length);
+  }
+  // The long names go first.
+  expect([...counts].sort()).toEqual([0, 1, 2, 3, 4]);
 });
 
 it("says at the plane which moment that is, and what the chosen lane has there", () => {

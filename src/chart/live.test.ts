@@ -511,6 +511,16 @@ it("keeps on showing as much as before when the values that somebody looks at ar
   }
 });
 
+/** What the quickest ones of these pictures take, in milliseconds. A machine that does ten things at once is slower than it is. */
+function quickOf(page: Page, change: (k: number) => void): number {
+  const times = Array.from({ length: 40 }, (_, k) => {
+    change(k);
+    const start = performance.now();
+    page.draw();
+    return performance.now() - start;
+  });
+  return [...times].sort((one, other) => one - other)[4] ?? 0;
+}
 it("is quick enough for every picture", () => {
   const lanes = lanesWith(4, diceWith(3)).map((lane, n) => ({
     ...lane,
@@ -518,15 +528,26 @@ it("is quick enough for every picture", () => {
   }));
   const page = new Page(givenOf(lanes));
   page.rest();
-  const times = Array.from({ length: 40 }, (_, k) => {
+  const quick = quickOf(page, (k) => {
     page.give({ lanes: lanes.map((lane) => ({ ...lane, of: [...lane.of.slice(1), k % 5] })) });
     page.live.hear?.({ does: "point", at: [200 + k * 9, 200] });
-    const start = performance.now();
-    page.draw();
-    return performance.now() - start;
   });
-  // Six milliseconds on a desk, with a new row for each of them and something that stands out every few values. A machine that
-  // does ten things at once is slower. So the quickest ones say what it costs.
-  const quick = [...times].sort((one, other) => one - other)[4] ?? 0;
+  // Six milliseconds on a desk, with a new row for each of them and something that stands out every few values.
   expect(quick).toBeLessThan(12);
+});
+it("is quick enough for a month as well, in which every day stands out", () => {
+  const [count, day, dice] = [35 * 288, 288, diceWith(4)];
+  const lanes = lanesWith(4, dice).map((lane, n) => ({
+    ...lane,
+    of: Array.from(
+      { length: count },
+      (_, k) => 6 + 5 * Math.sin((k / day + n / 9) * 2 * Math.PI) + dice(),
+    ),
+  }));
+  const page = new Page(givenOf(lanes, { step: 300 }));
+  page.rest();
+  const long = count * 300;
+  const quick = quickOf(page, (k) => page.give({ view: { window: [k * 900, long - k * 1300] } }));
+  // A sixth of that on a desk. When each of its values asks all around it where the line is, it's three times as much.
+  expect(quick).toBeLessThan(60);
 });

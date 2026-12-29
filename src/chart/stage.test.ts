@@ -4,7 +4,7 @@ import { type Edges, eyeOf, highOf, stageFor, topOf } from "#chart/stage";
 import type { Spot } from "#engine/shape";
 import { cameraOf, seenAt } from "#scene/eye";
 
-const EDGES: Edges = { left: 50, right: 110, top: 26, bottom: 28 };
+const EDGES: Edges = { left: 50, right: 110, top: 26, bottom: 28, wall: 74, half: 27 };
 const SIZES = [
   [320, 200],
   [600, 320],
@@ -68,6 +68,8 @@ it("is the same in every size, only larger", () => {
     right: 110 * by,
     top: 26 * by,
     bottom: 28 * by,
+    wall: 74 * by,
+    half: 27 * by,
   });
   const [one, two] = [1, 2].map((by) =>
     stageFor({ wide: 700 * by, high: 380 * by }, edges(by), { count: 4, isSum: true }),

@@ -3,7 +3,7 @@
 import type { Place } from "#bones/tree";
 import { heightAt, type Scene, wallOf } from "#chart/draw";
 import { MOMENT, type Tick, VALUE } from "#chart/given";
-import { type Edges, type Size, topOf } from "#chart/stage";
+import { type Around, type Size, topOf } from "#chart/stage";
 import type { Id } from "#engine/list";
 import type { Camera } from "#engine/places";
 import type { Point, Spot } from "#engine/shape";
@@ -23,7 +23,7 @@ export interface Asked {
   readonly camera: Camera;
   /** The size of all of it, and how much of that belongs to the words around it. */
   readonly size: Size;
-  readonly edges: Edges;
+  readonly edges: Around;
   readonly sizeOf: (box: Label["box"], id: Id) => Size;
   /** Each with its place from the middle of the chart. */
   readonly times: readonly Tick[];
@@ -74,9 +74,12 @@ interface Named {
   /** By so much each name stands above the end of its line, in the pixels of the chart. */
   readonly lifts: readonly number[];
 }
-/** The names of all lanes. When there's no room for all of them, the last ones aren't there, but the chosen one always is. */
+/**
+ * The names of all lanes. When there's no room for all of them, the last ones and the longest ones aren't there. The chosen one always
+ * is: it stands above its own line then.
+ */
 export function namesFor(asked: Asked): Named {
-  const { scene, camera, size, sizeOf, hasNames } = asked;
+  const { scene, camera, size, edges, sizeOf, hasNames } = asked;
   const { side, laid, stage, pose, chosen, much } = scene;
   const { lanes } = side.given;
   if (!hasNames || much < 0.02) {
@@ -90,7 +93,8 @@ export function namesFor(asked: Asked): Named {
   });
   const apart = Math.max(...ends.map(({ high }) => high)) + ROOM;
   const most = Math.max(1, Math.floor(size.high / apart));
-  const shown = [...ends]
+  const shown = ends
+    .filter(({ id }) => edges.named.has(id))
     .sort((one, other) => Number(other.n === chosen) - Number(one.n === chosen))
     .slice(0, most);
   const places = spread(
@@ -99,7 +103,7 @@ export function namesFor(asked: Asked): Named {
     [apart / 2, size.high - apart / 2],
   );
   const lifts = lanes.map(() => 0);
-  const labels = shown.map(({ n, id, spot, seen: [x, y] }, k): Label => {
+  const labels = shown.map(({ n, id, spot, seen: [x, y], wide }, k): Label => {
     const at = places[k] ?? y;
     const isMoved = Math.abs(at - y) > MOVED;
     if (isMoved) {
@@ -109,9 +113,29 @@ export function namesFor(asked: Asked): Named {
     const own = much * (chosen === undefined || chosen === n ? 1 : pose.others);
     // One still has to be able to read them beside a chosen one.
     const seen = Math.min(own, 1) ** 0.5;
-    return { id, box: "lane", at: [x + (isMoved ? THREAD : BESIDE), at], from: "left", much: seen };
+    // While it turns, some of them would stick out for a moment.
+    const left = Math.min(x + (isMoved ? THREAD : BESIDE), size.wide - wide);
+    return { id, box: "lane", at: [left, at], from: "left", much: seen };
   });
-  return { labels, lifts };
+  const own = ends.find(({ n, id }) => n === chosen && !edges.named.has(id));
+  if (!own) {
+    return { labels, lifts };
+  }
+  const taken = labels.map((label) => areaOf(label, sizeOf("lane", label.id)));
+  return { labels: [...labels, besideAll(aboveIts(own, size, much), own, taken)], lifts };
+}
+
+/** A name that has no room beside its line stands above it, at its end. */
+function aboveIts(
+  { id, seen: [x, y], wide, high }: Size & Pick<Label, "id"> & { readonly seen: Point },
+  size: Size,
+  much: number,
+): Label {
+  const at: Point = [
+    Math.max(wide, Math.min(size.wide, x)),
+    Math.max(high / 2, y - BESIDE - high / 2),
+  ];
+  return { id, box: "lane", at, from: "right", much };
 }
 
 type Area = readonly [left: number, top: number, right: number, bottom: number];
@@ -138,33 +162,39 @@ function fewer<T extends { readonly nth: number }>(
   }
   return [];
 }
-function timesFor({ scene, camera, times, sizeOf }: Asked): readonly Label[] {
+/** While a chart turns, some of its words would stick out for a moment. */
+const inside = (at: number, wide: number, size: Size): number =>
+  Math.max(wide / 2, Math.min(size.wide - wide / 2, at));
+function timesFor({ scene, camera, size, times, sizeOf }: Asked): readonly Label[] {
   const { stage, pose } = scene;
   const [near, much] = [-stage.edge * (1 - pose.front), QUIET * scene.much];
   const all = times.map(({ id, at, nth }) => {
     const [x, y] = seenAt(camera, [at, 0, near]);
     const { wide, high } = sizeOf("mark", id);
-    return { id, nth, x, y: y + 6 + high / 2, wide };
+    return { id, nth, x: inside(x, wide, size), y: y + 6 + high / 2, wide };
   });
   return fewer(all, (one, next) => next.x - one.x > (one.wide + next.wide) / 2 + 6).map(
     ({ id, x, y }): Label => ({ id, box: "mark", at: [x, y], from: "middle", much }),
   );
 }
 /** The scale stands at the end of the wall, and from the front on the left, where no names are. */
-function levelsFor({ scene, camera, levels, sizeOf }: Asked): readonly Label[] {
+function levelsFor({ scene, camera, size, levels, sizeOf, edges }: Asked): readonly Label[] {
   const { stage, pose, high } = scene;
+  if (!edges.hasScale) {
+    return [];
+  }
   const isNear = pose.front < 0.5;
   const much = QUIET * scene.much * Math.abs(1 - 2 * pose.front);
   const all = levels.map(({ id, at, nth }) => {
     const end = (isNear ? stage.wide : -stage.wide) / 2;
     const [x, y] = seenAt(camera, [end, at * high, wallOf(scene)]);
     // The most that there can be is worth more than what is below it.
-    return { id, nth: nth + 1, x, y, high: sizeOf("mark", id).high };
+    return { id, nth: nth + 1, x, y, ...sizeOf("mark", id) };
   });
   return fewer(all, (one, next) => Math.abs(next.y - one.y) >= (one.high + next.high) / 2).map(
-    ({ id, x, y }): Label => {
-      const at: Point = [isNear ? x + BESIDE : x - BESIDE, y];
-      return { id, box: "mark", at, from: isNear ? "left" : "right", much };
+    ({ id, x, y, wide }): Label => {
+      const by = (BESIDE + wide / 2) * (isNear ? 1 : -1);
+      return { id, box: "mark", at: [inside(x + by, wide, size), y], from: "middle", much };
     },
   );
 }

@@ -6,7 +6,7 @@ import { inksIn } from "#chart/inks";
 import { lineAt, type Series, type Window } from "#chart/lines";
 import { eased, type Into, type Pose, poseAt, poseInto } from "#chart/pose";
 import { layOf, type Side, type Sides } from "#chart/side";
-import { type Edges, eyeOf, highOf, type Size, type Stage, stageFor } from "#chart/stage";
+import { type Around, eyeOf, highOf, type Size, type Stage, stageFor } from "#chart/stage";
 import type { Point } from "#engine/shape";
 import {
   cameraOf,
@@ -27,7 +27,7 @@ export interface Now {
   /** In seconds. It can still be on its way to the one of the view. */
   readonly window: Window;
   readonly size: Size;
-  readonly edges: Edges;
+  readonly edges: Around;
   readonly paper: Paper;
   /** How far it has turned to its front. */
   readonly front: number;
