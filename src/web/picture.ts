@@ -2,14 +2,14 @@
 // can be seen into a frame. What stayed the same is copied.
 import type { Dresser, Change as Way, Hand, Shot } from "#engine/flesh";
 import { Composer, type Scene, type View } from "#engine/frame";
-import type { Part } from "#engine/given";
 import { layOut, layOutRow, layOutStanding } from "#engine/layout";
 import { type Drawn, drawPart, newDrawn } from "#engine/part";
 import { type Dressed, dressed, type Point, type Touched } from "#web/dressed";
 import { Gliding } from "#web/gliding";
 import type { WebPainter } from "#web/painter";
 import { Pictures } from "#web/pictures";
-import type { Change, Twin } from "#web/twin";
+import { Seating } from "#web/seating";
+import type { Change, Part, Twin } from "#web/twin";
 
 export type { Touched } from "#web/dressed";
 
@@ -23,12 +23,16 @@ export interface Now {
   readonly corner: Point;
   /** Somebody wants less motion. */
   readonly isCalm: boolean;
+  /** Nothing stands turned, whatever the look says. */
+  readonly isFlat: boolean;
 }
 /** The way from another skin to this one, who has dressed the page before, and the oldest letters that it still needs. */
 interface Changing {
   readonly way: Way;
   readonly before: Dresser | undefined;
   readonly oldest: number;
+  /** What the boxes of each part were in that skin. */
+  readonly lists: ReadonlyMap<Part, Part["list"]>;
 }
 /** What a part looks like, and how far from a whole pixel it began when it was drawn. */
 interface Kept extends Drawn {
@@ -50,6 +54,11 @@ const MOST = 9;
 export class Picture implements Scene {
   /** The rows that are on their way. */
   readonly gliding: Gliding;
+  /** What code draws by itself, and the boxes that it gives a place. */
+  private readonly seating: Seating;
+  readonly sketchedIn: Scene["sketchedIn"];
+  readonly seatOf: Scene["seatOf"];
+  readonly sits: Scene["sits"];
   private readonly twin: Twin;
   private readonly density: number;
   private readonly scale: number;
@@ -72,11 +81,15 @@ export class Picture implements Scene {
   private isWhole = false;
   /** Somebody wanted less motion when the parts were drawn. */
   private isCalm = false;
+  /** Nothing stood turned then. */
+  private isFlat = false;
 
   constructor(twin: Twin, density: number, touched: Touched) {
     [this.twin, this.density, this.touched] = [twin, density, touched];
     this.scale = density * twin.zoom;
     this.gliding = new Gliding(twin, this.scale);
+    this.seating = new Seating(twin);
+    ({ sketchedIn: this.sketchedIn, seatOf: this.seatOf, sits: this.sits } = this.seating);
     this.pictures = new Pictures(twin.root, density, twin.zoom);
     this.own = dressed(this.gliding, this.pictures, touched);
   }
@@ -146,7 +159,8 @@ export class Picture implements Scene {
     const seen = this.onWay(now);
     const shot = seen ?? this.compose(now, false);
     const isMoving = this.moving.size > 0 || this.change !== undefined || this.gliding.isAny;
-    this.raise(shot, { mouse: this.mouseIn(now), much: 1, isMoving }, seen && change);
+    const hand = { mouse: this.mouseIn(now), much: 1, isMoving, isFlat: now.isFlat };
+    this.raise(shot, hand, seen && change);
     const { shapes, places } = shot;
     painter.take(pictures.store, pictures.fresh);
     const size = {
@@ -154,6 +168,9 @@ export class Picture implements Scene {
       high: Math.round(now.high * this.scale),
     };
     painter.paint({ shapes, places, ...size, ground: twin.page.skin.paper.ground });
+    if (this.seating.settle()) {
+      settle();
+    }
     if (!isMoving) {
       this.gliding.leaning.settle(settle);
     }
@@ -168,16 +185,24 @@ export class Picture implements Scene {
    * What has come toward the hand stands out of the picture, and takes its element along. On the way between two looks of
    * which only one does that, it comes or goes as well.
    */
-  private raise(shot: Shot, hand: Hand, change: Changing | undefined): void {
+  private raise(shot: Shot, own: Hand, change: Changing | undefined): void {
     const [{ dresser }, before] = [this.own, change?.before];
     const part = change?.way.part ?? 1;
+    const hand = change
+      ? { ...own, way: { part, listOf: (one: Part) => change.lists.get(one) } }
+      : own;
     const raised = dresser?.raise
       ? dresser.raise(shot, before && !before.raise ? { ...hand, much: part } : hand)
       : before?.raise?.(shot, { ...hand, much: 1 - part });
     this.gliding.leaning.stand(raised ?? []);
   }
-  close(): void {
+  /** The browser draws the page from here on. So nothing is on its way, and all boxes stand where the layout has them. */
+  rest(): void {
     this.gliding.rest();
+    this.seating.rest();
+  }
+  close(): void {
+    this.rest();
     this.pictures.close();
   }
   private layOut(now: Now): void {
@@ -202,18 +227,23 @@ export class Picture implements Scene {
   private viewOf({ wide, high }: Now): View {
     const { scale } = this;
     const [right, bottom] = [Math.round(wide * scale), Math.round(high * scale)];
-    return { x: 0, y: 0, scale, clip: { left: 0, top: 0, right, bottom, round: 0 } };
+    const page = { x: 0, y: 0, scale, clip: { left: 0, top: 0, right, bottom, round: 0 } };
+    // While what lay behind the last page still goes, one doesn't see the boxes of this one yet.
+    const much = this.seating.sketches?.much() ?? 1;
+    return much < 1 ? { ...page, much } : page;
   }
   private compose(now: Now, isWhole: boolean): Shot {
     const { twin, composer, pictures } = this;
-    const { isCalm } = now;
-    if (isWhole !== this.isWhole || isCalm !== this.isCalm) {
-      [this.isWhole, this.isCalm, this.drawn] = [isWhole, isCalm, new WeakMap()];
+    const { isCalm, isFlat } = now;
+    if (isWhole !== this.isWhole || isCalm !== this.isCalm || isFlat !== this.isFlat) {
+      [this.isWhole, this.isCalm, this.isFlat] = [isWhole, isCalm, isFlat];
+      this.drawn = new WeakMap();
     }
     const page = this.viewOf(now);
     const more = isWhole || this.gliding.isInRows ? page.clip.bottom : 0;
     const view = { ...page, isMoving: isWhole, more };
     this.own.dresser?.begin(now.time, isWhole, isCalm);
+    this.seating.sketches?.begin({ time: now.time, isCalm, isFlat, paper: twin.page.skin.paper });
     const before = this.moving;
     this.moving = new Set();
     // Whatever moved in the last picture isn't where it was. It may also be out of sight by now.
@@ -227,9 +257,10 @@ export class Picture implements Scene {
         pictures.grow();
       }
       composer.clear();
+      this.seating.begin();
       this.parts = [];
       this.oldest = Number.POSITIVE_INFINITY;
-      composer.add(twin.part, view);
+      composer.add(twin.part, view, view.much !== undefined);
       if (this.oldest >= pictures.gone) {
         break;
       }
@@ -258,7 +289,8 @@ export class Picture implements Scene {
       const seen = before?.way.on(shot, now.time);
       const oldest = Math.min(this.oldest, (seen && before?.oldest) ?? Number.POSITIVE_INFINITY);
       const { dresser } = this.own;
-      this.change = { way: flesh.newChange(seen ?? shot), before: dresser, oldest };
+      const lists = new Map(shot.parts.map(({ part }) => [part, part.list]));
+      this.change = { way: flesh.newChange(seen ?? shot), before: dresser, oldest, lists };
     }
   }
   /** The page has put on another skin. Its letters stay in the store. */
@@ -314,5 +346,6 @@ export class Picture implements Scene {
     return this.twin.scrolledTo(part, at);
   }
   /** Where the browser has a box, for whoever compares the two. */
-  readonly placeOf = (at: number): readonly number[] => this.own.ruler.placeOf(at);
+  readonly placeOf = (at: number): readonly number[] =>
+    this.seating.atRest(() => this.own.ruler.placeOf(at));
 }

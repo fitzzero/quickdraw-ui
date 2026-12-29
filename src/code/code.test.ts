@@ -162,7 +162,7 @@ function makeGenerator(seed: number): () => Tree {
         }
       }
     }
-    for (const fact of ["row", "rest", "many", "scrolls"]) {
+    for (const fact of ["row", "rest", "many", "scrolls", "placed"]) {
       if (chance(0.15)) {
         out[fact] = randomWay(fact);
       }

@@ -8,6 +8,7 @@ import type { Cell } from "#engine/page";
 import { imageHtml, imageOf, namesOf } from "#twin/html";
 import { type Loaded, loadedFrom } from "#web/loaded";
 import { setAll } from "#web/rows";
+import { type Host, Sketched } from "#web/sketched";
 import type { Twin } from "#web/twin";
 import type { WebWatcher } from "#web/watcher";
 
@@ -28,6 +29,8 @@ const WAITING = "[data-picture=coming],[data-picture=shown]";
 export class Faces {
   /** Whoever wants to know why one of them doesn't come. */
   readonly checks: WebWatcher | undefined;
+  /** What code draws by itself, in place of a picture. */
+  readonly sketched: Sketched;
   private readonly root: HTMLElement;
   private readonly onCome: () => void;
   private readonly known = new Map<string, Known>();
@@ -48,8 +51,9 @@ export class Faces {
   });
 
   /** `onCome` hears that a box can show something else now than before. Then somebody has to `look`. */
-  constructor(root: HTMLElement, onCome: () => void, checks: Checks | undefined) {
+  constructor(root: HTMLElement, onCome: () => void, checks: Checks | undefined, host: Host) {
     [this.root, this.onCome, this.checks] = [root, onCome, checks as WebWatcher | undefined];
+    this.sketched = new Sketched(host);
   }
 
   // --- by their address
@@ -145,7 +149,9 @@ export class Faces {
     const box = twin.elementAt(part, at);
     const { src } = faceOf(part, cell) ?? {};
     if (src === undefined) {
-      return setAll(box, { "data-picture": undefined });
+      // What code draws by itself is there at once.
+      const isDrawn = this.sketched.follow(part, cell, box);
+      return setAll(box, { "data-picture": isDrawn ? "there" : undefined });
     }
     const { loaded, isClosed, isLost } = this.knownAt(box, src);
     const isLarge = this.isLargeAt(box, cell);
@@ -223,6 +229,7 @@ export class Faces {
   /** From here on, the browser shows each of them by itself, once it's there. */
   close(): void {
     this.isOver = true;
+    this.sketched.close();
     this.watcher.disconnect();
     this.known.clear();
     for (const box of this.root.querySelectorAll(WAITING)) {

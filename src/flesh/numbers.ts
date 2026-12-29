@@ -1,12 +1,11 @@
 // A box with flesh as a row of numbers. Halfway between two of them is one as well, so everything glides by the
 // same few lines: a button under the mouse, and a whole page on its way to another skin.
-import { BOX, CROSSED, DOTTED, pair, type Rect, SHAPE, type Shapes } from "#engine/shape";
+import { BOX, CROSSED, DOTTED, MORE, pair, type Rect, SHAPE, type Shapes } from "#engine/shape";
+import { faded, mixColor, seenOf } from "#skin/mix";
 import type { Behind, Color, Full, Run, Settled } from "#skin/skin";
 
 /** Kinds of shapes, beside those of the engine. */
 export const RICH = 5;
-/** It draws nothing. The box before it keeps the rest of its numbers here. */
-export const MORE = 6;
 /** What a page lies on. */
 export const GROUND = 7;
 /** A picture with colors of its own, on its way in or out. */
@@ -52,45 +51,39 @@ export const numbersOf = (
   ...[...wayOf(fill), ...wayOf(edge)],
   ...[shadow.far, shadow.soft, glow.far, glow.soft, line, round, thick],
 ];
-export function groundOf({ fill, dots }: Behind): Numbers {
+/** The ground has no edge. So the two lights far behind it have the places of its colors, and it has lights when it has a line. */
+export function groundOf({ fill, dots, far }: Behind): Numbers {
   const { ink = 0, every = 1, size = 0 } = dots ?? {};
-  return [...stopsOf(fill), 0, 0, 0, 0, ink, ...wayOf(fill), 0, 0, 0, 0, every, size, 0, 0, 0];
+  const lights = far ? [far.from, 0, far.to] : [0, 0, 0];
+  const line = far ? 1 : 0;
+  return [
+    ...[...stopsOf(fill), ...lights, 0, ink, ...wayOf(fill)],
+    ...[0, 0, 0, 0, every, size, line, 0, 0],
+  ];
 }
+/** Where the middle of each light is, as a part of the page. */
+export const FAR = [
+  [0.36, 0.44],
+  [0.64, 0.5],
+] as const;
+/** So far each of them reaches, as a part of the way from its middle to the corner that is furthest from it. */
+export const FAR_REACH = 0.72;
+/** How much is left of a light at a part of that way. It ends as softly as it begins. */
+export const farAt = (part: number): number => (1 - part * part) ** 2;
 
 /** A blur has nothing left after one and a half times what CSS calls it. */
 export const ENDS = 1.5;
 /** So far a shadow or light goes beyond its box, with one pixel to round. */
 export const endOf = (far: number, soft: number): number => Math.abs(far) + soft * ENDS + 1;
 
-/** How much of a color one sees, from 0 to 255. */
-export const seenOf = (color = 0): number => color & 255;
 /** Whether there is anything to see of a box. */
 export const canSee = (all: Numbers): boolean =>
   all.slice(0, COLORS).some((color, k) => seenOf(color) > 0 && (k < 3 || k > 5 || all[LINE] !== 0));
 
 // --- between two of them
 
-/** Between two colors, as a browser does it: of what one sees less, less comes through. */
-export function mixColor(from: Color, to: Color, part: number): Color {
-  if (from === to) {
-    return from;
-  }
-  const [a, b] = [seenOf(from) * (1 - part), seenOf(to) * part];
-  const seen = Math.round(a + b);
-  if (seen === 0) {
-    return 0;
-  }
-  const mixed = [24, 16, 8].reduce((all, by) => {
-    const light = (((from >>> by) & 255) * a + ((to >>> by) & 255) * b) / (a + b);
-    return all | (Math.round(light) << by);
-  }, seen);
-  return mixed >>> 0;
-}
 export const between = (from: number, to: number, part: number): number =>
   from + (to - from) * part;
-/** Something on its way in or out. */
-export const faded = (color: Color, part: number): Color =>
-  ((color & 0xffffff00) | Math.round(seenOf(color) * part)) >>> 0;
 
 /** What isn't there has the size of the other one, and runs the same way. So it comes or goes, and doesn't grow. */
 function like(one: Numbers, other: Numbers): Numbers {

@@ -16,8 +16,10 @@
 In your browser, with nothing to install:
 
 - **[A board](https://fitzzero.github.io/quickdraw-ui/board/)** to draw on. Choose the page, pull one, and put boxes in it. What you draw stays in your browser.
-- **[The garden](https://fitzzero.github.io/quickdraw-ui/garden/)** is one page in three looks.
+- **[The garden](https://fitzzero.github.io/quickdraw-ui/garden/)** is one page in four looks.
 - **[The lab](https://fitzzero.github.io/quickdraw-ui/)** has every part and page that is drawn here, in all its states.
+
+<img src="docs/pictures/night.webp" width="830" alt="The page of the garden in the look called Night: dark glass before the light of a city far away. The panel at the left stands at an angle, and one chat has come toward the mouse." />
 
 To change something in this repository, you need [Node](https://nodejs.org) 24 or later, and [bun](https://bun.sh).
 
@@ -29,7 +31,7 @@ bun run dev
 ```
 
 - http://localhost:3061/board/ is an empty board. Choose the page, pull one, and put boxes in it. With "Try", it works like an app. [Drawing by hand](docs/by-hand.md) has all of it.
-- http://localhost:3061/garden/ is one page in three looks. The keys 1, 2 and 3 change them.
+- http://localhost:3061/garden/ is one page in four looks. The keys 1 to 4 change them.
 - http://localhost:3061 is the lab: every part and page that is drawn here, in all its states. [Your app can have one](docs/lab.md), too.
 - http://localhost:3061/dinner/ is the small app below. [Some more pages](docs/lab.md#the-lab-of-this-repository) are beside it.
 
@@ -150,6 +152,8 @@ These pages come along with the package, without their pictures, in `node_module
 - [Data from a server](docs/data.md): a list that is on its way, one that can't come, and "Try again".
 - [Several languages](docs/languages.md): one drawing, and the words of each language in code.
 - [Whoever can't see the page](docs/accessibility.md): what comes by itself, which names one hears, and what an app has to say.
+- [Charts](docs/charts.md): one for everything that changes over time, and how to read it.
+- [Scenes](docs/scenes.md): things that stand in space, as large as your numbers say, and how one flies from page to page.
 - [Looks](docs/looks.md): the bones, their inks, a look of your own, and one for all pages.
 - [A lab for your app](docs/lab.md): every part and page of it, in all its states, and nobody writes a list of them.
 - [Drawing by hand](docs/by-hand.md): what one can do on a board, with all its tools.

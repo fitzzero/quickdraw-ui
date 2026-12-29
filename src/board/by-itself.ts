@@ -29,7 +29,7 @@ export function byItself(
   if (!before) {
     return undefined;
   }
-  const { rest: _rest, at: _at, over: _over, ...own } = before;
+  const { rest: _rest, at: _at, over: _over, placed: _placed, ...own } = before;
   const box = { ...own, wide: Math.ceil(wide), high: Math.floor(high) };
   // It shows the same state there, and so do those in it.
   const looking = lookingAfter(means, [...first, { do: "move", box: from, into: "" }]);

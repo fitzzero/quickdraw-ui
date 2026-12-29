@@ -146,7 +146,7 @@ export class Arrival {
     const focused = focusedIn(root) ?? document.body;
     // Whoever is elsewhere in the document stays there.
     if (focused === document.body || root.contains(focused)) {
-      if (focus && this.focus(elementOf(twin, tree, focus))) {
+      if (focus && this.focus(entriesOf(twin, tree, focus))) {
         // That has arrived, and from now on it can go elsewhere.
         focus = undefined;
       } else if (needsTitle && !focused.closest("input,textarea,dialog")) {
@@ -162,9 +162,7 @@ export class Arrival {
     return true;
   }
   /** Says whether it has the focus after that. */
-  private focus(element: Element | undefined): boolean {
-    // What scrolls takes it one step inside of its box, and so do some fields.
-    const all = element ? [element, element.firstElementChild ?? element] : [];
+  private focus(all: readonly Element[]): boolean {
     const hasIt = (): boolean => all.some((one) => one.matches(":focus"));
     if (!hasIt()) {
       focusFirst(all);
@@ -229,6 +227,16 @@ function hasBeenUsed({ views }: PagePlace, twin: Twin, tree: Tree): boolean {
 function elementOf(twin: Twin, tree: Tree, name: Name): HTMLElement | undefined {
   const { part, at } = spotOf(twin, tree, name) ?? {};
   return part && at !== undefined ? twin.elementAt(part, at) : undefined;
+}
+/** What can have the focus in the box that is called like that. The first of these that takes it gets it. */
+function entriesOf(twin: Twin, tree: Tree, name: Name): readonly Element[] {
+  const [spot, element] = [spotOf(twin, tree, name), elementOf(twin, tree, name)];
+  if (!spot || !element) {
+    return [];
+  }
+  // What scrolls takes it one step inside of its box, and so do some fields. In a scene, it can be one of the things.
+  const told = twin.faces?.sketched.entryIn(spot);
+  return [...(told ? [told] : []), element, element.firstElementChild ?? element];
 }
 
 function scrollTo(views: readonly View[], twin: Twin, tree: Tree): void {

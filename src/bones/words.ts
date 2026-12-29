@@ -35,7 +35,7 @@ const beside = (side: Side): readonly (readonly [says: string, means: Means])[] 
 /** These three are said as a number and their own name. */
 const SIZES = ["wide", "high", "thick"] as const;
 /** These are there or not. */
-const FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled"] as const;
+const FLAGS = ["row", "rest", "many", "scrolls", "on", "disabled", "placed"] as const;
 /** One of them can be there in another way as well. */
 export const FROM_THE_END = "scrolls from the end";
 /** Every word but the kinds and the places. # is a number, @ the name of a state or an address. */

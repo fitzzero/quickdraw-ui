@@ -14,7 +14,7 @@
 | `link("Home")`                                         | `"/home"`, or `{ to: "/home", on: true }`                                                                                |
 | `field("Your name")`                                   | `{ value: name, onType: (text) => ..., onEnter: () => ... }`: [Fields](#fields)                                          |
 | `toggle("Mute")`                                       | `{ on: isMuted, onToggle: (on) => ... }`. With `onToggle: null`, nobody can turn it right now                            |
-| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures)                                                    |
+| `picture`                                              | `{ src: "/ada.jpg", says: "Ada" }`, or nothing: [Pictures](#pictures). Or [a sketch](#what-code-draws-by-itself)         |
 | `row.many({ ... })`, or anything else with `.many`     | `each(items, (item) => ({ ... }))`: [Lists](#lists)                                                                      |
 | A box in which others are only there in a state        | That state: `"empty"`, or several: `["online", "late"]`. For any other it's `null`. Beside other values it's called `is` |
 | Whatever lies `.over` something                        | `null` while it isn't there. Else an object with all that is in it, and with `onClose`. If it needs nothing, `true`      |
@@ -99,6 +99,105 @@ const face = { src: person.photo, says: person.name };
 - **A server on another address** has to allow that a page draws its pictures: `Access-Control-Allow-Origin`. It also hears who looks at your page, and when. So a picture whose address comes from somebody else is better loaded by your own server, and shown from there.
 - **How large it can be** is one of the things that [it can't do yet](../README.md#what-it-cant-do-yet).
 
+## What code draws by itself
+
+A meter in each row, a small chart in a tile: the drawing says where it goes, as for any picture, such as `Level: picture.wide(120).high(10)`. Code gives it a sketch, and that's a function which gets a pencil.
+
+```ts
+import { faded, type Point, type Sketch, sketch } from "@fitzzero/quickdraw-ui/sketch";
+
+const meter = (part: number): Sketch =>
+  sketch(
+    `${Math.round(part * 100)} % full`,
+    (pen, { wide, high, paper }) => {
+      const [y, thick] = [high / 2, high];
+      const end = y + (wide - high) * part;
+      pen.beam([y, y], [wide - y, y], { ink: faded(paper.ink, 0.14), thick });
+      pen.beam([y, y], [end, y], { ink: 0x3f8fd8ff, thick });
+    },
+    { key: part },
+  );
+```
+
+All of it counts in pixels from the corner of its box, and nothing goes beyond that. It scrolls and glides with its row, and lies below a dialog, because it's in the same picture as everything else. A pencil has four words, and what comes later lies on what was there:
+
+| Word        | What it draws                                                                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pen.box`   | A flat box with a `fill`. With `edge` and `line` it has an edge inside, and with `round`, round corners                                       |
+| `pen.beam`  | From one point to another, as `thick` as you say. With the same point twice, it's a dot. `until` is its color at the other end                |
+| `pen.line`  | One line through many points, without any joint. Where a point is `undefined`, it has a gap                                                   |
+| `pen.sheet` | All that lies between an upper and a lower edge, from the color `ink` to `until`. With `covers: 0`, it's light and only adds to what is there |
+
+A beam or a line that has a `glow` shines so many pixels far, and `shine` says how bright that is, from 0 to 1. This is a chart of the last hours. It hears where the mouse is, or a finger:
+
+```ts
+const rainOf = (hours: readonly number[], point: (hour: number | undefined) => void): Sketch => {
+  let apart = 1;
+  return sketch(
+    `Rain of the last ${hours.length} hours`,
+    (pen, { wide, high }) => {
+      apart = wide / (hours.length - 1);
+      const most = Math.max(...hours);
+      const upper = hours.map((much, k): Point => [k * apart, high - (high - 4) * (much / most)]);
+      const lower = upper.map(([x]): Point => [x, high]);
+      pen.sheet(upper, lower, { ink: 0x3f8fd873, until: 0x3f8fd80d });
+      pen.line(upper, { ink: 0x3f8fd8ff, thick: 2 });
+    },
+    { onPoint: (at) => point(at && Math.round(at[0] / apart)) },
+  );
+};
+```
+
+- **What a sketch says is for whoever can't see it.** With `""`, nobody hears of it. That's right when the same stands beside it in words.
+- **With a `key`, it's only drawn again when that is another one.** Without it, each new function draws anew. So in a list, give it one.
+- **Something can lie behind a whole page:** `fill(Drawing, "Chats", { ... }, { behind: sketch("", ...) })`. It lies above the ground, and below all boxes. There, `onPoint` only hears of a mouse that is on none of them. [A chart](charts.md#behind-a-page) and [a scene](scenes.md) can lie there as well, and somebody uses them wherever no box lies in between.
+- **`page.redraw()` draws all sketches once more,** for a clock or for numbers that flow in. No box is worked out again for that, and `show` doesn't run. With `every: 33`, there are at most 30 pictures a second of that one, however often you ask.
+- **A finger is there for as long as it's down.** One that goes to the side is for the sketch, and up and down it scrolls the page. When it goes beyond the edge, `onPoint` gets the nearest place that is still inside.
+- **It's there before its script,** on paper, and without a graphics card. Then the same function writes an SVG.
+- **When the function fails,** its box stays empty, and the console says why. Everything else goes on.
+
+[`demo/meters`](https://github.com/fitzzero/quickdraw-ui/blob/main/demo/meters/sketches.ts) has all of this. For what changes over time, [there is a chart already](charts.md), and for things that stand in space, [a scene](scenes.md).
+
+### Words in a sketch
+
+A pencil has no words, because a name in a chart is a box like any other: somebody can read it, press it, mark it and reach it with Tab. So it stands in the drawing, where it's [`placed`](drawing.md#where-it-stands), and the sketch says where it belongs:
+
+```ts
+import { button, drawing, picture, row, screen } from "@fitzzero/quickdraw-ui/draw";
+
+const Harbour = drawing({
+  Map: screen({ Sea: picture.rest, Boats: row({ Boat: button.many.placed }) }),
+});
+interface Boat {
+  readonly id: number;
+  readonly name: string;
+  /** From 0 to 1. */
+  readonly across: number;
+  readonly down: number;
+}
+const seaWith = (boats: readonly Boat[]): Sketch =>
+  sketch("Where all boats are", (pen, { wide, high, place }) => {
+    for (const { id, across, down } of boats) {
+      const [x, y] = [wide * across, high * down];
+      pen.beam([x, y], [x, y], { ink: 0x3f8fd8ff, thick: 8 });
+      place("Boat", [x + 10, y], { id, from: "left" });
+    }
+  });
+const mapOf = (boats: readonly Boat[], open: (boat: Boat) => void): Filled =>
+  fill(Harbour, "Map", {
+    Sea: seaWith(boats),
+    Boat: each(boats, (boat) => ({ says: boat.name, onPress: () => open(boat) })),
+  });
+```
+
+- **`place` brings a box to a point,** counted from the corner of the sketch. `from` says which point of the box lies there, and without it, that's its middle. Of a list, `id` says which row. `much` is how much one sees of it, from 0 to 1, and `ink` gives the words of a `text` or a `button` another color than the look does.
+- **Everything on the box goes along,** and it works where one sees it. No box is laid out or drawn anew for that, so it can move in every picture.
+- **A box that gets no place in a picture isn't there:** nobody sees it, and no key gets to it.
+- **A sketch knows the boxes beside it,** in the same page or the same row, and all that is in them.
+- **`sizeOf("Boat", id)` says how large one is.** So two names never have to lie on each other.
+- **`rectOf("Side")` says where any other box lies,** so a sketch behind a page can stay beside it.
+- **On paper, and before the script comes, they stand in their row.** Nobody can measure anything there. So that row has its room in the page. Whoever wants none for it lets it lie `.over` something. And a sketch behind the page that has such boxes isn't on paper at all, or each of them would lie on the wrong thing.
+
 ## Menus and dialogs
 
 What lies on top is there as long as code gives it something, and gone with `null`. The same button can open it and close it again, because a press only changes the state:
@@ -157,7 +256,8 @@ The page then says what is wrong with it, and what to do. Each thing comes once,
 
 - **Why it stays blank:** a number where text belongs, a value that code forgets or a server leaves out, an array without `each`, an element without a height, or a second page in the same document.
 - **Why nobody can use something:** a field without `onType`, a button without words, a menu that nobody can close.
-- **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in.
+- **What costs too much, or looks wrong:** rows that run for nothing, a picture that one doesn't see, a style sheet that reaches in, or a box that covers a [chart](charts.md) or a [scene](scenes.md) behind the page.
+- **Which numbers are none:** a lane of a chart or a thing in a scene with `NaN`, or a lane that goes below 0.
 
 It says nothing while data is on its way: `each` takes `undefined` for its items until then. Leave `watch` out of what you ship. Without it, no app loads any of this.
 

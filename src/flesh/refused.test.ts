@@ -30,7 +30,7 @@ it("takes a real look as it is", () => {
 });
 
 const unknown = (word: string): string =>
-  `Object literal may only specify known properties, and '${word}' does not exist in type 'BoxLook'`;
+  `Object literal may only specify known properties, and '${word}' does not exist in type 'OwnLook'`;
 const structure: readonly [what: string, line: string, says: string][] = [
   // What is there.
   ["hides a box", "Question: { hidden: true },", unknown("hidden")],
@@ -134,7 +134,7 @@ it("holds a look with a thickness against the drawing as any other, and leaves t
   const solid = (line: string, behind = BOXES): string => say(line, behind, "", QUICKDRAW)[0];
   expect(solid('"Your chats.Head": { thick: 4, press: { rises: -2, leans: 1 } },')).toBe("nothing");
   expect(solid("Basket: { thick: 8 },")).toContain(`Property '"Basket: there is no such box"'`);
-  expect(solid("Head: { rises: 8 },")).toContain("'rises' does not exist in type 'BoxLook'");
+  expect(solid("Head: { rises: 8 },")).toContain("'rises' does not exist in type 'OwnLook'");
   expect(solid("Head: { hover: { thick: 8 } },")).toContain("'thick' does not exist in type");
   const ONLY = "only colors can be others here, or something would move";
   const night = (look: string): string =>
@@ -143,5 +143,23 @@ it("holds a look with a thickness against the drawing as any other, and leaves t
   expect(solid(night("{ thick: 4, ink: 1 }"), top)).toContain(`Property '"thick: ${ONLY}"'`);
   expect(solid(night("{ hover: { rises: 4, ink: 1 } }"), top)).toContain(
     `Property '"rises: ${ONLY}"'`,
+  );
+});
+
+it("lets a single box stand at an angle, and says why nothing else can", () => {
+  const solid = (line: string, behind = BOXES): string => say(line, behind, "", QUICKDRAW)[0];
+  expect(solid('"Your chats.Head": { turned: { right: 9, up: 2 } },')).toBe("nothing");
+  // A flat look has nobody who draws that.
+  expect(say("Question: { turned: { right: 9 } },", BOXES)[0]).toContain(
+    `Property '"turned: ${FLAT}"' is missing in type`,
+  );
+  expect(solid("turned: { right: 9 },", "\n    picture: {")).toContain(
+    `Property '"turned: a look says that about a single box, in boxes"' is missing in type`,
+  );
+  expect(solid("Head: { turned: { right: 45 } },")).toContain(
+    "Type '45' is not assignable to type 'Degrees",
+  );
+  expect(solid("Head: { turned: { round: 9 } },")).toContain(
+    "'round' does not exist in type 'Readonly<",
   );
 });

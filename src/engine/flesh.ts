@@ -1,7 +1,7 @@
 // What a dressed skin brings along: somebody who draws more than flat colors. The engine, the twin and the
 // player only know these words. So an app that has nothing but the bones loads nothing of src/flesh.
 import type { Part } from "#engine/given";
-import type { Cell } from "#engine/page";
+import type { Cell, Cells } from "#engine/page";
 import type { Places } from "#engine/places";
 import type { Program } from "#engine/shader";
 import type { Rect, Shapes } from "#engine/shape";
@@ -32,6 +32,8 @@ export interface Css {
    * finds it then.
    */
   readonly side?: (me: string, cell: Cell, skin: Skin) => string;
+  /** How a box stands that isn't flat, whoever draws the page. */
+  readonly turned?: (me: string, cell: Cell) => string;
 }
 
 /** A box, by the part that it's in and its number there. */
@@ -91,6 +93,10 @@ export interface Hand {
   readonly much: number;
   /** Another picture comes after this one by itself. */
   readonly isMoving: boolean;
+  /** Nothing stands turned: on a phone, for whoever wants less motion, or because code says so. */
+  readonly isFlat?: boolean;
+  /** On the way from another look: how far that is, from 0 to 1, and what the boxes of a part were in it. */
+  readonly way?: { readonly part: number; readonly listOf: (part: Part) => Cells | undefined };
 }
 /**
  * Three rows of three numbers. They say where a point of a box is now: how far across, how far down, and what both are divided

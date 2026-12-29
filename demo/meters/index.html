@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Rain barrels</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: light-dark(#fcfbf8, #121316);
+      }
+      #app {
+        height: 100dvh;
+      }
+      /* On a desk, the page is as large as the phone that it was drawn for. */
+      @media (min-width: 700px) {
+        body {
+          display: grid;
+          place-items: center;
+          background: light-dark(#ebe8e1, #0a0b0d);
+        }
+        #app {
+          width: 390px;
+          height: min(844px, 96dvh);
+          border-radius: 20px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

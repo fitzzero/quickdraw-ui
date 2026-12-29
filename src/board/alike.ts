@@ -21,8 +21,8 @@ export interface Alike {
 }
 /** What belongs to the place of a box, and not to the box. `on` counts by itself. */
 const PLACE = new Set<string>([
-  ...["name", "wide", "high", "thick", "turned", "at", "rest", "many", "onlyIn", "over", "near"],
-  ...["inside", "on"],
+  ...["name", "wide", "high", "thick", "turned", "placed", "at", "rest", "many", "onlyIn"],
+  ...["over", "near", "inside", "on"],
 ]);
 /** The names of all pages. Whatever lies over a page means its own one. */
 type Pages = ReadonlySet<string>;

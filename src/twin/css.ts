@@ -29,7 +29,7 @@ import { type Color, type Letters, type Off, type Skin, SWITCH } from "#skin/ski
 import { standRules } from "#twin/beside";
 import { css } from "#twin/color";
 import { hintOf, ITSELF, offOf } from "#twin/off";
-import { SHOWS } from "#twin/shown";
+import { HIGH, SHOWS } from "#twin/shown";
 
 const px = (size: number): string => `${size}px`;
 const rule = (where: string, says: readonly string[]): string =>
@@ -60,9 +60,10 @@ function* cellsOf(
 /** Whether code can give a picture to one of its boxes. */
 const hasFaces = (page: Page): boolean => [...cellsOf(page)].some(([cell]) => isFace(cell));
 
+const sheetOf = (all: readonly (string | undefined)[]): string => all.filter(Boolean).join("\n");
 /** The rules for sizes and places. They always hold. */
 export const sizes = (page: Page): string =>
-  [
+  sheetOf([
     ...BASE,
     ...namesOf(page.skin),
     ...(hasFaces(page) ? FACES : []),
@@ -72,9 +73,7 @@ export const sizes = (page: Page): string =>
         (cell.stands ? standRules(`.b${cell.id}`, list, cell) : "") +
         nameRule(`.b${cell.id}`, cell, page.skin),
     ),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ]);
 
 const BASE = [
   // Its own layers: nothing on the page around it can come between them. And without `will-change`,
@@ -93,13 +92,15 @@ const BASE = [
   ":where(.qd h1,.qd h2,.qd p,.qd span:not(.in),.qd button,.qd a){white-space:pre-wrap;overflow-wrap:anywhere;text-decoration:none;color:inherit}",
   ".qd [hidden]{display:none!important}",
   ".qd button,.qd a,.qd [data-press]{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}",
+  // A finger that goes up or down scrolls the page, and all others are for what lies below it.
+  ".qd :is([data-used],[data-pointed]){touch-action:pan-y}.qd [data-used]{-webkit-user-select:none;user-select:none}",
   // An iPhone shows what nobody can use half as strong. Here the skin says how it looks.
   ".qd :disabled,.qd [aria-disabled=true]{cursor:default;opacity:1}",
   // A spacer. It gets nothing while a box beside it takes the rest.
   ".qd .s{flex:1 1 0%}",
   // Inside of what scrolls, a ring would be cut off at the sides.
   ".qd :focus-visible{outline:2px solid;outline-offset:2px}",
-  ".qd :is(.v,.w) :focus-visible,.qd :is(.v,.w):focus-visible{outline-offset:-2px}",
+  ".qd :is(.v,.w) :focus-visible,.qd :is(.v,.w):focus-visible,.qd-behind:focus-visible{outline-offset:-2px}",
   // It only gets the focus when nothing in it can.
   ".qd dialog.o:focus-visible{outline:none}",
   // What lies on top has all of the box below it, and is only where it sits.
@@ -142,8 +143,9 @@ const FACES = [
   ".qd [data-letter]{display:flex;justify-content:center}",
   '.qd [data-letter]::before{content:attr(data-letter) / "";position:absolute;align-self:center;letter-spacing:normal;white-space:nowrap;pointer-events:none}',
   `.qd ${SHOWS}::before{content:none}`,
-  ".qd img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:inherit;object-fit:cover;opacity:0}",
-  ".qd img[data-fit]{object-fit:contain}",
+  ".qd img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:inherit;object-fit:cover;opacity:0}.qd img[data-fit]{object-fit:contain}",
+  // On paper, what takes the rest of a page has nothing left to take. So what code draws there is as high as it was on the screen.
+  `@media print{.qd [data-picture]{break-inside:avoid}.qd [data-picture] .qd-sketch{position:static!important;flex:none;height:var(${HIGH},0px)}}`,
 ];
 /** The letter of a box, and its edge, which lies on the picture. Where there's a cross behind the letter, it ends beside it. */
 function faceRules(me: string, cell: Cell): string {
@@ -338,7 +340,11 @@ function listRules(me: string, cell: Cell, around: readonly string[]): string {
       rule(me, [...outside, "display:flex", flow, `gap:${px(look.gap)}`]) +
       rule(`${me}>.r`, ["display:contents"]) +
       // Every row is a thing of its own, as the others are by `contain`.
-      rule(`${me}>.r>*`, ["isolation:isolate"])
+      rule(`${me}>.r>*`, ["isolation:isolate"]) +
+      // Code gives nobody a place on paper. There can be more of them than one line has room for.
+      (cell.box.placed
+        ? `@media print{${rule(me, ["flex:0 1 auto", "min-width:0", "flex-wrap:wrap"])}}`
+        : "")
     );
   }
   return (
@@ -458,6 +464,7 @@ export function hands(page: Page): string {
     // inside. So without the second rule, every row would get another look as well.
     `@media(hover:hover){${rule(".qd [inert] .v,.qd .v[inert],.qd [inert] textarea", ["scrollbar-color:transparent transparent"])}${rule(".qd .v>.in", ["scrollbar-color:auto"])}}`,
     ...[...cellsOf(page)].map(([cell]) => handsOf(cell)),
+    ...[...cellsOf(page)].map(([cell]) => flesh?.css.turned?.(`.b${cell.id}`, cell)),
     ...[...cellsOf(page)].map(([cell]) =>
       flesh?.css.side?.(`${drawn}.b${cell.id}`, cell, page.skin),
     ),
@@ -490,16 +497,14 @@ function handsOf(cell: Cell): string {
 export function colors(page: Page): string {
   const { paper, flesh } = page.skin;
   const ground = flesh?.css.behind(paper) ?? `background:${css(paper.ground)}`;
-  return [
+  return sheetOf([
     flesh?.css.before,
     rule(".qd", [ground, `color:${css(paper.ink)}`, "text-shadow:none"]),
     rule(".qd ::placeholder", [`color:${css(paper.hint)}`]),
     rule(".qd dialog.o", [`background:${css(paper.shade)}`]),
     ...(hasFaces(page) ? SEEN : []),
     ...[...cellsOf(page)].map(([cell]) => (cell.rows ? "" : colorsOf(cell, page.skin))),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ]);
 }
 /** Where its picture is, one sees nothing of a box but its edge, its shadow and its light. */
 const SEEN = [

@@ -152,6 +152,17 @@ it("lets a field grow by itself, and holds back its words at the last line", () 
   expect(rules).not.toMatch(/>\.in\{[^}]*align-content/);
 });
 
+it("lets names wrap on paper that code gives a place on the screen", () => {
+  const words = row({ Name: button.many.placed, Tag: text.many });
+  const names = prepare(drawing({ Home: screen({ Words: words }) }), "Home", bones);
+  const idOf = (name: string): number | undefined =>
+    names.cells.find((cell) => cell.box.name === name)?.id;
+  const [placed, other] = [idOf("Name"), idOf("Tag")];
+  const [rules, wraps] = [sizes(names), "{flex:0 1 auto;min-width:0;flex-wrap:wrap}"];
+  expect(rules).toContain(`@media print{.b${placed}${wraps}}`);
+  expect(rules).not.toContain(`.b${other}${wraps}`);
+});
+
 it("lets a whole page scroll", () => {
   const long = prepare(drawing({ Long: screen.scrolls({ Note: box }) }), "Long", bones);
   // The last one counts. With `relative`, the page would be as high as everything in it.

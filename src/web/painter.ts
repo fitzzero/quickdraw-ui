@@ -1,9 +1,9 @@
-// The painter for the web: WebGL2, one program, and one call for everything flat. It gets numbers and
-// knows nothing about pages.
+// The painter for the web: WebGL2, one program, and one call for everything flat. Only light and glass have a program of
+// their own, so a page with them takes a few calls more. It gets numbers and knows nothing about pages.
 import type { Frame, Painter } from "#engine/frame";
 import { PLACE } from "#engine/places";
 import { PLAIN, type Program } from "#engine/shader";
-import { type Piece, SHAPE } from "#engine/shape";
+import { type Piece, runAt, SHAPE, type Shapes } from "#engine/shape";
 import type { Color } from "#skin/skin";
 import { onDensity } from "#web/density";
 
@@ -15,6 +15,8 @@ export interface WebPainter extends Painter {
    * it has until then, if the other one also draws everything that this one does.
    */
   readonly use: (program: Program | undefined, goesOn: boolean) => void;
+  /** From here on, the page also has light and glass, and this draws them. Until then, nobody sees any. */
+  readonly light: (program: Program) => void;
   /** Whether it only draws until another program is ready. */
   readonly isWaiting: () => boolean;
   /** Gives its memory back. */
@@ -45,7 +47,9 @@ export function newPainter(
     return undefined;
   }
   const lose = watchContext(gl, canvas, onScreen);
-  const { begin, ...programs } = newPrograms(gl, first);
+  // Both programs read the same numbers.
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  const { draw, ...programs } = newPrograms(gl, first);
   let bytes = 0;
   let rows = 0;
   let taken: HTMLCanvasElement | undefined;
@@ -63,8 +67,6 @@ export function newPainter(
       fresh.length = 0;
     },
     paint: ({ shapes, places, wide, high, ground }: Frame) => {
-      const [screen, isFirst] = begin();
-      bytes = isFirst ? 0 : bytes;
       const { data } = places;
       let sent = places.count;
       if (sent > rows) {
@@ -85,8 +87,7 @@ export function newPainter(
       gl.viewport(0, 0, wide, high);
       gl.clearColor(...lightOf(ground));
       gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform2f(screen, wide, high);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, shapes.count);
+      draw(shapes, wide, high);
     },
     close: lose,
   };
@@ -115,49 +116,90 @@ function watchContext(
   return lose;
 }
 
-/** The program that draws. While a page glides from one look to another, a second one can be on its way. */
+/**
+ * What draws the boxes, and beside that what draws light. While a page glides from one look to another, a second one for
+ * boxes can be on its way.
+ */
 function newPrograms(
   gl: WebGL2RenderingContext,
   first: Program,
-): Pick<WebPainter, "use" | "isReady" | "isWaiting"> & {
-  /** Another picture begins. Says where its size goes, and whether it's the first one of this program. */
-  readonly begin: () => readonly [screen: WebGLUniformLocation | null, isFirst: boolean];
+): Pick<WebPainter, "use" | "light" | "isReady" | "isWaiting"> & {
+  readonly draw: (shapes: Shapes, wide: number, high: number) => void;
 } {
-  const parallel = gl.getExtension("KHR_parallel_shader_compile");
-  // Asking for the result waits for it, so that comes last.
-  const isDone = (one: WebGLProgram): boolean =>
-    !parallel || gl.getProgramParameter(one, DONE) === true;
-  let [says, program, letGo] = [first, newProgram(gl, first), bindShapes(gl, first)];
-  let next: readonly [Program, WebGLProgram] | undefined;
-  let screen: WebGLUniformLocation | null | undefined;
-  const change = ([to, made]: readonly [Program, WebGLProgram]): void => {
-    gl.deleteProgram(program);
-    letGo();
-    [says, program, letGo] = [to, made, bindShapes(gl, to)];
-    [next, screen] = [undefined, undefined];
+  let boxes = newRunning(gl, first);
+  let next: Running | undefined;
+  let light: Running | undefined;
+  const change = (to: Running): void => {
+    boxes.close();
+    [boxes, next] = [to, undefined];
   };
   return {
     use: (to = PLAIN, goesOn) => {
-      gl.deleteProgram(next?.[1] ?? null);
+      next?.close();
       next = undefined;
-      if (says !== to && says.covers !== to) {
-        const made = [to, newProgram(gl, to)] as const;
-        if (goesOn && to.covers === says) {
+      if (boxes.says !== to && boxes.says.covers !== to) {
+        const made = newRunning(gl, to);
+        if (goesOn && to.covers === boxes.says) {
           next = made;
         } else {
           change(made);
         }
       }
     },
-    isReady: () => screen !== undefined || isDone(program),
+    light: (program) => {
+      light ??= newRunning(gl, program);
+    },
+    isReady: () => boxes.isDone() && light?.isDone() !== false,
     isWaiting: () => next !== undefined,
-    begin: () => {
-      if (next && isDone(next[1])) {
+    draw: (shapes, wide, high) => {
+      if (next?.isDone()) {
         change(next);
       }
-      const isFirst = screen === undefined;
-      screen = isFirst ? link(gl, program) : screen;
-      return [screen ?? null, isFirst];
+      for (let from = 0; from < shapes.count; ) {
+        const [to, isLight] = runAt(shapes, from);
+        (isLight ? light : boxes)?.draw(from, to - from, wide, high);
+        from = to;
+      }
+    },
+  };
+}
+/** A program on the graphics card. */
+interface Running {
+  readonly says: Program;
+  readonly isDone: () => boolean;
+  /** Draws so many shapes from this one on, in a picture of this size. */
+  readonly draw: (from: number, count: number, wide: number, high: number) => void;
+  readonly close: () => void;
+}
+function newRunning(gl: WebGL2RenderingContext, says: Program): Running {
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  const program = newProgram(gl, says);
+  const list = gl.createVertexArray();
+  let screen: WebGLUniformLocation | null | undefined;
+  let start: number | undefined;
+  return {
+    says,
+    // Asking for the result waits for it, so that comes last.
+    isDone: () =>
+      screen !== undefined || !parallel || gl.getProgramParameter(program, DONE) === true,
+    draw: (from, count, wide, high) => {
+      screen = screen === undefined ? link(gl, program) : screen;
+      gl.useProgram(program);
+      gl.bindVertexArray(list);
+      if (start === undefined) {
+        turnOnShapes(gl, says);
+      }
+      if (from !== start) {
+        // No call says at which shape to begin. So the inputs begin there.
+        start = from;
+        bindShapes(gl, says, from * SHAPE * 4);
+      }
+      gl.uniform2f(screen, wide, high);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    },
+    close: () => {
+      gl.deleteProgram(program);
+      gl.deleteVertexArray(list);
     },
   };
 }
@@ -188,36 +230,31 @@ function link(gl: WebGL2RenderingContext, program: WebGLProgram): WebGLUniformLo
   return gl.getUniformLocation(program, "screen");
 }
 
-/**
- * Tells the shader where the numbers of a shape are. They're in the order of `SHAPE`. What comes back gives the memory
- * for them back.
- */
-function bindShapes(gl: WebGL2RenderingContext, { inputs: more = [] }: Program): () => void {
-  const [list, buffer] = [gl.createVertexArray(), gl.createBuffer()];
-  gl.bindVertexArray(list);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+/** Tells the program where the numbers of a shape are, from this byte on. They're in the order of `SHAPE`. */
+function bindShapes(gl: WebGL2RenderingContext, { inputs = [] }: Program, from: number): void {
   const stride = SHAPE * 4;
-  gl.vertexAttribPointer(0, 4, gl.FLOAT, false, stride, 0);
+  const holds = {
+    floats: (input: number, at: number): void =>
+      gl.vertexAttribPointer(input, 4, gl.FLOAT, false, stride, from + at),
+    halves: (input: number, at: number): void =>
+      gl.vertexAttribIPointer(input, 2, gl.SHORT, stride, from + at),
+    color: (input: number, at: number): void =>
+      gl.vertexAttribPointer(input, 4, gl.UNSIGNED_BYTE, true, stride, from + at),
+  };
+  holds.floats(0, 0);
   for (const [k, at] of [16, 20, 24].entries()) {
-    gl.vertexAttribIPointer(k + 1, 2, gl.UNSIGNED_SHORT, stride, at);
+    gl.vertexAttribIPointer(k + 1, 2, gl.UNSIGNED_SHORT, stride, from + at);
   }
-  gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, stride, 28);
-  gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, true, stride, 32);
-  for (const [k, [at, isColor]] of more.entries()) {
-    if (isColor) {
-      gl.vertexAttribPointer(k + 6, 4, gl.UNSIGNED_BYTE, true, stride, at);
-    } else {
-      gl.vertexAttribIPointer(k + 6, 2, gl.SHORT, stride, at);
-    }
+  for (const [k, [at, one]] of ([[28, "color"], [32, "color"], ...inputs] as const).entries()) {
+    holds[one](k + 4, at);
   }
-  for (let input = 0; input < 6 + more.length; input++) {
+}
+/** Each shape is one step for all of its inputs. A list of them keeps that, wherever they begin. */
+function turnOnShapes(gl: WebGL2RenderingContext, { inputs = [] }: Program): void {
+  for (let input = 0; input < 6 + inputs.length; input++) {
     gl.enableVertexAttribArray(input);
     gl.vertexAttribDivisor(input, 1);
   }
-  return () => {
-    gl.deleteVertexArray(list);
-    gl.deleteBuffer(buffer);
-  };
 }
 
 /** A new texture in the place of the one before. */

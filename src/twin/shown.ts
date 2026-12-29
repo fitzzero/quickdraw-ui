@@ -2,3 +2,5 @@
 
 /** It's there, or the browser shows it already while the engine still waits for its own. Then nothing stands behind it. */
 export const SHOWS = ":is([data-picture=there],[data-picture=shown])";
+/** On paper, what code draws stands so high in its box when no drawing says how high that is. On a screen, it only lies over it. */
+export const HIGH = "--qd-high";

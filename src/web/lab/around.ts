@@ -6,7 +6,7 @@ import { look, lookForFinger } from "#web/lab/look";
 import type { Acts, Now } from "#web/lab/now";
 import type { Skin } from "#skin/skin";
 import { onDesk, onPhone } from "#web/lab/page";
-import { play, type Playing } from "#web/play";
+import { play, type Playing } from "#web/start";
 
 /** So many pixels of the choice beside it are in sight as well. So one sees that there are more. */
 const BESIDE = 24;

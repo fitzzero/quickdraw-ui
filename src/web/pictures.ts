@@ -65,6 +65,8 @@ export class Pictures {
   readonly fresh: Piece[] = [];
   /** The number of the oldest picture that was used since somebody set this. */
   oldest = 1;
+  /** So many times finer than the screen the next words are drawn, because they lie on something that stands turned. */
+  fine = 1;
   /** How far from a whole pixel of the screen the page begins, or the row, to which the next ones belong. */
   across = 0;
   down = 0;
@@ -158,18 +160,20 @@ export class Pictures {
     if (line.words === "" || (line.ink & 255) === 0) {
       return;
     }
-    const { scale } = this;
+    const { fine } = this;
+    const scale = this.scale * fine;
     // Letters can begin between two pixels. A browser rounds each of them by itself, so this has to
-    // be exact. Layout counts in 64ths as well.
-    const whole = Math.floor(x * scale + 0.001);
+    // be exact. Layout counts in 64ths as well. Finer ones begin on a whole pixel of the screen all the same.
+    const whole = Math.floor(x * this.scale + 0.001) * fine;
     const picture = this.pictureOf(line, Math.round((x * scale - whole) * 64) / 64);
     const { piece, left, up, isColor, isOnWhite } = picture;
     this.oldest = Math.min(this.oldest, picture.number);
-    const most = room === undefined ? piece.wide : left + Math.round((x + room) * scale) - whole;
+    const end = (many: number): number => Math.round((x + many) * this.scale) * fine;
+    const most = room === undefined ? piece.wide : left + end(room) - whole;
     const wide = Math.max(0, Math.min(piece.wide, most));
     const rect = {
       x: (whole - left) / scale,
-      y: y + (this.baseOf(line.letters) - up) / scale,
+      y: y + (this.baseOf(line.letters) * fine - up) / scale,
       wide: wide / scale,
       high: piece.high / scale,
     };
@@ -229,7 +233,7 @@ export class Pictures {
     const isColor = COLOR.test(words);
     const isOnWhite = isDarkInk(ink);
     const kind = isColor ? `c:${ink}` : isOnWhite ? "w" : "b";
-    const key = `${typeOf(letters)}|${kind}|${part}|${isRtl}|${words}`;
+    const key = `${typeOf(letters)}|${kind}|${this.fine}|${part}|${isRtl}|${words}`;
     return this.kept(key, () => this.draw(line, part, isColor, isOnWhite));
   }
   private kept(key: string, make: () => Picture): Picture {
@@ -253,7 +257,9 @@ export class Pictures {
     isColor: boolean,
     isOnWhite: boolean,
   ): Picture {
-    const { context, scale } = this;
+    const { context, fine } = this;
+    const scale = this.scale * fine;
+    const onWhole = (size: number): number => Math.ceil(size / fine) * fine;
     this.mount();
     this.set(letters);
     context.textAlign = "left";
@@ -261,12 +267,12 @@ export class Pictures {
     const size = context.measureText(this.said(words, letters));
     // Letters can be a pixel bigger than a browser says, and nothing of the next picture may shine in.
     const edge = Math.ceil(scale) + 1;
-    const left = Math.ceil(Math.max(0, size.actualBoundingBoxLeft) * scale) + edge;
-    const up = Math.ceil(size.actualBoundingBoxAscent * scale) + edge;
+    const left = onWhole(Math.ceil(Math.max(0, size.actualBoundingBoxLeft) * scale) + edge);
+    const up = onWhole(Math.ceil(size.actualBoundingBoxAscent * scale) + edge);
     const right = Math.max(size.actualBoundingBoxRight, size.width, this.endOf(cuts));
     const { piece, number } = this.shelves.add(
-      left + Math.ceil(right * scale) + edge + 1,
-      up + Math.ceil(size.actualBoundingBoxDescent * scale) + edge,
+      onWhole(left + Math.ceil(right * scale) + edge + 1),
+      onWhole(up + Math.ceil(size.actualBoundingBoxDescent * scale) + edge),
     );
     const { u, v, wide, high } = piece;
     if (isColor) {
