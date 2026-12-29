@@ -4,7 +4,7 @@ import { expect, test } from "playwright/test";
 import { expectBoth } from "./looks";
 import { runApp } from "./run-app";
 import type { App } from "./sketch-app";
-import { drawn } from "./talk";
+import { quiet } from "./waits";
 
 type Shown = Window & { app: App };
 /** So wide, all of its boxes begin on whole pixels of any screen. */
@@ -18,8 +18,7 @@ for (const look of ["bones", "quickdraw"] as const) {
     await runApp(page, "sketch-app.ts", [SIZE.width, SIZE.height], false);
     await page.evaluate((one) => (window as unknown as Shown).app.wear(one), look);
     // It takes a while to get from one look to another.
-    await page.waitForTimeout(500);
-    await drawn(page);
+    await quiet(page);
     await expect(page.locator("canvas")).toBeVisible();
     await expect(page.locator(".qd-sketch")).toHaveCount(0);
     // Where a line bends, its light adds up. An SVG only knows how far away the line is.

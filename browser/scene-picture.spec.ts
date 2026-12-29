@@ -5,6 +5,7 @@ import { expectSame, photoOf } from "./pictures";
 import { runApp } from "./run-app";
 import type { Shown } from "./scene";
 import type { State } from "./scene-app";
+import { quiet } from "./waits";
 
 /** So wide, all of its boxes begin on whole pixels of any screen. */
 const SIZE = { width: 1004, height: 640 };
@@ -26,17 +27,15 @@ for (const look of ["bones", "night"] as const) {
         const photos: Buffer[] = [];
         for (const isPlain of [true, false]) {
           await page.evaluate(
-            async ([next, plain]) => {
+            ([next, plain]) => {
               const { app } = window as unknown as Shown;
               app.playing.setPlain(plain);
               app.set(() => ({ hasNames: false, chosen: undefined, stand: undefined, ...next }));
-              // Long enough for every way in it to be at its end.
-              await new Promise<void>((then) => {
-                setTimeout(then, plain ? 100 : 1600);
-              });
             },
             [state, isPlain] as const,
           );
+          // Every way in it is at its end.
+          await quiet(page);
           await expect(page.locator(".qd-sketch")).toHaveCount(isPlain ? 1 : 0);
           photos.push(await photoOf(page));
         }
@@ -52,12 +51,11 @@ test("each name stands at the same place, whoever draws the page", async ({ page
   await runApp(page, "scene-app.ts", [SIZE.width, SIZE.height], false);
   const seen: (readonly (readonly [says: string, x: number, y: number])[])[] = [];
   for (const isPlain of [false, true]) {
-    await page.evaluate(async (plain) => {
-      (window as unknown as Shown).app.playing.setPlain(plain);
-      await new Promise<void>((then) => {
-        setTimeout(then, 200);
-      });
-    }, isPlain);
+    await page.evaluate(
+      (plain) => (window as unknown as Shown).app.playing.setPlain(plain),
+      isPlain,
+    );
+    await quiet(page);
     seen.push(
       await page.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>("#app *")]

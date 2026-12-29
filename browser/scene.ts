@@ -1,10 +1,11 @@
 // What the tests of a scene have in common: how they open it, what somebody is at, and which kind of thing one sees at a point.
 import { expect, type Locator, type Page } from "playwright/test";
 import type { Point } from "#engine/shape";
-import { countIn, PATIENT, rests } from "./counts";
+import { countIn, rests } from "./counts";
 import { colorsAt, photoOf } from "./pictures";
 import { runApp } from "./run-app";
 import type { App, State } from "./scene-app";
+import { PATIENT } from "./waits";
 
 export type Shown = Window & { app: App; wear: (look: string) => void };
 export const SIZE = { width: 1100, height: 700 };

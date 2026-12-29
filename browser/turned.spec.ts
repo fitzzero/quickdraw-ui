@@ -6,6 +6,7 @@ import { findColor, photoOf } from "./pictures";
 import { runApp } from "./run-app";
 import { drawn } from "./talk";
 import type { App, Scan, State } from "./turned-app";
+import { quiet } from "./waits";
 
 type Shown = Window & { app: App };
 const SIZE = { width: 1100, height: 640 };
@@ -105,8 +106,8 @@ test("a row on it comes toward the hand all the same, and hears a press", async 
   const [[x, y] = [0, 0], , [right, bottom] = [0, 0]] = before;
   await page.mouse.move((x + right) / 2, (y + bottom) / 2);
   await expect.poll(() => cornersOf(row)).not.toEqual(before);
-  await drawn(page);
-  await page.waitForTimeout(300);
+  // And by now it's there.
+  await quiet(page);
   const { wrong, found } = await scan(page, 300);
   expect(wrong).toEqual([]);
   expect(found).toBeGreaterThan(35);
@@ -145,10 +146,13 @@ test("its angle glides along when the page puts on another look", async ({ page 
     (await findColor(page, await photoOf(page), "#dfe8f7")).high;
   const all = [await highOf()];
   await page.evaluate(() => (window as unknown as Shown).app.turn({ right: 1 }, { left: 1 }));
-  for (let step = 0; step < 5; step++) {
-    await page.clock.runFor(step === 0 ? 17 : 50);
+  // Each height lasts for three pictures or more, so with two of them for each step, none is left out.
+  for (let step = 0; step < 10; step++) {
+    await page.clock.runFor(step === 0 ? 17 : 30);
     all.push(await highOf());
-    expect((await scan(page, 120, step + 1)).wrong, `after step ${step}`).toEqual([]);
+    if (step % 2 === 0) {
+      expect((await scan(page, 120, step + 1)).wrong, `after step ${step}`).toEqual([]);
+    }
   }
   await page.clock.runFor(200);
   all.push(await highOf());

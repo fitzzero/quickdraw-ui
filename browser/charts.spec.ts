@@ -2,10 +2,11 @@
 // when nobody does anything, nothing runs.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { App, State } from "./charts-app";
-import { type Counted, countIn, PATIENT, rests } from "./counts";
+import { type Counted, countIn, rests } from "./counts";
 import { colorsAt, photoOf } from "./pictures";
 import { runApp } from "./run-app";
 import { drawn } from "./talk";
+import { nothingFor, PATIENT, stops } from "./waits";
 
 type Shown = Window & { app: App };
 const SIZE = { width: 900, height: 520 };
@@ -165,11 +166,14 @@ test("the wheel looks closer, but in a page that scrolls it only does with the f
   await page.mouse.move(400, 250);
   await page.mouse.wheel(0, 60);
   await expect.poll(top).toBeGreaterThan(20);
+  // Some browsers glide there.
+  await stops(page.locator(".v"));
   expect((await now(page)).view.window).toBeUndefined();
   await chart(page).focus();
   const before = await top();
   await page.mouse.wheel(0, -200);
   await expect.poll(async () => (await now(page)).view.window).toBeDefined();
+  await stops(page.locator(".v"));
   expect(await top()).toBe(before);
 });
 
@@ -221,7 +225,7 @@ test("nothing runs while nothing changes, also with a hand that rests on it", as
     await does();
     await rests(page);
     const before = await frames();
-    await page.waitForTimeout(400);
+    await nothingFor(page, 400);
     expect(await frames()).toBe(before);
   }
 });
@@ -261,7 +265,7 @@ test("whoever wants less motion gets it from the front, and everything at once",
       }),
   );
   const [, , ...deep] = await places();
-  await page.waitForTimeout(300);
+  await nothingFor(page, 300);
   expect(await places()).toEqual(expect.arrayContaining([...deep]));
   expect(deep).not.toEqual(flat);
 });

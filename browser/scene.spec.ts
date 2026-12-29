@@ -1,7 +1,7 @@
 // A scene behind a page: what one sees is what one points at and presses, a hand pulls it around, the keys go from one thing to
 // the next, and when nobody does anything, nothing runs.
 import { expect, type Locator, type Page, test } from "playwright/test";
-import { costs, now, PATIENT, rests } from "./counts";
+import { costs, now, rests } from "./counts";
 import {
   city,
   expectPointed,
@@ -16,6 +16,8 @@ import {
   SIZE,
   standOf,
 } from "./scene";
+import { drawn } from "./talk";
+import { nothingFor, PATIENT } from "./waits";
 
 test.use({ viewport: SIZE, colorScheme: "dark" });
 /** The part of the page that belongs to the scene. */
@@ -30,7 +32,7 @@ const rectOf = (one: Locator): Promise<DOMRect> =>
 /** The scene leans toward a hand on its way there, so the name isn't where it was. Whoever comes to it goes along with that. */
 async function comeTo(page: Page, name: string): Promise<void> {
   await expect(async () => {
-    await nameOf(page, name).hover({ timeout: 1000 });
+    await nameOf(page, name).hover({ timeout: 10_000 });
     await rests(page);
     expect(await nameOf(page, name).evaluate((one) => one.matches(":hover"))).toBe(true);
   }).toPass(PATIENT);
@@ -173,7 +175,8 @@ test("the keys go from one thing to the next, and one hears each of them", async
   await nameOf(page, "More").focus();
   await expect(async () => {
     await page.keyboard.press("Tab");
-    await expect(city(page)).toBeFocused({ timeout: 300 });
+    await drawn(page);
+    expect(await city(page).evaluate((one) => one === document.activeElement)).toBe(true);
   }).toPass(PATIENT);
   const seen: (string | undefined)[] = [];
   for (const key of ["ArrowRight", "ArrowRight", "ArrowUp", "ArrowLeft"]) {
@@ -301,13 +304,10 @@ test("things come, grow and go, and then it's quiet again", async ({ page }) => 
   await expect(nameOf(page, "Kite")).toHaveCount(0);
   // Its outline goes bit by bit, in a minute. Between two of those pictures, nothing runs.
   await expect
-    .poll(
-      async () => {
-        const [first] = [await now(page)];
-        await page.waitForTimeout(900);
-        return (await now(page)).pictures - first.pictures;
-      },
-      { ...PATIENT },
-    )
+    .poll(async () => {
+      const [first] = [await now(page)];
+      await nothingFor(page, 900);
+      return (await now(page)).pictures - first.pictures;
+    }, PATIENT)
     .toBeLessThanOrEqual(1);
 });

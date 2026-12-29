@@ -2,8 +2,9 @@
 // somebody does there stands in the address, and all of its pages say the same number for the same moment.
 import { expect, type Locator, type Page, test } from "playwright/test";
 import type { Hatch } from "../demo/harbour/main";
-import { countIn, PATIENT, rests } from "./counts";
+import { countIn, rests } from "./counts";
 import { photoOf } from "./pictures";
+import { PATIENT } from "./waits";
 
 type Shown = Window & { hatch: Hatch };
 test.use({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });

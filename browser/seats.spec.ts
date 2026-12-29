@@ -1,7 +1,7 @@
 // A box that is `placed` stands where code draws around it: one sees it there, presses it there, and Tab gets to it. Without a
 // place, it isn't there for anybody.
 import { expect, type Locator, type Page, test } from "playwright/test";
-import { colorsAt } from "./pictures";
+import { colorsAt, photoOf } from "./pictures";
 import { runApp } from "./run-app";
 import type { App, State } from "./seats-app";
 import { drawn } from "./talk";
@@ -67,7 +67,7 @@ test("each name is where the scene wants it, in the picture and for a hand, whil
       (box) =>
         [Math.round(box?.x ?? 0) + 4, Math.round((box?.y ?? 0) + (box?.height ?? 0) / 2)] as const,
     );
-    const colors = await colorsAt(page, await page.screenshot(), inside);
+    const colors = await colorsAt(page, await photoOf(page), inside);
     expect(
       colors.filter((color) => color !== "#ffffff").length,
       `${turn}: ${colors.join(" ")}`,

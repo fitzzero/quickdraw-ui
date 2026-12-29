@@ -1,7 +1,7 @@
 // From one page to the next: what lies behind the first one sinks, the camera goes over, and what lies behind the second one rises.
 // The next page is there at once for a press, for the keys and for a screen reader. And the way back ends where one was.
 import { expect, type Page, test } from "playwright/test";
-import { now, PATIENT, rests } from "./counts";
+import { now, rests } from "./counts";
 import { colorsAt, photoOf } from "./pictures";
 import {
   city,
@@ -16,6 +16,7 @@ import {
   SIZE,
   standOf,
 } from "./scene";
+import { nothingFor, PATIENT } from "./waits";
 
 test.use({ viewport: SIZE, colorScheme: "dark" });
 const chart = (page: Page) => page.getByRole("group", { name: "Power of a day" });
@@ -116,7 +117,7 @@ test("somebody turns around halfway, three times, and ends where they want to be
     ["Home", 0],
   ] as const) {
     await go(page, { page: to });
-    await page.waitForTimeout(after);
+    await nothingFor(page, after);
   }
   await rests(page);
   await expect(city(page)).toBeVisible();
@@ -124,7 +125,7 @@ test("somebody turns around halfway, three times, and ends where they want to be
   expect((await photoOf(page)).equals(home)).toBe(true);
   // And nothing is left that still runs.
   const { frames } = await now(page);
-  await page.waitForTimeout(400);
+  await nothingFor(page, 400);
   expect((await now(page)).frames).toBe(frames);
 });
 

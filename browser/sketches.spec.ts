@@ -151,7 +151,7 @@ test("whatever lies over a page lies over all of it, and what is behind the page
     [6, 230],
     [150, 320],
   ] as const;
-  const seen = async (): Promise<readonly string[]> => colorsAt(page, await page.screenshot(), at);
+  const seen = async (): Promise<readonly string[]> => colorsAt(page, await photoOf(page), at);
   const [meter, sheet, item] = await seen();
   expect([meter, sheet]).toEqual([BLUE, "#f3ead2"]);
   expect(item).not.toBe(sheet);
@@ -209,7 +209,7 @@ test("when the code of one fails, only its own box stays empty, and the console 
   await set(page, { wrong: 1 });
   await drawn(page);
   const [good, wrong] = [await boxOf(page, 0), await boxOf(page, 1)];
-  const [here, there] = await colorsAt(page, await page.screenshot(), [
+  const [here, there] = await colorsAt(page, await photoOf(page), [
     [Math.round(good.x) + 9, Math.round(good.y) + 5],
     [Math.round(wrong.x) + 9, Math.round(wrong.y) + 5],
   ]);
