@@ -22,18 +22,21 @@ export interface View {
   readonly chosen?: Id | undefined;
   /** Flat and from the front, or in its depth. On a phone and for whoever wants less motion, a chart begins at its front. */
   readonly isFront?: boolean | undefined;
-  /** Which part of the time one sees, in seconds. */
+  /** Which part of the time one sees: from when to when, in seconds. It stays there, also when new values come in. */
   readonly window?: readonly [from: number, to: number] | undefined;
+  /** One sees the last so many seconds instead, and goes along with every new value. With a `window`, this says nothing. */
+  readonly last?: number | undefined;
 }
 /** Only what can be a view. Somebody can have kept it with an address long ago, and an address can say anything. */
 export function soundView(view: unknown): View {
-  const { at, chosen, isFront, window } = (view ?? {}) as Readonly<Record<string, unknown>>;
+  const { at, chosen, isFront, window, last } = (view ?? {}) as Readonly<Record<string, unknown>>;
   const [from, to] = Array.isArray(window) ? (window as readonly unknown[]) : [];
   return {
     ...(isNumber(at) && { at }),
     ...((typeof chosen === "string" || isNumber(chosen)) && { chosen }),
     ...(typeof isFront === "boolean" && { isFront }),
     ...(isNumber(from) && isNumber(to) && from < to && { window: [from, to] }),
+    ...(isNumber(last) && last > 0 && { last }),
   };
 }
 export interface Given {
@@ -132,12 +135,16 @@ export const TICKS = 8;
 export function rangeOf({ from, step, lanes }: Pick<Given, "from" | "step" | "lanes">): Window {
   return [from, from + step * lastOf(lanes.map(({ of }) => of))];
 }
-/** What one sees of the time. Nobody can see any that isn't there. */
-export function windowOf(given: Given, { window }: View): Window {
-  const [first, last] = rangeOf(given);
-  const [from, to] = window ?? [first, last];
-  const [start, end] = [Math.max(first, Math.min(last, from)), Math.max(first, Math.min(last, to))];
-  return end > start ? [start, end] : [first, last];
+/**
+ * What one sees of the time. Where old values are gone, it's as much of what is there: nobody has to look at less and less of it,
+ * or at everything at once.
+ */
+export function windowOf(given: Given, { window, last }: View): Window {
+  const [first, end] = rangeOf(given);
+  const [from, to] = window ?? (last === undefined ? [first, end] : [end - last, end]);
+  const long = Math.min(end - first, to - from);
+  const start = Math.max(first, Math.min(end - long, from));
+  return long > 0 ? [start, start + long] : [first, end];
 }
 /** A word at the side of a chart, by what it says there. */
 export interface Mark {

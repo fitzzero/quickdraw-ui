@@ -52,17 +52,17 @@ const power: Screen<State> = {
 
 A lane is `{ id, name, kind, of }`: `of` has one number for each step of time, and `null` where nobody has measured. `kind` says its color.
 
-| What a chart gets          | What it's for                                                                                                                                                                             |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `most`, `unit`             | The scale ends at the most that there can be, and never changes by itself. The unit stands behind each number                                                                             |
-| `from`, `step`             | When the first value was measured, and how many seconds lie between two of them                                                                                                           |
-| `depth`                    | What lies behind each other: `"each"` is one lane for each thing, and all of them add up. With `"days"`, `"weeks"` and `"months"`, it's the same time once more, earlier                  |
-| `usual`                    | The same hours of other days. A pale band on the wall goes from the lowest of them to the highest                                                                                         |
-| `view`, `onView`           | Where somebody is: the moment they read, the lane they have chosen, whether it's turned to the front, and which part of the time they see. It's plain data, so it can stand in an address |
-| `path`, `onOpen`, `onBack` | [Going into a lane](#going-into-a-lane)                                                                                                                                                   |
-| `timeOf`, `amountOf`       | How a moment and a value are written. Without them, it's a time of day counted from midnight, and a number with its unit                                                                  |
-| `within`                   | [Behind a page](#behind-a-page): the box whose room it takes                                                                                                                              |
-| `words`                    | What the two boxes are called that have its words, when that isn't `Lane` and `Mark`                                                                                                      |
+| What a chart gets          | What it's for                                                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `most`, `unit`             | The scale ends at the most that there can be, and never changes by itself. The unit stands behind each number                                                            |
+| `from`, `step`             | When the first value was measured, and how many seconds lie between two of them                                                                                          |
+| `depth`                    | What lies behind each other: `"each"` is one lane for each thing, and all of them add up. With `"days"`, `"weeks"` and `"months"`, it's the same time once more, earlier |
+| `usual`                    | The same hours of other days. A pale band on the wall goes from the lowest of them to the highest                                                                        |
+| `view`, `onView`           | [Where somebody is](#where-somebody-is), and who hears when that changes                                                                                                 |
+| `path`, `onOpen`, `onBack` | [Going into a lane](#going-into-a-lane)                                                                                                                                  |
+| `timeOf`, `amountOf`       | How a moment and a value are written. Without them, it's a time of day counted from midnight, and a number with its unit                                                 |
+| `within`                   | [Behind a page](#behind-a-page): the box whose room it takes                                                                                                             |
+| `words`                    | What the two boxes are called that have its words, when that isn't `Lane` and `Mark`                                                                                     |
 
 What comes back is what [a picture of the drawing](code.md#what-code-draws-by-itself) takes, and beside it:
 
@@ -70,7 +70,21 @@ What comes back is what [a picture of the drawing](code.md#what-code-draws-by-it
 - **`reads`** is what was measured at the moment that somebody reads: `says` is the time, `lanes` has each lane with its `value` and that in words, and `sum` is all of them together.
 - **`turn`** is for a button that turns the chart to its front, and back.
 
-Whatever a `view` says counts, also without `onView`. What it leaves out, a chart remembers by itself then. But no word can say which moment somebody reads as long as your code doesn't know it.
+## Where somebody is
+
+A `view` is plain data. So it can stand in an address, or in what an app keeps:
+
+| In a view | What it says                                                                                                                                           |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `at`      | The moment that somebody reads, in the same seconds as `from`. Without it, that's the last one, and there's no plane                                   |
+| `chosen`  | The `id` of a lane. One sees that one brightly, and all others are pale                                                                                |
+| `isFront` | Whether it's turned to its front                                                                                                                       |
+| `window`  | Which part of the time one sees: `[from, to]`. It stays there, also when new values come in                                                            |
+| `last`    | One sees the last so many seconds, and goes along with every new value: `last: 3600` is always the last hour. It only counts where there's no `window` |
+
+- **Whoever looks closer by hand goes along with new values as long as they have the end in sight.** The view says `last` then. Once they have pulled the time back, it stays where they are, and the view has a `window`.
+- **When old values go,** a window shows as much as before of what is still there.
+- **Whatever a `view` says counts, also without `onView`.** What it leaves out, a chart remembers by itself then. But no word can say which moment somebody reads as long as your code doesn't know it.
 
 ## How to read it
 

@@ -4,6 +4,7 @@ import { Hands } from "#chart/hands";
 import { type Hand, linkFor } from "#chart/link";
 import { hasSameNumbers, isOwn, isSameRow, looksOther, type Own } from "#chart/own";
 import { Picture } from "#chart/picture";
+import type { Window } from "#chart/series";
 import { Ways } from "#chart/ways";
 import type { Point, Rect } from "#engine/shape";
 import type { Heard, Live, Room, Sketch, Stance } from "#engine/sketch";
@@ -31,8 +32,8 @@ export class Living implements Live, Hand {
   private hand: Point | undefined;
   /** A finger is on it, and no mouse. Nothing leans then. */
   private isFinger = false;
-  /** What a hand has just chosen of the time. That is there at once. */
-  private byHand: View["window"];
+  /** What a hand has just chosen of the time. That is there at once, but not what comes after that by itself. */
+  private byHand: Window | undefined;
   private room: Pick<Room, "wide" | "isFlat" | "time"> | undefined;
   /** The part of its box that belongs to it, when it lies behind a page. */
   private area: Rect | undefined;
@@ -77,7 +78,7 @@ export class Living implements Live, Hand {
     return this.given.isSmall === true || (isFront ?? (isFlat || wide < NARROW));
   }
   private change(view: View): void {
-    this.byHand = view.window;
+    this.byHand = windowOf(this.given, view);
     const { onView } = this.given;
     if (onView) {
       this.wanted = view;
@@ -182,10 +183,10 @@ export class Living implements Live, Hand {
     const [area, room] = this.inner(whole) ?? [undefined, whole];
     const after = Math.min(LONG, Math.max(0, room.time - (this.room?.time ?? room.time)));
     this.room = room;
+    const window = windowOf(given, view);
     const isMoving = ways.advance(after, {
-      ...{ isFront: this.isFrontIn(view), window: windowOf(given, view), lean: this.leanIn(room) },
-      isByHand: this.byHand !== undefined && isSameRow(view.window, this.byHand),
-      isCalm: room.isCalm,
+      ...{ window, isFront: this.isFrontIn(view), lean: this.leanIn(room), isCalm: room.isCalm },
+      isByHand: this.byHand !== undefined && isSameRow(window, this.byHand),
     });
     this.picture.draw(shapes, { given, view, hand: this.handOnPlane, ...ways.now }, room);
     if (area && shapes.camera) {

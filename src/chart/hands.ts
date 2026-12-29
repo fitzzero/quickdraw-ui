@@ -37,11 +37,24 @@ const [CLOSER, WHEEL] = [0.8, 0.0012];
 /** A press goes nowhere. A finger trembles more than a mouse. */
 const [STILL, STILL_FINGER] = [4, 10];
 
-/** The same part of the time, moved into all that there is. The whole of it needs no numbers. */
-function within([from, to]: Window, [first, last]: Window): Window | undefined {
+/** Which part of the time that is, as a view says it. */
+interface Seen {
+  readonly window: Window | undefined;
+  readonly last: number | undefined;
+}
+/**
+ * The same part of the time, moved into all that there is. The whole of it needs no numbers, so it goes on when more comes in. And
+ * whoever has the end in sight wants to see what comes there as well.
+ */
+export function within([from, to]: Window, [first, last]: Window): Seen {
   const long = Math.min(to - from, last - first);
   const start = Math.max(first, Math.min(last - long, from));
-  return long >= (last - first) * 0.9999 ? undefined : [start, start + long];
+  const near = (last - first) * 1e-4;
+  const [isAll, hasEnd] = [long >= last - first - near, start + long >= last - near / 10];
+  return {
+    window: isAll || hasEnd ? undefined : [start, start + long],
+    last: !isAll && hasEnd ? long : undefined,
+  };
 }
 /** Closer to a moment, or further away from it. That stays where it is. */
 export function closer(
@@ -50,7 +63,7 @@ export function closer(
   at: number,
   by: number,
   least: number,
-): Window | undefined {
+): Seen {
   const long = to - from;
   const next = Math.max(Math.min(least, all[1] - all[0]), Math.min(all[1] - all[0], long * by));
   const start = at - ((at - from) / (long || 1)) * next;
@@ -104,7 +117,7 @@ export class Hands {
     const { reach } = this;
     const around = (at && this.momentAt(at)) ?? reach.view().at ?? reach.window()[1];
     const least = LEAST * reach.step();
-    return this.to({ window: closer(reach.window(), reach.all(), around, by, least) });
+    return this.to(closer(reach.window(), reach.all(), around, by, least));
   }
   /** Which moment is there, once one sees the part of the time that somebody wants. */
   private momentAt(at: Point): number | undefined {
@@ -114,7 +127,7 @@ export class Hands {
   /** Goes along the time, by so many seconds. */
   private along(by: number): boolean {
     const [from, to] = this.reach.window();
-    return this.to({ window: within([from + by, to + by], this.reach.all()) });
+    return this.to(within([from + by, to + by], this.reach.all()));
   }
   /** The plane goes to another moment, and what one sees goes along. */
   private read(by: number): boolean {
@@ -129,7 +142,7 @@ export class Hands {
     const shift = at < from ? at - from : at > to ? at - to : 0;
     return this.to({
       at,
-      ...(shift !== 0 && { window: within([from + shift, to + shift], [first, last]) }),
+      ...(shift !== 0 && within([from + shift, to + shift], [first, last])),
     });
   }
 
@@ -226,6 +239,6 @@ export class Hands {
     const by = wide > 0 && held.wide > 0 ? held.wide / wide : 1;
     const long = Math.min(last - first, Math.max(held.long * by, LEAST * reach.step()));
     const start = held.at - part * long;
-    this.to({ window: within([start, start + long], [first, last]) });
+    this.to(within([start, start + long], [first, last]));
   }
 }

@@ -422,6 +422,63 @@ it.each([
   },
 );
 
+/** One more value each second, and so many of them are kept. */
+const minutes = (now: number, count = 180): Partial<Given> => ({
+  ...{ from: now - count + 1, step: 1 },
+  lanes: [
+    { id: "a", name: "A", of: Array.from({ length: count }, (_, k) => 5 + ((now + k) % 7) / 9) },
+  ],
+});
+const viewIn = (page: Page): View => (page.live.place?.() ?? {}) as View;
+it("goes along with new values when somebody looks closer at the newest ones", () => {
+  const page = new Page(givenOf(ONE, minutes(1000)));
+  page.isCalm = true;
+  page.rest();
+  page.hear({ does: "wheel", at: [890, 200], by: -900 });
+  const { window, last = 0 } = viewIn(page);
+  expect(window).toBeUndefined();
+  expect(last).toBeGreaterThan(40);
+  expect(last).toBeLessThan(80);
+  for (let now = 1001; now <= 1400; now++) {
+    page.give(minutes(now));
+    page.rest();
+    const names = [...page.labels.keys()].filter((name) => name.startsWith("Mark t"));
+    const times = names.map((name) => Number(name.slice(6)));
+    expect(Math.min(...times), `at ${now}`).toBeGreaterThanOrEqual(now - last);
+    expect(Math.max(...times), `at ${now}`).toBeGreaterThan(now - 15);
+  }
+  expect(viewIn(page)).toEqual({ last });
+});
+it("goes there without a jump, although a hand has chosen that part of the time", () => {
+  const page = new Page(givenOf(ONE, minutes(1000)));
+  page.rest();
+  page.hear({ does: "wheel", at: [700, 200], by: -600 });
+  page.hear({ does: "down", at: [700, 200], id: 1, isMouse: true });
+  page.hear({ does: "move", at: [100, 200], id: 1, isMouse: true });
+  page.hear({ does: "up", at: [100, 200], id: 1, isMouse: true });
+  page.hear({ does: "point", at: undefined });
+  page.rest();
+  expect(viewIn(page).last).toBeGreaterThan(20);
+  page.give(minutes(1001));
+  expect(page.rest()).toBeGreaterThan(200);
+});
+it("keeps on showing as much as before when the values that somebody looks at are gone", () => {
+  const page = new Page(givenOf(ONE, { ...minutes(1000), view: { window: [900, 960] } }));
+  page.isCalm = true;
+  page.rest();
+  const spread = (): number => {
+    const all = [...page.labels].filter(([name]) => name.startsWith("Mark t"));
+    const [[, one], [, other]] = [all[0], all[1]] as [(typeof all)[0], (typeof all)[0]];
+    return other.at[0] - one.at[0];
+  };
+  const before = spread();
+  for (const now of [1060, 1100, 1130, 1139, 1200]) {
+    page.give(minutes(now));
+    page.rest();
+    expect(spread(), `at ${now}`).toBeCloseTo(before, 6);
+  }
+});
+
 it("is quick enough for every picture", () => {
   const lanes = lanesWith(4, diceWith(3)).map((lane, n) => ({
     ...lane,

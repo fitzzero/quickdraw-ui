@@ -45,6 +45,7 @@ export function looksOther(one: Given, other: Given): boolean {
     before.at !== now.at ||
     before.chosen !== now.chosen ||
     before.isFront !== now.isFront ||
+    before.last !== now.last ||
     !isSameRow(before.window, now.window) ||
     !isSameRow(one.path, other.path)
   );

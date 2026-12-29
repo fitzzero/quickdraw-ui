@@ -8,7 +8,7 @@ import type { Point } from "#engine/shape";
 const [HOUR, DAY] = [3600, 86_400];
 const ALL: Window = [0, DAY];
 let [view, opened, wentBack, canOpen]: [View, unknown[], number, boolean] = [{}, [], 0, true];
-const windowNow = (): Window => view.window ?? ALL;
+const windowNow = (): Window => view.window ?? [DAY - (view.last ?? DAY), DAY];
 const reach: Reach = {
   ...{ view: () => view, all: () => ALL, window: windowNow, step: () => 300 },
   ...{ lanes: () => ["a", "b", "c"], isFront: () => view.isFront === true },
@@ -198,9 +198,37 @@ it("looks closer at what is below the wheel", () => {
 });
 
 it("stays inside of the time that there is, wherever one looks closer", () => {
-  expect(closer([0, 100], [0, 100], 0, 0.5, 1)).toEqual([0, 50]);
-  expect(closer([0, 100], [0, 100], 100, 0.5, 1)).toEqual([50, 100]);
-  expect(closer([50, 100], [0, 100], 100, 2, 1)).toBeUndefined();
-  expect(closer([20, 40], [0, 100], 20, 2, 1)).toEqual([20, 60]);
-  expect(closer([60, 100], [0, 100], 60, 2, 1)).toEqual([20, 100]);
+  const fixed = (from: number, to: number) => ({ window: [from, to], last: undefined });
+  const newest = (last: number) => ({ window: undefined, last });
+  expect(closer([0, 100], [0, 100], 0, 0.5, 1)).toEqual(fixed(0, 50));
+  expect(closer([20, 40], [0, 100], 20, 2, 1)).toEqual(fixed(20, 60));
+  // Whoever has the end in sight wants to see what comes there. The whole of it needs no numbers for that.
+  expect(closer([0, 100], [0, 100], 100, 0.5, 1)).toEqual(newest(50));
+  expect(closer([60, 100], [0, 100], 60, 2, 1)).toEqual(newest(80));
+  expect(closer([50, 100], [0, 100], 100, 2, 1)).toEqual({ window: undefined, last: undefined });
+});
+
+it("goes along with the end while that is in sight, and stays where somebody has pulled it to", () => {
+  for (let n = 0; n < 5; n++) {
+    key("+");
+  }
+  // Nobody has read anything yet. So it looks closer at the newest value.
+  expect(view.window).toBeUndefined();
+  expect(view.last).toBeCloseTo(DAY * 0.8 ** 5, 6);
+  mouse("down", [500, 150]);
+  mouse("move", [600, 150]);
+  mouse("up", [600, 150]);
+  expect(view.last).toBeUndefined();
+  expect(view.window?.[1]).toBeCloseTo(DAY - (DAY * 0.8 ** 5) / 10, 6);
+  mouse("down", [500, 150]);
+  mouse("move", [300, 150]);
+  mouse("up", [300, 150]);
+  expect([view.window, Math.round(view.last ?? 0)]).toEqual([
+    undefined,
+    Math.round(DAY * 0.8 ** 5),
+  ]);
+  for (let n = 0; n < 6; n++) {
+    key("-");
+  }
+  expect([view.window, view.last]).toEqual([undefined, undefined]);
 });
